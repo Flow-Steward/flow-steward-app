@@ -24,6 +24,7 @@ from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 
 from core.application.auth import resolve
+from core.application.auth.account_owner import is_account_owner
 from core.application.auth.external_sign_in_ports import (
     BeginResult,
     ExternalIdentityResolution,
@@ -33,6 +34,7 @@ from core.application.auth.external_sign_in_ports import (
 )
 from core.application.auth.external_sign_in_service import ExternalSignInService
 from core.application.auth.installation_admin import INSTALLATION_ACCOUNT_ID
+from core.application.auth.membership_roles import membership_role_keys
 from core.application.auth.password import session_token_hash
 from core.application.auth.user_admin.account_members import remove_member
 from core.entrypoints.api.auth_sessions import create_auth_sessions_router
@@ -68,6 +70,9 @@ def world(disposable_db_conn) -> Iterator[World]:
         a, _ = _account(conn, "a")
         b, _ = _account(conn, "b")
         c, _ = _account(conn, "c")
+        # The first administrator owns the company. Pat is an administrator
+        # whose membership the owner can remove.
+        admin_b = _person(conn, "admin-b", b, {b: "admin"})
         pat = _person(conn, "pat", a, {a: "operator", b: "admin"})
         conn.execute("UPDATE users SET password_hash = '!external-sign-in' WHERE id = %s", (pat,))
         conn.execute(
@@ -75,7 +80,6 @@ def world(disposable_db_conn) -> Iterator[World]:
                VALUES (%s, %s, false)""",
             (pat, c),
         )
-        admin_b = _person(conn, "admin-b", b, {b: "admin"})
         yield World(conn=conn, a=a, b=b, c=c, pat=pat, admin_b=admin_b)
 
 
@@ -287,6 +291,9 @@ def test_removal_from_the_acting_company_ends_the_session(world: World) -> None:
     assert _switch(world, token, world.b, audit).status_code == 200
 
     with world.conn.cursor() as cur:
+        assert is_account_owner(cur, world.admin_b, world.b)
+        assert not is_account_owner(cur, world.pat, world.b)
+        assert membership_role_keys(cur, world.pat, world.b) == ["admin"]
         remove_member(cur, user_id=world.pat, account_id=world.b, actor_user_id=world.admin_b)
 
     revoked = world.conn.execute(
