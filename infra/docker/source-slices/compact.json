@@ -211,6 +211,7 @@
     "core/application/extensions/default_icon.py",
     "core/application/extensions/delivery_coordinator.py",
     "core/application/extensions/descriptor_bundle_runtime.py",
+    "core/application/extensions/direct_artifact_input.py",
     "core/application/extensions/direct_effect_recovery.py",
     "core/application/extensions/direct_effect_recovery_models.py",
     "core/application/extensions/direct_effect_recovery_repository.py",
