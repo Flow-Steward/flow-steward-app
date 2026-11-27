@@ -30,6 +30,7 @@ from core.application.reports.job_detail_sections import build_execution_steps
 from core.application.workflows.test_run_query_service import WorkflowTestRunQueryService
 from core.infrastructure.config.platform_identity import DEFAULT_ACCOUNT_ID, DEFAULT_TENANT_ID
 from core.infrastructure.db import job_thread_store
+from core.infrastructure.db.membership_role_reader import membership_role_keys
 from core.infrastructure.db.platform_logger import PlatformLoggerCallback
 from core.infrastructure.db.platform_stores import PlatformWorkerStore
 from core.infrastructure.db.worker import WorkflowResumeRepositoryAdapter
@@ -70,6 +71,7 @@ def test_actual_resume_publishes_next_gate_and_fences_old_decisions(
         source="webhook" if rework else "workflow_test_run",
         definition=approval_rework_definition() if rework else None,
     )
+    workflow_id = f"approval_regression_{uuid.uuid4().hex}"
     people = {
         step: ScopeContext(
             account_id=DEFAULT_ACCOUNT_ID,
@@ -102,7 +104,7 @@ def test_actual_resume_publishes_next_gate_and_fences_old_decisions(
                     {
                         "workflow_test_run": not rework,
                         "test_mode": not rework,
-                        "selected_workflow_id": "approval_regression",
+                        "selected_workflow_id": workflow_id,
                     }
                 ),
             ),
@@ -110,8 +112,8 @@ def test_actual_resume_publishes_next_gate_and_fences_old_decisions(
         if rework:
             cur.execute(
                 "INSERT INTO registry_workflows (workflow_key, display_name, account_id) "
-                "VALUES ('approval_regression', 'Approval regression', %s)",
-                (DEFAULT_ACCOUNT_ID,),
+                "VALUES (%s, 'Approval regression', %s)",
+                (workflow_id, DEFAULT_ACCOUNT_ID),
             )
             for step, person in people.items():
                 cur.execute(
@@ -119,14 +121,22 @@ def test_actual_resume_publishes_next_gate_and_fences_old_decisions(
                     "VALUES (%s, %s, '', %s)",
                     (person.user_id, person.actor_id, DEFAULT_ACCOUNT_ID),
                 )
+                cur.execute(
+                    """INSERT INTO user_account_memberships
+                           (user_id, account_id, is_default, role_id)
+                       SELECT %s, %s, TRUE, id FROM roles WHERE key = %s""",
+                    (person.user_id, DEFAULT_ACCOUNT_ID, person.principal_type),
+                )
+                assert membership_role_keys(cur, person.user_id, DEFAULT_ACCOUNT_ID) == ["operator"]
                 ApprovalAssigneeRepository(conn, account_id=DEFAULT_ACCOUNT_ID).replace_approvers(
-                    "approval_regression", step, [person.user_id], created_by="test"
+                    workflow_id, step, [person.user_id], created_by="test"
                 )
     store = PlatformWorkerStore(disposable_db.dsn)
     repository = WorkflowResumeRepositoryAdapter(store)
     run.store = store
     run.job_thread_store = job_thread_store
     run.initial.update(
+        workflow_id=workflow_id,
         job_id=job_id,
         project_id=project_id,
         account_id=DEFAULT_ACCOUNT_ID,
@@ -226,7 +236,7 @@ def test_actual_resume_publishes_next_gate_and_fences_old_decisions(
             expected_worker_id="approval-regression-worker",
             job_id=job_id,
             project_id=project_id,
-            selected_workflow_id="approval_regression",
+            selected_workflow_id=workflow_id,
             pending_interrupt_state=run.snapshot(),
             result=run.snapshot().values,
         )
