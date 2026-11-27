@@ -9,6 +9,7 @@ import {
   AUTH_SESSION_RETRY_DELAY_MS,
   dropAccountScopedQueries,
   purgeAuthenticatedClientState,
+  sessionAccessKey,
   sessionErrorIsTransient,
 } from "@/lib/auth/session-state";
 import {
@@ -528,17 +529,29 @@ async function fetchAuthSession(signal?: AbortSignal, requireBootstrap = false):
 
 const ACCOUNT_SESSION_CHANGED = "fs.account-session-changed";
 
+function notifySessionChanged() {
+  try {
+    // The signal carries no identity. Each tab reads the current server bootstrap.
+    globalThis.localStorage?.setItem(ACCOUNT_SESSION_CHANGED, String(Date.now()));
+  } catch {
+    // Tabs can still confirm the session on focus when browser storage is blocked.
+  }
+}
+
 export function AuthProvider({ children }: Readonly<PropsWithChildren>) {
   const queryClient = useQueryClient();
   const [transition, setTransition] = useState<{ error: string | null } | null>(null);
   const transitionVersion = useRef(0);
   const query = useQuery({
     enabled: !transition,
+    refetchOnWindowFocus: "always",
     queryKey: queryKeys.authSession,
     queryFn: async ({ signal }) => {
       const next = await fetchAuthSession(signal);
       const previous = queryClient.getQueryData<AuthSession>(queryKeys.authSession);
-      if (!signal.aborted && previous?.user?.account_id && previous.user.account_id !== next.user?.account_id) {
+      if (!signal.aborted && previous?.authenticated && !next.authenticated) {
+        await purgeAuthenticatedClientState(queryClient);
+      } else if (!signal.aborted && previous?.authenticated && sessionAccessKey(previous) !== sessionAccessKey(next)) {
         await dropAccountScopedQueries(queryClient);
       }
       return next;
@@ -552,12 +565,13 @@ export function AuthProvider({ children }: Readonly<PropsWithChildren>) {
     retryDelay: (attempt) => AUTH_SESSION_RETRY_DELAY_MS * (attempt + 1),
   });
 
-  const synchronizeAccount = useCallback(async (expectedAccountId?: string) => {
+  const synchronizeAccount = useCallback(async (expectedAccountId?: string, signedOut = false) => {
     const version = ++transitionVersion.current;
     setTransition({ error: null });
     try {
       await queryClient.cancelQueries({ queryKey: queryKeys.authSession });
-      await dropAccountScopedQueries(queryClient);
+      if (signedOut) await purgeAuthenticatedClientState(queryClient);
+      else await dropAccountScopedQueries(queryClient);
       const confirmed = await fetchAuthSession(undefined, true);
       if (version !== transitionVersion.current) {
         throw new Error("A newer company change is being checked.");
@@ -568,6 +582,10 @@ export function AuthProvider({ children }: Readonly<PropsWithChildren>) {
         (expectedAccountId && confirmedAccountId !== expectedAccountId)
       ) {
         throw new Error("The active company could not be confirmed.");
+      }
+      if (!signedOut && !confirmed.authenticated) {
+        await purgeAuthenticatedClientState(queryClient);
+        if (version !== transitionVersion.current) return;
       }
       queryClient.setQueryData(queryKeys.authSession, confirmed);
       setTransition(null);
@@ -601,17 +619,18 @@ export function AuthProvider({ children }: Readonly<PropsWithChildren>) {
   }, [synchronizeAccount]);
 
   const logout = useCallback(async () => {
-    if (query.data?.authenticated) {
-      await fetchJson<{ status: string }>("/api/auth/logout", {
-        method: "POST",
-      });
+    let signedOut = false;
+    try {
+      if (query.data?.authenticated) {
+        await fetchJson<{ status: string }>("/api/auth/logout", { method: "POST" });
+      }
+      signedOut = true;
+    } finally {
+      // Even a lost reply can follow a completed logout. The bootstrap decides.
+      notifySessionChanged();
+      await synchronizeAccount(undefined, signedOut);
     }
-    await purgeAuthenticatedClientState(
-      queryClient,
-      globalThis.window === undefined ? null : globalThis.localStorage,
-    );
-    await refresh();
-  }, [query.data?.authenticated, queryClient, refresh]);
+  }, [query.data?.authenticated, synchronizeAccount]);
 
   const switchAccount = useCallback(
     async (accountId: string) => {
@@ -631,12 +650,7 @@ export function AuthProvider({ children }: Readonly<PropsWithChildren>) {
         method: "POST",
         body: JSON.stringify({ account_id: normalizedAccountId }),
       });
-      try {
-        // The signal carries no identity. Each tab reads the current server bootstrap.
-        globalThis.localStorage?.setItem(ACCOUNT_SESSION_CHANGED, String(Date.now()));
-      } catch {
-        // The write guard detects stale tabs even when browser storage is blocked.
-      }
+      notifySessionChanged();
       await synchronizeAccount(normalizedAccountId);
     },
     [synchronizeAccount],

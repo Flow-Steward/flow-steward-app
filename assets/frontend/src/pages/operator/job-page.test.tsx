@@ -1,7 +1,7 @@
 /* eslint-disable testing-library/no-node-access, testing-library/no-container -- review fields are addressed by their data-field frame. */
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router";
 
 import { useHasCapability } from "@/lib/auth/capabilities";
 import { fetchArrayBuffer, fetchJson } from "@/lib/http/client";
@@ -397,8 +397,32 @@ describe("OperatorJobPage review", () => {
     expect(around?.searchParams.has("page")).toBe(false);
   });
 
+  it("removes the original when the same job address is opened in another section", async () => {
+    const read = mockedFetchJson.getMockImplementation();
+    mockedFetchJson.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), "https://example.test");
+      if (url.pathname.endsWith("/wf.other/section")) return SECTION as never;
+      if (url.pathname.endsWith("/review") && url.searchParams.get("workflow_id") === "wf.other") {
+        throw new HttpError({ status: 404, url: String(input), payload: {} });
+      }
+      return read!(input, init);
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+    const other = "/projects/p1/workflows/wf.other/work/jobs/j3";
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/projects/p1/workflows/wf.contracts/work/jobs/j3"]}>
+      <Link to={other}>Other section</Link>
+      <Routes><Route path="/projects/:projectId/workflows/:workflowId/work/jobs/:jobId" element={<OperatorJobPage />} /></Routes>
+    </MemoryRouter></QueryClientProvider>);
+
+    await waitFor(() => expect(screen.getByRole("img", { name: "page-1.png" })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("link", { name: "Other section" }));
+    expect(screen.queryByRole("img", { name: "page-1.png" })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("This section is not available.")).toBeInTheDocument());
+    expect(screen.queryByTestId("operator-review")).not.toBeInTheDocument();
+  });
+
   it("loads the next job's review ahead", async () => {
-    renderPage();
+    const view = renderPage();
     await screen.findByTestId("operator-review");
 
     await waitFor(() =>
@@ -408,6 +432,8 @@ describe("OperatorJobPage review", () => {
     const reads = mockedFetchJson.mock.calls.map(([input]) => new URL(String(input), "https://example.test")).filter((url) => url.pathname.endsWith("/review"));
     expect(reads.every((url) => url.searchParams.get("project_id") === "p1" && url.searchParams.get("workflow_id") === "wf.contracts")).toBe(true);
     await waitFor(() => expect(document.head.querySelector('link[rel="prefetch"][href="/api/jobs/j4-child/artifacts/art-1/preview"]')).not.toBeNull());
+    view.unmount();
+    expect(document.head.querySelector('link[rel="prefetch"][href="/api/jobs/j4-child/artifacts/art-1/preview"]')).toBeNull();
   });
 });
 

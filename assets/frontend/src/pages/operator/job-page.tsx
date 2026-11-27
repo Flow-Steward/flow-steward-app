@@ -23,20 +23,18 @@ import { OperatorReviewPanel } from "./review-panel";
 import { reviewFileUrl, reviewPageDecides, type JobReview } from "./review-model";
 import "./operator.css";
 
-const prefetched = new Set<string>();
-
 /** Load the first original of the next job ahead, so it shows at once; never one over the preview limit. */
 function prefetchOriginal(review: JobReview | undefined, maxBytes: number | undefined) {
   const gate = review?.gate;
   const file = gate?.review?.original?.[0];
   if (!gate || !file?.artifact_id || !filePreviewKind(file) || previewTooLarge(file, maxBytes)) return;
   const url = filePreviewUrl(reviewFileUrl(gate.job_id, file));
-  if (!url || prefetched.has(url) || typeof document === "undefined") return;
-  prefetched.add(url);
+  if (!url || typeof document === "undefined") return;
   const link = document.createElement("link");
   link.rel = "prefetch";
   link.href = url;
   document.head.appendChild(link);
+  return link;
 }
 
 /** "3 of 47" between the previous (K) and next (J) job. */
@@ -129,7 +127,7 @@ export function OperatorJobPage() {
     retry: false,
   });
   const review = useQuery({
-    queryKey: queryKeys.operatorJobReview(jobId),
+    queryKey: queryKeys.operatorJobReview(jobId, projectId, workflowId),
     queryFn: () => fetchJobReview(jobId, projectId, workflowId),
     enabled: Boolean(jobId),
     retry: false,
@@ -173,11 +171,20 @@ export function OperatorJobPage() {
   // The next job and its first original load ahead.
   useEffect(() => {
     if (!nextId) return;
+    const queryKey = queryKeys.operatorJobReview(nextId, projectId, workflowId);
+    let active = true;
+    let link: HTMLLinkElement | undefined;
     ignoreAsyncResult(
       queryClient
-        .prefetchQuery({ queryKey: queryKeys.operatorJobReview(nextId), queryFn: () => fetchJobReview(nextId, projectId, workflowId), retry: false })
-        .then(() => prefetchOriginal(queryClient.getQueryData<JobReview>(queryKeys.operatorJobReview(nextId)), previewMaxBytes)),
+        .prefetchQuery({ queryKey, queryFn: () => fetchJobReview(nextId, projectId, workflowId), retry: false })
+        .then(() => {
+          if (active) link = prefetchOriginal(queryClient.getQueryData<JobReview>(queryKey), previewMaxBytes);
+        }),
     );
+    return () => {
+      active = false;
+      link?.remove();
+    };
   }, [nextId, queryClient, projectId, workflowId, previewMaxBytes]);
 
   useEffect(() => {
@@ -204,7 +211,7 @@ export function OperatorJobPage() {
   if (section.isLoading || review.isLoading) {
     return <PageLoadingState label={t("react.operator_queue.loading", "Opening the job")} />;
   }
-  if (!section.data) {
+  if (!section.data || section.isError || review.isError) {
     return (
       <PageContainer width="wide">
         <DsAlert title={t("react.operator.not_found", "This section is not available.")} tone="warning" />

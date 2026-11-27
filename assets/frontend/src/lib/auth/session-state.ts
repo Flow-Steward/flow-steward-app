@@ -1,10 +1,21 @@
-import type { QueryClient } from "@tanstack/react-query";
+import { hashKey, type QueryClient } from "@tanstack/react-query";
 
+import type { AuthSession } from "@/lib/auth/AuthProvider";
 import { HttpError } from "@/lib/http/errors";
 import { queryKeys } from "@/lib/query/keys";
 
 export const AUTH_SESSION_RETRIES = 2;
 export const AUTH_SESSION_RETRY_DELAY_MS = 400;
+
+/** Identity and effective grants that determine which previously loaded records may still be shown. */
+export function sessionAccessKey(session: AuthSession | null | undefined): string {
+  const user = session?.user;
+  return hashKey([
+    user?.id, user?.account_id, user?.roles, user?.permissions, user?.project_permissions,
+    user?.workspace_permissions, user?.workflow_permissions, user?.project_workflow_ids,
+    session?.roles, session?.permissions, session?.installation_admin,
+  ]);
+}
 
 /**
  * Whether a failed session read could succeed on a retry. A signed-out answer
@@ -78,9 +89,17 @@ function purgeEditSessions(data: UserBrowserData): void {
   }
 }
 
+function localUserStorage(): Storage | null {
+  try {
+    return globalThis.window?.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function purgeAuthenticatedClientState(
   queryClient: QueryClient,
-  storage: Pick<Storage, "clear"> | null,
+  storage: Pick<Storage, "clear"> | null = localUserStorage(),
   userBrowserData: UserBrowserData = defaultUserBrowserData(),
 ): Promise<void> {
   const isUserQuery = (query: { queryKey: readonly unknown[] }) =>

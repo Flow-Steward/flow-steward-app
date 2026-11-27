@@ -1,4 +1,4 @@
-import { Fragment, type PropsWithChildren } from "react";
+import { Fragment, useMemo, type PropsWithChildren } from "react";
 
 import { Navigate, useLocation } from "react-router";
 
@@ -11,6 +11,7 @@ import {
   useHasCapability,
 } from "@/lib/auth/capabilities";
 import { sessionPermissions } from "@/lib/auth/permissions";
+import { sessionAccessKey } from "@/lib/auth/session-state";
 import { useAuth } from "@/lib/auth/useAuth";
 import { bootstrapPageAt, pageOpensWithoutAdministration } from "@/lib/auth/settings-page-access";
 import { useIsAdmin } from "@/lib/auth/use-is-admin";
@@ -37,6 +38,7 @@ function SessionUnavailable({ onRetry }: Readonly<{ onRetry: () => Promise<void>
 
 export function RequireAuth({ children }: Readonly<PropsWithChildren>) {
   const auth = useAuth();
+  const accessKey = useMemo(() => sessionAccessKey(auth.session), [auth.session]);
   const location = useLocation();
   const { t } = useI18n();
 
@@ -55,7 +57,7 @@ export function RequireAuth({ children }: Readonly<PropsWithChildren>) {
     return <Navigate replace to={`/login?next=${encodeURIComponent(nextPath)}`} />;
   }
 
-  return <Fragment key={auth.session?.user?.account_id}>{children}</Fragment>;
+  return <Fragment key={accessKey}>{children}</Fragment>;
 }
 
 /**
@@ -66,6 +68,7 @@ export function RequireAuth({ children }: Readonly<PropsWithChildren>) {
  */
 export function RequireAdmin({ children }: Readonly<PropsWithChildren>) {
   const auth = useAuth();
+  const accessKey = useMemo(() => sessionAccessKey(auth.session), [auth.session]);
   const location = useLocation();
   const isAdmin = useIsAdmin();
 
@@ -90,7 +93,7 @@ export function RequireAdmin({ children }: Readonly<PropsWithChildren>) {
     return <Navigate replace to={readOnlyPath} />;
   }
 
-  return <>{children}</>;
+  return <Fragment key={accessKey}>{children}</Fragment>;
 }
 
 export function RequireCapability({
