@@ -15,6 +15,7 @@ from core.application.management.command_services_trash import TrashLifecycleSer
 from core.application.management.errors import ServiceNotFoundError, ServiceValidationError
 from core.application.management.scope import ScopeContext
 from core.application.registry.db_store import RegistryDBStore
+from core.application.registry.workflow_account import workflow_account_scope
 from core.application.workflows.workflow_history_snapshot import history_snapshot
 from core.infrastructure.db.platform_stores import PlatformLifecycleStore
 from tests._db_env import resolve_test_db_dsn
@@ -205,7 +206,9 @@ def _restore_lifecycle_marker(fixture):
         scope=fixture.scope,
     )
     assert result.status == "restored"
-    history = fixture.registry.get_entity_history("workflow", fixture.id, limit=10)
+    history = fixture.registry.get_entity_history(
+        "workflow", fixture.id, limit=10, account_id=fixture.scope.account_id
+    )
     marker = history[0]
     assert marker is not None
     assert marker["action"] == "restore"
@@ -213,11 +216,19 @@ def _restore_lifecycle_marker(fixture):
     assert marker["revision"] is None
     assert (
         fixture.registry.get_changelog_entry(
-            str(marker["id"]), entity_type="workflow", entity_id=fixture.id
+            str(marker["id"]),
+            entity_type="workflow",
+            entity_id=fixture.id,
+            account_id=fixture.scope.account_id,
         )
         == marker
     )
-    assert fixture.registry.get_entity_revision("workflow", fixture.id, revision=1) == history[1]
+    assert (
+        fixture.registry.get_entity_revision(
+            "workflow", fixture.id, revision=1, account_id=fixture.scope.account_id
+        )
+        == history[1]
+    )
     return marker
 
 
@@ -243,6 +254,7 @@ def test_workflow_plan_restore_records_history(owned_workflow_lifecycle):
         "create",
         content_snapshot,
         "workflow-content-author",
+        owner_account_id=fixture.scope.account_id,
     )
     fixture.service.trash("registry_workflow", fixture.id, scope=fixture.scope)
     assert [row[0] for row in _history(fixture)] == ["trash", "create"]
@@ -294,11 +306,13 @@ def test_workflow_plan_restore_records_history(owned_workflow_lifecycle):
         entity_type="workflow",
         entity_id=fixture.id,
         limit=10,
+        account_id=fixture.scope.account_id,
     )
     projected_history = fixture.registry.get_entity_history(
         entity_type="workflow",
         entity_id=fixture.id,
         limit=10,
+        account_id=fixture.scope.account_id,
     )
     assert [(row["action"], row["revision_kind"]) for row in changelog] == [
         ("restore", "lifecycle"),
@@ -314,12 +328,18 @@ def test_workflow_plan_restore_records_history(owned_workflow_lifecycle):
     assert trash_entry["snapshot"]["history_schema_version"] == 1
     assert trash_entry["snapshot"]["revision"] == 1
     assert trash_entry["revision"] is None
-    assert fixture.registry.get_entity_revision("workflow", fixture.id, revision=1) == trash_entry
+    assert (
+        fixture.registry.get_entity_revision(
+            "workflow", fixture.id, revision=1, account_id=fixture.scope.account_id
+        )
+        == trash_entry
+    )
     assert (
         fixture.registry.get_changelog_entry(
             str(restore_entry["id"]),
             entity_type="workflow",
             entity_id=fixture.id,
+            account_id=fixture.scope.account_id,
         )
         == restore_entry
     )
@@ -329,6 +349,7 @@ def test_workflow_plan_restore_records_history(owned_workflow_lifecycle):
         fixture.id,
         from_entry_id=str(content_entry["id"]),
         to_entry_id=str(restore_entry["id"]),
+        account_id=fixture.scope.account_id,
     )
     assert lifecycle_diff["from_entry_id"] == str(content_entry["id"])
     assert lifecycle_diff["to_entry_id"] == str(restore_entry["id"])
@@ -342,7 +363,7 @@ def test_workflow_delete_projects_as_lifecycle_without_mutating_full_snapshot(
     owned_workflow_lifecycle,
 ):
     fixture = owned_workflow_lifecycle
-    predelete = fixture.registry.get_workflow(fixture.id)
+    predelete = fixture.registry.get_workflow(fixture.id, account_id=fixture.scope.account_id)
     assert predelete is not None
     assert predelete["enabled"] is False
     assert str(predelete["account_id"]) == fixture.scope.account_id
@@ -355,7 +376,9 @@ def test_workflow_delete_projects_as_lifecycle_without_mutating_full_snapshot(
         "workflow-content-author",
     )
 
-    fixture.registry.delete_workflow(fixture.id, author=fixture.scope.actor_name)
+    fixture.registry.delete_workflow(
+        fixture.id, author=fixture.scope.actor_name, account_id=fixture.scope.account_id
+    )
 
     with fixture.conn.cursor() as cur:
         cur.execute(
@@ -382,11 +405,13 @@ def test_workflow_delete_projects_as_lifecycle_without_mutating_full_snapshot(
         entity_type="workflow",
         entity_id=fixture.id,
         limit=10,
+        account_id=fixture.scope.account_id,
     )
     projected_history = fixture.registry.get_entity_history(
         entity_type="workflow",
         entity_id=fixture.id,
         limit=10,
+        account_id=fixture.scope.account_id,
     )
     assert [(row["action"], row["revision_kind"]) for row in changelog] == [
         ("delete", "lifecycle"),
@@ -397,12 +422,18 @@ def test_workflow_delete_projects_as_lifecycle_without_mutating_full_snapshot(
         ("update", "content"),
     ]
     delete_entry, content_entry = projected_history
-    assert fixture.registry.get_entity_revision("workflow", fixture.id, revision=1) == delete_entry
+    assert (
+        fixture.registry.get_entity_revision(
+            "workflow", fixture.id, revision=1, account_id=fixture.scope.account_id
+        )
+        == delete_entry
+    )
     assert (
         fixture.registry.get_changelog_entry(
             str(delete_entry["id"]),
             entity_type="workflow",
             entity_id=fixture.id,
+            account_id=fixture.scope.account_id,
         )
         == delete_entry
     )
@@ -417,6 +448,7 @@ def test_workflow_delete_projects_as_lifecycle_without_mutating_full_snapshot(
             fixture.id,
             from_entry_id=str(older["id"]),
             to_entry_id=str(newer["id"]),
+            account_id=fixture.scope.account_id,
         )
         assert lifecycle_diff["from_entry_id"] == str(older["id"])
         assert lifecycle_diff["to_entry_id"] == str(newer["id"])
@@ -444,7 +476,10 @@ def test_workflow_revision_marker_denies_url_outside_workflow_allowlist(
     monkeypatch.setattr(routes, "_get_db", lambda: fixture.registry)
 
     request = _history_request(restricted_scope)
-    with pytest.raises(HTTPException) as raised:
+    with (
+        workflow_account_scope(restricted_scope.account_id),
+        pytest.raises(HTTPException) as raised,
+    ):
         routes.get_workflow_revision(fixture.id, 1, request)
 
     assert raised.value.status_code == 403
@@ -468,10 +503,14 @@ def test_workflow_revision_marker_uses_current_row_account_scope(
     monkeypatch.setattr(routes, "_get_db", lambda: fixture.registry)
 
     request = _history_request(default_account_scope)
-    with pytest.raises(HTTPException) as raised:
+    with (
+        workflow_account_scope(default_account_scope.account_id),
+        pytest.raises(HTTPException) as raised,
+    ):
         routes.get_workflow_revision(fixture.id, 1, request)
 
-    assert raised.value.status_code == 403
+    # A revision in another account is absent from the caller's qualified history.
+    assert raised.value.status_code == 404
     assert _history_state(fixture) == history_before
 
 
@@ -491,11 +530,11 @@ def test_workflow_revision_marker_returns_metadata_for_matching_current_row(
     )
     monkeypatch.setattr(routes, "_get_db", lambda: fixture.registry)
 
-    response = routes.get_workflow_revision(
-        fixture.id,
-        1,
-        _history_request(matching_scope),
-    )
+    # The real auth middleware binds the registry account before invoking these handlers.
+    request = _history_request(matching_scope)
+    with workflow_account_scope(matching_scope.account_id):
+        response = routes.get_workflow_revision(fixture.id, 1, request)
+        history = routes.get_workflow_history(fixture.id, request, limit=10)
 
     assert response["id"] != marker["id"]
     assert response["entity_type"] == "workflow"
@@ -514,11 +553,6 @@ def test_workflow_revision_marker_returns_metadata_for_matching_current_row(
     assert snapshot["portability"]["full_export_allowed"] is True
     assert snapshot["portability"]["clone_allowed"] is True
     assert snapshot["portability"]["structure_change_allowed"] is True
-    history = routes.get_workflow_history(
-        fixture.id,
-        _history_request(matching_scope),
-        limit=10,
-    )
     assert history[0]["id"] == marker["id"]
     assert history[0]["action"] == "restore"
     assert history[0]["revision_kind"] == "lifecycle"

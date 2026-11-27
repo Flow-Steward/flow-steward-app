@@ -171,7 +171,7 @@ def test_patch_revision_restore_preserves_relationship_added_after_stale_read(pg
         )
         patch_entry = next(
             entry
-            for entry in store.get_entity_history("agent", agent_id)
+            for entry in store.get_entity_history("agent", agent_id, account_id=account_id)
             if entry.get("author") == "patch_revision_test"
         )
 
@@ -180,6 +180,7 @@ def test_patch_revision_restore_preserves_relationship_added_after_stale_read(pg
             agent_id,
             entry_id=str(patch_entry["id"]),
             author="restore_revision_test",
+            account_id=account_id,
         )
 
         assert [row["skill_id"] for row in store.get_agent_skills(agent_id)] == [

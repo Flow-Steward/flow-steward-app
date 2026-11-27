@@ -34,6 +34,7 @@ from core.application.auth.password_policy import (
     password_expires_in_days,
     password_policy_error,
 )
+from core.application.auth.session_account_repository import switch_session_account
 from core.application.management.requests import AuthBootstrapRequest, AuthLoginRequest
 from core.infrastructure.runtime.entrypoint_db_adapters import (
     database_transaction as transaction_connection,
@@ -49,44 +50,6 @@ EXTERNAL_SESSION_ACCOUNT_PINNED_CODE = "external_session_account_pinned"
 #: The refusal of switching into an account where the person has no role (ADR 0085).
 NO_ROLE_IN_ACCOUNT_CODE = "no_role_in_account"
 NO_ROLE_IN_ACCOUNT_MESSAGE = "You have no role in this company. Ask its administrator."
-_SWITCH_SESSION_ACCOUNT_SQL = """
-UPDATE auth_sessions
-SET account_id = %s,
-    last_seen_at = now(),
-    updated_at = now()
-WHERE session_token_hash = %s
-  AND user_id = %s
-  AND revoked = false
-  AND expires_at > now()
-"""
-#: The same, where sessions record their method: only a local session moves (ADR 0083).
-_SWITCH_LOCAL_SESSION_ACCOUNT_SQL = """
-UPDATE auth_sessions
-SET account_id = %s,
-    last_seen_at = now(),
-    updated_at = now()
-WHERE session_token_hash = %s
-  AND user_id = %s
-  AND revoked = false
-  AND expires_at > now()
-  AND auth_method = 'local'
-"""
-#: A session of an installation-wide sign-in method moves too (ADR 0083 amendment of
-#: 2026-11-27): it is the person's own sign-in, not one company's.
-_SWITCH_INSTALLATION_WIDE_SESSION_ACCOUNT_SQL = """
-UPDATE auth_sessions s
-SET account_id = %s,
-    last_seen_at = now(),
-    updated_at = now()
-WHERE s.session_token_hash = %s
-  AND s.user_id = %s
-  AND s.revoked = false
-  AND s.expires_at > now()
-  AND s.auth_method = 'external'
-  AND EXISTS (
-      SELECT 1 FROM external_identities ei
-       WHERE ei.id = s.external_identity_id AND ei.method = ANY(%s))
-"""
 #: The refusal of moving a session of external sign-in into the installation account.
 EXTERNAL_SESSION_INSTALLATION_CODE = "external_session_installation_account"
 
@@ -963,24 +926,15 @@ def create_auth_sessions_router(
 
         try:
             with bl.conn.cursor() as cur:
-                switch_params: tuple[Any, ...] = (
-                    selected_account_id,
-                    _session_token_hash(session_token),
-                    str(auth_user.get("id") or "").strip(),
+                switched = switch_session_account(
+                    cur,
+                    account_id=selected_account_id,
+                    token_hash=_session_token_hash(session_token),
+                    user_id=str(auth_user.get("id") or "").strip(),
+                    installation_wide_methods=wide_methods if external else None,
+                    records_auth_method=not external and session_auth_method_available(bl),
                 )
-                if external:
-                    cur.execute(
-                        _SWITCH_INSTALLATION_WIDE_SESSION_ACCOUNT_SQL,
-                        (*switch_params, wide_methods),
-                    )
-                else:
-                    cur.execute(
-                        _SWITCH_LOCAL_SESSION_ACCOUNT_SQL
-                        if session_auth_method_available(bl)
-                        else _SWITCH_SESSION_ACCOUNT_SQL,
-                        switch_params,
-                    )
-                if int(getattr(cur, "rowcount", 0) or 0) <= 0:
+                if not switched:
                     return JSONResponse({"error": "Session not found"}, status_code=401)
             _conn_commit(bl.conn)
         except Exception as e:

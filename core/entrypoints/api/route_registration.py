@@ -31,6 +31,7 @@ from core.infrastructure.runtime.http_app_indexing_workflows import (
     _list_workflow_choices,
     _normalize_cron_expr,
     _parse_cron_expression,
+    _ProjectStoreWithExtensionList,
     _request_model_selection_context,
 )
 from core.infrastructure.runtime.http_app_reactions_extensions import (  # noqa: F401
@@ -74,25 +75,6 @@ def _composed_service(current_app: FastAPI, name: str):
         # composition never enters this branch and always resolves a narrow store.
         return legacy_db_factory()
     return service_factories[name]()
-
-
-class _ProjectStoreWithExtensionList:
-    """The project store, plus the installed-extension list that lives on the identity store.
-
-    A workflow's provider triggers belong to the project store, while the trigger
-    types an extension declares are read from the extension list. Without the
-    list the catalog holds only the built-in webhook and every provider trigger
-    is "not found".
-    """
-
-    def __init__(self, project_store: Any, identity_store: Any) -> None:
-        self._project_store = project_store
-        self._identity_store = identity_store
-
-    def __getattr__(self, name: str) -> Any:
-        if name == "list_extensions":
-            return self._identity_store.list_extensions
-        return getattr(self._project_store, name)
 
 
 def _workflow_trigger_store(current_app: FastAPI) -> Any:

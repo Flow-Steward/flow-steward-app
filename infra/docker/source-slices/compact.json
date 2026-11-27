@@ -110,6 +110,7 @@
     "core/application/auth/scoped_role_ports.py",
     "core/application/auth/secrets.py",
     "core/application/auth/serve_auth_runtime.py",
+    "core/application/auth/session_account_repository.py",
     "core/application/auth/user_admin/__init__.py",
     "core/application/auth/user_admin/account_invitations.py",
     "core/application/auth/user_admin/account_members.py",
