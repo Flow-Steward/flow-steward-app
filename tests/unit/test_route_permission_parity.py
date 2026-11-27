@@ -312,26 +312,31 @@ def _compared_routes() -> list[dict]:
     return rows
 
 
+def _expected_roles(row: dict, kind: str, snapshot: dict[str, dict]) -> str:
+    route = (row["method"], row["path"])
+    key = f"{route[0]} {route[1]}"
+    expected = snapshot[key][kind]
+    if kind == "machine" and route in MACHINE_SELF_SERVICE_TIGHTENED:
+        assert expected == "aov", key
+        return "ao"
+    loosened = LOOSENED_ON_PURPOSE.get(route, {})
+    if kind in loosened:
+        assert expected == "ao", key
+        return loosened[kind]
+    if route in PUBLIC_ROUTE_EXCEPTIONS and kind != "machine":
+        return "aov"
+    return expected
+
+
 @pytest.mark.parametrize("kind", KINDS)
 def test_every_principal_kind_gets_the_frozen_answer_on_every_route(kind) -> None:
     snapshot = _snapshot()
     mismatches = {}
     for row in _compared_routes():
         key = f"{row['method']} {row['path']}"
-        expected = snapshot[key][kind]
-        if kind == "machine" and (row["method"], row["path"]) in MACHINE_SELF_SERVICE_TIGHTENED:
-            assert expected == "aov", key  # the frozen answer this set documents
-            expected = "ao"
-        loosened = LOOSENED_ON_PURPOSE.get((row["method"], row["path"]), {})
-        if kind in loosened:
-            assert expected == "ao", key  # the frozen answer this map documents
-            expected = loosened[kind]
+        expected = _expected_roles(row, kind, snapshot)
         allowed, scopes = _decisions(row, kind)
-        if (row["method"], row["path"]) in PUBLIC_ROUTE_EXCEPTIONS and kind != "machine":
-            # The documented exceptions: every role reaches the public handler.
-            if allowed != "aov":
-                mismatches[key] = (expected, allowed)
-        elif allowed != expected:
+        if allowed != expected:
             mismatches[key] = (expected, allowed)
         if kind in {"pat", "machine"} and scopes != snapshot[key][f"{kind}_scopes"]:
             mismatches[f"{key} scopes"] = (snapshot[key][f"{kind}_scopes"], scopes)

@@ -3,7 +3,7 @@
 A person (or a personal token of a person) with a project scope limit reaches only
 the limit's projects and holds in each the lower of the global and the scoped role.
 These tests run the real middleware: on every route of the application for a person
-without a limit (exactly the frozen ADR 0076 answers), and on every write route for a
+without a limit (the frozen ADR 0076 answers and documented changes), and on every write route for a
 limited person (a project in the path is checked per project; a write that names its
 project elsewhere is let through only when its service checks the project, every
 other project write fails closed).
@@ -40,7 +40,7 @@ from core.application.management.scope import scope_from_principal
 from core.infrastructure.runtime.http_app_auth_runtime import _is_registry_read_route
 from tests.unit.test_route_permission_parity import (
     ALL_SCOPES,
-    PUBLIC_ROUTE_EXCEPTIONS,
+    _expected_roles,
     _request,
     _routes,
     _snapshot,
@@ -194,9 +194,7 @@ def test_a_person_without_a_limit_gets_the_frozen_answer_on_every_route(kind) ->
                 public=row["public"],
             ):
                 allowed += role[0]
-        expected = snapshot[key][kind]
-        if (row["method"], row["path"]) in PUBLIC_ROUTE_EXCEPTIONS:
-            expected = "aov"
+        expected = _expected_roles(row, kind, snapshot)
         if allowed != expected:
             mismatches[key] = (expected, allowed)
 
