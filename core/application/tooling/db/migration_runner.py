@@ -62,6 +62,13 @@ from core.application.tooling.db.module_migration_guard import (
     _module_catalog_fingerprint,
     module_migration_violations,
 )
+from core.infrastructure.db.schema_contract import (
+    RELEASED_ROLE_PERMISSIONS_CHECKSUM,
+    ROLE_PERMISSIONS_MIGRATION,
+    core_migration_checksum_matches,
+    workflow_roles_have_account_key,
+)
+from core.infrastructure.db.schema_state import canonical_schema_fingerprint, fetch_schema_state
 from core.infrastructure.extension_runtime.package_identity import is_canonical_extension_id
 
 logger = logging.getLogger(__name__)
@@ -89,6 +96,10 @@ MIGRATION_RECONCILIATION_COMMAND = "./flow-steward database status --json"
 
 class MigrationError(RuntimeError):
     """Base class for migration runner failures."""
+
+
+class CanonicalMigrationHistoryMissingError(MigrationError):
+    """A database with an installed catalog cannot recreate its history from scratch."""
 
 
 class InvalidMigrationFilenameError(MigrationError, ValueError):
@@ -262,7 +273,7 @@ def inspect_migrations(conn, *, root: Path | None = None) -> dict[str, list[str]
             continue
         _raise_if_in_progress(path.name, recorded)
         checksum = migration_checksum(path.read_text(encoding="utf-8"))
-        if recorded != checksum:
+        if not core_migration_checksum_matches(conn.cursor, path.name, checksum, applied):
             drifted.append(path.name)
     return {"pending": pending, "drifted": drifted}
 
@@ -316,13 +327,115 @@ def _finalize_migration(conn, migration_id: str, checksum: str) -> None:
 MIGRATION_SEARCH_PATH = "public, pg_catalog"
 
 
-def _apply_transactional(conn, migration_id: str, content: str, checksum: str) -> None:
+_ROLE_BOOTSTRAP_STATE = "role_permissions_bootstrap"
+
+_ROLE_BOOTSTRAP_RECOVERY = (
+    "An initialized or populated database needs its installation migration history. "
+    "Restore the matching installation backup containing the migration ledger. "
+    "Without a matching backup, manually reconcile the catalog and ledger against the exact "
+    "release artifacts before retrying."
+)
+
+
+def canonical_role_bootstrap_pending(conn, *, root: Path | None = None) -> bool:
+    """Read the unfinished, release-bound marker written by canonical initialization."""
+    state = fetch_schema_state(conn, schema_key=_ROLE_BOOTSTRAP_STATE)
+    if state is None:
+        return False
+    if state["schema_fingerprint"] != canonical_schema_fingerprint(root):
+        raise MigrationError("Unfinished role bootstrap belongs to a different canonical schema")
+    if ROLE_PERMISSIONS_MIGRATION in fetch_applied_migrations(conn):
+        raise MigrationError("Unfinished role bootstrap already has a role migration ledger row")
+    return True
+
+
+def _require_clean_role_catalog(cur) -> None:
+    cur.execute(
+        """LOCK TABLE public.registry_workflows, public.users, public.roles,
+                      public.user_roles, public.role_permissions IN ACCESS EXCLUSIVE MODE"""
+    )
+    if not workflow_roles_have_account_key(cur):
+        raise MigrationError("Canonical role bootstrap requires the account-qualified workflow key")
+    cur.execute(
+        """SELECT NOT EXISTS (SELECT 1 FROM public.registry_workflows)
+              AND NOT EXISTS (SELECT 1 FROM public.users)
+              AND NOT EXISTS (SELECT 1 FROM public.roles)
+              AND NOT EXISTS (SELECT 1 FROM public.user_roles)
+              AND NOT EXISTS (SELECT 1 FROM public.role_permissions)"""
+    )
+    if not cur.fetchone()[0]:
+        raise CanonicalMigrationHistoryMissingError(_ROLE_BOOTSTRAP_RECOVERY)
+
+
+def _prepare_canonical_role_bootstrap(conn, *, root: Path | None) -> bool:
+    if canonical_role_bootstrap_pending(conn, root=root):
+        return True
+    if migrations_table_exists(conn):
+        return False
+    if fetch_schema_state(conn) is not None:
+        raise CanonicalMigrationHistoryMissingError(_ROLE_BOOTSTRAP_RECOVERY)
+    previous_autocommit = bool(getattr(conn, "autocommit", False))
+    _set_autocommit(conn, False)
+    try:
+        with conn.cursor() as cur:
+            _require_clean_role_catalog(cur)
+            cur.execute(
+                """INSERT INTO public.platform_schema_state (schema_key, schema_fingerprint)
+                   VALUES (%s, %s)""",
+                (_ROLE_BOOTSTRAP_STATE, canonical_schema_fingerprint(root)),
+            )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        _set_autocommit(conn, previous_autocommit)
+    return True
+
+
+def _apply_role_permissions_to_canonical_bootstrap(cur, content: str) -> None:
+    """Run the unchanged released SQL on a freshly loaded account-qualified baseline."""
+    _require_clean_role_catalog(cur)
+    cur.execute(
+        """ALTER TABLE public.registry_workflows
+           ADD CONSTRAINT migration_bootstrap_workflow_id_key UNIQUE (workflow_id)"""
+    )
+    cur.execute(content)
+    cur.execute(
+        """ALTER TABLE public.user_roles DROP CONSTRAINT user_roles_workflow_id_fkey;
+           ALTER TABLE public.user_roles ADD CONSTRAINT user_roles_workflow_id_fkey
+               FOREIGN KEY (workflow_account_id, workflow_id)
+               REFERENCES public.registry_workflows(account_id, workflow_id) ON DELETE CASCADE;
+           ALTER TABLE public.registry_workflows
+               DROP CONSTRAINT migration_bootstrap_workflow_id_key"""
+    )
+
+
+def _apply_transactional(
+    conn,
+    migration_id: str,
+    content: str,
+    checksum: str,
+    *,
+    canonical_bootstrap: bool = False,
+) -> None:
     previous_autocommit = bool(getattr(conn, "autocommit", False))
     _set_autocommit(conn, False)
     try:
         with conn.cursor() as cur:
             cur.execute(f"SET LOCAL search_path TO {MIGRATION_SEARCH_PATH}")
-            cur.execute(content)
+            if (
+                canonical_bootstrap
+                and migration_id == ROLE_PERMISSIONS_MIGRATION
+                and checksum == RELEASED_ROLE_PERMISSIONS_CHECKSUM
+            ):
+                _apply_role_permissions_to_canonical_bootstrap(cur, content)
+                cur.execute(
+                    "DELETE FROM public.platform_schema_state WHERE schema_key = %s",
+                    (_ROLE_BOOTSTRAP_STATE,),
+                )
+            else:
+                cur.execute(content)
         _record_migration(conn, migration_id, checksum)
         conn.commit()
     except Exception:
@@ -367,9 +480,13 @@ def _release_advisory_lock(conn) -> None:
         cur.execute("SELECT pg_advisory_unlock(%s)", (MIGRATION_ADVISORY_LOCK_KEY,))
 
 
-def _apply_core_file(conn, migration_id: str, content: str, checksum: str) -> None:
+def _apply_core_file(
+    conn, migration_id: str, content: str, checksum: str, *, canonical_bootstrap: bool
+) -> None:
     if parse_transactional(content):
-        _apply_transactional(conn, migration_id, content, checksum)
+        _apply_transactional(
+            conn, migration_id, content, checksum, canonical_bootstrap=canonical_bootstrap
+        )
     else:
         _apply_non_transactional(conn, migration_id, content, checksum)
 
@@ -378,12 +495,19 @@ def _apply_discovered_migrations(
     conn,
     *,
     root: Path | None = None,
+    canonical_bootstrap: bool = False,
 ) -> dict[str, Any]:
+    applied = fetch_applied_migrations(conn)
     return _apply_migration_files(
         conn,
         discover_migration_files(root),
-        fetch_applied_migrations(conn),
-        apply_file=_apply_core_file,
+        applied,
+        apply_file=lambda db, name, content, checksum: _apply_core_file(
+            db, name, content, checksum, canonical_bootstrap=canonical_bootstrap
+        ),
+        checksum_matches=lambda name, checksum: core_migration_checksum_matches(
+            conn.cursor, name, checksum, applied
+        ),
     )
 
 
@@ -393,6 +517,7 @@ def _apply_migration_files(
     already_applied: dict[str, str],
     *,
     apply_file: Callable[[Any, str, str, str], None],
+    checksum_matches: Callable[[str, str], bool] | None = None,
 ) -> dict[str, Any]:
     """Apply ``files`` not yet in ``already_applied``; the ledger is ``apply_file``'s.
 
@@ -408,7 +533,9 @@ def _apply_migration_files(
         existing = already_applied.get(migration_id)
         if existing is not None:
             _raise_if_in_progress(migration_id, existing)
-            if existing != checksum:
+            if existing != checksum and (
+                checksum_matches is None or not checksum_matches(migration_id, checksum)
+            ):
                 raise MigrationChecksumError(
                     "Checksum drift for already-applied migration "
                     f"{migration_id}: recorded {existing[:12]}…, "
@@ -446,12 +573,14 @@ def apply_pending_migrations(
     *,
     root: Path | None = None,
     acquire_lock: bool = True,
+    canonical_bootstrap: bool = False,
 ) -> dict[str, Any]:
     """Apply unapplied migrations, optionally reusing a caller-owned lock."""
 
     def work() -> dict[str, Any]:
+        role_bootstrap = canonical_bootstrap and _prepare_canonical_role_bootstrap(conn, root=root)
         ensure_migrations_table(conn)
-        return _apply_discovered_migrations(conn, root=root)
+        return _apply_discovered_migrations(conn, root=root, canonical_bootstrap=role_bootstrap)
 
     return _run_under_migration_lock(conn, acquire_lock=acquire_lock, work=work)
 
@@ -922,7 +1051,9 @@ def apply_module_migrations(
     return result["modules"][0]
 
 
-def run_pending_migrations(*, dsn: str | None = None, root: Path | None = None) -> dict[str, Any]:
+def run_pending_migrations(
+    *, dsn: str | None = None, root: Path | None = None, canonical_bootstrap: bool = False
+) -> dict[str, Any]:
     """Connect using the resolved DSN and apply pending ``db/migrations/`` files."""
     from core.application.tooling.db import init_db
     from core.infrastructure.db import psycopg_runtime
@@ -932,7 +1063,7 @@ def run_pending_migrations(*, dsn: str | None = None, root: Path | None = None) 
         raise RuntimeError("No Postgres DSN configured for SQL migrations")
     conn = psycopg_runtime.connect(resolved_dsn)
     try:
-        return apply_pending_migrations(conn, root=root)
+        return apply_pending_migrations(conn, root=root, canonical_bootstrap=canonical_bootstrap)
     finally:
         with contextlib.suppress(Exception):
             conn.close()

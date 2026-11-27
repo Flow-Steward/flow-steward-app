@@ -59,7 +59,7 @@ def test_clean_install_has_complete_llm_verification_schema(
             cur.execute("SELECT set_config('search_path', %s, false)", (migration_search_path,))
         target.commit()
 
-        pending = migration_runner.apply_pending_migrations(target)
+        pending = migration_runner.apply_pending_migrations(target, canonical_bootstrap=True)
 
         with target.cursor() as cur:
             cur.execute(
