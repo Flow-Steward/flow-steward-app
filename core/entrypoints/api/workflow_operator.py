@@ -9,7 +9,10 @@ from fastapi import APIRouter, Path, Query, Request
 from fastapi.responses import JSONResponse
 
 from core.application.management import ServiceError
-from core.application.management.guards import require_workflow_access
+from core.application.management.guards import (
+    require_unqualified_workflow_diagnostics,
+    require_workflow_access,
+)
 from core.application.management.query_models import (
     ProjectWorkflowEntrypointsView,
     PublicProjectWorkflowCatalogView,
@@ -238,6 +241,7 @@ def create_workflow_operator_router(
     def api_workflow_validate(request: Request, workflow_id: str):
         try:
             scope = request_scope(request, workflow_id=workflow_id)
+            require_unqualified_workflow_diagnostics(scope)
             require_workflow_access(scope, workflow_id)
             return workflow_operator_service().workflow_validate(workflow_id).dump()
         except ServiceError as exc:
@@ -245,16 +249,13 @@ def create_workflow_operator_router(
         except Exception as exc:
             return api_error_response(exc)
 
-    # GET /api/workflows/{workflow_id}/contract is owned by the admin authoring
-    # route. A second registration here was never reachable — Starlette
-    # dispatches the first match, and the admin router is included first — so it
-    # was a handler that existed, was tested, and could not be called. Run-facing
-    # contract lookup is the project-scoped route above, which stays gated.
-
+    # The default app mounts the authoring suggestions route first. This
+    # handler also serves deployments that mount the operator router alone.
     @router.get("/api/workflows/{workflow_id}/suggestions")
     def api_workflow_suggestions(request: Request, workflow_id: str):
         try:
             scope = request_scope(request, workflow_id=workflow_id)
+            require_unqualified_workflow_diagnostics(scope)
             require_workflow_access(scope, workflow_id)
             return workflow_operator_service().workflow_suggestions(workflow_id).dump()
         except ServiceError as exc:

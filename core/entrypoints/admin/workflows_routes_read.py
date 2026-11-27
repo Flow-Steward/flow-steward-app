@@ -8,7 +8,8 @@ from core.entrypoints.admin.workflows_projection import *  # NOSONAR
 from core.entrypoints.admin.workflows_scope import *  # NOSONAR
 from core.entrypoints.admin.workflows_connector_catalog import *  # NOSONAR
 from core.entrypoints.admin.workflows_models import *  # NOSONAR
-from core.application.management.errors import ServiceNotFoundError
+from core.application.management.errors import ServiceNotFoundError, ServiceScopeNotFoundError
+from core.application.management.guards import require_unqualified_workflow_diagnostics
 from core.application.management.query_models_workflow_editor import AgentFileFormatsView
 from core.application.workflows.execution_graph import EXECUTION_GRAPH_SETTING
 from core.application.workflows.workflow_action_contract import (
@@ -290,6 +291,13 @@ def _operator_editor_view(workflow: dict, interface: Any) -> dict[str, Any]:
     return {**view.model_dump(mode="json"), "compatibility": compatibility_tables()}
 
 
+def _require_unqualified_workflow_diagnostics(request: Request) -> None:
+    try:
+        require_unqualified_workflow_diagnostics(_request_scope(request))
+    except ServiceScopeNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 @router.get(
     "/{workflow_id}/contract-validation",
     responses={
@@ -303,7 +311,7 @@ def _operator_editor_view(workflow: dict, interface: Any) -> dict[str, Any]:
 )
 def get_workflow_contract_validation(workflow_id: str, request: Request):
     """Validate workflow readiness for enable/test/invoke operations."""
-    _request_scope(request)
+    _require_unqualified_workflow_diagnostics(request)
     db = _get_db()
     workflow, scope = _resolve_workflow_scope_target(db, request, workflow_id)
     if workflow is None:
@@ -333,7 +341,7 @@ def validate_workflow(workflow_id: str, request: Request):
     Alias for contract-validation that returns the issues array directly so
     UI and E2E tests can consume a stable ``[{type, message, ...}]`` shape.
     """
-    _request_scope(request)
+    _require_unqualified_workflow_diagnostics(request)
     db = _get_db()
     workflow, scope = _resolve_workflow_scope_target(db, request, workflow_id)
     if workflow is None:
@@ -363,7 +371,7 @@ def get_workflow_suggestions(workflow_id: str, request: Request):
     Derives suggestions from the contract-validation result.  Each suggestion
     describes an action that would resolve a detected issue.
     """
-    _request_scope(request)
+    _require_unqualified_workflow_diagnostics(request)
     db = _get_db()
     workflow, scope = _resolve_workflow_scope_target(db, request, workflow_id)
     if workflow is None:

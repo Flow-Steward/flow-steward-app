@@ -494,3 +494,25 @@ def test_portability_routes_call_the_operator_methods_with_the_cli_arguments(tmp
 
     assert without_scope(http.calls) == without_scope(cli_operator.calls)
     assert all(isinstance(kwargs["scope"], ScopeContext) for _name, kwargs in http.calls)
+
+
+def test_operator_router_alone_requires_project_for_place_bound_diagnostics():
+    service = _FakeWorkflowOperatorService()
+    app = FastAPI()
+    app.include_router(
+        create_workflow_operator_router(
+            workflow_operator_service=lambda: service,
+            request_scope=lambda _request, **_kwargs: ScopeContext(
+                account_id="acc_default", project_permissions={}
+            ),
+            service_error_response=_service_error_response,
+            api_error_response=lambda exc: JSONResponse({"error": str(exc)}, status_code=500),
+        )
+    )
+    client = TestClient(app)
+
+    for diagnostic in ("validate", "suggestions"):
+        response = client.get(f"/api/workflows/workflow-one/{diagnostic}")
+        assert response.status_code == 404
+
+    assert service.calls == []

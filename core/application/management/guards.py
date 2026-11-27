@@ -8,7 +8,7 @@ from core.application.auth.config import DEFAULT_ACCOUNT_ID
 from core.application.auth.principal import coerce_optional_project_id, coerce_optional_workflow_id
 from core.application.management.scope import ScopeContext
 
-from .errors import ServiceForbiddenError
+from .errors import ServiceForbiddenError, ServiceScopeNotFoundError
 
 # Sentinel value that never matches any real principal's account_id.
 # Records with an explicitly falsy account_id are treated as inaccessible.
@@ -245,6 +245,19 @@ def require_workflow_access(scope: ScopeContext, workflow_id: str) -> None:
         normalized = coerce_optional_workflow_id(workflow_id)
         if not normalized or normalized not in scope.allowed_workflow_ids:
             raise ServiceForbiddenError(ACCESS_DENIED_MESSAGE)
+
+
+def require_unqualified_workflow_diagnostics(scope: ScopeContext) -> None:
+    """A place-bound caller must use a project-qualified diagnostic route."""
+    if (
+        scope.allowed_project_ids
+        or scope.allowed_workspace_ids
+        or scope.project_permissions is not None
+        or scope.workspace_permissions is not None
+        or scope.workflow_permissions is not None
+        or scope.project_workflow_ids is not None
+    ):
+        raise ServiceScopeNotFoundError("Workflow not found. Use the project workflow route.")
 
 
 def is_default_workflow_catalog_account(scope: ScopeContext) -> bool:
