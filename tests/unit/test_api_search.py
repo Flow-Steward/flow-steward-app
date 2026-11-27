@@ -292,7 +292,7 @@ def test_global_search_categories_cover_every_user_visible_catalog_entity() -> N
         "datasets": "Datasets",
         "saved_queries": "Saved queries",
         "data_connections": "Data connections",
-        "model_providers": "Model providers",
+        "model_providers": "Chat Models",
         "model_routes": "Model routes",
         "users": "Users",
         "workspaces": "Workspaces",
@@ -301,4 +301,8 @@ def test_global_search_categories_cover_every_user_visible_catalog_entity() -> N
     assert global_search_category_groups("data_connections") == (
         "data_connections",
         ("data_connections",),
+    )
+    assert global_search_category_groups("model_providers") == (
+        "model_providers",
+        ("model_providers",),
     )
