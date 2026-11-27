@@ -163,14 +163,24 @@ class WorkflowPortabilityHookBindingsMixin:
             self.db, account_id=account_id or self.account_id, actor=actor
         )
 
-    def _hook_binding_collector(self, project_id: str) -> HookBindingCollector | None:
+    def _hook_binding_collector(
+        self,
+        project_id: str,
+        *,
+        child_lookup: Callable[[str], dict[str, Any] | None] | None = None,
+    ) -> HookBindingCollector | None:
         """Without a project there is no binding to export (the admin YAML route)."""
         project_id = _text(project_id)
         if not project_id:
             return None
-        return HookBindingCollector(
-            lambda workflow_id: self._project_hook_bindings(workflow_id, project_id)
-        )
+
+        def permitted_bindings(workflow_id: str) -> list[dict[str, Any]]:
+            entries = self._project_hook_bindings(workflow_id, project_id)
+            if child_lookup is None:
+                return entries
+            return [row for row in entries if child_lookup(row["target_workflow_id"]) is not None]
+
+        return HookBindingCollector(permitted_bindings)
 
     def _project_hook_bindings(self, workflow_id: str, project_id: str) -> list[dict[str, Any]]:
         """The active binding of each hook *workflow_id* declares, in *project_id*."""
@@ -203,7 +213,10 @@ class WorkflowPortabilityHookBindingsMixin:
         return entries
 
     def _hook_binding_dependencies(
-        self, entries: list[dict[str, Any]]
+        self,
+        entries: list[dict[str, Any]],
+        *,
+        child_lookup: Callable[[str], dict[str, Any] | None] | None = None,
     ) -> dict[str, list[dict[str, Any]]]:
         """Each bound child as a child workflow dependency (and its extension, if any)."""
         rows: dict[tuple[str, str], dict[str, Any]] = {}
@@ -223,7 +236,9 @@ class WorkflowPortabilityHookBindingsMixin:
         sections: dict[str, list[dict[str, Any]]] = {"child_workflows": [], "extensions": []}
         section_of = {"child_workflow": "child_workflows", "extension": "extensions"}
         for item in sorted(rows.values(), key=lambda row: (row["dependency_type"], row["ref"])):
-            sections[section_of[item["dependency_type"]]].append(self._dependency_snapshot(item))
+            sections[section_of[item["dependency_type"]]].append(
+                self._dependency_snapshot(item, child_lookup=child_lookup)
+            )
         return sections
 
     # -- import preflight ----------------------------------------------------

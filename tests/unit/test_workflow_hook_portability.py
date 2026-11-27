@@ -280,7 +280,9 @@ def _portability(db, bindings):
     return service
 
 
-def _source(*, include_children: bool = True, project_id: str = PROJECT) -> dict:
+def _source(
+    *, include_children: bool = True, project_id: str = PROJECT, child_allowed=None
+) -> dict:
     import yaml
 
     from tests.unit.test_workflow_portability import _PortabilityDB
@@ -288,7 +290,10 @@ def _source(*, include_children: bool = True, project_id: str = PROJECT) -> dict
     db = _PortabilityDB(workflows={"invoice_flow": _owner_row(), "buyer_fix": _child_row()})
     bindings = _Bindings(db, {(PROJECT, "invoice_flow", "before_invoice"): _bound()})
     text = _portability(db, bindings).export_yaml(
-        "invoice_flow", include_children=include_children, project_id=project_id
+        "invoice_flow",
+        include_children=include_children,
+        project_id=project_id,
+        child_allowed=child_allowed,
     )
     return yaml.safe_load(text)
 
@@ -307,7 +312,7 @@ def _target(*rows: dict):
 
 
 def test_a_project_export_carries_the_binding_and_its_child() -> None:
-    bundle = _source()
+    bundle = _source(child_allowed=lambda workflow_id: workflow_id == "buyer_fix")
 
     assert bundle["hook_bindings"] == [
         {
@@ -340,6 +345,18 @@ def test_without_children_the_bound_child_stays_a_dependency() -> None:
         "buyer_fix"
     ]
     assert bundle["hook_bindings"][0]["target_workflow_id"] == "buyer_fix"
+
+
+@pytest.mark.parametrize("include_children", [True, False])
+def test_project_export_omits_a_binding_when_its_target_is_outside_scope(
+    include_children: bool,
+) -> None:
+    bundle = _source(include_children=include_children, child_allowed=lambda _workflow_id: False)
+
+    assert [row["workflow_id"] for row in bundle["workflows"]] == ["invoice_flow"]
+    assert "hook_bindings" not in bundle
+    assert "child_workflow_ids" not in bundle["metadata"]
+    assert bundle["dependencies"]["child_workflows"] == []
 
 
 def test_an_export_without_a_project_has_no_binding_section() -> None:

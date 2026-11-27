@@ -9,7 +9,10 @@ from core.entrypoints.admin.workflows_scope import *  # NOSONAR
 from core.entrypoints.admin.workflows_connector_catalog import *  # NOSONAR
 from core.entrypoints.admin.workflows_models import *  # NOSONAR
 from core.application.management.errors import ServiceNotFoundError, ServiceScopeNotFoundError
-from core.application.management.guards import require_unqualified_workflow_diagnostics
+from core.application.management.guards import (
+    require_unqualified_workflow_diagnostics,
+    workflow_export_child_authorizer,
+)
 from core.application.management.query_models_workflow_editor import AgentFileFormatsView
 from core.application.workflows.execution_graph import EXECUTION_GRAPH_SETTING
 from core.application.workflows.workflow_action_contract import (
@@ -112,6 +115,9 @@ def export_workflow_yaml(
             reference_only=reference_only,
             allowed_project_ids=frozenset(getattr(scope, "allowed_project_ids", None) or ()),
             allowed_workspace_ids=frozenset(getattr(scope, "allowed_workspace_ids", None) or ()),
+            child_allowed=workflow_export_child_authorizer(
+                scope, lambda: _project_store_for_admin_import(db)
+            ),
         )
     except WorkflowPortabilityError as exc:
         _raise_portability_http_error(exc)

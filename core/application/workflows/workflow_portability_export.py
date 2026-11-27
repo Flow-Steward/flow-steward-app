@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from datetime import UTC, datetime
+from functools import cache
 from typing import Any
 
 import yaml
@@ -62,6 +63,7 @@ class WorkflowPortabilityExportMixin:
         reference_only: bool = False,
         allowed_project_ids: frozenset[str] = frozenset(),
         allowed_workspace_ids: frozenset[str] = frozenset(),
+        child_allowed: Callable[[str], bool] | None = None,
     ) -> str:
         """The workflow (and, with *include_children*, what it calls) as one bundle.
 
@@ -83,9 +85,16 @@ class WorkflowPortabilityExportMixin:
                 code="workflow_not_found",
                 status_code=404,
             )
-        bindings = self._hook_binding_collector(project_id)
+        child_lookup = (
+            self._authorized_child_lookup(workflow, child_allowed)
+            if child_allowed is not None
+            else None
+        )
+        bindings = self._hook_binding_collector(project_id, child_lookup=child_lookup)
         bound = bindings.targets if bindings is not None else None
-        workflows, dependencies = self._export_entry(workflow_id, workflow)
+        workflows, dependencies = self._export_entry(
+            workflow_id, workflow, child_lookup=child_lookup
+        )
         full_sources = [workflow] if self._full_export(workflow_id) else []
         if bound is not None:
             bound(workflow)
@@ -93,8 +102,12 @@ class WorkflowPortabilityExportMixin:
         if include_children:
             # One file is then a complete template: every workflow the root invokes,
             # and every workflow those invoke, travels with it.
-            for child_id, child in self._child_workflows(workflow, bound=bound):
-                child_entries, child_dependencies = self._export_entry(child_id, child)
+            for child_id, child in self._child_workflows(
+                workflow, bound=bound, child_lookup=child_lookup
+            ):
+                child_entries, child_dependencies = self._export_entry(
+                    child_id, child, child_lookup=child_lookup
+                )
                 workflows.extend(child_entries)
                 dependencies = _merge_dependency_sections(dependencies, child_dependencies)
                 child_ids.append(child_id)
@@ -123,7 +136,8 @@ class WorkflowPortabilityExportMixin:
         binding_entries = bindings.entries if bindings is not None else []
         if binding_entries:
             dependencies = _merge_dependency_sections(
-                dependencies, self._hook_binding_dependencies(binding_entries)
+                dependencies,
+                self._hook_binding_dependencies(binding_entries, child_lookup=child_lookup),
             )
 
         bundle = {
@@ -174,18 +188,45 @@ class WorkflowPortabilityExportMixin:
         return not (policy.get("protected") and not policy.get("full_export_allowed"))
 
     def _export_entry(
-        self, workflow_id: str, workflow: dict[str, Any]
+        self,
+        workflow_id: str,
+        workflow: dict[str, Any],
+        *,
+        child_lookup: Callable[[str], dict[str, Any] | None] | None = None,
     ) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
         """One workflow's bundle entry and dependency section, honouring export policy."""
         if not self._full_export(workflow_id):
             return [self._extension_workflow_ref(workflow)], self._reference_dependencies(workflow)
-        return [self._workflow_definition(workflow)], self.export_dependency_section(workflow)
+        return [self._workflow_definition(workflow)], self.export_dependency_section(
+            workflow, child_lookup=child_lookup
+        )
+
+    def _authorized_child_lookup(
+        self, root: dict[str, Any], allowed: Callable[[str], bool]
+    ) -> Callable[[str], dict[str, Any] | None]:
+        """One authorized record source for traversal, bindings and dependency metadata."""
+        root_id = _text(root.get("workflow_id"))
+        root_account = _text(root.get("account_id"))
+
+        @cache
+        def lookup(workflow_id: str) -> dict[str, Any] | None:
+            if workflow_id == root_id:
+                return root
+            if not allowed(workflow_id):
+                return None
+            child = _call_db_get(self.db, "get_workflow", workflow_id)
+            if isinstance(child, dict) and _text(child.get("account_id")) == root_account:
+                return child
+            return None
+
+        return lookup
 
     def _child_workflows(
         self,
         root: dict[str, Any],
         *,
         bound: Callable[[dict[str, Any]], list[str]] | None = None,
+        child_lookup: Callable[[str], dict[str, Any] | None] | None = None,
     ) -> list[tuple[str, dict[str, Any]]]:
         """Every workflow the root invokes, transitively, from the root's own account.
 
@@ -209,7 +250,11 @@ class WorkflowPortabilityExportMixin:
             if not child_id or child_id in seen:
                 continue
             seen.add(child_id)
-            child = _call_db_get(self.db, "get_workflow", child_id)
+            child = (
+                child_lookup(child_id)
+                if child_lookup is not None
+                else _call_db_get(self.db, "get_workflow", child_id)
+            )
             if not isinstance(child, dict):
                 continue
             if _text(child.get("account_id")) != root_account:
@@ -230,7 +275,11 @@ class WorkflowPortabilityExportMixin:
         )
 
     def discover_dependencies(
-        self, workflow: dict[str, Any], *, include_stored: bool = True
+        self,
+        workflow: dict[str, Any],
+        *,
+        include_stored: bool = True,
+        child_lookup: Callable[[str], dict[str, Any] | None] | None = None,
     ) -> list[dict[str, Any]]:
         """Dependencies of one workflow; ``include_stored`` adds its stored runtime rows.
 
@@ -307,7 +356,9 @@ class WorkflowPortabilityExportMixin:
                     required=not bool(step.get("optional", False)),
                 )
                 projected = parse_projected_identity(child_workflow_id)
-                if projected.get("install_id"):
+                if projected.get("install_id") and (
+                    child_lookup is None or child_lookup(child_workflow_id) is not None
+                ):
                     _add_dependency(
                         dependencies,
                         "extension",
@@ -393,7 +444,15 @@ class WorkflowPortabilityExportMixin:
             for step in _workflow_steps(workflow)
             if "action" in _as_dict(_as_dict(step.get("override")).get("invoke_workflow"))
         }
-        runtime_deps = _as_list(settings.get("workflow_runtime_dependencies"))
+        configured_runtime_deps = _as_list(settings.get("workflow_runtime_dependencies"))
+        configured_children = set(workflow_child_refs(workflow))
+        configured_children.update(
+            _text(dep.get("dependency_ref") or dep.get("ref"))
+            for dep in configured_runtime_deps
+            if isinstance(dep, dict)
+            and _text(dep.get("dependency_kind") or dep.get("type")) == "child_workflow"
+        )
+        runtime_deps = list(configured_runtime_deps)
         if workflow_id and include_stored:
             runtime_deps.extend(_list_runtime_dependencies(self.db, workflow_id))
         for dep in runtime_deps:
@@ -407,6 +466,12 @@ class WorkflowPortabilityExportMixin:
             if dep_kind == "child_workflow":
                 if dep_ref in action_implementations:
                     continue  # the extension's own workflow behind an action step
+                if (
+                    child_lookup is not None
+                    and dep_ref not in configured_children
+                    and child_lookup(dep_ref) is None
+                ):
+                    continue
                 _add_dependency(dependencies, "child_workflow", dep_ref, source=source)
             elif dep_kind == "published_block":
                 block_key = _text(dep.get("block_key") or dep_ref)
@@ -439,7 +504,10 @@ class WorkflowPortabilityExportMixin:
         )
 
     def export_dependency_section(
-        self, workflow: dict[str, Any]
+        self,
+        workflow: dict[str, Any],
+        *,
+        child_lookup: Callable[[str], dict[str, Any] | None] | None = None,
     ) -> dict[str, list[dict[str, Any]]]:
         section_map = {
             "agent": "agents",
@@ -451,11 +519,13 @@ class WorkflowPortabilityExportMixin:
             "project_connection": "project_connections",
         }
         dependencies = {section: [] for section in section_map.values()}
-        for item in self.discover_dependencies(workflow):
+        for item in self.discover_dependencies(workflow, child_lookup=child_lookup):
             section_name = section_map.get(item["dependency_type"])
             if not section_name:
                 continue
-            dependencies[section_name].append(self._dependency_snapshot(item))
+            dependencies[section_name].append(
+                self._dependency_snapshot(item, child_lookup=child_lookup)
+            )
         return dependencies
 
     def import_dependency_options(

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from functools import cache
 from typing import Any
 
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
@@ -258,6 +260,86 @@ def require_unqualified_workflow_diagnostics(scope: ScopeContext) -> None:
         or scope.project_workflow_ids is not None
     ):
         raise ServiceScopeNotFoundError("Workflow not found. Use the project workflow route.")
+
+
+def workflow_export_child_authorizer(
+    scope: ScopeContext,
+    project_store: Callable[[], Any] | None,
+    *,
+    project_id: str = "",
+) -> Callable[[str], bool] | None:
+    """Authorize children in the exporting project, or in a visible project for restricted catalog exports."""
+    if (
+        not project_id
+        and scope.principal_type in {"admin", "system_actor"}
+        and scope.auth_source in {None, "local", "external"}
+        and not (
+            scope.token_scopes
+            or scope.allowed_workflow_ids
+            or scope.allowed_project_ids
+            or scope.allowed_workspace_ids
+            or scope.project_id
+            or scope.workspace_id
+            or scope.project_permissions is not None
+            or scope.workflow_permissions is not None
+            or scope.project_workflow_ids is not None
+            or scope.workspace_permissions is not None
+        )
+    ):
+        return None
+
+    @cache
+    def linked_projects_by_workflow() -> dict[str, list[dict[str, Any]]]:
+        store = project_store() if project_store is not None else None
+        if project_id:
+            get_project = getattr(store, "get_project", None)
+            get_links = getattr(store, "get_project_workflows", None)
+            project = get_project(project_id) if callable(get_project) else None
+            if not isinstance(project, dict) or not callable(get_links):
+                return {}
+            return {
+                str(link["workflow_id"]): [project]
+                for link in get_links(project_id, enabled_only=False, include_deleted=False) or []
+                if isinstance(link, dict) and link.get("workflow_id")
+            }
+        get_links = getattr(store, "list_active_project_workflow_bindings", None)
+        linked: dict[str, list[dict[str, Any]]] = {}
+        for link in get_links(account_id=scope.account_id) or [] if callable(get_links) else []:
+            if not isinstance(link, dict) or not link.get("workflow_id"):
+                continue
+            linked.setdefault(str(link["workflow_id"]), []).append(
+                {
+                    "id": link.get("project_id"),
+                    "account_id": link.get("account_id"),
+                    "workspace_id": link.get("workspace_id"),
+                }
+            )
+        return linked
+
+    def allowed(workflow_id: str) -> bool:
+        for project in linked_projects_by_workflow().get(workflow_id, []):
+            candidate_project = coerce_optional_project_id(project.get("id"))
+            workspace = _normalize_account_id(project.get("workspace_id"))
+            if candidate_project is None or (
+                not project_id
+                and (
+                    (scope.project_id and candidate_project != str(scope.project_id))
+                    or (scope.workspace_id and workspace != scope.workspace_id)
+                )
+            ):
+                continue
+            if scope.allowed_workspace_ids and workspace not in scope.allowed_workspace_ids:
+                continue
+            if not workflow_in_scope_limit(scope, candidate_project, workflow_id):
+                continue
+            try:
+                require_workflow_permission(scope, project, workflow_id, "workflows.read")
+            except ServiceForbiddenError:
+                continue
+            return True
+        return False
+
+    return allowed
 
 
 def is_default_workflow_catalog_account(scope: ScopeContext) -> bool:

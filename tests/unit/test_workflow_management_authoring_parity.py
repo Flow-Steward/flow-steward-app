@@ -21,14 +21,17 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
-from fastapi import FastAPI
+import yaml
+from fastapi import APIRouter, FastAPI
+from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
 from core.application.management.command_models import WorkflowRunInput
 from core.application.management.command_specs.registry import PUBLIC_COMMAND_SPECS
 from core.application.management.errors import ServiceError, ServiceForbiddenError
-from core.application.management.scope import ScopeContext
+from core.application.management.guards import workflow_export_child_authorizer
+from core.application.management.scope import ScopeContext, normalize_scope
 from core.application.management.workflow_operator_service import WorkflowOperatorService
 from core.application.workflows.authoring.service import WorkflowAuthoringService
 from core.application.workflows.workflow_authoring_requests import (
@@ -36,7 +39,10 @@ from core.application.workflows.workflow_authoring_requests import (
     WorkflowDraftInput,
 )
 from core.application.workflows.workflow_portability import WorkflowPortabilityService
-from core.entrypoints.api.workflow_operator_portability import WorkflowImportBody
+from core.entrypoints.api.workflow_operator_portability import (
+    WorkflowImportBody,
+    register_workflow_portability_routes,
+)
 from core.entrypoints.cli.platform.service_bindings import workflow_authoring as bindings
 from core.entrypoints.cli.platform.service_bindings.common import (
     cli_admin_scope,
@@ -256,6 +262,8 @@ def test_each_binding_calls_its_operator_method_with_the_matching_scope(bundle_f
             assert scope.principal_type == "system_actor", command_id
             if command_id not in _UNSCOPED_COMMANDS:
                 assert scope.allowed_project_ids == frozenset({PROJECT_ID}), command_id
+            if command_id == "workflows.export":
+                assert scope.allowed_workflow_ids == frozenset()
 
 
 def test_bundle_bodies_reach_the_service_as_the_route_passes_them(bundle_file) -> None:
@@ -400,6 +408,138 @@ def _operator(store: _Store, **stores: Any) -> WorkflowOperatorService:
         registry_db_provider=lambda: store,
         **stores,
     )
+
+
+@pytest.mark.parametrize("include_children", [True, False])
+def test_project_export_obeys_the_admin_tokens_child_workflow_scope(
+    monkeypatch, include_children: bool
+) -> None:
+    def definition(workflow_id: str, *children: str) -> dict[str, Any]:
+        return linear_workflow(
+            *(
+                {
+                    "step_id": f"invoke_{index}",
+                    "step_kind": "invoke_workflow",
+                    "override": {"invoke_workflow": {"workflow_id": child}},
+                }
+                for index, child in enumerate(children)
+            ),
+            workflow_id=workflow_id,
+            account_id=DEFAULT_ACCOUNT_ID,
+            display_name=f"Display name for {workflow_id}",
+            description=f"Description for {workflow_id}",
+        )
+
+    store = _Store(definition(WORKFLOW_ID, "local_child", "other_project", "restricted_child"))
+    store.rows.update(
+        {
+            "local_child": definition("local_child", "local_grandchild"),
+            "local_grandchild": definition("local_grandchild"),
+            "other_project": definition("other_project"),
+            "restricted_child": definition("restricted_child", "via_hidden"),
+            "via_hidden": definition("via_hidden"),
+        }
+    )
+    records_read = []
+    saved_reader = store.get_workflow
+
+    def read(workflow_id: str) -> dict[str, Any] | None:
+        records_read.append(workflow_id)
+        return saved_reader(workflow_id)
+
+    monkeypatch.setattr(store, "get_workflow", read)
+    monkeypatch.setattr(WorkflowPortabilityService, "_project_hook_bindings", lambda *_args: [])
+    project_store = SimpleNamespace(
+        get_project=lambda project_id: {
+            "id": project_id,
+            "account_id": DEFAULT_ACCOUNT_ID,
+            "workspace_id": "home_workspace",
+        },
+        get_project_workflows=lambda *_args, **_kwargs: [
+            {"workflow_id": workflow_id}
+            for workflow_id in store.rows
+            if workflow_id != "other_project"
+        ],
+    )
+    service = _operator(store, get_project_store=lambda: project_store)
+    scope = ScopeContext(
+        account_id=DEFAULT_ACCOUNT_ID,
+        principal_type="admin",
+        auth_source="personal_token",
+        token_scopes=frozenset({"admin:all"}),
+        allowed_project_ids=frozenset({PROJECT_ID}),
+        allowed_workspace_ids=frozenset({"home_workspace"}),
+        allowed_workflow_ids=frozenset(
+            {WORKFLOW_ID, "local_child", "local_grandchild", "other_project", "via_hidden"}
+        ),
+    )
+
+    router = APIRouter()
+    register_workflow_portability_routes(
+        router,
+        workflow_operator_service=lambda _request: service,
+        request_scope=lambda _request, *, project_id: normalize_scope(scope, project_id=project_id),
+        service_error_response=lambda error: JSONResponse(
+            {"error": str(error)}, status_code=error.status_code
+        ),
+        api_error_response=lambda error: JSONResponse({"error": str(error)}, status_code=500),
+    )
+    app = FastAPI()
+    app.include_router(router)
+    response = TestClient(app).get(
+        f"/api/projects/{PROJECT_ID}/workflows/{WORKFLOW_ID}/export",
+        params={"include_children": include_children},
+    )
+
+    assert response.status_code == 200, response.text
+    bundle = yaml.safe_load(response.json()["bundle_yaml"])
+    allowed_children = ["local_child", "local_grandchild"] if include_children else []
+    assert [row["workflow_id"] for row in bundle["workflows"]] == [WORKFLOW_ID, *allowed_children]
+    assert bundle["metadata"].get("child_workflow_ids", []) == allowed_children
+    dependencies = {row["workflow_id"]: row for row in bundle["dependencies"]["child_workflows"]}
+    for ref in ("other_project", "restricted_child"):
+        assert dependencies[ref] == {
+            "workflow_id": ref,
+            "required": True,
+            "sources": ["invoke_1" if ref == "other_project" else "invoke_2"],
+        }
+    assert dependencies["local_child"]["display_name"] == "Display name for local_child"
+    assert {"other_project", "restricted_child", "via_hidden"}.isdisjoint(records_read)
+
+
+def test_catalog_export_authorizes_children_against_the_admin_token_project_and_workspace() -> None:
+    def link(workflow_id: str, project_id: str, workspace_id: str) -> dict[str, str]:
+        return {
+            "workflow_id": workflow_id,
+            "project_id": project_id,
+            "workspace_id": workspace_id,
+            "account_id": DEFAULT_ACCOUNT_ID,
+        }
+
+    project_store = SimpleNamespace(
+        list_active_project_workflow_bindings=lambda *, account_id: [
+            link("local_child", PROJECT_ID, "home_workspace"),
+            link("different_workspace", PROJECT_ID, "away_workspace"),
+            link("different_project", "other-project", "home_workspace"),
+            link("outside_workflow_allowlist", PROJECT_ID, "home_workspace"),
+        ]
+    )
+    scope = ScopeContext(
+        account_id=DEFAULT_ACCOUNT_ID,
+        principal_type="admin",
+        auth_source="personal_token",
+        token_scopes=frozenset({"admin:all"}),
+        allowed_project_ids=frozenset({PROJECT_ID}),
+        allowed_workspace_ids=frozenset({"home_workspace"}),
+        allowed_workflow_ids=frozenset({"local_child", "different_workspace", "different_project"}),
+    )
+
+    allowed = workflow_export_child_authorizer(scope, lambda: project_store)
+
+    assert allowed is not None and allowed("local_child")
+    for ref in ("different_workspace", "different_project", "outside_workflow_allowlist"):
+        assert not allowed(ref)
+    assert workflow_export_child_authorizer(cli_admin_scope(), None) is None
 
 
 _INSERT = {
@@ -652,7 +792,7 @@ def test_definition_export_import_and_stats_call_the_routes_services(monkeypatch
     monkeypatch.setattr(
         WorkflowPortabilityService,
         "export_yaml",
-        lambda self, workflow_id, *, include_children=False, project_id="", reference_only=False, allowed_project_ids=frozenset(), allowed_workspace_ids=frozenset(): (
+        lambda self, workflow_id, *, include_children=False, project_id="", reference_only=False, allowed_project_ids=frozenset(), allowed_workspace_ids=frozenset(), child_allowed=None: (
             calls.append(("export_yaml", (workflow_id, include_children, project_id)))
             or "kind: bundle\n"
         ),
