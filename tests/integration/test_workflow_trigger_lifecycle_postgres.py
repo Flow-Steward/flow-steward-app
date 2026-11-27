@@ -110,7 +110,7 @@ def trigger_owner(disposable_db, monkeypatch):
 
 def _delete(owner, path):
     if path == "registry":
-        owner.registry.delete_workflow(owner.workflow)
+        owner.registry.delete_workflow(owner.workflow, account_id=owner.scope.account_id)
     else:
         owner.service.trash("registry_workflow", owner.workflow, scope=owner.scope)
 
@@ -784,7 +784,7 @@ def test_delete_history_captures_editor_commit_before_workflow_lock(
     from core.application.workflows import workflow_trigger_lifecycle as lifecycle
 
     owner = trigger_owner
-    old = owner.registry.get_workflow(owner.workflow)
+    old = owner.registry.get_workflow(owner.workflow, account_id=owner.scope.account_id)
     assert old["revision"] == 1
     assert old["steps"] == []
     original_lock = lifecycle.lock_workflow_owner
@@ -903,7 +903,7 @@ def test_concurrent_registry_delete_loser_preserves_actual_admin_404(trigger_own
     original_lock = lifecycle.lock_workflow_owner
     ordering = []
     reloads = []
-    initial = owner.registry.get_workflow(owner.workflow)
+    initial = owner.registry.get_workflow(owner.workflow, account_id=owner.scope.account_id)
     monkeypatch.setattr(routes, "_get_db", lambda: owner.registry)
     monkeypatch.setattr(routes, "_resolve_workflow_scope_target", lambda *_: (initial, owner.scope))
     monkeypatch.setattr(routes, "_assert_workflow_mutation_allowed", lambda *_: None)
@@ -926,7 +926,7 @@ def test_concurrent_registry_delete_loser_preserves_actual_admin_404(trigger_own
     def winner_then_lock(cursor, workflow_id, **kwargs):
         with monkeypatch.context() as patch:
             patch.setattr(lifecycle, "lock_workflow_owner", original_lock)
-            winner.delete_workflow(owner.workflow)
+            winner.delete_workflow(owner.workflow, account_id=owner.scope.account_id)
         ordering.append("winner committed")
         return original_lock(cursor, workflow_id, **kwargs)
 

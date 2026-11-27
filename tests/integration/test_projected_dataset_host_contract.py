@@ -232,6 +232,7 @@ def test_projected_dataset_bridge_write_rolls_back_on_pinned_postgres_transactio
 
 def test_policy_read_returns_an_idle_connection_before_registry_use() -> None:
     """A policy SELECT must not poison the shared PostgreSQL pool."""
+    from core.application.auth.config import DEFAULT_ACCOUNT_ID
     from core.application.registry.db_store import RegistryDBStore
     from core.infrastructure.db.db_pool import _TRANSACTION_STATUS_IDLE
     from core.infrastructure.security.policy_loader import (
@@ -253,4 +254,9 @@ def test_policy_read_returns_an_idle_connection_before_registry_use() -> None:
         pool.putconn(conn)
 
     # This is the next pooled DB consumer in the reported failure sequence.
-    assert RegistryDBStore(dsn).get_workflow(f"missing-{uuid.uuid4().hex}") is None
+    assert (
+        RegistryDBStore(dsn).get_workflow(
+            f"missing-{uuid.uuid4().hex}", account_id=DEFAULT_ACCOUNT_ID
+        )
+        is None
+    )

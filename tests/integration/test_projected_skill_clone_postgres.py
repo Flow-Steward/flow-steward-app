@@ -16,6 +16,7 @@ from core.application.management.errors import ServiceError
 from core.application.management.scope import ScopeContext
 from core.application.registry.db_store import RegistryDBStore
 from core.application.registry.projected_artifact_rows import projection_bridge_id
+from core.application.registry.workflow_account import workflow_account_scope
 
 pytestmark = pytest.mark.integration
 
@@ -326,13 +327,16 @@ def test_projected_skill_release_refresh_replaces_inherited_contract(
                 }
             )
         )
-        materialize_projected_skill_anchors(
-            store,
-            account_id=DEFAULT_ACCOUNT_ID,
-            install_id=install.install_id,
-            release_id=release.release_id,
-            projections=runtime.list_projections(account_id=DEFAULT_ACCOUNT_ID, only_active=False),
-        )
+        with workflow_account_scope(DEFAULT_ACCOUNT_ID):
+            materialize_projected_skill_anchors(
+                store,
+                account_id=DEFAULT_ACCOUNT_ID,
+                install_id=install.install_id,
+                release_id=release.release_id,
+                projections=runtime.list_projections(
+                    account_id=DEFAULT_ACCOUNT_ID, only_active=False
+                ),
+            )
         assert [
             (row["name"], row["type"], row["source"]) for row in store.get_agent_inputs(target_id)
         ] == [

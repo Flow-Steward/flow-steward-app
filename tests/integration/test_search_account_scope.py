@@ -15,8 +15,8 @@ visible to every account. The predicate also carried a bare
 
 `c0ae854` replaced both with `(account_id = %s OR (account_id IS NULL AND
 scope_kind = 'system'))`. That landed after the audit baseline, so it is
-re-verified here against real rows in two real accounts rather than by reading
-the SQL.
+re-verified here against real rows in two accounts. Current registry workflows
+require account ownership even for rows whose kind is system.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ PRE_FIX_PREDICATE = (
 )
 
 
-def _insert_workflow(conn, *, key: str, account_id: str | None, scope_kind: str) -> str:
+def _insert_workflow(conn, *, key: str, account_id: str, scope_kind: str) -> str:
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -68,7 +68,7 @@ def _visible_to(conn, account_id: str, keys: list[str], *, predicate: str) -> se
 
 @pytest.fixture
 def workflows(two_tenants, disposable_db_conn):
-    """One workflow per account, one true system workflow, one default-account row."""
+    """Own workflows, a system-kind row owned by A, and a default-account row."""
     from core.application.auth.config import DEFAULT_ACCOUNT_ID
 
     suffix = uuid.uuid4().hex[:8]
@@ -84,7 +84,12 @@ def workflows(two_tenants, disposable_db_conn):
     _insert_workflow(
         disposable_db_conn, key=keys["b"], account_id=two_tenants.b.account_id, scope_kind="account"
     )
-    _insert_workflow(disposable_db_conn, key=keys["system"], account_id=None, scope_kind="system")
+    _insert_workflow(
+        disposable_db_conn,
+        key=keys["system"],
+        account_id=two_tenants.a.account_id,
+        scope_kind="system",
+    )
     # The row the audit was worried about: stamped with the fallback account by
     # some unstamped code path, not deliberately shared.
     _insert_workflow(
@@ -128,17 +133,16 @@ class TestAccountScopedSearch:
 
         assert workflows["b"] not in visible
 
-    def test_a_true_system_workflow_is_visible_to_both(
+    def test_system_kind_does_not_widen_account_visibility(
         self, two_tenants, disposable_db_conn, workflows
     ):
-        for tenant in (two_tenants.a, two_tenants.b):
-            visible = _visible_to(
-                disposable_db_conn,
-                tenant.account_id,
-                list(workflows.values()),
-                predicate=SCOPE_PREDICATE,
-            )
-            assert workflows["system"] in visible
+        keys = list(workflows.values())
+        assert workflows["system"] in _visible_to(
+            disposable_db_conn, two_tenants.a.account_id, keys, predicate=SCOPE_PREDICATE
+        )
+        assert workflows["system"] not in _visible_to(
+            disposable_db_conn, two_tenants.b.account_id, keys, predicate=SCOPE_PREDICATE
+        )
 
     def test_a_default_account_row_is_not_globally_visible(
         self, two_tenants, disposable_db_conn, workflows
@@ -153,7 +157,7 @@ class TestAccountScopedSearch:
 
         assert workflows["default_account"] not in visible
 
-    def test_each_account_sees_exactly_its_own_plus_system(
+    def test_each_account_sees_exactly_its_own_workflows(
         self, two_tenants, disposable_db_conn, workflows
     ):
         keys = list(workflows.values())
@@ -163,7 +167,7 @@ class TestAccountScopedSearch:
         ) == {workflows["a"], workflows["system"]}
         assert _visible_to(
             disposable_db_conn, two_tenants.b.account_id, keys, predicate=SCOPE_PREDICATE
-        ) == {workflows["b"], workflows["system"]}
+        ) == {workflows["b"]}
 
     def test_workflow_search_executes_against_canonical_registry_schema(
         self, two_tenants, disposable_db_conn
@@ -220,6 +224,17 @@ class TestAccountScopedSearch:
 
         assert total == 1
         assert [item["workflow_id"] for item in items] == [workflow_id]
+        other_items, other_total = _workflow_rows(
+            bl=_SearchBackend(),
+            query="Story Cycle",
+            account_id=two_tenants.b.account_id,
+            project_ids=None,
+            limit=5,
+            include_totals=True,
+        )
+
+        assert other_total == 0
+        assert other_items == []
 
 
 class TestThePreFixPredicateStillLeaks:
