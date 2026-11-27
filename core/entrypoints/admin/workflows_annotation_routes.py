@@ -6,6 +6,8 @@ from typing import Annotated
 from fastapi import File, Form, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel, ConfigDict
 
+from core.application.management.errors import ServiceScopeNotFoundError
+from core.application.management.guards import require_unqualified_workflow_read
 from core.application.registry.db_store_workflows_mixin import WorkflowRevisionConflictError
 from core.application.workflows.workflow_canvas_annotation_contract import (
     CanvasAnnotation,
@@ -26,6 +28,7 @@ from core.entrypoints.admin.workflows_routes_write import _raise_workflow_revisi
 from core.entrypoints.admin.workflows_scope import (
     _assert_workflow_mutation_allowed,
     _refresh_workflow_cache_after_commit,
+    _request_scope,
     _resolve_active_workflow_scope_target,
 )
 from core.infrastructure.config.workflow_file_limits import file_preview_max_bytes
@@ -45,6 +48,12 @@ class CanvasLayoutSave(BaseModel):
 
 @contextmanager
 def _annotation_request(request: Request, workflow_id: str, *, write: bool = False):
+    if not write:
+        try:
+            require_unqualified_workflow_read(_request_scope(request))
+        except ServiceScopeNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from exc
+
     db = _get_db()
     workflow, scope = _resolve_active_workflow_scope_target(db, request, workflow_id)
     if not workflow:

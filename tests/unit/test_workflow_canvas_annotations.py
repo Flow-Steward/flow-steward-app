@@ -6,7 +6,9 @@ import copy
 from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
 
+from core.application.management.scope import ScopeContext
 from core.application.registry.db_store_workflows_mixin import WorkflowRevisionConflictError
 from core.application.workflows.workflow_canvas_annotation_contract import (
     WorkflowAnnotationsRevisionConflictError,
@@ -21,6 +23,7 @@ from core.application.workflows.workflow_definition_service import (
     preserve_service_owned_settings,
 )
 from core.application.workflows.workflow_portability import WorkflowPortabilityService
+from core.entrypoints.admin import workflows_annotation_routes, workflows_scope
 
 
 class Repository:
@@ -242,6 +245,80 @@ def test_image_is_workflow_owned_and_previewable_without_a_job(env):
     assert service.preview_image(**SCOPE, annotation_id="note-1") == (PNG, "image/png")
     save(service, revision=5, note={**NOTE, "text": "New caption"})
     assert service.list_notes(**SCOPE)["annotations"][0]["image"] == note["image"]
+
+
+@pytest.mark.parametrize(
+    "read",
+    [
+        workflows_annotation_routes.get_canvas_layout,
+        workflows_annotation_routes.list_canvas_annotations,
+        lambda workflow_id, request: workflows_annotation_routes.preview_canvas_annotation_image(
+            workflow_id, "note-1", request
+        ),
+    ],
+)
+def test_unqualified_canvas_reads_refuse_a_place_bound_scope_before_lookup(monkeypatch, read):
+    scope = ScopeContext(
+        account_id="account-1",
+        project_workflow_ids={"11111111-1111-4111-8111-111111111111": {"other-workflow"}},
+    )
+    monkeypatch.setattr(workflows_annotation_routes, "_request_scope", lambda _request: scope)
+    monkeypatch.setattr(
+        workflows_annotation_routes,
+        "_get_db",
+        lambda: pytest.fail("unqualified canvas read must not resolve a workflow or image"),
+    )
+    with pytest.raises(HTTPException) as caught:
+        read("annotated", SimpleNamespace())
+    assert caught.value.status_code == 404
+
+
+def test_canvas_preview_keeps_the_account_owner_read_path(env, monkeypatch) -> None:
+    repository, plane, service = env
+    save(service)
+    upload(service)
+    scope = ScopeContext(account_id="account-1")
+    monkeypatch.setattr(workflows_annotation_routes, "_request_scope", lambda _request: scope)
+    monkeypatch.setattr(workflows_scope, "_request_scope", lambda _request: scope)
+    monkeypatch.setattr(workflows_annotation_routes, "_get_db", lambda: repository)
+    monkeypatch.setattr(workflows_annotation_routes, "get_artifact_plane", lambda: plane)
+
+    response = workflows_annotation_routes.preview_canvas_annotation_image(
+        "annotated", "note-1", SimpleNamespace()
+    )
+
+    assert response.body == PNG
+    assert response.headers["cache-control"] == "private, no-store"
+
+
+def test_canvas_mutation_keeps_authoring_path_for_scoped_admin_token(env, monkeypatch) -> None:
+    repository, plane, service = env
+    save(service)
+    upload(service)
+    scope = ScopeContext(
+        account_id="account-1",
+        principal_type="admin",
+        auth_source="pat",
+        allowed_project_ids={"11111111-1111-4111-8111-111111111111"},
+        allowed_workflow_ids={"annotated"},
+    )
+    monkeypatch.setattr(workflows_annotation_routes, "_request_scope", lambda _request: scope)
+    monkeypatch.setattr(workflows_scope, "_request_scope", lambda _request: scope)
+    monkeypatch.setattr(workflows_annotation_routes, "_get_db", lambda: repository)
+    monkeypatch.setattr(workflows_annotation_routes, "get_artifact_plane", lambda: plane)
+    monkeypatch.setattr(
+        workflows_annotation_routes, "_refresh_workflow_cache_after_commit", lambda: None
+    )
+
+    workflows_annotation_routes.remove_canvas_annotation_image(
+        "annotated",
+        "note-1",
+        SimpleNamespace(),
+        expected_revision=3,
+        expected_annotations_revision=2,
+    )
+
+    assert plane.rows == {}
 
 
 def test_failed_image_save_removes_new_artifact_and_keeps_old_image(env):

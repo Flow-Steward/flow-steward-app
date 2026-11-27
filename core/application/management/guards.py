@@ -249,8 +249,10 @@ def require_workflow_access(scope: ScopeContext, workflow_id: str) -> None:
             raise ServiceForbiddenError(ACCESS_DENIED_MESSAGE)
 
 
-def require_unqualified_workflow_diagnostics(scope: ScopeContext) -> None:
-    """A place-bound caller must use a project-qualified diagnostic route."""
+def require_unqualified_workflow_read(
+    scope: ScopeContext, *, denial: str = "Workflow not found."
+) -> None:
+    """Require an account-wide place scope when the route names only a workflow."""
     if (
         scope.allowed_project_ids
         or scope.allowed_workspace_ids
@@ -259,7 +261,14 @@ def require_unqualified_workflow_diagnostics(scope: ScopeContext) -> None:
         or scope.workflow_permissions is not None
         or scope.project_workflow_ids is not None
     ):
-        raise ServiceScopeNotFoundError("Workflow not found. Use the project workflow route.")
+        raise ServiceScopeNotFoundError(denial)
+
+
+def require_unqualified_workflow_diagnostics(scope: ScopeContext) -> None:
+    """A place-bound caller must use a project-qualified diagnostic route."""
+    require_unqualified_workflow_read(
+        scope, denial="Workflow not found. Use the project workflow route."
+    )
 
 
 def workflow_export_child_authorizer(
