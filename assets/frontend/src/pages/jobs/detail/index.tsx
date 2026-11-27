@@ -240,7 +240,7 @@ export function JobsDetailPage({
     expectedProjectId || executionOwner || onRuntimeLocationChange || onExecutionSnapshotChange,
   );
   const embeddedOwnerVerified = Boolean(
-    ownedEmbedded && expectedWorkflowId && expectedProjectId && jobId &&
+    detailQuery.data !== null && ownedEmbedded && expectedWorkflowId && expectedProjectId && jobId &&
     executionOwner?.jobId === jobId && executionOwner.workflowId === expectedWorkflowId &&
     executionOwner.projectId === expectedProjectId && Number.isSafeInteger(executionOwner.generation) &&
     executionOwner.generation > 0 && executionOwner.isCurrent() &&
@@ -258,7 +258,8 @@ export function JobsDetailPage({
   const foreignArchive = Boolean(ownedEmbedded && executedDefinition && (
     executedDefinition.job_id !== jobId || executedDefinition.available && executedDefinition.workflow_id !== expectedWorkflowId
   ));
-  const embeddedContentAllowed = !embedded || (ownedEmbedded ? embeddedOwnerVerified && !foreignArchive : genericEmbeddedVerified);
+  const contentAllowed = detailQuery.data !== null &&
+    (!embedded || (ownedEmbedded ? embeddedOwnerVerified && !foreignArchive : genericEmbeddedVerified));
   const reviewWorkspaceRef = useRef<HTMLDivElement | null>(null);
   const consumedInspection = useRef<JobDetailInspectionRequest | null>(null);
   const publication = useMemo(() => ({
@@ -307,7 +308,7 @@ export function JobsDetailPage({
 
   useEffect(() => {
     if (!inspectionRequest || consumedInspection.current === inspectionRequest ||
-      committedPublication.current !== publication || !embedded || !embeddedContentAllowed || !embeddedOwnerVerified ||
+      committedPublication.current !== publication || !embedded || !contentAllowed || !embeddedOwnerVerified ||
       !executionOwner?.isCurrent() || !inspectionRequest.isCurrent() || inspectionRequest.jobId !== jobId) return;
     if (inspectionRequest.kind === "review") {
       const gateId = firstReadableText(approvalGate.approval_id);
@@ -329,7 +330,7 @@ export function JobsDetailPage({
     consumedInspection.current = inspectionRequest;
     setViewState((current) => !inspectionRequest.isCurrent() || !executionOwner.isCurrent() ? current : ({ ...current,
       selectedStepIndex: index, selectedStepKey: executionStepKey(step, index), stepSheetOpen: true }));
-  }, [inspectionRequest, publication, embedded, embeddedContentAllowed, embeddedOwnerVerified, executionOwner, jobId,
+  }, [inspectionRequest, publication, embedded, contentAllowed, embeddedOwnerVerified, executionOwner, jobId,
     approvalGate, reviewWorkspace, canonicalDetail.statusCode, approvalQuery.isLoading, approvalQuery.isError, hasReviewWorkspace,
     archivedOwnerMatches, executedDefinition, executionSteps, setViewState]);
 
@@ -344,14 +345,14 @@ export function JobsDetailPage({
       data-job-id={jobId}
       data-testid={embedded ? "workflow-builder-job-details" : "job-detail-page"}
     >
-      {!embeddedContentAllowed && detailLoaderShown ? (
+      {!contentAllowed && detailLoaderShown ? (
         <p className="fs-empty-copy"><DsLoader variant="orbit-inline" label={t("react.jobs.loading_job_detail", "Loading job detail…")} /></p>
       ) : null}
-      {!embeddedContentAllowed && !detailQuery.isLoading && !detailLoaderShown ? (
+      {!contentAllowed && !detailQuery.isLoading && !detailLoaderShown ? (
         <p className="fs-empty-copy">{t("react.jobs.failed_to_load_job_detail", "Failed to load job detail.")}</p>
       ) : null}
 
-      {embeddedContentAllowed ? <>
+      {contentAllowed ? <>
       {embedded ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-medium fs-ink-primary">{t("react.jobs.live_job_details", "Live Job Details")}</p>

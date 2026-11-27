@@ -78,7 +78,7 @@ export function useJobDetailController(jobIdOverride = "", detailQueryEnabled = 
 
   const detailQuery = useJobDetailQuery(jobId, detailQueryEnabled);
   const detail = detailForApprovalGate(
-    detailQuery.data,
+    detailQuery.data ?? undefined,
     streamState.approvalGate,
     currentJobId,
   );
@@ -140,7 +140,7 @@ export function useJobDetailController(jobIdOverride = "", detailQueryEnabled = 
   useJobDetailRealtime({
     approval: approvalQuery.data?.approval,
     currentJobId,
-    jobId,
+    jobId: detailQuery.data === null ? "" : jobId,
     setError: setJobActionError,
     setStreamState,
     streamState,
