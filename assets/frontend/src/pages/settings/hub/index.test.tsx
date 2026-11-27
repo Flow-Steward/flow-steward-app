@@ -310,7 +310,7 @@ describe("SettingsHubPage", () => {
     expect(mockedFetchJson).toHaveBeenCalledWith("/api/private/policies");
   });
 
-  it("hides the delete action when a resource admin resource disallows delete", async () => {
+  it("lets administrators edit predefined records without offering Add or Delete", async () => {
     mockedFetchJson.mockImplementation(async (path, init) => {
       const requestPath = stringFromUnknownValue(path);
       if (!init && requestPath === "/api/private/sources") {
@@ -339,6 +339,7 @@ describe("SettingsHubPage", () => {
                   item_path: "/api/private/sources/{key}",
                   id_field: "key",
                   display_field: "name",
+                  allow_create: false,
                   allow_delete: false,
                   fields: [{ key: "name", label: "Name", type: "text", required: true }],
                 },
@@ -358,6 +359,7 @@ describe("SettingsHubPage", () => {
     );
 
     await waitFor(() => expect(screen.getByText("Source A")).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
   });
@@ -424,6 +426,7 @@ describe("SettingsHubPage", () => {
           key: "records",
           title: "Records",
           list_path: `/api/private/${key}`,
+          id_field: "id",
           fields: [{ key: "name", label: "Name", type: "text" }],
         }],
       },

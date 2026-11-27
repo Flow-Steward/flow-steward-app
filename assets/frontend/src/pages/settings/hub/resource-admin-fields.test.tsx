@@ -237,6 +237,46 @@ describe("resource_admin choice fields", () => {
     await waitFor(() => expect(lastWrite()).toEqual({ provider_key: "staff-directory", name: "example.com" }));
   });
 
+  it("keeps Add available when a required reference belongs to another branch", async () => {
+    const modes = [
+      { value: "password", label: "Password" },
+      { value: "directory", label: "External directory" },
+    ];
+    serve({ [PROVIDERS]: { options: [] } });
+    renderPage([
+      NAME,
+      { key: "mode", label: "Sign-in method", type: "select", default: "password", options: modes },
+      {
+        key: "provider_key", label: "Provider", type: "reference", required: true,
+        options_path: PROVIDERS, visible_when: { field: "mode", contains: "directory" },
+      },
+    ]);
+
+    await waitFor(() => expect(mockedFetchJson).toHaveBeenCalledWith(PROVIDERS));
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(screen.queryByLabelText("Provider")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Password sign-in" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(lastWrite()).toEqual({ name: "Password sign-in", mode: "password", provider_key: "" }));
+  });
+
+  it("ignores a hidden controller's default and a hidden reference's only option", async () => {
+    serve({ [PROVIDERS]: { options: [{ value: "internal-id", label: "Office directory" }] } });
+    renderPage([
+      NAME,
+      { key: "kind", label: "Type", type: "select", default: "generic", options: [{ value: "generic", label: "Generic" }, { value: "entra", label: "Entra" }] },
+      { key: "mode", label: "Directory mode", type: "select", default: "single", visible_when: { field: "kind", contains: "entra" } },
+      { key: "provider_key", label: "Provider", type: "reference", required: true, options_path: PROVIDERS, visible_when: { field: "mode", contains: "single" } },
+    ]);
+
+    await waitFor(() => expect(mockedFetchJson).toHaveBeenCalledWith(PROVIDERS));
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(screen.queryByLabelText("Provider")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Generic sign-in" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(lastWrite()).toEqual({ name: "Generic sign-in", kind: "generic", mode: "", provider_key: "" }));
+  });
+
   it("refuses a reference whose options leave the same-origin API", async () => {
     serve({});
     renderPage([

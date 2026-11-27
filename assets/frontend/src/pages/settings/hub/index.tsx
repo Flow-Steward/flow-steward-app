@@ -81,6 +81,8 @@ type SettingsTab = {
 };
 
 type ControlSurfaceResource = {
+  /** False hides the create action for resources with pre-defined records. */
+  allowCreate: boolean;
   /** False hides the delete action: the module serves no delete for this resource. */
   allowDelete: boolean;
   /** False hides the edit action: the module serves no update for this resource. */
@@ -239,6 +241,7 @@ function normalizeResource(value: unknown): ControlSurfaceResource | null {
     return null;
   }
   return {
+    allowCreate: record.allow_create !== false,
     allowDelete: record.allow_delete !== false,
     allowEdit: record.allow_edit !== false,
     collectionKey: firstStringFromUnknownValue([record.collection_key, "items"]).trim() || "items",
@@ -400,6 +403,7 @@ function missingReference(resource: ControlSurfaceResource, optionsByPath: Optio
     resource.fields.find(
       (field) =>
         field.required &&
+        !field.visibleWhen &&
         Boolean(field.optionsPath) &&
         field.optionsPath in optionsByPath &&
         fieldOptions(field, optionsByPath).length === 0,
@@ -696,7 +700,7 @@ function ResourceAdminPanel({
 
   // A required reference with nothing to choose blocks creating a record: the
   // records it points to must exist first.
-  const blockedBy = missingReference(resource, optionsByPath);
+  const blockedBy = resource.allowCreate ? missingReference(resource, optionsByPath) : null;
   return (
     <div className="fs-panel-group">
       <div className="fs-panel-heading">
@@ -704,8 +708,11 @@ function ResourceAdminPanel({
           <h2 className="fs-panel-title">{resource.title}</h2>
           {resource.description ? <p>{resource.description}</p> : null}
         </div>
-        <button className="fs-button primary" disabled={saving || Boolean(blockedBy)} onClick={beginCreate} type="button">
-          {t("registry.agent_detail.common.add", "Add")} </button>
+        {resource.allowCreate ? (
+          <button className="fs-button primary" disabled={saving || Boolean(blockedBy)} onClick={beginCreate} type="button">
+            {t("registry.agent_detail.common.add", "Add")}
+          </button>
+        ) : null}
       </div>
       {blockedBy ? (
         <DsAlert

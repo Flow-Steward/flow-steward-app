@@ -170,7 +170,6 @@ def test_api_app_bootstrap_includes_user_permissions_and_memberships() -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["auth"]["authenticated"] is True
-    assert body["auth"]["installation_admin"] is True
     assert body["auth"]["bootstrap_required"] is False
     assert body["auth"]["auth_source"] == "local"
     assert body["auth"]["user"]["username"] == "admin"
@@ -189,6 +188,15 @@ def test_api_app_bootstrap_includes_user_permissions_and_memberships() -> None:
     assert body["registered_pages"][0]["component_key"] == "private.fixture"
     assert body["registered_pages"][0]["auth_user_present"] is True
     assert body["shell_navigation"]["system"][0]["auth_user_present"] is True
+
+
+def test_api_app_bootstrap_marks_the_administrator_of_the_installation_account() -> None:
+    client = _build_client(with_auth=True, account_id=DEFAULT_ACCOUNT_ID)
+
+    response = client.get("/api/app/bootstrap")
+
+    assert response.status_code == 200
+    assert response.json()["auth"]["installation_admin"] is True
 
 
 def test_api_app_bootstrap_lists_the_persons_own_accounts_for_the_account_switch() -> None:

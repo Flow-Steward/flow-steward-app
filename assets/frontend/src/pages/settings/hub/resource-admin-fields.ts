@@ -143,10 +143,10 @@ export function isChoiceField(field: ControlSurfaceField): boolean {
 /**
  * The one option a choice field allows, when it allows exactly one: the value is
  * then fixed, shown as read-only text and sent without asking. An optional
- * multi-choice field still lets the administrator leave its one option out.
+ * multi-choice or reference field lets the administrator leave its option out.
  */
 export function fixedOption(field: ControlSurfaceField, optionsByPath: OptionsByPath): ChoiceOption | null {
-  if (!isChoiceField(field) || (field.type === "multi_choice" && !field.required)) {
+  if (!isChoiceField(field) || (!field.required && field.type !== "select")) {
     return null;
   }
   const options = fieldOptions(field, optionsByPath);
@@ -186,10 +186,14 @@ export function fieldConditionHolds(
   values: FormValues,
   fields: readonly ControlSurfaceField[] = [],
   optionsByPath: OptionsByPath = {},
+  visited = new Set<string>(),
 ): boolean {
   if (!field.visibleWhen) return true;
+  if (visited.has(field.key)) return false;
+  visited.add(field.key);
   const key = field.visibleWhen.field;
   const referenced = fields.find((item) => item.key === key);
+  if (referenced && !fieldConditionHolds(referenced, values, fields, optionsByPath, visited)) return false;
   const other = effectiveFieldValue(referenced, key, values, optionsByPath);
   const text = Array.isArray(other) ? other.join(",") : stringFromUnknownValue(other ?? "");
   return text.includes(field.visibleWhen.contains);
@@ -268,14 +272,14 @@ export function payloadFromValues(
     if (options.editing && field.createOnly) {
       continue;
     }
-    const fixed = fixedOption(field, optionsByPath);
-    if (fixed) {
-      payload[field.key] = field.type === "multi_choice" ? [fixed.value] : fixed.value;
-      continue;
-    }
     if (!fieldConditionHolds(field, values, resource.fields, optionsByPath)) {
       // A field the form does not show is cleared, so a stale value never applies.
       payload[field.key] = field.type === "csv" || field.type === "multi_choice" ? [] : "";
+      continue;
+    }
+    const fixed = fixedOption(field, optionsByPath);
+    if (fixed) {
+      payload[field.key] = field.type === "multi_choice" ? [fixed.value] : fixed.value;
       continue;
     }
     const value = values[field.key];

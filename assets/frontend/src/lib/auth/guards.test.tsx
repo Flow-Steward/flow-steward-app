@@ -1,8 +1,8 @@
-import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
 
 import { AuthContext, type AuthContextValue } from "@/lib/auth/context";
-import { RequireCapability } from "@/lib/auth/guards";
+import { RequireAdmin, RequireAuth, RequireCapability, RequireSettingsPage } from "@/lib/auth/guards";
 import { I18nContext, fallbackContext } from "@/lib/i18n/context";
 import { permissionsForRoles } from "@/test/role-permissions";
 
@@ -75,5 +75,94 @@ describe("RequireCapability", () => {
       expect(screen.getByRole("heading", { name: "Access denied" })).toBeInTheDocument();
       expect(screen.queryByText("Registry inventory")).not.toBeInTheDocument();
     }
+  });
+});
+
+describe("RequireAuth", () => {
+  it("discards the form when the confirmed company changes", () => {
+    const sessionFor = (accountId: string) => {
+      const auth = authValue("admin");
+      return {
+        ...auth,
+        session: auth.session && {
+          ...auth.session,
+          user: auth.session.user && { ...auth.session.user, account_id: accountId },
+        },
+      };
+    };
+
+    function guardedForm(accountId: string) {
+      return (
+        <AuthContext.Provider value={sessionFor(accountId)}>
+          <MemoryRouter>
+            <RequireAuth><input aria-label="Project name" defaultValue="" /></RequireAuth>
+          </MemoryRouter>
+        </AuthContext.Provider>
+      );
+    }
+
+    const { rerender } = render(guardedForm("acct-a"));
+    fireEvent.change(screen.getByRole("textbox", { name: "Project name" }), { target: { value: "Company A draft" } });
+    expect(screen.getByRole("textbox", { name: "Project name" })).toHaveValue("Company A draft");
+
+    rerender(guardedForm("acct-b"));
+
+    expect(screen.getByRole("textbox", { name: "Project name" })).toHaveValue("");
+  });
+});
+
+describe("RequireAdmin", () => {
+  it.each([
+    ["admin", true],
+    ["operator", false],
+    ["viewer", false],
+  ] as const)("opens the workflow builder for %s only according to its role", (role, allowed) => {
+    render(
+      <AuthContext.Provider value={authValue(role)}>
+        <MemoryRouter initialEntries={["/registry/workflows/example/builder"]}>
+          <Routes>
+            <Route path="/registry/workflows/example/builder" element={
+              <RequireAdmin><h1>Workflow builder</h1></RequireAdmin>
+            } />
+            <Route path="/registry/workflows/example" element={<h1>Workflow overview</h1>} />
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    );
+
+    expect(screen.getByRole("heading", { name: allowed ? "Workflow builder" : "Workflow overview" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: allowed ? "Workflow overview" : "Workflow builder" })).not.toBeInTheDocument();
+  });
+});
+
+describe("RequireSettingsPage", () => {
+  it.each([
+    ["admin", "core", true],
+    ["operator", "core", false],
+    ["viewer", "core", false],
+    ["operator", "listed", true],
+    ["viewer", "listed", true],
+    ["operator", "missing", false],
+    ["viewer", "missing", false],
+  ] as const)("resolves the %s role against the %s settings entry", (role, entry, allowed) => {
+    const auth = authValue(role);
+    const settingsPages = entry === "missing" ? [] : [{
+      page_key: "example",
+      title: "Example",
+      path: "/settings/example",
+      core_page: entry === "core",
+      required_permission: "viewer",
+    }];
+
+    render(
+      <AuthContext.Provider value={{ ...auth, session: auth.session && { ...auth.session, settings_pages: settingsPages } }}>
+        <MemoryRouter initialEntries={["/settings/example"]}>
+          <RequireSettingsPage><h1>Example settings</h1></RequireSettingsPage>
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    );
+
+    expect(screen.getByRole("heading", { name: allowed ? "Example settings" : "Access denied" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: allowed ? "Access denied" : "Example settings" })).not.toBeInTheDocument();
   });
 });

@@ -390,8 +390,8 @@ describe("AppRouter", () => {
       session: createSession({
         authenticated: true,
         registered_pages: [
-          { key: "first", page_key: "first", label: "First Fixture", path: "/private/fixture", component_key: "private.fixture" },
-          { key: "second", page_key: "second", label: "Second Fixture", path: "/private/second-fixture", component_key: "private.fixture" },
+          { key: "first", page_key: "first", label: "First Fixture", title: "First Fixture", path: "/private/fixture", component_key: "private.fixture" },
+          { key: "second", page_key: "second", label: "Second Fixture", title: "Second Fixture", path: "/private/second-fixture", component_key: "private.fixture" },
         ],
       }),
       status: "authenticated",

@@ -276,10 +276,11 @@ def _module_surface(**resource_overrides) -> dict:
     )
 
 
+@pytest.mark.parametrize("action", ["allow_create", "allow_delete", "allow_edit"])
 @pytest.mark.parametrize(("given", "expected"), [(None, True), (True, True), (False, False)])
-def test_resource_admin_allow_delete_is_false_only_when_said(given, expected) -> None:
+def test_resource_admin_action_is_disabled_only_by_explicit_false(action, given, expected) -> None:
     registries = {"settings_pages": {}, "registered_pages": {}, "navigation_items": {}}
-    overrides = {} if given is None else {"allow_delete": given}
+    overrides = {} if given is None else {action: given}
     with page_registration_scope(module_id=_MODULE):
         register_page(
             registries,
@@ -295,29 +296,7 @@ def test_resource_admin_allow_delete_is_false_only_when_said(given, expected) ->
         edition="community",
         auth_user={"account_id": DEFAULT_ACCOUNT_ID, "roles": ["admin"]},
     )
-    assert pages[0]["control_surface"]["resources"][0]["allow_delete"] is expected
-
-
-@pytest.mark.parametrize(("given", "expected"), [(None, True), (True, True), (False, False)])
-def test_resource_admin_allow_edit_is_false_only_when_said(given, expected) -> None:
-    registries = {"settings_pages": {}, "registered_pages": {}, "navigation_items": {}}
-    overrides = {} if given is None else {"allow_edit": given}
-    with page_registration_scope(module_id=_MODULE):
-        register_page(
-            registries,
-            key="module_records",
-            label="Module Records",
-            path="/modules/records",
-            sidebar_nav=True,
-            control_surface=_module_surface(**overrides),
-        )
-
-    pages = resolve_registered_pages(
-        registries,
-        edition="community",
-        auth_user={"account_id": DEFAULT_ACCOUNT_ID, "roles": ["admin"]},
-    )
-    assert pages[0]["control_surface"]["resources"][0]["allow_edit"] is expected
+    assert pages[0]["control_surface"]["resources"][0][action] is expected
 
 
 def test_keyless_resource_admin_page_enters_registered_pages_and_shell_paths() -> None:

@@ -299,6 +299,7 @@ def _resource_admin_resource(value: Any, *, api_prefix: str) -> dict[str, Any]:
             )
     resource["key"] = resource_key
     resource["fields"] = fields
+    resource["allow_create"] = resource.get("allow_create") is not False
     # Only an explicit ``false`` hides the delete action; anything else keeps it.
     resource["allow_delete"] = resource.get("allow_delete") is not False
     # Likewise only an explicit ``false`` hides the edit action.

@@ -142,6 +142,7 @@ export function ResourceFormField({
   resource: FormResource;
   setFormValues: Dispatch<SetStateAction<FormValues>>;
 }>) {
+  const { t } = useI18n();
   const controlId = fieldControlId(resource, field, editingId);
   const helpId = `${controlId}-help`;
   const setFieldValue = (value: FormValue) => setFormValues((current) => ({ ...current, [field.key]: value }));
@@ -184,6 +185,11 @@ export function ResourceFormField({
           value={formValues[field.key]}
         />
       )}
+      {!field.required && field.type === "reference" && formValues[field.key] ? (
+        <button className="fs-link self-start" onClick={() => setFieldValue("")} type="button">
+          {t("common.clear", "Clear")}
+        </button>
+      ) : null}
       {help}
     </div>
   );
