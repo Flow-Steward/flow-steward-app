@@ -12914,6 +12914,9 @@ msgstr "scopes: none (no access)"
 msgid "react.settings.score"
 msgstr "Score"
 
+msgid "react.settings.searching_options"
+msgstr "Searching…"
+
 msgid "react.settings.search_projects"
 msgstr "Search projects"
 
@@ -13924,6 +13927,9 @@ msgstr "No matching results"
 
 msgid "react.shared.no_matching_values"
 msgstr "No matching values"
+
+msgid "react.shared.narrow_options_search"
+msgstr "Type a name or username to narrow the results."
 
 msgid "react.shared.no_options_available"
 msgstr "No options available"
@@ -26675,6 +26681,9 @@ msgstr "Real group of the current step, when it is inside one"
 
 msgid "react.workflows.variable_description.current_step_id"
 msgstr "Workflow step the run is at"
+
+msgid "common.clear"
+msgstr "Clear"
 
 msgid "common.close"
 msgstr "Close"

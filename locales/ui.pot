@@ -462,6 +462,9 @@ msgstr ""
 msgid "common.cancel"
 msgstr ""
 
+msgid "common.clear"
+msgstr ""
+
 msgid "common.close"
 msgstr ""
 
@@ -12804,6 +12807,9 @@ msgstr ""
 msgid "react.settings.score"
 msgstr ""
 
+msgid "react.settings.searching_options"
+msgstr ""
+
 msgid "react.settings.search_projects"
 msgstr ""
 
@@ -13879,6 +13885,9 @@ msgid "react.shared.no_matching_results"
 msgstr ""
 
 msgid "react.shared.no_matching_values"
+msgstr ""
+
+msgid "react.shared.narrow_options_search"
 msgstr ""
 
 msgid "react.shared.no_options_available"

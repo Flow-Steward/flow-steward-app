@@ -13115,6 +13115,9 @@ msgstr "prieigos sričių nėra (prieigos nėra)"
 msgid "react.settings.score"
 msgstr "Balas"
 
+msgid "react.settings.searching_options"
+msgstr "Ieškoma…"
+
 msgid "react.settings.search_projects"
 msgstr "Ieškoti projektų"
 
@@ -14132,6 +14135,9 @@ msgstr "Atitinkančių rezultatų nėra"
 
 msgid "react.shared.no_matching_values"
 msgstr "Atitinkančių reikšmių nėra"
+
+msgid "react.shared.narrow_options_search"
+msgstr "Įveskite vardą arba naudotojo vardą, kad susiaurintumėte rezultatus."
 
 msgid "react.shared.no_options_available"
 msgstr "Galimų parinkčių nėra"
@@ -27100,6 +27106,9 @@ msgstr "Tikroji dabartinio žingsnio grupė, kai žingsnis yra joje"
 
 msgid "react.workflows.variable_description.current_step_id"
 msgstr "Darbo eigos žingsnis, kuriame yra vykdymas"
+
+msgid "common.clear"
+msgstr "Išvalyti"
 
 msgid "common.close"
 msgstr "Uždaryti"
