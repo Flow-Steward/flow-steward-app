@@ -380,14 +380,17 @@ working unchanged.
 
 **No silent overwrite.** A move refuses (409) a name another catalog secret of the
 account is already kept at in the same configuration (a stored locator that
-contains the requested one). A first write never overwrites a secret that already
-exists in the storage unless the administrator explicitly chose `replace` (default
-`false`): a backend with the new optional capability `create_only` (requires
-`write`) receives `write(context, locator, value, create_only=True)` and raises
-`SecretBackendTargetExists` when the name is taken; otherwise Core asks the optional
-`exists(context, locator) -> bool`, or, without it, reads the name and treats
-`StoredSecretMissing` as free. When the storage cannot tell, the move is refused.
-Adopting refuses a name another catalog secret is already kept at.
+contains the requested one). For an unconfirmed move, a backend with
+`create_only` receives `write(context, locator, value, create_only=True)` and
+atomically raises `SecretBackendTargetExists` when the name is taken. A backend
+with `replace_only` refuses the move (409) before contacting the provider; it
+requires an explicit `replace` choice, even for a name that might be free. Both
+capabilities require `write` and are mutually exclusive. A legacy backend that
+declares neither still uses its optional `exists(context, locator) -> bool`
+or a read that treats `StoredSecretMissing` as free. That preflight detects a
+target already present at the time of the check and cannot guarantee an atomic
+create. When the storage cannot tell, the move is refused. Adopting refuses a
+name another catalog secret is already kept at.
 
 **Probe limits and audit.** Adopting and the health check answer whether something
 exists in, or is reachable through, the storage. Each is limited per account by the

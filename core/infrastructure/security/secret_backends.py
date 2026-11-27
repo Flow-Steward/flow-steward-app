@@ -64,7 +64,11 @@ ROTATE = "rotate"
 #: secret only when nothing is kept at ``locator`` and raises
 #: :class:`SecretBackendTargetExists` otherwise (an atomic "create if absent").
 CREATE_ONLY = "create_only"
-BACKEND_CAPABILITIES = frozenset({WRITE, DELETE, ROTATE, CREATE_ONLY})
+#: With ``write``: unconfirmed moves are refused because the backend cannot
+#: guarantee an atomic create. Explicit replacements use the ordinary write.
+REPLACE_ONLY = "replace_only"
+_WRITE_MODIFIERS = frozenset({CREATE_ONLY, REPLACE_ONLY})
+BACKEND_CAPABILITIES = frozenset({WRITE, DELETE, ROTATE}) | _WRITE_MODIFIERS
 #: How long a remotely read value is kept in this process.
 CACHE_SECONDS = 60.0
 #: The longest a single remote read may take when the caller set no deadline.
@@ -151,7 +155,8 @@ class SecretBackend(Protocol):
     :mod:`core.infrastructure.security.secret_backend_policy`),
     ``validate_locator(locator) -> locator``, which raise ``ValueError`` with a safe
     message for bad input, and ``exists(context, locator) -> bool``, which Core asks
-    before a first write when the backend has no ``create_only`` capability.
+    before a first write when the backend declares neither ``create_only`` nor
+    ``replace_only``. The latter requires explicit replacement for a move.
 
     Optional for the settings page: ``label`` (the plain-language name an
     administrator sees; a humanized ``kind`` without it) and ``config_fields()``,
@@ -238,9 +243,12 @@ def _validated_backend(backend: Any) -> tuple[str, str]:
     unknown = capabilities - BACKEND_CAPABILITIES
     if unknown:
         raise ValueError(f"unknown secret backend capabilities: {', '.join(sorted(unknown))}")
-    if CREATE_ONLY in capabilities and WRITE not in capabilities:
-        raise ValueError("a secret backend with 'create_only' also needs 'write'")
-    for capability in capabilities - {CREATE_ONLY}:
+    for modifier in sorted(capabilities & _WRITE_MODIFIERS):
+        if WRITE not in capabilities:
+            raise ValueError(f"a secret backend with '{modifier}' also needs 'write'")
+    if capabilities >= _WRITE_MODIFIERS:
+        raise ValueError("a secret backend cannot combine 'create_only' and 'replace_only'")
+    for capability in capabilities - _WRITE_MODIFIERS:
         if not callable(getattr(backend, capability, None)):
             raise TypeError(f"a secret backend with '{capability}' needs a {capability} method")
     label = getattr(backend, "label", None)
@@ -672,6 +680,7 @@ __all__ = [
     "DEFAULT_READ_SECONDS",
     "DELETE",
     "LOCAL_BACKEND_KIND",
+    "REPLACE_ONLY",
     "ROTATE",
     "SECRET_BACKEND_CAPABILITY",
     "SECRET_LOOKING_KEY",

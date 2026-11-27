@@ -228,7 +228,9 @@ def _next_home(cur: Any, user_id: str, leaving_account_id: str) -> str:
     return _text(_value(cur.fetchone(), "account_id", 0))
 
 
-def cleanup_removed_membership(cur: Any, user_id: str, account_id: str) -> list[dict[str, Any]]:
+def cleanup_removed_membership(
+    cur: Any, user_id: str, account_id: str
+) -> tuple[int, list[dict[str, Any]]]:
     """Clear account-bound privileges after deleting a membership in this transaction."""
     cur.execute(
         "DELETE FROM scoped_role_users WHERE user_id::text = %s AND account_id::text = %s",
@@ -238,14 +240,14 @@ def cleanup_removed_membership(cur: Any, user_id: str, account_id: str) -> list[
         f"DELETE FROM user_roles AS ur WHERE ur.user_id::text = %s AND {ACCOUNT_SCOPED_ROW_PREDICATE}",  # nosec B608 - a constant predicate.
         (user_id, account_id, account_id),
     )
-    revoke_account_access(
+    revoked_sessions = revoke_account_access(
         cur, user_id=user_id, account_id=account_id, reason="account_membership_removed"
     )
     cur.execute(
         "DELETE FROM external_identities WHERE user_id::text = %s AND account_id::text = %s",
         (user_id, account_id),
     )
-    return release_approver(cur, user_id=user_id, account_id=account_id)
+    return revoked_sessions, release_approver(cur, user_id=user_id, account_id=account_id)
 
 
 def remove_member(
@@ -309,7 +311,7 @@ def remove_member(
         "DELETE FROM user_account_memberships WHERE user_id::text = %s AND account_id::text = %s",
         (user_id, account_id),
     )
-    person["released_approval_steps"] = cleanup_removed_membership(cur, user_id, account_id)
+    _, person["released_approval_steps"] = cleanup_removed_membership(cur, user_id, account_id)
     # An administrator removed from the account no longer invites to it (ADR 0085, C4).
     person["cancelled_invitations"] = cancel_invitations_of_former_admins(cur, user_id)
     return person

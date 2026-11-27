@@ -1,12 +1,14 @@
 """ADR 0076 on a real PostgreSQL: a 0.9.x database gets role permissions, users keep roles.
 
-Every database here is a disposable one created by this test from the canonical
-baseline. The "0.9.x" database is the baseline with the ADR 0076 objects taken out
-again and users who hold several system roles, which the old forms allowed.
+Both databases are disposable. The upgrade starts from the published v0.9.20
+schema and migration ledger with users holding the system roles its forms allowed.
 """
 
 from __future__ import annotations
 
+import gzip
+import hashlib
+import json
 from pathlib import Path
 from uuid import uuid4
 
@@ -26,39 +28,16 @@ pytestmark = pytest.mark.integration
 
 ROOT = Path(__file__).resolve().parents[2]
 MIGRATION = ROOT / "db" / "migrations" / "20261120090000_role_permissions.sql"
-TABLES = ("roles", "user_roles", "role_permissions")
-
-#: What 0.9.20 had: no ADR 0076 objects, and one row per (user, role). The objects
-#: later migrations added to user_roles go first (account-qualified workflow scope,
-#: 20261126180000; scoped rows only and the membership role, 20261127170000): the
-#: upgrade below re-applies every migration, so it re-creates them.
-_AS_RELEASED_0920 = (
-    "DROP TRIGGER trg_user_roles_workflow_account ON public.user_roles",
-    "DROP FUNCTION public.user_roles_copy_workflow_account()",
-    "ALTER TABLE public.user_roles DROP CONSTRAINT user_roles_workflow_account_check",
-    "ALTER TABLE public.user_roles DROP CONSTRAINT user_roles_scoped_only_check",
-    "ALTER TABLE public.user_account_memberships DROP COLUMN role_id",
-    "DROP INDEX public.ux_user_roles_one_system_role_per_scope",
-    "DROP TRIGGER trg_user_roles_role_is_system ON public.user_roles",
-    "DROP FUNCTION public.user_roles_copy_role_is_system()",
-    "ALTER TABLE public.user_roles DROP CONSTRAINT user_roles_role_is_system_fkey",
-    "ALTER TABLE public.user_roles DROP CONSTRAINT user_roles_workflow_scope_check",
-    "ALTER TABLE public.user_roles DROP CONSTRAINT user_roles_workspace_id_fkey",
-    "ALTER TABLE public.user_roles DROP CONSTRAINT user_roles_project_id_fkey",
-    "ALTER TABLE public.user_roles DROP CONSTRAINT user_roles_workflow_id_fkey",
-    # The role migration runs before account-qualified workflow identity. Re-create
-    # the unique key from v0.9.20 so it can attach the original single-column FK.
-    "ALTER TABLE public.registry_workflows "
-    "ADD CONSTRAINT registry_workflows_workflow_id_key UNIQUE (workflow_id)",
-    "ALTER TABLE public.user_roles DROP CONSTRAINT user_roles_assignment_key",
-    "ALTER TABLE public.roles DROP CONSTRAINT roles_id_is_system_key",
-    "DROP TABLE public.role_permissions",
-    "ALTER TABLE public.user_roles DROP COLUMN workspace_id, DROP COLUMN project_id, "
-    "DROP COLUMN workflow_id, DROP COLUMN role_is_system, DROP COLUMN workflow_account_id",
-    "ALTER TABLE public.roles DROP COLUMN is_system, DROP COLUMN description",
-    "ALTER TABLE ONLY public.user_roles "
-    "ADD CONSTRAINT user_roles_user_id_role_id_key UNIQUE (user_id, role_id)",
+TABLES = (
+    "roles",
+    "user_roles",
+    "role_permissions",
+    "accounts",
+    "user_account_memberships",
+    "account_owner_transfers",
 )
+LEGACY_SCHEMA = ROOT / "tests" / "fixtures" / "release-handoff" / "v0.9.20-schema.sql.gz"
+LEGACY_METADATA = LEGACY_SCHEMA.with_name("v0.9.20-schema.json")
 
 
 @pytest.fixture(scope="module")
@@ -72,12 +51,26 @@ def create_database():
         assert cursor.fetchone()[0] == "flow_steward_audit", "refuse shared product database"
     created: list[str] = []
 
-    def create() -> str:
+    def create(*, legacy: bool = False) -> str:
         name = "fs_role_permissions_" + uuid4().hex[:12]
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
         created.append(name)
         dsn = make_conninfo(base, dbname=name)
-        bootstrap_canonical_schema_if_empty(dsn=dsn, root=ROOT)
+        if legacy:
+            metadata = json.loads(LEGACY_METADATA.read_text(encoding="utf-8"))
+            schema = gzip.decompress(LEGACY_SCHEMA.read_bytes())
+            assert hashlib.sha256(schema).hexdigest() == metadata["schema_sha256"]
+            with psycopg.connect(dsn) as conn:
+                conn.execute(schema.decode("utf-8"))
+                migration_runner.ensure_migrations_table(conn)
+                with conn.cursor() as cur:
+                    cur.executemany(
+                        "INSERT INTO public.platform_schema_migrations (migration_id, checksum) "
+                        "VALUES (%s, %s)",
+                        list(metadata["migrations"].items()),
+                    )
+        else:
+            bootstrap_canonical_schema_if_empty(dsn=dsn, root=ROOT)
         return dsn
 
     try:
@@ -132,10 +125,13 @@ def _catalog(dsn: str) -> dict[str, list[tuple]]:
         indexes = cur.fetchall()
         cur.execute(
             """
-            SELECT tgname, pg_get_triggerdef(oid) FROM pg_catalog.pg_trigger
-             WHERE tgrelid = 'public.user_roles'::regclass AND NOT tgisinternal
-             ORDER BY 1
-            """
+            SELECT t.relname, g.tgname, pg_get_triggerdef(g.oid)
+              FROM pg_catalog.pg_trigger AS g
+              JOIN pg_catalog.pg_class AS t ON t.oid = g.tgrelid
+             WHERE t.relname = ANY(%s) AND NOT g.tgisinternal
+             ORDER BY 1, 2
+            """,
+            (list(TABLES),),
         )
         triggers = cur.fetchall()
     return {
@@ -198,10 +194,8 @@ def _membership_roles(dsn: str) -> dict[str, str]:
     return {str(name): str(role) for name, role in rows}
 
 
-def _shape_as_0920(dsn: str) -> None:
+def _seed_0920_users(dsn: str) -> None:
     with psycopg.connect(dsn, autocommit=True) as conn:
-        for statement in _AS_RELEASED_0920:
-            conn.execute(statement)
         # A released installation has its installation account (seeded at install);
         # its people belong to it.
         conn.execute(
@@ -240,8 +234,8 @@ def test_an_upgraded_0920_database_matches_a_fresh_install_and_keeps_the_highest
     applied_fresh = _apply_migrations(fresh)
     assert MIGRATION.name in applied_fresh["applied"]
 
-    upgraded = create_database()
-    _shape_as_0920(upgraded)
+    upgraded = create_database(legacy=True)
+    _seed_0920_users(upgraded)
     assert MIGRATION.name in _apply_migrations(upgraded)["applied"]
 
     assert _catalog(upgraded) == _catalog(fresh)
@@ -260,6 +254,13 @@ def test_an_upgraded_0920_database_matches_a_fresh_install_and_keeps_the_highest
         "reads@example.test": "viewer",
         "audits@example.test": "viewer",
     }
+
+    with psycopg.connect(upgraded) as conn:
+        assert conn.execute(
+            """SELECT u.username FROM public.accounts a
+                 JOIN public.users u ON u.id = a.owner_user_id WHERE a.id = %s""",
+            (INSTALLATION_ACCOUNT_ID,),
+        ).fetchone() == ("everything@example.test",)
 
     # Running the same SQL again changes nothing.
     def state() -> tuple:

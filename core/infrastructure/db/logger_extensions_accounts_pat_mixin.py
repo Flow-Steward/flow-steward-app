@@ -8,10 +8,57 @@ from datetime import UTC, datetime
 from typing import Any
 
 from core.infrastructure.db import psycopg_runtime as psycopg_runtime
+from core.infrastructure.db.db_pool import transaction_connection
 from core.infrastructure.db.logger_extensions_accounts_common import (
     _normalize_string_list,
 )
-from core.infrastructure.db.membership_role_reader import membership_role_keys
+from core.infrastructure.db.membership_role_reader import MEMBERSHIP_ROLE_SQL, membership_role_keys
+
+
+class PatIssuanceForbiddenError(PermissionError):
+    """The token owner or issuing credential is no longer eligible."""
+
+
+def _require_active_pat_membership(cur: Any, user_id: str, account_id: str) -> None:
+    cur.execute(
+        """
+        SELECT 1 FROM user_account_memberships AS m
+        JOIN users AS u ON u.id = m.user_id AND u.is_active
+        JOIN accounts AS a ON a.id = m.account_id AND a.is_active
+        WHERE m.user_id = %s AND m.account_id = %s
+        """,
+        (user_id, account_id),
+    )
+    if cur.fetchone() is None:
+        raise PatIssuanceForbiddenError("An active membership is required to issue a token")
+
+
+_ACTIVE_SESSION_ISSUER = """
+    SELECT 1 FROM auth_sessions
+    WHERE id = %s AND user_id = %s AND account_id = %s
+      AND NOT revoked AND expires_at > now()
+    FOR SHARE
+"""
+_ACTIVE_PAT_ISSUER = """
+    SELECT 1 FROM personal_access_tokens
+    WHERE id = %s AND user_id = %s AND account_id = %s
+      AND NOT revoked AND (expires_at IS NULL OR expires_at > now())
+    FOR SHARE
+"""
+
+
+def _require_active_pat_issuer(
+    cur: Any, user_id: str, account_id: str, session_id: str, pat_id: str
+) -> None:
+    for statement, credential_id in (
+        (_ACTIVE_SESSION_ISSUER, session_id),
+        (_ACTIVE_PAT_ISSUER, pat_id),
+    ):
+        if not credential_id:
+            continue
+        cur.execute(statement, (credential_id, user_id, account_id))
+        if cur.fetchone() is None:
+            raise PatIssuanceForbiddenError("The issuing credential is no longer valid")
 
 
 class PlatformLoggerPersonalAccessTokensMixin:
@@ -109,6 +156,8 @@ class PlatformLoggerPersonalAccessTokensMixin:
         allowed_workflow_ids: list[str] | None = None,
         expires_in_days: int | None = None,
         account_id: str | None = None,
+        issuer_session_id: str = "",
+        issuer_pat_id: str = "",
     ) -> dict:
         """Create a personal access token. Returns dict with id and raw_token (shown once)."""
         resolved_account = str(account_id or "").strip()
@@ -126,7 +175,25 @@ class PlatformLoggerPersonalAccessTokensMixin:
 
             expires_at = datetime.now(UTC) + timedelta(days=int(expires_in_days))
 
-        with self.conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur:
+        with (
+            transaction_connection(self.conn) as conn,
+            conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur,
+        ):
+            # Membership removal and role changes take this same transaction lock.
+            cur.execute(
+                "SELECT pg_advisory_xact_lock(hashtext(%s))", ("flow-steward:user-lifecycle",)
+            )
+            if self._table_exists("user_account_memberships"):
+                _require_active_pat_membership(cur, str(user_id), resolved_account)
+                if self._column_exists("user_account_memberships", "role_id"):
+                    cur.execute(MEMBERSHIP_ROLE_SQL, (str(user_id), resolved_account))
+                    if cur.fetchone() is None:
+                        raise PatIssuanceForbiddenError(
+                            "An account role is required to issue a token"
+                        )
+            _require_active_pat_issuer(
+                cur, str(user_id), resolved_account, issuer_session_id, issuer_pat_id
+            )
             cur.execute(
                 """
                 INSERT INTO personal_access_tokens

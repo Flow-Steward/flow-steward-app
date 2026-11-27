@@ -172,6 +172,10 @@ def _resource_admin_field(
     field["type"] = field_type
     label = f"resource_admin field {resource_key}.{field_key}"
     _resource_admin_choices(field, label=label, api_prefix=api_prefix)
+    if "search_options" in field and (
+        field_type != "reference" or not isinstance(field["search_options"], bool)
+    ):
+        raise ValueError(f"{label} search_options must be a boolean on a reference field")
     for text_key in _RESOURCE_ADMIN_FIELD_TEXTS:
         if text_key in field and not isinstance(field[text_key], str):
             raise ValueError(f"{label} {text_key} must be text")

@@ -82,6 +82,9 @@ from core.application.idempotency import (
 )
 from core.infrastructure.config.version import get_app_version
 from core.infrastructure.db.db_pool import transaction_connection
+from core.infrastructure.db.logger_extensions_accounts_pat_mixin import (
+    PatIssuanceForbiddenError,
+)
 from core.infrastructure.public_identity import mcp_auth_urls, public_origin
 
 ISSUE_OPERATION = "auth.agent_access.issue_token"
@@ -392,6 +395,7 @@ class AgentConnectionService:
         preset_id: str | None = None,
         project_ids: list[str] | None = None,
         expiry_days: int | None = None,
+        issuer_session_id: str = "",
     ) -> dict[str, Any]:
         """Create at most one personal token for this attempt.
 
@@ -451,15 +455,19 @@ class AgentConnectionService:
             if not claim.claimed:
                 raise AgentConnectionError("attempt_in_progress", 409)
             self._check_authority(conn, user, account_id, scopes, projects)
-            token = self.bl.create_pat(
-                user_id=user_id,
-                account_id=account_id,
-                label=f"{connection_repo.AGENT_TOKEN_LABEL_PREFIX}{client.label}",
-                scopes=scopes,
-                allowed_project_ids=projects,
-                allowed_workflow_ids=[],
-                expires_in_days=days,
-            )
+            try:
+                token = self.bl.create_pat(
+                    user_id=user_id,
+                    account_id=account_id,
+                    label=f"{connection_repo.AGENT_TOKEN_LABEL_PREFIX}{client.label}",
+                    scopes=scopes,
+                    allowed_project_ids=projects,
+                    allowed_workflow_ids=[],
+                    expires_in_days=days,
+                    issuer_session_id=issuer_session_id,
+                )
+            except PatIssuanceForbiddenError as exc:
+                raise AgentConnectionError("membership_not_available", 403, str(exc)) from exc
             view = _token_view(token)
             idempotency.accept(
                 claim=claim,

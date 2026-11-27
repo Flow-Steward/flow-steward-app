@@ -280,7 +280,7 @@ def sync_user_account_memberships(
     account_ids: list[str] | tuple[str, ...] | set[str] | None,
     primary_account_id: str | None = None,
     new_membership_role: str | None = "viewer",
-    on_membership_removed: Callable[[Any, str, str], object] | None = None,
+    on_membership_removed: Callable[[Any, str, str], None] | None = None,
 ) -> list[str]:
     """Make the person's memberships exactly ``account_ids`` (plus the primary one).
 

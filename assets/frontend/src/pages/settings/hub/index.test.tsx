@@ -442,8 +442,10 @@ describe("SettingsHubPage", () => {
     );
     fireEvent.click(await screen.findByRole("button", { name: "Add" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Unsaved source" } });
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Unsaved source");
     fireEvent.click(screen.getByRole("tab", { name: "destinations" }));
 
+    await waitFor(() => expect(screen.getByRole("tab", { name: "destinations" })).toHaveAttribute("aria-selected", "true"));
     expect(screen.queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole("button", { name: "Add" }));
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("");

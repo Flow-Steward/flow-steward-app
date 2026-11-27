@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { fetchJson } from "@/lib/http/client";
 import { RegisteredSettingsResourceAdminPage } from "@/pages/settings/hub";
@@ -49,7 +50,8 @@ function renderPage(fields: unknown[], resource: Record<string, unknown> = {}) {
       ],
     },
   };
-  render(<MemoryRouter><RegisteredSettingsResourceAdminPage page={page} /></MemoryRouter>);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><MemoryRouter><RegisteredSettingsResourceAdminPage page={page} /></MemoryRouter></QueryClientProvider>);
 }
 
 function lastWrite(): Record<string, unknown> {
@@ -235,6 +237,30 @@ describe("resource_admin choice fields", () => {
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "example.com" } });
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(lastWrite()).toEqual({ provider_key: "staff-directory", name: "example.com" }));
+  });
+
+  it("searches for a person beyond the initial options and submits the selected ID", async () => {
+    const people = "/api/modules/fixture/people";
+    serve({
+      [`${people}?q=`]: { options: [{ value: "first-id", label: "First person" }] },
+      [`${people}?q=zoe.support`]: { options: [{ value: "directory-id", label: "Zoe Green", description: "zoe.support" }] },
+    });
+    renderPage([
+      NAME,
+      { key: "user_id", label: "Person", type: "reference", required: true, options_path: people, search_options: true },
+    ]);
+    await waitFor(() => expect(mockedFetchJson).toHaveBeenCalledWith(LIST));
+    expect(mockedFetchJson.mock.calls.some(([path]) => String(path).startsWith(people))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    const picker = screen.getByRole("combobox", { name: "Person" });
+    fireEvent.focus(picker);
+    await waitFor(() => expect(screen.getByRole("option", { name: "First person" })).toBeVisible());
+    fireEvent.change(picker, { target: { value: "zoe.support" } });
+    fireEvent.click(await screen.findByRole("option", { name: /Zoe Green.*zoe.support/ }));
+    expect(picker).toHaveValue("Zoe Green");
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "External sign-in" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(lastWrite()).toEqual({ name: "External sign-in", user_id: "directory-id" }));
   });
 
   it("keeps Add available when a required reference belongs to another branch", async () => {

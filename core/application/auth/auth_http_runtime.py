@@ -364,6 +364,8 @@ async def local_auth_middleware(
     request.state.auth_user = None
     request.state.auth_principal = None
     request.state.auth_source = None
+    request.state.credential_session_id = ""
+    request.state.credential_pat_id = ""
     local_auth_enabled = local_auth_enabled_fn()
     external_enabled = (
         external_auth_enabled() if callable(external_auth_enabled) else external_auth_enabled
@@ -478,6 +480,11 @@ async def local_auth_middleware(
 
     request.state.auth_principal = principal
     request.state.auth_user = principal.model_dump()
+    if auth_source == "local" and isinstance(user, dict):
+        # Keep credential identifiers request-local so a PAT writer can recheck the
+        # exact credential that authenticated the request in its write transaction.
+        request.state.credential_session_id = str(user.get("session_id") or "")
+        request.state.credential_pat_id = str(user.get("pat_id") or "")
     request.state.auth_source = str(principal.auth_source or auth_source).strip() or auth_source
     # The principal's own source decides its rules: a cookie session that an external
     # sign-in issued resolves through the local token path but stays ``external``.

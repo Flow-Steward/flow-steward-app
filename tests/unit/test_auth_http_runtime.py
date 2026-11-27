@@ -7,10 +7,11 @@ import pytest
 from starlette.requests import Request
 from starlette.responses import Response
 
-from core.application.auth import auth_http_runtime
+from core.application.auth import auth_http_runtime, serve_auth_runtime
 from core.application.auth.permissions import SYSTEM_ROLE_PERMISSIONS
 from core.application.auth.principal import ResolvedPrincipal
 from core.application.auth.request_principal_runtime import roles_intersect
+from core.application.auth.resolve import normalize_principal
 from core.application.auth.route_permissions import route_admin_only
 
 
@@ -82,6 +83,7 @@ def _run_middleware_with_principal(
     cookie_auth: bool = False,
     csrf_valid: bool = True,
     expected_account: str | None = None,
+    csrf_header: bytes | None = None,
 ) -> Response:
     async def _call_next(_request: Request) -> Response:
         return Response(status_code=204)
@@ -89,6 +91,25 @@ def _run_middleware_with_principal(
     headers = [(b"cookie", b"session=session-token")] if cookie_auth else []
     if expected_account is not None:
         headers.append((b"x-fs-expected-account", expected_account.encode()))
+    if cookie_auth and csrf_header is not None:
+        headers[0] = (b"cookie", b"session=session-token; fs_csrf=csrf-token")
+        headers.append((b"x-csrf-token", csrf_header))
+
+    def read_session(_store: object, token: str):
+        if token != "session-token" or principal is None:
+            return None
+        return principal.model_dump() if csrf_header is not None else principal
+
+    def csrf_check(request: Request) -> bool:
+        if csrf_header is None:
+            return csrf_valid
+        return serve_auth_runtime.csrf_request_valid(
+            request,
+            csrf_header_name="x-csrf-token",
+            csrf_cookie_name="fs_csrf",
+            same_origin_request_fn=lambda _request: False,
+        )
+
     return asyncio.run(
         auth_http_runtime.local_auth_middleware(
             _request(path, method=method, headers=headers),
@@ -98,16 +119,22 @@ def _run_middleware_with_principal(
             is_public_auth_path_fn=lambda _path: False,
             route_registered_fn=lambda _path, _method: True,
             request_principal_resolver_fn=lambda _request, _bl: principal,
-            normalize_live_principal_fn=lambda user, **_kwargs: user,
+            normalize_live_principal_fn=lambda user, **_kwargs: (
+                normalize_principal(user) if isinstance(user, dict) else user
+            ),
             get_logger_only_fn=lambda: object(),
             auth_tables_available_fn=lambda _bl: True,
-            get_user_by_session_token_fn=lambda _bl, _token: principal,
+            get_user_by_session_token_fn=lambda _bl, token: (
+                principal.model_dump()
+                if principal is not None and token == "session-token"
+                else None
+            ),
             local_auth_bootstrap_required_fn=lambda _bl=None: False,
             auth_account_tables_available_fn=lambda _bl: False,
             roles_intersect_fn=roles_intersect,
             is_registry_read_route_fn=lambda _path: registry_read,
             is_self_service_auth_write_route_fn=lambda _path: False,
-            csrf_request_valid_fn=lambda _request: csrf_valid,
+            csrf_request_valid_fn=csrf_check,
             auth_cookie_name="session",
             auth_unsafe_methods={"POST", "PUT", "PATCH", "DELETE"},
             auth_admin_roles={"admin"},
@@ -126,23 +153,30 @@ def _run_middleware_with_principal(
 
 
 @pytest.mark.parametrize(
-    ("path", "cookie_auth", "expected_account", "expected_status"),
+    ("method", "path", "cookie_auth", "expected_account", "csrf_header", "expected_status"),
     [
-        ("/api/projects", True, "acct-a", 409),
-        ("/api/projects", True, "acct-b", 204),
-        ("/api/projects", True, None, 204),
-        ("/api/projects", False, "acct-a", 204),
-        ("/api/auth/switch-account", True, "acct-a", 204),
+        ("POST", "/api/projects", True, "acct-a", b"csrf-token", 409),
+        ("POST", "/api/projects", True, "acct-b", b"csrf-token", 204),
+        ("POST", "/api/projects", True, None, b"csrf-token", 204),
+        ("POST", "/api/projects", True, "acct-a", b"invalid", 403),
+        ("POST", "/api/projects", True, "acct-b", b"invalid", 403),
+        ("GET", "/api/projects", True, "acct-a", b"invalid", 204),
+        ("POST", "/api/projects", False, "acct-a", None, 204),
+        ("POST", "/api/auth/switch-account", True, "acct-a", b"csrf-token", 204),
+        ("POST", "/api/auth/logout", True, "acct-a", b"csrf-token", 204),
     ],
 )
 def test_cookie_write_checks_the_expected_account(
+    method: str,
     path: str,
     cookie_auth: bool,
     expected_account: str | None,
+    csrf_header: bytes | None,
     expected_status: int,
 ) -> None:
     response = _run_middleware_with_principal(
         path=path,
+        method=method,
         principal=ResolvedPrincipal(
             principal_type="user",
             auth_source="local",
@@ -151,12 +185,15 @@ def test_cookie_write_checks_the_expected_account(
             roles=["admin"],
         ),
         cookie_auth=cookie_auth,
+        csrf_header=csrf_header,
         expected_account=expected_account,
     )
 
     assert response.status_code == expected_status
     if expected_status == 409:
         assert json.loads(response.body)["code"] == "session_account_changed"
+    if expected_status == 403:
+        assert json.loads(response.body)["error"] == "CSRF validation failed"
 
 
 def test_both_auth_modes_disabled_fail_closed_in_production(monkeypatch) -> None:

@@ -486,6 +486,13 @@ def update_auth_user(
     role_account = (
         str(role_account_id or "").strip() or str(existing_user.get("account_id") or "").strip()
     )
+    revoked_sessions = 0
+
+    def cleanup_membership(cur: Any, user: str, account: str) -> None:
+        nonlocal revoked_sessions
+        revoked, _ = cleanup_removed_membership(cur, user, account)
+        revoked_sessions += revoked
+
     with transaction_connection(bl.conn) as conn, conn.cursor() as cur:
         locked = is_active is not None or roles is not None or requested_account_ids is not None
         if locked:
@@ -584,11 +591,10 @@ def update_auth_user(
                     account_ids=requested_account_ids,
                     primary_account_id=primary_account_id,
                     new_membership_role=keep_one_role(roles or []) or new_membership_role,
-                    on_membership_removed=cleanup_removed_membership,
+                    on_membership_removed=cleanup_membership,
                 ),
                 str(primary_account_id or "").strip(),
             ]
-        revoked_sessions = 0
         roles_before: list[str] | None = None
         if roles is not None:
             roles_before = membership_role_keys(cur, normalized_user_id, role_account)
@@ -627,7 +633,7 @@ def update_auth_user(
             if not revoke_sessions and roles_changed(roles_before, stored_roles):
                 revoke_external_sign_in_grants(cur, [normalized_user_id], account_id=role_account)
         elif revoke_sessions and revoke_auth_material:
-            revoked_sessions = _revoke_user_auth_material(cur, bl, normalized_user_id)
+            revoked_sessions += _revoke_user_auth_material(cur, bl, normalized_user_id)
         elif _external_sign_in_rules_may_change(
             existing_user,
             is_active=is_active,

@@ -46,6 +46,7 @@ export function SingleCombobox({
   value,
   options,
   onChange,
+  onSearchChange,
   placeholder: suppliedPlaceholder,
   disabled,
   id,
@@ -56,6 +57,7 @@ export function SingleCombobox({
   value: string;
   options: DsOption[];
   onChange: (value: string) => void;
+  onSearchChange?: (query: string) => void;
   placeholder?: string;
   disabled?: boolean;
   /** Addresses the input so a visible `<label htmlFor>` names it. */
@@ -110,8 +112,20 @@ export function SingleCombobox({
           autoComplete="off"
           disabled={disabled}
           id={id}
-          onChange={(event) => { setQuery(event.target.value); setOpen(true); setActiveIndex(-1); }}
-          onFocus={(event) => { setQuery(selected?.label || value); setOpen(true); setActiveIndex(-1); event.currentTarget.select(); }}
+          onChange={(event) => {
+            const next = event.target.value;
+            setQuery(next);
+            onSearchChange?.(next);
+            setOpen(true);
+            setActiveIndex(-1);
+          }}
+          onFocus={(event) => {
+            setQuery(selected?.label || value);
+            onSearchChange?.("");
+            setOpen(true);
+            setActiveIndex(-1);
+            event.currentTarget.select();
+          }}
           onKeyDown={(event) => {
             if (event.key === "Escape") { event.preventDefault(); setOpen(false); setActiveIndex(-1); }
             else if (event.key === "ArrowDown") { event.preventDefault(); moveActive(normalizedActiveIndex + 1); }
@@ -155,6 +169,7 @@ export function MultiCombobox({
   required,
   loading,
   loadingLabel,
+  maxVisibleOptions,
   selectionLayout = "chips",
 }: Readonly<{
   ariaLabel: string;
@@ -164,6 +179,7 @@ export function MultiCombobox({
   placeholder: string;
   disabled?: boolean;
   required?: boolean;
+  maxVisibleOptions?: number;
   /**
    * Where chosen values show. "chips" (default) puts them in the field. "list"
    * keeps the field for search only, always empty with its placeholder, and
@@ -185,10 +201,11 @@ export function MultiCombobox({
   // focus does not open the menu over the Selected list.
   const focusWithoutMenuRef = useRef(false);
   const [activeIndex, setActiveIndex] = useState(-1);
-  const filtered = useMemo(() => {
+  const matches = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return options.filter((option) => !needle || `${option.label} ${option.description || ""}`.toLowerCase().includes(needle));
   }, [options, query]);
+  const filtered = maxVisibleOptions === undefined ? matches : matches.slice(0, maxVisibleOptions);
   const normalizedActiveIndex = activeIndex < filtered.length ? activeIndex : -1;
   const moveActive = createActiveIndexMover(filtered.length, () => setOpen(true), setActiveIndex);
   const selectedOptions = selected.map((value) => options.find((option) => option.value === value)).filter((option): option is DsOption => Boolean(option));
@@ -284,6 +301,9 @@ export function MultiCombobox({
             </button>
           ))}
           {filtered.length || busy ? null : <span className="fs-field-helper">{t("react.shared.no_results", "No results")}</span>}
+          {matches.length > filtered.length ? (
+            <span className="fs-field-helper">{t("react.shared.narrow_options_search", "Type a name or username to narrow the results.")}</span>
+          ) : null}
         </div>,
         document.body,
       ) : null}

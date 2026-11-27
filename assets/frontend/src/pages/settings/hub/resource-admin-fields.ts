@@ -58,6 +58,8 @@ export type ControlSurfaceField = {
   /** Declared options; a reference field loads its own from `optionsPath`. */
   options: ChoiceOption[];
   optionsPath: string;
+  /** Load bounded results from optionsPath using its q parameter. */
+  searchOptions: boolean;
   placeholder: string;
   required: boolean;
   type: ControlSurfaceFieldType;
@@ -121,6 +123,7 @@ export function normalizeField(value: unknown): ControlSurfaceField | null {
     omitBlankOnUpdate: Boolean(record.omit_blank_on_update),
     options: normalizeChoiceOptions(record.options),
     optionsPath,
+    searchOptions: type === "reference" && record.search_options === true,
     placeholder: firstStringFromUnknownValue([record.placeholder, ""]).trim(),
     required: Boolean(record.required),
     type,
@@ -146,7 +149,7 @@ export function isChoiceField(field: ControlSurfaceField): boolean {
  * multi-choice or reference field lets the administrator leave its option out.
  */
 export function fixedOption(field: ControlSurfaceField, optionsByPath: OptionsByPath): ChoiceOption | null {
-  if (!isChoiceField(field) || (!field.required && field.type !== "select")) {
+  if (!isChoiceField(field) || field.searchOptions || (!field.required && field.type !== "select")) {
     return null;
   }
   const options = fieldOptions(field, optionsByPath);
@@ -359,7 +362,7 @@ export function visibleFormFields(
     if (!fieldConditionHolds(field, values, resource.fields, optionsByPath)) return false;
     if (field.hiddenWhenSingle && fixedOption(field, optionsByPath)) return false;
     // An optional reference with nothing to choose has nothing to ask.
-    if (field.optionsPath && !field.required && fieldOptions(field, optionsByPath).length === 0) return false;
+    if (field.optionsPath && !field.searchOptions && !field.required && fieldOptions(field, optionsByPath).length === 0) return false;
     return true;
   });
 }

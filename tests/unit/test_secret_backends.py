@@ -233,6 +233,24 @@ def test_a_capability_needs_its_method() -> None:
 
 
 @pytest.mark.parametrize(
+    ("capabilities", "message"),
+    [
+        ({"replace_only"}, "also needs 'write'"),
+        ({"write", "replace_only", "create_only"}, "cannot combine"),
+    ],
+)
+def test_write_capabilities_cannot_conflict(capabilities, message: str) -> None:
+    backend = AcmeVault()
+    backend.capabilities = frozenset(capabilities)
+    port = SecretBackendPort()
+    with (
+        port.platform_module_scope("acme.vault-module", ["secret_backend"]),
+        pytest.raises(ValueError, match=message),
+    ):
+        port.register_secret_backend(backend)
+
+
+@pytest.mark.parametrize(
     "fields",
     [
         "vault",

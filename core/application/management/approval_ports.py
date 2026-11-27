@@ -32,6 +32,7 @@ from core.application.auth.scoped_assignments import SCOPED_ROLE_KEYS, load_acco
 
 from .approval_assignees import ApprovalAssigneeRepository
 from .approval_journal import ApprovalJournalRepository
+from .scope import scope_from_principal
 
 #: The permission an assigned approver must hold through a role.
 DECIDE_PERMISSION = "approvals.decide"
@@ -365,6 +366,29 @@ class ApprovalJournalPort:
         account = _account(account_id)
         with self._connection() as conn:
             return ApprovalJournalRepository(conn).list_filter_values(account, field=field)
+
+    def list_visible_entries(
+        self, principal: Mapping[str, Any], /, **filters: Any
+    ) -> dict[str, Any]:
+        """Journal page and total within the request's authenticated resource scope."""
+        account = _account(principal.get("account_id"))
+        unknown = sorted(set(filters) - _JOURNAL_FILTERS)
+        if unknown:
+            raise ValueError(f"Unknown journal filter: {', '.join(unknown)}")
+        with self._connection() as conn:
+            return ApprovalJournalRepository(conn).list_entries(
+                account, scope=scope_from_principal(principal), **filters
+            )
+
+    def list_visible_filter_values(
+        self, principal: Mapping[str, Any], /, *, field: str
+    ) -> list[dict[str, Any]]:
+        """Distinct values within the same scope used for the journal page."""
+        account = _account(principal.get("account_id"))
+        with self._connection() as conn:
+            return ApprovalJournalRepository(conn).list_filter_values(
+                account, field=field, scope=scope_from_principal(principal)
+            )
 
 
 _JOURNAL_FILTERS = frozenset(

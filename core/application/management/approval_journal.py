@@ -20,7 +20,10 @@ import uuid
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .scope import ScopeContext
 
 # Building an entry from a decision lives in approval_journal_recording: the
 # retention pass of the control role imports this module for purge only and must not
@@ -143,6 +146,53 @@ def _entry_view(row: Mapping[str, Any]) -> dict[str, Any]:
     return view
 
 
+def _scope_conditions(scope: ScopeContext | None) -> tuple[list[str], list[Any]]:
+    if scope is None:
+        return [], []
+    clauses: list[str] = []
+    params: list[Any] = []
+    if scope.allowed_project_ids:
+        clauses.append("j.project_id = ANY(%s::text[])")
+        params.append(sorted(scope.allowed_project_ids))
+    if scope.allowed_workflow_ids:
+        clauses.append("j.workflow_id = ANY(%s::text[])")
+        params.append(sorted(scope.allowed_workflow_ids))
+    if scope.allowed_workspace_ids:
+        clauses.append(
+            "EXISTS (SELECT 1 FROM public.projects p WHERE p.id::text = j.project_id "
+            "AND p.account_id = j.account_id AND p.workspace_id = ANY(%s::uuid[]))"
+        )
+        params.append(sorted(scope.allowed_workspace_ids))
+    if scope.project_permissions is not None:
+        projects = []
+        for project, permissions in scope.project_permissions.items():
+            overrides = (scope.workflow_permissions or {}).get(project, {})
+            restricted = (scope.project_workflow_ids or {}).get(project)
+            projects.append(
+                {
+                    "project_id": project,
+                    "all_workflows": restricted is None and "jobs.read" in permissions,
+                    "allowed_workflows": [
+                        workflow
+                        for workflow, held in overrides.items()
+                        if "jobs.read" in held and (restricted is None or workflow in restricted)
+                    ],
+                    "denied_workflows": [
+                        workflow for workflow, held in overrides.items() if "jobs.read" not in held
+                    ],
+                }
+            )
+        clauses.append(
+            "EXISTS (SELECT 1 FROM jsonb_to_recordset(%s::jsonb) AS visible("
+            "project_id text, all_workflows boolean, allowed_workflows text[], "
+            "denied_workflows text[]) WHERE visible.project_id = j.project_id AND ("
+            "j.workflow_id = ANY(visible.allowed_workflows) OR (visible.all_workflows "
+            "AND COALESCE(j.workflow_id, '') <> ALL(visible.denied_workflows))))"
+        )
+        params.append(json.dumps(projects))
+    return clauses, params
+
+
 class ApprovalJournalRepository:
     """Append, list and purge journal rows. No update exists."""
 
@@ -181,6 +231,7 @@ class ApprovalJournalRepository:
         date_to: datetime | str | None = None,
         limit: int = 50,
         offset: int = 0,
+        scope: ScopeContext | None = None,
     ) -> dict[str, Any]:
         """One page of an account's journal, newest first, with the matching total.
 
@@ -202,7 +253,9 @@ class ApprovalJournalRepository:
         if date_to:
             clauses.append("j.decided_at < %s")
             params.append(date_to)
-        where = " AND ".join(clauses)
+        scope_clauses, scope_params = _scope_conditions(scope)
+        where = " AND ".join([*clauses, *scope_clauses])
+        params.extend(scope_params)
         bounded_limit = max(1, min(_MAX_LIMIT, int(limit or 50)))
         bounded_offset = max(0, int(offset or 0))
         with self.conn.cursor() as cur:
@@ -223,18 +276,21 @@ class ApprovalJournalRepository:
             total = next(iter(total_row.values()))
         return {"items": [_entry_view(row) for row in rows], "total": int(total or 0)}
 
-    def list_filter_values(self, account_id: str, *, field: str) -> list[dict[str, Any]]:
+    def list_filter_values(
+        self, account_id: str, *, field: str, scope: ScopeContext | None = None
+    ) -> list[dict[str, Any]]:
         """Return each journal filter value with its most recently recorded label."""
         label = _FILTER_LABEL_COLUMNS.get(field)
         if label is None:
             raise ValueError(f"Unknown journal filter field: {field}")
+        scope_clauses, scope_params = _scope_conditions(scope)
+        where = " AND ".join(["j.account_id = %s", f"j.{field} <> ''", *scope_clauses])
         with self.conn.cursor() as cur:
             cur.execute(
                 f"SELECT DISTINCT ON (j.{field}) j.{field}, j.{label} "  # nosec B608 - fixed column pairs
                 f"FROM public.approval_decision_journal j "
-                f"WHERE j.account_id = %s AND j.{field} <> '' "
-                f"ORDER BY j.{field}, j.decided_at DESC, j.id DESC",
-                (account_id,),
+                f"WHERE {where} ORDER BY j.{field}, j.decided_at DESC, j.id DESC",
+                (account_id, *scope_params),
             )
             return _rows(cur)
 

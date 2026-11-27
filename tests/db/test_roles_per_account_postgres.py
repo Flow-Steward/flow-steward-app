@@ -19,7 +19,7 @@ from types import SimpleNamespace
 import psycopg
 import pytest
 
-from core.application.auth import resolve
+from core.application.auth import resolve, serve_auth_runtime
 from core.application.auth.membership_roles import (
     LastAccountAdminError,
     account_role_keys,
@@ -30,6 +30,7 @@ from core.application.auth.membership_roles import (
 from core.application.auth.password import session_token_hash
 from core.application.auth.scoped_assignments import load_scope_limit
 from core.application.auth.scoped_role_ports import ScopedRoleGrantInvalidError, ScopedRolesPort
+from core.application.auth.user_admin.account_members import remove_member
 from core.application.management.approval_ports import decide_candidates
 from core.infrastructure.db.logger_extensions_accounts_pat_mixin import (
     PlatformLoggerPersonalAccessTokensMixin,
@@ -165,6 +166,44 @@ def test_operator_credentials_skip_a_disabled_home_account(world: World) -> None
         assert account_with_role(cur, world.dave, world.a) == ""
 
 
+def test_pat_issuance_requires_current_membership_after_removal(world: World) -> None:
+    store = _Store(world.conn)
+    original = store.create_pat(user_id=world.dave, account_id=world.a, scopes=["jobs.read"])
+    session_hash = session_token_hash(f"session-{uuid.uuid4().hex}")
+    session = world.conn.execute(
+        """INSERT INTO auth_sessions (user_id, account_id, session_token_hash, expires_at)
+           VALUES (%s, %s, %s, now() + interval '1 hour')
+           RETURNING id""",
+        (world.dave, world.a, session_hash),
+    ).fetchone()[0]
+
+    with world.conn.cursor() as cur:
+        remove_member(cur, user_id=world.dave, account_id=world.a, actor_user_id=world.bob)
+
+    with pytest.raises(PermissionError, match="active membership"):
+        store.create_pat(user_id=world.dave, account_id=world.a, scopes=["jobs.read"])
+
+    world.conn.execute(
+        "INSERT INTO user_account_memberships (user_id, account_id) VALUES (%s, %s)",
+        (world.dave, world.a),
+    )
+    with pytest.raises(PermissionError, match="account role"):
+        store.create_pat(user_id=world.dave, account_id=world.a, scopes=["jobs.read"])
+
+    world.conn.execute(
+        """UPDATE user_account_memberships SET role_id = (SELECT id FROM roles WHERE key = 'operator')
+           WHERE user_id = %s AND account_id = %s""",
+        (world.dave, world.a),
+    )
+    assert store.resolve_pat(original["raw_token"]) is None
+    for issuer in ({"issuer_session_id": str(session)}, {"issuer_pat_id": original["id"]}):
+        with pytest.raises(PermissionError, match="credential is no longer valid"):
+            store.create_pat(user_id=world.dave, account_id=world.a, scopes=["jobs.read"], **issuer)
+
+    current = store.create_pat(user_id=world.dave, account_id=world.a, scopes=["jobs.read"])
+    assert store.resolve_pat(current["raw_token"])["account_id"] == world.a
+
+
 def test_switching_the_session_account_changes_the_roles(world: World) -> None:
     token = f"session-{uuid.uuid4().hex}"
     world.conn.execute(
@@ -174,20 +213,32 @@ def test_switching_the_session_account_changes_the_roles(world: World) -> None:
     )
     store = _Store(world.conn)
 
-    in_a = resolve.get_user_by_session_token(store, token)
-    assert in_a is not None
-    assert in_a["account_id"] == world.a
-    assert in_a["roles"] == ["admin"]
+    def resolve_cookie_session(bl: _Store, session_token: str) -> dict | None:
+        return serve_auth_runtime.get_user_by_session_token(
+            bl,
+            session_token,
+            session_token_hash_fn=session_token_hash,
+            sql_user_username_column="    u.username,",
+            sql_limit_1="LIMIT 1",
+        )
+
+    resolvers = (resolve.get_user_by_session_token, resolve_cookie_session)
+    for resolver in resolvers:
+        in_a = resolve.normalize_principal(resolver(store, token))
+        assert in_a is not None
+        assert in_a.account_id == world.a
+        assert in_a.roles == ["admin"]
 
     # What POST /api/auth/switch-account does after its membership check.
     world.conn.execute(
         "UPDATE auth_sessions SET account_id = %s WHERE session_token_hash = %s",
         (world.b, session_token_hash(token)),
     )
-    in_b = resolve.get_user_by_session_token(store, token)
-    assert in_b is not None
-    assert in_b["account_id"] == world.b
-    assert in_b["roles"] == ["viewer"]
+    for resolver in resolvers:
+        in_b = resolve.normalize_principal(resolver(store, token))
+        assert in_b is not None
+        assert in_b.account_id == world.b
+        assert in_b.roles == ["viewer"]
 
 
 def test_a_personal_token_carries_its_own_accounts_role_at_use_time(world: World) -> None:

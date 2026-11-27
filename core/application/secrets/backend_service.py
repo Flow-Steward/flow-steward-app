@@ -58,6 +58,10 @@ _TARGET_EXISTS_MESSAGE = (
     "A secret already exists at that name in the secret storage. Adopt it instead, or"
     " move again and choose to replace it"
 )
+_EXPLICIT_REPLACE_REQUIRED_MESSAGE = (
+    "This secret storage cannot create a secret atomically. Adopt a secret already there,"
+    " or choose to replace it if overwriting is intended"
+)
 _TARGET_UNKNOWN_MESSAGE = (
     "The secret storage cannot tell whether that name is free; move again and choose to"
     " replace it if overwriting is intended"
@@ -675,17 +679,17 @@ class SecretBackendAdminService:
     ) -> dict[str, Any]:
         """Write a local value to a backend that accepts writes, then drop the local copy.
 
-        A name another catalog secret is kept at is refused (409). A secret that
-        already exists at that name in the storage is never overwritten unless
-        ``replace`` is set: a backend with ``create_only`` writes only if absent;
-        otherwise Core asks its ``exists`` or, without one, tries to read the name
-        first.
+        A name another catalog secret is kept at is refused (409). Without
+        explicit ``replace``, Core requires an atomic create for ``create_only``
+        backends, refuses ``replace_only`` backends, and checks the target's
+        existence before writing for legacy backends.
         """
         self._require_admin(scope)
         _kind, actor = actor_identity(scope)
         with self._transaction() as (conn, cur):
             config, backend = self._usable_config(cur, scope, config_id)
-            if secret_backends.WRITE not in secret_backends.backend_capabilities(backend):
+            capabilities = secret_backends.backend_capabilities(backend)
+            if secret_backends.WRITE not in capabilities:
                 raise ServiceValidationError(
                     "This secret storage does not accept new values; adopt the secret"
                     " that already exists there instead"
@@ -703,9 +707,9 @@ class SecretBackendAdminService:
                 exclude_ref_key=ref_key,
             ):
                 raise ServiceConflictError(_TARGET_TAKEN_MESSAGE)
-            create_only = not replace and secret_backends.CREATE_ONLY in (
-                secret_backends.backend_capabilities(backend)
-            )
+            if not replace and secret_backends.REPLACE_ONLY in capabilities:
+                raise ServiceConflictError(_EXPLICIT_REPLACE_REQUIRED_MESSAGE)
+            create_only = not replace and secret_backends.CREATE_ONLY in capabilities
             if not replace and not create_only:
                 self._require_target_absent(backend, scope, config, validated_locator)
             try:

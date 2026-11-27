@@ -821,7 +821,10 @@ function RegisteredResourceAdminSurface({
     // The choices of reference fields are records too: they load with the lists,
     // so a provider added above is offered by the rules below at once.
     const optionPaths = [
-      ...new Set(surface.resources.flatMap((resource) => resource.fields.map((field) => field.optionsPath).filter(isTruthy))),
+      ...new Set(surface.resources.flatMap((resource) => resource.fields
+        .filter((field) => !field.searchOptions)
+        .map((field) => field.optionsPath)
+        .filter(isTruthy))),
     ];
     const optionsRequest = Promise.all(
       optionPaths.map(async (path) => {

@@ -461,3 +461,76 @@ def test_promoting_a_limited_person_to_admin_lifts_the_limit_and_audits_it(db) -
     assert audit[0][3]["reason"] == "promoted_to_admin"
     with conn.cursor() as cur:
         assert _lift_scope_limit(cur, a.viewer, a.id, actor="root", username="") is False
+
+
+def test_approval_journal_pages_totals_and_options_respect_resource_scope(db) -> None:
+    from core.application.management.approval_ports import ApprovalJournalPort
+
+    conn, account, other_account, _ = db
+    allowed_project, hidden_project = account.projects
+    rows = [
+        (account.id, allowed_project, "allowed", "Visible label", "dana", "Dana", 1),
+        (account.id, allowed_project, "hidden", "Hidden sibling", "lee", "Lee", 2),
+        (account.id, hidden_project, "allowed", "Hidden newer label", "kim", "Kim", 3),
+        (account.id, hidden_project, "other", "Hidden project", "hal", "Hal", 4),
+        (other_account.id, other_account.projects[0], "foreign", "Foreign", "fox", "Fox", 5),
+    ]
+    for account_id, project_id, workflow, label, decider, display, second in rows:
+        conn.execute(
+            """INSERT INTO public.approval_decision_journal (
+                account_id, job_id, project_id, workflow_id, workflow_name, decided_by,
+                decided_by_display_name, decided_by_kind, action, decided_at
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, 'user', 'approve',
+                      '2026-11-27 00:00:00+00'::timestamptz + %s * interval '1 second')""",
+            (account_id, _id(), project_id, workflow, label, decider, display, second),
+        )
+
+    @contextmanager
+    def connection():
+        yield conn
+
+    journal = ApprovalJournalPort(connection)
+    principal = {
+        "account_id": account.id,
+        "roles": ["viewer"],
+        "allowed_project_ids": [allowed_project],
+        "project_permissions": {allowed_project: ["jobs.read"]},
+        "project_workflow_ids": {allowed_project: ["allowed"]},
+        "workflow_permissions": {allowed_project: {"allowed": ["jobs.read"]}},
+    }
+    page = journal.list_visible_entries(principal, limit=1)
+    assert page["total"] == 1
+    assert [(entry["workflow_id"], entry["project_id"]) for entry in page["items"]] == [
+        ("allowed", allowed_project)
+    ]
+    assert journal.list_visible_entries(principal, workflow_id="hidden") == {
+        "items": [],
+        "total": 0,
+    }
+    assert journal.list_visible_filter_values(principal, field="workflow_id") == [
+        {"workflow_id": "allowed", "workflow_name": "Visible label"}
+    ]
+    assert journal.list_visible_filter_values(principal, field="decided_by") == [
+        {"decided_by": "dana", "decided_by_display_name": "Dana"}
+    ]
+    admin = {"account_id": account.id, "roles": ["admin"]}
+    assert journal.list_visible_entries(admin, limit=1)["total"] == 4
+    assert {
+        item["workflow_id"]
+        for item in journal.list_visible_filter_values(admin, field="workflow_id")
+    } == {
+        "allowed",
+        "hidden",
+        "other",
+    }
+    denied = {"account_id": account.id, "project_permissions": {}}
+    assert journal.list_visible_entries(denied) == {"items": [], "total": 0}
+    assert journal.list_visible_filter_values(denied, field="decided_by") == []
+
+    # In a project-wide grant, a narrower grant can remove jobs.read for one workflow.
+    limited_project = {
+        "account_id": account.id,
+        "project_permissions": {allowed_project: ["jobs.read"]},
+        "workflow_permissions": {allowed_project: {"hidden": []}},
+    }
+    assert journal.list_visible_entries(limited_project)["total"] == 1

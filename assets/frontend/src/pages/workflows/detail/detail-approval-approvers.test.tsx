@@ -19,7 +19,7 @@ const CANDIDATES = `${BASE}/candidates?workflow_id=acme.invoices`;
 
 type Calls = Array<{ url: string; method: string; body: unknown }>;
 
-function stubServer(initial: typeof people = []): Calls {
+function stubServer(initial: typeof people = [], candidates = people): Calls {
   const calls: Calls = [];
   let approvers = initial;
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -27,10 +27,10 @@ function stubServer(initial: typeof people = []): Calls {
     const method = (init?.method || "GET").toUpperCase();
     const body = typeof init?.body === "string" ? JSON.parse(init.body) as unknown : undefined;
     calls.push({ url, method, body });
-    if (url === CANDIDATES) return Response.json({ users: people });
+    if (url === CANDIDATES) return Response.json({ users: candidates });
     if (method === "PUT") {
       const ids = (body as { user_ids: string[] }).user_ids;
-      approvers = people.filter((person) => ids.includes(person.user_id));
+      approvers = candidates.filter((person) => ids.includes(person.user_id));
     }
     return Response.json({ approvers, restricted: approvers.length > 0 });
   }));
@@ -140,4 +140,22 @@ it("lists chosen approvers under the search and keeps adding and removing possib
   expect(input).toHaveFocus();
   await user.click(screen.getByRole("button", { name: "Save approvers" }));
   await waitFor(() => expect(calls.find((call) => call.method === "PUT")?.body).toEqual({ user_ids: ["u-ann", "u-cy"] }));
+});
+
+it("searches the full approver directory while rendering a bounded menu", async () => {
+  const user = userEvent.setup();
+  const candidates = Array.from({ length: 120 }, (_, index) => ({
+    user_id: `person-${index}`, username: `username-${index}`, display_name: `Person ${index}`,
+  }));
+  const calls = stubServer([], candidates);
+  view({ flags: { approval_assignees: true }, endpoints: { approval_assignees: BASE } });
+
+  const input = screen.getByRole("combobox", { name: "Approvers" });
+  await user.click(input);
+  await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(100));
+  expect(screen.queryByRole("option", { name: /Person 119/ })).not.toBeInTheDocument();
+  await user.type(input, "username-119");
+  await user.click(await screen.findByRole("option", { name: /Person 119/ }));
+  await user.click(screen.getByRole("button", { name: "Save approvers" }));
+  await waitFor(() => expect(calls.find((call) => call.method === "PUT")?.body).toEqual({ user_ids: ["person-119"] }));
 });

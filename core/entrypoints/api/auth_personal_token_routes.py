@@ -16,6 +16,9 @@ from core.application.auth.principal import (
     enforce_token_scope_within_caller_authority,
 )
 from core.application.management.requests import AuthPersonalTokenCreateRequest
+from core.infrastructure.db.logger_extensions_accounts_pat_mixin import (
+    PatIssuanceForbiddenError,
+)
 
 CURRENT_ACCOUNT_NOT_FOUND_MESSAGE = "Current account not found"
 
@@ -176,7 +179,11 @@ def register_personal_token_routes(
                 allowed_project_ids=list(body.allowed_project_ids or []),
                 allowed_workflow_ids=list(body.allowed_workflow_ids or []),
                 expires_in_days=int(expires_in_days) if expires_in_days is not None else None,
+                issuer_session_id=getattr(request.state, "credential_session_id", ""),
+                issuer_pat_id=getattr(request.state, "credential_pat_id", ""),
             )
+        except PatIssuanceForbiddenError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=403)
         except Exception as e:
             return _api_error_response(e)
 

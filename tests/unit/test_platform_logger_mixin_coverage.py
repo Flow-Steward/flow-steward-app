@@ -1410,6 +1410,8 @@ def test_extension_accounts_machine_tokens_and_pat_paths() -> None:
             "is_active": True,
         },
         {"is_active": True},
+        (1,),  # Active membership required by PAT issuance.
+        ("viewer",),  # The role in the issuing account.
         {
             "id": 41,
             "label": "pat-a",

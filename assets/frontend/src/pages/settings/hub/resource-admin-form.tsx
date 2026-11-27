@@ -1,6 +1,7 @@
 import { useI18n } from "@/lib/i18n/useI18n";
-import { type Dispatch, type SetStateAction, type SyntheticEvent } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction, type SyntheticEvent } from "react";
 
+import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 
 import {
@@ -11,7 +12,8 @@ import {
   SingleCombobox,
 } from "@/components/shared/design-system";
 import { Button } from "@/components/ui/button";
-import type { ChoiceOption } from "@/pages/settings/hub/choice-options";
+import { fetchJson } from "@/lib/http/client";
+import { choiceOptionsFromPayload, type ChoiceOption } from "@/pages/settings/hub/choice-options";
 import {
   type ControlSurfaceField,
   type FormResource,
@@ -26,6 +28,63 @@ import {
 } from "@/pages/settings/hub/resource-admin-fields";
 
 /** The host-rendered form of a settings record; its field rules live in resource-admin-fields. */
+
+function SearchableReference({
+  controlId,
+  field,
+  setFieldValue,
+  value,
+}: Readonly<{
+  controlId: string;
+  field: ControlSurfaceField;
+  setFieldValue: (value: string) => void;
+  value: string;
+}>) {
+  const { t } = useI18n();
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<ChoiceOption>();
+  useEffect(() => {
+    const timer = globalThis.setTimeout(() => setQuery(search), 200);
+    return () => globalThis.clearTimeout(timer);
+  }, [search]);
+  const result = useQuery({
+    queryKey: ["resource-reference", field.optionsPath, query],
+    queryFn: async ({ signal }) => {
+      const url = new URL(field.optionsPath, globalThis.location.origin);
+      url.searchParams.set("q", query);
+      return choiceOptionsFromPayload(await fetchJson(`${url.pathname}${url.search}`, { signal }));
+    },
+    retry: false,
+  });
+  const matches = search === query ? result.data ?? [] : [];
+  const options = selected && selected.value === value && !matches.some((option) => option.value === value)
+    ? [selected, ...matches]
+    : matches;
+  return (
+    <>
+      <SingleCombobox
+        ariaLabel={field.label}
+        id={controlId}
+        loading={search !== query || result.isFetching}
+        loadingLabel={t("react.settings.searching_options", "Searching…")}
+        onChange={(next) => {
+          setSelected(options.find((option) => option.value === next));
+          setFieldValue(next);
+        }}
+        onSearchChange={(next) => setSearch(next.trim().slice(0, 120))}
+        options={options}
+        placeholder={field.placeholder || t("react.shared.search_options", "Search options")}
+        value={value}
+      />
+      {search === query && result.isError ? (
+        <span className="fs-field-helper error" role="alert">
+          {t("react.settings.reference_search_failed", "Options could not be loaded. Change your search to try again.")}
+        </span>
+      ) : null}
+    </>
+  );
+}
 
 export function ResourceFieldControl({
   controlId,
@@ -59,6 +118,9 @@ export function ResourceFieldControl({
     );
   }
   if (field.type === "reference") {
+    if (field.searchOptions) {
+      return <SearchableReference controlId={controlId} field={field} setFieldValue={setFieldValue} value={textValue} />;
+    }
     return (
       <SingleCombobox
         ariaLabel={field.label}

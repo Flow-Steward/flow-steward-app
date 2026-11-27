@@ -704,7 +704,7 @@ describe("AppShell", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       if (stringFromUnknownValue(input).startsWith("/api/jobs/awaiting-approval")) {
         return new Response(JSON.stringify(approvalsAvailable
-          ? { jobs: [{ id: "42", display_summary: "Review deployment" }] }
+          ? { jobs: [{ id: "42", display_summary: "Review deployment", can_decide: true }] }
           : { detail: "Approval queue unavailable" }), {
           status: approvalsAvailable ? 200 : 503,
           headers: { "content-type": "application/json" },
@@ -725,6 +725,7 @@ describe("AppShell", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry approvals" }));
 
     await waitFor(() => expect(screen.getByRole("button", { name: "Review deployment" })).toBeInTheDocument());
+    expect(screen.getByTestId("approval-badge")).toHaveTextContent("1");
     expect(screen.queryByText("Approval queue unavailable")).not.toBeInTheDocument();
   });
 

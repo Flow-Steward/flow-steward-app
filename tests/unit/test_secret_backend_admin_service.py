@@ -613,6 +613,71 @@ def test_moving_a_value_writes_it_remotely_and_drops_the_local_copy(vault, store
     }
 
 
+def test_replace_only_backend_requires_explicit_replacement(vault, store, monkeypatch) -> None:
+    service = _service(FEATURE)
+    config = _config(service)
+    secret = _local_secret(store)
+    ref_key = secret["storage_ref_key"]
+    monkeypatch.setattr(vault, "capabilities", frozenset({"write", "delete", "replace_only"}))
+
+    def unexpected_probe(*_args: Any, **_kwargs: Any) -> bool:
+        pytest.fail("a non-atomic presence check must not be used here")
+
+    monkeypatch.setattr(vault, "exists", unexpected_probe, raising=False)
+    for name in ("new-name", "db-password"):
+        with pytest.raises(ServiceConflictError, match="cannot create a secret atomically"):
+            service.move_to_backend(
+                _admin(), secret["id"], config_id=config["id"], locator={"name": name}
+            )
+    assert vault.writes == []
+    assert store.local[ref_key] == "local-value"
+    assert ref_key not in store.locators
+
+    service.move_to_backend(
+        _admin(),
+        secret["id"],
+        config_id=config["id"],
+        locator={"name": "db-password"},
+        replace=True,
+    )
+    assert vault.writes == [({"name": "db-password"}, "local-value")]
+    assert store.locators[ref_key]["locator"] == {"name": "db-password", "version": "1"}
+    assert ref_key not in store.local
+
+
+def test_failed_remote_write_leaves_the_catalog_value_and_locator_intact(
+    vault, store, monkeypatch
+) -> None:
+    service = _service(FEATURE)
+    config = _config(service)
+    secret = _local_secret(store)
+    ref_key = secret["storage_ref_key"]
+    adopted = service.adopt_secret(
+        _admin(), name="Existing", config_id=config["id"], locator={"name": "db-password"}
+    )
+    adopted_ref = store.secrets[adopted["id"]]["storage_ref_key"]
+    original_locator = dict(store.locators[adopted_ref]["locator"])
+
+    def write_without_confirmation(*_args: Any, **_kwargs: Any) -> None:
+        raise stored_secrets.StoredSecretUnavailable()
+
+    monkeypatch.setattr(vault, "write", write_without_confirmation)
+    with pytest.raises(ServiceUnavailableError):
+        service.move_to_backend(
+            _admin(),
+            secret["id"],
+            config_id=config["id"],
+            locator={"name": "new-name"},
+            replace=True,
+        )
+    with pytest.raises(ServiceUnavailableError):
+        _catalog(FEATURE).replace_value(adopted["id"], _admin(), value="new-value")
+
+    assert store.local[ref_key] == "local-value"
+    assert ref_key not in store.locators
+    assert store.locators[adopted_ref]["locator"] == original_locator
+
+
 def test_a_backend_without_writes_takes_no_moved_value(vault, store) -> None:
     service = _service(FEATURE, "acme.secret_backend.readonly")
     config = _config(service, backend="acme.readonly", name="Read only")

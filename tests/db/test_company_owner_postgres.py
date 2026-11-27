@@ -26,7 +26,9 @@ from core.application.auth.account_owner import (
 )
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
 from core.application.auth.external_sign_in_ports import ExternalSignInPort
+from core.application.auth.external_sign_in_repository import AWAITING_INVITATION_MARKER
 from core.application.auth.membership_roles import set_membership_role
+from core.application.auth.user_admin.account_invitations import decide, invitation_token_hash
 from core.application.auth.user_admin.command_service import UserAdminCommandService
 from core.application.auth.user_admin.contracts import (
     UserActiveUpdateInput,
@@ -36,11 +38,16 @@ from core.application.auth.user_admin.contracts import (
 )
 from tests.db._companies import (
     World,
+    assign_approver,
     client,
     companies_world,
+    invitation,
+    limit_to_project,
     new_id,
+    oauth_grant,
     owner_of,
     person,
+    personal_token,
     session,
     username,
 )
@@ -98,6 +105,23 @@ def _audited(world: World, action: str) -> list[dict]:
     return [entry for entry in world.audit if entry.get("action") == action]
 
 
+def _credentials(world: World, user_id: str, account_id: str) -> None:
+    session(world, user_id, account_id)
+    personal_token(world, user_id, account_id)
+    oauth_grant(world, user_id, account_id)
+
+
+def _credential_status(world: World, user_id: str, account_id: str) -> tuple[bool, bool, bool]:
+    return world.conn.execute(
+        """SELECT
+               (SELECT revoked FROM auth_sessions WHERE user_id = %s AND account_id = %s),
+               (SELECT revoked FROM personal_access_tokens WHERE user_id = %s AND account_id = %s),
+               (SELECT revoked_at IS NOT NULL FROM oauth_grants
+                   WHERE user_id = %s AND account_id = %s)""",
+        (user_id, account_id, user_id, account_id, user_id, account_id),
+    ).fetchone()
+
+
 # --- who becomes the owner ----------------------------------------------------------------
 
 
@@ -109,6 +133,30 @@ def test_the_first_administrator_of_a_company_is_its_owner(world: World, people:
     with world.conn.cursor() as cur:
         assert is_account_owner(cur, people.olivia, world.a.id)
         assert not is_account_owner(cur, people.fred, world.a.id)
+
+
+def test_ordinary_promotion_revokes_old_credentials_before_assigning_the_first_owner(
+    world: World,
+) -> None:
+    candidate = person(
+        world, "candidate", world.b.id, {world.b.id: "operator", world.c.id: "viewer"}
+    )
+    _credentials(world, candidate, world.b.id)
+    _credentials(world, candidate, world.c.id)
+    assert owner_of(world, world.b.id) == ""
+    assert _credential_status(world, candidate, world.b.id) == (False, False, False)
+
+    service = UserAdminCommandService(get_logger=lambda: world.store)
+    result = service.set_roles(
+        UserRolesUpdateInput(user_id=candidate, role="admin", role_account_id=world.b.id)
+    )
+
+    assert result.revoked_sessions == 1
+    assert owner_of(world, world.b.id) == candidate
+    assert _role(world, candidate, world.b.id) == "admin"
+    assert _credential_status(world, candidate, world.b.id) == (True, True, True)
+    assert _role(world, candidate, world.c.id) == "viewer"
+    assert _credential_status(world, candidate, world.c.id) == (False, False, False)
 
 
 def test_a_person_who_creates_their_own_company_is_its_owner(world: World) -> None:
@@ -225,6 +273,103 @@ def test_the_owner_demotes_and_removes_the_freelancer(world: World, people: Peop
     # Fred keeps his own company.
     assert _role(world, people.fred, world.c.id) == "admin"
     assert owner_of(world, world.c.id) == people.fred
+
+
+@pytest.mark.parametrize("via_membership_edit", [False, True])
+def test_leaving_and_rejoining_clears_only_the_departed_companys_entitlements(
+    world: World, via_membership_edit: bool
+) -> None:
+    admin = person(world, "admin", world.a.id, {world.a.id: "admin", world.c.id: "admin"})
+    member = person(world, "member", world.c.id, {world.a.id: "operator", world.c.id: "operator"})
+    for company in (world.a, world.c):
+        limit_to_project(world, company.id, member, company.project)
+        assign_approver(world, company, member)
+        _credentials(world, member, company.id)
+        world.conn.execute(
+            """INSERT INTO external_identities (account_id, method, issuer, subject, user_id)
+               VALUES (%s, 'example', 'https://id.example.invalid', %s, %s)""",
+            (company.id, member, member),
+        )
+
+    browser = _browser(world, admin, world.a.id)
+    if via_membership_edit:
+        removed = browser.put(
+            f"/api/auth/users/{member}",
+            json={"account_ids": [world.c.id], "primary_account_id": world.c.id},
+        )
+    else:
+        removed = browser.delete(f"/api/auth/users/{member}/membership")
+
+    assert removed.status_code == 200, removed.text
+    if via_membership_edit:
+        [entry] = _audited(world, "user_update")
+        assert entry["detail"]["changed_accounts"] is True
+    assert _role(world, member, world.a.id) == "<no membership>"
+    assert _credential_status(world, member, world.a.id) == (True, True, True)
+
+    token = invitation(
+        world, account_id=world.a.id, inviter=admin, email=username(world, member), role="operator"
+    )
+    with world.conn.cursor() as cur:
+        joined = decide(
+            cur,
+            token_hash=invitation_token_hash(token),
+            user_id=member,
+            accept=True,
+            expected_role="operator",
+        )
+    assert joined["status"] == "accepted"
+    assert _role(world, member, world.a.id) == _role(world, member, world.c.id) == "operator"
+    assert _credential_status(world, member, world.a.id) == (True, True, True)
+    # Whole-person edits also end browser sessions and PATs under ADR 0085.
+    assert _credential_status(world, member, world.c.id) == (
+        via_membership_edit,
+        via_membership_edit,
+        False,
+    )
+    for table in ("scoped_role_users", "external_identities", "approval_step_approvers"):
+        accounts = world.conn.execute(
+            f"SELECT account_id::text FROM {table} WHERE user_id = %s",  # nosec B608 - fixed table names.
+            (member,),
+        ).fetchall()
+        assert accounts == [(world.c.id,)], table
+    assert world.conn.execute(
+        "SELECT project_id::text FROM user_roles WHERE user_id = %s", (member,)
+    ).fetchall() == [(world.c.project,)]
+
+
+def test_accepting_a_newcomers_invitation_commits_one_default_membership(
+    world: World, people: People
+) -> None:
+    newcomer = person(world, "newcomer", DEFAULT_ACCOUNT_ID, {DEFAULT_ACCOUNT_ID: None})
+    world.conn.execute(
+        "UPDATE users SET password_hash = %s WHERE id = %s", (AWAITING_INVITATION_MARKER, newcomer)
+    )
+    token = invitation(
+        world,
+        account_id=world.a.id,
+        inviter=people.olivia,
+        email=username(world, newcomer),
+        role="operator",
+    )
+    with world.conn.cursor() as cur:
+        joined = decide(
+            cur,
+            token_hash=invitation_token_hash(token),
+            user_id=newcomer,
+            accept=True,
+            expected_role="operator",
+        )
+
+    assert joined["sign_in_again"] is True
+    assert world.conn.execute(
+        "SELECT account_id::text FROM users WHERE id = %s", (newcomer,)
+    ).fetchone() == (world.a.id,)
+    assert world.conn.execute(
+        "SELECT account_id::text, is_default FROM user_account_memberships WHERE user_id = %s",
+        (newcomer,),
+    ).fetchall() == [(world.a.id, True)]
+    assert _role(world, newcomer, world.a.id) == "operator"
 
 
 def test_the_owner_cannot_leave_or_be_demoted_before_transferring(
@@ -356,6 +501,16 @@ def test_the_installation_administrator_reassigns_a_lost_owner(
     ivan = person(world, "ivan", DEFAULT_ACCOUNT_ID, {DEFAULT_ACCOUNT_ID: "admin"})
     ivans = _browser(world, ivan, DEFAULT_ACCOUNT_ID)
 
+    with world.conn.cursor() as cur:
+        world.conn.execute(
+            """INSERT INTO user_account_memberships(user_id, account_id)
+               VALUES (%s, %s)""",
+            (people.otto, world.c.id),
+        )
+        set_membership_role(cur, user_id=people.otto, account_id=world.c.id, role="viewer")
+    _credentials(world, people.otto, world.a.id)
+    _credentials(world, people.otto, world.c.id)
+
     # A reason is required, and a company administrator cannot use the recovery.
     missing = ivans.post(f"/api/auth/accounts/{world.a.id}/owner", json={"user_id": people.fred})
     assert missing.status_code == 422
@@ -368,6 +523,9 @@ def test_the_installation_administrator_reassigns_a_lost_owner(
     assert reassigned.json()["promoted_to_admin"] is True
     assert owner_of(world, world.a.id) == people.otto
     assert _role(world, people.otto, world.a.id) == "admin"
+    assert _credential_status(world, people.otto, world.a.id) == (True, True, True)
+    assert _credential_status(world, people.otto, world.c.id) == (False, False, False)
+    assert _role(world, people.otto, world.c.id) == "viewer"
     [entry] = _audited(world, "account_owner_reassign")
     assert entry["detail"]["reason"] == "Olivia lost access to her email"
     assert entry["detail"]["previous_owner_id"] == people.olivia
