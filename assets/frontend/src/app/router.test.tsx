@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import type { ReactNode } from "react";
-import { act, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Link, MemoryRouter, Route, Routes } from "react-router";
 
 import type { AuthSession } from "@/lib/auth/AuthProvider";
 import type * as AuthGuards from "@/lib/auth/guards";
@@ -29,14 +29,22 @@ vi.mock("@/components/layout/AppShell", async () => {
   const React = await import("react");
   const { Outlet } = await import("react-router");
   return {
-    AppShell: () => React.createElement(Outlet),
+    AppShell: () => <>
+      <Link to="/private/second-fixture">Second fixture</Link>
+      <Outlet />
+    </>,
   };
 });
 
 vi.mock("@/app/extensions", async () => {
   const React = await import("react");
-  const RegisteredFixturePage = ({ page }: Readonly<{ page: { label: string } }>) =>
-    React.createElement("div", null, `Registered page: ${page.label}`);
+  const RegisteredFixturePage = ({ page }: Readonly<{ page: { label: string } }>) => {
+    const [draft, setDraft] = React.useState("");
+    return <>
+      <div>Registered page: {page.label}</div>
+      <input aria-label="Draft" onChange={(event) => setDraft(event.target.value)} value={draft} />
+    </>;
+  };
   return {
     registeredPageComponents: {
       "private.fixture": RegisteredFixturePage,
@@ -369,6 +377,32 @@ describe("AppRouter", () => {
     render(createElement(AppRouter));
 
     expect(screen.getByText("Registered page: Private Fixture")).toBeInTheDocument();
+  });
+
+  it("resets a draft when another module page uses the same registered component", async () => {
+    globalThis.history.pushState({}, "", "/private/fixture");
+    mockedUseAuth.mockReturnValue({
+      error: null,
+      isAuthenticated: true,
+      logout: vi.fn(async () => undefined),
+      refresh: vi.fn(async () => undefined),
+      switchAccount: vi.fn(async () => undefined),
+      session: createSession({
+        authenticated: true,
+        registered_pages: [
+          { key: "first", page_key: "first", label: "First Fixture", path: "/private/fixture", component_key: "private.fixture" },
+          { key: "second", page_key: "second", label: "Second Fixture", path: "/private/second-fixture", component_key: "private.fixture" },
+        ],
+      }),
+      status: "authenticated",
+    });
+
+    render(createElement(AppRouter));
+    fireEvent.change(screen.getByRole("textbox", { name: "Draft" }), { target: { value: "Unsaved change" } });
+    fireEvent.click(screen.getByRole("link", { name: "Second fixture" }));
+
+    await waitFor(() => expect(screen.getByText("Registered page: Second Fixture")).toBeVisible());
+    expect(screen.getByRole("textbox", { name: "Draft" })).toHaveValue("");
   });
 
   it("prefers registered pages over the settings hub catch-all", () => {

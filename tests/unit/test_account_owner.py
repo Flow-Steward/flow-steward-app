@@ -7,6 +7,7 @@ owns and records every statement. The PostgreSQL scenarios are in
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from types import SimpleNamespace
 from typing import Any
 
@@ -25,7 +26,7 @@ from core.application.auth.account_owner import (
 )
 from core.application.auth.external_sign_in_admin import ExternalSignInAdmin
 from core.application.auth.membership_roles import revoke_account_access, set_membership_role
-from core.application.auth.user_admin import account_members, repository
+from core.application.auth.user_admin import account_members, account_ownership, repository
 from core.entrypoints.api.auth_account_owner_routes import register_account_owner_routes
 
 OWNER = "11111111-1111-1111-1111-111111111111"
@@ -194,6 +195,69 @@ def test_the_user_update_keeps_the_owner_and_their_sign_in(
         repository._require_owner_rules(cur, user_id=OWNER, actor_user_id=OWNER, **arguments)
     # A change of anyone else passes.
     repository._require_owner_rules(cur, user_id=FREELANCER, actor_user_id=OWNER, **arguments)
+
+
+@pytest.mark.parametrize("via_recovery", [False, True])
+def test_promoting_an_owner_revokes_only_the_target_accounts_access_before_promotion(
+    monkeypatch: pytest.MonkeyPatch, via_recovery: bool
+) -> None:
+    class PromotionCursor(_Cursor):
+        def fetchone(self) -> Any:
+            if "AS owner FROM accounts" in self._last:
+                return (self.owners.get(COMPANY),)
+            if "AS role FROM users AS u" in self._last:
+                return ("operator",)
+            if "to_regclass('public.oauth_grants')" in self._last:
+                return (True,)
+            return super().fetchone()
+
+    @contextmanager
+    def transaction(conn: Any):
+        yield conn
+
+    cur = PromotionCursor({OTHER: FREELANCER, **({COMPANY: OWNER} if via_recovery else {})})
+
+    def promote(cursor: _Cursor, **kwargs: Any) -> list[str]:
+        assert kwargs["account_id"] == COMPANY and kwargs["user_id"] == FREELANCER
+        cursor.execute("UPDATE membership role")
+        cursor.owners.setdefault(COMPANY, FREELANCER)
+        return ["admin"]
+
+    if via_recovery:
+        monkeypatch.setattr(account_ownership, "set_membership_role", promote)
+        result = account_ownership.reassign_owner(cur, account_id=COMPANY, to_user_id=FREELANCER)
+        assert result["previous_owner_id"] == OWNER
+        assert result["promoted_to_admin"] is True
+    else:
+        monkeypatch.setattr(repository, "replace_user_role_assignments", promote)
+        monkeypatch.setattr(repository, "membership_role_keys", lambda *_: ["operator"])
+        monkeypatch.setattr(repository, "transaction_connection", transaction)
+        repository.update_auth_user(
+            SimpleNamespace(conn=SimpleNamespace(cursor=lambda: cur)),
+            user_id=FREELANCER,
+            existing_user={"account_id": COMPANY},
+            display_name=None,
+            is_active=None,
+            password=None,
+            must_change_password=None,
+            roles=["admin"],
+            requested_account_ids=None,
+            primary_account_id=None,
+            revoke_sessions=True,
+        )
+
+    writes = [
+        (sql.split(" SET ")[0], params) for sql, params in cur.calls if sql.startswith("UPDATE")
+    ]
+    assert [table for table, _ in writes[:4]] == [
+        "UPDATE auth_sessions",
+        "UPDATE personal_access_tokens",
+        "UPDATE oauth_grants",
+        "UPDATE membership role",
+    ]
+    for _, params in writes[:3]:
+        assert params[-2:] == (FREELANCER, COMPANY)
+    assert cur.owners[OTHER] == FREELANCER
 
 
 def test_only_the_owner_requires_their_own_password_reset() -> None:

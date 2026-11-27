@@ -58,6 +58,8 @@ from core.application.management.errors import (
 )
 from core.infrastructure.db.db_pool import transaction_connection
 
+_LIFECYCLE_LOCK = "flow-steward:user-lifecycle"
+
 #: Refusal of an invitation to the installation account answered from an external session.
 INSTALLATION_INVITATION_NEEDS_PASSWORD_MESSAGE = "Sign in with your password to join this company."
 #: Days an invitation stays open.
@@ -246,6 +248,7 @@ def cancel(cur: Any, *, account_id: str, invitation_id: str) -> dict[str, str]:
     Refused with :class:`ServiceNotFoundError` for an invitation of another account
     or one that is no longer open.
     """
+    cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (_LIFECYCLE_LOCK,))
     cur.execute(
         """
         UPDATE account_invitations
@@ -385,9 +388,14 @@ def _settle_newcomer(cur: Any, *, user_id: str, account_id: str) -> bool:
         (account_id, user_id),
     )
     cur.execute(
-        "UPDATE user_account_memberships SET is_default = (account_id::text = %s) "
-        "WHERE user_id::text = %s",
-        (account_id, user_id),
+        "UPDATE user_account_memberships SET is_default = false "
+        "WHERE user_id::text = %s AND is_default",
+        (user_id,),
+    )
+    cur.execute(
+        "UPDATE user_account_memberships SET is_default = true "
+        "WHERE user_id::text = %s AND account_id::text = %s",
+        (user_id, account_id),
     )
     if methods:
         cur.execute(
@@ -463,6 +471,9 @@ def decide(
     shown) is not the invitation's role any more. Refused with
     :class:`ServiceNotFoundError` for a token that names no open invitation.
     """
+    # Membership changes may cancel invitations, so acquire the lifecycle lock
+    # before taking the invitation row lock.
+    cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (_LIFECYCLE_LOCK,))
     found = _open_invitation(cur, token_hash, lock=True)
     if found is None:
         raise ServiceNotFoundError(INVITATION_INVALID_MESSAGE)
@@ -571,6 +582,7 @@ class AccountInvitationService:
                     *extra,
                 ],
             )
+            cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (_LIFECYCLE_LOCK,))
             expired = delete_expired(cur, account)
             stored = invite(
                 cur,

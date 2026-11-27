@@ -19,7 +19,7 @@ from typing import Any
 
 from core.application.auth.account_owner import account_owner_id, is_account_owner
 from core.application.auth.audit import log_auth_audit_event
-from core.application.auth.membership_roles import set_membership_role
+from core.application.auth.membership_roles import revoke_account_access, set_membership_role
 from core.application.auth.permissions import ADMIN_ROLE
 from core.application.auth.scoped_role_ports import ACCOUNT_SCOPED_ROW_PREDICATE
 from core.application.management.errors import (
@@ -261,6 +261,9 @@ def reassign_owner(cur: Any, *, account_id: str, to_user_id: str) -> dict[str, A
     role = _text(_row(member, ("role",)).get("role"))
     promoted = role != ADMIN_ROLE
     if promoted:
+        revoke_account_access(
+            cur, user_id=recipient, account_id=account_id, reason="account_owner_reassigned"
+        )
         set_membership_role(cur, user_id=recipient, account_id=account_id, role=ADMIN_ROLE)
         cur.execute(
             "DELETE FROM scoped_role_users WHERE CAST(user_id AS TEXT) = %s"

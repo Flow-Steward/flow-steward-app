@@ -6,7 +6,6 @@ Discovery is presentation only; the application API still decides every call.
 from __future__ import annotations
 
 import asyncio
-import logging
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -16,18 +15,16 @@ import pytest
 from core.application.auth.effective_permissions import effective_permissions
 from core.application.auth.permissions import SYSTEM_ROLE_PERMISSIONS
 from core.entrypoints.api.auth_users_introspection import introspection_payload
-from core.entrypoints.mcp.server_api_client import AppApiClient
+from core.entrypoints.mcp.server_api_auth import AppApiTokenVerifier
 from core.entrypoints.mcp.server_discovery import (
-    PERMISSIONS_PATH,
-    CallerPermissionLookup,
     McpToolDiscoveryMiddleware,
     visible_mcp_tool_names,
 )
 from core.entrypoints.mcp.server_tool_scopes import MCP_TOOL_SCOPES, tool_allowed_for_permissions
 from tests.unit.test_route_permission_parity import middleware_decision
 
+PERMISSIONS_PATH = "/api/auth/introspect"
 ALL_TOOLS = sorted(MCP_TOOL_SCOPES)
-_SECRET_MARK = "fs_pat_secret_value_never_logged"  # pragma: allowlist secret
 
 
 def _role_keys(role: str) -> list[str]:
@@ -67,17 +64,19 @@ class _FakeApi:
             raise answer
         return httpx.Response(200, json=answer)
 
-    def lookup(self, **kwargs) -> CallerPermissionLookup:
-        client = AppApiClient(base_url="http://fs-app", transport=httpx.MockTransport(self.handler))
-        return CallerPermissionLookup(client=client, **kwargs)
+    def verify(self, bearer: str):
+        verifier = AppApiTokenVerifier(
+            base_url="http://fs-app", transport=httpx.MockTransport(self.handler)
+        )
+        return asyncio.run(verifier.verify_token(bearer))
 
 
-def _list_tools(monkeypatch, middleware, *, token: str, scopes: list[str]) -> list[str]:
+def _list_tools(monkeypatch, middleware, *, access_token) -> list[str]:
     from mcp.types import ListToolsResult, Tool
 
     monkeypatch.setattr(
         "mcp.server.auth.middleware.auth_context.get_access_token",
-        lambda: SimpleNamespace(token=token, scopes=scopes),
+        lambda: access_token,
     )
     result = ListToolsResult(
         tools=[Tool.model_validate({"name": name, "inputSchema": {}}) for name in ALL_TOOLS]
@@ -94,9 +93,9 @@ def _list_tools(monkeypatch, middleware, *, token: str, scopes: list[str]) -> li
 def test_a_role_sees_exactly_the_tools_its_permissions_allow(monkeypatch, role) -> None:
     keys = _role_keys(role)
     api = _FakeApi({f"tok-{role}": _introspection(keys)})
-    middleware = McpToolDiscoveryMiddleware(auth_enabled=True, permission_lookup=api.lookup())
+    middleware = McpToolDiscoveryMiddleware(auth_enabled=True)
 
-    listed = _list_tools(monkeypatch, middleware, token=f"tok-{role}", scopes=["admin:all"])
+    listed = _list_tools(monkeypatch, middleware, access_token=api.verify(f"tok-{role}"))
 
     expected = sorted(tool for tool in ALL_TOOLS if tool_allowed_for_permissions(tool, set(keys)))
     assert listed == expected
@@ -117,10 +116,12 @@ def test_viewer_list_is_narrower_than_operator_list_which_is_narrower_than_admin
 
 
 def test_role_filter_applies_after_the_token_scope_filter(monkeypatch) -> None:
-    api = _FakeApi({"tok": _introspection(_role_keys("admin"))})
-    middleware = McpToolDiscoveryMiddleware(auth_enabled=True, permission_lookup=api.lookup())
+    payload = _introspection(_role_keys("admin"))
+    payload["principal"]["scopes"] = ["jobs.read"]
+    api = _FakeApi({"tok": payload})
+    middleware = McpToolDiscoveryMiddleware(auth_enabled=True)
 
-    listed = _list_tools(monkeypatch, middleware, token="tok", scopes=["jobs.read"])
+    listed = _list_tools(monkeypatch, middleware, access_token=api.verify("tok"))
 
     assert listed == sorted(visible_mcp_tool_names(["jobs.read"], auth_enabled=True))
 
@@ -142,103 +143,44 @@ def test_the_token_account_role_decides_not_the_persons_other_accounts(monkeypat
     api = _FakeApi(
         {"tok-account-a": a_payload, "tok-account-b": _introspection(_role_keys("admin"))}
     )
-    middleware = McpToolDiscoveryMiddleware(auth_enabled=True, permission_lookup=api.lookup())
+    middleware = McpToolDiscoveryMiddleware(auth_enabled=True)
 
-    in_a = _list_tools(monkeypatch, middleware, token="tok-account-a", scopes=["admin:all"])
-    in_b = _list_tools(monkeypatch, middleware, token="tok-account-b", scopes=["admin:all"])
+    in_a = _list_tools(monkeypatch, middleware, access_token=api.verify("tok-account-a"))
+    in_b = _list_tools(monkeypatch, middleware, access_token=api.verify("tok-account-b"))
 
     viewer_keys = set(_role_keys("viewer"))
     assert in_a == sorted(t for t in ALL_TOOLS if tool_allowed_for_permissions(t, viewer_keys))
     assert in_b == ALL_TOOLS
 
 
-@pytest.mark.parametrize("failure", [503, 401, httpx.ConnectError("down"), "malformed"])
-def test_a_failed_lookup_falls_back_to_the_scope_only_list(monkeypatch, caplog, failure) -> None:
-    answer = {"active": False} if failure == "malformed" else failure
-    api = _FakeApi({_SECRET_MARK: answer})
-    middleware = McpToolDiscoveryMiddleware(auth_enabled=True, permission_lookup=api.lookup())
-
-    with caplog.at_level(logging.WARNING, logger="platform.mcp.discovery"):
-        listed = _list_tools(monkeypatch, middleware, token=_SECRET_MARK, scopes=["read:*"])
-
-    assert listed == sorted(visible_mcp_tool_names(["read:*"], auth_enabled=True))
-    assert any(record.levelno == logging.WARNING for record in caplog.records)
-    assert _SECRET_MARK not in caplog.text
-
-
-def test_a_failed_lookup_is_not_cached() -> None:
-    api = _FakeApi({"tok": 503})
-    lookup = api.lookup()
-
-    assert asyncio.run(lookup.permissions("tok")) is None
-    api.by_bearer["tok"] = _introspection(["jobs.read"])
-    assert asyncio.run(lookup.permissions("tok")) == frozenset({"jobs.read"})
-    assert api.calls == ["tok", "tok"]
-
-
 def test_a_principal_without_role_permissions_keeps_the_scope_only_list(monkeypatch) -> None:
     """Service accounts are not role based: introspection carries no permission keys."""
     api = _FakeApi({"sa-token": _introspection(None)})
-    middleware = McpToolDiscoveryMiddleware(auth_enabled=True, permission_lookup=api.lookup())
+    middleware = McpToolDiscoveryMiddleware(auth_enabled=True)
 
-    listed = _list_tools(monkeypatch, middleware, token="sa-token", scopes=["admin:all"])
+    listed = _list_tools(monkeypatch, middleware, access_token=api.verify("sa-token"))
 
     assert listed == ALL_TOOLS
 
 
 def test_a_role_without_permissions_sees_no_tools(monkeypatch) -> None:
     api = _FakeApi({"tok": _introspection([])})
-    middleware = McpToolDiscoveryMiddleware(auth_enabled=True, permission_lookup=api.lookup())
+    middleware = McpToolDiscoveryMiddleware(auth_enabled=True)
 
-    assert _list_tools(monkeypatch, middleware, token="tok", scopes=["admin:all"]) == []
-
-
-def test_the_cache_is_per_token_and_expires() -> None:
-    now = [100.0]
-    api = _FakeApi(
-        {"tok-1": _introspection(["jobs.read"]), "tok-2": _introspection(["projects.read"])}
-    )
-    lookup = api.lookup(ttl_seconds=30, clock=lambda: now[0])
-
-    assert asyncio.run(lookup.permissions("tok-1")) == frozenset({"jobs.read"})
-    assert asyncio.run(lookup.permissions("tok-1")) == frozenset({"jobs.read"})
-    assert asyncio.run(lookup.permissions("tok-2")) == frozenset({"projects.read"})
-    assert api.calls == ["tok-1", "tok-2"]
-
-    now[0] += 31
-    api.by_bearer["tok-1"] = _introspection(["jobs.write"])
-    assert asyncio.run(lookup.permissions("tok-1")) == frozenset({"jobs.write"})
-    assert api.calls == ["tok-1", "tok-2", "tok-1"]
+    assert _list_tools(monkeypatch, middleware, access_token=api.verify("tok")) == []
 
 
-def test_the_cache_is_bounded_and_never_keeps_the_raw_token() -> None:
-    api = _FakeApi({f"tok-{i}": _introspection(["jobs.read"]) for i in range(5)})
-    lookup = api.lookup(max_entries=2)
+def test_no_access_token_has_no_tools(monkeypatch) -> None:
+    middleware = McpToolDiscoveryMiddleware(auth_enabled=True)
 
-    for i in range(5):
-        asyncio.run(lookup.permissions(f"tok-{i}"))
-
-    assert len(lookup._entries) == 2
-    assert not any(key.startswith("tok-") for key in lookup._entries)
-    asyncio.run(lookup.permissions("tok-0"))
-    assert api.calls.count("tok-0") == 2
-
-
-def test_no_bearer_means_no_lookup(monkeypatch) -> None:
-    api = _FakeApi({})
-    middleware = McpToolDiscoveryMiddleware(auth_enabled=True, permission_lookup=api.lookup())
-
-    listed = _list_tools(monkeypatch, middleware, token="", scopes=["read:*"])
-
-    assert listed == sorted(visible_mcp_tool_names(["read:*"], auth_enabled=True))
-    assert api.calls == []
+    assert _list_tools(monkeypatch, middleware, access_token=None) == []
 
 
 def test_auth_disabled_lists_every_tool_without_a_lookup(monkeypatch) -> None:
     api = _FakeApi({})
-    middleware = McpToolDiscoveryMiddleware(auth_enabled=False, permission_lookup=api.lookup())
+    middleware = McpToolDiscoveryMiddleware(auth_enabled=False)
 
-    listed = _list_tools(monkeypatch, middleware, token="tok", scopes=[])
+    listed = _list_tools(monkeypatch, middleware, access_token=None)
 
     assert listed == ALL_TOOLS
     assert api.calls == []
@@ -246,7 +188,7 @@ def test_auth_disabled_lists_every_tool_without_a_lookup(monkeypatch) -> None:
 
 def test_other_methods_are_untouched_and_never_look_up() -> None:
     api = _FakeApi({})
-    middleware = McpToolDiscoveryMiddleware(auth_enabled=True, permission_lookup=api.lookup())
+    middleware = McpToolDiscoveryMiddleware(auth_enabled=True)
 
     async def _next(_ctx):
         return {"content": []}

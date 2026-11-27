@@ -360,6 +360,12 @@ class ApprovalJournalPort:
         with self._connection() as conn:
             return ApprovalJournalRepository(conn).list_entries(account, **filters)
 
+    def list_filter_values(self, account_id: str, /, *, field: str) -> list[dict[str, Any]]:
+        """Distinct workflow IDs or deciders with their latest recorded labels."""
+        account = _account(account_id)
+        with self._connection() as conn:
+            return ApprovalJournalRepository(conn).list_filter_values(account, field=field)
+
 
 _JOURNAL_FILTERS = frozenset(
     {"workflow_id", "decided_by", "date_from", "date_to", "limit", "offset"}

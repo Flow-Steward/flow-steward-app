@@ -584,6 +584,30 @@ def test_journal_port_reads_one_account_and_refuses_unknown_filters() -> None:
         journal.list_entries(ACCOUNT, account_id=OTHER_ACCOUNT)
 
 
+@pytest.mark.parametrize(
+    ("field", "label"),
+    [("workflow_id", "workflow_name"), ("decided_by", "decided_by_display_name")],
+)
+def test_journal_port_reads_distinct_filter_values_for_one_account(field, label) -> None:
+    conn = MagicMock()
+    cursor = conn.cursor.return_value.__enter__.return_value
+    values = [{field: "first", label: "Newest name"}]
+    cursor.fetchall.return_value = values
+    _, journal = _ports(conn)
+
+    assert journal.list_filter_values(ACCOUNT, field=field) == values
+    with pytest.raises(ValueError, match="Unknown journal filter field"):
+        journal.list_filter_values(ACCOUNT, field="account_id")
+
+    cursor.execute.assert_called_once_with(
+        f"SELECT DISTINCT ON (j.{field}) j.{field}, j.{label} "
+        "FROM public.approval_decision_journal j "
+        f"WHERE j.account_id = %s AND j.{field} <> '' "
+        f"ORDER BY j.{field}, j.decided_at DESC, j.id DESC",
+        (ACCOUNT,),
+    )
+
+
 class _JournalConn:
     """Journal rows; ``job_exists`` as the database computes it from ``jobs``."""
 

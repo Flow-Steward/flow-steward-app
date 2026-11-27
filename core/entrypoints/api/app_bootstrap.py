@@ -9,6 +9,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from core.application.auth.effective_permissions import resolve_effective_permissions
+from core.application.auth.installation_admin import is_installation_admin
 from core.application.extensions.system_email import system_email_available
 from core.application.reports.ui_page_registry import HOST_RENDERER_KINDS
 from core.application.settings.date_time_format import stored_date_format, stored_time_format
@@ -352,6 +353,7 @@ def create_api_app_bootstrap_router(
                 "status": "ok",
                 "auth": {
                     "authenticated": authenticated,
+                    "installation_admin": is_installation_admin(auth_user),
                     "local_auth_enabled": local_enabled,
                     "bootstrap_required": bootstrap_required,
                     "external_auth_enabled": external_enabled,

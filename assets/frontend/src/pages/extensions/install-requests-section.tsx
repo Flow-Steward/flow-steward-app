@@ -108,6 +108,10 @@ export function useExtensionInstallRequests({
     busy(request.id, request.id, () => approveExtensionInstallRequest(request.id), t("react.extensions.install_request_not_approved", "The request could not be approved."));
 
   async function installAndApprove(request: ExtensionInstallRequest) {
+    if (extensions.some((extension) => extension.extension_id === request.extension_id && extension.install_id)) {
+      await approve(request);
+      return;
+    }
     let entry: ExtensionCatalogEntry | undefined;
     try {
       const listing = await queryClient.fetchQuery({

@@ -41,6 +41,7 @@ from core.application.auth.scoped_role_ports import (
     SCOPE_LIMIT_LIFT_AUDIT_ACTION,
     record_scope_limit_audit,
 )
+from core.application.auth.user_admin.account_members import cleanup_removed_membership
 from core.application.management.errors import ServiceConflictError, ServiceNotFoundError
 from core.infrastructure.db.db_pool import transaction_connection
 
@@ -583,12 +584,22 @@ def update_auth_user(
                     account_ids=requested_account_ids,
                     primary_account_id=primary_account_id,
                     new_membership_role=keep_one_role(roles or []) or new_membership_role,
+                    on_membership_removed=cleanup_removed_membership,
                 ),
                 str(primary_account_id or "").strip(),
             ]
+        revoked_sessions = 0
         roles_before: list[str] | None = None
         if roles is not None:
             roles_before = membership_role_keys(cur, normalized_user_id, role_account)
+            if role_only and revoke_sessions:
+                # The membership trigger can assign ownership when the first admin is set.
+                revoked_sessions = revoke_account_access(
+                    cur,
+                    user_id=normalized_user_id,
+                    account_id=role_account,
+                    reason="account_role_changed",
+                )
             try:
                 stored_roles = replace_user_role_assignments(
                     cur,
@@ -612,16 +623,8 @@ def update_auth_user(
                 and on_scope_limit_lifted is not None
             ):
                 on_scope_limit_lifted()
-        revoked_sessions = 0
         if role_only:
-            if revoke_sessions:
-                revoked_sessions = revoke_account_access(
-                    cur,
-                    user_id=normalized_user_id,
-                    account_id=role_account,
-                    reason="account_role_changed",
-                )
-            elif roles_changed(roles_before, stored_roles):
+            if not revoke_sessions and roles_changed(roles_before, stored_roles):
                 revoke_external_sign_in_grants(cur, [normalized_user_id], account_id=role_account)
         elif revoke_sessions and revoke_auth_material:
             revoked_sessions = _revoke_user_auth_material(cur, bl, normalized_user_id)

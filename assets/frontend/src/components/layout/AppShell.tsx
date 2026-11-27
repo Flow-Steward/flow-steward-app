@@ -307,7 +307,7 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
     setApprovalError("");
     try {
       const jobs = await requestAwaitingApprovalJobs();
-      setApprovalJobs(jobs);
+      setApprovalJobs(jobs.filter((job) => job.can_decide === true));
       setApprovalLoaded(true);
     } catch (error) {
       setApprovalError(
@@ -558,9 +558,15 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
               singleLabel: t("react.operator.menu", "Sections"),
             }),
             ...(operatorSettingsSection ? [operatorSettingsSection] : []),
+            ...(injectedSystem.length ? [{
+              key: "system",
+              label: t("shell.nav.system", "System"),
+              items: dedupeEntries(injectedSystem),
+            }] : []),
+            ...injectedSections,
           ]
         : adminSidebarSections,
-    [sectionsView, sectionNavigationQuery.data, t, operatorSettingsSection, adminSidebarSections],
+    [sectionsView, sectionNavigationQuery.data, t, operatorSettingsSection, injectedSystem, injectedSections, adminSidebarSections],
   );
   const routeLabels = useMemo(
     () => {
@@ -726,7 +732,7 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
     <div className="app-shell-root" data-shell-theme={themeMode}>
       <ShellLayout
         header={header}
-        maintenance={<><MaintenanceBanner />{isAdmin ? <CoreUpdateBanner /> : null}<AgentExpiryBanner /></>}
+        maintenance={<><MaintenanceBanner /><CoreUpdateBanner installationAdmin={auth.session?.installation_admin === true} /><AgentExpiryBanner /></>}
         closeMobileNavLabel={t("react.shared.close_menu", "Close menu")}
         mobileNavOpen={mobileNavOpen}
         onCloseMobileNav={closeMobileNav}

@@ -23,6 +23,7 @@ from core.application.auth import resolve
 from core.application.auth.membership_roles import (
     LastAccountAdminError,
     account_role_keys,
+    account_with_role,
     require_other_admins,
     set_membership_role,
 )
@@ -151,6 +152,17 @@ def test_an_inactive_account_grants_no_role(world: World) -> None:
 
     assert account_role_keys(_bl(world), world.alice, world.b) == []
     assert account_role_keys(_bl(world), world.alice, world.a) == ["admin"]
+
+
+def test_operator_credentials_skip_a_disabled_home_account(world: World) -> None:
+    with world.conn.cursor() as cur:
+        assert account_with_role(cur, world.dave, world.a) == world.a
+
+        cur.execute("UPDATE accounts SET is_active = false WHERE id = %s", (world.a,))
+        assert account_with_role(cur, world.dave, world.a) == world.b
+
+        cur.execute("UPDATE accounts SET is_active = false WHERE id = %s", (world.b,))
+        assert account_with_role(cur, world.dave, world.a) == ""
 
 
 def test_switching_the_session_account_changes_the_roles(world: World) -> None:

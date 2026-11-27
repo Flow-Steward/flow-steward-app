@@ -1,4 +1,4 @@
-import { useCallback, useMemo, type PropsWithChildren } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PropsWithChildren } from "react";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -11,7 +11,11 @@ import {
   purgeAuthenticatedClientState,
   sessionErrorIsTransient,
 } from "@/lib/auth/session-state";
-import { fetchJson } from "@/lib/http/client";
+import {
+  fetchJson,
+  SESSION_ACCOUNT_CONFLICT_EVENT,
+  setExpectedSessionAccount,
+} from "@/lib/http/client";
 import { HttpError } from "@/lib/http/errors";
 import { queryKeys } from "@/lib/query/keys";
 import {
@@ -141,6 +145,7 @@ export type AuthSession = {
   /** An email extension is connected, so reset links and verifications can be sent. */
   system_email_available?: boolean;
   auth_source?: string;
+  installation_admin?: boolean;
   roles: string[];
   permissions: Record<string, boolean>;
   account_memberships: Array<Record<string, unknown>>;
@@ -170,6 +175,7 @@ type AppBootstrapResponse = {
     external_auth_enabled: boolean;
     system_email_available?: boolean;
     auth_source?: string;
+    installation_admin?: boolean;
     user?: AuthUser;
     roles?: string[];
     permissions?: Record<string, boolean>;
@@ -449,6 +455,7 @@ function toAuthSession(payload: AppBootstrapResponse): AuthSession {
     external_auth_enabled: Boolean(payload.auth?.external_auth_enabled),
     system_email_available: Boolean(payload.auth?.system_email_available),
     auth_source: firstStringFromUnknownValue([payload.auth?.auth_source, ""]),
+    installation_admin: payload.auth?.installation_admin,
     user: payload.auth?.user,
     roles: Array.isArray(payload.auth?.roles) ? payload.auth.roles : [],
     permissions:
@@ -474,20 +481,19 @@ function toAuthSession(payload: AppBootstrapResponse): AuthSession {
   };
 }
 
-async function fetchAuthSession(): Promise<AuthSession> {
+async function fetchAuthSession(signal?: AbortSignal, requireBootstrap = false): Promise<AuthSession> {
   try {
     const appBootstrap =
-      await fetchJson<AppBootstrapResponse>("/api/app/bootstrap");
+      await fetchJson<AppBootstrapResponse>("/api/app/bootstrap", { cache: "no-store", signal });
     if (appBootstrap?.auth && typeof appBootstrap.auth === "object") {
       return toAuthSession(appBootstrap);
     }
-  } catch (error) {
-    if (!(error instanceof HttpError) || error.status !== 404) {
-      if (error instanceof HttpError && error.status === 401) {
-        return anonymousSession;
-      }
-      throw error;
+    if (requireBootstrap) {
+      throw new Error("The active company could not be confirmed.");
     }
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 401) return anonymousSession;
+    if (requireBootstrap || !(error instanceof HttpError) || error.status !== 404) throw error;
   }
 
   try {
@@ -497,7 +503,7 @@ async function fetchAuthSession(): Promise<AuthSession> {
       external_auth_enabled: boolean;
       auth_source?: string;
       user?: AuthUser;
-    }>("/api/auth/me");
+    }>("/api/auth/me", { cache: "no-store", signal });
 
     return {
       ...anonymousSession,
@@ -520,11 +526,23 @@ async function fetchAuthSession(): Promise<AuthSession> {
   }
 }
 
+const ACCOUNT_SESSION_CHANGED = "fs.account-session-changed";
+
 export function AuthProvider({ children }: Readonly<PropsWithChildren>) {
   const queryClient = useQueryClient();
+  const [transition, setTransition] = useState<{ error: string | null } | null>(null);
+  const transitionVersion = useRef(0);
   const query = useQuery({
+    enabled: !transition,
     queryKey: queryKeys.authSession,
-    queryFn: fetchAuthSession,
+    queryFn: async ({ signal }) => {
+      const next = await fetchAuthSession(signal);
+      const previous = queryClient.getQueryData<AuthSession>(queryKeys.authSession);
+      if (!signal.aborted && previous?.user?.account_id && previous.user.account_id !== next.user?.account_id) {
+        await dropAccountScopedQueries(queryClient);
+      }
+      return next;
+    },
     // A signed-out answer is a 401, which `fetchAuthSession` turns into the
     // anonymous session. Anything else — a 5xx while the runtime restarts, a
     // dropped connection — says nothing about the session, so a cold load
@@ -534,9 +552,53 @@ export function AuthProvider({ children }: Readonly<PropsWithChildren>) {
     retryDelay: (attempt) => AUTH_SESSION_RETRY_DELAY_MS * (attempt + 1),
   });
 
-  const refresh = useCallback(async () => {
-    await queryClient.refetchQueries({ queryKey: queryKeys.authSession });
+  const synchronizeAccount = useCallback(async (expectedAccountId?: string) => {
+    const version = ++transitionVersion.current;
+    setTransition({ error: null });
+    try {
+      await queryClient.cancelQueries({ queryKey: queryKeys.authSession });
+      await dropAccountScopedQueries(queryClient);
+      const confirmed = await fetchAuthSession(undefined, true);
+      if (version !== transitionVersion.current) {
+        throw new Error("A newer company change is being checked.");
+      }
+      const confirmedAccountId = confirmed.authenticated ? confirmed.user?.account_id : undefined;
+      if (
+        (confirmed.authenticated && !confirmedAccountId) ||
+        (expectedAccountId && confirmedAccountId !== expectedAccountId)
+      ) {
+        throw new Error("The active company could not be confirmed.");
+      }
+      queryClient.setQueryData(queryKeys.authSession, confirmed);
+      setTransition(null);
+    } catch (error) {
+      if (version === transitionVersion.current) {
+        setTransition({ error: error instanceof Error ? error.message : "The active company could not be confirmed." });
+      }
+      throw error;
+    }
   }, [queryClient]);
+
+  const refresh = useCallback(async () => {
+    if (transition) {
+      await synchronizeAccount().catch(() => undefined);
+    } else {
+      await queryClient.refetchQueries({ queryKey: queryKeys.authSession });
+    }
+  }, [queryClient, synchronizeAccount, transition]);
+
+  useEffect(() => {
+    const synchronize = () => { void synchronizeAccount().catch(() => undefined); };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === ACCOUNT_SESSION_CHANGED && event.newValue) synchronize();
+    };
+    globalThis.window?.addEventListener("storage", onStorage);
+    globalThis.window?.addEventListener(SESSION_ACCOUNT_CONFLICT_EVENT, synchronize);
+    return () => {
+      globalThis.window?.removeEventListener("storage", onStorage);
+      globalThis.window?.removeEventListener(SESSION_ACCOUNT_CONFLICT_EVENT, synchronize);
+    };
+  }, [synchronizeAccount]);
 
   const logout = useCallback(async () => {
     if (query.data?.authenticated) {
@@ -569,25 +631,36 @@ export function AuthProvider({ children }: Readonly<PropsWithChildren>) {
         method: "POST",
         body: JSON.stringify({ account_id: normalizedAccountId }),
       });
-      await dropAccountScopedQueries(queryClient);
-      await refresh();
+      try {
+        // The signal carries no identity. Each tab reads the current server bootstrap.
+        globalThis.localStorage?.setItem(ACCOUNT_SESSION_CHANGED, String(Date.now()));
+      } catch {
+        // The write guard detects stale tabs even when browser storage is blocked.
+      }
+      await synchronizeAccount(normalizedAccountId);
     },
-    [queryClient, refresh],
+    [synchronizeAccount],
   );
 
-  const session = query.data ?? null;
+  const session = transition ? null : query.data ?? null;
+  useLayoutEffect(() => {
+    // Keep the old expectation while the prior UI is closing or recovery is pending.
+    if (session) setExpectedSessionAccount(session.authenticated ? session.user?.account_id ?? "" : "");
+  }, [session]);
+  useLayoutEffect(() => () => setExpectedSessionAccount(""), []);
+
   let status: AuthContextValue["status"] = "anonymous";
   // Pending, not isLoading: a retry waiting for the tab to regain focus (or
   // the network to return) is paused, so isLoading is false while nothing is
   // known yet, and the guards read that as "signed out".
-  if (query.isPending) {
+  if (transition ? !transition.error : query.isPending) {
     status = "loading";
   } else if (session?.authenticated) {
     status = "authenticated";
   }
   const contextValue = useMemo(
     () => ({
-      error: query.error instanceof Error ? query.error.message : null,
+      error: transition ? transition.error : query.error instanceof Error ? query.error.message : null,
       isAuthenticated: Boolean(session?.authenticated),
       logout,
       refresh,
@@ -595,7 +668,7 @@ export function AuthProvider({ children }: Readonly<PropsWithChildren>) {
       session,
       status,
     }),
-    [logout, query.error, refresh, session, status, switchAccount],
+    [logout, query.error, refresh, session, status, switchAccount, transition],
   );
 
   return (

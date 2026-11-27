@@ -417,7 +417,7 @@ describe("AppShell", () => {
       expectUninterrupted();
       await act(async () => { globalThis.dispatchEvent(new Event("focus")); });
       expectUninterrupted();
-      await finishPolls(200, "draining", [{ job_id: 1001, job_type: "workflow", status: "awaiting_approval", selected_workflow: "weekly_report", project_name: "Demo project" }]);
+      await finishPolls(200, "draining", [{ job_id: 1001, job_type: "workflow", status: "awaiting_approval", selected_workflow: "weekly_report", project_name: "Demo project", can_decide: true }]);
       expect(screen.getByText("Maintenance Mode is starting")).toBeInTheDocument();
       expect(screen.getByTestId("approval-badge")).toHaveTextContent("1");
       expectUninterrupted();
@@ -632,11 +632,17 @@ describe("AppShell", () => {
     expect(requestedUrls.some((url) => url.startsWith("/api/workspaces"))).toBe(false);
   });
 
-  it.each(["admin", "operator", "viewer"])("checks and announces extension updates only for an administrator (%s)", async (role) => {
+  it.each([
+    { role: "admin", installationAdmin: true },
+    { role: "admin", installationAdmin: false },
+    { role: "operator", installationAdmin: false },
+    { role: "viewer", installationAdmin: false },
+  ])("checks update notices in the authorized context ($role, installation admin: $installationAdmin)", async ({ role, installationAdmin }) => {
     mockAuthenticatedSession({
       switchAccount: vi.fn(async () => undefined),
       sessionOverrides: {
         roles: [role],
+        installation_admin: installationAdmin,
         user: { id: "7", account_id: "acct-primary", roles: [role], permissions: permissionsForRoles([role]) },
       },
     });
@@ -665,10 +671,14 @@ describe("AppShell", () => {
     if (role === "admin") {
       await waitFor(() => expect(screen.getByRole("link", { name: "Extensions, 2 updates available" })).toBeVisible());
       expect(screen.getByRole("link", { name: "Extensions, 2 updates available" })).toHaveAttribute("href", "/extensions");
-      await waitFor(() => expect(screen.getByText("Flow Steward 0.9.18 is available")).toBeVisible());
     } else {
       expect(screen.queryByRole("link", { name: /Extensions/ })).not.toBeInTheDocument();
       expect(vi.mocked(globalThis.fetch).mock.calls.some(([input]) => String(input).startsWith("/api/extensions/catalog/updates"))).toBe(false);
+    }
+    if (installationAdmin) {
+      await waitFor(() => expect(screen.getByText("Flow Steward 0.9.18 is available")).toBeVisible());
+    } else {
+      expect(screen.queryByText("Flow Steward 0.9.18 is available")).not.toBeInTheDocument();
       expect(vi.mocked(globalThis.fetch).mock.calls.some(([input]) => String(input).startsWith("/api/system/core-updates"))).toBe(false);
     }
   });
@@ -1288,11 +1298,16 @@ describe("AppShell", () => {
     expect(screen.queryByText("Stale admin workspace")).not.toBeInTheDocument();
   });
 
-  it("renders injected sidebar sections beyond system navigation", async () => {
+  it.each(["admin", "operator", "viewer"])("renders authorized module links for %s", async (role) => {
     mockAuthenticatedSession({
       switchAccount: vi.fn(async () => undefined),
       sessionOverrides: {
+        roles: [role],
+        user: { id: "7", account_id: "acct-primary", roles: [role], permissions: permissionsForRoles([role]) },
         shell_navigation: {
+          system: [
+            { page_key: "module_fixture", path: "/modules/fixture", nav_label: "Module Fixture" },
+          ],
           private_tools: [
             {
               page_key: "private_fixture",
@@ -1313,6 +1328,10 @@ describe("AppShell", () => {
       "href",
       "/private/fixture",
     );
+    expect(screen.getByRole("link", { name: "Module Fixture" })).toHaveAttribute("href", "/modules/fixture");
+    if (role !== "admin") {
+      expect(screen.queryByRole("link", { name: "Monitoring" })).not.toBeInTheDocument();
+    }
   });
 
   it("does not render locale switching options in the user menu", async () => {
@@ -1478,6 +1497,7 @@ describe("AppShell", () => {
         selected_workflow: "weekly_report",
         status: "awaiting_approval",
         task_summary: "Review generated plan",
+        can_decide: true,
       },
     ];
     act(() => {
@@ -1500,6 +1520,28 @@ describe("AppShell", () => {
     expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(
       "Job details",
     );
+  });
+
+  it("shows only actionable assigned and unassigned decisions in the personal inbox", async () => {
+    mockAuthenticatedSession({ switchAccount: vi.fn(async () => undefined) });
+    const fallbackFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (stringFromUnknownValue(input) !== "/api/jobs/awaiting-approval") return fallbackFetch(input, init);
+      return Response.json({ jobs: [
+        { id: 1, task_summary: "Assigned to me", can_decide: true, approvers: [{ display_name: "Owner" }] },
+        { id: 2, task_summary: "Assigned to another person", can_decide: false, approvers: [{ display_name: "Reviewer" }] },
+        { id: 3, task_summary: "Unassigned and eligible", can_decide: true, approvers: [] },
+        { id: 4, task_summary: "Unassigned and ineligible", can_decide: false, approvers: [] },
+        { id: 5, task_summary: "Decision eligibility unavailable" },
+      ] });
+    }));
+    await renderShell();
+    await waitFor(() => expect(screen.getByTestId("approval-badge")).toHaveTextContent("2"));
+    fireEvent.click(screen.getByRole("button", { name: /Open approvals/ }));
+    const inbox = within(screen.getByRole("dialog", { name: "Approvals" }));
+    expect(inbox.getAllByTestId("approval-job-link")).toHaveLength(2);
+    expect(inbox.getByRole("button", { name: /Assigned to me/ })).toBeVisible();
+    expect(inbox.getByRole("button", { name: /Unassigned and eligible/ })).toBeVisible();
   });
 
   it("normalizes a stale stored workspace selection to the only active workspace", async () => {

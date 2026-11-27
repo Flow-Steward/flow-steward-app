@@ -62,18 +62,20 @@ function Harness({
   canAnswer = false,
   install,
   installStateById = {},
+  extensions = [],
   onReady,
 }: Readonly<{
   canRequest?: boolean;
   canAnswer?: boolean;
   install: (entry: ExtensionCatalogEntry, repository?: string, onInstalled?: () => void) => void;
   installStateById?: Record<string, ExtensionCatalogInstallState>;
+  extensions?: ExtensionRecord[];
   onReady?: (actions: ReturnType<typeof useExtensionInstallRequests>["actions"]) => void;
 }>) {
   const requests = useExtensionInstallRequests({
     canRequest,
     canAnswer,
-    extensions: [] as ExtensionRecord[],
+    extensions,
     installStateById,
     install,
     onEnable: vi.fn(),
@@ -97,6 +99,7 @@ function renderHarness(props: Parameters<typeof Harness>[0]) {
 }
 
 beforeEach(() => {
+  vi.mocked(fetchExtensionCatalog).mockClear();
   vi.mocked(fetchExtensionInstallRequests).mockClear();
   vi.mocked(fetchExtensionInstallRequests).mockResolvedValue({ scope: "installation", items: [PENDING] });
   vi.mocked(approveExtensionInstallRequest).mockClear();
@@ -155,6 +158,25 @@ test("an extension installed meanwhile is only enabled for the company", async (
   fireEvent.click(await screen.findByRole("button", { name: "Install: Acme CRM" }));
 
   await waitFor(() => expect(approveExtensionInstallRequest).toHaveBeenCalledWith("r-1"));
+  expect(install).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["delisted", []],
+  ["incompatible", [entry("incompatible")]],
+])("approves an installed extension when the catalog release is %s", async (_state, items) => {
+  vi.mocked(fetchExtensionCatalog).mockResolvedValue({ items } as never);
+  const install = vi.fn();
+  renderHarness({
+    canAnswer: true,
+    install,
+    extensions: [{ extension_id: PENDING.extension_id, install_id: "own-install", state: "active" }],
+  });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Install: Acme CRM" }));
+
+  await waitFor(() => expect(approveExtensionInstallRequest).toHaveBeenCalledWith(PENDING.id));
+  expect(fetchExtensionCatalog).not.toHaveBeenCalled();
   expect(install).not.toHaveBeenCalled();
 });
 

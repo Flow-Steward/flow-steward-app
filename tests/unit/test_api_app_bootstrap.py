@@ -149,6 +149,7 @@ def test_api_app_bootstrap_returns_public_payload_for_anonymous_requests() -> No
     body = response.json()
     assert body["status"] == "ok"
     assert body["auth"]["authenticated"] is False
+    assert body["auth"]["installation_admin"] is False
     assert body["auth"]["user"] is None
     assert body["auth"]["bootstrap_required"] is False
     assert body["environment"]["edition"] == "community"
@@ -169,6 +170,7 @@ def test_api_app_bootstrap_includes_user_permissions_and_memberships() -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["auth"]["authenticated"] is True
+    assert body["auth"]["installation_admin"] is True
     assert body["auth"]["bootstrap_required"] is False
     assert body["auth"]["auth_source"] == "local"
     assert body["auth"]["user"]["username"] == "admin"
@@ -212,6 +214,7 @@ def test_api_app_bootstrap_lists_the_persons_own_accounts_for_the_account_switch
     # The session's current account and the person's own memberships, with the
     # names and the active flag the switcher draws; nothing about other people.
     assert body["auth"]["user"]["account_id"] == "acc_ops"
+    assert body["auth"]["installation_admin"] is False
     assert body["auth"]["user"]["account_memberships"] == memberships
     assert body["auth"]["account_memberships"] == memberships
 

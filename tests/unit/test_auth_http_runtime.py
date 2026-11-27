@@ -81,13 +81,17 @@ def _run_middleware_with_principal(
     registry_read: bool = False,
     cookie_auth: bool = False,
     csrf_valid: bool = True,
+    expected_account: str | None = None,
 ) -> Response:
     async def _call_next(_request: Request) -> Response:
         return Response(status_code=204)
 
+    headers = [(b"cookie", b"session=session-token")] if cookie_auth else []
+    if expected_account is not None:
+        headers.append((b"x-fs-expected-account", expected_account.encode()))
     return asyncio.run(
         auth_http_runtime.local_auth_middleware(
-            _request(path, method=method, headers=None if cookie_auth else []),
+            _request(path, method=method, headers=headers),
             _call_next,
             local_auth_enabled_fn=lambda: cookie_auth,
             external_auth_enabled=not cookie_auth,
@@ -119,6 +123,40 @@ def _run_middleware_with_principal(
             load_role_permissions_fn=lambda _bl: SYSTEM_ROLE_PERMISSIONS,
         )
     )
+
+
+@pytest.mark.parametrize(
+    ("path", "cookie_auth", "expected_account", "expected_status"),
+    [
+        ("/api/projects", True, "acct-a", 409),
+        ("/api/projects", True, "acct-b", 204),
+        ("/api/projects", True, None, 204),
+        ("/api/projects", False, "acct-a", 204),
+        ("/api/auth/switch-account", True, "acct-a", 204),
+    ],
+)
+def test_cookie_write_checks_the_expected_account(
+    path: str,
+    cookie_auth: bool,
+    expected_account: str | None,
+    expected_status: int,
+) -> None:
+    response = _run_middleware_with_principal(
+        path=path,
+        principal=ResolvedPrincipal(
+            principal_type="user",
+            auth_source="local",
+            id="user-1",
+            account_id="acct-b",
+            roles=["admin"],
+        ),
+        cookie_auth=cookie_auth,
+        expected_account=expected_account,
+    )
+
+    assert response.status_code == expected_status
+    if expected_status == 409:
+        assert json.loads(response.body)["code"] == "session_account_changed"
 
 
 def test_both_auth_modes_disabled_fail_closed_in_production(monkeypatch) -> None:

@@ -215,7 +215,7 @@ function RegisteredPageRoute() {
   const componentKey = firstStringFromUnknownValue([page.component_key, ""]).trim();
   const Component = componentKey ? registeredPageComponents[componentKey] : undefined;
   if (!Component && HOST_RENDERED_SURFACE_KINDS.has(registeredPageSurfaceKind(page))) {
-    return <RegisteredSettingsResourceAdminPageLazy page={page} />;
+    return <RegisteredSettingsResourceAdminPageLazy key={currentPath} page={page} />;
   }
   if (!Component) {
     return (
@@ -228,7 +228,7 @@ function RegisteredPageRoute() {
     );
   }
 
-  return createElement(Component, { page });
+  return createElement(Component, { key: currentPath, page });
 }
 
 function SettingsDynamicRoute() {

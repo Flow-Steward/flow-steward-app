@@ -502,6 +502,25 @@ async def local_auth_middleware(
     ):
         return JSONResponse({"error": "CSRF validation failed"}, status_code=403)
 
+    # A browser tab submits the account its UI was rendered for. The same
+    # session cookie can point to a different company after another tab switches.
+    expected_account = request.headers.get("x-fs-expected-account")
+    if (
+        token_source == "cookie"
+        and method in auth_unsafe_methods
+        and not public_auth_path
+        and path not in {"/api/auth/logout", "/api/auth/switch-account"}
+        and expected_account is not None
+        and expected_account != principal.account_id
+    ):
+        return JSONResponse(
+            {
+                "error": "The active company changed. Reopen the page before trying again.",
+                "code": "session_account_changed",
+            },
+            status_code=409,
+        )
+
     authoring_validate = _is_workflow_authoring_validate(path, method)
     machine = is_machine_principal(user)
     contributed_rules = _contributed_route_rules(contributed_route_rules_fn)

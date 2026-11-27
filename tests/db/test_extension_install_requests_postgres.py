@@ -187,6 +187,29 @@ def test_approving_after_the_install_enables_only_the_asking_company(world) -> N
     assert installs.list_for_account(b) == []
 
 
+def test_approval_rolls_back_both_writes_on_failure_after_enablement(world, monkeypatch) -> None:
+    service, installs, a = world["service"], world["installs"], world["a"]
+    request = service.create(EXTENSION, scope=_admin(a, world["ann"]))
+    root = _admin(DEFAULT_ACCOUNT_ID, world["root"])
+    installs.install(extension_id=EXTENSION, version="1.0.0", account_id=DEFAULT_ACCOUNT_ID)
+    original = ExtensionAccountEnablementService.enable_on_request
+
+    def fail_after_enablement(self, *args, **kwargs):
+        original(self, *args, **kwargs)
+        raise RuntimeError("could not finish approval")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ExtensionAccountEnablementService, "enable_on_request", fail_after_enablement)
+        with pytest.raises(RuntimeError, match="could not finish approval"):
+            service.approve(request["id"], scope=root)
+
+    assert world["requests"].get(request["id"]).status == "pending"
+    assert installs.account_enablements.get(account_id=a, extension_id=EXTENSION) is None
+    assert service.approve(request["id"], scope=root)["status"] == "approved"
+    with pytest.raises(ServiceConflictError):
+        service.approve(request["id"], scope=root)
+
+
 def test_deleting_an_account_removes_its_requests_and_a_person_leaves_the_record(world) -> None:
     service, a = world["service"], world["a"]
     request = service.create(EXTENSION, scope=_admin(a, world["ann"]))

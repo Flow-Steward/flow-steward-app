@@ -347,6 +347,7 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/infrastructure/db/step_replay_store.py \
     core/infrastructure/db/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs \
+    core/infrastructure/security/forwarded_trust.py \
     core/infrastructure/security/path_containment.py \
     core/infrastructure/security/prompt_safety.py \
     core/infrastructure/security/secret_reference.py \

@@ -228,14 +228,23 @@ def _next_home(cur: Any, user_id: str, leaving_account_id: str) -> str:
     return _text(_value(cur.fetchone(), "account_id", 0))
 
 
-def _release_approval_steps(cur: Any, user_id: str, account_id: str) -> list[dict[str, Any]]:
-    """Take the person off the approval steps of the account they leave.
-
-    A person who is no member any more can never decide, and a later membership must
-    not bring an old assignment back. A step they were the last approver of goes to the
-    account's administrators, never to everyone (:mod:`core.application.auth.approver_release`).
-    Returns the steps, for the audit.
-    """
+def cleanup_removed_membership(cur: Any, user_id: str, account_id: str) -> list[dict[str, Any]]:
+    """Clear account-bound privileges after deleting a membership in this transaction."""
+    cur.execute(
+        "DELETE FROM scoped_role_users WHERE user_id::text = %s AND account_id::text = %s",
+        (user_id, account_id),
+    )
+    cur.execute(
+        f"DELETE FROM user_roles AS ur WHERE ur.user_id::text = %s AND {ACCOUNT_SCOPED_ROW_PREDICATE}",  # nosec B608 - a constant predicate.
+        (user_id, account_id, account_id),
+    )
+    revoke_account_access(
+        cur, user_id=user_id, account_id=account_id, reason="account_membership_removed"
+    )
+    cur.execute(
+        "DELETE FROM external_identities WHERE user_id::text = %s AND account_id::text = %s",
+        (user_id, account_id),
+    )
     return release_approver(cur, user_id=user_id, account_id=account_id)
 
 
@@ -300,22 +309,7 @@ def remove_member(
         "DELETE FROM user_account_memberships WHERE user_id::text = %s AND account_id::text = %s",
         (user_id, account_id),
     )
-    cur.execute(
-        "DELETE FROM scoped_role_users WHERE user_id::text = %s AND account_id::text = %s",
-        (user_id, account_id),
-    )
-    cur.execute(
-        f"DELETE FROM user_roles AS ur WHERE ur.user_id::text = %s AND {ACCOUNT_SCOPED_ROW_PREDICATE}",  # nosec B608 - a constant predicate.
-        (user_id, account_id, account_id),
-    )
-    revoke_account_access(
-        cur, user_id=user_id, account_id=account_id, reason="account_membership_removed"
-    )
-    cur.execute(
-        "DELETE FROM external_identities WHERE user_id::text = %s AND account_id::text = %s",
-        (user_id, account_id),
-    )
-    person["released_approval_steps"] = _release_approval_steps(cur, user_id, account_id)
+    person["released_approval_steps"] = cleanup_removed_membership(cur, user_id, account_id)
     # An administrator removed from the account no longer invites to it (ADR 0085, C4).
     person["cancelled_invitations"] = cancel_invitations_of_former_admins(cur, user_id)
     return person

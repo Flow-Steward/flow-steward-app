@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
@@ -279,13 +280,16 @@ def sync_user_account_memberships(
     account_ids: list[str] | tuple[str, ...] | set[str] | None,
     primary_account_id: str | None = None,
     new_membership_role: str | None = "viewer",
+    on_membership_removed: Callable[[Any, str, str], object] | None = None,
 ) -> list[str]:
     """Make the person's memberships exactly ``account_ids`` (plus the primary one).
 
     A membership that is added gets ``new_membership_role`` (ADR 0085: the role is
     held per account; ``None`` adds it without a role, which grants nothing). A
     membership that stays keeps its role; one that goes takes its role with it.
+    When supplied, removal cleanup runs with the cursor for each deleted membership.
     """
+    normalized_user_id = str(user_id or "").strip()
     normalized_primary = str(primary_account_id or "").strip()
     normalized_accounts = normalize_membership_account_ids(
         account_ids,
@@ -301,12 +305,18 @@ def sync_user_account_memberships(
 
     with bl.conn.cursor() as cur:
         cur.execute(
-            "DELETE FROM user_account_memberships WHERE user_id = %s AND NOT (account_id = ANY(%s))",
-            (str(user_id or "").strip(), normalized_accounts),
+            """DELETE FROM user_account_memberships
+                WHERE user_id = %s AND NOT (account_id = ANY(%s::uuid[]))
+                RETURNING account_id::text AS account_id""",
+            (normalized_user_id, normalized_accounts),
         )
+        if on_membership_removed is not None:
+            for row in cur.fetchall():
+                removed = row["account_id"] if isinstance(row, Mapping) else row[0]
+                on_membership_removed(cur, normalized_user_id, removed)
         cur.execute(
             "UPDATE user_account_memberships SET is_default = false WHERE user_id = %s",
-            (str(user_id or "").strip(),),
+            (normalized_user_id,),
         )
         for account_id in normalized_accounts:
             cur.execute(
@@ -318,7 +328,7 @@ def sync_user_account_memberships(
                     updated_at = now()
                 """,
                 (
-                    str(user_id or "").strip(),
+                    normalized_user_id,
                     account_id,
                     account_id == active_primary,
                     str(new_membership_role or "").strip().lower() or None,

@@ -1,4 +1,4 @@
-import type { PropsWithChildren } from "react";
+import { Fragment, type PropsWithChildren } from "react";
 
 import { Navigate, useLocation } from "react-router";
 
@@ -55,7 +55,7 @@ export function RequireAuth({ children }: Readonly<PropsWithChildren>) {
     return <Navigate replace to={`/login?next=${encodeURIComponent(nextPath)}`} />;
   }
 
-  return <>{children}</>;
+  return <Fragment key={auth.session?.user?.account_id}>{children}</Fragment>;
 }
 
 /**

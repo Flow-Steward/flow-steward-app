@@ -49,6 +49,12 @@ def _expires_at_epoch(value: object) -> int | None:
         return None
 
 
+class AppApiAccessToken(AccessToken):
+    """The verified SDK token and its app permissions for the current request."""
+
+    permissions: frozenset[str] | None = None
+
+
 class AppApiTokenVerifier:
     """Verify one inbound bearer through ``fs-app`` without local DB access."""
 
@@ -69,7 +75,7 @@ class AppApiTokenVerifier:
         self._resource_server_url = str(resource_server_url or "").strip()
         self._issuer_url = str(issuer_url or "").strip()
 
-    async def verify_token(self, token: str) -> AccessToken | None:
+    async def verify_token(self, token: str) -> AppApiAccessToken | None:
         normalized = str(token or "").strip()
         if not normalized:
             return None
@@ -109,16 +115,23 @@ class AppApiTokenVerifier:
             identity = str(principal.get("username") or principal.get("id") or "unknown").strip()
             client_id = f"user:{identity}"
 
+        keys = principal.get("permissions")
+        permissions = (
+            frozenset(key.strip() for key in keys if isinstance(key, str) and key.strip())
+            if isinstance(keys, list)
+            else None
+        )
         expires_at = _expires_at_epoch(principal.get("expires_at"))
         if str(principal.get("auth_source") or "").strip().lower() == _OAUTH_AUTH_SOURCE:
             resource = str(principal.get("resource") or "").strip()
             if not resource:
                 # An OAuth token is bound to a resource; without one it is refused.
                 return None
-            return AccessToken(
+            return AppApiAccessToken(
                 token=normalized,
                 client_id=client_id,
                 scopes=scopes,
+                permissions=permissions,
                 expires_at=expires_at,
                 resource=resource,
                 subject=str(principal.get("id") or "").strip() or None,
@@ -130,10 +143,11 @@ class AppApiTokenVerifier:
             )
         # A PAT, machine token or session is valid at its own installation's MCP
         # endpoint: the verifier vouches for it, so the SDK resource check passes.
-        return AccessToken(
+        return AppApiAccessToken(
             token=normalized,
             client_id=client_id,
             scopes=scopes,
+            permissions=permissions,
             expires_at=expires_at,
             resource=self._resource_server_url or None,
         )

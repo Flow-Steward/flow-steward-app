@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { DsAlert } from "@/components/shared/design-system-primitives";
-import { useIsAdmin } from "@/lib/auth/use-is-admin";
 import { fetchJson } from "@/lib/http/client";
 import { useI18n } from "@/lib/i18n/useI18n";
 
@@ -21,20 +20,19 @@ function availableNotice(value: unknown): AvailableNotice | null {
 }
 
 /** Optional metadata never gates navigation, and cached notices remain admin-only. */
-export function CoreUpdateBanner() {
-  const isAdmin = useIsAdmin();
+export function CoreUpdateBanner({ installationAdmin }: Readonly<{ installationAdmin: boolean }>) {
   const { t } = useI18n();
   const { data, isError } = useQuery({
     queryKey: ["system", "core-updates"],
     queryFn: () => fetchJson<unknown>("/api/system/core-updates"),
-    enabled: isAdmin,
+    enabled: installationAdmin,
     select: availableNotice,
     retry: false,
     staleTime: RECHECK_MS,
     refetchInterval: RECHECK_MS,
     refetchOnWindowFocus: true,
   });
-  if (!isAdmin || isError || !data) return null;
+  if (!installationAdmin || isError || !data) return null;
   return (
     <div className="px-4 py-2" data-testid="core-update-notice">
       <DsAlert title={t("react.system.core_update_available", "Flow Steward {version} is available", { version: data.latest_version })}>

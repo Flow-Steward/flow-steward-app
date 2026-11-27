@@ -46,6 +46,10 @@ _AS_RELEASED_0920 = (
     "ALTER TABLE public.user_roles DROP CONSTRAINT user_roles_workspace_id_fkey",
     "ALTER TABLE public.user_roles DROP CONSTRAINT user_roles_project_id_fkey",
     "ALTER TABLE public.user_roles DROP CONSTRAINT user_roles_workflow_id_fkey",
+    # The role migration runs before account-qualified workflow identity. Re-create
+    # the unique key from v0.9.20 so it can attach the original single-column FK.
+    "ALTER TABLE public.registry_workflows "
+    "ADD CONSTRAINT registry_workflows_workflow_id_key UNIQUE (workflow_id)",
     "ALTER TABLE public.user_roles DROP CONSTRAINT user_roles_assignment_key",
     "ALTER TABLE public.roles DROP CONSTRAINT roles_id_is_system_key",
     "DROP TABLE public.role_permissions",

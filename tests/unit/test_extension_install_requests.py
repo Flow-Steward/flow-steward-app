@@ -357,6 +357,10 @@ def test_an_answered_request_cannot_be_answered_again(world) -> None:
         service.cancel(request["id"], scope=_scope(ACCOUNT_A))
     with pytest.raises(ServiceNotFoundError):
         service.approve("not-a-request", scope=_scope(INSTALLATION_ACCOUNT_ID))
+    assert (
+        world["installs"].account_enablements.get(account_id=ACCOUNT_A, extension_id=EXTENSION)
+        is None
+    )
 
 
 def test_every_change_is_audited_with_its_account(world) -> None:

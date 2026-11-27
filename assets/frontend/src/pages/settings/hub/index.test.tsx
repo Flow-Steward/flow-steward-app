@@ -414,6 +414,38 @@ describe("SettingsHubPage", () => {
     expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
   });
 
+  it("resets resource form state when switching module settings tabs with the same resource key", async () => {
+    const auth = mockedUseAuth();
+    const settingsPages = ["sources", "destinations"].map((key) => ({
+      page_key: key, title: key, path: `/settings/${key}`, settings_tab: true,
+      control_surface: {
+        kind: "resource_admin",
+        resources: [{
+          key: "records",
+          title: "Records",
+          list_path: `/api/private/${key}`,
+          fields: [{ key: "name", label: "Name", type: "text" }],
+        }],
+      },
+    }));
+    mockedUseAuth.mockReturnValue({ ...auth, session: { ...auth.session!, settings_pages: settingsPages } });
+
+    render(
+      <MemoryRouter initialEntries={["/settings/sources"]}>
+        <Routes>
+          <Route path="/settings/:settingsPageKey" element={<SettingsHubPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Add" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Unsaved source" } });
+    fireEvent.click(screen.getByRole("tab", { name: "destinations" }));
+
+    expect(screen.queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Add" }));
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("");
+  });
+
   it("submits create edit and delete actions for registered resource admin surfaces", async () => {
     mockedFetchJson.mockImplementation(async (path, init) => {
       const requestPath = stringFromUnknownValue(path);

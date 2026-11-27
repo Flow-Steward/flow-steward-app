@@ -30,6 +30,7 @@ import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from threading import RLock
 from typing import Any
 
 from core.application.auth.installation_admin import (
@@ -48,6 +49,7 @@ from core.application.management.errors import (
     ServiceValidationError,
 )
 from core.application.management.scope import ScopeContext
+from core.infrastructure.db.db_pool import transaction_connection
 from core.infrastructure.extension_runtime.package_identity import CANONICAL_EXTENSION_ID_RE
 
 logger = logging.getLogger(__name__)
@@ -258,6 +260,22 @@ class DBExtensionInstallRequestStore:
         )
         return _row_to_request(rows[0]) if rows else None
 
+    def approve(
+        self,
+        request_id: str,
+        *,
+        decided_by: str | None,
+        enable: Callable[[ExtensionInstallRequest], None],
+    ) -> ExtensionInstallRequest | None:
+        """Claim the pending request and roll back the claim if enablement fails."""
+        if _uuid_or_none(request_id) is None:
+            return None
+        with transaction_connection(self._conn):
+            approved = self.decide(request_id, status=APPROVED, decided_by=decided_by)
+            if approved is not None:
+                enable(approved)
+        return approved
+
 
 class InMemoryExtensionInstallRequestStore:
     """The same contract in memory, for tests and offline tools."""
@@ -266,6 +284,7 @@ class InMemoryExtensionInstallRequestStore:
         self._rows: dict[str, ExtensionInstallRequest] = {}
         self._order: list[str] = []
         self._account_names = dict(account_names or {})
+        self._decision_lock = RLock()
 
     def _named(self, row: ExtensionInstallRequest) -> ExtensionInstallRequest:
         return replace(row, account_name=self._account_names.get(row.account_id, ""))
@@ -326,18 +345,33 @@ class InMemoryExtensionInstallRequestStore:
         decided_by: str | None,
         decline_reason: str = "",
     ) -> ExtensionInstallRequest | None:
-        row = self._rows.get(_text(request_id))
-        if row is None or row.status != PENDING:
-            return None
-        decided = replace(
-            row,
-            status=status,
-            decided_by=decided_by or "",
-            decided_at=datetime.now(UTC).isoformat(),
-            decline_reason=decline_reason,
-        )
-        self._rows[row.request_id] = decided
-        return self._named(decided)
+        with self._decision_lock:
+            row = self._rows.get(_text(request_id))
+            if row is None or row.status != PENDING:
+                return None
+            decided = replace(
+                row,
+                status=status,
+                decided_by=decided_by or "",
+                decided_at=datetime.now(UTC).isoformat(),
+                decline_reason=decline_reason,
+            )
+            self._rows[row.request_id] = decided
+            return self._named(decided)
+
+    def approve(
+        self,
+        request_id: str,
+        *,
+        decided_by: str | None,
+        enable: Callable[[ExtensionInstallRequest], None],
+    ) -> ExtensionInstallRequest | None:
+        with self._decision_lock:
+            row = self.get(request_id)
+            if row is None or row.status != PENDING:
+                return None
+            enable(row)
+            return self.decide(request_id, status=APPROVED, decided_by=decided_by)
 
 
 def _admin_scope(scope: Any) -> bool:
@@ -550,20 +584,23 @@ class ExtensionInstallRequestService:
         """
         resolved = self._installation_admin(scope)
         store = self._get_store()
-        row = self._pending(store.get(_text(request_id)))
-        install = self._installation_install(row.extension_id)
-        if install is None:
-            message = "The extension is not installed yet; install it first"
-            raise ServiceConflictError(
-                message, payload={"error": message, "code": NOT_INSTALLED_CODE}
+        normalized_id = _text(request_id)
+
+        def enable(row: ExtensionInstallRequest) -> None:
+            if self._installation_install(row.extension_id) is None:
+                message = "The extension is not installed yet; install it first"
+                raise ServiceConflictError(
+                    message, payload={"error": message, "code": NOT_INSTALLED_CODE}
+                )
+            self._get_enablement_service().enable_on_request(
+                row.extension_id, account_id=row.account_id, scope=resolved
             )
-        self._get_enablement_service().enable_on_request(
-            row.extension_id, account_id=row.account_id, scope=resolved
-        )
-        approved = store.decide(
-            row.request_id, status=APPROVED, decided_by=_uuid_or_none(resolved.user_id)
+
+        approved = store.approve(
+            normalized_id, decided_by=_uuid_or_none(resolved.user_id), enable=enable
         )
         if approved is None:
+            self._pending(store.get(normalized_id))
             raise self._answered()
         self._audit("approved", resolved, approved)
         return approved.view()

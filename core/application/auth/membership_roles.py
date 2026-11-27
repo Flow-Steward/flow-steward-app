@@ -259,14 +259,17 @@ def cancel_invitations_of_former_admins(cur: Any, inviter_id: str) -> list[dict[
 
 
 def account_with_role(cur: Any, user_id: str, preferred_account_id: str = "") -> str:
-    """The account a sign-in lands in: ``preferred_account_id`` when the person has a
-    role there, else their default membership with a role, else any membership with a
-    role; ``""`` when they have a role nowhere (ADR 0085: no role, no access)."""
+    """Select an active account where the person has a role (ADR 0085).
+
+    Prefer the requested account, then the default membership, then the oldest
+    membership. Return an empty string when no eligible account exists.
+    """
     preferred = _text(preferred_account_id)
     cur.execute(
         """SELECT CAST(m.account_id AS TEXT) AS account_id
              FROM user_account_memberships AS m
-            WHERE CAST(m.user_id AS TEXT) = %s AND m.role_id IS NOT NULL
+             JOIN accounts AS a ON a.id = m.account_id
+            WHERE CAST(m.user_id AS TEXT) = %s AND m.role_id IS NOT NULL AND a.is_active
             ORDER BY (CAST(m.account_id AS TEXT) = %s) DESC, m.is_default DESC,
                      m.created_at, m.account_id
             LIMIT 1""",

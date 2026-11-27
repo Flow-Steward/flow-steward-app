@@ -118,6 +118,7 @@ export type AwaitingApprovalJob = {
   status?: string | null;
   status_label?: string | null;
   step_label?: string | null;
+  can_decide?: boolean | null;
   /** The top of its Invoke chain and that job's workflow: what a section shows (ADR 0075). */
   root_job_id?: string | null;
   root_workflow?: string | null;

@@ -25,7 +25,7 @@ from fastapi.testclient import TestClient
 
 from core.application.auth.account_memberships import memberships_with_role
 from core.application.auth.membership_roles import account_with_role, revoke_account_access
-from core.application.auth.user_admin import account_members
+from core.application.auth.user_admin import account_members, repository
 from core.application.auth.user_admin.projection import limit_view_to_accounts
 from core.entrypoints.api.auth_users import admin_managed_account_ids, create_auth_users_router
 
@@ -121,6 +121,56 @@ def test_removing_a_membership_ends_that_accounts_oauth_grants(
         params for sql, params in cur.calls if sql.startswith("DELETE FROM approval_step_approvers")
     ]
     assert approvers == [(USER, ACCOUNT_B, ACCOUNT_B)]
+
+
+def test_editing_the_memberships_applies_the_same_cleanup_as_removing_a_member(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class EditCursor(_Cursor):
+        def fetchall(self) -> list[Any]:
+            if self._last.startswith("DELETE FROM user_account_memberships"):
+                return [(ACCOUNT_B,)]
+            return []
+
+    @contextmanager
+    def transaction(conn: Any):
+        yield conn
+
+    monkeypatch.setattr(repository, "transaction_connection", transaction)
+    monkeypatch.setattr(account_members, "require_other_admins", lambda *_a, **_k: None)
+    direct = _member_cursor()
+    account_members.remove_member(direct, user_id=USER, account_id=ACCOUNT_B, actor_user_id="admin")
+    cur = EditCursor()
+    bl = SimpleNamespace(conn=SimpleNamespace(cursor=lambda: cur), _table_exists=lambda _: True)
+    repository.update_auth_user(
+        bl,
+        user_id=USER,
+        existing_user={"account_id": ACCOUNT_A},
+        display_name=None,
+        is_active=None,
+        password=None,
+        must_change_password=None,
+        roles=None,
+        requested_account_ids=[ACCOUNT_A],
+        primary_account_id=ACCOUNT_A,
+        revoke_sessions=False,
+    )
+
+    removal_prefixes = (
+        "DELETE FROM scoped_role_users",
+        "DELETE FROM user_roles",
+        "UPDATE personal_access_tokens SET",
+        "UPDATE oauth_grants",
+        "DELETE FROM external_identities",
+        "DELETE FROM approval_step_approvers",
+    )
+    direct_cleanup = [
+        (sql, params) for sql, params in direct.calls if sql.startswith(removal_prefixes)
+    ]
+    assert len(direct_cleanup) == len(removal_prefixes)
+    assert [
+        (sql, params) for sql, params in cur.calls if sql.startswith(removal_prefixes)
+    ] == direct_cleanup
 
 
 def test_adding_an_administrator_revokes_external_sign_in_of_that_account_only(

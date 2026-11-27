@@ -1058,6 +1058,7 @@ export function SettingsHubPage() {
             aria-labelledby={`settings-tab-${activeTabRecord.pageKey}`}
             className="fs-tabs-panel"
             id={`${activeTabRecord.pageKey}-content`}
+            key={activeTabRecord.pageKey}
             role="tabpanel"
           >
             <div className="fs-panel-stack">{renderTabContent(activeTabRecord)}</div>

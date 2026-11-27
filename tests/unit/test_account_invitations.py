@@ -198,7 +198,8 @@ def test_cancelling_closes_an_open_invitation_of_the_account_only() -> None:
         "invited_email": "lina@x.test",
         "role": "viewer",
     }
-    sql, params = cur.executed[0]
+    assert cur.executed[0][1] == ("flow-steward:user-lifecycle",)
+    sql, params = cur.executed[1]
     assert "SET status = 'cancelled'" in sql and "status = 'pending'" in sql
     assert params == (INVITATION, ACCOUNT_A)
     with pytest.raises(ServiceNotFoundError):
@@ -252,9 +253,32 @@ def test_whoever_holds_the_link_accepts_it_with_the_role_shown(
             "managed_account_ids": None,
         }
     ]
-    assert "FOR UPDATE OF i" in cur.executed[0][0]
+    assert cur.executed[0][1] == ("flow-steward:user-lifecycle",)
+    assert "FOR UPDATE OF i" in cur.executed[1][0]
     # Single use: the invitation is closed and names who answered.
     assert cur.executed[-1][1] == ("accepted", PERSON, INVITATION)
+
+
+def test_settling_a_newcomer_clears_the_old_default_before_setting_the_new_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from core.application.auth.external_sign_in_repository import AWAITING_INVITATION_MARKER
+
+    cur = _Cursor(rows=[(AWAITING_INVITATION_MARKER, False)])
+    monkeypatch.setattr(account_invitations, "_is_invitation_newcomer", lambda *_: (True, ()))
+
+    assert account_invitations._settle_newcomer(cur, user_id=PERSON, account_id=ACCOUNT_B)
+
+    default_updates = [
+        (sql, params)
+        for sql, params in cur.executed
+        if sql.startswith("UPDATE user_account_memberships SET is_default")
+    ]
+    assert len(default_updates) == 2
+    assert "SET is_default = false" in default_updates[0][0]
+    assert default_updates[0][1] == (PERSON,)
+    assert "SET is_default = true" in default_updates[1][0]
+    assert default_updates[1][1] == (PERSON, ACCOUNT_B)
 
 
 def test_accepting_a_role_that_changed_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -608,7 +632,7 @@ def test_the_answer_records_who_accepted(monkeypatch: pytest.MonkeyPatch) -> Non
     )
 
     assert result["status"] == "accepted"
-    assert cursor.executed[0][1] == (invitation_token_hash(TOKEN),)
+    assert cursor.executed[1][1] == (invitation_token_hash(TOKEN),)
     assert audits[-1]["action"] == "account_invitation_accept"
     assert audits[-1]["detail"]["user_id"] == PERSON
     with pytest.raises(ServiceNotFoundError):

@@ -16,6 +16,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from core.entrypoints.mcp import server_api_auth, server_oauth_discovery
 from core.entrypoints.mcp.server_api_auth import MCP_FORWARD_HEADER, AppApiTokenVerifier
 from core.entrypoints.mcp.server_api_client import AppApiClient
+from core.entrypoints.mcp.server_discovery import McpToolDiscoveryMiddleware
 
 ROOT = Path(__file__).resolve().parents[2]
 ISSUER = "https://fs.example.com"
@@ -153,10 +154,11 @@ class _StaticVerifier:
         )
 
 
-def _wrapped_app(verifier) -> server_oauth_discovery.OAuthDiscoveryAdapter:
+def _wrapped_app(verifier, *, discovery=False) -> server_oauth_discovery.OAuthDiscoveryAdapter:
     server = MCPServer(
         name="oauth-discovery",
         token_verifier=verifier,
+        middleware=[McpToolDiscoveryMiddleware(auth_enabled=True)] if discovery else [],
         auth=AuthSettings(
             issuer_url=ISSUER,
             resource_server_url=RESOURCE,
@@ -167,6 +169,16 @@ def _wrapped_app(verifier) -> server_oauth_discovery.OAuthDiscoveryAdapter:
     @server.tool(name="ping")
     def ping() -> str:
         return "pong"
+
+    if discovery:
+
+        @server.tool(name="job_list")
+        def job_list() -> str:
+            return "list"
+
+        @server.tool(name="job_cancel")
+        def job_cancel() -> str:
+            return "cancel"
 
     app = server.streamable_http_app(
         json_response=True,
@@ -203,6 +215,39 @@ def _initialize(client: TestClient, bearer: str | None):
             },
         },
     )
+
+
+def test_tools_list_uses_current_permissions_with_the_same_bearer() -> None:
+    principal = {
+        "id": "person",
+        "scopes": ["admin:all"],
+        "permissions": ["jobs.read", "jobs.write"],
+    }
+    calls: list[str] = []
+
+    def introspect(request: httpx.Request) -> httpx.Response:
+        calls.append(request.headers["Authorization"])
+        return httpx.Response(200, json={"active": True, "principal": principal})
+
+    verifier = AppApiTokenVerifier(
+        resource_server_url=RESOURCE, transport=httpx.MockTransport(introspect)
+    )
+    with TestClient(
+        _wrapped_app(verifier, discovery=True), base_url="https://fs.example.com"
+    ) as client:
+        first = _initialize(client, "session")
+        assert first.status_code == 200
+        assert {tool["name"] for tool in first.json()["result"]["tools"]} == {
+            "job_list",
+            "job_cancel",
+        }
+
+        principal["permissions"] = ["jobs.read"]
+        second = _initialize(client, "session")
+        assert second.status_code == 200
+        assert [tool["name"] for tool in second.json()["result"]["tools"]] == ["job_list"]
+
+    assert calls == ["Bearer session", "Bearer session"]
 
 
 def test_protected_resource_metadata_is_ours_not_the_sdks() -> None:

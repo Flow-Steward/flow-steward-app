@@ -30,6 +30,7 @@ APPROVAL_JOURNAL_FEATURE = "approval_journal"
 APPROVAL_JOURNAL_RETENTION_SETTING = "approval_journal_retention_days"
 DECIDED_BY_KINDS = ("user", "service_account", "external", "automation")
 _MAX_LIMIT = 500
+_FILTER_LABEL_COLUMNS = {"workflow_id": "workflow_name", "decided_by": "decided_by_display_name"}
 
 _COLUMNS = (
     "id",
@@ -221,6 +222,21 @@ class ApprovalJournalRepository:
         if total is None and total_row:
             total = next(iter(total_row.values()))
         return {"items": [_entry_view(row) for row in rows], "total": int(total or 0)}
+
+    def list_filter_values(self, account_id: str, *, field: str) -> list[dict[str, Any]]:
+        """Return each journal filter value with its most recently recorded label."""
+        label = _FILTER_LABEL_COLUMNS.get(field)
+        if label is None:
+            raise ValueError(f"Unknown journal filter field: {field}")
+        with self.conn.cursor() as cur:
+            cur.execute(
+                f"SELECT DISTINCT ON (j.{field}) j.{field}, j.{label} "  # nosec B608 - fixed column pairs
+                f"FROM public.approval_decision_journal j "
+                f"WHERE j.account_id = %s AND j.{field} <> '' "
+                f"ORDER BY j.{field}, j.decided_at DESC, j.id DESC",
+                (account_id,),
+            )
+            return _rows(cur)
 
     def purge(
         self,

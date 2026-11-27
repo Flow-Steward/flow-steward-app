@@ -1,4 +1,4 @@
-import { buildHttpHeaders, fetchJson } from "@/lib/http/client";
+import { buildHttpHeaders, fetchJson, SESSION_ACCOUNT_CONFLICT_EVENT, setExpectedSessionAccount } from "@/lib/http/client";
 
 describe("fetchJson", () => {
   it("preserves request auth, body, cache and signal", async () => {
@@ -23,6 +23,36 @@ describe("fetchJson", () => {
     }
   });
 
+  it.each([
+    ["/api/projects", "POST", "acct-a"],
+    ["/api/projects", "GET", null],
+    ["/api/auth/switch-account", "POST", null],
+    ["https://other.example/api/projects", "POST", null],
+  ] as const)("pins %s %s to the tab's company when appropriate", async (url, method, expected) => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}"));
+    setExpectedSessionAccount("acct-a");
+
+    await fetchJson(url, { method });
+
+    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get("x-fs-expected-account")).toBe(expected);
+  });
+
+  it("reports a stale company conflict without replaying the write", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(
+      JSON.stringify({ error: "The active company changed.", code: "session_account_changed" }),
+      { status: 409, headers: { "content-type": "application/json" } },
+    ));
+    const listener = vi.fn();
+    window.addEventListener(SESSION_ACCOUNT_CONFLICT_EVENT, listener, { once: true });
+    try {
+      await expect(fetchJson("/api/projects", { method: "POST" })).rejects.toMatchObject({ status: 409 });
+      expect(listener).toHaveBeenCalledOnce();
+      expect(fetchMock).toHaveBeenCalledOnce();
+    } finally {
+      window.removeEventListener(SESSION_ACCOUNT_CONFLICT_EVENT, listener);
+    }
+  });
+
   it.each([401, 403, 503])("preserves HTTP %s failures", async (status) => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ error: "Existing server error" }), { status, headers: { "content-type": "application/json", "Retry-After": "12" } }));
     await expect(fetchJson("/api/status", {})).rejects.toMatchObject({ status, message: "Existing server error", retryAfterSeconds: 12 });
@@ -42,6 +72,7 @@ describe("fetchJson", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    setExpectedSessionAccount("");
   });
 
   it("injects the csrf header for unsafe methods", async () => {

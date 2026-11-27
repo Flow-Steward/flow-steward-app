@@ -251,17 +251,14 @@ def _bootstrap_fs_session_token(username: str, password: str) -> str:
         user_id = str(user.get("id") or "").strip()
         if not user_id:
             return ""
-        # The session belongs to an account where the person has a role (ADR 0085):
-        # their own account when they have one there, else another membership with a
-        # role. A person with a role nowhere is refused instead of being signed in to
-        # an empty session or the default account.
+        # Prefer the person's home account among active accounts where they hold a role.
         with bl.conn.cursor() as role_cur:
             account_id = account_with_role(
                 role_cur, user_id, str(user.get("account_id") or "").strip()
             )
         if not account_id:
             logger.warning(
-                "%s: MCP auth bootstrap refused for a user without a role in any account",
+                "%s: MCP auth bootstrap refused for a user without a role in an active account",
                 ACCOUNT_SCOPE_MISSING_CODE,
             )
             return ""
