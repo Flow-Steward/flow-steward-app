@@ -163,13 +163,13 @@ def test_an_admin_of_companies_is_installation_admin_only_acting_in_the_installa
 
 
 def test_the_role_is_the_acting_companys_and_changes_on_switch(world: World) -> None:
-    analyst = person(
+    morgan = person(
         world,
-        "analyst",
+        "morgan",
         world.a.id,
         {world.a.id: "operator", world.b.id: "viewer", world.c.id: "operator"},
     )
-    browser = client(world, cookie=session(world, analyst, world.a.id))
+    browser = client(world, cookie=session(world, morgan, world.a.id))
 
     assert _run(browser, world, world.a.project).status_code == 200
     # Acting in A, B's project is another company's, whatever the role in B.
@@ -187,9 +187,9 @@ def test_the_role_is_the_acting_companys_and_changes_on_switch(world: World) -> 
 
 
 def test_history_trash_and_search_show_the_acting_company_only(world: World) -> None:
-    analyst = person(
+    morgan = person(
         world,
-        "analyst",
+        "morgan",
         world.a.id,
         {world.a.id: "operator", world.b.id: "viewer", world.c.id: "operator"},
     )
@@ -198,7 +198,7 @@ def test_history_trash_and_search_show_the_acting_company_only(world: World) -> 
     for company in (world.a, world.b):
         with workflow_account_scope(company.id):
             world.registry.delete_workflow(world.workflow, author="setup", account_id=company.id)
-    browser = client(world, cookie=session(world, analyst, world.a.id))
+    browser = client(world, cookie=session(world, morgan, world.a.id))
 
     for company in (world.a, world.b, world.c):
         assert _switch(browser, company.id).status_code == 200
@@ -230,9 +230,9 @@ def test_history_trash_and_search_show_the_acting_company_only(world: World) -> 
 
 
 def test_a_project_limit_applies_only_in_the_company_that_set_it(world: World) -> None:
-    analyst = person(world, "analyst", world.a.id, {world.a.id: "operator", world.c.id: "operator"})
-    limit_to_project(world, world.a.id, analyst, world.a.project)
-    browser = client(world, cookie=session(world, analyst, world.a.id))
+    morgan = person(world, "morgan", world.a.id, {world.a.id: "operator", world.c.id: "operator"})
+    limit_to_project(world, world.a.id, morgan, world.a.project)
+    browser = client(world, cookie=session(world, morgan, world.a.id))
 
     assert browser.get("/api/projects").json()["projects"] == [world.a.project]
     assert browser.get(f"/api/projects/{world.a.project}/jobs").status_code == 200
