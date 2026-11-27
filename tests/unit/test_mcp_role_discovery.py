@@ -13,8 +13,11 @@ import httpx
 import pytest
 
 from core.application.auth.effective_permissions import effective_permissions
-from core.application.auth.permissions import SYSTEM_ROLE_PERMISSIONS
-from core.entrypoints.api.auth_users_introspection import introspection_payload
+from core.application.auth.permissions import ALL_PERMISSION_KEYS, SYSTEM_ROLE_PERMISSIONS
+from core.entrypoints.api.auth_users_introspection import (
+    introspection_payload,
+    mcp_target_permissions,
+)
 from core.entrypoints.mcp.server_api_auth import AppApiTokenVerifier
 from core.entrypoints.mcp.server_discovery import (
     McpToolDiscoveryMiddleware,
@@ -40,7 +43,12 @@ def _request(state: object) -> Any:
 
 
 def _introspection(permissions: list[str] | None) -> dict:
-    principal: dict = {"id": "u-1", "principal_type": "user", "scopes": ["admin:all"]}
+    principal: dict = {
+        "id": "u-1",
+        "account_id": "account-a",
+        "principal_type": "user",
+        "scopes": ["admin:all"],
+    }
     if permissions is not None:
         principal["permissions"] = permissions
     return {"active": True, "principal": principal}
@@ -64,11 +72,28 @@ class _FakeApi:
             raise answer
         return httpx.Response(200, json=answer)
 
-    def verify(self, bearer: str):
-        verifier = AppApiTokenVerifier(
+    def verifier(self):
+        return AppApiTokenVerifier(
             base_url="http://fs-app", transport=httpx.MockTransport(self.handler)
         )
-        return asyncio.run(verifier.verify_token(bearer))
+
+    def verify(self, bearer: str):
+        return asyncio.run(self.verifier().verify_token(bearer))
+
+    def middleware(self, *, targets=True):
+        if targets:
+            for payload in self.by_bearer.values():
+                if isinstance(payload, dict):
+                    payload.setdefault(
+                        "mcp_target_permissions",
+                        {
+                            kind: sorted(ALL_PERMISSION_KEYS)
+                            for kind in ("project", "workflow", "launch")
+                        },
+                    )
+        return McpToolDiscoveryMiddleware(
+            auth_enabled=True, load_target_permissions=self.verifier().discovery_target_permissions
+        )
 
 
 def _list_tools(monkeypatch, middleware, *, access_token) -> list[str]:
@@ -93,7 +118,7 @@ def _list_tools(monkeypatch, middleware, *, access_token) -> list[str]:
 def test_a_role_sees_exactly_the_tools_its_permissions_allow(monkeypatch, role) -> None:
     keys = _role_keys(role)
     api = _FakeApi({f"tok-{role}": _introspection(keys)})
-    middleware = McpToolDiscoveryMiddleware(auth_enabled=True)
+    middleware = api.middleware()
 
     listed = _list_tools(monkeypatch, middleware, access_token=api.verify(f"tok-{role}"))
 
@@ -119,11 +144,14 @@ def test_role_filter_applies_after_the_token_scope_filter(monkeypatch) -> None:
     payload = _introspection(_role_keys("admin"))
     payload["principal"]["scopes"] = ["jobs.read"]
     api = _FakeApi({"tok": payload})
-    middleware = McpToolDiscoveryMiddleware(auth_enabled=True)
+    middleware = api.middleware()
 
     listed = _list_tools(monkeypatch, middleware, access_token=api.verify("tok"))
 
-    assert listed == sorted(visible_mcp_tool_names(["jobs.read"], auth_enabled=True))
+    scoped_tools = visible_mcp_tool_names(["jobs.read"], auth_enabled=True)
+    assert "project_jobs" in scoped_tools
+    assert listed == sorted(scoped_tools - {"project_jobs"})
+    assert api.calls == ["tok"]
 
 
 def test_the_token_account_role_decides_not_the_persons_other_accounts(monkeypatch) -> None:
@@ -143,7 +171,7 @@ def test_the_token_account_role_decides_not_the_persons_other_accounts(monkeypat
     api = _FakeApi(
         {"tok-account-a": a_payload, "tok-account-b": _introspection(_role_keys("admin"))}
     )
-    middleware = McpToolDiscoveryMiddleware(auth_enabled=True)
+    middleware = api.middleware()
 
     in_a = _list_tools(monkeypatch, middleware, access_token=api.verify("tok-account-a"))
     in_b = _list_tools(monkeypatch, middleware, access_token=api.verify("tok-account-b"))
@@ -153,10 +181,10 @@ def test_the_token_account_role_decides_not_the_persons_other_accounts(monkeypat
     assert in_b == ALL_TOOLS
 
 
-def test_a_principal_without_role_permissions_keeps_the_scope_only_list(monkeypatch) -> None:
+def test_a_principal_without_role_permissions_uses_scopes_and_target_evidence(monkeypatch) -> None:
     """Service accounts are not role based: introspection carries no permission keys."""
     api = _FakeApi({"sa-token": _introspection(None)})
-    middleware = McpToolDiscoveryMiddleware(auth_enabled=True)
+    middleware = api.middleware()
 
     listed = _list_tools(monkeypatch, middleware, access_token=api.verify("sa-token"))
 
@@ -216,3 +244,103 @@ def test_introspection_names_role_permissions_only_for_role_based_principals() -
     machine = {"id": "sa-1", "principal_type": "service_account", "auth_source": "machine"}
     machine_request = _request(SimpleNamespace(auth_source="machine"))
     assert "permissions" not in introspection_payload(machine_request, machine)["principal"]
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_discovery_only_lists_target_tools_with_confirmed_place_permissions(monkeypatch, legacy):
+    payload = _introspection(_role_keys("operator"))
+    if not legacy:
+        payload["mcp_target_permissions"] = {
+            "project": ["projects.read", "workflows.read"],
+            "workflow": ["workflows.read"],
+            "launch": [],
+        }
+    api = _FakeApi({"acting-token": payload})
+    listed = _list_tools(
+        monkeypatch, api.middleware(targets=False), access_token=api.verify("acting-token")
+    )
+
+    assert api.calls == ["acting-token", "acting-token"]
+    assert "project_list" in listed
+    assert "workflow_definition" in listed
+    assert ("workflow_contract" in listed) is not legacy
+    assert "workflow_trigger" not in listed
+
+
+def test_target_projection_matches_specific_workflow_role_and_passes_token_limits():
+    project = "00000000-0000-0000-0000-000000000001"
+    principal = {
+        "id": "account-person",
+        "account_id": "active-account",
+        "principal_type": "operator",
+        "roles": ["operator"],
+        "permissions": ["workflows.read", "workflows.run"],
+        "allowed_project_ids": [project],
+        "allowed_workflow_ids": ["review"],
+        "project_permissions": {project: ["workflows.read", "workflows.run"]},
+        "workflow_permissions": {project: {"review": ["workflows.read"]}},
+    }
+    calls = []
+
+    def find_targets(**kwargs):
+        calls.append(kwargs)
+        return [{"project_id": project, "workflow_id": "review", "enabled": False}]
+
+    projection = mcp_target_permissions(
+        principal, SimpleNamespace(list_mcp_discovery_targets=find_targets)
+    )
+    assert calls == [
+        {
+            "account_id": "active-account",
+            "project_ids": [project],
+            "workspace_ids": [],
+            "workflow_ids": ["review"],
+        }
+    ]
+    assert projection == {
+        "project": ["workflows.read", "workflows.run"],
+        "workflow": ["workflows.read"],
+        "launch": [],
+    }
+
+
+def test_target_projection_requires_the_forwarding_credential_and_opt_in(monkeypatch):
+    from starlette.requests import Request
+
+    from core.entrypoints.api.auth_users_introspection import mcp_discovery_requested
+
+    secret = "f" * 40
+    headers = [
+        (b"authorization", b"Bearer fixture"),
+        (b"x-flow-steward-mcp-forward", secret.encode()),
+    ]
+    request = Request(
+        {"type": "http", "headers": headers, "query_string": b"mcp_target_permissions=1"}
+    )
+    monkeypatch.delenv("FS_MCP_FORWARD_SECRET", raising=False)
+    assert not mcp_discovery_requested(request)
+
+    monkeypatch.setenv("FS_MCP_FORWARD_SECRET", secret)
+    assert mcp_discovery_requested(request)
+    assert not mcp_discovery_requested(
+        Request({"type": "http", "headers": headers, "query_string": b""})
+    )
+    assert not mcp_discovery_requested(
+        Request(
+            {"type": "http", "headers": headers[:1], "query_string": b"mcp_target_permissions=1"}
+        )
+    )
+
+
+def test_target_projection_from_a_switched_account_is_discarded(monkeypatch):
+    payload = _introspection(_role_keys("operator"))
+    api = _FakeApi({"session-token": payload})
+    middleware = api.middleware()
+    original_token = api.verify("session-token")
+    payload["principal"]["account_id"] = "account-b"
+
+    listed = _list_tools(monkeypatch, middleware, access_token=original_token)
+
+    assert "project_list" in listed
+    assert "workflow_contract" not in listed
+    assert "workflow_trigger" not in listed

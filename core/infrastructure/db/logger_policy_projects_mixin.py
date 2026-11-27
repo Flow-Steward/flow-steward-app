@@ -609,6 +609,49 @@ class PlatformLoggerPolicyProjectsMixin:
             )
             return [dict(row) for row in cur.fetchall()]
 
+    def list_mcp_discovery_targets(
+        self,
+        *,
+        account_id: str,
+        project_ids: list[str],
+        workspace_ids: list[str],
+        workflow_ids: list[str],
+    ) -> list[dict]:
+        """Project and non-deleted linked-workflow keys for one authenticated account."""
+        with self.conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur:
+            cur.execute(
+                """
+                SELECT p.id::text AS project_id, pw.workflow_id, pw.enabled
+                FROM projects p
+                LEFT JOIN workspaces ws
+                  ON ws.id = p.workspace_id AND ws.account_id = p.account_id
+                 AND ws.deleted_at IS NULL
+                LEFT JOIN (
+                    project_workflows pw
+                    JOIN registry_workflows rw
+                      ON rw.workflow_id = pw.workflow_id AND rw.account_id = pw.account_id
+                     AND rw.deleted_at IS NULL
+                ) ON pw.project_id = p.id AND pw.account_id = p.account_id
+                 AND pw.deleted_at IS NULL
+                 AND (%s::text[] IS NULL OR pw.workflow_id = ANY(%s::text[]))
+                WHERE p.account_id = %s AND p.deleted_at IS NULL
+                  AND (p.workspace_id IS NULL OR ws.id IS NOT NULL)
+                  AND (%s::uuid[] IS NULL OR p.id = ANY(%s::uuid[]))
+                  AND (%s::uuid[] IS NULL OR p.workspace_id IS NULL
+                       OR p.workspace_id = ANY(%s::uuid[]))
+                """,
+                (
+                    workflow_ids or None,
+                    workflow_ids or None,
+                    account_id,
+                    project_ids or None,
+                    project_ids or None,
+                    workspace_ids or None,
+                    workspace_ids or None,
+                ),
+            )
+            return [dict(row) for row in cur.fetchall()]
+
     @staticmethod
     def _sync_project_workflows_cur(
         cur,

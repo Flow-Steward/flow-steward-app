@@ -475,13 +475,18 @@ def oauth_forward_accepted(path: str, header_value: str | None, secret: str) -> 
     normalized = str(path or "")
     if normalized == INTROSPECT_PATH:
         return True
+    return normalized.startswith("/api/") and mcp_forward_authenticated(header_value, secret)
+
+
+def mcp_forward_authenticated(header_value: str | None, secret: str) -> bool:
+    """Check the configured service-to-service MCP forwarding credential."""
     configured = str(secret or "")
     presented = str(header_value or "")
-    if len(configured) < MIN_FORWARD_SECRET_LENGTH or not presented:
-        return False
-    if not hmac.compare_digest(presented.encode("utf-8"), configured.encode("utf-8")):
-        return False
-    return normalized.startswith("/api/")
+    return bool(
+        len(configured) >= MIN_FORWARD_SECRET_LENGTH
+        and presented
+        and hmac.compare_digest(presented.encode("utf-8"), configured.encode("utf-8"))
+    )
 
 
 __all__ = [
@@ -512,6 +517,7 @@ __all__ = [
     "is_interactive_only_path",
     "is_oauth_access_token",
     "is_oauth_non_bearer_secret",
+    "mcp_forward_authenticated",
     "normalize_resource",
     "oauth_forward_accepted",
     "oauth_introspection_fields",

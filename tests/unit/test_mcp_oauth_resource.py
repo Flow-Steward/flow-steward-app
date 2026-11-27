@@ -155,10 +155,22 @@ class _StaticVerifier:
 
 
 def _wrapped_app(verifier, *, discovery=False) -> server_oauth_discovery.OAuthDiscoveryAdapter:
+    from core.entrypoints.mcp.server_caller_identity import McpCallerIdentityMiddleware
+
+    middlewares = (
+        [
+            McpCallerIdentityMiddleware(auth_enabled=True),
+            McpToolDiscoveryMiddleware(
+                auth_enabled=True, load_target_permissions=verifier.discovery_target_permissions
+            ),
+        ]
+        if discovery
+        else []
+    )
     server = MCPServer(
         name="oauth-discovery",
         token_verifier=verifier,
-        middleware=[McpToolDiscoveryMiddleware(auth_enabled=True)] if discovery else [],
+        middleware=middlewares,
         auth=AuthSettings(
             issuer_url=ISSUER,
             resource_server_url=RESOURCE,
@@ -179,6 +191,12 @@ def _wrapped_app(verifier, *, discovery=False) -> server_oauth_discovery.OAuthDi
         @server.tool(name="job_cancel")
         def job_cancel() -> str:
             return "cancel"
+
+        @server.tool(name="workflow_contract")
+        def workflow_contract(project_name: str, workflow_id: str):
+            from core.entrypoints.mcp.server_api_tool import api_tool_response
+
+            return api_tool_response("workflow_contract", locals())
 
     app = server.streamable_http_app(
         json_response=True,
@@ -349,3 +367,84 @@ def test_mcp_image_copies_the_shared_public_identity() -> None:
                 assert not str(node.module or "").startswith("core.application"), path
             elif isinstance(node, ast.Import):
                 assert not any(a.name.startswith("core.application") for a in node.names), path
+
+
+def test_target_discovery_and_explicit_workflow_call_are_independent(monkeypatch) -> None:
+    from core.entrypoints.mcp import server_api_tool
+    from core.entrypoints.mcp.server_api_client import AppApiError
+
+    introspections = []
+    delegated = []
+
+    def introspect(request):
+        assert request.headers["Authorization"] == "Bearer role-token"
+        introspections.append(bool(request.url.params.get("mcp_target_permissions")))
+        payload = {
+            "active": True,
+            "principal": {
+                "id": "person",
+                "account_id": "fixture-account",
+                "scopes": ["projects.read", "workflows.read"],
+                "permissions": ["projects.read", "workflows.read"],
+            },
+        }
+        if introspections[-1]:
+            payload["mcp_target_permissions"] = {
+                "project": ["projects.read"],
+                "workflow": [],
+                "launch": [],
+            }
+        return httpx.Response(200, json=payload)
+
+    class App:
+        def request(self, method, path, *, bearer, **kwargs):
+            assert bearer == "role-token"
+            delegated.append((method, path))
+            if path == "/api/projects":
+                return [{"id": "project-fixture", "name": "Fixture project"}]
+            if path.endswith("/unavailable/contract"):
+                raise AppApiError(403, {"detail": "scope denied"})
+            return {"workflow": "available"}
+
+    monkeypatch.setattr(server_api_tool, "AppApiClient", App)
+    verifier = AppApiTokenVerifier(
+        resource_server_url=RESOURCE, transport=httpx.MockTransport(introspect)
+    )
+    with TestClient(
+        _wrapped_app(verifier, discovery=True), base_url="https://fs.example.com"
+    ) as client:
+        listed = _initialize(client, "role-token").json()["result"]["tools"]
+        assert all(tool["name"] != "workflow_contract" for tool in listed)
+        headers = {
+            "Accept": "application/json, text/event-stream",
+            "Authorization": "Bearer role-token",
+        }
+        for workflow, expected_error in (("available", False), ("unavailable", True)):
+            response = client.post(
+                "/mcp",
+                headers=headers,
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 2,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "workflow_contract",
+                        "arguments": {"project_name": "Fixture project", "workflow_id": workflow},
+                        "_meta": {
+                            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                            "io.modelcontextprotocol/clientInfo": {"name": "t", "version": "1"},
+                            "io.modelcontextprotocol/clientCapabilities": {},
+                        },
+                    },
+                },
+            )
+            assert response.status_code == 200
+            assert bool(response.json()["result"].get("isError")) is expected_error
+
+    assert introspections == [False, True, False, False]
+    assert delegated == [
+        ("GET", "/api/projects"),
+        ("GET", "/api/projects/project-fixture/workflows/available/contract"),
+        ("GET", "/api/projects"),
+        ("GET", "/api/projects/project-fixture/workflows/unavailable/contract"),
+    ]

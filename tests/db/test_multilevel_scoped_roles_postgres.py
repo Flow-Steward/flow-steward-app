@@ -353,3 +353,21 @@ def test_a_workflow_grant_reads_the_workflow_of_its_own_account(db) -> None:
     assert port.list_grants(a.id, user_id=a.person) == []
     limit = load_scope_limit(conn, account_id=a.id, user_id=a.person)
     assert limit is not None and limit.project_ids == frozenset()
+
+
+def test_discovery_reads_only_live_correlated_targets_of_the_acting_account(db) -> None:
+    from core.infrastructure.db.logger_policy_projects_mixin import (
+        PlatformLoggerPolicyProjectsMixin,
+    )
+    from core.infrastructure.db.psycopg_runtime._connection import ConnectionAdapter
+
+    conn, a, b, _port = db
+    reader = PlatformLoggerPolicyProjectsMixin()
+    reader.conn = ConnectionAdapter(conn)
+    kwargs = {"account_id": a.id, "project_ids": [a.ledger, b.ledger], "workspace_ids": []}
+    assert reader.list_mcp_discovery_targets(**kwargs, workflow_ids=[a.invoice_flow]) == [
+        {"project_id": a.ledger, "workflow_id": a.invoice_flow, "enabled": True}
+    ]
+    assert reader.list_mcp_discovery_targets(**kwargs, workflow_ids=[a.report_flow]) == [
+        {"project_id": a.ledger, "workflow_id": None, "enabled": None}
+    ]

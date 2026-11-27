@@ -96,6 +96,7 @@ def register_auth_routes(
     err_too_many_login_attempts,
     first_admin_service_factory,
     installation_wide_methods=None,
+    get_discovery_project_store=None,
 ):
     _ = (
         request_scope,
@@ -128,6 +129,7 @@ def register_auth_routes(
         err_invalid_json_body=err_invalid_json_body,
         auth_csrf_cookie_name=auth_csrf_cookie_name,
         csrf_request_valid=csrf_request_valid,
+        get_discovery_project_store=get_discovery_project_store,
     )
     app.include_router(auth_users_router)
 

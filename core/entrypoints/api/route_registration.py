@@ -475,6 +475,7 @@ def _register_auth_route_bindings(current_app: FastAPI) -> None:
         local_auth_enabled=lambda: _app_local_auth_enabled(current_app),
         external_auth_enabled=lambda: _app_external_auth_enabled(current_app),
         get_logger_only=lambda: _composed_service(current_app, "identity_store"),
+        get_discovery_project_store=lambda: _composed_service(current_app, "project_store"),
         auth_tables_available=lambda bl: _auth_tables_available(bl),
         auth_pat_tables_available=lambda bl: _auth_pat_tables_available(bl),
         auth_account_tables_available=lambda bl: _auth_account_tables_available(bl),

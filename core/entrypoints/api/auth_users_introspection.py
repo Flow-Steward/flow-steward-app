@@ -6,8 +6,18 @@ from typing import Any
 
 from fastapi import Request
 
-from core.application.auth.inbound_oauth_policy import oauth_introspection_fields
+from core.application.auth.inbound_oauth_policy import (
+    MCP_FORWARD_HEADER,
+    mcp_forward_authenticated,
+    oauth_introspection_fields,
+)
+from core.application.auth.permissions import ALL_PERMISSION_KEYS
 from core.application.auth.principal import is_token_scoped_principal
+from core.application.management.guards import scoped_place_permissions
+from core.application.management.scope import scope_from_principal
+from core.infrastructure.runtime_env import runtime_env
+
+MCP_DISCOVERY_PARAMETER = "mcp_target_permissions"
 
 
 def introspection_payload(request: Request, principal: dict[str, Any]) -> dict[str, Any]:
@@ -64,4 +74,52 @@ def introspection_payload(request: Request, principal: dict[str, Any]) -> dict[s
             **permissions,
             **oauth_introspection_fields(principal, auth_source),
         },
+    }
+
+
+def mcp_discovery_requested(request: Request) -> bool:
+    return (
+        request.query_params.get(MCP_DISCOVERY_PARAMETER) == "1"
+        and request.headers.get("Authorization", "").lower().startswith("bearer ")
+        and (
+            mcp_forward_authenticated(
+                request.headers.get(MCP_FORWARD_HEADER),
+                str(runtime_env.get("FS_MCP_FORWARD_SECRET") or "").strip(),
+            )
+        )
+    )
+
+
+def mcp_target_permissions(principal: dict[str, Any], store: Any) -> dict[str, list[str]]:
+    """Summarize live target availability without returning target identifiers."""
+    scope = scope_from_principal(principal)
+    reader = getattr(store, "list_mcp_discovery_targets", None)
+    if not principal.get("account_id") or not callable(reader):
+        raise RuntimeError("MCP target discovery is unavailable")
+    ceiling = scope.permissions if scope.permissions is not None else ALL_PERMISSION_KEYS
+    project: set[str] = set()
+    workflow: set[str] = set()
+    launch: set[str] = set()
+    for row in reader(
+        account_id=scope.account_id,
+        project_ids=sorted(scope.allowed_project_ids),
+        workspace_ids=sorted(scope.allowed_workspace_ids),
+        workflow_ids=sorted(scope.allowed_workflow_ids),
+    ):
+        project_id = row["project_id"]
+        workflow_id = row["workflow_id"]
+        if scope.project_permissions is None:
+            project.update(ceiling)
+            held = ceiling
+        else:
+            project.update(scoped_place_permissions(scope, project_id) or ())
+            held = scoped_place_permissions(scope, project_id, workflow_id) or frozenset()
+        if workflow_id:
+            workflow.update(held)
+            if row["enabled"]:
+                launch.update(held)
+    return {
+        "project": sorted(project & ceiling),
+        "workflow": sorted(workflow & ceiling),
+        "launch": sorted(launch & ceiling),
     }

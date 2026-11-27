@@ -7,6 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
 
 from core.application.auth import user_profile_repository
 from core.application.auth.account_memberships import normalize_membership_account_ids
@@ -159,6 +160,7 @@ def create_auth_users_router(
     err_invalid_json_body: str,
     auth_csrf_cookie_name: str,
     csrf_request_valid: Callable[[Request], bool] = default_csrf_request_valid,
+    get_discovery_project_store: Callable[[], Any] | None = None,
     user_query_service: UserAdminQueryService | None = None,
     user_command_service: UserAdminCommandService | None = None,
     account_member_service: AccountMemberService | None = None,
@@ -252,7 +254,18 @@ def create_auth_users_router(
         principal = getattr(request.state, "auth_user", None)
         if not isinstance(principal, dict):
             return JSONResponse({"error": err_authentication_required}, status_code=401)
-        return _introspection.introspection_payload(request, principal)
+        payload = _introspection.introspection_payload(request, principal)
+        if get_discovery_project_store is not None and _introspection.mcp_discovery_requested(
+            request
+        ):
+            try:
+                payload[_introspection.MCP_DISCOVERY_PARAMETER] = await run_in_threadpool(
+                    _introspection.mcp_target_permissions, principal, get_discovery_project_store()
+                )
+            except Exception:
+                # The MCP client may still present account-wide and inventory methods.
+                return JSONResponse({"error": "MCP target discovery unavailable"}, status_code=503)
+        return payload
 
     @router.get("/api/auth/me")
     def api_auth_me(request: Request):

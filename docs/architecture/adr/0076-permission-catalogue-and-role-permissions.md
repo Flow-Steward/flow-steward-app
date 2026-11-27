@@ -112,12 +112,15 @@ change and are not replaced by permissions.
   filter, `tools/list` drops every tool whose permission the caller's role does
   not hold in the account the token is bound to (ADR 0085). The MCP server reads
   those keys from `/api/auth/introspect` with the caller's own token, which now
-  returns `permissions` for a person and a person's token, and caches them per
-  token for under a minute. This is presentation only: if the lookup fails the
-  scope-only list is shown and the API still refuses what the role does not
-  allow. Service accounts, which are not role based, keep the scope-only list;
-  a person limited to some projects or workflows sees the tools of their role,
-  and the API decides which places each call reaches.
+  returns `permissions` for a person and a person's token. Service accounts use
+  token scopes. For tools that require a project or a linked workflow,
+  `tools/list` also requests an account-qualified target permission summary
+  using the same authenticated app introspection boundary. The summary carries
+  permission keys and distinguishes non-deleted workflow links from enabled
+  links used for workflow launch. Account and registry inventory keep their
+  existing behavior. When the app lacks the projection or forwarding secret,
+  MCP omits the affected methods from discovery and logs the degraded mode.
+  Every actual tool call still goes through independent app authorization.
 - **Interface.** Bootstrap returns the current user's `permissions`.
   `CAPABILITY_ROLES` is removed; the visibility of menu items, buttons and tabs
   is computed from permissions.
