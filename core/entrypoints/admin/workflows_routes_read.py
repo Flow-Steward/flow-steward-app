@@ -12,6 +12,7 @@ from core.application.management.errors import ServiceNotFoundError, ServiceScop
 from core.application.management.guards import (
     require_unqualified_workflow_diagnostics,
     workflow_export_child_authorizer,
+    workflow_export_has_place_limit,
 )
 from core.application.management.query_models_workflow_editor import AgentFileFormatsView
 from core.application.workflows.execution_graph import EXECUTION_GRAPH_SETTING
@@ -98,9 +99,16 @@ def export_workflow_yaml(
     ``reference_only`` leaves out the agent, skill, data contract and guardrail
     definitions and names them only.
     """
-    _request_scope(request)
+    scope = _request_scope(request)
     db = _get_db()
-    workflow, scope = _resolve_workflow_scope_target(db, request, workflow_id)
+    child_allowed = workflow_export_child_authorizer(
+        scope, lambda: _project_store_for_admin_import(db)
+    )
+    if workflow_export_has_place_limit(scope) and (
+        child_allowed is None or not child_allowed(workflow_id)
+    ):
+        raise HTTPException(status_code=404, detail=f"Workflow '{workflow_id}' not found")
+    workflow, _scope = _resolve_workflow_scope_target(db, request, workflow_id)
     if workflow is None:
         raise HTTPException(status_code=404, detail=f"Workflow '{workflow_id}' not found")
     # AC17-R60 names an extension dependency by its portable `extension_id`, but it
@@ -115,9 +123,7 @@ def export_workflow_yaml(
             reference_only=reference_only,
             allowed_project_ids=frozenset(getattr(scope, "allowed_project_ids", None) or ()),
             allowed_workspace_ids=frozenset(getattr(scope, "allowed_workspace_ids", None) or ()),
-            child_allowed=workflow_export_child_authorizer(
-                scope, lambda: _project_store_for_admin_import(db)
-            ),
+            child_allowed=child_allowed,
         )
     except WorkflowPortabilityError as exc:
         _raise_portability_http_error(exc)

@@ -542,6 +542,76 @@ def test_catalog_export_authorizes_children_against_the_admin_token_project_and_
     assert workflow_export_child_authorizer(cli_admin_scope(), None) is None
 
 
+@pytest.mark.parametrize(
+    ("allowed_workspaces", "linked_workspace", "expected_status"),
+    [
+        (frozenset({"home_workspace"}), "home_workspace", 200),
+        (frozenset({"home_workspace"}), "away_workspace", 404),
+        (frozenset(), "away_workspace", 200),
+    ],
+)
+def test_direct_catalog_export_checks_the_roots_place_only_when_place_scoped(
+    monkeypatch, allowed_workspaces: frozenset[str], linked_workspace: str, expected_status: int
+) -> None:
+    from core.entrypoints.admin import workflows_routes_read
+
+    scope = ScopeContext(
+        account_id=DEFAULT_ACCOUNT_ID,
+        principal_type="admin",
+        auth_source="personal_token",
+        token_scopes=frozenset({"admin:all"}),
+        allowed_workspace_ids=allowed_workspaces,
+        allowed_workflow_ids=frozenset({WORKFLOW_ID}),
+    )
+    store = _Store(_workflow())
+    project_store = SimpleNamespace(
+        list_active_project_workflow_bindings=lambda *, account_id: [
+            {
+                "workflow_id": WORKFLOW_ID,
+                "project_id": PROJECT_ID,
+                "account_id": DEFAULT_ACCOUNT_ID,
+                "workspace_id": linked_workspace,
+            }
+        ]
+    )
+    exported = []
+
+    def export(workflow_id, **_kwargs):
+        exported.append(workflow_id)
+        return "kind: bundle\n"
+
+    monkeypatch.setattr(workflows_routes_read, "_get_db", lambda: store)
+    monkeypatch.setattr(
+        workflows_routes_read, "_project_store_for_admin_import", lambda _db: project_store
+    )
+    monkeypatch.setattr(
+        workflows_routes_read,
+        "_get_workflow_portability_service",
+        lambda *_args, **_kwargs: SimpleNamespace(export_yaml=export),
+    )
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def request_scope(request, call_next):
+        request.state.scope_context = scope
+        return await call_next(request)
+
+    app.add_api_route(
+        "/api/workflows/{workflow_id}/export.yaml",
+        workflows_routes_read.export_workflow_yaml,
+        methods=["GET"],
+    )
+    result = TestClient(app).get(f"/api/workflows/{WORKFLOW_ID}/export.yaml")
+
+    assert result.status_code == expected_status
+    if expected_status == 404:
+        assert exported == []
+        assert result.json() == {"detail": f"Workflow '{WORKFLOW_ID}' not found"}
+    else:
+        assert exported == [WORKFLOW_ID]
+        assert result.text == "kind: bundle\n"
+
+
 _INSERT = {
     "op": "insert_step_between",
     "source": node("sync"),

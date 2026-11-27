@@ -9,6 +9,7 @@ from typing import Any
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
 from core.application.auth.principal import coerce_optional_project_id, coerce_optional_workflow_id
 from core.application.management.scope import ScopeContext
+from core.application.ports.platform_store import ProjectStorePort
 
 from .errors import ServiceForbiddenError, ServiceScopeNotFoundError
 
@@ -271,9 +272,25 @@ def require_unqualified_workflow_diagnostics(scope: ScopeContext) -> None:
     )
 
 
+def workflow_export_has_place_limit(scope: ScopeContext) -> bool:
+    """Whether catalog export must establish a visible workspace or project for the root."""
+    return any(
+        (
+            scope.allowed_project_ids,
+            scope.allowed_workspace_ids,
+            scope.project_id,
+            scope.workspace_id,
+            scope.project_permissions is not None,
+            scope.workflow_permissions is not None,
+            scope.project_workflow_ids is not None,
+            scope.workspace_permissions is not None,
+        )
+    )
+
+
 def workflow_export_child_authorizer(
     scope: ScopeContext,
-    project_store: Callable[[], Any] | None,
+    project_store: Callable[[], ProjectStorePort | None] | None,
     *,
     project_id: str = "",
 ) -> Callable[[str], bool] | None:
@@ -282,18 +299,9 @@ def workflow_export_child_authorizer(
         not project_id
         and scope.principal_type in {"admin", "system_actor"}
         and scope.auth_source in {None, "local", "external"}
-        and not (
-            scope.token_scopes
-            or scope.allowed_workflow_ids
-            or scope.allowed_project_ids
-            or scope.allowed_workspace_ids
-            or scope.project_id
-            or scope.workspace_id
-            or scope.project_permissions is not None
-            or scope.workflow_permissions is not None
-            or scope.project_workflow_ids is not None
-            or scope.workspace_permissions is not None
-        )
+        and not scope.token_scopes
+        and not scope.allowed_workflow_ids
+        and not workflow_export_has_place_limit(scope)
     ):
         return None
 
@@ -313,7 +321,8 @@ def workflow_export_child_authorizer(
             }
         get_links = getattr(store, "list_active_project_workflow_bindings", None)
         linked: dict[str, list[dict[str, Any]]] = {}
-        for link in get_links(account_id=scope.account_id) or [] if callable(get_links) else []:
+        links = get_links(account_id=scope.account_id) if callable(get_links) else ()
+        for link in links or ():
             if not isinstance(link, dict) or not link.get("workflow_id"):
                 continue
             linked.setdefault(str(link["workflow_id"]), []).append(
