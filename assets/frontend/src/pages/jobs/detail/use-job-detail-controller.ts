@@ -27,6 +27,7 @@ import {
 import {
   approvalGateWithThreadFallback,
   resolveReviewWorkspace,
+  withApprovalDecisionAuthority,
 } from "@/pages/jobs/detail/job-detail-review-panels";
 import {
   approvalForApprovalGate,
@@ -167,7 +168,7 @@ export function useJobDetailController(jobIdOverride = "", detailQueryEnabled = 
     streamState.approvalGate,
     currentJobId,
   );
-  const approvalGate = approvalGateWithThreadFallback(
+  const displayGate = approvalGateWithThreadFallback(
     approvalPayload,
     firstReadableText(canonicalDetail.job.thread_id, detailEntity.thread_id),
     [
@@ -176,6 +177,7 @@ export function useJobDetailController(jobIdOverride = "", detailQueryEnabled = 
       objectOrEmpty(detailEntity.workflow_run).approval,
     ],
   );
+  const approvalGate = withApprovalDecisionAuthority(displayGate, approvalQuery.data?.approval, currentJobId);
   // A submitted decision is refreshing only while its own gate is still active.
   // The embedded controller survives new runs, including late mutation responses.
   const submittedApproval = approvalMutation.variables;

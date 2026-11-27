@@ -382,7 +382,7 @@ export function JobsDetailPage({
         approvalCommentDraft={embeddedOwnerVerified ? approvalCommentDraft : undefined}
         approvalGate={approvalGate}
         approvalDecisionUnavailableReason={
-          approvalQuery.isError
+          approvalQuery.isError || typeof approvalGate.can_decide !== "boolean"
             ? "Approval decisions are temporarily unavailable. Refresh the gate before deciding."
             : undefined
         }

@@ -655,6 +655,13 @@ it("renders the selected workflow link and keeps raw payloads out of primary UI"
 
     renderPage();
     await screen.findByText(/Status: Waiting for approval/i);
+    let confirm!: () => void;
+    mockedFetchJobApproval.mockImplementation(() => new Promise((resolve) => {
+      confirm = () => resolve({
+        job_id: "42", approval_id: "gate-next", can_decide: true,
+        payload: { approval_id: "gate-next", gate_kind: "autonomy_gate", stage: "Next gate" },
+      });
+    }));
 
     act(() => {
       mockJobStream.latestOptions?.onMessage?.({
@@ -668,7 +675,10 @@ it("renders the selected workflow link and keeps raw payloads out of primary UI"
       });
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Approve and continue" }));
+    expect(screen.queryByRole("button", { name: "Approve and continue" })).not.toBeInTheDocument();
+    await waitFor(() => expect(confirm).toBeTypeOf("function"));
+    await act(async () => { confirm(); });
+    fireEvent.click(await screen.findByRole("button", { name: "Approve and continue" }));
 
     await waitFor(() =>
       expect(submitApprovalDecision).toHaveBeenCalledWith("thread-stable", {
@@ -1143,7 +1153,7 @@ describe("Approval Review public context parity", () => {
         comment_required_on_reject: true, read_only: false,
       } : undefined,
     }));
-    mockedFetchJobApproval.mockResolvedValue({ job_id: "42", approval_id: gate.approval_id, payload: gate } as never);
+    mockedFetchJobApproval.mockResolvedValue({ job_id: "42", approval_id: gate.approval_id, can_decide: true, payload: gate } as never);
     mockedFetchJobDefinition.mockResolvedValue(definition as never);
     renderPage();
   }

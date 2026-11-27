@@ -94,6 +94,24 @@ export function approvalGateWithThreadFallback(
   return resolved;
 }
 
+export function withApprovalDecisionAuthority(
+  gate: Entity,
+  authority: JobApprovalPayload | undefined,
+  currentJobId: string,
+): Entity {
+  // Stream frames describe the gate. Only the caller's own matching response
+  // establishes who may decide, and its fields cannot follow a different gate.
+  const display = { ...gate };
+  Reflect.deleteProperty(display, "can_decide");
+  Reflect.deleteProperty(display, "approvers");
+  const gateId = firstReadableText(gate.approval_id);
+  if (!gateId || authority?.approval_id !== gateId || authority.job_id !== currentJobId ||
+      typeof authority.can_decide !== "boolean") {
+    return display;
+  }
+  return { ...display, can_decide: authority.can_decide, approvers: authority.approvers };
+}
+
 export function approvalResponseFromStream(
   current: JobApprovalPayload | undefined,
   frame: Entity,
