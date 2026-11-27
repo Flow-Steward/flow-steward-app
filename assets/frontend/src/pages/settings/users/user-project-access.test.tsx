@@ -26,6 +26,7 @@ vi.mock("@/pages/settings/shared/api", () => ({
 }));
 
 const BASE = "/api/modules/acme.access/scoped-roles";
+const OWNER_PATH = "/api/auth/users/owner";
 
 const maya = { id: "u1", email: "maya@example.com", username: "maya@example.com", display_name: "Maya Chen", roles: ["operator"], is_active: true, must_change_password: false, account_id: "acc-1", account_ids: ["acc-1"] };
 const ivan = { id: "u2", email: "ivan@example.com", username: "ivan@example.com", display_name: "Ivan Petrov", roles: ["viewer"], is_active: true, must_change_password: false, account_id: "acc-1", account_ids: ["acc-1"] };
@@ -78,6 +79,9 @@ function stubModule(): Call[] {
     const method = (init?.method || "GET").toUpperCase();
     const body = typeof init?.body === "string" ? JSON.parse(init.body) as unknown : undefined;
     calls.push({ url, method, body });
+    if (url === OWNER_PATH && method === "GET") {
+      return Response.json({ owner_user_id: "admin-self", owner_name: "Admin", is_owner: true });
+    }
     if (url === `${BASE}/candidates`) return Response.json(CANDIDATES);
     if (method === "PUT") {
       const next = (body as { grants: Array<Record<string, string>> }).grants;
@@ -118,14 +122,14 @@ beforeEach(() => {
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
-it("shows neither the column nor the dialog section, and asks nothing, without the feature", async () => {
+it("hides project access and makes no scoped-role requests without the feature", async () => {
   const calls = stubModule();
   renderPage(authValue({}, { scoped_roles: BASE }));
   await screen.findByText("Maya Chen");
   expect(screen.queryByRole("columnheader", { name: "Project access" })).not.toBeInTheDocument();
   const { dialog } = await openEdit("Maya Chen");
   expect(within(dialog).queryByTestId("user-project-access")).not.toBeInTheDocument();
-  expect(calls).toEqual([]);
+  expect(calls).toEqual([{ url: OWNER_PATH, method: "GET", body: undefined }]);
 });
 
 it("hides project access when the flag is on but no endpoint is named", async () => {
@@ -133,7 +137,9 @@ it("hides project access when the flag is on but no endpoint is named", async ()
   renderPage(authValue({ scoped_roles: true }, {}));
   await screen.findByText("Maya Chen");
   expect(screen.queryByRole("columnheader", { name: "Project access" })).not.toBeInTheDocument();
-  expect(calls).toEqual([]);
+  const { dialog } = await openEdit("Maya Chen");
+  expect(within(dialog).queryByTestId("user-project-access")).not.toBeInTheDocument();
+  expect(calls).toEqual([{ url: OWNER_PATH, method: "GET", body: undefined }]);
 });
 
 it("shows the places each person reaches with the feature", async () => {
