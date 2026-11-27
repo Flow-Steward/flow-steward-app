@@ -71,11 +71,54 @@ def approval_definition(*, loop: bool) -> dict[str, Any]:
     }
 
 
+def approval_rework_definition() -> dict[str, Any]:
+    definition = approval_definition(loop=False)
+    definition["steps"] = [
+        {"step_id": "a1", "step_kind": "approval", "display_name": "Accountant review"},
+        {"step_id": "a2", "step_kind": "approval", "display_name": "CFO review"},
+        {"step_id": "done", "step_kind": "stop_success", "display_name": "Complete"},
+    ]
+    for step, source in zip(
+        definition["steps"][:2], ("literal:125", "message.step.a1.artifacts.amount"), strict=True
+    ):
+        step["override"] = {
+            "approval": {
+                "review": {
+                    "fields": [
+                        {
+                            "name": "amount",
+                            "type": "number",
+                            "required": True,
+                            "editable": True,
+                            "from": source,
+                        }
+                    ]
+                }
+            }
+        }
+    edges = [
+        edge("a1", node("a2"), "approved"),
+        edge("a1", node("a1"), "rejected", rework=True),
+        edge("a2", node("done"), "approved"),
+        edge("a2", node("a1"), "rejected", rework=True),
+    ]
+    for item in edges:
+        if item["rework"]:
+            item["rework_limit"] = 1
+    definition["execution_graph"]["edges"] = edges
+    return definition
+
+
 class ApprovalGraphRun:
     """Use production hub, gate, validation and Stop nodes with production wiring."""
 
     def __init__(
-        self, *, loop: bool, source: str = "workflow_test_run", thread_id: str | None = None
+        self,
+        *,
+        loop: bool,
+        source: str = "workflow_test_run",
+        thread_id: str | None = None,
+        definition: dict[str, Any] | None = None,
     ) -> None:
         self.store = None
         self.job_thread_store = None
@@ -91,7 +134,8 @@ class ApprovalGraphRun:
         builder.add_edge("orchestrator_validation", END)
         builder.set_entry_point("orchestrator")
         self.graph = builder.compile(checkpointer=self.checkpointer)
-        definition = approval_definition(loop=loop)
+        if definition is None:
+            definition = approval_definition(loop=loop)
         self.definition = definition
         ref = {
             "snapshot_id": str(uuid.uuid4()),
@@ -134,13 +178,13 @@ class ApprovalGraphRun:
             logger=logging.getLogger(__name__),
         )
 
-    def resume(self, approval_id: str, *, approved: bool = True) -> Any:
+    def resume(self, approval_id: str, *, approved: bool = True, comment: str = "reviewed") -> Any:
         return self.runner(
             thread_id=self.thread_id,
-            resume_value={"approved": approved},
+            resume_value={"approved": approved, "comment": comment},
             approved=approved,
             action="approve" if approved else "reject",
-            comment="reviewed",
+            comment=comment,
             interrupt_payload={},
             approval_id=approval_id,
             defer_terminal_persistence=True,
