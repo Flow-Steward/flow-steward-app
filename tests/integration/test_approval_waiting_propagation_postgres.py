@@ -22,8 +22,13 @@ from core.application.workflows.approval_waiting_propagation import (
     pending_child_approval_event,
     propagate_approval_waiting,
 )
+from core.infrastructure.runtime.worker.worker_execution_adapters import (
+    _persist_awaiting_approval_state,
+)
 
 pytestmark = pytest.mark.integration
+
+_APPROVAL_OCCURRENCE = "exec-approval"
 
 
 @pytest.fixture
@@ -131,18 +136,35 @@ def _chain(db) -> SimpleNamespace:
     child = _job(
         db.conn,
         project,
-        status="awaiting_approval",
-        meta={
-            "selected_workflow_id": "wf-child",
-            "invoke_parent_job_id": parent,
-            "workflow_wait": {
-                "kind": "approval",
-                "wait_id": "w-1",
-                "approval_id": "exec-approval",
-                "step_id": "approve",
-                "step_execution_id": "child-exec",
-            },
-        },
+        status="in_progress",
+        meta={"selected_workflow_id": "wf-child", "invoke_parent_job_id": parent},
+    )
+    wait = {
+        "kind": "approval",
+        "wait_id": "w-1",
+        "approval_id": _APPROVAL_OCCURRENCE,
+        "step_id": "approve",
+        "step_execution_id": "child-exec",
+    }
+    _persist_awaiting_approval_state(
+        bl=db.logger,
+        expected_worker_id="",
+        job_id=child,
+        project_id=project,
+        selected_workflow_id="wf-child",
+        pending_interrupt_state=SimpleNamespace(
+            values={"pending_wait": wait},
+            tasks=[
+                SimpleNamespace(
+                    interrupts=[
+                        SimpleNamespace(
+                            id=_APPROVAL_OCCURRENCE,
+                            value={"gate_kind": "approval", **wait},
+                        )
+                    ]
+                )
+            ],
+        ),
     )
     _link(db.conn, parent, child, "parent-exec")
     _park_on_child(db.conn, root, parent, "root-exec")
@@ -157,7 +179,7 @@ def _origin(child: str) -> dict:
         "event_id": "origin",
         "payload": {
             "wait_id": "w-1",
-            "approval_id": "gate-1",
+            "approval_id": _APPROVAL_OCCURRENCE,
             "reason": "authored",
             "step_execution_id": "child-exec",
         },
@@ -224,3 +246,14 @@ def test_the_root_parking_late_finds_the_pending_grandchild_approval(db):
     assert origin is not None
     assert origin["job_id"] == chain.child
     assert origin["payload"]["wait_id"] == "w-1"
+
+
+def test_an_old_occurrence_for_the_same_wait_does_not_propagate(db):
+    chain = _chain(db)
+    old = _origin(chain.child)
+    old["payload"]["approval_id"] = "retired-occurrence"
+    events = []
+
+    propagate_approval_waiting(db.logger, old, evaluate=lambda event: events.append(event) or [])
+
+    assert events == []
