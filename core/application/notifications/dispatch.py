@@ -40,10 +40,12 @@ def dispatch_project_notification_event(
     direct_routes: list[dict[str, Any]] | None = None,
     ignore_filters: bool = False,
     payload_sensitive: bool = False,
+    event_store: Any | None = None,
 ) -> list[dict]:
     """
     Deliver one normalized event through DB-configured notification routes.
 
+    An explicit event store persists ledger and dispatch records for split adapters.
     Returns persisted delivery rows when available; otherwise best-effort in-memory rows.
     Raises ``MissingAccountScopeError`` (a ``ValueError``) when the event carries
     no account and its project has none: it is never sent as the default account's.
@@ -129,12 +131,13 @@ def dispatch_project_notification_event(
 
     deliveries: list[dict] = []
     route_id_filter = {str(item).strip() for item in (route_ids or []) if str(item).strip()}
+    event_store = bl if event_store is None else event_store
     normalized_event_id = _as_str(event.get("event_id")) or None
-    can_track_dispatch = bool(normalized_event_id and hasattr(bl, "record_event_dispatch"))
-    if can_track_dispatch and hasattr(bl, "record_domain_event"):
+    can_track_dispatch = bool(normalized_event_id and hasattr(event_store, "record_event_dispatch"))
+    if can_track_dispatch and hasattr(event_store, "record_domain_event"):
         ledger_event = sensitive_payload.redact_event(event)
         try:
-            bl.record_domain_event(
+            event_store.record_domain_event(
                 event_id=str(normalized_event_id),
                 event_type=normalized_event_type,
                 account_id=normalized_account_id,
@@ -184,7 +187,7 @@ def dispatch_project_notification_event(
             if not can_track_dispatch:
                 return
             try:
-                bl.record_event_dispatch(
+                event_store.record_event_dispatch(
                     event_id=str(normalized_event_id),
                     target_type="notification_route",
                     target_id=_route_key,
@@ -243,7 +246,7 @@ def dispatch_project_notification_event(
         if can_track_dispatch:
             try:
                 dispatch = (
-                    bl.record_event_dispatch(
+                    event_store.record_event_dispatch(
                         event_id=str(normalized_event_id),
                         target_type="notification_route",
                         target_id=route_key,
@@ -371,7 +374,7 @@ def dispatch_project_notification_event(
                     # Core refused the route itself; a retry cannot change that.
                     dispatch_status = "dead_lettered"
                     reason_code = _as_str(error_text).split(":", 1)[0] or reason_code
-                if hasattr(bl, "record_event_delivery_attempt"):
+                if hasattr(event_store, "record_event_delivery_attempt"):
                     attempt_kwargs: dict[str, Any] = {}
                     if reason_code:
                         attempt_kwargs["dispatch_reason_code"] = reason_code
@@ -385,7 +388,7 @@ def dispatch_project_notification_event(
                     else:
                         attempt_status = "failed"
                     try:
-                        bl.record_event_delivery_attempt(
+                        event_store.record_event_delivery_attempt(
                             event_id=str(normalized_event_id),
                             dispatch_id=dispatch_id,
                             status=attempt_status,
@@ -402,13 +405,13 @@ def dispatch_project_notification_event(
                         logger.warning(
                             "dispatch_project_notification_event: attempt tracking failed: %s", exc
                         )
-                elif hasattr(bl, "update_event_dispatch_status"):
+                elif hasattr(event_store, "update_event_dispatch_status"):
                     update_kwargs: dict[str, Any] = {}
                     if reason_code:
                         update_kwargs["reason_code"] = reason_code
                         update_kwargs["reason_detail"] = _as_str(error_text) or None
                     try:
-                        bl.update_event_dispatch_status(
+                        event_store.update_event_dispatch_status(
                             dispatch_id, status=dispatch_status, **update_kwargs
                         )
                     except Exception as exc:

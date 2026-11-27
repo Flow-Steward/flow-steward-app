@@ -412,11 +412,13 @@ class WorkerTerminalEffectsAdapter:
         *,
         bl: Any,
         notification_store_provider: Callable[[], Any] | None = None,
+        event_store_provider: Callable[[], Any] | None = None,
         worker_id: Callable[[], str],
     ) -> None:
         self._bl = bl
         self._notification_store_provider = notification_store_provider or (lambda: bl)
         self._worker_id = worker_id
+        self._event_store_provider = event_store_provider
 
     def persist(
         self,
@@ -582,6 +584,7 @@ class WorkerTerminalEffectsAdapter:
                 payload=dict(notification.payload),
                 event_id=event_id,
                 correlation_id=event_id,
+                event_store=self._event_store_provider() if self._event_store_provider else None,
             )
         _run_lifecycle_reactions(
             _LifecycleReactionStore(self._notification_store_provider(), self._bl),

@@ -100,6 +100,7 @@ def execute_task(
             bl=bl,
             dependencies=deps,
             notification_store_provider=notification_store_provider,
+            event_store_provider=_task_event_store_provider(config),
         ).execute(message)
     if _clean_message_type(message):
         # A task message has no type. Any other type — an ``approval_resume``
@@ -168,6 +169,7 @@ def _task_service(
         terminal=WorkerTerminalEffectsAdapter(
             bl=bl,
             notification_store_provider=notification_store_provider,
+            event_store_provider=_task_event_store_provider(config),
             worker_id=dependencies.worker_id,
         ),
         runtime_mode=WorkerRuntimeModeAdapter(),
@@ -181,6 +183,7 @@ def _workflow_resume_service(
     bl: Any,
     dependencies: WorkerExecutionDependencies,
     notification_store_provider: Callable[[], Any] | None = None,
+    event_store_provider: Callable[[], Any] | None = None,
 ) -> WorkflowResumeExecutionService:
     from .worker_resume_adapters import (
         WorkerWorkflowResumeGraphAdapter,
@@ -204,6 +207,7 @@ def _workflow_resume_service(
         terminal=WorkerWorkflowResumeTerminalAdapter(
             bl=bl,
             notification_store_provider=notification_store_provider,
+            event_store_provider=event_store_provider,
             worker_id=dependencies.worker_id,
         ),
         worker_id=dependencies.worker_id,
@@ -260,6 +264,17 @@ def _notification_store_provider(config: Mapping[str, Any]) -> Callable[[], Any]
         if store is None and dsn:
             store = _platform_notification_store_factory().get_shared_instance(dsn)
         return store
+
+    return resolve
+
+
+def _task_event_store_provider(config: Mapping[str, Any]) -> Callable[[], Any]:
+    dsn = str(config.get("fs_observability_dsn") or config.get("fs_db_dsn") or "").strip()
+
+    def resolve() -> Any:
+        from core.infrastructure.db.platform_stores import PlatformEventStore
+
+        return PlatformEventStore.get_shared_instance(dsn) if dsn else None
 
     return resolve
 

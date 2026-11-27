@@ -337,11 +337,13 @@ class WorkerWorkflowResumeTerminalAdapter:
         *,
         bl: Any,
         notification_store_provider: Callable[[], Any] | None = None,
+        event_store_provider: Callable[[], Any] | None = None,
         worker_id: Callable[[], str],
     ) -> None:
         self._bl = bl
         self._notification_store_provider = notification_store_provider or (lambda: bl)
         self._worker_id = worker_id
+        self._event_store_provider = event_store_provider
 
     def release_lock(self, context: WorkflowResumeTerminalContext) -> None:
         release = getattr(self._bl, "release_scheduled_job_execution_lock_by_job_id", None)
@@ -394,6 +396,7 @@ class WorkerWorkflowResumeTerminalAdapter:
                 workflow_id=context.workflow_id or None,
                 job_id=context.job_id,
                 event_id=event_id,
+                event_store=self._event_store_provider() if self._event_store_provider else None,
                 # The job carries its account (ADR 0084, C3); a project lookup is
                 # only the fallback for a row without one.
                 account_id=str(context.job_row.get("account_id") or "").strip() or None,
