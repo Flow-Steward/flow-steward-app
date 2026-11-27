@@ -25,6 +25,7 @@ from core.application.management.approval_ports import (
     ApprovalAssignmentsPort,
     ApprovalJournalPort,
 )
+from core.application.management.errors import ServiceForbiddenError
 from core.application.management.query_services import ApprovalQueryService, JobQueryService
 from core.application.management.scope import ScopeContext
 from core.application.reports.ui_page_registry import (
@@ -236,6 +237,42 @@ def test_gate_lets_an_assigned_approver_decide_and_names_the_approvers() -> None
         {"username": "alice", "display_name": "Alice"},
         {"username": "bob", "display_name": "Bob"},
     ]
+
+
+def test_assigned_approver_must_also_hold_job_read_in_the_workflow() -> None:
+    project_id = "11111111-1111-4111-8111-111111111112"
+    conn = _Conn(approvers=[(WORKFLOW, STEP, ALICE)], users=USERS)
+    service = _gate_service(
+        conn,
+        job={
+            "id": "job-1",
+            "status": "awaiting_approval",
+            "thread_id": "thread-1",
+            "account_id": ACCOUNT,
+            "project_id": project_id,
+            "selected_workflow_key": WORKFLOW,
+        },
+    )
+    scope = ScopeContext(
+        account_id=ACCOUNT,
+        user_id=ALICE,
+        principal_type="operator",
+        project_permissions={project_id: {"jobs.read", "approvals.decide"}},
+        workflow_permissions={project_id: {WORKFLOW: {"approvals.decide"}}},
+    )
+    with pytest.raises(ServiceForbiddenError):
+        service.get_current_gate("job-1", scope=scope)
+
+    readable_scope = scope.model_copy(
+        update={
+            "workflow_permissions": {
+                project_id: {WORKFLOW: frozenset({"jobs.read", "approvals.decide"})}
+            },
+        }
+    )
+    gate = service.get_current_gate("job-1", scope=readable_scope).dump()
+    assert gate["can_decide"] is True
+    assert gate["approvers"] == [{"username": "alice", "display_name": "Alice"}]
 
 
 def test_gate_tells_anyone_else_they_cannot_decide() -> None:

@@ -9,6 +9,7 @@ from typing import cast
 from core.application.jobs.query_scope import job_row_in_scope
 from core.application.jobs.workflow_identity import resolve_job_workflow_id
 from core.application.management.errors import ACCESS_DENIED_MESSAGE
+from core.application.management.guards import require_workflow_permission
 from core.application.management.query_services_approval import ApprovalQueryService
 from core.application.observability_vocabulary import job_status_filter_statuses
 from core.application.security.credential_redaction import redact
@@ -235,8 +236,14 @@ class JobQueryServiceCoreMixin(JobQueryServiceStatusMixin):
                 require_project_access(resolved_scope, project)
         else:
             require_account_access(resolved_scope, job)
+        if "account_id" in job:
+            require_account_access(resolved_scope, job)
         job_workflow_id = resolve_job_workflow_id(job)
         require_workflow_access(resolved_scope, job_workflow_id)
+        if resolved_scope.project_permissions is not None:
+            require_workflow_permission(
+                resolved_scope, normalized_project_id, job_workflow_id, "jobs.read"
+            )
         # ADR 0076 section 8b: in a project a limited person reaches only through
         # workflow grants, a run of any other workflow is out of reach.
         if normalized_project_id is not None and not workflow_in_scope_limit(

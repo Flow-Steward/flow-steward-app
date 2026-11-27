@@ -13,7 +13,11 @@ from core.application.workflows.approval_review import REVIEW_PAYLOAD_KEY
 
 from .approval_assignees import job_workflow_ids, read_step_assignment
 from .approval_decision_service import ApprovalDecisionService
-from .guards import ACCESS_DENIED_MESSAGE, workflow_in_scope_limit
+from .guards import (
+    ACCESS_DENIED_MESSAGE,
+    require_workflow_permission,
+    workflow_in_scope_limit,
+)
 from .query_services_common import *  # NOSONAR
 
 
@@ -106,10 +110,15 @@ class ApprovalQueryService:
 
     @staticmethod
     def _require_job_workflow_access(scope: ScopeContext, job: dict[str, Any]) -> None:
+        if "account_id" in job or not job.get("project_id"):
+            require_account_access(scope, job)
         workflow_id = resolve_job_workflow_id(job)
         require_workflow_access(scope, workflow_id)
-        if not workflow_in_scope_limit(scope, job.get("project_id"), workflow_id):
+        project_id = job.get("project_id")
+        if not workflow_in_scope_limit(scope, project_id, workflow_id):
             raise ServiceForbiddenError(ACCESS_DENIED_MESSAGE)
+        if scope.project_permissions is not None:
+            require_workflow_permission(scope, project_id, workflow_id, "jobs.read")
 
     def get_current_gate(
         self, job_id: str, *, scope: ScopeContext | None = None

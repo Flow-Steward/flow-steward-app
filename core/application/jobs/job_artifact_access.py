@@ -57,26 +57,56 @@ def artifact_metadata_is_downloadable(metadata: dict[str, Any]) -> bool:
 def artifact_metadata_belongs_to_job(
     metadata: dict[str, Any],
     *,
+    artifact_id: str,
     project_id: str,
     job_id: str,
+    account_id: str = "",
 ) -> bool:
-    """Recognize the retention owner or recorded producer within one project."""
-
+    """Check the exact file, project and recorded owner or producer of a job artifact."""
     owner_scope = metadata.get("owner_scope")
-    owner_scope = dict(owner_scope) if isinstance(owner_scope, dict) else {}
+    if owner_scope is not None and not isinstance(owner_scope, dict):
+        return False
+    owner = owner_scope or {}
     expected_project_id = str(project_id or "").strip()
     expected_job_id = str(job_id or "").strip()
+    expected_artifact_id = str(artifact_id or "").strip()
+    owner_project = str(owner.get("project_id") or "").strip()
+    legacy_project = str(metadata.get("project_id") or "").strip()
     if (
         not expected_project_id
         or not expected_job_id
-        or str(owner_scope.get("project_id") or "").strip() != expected_project_id
+        or not expected_artifact_id
+        or str(metadata.get("artifact_id") or "").strip() != expected_artifact_id
+        or (owner_project or legacy_project) != expected_project_id
+        or (owner_project and legacy_project and owner_project != legacy_project)
     ):
         return False
-    return expected_job_id in {
-        str(owner_scope.get("job_id") or "").strip(),
+
+    expected_account = str(account_id or "").strip()
+    if expected_account and any(
+        value and value != expected_account
+        for value in (
+            str(owner.get("account_id") or "").strip(),
+            str(metadata.get("account_id") or "").strip(),
+        )
+    ):
+        return False
+
+    jobs = {
+        str(owner.get("job_id") or "").strip(),
         str(metadata.get("producer_job_id") or "").strip(),
-        str(metadata.get("run_id") or "").strip(),
-    }
+    } - {""}
+    run_id = str(metadata.get("run_id") or "").strip()
+    if jobs:
+        # Deliberate adoption retains the producer beside the parent owner.
+        # A legacy run reference cannot override either explicit attribution.
+        return expected_job_id in jobs and (
+            not run_id.startswith("job:") or run_id.removeprefix("job:") in jobs
+        )
+    if run_id == f"job:{expected_job_id}":
+        return True
+    # Old rows with an explicit owner project also used the bare job id.
+    return bool(owner_project and run_id == expected_job_id)
 
 
 def resolve_job_artifact_download(
@@ -94,15 +124,14 @@ def resolve_job_artifact_download(
         raise ServiceUnavailableError("Artifact storage is not available")
 
     metadata = _metadata_dict(resolve_artifact(normalized_artifact_id))
-    if str(metadata.get("artifact_id") or "").strip() != normalized_artifact_id:
-        raise ServiceNotFoundError(_MESSAGE_ARTIFACT_NOT_FOUND)
-
     expected_project_id = str(job.get("project_id") or "").strip()
     expected_job_id = str(job.get("id") or "").strip()
     if not artifact_metadata_belongs_to_job(
         metadata,
+        artifact_id=normalized_artifact_id,
         project_id=expected_project_id,
         job_id=expected_job_id,
+        account_id=str(job.get("account_id") or ""),
     ):
         raise ServiceNotFoundError(_MESSAGE_ARTIFACT_NOT_FOUND)
 

@@ -133,6 +133,7 @@ def _project_invocation_artifact_downloads(
         role="input",
         project_id=str(job.get("project_id") or "").strip(),
         job_id=str(job.get("id") or "").strip(),
+        account_id=str(job.get("account_id") or "").strip(),
         resolve_artifact=resolve_artifact,
     )
     by_artifact_id = {

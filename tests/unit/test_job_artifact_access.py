@@ -97,6 +97,24 @@ def test_job_artifact_access_hides_foreign_owner_scope(project_id: str, job_id: 
         )
 
 
+@pytest.mark.parametrize(
+    "attribution",
+    [
+        {"owner_scope": {"project_id": "project-a"}, "run_id": "job-a"},
+        {"owner_scope": None, "project_id": "project-a", "run_id": "job:job-a"},
+    ],
+)
+def test_job_artifact_access_accepts_historical_unambiguous_attribution(attribution) -> None:
+    metadata = {**_artifact(), **attribution}
+    download = resolve_job_artifact_download(
+        job={"id": "job-a", "project_id": "project-a"},
+        artifact_id="art-1",
+        resolve_artifact=lambda _artifact_id: metadata,
+    )
+    assert download.filename == "catalog.csv"
+    assert download.size_bytes == 42
+
+
 def test_job_artifact_access_rejects_incomplete_object() -> None:
     metadata = _artifact()
     metadata["persistence_status"] = "preparing"
@@ -176,6 +194,7 @@ def test_job_artifact_route_redirects_to_signed_storage_without_reading_body(
 
     assert isinstance(response, RedirectResponse)
     assert response.status_code == 307
+    assert response.headers["cache-control"] == "private, no-store"
     assert response.headers["location"] == (
         "https://storage.example/art-1?method=GET&ttl=600&filename=catalog.csv"
     )
@@ -245,6 +264,7 @@ def test_job_artifact_preview_serves_an_image_inline_from_any_storage(
 
     assert response.status_code == 200
     assert response.body == b"\x89PNG...."
+    assert response.headers["cache-control"] == "private, no-store"
     assert response.media_type == "image/png"
     assert response.headers["content-disposition"] == ("inline; filename*=UTF-8''cover%20image.png")
     assert response.headers["content-security-policy"].startswith("sandbox;")
@@ -351,6 +371,7 @@ def test_job_artifact_preview_serves_text_as_plain_characters(
     assert response.status_code == 200
     assert response.body == body
     assert response.media_type == "text/plain; charset=utf-8"
+    assert response.headers["cache-control"] == "private, no-store"
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["content-security-policy"].startswith("sandbox;")
     assert response.headers["content-disposition"].startswith("inline;")
@@ -435,6 +456,7 @@ def test_documents_are_served_as_opaque_bytes_for_the_page_previewer(
     )
 
     assert response.status_code == 200
+    assert response.headers["cache-control"] == "private, no-store"
     assert response.body == body
     assert response.media_type == "application/octet-stream"
     assert response.headers["content-disposition"].startswith("attachment;")

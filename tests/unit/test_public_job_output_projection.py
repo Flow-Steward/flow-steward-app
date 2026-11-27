@@ -8,7 +8,11 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from core.application.management.errors import ServiceForbiddenError, ServiceUnavailableError
+from core.application.management.errors import (
+    ServiceForbiddenError,
+    ServiceNotFoundError,
+    ServiceUnavailableError,
+)
 from core.application.management.query_models_jobs import JobDetailContractView, JobStatusView
 from core.application.management.query_services_job_core_mixin import JobQueryServiceCoreMixin
 from core.application.management.scope import ScopeContext
@@ -19,12 +23,20 @@ SCOPE = ScopeContext(account_id="acc_alpha", allowed_workflow_ids=frozenset({"wo
 VALUES = ["Hello-World", False, 0, None, {"nested": [False, 0, None]}]
 
 
-def _service(value, *, status="completed", artifacts=None, resolver=None):
+def _service(
+    value,
+    *,
+    status="completed",
+    artifacts=None,
+    resolver=None,
+    project_id="1",
+    workflow_id="workflow-a",
+):
     job = {
         "id": "job-1",
         "account_id": "acc_alpha",
-        "project_id": "1",
-        "selected_workflow": "workflow-a",
+        "project_id": project_id,
+        "selected_workflow": workflow_id,
         "selected_workflow_display_name": "Public workflow",
         "status": status,
         "task_summary": "Typed result",
@@ -43,7 +55,7 @@ def _service(value, *, status="completed", artifacts=None, resolver=None):
 
     def read_project(_project_id):
         reads.append("project")
-        return {"id": "1", "account_id": "acc_alpha"}
+        return {"id": project_id, "account_id": "acc_alpha"}
 
     logger = SimpleNamespace(
         get_job=read_job, get_project=read_project, get_job_usage_summary=lambda _: {}
@@ -196,6 +208,80 @@ def test_mcp_result_bundle_forwards_typed_public_result_without_run_query(value)
         "report_output": None,
     }
     assert source.calls == ["status"]
+
+
+@pytest.mark.parametrize(
+    "attribution",
+    [
+        {"artifact_id": "other-artifact"},
+        {"owner_scope": {"project_id": "other-project", "job_id": "job-1"}},
+        {"owner_scope": {"project_id": "1", "job_id": "other-job"}},
+        {"owner_scope": None, "project_id": ""},
+        {"owner_scope": {"project_id": "1", "job_id": "job-1", "account_id": "acc_beta"}},
+    ],
+)
+def test_result_and_download_require_the_same_file_identity(attribution):
+    metadata = {
+        "artifact_id": "art-1",
+        "project_id": "1",
+        "run_id": "job:job-1",
+        "filename": "private-catalog.csv",
+        "size_bytes": 42,
+        "sha256": "a" * 64,
+        "object_key": "artifacts/art-1/private-catalog.csv",
+        **attribution,
+    }
+    service, _ = _service(
+        False, artifacts={"file": "artifact:art-1"}, resolver=lambda _id: metadata
+    )
+
+    result = asyncio.run(service.get_job_status("job-1", scope=SCOPE, include_workflow_result=True))
+
+    assert result.workflow_result is not None
+    assert result.workflow_result.artifacts == {}
+    with pytest.raises(ServiceNotFoundError):
+        service.get_job_artifact_download("job-1", "art-1", scope=SCOPE)
+
+
+def test_run_read_permission_is_inherited_or_restricted_at_the_workflow():
+    project_id = "11111111-1111-4111-8111-111111111111"
+    service, _ = _service(
+        False,
+        project_id=project_id,
+        resolver=lambda _id: pytest.fail("no metadata lookup on denied reads"),
+    )
+    scope = ScopeContext(
+        account_id="acc_alpha",
+        project_permissions={project_id: {"jobs.read"}},
+        workflow_permissions={
+            project_id: {"workflow-a": {"workflows.run"}, "workflow-b": {"jobs.read"}}
+        },
+    )
+
+    with pytest.raises(ServiceForbiddenError):
+        service.get_job_artifact_download("job-1", "art-1", scope=scope)
+    with pytest.raises(ServiceForbiddenError):
+        asyncio.run(service.get_job_status("job-1", scope=scope, include_workflow_result=True))
+
+    readable_service, _ = _service(
+        False,
+        project_id=project_id,
+        workflow_id="workflow-b",
+        resolver=lambda artifact_id: {
+            "artifact_id": artifact_id,
+            "owner_scope": {"project_id": project_id, "job_id": "job-1"},
+            "filename": "catalog.csv",
+            "object_key": "artifacts/art-1/catalog.csv",
+            "sha256": "a" * 64,
+        },
+    )
+    assert (
+        readable_service.get_job_artifact_download("job-1", "art-1", scope=scope).filename
+        == "catalog.csv"
+    )
+
+    inherited = scope.model_copy(update={"workflow_permissions": {}})
+    assert asyncio.run(service.get_job_status("job-1", scope=inherited)).id == "job-1"
 
 
 def test_public_result_redacts_nested_credentials_without_widening_token_exceptions():

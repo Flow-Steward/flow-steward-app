@@ -152,19 +152,6 @@ def _datetime(value: Any) -> datetime | None:
     return None
 
 
-def _artifact_belongs_to_job(artifact: dict[str, Any], job: dict[str, Any]) -> bool:
-    project_id = _text(job.get("project_id"), limit=255)
-    job_id = _text(job.get("id"), limit=255)
-    if artifact_metadata_belongs_to_job(
-        artifact,
-        project_id=project_id,
-        job_id=job_id,
-    ):
-        return True
-    run_id = _text(artifact.get("run_id"), limit=255)
-    return bool(job_id and run_id == f"job:{job_id}")
-
-
 def _artifact_id_from_reference(value: Any) -> str:
     if isinstance(value, dict):
         raw_handle = value.get("artifact_id") or value.get("id")
@@ -223,7 +210,13 @@ def _safe_artifact(
         stored = resolve_artifact(handle)
     except Exception as exc:
         raise ArtifactResolverUnavailable("Artifact resolver is unavailable") from exc
-    if not isinstance(stored, dict) or not _artifact_belongs_to_job(stored, job):
+    if not isinstance(stored, dict) or not artifact_metadata_belongs_to_job(
+        stored,
+        artifact_id=handle,
+        project_id=_text(job.get("project_id"), limit=255),
+        job_id=_text(job.get("id"), limit=255),
+        account_id=_text(job.get("account_id"), limit=255),
+    ):
         return None
     from core.application.extensions.artifact_presentation import artifact_presentation_view
 

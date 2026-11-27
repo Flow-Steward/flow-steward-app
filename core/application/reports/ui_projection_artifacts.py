@@ -68,6 +68,7 @@ def _artifact_descriptors(
     project_id: str,
     job_id: str,
     resolve_artifact: Callable[[str], Any] | None,
+    account_id: str = "",
 ) -> list[dict[str, Any]]:
     if not callable(resolve_artifact) or not project_id or not job_id:
         return []
@@ -79,8 +80,10 @@ def _artifact_descriptors(
             metadata = {}
         if not artifact_metadata_belongs_to_job(
             metadata,
+            artifact_id=artifact_id,
             project_id=project_id,
             job_id=job_id,
+            account_id=account_id,
         ):
             continue
         available = artifact_metadata_is_downloadable(metadata)

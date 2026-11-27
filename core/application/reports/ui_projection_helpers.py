@@ -352,6 +352,7 @@ def _message_step_debug_fields(
     *,
     project_id: str = "",
     job_id: str = "",
+    account_id: str = "",
     resolve_artifact: Callable[[str], Any] | None = None,
 ) -> dict[str, Any]:
     artifacts = _normalize_dict(message.get("artifacts"))
@@ -415,6 +416,7 @@ def _message_step_debug_fields(
         role="input",
         project_id=project_id,
         job_id=job_id,
+        account_id=account_id,
         resolve_artifact=resolve_artifact,
     )
     output_artifacts = _artifact_descriptors(
@@ -425,6 +427,7 @@ def _message_step_debug_fields(
         role="output",
         project_id=project_id,
         job_id=job_id,
+        account_id=account_id,
         resolve_artifact=resolve_artifact,
     )
     provider_processing_time = outputs.get("processing_time")
@@ -482,6 +485,7 @@ def _build_message_steps(
     *,
     project_id: str = "",
     job_id: str = "",
+    account_id: str = "",
     resolve_artifact: Callable[[str], Any] | None = None,
 ) -> list[dict[str, Any]]:
     def _sort_key(message: dict[str, Any]) -> tuple[str, str]:
@@ -495,6 +499,7 @@ def _build_message_steps(
             message,
             project_id=project_id,
             job_id=job_id,
+            account_id=account_id,
             resolve_artifact=resolve_artifact,
         )
         artifacts = _normalize_dict(message.get("artifacts"))
