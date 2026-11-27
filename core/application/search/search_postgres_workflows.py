@@ -58,6 +58,7 @@ def _workflow_rows(
                     '.',
                     REGEXP_REPLACE(TRIM(ep.artifact_id), '[^A-Za-z0-9_.-]+', '-', 'g')
                 ) AS workflow_id,
+                ep.account_id,
                 COALESCE(NULLIF(BTRIM(ep.projection_jsonb->>'display_name'), ''), ep.artifact_id)
                     AS display_name,
                 COALESCE(ep.projection_jsonb->>'description', '') AS description,
@@ -92,6 +93,7 @@ def _workflow_rows(
         base_workflows AS (
             SELECT
                 w.workflow_id,
+                w.account_id,
                 w.display_name,
                 COALESCE(w.description, '') AS description,
                 w.updated_at,

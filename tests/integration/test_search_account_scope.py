@@ -172,19 +172,38 @@ class TestAccountScopedSearch:
     def test_workflow_search_executes_against_canonical_registry_schema(
         self, two_tenants, disposable_db_conn
     ):
-        """A visible account workflow is searchable without a project column on its row."""
-        suffix = uuid.uuid4().hex[:8]
-        workflow_id = f"searchable-story-cycle-{suffix}"
+        """Search joins groups and steps to the owner of a shared workflow key."""
+        workflow_id = f"searchable-story-cycle-{uuid.uuid4().hex[:8]}"
+        accounts = {"A": two_tenants.a.account_id, "B": two_tenants.b.account_id}
         with disposable_db_conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO registry_workflows
-                    (workflow_key, display_name, enabled, account_id, scope_kind,
-                     visible_in_catalog)
-                VALUES (%s, 'Story Cycle', true, %s, 'system', true)
-                """,
-                (workflow_id, two_tenants.a.account_id),
-            )
+            for label, account_id in accounts.items():
+                cur.execute(
+                    """
+                    INSERT INTO registry_workflows
+                        (workflow_key, display_name, enabled, account_id, scope_kind,
+                         visible_in_catalog)
+                    VALUES (%s, %s, true, %s, 'system', true)
+                    """,
+                    (workflow_id, f"Story Cycle {label}", account_id),
+                )
+                cur.execute(
+                    """
+                    INSERT INTO registry_workflow_groups
+                        (workflow_id, account_id, group_id, display_name, body_jsonb)
+                    VALUES (%s, %s, 'review', %s, '{}'::jsonb)
+                    RETURNING id
+                    """,
+                    (workflow_id, account_id, f"Review Group {label}"),
+                )
+                group_id = cur.fetchone()[0]
+                cur.execute(
+                    """
+                    INSERT INTO registry_workflow_steps
+                        (owner_workflow_id, account_id, group_id, step_id, display_name)
+                    VALUES (%s, %s, %s, 'review-step', %s)
+                    """,
+                    (workflow_id, account_id, group_id, f"Review Step {label}"),
+                )
 
         class _SearchBackend:
             class _ConnectionAdapter:
@@ -213,28 +232,29 @@ class TestAccountScopedSearch:
                     )
                     return bool(cur.fetchone()[0])
 
-        items, total = _workflow_rows(
-            bl=_SearchBackend(),
-            query="Story Cycle",
-            account_id=two_tenants.a.account_id,
-            project_ids=None,
-            limit=5,
-            include_totals=True,
-        )
+        def search(account_id, query):
+            return _workflow_rows(
+                bl=_SearchBackend(),
+                query=query,
+                account_id=account_id,
+                project_ids=None,
+                limit=5,
+                include_totals=True,
+            )
 
-        assert total == 1
-        assert [item["workflow_id"] for item in items] == [workflow_id]
-        other_items, other_total = _workflow_rows(
-            bl=_SearchBackend(),
-            query="Story Cycle",
-            account_id=two_tenants.b.account_id,
-            project_ids=None,
-            limit=5,
-            include_totals=True,
-        )
-
-        assert other_total == 0
-        assert other_items == []
+        for label, other_label in (("A", "B"), ("B", "A")):
+            for match_scope, prefix in (
+                ("workflow", "Story Cycle"),
+                ("group", "Review Group"),
+                ("step", "Review Step"),
+            ):
+                items, total = search(accounts[label], f"{prefix} {label}")
+                assert total == 1
+                [item] = items
+                assert item["workflow_id"] == workflow_id
+                assert item["title"] == f"Story Cycle {label}"
+                assert item["meta"]["match_scope"] == match_scope
+                assert search(accounts[label], f"{prefix} {other_label}") == ([], 0)
 
 
 class TestThePreFixPredicateStillLeaks:
