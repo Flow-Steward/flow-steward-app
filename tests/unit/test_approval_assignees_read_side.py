@@ -423,13 +423,20 @@ def test_composition_root_seals_endpoints_with_the_page_registries() -> None:
     assert source.index("_attach_module_ports(container)") < source.index("load_platform_modules(")
 
 
-def _bootstrap_client(entitled: dict[str, bool], endpoints: dict[str, str]) -> TestClient:
+def _bootstrap_client(
+    entitled: dict[str, bool], endpoints: dict[str, str], *, roles: tuple[str, ...] = ("admin",)
+) -> TestClient:
     app = FastAPI()
 
     @app.middleware("http")
     async def _auth(request, call_next):
         request.state.auth_source = "local"
-        request.state.auth_user = {"id": ALICE, "username": "alice", "account_id": ACCOUNT}
+        request.state.auth_user = {
+            "id": ALICE,
+            "username": "alice",
+            "account_id": ACCOUNT,
+            "roles": list(roles),
+        }
         return await call_next(request)
 
     entitlements = SimpleNamespace(snapshot=lambda _account: dict(entitled))
@@ -465,6 +472,19 @@ def test_bootstrap_sends_endpoints_of_entitled_features_only() -> None:
     }
     nothing = _bootstrap_client({}, endpoints).get("/api/app/bootstrap").json()
     assert nothing["feature_endpoints"] == {}
+
+
+def test_bootstrap_hides_entitled_feature_endpoints_from_a_roleless_person() -> None:
+    endpoints = {"approval_assignees": f"/api/modules/{MODULE}/approval-steps"}
+    client = _bootstrap_client({"approval_assignees": True}, endpoints, roles=())
+
+    response = client.get("/api/app/bootstrap")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["auth"]["authenticated"] is True
+    assert body["feature_flags"] == {}
+    assert body["feature_endpoints"] == {}
 
 
 def test_entitled_feature_endpoints_needs_a_true_flag() -> None:
