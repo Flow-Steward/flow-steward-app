@@ -3397,6 +3397,7 @@ class TestLocalAuthEndpoints:
             )
 
         mock_bl = MagicMock()
+        issuer_session_id = "00000000-0000-0000-0000-000000000014"
         session_user = {
             "id": 14,
             "username": "viewer",
@@ -3404,6 +3405,7 @@ class TestLocalAuthEndpoints:
             "is_active": True,
             "roles": ["viewer"],
             "account_id": DEFAULT_ACCOUNT_ID,
+            "session_id": issuer_session_id,
         }
         mock_bl.create_pat.return_value = {
             "id": 31,
@@ -3443,6 +3445,8 @@ class TestLocalAuthEndpoints:
             allowed_project_ids=[],
             allowed_workflow_ids=[],
             expires_in_days=30,
+            issuer_session_id=issuer_session_id,
+            issuer_pat_id="",
         )
 
     @pytest.mark.parametrize(

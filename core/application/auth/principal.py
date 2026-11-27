@@ -237,6 +237,10 @@ def principal_has_required_scopes(
     return any(scope_granted(scopes, scope) for scope in needed)
 
 
+class PatIssuanceForbiddenError(PermissionError):
+    """The token owner or issuing credential is no longer eligible."""
+
+
 class TokenAuthorityError(ValueError):
     """Raised when a requested token grant exceeds the caller's own authority.
 

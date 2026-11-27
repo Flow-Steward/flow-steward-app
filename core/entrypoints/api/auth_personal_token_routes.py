@@ -11,14 +11,12 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
 
 from core.application.auth.principal import (
+    PatIssuanceForbiddenError,
     TokenAuthorityError,
     enforce_token_lifetime_within_caller,
     enforce_token_scope_within_caller_authority,
 )
 from core.application.management.requests import AuthPersonalTokenCreateRequest
-from core.infrastructure.db.logger_extensions_accounts_pat_mixin import (
-    PatIssuanceForbiddenError,
-)
 
 CURRENT_ACCOUNT_NOT_FOUND_MESSAGE = "Current account not found"
 

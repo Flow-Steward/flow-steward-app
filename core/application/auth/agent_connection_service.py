@@ -71,6 +71,7 @@ from core.application.auth.inbound_oauth_policy import (
     current_oauth_environment,
 )
 from core.application.auth.principal import (
+    PatIssuanceForbiddenError,
     TokenAuthorityError,
     enforce_token_scope_within_caller_authority,
 )
@@ -82,9 +83,6 @@ from core.application.idempotency import (
 )
 from core.infrastructure.config.version import get_app_version
 from core.infrastructure.db.db_pool import transaction_connection
-from core.infrastructure.db.logger_extensions_accounts_pat_mixin import (
-    PatIssuanceForbiddenError,
-)
 from core.infrastructure.public_identity import mcp_auth_urls, public_origin
 
 ISSUE_OPERATION = "auth.agent_access.issue_token"

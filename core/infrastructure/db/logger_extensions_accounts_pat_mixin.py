@@ -7,16 +7,13 @@ import secrets
 from datetime import UTC, datetime
 from typing import Any
 
+from core.application.auth.principal import PatIssuanceForbiddenError
 from core.infrastructure.db import psycopg_runtime as psycopg_runtime
 from core.infrastructure.db.db_pool import transaction_connection
 from core.infrastructure.db.logger_extensions_accounts_common import (
     _normalize_string_list,
 )
 from core.infrastructure.db.membership_role_reader import MEMBERSHIP_ROLE_SQL, membership_role_keys
-
-
-class PatIssuanceForbiddenError(PermissionError):
-    """The token owner or issuing credential is no longer eligible."""
 
 
 def _require_active_pat_membership(cur: Any, user_id: str, account_id: str) -> None:
