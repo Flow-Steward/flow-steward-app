@@ -636,7 +636,10 @@ async def local_auth_middleware(
             # ADR 0076 §8c: a place role may hold a place-level permission above the
             # person's own role; the request goes on only to the check of its place.
             and not place_only_route_allowed(
-                method, path, permission if isinstance(permission, str) else None, places
+                method,
+                _decoded_scope_path(request, path),
+                permission if isinstance(permission, str) else None,
+                places,
             )
         ):
             operator_holds = permission in role_permission_keys(OPERATOR_ROLE, stored)
@@ -805,6 +808,19 @@ def _place_roles_enabled(
         return bool(place_roles_enabled_fn(request, account_id))
     except Exception:
         return False
+
+
+def _decoded_scope_path(request: Any, path: str) -> str:
+    """The decoded path the router matches (ASGI ``scope["path"]``), for the §8c lift.
+
+    When it differs from the path the route table was matched on, a ``?`` stands in
+    its place so the lift is refused.
+    """
+    scope = getattr(request, "scope", None)
+    raw = scope.get("path") if isinstance(scope, Mapping) else None
+    if not isinstance(raw, str):
+        return path
+    return raw if raw == path else "?"
 
 
 def entitled_place_roles(request: Any, account_id: str) -> bool:

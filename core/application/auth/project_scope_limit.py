@@ -417,18 +417,23 @@ def scope_limit_route_refusal(
     return None
 
 
-_WORKSPACE_PATH = re.compile(r"^/api/workspaces/([^/]+)(?:/|$)")
-
-
-def workspace_id_from_path(path: str) -> str | None:
-    """The workspace a ``/api/workspaces/<id>/...`` path names (a UUID); ``None`` otherwise."""
-    match = _WORKSPACE_PATH.match(str(path or ""))
-    if not match:
-        return None
-    try:
-        return str(uuid.UUID(match.group(1)))
-    except ValueError:
-        return None
+#: Project-path routes a place role may lift above the person's own role (ADR 0076
+#: §8c), each with the one permission it lifts. The middleware then checks that
+#: permission in the project, or in the workflow the path or the body names. Every
+#: other route under ``/api/projects/<id>`` keeps the refusal of the person's own
+#: role: a test classifies every route of the application against this list.
+PLACE_ROLE_PROJECT_ROUTES: tuple[tuple[str, re.Pattern[str], str], ...] = tuple(
+    (method, re.compile(rf"^{pattern}$"), permission)
+    for method, pattern, permission in (
+        ("POST", rf"/api/projects/{_SEG}/workflow-preview", "workflows.run"),
+        ("POST", rf"/api/projects/{_SEG}/notifications/dispatch", "notify.dispatch"),
+        (
+            "POST",
+            rf"/api/projects/{_SEG}/extensions/{_SEG}/external-effects/{_SEG}/resolution",
+            "extensions.use",
+        ),
+    )
+)
 
 
 def place_only_route_allowed(
@@ -437,22 +442,29 @@ def place_only_route_allowed(
     """Whether a route the person's own role does not allow may go on to the place check.
 
     ADR 0076 section 8c: a place role may hold a place-level permission above the
-    person's own role, in its places only. Such a request goes on only when it names
-    its place, where the place's permissions are then checked: a project path (by the
-    middleware), a write whose service checks the project it acts on, or a workspace
-    path whose workspace holds the permission. Anything else, every account-wide
-    route included, keeps the refusal of the person's own role.
+    person's own role, in its places only, and only on the routes listed for it: a
+    project-path route of :data:`PLACE_ROLE_PROJECT_ROUTES` (the middleware then
+    checks the project or workflow) or a write of :data:`SERVICE_CHECKED_PROJECT_WRITES`
+    whose service checks the project it acts on, each with the permission it is
+    listed with. Every other route, account-wide or under a project, keeps the
+    refusal of the person's own role. A path holding ``?`` or ``#`` once decoded is
+    never lifted.
     """
     if places is None or not permission or permission not in places.place_only_permissions:
         return False
-    if project_id_from_path(path) is not None:
-        return True
-    if is_service_checked_project_write(method, path):
-        return True
-    workspace_id = workspace_id_from_path(path)
-    if workspace_id is None:
+    text = str(path or "")
+    if "?" in text or "#" in text:
         return False
-    return permission in places.workspace_permissions.get(workspace_id, frozenset())
+    upper = str(method or "").upper()
+    if project_id_from_path(text) is not None and any(
+        upper == route_method and permission == route_permission and pattern.match(text)
+        for route_method, pattern, route_permission in PLACE_ROLE_PROJECT_ROUTES
+    ):
+        return True
+    return any(
+        upper == route_method and permission == route_permission and pattern.match(text)
+        for route_method, pattern, route_permission in SERVICE_CHECKED_PROJECT_WRITES
+    )
 
 
 def principal_places_payload(places: ScopedPlaces) -> dict[str, Any]:
@@ -525,6 +537,7 @@ __all__ = [
     "BODY_WORKFLOW_MAX_BYTES",
     "LIMIT_UNAVAILABLE_MESSAGE",
     "NO_PROJECT_ID",
+    "PLACE_ROLE_PROJECT_ROUTES",
     "PROJECT_ACTING_PERMISSIONS",
     "PROJECT_OUT_OF_REACH_MESSAGE",
     "PROJECT_ROLE_REFUSAL_MESSAGE",
@@ -544,5 +557,4 @@ __all__ = [
     "stored_scope_limit",
     "workflow_id_from_body",
     "workflow_id_from_project_path",
-    "workspace_id_from_path",
 ]

@@ -81,8 +81,8 @@ def place_role_permission_keys(permissions: Iterable[Any]) -> list[str]:
     account_level = [key for key in keys if key not in PLACE_LEVEL_PERMISSION_KEYS]
     if account_level:
         raise PlaceRoleInvalidError(
-            "These permissions act on the whole account and cannot be held in a place: "
-            + ", ".join(account_level)
+            "These permissions act on the whole account or on what several places share, "
+            "and cannot be held in a place: " + ", ".join(account_level)
         )
     return keys
 

@@ -33215,9 +33215,6 @@ msgstr "Reports"
 msgid "react.settings.permission_area_projects"
 msgstr "Projects"
 
-msgid "react.settings.permission_area_workspaces"
-msgstr "Workspaces"
-
 msgid "react.settings.permission_area_notify"
 msgstr "Notifications"
 
@@ -33227,26 +33224,17 @@ msgstr "Stored secrets"
 msgid "react.settings.permission_area_extensions"
 msgstr "Extensions"
 
-msgid "react.settings.permission_area_registry"
-msgstr "Agents, tools and data"
-
 msgid "react.settings.permission_workflows_read"
 msgstr "See workflows and their settings"
 
 msgid "react.settings.permission_workflows_run"
 msgstr "Start workflows"
 
-msgid "react.settings.permission_workflows_manage"
-msgstr "Build, change and delete workflows"
-
 msgid "react.settings.permission_jobs_read"
 msgstr "See runs, their results, files and logs"
 
 msgid "react.settings.permission_jobs_write"
 msgstr "Cancel, restart and retry runs"
-
-msgid "react.settings.permission_jobs_manage"
-msgstr "Delete runs and recover stuck ones"
 
 msgid "react.settings.permission_approvals_decide"
 msgstr "Decide approvals"
@@ -33260,12 +33248,6 @@ msgstr "Make reports"
 msgid "react.settings.permission_projects_read"
 msgstr "See the project, its connections and schedules"
 
-msgid "react.settings.permission_projects_write"
-msgstr "Change the project, its connections and schedules"
-
-msgid "react.settings.permission_workspaces_manage"
-msgstr "Change the workspace"
-
 msgid "react.settings.permission_notify_read"
 msgstr "See notification routes and what was sent"
 
@@ -33275,20 +33257,11 @@ msgstr "Send notifications"
 msgid "react.settings.permission_secrets_read"
 msgstr "See which stored secrets exist and where they are used, never their values"
 
-msgid "react.settings.permission_secrets_bind"
-msgstr "Choose which stored secret a connection or workflow uses"
-
 msgid "react.settings.permission_extensions_read"
 msgstr "See installed extensions"
 
 msgid "react.settings.permission_extensions_use"
 msgstr "Use extension pages and actions"
-
-msgid "react.settings.permission_registry_read"
-msgstr "See agents, tools, skills and data"
-
-msgid "react.settings.permission_registry_manage"
-msgstr "Change agents, tools, skills and data"
 
 msgid "react.settings.place_role_new_name"
 msgstr "New role"

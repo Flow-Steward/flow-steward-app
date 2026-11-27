@@ -52,24 +52,35 @@ SLICES = ROOT / "infra" / "docker" / "source-slices"
 WORKSPACE = "11111111-1111-4111-8111-111111111111"
 PROJECT_X = "22222222-2222-4222-8222-222222222222"
 PROJECT_Y = "33333333-3333-4333-8333-333333333333"
-ADMINISTER = "place_" + "a" * 32
+OPERATE = "place_" + "a" * 32
 STORED = {"viewer": VIEWER_PERMISSIONS, "operator": OPERATOR_PERMISSIONS}
-WORKFLOW_ADMINISTRATOR = frozenset(
+#: What a "Workflow operator" place role holds.
+WORKFLOW_OPERATOR = frozenset(
     {
         "workflows.read",
         "workflows.run",
-        "workflows.manage",
-        "registry.read",
-        "registry.manage",
         "jobs.read",
         "jobs.write",
         "reports.read",
         "reports.write",
         "extensions.use",
         "secrets.read",
-        "secrets.bind",
         "projects.read",
         "approvals.decide",
+        "notify.read",
+        "notify.dispatch",
+    }
+)
+#: Keys that act on more than one place, stored in a place role past the port.
+NEVER_IN_A_PLACE = frozenset(
+    {
+        "users.manage",
+        "workflows.manage",
+        "projects.write",
+        "secrets.bind",
+        "registry.manage",
+        "jobs.manage",
+        "workspaces.manage",
     }
 )
 
@@ -82,33 +93,39 @@ def test_every_permission_is_of_exactly_one_class() -> None:
     assert not PLACE_LEVEL_PERMISSION_KEYS & ACCOUNT_LEVEL_PERMISSION_KEYS
 
 
-def test_the_account_level_permissions_are_the_people_settings_and_secret_catalogue() -> None:
+def test_only_the_work_in_a_place_and_its_reads_are_place_level() -> None:
+    # Everything that changes something shared by several places (a workflow
+    # definition, the registry, project or workspace configuration, which stored
+    # secret is used, recovering workers) stays with the person's own role.
     assert {
-        "account.self",
-        "account.profile.write",
-        "platform.read",
-        "platform.manage",
-        "users.manage",
-        "settings.manage",
-        "extensions.manage",
-        "secrets.value.write",
-        "secrets.delete",
-        "secrets.approve",
-    } == ACCOUNT_LEVEL_PERMISSION_KEYS
-    assert WORKFLOW_ADMINISTRATOR <= PLACE_LEVEL_PERMISSION_KEYS
-    assert {"workspaces.manage", "projects.write", "jobs.manage"} <= PLACE_LEVEL_PERMISSION_KEYS
+        "jobs.read",
+        "projects.read",
+        "workflows.read",
+        "reports.read",
+        "notify.read",
+        "secrets.read",
+        "extensions.read",
+        "workflows.run",
+        "approvals.decide",
+        "jobs.write",
+        "reports.write",
+        "notify.dispatch",
+        "extensions.use",
+    } == PLACE_LEVEL_PERMISSION_KEYS
+    assert NEVER_IN_A_PLACE <= ACCOUNT_LEVEL_PERMISSION_KEYS
 
 
 def test_the_catalogue_view_names_area_and_class() -> None:
     by_key = {item["key"]: item for item in permission_catalogue()}
 
-    assert by_key["workflows.manage"] == {
-        "key": "workflows.manage",
+    assert by_key["workflows.run"] == {
+        "key": "workflows.run",
         "area": "workflows",
-        "description": by_key["workflows.manage"]["description"],
+        "description": by_key["workflows.run"]["description"],
         "place_level": True,
     }
     assert by_key["users.manage"]["place_level"] is False
+    assert by_key["workflows.manage"]["place_level"] is False
     assert set(by_key) == ALL_PERMISSION_KEYS
 
 
@@ -118,33 +135,37 @@ def test_the_catalogue_view_names_area_and_class() -> None:
 def _limit() -> ScopeLimit:
     """Viewer on the whole account (folded into the workspace), a place role on project X."""
     return ScopeLimit(
-        project_roles={PROJECT_X: frozenset({ADMINISTER})},
+        project_roles={PROJECT_X: frozenset({OPERATE})},
         workspace_roles={WORKSPACE: frozenset({"viewer"})},
         project_workspaces={PROJECT_X: WORKSPACE, PROJECT_Y: WORKSPACE},
         account_roles=frozenset({"viewer"}),
-        place_role_permissions={ADMINISTER: WORKFLOW_ADMINISTRATOR | {"users.manage"}},
+        place_role_permissions={OPERATE: WORKFLOW_OPERATOR | NEVER_IN_A_PLACE},
+    )
+
+
+def _places():
+    return scoped_places(
+        VIEWER_PERMISSIONS, _limit(), STORED, place_role_cap=PLACE_LEVEL_PERMISSION_KEYS
     )
 
 
 def test_with_the_feature_a_place_role_reaches_above_the_own_role_in_its_place_only() -> None:
-    places = scoped_places(
-        VIEWER_PERMISSIONS, _limit(), STORED, place_role_cap=PLACE_LEVEL_PERMISSION_KEYS
-    )
+    places = _places()
 
-    assert places.project_permissions[PROJECT_X] == WORKFLOW_ADMINISTRATOR
+    assert places.project_permissions[PROJECT_X] == WORKFLOW_OPERATOR
     assert places.project_permissions[PROJECT_Y] == VIEWER_PERMISSIONS
-    assert places.place_only_permissions == WORKFLOW_ADMINISTRATOR - VIEWER_PERMISSIONS
-    # An account-level key stored in a place role is never held anywhere.
-    assert "users.manage" not in places.project_permissions[PROJECT_X]
+    assert places.place_only_permissions == WORKFLOW_OPERATOR - VIEWER_PERMISSIONS
+    # Keys stored in a place role past the port are never held anywhere.
+    assert not places.project_permissions[PROJECT_X] & NEVER_IN_A_PLACE
     assert principal_places_payload(places)["place_only_permissions"] == sorted(
-        WORKFLOW_ADMINISTRATOR - VIEWER_PERMISSIONS
+        WORKFLOW_OPERATOR - VIEWER_PERMISSIONS
     )
 
 
 def test_without_the_feature_a_place_role_is_capped_like_a_system_role() -> None:
     places = scoped_places(VIEWER_PERMISSIONS, _limit(), STORED)
 
-    assert places.project_permissions[PROJECT_X] == WORKFLOW_ADMINISTRATOR & VIEWER_PERMISSIONS
+    assert places.project_permissions[PROJECT_X] == WORKFLOW_OPERATOR & VIEWER_PERMISSIONS
     assert places.place_only_permissions == frozenset()
 
 
@@ -167,7 +188,7 @@ def test_a_personal_token_reaches_only_what_its_scopes_grant() -> None:
 
     cap = place_role_cap(reader)
 
-    assert "workflows.manage" not in cap
+    assert "workflows.run" not in cap
     assert "jobs.read" in cap
     assert cap <= PLACE_LEVEL_PERMISSION_KEYS
     assert place_role_cap({"auth_source": "machine"}) == frozenset()
@@ -176,64 +197,66 @@ def test_a_personal_token_reaches_only_what_its_scopes_grant() -> None:
     )
 
 
-# --- the routes ---------------------------------------------------------------------------
+# --- the routes a place role lifts ----------------------------------------------------------
 
 
 @pytest.mark.parametrize(
-    ("method", "path", "allowed"),
+    ("method", "path", "permission", "allowed"),
     [
-        ("POST", f"/api/projects/{PROJECT_X}/workflow-authoring/drafts", True),
-        ("POST", f"/api/projects/{PROJECT_Y}/workflow-authoring/drafts", True),  # checked next
-        ("POST", "/api/workflows/invoices/run", True),  # its service checks the project
-        ("PUT", "/api/workflows/invoices", False),  # an account-wide definition
-        ("POST", "/api/agents", False),
-        ("POST", "/api/projects", False),  # creating a project acts on the account
+        ("POST", f"/api/projects/{PROJECT_X}/workflow-preview", "workflows.run", True),
+        ("POST", f"/api/projects/{PROJECT_Y}/workflow-preview", "workflows.run", True),
+        ("POST", "/api/workflows/invoices/run", "workflows.run", True),
+        ("POST", "/api/workflow-runs", "workflows.run", True),
+        ("POST", "/api/approvals/thread-1", "approvals.decide", True),
+        ("POST", "/api/jobs/job-1/cancel", "jobs.write", True),
+        ("POST", "/api/reports/generate", "reports.write", True),
+        ("POST", f"/api/projects/{PROJECT_X}/notifications/dispatch", "notify.dispatch", True),
+        # Listed routes lift only the permission they are listed with.
+        ("POST", f"/api/projects/{PROJECT_X}/workflow-preview", "jobs.write", False),
+        ("POST", "/api/jobs/job-1/cancel", "workflows.run", False),
+        # A project path is not trusted as a whole.
+        ("POST", f"/api/projects/{PROJECT_X}/schedules", "workflows.run", False),
+        ("PUT", f"/api/projects/{PROJECT_X}", "workflows.run", False),
+        ("POST", f"/api/projects/{PROJECT_X}/history/3/restore", "workflows.run", False),
+        ("POST", "/api/projects", "workflows.run", False),
+        # A decoded '?' or '#' is never lifted.
+        ("POST", f"/api/projects/{PROJECT_X}/workflow-preview?x", "workflows.run", False),
+        ("POST", "/api/jobs/job-1#/cancel", "jobs.write", False),
     ],
 )
-def test_a_place_only_permission_reaches_only_routes_that_name_their_place(
-    method: str, path: str, allowed: bool
+def test_a_place_role_lifts_only_listed_routes_with_their_permission(
+    method: str, path: str, permission: str, allowed: bool
 ) -> None:
-    places = scoped_places(
-        VIEWER_PERMISSIONS, _limit(), STORED, place_role_cap=PLACE_LEVEL_PERMISSION_KEYS
-    )
-
-    permission = "workflows.run" if path.endswith("/run") else "workflows.manage"
-    assert place_only_route_allowed(method, path, permission, places) is allowed
+    assert place_only_route_allowed(method, path, permission, _places()) is allowed
 
 
 def test_an_account_level_or_absent_permission_never_goes_on() -> None:
-    places = scoped_places(
-        VIEWER_PERMISSIONS, _limit(), STORED, place_role_cap=PLACE_LEVEL_PERMISSION_KEYS
-    )
+    places = _places()
 
-    assert not place_only_route_allowed("GET", "/api/auth/users", "users.manage", places)
+    for permission in sorted(NEVER_IN_A_PLACE):
+        for path in (
+            f"/api/projects/{PROJECT_X}",
+            f"/api/projects/{PROJECT_X}/workflow-authoring/drafts",
+            f"/api/projects/{PROJECT_X}/history/3/restore",
+            f"/api/projects/{PROJECT_X}/workflows/w/hooks/h/bind",
+            f"/api/workspaces/{WORKSPACE}",
+        ):
+            assert not place_only_route_allowed("POST", path, permission, places)
+    assert not place_only_route_allowed("POST", f"/api/projects/{PROJECT_X}/x", None, places)
     assert not place_only_route_allowed(
-        "PUT", f"/api/projects/{PROJECT_X}/x", "users.manage", places
-    )
-    assert not place_only_route_allowed("POST", f"/api/projects/{PROJECT_X}", None, places)
-    assert not place_only_route_allowed(
-        "POST", f"/api/projects/{PROJECT_X}/x", "workflows.manage", None
+        "POST", f"/api/projects/{PROJECT_X}/workflow-preview", "workflows.run", None
     )
 
 
-def test_a_workspace_path_goes_on_only_where_its_workspace_holds_the_permission() -> None:
-    limit = ScopeLimit(
-        workspace_roles={WORKSPACE: frozenset({ADMINISTER})},
-        project_workspaces={PROJECT_X: WORKSPACE},
-        place_role_permissions={ADMINISTER: frozenset({"workspaces.manage", "projects.read"})},
-    )
-    places = scoped_places(
-        VIEWER_PERMISSIONS, limit, STORED, place_role_cap=PLACE_LEVEL_PERMISSION_KEYS
-    )
-    other = "44444444-4444-4444-8444-444444444444"
+def test_the_decoded_router_path_decides_the_lift() -> None:
+    from core.application.auth.auth_http_runtime import _decoded_scope_path
 
-    assert place_only_route_allowed(
-        "PATCH", f"/api/workspaces/{WORKSPACE}", "workspaces.manage", places
-    )
-    assert not place_only_route_allowed(
-        "PATCH", f"/api/workspaces/{other}", "workspaces.manage", places
-    )
-    assert not place_only_route_allowed("POST", "/api/workspaces", "workspaces.manage", places)
+    same = SimpleNamespace(scope={"path": "/api/jobs/j/cancel"})
+    other = SimpleNamespace(scope={"path": "/api/jobs/j/cancel?/x"})
+
+    assert _decoded_scope_path(same, "/api/jobs/j/cancel") == "/api/jobs/j/cancel"
+    assert _decoded_scope_path(other, "/api/jobs/j/cancel") == "?"
+    assert _decoded_scope_path(SimpleNamespace(), "/p") == "/p"
 
 
 # --- the entitlement check fails closed ---------------------------------------------------
@@ -291,6 +314,9 @@ def test_a_place_role_holds_only_known_place_level_permissions() -> None:
         ("", ["jobs.read"], "needs a name"),
         ("x" * 81, ["jobs.read"], "at most"),
         ("Fine", ["settings.manage"], "whole account"),
+        ("Fine", ["workflows.manage"], "whole account"),
+        ("Fine", ["secrets.bind"], "whole account"),
+        ("Fine", ["projects.write"], "whole account"),
     ],
 )
 def test_saving_a_bad_place_role_is_refused_before_any_write(
@@ -301,8 +327,8 @@ def test_saving_a_bad_place_role_is_refused_before_any_write(
 
 
 def test_place_role_keys_are_cores_own() -> None:
-    assert is_place_role_key(ADMINISTER)
-    for key in ("admin", "operator", "viewer", "place_", "place_XYZ", ADMINISTER + "0"):
+    assert is_place_role_key(OPERATE)
+    for key in ("admin", "operator", "viewer", "place_", "place_XYZ", OPERATE + "0"):
         assert not is_place_role_key(key)
 
 
@@ -408,33 +434,57 @@ def test_every_source_slice_ships_the_migration_and_the_port() -> None:
         assert "core/application/auth/place_role_ports.py" in text, name
 
 
-# --- a stored secret chosen in a place -------------------------------------------------------
+# --- every route under a project or a workspace is classified -------------------------------
+
+#: The only routes under ``/api/projects/{id}`` or ``/api/workspaces/{id}`` a place role
+#: may lift, with the permission each lifts. Every other one is own-role only. A new
+#: route a place role could lift fails this test until it is reviewed and listed.
+PLACE_SAFE_ROUTES: dict[tuple[str, str], str] = {
+    ("POST", "/api/projects/{project_id}/workflow-preview"): "workflows.run",
+    ("POST", "/api/projects/{project_id}/notifications/dispatch"): "notify.dispatch",
+    (
+        "POST",
+        "/api/projects/{project_id}/extensions/{install_id}/external-effects/{effect_id}"
+        "/resolution",
+    ): "extensions.use",
+}
 
 
-def _limited_viewer(held: frozenset[str]) -> SimpleNamespace:
-    return SimpleNamespace(
-        auth_source="local",
-        principal_type="viewer",
-        permissions=VIEWER_PERMISSIONS,
-        project_permissions={PROJECT_X: held, PROJECT_Y: VIEWER_PERMISSIONS},
-        workflow_permissions={},
-        project_workflow_ids={},
+def _sample(template: str) -> str:
+    """A concrete path: the project or workspace segment a UUID, any other id ``x``."""
+    parts = []
+    for index, part in enumerate(template.split("/")):
+        if part.startswith("{") and part.endswith("}"):
+            parts.append(PROJECT_X if index == 3 else "x")
+        else:
+            parts.append(part)
+    return "/".join(parts)
+
+
+def test_every_route_under_a_project_or_a_workspace_is_classified_for_place_roles() -> None:
+    from tests.unit.test_route_permission_parity import _routes
+
+    everything = scoped_places(
+        VIEWER_PERMISSIONS,
+        ScopeLimit(
+            project_roles={PROJECT_X: frozenset({OPERATE})},
+            project_workspaces={PROJECT_X: WORKSPACE},
+            place_role_permissions={OPERATE: PLACE_LEVEL_PERMISSION_KEYS},
+        ),
+        STORED,
+        place_role_cap=PLACE_LEVEL_PERMISSION_KEYS,
     )
+    lifted: dict[tuple[str, str], set[str]] = {}
+    seen: set[tuple[str, str]] = set()
+    for route in _routes():
+        method, template = route["method"], route["path"]
+        if not template.startswith(("/api/projects/{", "/api/v2/projects/{", "/api/workspaces/{")):
+            continue
+        seen.add((method, template))
+        for permission in sorted(PLACE_LEVEL_PERMISSION_KEYS):
+            if place_only_route_allowed(method, _sample(template), permission, everything):
+                lifted.setdefault((method, template), set()).add(permission)
 
-
-def test_choosing_a_stored_secret_follows_the_place_role_in_its_project_only() -> None:
-    from core.application.management.errors import ServiceForbiddenError
-    from core.application.secrets.authority import require_secret_bind
-
-    scope = _limited_viewer(VIEWER_PERMISSIONS | {"secrets.bind"})
-
-    require_secret_bind(scope, project_id=PROJECT_X, workflow_id="invoices")
-    for project in (PROJECT_Y, None):
-        with pytest.raises(ServiceForbiddenError):
-            require_secret_bind(scope, project_id=project)
-    # Without a limit the person's own role decides, as before.
-    unlimited = SimpleNamespace(
-        auth_source="local", principal_type="viewer", permissions=VIEWER_PERMISSIONS
-    )
-    with pytest.raises(ServiceForbiddenError):
-        require_secret_bind(unlimited, project_id=PROJECT_X)
+    assert {key: {value} for key, value in PLACE_SAFE_ROUTES.items()} == lifted
+    assert set(PLACE_SAFE_ROUTES) <= seen  # no stale entry
+    assert len(seen) > 50  # non-vacuity: the real project and workspace routes

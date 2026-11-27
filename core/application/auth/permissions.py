@@ -124,6 +124,7 @@ _CATALOGUE: tuple[Permission, ...] = (
     Permission(
         "registry.read",
         "Read the workflow registry, its history, extensions, providers and workload",
+        place_level=False,
     ),
     # --- the work -------------------------------------------------------------------
     Permission(
@@ -168,24 +169,28 @@ _CATALOGUE: tuple[Permission, ...] = (
         "projects.write",
         "Create, change and delete projects, their connections, schedules, routes and policy",
         token_scopes=(_COMMAND_FAMILY,),
+        place_level=False,
     ),
     Permission(
         "workspaces.manage",
         "Create, change and archive workspaces",
         exact_match=True,
         token_scopes=(_ADMIN_ALL,),
+        place_level=False,
     ),
     Permission(
         "workflows.manage",
         "Author, import, change and delete workflows, their triggers and project bindings",
         exact_match=True,
         token_scopes=(_ADMIN_ALL,),
+        place_level=False,
     ),
     Permission(
         "registry.manage",
         "Change agents, tools, skills, data contracts, datasets, MCP connectors and providers",
         exact_match=True,
         token_scopes=(_ADMIN_ALL,),
+        place_level=False,
     ),
     Permission(
         "extensions.manage",
@@ -199,12 +204,14 @@ _CATALOGUE: tuple[Permission, ...] = (
         "Delete jobs, replay a step, redrive an event and recover or stop workers",
         exact_match=True,
         token_scopes=(_ADMIN_ALL,),
+        place_level=False,
     ),
     Permission(
         "secrets.bind",
         "Choose which stored secret a connection or workflow uses, or remove that choice",
         exact_match=True,
         token_scopes=(_SECRETS_BIND,),
+        place_level=False,
     ),
     Permission(
         "secrets.delete",

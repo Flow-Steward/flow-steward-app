@@ -32156,9 +32156,6 @@ msgstr ""
 msgid "react.settings.permission_area_projects"
 msgstr ""
 
-msgid "react.settings.permission_area_workspaces"
-msgstr ""
-
 msgid "react.settings.permission_area_notify"
 msgstr ""
 
@@ -32168,25 +32165,16 @@ msgstr ""
 msgid "react.settings.permission_area_extensions"
 msgstr ""
 
-msgid "react.settings.permission_area_registry"
-msgstr ""
-
 msgid "react.settings.permission_workflows_read"
 msgstr ""
 
 msgid "react.settings.permission_workflows_run"
 msgstr ""
 
-msgid "react.settings.permission_workflows_manage"
-msgstr ""
-
 msgid "react.settings.permission_jobs_read"
 msgstr ""
 
 msgid "react.settings.permission_jobs_write"
-msgstr ""
-
-msgid "react.settings.permission_jobs_manage"
 msgstr ""
 
 msgid "react.settings.permission_approvals_decide"
@@ -32201,12 +32189,6 @@ msgstr ""
 msgid "react.settings.permission_projects_read"
 msgstr ""
 
-msgid "react.settings.permission_projects_write"
-msgstr ""
-
-msgid "react.settings.permission_workspaces_manage"
-msgstr ""
-
 msgid "react.settings.permission_notify_read"
 msgstr ""
 
@@ -32216,19 +32198,10 @@ msgstr ""
 msgid "react.settings.permission_secrets_read"
 msgstr ""
 
-msgid "react.settings.permission_secrets_bind"
-msgstr ""
-
 msgid "react.settings.permission_extensions_read"
 msgstr ""
 
 msgid "react.settings.permission_extensions_use"
-msgstr ""
-
-msgid "react.settings.permission_registry_read"
-msgstr ""
-
-msgid "react.settings.permission_registry_manage"
 msgstr ""
 
 msgid "react.settings.place_role_new_name"

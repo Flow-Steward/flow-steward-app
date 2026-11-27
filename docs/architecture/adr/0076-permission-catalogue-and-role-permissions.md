@@ -311,7 +311,7 @@ Project-level listings in a project reached only through workflow grants
 #### 8c. Custom roles and the place-level ceiling (2026-11-28)
 
 People are given work by place: a freelancer can be a viewer in the company and
-administer the workflows of one project. 8a and 8b allow only `operator` and
+run and control the workflows of one project. 8a and 8b allow only `operator` and
 `viewer` in a place and keep the person's own role as the ceiling, so that cannot be
 expressed. This amends 8a/8b; their other rules (durable limit row, admins never
 limited, fail closed, a limit applies only in its account, limits kept after the
@@ -322,8 +322,8 @@ entitlement ends) stand.
 
 | Class | Permissions | Meaning |
 |---|---|---|
-| Place level | `jobs.*`, `projects.read`/`write`, `workflows.*`, `reports.*`, `notify.*`, `registry.*`, `extensions.read`/`use`, `approvals.decide`, `secrets.read`, `secrets.bind`, `workspaces.manage` | Can be held in a workspace, a project or a workflow |
-| Account level | `account.*`, `platform.*`, `users.manage`, `settings.manage`, `extensions.manage`, `secrets.value.write`, `secrets.delete`, `secrets.approve` | Act on the whole account: its people, settings, secret catalogue, the person's own account |
+| Place level | the reads `jobs.read`, `projects.read`, `workflows.read`, `reports.read`, `notify.read`, `secrets.read`, `extensions.read`, and the work in a place: `workflows.run`, `approvals.decide`, `jobs.write`, `reports.write`, `notify.dispatch`, `extensions.use` | Can be held in a workspace, a project or a workflow |
+| Account level | everything else: `account.*`, `platform.*`, `users.manage`, `settings.manage`, `extensions.manage`, `secrets.value.write`, `secrets.delete`, `secrets.approve`, and what several places share: `workflows.manage`, `registry.read`, `registry.manage`, `projects.write`, `workspaces.manage`, `jobs.manage`, `secrets.bind` | Act on the whole account, or on something several places share (a workflow definition linked to several projects, the registry, project and workspace configuration such as workflow links, policy, providers and data connections, which stored secret is used, workers) |
 
 A grant on a place never carries an account-level permission, whatever role it
 names.
@@ -357,7 +357,7 @@ account.
 - a system role (`operator`, `viewer`) is capped by the person's own role, as before;
 - a place role holds its place-level permissions. When the account holds the
   `scoped_roles` entitlement, these may reach **above** the person's own role, in its
-  places only (a viewer of the company can be a workflow administrator in project X).
+  places only (a viewer of the company can run and control the workflows of project X).
   Without the entitlement, or when it cannot be read, a place role is capped by the
   person's own role exactly like a system role: behaviour without the feature is
   unchanged, and an uncertain answer only narrows.
@@ -371,17 +371,26 @@ account.
 (`scoped_places`, now with `place_role_cap`) and records `place_only_permissions`:
 place-level keys held in some place but not by the person's own role. A request whose
 permission the person's own role lacks goes on only when that permission is in
-`place_only_permissions` **and** the request names its place
-(`place_only_route_allowed`): a `/api/projects/<id>/...` path (checked by the
-middleware in that project or workflow), a write whose service checks its project
-(`SERVICE_CHECKED_PROJECT_WRITES`), or a `/api/workspaces/<id>` path whose workspace
-holds the permission. Every account-wide route, such as the registry, workflow
-definitions under `/api/workflows`, creating a project or a workspace, keeps the
-refusal of the person's own role. Fail closed: when the limit cannot be read, 503 as
-before. A service that checks the person's own permissions keeps refusing unless it
-is given the place: choosing a stored secret for a workflow's input
-(`require_secret_bind` with the project and workflow) counts `secrets.bind` held
-there; binding a connection's fields still needs the person's own role.
+`place_only_permissions` **and** the route is on an explicit list with that very
+permission (`place_only_route_allowed`): a project-path route of
+`PLACE_ROLE_PROJECT_ROUTES` (workflow preview, notification dispatch, resolving an
+extension's external effect; the middleware then checks the project, or the workflow
+the path or body names) or a write of `SERVICE_CHECKED_PROJECT_WRITES` whose service
+checks its project (starting a run, deciding an approval, controlling a job,
+generating a report, an extension action). A project path is not trusted as a whole:
+every other route under `/api/projects/<id>` (restoring a revision, changing the
+project, hooks, connection slots, secret bindings, imports, drafts) and every
+workspace or account-wide route keeps the refusal of the person's own role. A test
+classifies every route under `/api/projects/{id}` and `/api/workspaces/{id}` of the
+application against the list. The lift is decided on the decoded path the router
+matches (ASGI `scope["path"]`); a path holding `?` or `#` once decoded is never
+lifted. Fail closed: when the limit cannot be read, 503 as before.
+
+Building or changing a workflow in a place is not offered: a workflow definition, its
+hooks, connection slots and secret inputs are shared by every project it is linked
+to, and the authoring services require an administrator. Offering it needs a rule
+that applies it only to workflows linked solely to the person's places, and is left
+open.
 
 **Interfaces.** The bootstrap sends `place_only_permissions` (a sorted list, `null`
 without a limit); the interface lets per-place keys reach above `permissions` by

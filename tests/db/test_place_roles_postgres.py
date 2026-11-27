@@ -1,8 +1,11 @@
 """Place roles and the place-level ceiling on the disposable audit database (ADR 0076 §8c).
 
-A freelancer is a viewer in company A and a workflow administrator in one project of
-A. Requests go through Core's authentication middleware and auth routes (see
+A freelancer is a viewer in company A and a workflow operator in one project of A.
+Requests go through Core's authentication middleware and auth routes (see
 ``tests/db/_companies.py``); every test runs in a transaction that is rolled back.
+
+A request the middleware refuses never reaches a probe route, so no scope is
+recorded for it: the scope is read through the project listing instead.
 """
 
 from __future__ import annotations
@@ -30,22 +33,23 @@ from tests.db._companies import (
     session,
 )
 
-WORKFLOW_ADMINISTRATOR = [
+WORKFLOW_OPERATOR = [
     "workflows.read",
     "workflows.run",
-    "workflows.manage",
-    "registry.read",
-    "registry.manage",
     "jobs.read",
     "jobs.write",
     "reports.read",
     "reports.write",
     "extensions.use",
     "secrets.read",
-    "secrets.bind",
     "projects.read",
     "approvals.decide",
+    "notify.read",
+    "notify.dispatch",
 ]
+#: Keys that act on what several places share; written into a role past the port.
+SHARED = ["workflows.manage", "projects.write", "secrets.bind", "users.manage"]
+OWN_ROLE_REFUSALS = {"Admin role required", "Operator role required"}
 
 
 @pytest.fixture
@@ -55,11 +59,11 @@ def world(disposable_db, disposable_db_conn) -> Iterator[World]:
 
 
 def _freelancer(world: World) -> tuple[str, str]:
-    """A viewer of A (and of B) who administers the workflows of A's first project."""
+    """A viewer of A (and of B) who operates the workflows of A's first project."""
     freelancer = person(
         world, "freelancer", world.a.id, {world.a.id: "viewer", world.b.id: "viewer"}
     )
-    role = place_role(world, world.a.id, "Workflow administrator", WORKFLOW_ADMINISTRATOR)
+    role = place_role(world, world.a.id, "Workflow operator", WORKFLOW_OPERATOR)
     grant_places(
         world,
         world.a.id,
@@ -72,66 +76,104 @@ def _freelancer(world: World) -> tuple[str, str]:
     return freelancer, role
 
 
-def _draft(browser, project_id: str):
-    return browser.post(f"/api/projects/{project_id}/workflow-authoring/drafts", json={})
+def _run(browser, world: World, project_id: str):
+    return browser.post(f"/api/workflows/{world.workflow}/run", json={"project_id": project_id})
 
 
-def test_a_viewer_administers_workflows_in_one_project_only(world: World) -> None:
+def _scope_of(browser):
+    listed = browser.get("/api/projects")
+    assert listed.status_code == 200, listed.text
+    return last_scope(browser)
+
+
+def _refused_by_own_role(response) -> None:
+    """Refused by the person's own role before any place is looked at."""
+    assert response.status_code == 403, response.text
+    assert response.json()["error"] in OWN_ROLE_REFUSALS, response.text
+
+
+def test_a_viewer_runs_workflows_in_one_project_only(world: World) -> None:
     world.place_roles_accounts = {world.a.id}
     freelancer, _role = _freelancer(world)
     owner = person(world, "owner", world.a.id, {world.a.id: "admin"})
     browser = client(world, cookie=session(world, freelancer, world.a.id))
 
-    assert _draft(browser, world.a.project).status_code == 200
-    scope = last_scope(browser)
-    assert "workflows.manage" in scope.project_permissions[world.a.project]
+    started = _run(browser, world, world.a.project)
+    assert started.status_code == 200, started.text
+    scope = _scope_of(browser)
+    assert "workflows.run" in scope.project_permissions[world.a.project]
     assert scope.project_permissions[world.a.second_project] <= VIEWER_PERMISSIONS
     assert not (scope.project_permissions[world.a.project] & ACCOUNT_LEVEL_PERMISSION_KEYS)
     # Every project of the company stays visible through the whole-account viewer grant.
-    listed = browser.get("/api/projects")
-    assert listed.status_code == 200
-    assert set(listed.json()["projects"]) == {world.a.project, world.a.second_project}
+    assert set(browser.get("/api/projects").json()["projects"]) == {
+        world.a.project,
+        world.a.second_project,
+    }
 
-    refused = _draft(browser, world.a.second_project)
-    assert refused.status_code == 403
-    # An account-wide definition, the people and the owner stay with the own role.
-    assert browser.put(f"/api/workflows/{world.workflow}", json={}).status_code == 403
-    assert browser.get("/api/auth/users").status_code == 403
-    assert browser.put(f"/api/auth/users/{owner}", json={"role": "viewer"}).status_code == 403
+    # The other project: the run service refuses it for the place.
+    assert _run(browser, world, world.a.second_project).status_code == 403
+    # A draft, an account-wide definition, the people and the owner stay own-role.
+    _refused_by_own_role(
+        browser.post(f"/api/projects/{world.a.project}/workflow-authoring/drafts", json={})
+    )
+    _refused_by_own_role(browser.put(f"/api/workflows/{world.workflow}", json={}))
+    _refused_by_own_role(browser.get("/api/auth/users"))
+    _refused_by_own_role(browser.put(f"/api/auth/users/{owner}", json={"role": "viewer"}))
 
 
-def test_place_only_permissions_never_include_an_account_level_key(world: World) -> None:
+@pytest.mark.parametrize(
+    ("method", "suffix"),
+    [
+        # H2: restoring a revision (workflow links, policy, providers, workspace).
+        ("POST", "/history/1/restore"),
+        # M1: the project itself (data connections, model providers).
+        ("PUT", ""),
+        # M2: hooks and connection slots of a workflow shared with other projects.
+        ("POST", "/workflows/{workflow}/hooks/h/bind"),
+        ("POST", "/workflows/{workflow}/hooks/h/create-and-bind"),
+        ("PUT", "/workflows/{workflow}/connection-slots/s"),
+        # H1: which stored secret a shared workflow's input or a connection uses.
+        ("PUT", "/workflows/{workflow}/secret-bindings/api_key"),
+        ("DELETE", "/workflows/{workflow}/secret-bindings/api_key"),
+        ("PUT", "/connections/c/secret-bindings/token"),
+        ("POST", "/workflow-imports"),
+    ],
+)
+def test_shared_configuration_is_never_lifted_by_a_place_role(
+    world: World, method: str, suffix: str
+) -> None:
     world.place_roles_accounts = {world.a.id}
     freelancer, role = _freelancer(world)
-    # A row written past the port: an account-level key in a place role.
-    world.conn.execute(
-        """INSERT INTO role_permissions (role_id, permission_key)
-           SELECT id, 'users.manage' FROM roles WHERE key = %s""",
-        (role,),
-    )
+    # Keys written into the role past the port: they are never held in a place.
+    for key in SHARED:
+        world.conn.execute(
+            """INSERT INTO role_permissions (role_id, permission_key)
+               SELECT id, %s FROM roles WHERE key = %s""",
+            (key, role),
+        )
     browser = client(world, cookie=session(world, freelancer, world.a.id))
+    path = f"/api/projects/{world.a.project}{suffix.format(workflow=world.workflow)}"
 
-    assert _draft(browser, world.a.project).status_code == 200
-    scope = last_scope(browser)
-    assert "users.manage" not in scope.project_permissions[world.a.project]
-    assert browser.get("/api/auth/users").status_code == 403
+    _refused_by_own_role(browser.request(method, path, json={}))
+    assert not set(SHARED) & _scope_of(browser).project_permissions[world.a.project]
 
 
 def test_changing_the_role_changes_what_its_holders_may_do(world: World) -> None:
     world.place_roles_accounts = {world.a.id}
     freelancer, role = _freelancer(world)
     browser = client(world, cookie=session(world, freelancer, world.a.id))
-    assert _draft(browser, world.a.project).status_code == 200
+    assert _run(browser, world, world.a.project).status_code == 200
 
     scoped_roles_port(world).save_place_role(
         world.a.id,
         role,
-        label="Workflow administrator",
-        permissions=[key for key in WORKFLOW_ADMINISTRATOR if key != "workflows.manage"],
+        label="Workflow operator",
+        permissions=[key for key in WORKFLOW_OPERATOR if key != "workflows.run"],
         created_by="owner",
     )
 
-    assert _draft(browser, world.a.project).status_code == 403
+    _refused_by_own_role(_run(browser, world, world.a.project))
+    assert "workflows.run" not in _scope_of(browser).project_permissions[world.a.project]
     audit = world.conn.execute(
         """SELECT count(*) FROM platform_action_log
             WHERE action_type = 'auth_place_role_save' AND result->>'key' = %s""",
@@ -140,9 +182,9 @@ def test_changing_the_role_changes_what_its_holders_may_do(world: World) -> None
     assert audit == 2
 
 
-def test_an_account_level_permission_cannot_be_put_in_a_place_role(world: World) -> None:
+def test_a_shared_permission_cannot_be_put_in_a_place_role(world: World) -> None:
     port = scoped_roles_port(world)
-    for key in ("users.manage", "settings.manage", "secrets.delete", "account.self"):
+    for key in (*SHARED, "settings.manage", "secrets.delete", "account.self", "jobs.manage"):
         with pytest.raises(PlaceRoleInvalidError, match="whole account"):
             port.save_place_role(
                 world.a.id, None, label=f"Role {key}", permissions=[key], created_by="owner"
@@ -155,9 +197,8 @@ def test_without_the_feature_a_place_role_stays_under_the_own_role(world: World)
     world.place_roles_accounts = set()
     browser = client(world, cookie=session(world, freelancer, world.a.id))
 
-    assert _draft(browser, world.a.project).status_code == 403
-    scope = last_scope(browser)
-    assert scope.project_permissions[world.a.project] <= VIEWER_PERMISSIONS
+    _refused_by_own_role(_run(browser, world, world.a.project))
+    assert _scope_of(browser).project_permissions[world.a.project] <= VIEWER_PERMISSIONS
 
 
 def test_a_failing_entitlement_check_narrows(world: World) -> None:
@@ -165,8 +206,8 @@ def test_a_failing_entitlement_check_narrows(world: World) -> None:
     world.place_roles_accounts = None
     browser = client(world, cookie=session(world, freelancer, world.a.id))
 
-    assert _draft(browser, world.a.project).status_code == 403
-    assert last_scope(browser).project_permissions[world.a.project] <= VIEWER_PERMISSIONS
+    _refused_by_own_role(_run(browser, world, world.a.project))
+    assert _scope_of(browser).project_permissions[world.a.project] <= VIEWER_PERMISSIONS
 
 
 def test_a_personal_token_keeps_its_scopes(world: World) -> None:
@@ -174,15 +215,15 @@ def test_a_personal_token_keeps_its_scopes(world: World) -> None:
     freelancer, _role = _freelancer(world)
     api = client(world, bearer=personal_token(world, freelancer, world.a.id))
 
-    assert _draft(api, world.a.project).status_code == 200
-    assert _draft(api, world.a.second_project).status_code == 403
+    assert _run(api, world, world.a.project).status_code == 200
+    assert _run(api, world, world.a.second_project).status_code == 403
     assert api.get("/api/auth/users").status_code == 403
 
 
 def test_another_company_neither_lends_its_role_nor_sees_the_grant(world: World) -> None:
     world.place_roles_accounts = {world.a.id, world.b.id}
     freelancer, role_of_a = _freelancer(world)
-    role_of_b = place_role(world, world.b.id, "Workflow administrator", WORKFLOW_ADMINISTRATOR)
+    role_of_b = place_role(world, world.b.id, "Workflow operator", WORKFLOW_OPERATOR)
     other = person(world, "other", world.a.id, {world.a.id: "viewer"})
 
     with pytest.raises(PlaceRoleNotFoundError):
@@ -198,7 +239,7 @@ def test_another_company_neither_lends_its_role_nor_sees_the_grant(world: World)
         )
     # Acting in B, the freelancer is B's viewer only.
     browser = client(world, cookie=session(world, freelancer, world.b.id))
-    assert _draft(browser, world.b.project).status_code == 403
+    _refused_by_own_role(_run(browser, world, world.b.project))
     assert [item["key"] for item in scoped_roles_port(world).list_place_roles(world.b.id)] == [
         role_of_b
     ]
@@ -244,6 +285,6 @@ def test_a_failed_grant_read_fails_closed(world: World) -> None:
         "ALTER TABLE public.scoped_role_users RENAME COLUMN account_role_id TO account_role_gone"
     )
 
-    response = _draft(browser, world.a.project)
+    response = _run(browser, world, world.a.project)
 
     assert response.status_code == 503

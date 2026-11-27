@@ -33642,9 +33642,6 @@ msgstr "Ataskaitos"
 msgid "react.settings.permission_area_projects"
 msgstr "Projektai"
 
-msgid "react.settings.permission_area_workspaces"
-msgstr "Darbo sritys"
-
 msgid "react.settings.permission_area_notify"
 msgstr "Pranešimai"
 
@@ -33654,26 +33651,17 @@ msgstr "Saugomos paslaptys"
 msgid "react.settings.permission_area_extensions"
 msgstr "Plėtiniai"
 
-msgid "react.settings.permission_area_registry"
-msgstr "Agentai, įrankiai ir duomenys"
-
 msgid "react.settings.permission_workflows_read"
 msgstr "Matyti darbo eigas ir jų nustatymus"
 
 msgid "react.settings.permission_workflows_run"
 msgstr "Paleisti darbo eigas"
 
-msgid "react.settings.permission_workflows_manage"
-msgstr "Kurti, keisti ir trinti darbo eigas"
-
 msgid "react.settings.permission_jobs_read"
 msgstr "Matyti vykdymus, jų rezultatus, failus ir žurnalus"
 
 msgid "react.settings.permission_jobs_write"
 msgstr "Atšaukti, paleisti iš naujo ir kartoti vykdymus"
-
-msgid "react.settings.permission_jobs_manage"
-msgstr "Trinti vykdymus ir atkurti įstrigusius"
 
 msgid "react.settings.permission_approvals_decide"
 msgstr "Spręsti patvirtinimus"
@@ -33687,12 +33675,6 @@ msgstr "Kurti ataskaitas"
 msgid "react.settings.permission_projects_read"
 msgstr "Matyti projektą, jo jungtis ir tvarkaraščius"
 
-msgid "react.settings.permission_projects_write"
-msgstr "Keisti projektą, jo jungtis ir tvarkaraščius"
-
-msgid "react.settings.permission_workspaces_manage"
-msgstr "Keisti darbo sritį"
-
 msgid "react.settings.permission_notify_read"
 msgstr "Matyti pranešimų maršrutus ir kas buvo išsiųsta"
 
@@ -33702,20 +33684,11 @@ msgstr "Siųsti pranešimus"
 msgid "react.settings.permission_secrets_read"
 msgstr "Matyti, kokios saugomos paslaptys yra ir kur jos naudojamos, bet ne jų reikšmes"
 
-msgid "react.settings.permission_secrets_bind"
-msgstr "Parinkti, kurią saugomą paslaptį naudoja jungtis ar darbo eiga"
-
 msgid "react.settings.permission_extensions_read"
 msgstr "Matyti įdiegtus plėtinius"
 
 msgid "react.settings.permission_extensions_use"
 msgstr "Naudoti plėtinių puslapius ir veiksmus"
-
-msgid "react.settings.permission_registry_read"
-msgstr "Matyti agentus, įrankius, įgūdžius ir duomenis"
-
-msgid "react.settings.permission_registry_manage"
-msgstr "Keisti agentus, įrankius, įgūdžius ir duomenis"
 
 msgid "react.settings.place_role_new_name"
 msgstr "Naujas vaidmuo"

@@ -27,25 +27,25 @@ vi.mock("@/pages/settings/shared/api", () => ({
 }));
 
 const BASE = "/api/modules/acme.access/scoped-roles";
-const ADMINISTER = `place_${"a".repeat(32)}`;
+const OPERATE = `place_${"a".repeat(32)}`;
 const READER = `place_${"b".repeat(32)}`;
 
 const ivan = { id: "u2", email: "ivan@example.com", username: "ivan@example.com", display_name: "Ivan Petrov", roles: ["viewer"], is_active: true, must_change_password: false, account_id: "acc-1", account_ids: ["acc-1"] };
 
 const PERMISSIONS = [
   { key: "workflows.read", area: "workflows", description: "Read the workflows", place_level: true },
-  { key: "workflows.manage", area: "workflows", description: "Author workflows", place_level: true },
+  { key: "workflows.run", area: "workflows", description: "Start workflows", place_level: true },
   { key: "jobs.read", area: "jobs", description: "Read jobs", place_level: true },
-  { key: "secrets.bind", area: "secrets", description: "Bind secrets", place_level: true },
+  { key: "approvals.decide", area: "approvals", description: "Decide approvals", place_level: true },
   // The server never offers it; if it did, the matrix would not show it.
   { key: "users.manage", area: "users", description: "Manage users", place_level: false },
 ];
 const PRESETS = [
   {
-    id: "workflow_administrator",
-    label: { en: "Workflow administrator", lt: "Darbo eigų administratorius" },
-    description: { en: "Builds workflows", lt: "Kuria darbo eigas" },
-    permissions: ["workflows.read", "workflows.manage", "jobs.read", "secrets.bind"],
+    id: "workflow_operator",
+    label: { en: "Workflow operator", lt: "Darbo eigų operatorius" },
+    description: { en: "Runs workflows", lt: "Paleidžia darbo eigas" },
+    permissions: ["workflows.read", "workflows.run", "jobs.read", "approvals.decide"],
   },
   { id: "read_only", label: { en: "Read only", lt: "Tik skaitymas" }, description: { en: "Reads", lt: "Skaito" }, permissions: ["workflows.read", "jobs.read"] },
 ];
@@ -74,7 +74,7 @@ type Call = { url: string; method: string; body: unknown };
 function stubModule(): Call[] {
   const calls: Call[] = [];
   let roles = [
-    { key: ADMINISTER, label: "Workflow administrator", description: "", permissions: ["jobs.read", "workflows.manage", "workflows.read"], holders: 1 },
+    { key: OPERATE, label: "Workflow operator", description: "", permissions: ["jobs.read", "workflows.read", "workflows.run"], holders: 1 },
     { key: READER, label: "Read only", description: "", permissions: ["jobs.read"], holders: 0 },
   ];
   let grants: Array<Record<string, string>> = [];
@@ -85,7 +85,7 @@ function stubModule(): Call[] {
     calls.push({ url, method, body });
     if (url === `${BASE}/roles` && method === "GET") return Response.json({ roles, permissions: PERMISSIONS, presets: PRESETS });
     if (url === `${BASE}/roles` && method === "POST") {
-      const role = { key: `place_${"c".repeat(32)}`, label: "Darbo eigų administratorius", description: "", permissions: ["workflows.manage"], holders: 0 };
+      const role = { key: `place_${"c".repeat(32)}`, label: "Darbo eigų operatorius", description: "", permissions: ["workflows.run"], holders: 0 };
       roles = [...roles, role];
       return Response.json({ role });
     }
@@ -147,16 +147,18 @@ it("ticks the boxes of a role grouped by area, never an account-level one, and s
   expect(within(form).getByRole("group", { name: "Runs" })).toBeInTheDocument();
   expect(within(form).queryByRole("checkbox", { name: /Manage users/ })).not.toBeInTheDocument();
   expect(within(form).getByRole("checkbox", { name: "See runs, their results, files and logs" })).toBeChecked();
-  const manage = within(form).getByRole("checkbox", { name: "Build, change and delete workflows" });
+  const manage = within(form).getByRole("checkbox", { name: "Start workflows" });
   expect(manage).not.toBeChecked();
 
-  await user.click(manage);
+  // The input is visually hidden; a person clicks its label.
+  await user.click(within(form).getByText("Start workflows"));
+  expect(manage).toBeChecked();
   await user.click(within(form).getByRole("button", { name: "Save role" }));
 
   await waitFor(() => expect(calls.find((call) => call.method === "PUT")).toEqual({
     url: `${BASE}/roles/${READER}`,
     method: "PUT",
-    body: { label: "Read only", description: "", permissions: ["jobs.read", "workflows.manage"] },
+    body: { label: "Read only", description: "", permissions: ["jobs.read", "workflows.run"] },
   }));
   await within(form).findByText("Role saved.");
 });
@@ -170,10 +172,10 @@ it("fills the boxes from a ready role", async () => {
   const form = within(card).getByTestId(`place-role-${READER}`);
 
   await user.click(within(form).getByRole("combobox", { name: "Ready role for Read only" }));
-  await user.click(await screen.findByRole("option", { name: "Workflow administrator" }));
+  await user.click(await screen.findByRole("option", { name: "Workflow operator" }));
 
-  expect(within(form).getByRole("checkbox", { name: "Build, change and delete workflows" })).toBeChecked();
-  expect(within(form).getByRole("checkbox", { name: "Choose which stored secret a connection or workflow uses" })).toBeChecked();
+  expect(within(form).getByRole("checkbox", { name: "Start workflows" })).toBeChecked();
+  expect(within(form).getByRole("checkbox", { name: "Decide approvals" })).toBeChecked();
 });
 
 it("creates an editable copy of a preset in the reader's language", async () => {
@@ -181,14 +183,14 @@ it("creates an editable copy of a preset in the reader's language", async () => 
   renderPage(authValue("lt"));
   const card = await screen.findByTestId("place-roles");
   const user = userEvent.setup();
-  await waitFor(() => expect(within(card).getByRole("combobox", { name: "Start a new role from" })).toHaveTextContent("Darbo eigų administratorius"));
+  await waitFor(() => expect(within(card).getByRole("combobox", { name: "Start a new role from" })).toHaveTextContent("Darbo eigų operatorius"));
 
   await user.click(within(card).getByRole("button", { name: "Add role" }));
 
   await waitFor(() => expect(calls.find((call) => call.method === "POST")).toEqual({
     url: `${BASE}/roles`,
     method: "POST",
-    body: { preset: "workflow_administrator", locale: "lt" },
+    body: { preset: "workflow_operator", locale: "lt" },
   }));
 });
 
@@ -197,8 +199,8 @@ it("keeps a role given to people from being deleted", async () => {
   renderPage();
   const card = await screen.findByTestId("place-roles");
   const user = userEvent.setup();
-  await user.click(await within(card).findByRole("button", { name: /Workflow administrator · 1 person/ }));
-  const form = within(card).getByTestId(`place-role-${ADMINISTER}`);
+  await user.click(await within(card).findByRole("button", { name: /Workflow operator · 1 person/ }));
+  const form = within(card).getByTestId(`place-role-${OPERATE}`);
 
   expect(within(form).getByRole("button", { name: "Delete role" })).toBeDisabled();
   expect(within(form).getByText("Given to people: change their access before deleting it.")).toBeInTheDocument();
@@ -221,7 +223,7 @@ it("gives a viewer a company role in one project and the whole company as viewer
   // The workspace follows the whole company.
   expect(within(section).getByRole("combobox", { name: "Role in Accounting" })).toHaveTextContent("As above (Viewer)");
   await user.click(within(section).getByRole("combobox", { name: "Role in Ledger" }));
-  await user.click(await screen.findByRole("option", { name: "Workflow administrator" }));
+  await user.click(await screen.findByRole("option", { name: "Workflow operator" }));
   await user.click(within(section).getByRole("button", { name: "Save project access" }));
 
   await waitFor(() => expect(calls.find((call) => call.method === "PUT" && call.url.includes("/users/"))).toEqual({
@@ -230,7 +232,7 @@ it("gives a viewer a company role in one project and the whole company as viewer
     body: {
       grants: [
         { scope: "account", id: "", role: "viewer" },
-        { scope: "project", id: "p1", role: ADMINISTER },
+        { scope: "project", id: "p1", role: OPERATE },
       ],
     },
   }));
