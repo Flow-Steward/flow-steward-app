@@ -364,6 +364,9 @@ def test_queue_rows_say_who_may_decide_with_one_query_for_the_page() -> None:
         _queue_row("theirs", "acme.other", "check"),
         _queue_row("open", "acme.free", "approve"),
         _queue_row("unknown-step", WORKFLOW, None),
+        {**_queue_row("invalid-step", WORKFLOW, None), "approval_step_id": ["review"]},
+        _queue_row("unassigned-unknown-step", "acme.free", None),
+        _queue_row("unknown-workflow", "", None),
     ]
 
     page = _queue_service(conn, rows).page_awaiting_approval_jobs(scope=_person(ALICE)).dump()
@@ -375,7 +378,11 @@ def test_queue_rows_say_who_may_decide_with_one_query_for_the_page() -> None:
     assert by_id["theirs"]["approvers"] == [{"username": "bob", "display_name": "Bob"}]
     assert by_id["open"]["can_decide"] is True
     assert by_id["open"]["approvers"] == []
-    assert by_id["unknown-step"]["can_decide"] is True
+    assert by_id["unknown-step"]["can_decide"] is False
+    assert by_id["unknown-step"]["approvers"] == []
+    assert by_id["invalid-step"]["can_decide"] is False
+    assert by_id["unassigned-unknown-step"]["can_decide"] is True
+    assert by_id["unknown-workflow"]["can_decide"] is False
     assert len(conn.approver_queries()) == 1
 
 

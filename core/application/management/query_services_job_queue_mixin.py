@@ -66,19 +66,27 @@ def _queue_assignments(
     except Exception as exc:
         logger.warning("Could not read the approvers of the approvals queue: %s", exc)
         return [None] * len(rows)
-    return [
-        assignment_view(
-            scope,
-            step_approvers(
-                grouped,
-                workflow_ids=ids,
-                step_id=str(row.get("approval_step_id") or ""),
-            ),
-            project_id=row.get("project_id"),
-            workflow_id=ids[0] if ids else None,
+    restricted_workflows = {
+        workflow_id for (workflow_id, _step), people in grouped.items() if people
+    }
+    assignments = []
+    for row, ids in zip(rows, workflow_ids, strict=True):
+        raw_step_id = row.get("approval_step_id")
+        step_id = raw_step_id.strip() if isinstance(raw_step_id, str) else ""
+        if not ids or (not step_id and restricted_workflows.intersection(ids)):
+            # With no waiting step we cannot distinguish an unrestricted gate
+            # from an assigned one. Match the decision check without another query.
+            assignments.append({"can_decide": False, "approvers": []})
+            continue
+        assignments.append(
+            assignment_view(
+                scope,
+                step_approvers(grouped, workflow_ids=ids, step_id=step_id),
+                project_id=row.get("project_id"),
+                workflow_id=ids[0] if ids else None,
+            )
         )
-        for row, ids in zip(rows, workflow_ids, strict=True)
-    ]
+    return assignments
 
 
 class JobQueryServiceQueueMixin:
