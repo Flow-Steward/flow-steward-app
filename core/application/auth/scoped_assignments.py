@@ -142,11 +142,11 @@ _GRANTS_SQL = """SELECT ur.user_id::text AS user_id,
                  LEFT JOIN public.workspaces w ON w.id = ur.workspace_id
                  LEFT JOIN public.registry_workflows rw
                    ON rw.account_id = ur.workflow_account_id AND rw.workflow_id = ur.workflow_id
-                WHERE ur.user_id::text = ANY(%s::text[])
+                WHERE ur.user_id = ANY(%s::uuid[])
                   AND r.key = ANY(%s::text[])
                   AND (
                         (ur.project_id IS NOT NULL
-                         AND p.account_id::text = %s
+                         AND p.account_id = %s::uuid
                          AND p.deleted_at IS NULL
                          AND (ur.workflow_id IS NULL
                               OR (rw.workflow_id IS NOT NULL AND rw.deleted_at IS NULL
@@ -159,7 +159,7 @@ _GRANTS_SQL = """SELECT ur.user_id::text AS user_id,
                                            AND pw.deleted_at IS NULL))))
                      OR (ur.project_id IS NULL
                          AND ur.workspace_id IS NOT NULL
-                         AND w.account_id::text = %s
+                         AND w.account_id = %s::uuid
                          AND w.deleted_at IS NULL)
                   )"""
 
@@ -202,6 +202,7 @@ class _Builder:
 
 
 def _read_limits(cur: Any, account: str, user_ids: list[str]) -> dict[str, ScopeLimit]:
+    # Both callers have already matched these IDs against UUID-backed limit rows.
     builders = {user_id: _Builder() for user_id in user_ids}
     if not builders:
         return {}
@@ -217,9 +218,9 @@ def _read_limits(cur: Any, account: str, user_ids: list[str]) -> dict[str, Scope
         cur.execute(
             """SELECT p.id::text AS project_id, p.workspace_id::text AS workspace_id
                  FROM public.projects p
-                WHERE p.account_id::text = %s
+                WHERE p.account_id = %s::uuid
                   AND p.deleted_at IS NULL
-                  AND p.workspace_id::text = ANY(%s::text[])""",
+                  AND p.workspace_id = ANY(%s::uuid[])""",
             (account, workspaces),
         )
         for row in _rows(cur):
