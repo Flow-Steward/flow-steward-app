@@ -356,7 +356,9 @@ def upgrade_database(
 
         init_db.init_platform_observability_schema()
         schema_cleanup = init_db.cleanup_retired_project_schema(dsn=dsn)
-        summary = init_db.apply_clean_bootstrap(dsn=dsn, author=author)
+        summary = init_db.apply_clean_bootstrap(
+            dsn=dsn, author=author, preserve_existing_lookup=True
+        )
         repaired_memberships, repaired_without_role = _repair_missing_user_memberships(conn)
         enforce_canonical_baseline_contract_connection(
             conn,

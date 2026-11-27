@@ -2957,13 +2957,14 @@ def test_schema_is_verified_and_baselined_before_runtime_services_start(tmp_path
         "python",
         "fs-app",
     )
-    assert canonical_seed[-6:] == (
+    assert canonical_seed[-7:] == (
         "--entrypoint",
         "python",
         "fs-app",
         "-m",
         "core.application.tooling.db.bootstrap_seed",
         "--author=installer",
+        "--preserve-existing-lookup",
     )
     assert workflow_knowledge_graph[-5:-1] == (
         "--entrypoint",
@@ -3076,6 +3077,7 @@ def test_canonical_schema_seed_failure_stops_before_worker_and_runtime(tmp_path:
         "-m",
         "core.application.tooling.db.bootstrap_seed",
         "--author=installer",
+        "--preserve-existing-lookup",
     )
     process.outcomes[canonical_seed] = ProcessOutcome(
         command=canonical_seed,

@@ -9,6 +9,9 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 from uuid import uuid4
 
@@ -26,9 +29,11 @@ from core.application.tooling.db import (
     upgrade_phases,
     upgrade_preflight,
 )
+from core.application.tooling.db.bootstrap_seed import apply_lookup_seed
 from core.application.tooling.db.init_db import bootstrap_canonical_schema_if_empty
-from core.application.tooling.db.models import DatabaseUpgradeRequest
+from core.application.tooling.db.models import DatabasePreflightRequest, DatabaseUpgradeRequest
 from core.application.tooling.db.service import DatabaseToolingService
+from core.infrastructure.config.platform_identity import DEFAULT_WORKSPACE_ID
 from core.infrastructure.db import psycopg_runtime, schema_contract
 from core.infrastructure.db.schema_state import record_canonical_schema_state
 from tests._db_env import resolve_test_db_dsn
@@ -71,7 +76,9 @@ def create_database():
             metadata = json.loads(
                 (RELEASE_FIXTURES / f"v{release}-schema.json").read_text(encoding="utf-8")
             )
-            schema = gzip.decompress((RELEASE_FIXTURES / f"v{release}-schema.sql.gz").read_bytes())
+            assert metadata["tag"] == f"v{release}"
+            archive = metadata.get("schema_archive", f"v{release}-schema.sql.gz")
+            schema = gzip.decompress((RELEASE_FIXTURES / archive).read_bytes())
             assert hashlib.sha256(schema).hexdigest() == metadata["schema_sha256"]
             with psycopg.connect(dsn) as conn:
                 conn.execute(schema.decode("utf-8"))
@@ -413,26 +420,182 @@ def _assert_roles_preserved(dsn: str, grant: tuple) -> None:
         ).fetchall() == [(role_id, workspace_id, True)]
 
 
-def test_published_0930_ledger_upgrades_and_preserves_role_edits(create_database) -> None:
-    dsn = create_database(release="0.9.30")
-    grant = _seed_edited_role_and_scoped_grant(dsn)
+def _released_installation_snapshot(dsn: str, grant: tuple) -> dict:
+    user_id, role_id, workspace_id = grant
     with psycopg.connect(dsn) as conn:
-        assert upgrade_preflight.source_migration_issues(conn, root=ROOT) == []
-        ledger_before = migration_runner.fetch_applied_migrations(conn)
+        conn.execute("SET TRANSACTION READ ONLY")
+        return {
+            "ledger": {
+                migration_id: (checksum, applied_at)
+                for migration_id, checksum, applied_at in conn.execute(
+                    """SELECT migration_id, checksum, applied_at
+                       FROM public.platform_schema_migrations"""
+                ).fetchall()
+            },
+            "user": conn.execute(
+                """SELECT id, username, password_hash, account_id, is_active
+                   FROM public.users WHERE id = %s""",
+                (user_id,),
+            ).fetchone(),
+            "role": conn.execute(
+                """SELECT id, key, label, description, is_system
+                   FROM public.roles WHERE id = %s""",
+                (role_id,),
+            ).fetchone(),
+            "permissions": conn.execute(
+                """SELECT permission_key, created_at FROM public.role_permissions
+                   WHERE role_id = %s ORDER BY permission_key""",
+                (role_id,),
+            ).fetchall(),
+            "account": conn.execute(
+                """SELECT display_name, is_active FROM public.accounts WHERE id = %s""",
+                (INSTALLATION_ACCOUNT_ID,),
+            ).fetchone(),
+            "workspace": conn.execute(
+                """SELECT display_name, description, status FROM public.workspaces WHERE id = %s""",
+                (DEFAULT_WORKSPACE_ID,),
+            ).fetchone(),
+            "provider_type": conn.execute(
+                """SELECT label, description, enabled FROM public.provider_types
+                   WHERE key = 'task_provider'"""
+            ).fetchone(),
+            "scoped_assignment": conn.execute(
+                """SELECT id, role_id, workspace_id, created_at
+                   FROM public.user_roles WHERE user_id = %s AND workspace_id = %s""",
+                (user_id, workspace_id),
+            ).fetchone(),
+        }
 
-    result = _apply_migrations(dsn)
 
+@pytest.mark.parametrize("release", ["0.9.29", "0.9.30"])
+def test_published_ledger_upgrades_and_preserves_installed_roles(
+    create_database, release: str
+) -> None:
+    dsn = create_database(release=release)
+    # Materialize the released role seed before making the administrator's edits.
+    with psycopg.connect(dsn) as conn:
+        conn.execute(MIGRATION.read_text(encoding="utf-8"))
+    grant = _seed_edited_role_and_scoped_grant(dsn)
+    user_id, role_id, _ = grant
+    with psycopg.connect(dsn) as conn:
+        conn.execute(
+            "INSERT INTO public.user_roles (user_id, role_id) VALUES (%s, %s)",
+            (user_id, role_id),
+        )
+        conn.execute(
+            """UPDATE public.accounts SET display_name = 'Customer account' WHERE id = %s""",
+            (INSTALLATION_ACCOUNT_ID,),
+        )
+        conn.execute(
+            """INSERT INTO public.workspaces
+                   (id, account_id, workspace_key, display_name, description, status)
+               VALUES (%s, %s, 'default', 'Operations', 'Customer workspace', 'active')""",
+            (DEFAULT_WORKSPACE_ID, INSTALLATION_ACCOUNT_ID),
+        )
+        conn.execute(
+            """INSERT INTO public.provider_types (key, label, description, enabled)
+               VALUES ('task_provider', 'Customer tasks', 'Customer provider setting', false)"""
+        )
+        assert not conn.execute(
+            "SELECT 1 FROM public.provider_types WHERE key = 'notification_provider'"
+        ).fetchone()
+
+    snapshot = _released_installation_snapshot(dsn, grant)
+    assert snapshot["user"][0] == user_id
+    assert snapshot["scoped_assignment"][1] == role_id
+    assert "fixture.review" in {key for key, _ in snapshot["permissions"]}
+    assert "jobs.read" not in {key for key, _ in snapshot["permissions"]}
+    assert len(snapshot["ledger"]) == 18
+    service = DatabaseToolingService(project_root=ROOT)
+    preflight = service.preflight(DatabasePreflightRequest(dsn=dsn))
+    assert preflight.status == "ok"
+    assert WORKFLOW_IDENTITY in preflight.details["pending_migrations"]
+    assert MIGRATION.name not in preflight.details["pending_migrations"]
+    assert _released_installation_snapshot(dsn, grant) == snapshot
+
+    upgrade = service.upgrade(DatabaseUpgradeRequest(dsn=dsn, maintenance_confirmed=True))
+    assert upgrade.status == "completed"
+    result = upgrade.details["schema_migrations"]
     assert MIGRATION.name in result["skipped"]
     assert WORKFLOW_IDENTITY in result["applied"]
+    assert _membership_roles(dsn)["operator@example.test"] == "operator"
+
+    after = _released_installation_snapshot(dsn, grant)
+    assert {key: after["ledger"][key] for key in snapshot["ledger"]} == snapshot["ledger"]
+    for field in (
+        "user",
+        "role",
+        "permissions",
+        "scoped_assignment",
+        "account",
+        "workspace",
+        "provider_type",
+    ):
+        assert after[field] == snapshot[field], field
     with psycopg.connect(dsn) as conn:
-        current = migration_runner.fetch_applied_migrations(conn)
-        assert {key: current.get(key) for key in ledger_before} == ledger_before
-        assert migration_runner.inspect_migrations(conn, root=ROOT) == {
-            "pending": [],
-            "drifted": [],
-        }
-    _assert_roles_preserved(dsn, grant)
+        conn.execute("SET TRANSACTION READ ONLY")
+        assert conn.execute(
+            "SELECT enabled FROM public.provider_types WHERE key = 'notification_provider'"
+        ).fetchone() == (True,)
+    preflight = service.preflight(DatabasePreflightRequest(dsn=dsn))
+    assert preflight.status == "ok"
+    assert preflight.details["pending_migrations"] == []
+    assert preflight.details["pending_phases"] == []
+    assert _released_installation_snapshot(dsn, grant) == after
+    installer_seed = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "core.application.tooling.db.bootstrap_seed",
+            "--author=installer",
+            "--preserve-existing-lookup",
+        ],
+        cwd=ROOT,
+        env={**os.environ, "FS_DB_DSN": dsn},
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert installer_seed.returncode == 0, installer_seed.stderr
+    assert json.loads(installer_seed.stdout)["schema_state"]["updated"] == 1
+    assert _released_installation_snapshot(dsn, grant) == after
     _assert_bootstrap_keys(dsn)
+
+
+def test_upgrade_lookup_seed_inserts_missing_defaults_without_promoting_key_collision(
+    create_database,
+) -> None:
+    dsn = create_database()
+    with psycopg.connect(dsn) as conn:
+        custom_admin = conn.execute(
+            """INSERT INTO public.roles (key, label, description, is_system)
+               VALUES ('admin', 'Existing custom role', 'Keep this role', false)
+               RETURNING id"""
+        ).fetchone()[0]
+
+    apply_lookup_seed(dsn=dsn, preserve_existing=True)
+
+    with psycopg.connect(dsn) as conn:
+        conn.execute("SET TRANSACTION READ ONLY")
+        assert conn.execute(
+            "SELECT id, label, description, is_system FROM public.roles WHERE key = 'admin'"
+        ).fetchone() == (custom_admin, "Existing custom role", "Keep this role", False)
+        assert not conn.execute(
+            "SELECT 1 FROM public.role_permissions WHERE role_id = %s", (custom_admin,)
+        ).fetchone()
+        assert not conn.execute(
+            "SELECT 1 FROM public.user_account_memberships WHERE role_id = %s", (custom_admin,)
+        ).fetchone()
+        assert conn.execute(
+            "SELECT is_system FROM public.roles WHERE key = 'viewer'"
+        ).fetchone() == (True,)
+        assert conn.execute(
+            "SELECT is_active FROM public.accounts WHERE id = %s", (INSTALLATION_ACCOUNT_ID,)
+        ).fetchone() == (True,)
+        assert conn.execute(
+            "SELECT status FROM public.workspaces WHERE id = %s", (DEFAULT_WORKSPACE_ID,)
+        ).fetchone() == ("active",)
 
 
 @pytest.mark.parametrize("provenance", ["known", "other-digest", "wrong-key", "wrong-neighbor"])

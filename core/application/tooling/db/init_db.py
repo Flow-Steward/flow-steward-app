@@ -129,12 +129,15 @@ def apply_clean_bootstrap(
     dsn: str | None = None,
     author: str = "system",
     root: Path | None = None,
+    preserve_existing_lookup: bool = False,
 ) -> dict[str, dict[str, int]]:
     """Apply the checked-in seed snapshots for the canonical schema/seeds layout."""
     validate_bootstrap_layout(root)
     from core.application.tooling.db.bootstrap_seed import apply_bootstrap_seed
 
-    return apply_bootstrap_seed(dsn=dsn, author=author)
+    return apply_bootstrap_seed(
+        dsn=dsn, author=author, preserve_existing_lookup=preserve_existing_lookup
+    )
 
 
 def cleanup_retired_project_schema(*, dsn: str | None = None) -> dict[str, int]:

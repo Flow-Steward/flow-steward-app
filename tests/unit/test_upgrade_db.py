@@ -63,7 +63,7 @@ def test_upgrade_database_runs_upgrade_sequence(monkeypatch, skip_backup) -> Non
     monkeypatch.setattr(
         upgrade_db.init_db,
         "apply_clean_bootstrap",
-        lambda *, dsn=None, author="system", root=None: (
+        lambda *, dsn=None, author="system", root=None, preserve_existing_lookup=False: (
             calls.append(f"seed:{author}") or {"lookup": {"accounts": 1}}
         ),
     )
@@ -502,8 +502,9 @@ def test_upgrade_database_aligns_runtime_status_before_seed(monkeypatch) -> None
             "dropped_agent_types": 1,
         }
 
-    def seed(*, dsn=None, author="system", root=None):
+    def seed(*, dsn=None, author="system", root=None, preserve_existing_lookup=False):
         assert calls == ["cleanup"]
+        assert preserve_existing_lookup
         calls.append("seed")
         return {"lookup": {"accounts": 1}}
 

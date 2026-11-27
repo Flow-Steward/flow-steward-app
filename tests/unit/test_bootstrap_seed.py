@@ -85,7 +85,9 @@ def test_apply_bootstrap_seed_records_canonical_schema_state(monkeypatch) -> Non
     monkeypatch.setattr(
         bootstrap_seed,
         "apply_lookup_seed",
-        lambda *, dsn: seeded.append(("lookup", dsn, "")) or {"accounts": 1},
+        lambda *, dsn, preserve_existing: (
+            seeded.append(("lookup", dsn, str(preserve_existing))) or {"accounts": 1}
+        ),
     )
     monkeypatch.setattr(
         bootstrap_seed,
@@ -112,7 +114,7 @@ def test_apply_bootstrap_seed_records_canonical_schema_state(monkeypatch) -> Non
     )
 
     assert seeded == [
-        ("lookup", "postgresql://canonical", ""),
+        ("lookup", "postgresql://canonical", "False"),
         ("registry", "postgresql://canonical", "installer"),
     ]
     assert recorded == [

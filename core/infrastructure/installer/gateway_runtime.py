@@ -282,6 +282,7 @@ class RuntimeOperations:
                 "-m",
                 "core.application.tooling.db.bootstrap_seed",
                 "--author=installer",
+                "--preserve-existing-lookup",
             ],
             log=log,
             code="schema_seed_failed",
