@@ -510,13 +510,20 @@ def test_recover_in_progress_job_fences_expected_worker() -> None:
 
 def test_finish_job_updates_terminal_state_and_runtime_callbacks() -> None:
     logger = _make_logger()
-    logger.conn.fetchone_results = [{"meta": {}}]
+    account_id = str(uuid.uuid4())
+    project_id = str(uuid.uuid4())
+    logger.conn.fetchone_results = [
+        (account_id, project_id, None, "example.workflow", None, None, None),
+        {"meta": {}},
+    ]
     logger._table_exists = lambda table_name: table_name == "domain_event_outbox"  # type: ignore[method-assign]
     logger._column_exists = lambda table_name, column_name: bool(  # type: ignore[method-assign]
         table_name == "domain_event_outbox"
         and column_name
         in {
             "account_id",
+            "project_id",
+            "workflow_id",
             "job_id",
             "severity",
             "summary",
@@ -536,6 +543,9 @@ def test_finish_job_updates_terminal_state_and_runtime_callbacks() -> None:
     )
     assert "job.terminal.memory_curation_requested" in outbox_params
     assert "job-terminal-memory:9" in outbox_params
+    assert account_id in outbox_params
+    assert project_id in outbox_params
+    assert "example.workflow" in outbox_params
     assert any(
         params == (None, "boom", 9)
         for _sql, params in logger.conn.calls

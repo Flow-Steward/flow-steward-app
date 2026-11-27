@@ -10,6 +10,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from core.application.jobs.workflow_identity import resolve_job_workflow_id
 from core.infrastructure.db.db_pool import transaction_connection
 from core.infrastructure.db.platform_logger_jobs_mixin import (
     TERMINAL_MEMORY_CURATION_EVENT_TYPE,
@@ -24,15 +25,30 @@ _JOB_KEY_VIOLATION = re.compile(r"job_id", re.IGNORECASE)
 
 def _record_result(event_store: Any, row: dict[str, Any], *, status: str) -> None:
     job_id = str(row.get("job_id") or row.get("aggregate_id") or "").strip()
+    account_id = str(row.get("account_id") or "").strip()
+    project_id = row.get("project_id")
+    workflow_id = row.get("workflow_id")
+    envelope = dict(row.get("envelope") or {})
+    if not account_id or not project_id:
+        # Older pending rows carried only a job and the installation default.
+        job = event_store.get_job(job_id)
+        if not job or not job.get("account_id") or not job.get("project_id"):
+            return
+        account_id = str(job["account_id"])
+        project_id = job["project_id"]
+        workflow_id = resolve_job_workflow_id(job) or None
+        envelope.update(account_id=account_id, project_id=project_id, workflow_id=workflow_id)
     event_store.record_domain_event(
         event_id=str(row.get("event_id") or "").strip(),
         event_type=TERMINAL_MEMORY_CURATION_EVENT_TYPE,
-        account_id=str(row.get("account_id") or "").strip(),
+        account_id=account_id,
+        project_id=project_id,
+        workflow_id=workflow_id,
         job_id=job_id,
         aggregate_type="job",
         aggregate_id=job_id,
         payload=dict(row.get("payload") or {}),
-        envelope=dict(row.get("envelope") or {}),
+        envelope=envelope,
         status=status,
         summary=f"Terminal job memory curation {status}",
     )

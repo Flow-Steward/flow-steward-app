@@ -76,6 +76,8 @@ def test_terminal_curation_batch_claims_only_terminal_events_and_marks_success()
             {
                 "id": "outbox-1",
                 "account_id": "acct-1",
+                "project_id": "project-1",
+                "workflow_id": "shared.workflow",
                 "event_id": "job-terminal-memory:job-1",
                 "event_type": TERMINAL_MEMORY_CURATION_EVENT_TYPE,
                 "job_id": "job-1",
@@ -123,6 +125,8 @@ def test_terminal_curation_batch_claims_only_terminal_events_and_marks_success()
             "event_id": "job-terminal-memory:job-1",
             "event_type": TERMINAL_MEMORY_CURATION_EVENT_TYPE,
             "account_id": "acct-1",
+            "project_id": "project-1",
+            "workflow_id": "shared.workflow",
             "job_id": "job-1",
             "aggregate_type": "job",
             "aggregate_id": "job-1",
@@ -145,6 +149,8 @@ def test_terminal_curation_batch_releases_failed_event_for_retry() -> None:
             {
                 "id": "outbox-2",
                 "account_id": "acct-1",
+                "project_id": "project-1",
+                "workflow_id": "shared.workflow",
                 "event_id": "job-terminal-memory:job-2",
                 "event_type": TERMINAL_MEMORY_CURATION_EVENT_TYPE,
                 "job_id": "job-2",
@@ -187,6 +193,8 @@ def test_terminal_curation_batch_releases_failed_event_for_retry() -> None:
             "event_id": "job-terminal-memory:job-2",
             "event_type": TERMINAL_MEMORY_CURATION_EVENT_TYPE,
             "account_id": "acct-1",
+            "project_id": "project-1",
+            "workflow_id": "shared.workflow",
             "job_id": "job-2",
             "aggregate_type": "job",
             "aggregate_id": "job-2",
@@ -272,6 +280,8 @@ def _curation_row() -> dict:
         "job_id": "job-1",
         "event_id": "event-1",
         "account_id": "account-1",
+        "project_id": "project-1",
+        "workflow_id": "shared.workflow",
         "claim_token": "token-1",
         "claim_version": 1,
         "payload": {},
@@ -510,3 +520,35 @@ def test_a_violation_naming_the_job_key_is_still_treated_as_vanished() -> None:
 
     statuses = [kwargs.get("status") for _outbox, kwargs in store.status_calls]
     assert statuses == ["published"], statuses
+
+
+def test_terminal_curation_attributes_legacy_pending_event_to_durable_job() -> None:
+    from core.infrastructure.runtime.worker.terminal_curation import _record_result
+
+    class LegacyEventStore(_EventStore):
+        def get_job(self, job_id):
+            assert job_id == "legacy-job"
+            return {
+                "account_id": "owner-account",
+                "project_id": "owner-project",
+                "selected_workflow_key": "owner.workflow",
+            }
+
+    store = LegacyEventStore([])
+    _record_result(
+        store,
+        {
+            "account_id": "installation-default",
+            "job_id": "legacy-job",
+            "event_id": "job-terminal-memory:legacy-job",
+            "envelope": {"account_id": "installation-default"},
+            "payload": {"terminal_status": "completed"},
+        },
+        status="succeeded",
+    )
+
+    event = store.ledger_calls[0]
+    assert event["account_id"] == "owner-account"
+    assert event["project_id"] == "owner-project"
+    assert event["workflow_id"] == "owner.workflow"
+    assert event["envelope"]["account_id"] == "owner-account"

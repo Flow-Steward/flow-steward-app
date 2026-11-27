@@ -205,6 +205,21 @@ def test_two_accounts_complete_overlapping_jobs(
         ).fetchall()
         assert len(events) == len(expected_events), events
         assert set(events) == expected_events
+        curation_events = conn.execute(
+            """
+            SELECT job_id::text, account_id::text, project_id::text, workflow_id,
+                   payload_jsonb->>'terminal_status'
+            FROM domain_event_outbox
+            WHERE job_id = ANY(%s::uuid[])
+              AND event_type = 'job.terminal.memory_curation_requested'
+            """,
+            (list(accounts),),
+        ).fetchall()
+        assert len(curation_events) == len(expected_events)
+        assert set(curation_events) == {
+            (job_id, account_id, project_id, workflow_id, "completed")
+            for job_id, account_id, project_id, workflow_id, _ in expected_events
+        }
 
     finally:
         conn.rollback()
