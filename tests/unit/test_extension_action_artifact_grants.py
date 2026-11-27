@@ -8,7 +8,9 @@ action service an artifact plane, so File Transfer ``fetch_file`` answered
 
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -16,14 +18,17 @@ import pytest
 from core.application.extensions import operation_targets
 from core.application.extensions.artifact_dataset_plane_v2 import ArtifactDatasetPlane
 from core.application.extensions.artifact_storage import LocalFilesystemStorageAdapter
+from core.application.extensions.direct_artifact_input import authorize_direct_artifact_input
 from core.application.extensions.runtime_grants import (
     FS_EXTENSION_TRUSTED_LOCAL_FS_ARTIFACT_GRANTS_ENV,
 )
 from core.application.management.command_service_runtime import (
     create_extension_binding_service,
 )
-from core.application.management.errors import ServiceUnavailableError
-from core.application.management.requests import ExtensionActionRequest
+from core.application.management.command_services_tool_execution import ToolExecutionService
+from core.application.management.errors import ServiceForbiddenError, ServiceUnavailableError
+from core.application.management.query_services_job_core_mixin import JobQueryServiceCoreMixin
+from core.application.management.requests import ExtensionActionRequest, ExtensionInvokeRequest
 from core.application.management.scope import ScopeContext
 from core.infrastructure.extension_runtime import extension_runtime
 
@@ -73,7 +78,7 @@ def _declare_fetch_file_outputs(extension: dict[str, Any], output_names: list[st
     extension["compiled_manifest"] = {"operation_manifest": [operation]}
 
 
-def _service(get_artifact_plane=None, extension=None):
+def _service(get_artifact_plane=None, extension=None, *, authorize_artifact_input=None):
     extension = extension or _extension()
     return create_extension_binding_service(
         get_logger=_Store,
@@ -84,6 +89,7 @@ def _service(get_artifact_plane=None, extension=None):
         extension_operation_handler_mode=lambda *_args, **_kwargs: "extension",
         extension_operation_failure_status=lambda _invocation: 400,
         get_artifact_plane=get_artifact_plane,
+        authorize_artifact_input=authorize_artifact_input,
     )
 
 
@@ -522,3 +528,120 @@ def test_direct_action_suppresses_success_when_confirmed_presentation_commit_fai
     assert "grant_outputs" not in finalize_invocation
     assert plane._storage.get(f"artifacts/{receipt['artifact_id']}/_presentation.json") is None
     assert plane.read_artifact_bytes(receipt["artifact_id"], max_size_bytes=1000) == body
+
+
+@pytest.mark.parametrize("operation", ["action", "invoke"])
+def test_direct_artifact_grants_use_originating_workflow_read_permission(
+    operation: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv(FS_EXTENSION_TRUSTED_LOCAL_FS_ARTIFACT_GRANTS_ENV, "1")
+    plane = ArtifactDatasetPlane(
+        storage=LocalFilesystemStorageAdapter(root_dir=str(tmp_path / "artifacts"))
+    )
+    project_id = "11111111-1111-4111-8111-111111111111"
+    jobs = {
+        "job-a": {"id": "job-a", "selected_workflow": "workflow-a"},
+        "job-b": {"id": "job-b", "selected_workflow": "workflow-b"},
+    }
+    for job in jobs.values():
+        job.update(account_id="account-1", project_id=project_id)
+    store = SimpleNamespace(
+        get_job=jobs.get,
+        get_project=lambda _: {"id": project_id, "account_id": "account-1"},
+        get_extension=lambda *_args, **_kwargs: _extension(),
+    )
+    job_reader = JobQueryServiceCoreMixin(
+        get_logger=lambda: store,
+        serialize_attention_job_row=dict,
+        serialize_awaiting_approval_job_row=dict,
+        job_attention_group=lambda *_args: "done",
+        build_runtime_payload_for_api=lambda *_args: {},
+        resolve_artifact=plane.get_artifact,
+    )
+    authorize = partial(
+        authorize_direct_artifact_input,
+        get_job_artifact_download=job_reader.get_job_artifact_download,
+    )
+    scope = ScopeContext(
+        account_id="account-1",
+        permissions={"jobs.read", "extensions.use"},
+        project_permissions={project_id: {"jobs.read", "extensions.use"}},
+        workflow_permissions={project_id: {"workflow-b": {"extensions.use"}}},
+        project_id=project_id,
+        allowed_project_ids={project_id},
+    )
+    handles = {}
+    for name, owner in (
+        ("allowed", {"job_id": "job-a"}),
+        ("restricted", {"job_id": "job-b"}),
+        ("legacy", {}),
+    ):
+        handle, _ = plane.create_artifact(
+            owner_scope={"account_id": "account-1", "project_id": project_id, **owner},
+            run_id=owner.get("job_id", "job-a"),
+            step_id="file-output",
+            filename="document.txt",
+            content_type="text/plain",
+            body=b"file contents",
+        )
+        handles[name] = handle.artifact_id
+
+    seen = []
+
+    def run(*_args, **kwargs):
+        seen.extend(kwargs["artifact_inputs"])
+        return {"status": "succeeded", "response": {"ok": True, "result": {}}}
+
+    if operation == "action":
+        monkeypatch.setattr(extension_runtime, "run_extension_action", run)
+        monkeypatch.setattr(
+            _Store,
+            "get_project_connection",
+            lambda self, **_kwargs: {
+                "connection_id": "connection-1",
+                "account_id": "account-1",
+                "project_id": project_id,
+                "extension_id": "fixture.files",
+                "extension_install_id": "install-1",
+                "connection_type": "dropbox_account",
+                "enabled": True,
+            },
+        )
+        binding_service = create_extension_binding_service(
+            get_logger=_Store,
+            get_operation_store=_Store,
+            get_project_by_id=store.get_project,
+            resolve_extension_runtime_record=lambda *_args, **_kwargs: (_extension(), _Store()),
+            extension_identifier=lambda _extension: "fixture.files",
+            extension_operation_handler_mode=lambda *_args, **_kwargs: "extension",
+            extension_operation_failure_status=lambda _invocation: 400,
+            get_artifact_plane=lambda: plane,
+            authorize_artifact_input=authorize,
+        )
+
+        def execute(artifact_id):
+            binding_service.execute_action(
+                "fixture.files",
+                "fetch_file",
+                ExtensionActionRequest(
+                    target={"connection_id": "connection-1"}, artifact_inputs=[artifact_id]
+                ),
+                scope=scope,
+            )
+    else:
+        monkeypatch.setattr(extension_runtime, "run_extension_invocation", run)
+        tool_service = ToolExecutionService(
+            get_logger=lambda: store, artifact_plane=plane, authorize_artifact_input=authorize
+        )
+
+        def execute(artifact_id):
+            tool_service.invoke_extension(
+                "fixture.files", ExtensionInvokeRequest(artifact_inputs=[artifact_id]), scope=scope
+            )
+
+    for artifact_id in (handles["restricted"], handles["legacy"], "unknown-handle"):
+        with pytest.raises(ServiceForbiddenError, match=r"^Artifact access denied$"):
+            execute(artifact_id)
+    assert seen == []
+    execute(handles["allowed"])
+    assert [grant["artifact_id"] for grant in seen] == [handles["allowed"]]

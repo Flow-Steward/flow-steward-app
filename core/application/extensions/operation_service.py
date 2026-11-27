@@ -24,6 +24,7 @@ from core.application.management.errors import (
 from core.application.management.guards import require_project_access
 from core.application.management.scope import ScopeContext, normalize_scope, scope_audit_fields
 
+from .direct_artifact_input import ArtifactInputAuthorizer
 from .lifecycle_ports import ERR_EXTENSION_NOT_FOUND
 from .operation_audit import _log_action_invocation
 from .operation_context import ExtensionOperationHandlerMode as ExtensionOperationHandlerMode
@@ -131,6 +132,7 @@ class ExtensionOperationService:
         command_dispatch_service_factory: ExtensionCommandDispatchServiceFactory | None = None,
         artifact_plane: Any | None = None,
         get_artifact_plane: Callable[[], Any] | None = None,
+        authorize_artifact_input: ArtifactInputAuthorizer | None = None,
     ) -> None:
         self._get_logger: Callable[[], Any] = get_logger
         #: The store operations persist through. Separate from the lifecycle
@@ -158,6 +160,7 @@ class ExtensionOperationService:
         #: service never builds storage (the local backend creates its root
         #: directory) for commands that never touch an artifact.
         self._get_artifact_plane = get_artifact_plane
+        self._authorize_artifact_input = authorize_artifact_input
 
     @staticmethod
     def _assert_operation_within_extension_scope(
@@ -768,7 +771,15 @@ class ExtensionOperationService:
         )
         if not context.suppressed_test_mode and _action_requests_grants(context.body):
             # Before any external effect is claimed, so the caller sees why.
-            self._require_artifact_plane()
+            plane = self._require_artifact_plane()
+            from core.application.extensions import runtime_grants
+
+            runtime_grants.authorize_direct_artifact_inputs(
+                plane,
+                list(getattr(context.body, "artifact_inputs", None) or []),
+                scope=context.resolved_scope,
+                authorize=self._authorize_artifact_input,
+            )
         hydrated_secrets, secret_budget_exceeded = _hydrated_action_secret_values(context)
         if secret_budget_exceeded:
             invocation = _secret_exposure_invocation(

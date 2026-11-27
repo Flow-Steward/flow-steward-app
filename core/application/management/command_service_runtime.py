@@ -376,6 +376,7 @@ def create_extension_binding_service(
     extension_query_service_factory=None,
     get_operation_store=None,
     get_artifact_plane=None,
+    authorize_artifact_input=None,
 ) -> ExtensionBindingService:
     return ExtensionBindingService(
         get_logger=get_logger,
@@ -391,6 +392,7 @@ def create_extension_binding_service(
         get_extension_runtime_store=get_extension_runtime_store,
         extension_query_service_factory=extension_query_service_factory,
         get_artifact_plane=get_artifact_plane,
+        authorize_artifact_input=authorize_artifact_input,
     )
 
 
@@ -407,12 +409,14 @@ def create_tool_execution_service(
     artifact_plane=None,
     event_command_service_factory=None,
     get_extension_store=None,
+    authorize_artifact_input=None,
 ) -> ToolExecutionService:
     return ToolExecutionService(
         get_logger=get_logger,
         artifact_plane=artifact_plane,
         event_command_service_factory=event_command_service_factory,
         get_extension_store=get_extension_store,
+        authorize_artifact_input=authorize_artifact_input,
     )
 
 

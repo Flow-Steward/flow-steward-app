@@ -272,6 +272,16 @@ def _build_composed_service_factories(
             **workflow_resume_command_ports(),
         )
     )
+    from core.application.extensions.direct_artifact_input import authorize_direct_artifact_input
+
+    def authorize_artifact_input(artifact_id, metadata, scope):
+        authorize_direct_artifact_input(
+            artifact_id,
+            metadata,
+            scope,
+            get_job_artifact_download=job_query_service().get_job_artifact_download,
+        )
+
     extension_binding_service = runtime._command_service_runtime.build_extension_binding_service_factory(
         # Lifecycle keeps the identity store. Operations — the path the
         # interface actually exercises — get the store that can persist
@@ -283,6 +293,7 @@ def _build_composed_service_factories(
         # Direct actions mint and read artifacts through the same plane as
         # workflow connector steps; without it their grant fields were dropped.
         get_artifact_plane=lambda: runtime._artifact_plane,
+        authorize_artifact_input=authorize_artifact_input,
         get_project_by_id=lambda project_id: get_project_store().get_project(project_id),
         resolve_extension_runtime_record=lambda extension_id, *, account_id=None: (
             resolve_extension_runtime_record(
@@ -365,6 +376,7 @@ def _build_composed_service_factories(
                 # already uses.
                 get_extension_store=get_integration_store,
                 artifact_plane=runtime._artifact_plane,
+                authorize_artifact_input=authorize_artifact_input,
                 event_command_service_factory=event_command_service,
             )
         ),

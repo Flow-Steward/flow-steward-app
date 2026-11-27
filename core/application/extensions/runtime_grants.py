@@ -18,6 +18,7 @@ from core.application.management.errors import (
 from core.infrastructure.config.runtime_env import runtime_env as _runtime_env
 
 from .artifact_presentation import ArtifactPresentationAuthorization
+from .direct_artifact_input import ArtifactInputAuthorizer
 
 _TOKEN_APPLICATION_OCTET_STREAM = "application/octet-stream"
 _TOKEN_APPLICATION_JSON = "application/json"
@@ -625,6 +626,21 @@ def _grant_request_rows(values: list[Any] | None, *, kind: str) -> list[dict[str
             row["content_type"] = content_type
         rows.append(row)
     return rows
+
+
+def authorize_direct_artifact_inputs(
+    plane: Any,
+    inputs: list[Any],
+    *,
+    scope: Any,
+    authorize: ArtifactInputAuthorizer | None,
+) -> None:
+    """Authorize request-supplied artifact IDs before any provider work is claimed."""
+    if authorize is None:
+        return
+    rows = _grant_request_rows(inputs, kind="artifact")
+    for object_id in dict.fromkeys(row["id"] for row in rows):
+        authorize(object_id, meta_for_grant(plane, object_id, kind="artifact"), scope)
 
 
 def prepare_extension_grants(

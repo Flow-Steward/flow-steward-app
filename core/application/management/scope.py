@@ -14,6 +14,7 @@ from core.application.auth.principal import (
     principal_allowed_project_ids,
     principal_allowed_workflow_ids,
     principal_allowed_workspace_ids,
+    principal_scopes,
     principal_user_id,
 )
 
@@ -356,6 +357,7 @@ def scope_from_principal(
         allowed_workspace_ids=frozenset(principal_allowed_workspace_ids(principal_dict)),
         allowed_project_ids=frozenset(principal_allowed_project_ids(principal_dict)),
         allowed_workflow_ids=frozenset(principal_allowed_workflow_ids(principal_dict)),
+        token_scopes=frozenset(principal_scopes(principal_dict)),
         user_timezone=user_tz,
         permissions=_permission_keys((principal_dict or {}).get("permissions")),
         project_permissions=_project_permission_keys(

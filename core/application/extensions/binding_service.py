@@ -38,6 +38,7 @@ from .binding_context import (
 )
 from .binding_projection_service import ExtensionBindingProjectionService
 from .catalog_secret_update import CatalogSecretUpdate
+from .direct_artifact_input import ArtifactInputAuthorizer
 from .direct_effect_recovery import DirectEffectRecoveryService
 from .direct_effect_recovery_models import (
     DirectEffectDecisionRequest,
@@ -78,6 +79,7 @@ class ExtensionBindingService:
         extension_query_service_factory: ExtensionQueryServiceFactory | None = None,
         artifact_plane: Any | None = None,
         get_artifact_plane: Callable[[], Any] | None = None,
+        authorize_artifact_input: ArtifactInputAuthorizer | None = None,
         archive_lifecycle_capability: ExtensionArchiveLifecycleCapability | None = None,
     ) -> None:
         self._get_logger = get_logger
@@ -175,6 +177,7 @@ class ExtensionBindingService:
             command_dispatch_service_factory=command_dispatch_service_factory,
             artifact_plane=artifact_plane,
             get_artifact_plane=get_artifact_plane,
+            authorize_artifact_input=authorize_artifact_input,
         )
         self._direct_effect_recovery = DirectEffectRecoveryService(
             get_operation_store=get_operation_store,
