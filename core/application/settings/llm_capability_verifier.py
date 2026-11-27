@@ -251,9 +251,9 @@ def run_capability_suite(
     anthropic = provider_type == "anthropic"
     tools: list[Mapping[str, Any]] = [_PROBE_TOOL]
     if anthropic:
-        from langchain_anthropic.chat_models import convert_to_anthropic_tool
+        from core.application.orchestration.model_provider import strict_anthropic_tool
 
-        tools = [convert_to_anthropic_tool(_PROBE_TOOL["function"], strict=True)]
+        tools = [strict_anthropic_tool(_PROBE_TOOL["function"])]
     # Some Claude models reject forced calls. The prompt asks for the call,
     # and the probe still requires the exact tool name and arguments.
     tool_model = model.bind_tools(

@@ -44,6 +44,13 @@ _ANTHROPIC_SAMPLING_MODELS = re.compile(
 )
 
 
+def strict_anthropic_tool(function_schema: dict[str, Any]) -> dict[str, Any]:
+    """Convert a function definition to the Claude SDK's strict native tool format."""
+    from langchain_anthropic.chat_models import convert_to_anthropic_tool
+
+    return dict(convert_to_anthropic_tool(function_schema, strict=True))
+
+
 @cache
 def _pinned_google_chat_model_class(base_class: type[Any]) -> type[Any]:
     """Override the wrapper validator that rebuilds an injected GenAI client."""
