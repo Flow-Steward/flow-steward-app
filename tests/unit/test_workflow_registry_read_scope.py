@@ -223,6 +223,46 @@ def test_changelog_workflow_alias_refuses_unlinked_definition_before_reading(
     registry.db.diff_entity_history.assert_not_called()
 
 
+@pytest.mark.parametrize("suffix", ["", "?entity_type=workflow", f"?entity_id={_ALLOWED}"])
+@pytest.mark.parametrize(
+    "limit",
+    [
+        {"allowed_workflow_ids": {_ALLOWED}},
+        {"allowed_project_ids": {"101"}},
+        {"allowed_workspace_ids": {"home"}},
+        {"project_permissions": {}},
+    ],
+)
+def test_changelog_aggregate_refuses_restricted_admin_token_before_read(registry, suffix, limit):
+    scope = ScopeContext(
+        account_id=DEFAULT_ACCOUNT_ID,
+        principal_type="admin",
+        auth_source="pat",
+        token_scopes={"registry.read"},
+        **limit,
+    )
+    response = registry.client(scope).get(f"/api/changelog{suffix}")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Changelog not found."}
+    registry.db.get_changelog.assert_not_called()
+
+
+def test_changelog_aggregate_allows_unrestricted_authenticated_admin(registry):
+    scope = ScopeContext(
+        account_id=DEFAULT_ACCOUNT_ID,
+        principal_type="admin",
+        auth_source="local",
+    )
+    response = registry.client(scope).get("/api/changelog")
+
+    assert response.status_code == 200
+    assert response.json() == []
+    registry.db.get_changelog.assert_called_once_with(
+        entity_type=None, entity_id=None, limit=50, account_id=DEFAULT_ACCOUNT_ID
+    )
+
+
 def test_changelog_allows_history_for_linked_workflow(registry, limited_operator):
     response = registry.client(limited_operator).get(f"/api/changelog/workflow/{_ALLOWED}/history")
 

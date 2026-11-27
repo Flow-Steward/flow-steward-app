@@ -20,6 +20,7 @@ from core.application.management.guards import (
     require_account_access,
     require_project_access,
     require_workflow_access,
+    workflow_has_place_limit,
 )
 from core.application.management.scope import normalize_scope
 from core.application.registry.changelog_projection import (
@@ -388,14 +389,17 @@ def get_changelog(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ):
     """Get changelog entries with optional filters."""
-    db = _get_db()
-    if not entity_type or not entity_id:
+    scope = _request_scope(request)
+    aggregate = not entity_type or not entity_id
+    if aggregate:
         _require_admin_request(request)
-    else:
+        if scope.allowed_workflow_ids or workflow_has_place_limit(scope):
+            raise HTTPException(status_code=404, detail="Changelog not found.")
+    db = _get_db()
+    if not aggregate:
         normalized_type = _assert_entity_type_supported(entity_type)
         _assert_targeted_workflow_read(request, db, normalized_type, entity_id)
         _assert_entity_scope(request, db, entity_type=normalized_type, entity_id=entity_id)
-    scope = _request_scope(request)
     rows = db.get_changelog(
         entity_type=entity_type,
         entity_id=entity_id,
