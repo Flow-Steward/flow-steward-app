@@ -394,7 +394,6 @@ export function ConfirmUserActionDialog({
   const deleting = confirmAction?.kind === "delete";
   const removing = confirmAction?.kind === "remove";
   const label = confirmAction ? userLabel(confirmAction.user) : "user";
-  const firstName = confirmAction ? label.split(" ")[0] : "The user";
   const authenticator = confirmAction ? authenticatorConfirmation(confirmAction.kind, label, t) : null;
   const resetAuthenticator = confirmAction?.kind === "reset";
   return (
@@ -411,12 +410,12 @@ export function ConfirmUserActionDialog({
       }
       description={
         removing
-          ? t("react.settings.value1_keeps_their_other_companies", "{value1} loses access to this company only and keeps their other companies, password and history.", { value1: String(firstName) })
+          ? t("react.settings.value1_keeps_their_other_companies", "{value1} loses access to this company only and keeps their other companies, password and history.", { value1: label })
           : authenticator?.description ?? (reset
-          ? t("react.settings.value1_must_choose_a_new_password_at_next_sign_in_other_active_sessions_will_be_revoked", "{value1} must choose a new password at next sign-in. Other active sessions will be revoked.", { value1: String(firstName) })
+          ? t("react.settings.value1_must_choose_a_new_password_at_next_sign_in_other_active_sessions_will_be_revoked", "{value1} must choose a new password at next sign-in. Other active sessions will be revoked.", { value1: label })
           : deleting
-            ? t("react.settings.value1_will_be_removed_from_the_user_inventory_historical_workflow_job_and_audit_records_are_retained", "{value1} will be removed from the user inventory. Historical workflow, job, and audit records are retained.", { value1: String(firstName) })
-            : t("react.settings.value1_will_no_longer_be_able_to_sign_in_existing_roles_are_retained", "{value1} will no longer be able to sign in. Existing roles are retained.", { value1: String(firstName) }))
+            ? t("react.settings.value1_will_be_removed_from_the_user_inventory_historical_workflow_job_and_audit_records_are_retained", "{value1} will be removed from the user inventory. Historical workflow, job, and audit records are retained.", { value1: label })
+            : t("react.settings.value1_will_no_longer_be_able_to_sign_in_existing_roles_are_retained", "{value1} will no longer be able to sign in. Existing roles are retained.", { value1: label }))
       }
       eyebrow={removing ? t("react.settings.users_access", "Users & access") : authenticator || reset ? t("react.settings.sign_in", "Sign-in") : deleting ? t("react.settings.delete_user", "Delete user") : t("react.settings.user_status", "User status")}
       footer={

@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import type { ReactNode } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Link, MemoryRouter, Route, Routes } from "react-router";
 
 import type { AuthSession } from "@/lib/auth/AuthProvider";
@@ -8,6 +9,7 @@ import type * as AuthGuards from "@/lib/auth/guards";
 import { useAuth } from "@/lib/auth/useAuth";
 import { AppRouter, HomeGate } from "@/app/router";
 import { I18nContext, fallbackContext } from "@/lib/i18n/context";
+import { queryKeys } from "@/lib/query/keys";
 import { sessionUser, type SystemRole } from "@/test/role-permissions";
 
 vi.mock("@/lib/auth/useAuth", () => ({
@@ -217,6 +219,26 @@ describe("AppRouter", () => {
       expect(screen.queryByRole("heading", { name: "This page is not available." })).not.toBeInTheDocument();
     },
   );
+
+  it("shows the empty Sections landing immediately when the account has no published sections", () => {
+    globalThis.history.pushState({}, "", "/sections");
+    mockedUseAuth.mockReturnValue({
+      error: null,
+      isAuthenticated: true,
+      logout: vi.fn(async () => undefined),
+      refresh: vi.fn(async () => undefined),
+      switchAccount: vi.fn(async () => undefined),
+      session: createSession({ authenticated: true, user: sessionUser("operator") }),
+      status: "authenticated",
+    });
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(queryKeys.operatorSections, []);
+
+    render(<QueryClientProvider client={queryClient}><AppRouter /></QueryClientProvider>);
+
+    expect(screen.getByText("No sections yet")).toBeVisible();
+    expect(screen.getByText(/No workflow is published for you yet/)).toBeVisible();
+  });
 
   it("renders settings hub control surfaces registered without a dedicated component", async () => {
     globalThis.history.pushState({}, "", "/settings/custom-module");

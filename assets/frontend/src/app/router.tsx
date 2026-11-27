@@ -18,6 +18,7 @@ import { PasswordLengthNotice } from "@/pages/auth/login/password-length-notice"
 import { PublicAuthMotionLayout } from "@/pages/auth/public-auth-motion";
 import { ResetPasswordPage } from "@/pages/auth/reset-password";
 import { DashboardPage } from "@/pages/dashboard";
+import { OperatorSectionsHomePage } from "@/pages/operator/home";
 import { firstStringFromUnknownValue } from "@/lib/utils/unknown-values";
 import { trimRepeatedEdges } from "@/lib/utils/string-normalization";
 
@@ -35,7 +36,6 @@ const MonitoringPage = lazyNamed(() => import("@/pages/monitoring"), "Monitoring
 const ProjectsDetailPage = lazyNamed(() => import("@/pages/projects/detail"), "ProjectsDetailPage");
 const ProjectsListPage = lazyNamed(() => import("@/pages/projects/list"), "ProjectsListPage");
 const OperatorSectionPage = lazyNamed(() => import("@/pages/operator/section-page"), "OperatorSectionPage");
-const OperatorSectionsHomePage = lazyNamed(() => import("@/pages/operator/home"), "OperatorSectionsHomePage");
 const OperatorJobPage = lazyNamed(() => import("@/pages/operator/job-page"), "OperatorJobPage");
 const RegistryAgentsPage = lazyNamed(() => import("@/pages/registry/agents"), "RegistryAgentsPage");
 const RegistryAgentsDetailPage = lazyNamed(

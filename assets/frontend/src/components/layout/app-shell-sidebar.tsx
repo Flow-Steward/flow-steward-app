@@ -409,7 +409,7 @@ function AccountMenu({
               <button
                 aria-checked={option.id === currentAccountId}
                 aria-label={option.displayName}
-                className="fs-shell-menu__item"
+                className="fs-shell-menu__item fs-app-sidebar__account-option"
                 key={option.id}
                 onClick={() => {
                   if (option.id !== currentAccountId) onAccountChange(option.id);

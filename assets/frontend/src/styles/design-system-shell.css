@@ -499,6 +499,7 @@
 .fs-app-sidebar__account-panel {
   top: auto;
   bottom: 0;
+  width: 280px;
 }
 
 .fs-app-sidebar__workspace-trigger,
@@ -732,6 +733,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.fs-app-sidebar__account-option .fs-shell-menu__item-label {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .fs-shell-menu__item-shortcut {

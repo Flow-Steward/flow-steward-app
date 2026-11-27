@@ -318,14 +318,14 @@ describe("SettingsUsersPage", () => {
     await user.click(await screen.findByRole("button", { name: "Actions for Maya Chen" }));
     await user.click(screen.getByRole("menuitem", { name: "Require password reset" }));
     const resetDialog = await screen.findByRole("alertdialog", { name: "Require a password reset for Maya Chen?" });
-    expect(within(resetDialog).getByText("Maya must choose a new password at next sign-in. Other active sessions will be revoked.")).toBeVisible();
+    expect(within(resetDialog).getByText("Maya Chen must choose a new password at next sign-in. Other active sessions will be revoked.")).toBeVisible();
     expect(within(resetDialog).getByText("All other sessions will end.")).toBeVisible();
     await user.click(within(resetDialog).getByRole("button", { name: "Close password reset confirmation" }));
 
     await user.click(screen.getByRole("button", { name: "Actions for Maya Chen" }));
     await user.click(screen.getByRole("menuitem", { name: "Deactivate user" }));
     const deactivateDialog = await screen.findByRole("alertdialog", { name: "Deactivate Maya Chen?" });
-    expect(within(deactivateDialog).getByText("Maya will no longer be able to sign in. Existing roles are retained.")).toBeVisible();
+    expect(within(deactivateDialog).getByText("Maya Chen will no longer be able to sign in. Existing roles are retained.")).toBeVisible();
     expect(within(deactivateDialog).getByText("Sign-in access stops immediately.")).toBeVisible();
     expect(within(deactivateDialog).getByRole("button", { name: "Close deactivate user confirmation" })).toBeVisible();
   });
@@ -339,6 +339,7 @@ describe("SettingsUsersPage", () => {
     await user.click(screen.getByRole("menuitem", { name: "Delete user" }));
 
     const dialog = await screen.findByRole("alertdialog", { name: "Delete Maya Chen?" });
+    expect(within(dialog).getByText("Maya Chen will be removed from the user inventory. Historical workflow, job, and audit records are retained.")).toBeVisible();
     expect(within(dialog).getByText(/sessions and personal access tokens will be revoked/i)).toBeVisible();
     expect(mockedDeleteUser).not.toHaveBeenCalled();
 
