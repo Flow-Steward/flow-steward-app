@@ -25,6 +25,7 @@ EXPECTED: dict[str, tuple[str, ...]] = {
         "unlock",
         "set-active",
         "set-roles",
+        "reassign-owner",
         "issue-bootstrap-token",
     ),
     "extensions": (
@@ -32,6 +33,7 @@ EXPECTED: dict[str, tuple[str, ...]] = {
         "show",
         "health",
         "install",
+        "install-catalog",
         "uninstall",
         "enable",
         "disable",
@@ -90,6 +92,7 @@ EXPECTED: dict[str, tuple[str, ...]] = {
     "reports": ("generate", "get", "diagnostics"),
     "database": (
         "status",
+        "preflight",
         "upgrade",
         "bootstrap-seed",
         "generate-migration",

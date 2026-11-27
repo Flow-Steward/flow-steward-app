@@ -89,6 +89,7 @@ def test_database_phase2_tree_contains_only_approved_leaves() -> None:
 
     assert tree["database"] == [
         "status",
+        "preflight",
         "upgrade",
         "bootstrap-seed",
         "generate-migration",

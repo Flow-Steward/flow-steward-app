@@ -203,7 +203,9 @@ def test_users_api_and_cli_delegate_to_same_application_service_methods() -> Non
                         "username": command.email,
                         "email": command.email,
                         "password_hash": "must-not-cross-boundary",
-                        "roles": command.roles,
+                        "roles": [command.role],
+                        "account_id": command.account_id,
+                        "account_ids": command.account_ids,
                     }
                 ),
             )
@@ -261,13 +263,14 @@ def test_users_api_and_cli_delegate_to_same_application_service_methods() -> Non
             UserCreateInput(
                 email="cli@example.com",
                 password="Password123!",
-                roles=["viewer"],
+                role="viewer",
                 actor="operator@example.com",
             ),
         )
     )
 
-    assert api_response.status_code == 200
+    assert api_response.status_code == 200, api_response.text
+    assert api_response.json()["user"]["roles"] == ["viewer"]
     assert "password_hash" not in api_response.json()["user"]
     assert "password_hash" not in cli_result.model_dump(mode="json")["user"]
     assert [type(command) for command, _context in service.calls] == [
