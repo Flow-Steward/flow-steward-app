@@ -7,7 +7,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from core.application.extensions.extension_catalog_contracts import ExtensionCatalogInstallRequest
+from core.application.extensions.extension_catalog_contracts import ExtensionCatalogInstallCommand
 from core.application.extensions.identity import normalize_extension_id
 from core.application.extensions.scaffold_contracts import (
     ExtensionScaffoldCreateInput,
@@ -295,7 +295,7 @@ EXTENSIONS_INSTALL_CATALOG_SPEC = CommandSpec(
             option_name="--approve-browser-authority",
         ),
     ),
-    input_model=ExtensionCatalogInstallRequest,
+    input_model=ExtensionCatalogInstallCommand,
     result_model=ExtensionArchiveInstallResultView,
     plan_builder_ref=None,
     confirmation_policy_ref=None,

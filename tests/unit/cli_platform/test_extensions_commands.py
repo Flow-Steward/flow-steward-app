@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import subprocess
@@ -14,6 +15,7 @@ from unittest.mock import patch
 
 import pytest
 from click.testing import CliRunner
+from pydantic import ValidationError
 
 from core.application.extensions.scaffold import ExtensionScaffoldService
 from core.application.management.query_models import (
@@ -275,6 +277,28 @@ def test_install_catalog_delegates_a_pinned_release(monkeypatch: pytest.MonkeyPa
         "release_sha256": "a" * 64,
         "approved_browser_authority_impact_hash": "",
     }
+
+
+def test_install_catalog_rejects_secret_update_trust_before_calling_service() -> None:
+    _, runtime = _app_and_runtime()
+    payload = {
+        "extension_id": "acme.crm-sync",
+        "version": "1.2.3",
+        "release_sha256": "a" * 64,
+        "secret_update_trust": {
+            "repository": "acme/crm-sync",
+            "install_id": "install-1",
+            "release_id": "release-1",
+            "descriptor_sha256": "b" * 64,
+        },
+    }
+
+    with pytest.raises(ValidationError) as exc:
+        asyncio.run(ServiceRegistry(runtime).invoke("extensions.install-catalog", payload))
+
+    assert [(error["loc"], error["type"]) for error in exc.value.errors()] == [
+        (("secret_update_trust",), "extra_forbidden")
+    ]
 
 
 def test_extension_lifecycle_leaves_delegate_to_shared_services(tmp_path: Path) -> None:

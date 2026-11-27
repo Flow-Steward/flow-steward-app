@@ -20,8 +20,8 @@ class CatalogSecretUpdateTrustRequest(BaseModel):
     descriptor_sha256: str = Field(min_length=1, max_length=80)
 
 
-class ExtensionCatalogInstallRequest(BaseModel):
-    """The exact release selected from the published catalog."""
+class ExtensionCatalogInstallCommand(BaseModel):
+    """The pinned release and browser authority approval accepted by the install command."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -31,6 +31,11 @@ class ExtensionCatalogInstallRequest(BaseModel):
     approved_browser_authority_impact_hash: str = Field(
         default="", max_length=64, pattern=r"^(?:|[a-f0-9]{64})$"
     )
+
+
+class ExtensionCatalogInstallRequest(ExtensionCatalogInstallCommand):
+    """The catalog API also accepts the trust decision for the installed release."""
+
     secret_update_trust: CatalogSecretUpdateTrustRequest | None = None
 
 

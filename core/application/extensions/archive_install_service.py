@@ -12,7 +12,6 @@ from core.application.management.command_models_registry_tools import (
     ExtensionArchiveInstallResultView,
 )
 from core.application.management.errors import (
-    ServiceConflictError,
     ServiceUnavailableError,
     ServiceValidationError,
 )
@@ -227,17 +226,8 @@ class ExtensionArchiveInstallService:
                 extensions_root=extensions_root,
                 install_store=install_store,
             )
-            if catalog_secret_update is not None and (
-                current_install is None
-                or getattr(current_install, "install_id", None) != catalog_secret_update.install_id
-                or (
-                    catalog_secret_update.expected_release_id is not None
-                    and current_install.release_id != catalog_secret_update.expected_release_id
-                )
-            ):
-                raise ServiceConflictError(
-                    "Extension installation changed during the catalog update"
-                )
+            if catalog_secret_update is not None:
+                catalog_secret_update.require_expected_install(current_install)
             handoff = self._prepare_browser_authority_handoff(
                 bundle=bundle,
                 current_install=current_install,
@@ -264,12 +254,6 @@ class ExtensionArchiveInstallService:
                     browser_authority_handoff=handoff,
                     approved_browser_authority_impact_hash=(approved_browser_authority_impact_hash),
                     catalog_secret_update=catalog_secret_update,
-                )
-            target_dir = self._managed_release.managed_simple_extension_root(bundle.extension_id)
-            if target_dir.exists():
-                raise ServiceValidationError(
-                    f"Extension '{bundle.extension_id}' is already present; "
-                    "uninstall it before reinstalling"
                 )
             return self._new_install.install_simple_extension_bundle(
                 bl=bl,
