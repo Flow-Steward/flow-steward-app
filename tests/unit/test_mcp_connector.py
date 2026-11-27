@@ -408,9 +408,13 @@ class _FakeRegistryDbStore:
         return list(self.tool_agents.get(tool_id, []))
 
     def list_workflows(
-        self, *, enabled_only: bool = False, include_definitions: bool = False
+        self,
+        *,
+        enabled_only: bool = False,
+        include_definitions: bool = False,
+        account_id: str | None = None,
     ) -> list[dict[str, Any]]:
-        _ = include_definitions
+        _ = include_definitions, account_id
         rows = [dict(row) for row in self.workflows]
         if enabled_only:
             rows = [row for row in rows if row.get("enabled", True)]

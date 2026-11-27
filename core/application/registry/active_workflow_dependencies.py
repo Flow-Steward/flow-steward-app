@@ -6,6 +6,7 @@ from collections.abc import Iterable, Iterator
 from typing import Any
 
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
+from core.application.registry.workflow_account import workflow_owner
 
 _TOKEN_CONNECTOR = "connector."
 
@@ -177,7 +178,7 @@ def workflow_dependency_impacts(
     started after the connector is removed.
     """
 
-    normalized_account_id = str(account_id or DEFAULT_ACCOUNT_ID).strip() or DEFAULT_ACCOUNT_ID
+    normalized_account_id = workflow_owner(account_id)
     normalized_connector_id = str(connector_id or "").strip()
     agents_by_tool = {
         str(tool_id or "").strip(): {
@@ -188,7 +189,12 @@ def workflow_dependency_impacts(
     }
     tool_ids = sorted(agents_by_tool)
     impacts: list[dict[str, Any]] = []
-    for workflow in db.list_workflows(enabled_only=False, include_definitions=True) or []:
+    workflows = db.list_workflows(
+        enabled_only=False,
+        include_definitions=True,
+        account_id=normalized_account_id,
+    )
+    for workflow in workflows or []:
         if not isinstance(workflow, dict):
             continue
         owner_account_id = (
