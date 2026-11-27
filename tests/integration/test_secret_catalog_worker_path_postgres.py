@@ -25,6 +25,7 @@ from core.application.management.scope import ScopeContext
 from core.application.orchestration import http_request_step_runtime as runtime
 from core.application.orchestration.state import build_initial_orchestrator_state
 from core.application.registry.db_store import RegistryDBStore
+from core.application.registry.workflow_account import workflow_account_scope
 from core.application.registry.workflow_secret_defaults import secret_default_ref_owner_prefix
 from core.application.secrets.approval_gate import SecretConfigurationUnapproved
 from core.application.secrets.service import SecretCatalogService
@@ -1063,7 +1064,8 @@ def test_a_bound_input_is_configured_in_the_public_contract(stand) -> None:
     # The contract says a value is configured; it never carries the reference.
     assert key not in json.dumps(service.public_contract_payload(bound))
     # The launch interface, through the same real registry store, agrees.
-    launched = service.interface_for_workflow_id("wf_contract")
+    with workflow_account_scope(ACCOUNT):
+        launched = service.interface_for_workflow_id("wf_contract")
     assert service.public_contract_payload(launched)["expected_inputs"][0]["default_configured"]
     status = stand.service.unbind_workflow_input(
         "wf_contract", _human(), project_id=stand.project_id, field="api_key"

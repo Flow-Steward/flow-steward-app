@@ -289,13 +289,19 @@ def test_stale_route_preloaded_webhook_command_cannot_change_or_resurrect_owner(
             (owner.key,),
         )
     before = _state(owner)
-    with pytest.raises(WorkflowWebhookCreationError) as stale:
+    with (
+        workflow_account_scope(owner.scope.account_id),
+        pytest.raises(WorkflowWebhookCreationError) as stale,
+    ):
         service.update(bl=owner.store, command=command)
     assert stale.value.status_code == 409
     assert _state(owner) == before
     _delete(owner, "trash")
     before = _state(owner)
-    with pytest.raises(WorkflowWebhookCreationError) as deleted:
+    with (
+        workflow_account_scope(owner.scope.account_id),
+        pytest.raises(WorkflowWebhookCreationError) as deleted,
+    ):
         service.update(bl=owner.store, command=command)
     assert deleted.value.status_code == 404
     assert _state(owner) == before
