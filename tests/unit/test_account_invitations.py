@@ -66,6 +66,7 @@ ACCOUNT_B = "00000000-0000-0000-0000-00000000000b"
 PERSON = "00000000-0000-0000-0000-000000000077"
 INVITATION = "00000000-0000-0000-0000-0000000000f1"
 TOKEN = "t" * 43
+LIFECYCLE_LOCK = ("SELECT pg_advisory_xact_lock(hashtext(%s))", ("flow-steward:user-lifecycle",))
 ADMIN = {
     "id": "00000000-0000-0000-0000-000000000001",
     "username": "admin@example.com",
@@ -198,7 +199,7 @@ def test_cancelling_closes_an_open_invitation_of_the_account_only() -> None:
         "invited_email": "lina@x.test",
         "role": "viewer",
     }
-    assert cur.executed[0][1] == ("flow-steward:user-lifecycle",)
+    assert cur.executed[0] == LIFECYCLE_LOCK
     sql, params = cur.executed[1]
     assert "SET status = 'cancelled'" in sql and "status = 'pending'" in sql
     assert params == (INVITATION, ACCOUNT_A)
@@ -253,7 +254,7 @@ def test_whoever_holds_the_link_accepts_it_with_the_role_shown(
             "managed_account_ids": None,
         }
     ]
-    assert cur.executed[0][1] == ("flow-steward:user-lifecycle",)
+    assert cur.executed[0] == LIFECYCLE_LOCK
     assert "FOR UPDATE OF i" in cur.executed[1][0]
     # Single use: the invitation is closed and names who answered.
     assert cur.executed[-1][1] == ("accepted", PERSON, INVITATION)
@@ -503,10 +504,16 @@ def test_the_link_is_emailed_and_the_answer_is_the_same_for_any_address(
             "locale": "",
         }
     ]
-    stored_params = next(params for sql, params in cursor.executed if sql.startswith("INSERT"))
-    assert invitation_token_hash(TOKEN) in stored_params and TOKEN not in stored_params
-    # The same statements run for any address.
-    assert [sql.split()[0] for sql, _ in cursor.executed] == ["DELETE", "INSERT", "SELECT"]
+    # Both addresses take the lifecycle lock before touching invitation rows.
+    # The final query reads the company and inviter only.
+    lock, expired, stored, names = cursor.executed
+    assert lock == LIFECYCLE_LOCK
+    assert expired[0].startswith("DELETE FROM account_invitations ")
+    assert stored[0].startswith("INSERT INTO account_invitations ")
+    assert invitation_token_hash(TOKEN) in stored[1] and TOKEN not in stored[1]
+    assert "FROM accounts AS a" in names[0]
+    assert "u.id::text = %s" in names[0]
+    assert names[1] == (ADMIN["id"], ACCOUNT_A)
     assert throttled == [
         invitation_limits(admin_user_id=ADMIN["id"], account_id=ACCOUNT_A, recipient=email)
     ]
