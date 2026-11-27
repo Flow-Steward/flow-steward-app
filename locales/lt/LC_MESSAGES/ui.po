@@ -12913,6 +12913,9 @@ msgstr "Pasirinkite vieną ar kelis…"
 msgid "react.settings.reference_options_missing"
 msgstr "Laukui {field} kol kas nėra ką pasirinkti."
 
+msgid "react.settings.reference_search_failed"
+msgstr "Nepavyko įkelti parinkčių. Pakeiskite paieškos užklausą ir bandykite dar kartą."
+
 msgid "react.settings.secret_keep_blank"
 msgstr "Palikite tuščią, kad liktų išsaugota reikšmė"
 

@@ -12600,6 +12600,9 @@ msgstr ""
 msgid "react.settings.reference_options_missing"
 msgstr ""
 
+msgid "react.settings.reference_search_failed"
+msgstr ""
+
 msgid "react.settings.secret_keep_blank"
 msgstr ""
 

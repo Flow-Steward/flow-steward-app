@@ -12713,6 +12713,9 @@ msgstr "Choose one or more…"
 msgid "react.settings.reference_options_missing"
 msgstr "Nothing to choose for {field} yet."
 
+msgid "react.settings.reference_search_failed"
+msgstr "Options could not be loaded. Change your search to try again."
+
 msgid "react.settings.secret_keep_blank"
 msgstr "Leave blank to keep the saved value"
 
