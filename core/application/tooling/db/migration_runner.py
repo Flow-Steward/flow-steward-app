@@ -98,6 +98,10 @@ class MigrationError(RuntimeError):
     """Base class for migration runner failures."""
 
 
+class CanonicalMigrationHistoryMissingError(MigrationError):
+    """A database with an installed catalog cannot recreate its history from scratch."""
+
+
 class InvalidMigrationFilenameError(MigrationError, ValueError):
     """A migration filename does not match ``YYYYMMDDHHMMSS_slug.sql``."""
 
@@ -325,6 +329,13 @@ MIGRATION_SEARCH_PATH = "public, pg_catalog"
 
 _ROLE_BOOTSTRAP_STATE = "role_permissions_bootstrap"
 
+_ROLE_BOOTSTRAP_RECOVERY = (
+    "An initialized or populated database needs its installation migration history. "
+    "Restore the matching installation backup containing the migration ledger. "
+    "Without a matching backup, manually reconcile the catalog and ledger against the exact "
+    "release artifacts before retrying."
+)
+
 
 def canonical_role_bootstrap_pending(conn, *, root: Path | None = None) -> bool:
     """Read the unfinished, release-bound marker written by canonical initialization."""
@@ -333,6 +344,8 @@ def canonical_role_bootstrap_pending(conn, *, root: Path | None = None) -> bool:
         return False
     if state["schema_fingerprint"] != canonical_schema_fingerprint(root):
         raise MigrationError("Unfinished role bootstrap belongs to a different canonical schema")
+    if ROLE_PERMISSIONS_MIGRATION in fetch_applied_migrations(conn):
+        raise MigrationError("Unfinished role bootstrap already has a role migration ledger row")
     return True
 
 
@@ -351,14 +364,16 @@ def _require_clean_role_catalog(cur) -> None:
               AND NOT EXISTS (SELECT 1 FROM public.role_permissions)"""
     )
     if not cur.fetchone()[0]:
-        raise MigrationError("Canonical role bootstrap requires an empty user and workflow catalog")
+        raise CanonicalMigrationHistoryMissingError(_ROLE_BOOTSTRAP_RECOVERY)
 
 
 def _prepare_canonical_role_bootstrap(conn, *, root: Path | None) -> bool:
     if canonical_role_bootstrap_pending(conn, root=root):
         return True
-    if migrations_table_exists(conn) or fetch_schema_state(conn) is not None:
+    if migrations_table_exists(conn):
         return False
+    if fetch_schema_state(conn) is not None:
+        raise CanonicalMigrationHistoryMissingError(_ROLE_BOOTSTRAP_RECOVERY)
     previous_autocommit = bool(getattr(conn, "autocommit", False))
     _set_autocommit(conn, False)
     try:

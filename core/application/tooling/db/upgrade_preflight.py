@@ -125,9 +125,11 @@ def _table_exists(cur: Any, name: str) -> bool:
     return bool(row and row[0])
 
 
-def _source_issues(conn: Any, root: Path) -> list[dict[str, Any]]:
+def source_migration_issues(conn: Any, *, root: Path | None = None) -> list[dict[str, Any]]:
+    """Read-only validation of the baseline, ordered migration ledger and data phases."""
     from core.application.tooling.db.upgrade_db import pre_release_migrations
 
+    root = Path(root) if root is not None else _ROOT
     issues: list[dict[str, Any]] = []
     with conn.cursor() as cur:
         if not _table_exists(cur, "platform_schema_migrations"):
@@ -366,7 +368,7 @@ def preflight(
             "pending_migrations": [],
             "pending_phases": [],
         }
-    blocking = _source_issues(conn, repo_root)
+    blocking = source_migration_issues(conn, root=repo_root)
     session_blocking, warnings = _session_issues(
         conn, allow_unlabeled_sessions=allow_unlabeled_sessions
     )
@@ -394,4 +396,4 @@ def preflight(
     return report
 
 
-__all__ = ["ledger_gaps", "preflight", "validate_release_artifacts"]
+__all__ = ["ledger_gaps", "preflight", "source_migration_issues", "validate_release_artifacts"]
