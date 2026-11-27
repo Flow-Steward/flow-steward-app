@@ -469,7 +469,9 @@ def _initialize_database() -> dict[str, Any]:
         # A clean 1.0 schema can still have post-1.0 migrations pending. Apply
         # them before canonical seeds use repositories that intentionally fail
         # closed when a required current-schema column is absent.
-        summary["post_baseline_migrations"] = migration_runner.run_pending_migrations(dsn=dsn)
+        summary["post_baseline_migrations"] = migration_runner.run_pending_migrations(
+            dsn=dsn, canonical_bootstrap=True
+        )
         from core.application.tooling.db import upgrade_phases
 
         summary["upgrade_phases"] = {

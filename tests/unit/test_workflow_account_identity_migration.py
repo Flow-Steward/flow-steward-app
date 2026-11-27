@@ -220,14 +220,15 @@ def _runs_on_a_fresh_baseline(statement: str) -> bool:
     return not statement.upper().startswith("CREATE TABLE IF NOT EXISTS")
 
 
-def test_no_earlier_migration_needs_the_global_workflow_key_on_a_fresh_baseline() -> None:
+def test_only_the_immutable_role_migration_needs_the_global_workflow_key_on_a_fresh_baseline() -> (
+    None
+):
     """The runner applies every migration, in file order, after loading the baseline.
 
     Since C4b the baseline has no unique key on ``registry_workflows(workflow_id)``,
     so an earlier migration that creates a foreign key to it unconditionally fails
-    there with "no unique constraint matching given keys". Such a reference must sit
-    in a ``CREATE TABLE IF NOT EXISTS`` (a no-op there) or in a ``DO`` block that
-    checks the key first (20261120090000_role_permissions.sql, edited before 1.0).
+    there with "no unique constraint matching given keys". The one immutable
+    published exception executes in the runner's transactional bootstrap bridge.
     """
     order = [path.name for path in migration_runner.discover_migration_files(ROOT)]
     identity_index = order.index(MIGRATION)
@@ -235,19 +236,13 @@ def test_no_earlier_migration_needs_the_global_workflow_key_on_a_fresh_baseline(
         name
         for name in order[:identity_index]
         if any(
-            _GLOBAL_WORKFLOW_KEY.search(statement)
-            and _runs_on_a_fresh_baseline(statement)
-            and not (
-                statement.startswith("DO $$")
-                and "a.attname = 'workflow_id'" in statement
-                and "REFERENCES public.registry_workflows(account_id, workflow_id)" in statement
-            )
+            _GLOBAL_WORKFLOW_KEY.search(statement) and _runs_on_a_fresh_baseline(statement)
             for statement in _statements(
                 (ROOT / "db" / "migrations" / name).read_text(encoding="utf-8")
             )
         )
     ]
-    assert needing_global_key == []
+    assert needing_global_key == ["20261120090000_role_permissions.sql"]
     assert "UNIQUE (workflow_id)" not in _baseline()
 
 

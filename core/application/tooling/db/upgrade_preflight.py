@@ -134,7 +134,7 @@ def _source_issues(conn: Any, root: Path) -> list[dict[str, Any]]:
             return issues
         if _table_exists(cur, "platform_schema_state"):
             cur.execute(
-                "SELECT schema_fingerprint FROM platform_schema_state ORDER BY updated_at DESC LIMIT 1"
+                "SELECT schema_fingerprint FROM public.platform_schema_state WHERE schema_key = 'canonical'"
             )
             row = cur.fetchone()
             recorded = str(row[0] if row else "").strip()

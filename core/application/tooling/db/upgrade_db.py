@@ -160,7 +160,9 @@ def _stamp_verified_canonical_baseline(conn, *, component: str) -> dict[str, Any
     )
     # db/schema is the 1.0 baseline and every db/migrations/ file is a post-1.0
     # change, so a verified baseline applies all of them rather than stamping any.
-    post_baseline = migration_runner.apply_pending_migrations(conn, acquire_lock=False)
+    post_baseline = migration_runner.apply_pending_migrations(
+        conn, acquire_lock=False, canonical_bootstrap=True
+    )
     # A fresh database runs every data phase too; on an empty database each is a
     # no-op, and the runtime contract then finds them all recorded (ADR 0056).
     phases = upgrade_phases.run_pending_phases(conn)
@@ -433,7 +435,8 @@ def baseline_migration_history(
     with conn.cursor() as cur:
         cur.execute("SELECT pg_advisory_lock(%s)", (UPGRADE_ADVISORY_LOCK_KEY,))
     try:
-        if migration_runner.migrations_table_exists(conn):
+        bootstrap_pending = migration_runner.canonical_role_bootstrap_pending(conn)
+        if migration_runner.migrations_table_exists(conn) and not bootstrap_pending:
             _refuse_pre_release_database(conn)
             state = migration_runner.inspect_migrations(conn)
             unknown = migration_runner.applied_unknown_migrations(conn)
