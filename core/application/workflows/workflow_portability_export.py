@@ -535,6 +535,7 @@ class WorkflowPortabilityExportMixin:
         account_id: Any | None = None,
         project_connection_rows: list[dict[str, Any]] | None = None,
         extension_install_rows: list[dict[str, Any]] | None = None,
+        visible_workflow_ids: frozenset[str] | None = None,
     ) -> dict[str, Any]:
         """Return typed registry candidates for the import wizard resolution step.
 
@@ -569,6 +570,12 @@ class WorkflowPortabilityExportMixin:
         workflow_rows = _scoped_summary(
             "list_workflows_summary", "list_workflows", include_definitions=False
         )
+        if visible_workflow_ids is not None:
+            workflow_rows = [
+                row
+                for row in workflow_rows
+                if str(row.get("workflow_id") or row.get("id") or "") in visible_workflow_ids
+            ]
         block_rows = [
             row
             for row in _call_db_list(

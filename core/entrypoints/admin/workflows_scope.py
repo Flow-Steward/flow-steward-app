@@ -6,7 +6,9 @@ from __future__ import annotations
 from collections.abc import Mapping
 from functools import partial
 
+from core.application.management.guards import registry_read_workflow_ids, workflow_has_place_limit
 from core.application.management.registry_name_conflicts import workflow_row_visible
+from core.application.management.scope import ScopeContext
 from core.entrypoints.admin.workflows_common import *  # NOSONAR
 from core.entrypoints.admin.workflows_projection import *  # NOSONAR
 
@@ -279,6 +281,30 @@ def _resolve_workflow_scope_target(
     return None, scope
 
 
+def _registry_workflow_read_ids(
+    db: Any, scope: ScopeContext, *, workflow_id: str | None = None
+) -> frozenset[str] | None:
+    if workflow_has_place_limit(scope):
+        return registry_read_workflow_ids(
+            scope, _project_store_for_admin_import(db), workflow_id=workflow_id
+        )
+    return scope.allowed_workflow_ids or None
+
+
+def _require_registry_workflow_read(db: Any, request: Request, workflow_id: str) -> None:
+    visible_ids = _registry_workflow_read_ids(db, _request_scope(request), workflow_id=workflow_id)
+    if visible_ids is not None and workflow_id not in visible_ids:
+        raise HTTPException(status_code=404, detail="Workflow not found.")
+
+
+def _list_registry_workflow_rows(db: Any, visible_ids: frozenset[str] | None, **kwargs: Any):
+    if visible_ids is None:
+        return db.list_workflows(**kwargs)
+    if not visible_ids:
+        return []
+    return db.list_workflows(workflow_ids=visible_ids, **kwargs)
+
+
 def _resolve_active_workflow_scope_target(
     db: Any,
     request: Request,
@@ -294,6 +320,13 @@ def _resolve_active_workflow_scope_target(
     if isinstance(workflow, dict):
         return _enforce_workflow_row_scope(db, scope, workflow), scope
     return None, scope
+
+
+def _resolve_registry_workflow_read_target(
+    db: Any, request: Request, workflow_id: str
+) -> tuple[dict[str, Any] | None, Any]:
+    _require_registry_workflow_read(db, request, workflow_id)
+    return _resolve_active_workflow_scope_target(db, request, workflow_id)
 
 
 def _get_workflow_portability_service(
@@ -423,6 +456,10 @@ __all__ = [
     "_history_snapshot_payload",
     "_resolve_workflow_scope_target",
     "_resolve_active_workflow_scope_target",
+    "_require_registry_workflow_read",
+    "_resolve_registry_workflow_read_target",
+    "_registry_workflow_read_ids",
+    "_list_registry_workflow_rows",
     "_get_workflow_portability_service",
     "_raise_portability_http_error",
     "_assert_workflow_step_test_run_allowed",

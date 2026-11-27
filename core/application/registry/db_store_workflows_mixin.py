@@ -81,10 +81,15 @@ class RegistryDBStoreWorkflowsMixin:
         include_trashed: bool = False,
         *,
         account_id: str | None = None,
+        workflow_ids: frozenset[str] | None = None,
     ) -> list[dict]:
         """The workflows of one account (the bound account when none is given)."""
         with self._cursor() as cur:
             conditions: list[str] = ["account_id = %s"]
+            params: list[str | list[str]] = [workflow_owner(account_id)]
+            if workflow_ids is not None:
+                conditions.append("workflow_id = ANY(%s)")
+                params.append(sorted(workflow_ids))
             if not include_trashed and self._column_exists("registry_workflows", "deleted_at"):
                 conditions.append(SQL_DELETED_AT_IS_NULL)
             if enabled_only:
@@ -92,7 +97,7 @@ class RegistryDBStoreWorkflowsMixin:
             where_sql = f"WHERE {SQL_AND.join(conditions)}"
             cur.execute(
                 f"SELECT * FROM registry_workflows {where_sql} ORDER BY workflow_id",
-                (workflow_owner(account_id),),
+                params,
             )
             workflows = [dict(r) for r in cur.fetchall()]
             if include_definitions:

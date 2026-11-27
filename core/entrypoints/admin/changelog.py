@@ -43,6 +43,7 @@ from core.application.workflows.workflow_portability import (
     WorkflowPortabilityError,
     WorkflowPortabilityService,
 )
+from core.entrypoints.admin.workflows_scope import _require_registry_workflow_read
 
 logger = logging.getLogger(__name__)
 
@@ -259,6 +260,11 @@ def _lookup_entity_history_snapshot(
     return _history_snapshot(entry)
 
 
+def _assert_targeted_workflow_read(request: Request, db, entity_type: str, entity_id: str) -> None:
+    if entity_type == "workflow":
+        _require_registry_workflow_read(db, request, entity_id)
+
+
 def _assert_entity_scope(
     request: Request,
     db,
@@ -387,6 +393,7 @@ def get_changelog(
         _require_admin_request(request)
     else:
         normalized_type = _assert_entity_type_supported(entity_type)
+        _assert_targeted_workflow_read(request, db, normalized_type, entity_id)
         _assert_entity_scope(request, db, entity_type=normalized_type, entity_id=entity_id)
     scope = _request_scope(request)
     rows = db.get_changelog(
@@ -477,6 +484,7 @@ def get_entity_history(
     """Fetch revision history for a single registry entity."""
     normalized_type = _assert_entity_type_supported(entity_type)
     db = _get_db()
+    _assert_targeted_workflow_read(request, db, normalized_type, entity_id)
     scope = _request_scope(request)
     rows = db.get_entity_history(
         entity_type=normalized_type,
@@ -513,6 +521,7 @@ def get_entity_revision(request: Request, entity_type: str, entity_id: str, revi
     """Fetch one revision by 1-based index (1 = latest)."""
     normalized_type = _assert_entity_type_supported(entity_type)
     db = _get_db()
+    _assert_targeted_workflow_read(request, db, normalized_type, entity_id)
     scope = _request_scope(request)
     entry = db.get_entity_revision(
         entity_type=normalized_type,
@@ -560,6 +569,7 @@ def get_entity_diff(
     """Diff two revisions (defaults to latest vs previous)."""
     normalized_type = _assert_entity_type_supported(entity_type)
     db = _get_db()
+    _assert_targeted_workflow_read(request, db, normalized_type, entity_id)
     scope = _request_scope(request)
     _assert_entity_scope(request, db, entity_type=normalized_type, entity_id=entity_id)
     try:

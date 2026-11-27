@@ -571,7 +571,9 @@ class PlatformLoggerPolicyProjectsMixin:
             )
             return cur.fetchall()
 
-    def list_active_project_workflow_bindings(self, *, account_id: str) -> list[dict]:
+    def list_active_project_workflow_bindings(
+        self, *, account_id: str, workflow_id: str | None = None
+    ) -> list[dict]:
         """Every active project-workflow binding of an account, with its project (ADR 0075).
 
         The operator menu is built from these: one row per live binding of a live
@@ -590,17 +592,20 @@ class PlatformLoggerPolicyProjectsMixin:
                     p.workspace_id::text AS workspace_id,
                     pw.workflow_id
                 FROM project_workflows pw
-                JOIN projects p ON p.id = pw.project_id
+                JOIN projects p ON p.id = pw.project_id AND p.account_id = pw.account_id
+                JOIN workspaces w ON w.id = p.workspace_id AND w.account_id = p.account_id
                 JOIN registry_workflows rw
                   ON rw.workflow_id = pw.workflow_id AND rw.account_id = pw.account_id
                 WHERE p.account_id = %s
+                  AND (%s::text IS NULL OR pw.workflow_id = %s)
                   AND pw.enabled = true
                   AND pw.deleted_at IS NULL
                   AND p.deleted_at IS NULL
+                  AND w.deleted_at IS NULL
                   AND rw.deleted_at IS NULL
                 ORDER BY p.name, pw.project_id, pw.workflow_id
                 """,
-                (str(account_id),),
+                (str(account_id), workflow_id, workflow_id),
             )
             return [dict(row) for row in cur.fetchall()]
 

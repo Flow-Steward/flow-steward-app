@@ -6,6 +6,7 @@ from typing import Any, Literal
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from core.application.management.guards import workflow_has_place_limit
 from core.application.workflows.workflow_kept_test_outputs import (
     KeptTestOutputError,
     WorkflowKeptTestOutputService,
@@ -13,6 +14,8 @@ from core.application.workflows.workflow_kept_test_outputs import (
 from core.entrypoints.admin.workflows_common import _get_db, router
 from core.entrypoints.admin.workflows_scope import (
     _assert_workflow_mutation_allowed,
+    _request_scope,
+    _require_registry_workflow_read,
     _resolve_active_workflow_scope_target,
 )
 
@@ -41,6 +44,11 @@ def _step_kind(workflow: dict[str, Any], step_id: str) -> str | None:
 @contextmanager
 def _kept_output_request(request: Request, workflow_id: str, *, write: bool = False):
     db = _get_db()
+    if not write:
+        # Kept outputs can contain values from runs and have no project partition.
+        if workflow_has_place_limit(_request_scope(request)):
+            raise HTTPException(404, "Workflow not found.")
+        _require_registry_workflow_read(db, request, workflow_id)
     workflow, scope = _resolve_active_workflow_scope_target(db, request, workflow_id)
     if not workflow:
         raise HTTPException(404, "Workflow not found.")

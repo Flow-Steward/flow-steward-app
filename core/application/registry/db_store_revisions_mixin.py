@@ -785,7 +785,12 @@ class RegistryDBStoreRevisionsMixin(RegistryDBStoreRestorePayloadsMixin):
             return [self._project_history_entry(r) for r in cur.fetchall()]
 
     def search_entities(
-        self, query: str, entity_type: str | None = None, *, account_id: str | None = None
+        self,
+        query: str,
+        entity_type: str | None = None,
+        *,
+        account_id: str | None = None,
+        workflow_ids: frozenset[str] | None = None,
     ) -> list[dict]:
         """Search across all entity types by name/description, in one account.
 
@@ -817,6 +822,9 @@ class RegistryDBStoreRevisionsMixin(RegistryDBStoreRestorePayloadsMixin):
                     clauses.append(_SQL_NOT_HOOK_STORAGE_WORKFLOW)
                     clauses.append("account_id = %s")
                     params.append(owner)
+                    if workflow_ids is not None:
+                        clauses.append("workflow_id = ANY(%s)")
+                        params.append(sorted(workflow_ids))
                 has_account = self._column_exists(table, "account_id")
                 if etype != "workflow" and has_account:
                     clauses.append("(account_id = %s OR account_id IS NULL)")

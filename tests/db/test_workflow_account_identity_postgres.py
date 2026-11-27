@@ -15,6 +15,7 @@ import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 
 import psycopg
 import pytest
@@ -24,6 +25,8 @@ from core.application.jobs.workflow_definition_snapshot_repository import (
     WorkflowDefinitionSnapshotRepository,
 )
 from core.application.management.approval_assignees import ApprovalAssigneeRepository
+from core.application.management.guards import registry_read_workflow_ids
+from core.application.management.scope import ScopeContext
 from core.application.registry.db_store import RegistryDBStore
 from core.application.registry.workflow_account import (
     WorkflowAccountMissingError,
@@ -31,6 +34,7 @@ from core.application.registry.workflow_account import (
     workflow_account_scope,
 )
 from core.infrastructure.db import psycopg_runtime
+from core.infrastructure.db.logger_policy_projects_mixin import PlatformLoggerPolicyProjectsMixin
 
 ROOT = Path(__file__).resolve().parents[2]
 MIGRATION = ROOT / "db/migrations/20261126180000_workflow_account_identity.sql"
@@ -170,6 +174,51 @@ def test_two_accounts_own_the_same_workflow_key_without_clashing(registry: Regis
 
     with pytest.raises(WorkflowCreateConflictError):
         store.save_workflow(_workflow("A again", "x"), account_id=a, create_only=True)
+
+
+def test_registry_reads_bound_workflow_definitions_only(registry: Registry, monkeypatch) -> None:
+    _both(registry)
+    account = registry.a
+    sibling = {**_workflow("Unlinked review", "Unlinked check"), "workflow_id": "unlinked"}
+    registry.store.save_workflow(sibling, account_id=account.id)
+    for member_account in (registry.a, registry.b):
+        registry.conn.execute(
+            "INSERT INTO project_workflows (project_id, workflow_id) VALUES (%s, %s)",
+            (member_account.project, KEY),
+        )
+    transaction_store = SimpleNamespace(conn=registry.conn, _table_exists=lambda _: True)
+    transaction_store.list_active_project_workflow_bindings = (
+        PlatformLoggerPolicyProjectsMixin.list_active_project_workflow_bindings.__get__(
+            transaction_store
+        )
+    )
+    scope = ScopeContext(
+        account_id=account.id,
+        allowed_project_ids=frozenset({account.project}),
+        project_permissions={account.project: frozenset({"registry.read"})},
+    )
+
+    visible_ids = registry_read_workflow_ids(scope, transaction_store)
+    assert visible_ids == {KEY}
+    assert registry_read_workflow_ids(scope, transaction_store, workflow_id="unlinked") == set()
+    attach = registry.store._attach_workflow_definitions
+    hydrated_ids = []
+
+    def attach_allowed_definitions(cursor, rows):
+        hydrated_ids.extend(row["workflow_id"] for row in rows)
+        return attach(cursor, rows)
+
+    monkeypatch.setattr(registry.store, "_attach_workflow_definitions", attach_allowed_definitions)
+    rows = registry.store.list_workflows(account_id=account.id, workflow_ids=visible_ids)
+    assert hydrated_ids == [KEY]
+    assert [row["display_name"] for row in rows] == ["A review"]
+    assert rows[0]["steps"][0]["display_name"].startswith("A check")
+    assert (
+        registry.store.search_entities(
+            "Unlinked", "workflow", account_id=account.id, workflow_ids=visible_ids
+        )
+        == []
+    )
 
 
 def test_update_toggle_and_delete_stay_in_their_account(registry: Registry) -> None:

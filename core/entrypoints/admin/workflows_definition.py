@@ -115,6 +115,7 @@ def create_workflow_definition_router(
     change_reference_access: Callable[[Any, Any, dict[str, Any]], ChangeReferenceAccess],
     durable_test_run_job_state: Callable[[str], dict[str, Any]],
     enqueue_test_run: Callable[..., int],
+    require_registry_workflow_read: Callable[[Any, Request, str], None] | None = None,
 ) -> APIRouter:
     router = APIRouter(tags=["workflows-definition"])
 
@@ -125,6 +126,8 @@ def create_workflow_definition_router(
         assert_workflow_step_test_run_allowed(db, workflow_id, action)
 
     def _authorize_workflow_request(request: Request, db: Any, workflow_id: str) -> dict[str, Any]:
+        if request.method in {"GET", "HEAD"} and require_registry_workflow_read is not None:
+            require_registry_workflow_read(db, request, workflow_id)
         workflow = resolve_workflow_row(db, workflow_id)
         if not workflow:
             raise HTTPException(status_code=404, detail=f"Workflow '{workflow_id}' not found")

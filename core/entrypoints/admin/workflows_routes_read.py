@@ -12,7 +12,7 @@ from core.application.management.errors import ServiceNotFoundError, ServiceScop
 from core.application.management.guards import (
     require_unqualified_workflow_diagnostics,
     workflow_export_child_authorizer,
-    workflow_export_has_place_limit,
+    workflow_has_place_limit,
 )
 from core.application.management.query_models_workflow_editor import AgentFileFormatsView
 from core.application.workflows.execution_graph import EXECUTION_GRAPH_SETTING
@@ -41,7 +41,7 @@ def get_workflow(workflow_id: str, request: Request):
     """Get a single workflow with its steps, groups and execution graph."""
     _request_scope(request)
     db = _get_db()
-    wf, _scope = _resolve_active_workflow_scope_target(db, request, workflow_id)
+    wf, _scope = _resolve_registry_workflow_read_target(db, request, workflow_id)
     if not wf:
         raise HTTPException(status_code=404, detail=f"Workflow '{workflow_id}' not found")
     wf = _get_workflow_portability_service(db).redact_protected_workflow(dict(wf))
@@ -66,7 +66,7 @@ def get_workflow_export_policy(workflow_id: str, request: Request):
     """Return backend-owned workflow export, clone, and source visibility policy."""
     _request_scope(request)
     db = _get_db()
-    workflow, _scope = _resolve_active_workflow_scope_target(db, request, workflow_id)
+    workflow, _scope = _resolve_registry_workflow_read_target(db, request, workflow_id)
     if not workflow:
         raise HTTPException(status_code=404, detail=f"Workflow '{workflow_id}' not found")
     return _with_viewer_extension_permission(
@@ -104,7 +104,7 @@ def export_workflow_yaml(
     child_allowed = workflow_export_child_authorizer(
         scope, lambda: _project_store_for_admin_import(db)
     )
-    if workflow_export_has_place_limit(scope) and (
+    if workflow_has_place_limit(scope) and (
         child_allowed is None or not child_allowed(workflow_id)
     ):
         raise HTTPException(status_code=404, detail=f"Workflow '{workflow_id}' not found")
@@ -151,7 +151,7 @@ def get_workflow_dag(workflow_id: str, request: Request):
     """Return the workflow's steps and real groups with its execution-graph edges."""
     _request_scope(request)
     db = _get_db()
-    wf, _scope = _resolve_active_workflow_scope_target(db, request, workflow_id)
+    wf, _scope = _resolve_registry_workflow_read_target(db, request, workflow_id)
     if not wf:
         raise HTTPException(status_code=404, detail=f"Workflow '{workflow_id}' not found")
     portability = _get_workflow_portability_service(db)
@@ -201,7 +201,7 @@ def get_workflow_canvas_graph(workflow_id: str, request: Request):
     """Return a step-level workflow canvas graph for the production builder."""
     scope = _request_scope(request)
     db = _get_db()
-    wf, _scope = _resolve_active_workflow_scope_target(db, request, workflow_id)
+    wf, _scope = _resolve_registry_workflow_read_target(db, request, workflow_id)
     if not wf:
         raise HTTPException(status_code=404, detail=f"Workflow '{workflow_id}' not found")
     portability = _get_workflow_portability_service(db)
@@ -260,7 +260,7 @@ def get_workflow_contract(workflow_id: str, request: Request):
     """
     _request_scope(request)
     db = _get_db()
-    wf, _scope = _resolve_active_workflow_scope_target(db, request, workflow_id)
+    wf, _scope = _resolve_registry_workflow_read_target(db, request, workflow_id)
     if not wf:
         raise HTTPException(status_code=404, detail=f"Workflow '{workflow_id}' not found")
     try:
@@ -427,11 +427,14 @@ def list_callable_workflows(
     scope = _request_scope(request)
     db = _get_db()
     # Definitions included: the files a child returns are its steps' settings.
-    rows = db.list_workflows(include_definitions=True) or []
+    visible_ids = _registry_workflow_read_ids(db, scope)
+    rows = _list_registry_workflow_rows(db, visible_ids, include_definitions=True) or []
     excluded = str(exclude_workflow_id or "").strip()
     service = WorkflowInterfaceService()
     workflows: list[dict[str, Any]] = []
     for row in rows:
+        if visible_ids is not None and row.get("workflow_id") not in visible_ids:
+            continue
         item = _callable_workflow_row(row, scope, excluded, enabled_only, service)
         if item is not None:
             workflows.append(item)

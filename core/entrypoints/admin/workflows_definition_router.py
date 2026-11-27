@@ -98,6 +98,7 @@ router.include_router(
             context_inject
         ),
         change_reference_access=_change_reference_access,
+        require_registry_workflow_read=_require_registry_workflow_read,
         durable_test_run_job_state=_durable_test_run_state,
         enqueue_test_run=lambda **kwargs: enqueue_task(**kwargs),
     )
