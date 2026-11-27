@@ -121,7 +121,7 @@ class WorkflowSecretInputsMixin:
         self, workflow_id: Any, scope: ScopeContext, *, project_id: Any, field: Any, secret_id: Any
     ) -> dict[str, Any]:
         """Choose a catalog secret for one secret input; only this operation sets a binding."""
-        require_secret_bind(scope)
+        require_secret_bind(scope, project_id=project_id, workflow_id=workflow_id)
         validated_field = _validated_field(field)
         _kind, actor = actor_identity(scope)
         with self._transaction() as (conn, cur):
@@ -213,7 +213,7 @@ class WorkflowSecretInputsMixin:
     def unbind_workflow_input(
         self, workflow_id: Any, scope: ScopeContext, *, project_id: Any, field: Any
     ) -> dict[str, Any]:
-        require_secret_bind(scope)
+        require_secret_bind(scope, project_id=project_id, workflow_id=workflow_id)
         validated_field = _validated_field(field)
         with self._transaction() as (conn, cur):
             self._workflow_in_project(conn, cur, scope, workflow_id, project_id)

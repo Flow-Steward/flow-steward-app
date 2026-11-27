@@ -36,7 +36,11 @@ from dataclasses import dataclass
 from typing import Any
 
 from core.application.auth.effective_permissions import role_permission_keys
-from core.application.auth.permissions import ADMIN_ROLE, highest_system_role
+from core.application.auth.permissions import (
+    ADMIN_ROLE,
+    PLACE_LEVEL_PERMISSION_KEYS,
+    highest_system_role,
+)
 from core.application.auth.principal import (
     principal_allowed_project_ids,
     principal_allowed_workspace_ids,
@@ -139,12 +143,28 @@ def limited_allowed_project_ids(limit: ScopeLimit, existing: Iterable[str] = ())
 
 
 def _role_set(
-    roles: Iterable[str], ceiling: frozenset[str], role_permissions: Mapping[str, Iterable[str]]
+    roles: Iterable[str],
+    ceiling: frozenset[str],
+    role_permissions: Mapping[str, Iterable[str]],
+    place_roles: Mapping[str, frozenset[str]] | None = None,
+    place_role_cap: frozenset[str] | None = None,
 ) -> frozenset[str]:
-    scoped = frozenset().union(
-        *(role_permission_keys(role, role_permissions) for role in sorted(roles))
-    )
-    return ceiling & scoped
+    """The permissions of a place's roles.
+
+    A system role is cut to ``ceiling`` (the person's own role). A place role of the
+    account (ADR 0076 section 8c) holds only place-level permissions; it is cut to
+    ``place_role_cap`` when place roles may reach above the person's own role there,
+    and to ``ceiling`` otherwise, exactly like a system role.
+    """
+    held: set[str] = set()
+    for role in sorted(roles):
+        own = (place_roles or {}).get(role)
+        if own is None:
+            held |= ceiling & role_permission_keys(role, role_permissions)
+            continue
+        keys = frozenset(own) & PLACE_LEVEL_PERMISSION_KEYS
+        held |= keys & (place_role_cap if place_role_cap is not None else ceiling)
+    return frozenset(held)
 
 
 def scoped_project_permissions(
@@ -153,6 +173,7 @@ def scoped_project_permissions(
     role_permissions: Mapping[str, Iterable[str]],
     *,
     allowed_project_ids: Iterable[str],
+    place_role_cap: frozenset[str] | None = None,
 ) -> dict[str, frozenset[str]]:
     """``{project id: permissions}``: ``granted`` cut to the project's covering grant.
 
@@ -167,7 +188,11 @@ def scoped_project_permissions(
     for project_id in sorted(limit.project_ids & allowed):
         roles = limit.project_level_roles(project_id)
         result[project_id] = _role_set(
-            roles if roles is not None else (CONTAINER_ROLE,), ceiling, role_permissions
+            roles if roles is not None else (CONTAINER_ROLE,),
+            ceiling,
+            role_permissions,
+            limit.place_role_permissions,
+            place_role_cap,
         )
     return result
 
@@ -184,6 +209,9 @@ class ScopedPlaces:
     workflow_permissions: dict[str, dict[str, frozenset[str]]]
     #: ``{project id: workflow ids}``: projects where only these workflows are reachable.
     project_workflow_ids: dict[str, frozenset[str]]
+    #: Place-level permissions held in some place but not by the person's own role
+    #: (ADR 0076 section 8c); empty unless a place role reaches above that role.
+    place_only_permissions: frozenset[str] = frozenset()
 
 
 def scoped_places(
@@ -193,12 +221,18 @@ def scoped_places(
     *,
     token_project_ids: Iterable[str] = (),
     token_workspace_ids: Iterable[str] = (),
+    place_role_cap: frozenset[str] | None = None,
 ) -> ScopedPlaces:
     """Every place a limited person reaches, with the permissions in each.
 
     The effective role in a place is the most specific grant covering it (workflow,
-    then project, then workspace), capped by ``granted``. A token reaches only the
-    places both it and its owner reach.
+    then project, then workspace, then the whole account), capped by ``granted``. A
+    token reaches only the places both it and its owner reach.
+
+    ``place_role_cap`` is ``None`` unless the account may let place roles reach above
+    the person's own role (ADR 0076 section 8c): then a place role's place-level
+    permissions are cut to it instead of to ``granted``. System roles always stay
+    under ``granted``, and no account-level permission is ever held in a place.
     """
     ceiling = frozenset(str(key) for key in granted or ())
     allowed = limited_allowed_project_ids(limit, token_project_ids)
@@ -230,17 +264,20 @@ def scoped_places(
             or limit.project_workspaces[project_id] in workspaces
         }
         allowed = sorted(reachable) or [NO_PROJECT_ID]
+    place_roles = limit.place_role_permissions
     workspace_permissions = {
         workspace_id: _role_set(
             limit.workspace_roles.get(workspace_id) or (CONTAINER_ROLE,),
             ceiling,
             role_permissions,
+            place_roles,
+            place_role_cap,
         )
         for workspace_id in sorted(workspaces)
     }
     workflow_permissions = {
         project_id: {
-            workflow_id: _role_set(roles, ceiling, role_permissions)
+            workflow_id: _role_set(roles, ceiling, role_permissions, place_roles, place_role_cap)
             for workflow_id, roles in sorted(flows.items())
         }
         for project_id, flows in sorted(limit.workflow_roles.items())
@@ -251,15 +288,26 @@ def scoped_places(
         for project_id, flows in sorted(limit.workflow_only_projects().items())
         if project_id in reachable
     }
+    project_permissions = scoped_project_permissions(
+        granted,
+        limit,
+        role_permissions,
+        allowed_project_ids=reachable,
+        place_role_cap=place_role_cap,
+    )
+    held_in_places = frozenset().union(
+        *project_permissions.values(),
+        *workspace_permissions.values(),
+        *(keys for flows in workflow_permissions.values() for keys in flows.values()),
+    )
     return ScopedPlaces(
         allowed_project_ids=allowed,
         allowed_workspace_ids=sorted(workspaces) or [NO_PROJECT_ID],
-        project_permissions=scoped_project_permissions(
-            granted, limit, role_permissions, allowed_project_ids=reachable
-        ),
+        project_permissions=project_permissions,
         workspace_permissions=workspace_permissions,
         workflow_permissions=workflow_permissions,
         project_workflow_ids=project_workflow_ids,
+        place_only_permissions=held_in_places - ceiling,
     )
 
 
@@ -369,6 +417,44 @@ def scope_limit_route_refusal(
     return None
 
 
+_WORKSPACE_PATH = re.compile(r"^/api/workspaces/([^/]+)(?:/|$)")
+
+
+def workspace_id_from_path(path: str) -> str | None:
+    """The workspace a ``/api/workspaces/<id>/...`` path names (a UUID); ``None`` otherwise."""
+    match = _WORKSPACE_PATH.match(str(path or ""))
+    if not match:
+        return None
+    try:
+        return str(uuid.UUID(match.group(1)))
+    except ValueError:
+        return None
+
+
+def place_only_route_allowed(
+    method: str, path: str, permission: str | None, places: ScopedPlaces | None
+) -> bool:
+    """Whether a route the person's own role does not allow may go on to the place check.
+
+    ADR 0076 section 8c: a place role may hold a place-level permission above the
+    person's own role, in its places only. Such a request goes on only when it names
+    its place, where the place's permissions are then checked: a project path (by the
+    middleware), a write whose service checks the project it acts on, or a workspace
+    path whose workspace holds the permission. Anything else, every account-wide
+    route included, keeps the refusal of the person's own role.
+    """
+    if places is None or not permission or permission not in places.place_only_permissions:
+        return False
+    if project_id_from_path(path) is not None:
+        return True
+    if is_service_checked_project_write(method, path):
+        return True
+    workspace_id = workspace_id_from_path(path)
+    if workspace_id is None:
+        return False
+    return permission in places.workspace_permissions.get(workspace_id, frozenset())
+
+
 def principal_places_payload(places: ScopedPlaces) -> dict[str, Any]:
     """The keys a limited principal carries in ``request.state.auth_user`` (JSON-safe)."""
     return {
@@ -387,6 +473,7 @@ def principal_places_payload(places: ScopedPlaces) -> dict[str, Any]:
         "project_workflow_ids": {
             pid: sorted(flows) for pid, flows in sorted(places.project_workflow_ids.items())
         },
+        "place_only_permissions": sorted(places.place_only_permissions),
     }
 
 
@@ -447,6 +534,7 @@ __all__ = [
     "is_service_checked_project_write",
     "limit_principal_projects",
     "limited_allowed_project_ids",
+    "place_only_route_allowed",
     "place_permissions",
     "principal_places_payload",
     "project_id_from_path",
@@ -456,4 +544,5 @@ __all__ = [
     "stored_scope_limit",
     "workflow_id_from_body",
     "workflow_id_from_project_path",
+    "workspace_id_from_path",
 ]

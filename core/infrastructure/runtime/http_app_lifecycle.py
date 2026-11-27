@@ -834,6 +834,7 @@ async def _local_auth_middleware(request: Request, call_next):
         path_login=PATH_LOGIN,
         load_scope_limit_fn=_auth_http_runtime.read_stored_scope_limit,
         installation_admin_fn=_is_installation_admin,
+        place_roles_enabled_fn=_auth_http_runtime.entitled_place_roles,
     )
     return await handler(request, call_next)
 

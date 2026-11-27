@@ -13,6 +13,7 @@ import {
 import { UserEditorDialog, TemporaryPasswordDialog, ConfirmUserActionDialog } from "./user-dialogs";
 import { AddExistingPersonDialog } from "./add-existing-person-dialog";
 import { PendingInvitations } from "./pending-invitations";
+import { PlaceRolesEditor } from "./place-roles-editor";
 import { OneTimeTokenSecret } from "@/pages/settings/shared/one-time-token-secret";
 import { projectAccessLabel, useProjectAccessColumn } from "./user-project-access-model";
 import type { ProjectAccessGrants } from "./user-project-access-api";
@@ -642,6 +643,7 @@ export function SettingsUsersPage() {
         }
         onError={(message) => setFeedback({ tone: "danger", message })}
       />
+      <PlaceRolesEditor />
       <UserEditorDialog
         authUserId={auth.session?.user?.id}
         editingUser={editingUser}

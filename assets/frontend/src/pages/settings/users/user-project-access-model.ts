@@ -19,11 +19,18 @@ import { highestSystemRole } from "./user-form-model";
 /** The entitlement that offers place access in Users & access (ADR 0082). */
 export const SCOPED_ROLES_FEATURE = "scoped_roles";
 
-/** A place of the picker: `workspace:<id>`, `project:<id>` or `workflow:<project>:<workflow>`. */
+/**
+ * A place of the picker: `account` (the whole company), `workspace:<id>`,
+ * `project:<id>` or `workflow:<project>:<workflow>`.
+ */
 export type PlaceKey = string;
-/** The role chosen for each place; a place without one has no grant of its own. */
-export type PlaceRoles = Record<PlaceKey, ProjectRole>;
+/**
+ * The role chosen for each place: a system role or the key of one of the
+ * account's own roles (ADR 0076 §8c). A place without one has no grant of its own.
+ */
+export type PlaceRoles = Record<PlaceKey, string>;
 
+export const ACCOUNT_PLACE: PlaceKey = "account";
 export const workspaceKey = (workspaceId: string): PlaceKey => `workspace:${workspaceId}`;
 export const projectKey = (projectId: string): PlaceKey => `project:${projectId}`;
 export const workflowKey = (projectId: string, workflowId: string): PlaceKey => `workflow:${projectId}:${workflowId}`;
@@ -32,12 +39,23 @@ export function isProjectRole(value: string): value is ProjectRole {
   return (PROJECT_ROLES as readonly string[]).includes(value);
 }
 
+/** The key Core gives an account's own role. */
+export function isPlaceRoleKey(value: string): boolean {
+  return /^place_[0-9a-f]{32}$/.test(value);
+}
+
+/** A role a place can be given: a system role of a place, or an account's own role. */
+export function isGrantableRole(value: string): boolean {
+  return isProjectRole(value) || isPlaceRoleKey(value);
+}
+
 /** The person's stored grants as the picker's roles. */
 export function placeRolesFromGrants(grants: ReadonlyArray<PlaceGrant>, userId: string): PlaceRoles {
   const roles: PlaceRoles = {};
   for (const grant of grants) {
-    if (grant.user_id !== userId || !isProjectRole(grant.role)) continue;
-    if (grant.scope === "workspace") roles[workspaceKey(grant.id)] = grant.role;
+    if (grant.user_id !== userId || !isGrantableRole(grant.role)) continue;
+    if (grant.scope === "account") roles[ACCOUNT_PLACE] = grant.role;
+    else if (grant.scope === "workspace") roles[workspaceKey(grant.id)] = grant.role;
     else if (grant.scope === "project") roles[projectKey(grant.id)] = grant.role;
     else if (grant.scope === "workflow" && grant.project_id) roles[workflowKey(grant.project_id, grant.id)] = grant.role;
   }
@@ -48,9 +66,10 @@ export function placeRolesFromGrants(grants: ReadonlyArray<PlaceGrant>, userId: 
 export function grantsFromPlaceRoles(roles: PlaceRoles): PlaceGrantInput[] {
   const grants: PlaceGrantInput[] = [];
   for (const [key, role] of Object.entries(roles)) {
-    if (!isProjectRole(role)) continue;
+    if (!isGrantableRole(role)) continue;
     const [scope, first, ...rest] = key.split(":");
-    if (scope === "workspace" && first) grants.push({ scope: "workspace", id: first, role });
+    if (key === ACCOUNT_PLACE) grants.push({ scope: "account", id: "", role });
+    else if (scope === "workspace" && first) grants.push({ scope: "workspace", id: first, role });
     else if (scope === "project" && first) grants.push({ scope: "project", id: first, role });
     else if (scope === "workflow" && first && rest.length) grants.push({ scope: "workflow", id: rest.join(":"), project_id: first, role });
   }
@@ -59,19 +78,22 @@ export function grantsFromPlaceRoles(roles: PlaceRoles): PlaceGrantInput[] {
 
 /**
  * The role a place gets from the grant above it when it has none of its own
- * (ADR 0076 §8b): a project from its workspace, a workflow from its project or,
- * through it, the workspace. `null` when nothing above covers it.
+ * (ADR 0076 §8b, §8c): a workflow from its project, a project from its workspace,
+ * a workspace from the whole company. `null` when nothing above covers it.
  */
 export function inheritedRole(
   roles: PlaceRoles,
   place: { workspaceId?: string; projectId?: string; workflow?: boolean },
-): ProjectRole | null {
+): string | null {
   if (place.workflow && place.projectId) {
     const project = roles[projectKey(place.projectId)];
     if (project) return project;
   }
-  if ((place.projectId || place.workflow) && place.workspaceId) return roles[workspaceKey(place.workspaceId)] ?? null;
-  return null;
+  if ((place.projectId || place.workflow) && place.workspaceId) {
+    const workspace = roles[workspaceKey(place.workspaceId)];
+    if (workspace) return workspace;
+  }
+  return place.workspaceId ? (roles[ACCOUNT_PLACE] ?? null) : null;
 }
 
 /** The picker's tree: workspaces → projects → workflows, from the candidates and stored grants. */
@@ -134,6 +156,7 @@ export function projectAccessLabel(user: UserRecord, data: ProjectAccessGrants |
   const projects = new Set(own.filter((grant) => grant.scope === "project").map((grant) => grant.id)).size;
   const workflows = own.filter((grant) => grant.scope === "workflow").length;
   const parts: string[] = [];
+  if (own.some((grant) => grant.scope === "account")) parts.push(t("react.settings.project_access_whole_company", "Whole company"));
   if (workspaces.length === 1) {
     parts.push(t("react.settings.project_access_workspace_named", "{name} (workspace)", { name: workspaces[0].name || workspaces[0].id }));
   } else if (workspaces.length > 1) {

@@ -97,9 +97,23 @@ def require_secret_delete(scope: Any) -> None:
     _require(scope, permission=SECRET_DELETE_PERMISSION, action="delete a stored secret")
 
 
-def require_secret_bind(scope: Any) -> None:
+def require_secret_bind(scope: Any, *, project_id: Any = None, workflow_id: Any = None) -> None:
     """Bind a secret to a consumer, or remove a binding (``secrets.bind``): configuration,
-    the admin's (ADR 0066 amendment); a machine keeps `secrets:bind`."""
+    the admin's (ADR 0066 amendment); a machine keeps `secrets:bind`.
+
+    A person limited to chosen places may hold ``secrets.bind`` in a place through a
+    role of the account (ADR 0076 section 8c): with ``project_id`` (and the workflow
+    the binding belongs to) the permission held there counts too.
+    """
+    if project_id is not None and is_interactive_human(scope):
+        from core.application.management.guards import scoped_place_permissions
+
+        if getattr(scope, "project_permissions", None) is not None:
+            held = scoped_place_permissions(
+                scope, str(project_id or "").strip(), str(workflow_id or "").strip() or None
+            )
+            if held is not None and SECRET_BIND_PERMISSION in held:
+                return
     _require(scope, permission=SECRET_BIND_PERMISSION, action="choose a stored secret")
 
 

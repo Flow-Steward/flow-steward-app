@@ -334,6 +334,9 @@ REQUIRED_RUNTIME_COLUMNS: tuple[tuple[str, str], ...] = (
     ("user_roles", "workflow_id"),
     ("user_roles", "role_is_system"),
     ("user_account_memberships", "role_id"),
+    # ADR 0076 §8c: an account's place roles and the whole-account role of a limit.
+    ("roles", "account_id"),
+    ("scoped_role_users", "account_role_id"),
 )
 
 REQUIRED_RUNTIME_INDEXES: tuple[str, ...] = (
@@ -359,6 +362,8 @@ REQUIRED_RUNTIME_INDEXES: tuple[str, ...] = (
     "account_invitations_token_hash_key",
     # ADR 0084: one pending extension install request per account and extension.
     "extension_install_requests_pending_key",
+    # ADR 0076 §8c: a place role's name is unique within its account.
+    "ux_roles_account_label",
 )
 
 _REQUIRED_RUNTIME_INDEX_DEFINITIONS: dict[str, tuple[str, ...]] = {
@@ -378,6 +383,12 @@ _REQUIRED_RUNTIME_INDEX_DEFINITIONS: dict[str, tuple[str, ...]] = {
         "extension_install_requests",
         "(account_id, extension_id)",
         "WHERE (status = 'pending'::text)",
+    ),
+    "ux_roles_account_label": (
+        "UNIQUE INDEX",
+        "roles",
+        "(account_id, lower(label))",
+        "WHERE (account_id IS NOT NULL)",
     ),
     "external_identities_account_issuer_subject_key": (
         "UNIQUE INDEX",

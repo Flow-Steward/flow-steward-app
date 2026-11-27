@@ -10,12 +10,23 @@ import { fetchJson } from "@/lib/http/client";
  * - `GET {base}/candidates` → `{ workspaces, projects, workflows }`
  * - `PUT {base}/users/{user_id}/grants` `{ grants: [{ scope, id, role, project_id? }] }`: limit the person
  * - `DELETE {base}/users/{user_id}/grants`: lift the limit
+ * - `GET {base}/roles` → `{ roles, permissions, presets }`: the account's own roles
+ *   (ADR 0076 §8c), the place-level permissions a role may hold and ready presets
+ * - `POST {base}/roles`, `PUT {base}/roles/{key}`, `DELETE {base}/roles/{key}`
  */
 
-/** The roles a person can hold in a place; the person's own role stays the ceiling. */
+/** The system roles a person can hold in a place; their own role stays the ceiling. */
 export const PROJECT_ROLES = ["operator", "viewer"] as const;
 export type ProjectRole = (typeof PROJECT_ROLES)[number];
-export type PlaceScope = "workspace" | "project" | "workflow";
+/** `account` is the whole company: every workspace without a choice of its own. */
+export type PlaceScope = "account" | "workspace" | "project" | "workflow";
+
+/** One of the account's own roles: a named set of place-level permissions. */
+export type PlaceRole = { key: string; label: string; description: string; permissions: string[]; holders: number };
+export type PlacePermission = { key: string; area: string; description: string; place_level?: boolean };
+export type PlaceRolePreset = { id: string; label: Record<string, string>; description: Record<string, string>; permissions: string[] };
+export type PlaceRolesData = { roles: PlaceRole[]; permissions: PlacePermission[]; presets: PlaceRolePreset[] };
+export type PlaceRoleInput = { label: string; description: string; permissions: string[] };
 
 export type PlaceGrant = {
   user_id: string;
@@ -42,13 +53,15 @@ export type PlaceCandidates = {
   projects: ProjectCandidate[];
   workflows: WorkflowCandidate[];
 };
-export type PlaceGrantInput = { scope: PlaceScope; id: string; role: ProjectRole; project_id?: string };
+/** `role` is a system role or the key of one of the account's own roles. */
+export type PlaceGrantInput = { scope: PlaceScope; id: string; role: string; project_id?: string };
 export type ProjectAccessGrants = { grants: PlaceGrant[]; limitedUserIds: ReadonlySet<string> };
 
 export const projectAccessQueryKeys = {
   all: (base: string) => ["scoped-roles", base] as const,
   grants: (base: string, userId = "") => ["scoped-roles", base, "grants", userId] as const,
   candidates: (base: string) => ["scoped-roles", base, "candidates"] as const,
+  roles: (base: string) => ["scoped-roles", base, "roles"] as const,
 };
 
 function userGrantsPath(base: string, userId: string): string {
@@ -88,4 +101,35 @@ export async function limitUserToPlaces(base: string, userId: string, grants: Re
 
 export async function liftUserProjectLimit(base: string, userId: string): Promise<void> {
   await fetchJson(userGrantsPath(base, userId), { method: "DELETE" });
+}
+
+/** The account's roles, what a role may hold and the presets; empty lists when absent. */
+export async function fetchPlaceRoles(base: string): Promise<PlaceRolesData> {
+  const response = await fetchJson<Partial<PlaceRolesData>>(`${base}/roles`, { method: "GET" });
+  return {
+    roles: list<PlaceRole>(response?.roles),
+    permissions: list<PlacePermission>(response?.permissions),
+    presets: list<PlaceRolePreset>(response?.presets),
+  };
+}
+
+function rolePath(base: string, key: string): string {
+  return `${base}/roles/${encodeURIComponent(key)}`;
+}
+
+/** A new role from a preset (an editable copy, named in `locale`) or from scratch. */
+export async function createPlaceRole(
+  base: string,
+  body: { preset: string; locale: string } | PlaceRoleInput,
+): Promise<PlaceRole | null> {
+  const response = await fetchJson<{ role?: PlaceRole }>(`${base}/roles`, { method: "POST", body: JSON.stringify(body) });
+  return response?.role ?? null;
+}
+
+export async function updatePlaceRole(base: string, key: string, body: PlaceRoleInput): Promise<void> {
+  await fetchJson(rolePath(base, key), { method: "PUT", body: JSON.stringify(body) });
+}
+
+export async function deletePlaceRole(base: string, key: string): Promise<void> {
+  await fetchJson(rolePath(base, key), { method: "DELETE" });
 }

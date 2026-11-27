@@ -28,7 +28,19 @@ export function sessionProjectPermissions(
 ): ReadonlySet<string> {
   const id = String(projectId ?? "").trim();
   if (!id || !sessionHasProjectLimit(session)) return sessionPermissions(session);
-  return keysWithin(session?.user?.project_permissions?.[id], sessionPermissions(session));
+  return keysWithin(session?.user?.project_permissions?.[id], placeCeiling(session));
+}
+
+/**
+ * What a place's keys may reach: the person's own permissions and, through a role
+ * of the company (ADR 0076 §8c), the place-level keys the server lists in
+ * `place_only_permissions`.
+ */
+function placeCeiling(session: Pick<AuthSession, "user"> | null | undefined): ReadonlySet<string> {
+  const own = sessionPermissions(session);
+  const extra = session?.user?.place_only_permissions;
+  if (!Array.isArray(extra) || !extra.length) return own;
+  return new Set([...own, ...extra.map((key) => String(key).trim()).filter(Boolean)]);
 }
 
 /** The current person's permissions in one project; outside an AuthProvider, none. */
@@ -67,7 +79,7 @@ export function sessionWorkspacePermissions(
 ): ReadonlySet<string> {
   const id = String(workspaceId ?? "").trim();
   if (!id || !sessionHasProjectLimit(session)) return sessionPermissions(session);
-  return keysWithin(session?.user?.workspace_permissions?.[id], sessionPermissions(session));
+  return keysWithin(session?.user?.workspace_permissions?.[id], placeCeiling(session));
 }
 
 /**
@@ -84,7 +96,7 @@ export function sessionWorkflowPermissions(
   const project = String(projectId ?? "").trim();
   const workflow = String(workflowId ?? "").trim();
   if (!project || !workflow || !sessionHasProjectLimit(session)) return sessionProjectPermissions(session, projectId);
-  const ceiling = sessionPermissions(session);
+  const ceiling = placeCeiling(session);
   const granted = session?.user?.workflow_permissions?.[project]?.[workflow];
   if (Array.isArray(granted)) return keysWithin(granted, ceiling);
   const restricted = session?.user?.project_workflow_ids?.[project];

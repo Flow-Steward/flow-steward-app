@@ -11,6 +11,7 @@ from core.application.auth.permissions import (
     ADMIN_ROLE,
     ALL_PERMISSION_KEYS,
     PERMISSIONS,
+    PLACE_LEVEL_PERMISSION_KEYS,
     VIEWER_ROLE,
     role_level,
     token_grants_permission,
@@ -97,11 +98,14 @@ def load_role_permissions(conn: Any) -> dict[str, frozenset[str]]:
     does not know. ``admin`` has no rows: it holds the whole catalogue implicitly.
     """
     with conn.cursor() as cur:
+        # An account's place roles (ADR 0076 section 8c) are never a person's own
+        # role: the scope limit reads them for the places they are granted on.
         cur.execute(
             """
             SELECT r.key, rp.permission_key
             FROM role_permissions rp
             JOIN roles r ON r.id = rp.role_id
+            WHERE r.account_id IS NULL
             ORDER BY r.key, rp.permission_key
             """
         )
@@ -258,6 +262,26 @@ def effective_permissions(
             key for key in granted if token_grants_permission(PERMISSIONS[key], scopes)
         )
     return EffectivePermissions(kind, granted)
+
+
+def place_role_cap(principal: Any) -> frozenset[str]:
+    """What an account's place role may hold in its places (ADR 0076 section 8c).
+
+    Every place-level permission for a person; for a person's own token only those its
+    scopes grant, so a token stays within its scopes. Nothing for a principal that is
+    not role based.
+    """
+    kind = principal_permission_kind(principal)
+    if kind == NOT_ROLE_BASED:
+        return frozenset()
+    if kind == PERSONAL_TOKEN:
+        scopes = _token_scopes(principal)
+        return frozenset(
+            key
+            for key in PLACE_LEVEL_PERMISSION_KEYS
+            if token_grants_permission(PERMISSIONS[key], scopes)
+        )
+    return PLACE_LEVEL_PERMISSION_KEYS
 
 
 def person_role_permissions(person: Mapping[str, Any] | None, conn: Any) -> frozenset[str]:

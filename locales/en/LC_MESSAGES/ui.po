@@ -33187,3 +33187,165 @@ msgstr "Invitation link copied."
 
 msgid "react.settings.invitation_link_shown_once"
 msgstr "Email is not set up, so send this link to the person yourself. It is shown only now and works once."
+
+msgid "react.settings.place_role_unknown"
+msgstr "A role of this company"
+
+msgid "react.settings.project_access_whole_company"
+msgstr "Whole company"
+
+msgid "react.settings.project_access_whole_company_help"
+msgstr "Whole company, including workspaces added later"
+
+msgid "react.settings.project_access_roles_help"
+msgstr "A role of this company can give more than the person's own role, in the chosen places only. It never lets anyone manage people, settings or stored secret values."
+
+msgid "react.settings.permission_area_workflows"
+msgstr "Workflows"
+
+msgid "react.settings.permission_area_jobs"
+msgstr "Runs"
+
+msgid "react.settings.permission_area_approvals"
+msgstr "Approvals"
+
+msgid "react.settings.permission_area_reports"
+msgstr "Reports"
+
+msgid "react.settings.permission_area_projects"
+msgstr "Projects"
+
+msgid "react.settings.permission_area_workspaces"
+msgstr "Workspaces"
+
+msgid "react.settings.permission_area_notify"
+msgstr "Notifications"
+
+msgid "react.settings.permission_area_secrets"
+msgstr "Stored secrets"
+
+msgid "react.settings.permission_area_extensions"
+msgstr "Extensions"
+
+msgid "react.settings.permission_area_registry"
+msgstr "Agents, tools and data"
+
+msgid "react.settings.permission_workflows_read"
+msgstr "See workflows and their settings"
+
+msgid "react.settings.permission_workflows_run"
+msgstr "Start workflows"
+
+msgid "react.settings.permission_workflows_manage"
+msgstr "Build, change and delete workflows"
+
+msgid "react.settings.permission_jobs_read"
+msgstr "See runs, their results, files and logs"
+
+msgid "react.settings.permission_jobs_write"
+msgstr "Cancel, restart and retry runs"
+
+msgid "react.settings.permission_jobs_manage"
+msgstr "Delete runs and recover stuck ones"
+
+msgid "react.settings.permission_approvals_decide"
+msgstr "Decide approvals"
+
+msgid "react.settings.permission_reports_read"
+msgstr "See reports"
+
+msgid "react.settings.permission_reports_write"
+msgstr "Make reports"
+
+msgid "react.settings.permission_projects_read"
+msgstr "See the project, its connections and schedules"
+
+msgid "react.settings.permission_projects_write"
+msgstr "Change the project, its connections and schedules"
+
+msgid "react.settings.permission_workspaces_manage"
+msgstr "Change the workspace"
+
+msgid "react.settings.permission_notify_read"
+msgstr "See notification routes and what was sent"
+
+msgid "react.settings.permission_notify_dispatch"
+msgstr "Send notifications"
+
+msgid "react.settings.permission_secrets_read"
+msgstr "See which stored secrets exist and where they are used, never their values"
+
+msgid "react.settings.permission_secrets_bind"
+msgstr "Choose which stored secret a connection or workflow uses"
+
+msgid "react.settings.permission_extensions_read"
+msgstr "See installed extensions"
+
+msgid "react.settings.permission_extensions_use"
+msgstr "Use extension pages and actions"
+
+msgid "react.settings.permission_registry_read"
+msgstr "See agents, tools, skills and data"
+
+msgid "react.settings.permission_registry_manage"
+msgstr "Change agents, tools, skills and data"
+
+msgid "react.settings.place_role_new_name"
+msgstr "New role"
+
+msgid "react.settings.place_role_start_empty"
+msgstr "Nothing ticked"
+
+msgid "react.settings.place_roles"
+msgstr "Roles for places"
+
+msgid "react.settings.place_roles_description"
+msgstr "Name a role and tick what it allows. Give it to a person in Edit access, for the whole company or for chosen workspaces, projects and workflows. It never lets anyone manage people, settings or stored secret values."
+
+msgid "react.settings.place_role_start_from"
+msgstr "Start a new role from"
+
+msgid "react.settings.place_role_add"
+msgstr "Add role"
+
+msgid "react.settings.place_role_not_saved"
+msgstr "The role was not saved"
+
+msgid "react.settings.place_roles_load_failed"
+msgstr "Roles could not be loaded. Reload the page to try again."
+
+msgid "react.settings.place_roles_none"
+msgstr "This company has no roles of its own yet."
+
+msgid "react.settings.place_role_holders_one"
+msgstr "1 person"
+
+msgid "react.settings.place_role_holders"
+msgstr "{count} people"
+
+msgid "react.settings.place_role_name"
+msgstr "Name"
+
+msgid "react.settings.place_role_description"
+msgstr "What this role is for"
+
+msgid "react.settings.place_role_tick_as"
+msgstr "Tick the boxes of a ready role"
+
+msgid "react.settings.place_role_tick_as_for"
+msgstr "Ready role for {role}"
+
+msgid "react.settings.place_role_choose_preset"
+msgstr "Choose…"
+
+msgid "react.settings.place_role_save"
+msgstr "Save role"
+
+msgid "react.settings.place_role_delete"
+msgstr "Delete role"
+
+msgid "react.settings.place_role_in_use"
+msgstr "Given to people: change their access before deleting it."
+
+msgid "react.settings.place_role_saved"
+msgstr "Role saved."

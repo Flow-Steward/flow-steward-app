@@ -308,6 +308,91 @@ Project-level listings in a project reached only through workflow grants
   like a run without a workflow.
 - Fail closed: when the dependency read fails, no configuration is shown.
 
+#### 8c. Custom roles and the place-level ceiling (2026-11-28)
+
+People are given work by place: a freelancer can be a viewer in the company and
+administer the workflows of one project. 8a and 8b allow only `operator` and
+`viewer` in a place and keep the person's own role as the ceiling, so that cannot be
+expressed. This amends 8a/8b; their other rules (durable limit row, admins never
+limited, fail closed, a limit applies only in its account, limits kept after the
+entitlement ends) stand.
+
+**Two classes of permissions.** Each catalogue permission carries `place_level`
+(`core/application/auth/permissions.py`, `PLACE_LEVEL_PERMISSION_KEYS`):
+
+| Class | Permissions | Meaning |
+|---|---|---|
+| Place level | `jobs.*`, `projects.read`/`write`, `workflows.*`, `reports.*`, `notify.*`, `registry.*`, `extensions.read`/`use`, `approvals.decide`, `secrets.read`, `secrets.bind`, `workspaces.manage` | Can be held in a workspace, a project or a workflow |
+| Account level | `account.*`, `platform.*`, `users.manage`, `settings.manage`, `extensions.manage`, `secrets.value.write`, `secrets.delete`, `secrets.approve` | Act on the whole account: its people, settings, secret catalogue, the person's own account |
+
+A grant on a place never carries an account-level permission, whatever role it
+names.
+
+**Place roles.** An account may define its own roles: a row in `roles` with
+`account_id` set and `is_system` false, and its place-level keys in
+`role_permissions` (the "private edition roles on top of these tables" of item 8).
+Core gives each a key `place_<32 hex>`; its name (`label`) is unique within the
+account. A place role:
+
+- holds only place-level permissions; saving one with an account-level or unknown
+  key is refused;
+- is held only through a grant on a place, or as the role a limit gives the whole
+  account (`scoped_role_users.account_role_id`, below); never as a person's own role
+  in the account (the users API accepts only system roles), and
+  `load_role_permissions` never reads it;
+- of another account is never read for a grant, and a grant naming one is refused;
+- can be changed by an account administrator (`users.manage`) through the scoped
+  roles port; the change applies to every holder from their next request. A role
+  still granted cannot be deleted. Every save and delete is audited
+  (`auth_place_role_save`, `auth_place_role_delete`) in its own transaction.
+
+**The whole account as a place.** A grant may name the caller's account
+(`{scope: "account", role}`), stored on the limit row. It covers every live
+workspace of the account without a grant of its own, workspaces created later
+included, as the least specific grant: workflow, then project, then workspace, then
+account.
+
+**The ceiling.** In each place of a limited person:
+
+- a system role (`operator`, `viewer`) is capped by the person's own role, as before;
+- a place role holds its place-level permissions. When the account holds the
+  `scoped_roles` entitlement, these may reach **above** the person's own role, in its
+  places only (a viewer of the company can be a workflow administrator in project X).
+  Without the entitlement, or when it cannot be read, a place role is capped by the
+  person's own role exactly like a system role: behaviour without the feature is
+  unchanged, and an uncertain answer only narrows.
+- A personal token keeps its scopes: a place role reaches only the place-level
+  permissions the token's scopes grant (`place_role_cap`).
+- Admins are still never limited, so nobody is ever limited below or lifted above an
+  administrator; the people-management permissions (`users.manage`) are account
+  level, so no place role can touch another person's access, the owner's included.
+
+**Where it is checked.** The middleware computes per-place permissions as before
+(`scoped_places`, now with `place_role_cap`) and records `place_only_permissions`:
+place-level keys held in some place but not by the person's own role. A request whose
+permission the person's own role lacks goes on only when that permission is in
+`place_only_permissions` **and** the request names its place
+(`place_only_route_allowed`): a `/api/projects/<id>/...` path (checked by the
+middleware in that project or workflow), a write whose service checks its project
+(`SERVICE_CHECKED_PROJECT_WRITES`), or a `/api/workspaces/<id>` path whose workspace
+holds the permission. Every account-wide route, such as the registry, workflow
+definitions under `/api/workflows`, creating a project or a workspace, keeps the
+refusal of the person's own role. Fail closed: when the limit cannot be read, 503 as
+before. A service that checks the person's own permissions keeps refusing unless it
+is given the place: choosing a stored secret for a workflow's input
+(`require_secret_bind` with the project and workflow) counts `secrets.bind` held
+there; binding a connection's fields still needs the person's own role.
+
+**Interfaces.** The bootstrap sends `place_only_permissions` (a sorted list, `null`
+without a limit); the interface lets per-place keys reach above `permissions` by
+these keys only. MCP discovery stays at the account level: `tools/list` filters by the
+person's own role in the token's account (item 4), so a tool that only a place role
+allows is not listed, while a call made through the API with the person's token is
+decided per place like any other request.
+
+Migration `20261128090000_place_roles.sql` adds `roles.account_id`,
+`ux_roles_account_label` and `scoped_role_users.account_role_id`.
+
 ### Change to ADR 0066
 
 The item "Do not add unused policy registries, membership tables, configuration

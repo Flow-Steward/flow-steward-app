@@ -56,6 +56,11 @@ class Permission:
     exact_match: bool = False
     #: Scopes besides the key's own wildcard family that grant it to a token.
     token_scopes: tuple[str, ...] = ()
+    #: Whether a grant on one place (a workspace, a project or a workflow) can hold it
+    #: (ADR 0076 section 8c). The others act on the whole account: its people, its
+    #: settings, its secret catalogue, the person's own account. A grant on a place
+    #: never carries one of them.
+    place_level: bool = True
 
 
 _CATALOGUE: tuple[Permission, ...] = (
@@ -66,11 +71,13 @@ _CATALOGUE: tuple[Permission, ...] = (
         "out, switch between your companies, change your password and email, your "
         "personal tokens, OAuth grants and AI agent connection",
         token_scopes=(_READ_FAMILY, _COMMAND_FAMILY),
+        place_level=False,
     ),
     Permission(
         "account.profile.write",
         "Change your own account from a session of external sign-in",
         token_scopes=(_COMMAND_FAMILY,),
+        place_level=False,
     ),
     # --- reading ------------------------------------------------------------------
     Permission(
@@ -112,6 +119,7 @@ _CATALOGUE: tuple[Permission, ...] = (
         "platform.read",
         "Read settings, security findings, monitoring, search and the trash",
         token_scopes=(_READ_FAMILY,),
+        place_level=False,
     ),
     Permission(
         "registry.read",
@@ -153,6 +161,7 @@ _CATALOGUE: tuple[Permission, ...] = (
         "Create a stored secret, replace its value and edit its metadata",
         exact_match=True,
         token_scopes=(_SECRETS_WRITE,),
+        place_level=False,
     ),
     # --- configuring the installation ----------------------------------------------
     Permission(
@@ -183,6 +192,7 @@ _CATALOGUE: tuple[Permission, ...] = (
         "Install, configure, enable and remove extensions",
         exact_match=True,
         token_scopes=(_ADMIN_ALL,),
+        place_level=False,
     ),
     Permission(
         "jobs.manage",
@@ -201,35 +211,45 @@ _CATALOGUE: tuple[Permission, ...] = (
         "Delete a stored secret together with every place it is used",
         exact_match=True,
         token_scopes=(_SECRETS_WRITE,),
+        place_level=False,
     ),
     Permission(
         "secrets.approve",
         "Approve a configuration's use of stored secrets; only a person signed in",
         exact_match=True,
+        place_level=False,
     ),
     Permission(
         "users.manage",
         "Manage users, accounts and service accounts",
         exact_match=True,
         token_scopes=(_ADMIN_ALL,),
+        place_level=False,
     ),
     Permission(
         "settings.manage",
         "Change installation settings, security policy, model providers and updates",
         exact_match=True,
         token_scopes=(_ADMIN_ALL,),
+        place_level=False,
     ),
     Permission(
         "platform.manage",
         "Run generic commands, restore or purge the trash, and take agent and reaction intake",
         exact_match=True,
         token_scopes=(_ADMIN_ALL,),
+        place_level=False,
     ),
 )
 
 #: Every permission, by key. The only list of permissions in Core.
 PERMISSIONS: dict[str, Permission] = {permission.key: permission for permission in _CATALOGUE}
 ALL_PERMISSION_KEYS: frozenset[str] = frozenset(PERMISSIONS)
+#: What a grant on a place can hold; every other permission acts on the whole account.
+PLACE_LEVEL_PERMISSION_KEYS: frozenset[str] = frozenset(
+    permission.key for permission in _CATALOGUE if permission.place_level
+)
+ACCOUNT_LEVEL_PERMISSION_KEYS: frozenset[str] = ALL_PERMISSION_KEYS - PLACE_LEVEL_PERMISSION_KEYS
 
 #: What a viewer holds today: every read a person makes, and their own sign-in.
 VIEWER_PERMISSIONS: frozenset[str] = frozenset(
@@ -314,12 +334,14 @@ def token_grants_permission(permission: Permission, token_scopes: Iterable[str])
 
 
 __all__ = [
+    "ACCOUNT_LEVEL_PERMISSION_KEYS",
     "ADMIN_ROLE",
     "ALL_PERMISSION_KEYS",
     "OPERATOR_PERMISSIONS",
     "OPERATOR_ROLE",
     "PERMISSIONS",
     "PERMISSION_KEY_RE",
+    "PLACE_LEVEL_PERMISSION_KEYS",
     "SYSTEM_ROLE_DESCRIPTIONS",
     "SYSTEM_ROLE_LEVELS",
     "SYSTEM_ROLE_PERMISSIONS",

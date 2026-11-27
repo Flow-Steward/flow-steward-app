@@ -32128,3 +32128,165 @@ msgstr ""
 
 msgid "react.settings.invitation_link_shown_once"
 msgstr ""
+
+msgid "react.settings.place_role_unknown"
+msgstr ""
+
+msgid "react.settings.project_access_whole_company"
+msgstr ""
+
+msgid "react.settings.project_access_whole_company_help"
+msgstr ""
+
+msgid "react.settings.project_access_roles_help"
+msgstr ""
+
+msgid "react.settings.permission_area_workflows"
+msgstr ""
+
+msgid "react.settings.permission_area_jobs"
+msgstr ""
+
+msgid "react.settings.permission_area_approvals"
+msgstr ""
+
+msgid "react.settings.permission_area_reports"
+msgstr ""
+
+msgid "react.settings.permission_area_projects"
+msgstr ""
+
+msgid "react.settings.permission_area_workspaces"
+msgstr ""
+
+msgid "react.settings.permission_area_notify"
+msgstr ""
+
+msgid "react.settings.permission_area_secrets"
+msgstr ""
+
+msgid "react.settings.permission_area_extensions"
+msgstr ""
+
+msgid "react.settings.permission_area_registry"
+msgstr ""
+
+msgid "react.settings.permission_workflows_read"
+msgstr ""
+
+msgid "react.settings.permission_workflows_run"
+msgstr ""
+
+msgid "react.settings.permission_workflows_manage"
+msgstr ""
+
+msgid "react.settings.permission_jobs_read"
+msgstr ""
+
+msgid "react.settings.permission_jobs_write"
+msgstr ""
+
+msgid "react.settings.permission_jobs_manage"
+msgstr ""
+
+msgid "react.settings.permission_approvals_decide"
+msgstr ""
+
+msgid "react.settings.permission_reports_read"
+msgstr ""
+
+msgid "react.settings.permission_reports_write"
+msgstr ""
+
+msgid "react.settings.permission_projects_read"
+msgstr ""
+
+msgid "react.settings.permission_projects_write"
+msgstr ""
+
+msgid "react.settings.permission_workspaces_manage"
+msgstr ""
+
+msgid "react.settings.permission_notify_read"
+msgstr ""
+
+msgid "react.settings.permission_notify_dispatch"
+msgstr ""
+
+msgid "react.settings.permission_secrets_read"
+msgstr ""
+
+msgid "react.settings.permission_secrets_bind"
+msgstr ""
+
+msgid "react.settings.permission_extensions_read"
+msgstr ""
+
+msgid "react.settings.permission_extensions_use"
+msgstr ""
+
+msgid "react.settings.permission_registry_read"
+msgstr ""
+
+msgid "react.settings.permission_registry_manage"
+msgstr ""
+
+msgid "react.settings.place_role_new_name"
+msgstr ""
+
+msgid "react.settings.place_role_start_empty"
+msgstr ""
+
+msgid "react.settings.place_roles"
+msgstr ""
+
+msgid "react.settings.place_roles_description"
+msgstr ""
+
+msgid "react.settings.place_role_start_from"
+msgstr ""
+
+msgid "react.settings.place_role_add"
+msgstr ""
+
+msgid "react.settings.place_role_not_saved"
+msgstr ""
+
+msgid "react.settings.place_roles_load_failed"
+msgstr ""
+
+msgid "react.settings.place_roles_none"
+msgstr ""
+
+msgid "react.settings.place_role_holders_one"
+msgstr ""
+
+msgid "react.settings.place_role_holders"
+msgstr ""
+
+msgid "react.settings.place_role_name"
+msgstr ""
+
+msgid "react.settings.place_role_description"
+msgstr ""
+
+msgid "react.settings.place_role_tick_as"
+msgstr ""
+
+msgid "react.settings.place_role_tick_as_for"
+msgstr ""
+
+msgid "react.settings.place_role_choose_preset"
+msgstr ""
+
+msgid "react.settings.place_role_save"
+msgstr ""
+
+msgid "react.settings.place_role_delete"
+msgstr ""
+
+msgid "react.settings.place_role_in_use"
+msgstr ""
+
+msgid "react.settings.place_role_saved"
+msgstr ""

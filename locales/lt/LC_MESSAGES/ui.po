@@ -33614,3 +33614,165 @@ msgstr "Kvietimo nuoroda nukopijuota."
 
 msgid "react.settings.invitation_link_shown_once"
 msgstr "El. paštas nenustatytas, todėl šią nuorodą asmeniui nusiųskite patys. Ji rodoma tik dabar ir veikia vieną kartą."
+
+msgid "react.settings.place_role_unknown"
+msgstr "Šios įmonės vaidmuo"
+
+msgid "react.settings.project_access_whole_company"
+msgstr "Visa įmonė"
+
+msgid "react.settings.project_access_whole_company_help"
+msgstr "Visa įmonė, įskaitant vėliau pridėtas darbo sritis"
+
+msgid "react.settings.project_access_roles_help"
+msgstr "Šios įmonės vaidmuo gali suteikti daugiau nei paties asmens vaidmuo, bet tik pasirinktose vietose. Jis niekada neleidžia valdyti žmonių, nustatymų ar saugomų paslapčių reikšmių."
+
+msgid "react.settings.permission_area_workflows"
+msgstr "Darbo eigos"
+
+msgid "react.settings.permission_area_jobs"
+msgstr "Vykdymai"
+
+msgid "react.settings.permission_area_approvals"
+msgstr "Patvirtinimai"
+
+msgid "react.settings.permission_area_reports"
+msgstr "Ataskaitos"
+
+msgid "react.settings.permission_area_projects"
+msgstr "Projektai"
+
+msgid "react.settings.permission_area_workspaces"
+msgstr "Darbo sritys"
+
+msgid "react.settings.permission_area_notify"
+msgstr "Pranešimai"
+
+msgid "react.settings.permission_area_secrets"
+msgstr "Saugomos paslaptys"
+
+msgid "react.settings.permission_area_extensions"
+msgstr "Plėtiniai"
+
+msgid "react.settings.permission_area_registry"
+msgstr "Agentai, įrankiai ir duomenys"
+
+msgid "react.settings.permission_workflows_read"
+msgstr "Matyti darbo eigas ir jų nustatymus"
+
+msgid "react.settings.permission_workflows_run"
+msgstr "Paleisti darbo eigas"
+
+msgid "react.settings.permission_workflows_manage"
+msgstr "Kurti, keisti ir trinti darbo eigas"
+
+msgid "react.settings.permission_jobs_read"
+msgstr "Matyti vykdymus, jų rezultatus, failus ir žurnalus"
+
+msgid "react.settings.permission_jobs_write"
+msgstr "Atšaukti, paleisti iš naujo ir kartoti vykdymus"
+
+msgid "react.settings.permission_jobs_manage"
+msgstr "Trinti vykdymus ir atkurti įstrigusius"
+
+msgid "react.settings.permission_approvals_decide"
+msgstr "Spręsti patvirtinimus"
+
+msgid "react.settings.permission_reports_read"
+msgstr "Matyti ataskaitas"
+
+msgid "react.settings.permission_reports_write"
+msgstr "Kurti ataskaitas"
+
+msgid "react.settings.permission_projects_read"
+msgstr "Matyti projektą, jo jungtis ir tvarkaraščius"
+
+msgid "react.settings.permission_projects_write"
+msgstr "Keisti projektą, jo jungtis ir tvarkaraščius"
+
+msgid "react.settings.permission_workspaces_manage"
+msgstr "Keisti darbo sritį"
+
+msgid "react.settings.permission_notify_read"
+msgstr "Matyti pranešimų maršrutus ir kas buvo išsiųsta"
+
+msgid "react.settings.permission_notify_dispatch"
+msgstr "Siųsti pranešimus"
+
+msgid "react.settings.permission_secrets_read"
+msgstr "Matyti, kokios saugomos paslaptys yra ir kur jos naudojamos, bet ne jų reikšmes"
+
+msgid "react.settings.permission_secrets_bind"
+msgstr "Parinkti, kurią saugomą paslaptį naudoja jungtis ar darbo eiga"
+
+msgid "react.settings.permission_extensions_read"
+msgstr "Matyti įdiegtus plėtinius"
+
+msgid "react.settings.permission_extensions_use"
+msgstr "Naudoti plėtinių puslapius ir veiksmus"
+
+msgid "react.settings.permission_registry_read"
+msgstr "Matyti agentus, įrankius, įgūdžius ir duomenis"
+
+msgid "react.settings.permission_registry_manage"
+msgstr "Keisti agentus, įrankius, įgūdžius ir duomenis"
+
+msgid "react.settings.place_role_new_name"
+msgstr "Naujas vaidmuo"
+
+msgid "react.settings.place_role_start_empty"
+msgstr "Nieko nepažymėta"
+
+msgid "react.settings.place_roles"
+msgstr "Vaidmenys vietoms"
+
+msgid "react.settings.place_roles_description"
+msgstr "Pavadinkite vaidmenį ir pažymėkite, ką jis leidžia. Suteikite jį asmeniui per „Redaguoti prieigą“ – visai įmonei arba pasirinktoms darbo sritims, projektams ir darbo eigoms. Jis niekada neleidžia valdyti žmonių, nustatymų ar saugomų paslapčių reikšmių."
+
+msgid "react.settings.place_role_start_from"
+msgstr "Naują vaidmenį pradėti nuo"
+
+msgid "react.settings.place_role_add"
+msgstr "Pridėti vaidmenį"
+
+msgid "react.settings.place_role_not_saved"
+msgstr "Vaidmuo neišsaugotas"
+
+msgid "react.settings.place_roles_load_failed"
+msgstr "Nepavyko įkelti vaidmenų. Įkelkite puslapį iš naujo ir bandykite dar kartą."
+
+msgid "react.settings.place_roles_none"
+msgstr "Ši įmonė dar neturi savų vaidmenų."
+
+msgid "react.settings.place_role_holders_one"
+msgstr "1 asmuo"
+
+msgid "react.settings.place_role_holders"
+msgstr "Asmenų: {count}"
+
+msgid "react.settings.place_role_name"
+msgstr "Pavadinimas"
+
+msgid "react.settings.place_role_description"
+msgstr "Kam skirtas šis vaidmuo"
+
+msgid "react.settings.place_role_tick_as"
+msgstr "Pažymėti kaip paruoštame vaidmenyje"
+
+msgid "react.settings.place_role_tick_as_for"
+msgstr "Paruoštas vaidmuo: {role}"
+
+msgid "react.settings.place_role_choose_preset"
+msgstr "Pasirinkite…"
+
+msgid "react.settings.place_role_save"
+msgstr "Išsaugoti vaidmenį"
+
+msgid "react.settings.place_role_delete"
+msgstr "Ištrinti vaidmenį"
+
+msgid "react.settings.place_role_in_use"
+msgstr "Suteiktas asmenims: prieš trindami pakeiskite jų prieigą."
+
+msgid "react.settings.place_role_saved"
+msgstr "Vaidmuo išsaugotas."

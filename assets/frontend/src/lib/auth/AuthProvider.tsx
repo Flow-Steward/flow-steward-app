@@ -51,6 +51,12 @@ export type AuthUser = {
    * with those workflows; any other workflow there is out of reach.
    */
   project_workflow_ids?: Record<string, string[]> | null;
+  /**
+   * ADR 0076 §8c: place-level keys a limited person holds in some places through a
+   * role of the company, above `permissions`. The per-place maps may reach above
+   * `permissions` by these keys only; the server decides each place.
+   */
+  place_only_permissions?: string[] | null;
   account_id: string;
   account_ids: string[];
   account_memberships: Array<Record<string, unknown>>;

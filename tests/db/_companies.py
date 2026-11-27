@@ -157,6 +157,9 @@ class World:
     c: Company
     workflow: str
     audit: list[dict[str, Any]] = field(default_factory=list)
+    #: The accounts that hold the place roles entitlement (ADR 0076 §8c); ``None``
+    #: makes the check fail, which must narrow.
+    place_roles_accounts: set[str] | None = field(default_factory=set)
 
     def companies(self) -> tuple[Company, Company, Company]:
         return (self.a, self.b, self.c)
@@ -340,20 +343,44 @@ def invitation(world: World, *, account_id: str, inviter: str, email: str, role:
     return token
 
 
-def limit_to_project(world: World, account_id: str, user_id: str, project_id: str) -> None:
-    """Limit the person, in ``account_id`` only, to one project as an operator."""
+def scoped_roles_port(world: World) -> ScopedRolesPort:
+    """Core's scoped roles port on the test transaction (each call in a savepoint)."""
 
     @contextmanager
     def connection():
         with world.conn.transaction():
             yield world.conn
 
-    ScopedRolesPort(connection).replace_user_grants(
+    return ScopedRolesPort(connection)
+
+
+def limit_to_project(world: World, account_id: str, user_id: str, project_id: str) -> None:
+    """Limit the person, in ``account_id`` only, to one project as an operator."""
+    scoped_roles_port(world).replace_user_grants(
         account_id,
         user_id,
         [{"scope": "project", "id": project_id, "role": "operator"}],
         created_by="test",
     )
+
+
+def place_role(world: World, account_id: str, label: str, permissions: list[str]) -> str:
+    """A place role of ``account_id`` (ADR 0076 §8c); returns its key."""
+    saved = scoped_roles_port(world).save_place_role(
+        account_id, None, label=label, permissions=permissions, created_by="test"
+    )
+    return str(saved["key"])
+
+
+def grant_places(world: World, account_id: str, user_id: str, grants: list[dict[str, str]]) -> None:
+    """Limit the person in ``account_id`` to ``grants`` (the port's grant shape)."""
+    scoped_roles_port(world).replace_user_grants(account_id, user_id, grants, created_by="test")
+
+
+def _place_roles_entitled(world: World, account_id: str) -> bool:
+    if world.place_roles_accounts is None:
+        raise RuntimeError("the entitlement service failed")
+    return account_id in world.place_roles_accounts
 
 
 def job(
@@ -493,6 +520,22 @@ def _add_probes(app: FastAPI, world: World) -> None:
             return _forbidden(exc)
         return {"started": True, "account_id": scope.account_id}
 
+    @app.post("/api/projects/{project_id}/workflow-authoring/drafts")
+    def _draft(project_id: str, request: Request) -> Any:
+        # Saving a workflow draft in a project: ``workflows.manage`` there (ADR 0076 §8c).
+        scope = _scope(request)
+        try:
+            require_project_permission(scope, _project_row(world, project_id), "workflows.manage")
+        except ServiceForbiddenError as exc:
+            return _forbidden(exc)
+        return {"saved": True, "account_id": scope.account_id}
+
+    @app.put("/api/workflows/{workflow_id}")
+    def _change_definition(workflow_id: str, request: Request) -> dict[str, Any]:
+        # An account-wide workflow definition: only the person's own role decides.
+        scope = _scope(request)
+        return {"changed": workflow_id, "account_id": scope.account_id}
+
     @app.get("/api/approvals")
     def _approvals(request: Request) -> dict[str, Any]:
         scope = _scope(request)
@@ -564,6 +607,9 @@ def build_app(world: World) -> FastAPI:
             path_login="/login",
             load_scope_limit_fn=read_stored_scope_limit,
             installation_admin_fn=is_installation_admin,
+            place_roles_enabled_fn=lambda _request, account_id: _place_roles_entitled(
+                world, account_id
+            ),
         )
 
     app.include_router(
@@ -660,6 +706,7 @@ __all__ = [
     "assign_approver",
     "client",
     "companies_world",
+    "grant_places",
     "invitation",
     "job",
     "last_scope",
@@ -668,7 +715,9 @@ __all__ = [
     "oauth_grant",
     "person",
     "personal_token",
+    "place_role",
     "save_workflow",
+    "scoped_roles_port",
     "session",
     "session_account",
     "username",

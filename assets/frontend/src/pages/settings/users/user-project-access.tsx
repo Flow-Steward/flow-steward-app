@@ -11,17 +11,18 @@ import type { UserRecord } from "@/pages/settings/shared/types";
 
 import {
   fetchPlaceCandidates,
+  fetchPlaceRoles,
   fetchProjectGrants,
   liftUserProjectLimit,
   limitUserToPlaces,
   projectAccessQueryKeys,
-  type ProjectRole,
 } from "./user-project-access-api";
 import {
+  ACCOUNT_PLACE,
   SCOPED_ROLES_FEATURE,
   grantsFromPlaceRoles,
   inheritedRole,
-  isProjectRole,
+  isGrantableRole,
   placeRolesFromGrants,
   placeTree,
   projectKey,
@@ -60,6 +61,12 @@ function ProjectAccessEditor({ base, user, role }: Readonly<{ base: string; user
     queryKey: projectAccessQueryKeys.candidates(base),
     queryFn: () => fetchPlaceCandidates(base),
   });
+  // The company's own roles (ADR 0076 §8c): offered beside Operator and Viewer.
+  const rolesQuery = useQuery({
+    queryKey: projectAccessQueryKeys.roles(base),
+    queryFn: () => fetchPlaceRoles(base),
+  });
+  const placeRoles = rolesQuery.data?.roles ?? [];
   const userId = user.id;
   const grantsData = grantsQuery.data;
   const stored = useMemo<Draft>(
@@ -95,9 +102,12 @@ function ProjectAccessEditor({ base, user, role }: Readonly<{ base: string; user
     );
   }
 
-  const roleName = (value: ProjectRole) =>
-    value === "operator" ? t("react.settings.role_operator", "Operator") : t("react.settings.role_viewer", "Viewer");
-  const roleOptions = (inherited: ProjectRole | null): DsOption[] => [
+  const roleName = (value: string) => {
+    if (value === "operator") return t("react.settings.role_operator", "Operator");
+    if (value === "viewer") return t("react.settings.role_viewer", "Viewer");
+    return placeRoles.find((role) => role.key === value)?.label || t("react.settings.place_role_unknown", "A role of this company");
+  };
+  const roleOptions = (inherited: string | null): DsOption[] => [
     {
       value: NO_GRANT,
       label: inherited
@@ -106,25 +116,31 @@ function ProjectAccessEditor({ base, user, role }: Readonly<{ base: string; user
     },
     { value: "operator", label: roleName("operator") },
     { value: "viewer", label: roleName("viewer") },
+    ...placeRoles.map((role) => ({ value: role.key, label: role.label })),
   ];
   const loading = grantsQuery.isPending || candidatesQuery.isPending;
   const loadFailed = grantsQuery.isError || candidatesQuery.isError;
   const update = (next: Draft) => { setDraft(next); setSaved(false); mutation.reset(); };
   const setRole = (key: PlaceKey, value: string) => {
     const roles = { ...current.roles };
-    if (isProjectRole(value)) roles[key] = value;
+    if (isGrantableRole(value)) roles[key] = value;
     else delete roles[key];
     update({ ...current, roles });
   };
-  const select = (key: PlaceKey, name: string, inherited: ProjectRole | null) => (
-    <DsSelect
-      ariaLabel={t("react.settings.project_access_role_for", "Role in {project}", { project: name })}
-      disabled={mutation.isPending}
-      onChange={(value) => setRole(key, value)}
-      options={roleOptions(inherited)}
-      value={current.roles[key] ?? NO_GRANT}
-    />
-  );
+  const select = (key: PlaceKey, name: string, inherited: string | null) => {
+    const options = roleOptions(inherited);
+    return (
+      <DsSelect
+        ariaLabel={t("react.settings.project_access_role_for", "Role in {project}", { project: name })}
+        disabled={mutation.isPending}
+        onChange={(value) => setRole(key, value)}
+        options={options}
+        searchable={options.length > 6}
+        value={current.roles[key] ?? NO_GRANT}
+      />
+    );
+  };
+  const wholeCompany = t("react.settings.project_access_whole_company", "Whole company");
   const switchLabel = t("react.settings.project_access_limit_places", "Limit to chosen places");
 
   const items = tree.map((workspace) => {
@@ -141,7 +157,7 @@ function ProjectAccessEditor({ base, user, role }: Readonly<{ base: string; user
         <div className="fs-control-grid">
           <span className="fs-footer-actions">
             <span className="min-w-0 flex-1">{t("react.settings.project_access_whole_workspace", "Whole workspace, including projects added later")}</span>
-            {select(workspaceKey(workspace.workspaceId), workspace.name, null)}
+            {select(workspaceKey(workspace.workspaceId), workspace.name, inheritedRole(current.roles, { workspaceId: workspace.workspaceId }))}
           </span>
           <ul aria-label={t("react.settings.project_access_projects_of", "Projects of {workspace}", { workspace: workspace.name })} className="fs-control-grid">
             {workspace.projects.map((project) => {
@@ -190,6 +206,20 @@ function ProjectAccessEditor({ base, user, role }: Readonly<{ base: string; user
             )
           : t("react.settings.project_access_all_help", "This person reaches every project their role reaches.")}
       </span>
+      {current.limited && placeRoles.length ? (
+        <span className="fs-field-helper">
+          {t(
+            "react.settings.project_access_roles_help",
+            "A role of this company can give more than the person's own role, in the chosen places only. It never lets anyone manage people, settings or stored secret values.",
+          )}
+        </span>
+      ) : null}
+      {current.limited ? (
+        <span className="fs-footer-actions">
+          <span className="min-w-0 flex-1">{t("react.settings.project_access_whole_company_help", "Whole company, including workspaces added later")}</span>
+          {select(ACCOUNT_PLACE, wholeCompany, null)}
+        </span>
+      ) : null}
       {current.limited ? <DsAccordion items={items} onOpenChange={setOpenWorkspace} openId={openWorkspace} /> : null}
       {loadFailed ? (
         <p className="fs-field-helper error" role="alert">
