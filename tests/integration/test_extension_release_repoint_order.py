@@ -235,6 +235,18 @@ def _create_isolated_schema(conn: Any, schema_name: str) -> None:
             )
             """
         )
+        # Repoint validates the install's workflow bindings in the same transaction.
+        # Clone their definitions without importing rows from the product schema.
+        cur.execute(
+            """
+            CREATE TABLE registry_workflow_hook_bindings (
+                LIKE public.registry_workflow_hook_bindings INCLUDING ALL
+            );
+            CREATE TABLE registry_workflow_hook_binding_revisions (
+                LIKE public.registry_workflow_hook_binding_revisions INCLUDING ALL
+            )
+            """
+        )
     conn.commit()
 
 
