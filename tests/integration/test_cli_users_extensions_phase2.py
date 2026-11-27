@@ -483,14 +483,14 @@ def test_users_api_and_cli_cover_every_existing_user_mutation_boundary() -> None
         ),
         (
             "set_roles",
-            {"roles": ["admin"]},
+            {"role": "admin"},
             users.users_set_roles,
             UserRolesUpdateInput(
                 user_id=_CLI_USER_ID,
-                roles=["admin"],
+                role="admin",
                 actor="operator@example.com",
             ),
-            {"roles": ["admin"]},
+            {"role": "admin", "role_account_id": "default", "actor_user_id": "u_admin"},
         ),
     )
 
