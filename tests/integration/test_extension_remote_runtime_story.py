@@ -550,6 +550,7 @@ class TestExtensionRemoteRuntimeStory:
             runtime_context={
                 "job_id": 42,
                 "group_id": "accounts",
+                "for_each_id": None,
                 "step_id": "fetch",
                 "step_execution_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
             },
@@ -562,6 +563,7 @@ class TestExtensionRemoteRuntimeStory:
             runtime_context={
                 "job_id": 42,
                 "group_id": "accounts",
+                "for_each_id": None,
                 "step_id": "sync",
                 "step_execution_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
             },
@@ -617,6 +619,7 @@ class TestExtensionRemoteRuntimeStory:
         ):
             assert row["payload"]["contract_version"] == "extension_host_v2"
             assert row["payload"]["scope"]["group_id"] == "accounts"
+            assert row["payload"]["scope"]["for_each_id"] is None
             assert row["payload"]["scope"]["step_execution_id"] == execution_id
             assert "phase_id" not in row["payload"]["scope"]
 

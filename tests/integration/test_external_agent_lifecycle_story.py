@@ -10,6 +10,12 @@ from tests.unit.test_external_agent_api import (
 
 def test_external_agent_full_lifecycle_updates_queue_jobs_and_messages():
     logger_obj = _FakeExternalAgentLogger()
+    logger_obj.jobs[42] = {
+        **logger_obj.jobs[41],
+        "id": 42,
+        "status": "completed",
+        "selected_workflow": "wf_other",
+    }
     principal = _principal_with_scopes(
         "agent:register",
         "agent:heartbeat",
