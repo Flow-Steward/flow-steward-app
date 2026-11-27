@@ -44,6 +44,8 @@ def test_postgres_mark_finalizing_preserves_nonterminal_timestamps(
         "outputs": {"normalized": {"message": "Approved synthetic value"}},
         "artifacts": {},
     }
+    if expects_finished:
+        expected_outputs["interface"] = {"report_output": "normalized"}
     with psycopg.connect(disposable_db.dsn) as seed, seed.cursor() as cur:
         cur.execute(
             "INSERT INTO projects (id, name, account_id) VALUES (%s, %s, %s)",
@@ -92,11 +94,16 @@ def test_postgres_mark_finalizing_preserves_nonterminal_timestamps(
         assert (duration_ms is not None) is expects_finished
         assert meta["workflow_outputs"] == expected_outputs
         assert meta["unrelated"] == {"keep": True}
-        if final_status == "completed":
-            assert (
-                build_public_result({"id": job_id, "meta": meta}, final_status).model_dump()
-                == expected_outputs
-            )
+        public_result = build_public_result({"id": job_id, "meta": meta}, final_status)
+        if expects_finished:
+            assert public_result is not None
+            assert public_result.model_dump() == {
+                "outputs": expected_outputs["outputs"],
+                "artifacts": expected_outputs["artifacts"],
+                "report_output": "normalized",
+            }
+        else:
+            assert public_result is None
         assert not repository.mark_finalizing(
             job_id=job_id,
             resume_revision=6,
