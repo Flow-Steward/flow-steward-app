@@ -155,11 +155,6 @@ def _shape_as_installed_by_096(dsn: str) -> None:
     try:
         migration_runner.ensure_migrations_table(conn)  # the installer's empty ledger
         with conn.cursor() as cur:
-            # The historical role migration expects the workflow key used in this era.
-            cur.execute(
-                """ALTER TABLE public.registry_workflows
-                   ADD CONSTRAINT registry_workflows_workflow_id_key UNIQUE (workflow_id)"""
-            )
             # No CASCADE: nothing in the 0.9.6 baseline may depend on these tables.
             cur.execute(
                 sql.SQL("DROP TABLE {}").format(
@@ -256,10 +251,6 @@ def test_upgrade_repairs_legacy_agent_type_without_losing_agents(create_database
     # Simulate a 0.9.8 installation whose prior OAuth migration has already run.
     with psycopg.connect(dsn, autocommit=True) as conn:
         migration_runner.ensure_migrations_table(conn)
-        conn.execute(
-            """ALTER TABLE public.registry_workflows
-               ADD CONSTRAINT registry_workflows_workflow_id_key UNIQUE (workflow_id)"""
-        )
         conn.execute(
             "INSERT INTO public.platform_schema_migrations (migration_id, checksum) VALUES (%s, %s)",
             (MIGRATION, _released_checksum()),

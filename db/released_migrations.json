@@ -9,7 +9,8 @@
     "Installed databases never re-read db/schema/, so a baseline edit reaches them",
     "only through a migration that makes the same change. Record the new",
     "fingerprint in the commit that adds that migration.",
-    "released_baseline_fingerprints is append-only: every baseline a published release shipped, the supported upgrade sources of ADR 0056."
+    "released_baseline_fingerprints is append-only: every baseline a published release shipped, the supported upgrade sources of ADR 0056.",
+    "20261120090000_role_permissions.sql: edited pre-1.0 by owner decision 2026-11-26 (it re-adds the user_roles workflow key in the form the database can hold; ADR 0020, step C4b)."
   ],
   "baseline_schema_fingerprint": "4a7e70797899394d3dffa353b5b432622cb31f504dc39380828eaf22d6ed5da1",
   "migrations": {
@@ -23,7 +24,7 @@
     "20261114150000_scheduled_job_name.sql": "c6fd2502c1b86131a3a4ef973b9ba38fab6547993514246011615e721712adb6",
     "20261114160000_workflow_wait_events.sql": "325479d2c82b49d28627040b6b171bd3942ab295774b7750711a559858a03433",
     "20261114190000_raw_body_callback_auth.sql": "c172ba6363edc4aa43d29db4cf02864cf6c542ce299d908df2b676a6fe7d0510",
-    "20261120090000_role_permissions.sql": "bfb99044c641e048ad249fb4c4b67c830019aea5f7334e7a7bd373fb07cd6d39",
+    "20261120090000_role_permissions.sql": "8ed14adec5c568a5718ac399750324092f962f5bee2e06625b6280d389c4d574",
     "20261120140000_agent_expiry_reminders.sql": "2907fddff8a2320cd725aeb2f5f8b8ed0ef1af92ead90c30d972c2cccd5e4caf",
     "20261120160000_local_auth_credentials.sql": "be8d43f0ed110eb2e76e50c3353c78adddbe8ecc9b9bc960de213bb08a642e9f",
     "20261120160100_local_password_history.sql": "6d6abcbd6f82ab3587fc119609ccabf02c845ee260aa9b916cb327c7964ec0ec",
@@ -54,7 +55,6 @@
     "6fac8c33f4a521bb3714310d10fb66be32ef4f782dae384e52d0f88b5962fb4a",
     "20e1a263cabc640e99f8cd2846db998ee1f2562253943bb047173328ae3dfe8b",
     "7f35172be3e72174f45733f741b8e0abf0479c168f79dea5a493d2dcc7bb6638",
-    "941704d8df2b0e362ebfe17c7e36ac7e377dc8bcd40916683f146e0fc0d8db3c",
-    "bee01d39d2fb3719ae8e6abd6af2a7393ee0fca3daf99cdadcb4a4718c524b28"
+    "941704d8df2b0e362ebfe17c7e36ac7e377dc8bcd40916683f146e0fc0d8db3c"
   ]
 }

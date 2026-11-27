@@ -86,11 +86,6 @@ def _shape_as_097(dsn: str) -> None:
     conn = _connect(dsn)
     try:
         with conn.cursor() as cur:
-            # The historical role migration expects the workflow key used in this era.
-            cur.execute(
-                """ALTER TABLE public.registry_workflows
-                   ADD CONSTRAINT registry_workflows_workflow_id_key UNIQUE (workflow_id)"""
-            )
             cur.execute(
                 sql.SQL("DROP TABLE {}").format(
                     sql.SQL(", ").join(sql.Identifier("public", t) for t in NEW_TABLES)

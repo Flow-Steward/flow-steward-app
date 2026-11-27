@@ -160,9 +160,7 @@ def _stamp_verified_canonical_baseline(conn, *, component: str) -> dict[str, Any
     )
     # db/schema is the 1.0 baseline and every db/migrations/ file is a post-1.0
     # change, so a verified baseline applies all of them rather than stamping any.
-    post_baseline = migration_runner.apply_pending_migrations(
-        conn, acquire_lock=False, canonical_bootstrap=True
-    )
+    post_baseline = migration_runner.apply_pending_migrations(conn, acquire_lock=False)
     # A fresh database runs every data phase too; on an empty database each is a
     # no-op, and the runtime contract then finds them all recorded (ADR 0056).
     phases = upgrade_phases.run_pending_phases(conn)
@@ -331,7 +329,6 @@ def upgrade_database(
             schema_migrations = migration_runner.apply_pending_migrations(
                 conn,
                 acquire_lock=False,
-                canonical_bootstrap=True,
             )
             schema_migrations["upgrade_phases"] = upgrade_phases.run_pending_phases(conn)
         else:
@@ -436,15 +433,8 @@ def baseline_migration_history(
     with conn.cursor() as cur:
         cur.execute("SELECT pg_advisory_lock(%s)", (UPGRADE_ADVISORY_LOCK_KEY,))
     try:
-        tracking_exists = migration_runner.migrations_table_exists(conn)
-        if tracking_exists:
+        if migration_runner.migrations_table_exists(conn):
             _refuse_pre_release_database(conn)
-        bootstrap_pending = migration_runner.canonical_role_bootstrap_pending(conn)
-        if tracking_exists and bootstrap_pending:
-            issues = upgrade_preflight.source_migration_issues(conn)
-            if issues:
-                raise DatabaseUpgradeBlockedError(issues)
-        if tracking_exists and not bootstrap_pending:
             state = migration_runner.inspect_migrations(conn)
             unknown = migration_runner.applied_unknown_migrations(conn)
             unknown += upgrade_phases.unknown_recorded_phases(conn)

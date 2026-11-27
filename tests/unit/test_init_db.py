@@ -417,8 +417,8 @@ def test_initialize_database_runs_clean_bootstrap_sequence(monkeypatch) -> None:
     monkeypatch.setattr(
         init_db.migration_runner,
         "run_pending_migrations",
-        lambda *, dsn=None, root=None, canonical_bootstrap=False: (
-            calls.append(("pending-migrations", canonical_bootstrap))
+        lambda *, dsn=None, root=None: (
+            calls.append("pending-migrations")
             or {"total": 1, "applied": ["0002.sql"], "skipped": []}
         ),
     )
@@ -448,7 +448,7 @@ def test_initialize_database_runs_clean_bootstrap_sequence(monkeypatch) -> None:
     assert calls == [
         "validate",
         "platform",
-        ("pending-migrations", True),
+        "pending-migrations",
         "upgrade-phases",
         "seed",
         "cleanup",

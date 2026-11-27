@@ -211,11 +211,10 @@ same change in `db/schema/`):
 - The earlier migration `20261120090000_role_permissions.sql` re-created
   `user_roles_workflow_id_fkey` on the global `registry_workflows(workflow_id)`,
   which a database built from this baseline no longer has, so a fresh installation
-  failed at bootstrap. The public development copy was edited on 2026-11-26
-  to select the global or composite key by catalog shape. That edit changed a
-  checksum already recorded by published installations. [ADR 0056](0056-pre-1.0-released-database-upgrades.md#historical-role-migration-compatibility)
-  restores the released bytes, defines bootstrap retry and records the exact
-  ledger variant that the development branch left behind.
+  failed at bootstrap. It was edited before 1.0 by owner decision (2026-11-26): it
+  re-adds the global key only where that unique key exists (an older database,
+  which this migration then converts) and the composite key otherwise. Its
+  checksum in `db/released_migrations.json` is updated.
 
 Application rules:
 

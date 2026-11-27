@@ -77,7 +77,7 @@ class DatabaseToolingService:
         )
 
     def upgrade(self, request: DatabaseUpgradeRequest) -> DatabaseOperationResult:
-        from core.application.tooling.db import migration_runner, upgrade_db
+        from core.application.tooling.db import upgrade_db
 
         try:
             summary = upgrade_db.upgrade_database(
@@ -89,10 +89,6 @@ class DatabaseToolingService:
             )
         except upgrade_db.DatabaseUpgradeBlockedError as exc:
             raise database_upgrade_blocked(exc.blocking) from exc
-        except migration_runner.CanonicalMigrationHistoryMissingError as exc:
-            raise database_upgrade_blocked(
-                [{"code": "migration_history_missing", "message": str(exc)}]
-            ) from exc
         return DatabaseOperationResult(
             operation="database.upgrade",
             status="completed",

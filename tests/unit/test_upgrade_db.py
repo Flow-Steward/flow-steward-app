@@ -160,7 +160,7 @@ def test_upgrade_database_runs_upgrade_sequence(monkeypatch, skip_backup) -> Non
     monkeypatch.setattr(
         upgrade_db.migration_runner,
         "apply_pending_migrations",
-        lambda _conn, *, root=None, acquire_lock=True, canonical_bootstrap=False: (
+        lambda _conn, *, root=None, acquire_lock=True: (
             calls.append(f"migrations:lock={acquire_lock}")
             or {"total": 2, "applied": ["0001.sql"], "skipped": ["0000.sql"]}
         ),
@@ -290,7 +290,7 @@ def test_upgrade_missing_tracking_table_verifies_baseline_then_applies_post_base
     monkeypatch.setattr(
         upgrade_db.migration_runner,
         "apply_pending_migrations",
-        lambda _conn, *, root=None, acquire_lock=True, canonical_bootstrap=False: (
+        lambda _conn, *, root=None, acquire_lock=True: (
             calls.append(f"migrations:lock={acquire_lock}")
             or {
                 "total": 1,
@@ -565,7 +565,7 @@ def test_upgrade_database_aligns_runtime_status_before_seed(monkeypatch) -> None
     monkeypatch.setattr(
         upgrade_db.migration_runner,
         "apply_pending_migrations",
-        lambda _conn, *, root=None, acquire_lock=True, canonical_bootstrap=False: {
+        lambda _conn, *, root=None, acquire_lock=True: {
             "total": 0,
             "applied": [],
             "skipped": [],
@@ -736,9 +736,6 @@ class _LockRecordingConnection:
 
 
 def _pre_release_database(monkeypatch, calls: list[str]) -> None:
-    monkeypatch.setattr(
-        upgrade_db.migration_runner, "canonical_role_bootstrap_pending", lambda _conn: False
-    )
     monkeypatch.setattr(upgrade_db, "_resolved_dsn", lambda _dsn=None: "postgresql://example")
     monkeypatch.setattr(upgrade_db.init_db, "validate_bootstrap_layout", lambda: None)
     monkeypatch.setattr(
@@ -890,7 +887,7 @@ def _stub_upgrade_sequence(monkeypatch, calls: list[str]) -> None:
     monkeypatch.setattr(
         upgrade_db.migration_runner,
         "apply_pending_migrations",
-        lambda _conn, *, root=None, acquire_lock=True, canonical_bootstrap=False: (
+        lambda _conn, *, root=None, acquire_lock=True: (
             calls.append(f"core-migrations:lock={acquire_lock}")
             or {"total": 0, "applied": [], "skipped": []}
         ),
@@ -1081,9 +1078,6 @@ def test_inspection_without_modules_keeps_the_core_report(monkeypatch) -> None:
 
 
 def _baseline_database(monkeypatch, calls: list[str], *, ledger_exists: bool) -> None:
-    monkeypatch.setattr(
-        upgrade_db.migration_runner, "canonical_role_bootstrap_pending", lambda _conn: False
-    )
     monkeypatch.setattr(upgrade_db, "_resolved_dsn", lambda _dsn=None: "postgresql://example")
     monkeypatch.setattr(upgrade_db.init_db, "validate_bootstrap_layout", lambda: None)
     monkeypatch.setattr(upgrade_db.upgrade_preflight, "validate_release_artifacts", lambda: None)

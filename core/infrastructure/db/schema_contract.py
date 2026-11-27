@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -250,71 +250,6 @@ def expected_runtime_migrations(*, root: Path | None = None) -> dict[str, str]:
     }
 
 
-ROLE_PERMISSIONS_MIGRATION = "20261120090000_role_permissions.sql"
-RELEASED_ROLE_PERMISSIONS_CHECKSUM = (
-    "bfb99044c641e048ad249fb4c4b67c830019aea5f7334e7a7bd373fb07cd6d39"
-)
-_DEMO_ROLE_PERMISSIONS_CHECKSUM = "8ed14adec5c568a5718ac399750324092f962f5bee2e06625b6280d389c4d574"
-_WORKFLOW_IDENTITY_MIGRATION = "20261126180000_workflow_account_identity.sql"
-_WORKFLOW_IDENTITY_CHECKSUM = "efceebf47a418b887331aa8829ec89b2494d025501be67c04553032e2338a5a7"
-
-
-def workflow_roles_have_account_key(cur: Any) -> bool:
-    """Verify the validated account-qualified workflow FK by native column identity."""
-    cur.execute(
-        """SELECT EXISTS (
-            SELECT 1
-              FROM pg_catalog.pg_constraint AS c
-             WHERE c.conrelid = pg_catalog.to_regclass('public.user_roles')
-               AND c.confrelid = pg_catalog.to_regclass('public.registry_workflows')
-               AND c.conname = 'user_roles_workflow_id_fkey'
-               AND c.contype = 'f'
-               AND c.convalidated
-               AND c.confdeltype = 'c'
-               AND c.confupdtype = 'a'
-               AND c.confmatchtype = 's'
-               AND NOT c.condeferrable
-               AND ARRAY(
-                    SELECT a.attname::text
-                      FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, position)
-                      JOIN pg_catalog.pg_attribute AS a
-                        ON a.attrelid = c.conrelid AND a.attnum = k.attnum
-                     ORDER BY k.position
-               ) = ARRAY['workflow_account_id', 'workflow_id']
-               AND ARRAY(
-                    SELECT a.attname::text
-                      FROM unnest(c.confkey) WITH ORDINALITY AS k(attnum, position)
-                      JOIN pg_catalog.pg_attribute AS a
-                        ON a.attrelid = c.confrelid AND a.attnum = k.attnum
-                     ORDER BY k.position
-               ) = ARRAY['account_id', 'workflow_id']
-        ) AS matches"""
-    )
-    row = cur.fetchone()
-    return row is not None and _row_values(row, ("matches",))[0] is True
-
-
-def core_migration_checksum_matches(
-    cursor: Callable[[], Any],
-    migration_id: str,
-    expected: str,
-    applied: Mapping[str, str],
-) -> bool:
-    """Require exact Core history, including the single documented demo variant."""
-    actual = applied.get(migration_id)
-    if actual == expected:
-        return True
-    if (
-        migration_id != ROLE_PERMISSIONS_MIGRATION
-        or expected != RELEASED_ROLE_PERMISSIONS_CHECKSUM
-        or actual != _DEMO_ROLE_PERMISSIONS_CHECKSUM
-        or applied.get(_WORKFLOW_IDENTITY_MIGRATION) != _WORKFLOW_IDENTITY_CHECKSUM
-    ):
-        return False
-    with cursor() as cur:
-        return workflow_roles_have_account_key(cur)
-
-
 def _row_values(row: object, names: tuple[str, ...]) -> tuple[Any, ...]:
     if isinstance(row, Mapping):
         return tuple(row[name] for name in names)
@@ -347,18 +282,16 @@ def _enforce_migration_history(bl, *, component: str) -> None:
             _row_values(row, ("migration_id", "checksum")) for row in rows
         )
     }
+    if actual == expected:
+        _enforce_upgrade_phases(bl, component=component)
+        return
     missing = sorted(set(expected).difference(actual))
     unknown = sorted(set(actual).difference(expected))
     drifted = sorted(
         migration_id
         for migration_id in set(expected).intersection(actual)
-        if not core_migration_checksum_matches(
-            _cursor_factory(bl), migration_id, expected[migration_id], actual
-        )
+        if expected[migration_id] != actual[migration_id]
     )
-    if not (missing or unknown or drifted):
-        _enforce_upgrade_phases(bl, component=component)
-        return
     raise RuntimeSchemaContractViolation(
         f"{component} schema contract check failed: migration history mismatch "
         f"(missing={missing}, drifted={drifted}, unknown={unknown}). "

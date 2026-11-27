@@ -1,7 +1,7 @@
 """ADR 0076 on a real PostgreSQL: a 0.9.x database gets role permissions, users keep roles.
 
-The disposable databases use published schemas and ledgers, plus the historical
-demo ledger variant of the already-migrated account-qualified workflow catalog.
+Both databases are disposable. The upgrade starts from the published v0.9.20
+schema and migration ledger with users holding the system roles its forms allowed.
 """
 
 from __future__ import annotations
@@ -19,18 +19,9 @@ from psycopg.conninfo import make_conninfo
 
 from core.application.auth.installation_admin import INSTALLATION_ACCOUNT_ID
 from core.application.auth.permissions import SYSTEM_ROLE_DESCRIPTIONS, SYSTEM_ROLE_PERMISSIONS
-from core.application.lifecycle.errors import LifecycleError
-from core.application.tooling.db import (
-    migration_runner,
-    upgrade_db,
-    upgrade_phases,
-    upgrade_preflight,
-)
+from core.application.tooling.db import migration_runner
 from core.application.tooling.db.init_db import bootstrap_canonical_schema_if_empty
-from core.application.tooling.db.models import DatabaseUpgradeRequest
-from core.application.tooling.db.service import DatabaseToolingService
-from core.infrastructure.db import psycopg_runtime, schema_contract
-from core.infrastructure.db.schema_state import record_canonical_schema_state
+from core.infrastructure.db import psycopg_runtime
 from tests._db_env import resolve_test_db_dsn
 
 pytestmark = pytest.mark.integration
@@ -45,10 +36,8 @@ TABLES = (
     "user_account_memberships",
     "account_owner_transfers",
 )
-RELEASE_FIXTURES = ROOT / "tests" / "fixtures" / "release-handoff"
-DEMO_ROLE_CHECKSUM = "8ed14adec5c568a5718ac399750324092f962f5bee2e06625b6280d389c4d574"
-WORKFLOW_IDENTITY = "20261126180000_workflow_account_identity.sql"
-BOOTSTRAP_TEMP_KEY = "migration_bootstrap_workflow_id_key"
+LEGACY_SCHEMA = ROOT / "tests" / "fixtures" / "release-handoff" / "v0.9.20-schema.sql.gz"
+LEGACY_METADATA = LEGACY_SCHEMA.with_name("v0.9.20-schema.json")
 
 
 @pytest.fixture(scope="module")
@@ -62,16 +51,14 @@ def create_database():
         assert cursor.fetchone()[0] == "flow_steward_audit", "refuse shared product database"
     created: list[str] = []
 
-    def create(*, release: str | None = None) -> str:
+    def create(*, legacy: bool = False) -> str:
         name = "fs_role_permissions_" + uuid4().hex[:12]
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
         created.append(name)
         dsn = make_conninfo(base, dbname=name)
-        if release:
-            metadata = json.loads(
-                (RELEASE_FIXTURES / f"v{release}-schema.json").read_text(encoding="utf-8")
-            )
-            schema = gzip.decompress((RELEASE_FIXTURES / f"v{release}-schema.sql.gz").read_bytes())
+        if legacy:
+            metadata = json.loads(LEGACY_METADATA.read_text(encoding="utf-8"))
+            schema = gzip.decompress(LEGACY_SCHEMA.read_bytes())
             assert hashlib.sha256(schema).hexdigest() == metadata["schema_sha256"]
             with psycopg.connect(dsn) as conn:
                 conn.execute(schema.decode("utf-8"))
@@ -81,13 +68,6 @@ def create_database():
                         "INSERT INTO public.platform_schema_migrations (migration_id, checksum) "
                         "VALUES (%s, %s)",
                         list(metadata["migrations"].items()),
-                    )
-                if fingerprint := metadata.get("baseline_schema_fingerprint"):
-                    conn.execute(
-                        """INSERT INTO public.platform_schema_state
-                               (schema_key, schema_fingerprint, app_version)
-                           VALUES ('canonical', %s, %s)""",
-                        (fingerprint, release),
                     )
         else:
             bootstrap_canonical_schema_if_empty(dsn=dsn, root=ROOT)
@@ -103,12 +83,10 @@ def create_database():
         admin.close()
 
 
-def _apply_migrations(dsn: str, *, bootstrap: bool = False) -> dict:
+def _apply_migrations(dsn: str) -> dict:
     conn = psycopg_runtime.connect(dsn)
     try:
-        return migration_runner.apply_pending_migrations(
-            conn, root=ROOT, canonical_bootstrap=bootstrap
-        )
+        return migration_runner.apply_pending_migrations(conn, root=ROOT)
     finally:
         conn.close()
 
@@ -253,10 +231,10 @@ def test_an_upgraded_0920_database_matches_a_fresh_install_and_keeps_the_highest
     create_database,
 ) -> None:
     fresh = create_database()
-    applied_fresh = _apply_migrations(fresh, bootstrap=True)
+    applied_fresh = _apply_migrations(fresh)
     assert MIGRATION.name in applied_fresh["applied"]
 
-    upgraded = create_database(release="0.9.20")
+    upgraded = create_database(legacy=True)
     _seed_0920_users(upgraded)
     assert MIGRATION.name in _apply_migrations(upgraded)["applied"]
 
@@ -284,7 +262,7 @@ def test_an_upgraded_0920_database_matches_a_fresh_install_and_keeps_the_highest
             (INSTALLATION_ACCOUNT_ID,),
         ).fetchone() == ("everything@example.test",)
 
-    # Replaying the upgrade consults the ledger and changes nothing.
+    # Running the same SQL again changes nothing.
     def state() -> tuple:
         return (
             _catalog(upgraded),
@@ -294,13 +272,14 @@ def test_an_upgraded_0920_database_matches_a_fresh_install_and_keeps_the_highest
         )
 
     before = state()
-    assert MIGRATION.name in _apply_migrations(upgraded)["skipped"]
+    with psycopg.connect(upgraded) as conn:
+        conn.execute(MIGRATION.read_text(encoding="utf-8"))
     assert state() == before
 
 
 def test_the_schema_holds_one_system_role_per_user_and_scope(create_database) -> None:
     dsn = create_database()
-    _apply_migrations(dsn, bootstrap=True)
+    _apply_migrations(dsn)
     with psycopg.connect(dsn, autocommit=True) as conn:
         conn.execute("INSERT INTO public.roles (key, label) VALUES ('auditor', 'Auditor')")
         user_id = conn.execute(
@@ -351,304 +330,3 @@ def test_the_schema_holds_one_system_role_per_user_and_scope(create_database) ->
                 "SELECT %s, id, 'wf' FROM public.roles WHERE key = 'viewer'",
                 (user_id,),
             )
-
-
-def _seed_edited_role_and_scoped_grant(dsn: str) -> tuple:
-    with psycopg.connect(dsn) as conn:
-        conn.execute(
-            """INSERT INTO public.accounts (id, account_key, display_name)
-               VALUES (%s, 'default', 'Default') ON CONFLICT (id) DO NOTHING""",
-            (INSTALLATION_ACCOUNT_ID,),
-        )
-        operator_id = conn.execute(
-            """INSERT INTO public.roles (key, label, description, is_system)
-               VALUES ('operator', 'Custom label', 'Custom description', true)
-               ON CONFLICT (key) DO UPDATE
-                   SET label = EXCLUDED.label, description = EXCLUDED.description
-               RETURNING id"""
-        ).fetchone()[0]
-        conn.execute(
-            "DELETE FROM public.role_permissions WHERE role_id = %s AND permission_key = 'jobs.read'",
-            (operator_id,),
-        )
-        conn.execute(
-            """INSERT INTO public.role_permissions (role_id, permission_key)
-               VALUES (%s, 'fixture.review')""",
-            (operator_id,),
-        )
-        user_id = conn.execute(
-            """INSERT INTO public.users (username, password_hash)
-               VALUES ('operator@example.test', 'x') RETURNING id"""
-        ).fetchone()[0]
-        workspace_id = conn.execute(
-            """INSERT INTO public.workspaces (account_id, workspace_key, display_name)
-               VALUES (%s, 'upgrade-roles', 'Upgrade roles') RETURNING id""",
-            (INSTALLATION_ACCOUNT_ID,),
-        ).fetchone()[0]
-        conn.execute(
-            """INSERT INTO public.user_roles (user_id, role_id, workspace_id)
-               VALUES (%s, %s, %s)""",
-            (user_id, operator_id, workspace_id),
-        )
-    return user_id, operator_id, workspace_id
-
-
-def _assert_roles_preserved(dsn: str, grant: tuple) -> None:
-    user_id, role_id, workspace_id = grant
-    with psycopg.connect(dsn) as conn:
-        assert conn.execute(
-            "SELECT label, description FROM public.roles WHERE id = %s",
-            (role_id,),
-        ).fetchone() == ("Custom label", "Custom description")
-        permissions = conn.execute(
-            """SELECT permission_key FROM public.role_permissions
-               WHERE role_id = %s AND permission_key IN ('fixture.review', 'jobs.read')""",
-            (role_id,),
-        ).fetchall()
-        assert permissions == [("fixture.review",)]
-        assert conn.execute(
-            """SELECT role_id, workspace_id, role_is_system
-               FROM public.user_roles WHERE user_id = %s""",
-            (user_id,),
-        ).fetchall() == [(role_id, workspace_id, True)]
-
-
-def test_published_0930_ledger_upgrades_and_preserves_role_edits(create_database) -> None:
-    dsn = create_database(release="0.9.30")
-    grant = _seed_edited_role_and_scoped_grant(dsn)
-    with psycopg.connect(dsn) as conn:
-        assert upgrade_preflight.source_migration_issues(conn, root=ROOT) == []
-        ledger_before = migration_runner.fetch_applied_migrations(conn)
-
-    result = _apply_migrations(dsn)
-
-    assert MIGRATION.name in result["skipped"]
-    assert WORKFLOW_IDENTITY in result["applied"]
-    with psycopg.connect(dsn) as conn:
-        current = migration_runner.fetch_applied_migrations(conn)
-        assert {key: current.get(key) for key in ledger_before} == ledger_before
-        assert migration_runner.inspect_migrations(conn, root=ROOT) == {
-            "pending": [],
-            "drifted": [],
-        }
-    _assert_roles_preserved(dsn, grant)
-    _assert_bootstrap_keys(dsn)
-
-
-@pytest.mark.parametrize("provenance", ["known", "other-digest", "wrong-key", "wrong-neighbor"])
-def test_demo_ledger_requires_exact_provenance_and_catalog(
-    create_database, provenance: str
-) -> None:
-    dsn = create_database()
-    _apply_migrations(dsn, bootstrap=True)
-    grant = _seed_edited_role_and_scoped_grant(dsn)
-    with psycopg.connect(dsn) as conn:
-        conn.execute(
-            "UPDATE public.platform_schema_migrations SET checksum = %s WHERE migration_id = %s",
-            ("f" * 64 if provenance == "other-digest" else DEMO_ROLE_CHECKSUM, MIGRATION.name),
-        )
-        if provenance == "wrong-neighbor":
-            conn.execute(
-                "UPDATE public.platform_schema_migrations SET checksum = %s WHERE migration_id = %s",
-                ("f" * 64, WORKFLOW_IDENTITY),
-            )
-        if provenance == "wrong-key":
-            conn.execute(
-                "ALTER TABLE public.user_roles DROP CONSTRAINT user_roles_workflow_id_fkey"
-            )
-        upgrade_phases.run_pending_phases(conn)
-    with psycopg.connect(dsn) as conn:
-        issues = upgrade_preflight.source_migration_issues(conn, root=ROOT)
-        inspector = schema_contract._ConnectionSchemaInspector(conn)
-        if provenance == "known":
-            assert issues == []
-            schema_contract._enforce_migration_history(inspector, component="test")
-        else:
-            assert "migration_drift" in {item["code"] for item in issues}
-            with pytest.raises(schema_contract.RuntimeSchemaContractViolation, match="drifted"):
-                schema_contract._enforce_migration_history(inspector, component="test")
-    if provenance == "known":
-        result = _apply_migrations(dsn)
-        assert MIGRATION.name in result["skipped"]
-        with psycopg.connect(dsn) as conn:
-            assert (
-                migration_runner.fetch_applied_migrations(conn)[MIGRATION.name]
-                == DEMO_ROLE_CHECKSUM
-            )
-        _assert_roles_preserved(dsn, grant)
-    else:
-        with pytest.raises(migration_runner.MigrationChecksumError, match=MIGRATION.name):
-            _apply_migrations(dsn)
-
-
-def _assert_bootstrap_keys(dsn: str) -> None:
-    with psycopg.connect(dsn) as conn:
-        assert conn.execute(
-            """SELECT pg_get_constraintdef(oid) FROM pg_catalog.pg_constraint
-               WHERE conrelid = 'public.user_roles'::regclass
-                 AND conname = 'user_roles_workflow_id_fkey'"""
-        ).fetchone()[0] == (
-            "FOREIGN KEY (workflow_account_id, workflow_id) "
-            "REFERENCES registry_workflows(account_id, workflow_id) ON DELETE CASCADE"
-        )
-        assert not conn.execute(
-            """SELECT 1 FROM pg_catalog.pg_constraint
-               WHERE conrelid = 'public.registry_workflows'::regclass AND conname = %s""",
-            (BOOTSTRAP_TEMP_KEY,),
-        ).fetchone()
-
-
-def _interrupt_fresh_role_bootstrap(dsn: str) -> None:
-    with psycopg.connect(dsn) as conn:
-        conn.execute(
-            """CREATE FUNCTION public.fixture_refuse_role_write() RETURNS trigger
-               LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture role seed failure'; END; $$;
-               CREATE TRIGGER fixture_refuse_role_write BEFORE INSERT ON public.roles
-               FOR EACH ROW EXECUTE FUNCTION public.fixture_refuse_role_write()"""
-        )
-    with psycopg.connect(dsn) as conn:
-        assert MIGRATION.name in migration_runner.inspect_migrations(conn, root=ROOT)["pending"]
-        assert not migration_runner.canonical_role_bootstrap_pending(conn, root=ROOT)
-    with pytest.raises(psycopg.errors.RaiseException, match="fixture role seed failure"):
-        upgrade_db.baseline_migration_history(dsn=dsn, module_sources=lambda: ())
-    with psycopg.connect(dsn) as conn:
-        committed_prefix = migration_runner.fetch_applied_migrations(conn)
-        assert committed_prefix and MIGRATION.name not in committed_prefix
-        assert migration_runner.canonical_role_bootstrap_pending(conn, root=ROOT)
-        conn.execute("DROP TRIGGER fixture_refuse_role_write ON public.roles")
-
-
-@pytest.mark.parametrize("entrypoint", ["installer", "operator"])
-def test_fresh_role_bootstrap_is_atomic_and_global_key_never_persists(
-    create_database, entrypoint: str
-) -> None:
-    dsn = create_database()
-    _interrupt_fresh_role_bootstrap(dsn)
-    _assert_bootstrap_keys(dsn)
-
-    with psycopg.connect(dsn) as conn:
-        conn.execute(
-            """UPDATE public.platform_schema_state SET schema_fingerprint = %s
-               WHERE schema_key = 'role_permissions_bootstrap'""",
-            ("f" * 64,),
-        )
-    with pytest.raises(migration_runner.MigrationError, match="different canonical schema"):
-        upgrade_db.baseline_migration_history(dsn=dsn, module_sources=lambda: ())
-    with psycopg.connect(dsn) as conn:
-        assert conn.execute(
-            """SELECT schema_fingerprint FROM public.platform_schema_state
-               WHERE schema_key = 'role_permissions_bootstrap'"""
-        ).fetchone() == ("f" * 64,)
-        conn.execute(
-            """UPDATE public.platform_schema_state SET schema_fingerprint = %s
-               WHERE schema_key = 'role_permissions_bootstrap'""",
-            (migration_runner.canonical_schema_fingerprint(ROOT),),
-        )
-
-    with pytest.raises(psycopg.errors.InvalidForeignKey):
-        _apply_migrations(dsn)
-    _assert_bootstrap_keys(dsn)
-
-    if entrypoint == "installer":
-        result = upgrade_db.baseline_migration_history(dsn=dsn, module_sources=lambda: ())
-    else:
-        report = upgrade_db.upgrade_database(
-            dsn=dsn,
-            maintenance_confirmed=True,
-            module_sources=lambda: (),
-        )
-        result = report["schema_migrations"]
-    assert MIGRATION.name in result["applied"]
-    _assert_bootstrap_keys(dsn)
-    assert _system_roles(dsn) == _expected_system_roles()
-    with psycopg.connect(dsn) as conn:
-        assert not migration_runner.canonical_role_bootstrap_pending(conn, root=ROOT)
-        assert (
-            migration_runner.fetch_applied_migrations(conn)[MIGRATION.name]
-            == hashlib.sha256(MIGRATION.read_bytes()).hexdigest()
-        )
-        for account_key in ("one", "two"):
-            account_id = conn.execute(
-                """INSERT INTO public.accounts (account_key, display_name)
-                   VALUES (%s, %s) RETURNING id""",
-                (account_key, account_key),
-            ).fetchone()[0]
-            conn.execute(
-                """INSERT INTO public.registry_workflows (workflow_key, display_name, account_id)
-                   VALUES ('shared-key', 'Workflow', %s)""",
-                (account_id,),
-            )
-
-
-@pytest.mark.parametrize("damage", ["unknown", "pre-release", "drift", "gap", "already-applied"])
-def test_installer_resume_checks_existing_ledger_before_writing(
-    create_database, damage: str
-) -> None:
-    dsn = create_database()
-    _interrupt_fresh_role_bootstrap(dsn)
-    with psycopg.connect(dsn) as conn:
-        ledger = migration_runner.fetch_applied_migrations(conn)
-        first = next(iter(sorted(ledger)))
-        if damage == "drift":
-            conn.execute(
-                "UPDATE public.platform_schema_migrations SET checksum = %s WHERE migration_id = %s",
-                ("f" * 64, first),
-            )
-        elif damage == "gap":
-            conn.execute(
-                "DELETE FROM public.platform_schema_migrations WHERE migration_id = %s", (first,)
-            )
-        else:
-            name = {
-                "unknown": "20990101000000_unknown.sql",
-                "pre-release": "20260901000000_pre_release.sql",
-                "already-applied": MIGRATION.name,
-            }[damage]
-            conn.execute(
-                "INSERT INTO public.platform_schema_migrations (migration_id, checksum) VALUES (%s, %s)",
-                (name, "f" * 64),
-            )
-        ledger = migration_runner.fetch_applied_migrations(conn)
-    reason = {
-        "unknown": "newer_database",
-        "pre-release": "pre-release",
-        "drift": "migration_drift",
-        "gap": "unknown_schema",
-        "already-applied": "already has a role migration",
-    }[damage]
-    with pytest.raises(RuntimeError, match=reason):
-        upgrade_db.baseline_migration_history(dsn=dsn, module_sources=lambda: ())
-    with psycopg.connect(dsn) as conn:
-        assert migration_runner.fetch_applied_migrations(conn) == ledger
-        assert conn.execute("SELECT count(*) FROM public.roles").fetchone() == (0,)
-    _assert_bootstrap_keys(dsn)
-
-
-@pytest.mark.parametrize("entrypoint", ["installer", "operator"])
-def test_populated_canonical_without_ledger_refuses_to_reseed_grants(
-    create_database, entrypoint: str
-) -> None:
-    dsn = create_database()
-    grant = _seed_edited_role_and_scoped_grant(dsn)
-    if entrypoint == "operator":
-        with psycopg.connect(dsn) as conn:
-            record_canonical_schema_state(conn, root=ROOT)
-
-    guidance = "Restore the matching installation backup"
-    if entrypoint == "installer":
-        with pytest.raises(migration_runner.CanonicalMigrationHistoryMissingError, match=guidance):
-            upgrade_db.baseline_migration_history(dsn=dsn, module_sources=lambda: ())
-    else:
-        service = DatabaseToolingService(project_root=ROOT)
-        with pytest.raises(LifecycleError) as blocked:
-            service.upgrade(DatabaseUpgradeRequest(dsn=dsn, maintenance_confirmed=True))
-        assert blocked.value.code == "database_upgrade_blocked"
-        [finding] = blocked.value.details["findings"]
-        assert finding["check_id"] == "migration_history_missing"
-        assert guidance in finding["title"]
-
-    _assert_roles_preserved(dsn, grant)
-    _assert_bootstrap_keys(dsn)
-    with psycopg.connect(dsn) as conn:
-        assert not migration_runner.migrations_table_exists(conn)
-        assert not migration_runner.canonical_role_bootstrap_pending(conn, root=ROOT)
