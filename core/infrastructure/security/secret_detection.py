@@ -27,6 +27,15 @@ _CANONICAL_PROJECTED_REGISTRY_PREFIX = (
     r"(?:pi_[0-9a-fA-F]{24}|[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})\."
 )
 
+# The vendor prefix and the long component of these registered media types
+# have the shape of a dotted token. Require a complete application media type
+# so an opaque value with the same prefix still goes through credential checks.
+_OPENXML_PACKAGE_SUBTYPE = (
+    r"vnd\.openxmlformats-officedocument\."
+    r"(?:spreadsheetml\.(?:sheet|template)|wordprocessingml\.(?:document|template)|"
+    r"presentationml\.(?:presentation|slideshow|slide|template))(?![\w.+/-])"
+)
+
 # A dotted name whose second part is a lowercase snake_case identifier is a
 # name, not a credential: an i18n key such as ``jobs.step_wait_event_received``
 # (inside ``react.jobs.step_wait_event_received``) or a settings path. Opaque
@@ -185,6 +194,7 @@ SECRET_PATTERNS: tuple[SecretPattern, ...] = (
         "dotted_provider_token",
         re.compile(
             rf"(?<![A-Za-z0-9_-])(?<!process\.)(?!{_CANONICAL_PROJECTED_REGISTRY_PREFIX})"
+            rf"(?!(?i:(?<=application/){_OPENXML_PACKAGE_SUBTYPE}))"
             rf"([A-Za-z][A-Za-z0-9_-]{{1,15}}\.(?!{_SNAKE_CASE_IDENTIFIER})[A-Za-z0-9_-]{{24,}})"
             r"(?![A-Za-z0-9_-])"
         ),
