@@ -15,7 +15,7 @@ from core.application.orchestration.agent_file_policy import (
     agent_file_inline_max_chars,
     agent_file_page_chars,
 )
-from core.application.orchestration.agent_file_runtime import AgentFileAccessError
+from core.application.orchestration.agent_file_runtime import AgentFileTextEncodingError
 from core.application.orchestration.agents.agent_files import prepare_agent_files
 from core.application.orchestration.agents.common_runtime_tool_classifiers import (
     _max_tool_result_chars,
@@ -55,7 +55,7 @@ class Files:
         self.reads.append((name, offset, max_chars))
         text = self.texts[name]
         if text == "<binary>":
-            raise AgentFileAccessError("File contains unsupported binary data")
+            raise AgentFileTextEncodingError("File contains unsupported binary data")
         end = min(offset + max_chars, len(text))
         return {"text": text[offset:end], "next_offset": end, "eof": end == len(text)}
 
@@ -101,13 +101,13 @@ def test_cyrillic_text_is_measured_in_characters_not_bytes(monkeypatch):
     assert tools == []
 
 
-def test_a_file_that_cannot_fit_in_four_bytes_a_character_is_not_read(monkeypatch):
+def test_a_file_too_large_to_inline_is_validated_with_a_one_character_page(monkeypatch):
     monkeypatch.setitem(runtime_env, INLINE, "1000")
     files = Files(huge="x" * 4001)
 
     _, tools, _ = _prepare(files)
 
-    assert files.reads == []
+    assert files.reads == [("huge", 0, 1)]
     assert [tool.name for tool in tools] == ["read_agent_file"]
 
 
@@ -121,15 +121,12 @@ def test_zero_budget_pages_every_file_with_the_configured_page(monkeypatch):
     assert "z" * 1500 not in instructions
     page = tools[0].invoke({"name": "spec", "offset": 0})
     assert page.startswith("next_offset: 1500\neof: False\ntext:\n")
-    assert files.reads == [("spec", 0, 1500)]
+    assert files.reads == [("spec", 0, 1), ("spec", 0, 1500)]
 
 
-def test_an_unreadable_text_file_is_left_to_the_tool_to_report():
-    instructions, tools, _ = _prepare(Files(bad="<binary>"))
-
-    assert "<file" not in instructions
-    with pytest.raises(AgentFileAccessError, match="binary"):
-        tools[0].invoke({"name": "bad", "offset": 0})
+def test_an_unreadable_text_file_without_native_transport_fails_before_the_model_call():
+    with pytest.raises(ValueError, match="file_input_unsupported"):
+        _prepare(Files(bad="<binary>"))
 
 
 def test_attached_text_passes_the_output_scan():

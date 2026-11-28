@@ -309,8 +309,16 @@ def test_uploaded_bytes_are_persisted_and_bound_before_dispatch(
     from contextlib import nullcontext
 
     service, fields, queued = direct_workflow_service
+    from core.infrastructure.config.env_registry import registry_default_csv_tuple
+
+    service._allowed_attachment_extensions = set(
+        registry_default_csv_tuple("FS_ALLOWED_ATTACHMENT_EXTENSIONS")
+    )
+    service._allowed_attachment_mimes = set(
+        registry_default_csv_tuple("FS_ALLOWED_ATTACHMENT_MIMES")
+    )
     fields.append({"name": "source_file", "type": "file", "required": True})
-    body = b"sku,quantity\nA1,7\n"
+    body = b"\x00vendor-record\xff"
     saved_bytes = []
     prepared = {}
     store = service._get_logger()
@@ -324,7 +332,7 @@ def test_uploaded_bytes_are_persisted_and_bound_before_dispatch(
             "content_type": kwargs["content_type"],
             "size_bytes": len(content),
             "sha256": hashlib.sha256(content).hexdigest(),
-            "object_key": "artifacts/actual.csv",
+            "object_key": "artifacts/actual.instrument",
         }
 
     def enqueue(**kwargs):
@@ -356,8 +364,8 @@ def test_uploaded_bytes_are_persisted_and_bound_before_dispatch(
             "files": [
                 {
                     "input_name": "source_file",
-                    "filename": "actual.csv",
-                    "mime_type": "text/csv",
+                    "filename": "actual.instrument",
+                    "mime_type": "application/vnd.example.instrument",
                     "content_base64": base64.b64encode(body).decode(),
                 }
             ],
@@ -1132,3 +1140,71 @@ def test_one_file_input_still_receives_one_reference(stored_uploads):
 
     assert prepared["inputs"]["source"]["artifact_id"] == saved[0][0]
     assert prepared["inputs"]["source"]["field_name"] == "source"
+
+
+@pytest.mark.parametrize(
+    ("extensions", "mimes", "pin", "accept"),
+    [
+        (None, None, True, False),
+        ({".instrument"}, None, False, True),
+        (None, {"application/vnd.example.instrument"}, False, True),
+        ({".other"}, None, False, False),
+        (None, {"application/other"}, False, False),
+    ],
+)
+def test_declared_list_upload_honors_configured_dimensions(
+    stored_uploads, monkeypatch, extensions, mimes, pin, accept
+):
+    from core.infrastructure.config.env_registry import registry_default_csv_tuple
+
+    service, fields, queued, saved, prepared = stored_uploads
+    fields.append(PAGES)
+    service._allowed_attachment_extensions = extensions or set(
+        registry_default_csv_tuple("FS_ALLOWED_ATTACHMENT_EXTENSIONS")
+    )
+    service._allowed_attachment_mimes = mimes or set(
+        registry_default_csv_tuple("FS_ALLOWED_ATTACHMENT_MIMES")
+    )
+    monkeypatch.setenv("FS_WORKFLOW_FILE_USE_ATTACHMENT_ALLOWLIST", "1" if pin else "0")
+    upload = {
+        **_page(1, filename="reading.instrument"),
+        "mime_type": "application/vnd.example.instrument",
+    }
+    if accept:
+        service.start_builder_workflow_run("stock-import", _builder_request(files=[upload]))
+        assert prepared["inputs"]["pages"] == prepared["files"]
+        assert saved[0][2] == b"page 1"
+    else:
+        with pytest.raises(ServiceValidationError, match="Unsupported file type"):
+            service.start_builder_workflow_run("stock-import", _builder_request(files=[upload]))
+        assert saved == queued == []
+
+
+def test_generic_attachment_with_caller_supplied_workflow_source_uses_generic_filters(
+    stored_uploads,
+):
+    from core.application.management.command_models import (
+        ProjectTaskEnqueueInput,
+        ProjectTaskFileInput,
+    )
+    from core.infrastructure.config.env_registry import registry_default_csv_tuple
+
+    service, fields, queued, saved, _ = stored_uploads
+    fields.append(PAGES)
+    service._allowed_attachment_extensions = set(
+        registry_default_csv_tuple("FS_ALLOWED_ATTACHMENT_EXTENSIONS")
+    )
+    upload = ProjectTaskFileInput(
+        input_name="pages", filename="reading.instrument", content=b"reading"
+    )
+    request = ProjectTaskEnqueueInput(
+        project_id=PROJECT_ID,
+        workflow_id="stock-import",
+        task_source="mcp_workflow",
+        task_id="task-1",
+        task_summary="read",
+        files=[upload],
+    )
+    with pytest.raises(ServiceValidationError, match="Unsupported file type"):
+        service.enqueue_manual_task(request)
+    assert saved == queued == []

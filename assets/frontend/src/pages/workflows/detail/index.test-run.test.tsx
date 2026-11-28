@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 import {
   fetchSpy,
@@ -460,6 +461,37 @@ it("shows workflow test run outputs artifacts and per-step payload details", asy
     expect(mockedTestRunWorkflow).not.toHaveBeenCalled();
     expect(screen.queryByTestId("workflow-test-run-results")).not.toBeInTheDocument();
     expect(localStorage.getItem("fs.workflow-run-job.weekly_report")).toBeNull();
+  });
+
+  it("uploads unfamiliar files from the ordinary run’s file-list picker as separate entries", async () => {
+    mockedFetchWorkflowContract.mockResolvedValue({ workflow_id: "weekly_report", enabled: true,
+      interface: { enabled: true, trigger_channels: ["ui"], input_mode: "fields", strict_inputs: true,
+        expected_inputs: [{ name: "source", label: "Source files", type: "array", items: { type: "file" }, min_items: 2, required: true }], output_mode: "none" },
+    } as never);
+    const fallback = fetchSpy.getMockImplementation()!;
+    fetchSpy.mockImplementation(async (input, init) => {
+      if (String(input) === "/api/workflows/weekly_report/run") return new Response(JSON.stringify({ job_id: "ordinary-files-job" }), { headers: { "content-type": "application/json" } });
+      return fallback(input, init);
+    });
+    renderPage({ initialEntry: "/registry/workflows/weekly_report/builder?drawer=workflow-test-run&project_id=project_alpha", surface: "builder" });
+    const picker = await screen.findByLabelText("Actual files for Source files");
+    expect(picker).toHaveAttribute("multiple");
+    expect(picker).not.toHaveAttribute("accept");
+    fireEvent.click(screen.getByRole("checkbox", { name: /create external changes and use live credentials/i }));
+    const user = userEvent.setup();
+    await user.upload(picker, new File(["one"], "example.fstbin", { type: "application/vnd.fs-test" }));
+    expect(picker).toHaveAccessibleDescription(/add at least 2 files/i);
+    expect(screen.getByRole("button", { name: "Run workflow" })).toBeDisabled();
+    await user.upload(picker, new File(["two"], "README"));
+    expect(picker).not.toHaveAccessibleDescription(/add at least 2 files/i);
+    await user.click(screen.getByRole("button", { name: "Run workflow" }));
+
+    await waitFor(() => expect(fetchSpy.mock.calls.some(([url]) => String(url).endsWith("/run"))).toBe(true));
+    const launch = fetchSpy.mock.calls.find(([url]) => String(url).endsWith("/run"));
+    expect(JSON.parse(String(launch?.[1]?.body))).toMatchObject({ inputs: {}, files: [
+      { input_name: "source", filename: "example.fstbin", mime_type: "application/vnd.fs-test", content_base64: "b25l" },
+      { input_name: "source", filename: "README", mime_type: "application/octet-stream", content_base64: "dHdv" },
+    ] });
   });
 
   it("restores the exact builder job after a page reload", async () => {

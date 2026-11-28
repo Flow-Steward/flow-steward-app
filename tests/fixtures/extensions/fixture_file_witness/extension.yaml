@@ -1,0 +1,33 @@
+manifest_version: 2
+lifecycle: {data_schema_version: 1, data_migrations: []}
+extension_id: fixture.file-witness
+kind: tool_provider
+version: 1.0.0
+display_name: File Witness
+description: Reads synthetic acceptance files and returns a digest and the code found in their bytes.
+vendor: {name: Flow Steward Test Fixtures}
+features: [tool, llm_provider]
+required_scopes: [extension:invoke]
+account_scope: {scope_type: account, description: Account-local synthetic test models.}
+entrypoint: {mode: subprocess, command: [python3, main.py]}
+health: {command: [python3, health.py], timeout_seconds: 5}
+ui_manifest: ui/ui_manifest.yaml
+python_requirements: []
+runtime:
+  contract_version: extension_host_v2
+  compatibility: {platform_min: 1.11.0}
+  extension_contract_v2:
+    llm_provider:
+      schema_version: llm_provider_extension_v1
+      supplier_key: file_witness
+      supplier_label: File Witness
+      runtime_mode: subprocess
+      credential_provider_key: file_witness
+      file_content_blocks: true
+      required_provider_secrets: []
+      operations:
+        list_models: {query_id: llm.list_models}
+        chat: {action_id: llm.chat}
+        structured_chat: {action_id: llm.chat_structured}
+      model_grouping: {strategy: endpoint}
+      required_capabilities_for_enablement: [chat, tools, structured_output]

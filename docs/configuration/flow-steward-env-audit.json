@@ -2671,7 +2671,10 @@
   {
     "canonical_name": "FS_ALLOWED_ATTACHMENT_EXTENSIONS",
     "code_read_locations": [
-      "core/infrastructure/config/runtime_config.py"
+      "core/infrastructure/config/runtime_config.py",
+      "infra/docker/docker-compose.compact.yaml",
+      "infra/docker/docker-compose.prod.yaml",
+      "infra/docker/docker-compose.yaml"
     ],
     "conditional_groups": [
       "core_attachment_policy"
@@ -2695,7 +2698,10 @@
   {
     "canonical_name": "FS_ALLOWED_ATTACHMENT_MIMES",
     "code_read_locations": [
-      "core/infrastructure/config/runtime_config.py"
+      "core/infrastructure/config/runtime_config.py",
+      "infra/docker/docker-compose.compact.yaml",
+      "infra/docker/docker-compose.prod.yaml",
+      "infra/docker/docker-compose.yaml"
     ],
     "conditional_groups": [
       "core_attachment_policy"
@@ -2936,7 +2942,10 @@
   {
     "canonical_name": "FS_ATTACHMENT_MAX_FILES",
     "code_read_locations": [
-      "core/infrastructure/config/runtime_config.py"
+      "core/infrastructure/config/runtime_config.py",
+      "infra/docker/docker-compose.compact.yaml",
+      "infra/docker/docker-compose.prod.yaml",
+      "infra/docker/docker-compose.yaml"
     ],
     "conditional_groups": [
       "core_attachment_policy"
@@ -2960,7 +2969,10 @@
   {
     "canonical_name": "FS_ATTACHMENT_MAX_SIZE_BYTES",
     "code_read_locations": [
-      "core/infrastructure/config/runtime_config.py"
+      "core/infrastructure/config/runtime_config.py",
+      "infra/docker/docker-compose.compact.yaml",
+      "infra/docker/docker-compose.prod.yaml",
+      "infra/docker/docker-compose.yaml"
     ],
     "conditional_groups": [
       "core_attachment_policy"
@@ -12094,6 +12106,33 @@
     "retired_alias_names": [],
     "secret": false,
     "variable_name": "FS_WORKFLOW_DISCOVERY_LEXICAL_FALLBACK_ENABLED"
+  },
+  {
+    "canonical_name": "FS_WORKFLOW_FILE_USE_ATTACHMENT_ALLOWLIST",
+    "code_read_locations": [
+      "core/infrastructure/config/runtime_config.py",
+      "infra/docker/docker-compose.compact.yaml",
+      "infra/docker/docker-compose.prod.yaml",
+      "infra/docker/docker-compose.yaml"
+    ],
+    "conditional_groups": [
+      "core_attachment_policy"
+    ],
+    "default_example_value": "0",
+    "documented_sources": [
+      ".env.example:161",
+      ".env.example.prod:151"
+    ],
+    "environments": [
+      "production",
+      "local_development"
+    ],
+    "notes": "Pin both general attachment format lists on declared workflow files and saved test samples. By default only customized dimensions restrict these files.",
+    "owning_subsystem": "attachments",
+    "required": false,
+    "retired_alias_names": [],
+    "secret": false,
+    "variable_name": "FS_WORKFLOW_FILE_USE_ATTACHMENT_ALLOWLIST"
   },
   {
     "canonical_name": "FS_WORKFLOW_KNOWLEDGE_AGE_GRAPH",

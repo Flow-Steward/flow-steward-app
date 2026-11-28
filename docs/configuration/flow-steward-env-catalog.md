@@ -29,7 +29,7 @@ python -m core.application.tooling.ops.generate_env_catalog
 | `artifact_storage_local_fs` | Local persistent filesystem artifact storage. | `2` |
 | `audit_tools` | Audit and security scanning helpers. | `33` |
 | `compact_runtime` | Compact profile process inventory, ports, and bounded lifecycle budgets. | `46` |
-| `core_attachment_policy` | Attachment upload policy defaults that must stay aligned with runtime parsing. | `22` |
+| `core_attachment_policy` | Attachment upload policy defaults that must stay aligned with runtime parsing. | `23` |
 | `core_redaction_pii` | Payload redaction and PII-protection defaults. | `8` |
 | `core_runtime` | Always-on runtime and service wiring for Flow Steward stacks. | `178` |
 | `core_security_auth` | Auth, bootstrap, secret, and origin settings required for OSS deployments. | `37` |
@@ -51,16 +51,16 @@ python -m core.application.tooling.ops.generate_env_catalog
 | `vector_pgvector` | pgvector-backed vector search. | `4` |
 
 ## Summary
-- Raw env-like names discovered by audit: `833`
-- Cataloged variables from `.env.example*` or manifest: `610`
+- Raw env-like names discovered by audit: `834`
+- Cataloged variables from `.env.example*` or manifest: `611`
 - Raw audit-only names outside examples/manifest: `223`
-- Unique variables in shipped `.env.example*` files: `380`
-- Variables in canonical manifest: `520`
+- Unique variables in shipped `.env.example*` files: `381`
+- Variables in canonical manifest: `521`
 
 Cataloged variables by scope:
 - Internal Bridge: `5`
 - Internal Runtime: `141`
-- Public / Operator: `333`
+- Public / Operator: `334`
 - Test Config: `34`
 - Test Only: `16`
 - Tooling Internal: `81`
@@ -196,16 +196,17 @@ The table below includes every variable that is either shipped in an `.env.examp
 #### attachments
 | Variable | Groups | Environments | Required | Secret | Default / Example | Documented In | Usage Areas | Description | First Read Locations |
 |---|---|---|---|---|---|---|---|---|---|
-| `FS_ALLOWED_ATTACHMENT_EXTENSIONS` | core_attachment_policy | production, local_development | yes | no | `.png,.jpg,.jpeg,.webp,.gif,.pdf,.xlsx,.xls,.docx,.txt,.md,.csv` | .env.example, .env.example.prod | Config (1) | Attachment / payload redaction policy (required defaults for supported bootstraps) | `core/infrastructure/config/runtime_config.py` |
-| `FS_ALLOWED_ATTACHMENT_MIMES` | core_attachment_policy | production, local_development | yes | no | `image/png,image/jpeg,image/webp,image/gif,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml...` | .env.example, .env.example.prod | Config (1) | Attachment / payload redaction policy (required defaults for supported bootstraps) | `core/infrastructure/config/runtime_config.py` |
-| `FS_ATTACHMENT_MAX_FILES` | core_attachment_policy | production, local_development | no | no | `10` | .env.example, .env.example.prod | Config (1) | Attachment / payload redaction policy (required defaults for supported bootstraps) | `core/infrastructure/config/runtime_config.py` |
-| `FS_ATTACHMENT_MAX_SIZE_BYTES` | core_attachment_policy | production, local_development | no | no | `20971520` | .env.example, .env.example.prod | Config (1) | Attachment / payload redaction policy (required defaults for supported bootstraps) | `core/infrastructure/config/runtime_config.py` |
+| `FS_ALLOWED_ATTACHMENT_EXTENSIONS` | core_attachment_policy | production, local_development | yes | no | `.png,.jpg,.jpeg,.webp,.gif,.pdf,.xlsx,.xls,.docx,.txt,.md,.csv` | .env.example, .env.example.prod | Config (1), Docker Compose (3) | Attachment / payload redaction policy (required defaults for supported bootstraps) | `core/infrastructure/config/runtime_config.py`<br>`infra/docker/docker-compose.compact.yaml`<br>`infra/docker/docker-compose.prod.yaml`<br>`infra/docker/docker-compose.yaml` |
+| `FS_ALLOWED_ATTACHMENT_MIMES` | core_attachment_policy | production, local_development | yes | no | `image/png,image/jpeg,image/webp,image/gif,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml...` | .env.example, .env.example.prod | Config (1), Docker Compose (3) | Attachment / payload redaction policy (required defaults for supported bootstraps) | `core/infrastructure/config/runtime_config.py`<br>`infra/docker/docker-compose.compact.yaml`<br>`infra/docker/docker-compose.prod.yaml`<br>`infra/docker/docker-compose.yaml` |
+| `FS_ATTACHMENT_MAX_FILES` | core_attachment_policy | production, local_development | no | no | `10` | .env.example, .env.example.prod | Config (1), Docker Compose (3) | Attachment / payload redaction policy (required defaults for supported bootstraps) | `core/infrastructure/config/runtime_config.py`<br>`infra/docker/docker-compose.compact.yaml`<br>`infra/docker/docker-compose.prod.yaml`<br>`infra/docker/docker-compose.yaml` |
+| `FS_ATTACHMENT_MAX_SIZE_BYTES` | core_attachment_policy | production, local_development | no | no | `20971520` | .env.example, .env.example.prod | Config (1), Docker Compose (3) | Attachment / payload redaction policy (required defaults for supported bootstraps) | `core/infrastructure/config/runtime_config.py`<br>`infra/docker/docker-compose.compact.yaml`<br>`infra/docker/docker-compose.prod.yaml`<br>`infra/docker/docker-compose.yaml` |
 | `FS_BASE64_FILE_MAX_BYTES` | core_attachment_policy | production, local_development | no | no | `52428800` | .env.example | Docker Compose (3) | Largest file the Save file from base64 workflow step writes; a step may set a lower limit (range 1024 .. 1073741824). | `infra/docker/docker-compose.compact.yaml`<br>`infra/docker/docker-compose.prod.yaml`<br>`infra/docker/docker-compose.yaml` |
 | `FS_FILE_PREVIEW_MAX_BYTES` | core_attachment_policy | production, local_development | no | no | `20971520` | .env.example | Docker Compose (3) | Largest file previewed in the browser (image, PDF, text, spreadsheet or Word document); larger files are download-only (range 1024 .. 268435456). | `infra/docker/docker-compose.compact.yaml`<br>`infra/docker/docker-compose.prod.yaml`<br>`infra/docker/docker-compose.yaml` |
 | `FS_TASK_UPLOAD_BODY_READ_TIMEOUT_SECONDS` | core_attachment_policy | production, local_development | no | no | `120` | .env.example | Config (1) | Wall-clock deadline for receiving and parsing one multipart task body (range 5 .. 3600 seconds). | `core/infrastructure/config/task_upload.py` |
 | `FS_TASK_UPLOAD_MAX_CONCURRENT_PREPARATIONS` | core_attachment_policy | production, local_development | no | no | `4` | .env.example | Config (1) | Process-wide concurrent multipart task preparation limit. | `core/infrastructure/config/task_upload.py` |
 | `FS_TASK_UPLOAD_MAX_CONCURRENT_PREPARATIONS_PER_ACCOUNT` | core_attachment_policy | production, local_development | no | no | `2` | .env.example | Config (1) | Per-account concurrent multipart task preparation limit in one process. | `core/infrastructure/config/task_upload.py` |
 | `FS_TASK_UPLOAD_MAX_CONCURRENT_PREPARATIONS_PER_PRINCIPAL` | core_attachment_policy | production, local_development | no | no | `2` | .env.example | Config (1) | Per-principal concurrent multipart task preparation limit in one process. | `core/infrastructure/config/task_upload.py` |
+| `FS_WORKFLOW_FILE_USE_ATTACHMENT_ALLOWLIST` | core_attachment_policy | production, local_development | no | no | `0` | .env.example, .env.example.prod | Config (1), Docker Compose (3) | Pin both general attachment format lists on declared workflow files and saved test samples. By default only customized dimensions restrict these files. | `core/infrastructure/config/runtime_config.py`<br>`infra/docker/docker-compose.compact.yaml`<br>`infra/docker/docker-compose.prod.yaml`<br>`infra/docker/docker-compose.yaml` |
 | `FS_WORKFLOW_TEST_FILE_MAX_BYTES` | core_attachment_policy | production, local_development | no | no | `52428800` | .env.example | Docker Compose (3) | Largest test file that can be attached to a workflow file input for test runs (range 1024 .. 1073741824). | `infra/docker/docker-compose.compact.yaml`<br>`infra/docker/docker-compose.prod.yaml`<br>`infra/docker/docker-compose.yaml` |
 #### auth
 | Variable | Groups | Environments | Required | Secret | Default / Example | Documented In | Usage Areas | Description | First Read Locations |

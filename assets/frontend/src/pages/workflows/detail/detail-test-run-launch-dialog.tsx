@@ -52,6 +52,7 @@ export function WorkflowTestRunLaunchDialog({ ctx }: Readonly<{ ctx: WorkflowTes
   const open = ctx.workflowTestRunLaunchOpen;
   const normalRun = ctx.normalRun;
   const runFileHint = useUploadLimitsHint(false);
+  const runFileListHint = useUploadLimitsHint(true);
   const busy = ctx.workflowTestRunMutation.isPending || Boolean(normalRun?.busy);
   const currentStartError = ctx.workflowTestRunMutationIsCurrent !== false && ctx.workflowTestRunMutation.isError;
   const applying = ctx.canvasChangeSet.status === "applying";
@@ -156,9 +157,9 @@ export function WorkflowTestRunLaunchDialog({ ctx }: Readonly<{ ctx: WorkflowTes
           {ctx.workflowTestRunInterfaceDisabled && ctx.workflowTestRunInputRows.some((row) => row.fixed) ? <p role="note" className="fs-field-helper">{t("react.workflows.test_run_inactive_defaults", "Configured defaults and test files are not applied while the workflow interface is disabled.")}</p> : null}
           {ctx.workflowTestRunInputRows.map((row, index) => {
             const controlId = `${id}-input-${index}`;
-            const error = ctx.workflowTestRunFieldErrors[`inputs.${row.name}`];
+            const error = row.sampleError || ctx.workflowTestRunFieldErrors[`inputs.${row.name}`];
             const hasDescription = Boolean(row.description?.trim());
-            const requirement = row.fixed && ctx.workflowTestRunInterfaceDisabled && (row.type !== "file" || row.testFile) ? t("react.workflows.configured_inactive", "Configured, inactive") : row.testFile ? t("react.workflows.test_file", "Test file") : row.fixed && row.type !== "file" ? t("react.workflows.fixed", "Fixed") : row.required ? t("project_edit.fields.required", "Required") : t("react.workflows.optional", "Optional");
+            const requirement = row.fixed && ctx.workflowTestRunInterfaceDisabled && (!row.fileInput || row.testFile) ? t("react.workflows.configured_inactive", "Configured, inactive") : row.testFile ? t("react.workflows.test_file", "Test file") : row.fixed && !row.fileInput ? t("react.workflows.fixed", "Fixed") : row.required ? t("project_edit.fields.required", "Required") : t("react.workflows.optional", "Optional");
             const shared = {
               id: controlId,
               className: "fs-input w-full",
@@ -194,21 +195,32 @@ export function WorkflowTestRunLaunchDialog({ ctx }: Readonly<{ ctx: WorkflowTes
         </div>
         {normalRun ? <fieldset className="fs-form-section">
           <legend className="fs-field-label">{t("react.workflows.normal_run", "Run workflow")}</legend>
-          {normalRun.fileFields.map((field) => <div className="fs-field" key={String(field.name)}>
-            <label className="fs-field-label" htmlFor={`${id}-actual-${String(field.name)}`}>
-              {t("react.workflows.normal_run_actual_file", "Actual file for {name}", { name: String(field.label || field.name) })}
-            </label>
-            <FileDropzone
-              disabled={busy || applying}
-              files={normalRun.files[String(field.name)] ? [normalRun.files[String(field.name)]] : []}
-              hint={runFileHint}
-              inputId={`${id}-actual-${String(field.name)}`}
-              multiple={false}
-              onFiles={(next) => normalRun!.setFile(String(field.name), next[0])}
-              required={Boolean(field.required)}
-              testId={`normal-run-file-${String(field.name)}`}
-            />
-          </div>)}
+          {normalRun.fileFields.map((field, index) => {
+            const controlId = `${id}-actual-${index}`;
+            const selection = normalRun.files.get(field.name) || [];
+            const error = normalRun.acknowledged || selection.length ? normalRun.fileErrors.get(field.name) : undefined;
+            return <div className="fs-field" key={field.name}>
+              <p className="fs-field-label" id={`${controlId}-label`}>
+                {field.multiple
+                  ? t("react.workflows.normal_run_actual_files", "Actual files for {name}", { name: field.label })
+                  : t("react.workflows.normal_run_actual_file", "Actual file for {name}", { name: field.label })}
+              </p>
+              <FileDropzone
+                describedBy={error ? `${controlId}-error` : undefined}
+                disabled={busy || applying}
+                files={selection}
+                hint={field.multiple ? runFileListHint : runFileHint}
+                inputId={controlId}
+                labelId={`${controlId}-label`}
+                multiple={field.multiple}
+                onFiles={(next) => normalRun.setFileSelection(field.name, next)}
+                required={field.required}
+                testId={`normal-run-file-${field.name}`}
+              />
+              {error ? <p className="fs-field-helper error" id={`${controlId}-error`} role="status">{error}</p> : null}
+            </div>;
+          })}
+          {normalRun.uploadError ? <p className="fs-field-helper error" role="status">{normalRun.uploadError}</p> : null}
           <DsCheckbox checked={normalRun.acknowledged} disabled={busy || applying} onChange={normalRun.setAcknowledged}>
             {t("react.workflows.normal_run_acknowledgement", "I understand this workflow run can create external changes and use live credentials.")}
           </DsCheckbox>

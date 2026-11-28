@@ -25,6 +25,9 @@ from core.application.extensions.extension_descriptor_artifacts import (
 # The llm_provider block lives in its own module; these names stay importable
 # from here (explicit re-exports) because callers have always imported them so.
 from core.application.extensions.extension_descriptor_llm_provider import (
+    LLM_FILE_BLOCKS_PLATFORM_MIN,
+)
+from core.application.extensions.extension_descriptor_llm_provider import (
     LLM_PROVIDER_CONNECTION_CONFIG_FIELDS as LLM_PROVIDER_CONNECTION_CONFIG_FIELDS,
 )
 from core.application.extensions.extension_descriptor_llm_provider import (
@@ -93,7 +96,8 @@ EXTENSION_DESCRIPTOR_SCHEMA_VERSION = "extension_descriptor_v1"
 # 1.7.0: page query connections (ADR 0067); 1.8.0: workflow connection_slots (ADR 0068).
 # 1.9.0: generic raw-body signed callbacks (ADR 0072).
 # 1.10.0: workflows with typed contract shapes and Approval review fields (ADR 0075).
-DEFAULT_FS_RUNTIME_VERSION = "1.10.0"
+# 1.11.0: LLM provider actions accept negotiated inline file content (ADR 0051).
+DEFAULT_FS_RUNTIME_VERSION = "1.11.0"
 
 RUNTIME_INTERFACE_SECTIONS = (
     "connection_types",
@@ -508,7 +512,7 @@ def validate_extension_descriptor(
         artifact_resolver=artifact_resolver,
         errors=errors,
     )
-    _validate_llm_provider_contract(descriptor, errors=errors)
+    _validate_llm_provider_contract(descriptor, raw_descriptor=data, errors=errors)
 
     if errors:
         return {
@@ -678,9 +682,40 @@ def extract_llm_provider_contract(
     return LlmProviderContractV1(**raw)
 
 
+def llm_provider_file_options(descriptor: dict[str, Any]) -> tuple[bool, bool]:
+    """Negotiate inline files against the installed release's explicit host minimum."""
+    try:
+        contract = extract_llm_provider_contract(descriptor)
+        if (
+            contract is not None
+            and contract.file_content_blocks
+            and _declares_file_host_minimum(descriptor)
+        ):
+            return True, contract.text_file_fallback
+    except (TypeError, ValueError):
+        pass
+    return False, False
+
+
+def _declares_file_host_minimum(descriptor: dict[str, Any]) -> bool:
+    try:
+        minimum = descriptor["runtime"]["compatibility"]["platform_min"]
+        return (
+            compare_semver(
+                minimum,
+                LLM_FILE_BLOCKS_PLATFORM_MIN,
+                field_name=RUNTIME_COMPATIBILITY_PLATFORM_MIN_VALUE,
+            )
+            >= 0
+        )
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def _validate_llm_provider_contract(
     descriptor: ExtensionDescriptor,
     *,
+    raw_descriptor: dict[str, Any],
     errors: list[dict[str, str]],
 ) -> None:
     """Validate the optional ``llm_provider`` contract; no-op when absent.
@@ -698,6 +733,14 @@ def _validate_llm_provider_contract(
     except Exception as exc:
         errors.append({"path": _LLM_PROVIDER_CONTRACT_PATH, "message": str(exc)})
         return
+
+    if contract.file_content_blocks and not _declares_file_host_minimum(raw_descriptor):
+        errors.append(
+            {
+                "path": RUNTIME_COMPATIBILITY_PLATFORM_MIN_VALUE,
+                "message": "LLM file content blocks require host contract 1.11.0 or later",
+            }
+        )
 
     nonlegacy_fields = set(
         contract.required_connection_config + contract.optional_connection_config

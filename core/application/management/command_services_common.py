@@ -42,6 +42,9 @@ from core.application.jobs.artifact_cleanup_runtime import (
 )
 from core.application.jobs.workflow_wait_projection import DURABLE_WAIT_STATUSES
 from core.application.management.scope import ScopeContext, normalize_scope, scope_audit_fields
+from core.application.management.staged_attachment_service import (
+    attachment_type_allowed as _attachment_type_allowed,
+)
 from core.application.orchestration.agent_messages import build_agent_message
 from core.application.orchestration.models import (
     ExternalAgentClaimedJobV1,
@@ -400,28 +403,6 @@ def _attachment_filename_is_safe(filename: str) -> bool:
             return False
         if "/" in candidate or "\\" in candidate:
             return False
-    return True
-
-
-def _attachment_type_allowed(
-    *,
-    filename: str,
-    mime_type: str,
-    allowed_extensions: set[str],
-    allowed_mimes: set[str],
-) -> bool:
-    normalized_mime = str(mime_type or MIME_APPLICATION_OCTET_STREAM).strip().lower()
-    extension = os.path.splitext(str(filename or "").strip())[1].lower()
-
-    if allowed_extensions:
-        if not extension or extension not in allowed_extensions:
-            return False
-        if allowed_mimes and normalized_mime != MIME_APPLICATION_OCTET_STREAM:
-            return normalized_mime in allowed_mimes
-        return True
-
-    if allowed_mimes:
-        return normalized_mime in allowed_mimes
     return True
 
 

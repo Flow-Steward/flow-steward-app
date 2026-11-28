@@ -250,6 +250,8 @@ def list_enabled_sources(conn, *, account_id: str) -> list[dict[str, Any]]:
     selectable provider groups (brief: "must not contribute selectable
     provider groups").
     """
+    from core.application.extensions.extension_descriptor import llm_provider_file_options
+
     kwargs = _cursor_kwargs()
     with conn.cursor(**kwargs) as cur:
         # Join on the EXACT install_id the source was discovered under (not just
@@ -259,11 +261,14 @@ def list_enabled_sources(conn, *, account_id: str) -> list[dict[str, Any]]:
         # are neither selectable nor runtime-resolvable.
         cur.execute(
             """
-            SELECT s.*
+            SELECT s.*, release.descriptor_jsonb
               FROM llm_provider_sources s
               JOIN extension_installs ei
                 ON ei.install_id = s.extension_install_id
                AND ei.account_id = s.account_id
+              JOIN extension_releases AS release
+                ON release.release_id = ei.release_id
+               AND release.extension_id = ei.extension_id
              WHERE s.account_id = %s
                AND s.enabled = true
                AND ei.state = 'active'
@@ -280,6 +285,10 @@ def list_enabled_sources(conn, *, account_id: str) -> list[dict[str, Any]]:
     for row in rows:
         payload = _row_to_dict(row, description)
         if payload:
+            descriptor = payload.pop("descriptor_jsonb", None)
+            payload["file_content_blocks"], payload["text_file_fallback"] = (
+                llm_provider_file_options(descriptor or {})
+            )
             out.append(_normalize_source(payload))
     return out
 

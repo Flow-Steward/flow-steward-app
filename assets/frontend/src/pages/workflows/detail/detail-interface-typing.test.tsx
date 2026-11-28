@@ -131,6 +131,19 @@ describe("returned files in the workflow interface", () => {
 });
 
 describe("declared field shapes in the workflow interface", () => {
+  it("allows an arbitrary file to be selected as a file list’s saved test sample", async () => {
+    const user = userEvent.setup();
+    render(<EditorHarness editor="input" onSave={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Add input" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Type" }), "array");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Element type" }), "file");
+
+    const picker = screen.getByLabelText("Test file");
+    expect(picker).not.toHaveAttribute("accept");
+    await user.upload(picker, new File(["original bytes"], "example.fstbin", { type: "application/vnd.fs-test" }));
+    expect(screen.getByText(/example\.fstbin.*uploaded on save/)).toBeVisible();
+  });
+
   it("describes several files with item bounds and a dated text field", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn();

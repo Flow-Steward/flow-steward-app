@@ -16769,6 +16769,12 @@ msgstr "Apply to inline draft"
 msgid "react.workflows.display_artifact_handle"
 msgstr "Artifact handle"
 
+msgid "react.workflows.test_run_sample_below_minimum"
+msgstr "This input requires at least {count} files. Test Run uses one saved file."
+
+msgid "react.workflows.test_run_sample_above_maximum"
+msgstr "This input allows zero files. Remove the saved test file in workflow settings."
+
 msgid "react.workflows.display_attach_test_file"
 msgstr "No test file. Attach one to this input in the workflow settings."
 
@@ -27946,6 +27952,15 @@ msgstr "I understand this workflow run can create external changes and use live 
 msgid "react.workflows.normal_run_actual_file"
 msgstr "Actual file for {name}"
 
+msgid "react.workflows.normal_run_actual_files"
+msgstr "Actual files for {name}"
+
+msgid "react.workflows.normal_run_min_files"
+msgstr "Add at least {count} files."
+
+msgid "react.workflows.normal_run_max_files"
+msgstr "Choose at most {count} files."
+
 msgid "react.workflows.normal_run_help"
 msgstr "Uses the saved workflow and actual files. Test files and kept test outputs are not used."
 
@@ -29448,7 +29463,7 @@ msgid "react.workflows.agent_files_uneditable"
 msgstr "The saved file bindings cannot be edited here. Repair them in Override JSON."
 
 msgid "react.workflows.agent_files_help"
-msgstr "Choose files from earlier workflow steps. Text files are read in pages. Images, audio and video require a compatible model and provider. Compatible built-in Google Gemini models support video. Process unsupported media in a preceding connector step and pass its text output to the agent."
+msgstr "Choose files from earlier workflow steps. Workflow uploads follow this deployment’s file type and size policy."
 
 msgid "react.workflows.agent_file_name"
 msgstr "File label {number}"
@@ -29463,7 +29478,19 @@ msgid "react.workflows.agent_file_add"
 msgstr "Add file"
 
 msgid "react.workflows.agent_files_limits"
-msgstr "Up to 10 files, 50 MiB each and 100 MiB total. Native media is limited to 5 MiB per file and 10 MiB total. Text is read in bounded pages."
+msgstr "This step can bind up to 10 files, 50 MiB per file and 100 MiB total. Files sent directly to the model are limited to 5 MiB per file and 10 MiB total."
+
+msgid "react.workflows.agent_files_provider_help"
+msgstr "Eligible UTF-8 files can be read in pages when direct transfer is unavailable. If the selected provider or model cannot process a file, process it in an earlier workflow step and pass the output to the agent."
+
+msgid "react.workflows.agent_files_run_upload_limits"
+msgstr "Ordinary run uploads allow up to {limits}."
+
+msgid "react.workflows.agent_files_upload_per_file"
+msgstr "{size} per file"
+
+msgid "react.workflows.agent_files_upload_total"
+msgstr "{size} total"
 
 msgid "react.workflows.agent_file_name_help"
 msgstr "Name used by the agent: start with a letter, then use up to 63 letters, numbers, underscores or hyphens. Each label must be unique."

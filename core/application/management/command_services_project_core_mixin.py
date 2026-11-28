@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from core.application.extensions.projected_dataset_bridge import projection_bridge_id
 from core.application.workflows.workflow_action_contract import is_action_implementation
+from core.infrastructure.config.runtime_config import workflow_file_type_filters
 
 from .command_services_common import *  # NOSONAR
 
@@ -268,26 +269,16 @@ class ProjectCommandServiceCoreMixin:
             project_id=str(project_id) if project_id is not None else None,
         )
 
-    def _bind_direct_workflow_inputs(
-        self,
-        command: ProjectTaskEnqueueInput,
-        trusted_internal: bool,
-        workflow_interface: Any,
-        provided_workflow_inputs: dict[str, Any],
-        attachment_rows: list[dict[str, Any]],
+    @staticmethod
+    def _uses_declared_workflow_inputs(
+        command: ProjectTaskEnqueueInput, trusted_internal: bool
     ) -> bool:
-        """Bind actual files for direct contract callers and report their input policy."""
         source = str(command.task_source or "").strip()
-        declared_direct_inputs = source == "mcp_workflow" or (
+        return source == "mcp_workflow" or (
             trusted_internal
             and source == "manual_ui"
             and "expected_workflow_revision" in (command.job_meta or {})
         )
-        if declared_direct_inputs:
-            self._bind_declared_workflow_file_inputs(
-                workflow_interface, provided_workflow_inputs, attachment_rows
-            )
-        return declared_direct_inputs
 
     @staticmethod
     def _bind_declared_workflow_file_inputs(
@@ -368,13 +359,23 @@ class ProjectCommandServiceCoreMixin:
             final_inputs[name] = refs if name in lists else refs[0]
         return final_inputs
 
-    def _validated_attachment_rows(self, command: ProjectTaskEnqueueInput) -> list[dict[str, Any]]:
+    def _validated_attachment_rows(
+        self, command: ProjectTaskEnqueueInput, *, declared_files: bool = False
+    ) -> list[dict[str, Any]]:
         attachments = list(command.files or [])
         if self._attachment_max_files > 0 and len(attachments) > self._attachment_max_files:
             raise ServiceValidationError(
                 f"Too many files — maximum {self._attachment_max_files} files per task"
             )
 
+        allowed_extensions, allowed_mimes = (
+            self._allowed_attachment_extensions,
+            self._allowed_attachment_mimes,
+        )
+        if attachments and declared_files:
+            allowed_extensions, allowed_mimes = workflow_file_type_filters(
+                allowed_extensions, allowed_mimes
+            )
         rows: list[dict[str, Any]] = []
         for attachment in attachments:
             filename = str(attachment.filename or "").strip()
@@ -389,8 +390,8 @@ class ProjectCommandServiceCoreMixin:
             if not _attachment_type_allowed(
                 filename=filename,
                 mime_type=mime_type,
-                allowed_extensions=self._allowed_attachment_extensions,
-                allowed_mimes=self._allowed_attachment_mimes,
+                allowed_extensions=allowed_extensions,
+                allowed_mimes=allowed_mimes,
             ):
                 raise ServiceValidationError(f"Unsupported file type: {filename} ({mime_type})")
 

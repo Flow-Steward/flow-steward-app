@@ -117,9 +117,10 @@ export function isSecretFieldType(type: string): boolean {
   return textOrEmpty(type) === "secret";
 }
 
-/** Whether a field takes a file, which has a test file instead of a default. */
-export function isFileFieldType(type: string): boolean {
-  return textOrEmpty(type) === "file";
+/** File inputs can have a saved test file instead of a default. */
+export function isFileFieldType(type: unknown, itemType?: unknown): boolean {
+  const fieldType = textOrEmpty(type);
+  return fieldType === "file" || (fieldType === "array" && textOrEmpty(itemType) === "file");
 }
 
 function sampleFileFromContract(value: unknown): WorkflowSampleFile | null {
@@ -215,6 +216,7 @@ export function fieldDraftFromContract(
 ): WorkflowInterfaceFieldDraft {
   const type = textOrEmpty(stringFromUnknownValue(row.type)) || "string";
   const configured = Boolean(row.default_configured);
+  const shape = shapeDraftFromContract(row, type);
   let draftDefault: unknown = "";
   if (!isSecretFieldType(type) && row.default !== undefined && row.default !== null) {
     if (type === "object" || type === "array") {
@@ -236,8 +238,8 @@ export function fieldDraftFromContract(
     type,
     default: draftDefault,
     defaultConfigured: configured,
-    sampleFile: isFileFieldType(type) ? sampleFileFromContract(row.sample_file) : null,
-    ...shapeDraftFromContract(row, type),
+    sampleFile: isFileFieldType(type, shape.itemType) ? sampleFileFromContract(row.sample_file) : null,
+    ...shape,
     originalAuthoredRow,
   });
 }
@@ -530,7 +532,7 @@ function workflowFieldPayloadRow(row: WorkflowInterfaceFieldDraft, t: I18nContex
   // A secret's value never travels with the contract: it is set through its
   // own write-only endpoint, and this update must not be a second way in. A
   // file input has no default: its test file is uploaded on its own endpoint.
-  if (!row.defaultConfigured || isSecretFieldType(type) || isFileFieldType(type)) {
+  if (!row.defaultConfigured || isSecretFieldType(type) || isFileFieldType(type, row.itemType)) {
     return payload;
   }
   const configured = contractDefaultValue(type, row.default);

@@ -148,29 +148,34 @@ that contains an uploaded or upstream file. For example, save Docling's
 and name it `document`. Select the full artifact output rather than an inline
 Markdown preview. Ordinary input mappings continue to carry values and summaries.
 
-The editor shows the effective text-format list from the server. Set the installation
-setting `FS_AGENT_TEXT_FILE_EXTENSIONS` to replace that list, for example:
+To replace the list of filename extensions eligible for UTF-8 fallback, set
+`FS_AGENT_TEXT_FILE_EXTENSIONS` on the installation.
 
 ```dotenv
 FS_AGENT_TEXT_FILE_EXTENSIONS=txt,md,markdown,json,xml,csv,tsv,yaml,yml,rtf,custom
 ```
 
 An unset or empty value restores the default. Apply the setting to both app and
-worker using the deployment's normal configuration commands. RTF is read as raw
-UTF-8 source; this does not extract rendered text or convert legacy encodings.
-Use a preceding parser when that conversion is needed.
+worker using the deployment's normal configuration commands. In the text path,
+RTF is read as UTF-8 source. Use a preceding parser to extract rendered text or
+convert legacy encodings.
 
-The configured agent text-file formats control reading, not uploads. Direct uploads
-also require the relevant extensions and MIME types in `FS_ALLOWED_ATTACHMENT_EXTENSIONS`
-and `FS_ALLOWED_ATTACHMENT_MIMES`; changing the agent text formats does not extend those
-upload policies.
+Declared workflow file and file-list inputs and their saved test samples accept
+any format under the default attachment settings. Custom MIME or extension
+restrictions still apply. An administrator can enforce both attachment
+allowlists with `FS_WORKFLOW_FILE_USE_ATTACHMENT_ALLOWLIST=1`. Filename checks,
+ZIP inspection and upload limits also apply. [Upload and file type settings](configuration-reference.md#uploads-and-file-types)
 
-Files can be text, JSON, Markdown, images, audio or video. UTF-8 text files are
-given to the agent whole, in its task message, so the model sees the entire file
-on every round and nothing drops out of its working history. Together they may
-take up to `FS_AGENT_FILE_INLINE_MAX_CHARS` characters (default `2000000`); the
-selected model's context window must hold them as well, or the provider rejects
-the request. Lower the setting to page large files instead.
+Test Run uses one saved sample per file input. For a file-list input, that
+sample is one list entry and the field's file count limits still apply.
+
+When the selected provider supports native file inputs for a format, the agent
+sends the original bytes, including for UTF-8 files. On providers that use text
+fallback, readable UTF-8 that fits is included whole in the task message and
+remains available on every round. The combined fallback budget is
+`FS_AGENT_FILE_INLINE_MAX_CHARS` characters (default `2000000`). The selected
+model's context window must also hold the message. Lower the setting to page
+large text files on the fallback path.
 
 A text file that does not fit that budget is read in pages of
 `FS_AGENT_FILE_PAGE_CHARS` characters (default `20000`) with `read_agent_file`;
@@ -178,22 +183,21 @@ each result includes the next offset and whether it reached the end. Older pages
 leave the model's working history as it reads more, and if the agent reaches its
 tool-call limit before a requested read can run, the step fails with
 `file_read_budget_exceeded`. Raise the budget, or split or summarize the file in
-an earlier step. Setting `FS_AGENT_FILE_INLINE_MAX_CHARS=0` sends every text file
-through `read_agent_file`.
+an earlier step. Setting `FS_AGENT_FILE_INLINE_MAX_CHARS=0` sends text-fallback
+files through `read_agent_file`.
 
 The result of any other agent tool is cut to `FS_AGENT_TOOL_RESULT_MAX_CHARS`
 characters (default `6000`) before it reaches the model; file pages are bounded by
 their own page size instead.
 
-Images, audio and video can be sent directly only when both the selected model's
-explicit SDK profile and its provider adapter support that input type. Unknown
-capabilities are rejected before a provider request. Current native file
-transports support images and audio with compatible OpenAI models, images with
-compatible Anthropic models, and images, audio and video with compatible built-in
-Google Gemini models. Model profiles can further restrict this. File selection does not add media support to a text-only model.
+Files that fail UTF-8 or text validation require a native file input. A provider
+extension opts in to native files and can request text fallback when its
+endpoint needs it. The provider and model still determine whether they can
+process the format. If the adapter cannot represent the file, the agent reports
+`file_input_unsupported`.
 
-For unsupported media on the selected transport, process the file in
-a preceding workflow connector step and pass its resulting text to the agent.
+To use an unsupported format, process the file in a preceding workflow
+connector step and pass its resulting text to the agent.
 For example, OpenAI Tools image editing and transcription remain connector
 actions with their own connection and operation settings. They are not exposed
 as agent tools by selecting a file. A video transcription or editing operation
@@ -203,8 +207,9 @@ A step may select at most 10 files, each up to 50 MiB, with 100 MiB selected in
 total. One text read returns at most 2,000,000 characters and the cumulative text
 read budget is 52,428,800 characters per invocation; tools can impose smaller file
 limits.
-Native media inputs have a smaller limit of 5 MiB per file and 10 MiB
-in total, checked before encoding and sending.
+Native sends to the model have a separate limit of 5 MiB per file and 10 MiB in
+total per agent invocation, measured before encoding. A send above those
+limits fails with `file_input_too_large` even if the upload succeeded.
 Files must be available, unexpired, intact and owned by the current job, project
 and account. A handle copied from another job does not provide access. Files
 returned from a child workflow must first be mapped and adopted by its parent.
