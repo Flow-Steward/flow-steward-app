@@ -189,7 +189,7 @@ def _candidate_tls_bytes(
     project_root: Path,
     config: DeploymentConfig,
 ) -> tuple[bytes | None, bytes | None]:
-    if config.tls_mode == "reverse_proxy":
+    if config.tls_mode in {"reverse_proxy", "acme"}:
         return None, None
     runtime_cert = project_root / _RUNTIME_CERTIFICATE_RELATIVE_PATH
     runtime_key = project_root / _RUNTIME_PRIVATE_KEY_RELATIVE_PATH

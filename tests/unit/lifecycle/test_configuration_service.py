@@ -3932,6 +3932,36 @@ def test_apply_artifacts_copies_provided_material_and_updates_tls_transitions(
     assert "new.example.test" in san.get_values_for_type(x509.DNSName)
 
 
+@pytest.mark.parametrize("existing_certificate", (False, True))
+def test_apply_acme_leaves_runtime_certificate_to_traefik(
+    tmp_path: Path, existing_certificate: bool
+) -> None:
+    runtime_cert = tmp_path / ".ssl/cert.pem"
+    runtime_key = tmp_path / ".ssl/key.pem"
+    if existing_certificate:
+        _write_certificate_pair(runtime_cert, runtime_key, host="old.example.test")
+    before = tuple(
+        path.read_bytes() if path.exists() else None for path in (runtime_cert, runtime_key)
+    )
+    gateway, _docker = _artifact_gateway(tmp_path)
+    config = DeploymentConfig(
+        environment="development",
+        tls_mode="acme",
+        public_host="new.example.test",
+        public_port=443,
+        acme_contact="ops@example.test",
+        acme_directory_url="https://ca.example.test/directory",
+    )
+
+    gateway.apply_artifacts(config, operation_id="acme-apply")
+
+    after = tuple(
+        path.read_bytes() if path.exists() else None for path in (runtime_cert, runtime_key)
+    )
+    assert after == before
+    assert gateway.artifacts_match(config)
+
+
 @pytest.mark.parametrize(
     ("tls_mode", "directory"),
     (("reverse_proxy", ".flow-steward"), ("local", ".ssl")),
