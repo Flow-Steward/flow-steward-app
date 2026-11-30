@@ -80,6 +80,20 @@ jobs:
           path: product-candidate
           fetch-depth: 0
           persist-credentials: false
+      - name: Enable the containerd image store on this disposable runner
+        run: |
+          set -euo pipefail
+          if ! docker info --format '{{json .DriverStatus}}' | grep -q io.containerd.snapshotter; then
+            config="$RUNNER_TEMP/containerd-daemon.json"
+            if sudo test -f /etc/docker/daemon.json; then
+              sudo cat /etc/docker/daemon.json
+            else
+              printf '{}'
+            fi | jq '.features["containerd-snapshotter"] = true' > "$config"
+            sudo install -m 0644 "$config" /etc/docker/daemon.json
+            sudo systemctl restart docker
+          fi
+          docker info --format '{{json .DriverStatus}}' | grep io.containerd.snapshotter
       - name: Prove certificate rotation and ACME wiring on the installed candidate
         run: |
           export FS_COMPOSE_PROJECT_NAME="fs-inst-source-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
