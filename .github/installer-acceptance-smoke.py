@@ -1,17 +1,28 @@
 """Run the documented public installer on a disposable GitHub Linux runner."""
 
 import errno
+import fcntl
 import json
 import os
 import re
 import select
 import signal
+import struct
 import subprocess
 import sys
+import termios
 import time
 from pathlib import Path
 
 REPOSITORY = "https://github.com/Flow-Steward/flow-steward-app.git"
+CONTROL_SEQUENCES = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*\x07)")
+CHOICE_PROMPTS = {
+    "Environment",
+    "How to run Flow Steward",
+    "Website access",
+    "File storage",
+    "HTTPS certificate",
+}
 PROMPTS = {
     "Environment": "",
     "How to run Flow Steward": "",
@@ -31,7 +42,14 @@ def run(args, root, *, check=True):
         args, cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=2400
     )
     if check and outcome.returncode:
-        safe = re.sub(r"https?://[^\s]+\?[^\s]+", "[redacted URL]", outcome.stderr[-1800:])
+        diagnostic = outcome.stderr[-1800:]
+        if "--json" in args:
+            try:
+                error = json.loads(outcome.stdout).get("error") or {}
+            except (ValueError, AttributeError):
+                error = {}
+            diagnostic += " " + str((error.get("code"), error.get("message")))
+        safe = re.sub(r"https?://[^\s]+\?[^\s]+", "[redacted URL]", diagnostic)
         raise RuntimeError(f"{args[:3]} returned {outcome.returncode}: {safe}")
     return outcome.stdout
 
@@ -48,10 +66,13 @@ def install(root, environment, *, source=False, website=False):
 
     pid, terminal = os.forkpty()
     if pid == 0:
+        fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 110, 0, 0))
         os.chdir(root)
-        os.execve(command[0], command, dict(os.environ, TERM="dumb", NO_COLOR="1"))
+        os.execve(command[0], command, dict(os.environ, TERM="xterm-256color", NO_COLOR="1"))
+    fcntl.ioctl(terminal, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 110, 0, 0))
     buffer = b""
     answered = set()
+    cursor = 0
     deadline = time.monotonic() + 2400
     try:
         while time.monotonic() < deadline:
@@ -64,13 +85,26 @@ def install(root, environment, *, source=False, website=False):
                         raise
                     chunk = b""
                 buffer += chunk
-                tail = buffer.rsplit(b"\n", 1)[-1].decode(errors="replace").strip()
+                visible = CONTROL_SEQUENCES.sub("", buffer[cursor:].decode(errors="replace"))
+                tail = visible.rsplit("\n", 1)[-1].strip()
                 for label, answer in answers.items():
-                    if label not in answered and tail.startswith(label) and tail.endswith(":"):
-                        os.write(terminal, (answer + "\n").encode())
-                        answered.add(label)
-                        print(f"Wizard answered {label}", flush=True)
-                        break
+                    if label in answered:
+                        continue
+                    widget = label in CHOICE_PROMPTS and re.search(
+                        rf"{re.escape(label)}:\s*(?:\r?\n|[\u276f\u25b6>])", visible
+                    )
+                    plain = tail.startswith(label) and tail.endswith(":")
+                    if not (widget or plain):
+                        continue
+                    if widget or (label in CHOICE_PROMPTS and tail == f"{label}:"):
+                        keys = b"\x1b[B\r" if label == "Environment" and answer == "2" else b"\r"
+                    else:
+                        keys = (answer + "\r").encode()
+                    os.write(terminal, keys)
+                    cursor = len(buffer)
+                    answered.add(label)
+                    print(f"Wizard answered {label}", flush=True)
+                    break
             waited, status = os.waitpid(pid, os.WNOHANG)
             if waited:
                 code = os.waitstatus_to_exitcode(status)
@@ -84,7 +118,9 @@ def install(root, environment, *, source=False, website=False):
                 )
                 return
         os.killpg(pid, signal.SIGTERM)
-        raise TimeoutError(f"Wizard timed out, answered prompts: {sorted(answered)}")
+        text = CONTROL_SEQUENCES.sub("", buffer[-1300:].decode(errors="replace"))
+        sanitized = re.sub(r"https?://[^\s]+\?[^\s]+", "[redacted URL]", text)
+        raise TimeoutError(f"Wizard timed out, answered prompts: {sorted(answered)}\n{sanitized}")
     finally:
         os.close(terminal)
 

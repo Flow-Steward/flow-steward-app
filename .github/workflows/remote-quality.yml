@@ -102,3 +102,53 @@ jobs:
           ACCEPTANCE_ENVIRONMENT: ${{ matrix.environment }}
         run: |
           python3 .github/installer-acceptance-smoke.py "$ACCEPTANCE_ENVIRONMENT" "$RUNNER_TEMP/flow-steward" website
+  elestio-followup:
+    if: inputs.mode == 'elestio-followup'
+    name: Elestio wildcard and local filesystem regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 38
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 7726697b7e39f9854ab9a12374bb9c69500dc9f7
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/prepare-quality
+        with:
+          cache-to: 'false'
+      - name: Verify baseline failures and exact follow-up commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixed=ce8fff86aab06eb58b366446ef0c848b6e080ad9
+          git fetch --no-tags origin "$fixed"
+          storage=tests/unit/lifecycle/test_storage_gateway.py
+          tls=tests/unit/lifecycle/test_configuration_service.py
+          for test_file in "$storage" "$tls"; do
+            git show "$fixed:$test_file" > "$test_file"
+          done
+          function expect_failure {
+            local path="$1" detail="$2" log="$3"
+            local gate_rc=0
+            bash core/entrypoints/cli/scripts/lint.sh --checks targeted-tests --test-paths "$path" > "$log" 2>&1 || gate_rc=$?
+            tail -n 16 "$log"
+            test "$gate_rc" -eq 1
+            grep -F '1 failed' "$log"
+            grep -F "$detail" "$log"
+          }
+          expect_failure "$storage::test_local_storage_identity_survives_an_environment_switch" 'External S3 identity requires an endpoint' logs/quality/hosted/local-fs-baseline.log
+          expect_failure "$tls::test_apply_artifacts_copies_provided_material_and_updates_tls_transitions[*.example.test]" 'TLS certificate SAN does not include the public host' logs/quality/hosted/wildcard-baseline.log
+          git restore -- "$storage" "$tls"
+          git checkout --detach "$fixed"
+          test "$(git rev-parse HEAD)" = "$fixed"
+          paths="$storage $tls::test_apply_artifacts_copies_provided_material_and_updates_tls_transitions $tls::test_apply_acme_leaves_runtime_certificate_to_traefik $tls::test_provided_tls_validation_matches_one_wildcard_dns_label tests/unit/lifecycle/test_compact_deployment_config.py::test_scalable_bundled_traefik_selects_acme_in_both_environments"
+          bash core/entrypoints/cli/scripts/lint.sh --checks targeted-tests --test-paths "$paths" 2>&1 | tee logs/quality/hosted/elestio-followup.log
+      - name: Clean the diagnostic project
+        if: always() && env.FS_QUALITY_CACHE_ROOT != ''
+        run: ./core/entrypoints/cli/scripts/hosted-quality.sh cleanup
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: elestio-lifecycle-evidence
+          path: logs/quality/hosted/*.log
+          retention-days: 3
