@@ -181,3 +181,45 @@ jobs:
           name: elestio-lifecycle-evidence
           path: logs/quality/hosted/*.log
           retention-days: 3
+  upgrade-tls:
+    if: inputs.mode == 'upgrade-tls'
+    name: Provided TLS upgrade and image packaging regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: e7ffe7f8d1eac744856b24e42d101a88ed2dd153
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/prepare-quality
+        with:
+          cache-to: 'false'
+      - name: Reproduce the baseline and verify the exact combined candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixed=106e8d9b87a4a8b0672e00ecd715b7fc1847da92
+          git fetch --no-tags origin "$fixed"
+          probe=tests/unit/installer/test_public_host_probe.py
+          git show "$fixed:$probe" > "$probe"
+          gate_rc=0
+          bash core/entrypoints/cli/scripts/lint.sh --checks targeted-tests --test-paths "$probe::test_provided_host_probe_trusts_bundle_without_issuer_root" >logs/quality/hosted/provided-trust-baseline.log 2>&1 || gate_rc=$?
+          tail -n 18 logs/quality/hosted/provided-trust-baseline.log
+          test "$gate_rc" -eq 1
+          grep -F '1 failed' logs/quality/hosted/provided-trust-baseline.log
+          grep -F 'VERIFY_X509_PARTIAL_CHAIN' logs/quality/hosted/provided-trust-baseline.log
+          git restore -- "$probe"
+          git checkout --detach "$fixed"
+          test "$(git rev-parse HEAD)" = "$fixed"
+          paths="$probe tests/unit/test_runtime_source_slice.py tests/unit/lifecycle/test_storage_gateway.py tests/unit/lifecycle/test_configuration_service.py::test_apply_artifacts_copies_provided_material_and_updates_tls_transitions tests/unit/lifecycle/test_configuration_service.py::test_apply_acme_leaves_runtime_certificate_to_traefik tests/unit/lifecycle/test_compact_deployment_config.py::test_scalable_bundled_traefik_selects_acme_in_both_environments"
+          bash core/entrypoints/cli/scripts/lint.sh --checks targeted-tests --test-paths "$paths" 2>&1 | tee logs/quality/hosted/provided-trust-and-runtime-slices.log
+      - name: Clean the diagnostic project
+        if: always() && env.FS_QUALITY_CACHE_ROOT != ''
+        run: ./core/entrypoints/cli/scripts/hosted-quality.sh cleanup
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: upgrade-provided-tls-evidence
+          path: logs/quality/hosted/*.log
+          retention-days: 3
