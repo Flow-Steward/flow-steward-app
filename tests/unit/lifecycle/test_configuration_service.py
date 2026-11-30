@@ -3897,12 +3897,14 @@ def test_configuration_validation_rejects_non_dns_non_ip_public_host(
     assert any("public_host" in issue for issue in result.issues)
 
 
+@pytest.mark.parametrize("certificate_host", ("flow.example.test", "*.example.test"))
 def test_apply_artifacts_copies_provided_material_and_updates_tls_transitions(
     tmp_path: Path,
+    certificate_host: str,
 ) -> None:
     source_cert = tmp_path / "operator/site.crt"
     source_key = tmp_path / "operator/site.key"
-    _write_certificate_pair(source_cert, source_key, host="flow.example.test")
+    _write_certificate_pair(source_cert, source_key, host=certificate_host)
     gateway, _docker = _artifact_gateway(tmp_path)
     provided = DeploymentConfig(
         tls_mode="provided",

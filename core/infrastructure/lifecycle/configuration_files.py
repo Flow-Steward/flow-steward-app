@@ -200,7 +200,7 @@ def _candidate_tls_bytes(
             certificate, private_key = cert_path.read_bytes(), key_path.read_bytes()
         except OSError as exc:
             raise ValueError("Provided TLS certificate or key is unavailable") from exc
-        issues = _tls_pair_issues(certificate, private_key, config.public_host)
+        issues = _tls_pair_issues(certificate, private_key, config.public_host, allow_wildcard=True)
         if issues:
             raise ValueError("; ".join(issues))
         return certificate, private_key
@@ -211,7 +211,9 @@ def _candidate_tls_bytes(
     return _generate_local_tls(config.public_host)
 
 
-def _tls_pair_issues(certificate_pem: bytes, key_pem: bytes, host: str) -> tuple[str, ...]:
+def _tls_pair_issues(
+    certificate_pem: bytes, key_pem: bytes, host: str, *, allow_wildcard: bool = False
+) -> tuple[str, ...]:
     try:
         certificate = x509.load_pem_x509_certificate(certificate_pem)
         private_key = serialization.load_pem_private_key(key_pem, password=None)
@@ -239,9 +241,13 @@ def _tls_pair_issues(certificate_pem: bytes, key_pem: bytes, host: str) -> tuple
         try:
             expected_ip = ip_address(host)
         except ValueError:
-            if host.casefold() not in {
-                value.casefold() for value in san.get_values_for_type(x509.DNSName)
-            }:
+            dns_names = {value.casefold() for value in san.get_values_for_type(x509.DNSName)}
+            hostname = host.casefold()
+            _, dot, suffix = hostname.partition(".")
+            # RFC 9525 permits a wildcard for exactly one complete leftmost label.
+            if hostname not in dns_names and not (
+                allow_wildcard and dot and f"*.{suffix}" in dns_names
+            ):
                 issues.append("TLS certificate SAN does not include the public host")
         else:
             if expected_ip not in set(san.get_values_for_type(x509.IPAddress)):
