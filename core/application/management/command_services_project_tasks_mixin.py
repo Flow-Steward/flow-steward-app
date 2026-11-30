@@ -39,7 +39,6 @@ class ProjectCommandServiceTasksMixin:
         if self._enqueue_task is None:
             raise ServiceUnavailableError("Task enqueue is unavailable")
 
-        attachment_rows = self._validated_attachment_rows(command)
         project_id, project, project_name, project_config, project_created = (
             self._resolve_submission_project(
                 bl,
@@ -144,9 +143,6 @@ class ProjectCommandServiceTasksMixin:
         attachment_metadata: list[dict[str, Any]] = []
         file_refs: list[dict[str, Any]] = []
         plane = _resolve_artifact_plane(self._artifact_plane)
-        has_file_storage = bool(plane is not None)
-        if attachment_rows and not has_file_storage:
-            raise ServiceUnavailableError("File storage is unavailable")
 
         from core.application.orchestration.task_envelope import TaskEnvelope
         from core.application.registry.workflow_contract import RUNTIME_PAYLOAD_KEYS
@@ -175,8 +171,12 @@ class ProjectCommandServiceTasksMixin:
             from core.application.registry.workflow_contract import WorkflowInterface
 
             workflow_interface = WorkflowInterface(enabled=False, output_mode="none")
-        declared_direct_inputs = self._bind_direct_workflow_inputs(
-            command, trusted_internal, workflow_interface, provided_workflow_inputs, attachment_rows
+        attachment_rows, declared_direct_inputs = self._prepare_workflow_uploads(
+            command,
+            workflow_interface,
+            provided_workflow_inputs,
+            trusted_internal=trusted_internal,
+            has_file_storage=plane is not None,
         )
         if not provided_workflow_inputs and envelope_inputs:
             if (

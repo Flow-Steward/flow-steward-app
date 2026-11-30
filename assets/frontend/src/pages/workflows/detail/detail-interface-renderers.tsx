@@ -249,7 +249,7 @@ function renderWorkflowFieldDefault(
   const type = textOrEmpty(row.type) || "string";
   const props = { configured: Boolean(row.defaultConfigured), controlId, controlName, row, updateRow };
   if (isSecretFieldType(type)) return <SecretDefaultControl {...props} catalog={catalog} />;
-  if (isFileFieldType(type)) return <SampleFileControl {...props} />;
+  if (isFileFieldType(type, row.itemType)) return <SampleFileControl {...props} />;
   if (type === "boolean") return <BooleanDefaultControl {...props} />;
   if (type === "select") return <SelectDefaultControl {...props} />;
   if (type === "object" || type === "array") return <StructuredDefaultControl {...props} type={type} />;

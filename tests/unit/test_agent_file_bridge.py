@@ -149,9 +149,7 @@ def test_known_openai_image_profile_produces_native_block():
     ]
 
 
-def test_unknown_or_compatible_model_profile_does_not_authorize_media():
-    from langchain_openai import ChatOpenAI
-
+def test_unknown_transport_cannot_read_binary_from_file_context():
     from core.application.orchestration.agents.agent_files import prepare_agent_files
 
     class ImageContext(FileContext):
@@ -165,12 +163,11 @@ def test_unknown_or_compatible_model_profile_does_not_authorize_media():
                 }
             ]
 
-    model = ChatOpenAI(model="gpt-4o", api_key=_OFFLINE_API_KEY)
-    with pytest.raises(ValueError, match="unsupported"):
-        prepare_agent_files(ImageContext(), model, "openai_compatible")
-    unknown = ChatOpenAI(model="not-in-sdk-profile", api_key=_OFFLINE_API_KEY)
-    with pytest.raises(ValueError, match="unsupported"):
-        prepare_agent_files(ImageContext(), unknown, "openai")
+        def read_bytes(self, *args, **kwargs):
+            pytest.fail("unrepresentable file reached storage")
+
+    with pytest.raises(ValueError, match="file_input_unsupported"):
+        prepare_agent_files(ImageContext(), object(), "openai")
 
 
 def test_openai_audio_profile_produces_native_block():
@@ -690,7 +687,18 @@ def test_budget_finalization_allows_completed_or_partial_work(monkeypatch, scena
         return text
 
     model = Model()
-    monkeypatch.setattr(agent_files, "_native_kind", lambda *args: "image")
+    monkeypatch.setattr(
+        agent_files,
+        "model_supports_file_blocks",
+        lambda model, *, mime_type: mime_type == "image/png",
+    )
+    monkeypatch.setattr(
+        agent_files,
+        "prepare_model_file_blocks",
+        lambda model, **kw: [
+            {"type": "image", "base64": kw["base64_data"], "mime_type": kw["mime_type"]}
+        ],
+    )
     monkeypatch.setattr(common, "build_context_block", lambda *a, **kw: "")
     monkeypatch.setattr(common, "build_langchain_prompt", lambda *a, **kw: Prompt())
     monkeypatch.setattr(common, "get_chat_model", lambda *a, **kw: model)

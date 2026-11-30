@@ -32,6 +32,10 @@ class AgentFileAccessError(ValueError):
     """A requested file cannot be safely exposed to an agent."""
 
 
+class AgentFileTextEncodingError(AgentFileAccessError):
+    """An authorized artifact's verified bytes cannot be presented as plain text."""
+
+
 @dataclass(frozen=True)
 class _AuthorizedFile:
     name: str
@@ -133,7 +137,7 @@ class AgentFileContext:
                 "utf-8", errors="strict"
             )
         except UnicodeDecodeError as exc:
-            raise AgentFileAccessError("File is not valid UTF-8") from exc
+            raise AgentFileTextEncodingError("File is not valid UTF-8") from exc
         if (
             _BINARY_CONTROL.search(text)
             or text.startswith(("%PDF-", "PK\x03\x04", "\x89PNG"))
@@ -142,7 +146,7 @@ class AgentFileContext:
                 and re.search(r"\\bin\d+", text, re.IGNORECASE)
             )
         ):
-            raise AgentFileAccessError("File contains unsupported binary data")
+            raise AgentFileTextEncodingError("File contains unsupported binary data")
         if offset > len(text):
             raise AgentFileAccessError("Invalid text range")
         part = text[offset : offset + max_chars]

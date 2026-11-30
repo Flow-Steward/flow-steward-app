@@ -70,44 +70,86 @@ def _pinned_google_chat_model_class(base_class: type[Any]) -> type[Any]:
     return _PinnedGoogleChatModel
 
 
-_IMAGE_TYPES = frozenset({"image/jpeg", "image/png", "image/gif", "image/webp"})
-_AUDIO_TYPES = frozenset({"audio/wav", "audio/mpeg"})
-_VIDEO_TYPES = frozenset({"video/mp4", "video/webm"})
+# The Messages API's base64 image source has a closed media_type enum.
+_ANTHROPIC_IMAGE_TYPES = frozenset({"image/jpeg", "image/png", "image/gif", "image/webp"})
 
 
-def native_media_kind(model: Any, provider: str, content_type: str) -> str:
-    """Require both a documented adapter transport and its explicit model profile."""
-    profile = getattr(model, "profile", None)
-    if not isinstance(profile, dict):
-        return ""
-    if provider == "openai":
-        from langchain_openai import ChatOpenAI
+def _model_file_block_type(model: Any, mime_type: str) -> str | None:
+    """Pick a representation for the resolved transport, before reading the file."""
+    from core.application.orchestration.extension_chat_model import ExtensionChatModel
 
-        if type(model) is not ChatOpenAI:
-            return ""
-        allowed = {"image", "audio"}
-    elif provider == "anthropic":
-        from langchain_anthropic import ChatAnthropic
+    if isinstance(model, ExtensionChatModel):
+        return "file" if model.file_content_blocks else None
 
-        if type(model) is not ChatAnthropic:
-            return ""
-        allowed = {"image"}
-    elif provider == "google":
-        from langchain_google_genai import ChatGoogleGenerativeAI
+    from langchain_anthropic import ChatAnthropic
+    from langchain_google_genai import ChatGoogleGenerativeAI
+    from langchain_openai import AzureChatOpenAI, ChatOpenAI
 
-        if type(model) is not _pinned_google_chat_model_class(ChatGoogleGenerativeAI):
-            return ""
-        allowed = {"image", "audio", "video"}
-    else:
-        return ""
-    for kind, mime_types in (
-        ("image", _IMAGE_TYPES),
-        ("audio", _AUDIO_TYPES),
-        ("video", _VIDEO_TYPES),
+    if type(model) is _pinned_google_chat_model_class(ChatGoogleGenerativeAI):
+        # The pinned converter writes inlineData with the supplied MIME and bytes.
+        return "file"
+    if type(model) is ChatAnthropic:
+        if mime_type in _ANTHROPIC_IMAGE_TYPES:
+            return "image"
+        return "document" if mime_type == "application/pdf" else None
+    if type(model) not in (ChatOpenAI, AzureChatOpenAI):
+        return None
+    if mime_type.startswith("image/"):
+        return "image"
+
+    # Reuse the wrapper's real endpoint selection. Its Responses converter
+    # silently drops input_audio; the Chat API only accepts wav and mp3.
+    responses = model._use_responses_api(model.model_kwargs)
+    if mime_type.startswith("audio/"):
+        if not responses and mime_type in {"audio/wav", "audio/mp3", "audio/mpeg"}:
+            return "audio"
+        return None
+    if mime_type.startswith("video/"):
+        return None
+
+    # A compatible chat URL does not declare an inline document contract.
+    # Named sources retain the factory's endpoint policy in model metadata.
+    policy = (model.metadata or {}).get("flow_steward_provider_policy")
+    if policy == "openai_compatible":
+        return None
+    if type(model) is ChatOpenAI and str(model.root_client.base_url).rstrip("/") != (
+        OFFICIAL_OPENAI_BASE_URL.rstrip("/")
     ):
-        if kind in allowed and content_type in mime_types and profile.get(f"{kind}_inputs") is True:
-            return kind
-    return ""
+        return None
+    return "file" if responses or mime_type == "application/pdf" else None
+
+
+def model_supports_file_blocks(model: Any, *, mime_type: str) -> bool:
+    """Whether this transport can represent a file, independent of model profiles."""
+    return _model_file_block_type(model, mime_type) is not None
+
+
+def model_uses_text_file_fallback(model: Any, *, mime_type: str) -> bool:
+    """Use the bounded text path when the adapter needs decoded text files."""
+    from core.application.orchestration.extension_chat_model import ExtensionChatModel
+
+    if isinstance(model, ExtensionChatModel):
+        return not model.file_content_blocks or model.text_file_fallback
+    return not model_supports_file_blocks(model, mime_type=mime_type)
+
+
+def prepare_model_file_blocks(
+    model: Any, *, filename: str, mime_type: str, base64_data: str
+) -> list[dict[str, str]] | None:
+    """Serialize authorized, bounded bytes using the selected SDK's content blocks."""
+    kind = _model_file_block_type(model, mime_type)
+    if kind is None:
+        return None
+    block = {"type": kind, "mime_type": mime_type, "base64": base64_data}
+    if kind == "document":
+        # Anthropic's converter carries title through to the PDF document source.
+        block.update(type="file", title=filename)
+    elif kind == "file":
+        block["filename"] = filename
+    elif kind == "audio" and mime_type == "audio/mpeg":
+        # The Chat SDK derives its wire format from the MIME subtype.
+        block["mime_type"] = "audio/mp3"
+    return [block]
 
 
 def _build_pinned_google_chat_model(chat_model_class: Any, **kwargs: Any) -> Any:
@@ -399,6 +441,8 @@ def _build_extension_chat_model(
         temperature=float(temperature),
         request_timeout=request_timeout,
         max_retries=max_retries,
+        file_content_blocks=source.get("file_content_blocks") is True,
+        text_file_fallback=source.get("text_file_fallback") is True,
         supports_prompt_caching=bool(
             selected_extension_model
             and "prompt_caching" in set(selected_extension_model.get("capabilities_jsonb") or [])

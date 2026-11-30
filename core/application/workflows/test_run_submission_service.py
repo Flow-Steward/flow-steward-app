@@ -93,13 +93,22 @@ def _substitute_sample_files(
     sample_files: Callable[[str, dict[str, Any]], dict[str, Any]],
 ) -> list[dict[str, Any]]:
     """Fill each file input the test run did not pass with its attached test file."""
+    from core.application.workflows.workflow_sample_file_service import WorkflowSampleFileError
+
     substituted: list[dict[str, Any]] = []
     for row in getattr(interface, "expected_inputs", None) or []:
         sample = getattr(row, "sample_file", None)
-        if row.type != "file" or not isinstance(sample, dict) or not _missing(inputs.get(row.name)):
+        if (
+            not isinstance(sample, dict)
+            or not (row.type == "file" or row.is_file_list)
+            or not _missing(inputs.get(row.name))
+        ):
             continue
-        ref = sample_files(row.name, dict(sample))
-        inputs[row.name] = ref
+        try:
+            ref = sample_files(row.name, dict(sample))
+        except WorkflowSampleFileError as exc:
+            raise TestRunInputRejected([{**exc.detail(), "path": f"inputs.{row.name}"}]) from exc
+        inputs[row.name] = [ref] if row.is_file_list else ref
         substituted.append(dict(ref))
     return substituted
 

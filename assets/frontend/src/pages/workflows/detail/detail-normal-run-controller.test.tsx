@@ -13,7 +13,7 @@ function Harness({ options = {} }: { options?: Partial<Parameters<typeof useWork
   const run = useWorkflowNormalRunController({ ...defaults, launchLock, ...options });
   return <>
     <input aria-label="Acknowledge" type="checkbox" checked={run.acknowledged} onChange={(event) => run.setAcknowledged(event.target.checked)} />
-    <input aria-label="Actual file" type="file" onChange={(event) => run.setFile("source", event.target.files?.[0])} />
+    <input aria-label="Actual file" type="file" onChange={(event) => run.setFileSelection("source", Array.from(event.target.files || []))} />
     <button disabled={run.blocked || run.busy || !run.acknowledged} onClick={() => { void run.start(); }}>Run workflow</button>
     <button onClick={() => { void run.start(); void run.start(); }}>Race submit</button>
     {run.jobId ? <a href={`/jobs/${run.jobId}`}>Job Details</a> : null}

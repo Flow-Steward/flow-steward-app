@@ -762,7 +762,13 @@ def _sample_file_scope(request: Request, workflow_id: str) -> tuple[Any, str, st
     return db, account_id, scope.actor_name
 
 
-@router.put("/{workflow_id}/inputs/{field_name}/sample-file", responses=_SAMPLE_FILE_RESPONSES)
+@router.put(
+    "/{workflow_id}/inputs/{field_name}/sample-file",
+    responses={
+        **_SAMPLE_FILE_RESPONSES,
+        422: {"description": "File type restricted by policy or unsafe ZIP archive"},
+    },
+)
 def set_workflow_input_sample_file(
     workflow_id: str,
     field_name: str,

@@ -18,10 +18,16 @@ from collections.abc import Callable
 from typing import Any, Protocol
 
 from core.application.management.staged_attachment_service import (
+    attachment_type_allowed,
     staged_attachment_filename_is_safe,
 )
-from core.application.registry.workflow_contract import normalize_sample_file
+from core.application.registry.workflow_contract import (
+    field_accepts_file_uploads,
+    normalize_sample_file,
+)
+from core.infrastructure.config.runtime_config import workflow_file_type_filters
 from core.infrastructure.config.workflow_file_limits import workflow_test_file_max_bytes
+from core.infrastructure.security.zip_guard import uploaded_archive_is_safe
 
 SAMPLE_FILE_PURPOSE = "workflow_sample_file"
 SAMPLE_SOURCE_REF_PREFIX = "sample"
@@ -73,7 +79,7 @@ def _file_input_row(workflow: dict[str, Any], field_name: str) -> dict[str, Any]
     for row in rows if isinstance(rows, list) else []:
         if not isinstance(row, dict) or _text(row.get("name")) != field_name:
             continue
-        if _text(row.get("type")).lower() != "file":
+        if not field_accepts_file_uploads(row.get("type"), row.get("items")):
             raise WorkflowSampleFileError(
                 f"Workflow input '{field_name}' is not a file input.",
                 code="workflow_input_not_file",
@@ -85,6 +91,33 @@ def _file_input_row(workflow: dict[str, Any], field_name: str) -> dict[str, Any]
         code="workflow_input_not_found",
         status_code=404,
     )
+
+
+def _validate_sample_type(filename: str, content_type: str) -> None:
+    extensions, mimes = workflow_file_type_filters()
+    if not attachment_type_allowed(
+        filename=filename,
+        mime_type=content_type,
+        allowed_extensions=extensions,
+        # Preview metadata on older workflows can omit MIME. The actual copy
+        # checks the stored artifact MIME before use.
+        allowed_mimes=mimes if content_type else set(),
+    ):
+        raise WorkflowSampleFileError(
+            f"Unsupported file type: {filename} ({content_type})",
+            code="workflow_sample_file_type_forbidden",
+            status_code=422,
+        )
+
+
+def _validate_sample_format(filename: str, content_type: str, body: bytes) -> None:
+    _validate_sample_type(filename, content_type)
+    if not uploaded_archive_is_safe(filename, body):
+        raise WorkflowSampleFileError(
+            "Uploaded archive is unsafe",
+            code="workflow_sample_file_unsafe_archive",
+            status_code=422,
+        )
 
 
 def _guard_revision(expected_revision: int | None, workflow: dict[str, Any]) -> int | None:
@@ -210,6 +243,8 @@ class WorkflowSampleFileService:
             account_id=normalized_account_id,
             expected_revision=expected_revision,
         )
+        content_type = _text(content_type) or _OCTET_STREAM
+        _validate_sample_format(clean_filename, content_type, body)
         plane = self._require_plane()
         try:
             handle, meta = plane.create_artifact(
@@ -222,7 +257,7 @@ class WorkflowSampleFileService:
                 run_id=f"workflow:{normalized_workflow_id}",
                 step_id=f"{SAMPLE_SOURCE_REF_PREFIX}:{normalized_field_name}",
                 filename=clean_filename,
-                content_type=_text(content_type) or _OCTET_STREAM,
+                content_type=content_type,
                 retention_class="persistent",
                 body=bytes(body),
             )
@@ -343,6 +378,7 @@ class TestRunSampleFiles:
             raise RuntimeError(f"The test-run file of input '{field_name}' is missing")
         filename = _text(meta.get("filename")) or "file"
         content_type = _text(meta.get("content_type")) or _OCTET_STREAM
+        _validate_sample_format(filename, content_type, body)
         handle, copied = plane.create_artifact(
             owner_scope={
                 "account_id": self.account_id,
@@ -392,6 +428,10 @@ class TestRunSampleFiles:
 
 def preview_sample_file(field_name: str, sample: dict[str, Any]) -> dict[str, Any]:
     """What a dry run shows for a test-run file, without copying it."""
+    filename = _text(sample.get("filename"))
+    content_type = _text(sample.get("content_type"))
+    if filename:
+        _validate_sample_type(filename, content_type)
     return {
         **{key: value for key, value in sample.items() if key != "artifact_id"},
         "source_ref": f"{SAMPLE_SOURCE_REF_PREFIX}:{field_name}",

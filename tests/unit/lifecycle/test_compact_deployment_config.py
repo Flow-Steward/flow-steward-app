@@ -349,6 +349,26 @@ def test_bundled_traefik_selects_distinct_file_and_acme_tls_state() -> None:
     )
 
 
+@pytest.mark.parametrize("environment", ("development", "production"))
+def test_scalable_bundled_traefik_selects_acme_in_both_environments(environment) -> None:
+    config = DeploymentConfig(
+        environment=environment,
+        deployment_profile="scalable",
+        ingress_mode="bundled_traefik",
+        tls_mode="acme",
+        public_host="flow.example.test",
+        public_port=443,
+        acme_contact="ops@example.test",
+        acme_directory_url="https://ca.example.test/directory",
+    )
+    service = _derivation_service()
+    acme_overlay = "infra/docker/scalable/tls-bundled-acme.yaml"
+
+    assert acme_overlay in service.derive_target(config).compose_files
+    provided = config.model_copy(update={"tls_mode": "provided"})
+    assert acme_overlay not in service.derive_target(provided).compose_files
+
+
 @pytest.mark.parametrize(
     ("profile", "router_file"),
     (

@@ -565,13 +565,10 @@ class WorkflowRunFileInput(ViewModel):
             raise ValueError("File content must be strict base64") from exc
         if not content:
             raise ValueError("Uploaded file must contain bytes")
-        if self.filename.lower().endswith(".zip") or content.startswith(b"PK\x03\x04"):
-            import io
+        from core.infrastructure.security.zip_guard import uploaded_archive_is_safe
 
-            from core.infrastructure.security.zip_guard import validate_zip_safe
-
-            if not validate_zip_safe(io.BytesIO(content)).safe:
-                raise ValueError("Uploaded archive is unsafe")
+        if not uploaded_archive_is_safe(self.filename, content):
+            raise ValueError("Uploaded archive is unsafe")
         return content
 
 

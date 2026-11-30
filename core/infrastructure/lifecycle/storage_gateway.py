@@ -90,10 +90,12 @@ class LifecycleStorageGateway:
         self._probe_id_factory = probe_id_factory or (lambda: uuid4().hex)
 
     def target_identity(self, config: DeploymentConfig) -> str:
-        if config.file_storage == "bundled":
+        if config.file_storage in {"bundled", "local_fs"}:
             project = str(self._compose_project_provider(config)).strip()
             if not project:
                 raise ValueError("Compose project identity is unavailable")
+            if config.file_storage == "local_fs":
+                return f"local_fs:{project}:{config.data_placement}"
             return f"volume:{project}_seaweedfs-data"
         return "s3:" + json.dumps(
             self._external_identity_fields(config),

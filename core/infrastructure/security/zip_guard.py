@@ -19,6 +19,13 @@ class ZipGuardResult:
     reason: str | None = None
 
 
+def uploaded_archive_is_safe(filename: str, body: bytes) -> bool:
+    """Apply the upload ZIP guard to a named archive or ZIP-signature payload."""
+    if filename.lower().endswith(".zip") or body.startswith(b"PK\x03\x04"):
+        return validate_zip_safe(io.BytesIO(body)).safe
+    return True
+
+
 def validate_zip_safe(
     buf: BinaryIO,
     *,

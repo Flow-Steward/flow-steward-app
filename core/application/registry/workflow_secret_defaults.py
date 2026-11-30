@@ -13,6 +13,8 @@ import secrets
 from collections.abc import Callable
 from typing import Any
 
+from core.application.registry.workflow_contract import field_accepts_file_uploads
+
 
 class SecretDefaultRejected(ValueError):
     """The supplied secret cannot be stored as configured."""
@@ -249,7 +251,11 @@ def preserve_secret_references(incoming_settings: Any, stored_settings: Any) -> 
             field_type = str(row.get("type") or "").strip().lower()
             if name and ref and field_type == "secret":
                 stored_refs[name] = ref
-            if name and field_type == "file" and isinstance(row.get("sample_file"), dict):
+            if (
+                name
+                and field_accepts_file_uploads(field_type, row.get("items"))
+                and isinstance(row.get("sample_file"), dict)
+            ):
                 stored_samples[name] = copy.deepcopy(row["sample_file"])
 
     merged_rows: list[Any] = []
@@ -268,7 +274,7 @@ def preserve_secret_references(incoming_settings: Any, stored_settings: Any) -> 
         merged.pop("sample_file", None)
         if field_type == "secret" and name in stored_refs:
             merged["default_secret_ref"] = stored_refs[name]
-        if field_type == "file" and name in stored_samples:
+        if name in stored_samples and field_accepts_file_uploads(field_type, merged.get("items")):
             merged["sample_file"] = stored_samples[name]
         merged_rows.append(merged)
 

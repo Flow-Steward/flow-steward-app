@@ -195,6 +195,8 @@ class ExtensionChatModel(BaseChatModel):
     request_timeout: float | None = None
     max_retries: int | None = None
     supports_prompt_caching: bool = False
+    file_content_blocks: bool = False
+    text_file_fallback: bool = False
     bound_tools: list[dict[str, Any]] = Field(default_factory=list)
     bound_tool_choice: Any = None
     bound_parallel_tool_calls: bool | None = None
@@ -436,6 +438,27 @@ class ExtensionChatModel(BaseChatModel):
             ),
         }
 
+    def _require_file_contract(self, payload: dict[str, Any], extension: dict[str, Any]) -> None:
+        from core.application.extensions.extension_descriptor import llm_provider_file_options
+        from core.application.orchestration.agent_file_content import (
+            FileInputError,
+            extension_file_blocks,
+            validate_extension_file_blocks,
+        )
+
+        blocks = extension_file_blocks(payload)
+        if not blocks:
+            return
+        accepts_files, _ = llm_provider_file_options(extension)
+        if not self.file_content_blocks or not accepts_files:
+            raise ExtensionLLMError(
+                "file_input_unsupported: provider does not accept file content blocks"
+            )
+        try:
+            validate_extension_file_blocks(blocks)
+        except FileInputError as exc:
+            raise ExtensionLLMError(str(exc)) from exc
+
     def _invoke_operation(
         self,
         *,
@@ -450,6 +473,7 @@ class ExtensionChatModel(BaseChatModel):
         from core.infrastructure.db.platform_stores import PlatformIdentityStore
 
         extension = self._runtime_extension()
+        self._require_file_contract(payload, extension)
         credentials = extension.pop("llm_credentials", {})
         connection_config = extension.pop("llm_connection_config", {})
         get_logger_only = getattr(PlatformIdentityStore, "get_shared_instance", None)

@@ -924,7 +924,7 @@
       "doctor_required": false,
       "secret": false,
       "preserve_existing": true,
-      "default": "flow-steward-app:0.9.28",
+      "default": "flow-steward-app:0.9.31",
       "owner": "images"
     },
     {
@@ -2346,7 +2346,7 @@
       "doctor_required": false,
       "secret": false,
       "preserve_existing": true,
-      "default": "flow-steward-control:0.9.28",
+      "default": "flow-steward-control:0.9.31",
       "owner": "images"
     },
     {
@@ -3479,7 +3479,7 @@
       "doctor_required": false,
       "secret": false,
       "preserve_existing": true,
-      "default": "flow-steward-frontend:0.9.28",
+      "default": "flow-steward-frontend:0.9.31",
       "owner": "images",
       "notes": "Optional development frontend image; production application images already contain the built frontend shell."
     },
@@ -6188,6 +6188,23 @@
       "notes": "Largest file the Save file from base64 workflow step writes; a step may set a lower limit (range 1024 .. 1073741824)."
     },
     {
+      "name": "FS_WORKFLOW_FILE_USE_ATTACHMENT_ALLOWLIST",
+      "groups": [
+        "core_attachment_policy"
+      ],
+      "environments": [
+        "production",
+        "local_development"
+      ],
+      "installer_managed": true,
+      "doctor_required": false,
+      "secret": false,
+      "preserve_existing": true,
+      "default": "0",
+      "owner": "attachments",
+      "notes": "Pin both general attachment format lists on declared workflow files and saved test samples. By default only customized dimensions restrict these files."
+    },
+    {
       "name": "FS_WORKFLOW_TEST_FILE_MAX_BYTES",
       "groups": [
         "core_attachment_policy"
@@ -6698,7 +6715,7 @@
       "doctor_required": false,
       "secret": false,
       "preserve_existing": true,
-      "default": "flow-steward-worker:0.9.28",
+      "default": "flow-steward-worker:0.9.31",
       "owner": "images"
     },
     {
@@ -7093,7 +7110,7 @@
       "doctor_required": false,
       "secret": false,
       "preserve_existing": true,
-      "default": "flow-steward-mcp:0.9.28",
+      "default": "flow-steward-mcp:0.9.31",
       "owner": "images"
     },
     {

@@ -132,6 +132,8 @@ def _read_request() -> tuple[dict[str, Any], ssl.SSLContext | None]:
     context = None
     if data["server_hostname"] is not None:
         context = ssl.create_default_context(cadata=data["ca_certificates"])
+        if data.get("trust_provided_chain") is True:
+            context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
     return data, context
 
 
