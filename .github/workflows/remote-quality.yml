@@ -99,18 +99,33 @@ jobs:
           export FS_COMPOSE_PROJECT_NAME="fs-inst-source-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           python3 .github/installer-acceptance-smoke.py development "$RUNNER_TEMP/candidate-installer" "$GITHUB_WORKSPACE/product-candidate"
   website-live:
-    if: inputs.mode == 'website-live'
+    if: inputs.mode == 'website-live' || inputs.mode == 'website-development-containerd'
     name: Website VPS installer without arguments (${{ matrix.environment }})
     runs-on: ubuntu-24.04
     timeout-minutes: 85
     strategy:
       fail-fast: false
       matrix:
-        environment: [production, development]
+        environment: ${{ fromJSON(inputs.mode == 'website-live' && '["production","development"]' || '["development"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Enable the containerd image store on this disposable runner
+        if: inputs.mode == 'website-development-containerd'
+        run: |
+          set -euo pipefail
+          if ! docker info --format '{{json .DriverStatus}}' | grep -q io.containerd.snapshotter; then
+            config="$RUNNER_TEMP/containerd-daemon.json"
+            if sudo test -f /etc/docker/daemon.json; then
+              sudo cat /etc/docker/daemon.json
+            else
+              printf '{}'
+            fi | jq '.features["containerd-snapshotter"] = true' > "$config"
+            sudo install -m 0644 "$config" /etc/docker/daemon.json
+            sudo systemctl restart docker
+          fi
+          docker info --format '{{json .DriverStatus}}' | grep io.containerd.snapshotter
       - name: Run the exact public website command
         env:
           ACCEPTANCE_ENVIRONMENT: ${{ matrix.environment }}
