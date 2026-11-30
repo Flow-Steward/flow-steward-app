@@ -421,6 +421,7 @@ def test_successful_openai_request_keeps_authorized_file_out_of_sdk_debug_log(ca
 
     import httpx
     from langchain_openai import ChatOpenAI
+    from pydantic import SecretStr
 
     from core.application.orchestration.agents.common_runtime_helpers import _llm_invoke_with_retry
 
@@ -450,7 +451,7 @@ def test_successful_openai_request_keeps_authorized_file_out_of_sdk_debug_log(ca
     with httpx.Client(transport=httpx.MockTransport(reply)) as http_client:
         model = ChatOpenAI(
             model="offline",
-            api_key="fixture",
+            api_key=SecretStr("fixture"),
             base_url="https://api.openai.com/v1",
             http_client=http_client,
             use_responses_api=False,

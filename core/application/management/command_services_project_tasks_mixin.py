@@ -143,7 +143,6 @@ class ProjectCommandServiceTasksMixin:
         attachment_metadata: list[dict[str, Any]] = []
         file_refs: list[dict[str, Any]] = []
         plane = _resolve_artifact_plane(self._artifact_plane)
-        has_file_storage = bool(plane is not None)
 
         from core.application.orchestration.task_envelope import TaskEnvelope
         from core.application.registry.workflow_contract import RUNTIME_PAYLOAD_KEYS
@@ -172,22 +171,13 @@ class ProjectCommandServiceTasksMixin:
             from core.application.registry.workflow_contract import WorkflowInterface
 
             workflow_interface = WorkflowInterface(enabled=False, output_mode="none")
-        declared_direct_inputs = self._uses_declared_workflow_inputs(command, trusted_internal)
-        attachment_rows = self._validated_attachment_rows(
+        attachment_rows, declared_direct_inputs = self._prepare_workflow_uploads(
             command,
-            declared_files=(
-                trusted_internal
-                and declared_direct_inputs
-                and workflow_interface.enabled
-                and workflow_interface.input_mode == "fields"
-            ),
+            workflow_interface,
+            provided_workflow_inputs,
+            trusted_internal=trusted_internal,
+            has_file_storage=plane is not None,
         )
-        if declared_direct_inputs:
-            self._bind_declared_workflow_file_inputs(
-                workflow_interface, provided_workflow_inputs, attachment_rows
-            )
-        if attachment_rows and not has_file_storage:
-            raise ServiceUnavailableError("File storage is unavailable")
         if not provided_workflow_inputs and envelope_inputs:
             if (
                 workflow_interface.input_mode in {"json_schema", "passthrough"}

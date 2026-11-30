@@ -269,6 +269,33 @@ class ProjectCommandServiceCoreMixin:
             project_id=str(project_id) if project_id is not None else None,
         )
 
+    def _prepare_workflow_uploads(
+        self,
+        command: ProjectTaskEnqueueInput,
+        workflow_interface: Any,
+        provided_workflow_inputs: dict[str, Any],
+        *,
+        trusted_internal: bool,
+        has_file_storage: bool,
+    ) -> tuple[list[dict[str, Any]], bool]:
+        declared_inputs = self._uses_declared_workflow_inputs(command, trusted_internal)
+        attachment_rows = self._validated_attachment_rows(
+            command,
+            declared_files=(
+                trusted_internal
+                and declared_inputs
+                and workflow_interface.enabled
+                and workflow_interface.input_mode == "fields"
+            ),
+        )
+        if declared_inputs:
+            self._bind_declared_workflow_file_inputs(
+                workflow_interface, provided_workflow_inputs, attachment_rows
+            )
+        if attachment_rows and not has_file_storage:
+            raise ServiceUnavailableError("File storage is unavailable")
+        return attachment_rows, declared_inputs
+
     @staticmethod
     def _uses_declared_workflow_inputs(
         command: ProjectTaskEnqueueInput, trusted_internal: bool
