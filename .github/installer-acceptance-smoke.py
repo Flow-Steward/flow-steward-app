@@ -54,8 +54,10 @@ def run(args, root, *, check=True):
     return outcome.stdout
 
 
-def install(root, environment, *, source=False, website=False):
+def install(root, environment, *, source=False, website=False, profile=""):
     answers = {**PROMPTS, "Environment": "2" if environment == "development" else "1"}
+    if profile == "scalable":
+        answers["How to run Flow Steward"] = "2"
     command = ["./install.sh", "--from-source"] if source else ["./install.sh"]
     if website:
         command = [
@@ -97,7 +99,7 @@ def install(root, environment, *, source=False, website=False):
                     if not (widget or plain):
                         continue
                     if widget or (label in CHOICE_PROMPTS and tail == f"{label}:"):
-                        keys = b"\x1b[B\r" if label == "Environment" and answer == "2" else b"\r"
+                        keys = b"\x1b[B\r" if answer == "2" else b"\r"
                     else:
                         keys = (answer + "\r").encode()
                     os.write(terminal, keys)
@@ -214,6 +216,7 @@ def main():
     root = Path(sys.argv[2])
     mode = sys.argv[3] if len(sys.argv) > 3 else None
     website = mode == "website"
+    selected_profile = sys.argv[4] if len(sys.argv) > 4 else ""
     source = mode and not website
     if not website:
         run(["git", "clone", mode if source else REPOSITORY, str(root)], root.parent)
@@ -223,10 +226,16 @@ def main():
             == "e7ffe7f8d1eac744856b24e42d101a88ed2dd153"
         )
     try:
-        install(root.parent if website else root, environment, source=source, website=website)
+        install(
+            root.parent if website else root,
+            environment,
+            source=source,
+            website=website,
+            profile=selected_profile,
+        )
         config = active(root)
         assert config["environment"] == environment, config["environment"]
-        profile = "scalable" if environment == "development" else "compact"
+        profile = selected_profile or ("scalable" if environment == "development" else "compact")
         assert config["deployment_profile"] == profile, config["deployment_profile"]
         print("Installed build", run(["./flow-steward", "--version"], root).strip(), flush=True)
         health(root, host=config["public_host"])
@@ -235,8 +244,9 @@ def main():
         install(root, environment, source=source)
         health(root, host=config["public_host"])
         assert durable_container_ids(root) == before
-        if environment == "development":
-            for target in ("production", "development"):
+        if profile == "scalable":
+            other_environment = "production" if environment == "development" else "development"
+            for target in (other_environment, environment):
                 run(
                     ["./flow-steward", "environment", "switch", target, "--confirm", "--json"], root
                 )
@@ -316,9 +326,51 @@ def main():
             )
             if source:
                 prove_acme_wiring(root, cert, before)
+    except Exception:
+        if root.is_dir():
+            explain_runtime(root)
+        raise
     finally:
         if root.is_dir():
             cleanup(root)
+
+
+def explain_runtime(root):
+    for name in ("fs-worker", "fs-app", "control-plane"):
+        try:
+            ids = identifiers(
+                root, "container", "-a", "--filter", f"label=com.docker.compose.service={name}"
+            )
+            for container in ids:
+                state = run(
+                    [
+                        "docker",
+                        "inspect",
+                        "--format",
+                        "{{.State.Status}} {{.State.ExitCode}} {{.RestartCount}}",
+                        container,
+                    ],
+                    root,
+                )
+                print(f"Diagnostic {name}: {state.strip()}", flush=True)
+                result = subprocess.run(
+                    ["docker", "logs", "--tail", "50", container],
+                    cwd=root,
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                )
+                evidence = (result.stdout + result.stderr).splitlines()
+                for line in evidence:
+                    if not re.search(r"error|warn|fail|exception|denied|traceback", line, re.I):
+                        continue
+                    if re.search(
+                        r"password|token|secret|authorization|credential|api.?key|dsn", line, re.I
+                    ):
+                        continue
+                    print(f"{name}: {line[-620:]}", flush=True)
+        except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+            print(f"Could not capture {name} diagnostics: {type(exc).__name__}", flush=True)
 
 
 def prove_acme_wiring(root, cert, before):
