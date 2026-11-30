@@ -174,6 +174,8 @@ def _person_route_permission(
         permission == OWN_ACCOUNT_PERMISSION
         and method not in _HTTP_SAFE_METHODS
         and interactive_source == "external"
+        # Signing out ends only the current session.
+        and (method, path) != ("POST", "/api/auth/logout")
     ):
         return _EXTERNAL_OWN_ACCOUNT_WRITE_PERMISSION
     return permission
