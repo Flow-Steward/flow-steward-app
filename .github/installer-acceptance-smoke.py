@@ -36,13 +36,20 @@ def run(args, root, *, check=True):
     return outcome.stdout
 
 
-def install(root, environment, *, source):
+def install(root, environment, *, source=False, website=False):
     answers = {**PROMPTS, "Environment": "2" if environment == "development" else "1"}
     command = ["./install.sh", "--from-source"] if source else ["./install.sh"]
+    if website:
+        command = [
+            "/bin/bash",
+            "-c",
+            "bash <(curl -fsSL https://raw.githubusercontent.com/Flow-Steward/flow-steward-deploy/main/vps/install.sh)",
+        ]
+
     pid, terminal = os.forkpty()
     if pid == 0:
         os.chdir(root)
-        os.execve("./install.sh", command, dict(os.environ, TERM="dumb", NO_COLOR="1"))
+        os.execve(command[0], command, dict(os.environ, TERM="dumb", NO_COLOR="1"))
     buffer = b""
     answered = set()
     deadline = time.monotonic() + 2400
@@ -121,7 +128,7 @@ def project_name(root):
     project = (
         pin.read_text().split()[2]
         if pin.is_file()
-        else os.environ.get("FS_COMPOSE_PROJECT_NAME", "")
+        else os.environ.get("FS_COMPOSE_PROJECT_NAME", "flow-steward")
     )
     if not project:
         return ""
@@ -169,15 +176,18 @@ def cleanup(root):
 def main():
     environment = sys.argv[1]
     root = Path(sys.argv[2])
-    source = sys.argv[3] if len(sys.argv) > 3 else None
-    run(["git", "clone", source or REPOSITORY, str(root)], root.parent)
+    mode = sys.argv[3] if len(sys.argv) > 3 else None
+    website = mode == "website"
+    source = mode and not website
+    if not website:
+        run(["git", "clone", mode if source else REPOSITORY, str(root)], root.parent)
     if source:
         assert (
             run(["git", "rev-parse", "HEAD"], root).strip()
             == "7726697b7e39f9854ab9a12374bb9c69500dc9f7"
         )
     try:
-        install(root, environment, source=source)
+        install(root.parent if website else root, environment, source=source, website=website)
         config = active(root)
         assert config["environment"] == environment, config["environment"]
         profile = "scalable" if environment == "development" else "compact"
@@ -271,7 +281,8 @@ def main():
             if source:
                 prove_acme_wiring(root, cert, before)
     finally:
-        cleanup(root)
+        if root.is_dir():
+            cleanup(root)
 
 
 def prove_acme_wiring(root, cert, before):

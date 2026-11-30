@@ -10,7 +10,7 @@ permissions:
   contents: read
 jobs:
   contracts:
-    if: inputs.mode != 'candidate-live'
+    if: inputs.mode == 'single-check'
     name: Candidate contracts (${{ matrix.suite }})
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -48,7 +48,7 @@ jobs:
           path: logs/quality/hosted/installer-contracts.log
           retention-days: 3
   public-install:
-    if: inputs.mode != 'candidate-live'
+    if: inputs.mode == 'single-check'
     name: Published bare installer (${{ matrix.environment }})
     runs-on: ubuntu-24.04
     timeout-minutes: 85
@@ -84,3 +84,21 @@ jobs:
         run: |
           export FS_COMPOSE_PROJECT_NAME="fs-inst-source-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           python3 .github/installer-acceptance-smoke.py development "$RUNNER_TEMP/candidate-installer" "$GITHUB_WORKSPACE/product-candidate"
+  website-live:
+    if: inputs.mode == 'website-live'
+    name: Website VPS installer without arguments (${{ matrix.environment }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [production, development]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Run the exact public website command
+        env:
+          ACCEPTANCE_ENVIRONMENT: ${{ matrix.environment }}
+        run: |
+          python3 .github/installer-acceptance-smoke.py "$ACCEPTANCE_ENVIRONMENT" "$RUNNER_TEMP/flow-steward" website
