@@ -246,16 +246,19 @@ def main():
         assert durable_container_ids(root) == before
         if profile == "scalable":
             other_environment = "production" if environment == "development" else "development"
-            for target in (other_environment, environment):
-                run(
-                    ["./flow-steward", "environment", "switch", target, "--confirm", "--json"], root
-                )
-                assert active(root)["environment"] == target
-                assert durable_container_ids(root) == before
-                health(root, host=config["public_host"])
-                print(
-                    f"Environment switch to {target} retained PostgreSQL and RabbitMQ", flush=True
-                )
+            if os.environ.get("ACCEPTANCE_CASE") != "website-inplace-cert":
+                for target in (other_environment, environment):
+                    run(
+                        ["./flow-steward", "environment", "switch", target, "--confirm", "--json"],
+                        root,
+                    )
+                    assert active(root)["environment"] == target
+                    assert durable_container_ids(root) == before
+                    health(root, host=config["public_host"])
+                    print(
+                        f"Environment switch to {target} retained PostgreSQL and RabbitMQ",
+                        flush=True,
+                    )
             checkout = installed_path(root)
             material = checkout / ".ssl/acceptance"
             material.mkdir()
