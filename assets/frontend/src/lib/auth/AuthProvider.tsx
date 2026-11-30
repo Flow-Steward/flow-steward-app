@@ -97,6 +97,8 @@ export type SettingsPageRecord = {
   path: string;
   nav_section?: string;
   settings_tab?: boolean;
+  notification_feed_path?: string;
+  user_directory_filter_label?: string;
   sort_order?: number;
   nav_label?: string;
   nav_icon?: string;

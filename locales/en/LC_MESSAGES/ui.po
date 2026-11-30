@@ -13919,6 +13919,9 @@ msgstr "No activity yet."
 msgid "react.shared.no_approvals_are_waiting"
 msgstr "No approvals are waiting."
 
+msgid "react.shared.no_notifications_are_waiting"
+msgstr "No notifications are waiting."
+
 msgid "react.shared.no_identifier_found"
 msgstr "(no identifier found)"
 
@@ -13962,6 +13965,12 @@ msgstr "Open approvals"
 
 msgid "react.shared.open_approvals_value1_waiting"
 msgstr "Open approvals, {value1} waiting"
+
+msgid "react.shared.open_notifications"
+msgstr "Open notifications"
+
+msgid "react.shared.open_notifications_count"
+msgstr "Open notifications, {count} waiting"
 
 msgid "react.shared.opening"
 msgstr "Opening…"

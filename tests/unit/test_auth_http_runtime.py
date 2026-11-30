@@ -160,13 +160,16 @@ def _run_middleware_with_principal(
         ("POST", "/api/projects", True, None, b"csrf-token", 204),
         ("POST", "/api/projects", True, "acct-a", b"invalid", 403),
         ("POST", "/api/projects", True, "acct-b", b"invalid", 403),
-        ("GET", "/api/projects", True, "acct-a", b"invalid", 204),
+        ("GET", "/api/projects", True, "acct-a", b"invalid", 409),
+        ("GET", "/api/projects", True, "acct-b", b"invalid", 204),
+        ("GET", "/api/projects", True, None, b"invalid", 204),
+        ("GET", "/api/projects", False, "acct-a", None, 204),
         ("POST", "/api/projects", False, "acct-a", None, 204),
         ("POST", "/api/auth/switch-account", True, "acct-a", b"csrf-token", 204),
         ("POST", "/api/auth/logout", True, "acct-a", b"csrf-token", 204),
     ],
 )
-def test_cookie_write_checks_the_expected_account(
+def test_cookie_requests_with_an_expected_account_check_the_session(
     method: str,
     path: str,
     cookie_auth: bool,

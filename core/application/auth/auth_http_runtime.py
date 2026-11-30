@@ -514,7 +514,6 @@ async def local_auth_middleware(
     expected_account = request.headers.get("x-fs-expected-account")
     if (
         token_source == "cookie"
-        and method in auth_unsafe_methods
         and not public_auth_path
         and path not in {"/api/auth/logout", "/api/auth/switch-account"}
         and expected_account is not None

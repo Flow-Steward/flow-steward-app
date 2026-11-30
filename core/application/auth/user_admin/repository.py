@@ -230,6 +230,7 @@ def list_auth_users(
     managed_account_ids: list[str] | None,
     role_account_id: str | None = None,
     member_account_id: str | None = None,
+    user_ids: list[str] | None = None,
 ) -> tuple[list[dict[str, Any]], int, int, int]:
     """People the administrator manages, with their role in ``role_account_id``.
 
@@ -259,6 +260,9 @@ def list_auth_users(
     ]
     params: list[Any] = [AWAITING_INVITATION_MARKER, str(INSTALLATION_ACCOUNT_ID)]
 
+    if user_ids is not None:
+        conditions.append("AND u.id = ANY(%s::uuid[])")
+        params.append(user_ids)
     if not include_deleted:
         conditions.append("AND u.deleted_at IS NULL")
     if active_filter is not None:

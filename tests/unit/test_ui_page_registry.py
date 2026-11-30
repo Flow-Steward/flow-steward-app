@@ -40,6 +40,99 @@ def _entitlements(features_by_account: dict[str, set[str]] | None = None) -> Cor
     return service
 
 
+def _register_notice_page(registries, feed_path, *, permission="manage_users", **kwargs):
+    return register_settings_page(
+        registries,
+        page_key="notice_fixture",
+        title="Notice fixture",
+        path="/settings/notice-fixture",
+        nav_section="system",
+        render_mode="react_shell",
+        settings_tab=True,
+        required_permission=permission,
+        required_entitlement="fixture_notices",
+        notification_feed_path=feed_path,
+        **kwargs,
+    )
+
+
+def test_module_feed_metadata_follows_account_permission_and_entitlement() -> None:
+    registries = {}
+    feed_path = "/api/modules/notice-fixture/inbox"
+    with page_registration_scope(module_id="notice-fixture"):
+        _register_notice_page(registries, feed_path, user_directory_filter_label="Needs review")
+
+    entitlements = _entitlements({"a": {"fixture_notices"}})
+
+    def visible_for(auth_user):
+        return resolve_registered_settings_pages(
+            registries, auth_user=auth_user, entitlement_service=entitlements
+        )
+
+    admin = {
+        "id": "bc9b064f-0bf4-4eed-8655-2115bd58e300",
+        "account_id": "a",
+        "roles": ["admin"],
+        "principal_type": "admin",
+        "auth_source": "local",
+    }
+    assert visible_for(admin)[0]["notification_feed_path"] == feed_path
+    assert visible_for(admin)[0]["user_directory_filter_label"] == "Needs review"
+    assert (
+        "notification_feed_path"
+        not in visible_for({**admin, "principal_type": "service_account"})[0]
+    )
+    assert "notification_feed_path" not in visible_for({**admin, "auth_source": "pat"})[0]
+    assert visible_for({**admin, "roles": ["viewer"]}) == []
+    assert visible_for({**admin, "account_id": "b"}) == []
+    assert visible_for(None) == []
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/modules/notice-fixture-extra/inbox",
+        "/api/modules/notice-fixture/../other/inbox",
+        "/api/modules/notice-fixture/./inbox",
+        "/api/modules/notice-fixture//inbox",
+        "/api/modules/notice-fixture/%69nbox",
+        "/api/modules/notice-fixture/inbox?unread=1",
+        "/api/modules/notice-fixture/inbox#top",
+        "https://example.com/api/modules/notice-fixture/inbox",
+        "//example.com/api/modules/notice-fixture/inbox",
+        " /api/modules/notice-fixture/inbox",
+    ],
+)
+def test_module_feed_path_is_canonical_and_owned(path: str) -> None:
+    with (
+        page_registration_scope(module_id="notice-fixture"),
+        pytest.raises(ValueError, match="notification_feed_path"),
+    ):
+        _register_notice_page({}, path)
+
+
+@pytest.mark.parametrize(
+    ("module_id", "permission"),
+    [(None, "manage_users"), ("notice-fixture", "public"), ("notice-fixture", "")],
+)
+def test_module_feed_requires_a_prepared_module_and_authenticated_page(
+    module_id, permission
+) -> None:
+    with (
+        page_registration_scope(module_id=module_id),
+        pytest.raises(ValueError, match="notification_feed_path"),
+    ):
+        _register_notice_page({}, "/api/modules/notice-fixture/inbox", permission=permission)
+
+
+def test_user_directory_filter_requires_an_owned_feed() -> None:
+    with (
+        page_registration_scope(module_id="notice-fixture"),
+        pytest.raises(ValueError, match="user_directory_filter_label"),
+    ):
+        _register_notice_page({}, None, user_directory_filter_label="Needs review")
+
+
 def test_register_core_settings_pages_covers_public_settings_surface() -> None:
     registries = {"settings_pages": {}, "navigation_items": {}}
 

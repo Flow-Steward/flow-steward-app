@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from typing import Any
 
+from core.application.auth.principal import principal_user_id
 from core.application.auth.route_permissions import module_api_prefix
 from core.application.reports.ui_page_core_definitions import (
     _COMMUNITY_SAFE_EDITIONS,
@@ -20,6 +21,7 @@ from core.application.reports.ui_page_surfaces import (
     _localized_surface,
     _normalize_control_surface,
     _normalize_text,
+    _same_origin_api_path,
 )
 from core.application.settings.platform_contracts import INSTALLATION_ADMIN_PERMISSION
 from core.application.settings.ui_i18n import (
@@ -520,6 +522,8 @@ def register_page(
     current_pages: Iterable[str] | None = None,
     loading_text: str = "",
     control_surface: Mapping[str, Any] | None = None,
+    notification_feed_path: str | None = None,
+    user_directory_filter_label: str | None = None,
 ) -> dict[str, Any]:
     """Register one internal React shell page/navigation record.
 
@@ -538,6 +542,7 @@ def register_page(
     _refuse_sealed(registries, _normalize_text(key or page_key))
     scope = _REGISTRATION_SCOPE.get()
     source_module = scope.module_id if scope is not None else None
+    api_prefix = module_api_prefix(source_module) if source_module else "/api/"
     record = _build_page_record(
         key=key,
         page_key=page_key,
@@ -561,8 +566,39 @@ def register_page(
         current_pages=current_pages,
         loading_text=loading_text,
         control_surface=control_surface,
-        api_prefix=module_api_prefix(source_module) if source_module else "/api/",
+        api_prefix=api_prefix,
     )
+    if notification_feed_path is not None:
+        if (
+            not source_module
+            or not settings_tab
+            or core_page
+            or record["required_permission"].lower() in {"", "public", "always"}
+        ):
+            raise ValueError(
+                "notification_feed_path requires an authenticated settings tab owned by a prepared module"
+            )
+        if (
+            not isinstance(notification_feed_path, str)
+            or notification_feed_path.strip() != notification_feed_path
+            or "//" in notification_feed_path
+            or "." in notification_feed_path.split("/")
+        ):
+            raise ValueError("notification_feed_path must be a canonical API path")
+        record["notification_feed_path"] = _same_origin_api_path(
+            notification_feed_path,
+            label="notification_feed_path",
+            allow_tokens=False,
+            api_prefix=api_prefix,
+        )
+    if user_directory_filter_label is not None:
+        if (
+            not notification_feed_path
+            or not isinstance(user_directory_filter_label, str)
+            or not user_directory_filter_label.strip()
+        ):
+            raise ValueError("user_directory_filter_label requires an owned feed and a label")
+        record["user_directory_filter_label"] = user_directory_filter_label.strip()
     if scope is not None and source_module is None and _has_host_renderer(record):
         # ADR 0082, section 6: only Core and verified platform modules may use a
         # renderer that ships in the Core bundle.
@@ -607,8 +643,16 @@ def register_settings_page(
     current_pages: Iterable[str] | None = None,
     loading_text: str = "",
     control_surface: Mapping[str, Any] | None = None,
+    notification_feed_path: str | None = None,
+    user_directory_filter_label: str | None = None,
 ) -> dict[str, Any]:
-    """Register one internal settings or shell-navigation page."""
+    """Register one internal settings or shell-navigation page.
+
+    A notification feed is a GET endpoint whose module enforces the request's
+    user permission and account scope. Core advertises it through settings metadata.
+    Set ``user_directory_filter_label`` when the same feed also supports the Users
+    directory's pagination and filtering contract.
+    """
 
     return register_page(
         registries,
@@ -629,6 +673,8 @@ def register_settings_page(
         current_pages=current_pages,
         loading_text=loading_text,
         control_surface=control_surface,
+        notification_feed_path=notification_feed_path,
+        user_directory_filter_label=user_directory_filter_label,
     )
 
 
@@ -649,8 +695,13 @@ def register_core_settings_pages(registries: MutableMapping[str, Any]) -> None:
         _store_page_record(registries, record)
 
 
-def _localized_page_record(record: dict[str, Any], locale: str) -> dict[str, Any]:
+def _localized_page_record(
+    record: dict[str, Any], locale: str, *, include_notification_feed: bool = False
+) -> dict[str, Any]:
     localized = dict(record)
+    if not include_notification_feed:
+        localized.pop("notification_feed_path", None)
+        localized.pop("user_directory_filter_label", None)
     localized.pop(_CORE_DEFINITION_MARKER, None)
     localized.pop(SOURCE_MODULE_FIELD, None)
     title_key = localized.pop("_title_i18n_key", None)
@@ -677,6 +728,12 @@ def resolve_registered_settings_pages(
     """Resolve visible settings-hub page records for the current edition/user."""
 
     locale = normalize_ui_locale(locale) or resolve_ui_locale(auth_user=auth_user)
+    include_notification_feed = bool(
+        isinstance(auth_user, dict)
+        and _normalize_text(auth_user.get("auth_source")).lower() in {"local", "external"}
+        and principal_user_id(auth_user)
+        and _auth_account_id(auth_user)
+    )
     rows = []
     for record in (registries.get("settings_pages") or {}).values():
         if not isinstance(record, dict) or not record.get("settings_tab"):
@@ -691,7 +748,13 @@ def resolve_registered_settings_pages(
             entitlement_service=entitlement_service,
         ):
             continue
-        rows.append(_localized_page_record(record, locale))
+        rows.append(
+            _localized_page_record(
+                record,
+                locale,
+                include_notification_feed=include_notification_feed,
+            )
+        )
     return sorted(
         rows, key=lambda item: (int(item.get("sort_order", 100)), item.get("page_key", ""))
     )

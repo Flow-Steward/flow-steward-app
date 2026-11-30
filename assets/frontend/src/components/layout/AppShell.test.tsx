@@ -1523,6 +1523,140 @@ describe("AppShell", () => {
     );
   });
 
+  it("combines approvals and authorized feeds, rejects unsafe links, and opens a valid notice in the shell", async () => {
+    const feedPath = "/api/modules/notice-fixture/inbox";
+    const failingFeed = "/api/modules/unavailable/inbox";
+    const source = { page_key: "fixture", title: "Fixture", path: "/settings/fixture", notification_feed_path: feedPath };
+    mockAuthenticatedSession({
+      switchAccount: vi.fn(async () => undefined),
+      sessionOverrides: { settings_pages: [
+        source,
+        { ...source, page_key: "duplicate" },
+        { ...source, page_key: "unavailable", notification_feed_path: failingFeed },
+      ] },
+    });
+    const fallbackFetch = globalThis.fetch;
+    const href = "/settings/users?search=sam%2Bwork%40example.com&status=inactive&focus_user=u1";
+    const unsafe = [
+      "//example.com", "javascript:alert(1)", "/%2fexample.com", "/%252fexample.com",
+      "/settings/../users", "/settings/%2e%2e/users", "/api/private", "/API",
+      "/settings//users", "/settings%5cusers", "/settings/users?search=%0A",
+      "/settings/users?search=%", "https://example.com",
+    ];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = stringFromUnknownValue(input);
+      if (url === failingFeed) return Response.json({}, { status: 503 });
+      if (url === feedPath) return Response.json({ items: [
+        { id: "valid", title: "<b>Review a person</b>", description: "A module notice", href },
+        { id: "valid", title: "Duplicate", href },
+        ...unsafe.map((url, index) => ({ id: `bad-${index}`, title: "Unsafe link", href: url })),
+      ], total: 30 });
+      if (url === "/api/jobs/awaiting-approval") return Response.json({
+        jobs: [{ id: 1, task_summary: "Workflow approval", can_decide: true }],
+      });
+      return fallbackFetch(input, init);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await renderShell();
+    await waitFor(() => expect(screen.getByTestId("approval-badge")).toHaveTextContent("2"));
+    fireEvent.click(screen.getByRole("button", { name: /Open notifications/ }));
+    const dropdown = screen.getByRole("dialog", { name: "Notifications" });
+    expect(within(dropdown).getByRole("button", { name: /Workflow approval/ })).toBeVisible();
+    expect(within(dropdown).queryByText("Unsafe link")).not.toBeInTheDocument();
+    expect(within(dropdown).queryByText("Duplicate")).not.toBeInTheDocument();
+    expect(within(dropdown).queryByText("No approvals are waiting.")).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.filter(([url]) => url === feedPath)).toHaveLength(1);
+    const link = within(dropdown).getByRole("link", { name: /<b>Review a person<\/b>/ });
+    expect(link).toHaveAttribute("href", href);
+    fireEvent.click(link);
+    expect(dropdown).not.toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent("Users");
+  });
+
+  it("uses a truncated feed's total and links to its authorized directory view", async () => {
+    const path = "/api/modules/notice-fixture/inbox";
+    mockAuthenticatedSession({
+      switchAccount: vi.fn(async () => undefined),
+      sessionOverrides: { settings_pages: [
+        { page_key: "fixture_directory", title: "Fixture", path: "/settings/fixture", notification_feed_path: path, user_directory_filter_label: "Needs review" },
+      ] },
+    });
+    const fallbackFetch = globalThis.fetch;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (input !== path) return fallbackFetch(input, init);
+      return Response.json({ items: [{ id: "one", title: "First notice", href: "/settings" }], total: 51 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await renderShell();
+
+    await waitFor(() => expect(screen.getByTestId("approval-badge")).toHaveTextContent(/^51$/));
+    const request = fetchMock.mock.calls.find(([input]) => input === path);
+    expect(new Headers(request?.[1]?.headers).get("x-fs-expected-account")).toBe("acct-primary");
+    fireEvent.click(screen.getByRole("button", { name: /Open notifications/ }));
+    const more = screen.getByRole("link", { name: /View all/ });
+    expect(more).toHaveAttribute("href", "/settings/users?user_view=fixture_directory");
+    fireEvent.click(more);
+    expect(screen.queryByRole("dialog", { name: "Notifications" })).not.toBeInTheDocument();
+  });
+
+  it("never shows a notice response from the previous account", async () => {
+    const path = "/api/modules/notice-fixture/inbox";
+    const sessionOverrides = { settings_pages: [
+      { page_key: "fixture", title: "Fixture", path: "/settings/fixture", notification_feed_path: path },
+    ] };
+    mockAuthenticatedSession({ switchAccount: vi.fn(async () => undefined), sessionOverrides });
+    const previous = createDeferred<Response>();
+    const next = createDeferred<Response>();
+    const fallbackFetch = globalThis.fetch;
+    let requests = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (input !== path) return fallbackFetch(input, init);
+      requests += 1;
+      if (requests === 1) return previous.promise;
+      if (requests === 2) return next.promise;
+      return Response.json({}, { status: 403 });
+    }));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const shell = () => createElement(QueryClientProvider, { client: queryClient },
+      createElement(MemoryRouter, null, createElement(AppShell, null, "content")));
+    const { rerender } = render(shell());
+    await waitFor(() => expect(requests).toBe(1));
+    fireEvent.click(screen.getByRole("button", { name: /Open notifications/ }));
+
+    const auth = mockedUseAuth();
+    const session = auth.session;
+    if (!session?.user) throw new Error("Expected a signed-in fixture");
+    mockedUseAuth.mockReturnValue({
+      ...auth,
+      session: { ...session, user: { ...session.user, account_id: "acct-ops" } },
+    });
+    rerender(shell());
+    await waitFor(() => expect(requests).toBe(2));
+
+    await act(async () => {
+      previous.resolve(Response.json({ items: [{ id: "old", title: "Previous account notice", href: "/settings" }], total: 1 }));
+      await previous.promise;
+    });
+    expect(screen.queryByText("Previous account notice")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("approval-badge")).not.toBeInTheDocument();
+    await act(async () => {
+      next.resolve(Response.json({ items: [{ id: "new", title: "Current account notice", href: "/settings" }], total: 1 }));
+      await next.promise;
+    });
+    await waitFor(() => expect(screen.getByTestId("approval-badge")).toHaveTextContent("1"));
+    if (!screen.queryByRole("dialog", { name: "Notifications" })) {
+      fireEvent.click(screen.getByRole("button", { name: /Open notifications/ }));
+    }
+    expect(screen.getByRole("link", { name: "Current account notice" })).toBeVisible();
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ["shell", "module-notices"] });
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("link", { name: "Current account notice" })).not.toBeInTheDocument();
+      expect(screen.queryByTestId("approval-badge")).not.toBeInTheDocument();
+    });
+  });
+
   it("shows only actionable assigned and unassigned decisions in the personal inbox", async () => {
     mockAuthenticatedSession({ switchAccount: vi.fn(async () => undefined) });
     const fallbackFetch = globalThis.fetch;

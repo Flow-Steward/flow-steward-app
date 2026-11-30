@@ -561,6 +561,9 @@ def _registered_pages_client(registries: dict) -> TestClient:
     @app.middleware("http")
     async def inject_auth(request, call_next):
         request.state.auth_user = {
+            "id": "bc9b064f-0bf4-4eed-8655-2115bd58e300",
+            "auth_source": "local",
+            "principal_type": "admin",
             "account_id": DEFAULT_ACCOUNT_ID,
             "roles": ["admin"],
             "locale": "en",
@@ -576,6 +579,9 @@ def _registered_pages_client(registries: dict) -> TestClient:
             current_app_edition=lambda: "community",
             platform_contract=lambda _key: None,
             build_client_i18n_payload=build_client_i18n_payload,
+            settings_pages_resolver=lambda **kwargs: resolve_registered_settings_pages(
+                registries, auth_user=kwargs.get("auth_user"), locale=kwargs.get("locale")
+            ),
             registered_pages_resolver=lambda **kwargs: resolve_registered_pages(
                 registries, auth_user=kwargs.get("auth_user"), locale=kwargs.get("locale")
             ),
@@ -583,6 +589,28 @@ def _registered_pages_client(registries: dict) -> TestClient:
         )
     )
     return TestClient(app, raise_server_exceptions=False)
+
+
+def test_bootstrap_exposes_module_feed_only_in_authorized_settings_metadata() -> None:
+    registries: dict = {}
+    path = "/api/modules/acme.example/notices"
+    with page_registration_scope(module_id="acme.example"):
+        register_page(
+            registries,
+            key="module_settings",
+            path="/settings/module-settings",
+            component_key="module.settings",
+            settings_tab=True,
+            required_permission="manage_users",
+            notification_feed_path=path,
+        )
+
+    response = _registered_pages_client(registries).get("/api/app/bootstrap")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["settings_pages"][0]["notification_feed_path"] == path
+    assert "notification_feed_path" not in body["registered_pages"][0]
 
 
 def test_bootstrap_keeps_a_keyless_status_document_page() -> None:

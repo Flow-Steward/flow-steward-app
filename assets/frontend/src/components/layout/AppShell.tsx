@@ -40,6 +40,7 @@ import {
 } from "@/lib/utils/workspace-selection";
 import { breadcrumbsForPath } from "@/components/layout/app-shell-breadcrumbs";
 import { AppShellHeader } from "@/components/layout/app-shell-header";
+import { useNoticeFeeds } from "@/components/layout/use-notice-feeds";
 import { ShellLayout } from "@/components/layout/app-shell-layout";
 import { MaintenanceBanner } from "@/components/layout/maintenance-banner";
 import { CoreUpdateBanner } from "@/components/layout/core-update-banner";
@@ -100,6 +101,7 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
   const [approvalLoaded, setApprovalLoaded] = useState(false);
   const [approvalError, setApprovalError] = useState("");
   const [approvalsOpen, setApprovalsOpen] = useState(false);
+  const [changingAccount, setChangingAccount] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
   // Choosing a page in the mobile drawer takes you there and closes the drawer.
@@ -284,6 +286,7 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
     staleTime: 60_000,
   });
   const currentAccountId = firstStringFromUnknownValue([auth.session?.user?.account_id, auth.session?.account_memberships?.[0]?.account_id, ""]).trim();
+  const notices = useNoticeFeeds(changingAccount ? null : auth.session);
   const accountOptions = useMemo(
     () =>
       normalizeAccountMemberships(auth.session?.user?.account_memberships)
@@ -621,6 +624,8 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
   async function handleAccountChange(accountId: string) {
     // The server moves the session; the bootstrap and every account-scoped
     // cache are reloaded, and the person lands on the new account's home.
+    setChangingAccount(true);
+    setApprovalsOpen(false);
     try {
       await auth.switchAccount(accountId);
     } catch (error) {
@@ -628,6 +633,8 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
       // the accounts the person can switch into now.
       await auth.refresh();
       throw error;
+    } finally {
+      setChangingAccount(false);
     }
     ignoreAsyncResult(loadWorkspaces());
     ignoreAsyncResult(navigate("/", { replace: true }));
@@ -682,6 +689,11 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
       approvalLoading={approvalLoading}
       approvalsOpen={approvalsOpen}
       breadcrumbs={breadcrumbs}
+      hasNoticeFeeds={notices.hasFeeds}
+      notices={notices.items}
+      noticeTotal={notices.total}
+      noticeOverflowLinks={notices.overflowLinks}
+      onOpenNotice={() => setApprovalsOpen(false)}
       onOpenApprovalJob={openApprovalJob}
       onOpenSearch={openGlobalSearchSurface}
       onRetryApprovals={() => ignoreAsyncResult(refreshAwaitingApprovals())}

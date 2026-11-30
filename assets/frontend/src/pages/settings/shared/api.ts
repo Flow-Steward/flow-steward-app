@@ -1,4 +1,4 @@
-import { fetchJson } from "@/lib/http/client";
+import { EXPECTED_SESSION_ACCOUNT_HEADER, fetchJson } from "@/lib/http/client";
 import { isHttpError } from "@/lib/http/errors";
 import { fallbackContext, type I18nContextValue } from "@/lib/i18n/context";
 import { firstStringFromUnknownValue, stringFromUnknownValue } from "@/lib/utils/unknown-values";
@@ -209,7 +209,10 @@ export async function changeAccountPassword(payload: {
   });
 }
 
-export async function fetchUsersCollection(filters: UserFilters): Promise<UserPage> {
+export async function fetchUsersCollection(
+  filters: UserFilters,
+  options?: { userIds: readonly string[]; accountId: string; signal: AbortSignal },
+): Promise<UserPage> {
   const query = new URLSearchParams({
     page: String(filters.page),
     per_page: String(filters.perPage),
@@ -217,6 +220,14 @@ export async function fetchUsersCollection(filters: UserFilters): Promise<UserPa
   if (filters.search.trim()) query.set("search", filters.search.trim());
   if (filters.role) query.set("role", filters.role);
   if (filters.status) query.set("active", filters.status === "active" ? "true" : "false");
+  if (options) {
+    options.userIds.forEach((id) => query.append("user_ids", id));
+    return fetchJson<UserPage>(`/api/auth/users?${query.toString()}`, {
+      signal: options.signal,
+      cache: "no-store",
+      headers: { [EXPECTED_SESSION_ACCOUNT_HEADER]: options.accountId },
+    });
+  }
   return fetchJson<UserPage>(`/api/auth/users?${query.toString()}`);
 }
 

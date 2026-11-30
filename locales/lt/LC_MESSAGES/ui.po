@@ -14127,6 +14127,9 @@ msgstr "Veiklos dar nėra."
 msgid "react.shared.no_approvals_are_waiting"
 msgstr "Laukiančių patvirtinimų nėra."
 
+msgid "react.shared.no_notifications_are_waiting"
+msgstr "Laukiančių pranešimų nėra."
+
 msgid "react.shared.no_identifier_found"
 msgstr "(identifikatorius nerastas)"
 
@@ -14170,6 +14173,12 @@ msgstr "Atidaryti patvirtinimus"
 
 msgid "react.shared.open_approvals_value1_waiting"
 msgstr "Atidaryti patvirtinimus; laukia: {value1}"
+
+msgid "react.shared.open_notifications"
+msgstr "Atverti pranešimus"
+
+msgid "react.shared.open_notifications_count"
+msgstr "Atverti pranešimus, laukia {count}"
 
 msgid "react.shared.opening"
 msgstr "Atidaroma…"

@@ -13878,6 +13878,9 @@ msgstr ""
 msgid "react.shared.no_approvals_are_waiting"
 msgstr ""
 
+msgid "react.shared.no_notifications_are_waiting"
+msgstr ""
+
 msgid "react.shared.no_identifier_found"
 msgstr ""
 
@@ -13918,6 +13921,12 @@ msgid "react.shared.open_approvals"
 msgstr ""
 
 msgid "react.shared.open_approvals_value1_waiting"
+msgstr ""
+
+msgid "react.shared.open_notifications"
+msgstr ""
+
+msgid "react.shared.open_notifications_count"
 msgstr ""
 
 msgid "react.shared.opening"
