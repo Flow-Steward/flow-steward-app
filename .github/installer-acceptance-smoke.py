@@ -27,19 +27,22 @@ PROMPTS = {
 
 
 def run(args, root, *, check=True):
-    outcome = subprocess.run(args, cwd=root, capture_output=True, text=True, timeout=2400)
+    outcome = subprocess.run(
+        args, cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=2400
+    )
     if check and outcome.returncode:
         safe = re.sub(r"https?://[^\s]+\?[^\s]+", "[redacted URL]", outcome.stderr[-1800:])
         raise RuntimeError(f"{args[:3]} returned {outcome.returncode}: {safe}")
     return outcome.stdout
 
 
-def install(root, environment):
+def install(root, environment, *, source):
     answers = {**PROMPTS, "Environment": "2" if environment == "development" else "1"}
+    command = ["./install.sh", "--from-source"] if source else ["./install.sh"]
     pid, terminal = os.forkpty()
     if pid == 0:
         os.chdir(root)
-        os.execve("./install.sh", ["./install.sh"], dict(os.environ, TERM="dumb", NO_COLOR="1"))
+        os.execve("./install.sh", command, dict(os.environ, TERM="dumb", NO_COLOR="1"))
     buffer = b""
     answered = set()
     deadline = time.monotonic() + 2400
@@ -69,7 +72,7 @@ def install(root, environment):
                     sanitized = re.sub(r"https?://[^\s]+\?[^\s]+", "[redacted URL]", text[-2800:])
                     raise RuntimeError(f"bare installer returned {code}: {sanitized}")
                 print(
-                    f"Bare ./install.sh completed successfully ({len(answered)} prompts)",
+                    f"{command} completed successfully ({len(answered)} prompts)",
                     flush=True,
                 )
                 return
@@ -115,9 +118,13 @@ def health(root, *, host):
 
 def project_name(root):
     pin = root / ".flow-steward/bootstrap-release"
-    if not pin.is_file():
+    project = (
+        pin.read_text().split()[2]
+        if pin.is_file()
+        else os.environ.get("FS_COMPOSE_PROJECT_NAME", "")
+    )
+    if not project:
         return ""
-    project = pin.read_text().split()[2]
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]+", project):
         raise RuntimeError("invalid disposable project name")
     return project
@@ -162,18 +169,24 @@ def cleanup(root):
 def main():
     environment = sys.argv[1]
     root = Path(sys.argv[2])
-    run(["git", "clone", REPOSITORY, str(root)], root.parent)
+    source = sys.argv[3] if len(sys.argv) > 3 else None
+    run(["git", "clone", source or REPOSITORY, str(root)], root.parent)
+    if source:
+        assert (
+            run(["git", "rev-parse", "HEAD"], root).strip()
+            == "7726697b7e39f9854ab9a12374bb9c69500dc9f7"
+        )
     try:
-        install(root, environment)
+        install(root, environment, source=source)
         config = active(root)
         assert config["environment"] == environment, config["environment"]
         profile = "scalable" if environment == "development" else "compact"
         assert config["deployment_profile"] == profile, config["deployment_profile"]
-        print("Published build", run(["./flow-steward", "--version"], root).strip(), flush=True)
+        print("Installed build", run(["./flow-steward", "--version"], root).strip(), flush=True)
         health(root, host=config["public_host"])
         before = durable_container_ids(root)
         assert all(len(ids) == 1 for ids in before.values()), before
-        install(root, environment)
+        install(root, environment, source=source)
         health(root, host=config["public_host"])
         assert durable_container_ids(root) == before
         if environment == "development":
@@ -255,8 +268,43 @@ def main():
             print(
                 "Provided certificate served without replacing the persistent services", flush=True
             )
+            if source:
+                prove_acme_wiring(root, cert, before)
     finally:
         cleanup(root)
+
+
+def prove_acme_wiring(root, cert, before):
+    run(
+        [
+            "./flow-steward",
+            "config",
+            "set",
+            "--tls-mode",
+            "acme",
+            "--acme-contact",
+            "acceptance@example.test",
+            "--acme-directory-url",
+            "https://127.0.0.1:1/directory",
+            "--json",
+        ],
+        root,
+    )
+    run(["./flow-steward", "config", "validate", "--json"], root)
+    run(["./flow-steward", "config", "apply", "--confirm", "--json"], root)
+    assert active(root)["tls_mode"] == "acme"
+    traefik = identifiers(root, "container", "--filter", "label=com.docker.compose.service=traefik")
+    assert len(traefik) == 1
+    details = json.loads(run(["docker", "inspect", traefik[0]], root))[0]
+    assert "--entrypoints.websecure.http.tls.certresolver=flow-steward-acme" in details["Args"]
+    challenge = "--certificatesresolvers.flow-steward-acme.acme.httpchallenge.entrypoint=web"
+    assert challenge in details["Args"]
+    assert any(
+        m["Destination"] == "/letsencrypt" and m["Type"] == "volume" for m in details["Mounts"]
+    )
+    assert (installed_path(root) / ".ssl/cert.pem").read_bytes() == cert.read_bytes()
+    assert durable_container_ids(root) == before
+    print("ACME resolver and durable storage installed; local certificate preserved", flush=True)
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ permissions:
   contents: read
 jobs:
   contracts:
+    if: inputs.mode != 'candidate-live'
     name: Candidate contracts (${{ matrix.suite }})
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -47,6 +48,7 @@ jobs:
           path: logs/quality/hosted/installer-contracts.log
           retention-days: 3
   public-install:
+    if: inputs.mode != 'candidate-live'
     name: Published bare installer (${{ matrix.environment }})
     runs-on: ubuntu-24.04
     timeout-minutes: 85
@@ -63,3 +65,22 @@ jobs:
           ACCEPTANCE_ENVIRONMENT: ${{ matrix.environment }}
         run: |
           python3 .github/installer-acceptance-smoke.py "$ACCEPTANCE_ENVIRONMENT" "$RUNNER_TEMP/public-installer"
+  candidate-live:
+    if: inputs.mode == 'candidate-live'
+    name: Exact candidate Development and certificate lifecycle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 7726697b7e39f9854ab9a12374bb9c69500dc9f7
+          path: product-candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prove certificate rotation and ACME wiring on the installed candidate
+        run: |
+          export FS_COMPOSE_PROJECT_NAME="fs-inst-source-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          python3 .github/installer-acceptance-smoke.py development "$RUNNER_TEMP/candidate-installer" "$GITHUB_WORKSPACE/product-candidate"
