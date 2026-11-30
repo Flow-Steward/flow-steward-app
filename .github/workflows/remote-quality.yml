@@ -76,7 +76,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 7726697b7e39f9854ab9a12374bb9c69500dc9f7
+          ref: e7ffe7f8d1eac744856b24e42d101a88ed2dd153
           path: product-candidate
           fetch-depth: 0
           persist-credentials: false

@@ -220,7 +220,7 @@ def main():
     if source:
         assert (
             run(["git", "rev-parse", "HEAD"], root).strip()
-            == "7726697b7e39f9854ab9a12374bb9c69500dc9f7"
+            == "e7ffe7f8d1eac744856b24e42d101a88ed2dd153"
         )
     try:
         install(root.parent if website else root, environment, source=source, website=website)
