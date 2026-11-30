@@ -432,6 +432,7 @@ class HealthOperations:
                     "dial_port": dial_port,
                     "server_hostname": server_hostname,
                     "ca_certificates": ca_certificates,
+                    "trust_provided_chain": config.tls_mode == "provided",
                 }
             ),
             timeout_seconds=30,
@@ -643,9 +644,13 @@ class HealthOperations:
         if config.tls_mode == "reverse_proxy":
             return None
         if config.tls_mode in {"local", "self_signed", "provided"}:
-            return ssl.create_default_context(
+            context = ssl.create_default_context(
                 cafile=str(self.repo_root / _RUNTIME_CERTIFICATE_PATH)
             )
+            if config.tls_mode == "provided":
+                # A provided fullchain may end at an intermediate instead of a root.
+                context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
+            return context
         return ssl.create_default_context()
 
     def _readiness_wait(
