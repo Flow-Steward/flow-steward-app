@@ -636,6 +636,8 @@ services:
       - "10100"
     environment:
       <<: *role-common-environment
+      FS_PUBLIC_BASE_URL: ${FS_PUBLIC_BASE_URL}
+      FS_EXTENSIONS_ROOT: /app/extensions
       # A uid the image's /etc/passwd does not know has no home to resolve: the
       # container gives it `/`, and a subprocess built from an allowlist gets no HOME
       # at all. Four services running as the operator already declare this; the ones
@@ -676,9 +678,12 @@ services:
     expose:
       - "${FS_CONTROL_METRICS_PORT:-9102}"
     volumes:
+      - ${FS_EXTENSIONS_DIR:-../../extensions}:/app/extensions:ro
       - ${FS_LOGS_DIR:-../../logs}:/app/logs
       - ${FS_INSTALLER_STATE_DIR:-../../.flow-steward}/runtime:/run/flow-steward-runtime:ro
     depends_on:
+      extension-dependencies:
+        condition: service_completed_successfully
       dev-dataset-fixture:
         condition: service_completed_successfully
       pg-fs:

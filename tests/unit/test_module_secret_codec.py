@@ -87,6 +87,17 @@ def test_each_module_view_carries_the_sign_in_port_bound_to_that_module() -> Non
         engine_port.for_platform_module(ADDON)
 
 
+def test_only_prepared_http_module_views_offer_system_email_availability() -> None:
+    container = Container()
+    views = PlatformModuleViews()
+    with views.module_view(_module(ENGINE), container) as view:
+        assert callable(view.service_factories["system_email_available"])
+        assert "system_email" not in view.service_factories
+    assert "system_email_available" not in container.service_factories
+    with views.module_view(None, container) as view:
+        assert "system_email_available" not in view.service_factories
+
+
 def test_cores_own_port_refuses_the_codec() -> None:
     shared = ExternalSignInPort(lambda: None)
 
