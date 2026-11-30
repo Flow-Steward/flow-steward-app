@@ -764,12 +764,14 @@ class ConfigurationLifecycleGateway:
         after: Mapping[str, object],
         *,
         profile_transition: bool = False,
+        allowed_new_volume: str | None = None,
     ) -> None:
         comparison = self._preservation.compare(
             _preservation_manifest_from_mapping(before),
             _preservation_manifest_from_mapping(after),
             operation=LifecycleOperationKind.CONFIG_APPLY,
             allow_volume_additions=profile_transition,
+            allowed_new_volume=allowed_new_volume,
         )
         if not comparison.success:
             raise ValueError("Configuration apply preservation checks failed")

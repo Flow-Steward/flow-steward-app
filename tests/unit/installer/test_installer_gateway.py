@@ -6,6 +6,7 @@ import os
 import shutil
 import socket
 import ssl
+import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -23,6 +24,7 @@ from core.application.installer import (
 )
 from core.application.installer.errors import InstallerFailure
 from core.application.lifecycle.contracts import DeploymentConfig
+from core.application.release.activation import ReleaseHandoffJournal
 from core.application.release.environment import release_runtime_environment
 from core.application.release.images import all_release_roles, required_product_roles
 from core.infrastructure.config.env_registry import registry_default_value
@@ -37,6 +39,7 @@ from core.infrastructure.installer.gateway import DockerInstallerGateway
 from core.infrastructure.installer.process import ProcessOutcome
 from core.infrastructure.installer.registry_image_resolver import RegistryImageIdentity
 from core.infrastructure.installer.state_store import InstallerStateStore
+from core.infrastructure.lifecycle.configuration_store import LifecycleConfigurationStore
 from tests.support.scripted_s3_client import ScriptedS3Client
 
 _FULL_REVISION = "0123456789abcdef0123456789abcdef01234567"
@@ -1923,6 +1926,144 @@ def _official_development_gateway(
     return gateway, process, InstallConfig(environment="development"), provenance_inputs
 
 
+class ReleasePreparationInterrupted(BaseException):
+    pass
+
+
+@pytest.mark.parametrize("crash_side", ("before", "after", "after_revision"))
+def test_release_image_pins_remain_resumable_across_interrupted_environment_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, crash_side: str
+) -> None:
+    gateway, _process, config, _inputs = _official_development_gateway(tmp_path, monkeypatch)
+    store = LifecycleConfigurationStore(tmp_path, state_root=gateway.state_store.root)
+    active = DeploymentConfig.model_validate(config.model_dump(mode="json"))
+    env = tmp_path / ".env"
+    env.write_text("FS_BUILD_SHA=" + "a" * 40 + "\nKEEP_ME=unchanged\n")
+    store.write_active(active)
+    store.compose_env_path.write_text("FS_COMPOSE_PROJECT_NAME=flow-steward\n")
+    revision = store.begin_active_publication(
+        active, active, target_env_path=env, compose_values={}
+    )
+    store.commit_active_publication(active, revision=revision, target_env_path=env)
+    original_replace = os.replace
+
+    original_env = env.read_bytes()
+
+    def interrupt_install(source: str | Path, destination: str | Path) -> None:
+        path = Path(destination)
+        if path == env and crash_side in {"before", "after"}:
+            if crash_side == "after":
+                original_replace(source, destination)
+            raise ReleasePreparationInterrupted
+        original_replace(source, destination)
+        if path == store.active_revision_path and crash_side == "after_revision":
+            raise ReleasePreparationInterrupted
+
+    with gateway.state_store.operation_lock(), monkeypatch.context() as patch:
+        patch.setattr(os, "replace", interrupt_install)
+        log = gateway.state_store.open_log("interrupted-release-pins")
+        try:
+            with pytest.raises(ReleasePreparationInterrupted):
+                gateway.prepare_core(config, log=log)
+        finally:
+            log.close()
+
+    restarted = LifecycleConfigurationStore(tmp_path)
+    assert restarted.read_active() == active
+    recorded = env.read_bytes()
+    if crash_side == "after_revision":
+        env.write_bytes(original_env)
+        with pytest.raises(ValueError, match="does not match"):
+            restarted.read_active()
+    env.write_bytes(recorded + b"UNRELATED_EDIT=1\n")
+    with pytest.raises(ValueError, match="does not match"):
+        restarted.read_active()
+    env.write_bytes(recorded)
+    with gateway.state_store.operation_lock():
+        log = gateway.state_store.open_log("resumed-release-pins")
+        try:
+            gateway.prepare_core(config, log=log)
+        finally:
+            log.close()
+    assert store.active_publication_matches(active)
+    assert gateway.state_store.read_env_values(env)["FS_BUILD_SHA"] == _FULL_REVISION
+    assert gateway.state_store.read_env_values(env)["KEEP_ME"] == "unchanged"
+
+
+@pytest.mark.parametrize("rerun", ["same_write", "installed_config"])
+def test_installer_environment_recovers_when_process_exits_during_publication(
+    tmp_path: Path, rerun: str
+) -> None:
+    gateway = _gateway(tmp_path, FakeProcessExecutor())
+    store = LifecycleConfigurationStore(tmp_path)
+    active = DeploymentConfig(environment="production")
+    env = store.env_path(active)
+    env.write_text("FS_BUILD_SHA=old\n")
+    store.write_active(active)
+    store.compose_env_path.write_text("FS_COMPOSE_PROJECT_NAME=flow-steward\n")
+    revision = store.begin_active_publication(
+        active, active, target_env_path=env, compose_values={}
+    )
+    store.commit_active_publication(active, revision=revision, target_env_path=env)
+    program = """
+import os
+import sys
+from pathlib import Path
+
+from core.infrastructure.installer.state_store import InstallerStateStore
+
+env = Path(sys.argv[1])
+replace = os.replace
+
+def exit_after_environment_replace(source, destination):
+    replace(source, destination)
+    if Path(destination) == env:
+        os._exit(79)
+
+os.replace = exit_after_environment_replace
+installer = InstallerStateStore(env.parent / ".flow-steward")
+with installer.operation_lock():
+    installer.update_env_values(env, {"FS_BUILD_SHA": "target"}, publish_active=True)
+"""
+    stopped = subprocess.run(
+        [sys.executable, "-c", program, str(env)], capture_output=True, text=True, timeout=15
+    )
+    assert stopped.returncode == 79, stopped.stderr
+    assert env.read_text() == "FS_BUILD_SHA=target\n"
+    restarted = LifecycleConfigurationStore(tmp_path)
+    assert restarted.read_active() == active
+    installer = gateway.state_store
+    with installer.operation_lock():
+        if rerun == "installed_config":
+            config = gateway.installed_config(InstallConfig(), resume_environment=True)
+            assert config.environment == "production"
+        else:
+            installer.update_env_values(env, {"FS_BUILD_SHA": "target"}, publish_active=True)
+    assert restarted.active_publication_matches(active)
+
+
+def test_release_resume_reuses_verified_development_images(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gateway, process, config, _inputs = _official_development_gateway(tmp_path, monkeypatch)
+    pending = gateway.state_store.load_pending_release()
+    assert pending is not None
+    gateway.state_store.save_release_handoff(
+        ReleaseHandoffJournal(target=pending, phase="checkout_applied")
+    )
+
+    log = gateway.state_store.open_log("resume-development-extras")
+    try:
+        gateway.prepare_core(config, log=log)
+    finally:
+        log.close()
+
+    assert not any("build" in command for command in process.commands)
+    persisted = gateway.state_store.read_env_values(tmp_path / ".env")
+    assert persisted["FS_FRONTEND_IMAGE"] == _FRONTEND_IMAGE_ID
+    assert persisted["FS_FRONTEND_IMAGE_REVISION"] == _FULL_REVISION
+
+
 def test_official_development_prepare_builds_only_the_unpublished_extras(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -2996,6 +3137,23 @@ def test_schema_is_verified_and_baselined_before_runtime_services_start(tmp_path
     assert "fs-app" in runtime
     assert "fs-worker" in runtime
     assert "control-plane" in runtime
+
+
+def test_worker_identity_bootstrap_uses_external_installer_state(tmp_path: Path) -> None:
+    process = FakeProcessExecutor()
+    gateway = _gateway(tmp_path, process)
+    gateway.state_store = InstallerStateStore(tmp_path / "custom-install-state")
+    log = gateway.state_store.open_log("worker-identity-custom-state")
+
+    gateway.ensure_worker_identity(InstallConfig(), log=log)
+
+    log.close()
+    command = process.commands[0]
+    assert (
+        f"{tmp_path / 'custom-install-state'}:/run/flow-steward-installer/.flow-steward:rw"
+        in command
+    )
+    assert command[-2:] == ("--account-id", "00000000-0000-0000-0000-000000000002")
 
 
 def test_worker_identity_activation_uses_non_forcing_compose_convergence(
@@ -10075,7 +10233,10 @@ _R141_NEW_IDS = {
 }
 
 
-def test_a_scalable_rebuild_does_not_leave_a_torn_image_identity(tmp_path: Path) -> None:
+@pytest.mark.parametrize("published", [False, True])
+def test_a_scalable_rebuild_does_not_leave_a_torn_image_identity(
+    tmp_path: Path, published: bool
+) -> None:
     """fs-scal12: "FS_APP_IMAGE_DIGEST does not match the selected immutable image ID".
 
     The rebuild wrote the new image IDs and kept the previous build's digests and
@@ -10105,10 +10266,22 @@ def test_a_scalable_rebuild_does_not_leave_a_torn_image_identity(tmp_path: Path)
     process = _RuntimeExecutor(running={})
     gateway = _gateway(tmp_path, process, environment={})
     log = gateway.state_store.open_log("scalable-torn-identity")
+    store = LifecycleConfigurationStore(tmp_path)
+    active = DeploymentConfig.model_validate(_scalable().model_dump(mode="json"))
+    if published:
+        store.write_active(active)
+        store.compose_env_path.write_text("FS_COMPOSE_PROJECT_NAME=flow-steward\n")
+        revision = store.begin_active_publication(
+            active, active, target_env_path=env_path, compose_values={}
+        )
+        store.commit_active_publication(active, revision=revision, target_env_path=env_path)
 
     assert gateway._build_scalable_candidate_images(_scalable(), log=log) is True
     log.close()
 
+    if published:
+        assert store.read_active() == active
+        assert store.active_publication_matches(active)
     values = gateway_module._read_env(env_path)
     for name, image in _R141_NEW_IDS.items():
         assert values[name] == image, name

@@ -104,6 +104,7 @@ class RuntimeOperations:
             env_path,
             (_MCP_FORWARD_SECRET_ENV,),
             secret_factory=self._secret_factory,
+            publish_active=True,
         )
         if not str(before or "").strip():
             log.write(f"Generated {_MCP_FORWARD_SECRET_ENV} for the MCP OAuth forwarding check.")
@@ -166,6 +167,11 @@ class RuntimeOperations:
         env_parent = "/run/flow-steward-installer"
         env_path = f"{env_parent}/{host_env_path.name}"
         env_mount = f"{host_env_path.parent}:{env_parent}:rw"
+        state_mount: list[str] = []
+        state_root = self.state_store.root.resolve()
+        if state_root != (host_env_path.parent / ".flow-steward").resolve():
+            host_state_root = self._docker_host_state_dir() or str(state_root)
+            state_mount = ["--volume", f"{host_state_root}:{env_parent}/.flow-steward:rw"]
         runtime_user = f"{os.getuid()}:{os.getgid()}"
         account_id = str(
             self._environment.get("FS_DEFAULT_ACCOUNT_ID") or DEFAULT_ACCOUNT_ID
@@ -182,6 +188,7 @@ class RuntimeOperations:
                 runtime_user,
                 "--volume",
                 env_mount,
+                *state_mount,
                 "--entrypoint",
                 "python",
                 self._application_service(config),
@@ -218,7 +225,7 @@ class RuntimeOperations:
         env_path = self._env_path(config)
         if not str(_read_env(env_path).get(_WORKER_TOKEN_ENV) or "").strip():
             return
-        self.state_store.update_env_values(env_path, {_WORKER_TOKEN_ENV: ""})
+        self.state_store.update_env_values(env_path, {_WORKER_TOKEN_ENV: ""}, publish_active=True)
         log.write(
             "Removed the installer's superseded copy of the worker credential from "
             f"{env_path.name}; the Compact runtime owns that identity."

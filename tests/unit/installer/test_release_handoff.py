@@ -1346,6 +1346,51 @@ def test_release_process_failure_reports_cause_and_resumes_exact_target(
     assert sum("checkout" in command for command in git.commands) == 1
 
 
+@pytest.mark.parametrize("returncode", [-9, 1])
+def test_unreported_upgrade_failure_can_resume_exact_target(
+    tmp_path: Path, returncode: int
+) -> None:
+    previous = _release("1.0.9", "a")
+    target = _release()
+    git = FakeGit(target)
+    state_holder = {}
+    calls = []
+
+    def installer(command, _environment, _timeout):
+        calls.append(command)
+        if len(calls) == 1:
+            return ProcessOutcome(
+                tuple(command),
+                returncode,
+                stdout='{"error":',
+                stderr="credential=private-test-value",
+            )
+        state_holder["state"].publish_installed_release(target)
+        return _successful_child(command)
+
+    handoff, state = _handoff(tmp_path, git=git, installer=installer)
+    state_holder["state"] = state
+    state.publish_installed_release(previous)
+
+    with pytest.raises(LifecycleError) as raised:
+        handoff.activate(target, timeout_seconds=60)
+
+    error = raised.value
+    assert error.code == "release_installer_unreported_failure"
+    assert error.details["target_version"] == target.version
+    assert error.details["returncode"] == returncode
+    assert error.recovery_command == "./flow-steward release upgrade"
+    assert "private-test-value" not in repr(error)
+    assert state.load_installed_release() == previous
+    assert state.load_pending_release() == target
+    assert state.load_release_handoff().phase == "checkout_applied"
+
+    assert handoff.activate(target, timeout_seconds=60).status == "upgraded"
+    assert state.load_installed_release() == target
+    assert state.load_pending_release() is None
+    assert sum("checkout" in command for command in git.commands) == 1
+
+
 @pytest.mark.parametrize("failure_type", [TimeoutError, PermissionError])
 def test_fresh_install_does_not_receive_release_upgrade_recovery(
     tmp_path: Path, failure_type: type[OSError]

@@ -19,12 +19,35 @@ from core.application.installer import (
     ReleaseImageIdentity,
 )
 from core.application.installer.errors import InstallerFailure
+from core.application.lifecycle.contracts import DeploymentConfig
 from core.application.release.activation import ReleaseHandoffJournal
 from core.application.release.images import required_product_roles
 from core.application.release.installed_origin import SourceInstallationOrigin
 from core.application.release.service import ReleaseTransitionBinding
 from core.infrastructure.installer import state_store as state_store_module
 from core.infrastructure.installer.state_store import InstallerStateStore
+from core.infrastructure.installer.worker_identity_secret_store import EnvWorkerIdentitySecretStore
+from core.infrastructure.lifecycle.configuration_store import LifecycleConfigurationStore
+
+
+def test_worker_credential_rotation_keeps_active_environment_readable(tmp_path: Path) -> None:
+    installer = InstallerStateStore(tmp_path / "custom-install-state")
+    store = LifecycleConfigurationStore(tmp_path, state_root=installer.root)
+    active = DeploymentConfig(environment="production")
+    env = store.env_path(active)
+    env.write_text("FS_BUILD_SHA=target\n")
+    store.write_active(active)
+    store.compose_env_path.write_text("FS_COMPOSE_PROJECT_NAME=flow-steward\n")
+    revision = store.begin_active_publication(
+        active, active, target_env_path=env, compose_values={}
+    )
+    store.commit_active_publication(active, revision=revision, target_env_path=env)
+
+    worker = EnvWorkerIdentitySecretStore(env_path=env, state_store=installer)
+    worker.replace("test-machine-credential")
+
+    assert worker.read() == "test-machine-credential"
+    assert store.active_publication_matches(active)
 
 
 def _journal() -> InstallJournal:

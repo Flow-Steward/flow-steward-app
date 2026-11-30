@@ -199,7 +199,7 @@ class InstallerService:
             try:
                 # The journal records what was installed; `config apply` changes what runs
                 # -- the public route, storage and ingress among it -- in stack.toml only.
-                config = self.gateway.installed_config(config)
+                config = self.gateway.installed_config(config, resume_environment=True)
                 self.last_config = config
                 # Item 5, step 4: a profile switch, or the rest of one an earlier run
                 # left -- resumed whatever this run was asked, from the apply's journal.

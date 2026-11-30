@@ -465,6 +465,7 @@ class ImageSelectionOperations:
                 "FS_COMPACT_IMAGE_ROLE": identity.role,
                 "FS_COMPACT_IMAGE_PLATFORM": identity.platform,
             },
+            publish_active=True,
         )
         log.write(
             "Resolved digest-pinned Compact image "
