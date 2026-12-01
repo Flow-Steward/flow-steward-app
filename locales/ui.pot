@@ -5658,6 +5658,9 @@ msgstr ""
 msgid "react.jobs.approval_comment_required"
 msgstr ""
 
+msgid "react.jobs.approval_decision_unavailable_reload"
+msgstr ""
+
 msgid "react.jobs.approval_request_failed"
 msgstr ""
 
@@ -14173,6 +14176,9 @@ msgid "react.shared.toggled_successfully"
 msgstr ""
 
 msgid "react.shared.try_a_shorter_query_another_category_or_remove_a_filter"
+msgstr ""
+
+msgid "react.shared.type_to_narrow_results"
 msgstr ""
 
 msgid "react.shared.uninstall_extension"

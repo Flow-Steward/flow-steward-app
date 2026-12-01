@@ -139,7 +139,15 @@ describe("JobsDetailPage live updates", () => {
     act(() => { mockJobStream.latestOptions?.onMessage?.({ type: "status", data: { status: "awaiting_approval" } }); });
     expect(screen.getByText("Decision submitted. Refreshing job state…")).toBeInTheDocument();
     mockedFetchJobDetail.mockImplementation(() => new Promise(() => undefined));
-    mockedFetchJobApproval.mockImplementation(() => new Promise(() => undefined));
+    if (nextState === "second_gate") {
+      // The caller's own read of the next gate says who may decide it.
+      mockedFetchJobApproval.mockResolvedValue({
+        job_id: "42", thread_id: "thread-42", approval_id: "gate-second", can_decide: true,
+        payload: { approval_id: "gate-second", thread_id: "thread-42", allowed_actions: ["approve", "reject"] },
+      });
+    } else {
+      mockedFetchJobApproval.mockImplementation(() => new Promise(() => undefined));
+    }
     act(() => {
       mockJobStream.latestOptions?.onMessage?.(nextState === "second_gate"
         ? { type: "approval", data: { approval_id: "gate-second", thread_id: "thread-42", allowed_actions: ["approve", "reject"] } }
@@ -147,8 +155,8 @@ describe("JobsDetailPage live updates", () => {
     });
     await waitFor(() => expect(screen.queryByText("Decision submitted. Refreshing job state…")).not.toBeInTheDocument());
     if (nextState === "second_gate") {
-      expect(screen.queryByTestId("approval-approve-button")).not.toBeInTheDocument();
-      expect(screen.getByText("Approval decisions are temporarily unavailable. Refresh the gate before deciding.")).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByTestId("approval-approve-button")).toBeEnabled());
+      expect(screen.queryByText(/You can't decide this approval right now/)).not.toBeInTheDocument();
     }
   });
 
@@ -374,7 +382,7 @@ describe("JobsDetailPage live updates", () => {
     await waitFor(() => expect(screen.getByText("Multiple simultaneous approval gates are not supported")).toBeInTheDocument());
     expect(screen.getByText("Gate A workspace")).toBeInTheDocument();
     expect(
-      screen.getByText("Approval decisions are temporarily unavailable. Refresh the gate before deciding."),
+      screen.getByText("You can't decide this approval right now. Reload the page and try again."),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Viewer mode is read-only/)).not.toBeInTheDocument();
     expect(screen.queryByTestId("approval-approve-button")).not.toBeInTheDocument();

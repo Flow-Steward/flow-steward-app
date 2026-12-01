@@ -334,6 +334,16 @@ export function JobsDetailPage({
     approvalGate, reviewWorkspace, canonicalDetail.statusCode, approvalQuery.isLoading, approvalQuery.isError, hasReviewWorkspace,
     archivedOwnerMatches, executedDefinition, executionSteps, setViewState]);
 
+  // Who may decide comes only from this caller's own approval read. While that
+  // read is in flight the panel is loading; only a failed or empty read is unavailable.
+  const decisionAuthorityMissing = typeof approvalGate.can_decide !== "boolean";
+  const approvalAuthorityLoading = approvalQuery.isLoading ||
+    (decisionAuthorityMissing && approvalQuery.isFetching && !approvalQuery.isError);
+  const approvalDecisionUnavailableReason = approvalQuery.isError ||
+    (decisionAuthorityMissing && !approvalAuthorityLoading)
+    ? t("react.jobs.approval_decision_unavailable_reload", "You can't decide this approval right now. Reload the page and try again.")
+    : undefined;
+
   return (
     <PageContainer width="standard">
     <section
@@ -381,12 +391,8 @@ export function JobsDetailPage({
       {!workflowMismatch ? <JobDetailPrimaryContent
         approvalCommentDraft={embeddedOwnerVerified ? approvalCommentDraft : undefined}
         approvalGate={approvalGate}
-        approvalDecisionUnavailableReason={
-          approvalQuery.isError || typeof approvalGate.can_decide !== "boolean"
-            ? "Approval decisions are temporarily unavailable. Refresh the gate before deciding."
-            : undefined
-        }
-        approvalQueryIsLoading={approvalQuery.isLoading}
+        approvalDecisionUnavailableReason={approvalDecisionUnavailableReason}
+        approvalQueryIsLoading={approvalAuthorityLoading}
         approvalSubmitting={approvalMutation.isPending}
         canMutate={canMutate}
         canonicalDetail={canonicalDetail}

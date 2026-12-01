@@ -103,6 +103,7 @@ function ApproverPicker({ base, workflowId, stepId }: Readonly<{ base: string; w
         loading={candidatesQuery.isPending || approversQuery.isPending}
         loadingLabel={t("react.workflows.loading_people", "Loading people…")}
         maxVisibleOptions={100}
+        moreOptionsHint={t("react.shared.narrow_options_search", "Type a name or username to narrow the results.")}
         onChange={(next) => { setDraft(next); setSaved(false); mutation.reset(); }}
         options={options}
         placeholder={t("react.workflows.approvers_placeholder", "Search people")}

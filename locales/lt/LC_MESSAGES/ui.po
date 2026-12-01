@@ -5893,6 +5893,9 @@ msgstr "Prieš siųsdami orkestratoriui įveskite atsakymą."
 msgid "react.jobs.approval_comment_required"
 msgstr "Prieš patvirtinant šią peržiūros užkardą būtinas komentaras."
 
+msgid "react.jobs.approval_decision_unavailable_reload"
+msgstr "Šiuo metu negalite priimti sprendimo dėl šio patvirtinimo. Įkelkite puslapį iš naujo ir bandykite dar kartą."
+
 msgid "react.jobs.approval_request_failed"
 msgstr "Patvirtinimo užklausa nepavyko."
 
@@ -14336,6 +14339,9 @@ msgstr "Nė vienas katalogo laukas neatitinka paieškos."
 
 msgid "react.registry.no_data_contracts_match_search"
 msgstr "Nė viena duomenų sutartis neatitinka paieškos."
+
+msgid "react.shared.type_to_narrow_results"
+msgstr "Įveskite tekstą, kad susiaurintumėte rezultatus."
 
 msgid "react.workflows.action_invoke_connection"
 msgstr "Jungtis: {value0}"

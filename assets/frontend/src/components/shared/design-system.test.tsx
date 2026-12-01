@@ -439,6 +439,18 @@ describe("shared design-system adapters", () => {
     expect(screen.getByText("0 selected")).toBeInTheDocument();
   });
 
+  it.each([
+    [undefined, "Type to narrow the results."],
+    ["Type a name or username to narrow the results.", "Type a name or username to narrow the results."],
+  ])("says how to reach options a multi-Combobox hides (caller hint: %s)", async (moreOptionsHint, expected) => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    render(<MultiCombobox ariaLabel="Sources" maxVisibleOptions={2} moreOptionsHint={moreOptionsHint} onChange={() => undefined} options={options} placeholder="Search sources" selected={[]} />);
+    await user.click(screen.getByRole("combobox", { name: "Sources" }));
+    const listbox = screen.getByRole("listbox", { name: "Sources options" });
+    expect(within(listbox).getAllByRole("option")).toHaveLength(2);
+    expect(within(listbox).getByText(expected)).toBeVisible();
+  });
+
   it("lists chosen values under a multi-Combobox in list layout and keeps the search usable", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     render(<ListComboboxHarness />);

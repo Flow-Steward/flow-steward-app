@@ -5790,6 +5790,9 @@ msgstr "Type an answer before sending it to the orchestrator."
 msgid "react.jobs.approval_comment_required"
 msgstr "A comment is required before approving this review gate."
 
+msgid "react.jobs.approval_decision_unavailable_reload"
+msgstr "You can't decide this approval right now. Reload the page and try again."
+
 msgid "react.jobs.approval_request_failed"
 msgstr "Approval request failed."
 
@@ -14129,6 +14132,9 @@ msgstr "No catalog fields match your search."
 
 msgid "react.registry.no_data_contracts_match_search"
 msgstr "No data contracts match your search."
+
+msgid "react.shared.type_to_narrow_results"
+msgstr "Type to narrow the results."
 
 msgid "react.workflows.action_invoke_connection"
 msgstr "Connection: {value0}"
