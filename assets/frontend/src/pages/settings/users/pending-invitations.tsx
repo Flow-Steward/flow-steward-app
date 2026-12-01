@@ -20,9 +20,11 @@ import { roleLabel } from "./user-form-model";
  * exists. Shown only while there is at least one.
  */
 export function PendingInvitations({
+  adminRoleLabel,
   onCancelled,
   onError,
 }: Readonly<{
+  adminRoleLabel?: string;
   onCancelled: (invitation: SentAccountInvitation) => void;
   onError: (message: string) => void;
 }>) {
@@ -85,7 +87,7 @@ export function PendingInvitations({
               <tr key={invitation.id}>
                 <td>{invitation.email}</td>
                 <td>
-                  <span className="fs-badge">{roleLabel(invitation.role, t)}</span>
+                  <span className="fs-badge">{roleLabel(invitation.role, t, adminRoleLabel)}</span>
                 </td>
                 <td>{invitation.invited_by || "—"}</td>
                 <td>{formatDate(invitation.expires_at)}</td>

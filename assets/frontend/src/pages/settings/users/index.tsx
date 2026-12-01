@@ -1,3 +1,4 @@
+import { scopedAdminLabel } from "@/lib/auth/account-role-labels";
 import { DsSearchInput } from "@/components/ui/search-input";
 import { useFilterSearchParams } from "@/lib/filters/use-filter-search-params";
 import { useLocation } from "react-router";
@@ -115,6 +116,7 @@ function UsersFeedback({
 }
 
 function UserInventoryRow({
+  adminRoleLabel,
   authUserId,
   busyUserId,
   focused,
@@ -130,6 +132,7 @@ function UserInventoryRow({
   user,
   viewStatusLabel,
 }: Readonly<{
+  adminRoleLabel?: string;
   authUserId?: string;
   busyUserId: string;
   focused: boolean;
@@ -178,7 +181,7 @@ function UserInventoryRow({
         <span className="fs-badge-row">
           {user.roles.length ? user.roles.map((role) => (
             <span className="fs-badge" key={role}>
-              {roleLabel(role, t)}
+              {roleLabel(role, t, adminRoleLabel)}
             </span>
           )) : (
             <span className="fs-badge">{t("react.settings.no_role_here", "No role here")}</span>
@@ -337,6 +340,7 @@ function UserTableState({
 }
 
 function UsersInventory({
+  adminRoleLabel,
   authUserId,
   busyUserId,
   directoryViews,
@@ -360,6 +364,7 @@ function UsersInventory({
   users,
   viewRequested,
 }: Readonly<{
+  adminRoleLabel?: string;
   authUserId?: string;
   busyUserId: string;
   directoryViews: readonly UserDirectoryView[];
@@ -397,7 +402,7 @@ function UsersInventory({
               label: t("react.settings.role", "Role"),
               options: ROLE_OPTIONS.map((role) => ({
                 value: role,
-                label: role[0]?.toUpperCase() + role.slice(1),
+                label: adminRoleLabel ? roleLabel(role, t, adminRoleLabel) : role[0]?.toUpperCase() + role.slice(1),
               })),
             },
             {
@@ -455,6 +460,7 @@ function UsersInventory({
           <tbody>
             {users.map((user) => (
               <UserInventoryRow
+                adminRoleLabel={adminRoleLabel}
                 authUserId={authUserId}
                 busyUserId={busyUserId}
                 focused={user.id === focusedUserId}
@@ -505,6 +511,7 @@ export function SettingsUsersPage() {
   // The company owner (ADR 0085): badge, protected actions and transfer offers.
   const ownerQuery = useAccountOwner(isAdmin);
   const accountId = auth.session?.user?.account_id ?? "";
+  const adminRoleLabel = scopedAdminLabel(auth.session?.account_admin_labels, accountId);
   const userId = auth.session?.user?.id;
   const directoryViews = isAdmin && auth.session?.authenticated && accountId && userId
     ? userDirectoryViews(auth.session.settings_pages)
@@ -714,6 +721,7 @@ export function SettingsUsersPage() {
         title={t("react.settings.invitation_link", "Invitation link")}
       />
       <UsersInventory
+        adminRoleLabel={adminRoleLabel}
         authUserId={auth.session?.user?.id}
         busyUserId={busyUserId}
         directoryViews={directoryViews}
@@ -745,12 +753,14 @@ export function SettingsUsersPage() {
         user={transferUser}
       />
       <PendingInvitations
+        adminRoleLabel={adminRoleLabel}
         onCancelled={(invitation) =>
           setFeedback({ tone: "success", message: t("react.settings.invitation_to_value1_was_cancelled", "The invitation to {value1} was cancelled.", { value1: invitation.email }) })
         }
         onError={(message) => setFeedback({ tone: "danger", message })}
       />
       <UserEditorDialog
+        adminRoleLabel={adminRoleLabel}
         authUserId={auth.session?.user?.id}
         editingUser={editingUser}
         editor={editor}
@@ -772,6 +782,7 @@ export function SettingsUsersPage() {
         temporaryRequireChange={temporaryRequireChange}
       />
       <AddExistingPersonDialog
+        adminRoleLabel={adminRoleLabel}
         onAdded={(person) => {
           setAddingExisting(false);
           setFeedback({ tone: "success", message: t("react.settings.value1_was_added_to_this_company", "{value1} was added to this company.", { value1: person.display_name || person.email }) });

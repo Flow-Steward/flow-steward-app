@@ -140,6 +140,12 @@ export type ExternalSignInBootstrap = {
   providers_path?: string;
 };
 
+export type AccountAdminLabels = {
+  installation: string;
+  account: string;
+  installation_account_id: string;
+};
+
 export type AuthSession = {
   authenticated: boolean;
   local_auth_enabled: boolean;
@@ -152,6 +158,7 @@ export type AuthSession = {
   roles: string[];
   permissions: Record<string, boolean>;
   account_memberships: Array<Record<string, unknown>>;
+  account_admin_labels?: AccountAdminLabels;
   user?: AuthUser;
   i18n: I18nBootstrap;
   feature_flags: Record<string, boolean>;
@@ -183,6 +190,7 @@ type AppBootstrapResponse = {
     roles?: string[];
     permissions?: Record<string, boolean>;
     account_memberships?: Array<Record<string, unknown>>;
+    account_admin_labels?: AccountAdminLabels;
     external_sign_in?: unknown;
   };
   i18n?: I18nBootstrap;
@@ -459,6 +467,7 @@ function toAuthSession(payload: AppBootstrapResponse): AuthSession {
     system_email_available: Boolean(payload.auth?.system_email_available),
     auth_source: firstStringFromUnknownValue([payload.auth?.auth_source, ""]),
     installation_admin: payload.auth?.installation_admin,
+    account_admin_labels: payload.auth?.authenticated ? payload.auth.account_admin_labels : undefined,
     user: payload.auth?.user,
     roles: Array.isArray(payload.auth?.roles) ? payload.auth.roles : [],
     permissions:

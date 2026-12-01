@@ -40,11 +40,13 @@ function useSettledValue(value: string, delayMs: number): string {
  * invited by their exact email address and joins only if they accept.
  */
 export function AddExistingPersonDialog({
+  adminRoleLabel,
   onAdded,
   onClose,
   onInvited,
   open,
 }: Readonly<{
+  adminRoleLabel?: string;
   onAdded: (person: AccountMemberCandidate) => void;
   onClose: () => void;
   /** The invitation was sent; ``link`` is the one-time link when no email sent it. */
@@ -194,7 +196,7 @@ export function AddExistingPersonDialog({
           <legend className="fs-field-label fs-required-label">
             {t("react.settings.role_in_this_company", "Role in this company")}<span aria-hidden="true" className="fs-required">*</span>
           </legend>
-          <UserRoleField name="existing-person-role" onChange={setRole} role={role} />
+          <UserRoleField adminRoleLabel={adminRoleLabel} name="existing-person-role" onChange={setRole} role={role} />
         </fieldset>
         {error ? (
           <DsAlert tone="danger" title={t("react.settings.the_person_could_not_be_added", "The person could not be added.")}>

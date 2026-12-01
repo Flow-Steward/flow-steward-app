@@ -437,6 +437,31 @@ describe("AppShell", () => {
     }
   });
 
+  it.each([false, true])("shows the active company and scoped role in the opted-in menu (switcher: %s)", async (multiple) => {
+    mockAuthenticatedSession({
+      switchAccount: vi.fn(async () => undefined),
+      sessionOverrides: { account_admin_labels: {
+        installation: "Installation administrator",
+        account: "Company administrator",
+        installation_account_id: "acct-primary",
+      } },
+      userMemberships: [
+        { account_id: "acct-primary", account_name: "Primary Account", role: "admin", is_active: true },
+        ...(multiple ? [{ account_id: "acct-ops", account_name: "Ops Account", role: "admin", is_active: true }] : []),
+      ],
+    });
+    await renderShell("/projects");
+    fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
+    const menu = within(screen.getByRole("menu", { name: "Account menu" }));
+    expect(menu.getAllByText("Primary Account")).toHaveLength(multiple ? 2 : 1);
+    expect(menu.getAllByText("Installation administrator")).toHaveLength(multiple ? 2 : 1);
+    if (multiple) {
+      expect(within(menu.getByRole("menuitemradio", { name: "Ops Account" })).getByText("Company administrator")).toBeVisible();
+    } else {
+      expect(menu.queryByRole("group", { name: "Accounts" })).not.toBeInTheDocument();
+    }
+  });
+
   it("lets a person in several active accounts switch the session's account", async () => {
     const switchAccount = vi.fn(async () => undefined);
     mockAuthenticatedSession({

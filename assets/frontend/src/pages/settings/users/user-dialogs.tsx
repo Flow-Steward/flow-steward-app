@@ -33,10 +33,11 @@ function roleDescription(role: string, t: I18nContextValue["t"] = fallbackContex
 
 /** One role among the system roles, each with what it can do. */
 export function UserRoleField({
+  adminRoleLabel,
   name,
   onChange,
   role,
-}: Readonly<{ name: string; onChange: (role: string) => void; role: string }>) {
+}: Readonly<{ adminRoleLabel?: string; name: string; onChange: (role: string) => void; role: string }>) {
   const { t } = useI18n();
   return (
     <div className="fs-role-grid">
@@ -48,7 +49,7 @@ export function UserRoleField({
           onChange={() => onChange(option)}
           value={option}
         >
-          <strong>{roleLabel(option, t)}</strong>
+          <strong>{roleLabel(option, t, adminRoleLabel)}</strong>
           <small>{roleDescription(option, t)}</small>
         </DsRadio>
       ))}
@@ -142,6 +143,7 @@ function UserIdentityFields({
 }
 
 export function UserEditorDialog({
+  adminRoleLabel,
   authUserId,
   editingUser,
   editor,
@@ -152,6 +154,7 @@ export function UserEditorDialog({
   saving,
   setEditor,
 }: Readonly<{
+  adminRoleLabel?: string;
   authUserId?: string;
   editingUser: UserRecord | null;
   editor: EditorState;
@@ -221,6 +224,7 @@ export function UserEditorDialog({
             {t("react.settings.role", "Role")}<span aria-hidden="true" className="fs-required">*</span>
           </legend>
           <UserRoleField
+            adminRoleLabel={adminRoleLabel}
             name="user-role"
             onChange={(role) => setEditor((value) => ({ ...value, role }))}
             role={editor.role}

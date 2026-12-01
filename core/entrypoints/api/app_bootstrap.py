@@ -9,7 +9,11 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from core.application.auth.effective_permissions import resolve_effective_permissions
-from core.application.auth.installation_admin import is_installation_admin
+from core.application.auth.installation_admin import (
+    INSTALLATION_ACCOUNT_ID,
+    is_installation_account,
+    is_installation_admin,
+)
 from core.application.extensions.system_email import system_email_available
 from core.application.reports.ui_page_registry import HOST_RENDERER_KINDS
 from core.application.settings.date_time_format import stored_date_format, stored_time_format
@@ -253,6 +257,35 @@ def _normalize_external_sign_in(payload: Any) -> dict[str, Any]:
     return {"providers_path": providers_path}
 
 
+def _account_admin_labels(configured: Any, account_id: str, memberships: Any) -> dict[str, str]:
+    if not isinstance(configured, Mapping):
+        return {}
+    labels = {}
+    for key in ("installation", "account"):
+        value = configured.get(key)
+        if (
+            not isinstance(value, str)
+            or not value.strip()
+            or len(value) > 80
+            or not value.isprintable()
+        ):
+            return {}
+        labels[key] = value.strip()
+    # Only include the installation account identity when this person already belongs to it.
+    member_of_installation = isinstance(memberships, (list, tuple)) and any(
+        isinstance(membership, Mapping)
+        and membership.get("is_active") is not False
+        and is_installation_account(membership.get("account_id"))
+        for membership in memberships
+    )
+    labels["installation_account_id"] = (
+        str(INSTALLATION_ACCOUNT_ID)
+        if is_installation_account(account_id) or member_of_installation
+        else ""
+    )
+    return labels
+
+
 def create_api_app_bootstrap_router(
     *,
     request_principal: Callable[[Request], Any],
@@ -269,6 +302,7 @@ def create_api_app_bootstrap_router(
     date_time_format_reader: Callable[[Mapping[str, Any]], tuple[str, str]] | None = None,
     api_error_response: Callable[..., JSONResponse],
     feature_endpoints_resolver: Callable[[], Mapping[str, str]] | None = None,
+    account_admin_labels_resolver: Callable[[], Any] | None = None,
 ) -> APIRouter:
     router = APIRouter(tags=["api-app-bootstrap"])
 
@@ -315,6 +349,19 @@ def create_api_app_bootstrap_router(
                 include_authenticated_metadata = False
                 feature_flags = {}
                 permissions = []
+            admin_labels = (
+                _account_admin_labels(
+                    account_admin_labels_resolver(),
+                    account_id,
+                    auth_user.get("account_memberships"),
+                )
+                if authenticated
+                and account_id
+                and not role_less
+                and auth_source in {"local", "external"}
+                and callable(account_admin_labels_resolver)
+                else {}
+            )
             client_feature_flags = feature_flags if include_authenticated_metadata else {}
             # ADR 0082: where a module-delivered feature's API lives, for entitled
             # features only; an absent endpoint keeps Core's control hidden.
@@ -362,6 +409,7 @@ def create_api_app_bootstrap_router(
                         auth_user if authenticated else None, date_time_format_reader
                     ),
                     "roles": _normalized_roles(auth_user if authenticated else None),
+                    **({"account_admin_labels": admin_labels} if admin_labels else {}),
                     "permissions": permissions,
                     "account_memberships": list(
                         (

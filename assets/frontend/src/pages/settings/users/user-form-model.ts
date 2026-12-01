@@ -15,8 +15,8 @@ export type EditorState = {
 export type EditorMode = "closed" | "add" | "edit";
 
 /** The role's human name. */
-export function roleLabel(role: string, t: I18nContextValue["t"] = fallbackContext.t): string {
-  if (role === "admin") return t("react.settings.role_admin", "Admin");
+export function roleLabel(role: string, t: I18nContextValue["t"] = fallbackContext.t, adminLabel?: string): string {
+  if (role === "admin") return adminLabel || t("react.settings.role_admin", "Admin");
   if (role === "operator") return t("react.settings.role_operator", "Operator");
   if (role === "viewer") return t("react.settings.role_viewer", "Viewer");
   return role;

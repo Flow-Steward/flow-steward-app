@@ -98,6 +98,20 @@ def test_only_prepared_http_module_views_offer_system_email_availability() -> No
         assert "system_email_available" not in view.service_factories
 
 
+def test_only_prepared_module_registrations_can_contribute_account_admin_labels() -> None:
+    container = Container()
+    views = PlatformModuleViews()
+    label_key = "account_admin_labels"
+    labels = {"installation": "Installation administrator", "account": "Company administrator"}
+    with views.module_view(_module(ENGINE), container) as view:
+        view.metadata[label_key] = labels
+    assert container.metadata[label_key] == labels
+    with views.module_view(None, container) as view:
+        assert label_key not in view.metadata
+        view.metadata[label_key] = {"installation": "Wrong", "account": "Wrong"}
+    assert container.metadata[label_key] == labels
+
+
 def test_cores_own_port_refuses_the_codec() -> None:
     shared = ExternalSignInPort(lambda: None)
 

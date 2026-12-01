@@ -576,6 +576,7 @@
 }
 
 .fs-app-sidebar__workspace-meta,
+.fs-app-sidebar__account-menu-meta,
 .fs-app-sidebar__account-meta {
   display: grid;
   min-width: 0;
@@ -588,6 +589,7 @@
   line-height: 1.2;
 }
 
+.fs-app-sidebar__account-menu-meta,
 .fs-app-sidebar__account-meta {
   font-size: 13px;
   line-height: 1.25;
@@ -608,6 +610,13 @@
 
 .fs-app-sidebar__account-trigger .fs-app-sidebar__account-name {
   font-weight: 500;
+}
+
+.fs-app-sidebar__account-menu-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fs-space-050);
+  margin-top: var(--fs-space-025);
 }
 
 .fs-shell-menu__identity .fs-app-sidebar__account-name {

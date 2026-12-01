@@ -121,7 +121,11 @@ function authValue(roles = ["admin"]) {
 
 function renderUsersPage(initialEntry = "/settings/users", locale: "en" | "lt" = "en") {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<I18nContext.Provider value={{ ...fallbackContext, locale, messages: {}, t: (key, text = "", params) => interpolate(locale === "lt" && key === "react.settings.users_count" ? "Naudotojų: {count}" : text, params) }}><QueryClientProvider client={queryClient}><MemoryRouter initialEntries={[initialEntry]}><SettingsUsersPage /></MemoryRouter></QueryClientProvider></I18nContext.Provider>);
+  const translations: Record<string, string> = locale === "lt" ? {
+    "react.settings.users_count": "Naudotojų: {count}",
+    "react.settings.role_admin": "Administratorius",
+  } : {};
+  return render(<I18nContext.Provider value={{ ...fallbackContext, locale, messages: {}, t: (key, text = "", params) => interpolate(translations[key] ?? text, params) }}><QueryClientProvider client={queryClient}><MemoryRouter initialEntries={[initialEntry]}><SettingsUsersPage /></MemoryRouter></QueryClientProvider></I18nContext.Provider>);
 }
 
 describe("SettingsUsersPage", () => {
@@ -651,6 +655,33 @@ describe("SettingsUsersPage", () => {
     await waitFor(() => expect(screen.getByText("Access for Maya Chen was updated.")).toBeInTheDocument());
   });
   // ADR 0076 §7: a user holds one system role; the form offers one of three.
+  it.each([true, false])("keeps ownership independent and uses the scoped label when configured (%s)", async (optedIn) => {
+    const original = authValue();
+    mockedUseAuth.mockReturnValue({
+      ...original,
+      session: { ...original.session, account_admin_labels: optedIn ? {
+        installation: "Installation administrator", account: "Company administrator",
+        installation_account_id: "installation",
+      } : undefined },
+    });
+    const owner = { ...mayaRecord, id: "owner-1", roles: ["admin"] };
+    mockedFetchUsersCollection.mockResolvedValue(userPage([owner]));
+    mockedFetchAccountOwner.mockResolvedValue(ownerState({ owner_user_id: owner.id }));
+    const expected = optedIn ? "Company administrator" : "Administratorius";
+    renderUsersPage("/settings/users", "lt");
+
+    await waitFor(() => {
+      const row = within(screen.getByRole("row", { name: /Maya Chen/ }));
+      expect(row.getByText(expected)).toBeVisible();
+      expect(row.getByTestId("user-owner-badge")).toHaveTextContent("Owner");
+    });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Add user" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Add user" }));
+    await user.click(dialog.getByText(expected));
+    expect(dialog.getByRole("form", { name: "Add user form" })).toHaveFormValues({ "user-role": "admin" });
+  });
+
   it("offers one role out of three, each with what it can do", async () => {
     const user = userEvent.setup();
     renderUsersPage();
