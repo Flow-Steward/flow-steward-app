@@ -9,6 +9,7 @@ import math
 import time
 from typing import Any
 
+from core.application.orchestration.agent_file_content import file_provider_call_scope
 from core.application.orchestration.input_sanitization import (
     resolve_security_scope,
     sanitize_external_input,
@@ -394,6 +395,38 @@ def invoke_agent(
 
     Returns the final LangChain AIMessage response object.
     """
+    # A fallback attachment and its tool pages appear as plain text on the
+    # wire. Their diagnostics must retain provenance across all model rounds.
+    with file_provider_call_scope(authorized_files=file_context is not None):
+        return _invoke_agent(
+            state=state,
+            persona=persona,
+            platform_config=platform_config,
+            task_input=task_input,
+            agent_name=agent_name,
+            tools=tools,
+            context_sections=context_sections,
+            max_tool_rounds=max_tool_rounds,
+            timeout_seconds=timeout_seconds,
+            final_response_schema=final_response_schema,
+            file_context=file_context,
+        )
+
+
+def _invoke_agent(
+    *,
+    state: OrchestratorState | dict[str, Any],
+    persona: dict,
+    platform_config: dict,
+    task_input: str,
+    agent_name: str,
+    tools: list | None,
+    context_sections: list[str] | None,
+    max_tool_rounds: int,
+    timeout_seconds: int,
+    final_response_schema,
+    file_context,
+):
     from langchain_core.messages import ToolMessage
 
     from core.application.orchestration.retry_policy import OperationRetrySignalError
@@ -480,7 +513,7 @@ def invoke_agent(
                 messages[index] = message.model_copy(update={"content": blocks + file_blocks})
                 break
         else:
-            raise ValueError("Cannot attach media: the agent prompt has no user message")
+            raise ValueError("Cannot attach files: the agent prompt has no user message")
     logger.debug("invoke_agent[%s]: starting with %d context chars", agent_name, len(context_block))
 
     # ── Anthropic prompt caching ──────────────────────────────────────────────

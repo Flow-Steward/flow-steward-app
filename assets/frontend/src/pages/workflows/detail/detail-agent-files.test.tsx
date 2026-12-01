@@ -1,12 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
+import { AuthContext, type AuthContextValue } from "@/lib/auth/context";
+import type { RunUploadLimits } from "@/lib/auth/AuthProvider";
 import { isAgentFileStatePath } from "./detail-agent-file-path";
 import { AgentFiles } from "./detail-agent-files";
 import { normalizeAvailableWorkflowVariableSuggestions } from "./detail-core";
 
-function renderFiles() {
-  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AgentFiles value="{}" onChange={() => undefined} /></QueryClientProvider>);
+function renderFiles(limits?: RunUploadLimits) {
+  const auth = { session: { run_upload_limits: limits } } as unknown as AuthContextValue;
+  return render(<AuthContext.Provider value={auth}><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AgentFiles value="{}" onChange={() => undefined} /></QueryClientProvider></AuthContext.Provider>);
 }
 function formats(extensions: string[]) {
   vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ text_extensions: extensions, text_encoding: "utf-8", rtf_mode: "source" }), { status: 200, headers: { "content-type": "application/json" } }));
@@ -29,23 +32,22 @@ it("retains the remaining file control and focus when an earlier row is removed"
   expect(second).toHaveValue("updated");
   expect(JSON.parse(screen.getByLabelText("override").textContent || "{}")).toEqual({ agent: { file_bindings: [{ name: "updated", source: "state.second" }] }, extra: true });
 });
-it.each([
-  { name: "default", extensions: [".txt", ".md", ".json", ".xml", ".rtf"] },
-  { name: "custom", extensions: [".custom"] },
-])("displays $name server formats without an agent", async ({ extensions }) => {
-  formats(extensions); renderFiles();
-  await waitFor(() => expect(screen.getByText(new RegExp(extensions.map((value) => value.replace(".", "\\.")).join(".*")))).toBeVisible());
-  expect(screen.getByText(/UTF-8.*RTF.*source/i)).toBeVisible();
-  expect(globalThis.fetch).toHaveBeenCalledWith("/api/workflows/meta/agent-file-formats", expect.anything());
+it("distinguishes deployment upload limits from the limits for files sent to the model", () => {
+  formats([".txt"]);
+  renderFiles({ max_file_bytes: 12 * 1024 * 1024, max_total_bytes: 36 * 1024 * 1024, max_files: 3 });
+  const files = within(screen.getByRole("region", { name: "Files" }));
+  expect(files.getByText(/workflow uploads.*deployment.*policy/i)).toBeVisible();
+  expect(files.getByText(/ordinary run uploads.*3 files.*12 MiB per file.*36 MiB total/i)).toBeVisible();
+  expect(files.getByText(/sent directly to the model.*5 MiB per file.*10 MiB total/i)).toBeVisible();
 });
-it("reports an explicitly empty text format policy", async () => {
-  formats([]); renderFiles();
-  await waitFor(() => expect(screen.getByText("Text file reading is disabled.")).toBeVisible());
-});
-it("reports unavailable formats without inventing defaults", async () => {
-  vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline")); renderFiles();
-  await waitFor(() => expect(screen.getByText("Text file formats are unavailable.")).toBeVisible());
-  expect(screen.queryByText(/\.txt/)).not.toBeInTheDocument();
+it("identifies provider-dependent processing and the UTF-8 fallback without requesting a format list", () => {
+  formats([".txt"]);
+  renderFiles();
+  const files = within(screen.getByRole("region", { name: "Files" }));
+  expect(files.getByText(/selected provider.*process.*file/i)).toBeVisible();
+  expect(files.getByText(/UTF-8 files.*read.*pages/i)).toBeVisible();
+  expect(files.queryByText(/ordinary run uploads.*MiB/i)).not.toBeInTheDocument();
+  expect(globalThis.fetch).not.toHaveBeenCalled();
 });
 it("offers only file-typed state paths, including nested file members", () => {
   const suggestions = normalizeAvailableWorkflowVariableSuggestions({ prior_outputs: [

@@ -11,6 +11,7 @@ import {
   inputSupportsBoolean,
   inputSupportsJson,
   inputSupportsNumber,
+  isFileFieldType,
   objectOrEmpty,
   mergeStepTestRunState,
   testRunBannerMessage,
@@ -46,16 +47,24 @@ import {
  * rejected. It is shown as fixed instead, and stops counting as required —
  * there is nothing for them to supply.
  */
-export function workflowTestRunInputRow(source: Record<string, unknown>, t: I18nContextValue["t"] = fallbackContext.t) {
+export function workflowTestRunInputRow(source: Record<string, unknown>, t: I18nContextValue["t"] = fallbackContext.t, samplesActive = true) {
   const name = textOrEmpty(source.name);
   const type = textOrEmpty(source.type) || "string";
   const label = textOrEmpty(source.label) || name;
   const description = textOrEmpty(source.description);
-  if (type === "file") {
+  if (isFileFieldType(type, objectOrEmpty(source.items).type)) {
     // A test run has no upload of its own: it uses the input's test file, so
     // the row shows which file that is, or where to attach one.
     const sample = objectOrEmpty(source.sample_file);
     const filename = textOrEmpty(sample.filename);
+    let sampleError = "";
+    if (samplesActive && filename && type === "array") {
+      if (typeof source.min_items === "number" && source.min_items > 1) {
+        sampleError = t("react.workflows.test_run_sample_below_minimum", "This input requires at least {count} files. Test Run uses one saved file.", { count: source.min_items });
+      } else if (source.max_items === 0) {
+        sampleError = t("react.workflows.test_run_sample_above_maximum", "This input allows zero files. Remove the saved test file in workflow settings.");
+      }
+    }
     const options: string[] = [];
     return {
       name,
@@ -64,7 +73,9 @@ export function workflowTestRunInputRow(source: Record<string, unknown>, t: I18n
       type,
       required: Boolean(source.required) && !filename,
       fixed: true,
+      fileInput: true,
       testFile: Boolean(filename),
+      sampleError,
       defaultPreview: filename
         ? t("react.workflows.display_test_file_name", "Test file: {name}", { name: filename })
         : t("react.workflows.display_attach_test_file", "No test file. Attach one to this input in the workflow settings."),
@@ -175,7 +186,7 @@ function payloadMatchesRun(payload: WorkflowTestRunResult, run: RunProof): boole
 
 /** Validate the declared launch fields without changing their raw editing drafts. */
 function workflowTestRunInputError(row: WorkflowTestRunInput, raw: string, t: I18nContextValue["t"]): string {
-  if (row.fixed) return row.required && row.type === "file" ? row.defaultPreview : "";
+  if (row.fixed) return row.sampleError || (row.required && row.fileInput ? row.defaultPreview : "");
   const text = raw.trim();
   if (!text) return row.required ? t("extensions.repeater.field_required", "{field} is required.", { field: row.label }) : "";
   let requirement = "";
@@ -916,7 +927,7 @@ export function useWorkflowTestRunController(ctx: Record<string, any> & {
         })
       : declaredRows;
     return rows
-      .map((item) => workflowTestRunInputRow(objectOrEmpty(item), t))
+      .map((item) => workflowTestRunInputRow(objectOrEmpty(item), t, contractInterface.enabled !== false))
       .filter((item) => Boolean(item.name) && item.name !== "project_id");
   }, [workflowContractQuery.data, t]);
   const workflowTestRunValidationErrors = useMemo(() => {

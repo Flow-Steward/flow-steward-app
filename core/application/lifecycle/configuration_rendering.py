@@ -101,6 +101,8 @@ class ConfigurationRenderingMixin:
                     if config.tls_mode == "acme"
                     else "infra/docker/compact/tls-bundled-files.yaml"
                 )
+        elif config.ingress_mode == "bundled_traefik" and config.tls_mode == "acme":
+            compose_files.append("infra/docker/scalable/tls-bundled-acme.yaml")
         elif not development:
             if config.ingress_mode == "external_proxy":
                 compose_files.append(
@@ -114,8 +116,6 @@ class ConfigurationRenderingMixin:
                     )
                 if config.tls_mode == "external_resolver":
                     compose_files.append("infra/docker/scalable/tls-external-resolver.yaml")
-            elif config.ingress_mode == "bundled_traefik" and config.tls_mode == "acme":
-                compose_files.append("infra/docker/scalable/tls-bundled-acme.yaml")
         if compact and config.file_storage == "bundled":
             # Item 5, step 5: SeaweedFS beside the Compact runtime, on its own volumes.
             compose_files.append("infra/docker/compact/storage-bundled.yaml")

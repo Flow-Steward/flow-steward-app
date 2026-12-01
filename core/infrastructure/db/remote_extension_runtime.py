@@ -32,6 +32,7 @@ _SAFE_REMOTE_ERROR_CATEGORIES = frozenset(
         "timeout",
         "model_unavailable",
         "capability_mismatch",
+        "file_input_unsupported",
         "invalid_response",
         "billing_quota_exceeded",
         "upstream_error",

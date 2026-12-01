@@ -166,6 +166,32 @@ def _env_csv_set(
     return normalized
 
 
+def workflow_file_type_filters(
+    allowed_extensions: set[str] | None = None, allowed_mimes: set[str] | None = None
+) -> tuple[set[str], set[str]]:
+    """Effective extension and MIME restrictions on declared files and test samples.
+
+    The installer writes its defaults into the environment. Compare the normalized
+    lists independently so upgrading a stock install permits new workflow formats
+    while each customized restriction still applies. The explicit switch also
+    pins lists intentionally configured to the same values as the installer.
+    """
+    extension_defaults = _example_env_csv_tuple("FS_ALLOWED_ATTACHMENT_EXTENSIONS")
+    mime_defaults = _example_env_csv_tuple("FS_ALLOWED_ATTACHMENT_MIMES")
+    if allowed_extensions is None:
+        allowed_extensions = _env_csv_set(
+            "FS_ALLOWED_ATTACHMENT_EXTENSIONS", extension_defaults, normalize_extension=True
+        )
+    if allowed_mimes is None:
+        allowed_mimes = _env_csv_set("FS_ALLOWED_ATTACHMENT_MIMES", mime_defaults)
+    if not _env_bool("FS_WORKFLOW_FILE_USE_ATTACHMENT_ALLOWLIST", False):
+        if allowed_extensions == set(extension_defaults):
+            allowed_extensions = set()
+        if allowed_mimes == set(mime_defaults):
+            allowed_mimes = set()
+    return allowed_extensions, allowed_mimes
+
+
 def _runtime_environment() -> str:
     for key in ("FS_RUNTIME_ENVIRONMENT", "ENVIRONMENT", "FS_STACK_ENVIRONMENT"):
         value = str(_runtime_env.get(key, "") or "").strip().lower().replace("-", "_")

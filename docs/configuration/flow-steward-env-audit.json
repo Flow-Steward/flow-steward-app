@@ -2690,7 +2690,10 @@
   {
     "canonical_name": "FS_ALLOWED_ATTACHMENT_EXTENSIONS",
     "code_read_locations": [
-      "core/infrastructure/config/runtime_config.py"
+      "core/infrastructure/config/runtime_config.py",
+      "infra/docker/docker-compose.compact.yaml",
+      "infra/docker/docker-compose.prod.yaml",
+      "infra/docker/docker-compose.yaml"
     ],
     "conditional_groups": [
       "core_attachment_policy"
@@ -2714,7 +2717,10 @@
   {
     "canonical_name": "FS_ALLOWED_ATTACHMENT_MIMES",
     "code_read_locations": [
-      "core/infrastructure/config/runtime_config.py"
+      "core/infrastructure/config/runtime_config.py",
+      "infra/docker/docker-compose.compact.yaml",
+      "infra/docker/docker-compose.prod.yaml",
+      "infra/docker/docker-compose.yaml"
     ],
     "conditional_groups": [
       "core_attachment_policy"
@@ -2955,7 +2961,10 @@
   {
     "canonical_name": "FS_ATTACHMENT_MAX_FILES",
     "code_read_locations": [
-      "core/infrastructure/config/runtime_config.py"
+      "core/infrastructure/config/runtime_config.py",
+      "infra/docker/docker-compose.compact.yaml",
+      "infra/docker/docker-compose.prod.yaml",
+      "infra/docker/docker-compose.yaml"
     ],
     "conditional_groups": [
       "core_attachment_policy"
@@ -2979,7 +2988,10 @@
   {
     "canonical_name": "FS_ATTACHMENT_MAX_SIZE_BYTES",
     "code_read_locations": [
-      "core/infrastructure/config/runtime_config.py"
+      "core/infrastructure/config/runtime_config.py",
+      "infra/docker/docker-compose.compact.yaml",
+      "infra/docker/docker-compose.prod.yaml",
+      "infra/docker/docker-compose.yaml"
     ],
     "conditional_groups": [
       "core_attachment_policy"
@@ -3006,6 +3018,7 @@
       "core/application/tooling/quality/reuse_smoke.py",
       "tests/_disposable_db.py",
       "tests/_xdist_isolation.py",
+      "tests/integration/test_account_execution_lease_postgres.py",
       "tests/integration/test_rs5_003_external_effect_rework.py",
       "tests/integration/test_rs5_010_workspace_connections.py",
       "tests/integration/test_scheduled_job_overlap_postgres.py",
@@ -5146,6 +5159,7 @@
       "tests/e2e/conftest.py",
       "tests/e2e/retry_step_helpers.py",
       "tests/e2e/test_job_timeout_enforcement.py",
+      "tests/integration/test_account_execution_lease_postgres.py",
       "tests/integration/test_extension_callback_replay_postgres.py",
       "tests/integration/test_rs5_005_worker_identity.py",
       "tests/integration/test_scheduled_job_overlap_postgres.py",
@@ -5794,6 +5808,30 @@
     "retired_alias_names": [],
     "secret": false,
     "variable_name": "FS_EMBEDDED_IMAGE_ROLE"
+  },
+  {
+    "canonical_name": "FS_ENTITLEMENTS_REQUIRED",
+    "code_read_locations": [
+      "core/infrastructure/runtime/artifact_storage_quota.py",
+      "infra/docker/docker-compose.compact.yaml",
+      "infra/docker/docker-compose.prod.yaml",
+      "infra/docker/docker-compose.yaml"
+    ],
+    "conditional_groups": [
+      "core_runtime"
+    ],
+    "default_example_value": "",
+    "documented_sources": [],
+    "environments": [
+      "production",
+      "local_development"
+    ],
+    "notes": "Requires a designated entitlement source at startup in the app, worker, and control roles. Set FS_REQUIRED_ENTITLEMENT_SOURCE to the owning platform module ID.; used but undocumented in .env.example surfaces",
+    "owning_subsystem": "runtime",
+    "required": false,
+    "retired_alias_names": [],
+    "secret": false,
+    "variable_name": "FS_ENTITLEMENTS_REQUIRED"
   },
   {
     "canonical_name": "FS_ENV_FILE",
@@ -7662,6 +7700,7 @@
     "canonical_name": "FS_MCP_FORWARD_SECRET",
     "code_read_locations": [
       "core/application/auth/inbound_oauth_policy.py",
+      "core/entrypoints/api/auth_users_introspection.py",
       "core/entrypoints/mcp/server_api_auth.py",
       "infra/docker/docker-compose.prod.yaml",
       "infra/docker/docker-compose.yaml"
@@ -9900,6 +9939,38 @@
     "retired_alias_names": [],
     "secret": false,
     "variable_name": "FS_REMOTE_RUNTIME_RESPONSE_MAX_BYTES"
+  },
+  {
+    "canonical_name": "FS_REQUIRED_ENTITLEMENT_SOURCE",
+    "code_read_locations": [
+      "core/application/tooling/ops/retention_cleanup.py",
+      "core/entrypoints/admin/settings_retention.py",
+      "core/entrypoints/api/app_factory.py",
+      "core/entrypoints/api/auth_route_bindings.py",
+      "core/entrypoints/api/route_registration.py",
+      "core/entrypoints/cli/control_process.py",
+      "core/entrypoints/cli/worker_process.py",
+      "core/infrastructure/runtime/artifact_storage_quota.py",
+      "core/infrastructure/runtime/worker/worker.py",
+      "infra/docker/docker-compose.compact.yaml",
+      "infra/docker/docker-compose.prod.yaml",
+      "infra/docker/docker-compose.yaml"
+    ],
+    "conditional_groups": [
+      "core_runtime"
+    ],
+    "default_example_value": "",
+    "documented_sources": [],
+    "environments": [
+      "production",
+      "local_development"
+    ],
+    "notes": "Platform module ID that must register the entitlement source before the app, worker, and control roles start. Required when FS_ENTITLEMENTS_REQUIRED is enabled. With a required owner, unknown accounts and unresolved concurrent_runs limits cannot acquire a new execution lease.; used but undocumented in .env.example surfaces",
+    "owning_subsystem": "runtime",
+    "required": false,
+    "retired_alias_names": [],
+    "secret": false,
+    "variable_name": "FS_REQUIRED_ENTITLEMENT_SOURCE"
   },
   {
     "canonical_name": "FS_RESTORE_PARITY_DSN",
@@ -12301,6 +12372,33 @@
     "retired_alias_names": [],
     "secret": false,
     "variable_name": "FS_WORKFLOW_DISCOVERY_LEXICAL_FALLBACK_ENABLED"
+  },
+  {
+    "canonical_name": "FS_WORKFLOW_FILE_USE_ATTACHMENT_ALLOWLIST",
+    "code_read_locations": [
+      "core/infrastructure/config/runtime_config.py",
+      "infra/docker/docker-compose.compact.yaml",
+      "infra/docker/docker-compose.prod.yaml",
+      "infra/docker/docker-compose.yaml"
+    ],
+    "conditional_groups": [
+      "core_attachment_policy"
+    ],
+    "default_example_value": "0",
+    "documented_sources": [
+      ".env.example:161",
+      ".env.example.prod:151"
+    ],
+    "environments": [
+      "production",
+      "local_development"
+    ],
+    "notes": "Pin both general attachment format lists on declared workflow files and saved test samples. By default only customized dimensions restrict these files.",
+    "owning_subsystem": "attachments",
+    "required": false,
+    "retired_alias_names": [],
+    "secret": false,
+    "variable_name": "FS_WORKFLOW_FILE_USE_ATTACHMENT_ALLOWLIST"
   },
   {
     "canonical_name": "FS_WORKFLOW_KNOWLEDGE_AGE_GRAPH",

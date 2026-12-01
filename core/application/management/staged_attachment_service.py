@@ -10,9 +10,32 @@ from typing import Any
 from urllib.parse import unquote
 
 from core.application.management.command_models import ProjectTaskFileInput
+from core.application.management.command_models_api_inputs import DEFAULT_FILE_MIME_TYPE
 from core.infrastructure.extension_runtime.object_storage import _safe_artifact_filename
 
 _STREAM_CHUNK_BYTES = 1024 * 1024
+
+
+def attachment_type_allowed(
+    *,
+    filename: str,
+    mime_type: str,
+    allowed_extensions: set[str],
+    allowed_mimes: set[str],
+) -> bool:
+    normalized_mime = str(mime_type or DEFAULT_FILE_MIME_TYPE).strip().lower()
+    extension = os.path.splitext(str(filename or "").strip())[1].lower()
+
+    if allowed_extensions:
+        if not extension or extension not in allowed_extensions:
+            return False
+        if allowed_mimes and normalized_mime != DEFAULT_FILE_MIME_TYPE:
+            return normalized_mime in allowed_mimes
+        return True
+
+    if allowed_mimes:
+        return normalized_mime in allowed_mimes
+    return True
 
 
 def staged_attachment_filename_is_safe(filename: str) -> bool:

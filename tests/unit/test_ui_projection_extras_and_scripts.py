@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -86,6 +87,38 @@ def test_bounded_diagnostic_value_preserves_canonical_structured_workflow_id() -
 
     assert preview["selected_workflow"] == canonical
     assert dotted_token not in preview["provider_debug"]
+
+
+@pytest.mark.parametrize(
+    "office_mime",
+    [
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "Application/VND.OpenXMLFormats-OfficeDocument.WordprocessingML.Template",
+    ],
+)
+def test_job_details_preserve_office_mime_and_redact_adjacent_credentials(
+    office_mime: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "core.infrastructure.security.integration.scan_outbound",
+        lambda text, *_args, **_kwargs: SimpleNamespace(action="allow", redacted_text=text),
+    )
+    dotted_token = "stripe.abcdefghijklmnopqrstuvwxyz123456"
+    mime_like_token = "application/vnd.openxmlformats-officedocument.unregistered"
+    attachment = {"filename": "office-file", "content_type": office_mime}
+    receipt = json.dumps(
+        {"mime_type": office_mime, "debug": dotted_token, "other": mime_like_token},
+    )
+
+    preview = _bounded_diagnostic_value({"files": [attachment], "receipt": receipt})
+
+    assert preview["files"] == [attachment]
+    rendered_receipt = json.loads(preview["receipt"])
+    assert rendered_receipt["mime_type"] == office_mime
+    assert dotted_token not in rendered_receipt["debug"]
+    assert mime_like_token not in rendered_receipt["other"]
 
 
 @pytest.mark.parametrize(

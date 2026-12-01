@@ -118,6 +118,16 @@ def normalize_field_type(value: Any) -> str:
     return FIELD_TYPE_ALIASES.get(normalized, normalized)
 
 
+def field_accepts_file_uploads(field_type: Any, items: Any) -> bool:
+    """Whether a stored field declares a file or an array of files."""
+    kind = normalize_field_type(field_type)
+    return kind == "file" or (
+        kind == "array"
+        and isinstance(items, dict)
+        and normalize_field_type(items.get("type")) == "file"
+    )
+
+
 def normalize_contract_name(value: Any) -> str:
     return str(value or "").strip()
 
@@ -441,7 +451,7 @@ class WorkflowContractField(BaseModel):
         # `exclude_none` already drops `default` when nothing is configured.
         if not payload.get("default_secret_ref"):
             payload.pop("default_secret_ref", None)
-        if self.type != "file" or not payload.get("sample_file"):
+        if not field_accepts_file_uploads(self.type, self.items) or not payload.get("sample_file"):
             payload.pop("sample_file", None)
         if not payload.get("format"):
             payload.pop("format", None)

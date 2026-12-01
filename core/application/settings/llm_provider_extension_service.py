@@ -138,6 +138,7 @@ def _invoke_in_process(
     timeout_seconds: float | None,
     get_logger_only: Callable[[], Any] | None,
 ) -> dict[str, Any]:
+    from core.application.orchestration.agent_file_content import extension_file_blocks
     from core.infrastructure.extension_runtime.extension_runtime_entrypoints import (
         run_extension_action,
         run_extension_query,
@@ -153,6 +154,15 @@ def _invoke_in_process(
         install_id, get_logger_only=get_logger_only, account_id=account_id
     )
     if not record:
+        return {"status": "failed", "detail": "model_unavailable", "response": {}}
+    # Dispatch resolves the executable a second time. Bind inline bytes to
+    # the same installed release and descriptor that negotiated their wire.
+    if extension_file_blocks(payload) and (
+        not extension.get("release_id")
+        or extension["release_id"] != record.get("release_id")
+        or not extension.get("manifest")
+        or extension["manifest"] != record.get("manifest")
+    ):
         return {"status": "failed", "detail": "model_unavailable", "response": {}}
     # The provider's own account-scoped settings reach its subprocess as
     # host-authorized resource snapshots, never as part of the operation input.

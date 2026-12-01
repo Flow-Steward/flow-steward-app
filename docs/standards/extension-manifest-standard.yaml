@@ -574,6 +574,12 @@ runtime:
     #          (ADR 0075). A bundle whose workflows use them requires
     #          runtime.compatibility.platform_min 1.10.0; a catalog template
     #          declares compatible_flow_steward.min 0.9.20 or later.
+    #   1.11.0 Optional boolean llm_provider.file_content_blocks enables
+    #          native file inputs. A bundle declaring true requires an explicit
+    #          runtime.compatibility.platform_min of 1.11.0 or later (ADR 0051).
+    #          Optional boolean llm_provider.text_file_fallback defaults false.
+    #          True requires file_content_blocks: true and requests bounded
+    #          UTF-8 text handling for providers without a native text-file form.
     # The settings panel also links to the extension's vendor.support_url (or
     # vendor.website_url) as "How to fill this in".
     # llm_provider:
@@ -581,6 +587,8 @@ runtime:
     #   supplier_key: example_llm
     #   supplier_label: Example LLM
     #   runtime_mode: subprocess
+    #   file_content_blocks: true  # requires the host minimum described above
+    #   text_file_fallback: false
     #   optional_provider_secrets: [api_key, service_account_json]
     #   optional_connection_config: [upstream_base_url]
     #   connection_config_defaults:
@@ -595,6 +603,19 @@ runtime:
     #   operations:
     #     list_models: {query_id: llm.list_models}
     #     chat: {action_id: llm.chat}
+    #     structured_chat: {action_id: llm.chat_structured, optional: true}
+    # For file-aware providers, both chat actions receive file blocks alongside
+    # text in the existing messages[].content list. This example includes all
+    # four required fields of a file block.
+    #   {"type":"file","filename":"example.bin","mime_type":"application/octet-stream","base64":"AA=="}
+    # The host supplies the authorized original basename, normalized MIME type
+    # and standard base64 for the original bytes (5 MiB each and 10 MiB total,
+    # measured before encoding). The adapter translates the block to its actual
+    # upstream endpoint. If it cannot represent a file, return the safe code
+    # file_input_unsupported. Construct the endpoint's inline representation
+    # from the supplied bytes. Keep bytes out of ordinary text, logs and errors.
+    # By default file-aware providers receive original bytes for UTF-8 files too.
+    # An absent or false opt-in leaves the ordinary text and tool contract in use.
     #
     # provider_id is local to this installed extension. Core identity is the
     # extension installation plus this stable ID, never a global provider enum.

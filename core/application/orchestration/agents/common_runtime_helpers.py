@@ -11,6 +11,10 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from core.application.orchestration.agent_file_content import (
+    file_provider_call_scope,
+    safe_file_provider_error,
+)
 from core.application.orchestration.agents.common_runtime_structured_utils import (
     _artifact_value_is_publishable,
     _draft_response_satisfies_phase_result_schema,
@@ -402,7 +406,8 @@ def _llm_invoke_with_retry(
     )
     for attempt in range(max_retries + 1):
         try:
-            return _invoke_with_hard_deadline(llm, messages, invoke_kwargs, timeout_seconds)
+            with file_provider_call_scope(messages) as carries_files:
+                return _invoke_with_hard_deadline(llm, messages, invoke_kwargs, timeout_seconds)
         except Exception as e:
             err_str = str(e)
             is_rate_limit = "rate_limit_error" in err_str or (
@@ -431,7 +436,14 @@ def _llm_invoke_with_retry(
                 )
                 time.sleep(wait_secs)
                 continue
-            raise  # non-retryable error or exhausted retries
+            # SDK errors can echo the entire submitted request, including file
+            # bytes. Persist only bounded categories for attachment calls.
+            if not carries_files:
+                raise
+            safe_error = safe_file_provider_error(e)
+        # PromptAgent inspects both __cause__ and __context__. Raise outside
+        # the except clause so the sensitive SDK failure is not chained.
+        raise safe_error
     return None
 
 

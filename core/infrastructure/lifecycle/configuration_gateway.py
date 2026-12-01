@@ -320,6 +320,8 @@ class ConfigurationLifecycleGateway:
             _PATH_FLOW_STEWARD,
             _TOKEN_INSTALLER_COMPOSE_OVERRIDE_YAML,
         )
+        if config.tls_mode == "acme":
+            return
         certificate, private_key = _candidate_tls_bytes(self._project_root, config)
         if certificate is None or private_key is None:
             raise ValueError("TLS material staging did not produce a certificate and key")
@@ -356,6 +358,8 @@ class ConfigurationLifecycleGateway:
                 )
             if override.exists():
                 return False
+            if config.tls_mode == "acme":
+                return True
             certificate, private_key = _candidate_tls_bytes(self._project_root, config)
             return bool(
                 certificate is not None

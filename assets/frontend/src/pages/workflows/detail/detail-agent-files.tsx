@@ -1,23 +1,37 @@
 import { useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { fetchAgentFileFormats } from "@/pages/workflows/shared/api";
 import { isAgentFileStatePath } from "./detail-agent-file-path";
 import { RequiredLabel } from "@/components/shared/design-system";
-import { DsLoader } from "@/components/shared/ds-loader";
-import { useLoaderDelay } from "@/components/shared/use-loader-delay";
+import { useRunUploadLimits } from "@/lib/auth/run-upload-limits";
 import { useI18n } from "@/lib/i18n/useI18n";
 
 type FileBinding = { name: string; source: string };
 type VariableInput = (args: { ariaLabel: string; ariaRequired: boolean; ariaInvalid: boolean; ariaDescribedBy: string; className: string; onChange: (value: string) => void; panelId: string; placeholder: string; value: string; accept: (path: string) => boolean }) => ReactNode;
 
-function AgentFileFormats() {
-  const { t } = useI18n();
-  const formats = useQuery({ queryKey: ["workflows", "meta", "agent-file-formats"], queryFn: fetchAgentFileFormats, retry: false });
-  const formatsLoaderShown = useLoaderDelay(formats.isPending);
-  if (formats.isPending || formatsLoaderShown) return formatsLoaderShown ? <p className="fs-field-helper"><DsLoader variant="orbit-inline" label={t("react.workflows.agent_file_formats_loading", "Loading text file formats…")} /></p> : null;
-  if (formats.isError || !formats.data) return <p className="fs-field-helper" role="status">{t("react.workflows.agent_file_formats_unavailable", "Text file formats are unavailable.")}</p>;
-  if (!formats.data.text_extensions.length) return <p className="fs-field-helper" role="status">{t("react.workflows.agent_file_formats_disabled", "Text file reading is disabled.")}</p>;
-  return <div className="fs-field-helper"><p>{t("react.workflows.agent_file_formats_list", "Text file formats: {formats}", { formats: formats.data.text_extensions.join(", ") })}</p><p>{t("react.workflows.agent_file_formats_encoding", "Text must be UTF-8. RTF is read as source, not converted.")}</p></div>;
+function formatUploadBytes(bytes: number, numberFormat: Intl.NumberFormat): string {
+  const mib = 1024 * 1024;
+  if (bytes % mib === 0) return `${numberFormat.format(bytes / mib)} MiB`;
+  if (bytes % 1024 === 0) return `${numberFormat.format(bytes / 1024)} KiB`;
+  return `${numberFormat.format(bytes)} B`;
+}
+
+function WorkflowRunUploadLimits() {
+  const { t, locale } = useI18n();
+  const limits = useRunUploadLimits();
+  if (!limits) return null;
+  const numberFormat = new Intl.NumberFormat(locale);
+  const bounds: string[] = [];
+  if (limits.max_files === 1) {
+    bounds.push(t("react.file_dropzone.one_file", "1 file"));
+  } else if (limits.max_files > 1) {
+    bounds.push(t("react.file_dropzone.files", "{count} files", { count: numberFormat.format(limits.max_files) }));
+  }
+  if (limits.max_file_bytes > 0) {
+    bounds.push(t("react.workflows.agent_files_upload_per_file", "{size} per file", { size: formatUploadBytes(limits.max_file_bytes, numberFormat) }));
+  }
+  if (limits.max_total_bytes > 0) {
+    bounds.push(t("react.workflows.agent_files_upload_total", "{size} total", { size: formatUploadBytes(limits.max_total_bytes, numberFormat) }));
+  }
+  return bounds.length ? <p className="fs-field-helper">{t("react.workflows.agent_files_run_upload_limits", "Ordinary run uploads allow up to {limits}.", { limits: new Intl.ListFormat(locale).format(bounds) })}</p> : null;
 }
 
 export function AgentFiles({ value, onChange, renderVariableInput, suggestions = [] }: Readonly<{ value: string; onChange: (value: string) => void; renderVariableInput?: VariableInput; suggestions?: Array<{ options: Array<{ value: string; valueType?: string }> }> }>) {
@@ -51,9 +65,10 @@ export function AgentFiles({ value, onChange, renderVariableInput, suggestions =
   const update = (index: number, patch: Partial<FileBinding>) => save(files.map((file, i) => i === index ? { ...file, ...patch } : file));
   return <section className="space-y-3" aria-label={t("react.workflows.agent_files", "Files")}>
     <p className="fs-field-label">{t("react.workflows.agent_files", "Files")}</p>
-    <p className="fs-field-helper">{t("react.workflows.agent_files_help", "Choose files from earlier workflow steps. Text files are read in pages. Images, audio and video require a compatible model and provider. Compatible built-in Google Gemini models support video. Process unsupported media in a preceding connector step and pass its text output to the agent.")}</p>
-    <AgentFileFormats />
-    <p className="fs-field-helper">{t("react.workflows.agent_files_limits", "Up to 10 files, 50 MiB each and 100 MiB total. Native media is limited to 5 MiB per file and 10 MiB total. Text is read in bounded pages.")}</p>
+    <p className="fs-field-helper">{t("react.workflows.agent_files_help", "Choose files from earlier workflow steps. Workflow uploads follow this deployment’s file type and size policy.")}</p>
+    <WorkflowRunUploadLimits />
+    <p className="fs-field-helper">{t("react.workflows.agent_files_limits", "This step can bind up to 10 files, 50 MiB per file and 100 MiB total. Files sent directly to the model are limited to 5 MiB per file and 10 MiB total.")}</p>
+    <p className="fs-field-helper">{t("react.workflows.agent_files_provider_help", "Eligible UTF-8 files can be read in pages when direct transfer is unavailable. If the selected provider or model cannot process a file, process it in an earlier workflow step and pass the output to the agent.")}</p>
     {files.map((file, index) => {
       const number = index + 1;
       const sourceLabel = t("react.workflows.agent_file_source", "File source {number}", { number });

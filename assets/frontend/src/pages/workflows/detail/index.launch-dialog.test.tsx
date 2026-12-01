@@ -519,6 +519,7 @@ it.each([false, true])("marks configured values active only when the interface i
       { name: "fixed_false", label: "Fixed false", type: "boolean", default_configured: true, default: false },
       { name: "secret", label: "Configured secret", type: "secret", default_configured: true },
       { name: "file", label: "Sample file", type: "file", required: true, sample_file: { filename: "sample.json" } },
+      { name: "files", label: "Sample file list", type: "array", items: { type: "file" }, required: true, sample_file: { filename: "example.fstbin" } },
       { name: "quantity", label: "Quantity", type: "number", required: true },
       { name: "flag", label: "Flag", type: "boolean", required: true },
     ], output_mode: "none" }, definition_issues: [] } as never);
@@ -532,6 +533,9 @@ it.each([false, true])("marks configured values active only when the interface i
     const sample = configuredLaunchField(dialog, "Sample file");
     expect(sample).toHaveTextContent(enabled ? "Test file" : "Configured, inactive");
     expect(sample).toHaveTextContent("sample.json");
+    const sampleList = configuredLaunchField(dialog, "Sample file list");
+    expect(sampleList).toHaveTextContent(enabled ? "Test file" : "Configured, inactive");
+    expect(sampleList).toHaveTextContent("example.fstbin");
     const notice = "Configured defaults and test files are not applied while the workflow interface is disabled.";
     if (enabled) expect(within(dialog).queryByText(notice)).not.toBeInTheDocument();
     else expect(within(dialog).getByText(notice)).toBeVisible();
@@ -546,6 +550,19 @@ it.each([false, true])("marks configured values active only when the interface i
     expect(mockedTestRunWorkflow).toHaveBeenCalledWith(expect.objectContaining({ expectedRevision: 7, inputs: { quantity: 0, flag: false } }));
     expect(mockedTestRunWorkflowStep).not.toHaveBeenCalled();
   } finally { view.unmount(); }
+});
+
+it("explains when a single saved test file cannot satisfy the declared list minimum", async () => {
+  mockedFetchWorkflowContract.mockResolvedValue({ workflow_id: "weekly_report", enabled: true,
+    interface: { enabled: true, trigger_channels: ["ui"], input_mode: "fields", expected_inputs: [
+      { name: "files", label: "Source files", type: "array", items: { type: "file" }, required: true, min_items: 2, sample_file: { filename: "example.fstbin" } },
+    ], output_mode: "none" }, definition_issues: [] } as never);
+  renderPage({ surface: "builder", initialEntry: builderEntry });
+  const { dialog } = await openFromToolbar();
+  const files = configuredLaunchField(dialog, "Source files");
+  expect(files).toHaveTextContent("example.fstbin");
+  expect(files).toHaveTextContent(/requires at least 2 files/i);
+  expect(within(dialog).getByRole("button", { name: "Run workflow test run" })).toBeDisabled();
 });
 
 

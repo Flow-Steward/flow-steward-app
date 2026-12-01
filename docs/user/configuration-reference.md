@@ -84,20 +84,35 @@ response content. The setting can also be supplied in the deployment environment
 
 ## Uploads And File Types
 
-General attachment policy is deployment-level:
+Attachment and agent file settings are deployment-level.
 
 | Variable | Purpose | Typical default |
 |---|---|---|
-| `FS_ATTACHMENT_MAX_SIZE_BYTES` | Maximum size per general attachment. | `20971520` |
-| `FS_ATTACHMENT_MAX_FILES` | Maximum files per request. | `10` |
+| `FS_ATTACHMENT_MAX_SIZE_BYTES` | Maximum size per general attachment or browser workflow run upload. | `20971520` (20 MiB) |
+| `FS_ATTACHMENT_MAX_FILES` | Maximum files per request for general attachments and browser workflow run uploads. | `10` |
 | `FS_ALLOWED_ATTACHMENT_MIMES` | Comma-separated MIME allowlist. | Images, PDF, Office, text, CSV, octet-stream. |
 | `FS_ALLOWED_ATTACHMENT_EXTENSIONS` | Comma-separated extension allowlist. | `.png,.jpg,.jpeg,.webp,.gif,.pdf,.xlsx,.xls,.docx,.txt,.md,.csv` |
-| `FS_AGENT_TEXT_FILE_EXTENSIONS` | Comma-separated suffixes agents may read as UTF-8 text; an empty environment value uses the default. | `txt,md,markdown,json,xml,csv,tsv,yaml,yml,rtf` |
-| `FS_AGENT_FILE_INLINE_MAX_CHARS` | Characters of text files an agent receives whole in its task message, summed over a step's files; the rest are read in pages, and `0` pages every file. | `2000000` |
+| `FS_WORKFLOW_FILE_USE_ATTACHMENT_ALLOWLIST` | Set to `1` to enforce both attachment allowlists for declared workflow file and file-list inputs and their saved test samples. | `0` |
+| `FS_WORKFLOW_TEST_FILE_MAX_BYTES` | Maximum size of a file saved as a workflow input test sample. | `52428800` (50 MiB) |
+| `FS_AGENT_TEXT_FILE_EXTENSIONS` | Comma-separated suffixes eligible for UTF-8 text fallback. An empty value uses the default. | `txt,md,markdown,json,xml,csv,tsv,yaml,yml,rtf` |
+| `FS_AGENT_FILE_INLINE_MAX_CHARS` | Text fallback characters supplied whole in the task message, summed across a step's files. The rest are paged, and `0` pages all fallback text files. | `2000000` |
 | `FS_AGENT_FILE_PAGE_CHARS` | Characters one `read_agent_file` page returns for a text file too large to attach whole. | `20000` |
 | `FS_AGENT_TOOL_RESULT_MAX_CHARS` | Characters of one agent tool result the model receives; file pages use the page size instead. | `6000` |
 
-Agent text recognition is separate from upload permission: to upload another file type directly, also configure `FS_ALLOWED_ATTACHMENT_EXTENSIONS` and `FS_ALLOWED_ATTACHMENT_MIMES` as appropriate. For example, adding `xml` to the agent list does not itself permit XML uploads.
+With `FS_WORKFLOW_FILE_USE_ATTACHMENT_ALLOWLIST=0`, a declared file or
+file-list input and its saved test sample are restricted only by a customized
+list. Flow Steward compares each normalized list to its shipped default
+independently. Set the switch to `1` to enforce a list even when its values match
+the defaults. General attachments always use the general allowlists. ZIP
+inspection and upload size and count limits still apply.
+
+The workflow launch API and MCP enforce a separate 1 MiB decoded total for all
+files on a request.
+
+The agent text settings apply when the selected provider uses UTF-8 fallback.
+For native file inputs, agents can send original bytes up to 5 MiB per file and
+10 MiB total per invocation, measured before encoding. These limits apply
+independently of the upload settings. [Giving files to an agent](workflows.md#giving-files-to-an-agent)
 
 Incoming workflow webhooks also have per-entrypoint limits:
 

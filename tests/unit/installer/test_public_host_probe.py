@@ -208,6 +208,78 @@ def test_host_probe_preserves_tls_authority_and_explicit_certificate_trust(tmp_p
         assert requests == [("/health", f"flow.example.test:{port}")]
 
 
+def test_provided_host_probe_trusts_bundle_without_issuer_root(tmp_path, tls_context):
+    certificate = tmp_path / ".ssl/cert.pem"
+    key = tmp_path / ".ssl/key.pem"
+    root_certificate = tmp_path / "root.pem"
+    root_key = tmp_path / "root.key"
+    request = tmp_path / "server.csr"
+    commands = (
+        [
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-days",
+            "1",
+            "-keyout",
+            str(root_key),
+            "-out",
+            str(root_certificate),
+            "-subj",
+            "/CN=Test CA",
+            "-addext",
+            "basicConstraints=critical,CA:TRUE",
+        ],
+        [
+            "openssl",
+            "req",
+            "-new",
+            "-key",
+            str(key),
+            "-out",
+            str(request),
+            "-subj",
+            "/CN=flow.example.test",
+            "-addext",
+            "subjectAltName=DNS:flow.example.test",
+        ],
+        [
+            "openssl",
+            "x509",
+            "-req",
+            "-in",
+            str(request),
+            "-CA",
+            str(root_certificate),
+            "-CAkey",
+            str(root_key),
+            "-set_serial",
+            "1",
+            "-days",
+            "1",
+            "-copy_extensions",
+            "copy",
+            "-out",
+            str(certificate),
+        ],
+    )
+    for command in commands:
+        subprocess.run(command, capture_output=True, check=True)
+    tls_context.load_cert_chain(certificate, key)
+    with listening_server(context=tls_context) as (port, requests):
+        gateway = host_gateway(tmp_path)
+        config = InstallConfig(
+            public_host="flow.example.test", public_port=port, tls_mode="provided"
+        )
+
+        assert gateway._public_tls_context(config).verify_flags & ssl.VERIFY_X509_PARTIAL_CHAIN
+        assert gateway.public_route_problem(config) == ("", "")
+        assert requests == [("/health", f"flow.example.test:{port}")]
+
+
 def test_host_probe_rejects_wrong_tls_hostname(tmp_path, tls_context):
     with listening_server(context=tls_context) as (port, requests):
         gateway = host_gateway(tmp_path)

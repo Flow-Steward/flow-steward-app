@@ -16,6 +16,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictBool,
     field_validator,
     model_serializer,
     model_validator,
@@ -23,6 +24,7 @@ from pydantic import (
 
 from core.application.extensions.semver import require_nonempty_text
 
+LLM_FILE_BLOCKS_PLATFORM_MIN = "1.11.0"
 LLM_PROVIDER_CONTRACT_SCHEMA_VERSION = "llm_provider_extension_v1"
 LLM_PROVIDER_CONNECTION_CONFIG_FIELDS = frozenset({"upstream_base_url"})
 # An llm_provider runs where its install runs: as an ordinary extension
@@ -206,6 +208,8 @@ class LlmProviderContractV1(BaseModel):
     supplier_key: str
     supplier_label: str
     runtime_mode: str = "remote_https"
+    file_content_blocks: StrictBool = False
+    text_file_fallback: StrictBool = False
     credential_provider_key: str = ""
     required_provider_secrets: list[str] = Field(default_factory=list)
     optional_provider_secrets: list[str] = Field(default_factory=list)
@@ -235,6 +239,8 @@ class LlmProviderContractV1(BaseModel):
 
     @model_validator(mode="after")
     def _reject_plaintext_secret_overlap(self) -> LlmProviderContractV1:
+        if self.text_file_fallback and not self.file_content_blocks:
+            raise ValueError("llm_provider.text_file_fallback requires file_content_blocks=true")
         secret_fields = {
             canonical_llm_field_name(field)
             for field in [*self.required_provider_secrets, *self.optional_provider_secrets]

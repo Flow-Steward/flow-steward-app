@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 from typing import Any
 
 import pytest
@@ -43,7 +44,7 @@ class _Plane:
             "content_type": kwargs["content_type"],
             "retention_class": kwargs["retention_class"],
             "size_bytes": len(kwargs["body"]),
-            "sha256": "a" * 64,
+            "sha256": hashlib.sha256(kwargs["body"]).hexdigest(),
         }
         self.rows[artifact_id] = meta
         self.bodies[artifact_id] = kwargs["body"]
@@ -456,3 +457,94 @@ def test_the_test_file_limit_comes_from_the_environment(monkeypatch: pytest.Monk
     assert error.value.code == "workflow_sample_file_too_large"
     assert "FS_WORKFLOW_TEST_FILE_MAX_BYTES" in str(error.value)
     assert _attach(service, body=b"x" * 2048)["sample_file"]["size_bytes"] == 2048
+
+
+def test_unfamiliar_test_file_round_trips_through_list_input() -> None:
+    fields = [{"name": "pages", "type": "array", "items": {"type": "file"}}]
+    repository = _Repository(_workflow(fields))
+    plane = _Plane()
+    stored = WorkflowSampleFileService(repository, plane).set_sample_file(
+        workflow_id="wf-parse",
+        field_name="pages",
+        account_id="acc-1",
+        filename="reading.instrument",
+        content_type="application/vnd.example.instrument",
+        body=b"\x00reading\xff",
+        author="operator",
+        expected_revision=3,
+    )
+    saved = preserve_secret_references(
+        _workflow(fields)["settings"], repository.workflow["settings"]
+    )
+    field = WorkflowContractField.model_validate(saved["callable"]["expected_inputs"][0])
+    assert field.dump()["sample_file"] == stored["sample_file"]
+    envelope, _ = materialize_test_run_envelope(
+        workflow_id="wf-parse",
+        project_id="project-1",
+        task_envelope={"inputs": {}},
+        workflow_interface=WorkflowInterface(
+            enabled=True, trigger_channels=["api"], expected_inputs=[field]
+        ),
+        sample_files=_copies(plane).copy,
+    )
+    refs = envelope["inputs"]["pages"]
+    assert refs == envelope["files"]
+    assert len(refs) == 1
+    assert refs[0]["content_type"] == "application/vnd.example.instrument"
+    assert plane.bodies[refs[0]["artifact_id"]] == b"\x00reading\xff"
+    assert (
+        refs[0]["sha256"]
+        == stored["sample_file"]["sha256"]
+        == hashlib.sha256(b"\x00reading\xff").hexdigest()
+    )
+
+
+@pytest.mark.parametrize(
+    ("filename", "body", "code"),
+    [
+        ("invalid.instrument", b"PK\x03\x04incomplete", "workflow_sample_file_unsafe_archive"),
+        ("invalid.instrument", b"reading", "workflow_sample_file_type_forbidden"),
+    ],
+)
+def test_sample_admission_respects_archive_and_operator_policy(monkeypatch, filename, body, code):
+    if code == "workflow_sample_file_type_forbidden":
+        monkeypatch.setenv("FS_ALLOWED_ATTACHMENT_EXTENSIONS", ".verified")
+    plane = _Plane()
+    with pytest.raises(WorkflowSampleFileError) as caught:
+        WorkflowSampleFileService(_Repository(_workflow()), plane).set_sample_file(
+            workflow_id="wf-parse",
+            field_name="invoice",
+            account_id="acc-1",
+            filename=filename,
+            content_type="application/vnd.example.instrument",
+            body=body,
+            author="operator",
+            expected_revision=3,
+        )
+    assert caught.value.code == code
+    assert plane.bodies == {}
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_old_sample_respects_a_tightened_upload_policy_before_copy(monkeypatch, dry_run):
+    plane, sample = _sample_plane()
+    monkeypatch.setenv("FS_ALLOWED_ATTACHMENT_EXTENSIONS", ".verified")
+    with pytest.raises(TestRunInputRejected) as caught:
+        materialize_test_run_envelope(
+            workflow_id="wf-parse",
+            project_id="project-1",
+            task_envelope={"inputs": {}},
+            workflow_interface=_interface(sample),
+            sample_files=preview_sample_file if dry_run else _copies(plane).copy,
+        )
+    [issue] = caught.value.errors
+    assert issue["path"] == "inputs.invoice"
+    assert issue["code"] == "workflow_sample_file_type_forbidden"
+    assert list(plane.bodies) == [sample["artifact_id"]]
+
+
+def test_preview_checks_recorded_extension_when_legacy_sample_omits_mime(monkeypatch):
+    monkeypatch.setenv("FS_ALLOWED_ATTACHMENT_EXTENSIONS", ".verified")
+    with pytest.raises(WorkflowSampleFileError) as caught:
+        preview_sample_file("invoice", {"artifact_id": "art_1", "filename": "old.instrument"})
+    assert caught.value.code == "workflow_sample_file_type_forbidden"

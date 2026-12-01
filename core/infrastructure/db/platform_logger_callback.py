@@ -24,6 +24,10 @@ from core.application.observability.workflow_telemetry import (
     segment_outcome,
     step_outcome,
 )
+from core.application.orchestration.agent_file_content import (
+    file_provider_call_active,
+    safe_file_provider_error,
+)
 from core.infrastructure.db.platform_logger import (
     BaseCallbackHandler,
     _trace_id_for_job,
@@ -522,6 +526,8 @@ class PlatformLoggerCallback(BaseCallbackHandler):
         """Called when a LangGraph node errors."""
         run_id_str, parent_run_id, node_name, _ = self._tracked_node_context(run_id, name)
         active_agent = self._active_agent(node_name)
+        if file_provider_call_active() and isinstance(error, Exception):
+            error = safe_file_provider_error(error)
         error_text = self._extract_error_text(error)
 
         if self._is_graph_interrupt(error_text):

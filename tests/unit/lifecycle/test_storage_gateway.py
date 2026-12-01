@@ -153,6 +153,21 @@ def test_bundled_identity_uses_the_installed_compose_project(tmp_path: Path) -> 
     )
 
 
+def test_local_storage_identity_survives_an_environment_switch(tmp_path: Path) -> None:
+    gateway = LifecycleStorageGateway(
+        project_root=tmp_path,
+        compose_project_provider=lambda _config: "installed-project",
+    )
+    production = DeploymentConfig(environment="production", file_storage="local_fs")
+    development = DeploymentConfig(environment="development", file_storage="local_fs")
+    compact_volume = DeploymentConfig(
+        environment="production", file_storage="local_fs", data_placement="compact_volume"
+    )
+
+    assert gateway.target_identity(production) == gateway.target_identity(development)
+    assert gateway.target_identity(production) != gateway.target_identity(compact_volume)
+
+
 def test_production_bundled_candidate_uses_dedicated_seaweed_credentials(
     tmp_path: Path,
 ) -> None:

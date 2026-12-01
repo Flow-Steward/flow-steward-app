@@ -99,6 +99,16 @@ Optional override to permit private remote extension URLs, private MCP connector
 - Compact (Docker host): `./flow-steward config set FS_ALLOW_PRIVATE_REMOTE_URLS=1`, then `./flow-steward config apply`
 - Reset to the default: `FS_ALLOW_PRIVATE_REMOTE_URLS=` (an empty value)
 
+### `FS_ENTITLEMENTS_REQUIRED`
+
+Requires a designated entitlement source at startup in the app, worker, and control roles. Set FS_REQUIRED_ENTITLEMENT_SOURCE to the owning platform module ID.
+
+- Default: `0`
+- Accepts: text
+- Scalable: `flow-steward config set FS_ENTITLEMENTS_REQUIRED=VALUE`, then `flow-steward config apply`
+- Compact (Docker host): `./flow-steward config set FS_ENTITLEMENTS_REQUIRED=VALUE`, then `./flow-steward config apply`
+- Reset to the default: `FS_ENTITLEMENTS_REQUIRED=` (an empty value)
+
 ### `FS_MCP_HTTP_RESPONSE_MAX_BYTES`
 
 Maximum remote MCP HTTP response body, including JSON and SSE envelopes, in bytes. Default 4 MiB; range 1024 .. 1073741824. Invalid text uses the default; numeric values clamp to the supported range. Apply the host setting to restart runtimes.
@@ -108,6 +118,16 @@ Maximum remote MCP HTTP response body, including JSON and SSE envelopes, in byte
 - Scalable: `flow-steward config set FS_MCP_HTTP_RESPONSE_MAX_BYTES=VALUE`, then `flow-steward config apply`
 - Compact (Docker host): `./flow-steward config set FS_MCP_HTTP_RESPONSE_MAX_BYTES=VALUE`, then `./flow-steward config apply`
 - Reset to the default: `FS_MCP_HTTP_RESPONSE_MAX_BYTES=` (an empty value)
+
+### `FS_REQUIRED_ENTITLEMENT_SOURCE`
+
+Platform module ID that must register the entitlement source before the app, worker, and control roles start. Required when FS_ENTITLEMENTS_REQUIRED is enabled. With a required owner, unknown accounts and unresolved concurrent_runs limits cannot acquire a new execution lease.
+
+- Default: `(empty)`
+- Accepts: text
+- Scalable: `flow-steward config set FS_REQUIRED_ENTITLEMENT_SOURCE=VALUE`, then `flow-steward config apply`
+- Compact (Docker host): `./flow-steward config set FS_REQUIRED_ENTITLEMENT_SOURCE=VALUE`, then `./flow-steward config apply`
+- Reset to the default: `FS_REQUIRED_ENTITLEMENT_SOURCE=` (an empty value)
 
 ## Installation settings
 
