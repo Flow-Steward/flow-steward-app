@@ -37,7 +37,8 @@ def test_worker_credential_rotation_keeps_active_environment_readable(tmp_path: 
     env = store.env_path(active)
     env.write_text("FS_BUILD_SHA=target\n")
     store.write_active(active)
-    store.compose_env_path.write_text("FS_COMPOSE_PROJECT_NAME=flow-steward\n")
+    project_name = "flow-steward"
+    store.compose_env_path.write_text(f"FS_COMPOSE_PROJECT_NAME={project_name}\n")
     revision = store.begin_active_publication(
         active, active, target_env_path=env, compose_values={}
     )
