@@ -498,8 +498,12 @@ def test_link_start_needs_a_recent_password_session(
         [(_name, kwargs)] = _FakeService.calls
         assert kwargs["link_user_id"] == PERSON and kwargs["client_address"]
     else:
+        # Refused before the service is called: back to sign-in with a fixed flash
+        # code the login page translates.
         assert _FakeService.calls == []
-        assert "password+again" in response.headers["location"]
+        location = response.headers["location"]
+        assert location.startswith("/login?")
+        assert "flash=link_needs_recent_password" in location
 
 
 def test_the_inviting_administrator_does_not_manage_a_person_before_acceptance() -> None:

@@ -3837,7 +3837,12 @@ class TestJobCommandService:
         assert enqueue_task.call_args.kwargs["project_name"] == "alpha"
         assert enqueue_task.call_args.kwargs["project_config"] == {"project_name": "alpha"}
         assert enqueue_task.call_args.kwargs["extra_state"] == {"workflow_id": "wf-1"}
-        assert enqueue_task.call_args.kwargs["meta"] == {"source_job_id": 15}
+        # Marked as a rerun of job 15: launch admission counts it as a job restart
+        # against the account launch limits.
+        assert enqueue_task.call_args.kwargs["meta"] == {
+            "source_job_id": 15,
+            "rerun_from_job_id": "15",
+        }
         assert enqueue_task.call_args.kwargs["replay_snapshot"] == replay_snapshot
         assert enqueue_task.call_args.kwargs["test_mode"] is True
         build_rerun_workflow_selection.assert_called_once_with(

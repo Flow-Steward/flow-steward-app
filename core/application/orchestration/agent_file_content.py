@@ -140,7 +140,7 @@ class FileProviderError(RuntimeError):
 
 
 def safe_file_provider_error(error: Exception) -> FileProviderError:
-    from core.application.settings.llm_capability_verifier import normalize_verification_error
+    from core.application.settings.llm_error_categories import normalize_verification_error
 
     status = getattr(error, "status_code", None)
     if status is None:
