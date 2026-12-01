@@ -131,6 +131,9 @@ function setupPayload(overrides: Partial<AgentAccessSetup> = {}, mcpUrl = MCP): 
   };
 }
 
+// Relative to now: a fixed date turns the issued token into "Expired" once it passes.
+const TOKEN_EXPIRES_AT = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
 function created(overrides: Partial<AgentAccessIssueResult> = {}): AgentAccessIssueResult {
   return {
     status: "created",
@@ -188,7 +191,7 @@ describe("AiAgentsSection", () => {
     mockedSetup.mockResolvedValue(setupPayload());
     mockedConnections.mockResolvedValue({ connections: [], reminder_days: 7 });
     mockedProjects.mockResolvedValue({ projects: [{ id: "p-1", name: "Shop" }] } as never);
-    mockedToken.mockResolvedValue({ token: { id: "tok-1", label: "AI agent · Local agent", scopes: ["projects.read"], last_used_at: null, expires_at: "2026-11-30T12:00:00Z", allowed_project_ids: [] } });
+    mockedToken.mockResolvedValue({ token: { id: "tok-1", label: "AI agent · Local agent", scopes: ["projects.read"], last_used_at: null, expires_at: TOKEN_EXPIRES_AT, allowed_project_ids: [] } });
     mockedTokens.mockResolvedValue({ tokens: [], total: 0, page: 1, per_page: 25, total_pages: 1 } as never);
   });
 

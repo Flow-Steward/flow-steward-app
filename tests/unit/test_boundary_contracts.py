@@ -96,7 +96,7 @@ def test_detail_route_exposes_canonical_invalid_object_errors(monkeypatch, input
     monkeypatch.setattr(workflows_routes_read, "_get_db", lambda: None)
     monkeypatch.setattr(
         workflows_routes_read,
-        "_resolve_active_workflow_scope_target",
+        "_resolve_registry_workflow_read_target",
         lambda *args: (workflow, None),
     )
 
