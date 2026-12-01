@@ -999,8 +999,10 @@ services:
       <<: [*installation-mode-environment, *otel-export-environment]
       FS_APP_INTERNAL_URL: "http://fs-app:8099"
       FS_DEPLOYMENT_REVISION: ${FS_BUILD_SHA:-}
-      FS_MCP_ISSUER_URL: ${FS_MCP_ISSUER_URL:-http://fs-app:8099}
-      FS_MCP_RESOURCE_URL: ${FS_MCP_RESOURCE_URL:-http://localhost:8100}
+      # Use the same public origin as fs-app for MCP transport and OAuth discovery.
+      FS_PUBLIC_BASE_URL: ${FS_PUBLIC_BASE_URL:-https://localhost:8099}
+      FS_MCP_ISSUER_URL: ${FS_MCP_ISSUER_URL:-}
+      FS_MCP_RESOURCE_URL: ${FS_MCP_RESOURCE_URL:-}
       FS_MCP_FORWARD_SECRET: ${FS_MCP_FORWARD_SECRET:-}
       PYTHONPYCACHEPREFIX: /tmp/flow-steward/pycache
   # AC17-R116: SeaweedFS runs as the user its own image chooses, and that matters.
