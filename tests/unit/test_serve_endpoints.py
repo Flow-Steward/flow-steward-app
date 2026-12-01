@@ -6740,7 +6740,7 @@ class TestJobEndpoints:
                 client.app.state.runtime_container.service_factories, {"db": lambda: mock_bl}
             ),
             patch.object(scheduled_runtime, "_artifact_plane", artifact_plane),
-            patch.object(scheduled_runtime, "_enqueue_task", return_value=556) as enqueue_mock,
+            patch.object(api_routes, "_enqueue_task", return_value=556) as enqueue_mock,
         ):
             resp = client.post(
                 "/api/jobs/55/restart",
@@ -6754,6 +6754,7 @@ class TestJobEndpoints:
         assert kwargs["extra_state"]["workflow_id"] == "weekly_report"
         assert kwargs["extra_state"]["workflow_selection_source"] == "explicit_request"
         assert "workflow_selection_source_original" not in kwargs["meta"]
+        assert kwargs["meta"]["rerun_from_job_id"] == "55"
 
     def test_job_logs_uses_run_config_project_name_when_direct_lookup_fails(self, client):
         try:
