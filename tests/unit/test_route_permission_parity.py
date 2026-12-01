@@ -97,6 +97,9 @@ LOOSENED_ON_PURPOSE: dict[tuple[str, str], dict[str, str]] = {
     ("PATCH", "/api/users/me/locale"): {"session": "aov", "pat": "aov"},
     ("PATCH", "/api/users/me/date-time-format"): {"session": "aov", "pat": "aov"},
     ("POST", "/api/users/me/detect-timezone"): {"session": "aov", "pat": "aov"},
+    # A person signed in through an external provider ends their own session whatever
+    # their role; logout revokes only the session in the request's cookie.
+    ("POST", "/api/auth/logout"): {"external": "aov"},
 }
 
 _ROUTE_TABLE = """
