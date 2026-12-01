@@ -233,7 +233,9 @@ def service_error_response(
         code=str(payload_dict.get("code") or "").strip() or error_code_for_status(status_code),
         extra=extra,
     )
-    return JSONResponse(json_safe_payload(payload), status_code=status_code)
+    retry_after = payload_dict.get("retry_after")
+    headers = {"Retry-After": str(retry_after)} if status_code == 429 and retry_after else None
+    return JSONResponse(json_safe_payload(payload), status_code=status_code, headers=headers)
 
 
 def api_error_response(

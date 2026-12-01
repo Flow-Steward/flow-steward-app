@@ -12,7 +12,7 @@ from core.application.auth.permissions import SYSTEM_ROLE_PERMISSIONS
 from core.application.auth.principal import ResolvedPrincipal
 from core.application.auth.request_principal_runtime import roles_intersect
 from core.application.auth.resolve import normalize_principal
-from core.application.auth.route_permissions import route_admin_only
+from core.application.auth.route_permissions import ModuleRoutePermissionRegistry, route_admin_only
 
 
 def is_admin_only_route(path: str, method: str = "GET") -> bool:
@@ -245,21 +245,36 @@ def test_both_auth_modes_disabled_fail_closed_in_production(monkeypatch) -> None
     assert b"Authentication is not configured" in response.body
 
 
-def test_both_auth_modes_disabled_allows_explicit_dev_override(monkeypatch) -> None:
+@pytest.mark.parametrize(
+    ("method", "path", "mounted", "status"),
+    [
+        ("GET", "/api/projects", True, 204),
+        ("GET", "/api/modules/acme.ledger/exports", True, 204),
+        ("GET", "/api/modules/acme.ledger/entries", True, 403),
+        ("POST", "/api/modules/acme.ledger/exports", True, 403),
+        ("POST", "/api/modules/acme.ledger/exports", False, 204),
+    ],
+)
+def test_explicit_auth_disabled_override_still_requires_rules_for_mounted_module_routes(
+    method, path, mounted, status, monkeypatch
+) -> None:
     monkeypatch.setenv("ENVIRONMENT", "production")
     monkeypatch.setenv("FS_AUTH_ALLOW_DISABLED", "1")
+
+    registry = ModuleRoutePermissionRegistry()
+    registry.register("acme.ledger", methods=("GET",), pattern="exports", permission="jobs.read")
 
     async def _call_next(_request: Request) -> Response:
         return Response(status_code=204)
 
     response = asyncio.run(
         auth_http_runtime.local_auth_middleware(
-            _request("/api/projects", method="GET", headers=[]),
+            _request(path, method=method, headers=[]),
             _call_next,
             local_auth_enabled_fn=lambda: False,
             external_auth_enabled=False,
             is_public_auth_path_fn=lambda _path: False,
-            route_registered_fn=lambda _path, _method: True,
+            route_registered_fn=lambda _path, _method: mounted,
             request_principal_resolver_fn=lambda _request, _bl: None,
             normalize_live_principal_fn=lambda user, **_kwargs: user,
             get_logger_only_fn=lambda: object(),
@@ -284,10 +299,11 @@ def test_both_auth_modes_disabled_allows_explicit_dev_override(monkeypatch) -> N
             path_bootstrap="/bootstrap",
             path_login="/login",
             load_role_permissions_fn=lambda _bl: SYSTEM_ROLE_PERMISSIONS,
+            contributed_route_rules_fn=registry.rules,
         )
     )
 
-    assert response.status_code == 204
+    assert response.status_code == status
 
 
 def test_email_change_self_service_route_allows_local_viewer_without_operator_role() -> None:

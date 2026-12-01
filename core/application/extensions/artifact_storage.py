@@ -9,7 +9,7 @@ import threading
 import time
 import uuid
 from collections import OrderedDict
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -86,6 +86,7 @@ class LocalFilesystemStorageAdapter:
         key_prefix: str = "",
         list_cursor_ttl_seconds: float = LOCAL_STORAGE_CURSOR_TTL_SECONDS,
         list_cursor_max: int = LOCAL_STORAGE_CURSOR_MAX,
+        prepare_root: bool = True,
     ):
         import os
 
@@ -97,8 +98,11 @@ class LocalFilesystemStorageAdapter:
         self._list_cursors: OrderedDict[str, _LocalFilesystemListCursor] = OrderedDict()
         self._list_cursor_lock = threading.RLock()
         self._closed = False
-        os.makedirs(self._root, exist_ok=True)
-        _share_with_storage_group(self._root, bits=_SHARED_DIRECTORY_GROUP_BITS)
+        if prepare_root:
+            os.makedirs(self._root, exist_ok=True)
+            _share_with_storage_group(self._root, bits=_SHARED_DIRECTORY_GROUP_BITS)
+        elif not os.path.isdir(self._root):
+            raise FileNotFoundError("The local artifact storage directory is unavailable")
 
     @staticmethod
     def _close_list_cursor(cursor: _LocalFilesystemListCursor) -> None:
@@ -325,6 +329,58 @@ class LocalFilesystemStorageAdapter:
             os.remove(path)
             return True
         return False
+
+    def delete_exact(
+        self,
+        key: str,
+        *,
+        sha256: str,
+        size_bytes: int,
+        allow_absent: bool,
+        before_delete: Callable[[], None],
+    ) -> bool:
+        """Unlink a verified local file during an exclusive maintenance window."""
+        import os
+        import stat
+
+        path = self._path(key)
+        directory, name = os.path.split(path)
+        root = os.path.realpath(self._root)
+        if os.path.realpath(directory) != os.path.join(
+            root, os.path.relpath(directory, self._root)
+        ):
+            return False
+        directory_fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            try:
+                fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory_fd)
+            except FileNotFoundError:
+                if not allow_absent:
+                    return False
+                before_delete()
+            else:
+                with os.fdopen(fd, "rb") as body:
+                    identity = os.fstat(body.fileno())
+                    if not stat.S_ISREG(identity.st_mode) or identity.st_size != size_bytes:
+                        return False
+                    if (
+                        identity.st_nlink != 1
+                        or hashlib.file_digest(body, "sha256").hexdigest() != sha256
+                    ):
+                        return False
+                    current = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+                    if (identity.st_dev, identity.st_ino) != (current.st_dev, current.st_ino):
+                        return False
+                    before_delete()
+                    os.unlink(name, dir_fd=directory_fd)
+            os.fsync(directory_fd)
+            try:
+                os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+            except FileNotFoundError:
+                return True
+            return False
+        finally:
+            os.close(directory_fd)
 
     def list_key_page(
         self,

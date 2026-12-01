@@ -124,8 +124,8 @@ every registration to the identity it loaded the module under, so a module canno
 register a rule or a page resource in another module's tree. A rule names a
 permission from Core's catalogue, and every kind of caller must hold it: a signed-in
 user, a token, a service account and an internal principal alike. Whether a rule is
-administrator-only follows from the permission and is not the module's choice. A
-write in a module's tree that matches no rule is refused.
+administrator-only follows from the permission. Every request in a module's API
+tree requires a matching rule, including when authentication is disabled.
 
 **Migrations.** A module migration is plain SQL that creates and changes objects in
 the module's own schema. Functions, triggers, rules, procedural blocks, dynamic SQL,
@@ -142,7 +142,7 @@ introduced together with its first consumer.
 | Seam | Behaviour with no module installed |
 | --- | --- |
 | Feature entitlement service: answers whether a feature is entitled and what a numeric limit is, for a given account | No feature is entitled; limits are the instance defaults |
-| Route rules for module API routes: a required permission and feature | No module routes; a write under `/api/modules/` is refused |
+| Route rules for module API routes: a required permission and feature | No module routes; an unmapped request under `/api/modules/` is denied if a handler is mounted |
 | Page registry with host renderers for module pages (section 6) | Core's own pages only |
 | Module schema and its host-run migrations | No module schema |
 
@@ -218,6 +218,34 @@ factory that returns the role's connection store on the role's own database DSN
 (`None` without one), the same kind of object as the app role's
 `service_factories["db"]`. The store is created on first call, so a hook must not
 query the database while it registers.
+
+**Account execution limits.** A source can define the numeric `concurrent_runs`
+limit per account. New worker deliveries and external-agent claims count the
+account's live project execution leases and reserve one atomically. Project caps
+still apply. A capped worker drain processes one delivery before rechecking the
+limit for further work. A limit reduction defers further admissions while existing
+leases drain. A deployment that needs this protection sets
+`FS_REQUIRED_ENTITLEMENT_SOURCE` to the owning module ID. The app and worker refuse
+new admissions if that module did not register the source or the source supplies no
+limit. An optional, absent limit keeps the instance's existing project behavior.
+
+**Account retention policy.** The designated source can supply a complete inline
+policy using the numeric keys `retention_action_logs_days`,
+`retention_job_logs_days`, `retention_trash_days`,
+`retention_terminal_job_checkpoints_days` and `retention_revisions_keep`. Core
+reads the keys together and validates each against the same bounds as its local
+settings. A source can instead implement
+`retention_policy_owner(account_id, default_account_id)` to choose the installation
+account's saved policy or leave the account editing its own policy. Only an
+installation administrator can edit shared policy settings. Tenant administrators
+can read their effective policy and its five fields are read-only.
+
+The Settings API and scheduled account cleanup use the same ownership resolver.
+A required source must supply a complete valid inline policy or declare policy
+ownership. When the required policy is unavailable, Core refuses the Settings
+mutation and skips destructive retention for the affected account. An installation
+without a retention source keeps its account-local settings. Approval journal
+retention continues to follow its account-local settings and feature entitlement.
 
 **Installation administrator on a module route.** A module rule may set
 `requires_installation_admin=True`. Its permission must then be admin-only, so the

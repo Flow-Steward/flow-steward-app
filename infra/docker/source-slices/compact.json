@@ -378,6 +378,7 @@
     "core/application/installer/profile_switch.py",
     "core/application/installer/redaction.py",
     "core/application/jobs/__init__.py",
+    "core/application/jobs/account_execution_limit.py",
     "core/application/jobs/artifact_cleanup_recovery.py",
     "core/application/jobs/artifact_cleanup_runtime.py",
     "core/application/jobs/child_invocation_projection.py",
@@ -385,6 +386,7 @@
     "core/application/jobs/enqueue_task_handler.py",
     "core/application/jobs/execution_contracts.py",
     "core/application/jobs/failure_summary.py",
+    "core/application/jobs/generated_result_cleanup.py",
     "core/application/jobs/invoke_child_cancellation.py",
     "core/application/jobs/invoke_child_link_repository.py",
     "core/application/jobs/job_artifact_access.py",
@@ -427,6 +429,7 @@
     "core/application/jobs/workflow_identity.py",
     "core/application/jobs/workflow_knowledge_sync_requests.py",
     "core/application/jobs/workflow_knowledge_sync_runtime.py",
+    "core/application/jobs/workflow_launch_admission.py",
     "core/application/jobs/workflow_pause_persistence.py",
     "core/application/jobs/workflow_result_links.py",
     "core/application/jobs/workflow_resume_execution_service.py",
@@ -970,6 +973,7 @@
     "core/application/security/observability_service.py",
     "core/application/security/policy_service.py",
     "core/application/settings/__init__.py",
+    "core/application/settings/account_storage_quota.py",
     "core/application/settings/date_time_format.py",
     "core/application/settings/embedding_credentials.py",
     "core/application/settings/embedding_repository.py",
@@ -992,6 +996,7 @@
     "core/application/settings/official_model_discovery.py",
     "core/application/settings/platform_contracts.py",
     "core/application/settings/platform_module_views.py",
+    "core/application/settings/retention_policy.py",
     "core/application/settings/timezone_service.py",
     "core/application/settings/ui_i18n.py",
     "core/application/tabular_feed/__init__.py",
@@ -1037,6 +1042,7 @@
     "core/application/tooling/ops/deployment_doctor_common.py",
     "core/application/tooling/ops/deployment_doctor_live.py",
     "core/application/tooling/ops/deployment_doctor_static.py",
+    "core/application/tooling/ops/managed_job_retention.py",
     "core/application/tooling/ops/profile_benchmark_prepare.py",
     "core/application/tooling/ops/profile_benchmark_run.py",
     "core/application/tooling/ops/retention_cleanup.py",
@@ -1784,6 +1790,7 @@
     "core/infrastructure/runtime/app_factory.py",
     "core/infrastructure/runtime/app_lifecycle_runtime.py",
     "core/infrastructure/runtime/artifact_storage_factory.py",
+    "core/infrastructure/runtime/artifact_storage_quota.py",
     "core/infrastructure/runtime/compact/__init__.py",
     "core/infrastructure/runtime/compact/bootstrap.py",
     "core/infrastructure/runtime/compact/extension_dependencies.py",
@@ -1928,6 +1935,14 @@
     "core/infrastructure/tooling/process_runner.py"
   ],
   "dynamic_paths": [
+    {
+      "path": "core/application/jobs/generated_result_cleanup_executor.py",
+      "consumer": "enterprise_saas.cleanup: platform module maintenance command executor"
+    },
+    {
+      "path": "core/application/jobs/generated_result_cleanup_offline.py",
+      "consumer": "enterprise_saas.cleanup: platform module maintenance command offline checks"
+    },
     {
       "path": "core/entrypoints/cli/ops/candidate_runtime_preflight.py",
       "consumer": "core.infrastructure.lifecycle.docker_gateway:DockerLifecycleGateway.compact_candidate_preflight (Docker exec python -m)"

@@ -9,6 +9,7 @@ from functools import partial
 from core.application.management.guards import registry_read_workflow_ids, workflow_has_place_limit
 from core.application.management.registry_name_conflicts import workflow_row_visible
 from core.application.management.scope import ScopeContext
+from core.application.registry.workflow_account import workflow_owner
 from core.entrypoints.admin.workflows_common import *  # NOSONAR
 from core.entrypoints.admin.workflows_projection import *  # NOSONAR
 
@@ -357,8 +358,9 @@ def _raise_portability_http_error(exc: WorkflowPortabilityError) -> None:
 
 def _assert_workflow_policy(db, workflow_id: str, action: str, *, operation: str) -> None:
     """Refuse *operation* on a protected workflow, the projected row deciding first."""
-    service = _get_workflow_portability_service(db)
-    projected_workflow = _resolve_workflow_row(db, workflow_id)
+    account_id = workflow_owner()
+    service = _get_workflow_portability_service(db, account_id=account_id)
+    projected_workflow = _resolve_workflow_row(db, workflow_id, account_id=account_id)
     try:
         if isinstance(projected_workflow, dict):
             check = getattr(service, f"assert_{operation}_allowed_for")

@@ -8,6 +8,10 @@ from urllib.parse import urlparse
 
 import httpx
 
+from core.application.jobs.generated_result_cleanup import (
+    GENERATED_RESULT_SOURCE,
+    HTTP_REQUEST_RESULT,
+)
 from core.application.orchestration.http_request_auth import (
     _input_auth_headers_and_object,
     _presented_input_auth,
@@ -811,7 +815,10 @@ def _execute_http_request_step(
             secret_boundary.ensure_safe({"filename": filename, "content_type": content_type})
             try:
                 handle, meta = plane.create_artifact_from_stream(
-                    owner_scope=_owner_scope_from_state(runtime_state),
+                    owner_scope={
+                        **_owner_scope_from_state(runtime_state),
+                        GENERATED_RESULT_SOURCE: HTTP_REQUEST_RESULT,
+                    },
                     run_id=str(
                         runtime_state.get("run_id") or runtime_state.get("job_id") or "http_request"
                     ),

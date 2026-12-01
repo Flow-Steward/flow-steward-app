@@ -16,6 +16,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
+from core.application.settings.platform_contracts import CoreEntitlementService
+from core.application.settings.retention_policy import (
+    RetentionPolicyUnavailable,
+    resolve_retention_policy_source,
+)
+from core.application.tooling.ops.managed_job_retention import run_managed_job_retention
 from core.application.tooling.ops.retention_cleanup_common import (
     psycopg_runtime,
     resolve_observability_dsn,
@@ -41,6 +47,7 @@ from core.application.tooling.ops.retention_repository import (
     _list_trashed_entity_ids,
     _table_exists,
 )
+from core.infrastructure.config.connection_strings import resolve_postgres_dsn
 from core.infrastructure.config.runtime_env import runtime_env as _runtime_env
 
 try:
@@ -83,6 +90,7 @@ EVENT_RETENTION_WHERE = (
 
 
 logger = logging.getLogger(__name__)
+_UNKNOWN_STORAGE_LIMIT = -1
 
 
 @dataclass(frozen=True)
@@ -97,6 +105,8 @@ class AccountRetentionPolicy:
     #: positive value keeps them that many days instead, but only for an account
     #: entitled to the approval journal (ADR 0082).
     approval_journal_retention_days: int = 0
+    preserve_jobs: bool = False
+    managed_storage_cleanup: bool = False
 
 
 @dataclass
@@ -120,6 +130,7 @@ class RetentionConfig:
     #: ``None`` here (no entitlement service) means it is never known, so an account
     #: with a positive journal retention keeps every journal row in that pass.
     journal_entitled: Callable[[str], bool | None] | None = None
+    storage_entitlements: CoreEntitlementService | None = None
 
 
 def _connect_psycopg_runtime(dsn: str):
@@ -208,6 +219,8 @@ def _cleanup_terminal_jobs(
     deleted = 0
     failed = 0
     for policy in policies:
+        if policy.preserve_jobs:
+            continue
         job_ids = _list_terminal_job_ids(
             cur,
             cache=cache,
@@ -292,6 +305,8 @@ def _cleanup_trashed_entities(
 
     for policy in policies:
         for table, id_col in _TRASH_ENTITY_TABLES:
+            if table == "jobs" and policy.preserve_jobs:
+                continue
             entity_ids = _list_trashed_entity_ids(
                 cur,
                 cache=cache,
@@ -375,44 +390,68 @@ def _resolve_account_retention_policies(
 
     with conn.cursor() as cur:
         account_ids = _list_account_ids(cur, cache=cache)
+        inventory_accounts = set()
+        if _table_exists(cur, cache, "account_storage_inventory"):
+            cur.execute("SELECT account_id FROM account_storage_inventory")
+            inventory_accounts = {str(row[0]) for row in cur.fetchall()}
+
+    entitlements = cfg.storage_entitlements
+    required_source = (_runtime_env.get("FS_REQUIRED_ENTITLEMENT_SOURCE") or "").strip()
+    storage_limit = getattr(entitlements, "limit", None)
+    overrides = {
+        "job_logs_days": cfg.job_logs_days_override,
+        "action_logs_days": cfg.action_logs_days_override,
+        "trash_days": cfg.trash_days_override,
+        "terminal_job_checkpoints_days": cfg.terminal_job_checkpoints_days_override,
+        "revisions_keep": cfg.revisions_keep_override,
+    }
+
+    settings_by_account: dict[str, dict[str, Any]] = {}
+
+    def settings_for(account_id: str) -> dict[str, Any]:
+        if account_id not in settings_by_account:
+            settings_by_account[account_id] = system_settings_store.get_retention_settings(
+                conn=conn,
+                table_exists=_exists,
+                defaults=cfg.retention_defaults,
+                account_id=account_id,
+            )
+        return settings_by_account[account_id]
 
     policies: list[AccountRetentionPolicy] = []
     for account_id in account_ids:
-        settings = system_settings_store.get_retention_settings(
-            conn=conn,
-            table_exists=_exists,
-            defaults=cfg.retention_defaults,
-            account_id=account_id,
+        try:
+            source = resolve_retention_policy_source(
+                account_id, entitlements, required_source=required_source
+            )
+        except RetentionPolicyUnavailable:
+            logger.warning(
+                "Skipping account retention because its policy is unavailable: %s", account_id
+            )
+            continue
+
+        settings = settings_for(account_id)
+        effective = source.values_from(settings_for(source.settings_account_id))
+        if not source.managed:
+            effective.update(
+                {field: override for field, override in overrides.items() if override is not None}
+            )
+        storage_capacity = (
+            storage_limit(account_id, "storage_bytes", on_source_failure=_UNKNOWN_STORAGE_LIMIT)
+            if callable(storage_limit)
+            else None
         )
+        storage_inventory_ready = account_id in inventory_accounts
+        managed_storage = storage_capacity is not None and storage_capacity >= 0
         policies.append(
             AccountRetentionPolicy(
                 account_id=account_id,
-                job_logs_days=(
-                    cfg.job_logs_days_override
-                    if cfg.job_logs_days_override is not None
-                    else int(settings["job_logs_days"])
-                ),
-                action_logs_days=(
-                    cfg.action_logs_days_override
-                    if cfg.action_logs_days_override is not None
-                    else int(settings["action_logs_days"])
-                ),
-                trash_days=(
-                    cfg.trash_days_override
-                    if cfg.trash_days_override is not None
-                    else int(settings["trash_days"])
-                ),
-                terminal_job_checkpoints_days=(
-                    cfg.terminal_job_checkpoints_days_override
-                    if cfg.terminal_job_checkpoints_days_override is not None
-                    else int(settings["terminal_job_checkpoints_days"])
-                ),
-                revisions_keep=(
-                    cfg.revisions_keep_override
-                    if cfg.revisions_keep_override is not None
-                    else int(settings["revisions_keep"])
-                ),
+                **effective,
                 approval_journal_retention_days=_journal_days(settings),
+                managed_storage_cleanup=managed_storage and storage_inventory_ready,
+                preserve_jobs=storage_capacity == _UNKNOWN_STORAGE_LIMIT
+                or storage_inventory_ready
+                or managed_storage,
             )
         )
     return policies
@@ -744,6 +783,24 @@ def run_cleanup(dsn: str, cfg: RetentionConfig) -> dict[str, int]:
     if stats["artifact_cleanup_failed"]:
         raise RuntimeError("artifact cleanup journal finalization failed after database commit")
 
+    managed_policies = [policy for policy in account_policies if policy.managed_storage_cleanup]
+    if managed_policies:
+        if resolve_postgres_dsn() == dsn:
+            with _connect_psycopg_runtime(dsn) as managed_conn:
+                managed_conn.autocommit = True
+                jobs, trash, failed = run_managed_job_retention(
+                    managed_conn,
+                    storage=artifact_storage,
+                    policies=managed_policies,
+                    dry_run=cfg.dry_run,
+                    child_tables=_JOB_CHILD_TABLES,
+                )
+            stats["jobs"] += jobs
+            stats["trash"] += trash
+            stats["artifact_cleanup_failed"] += failed
+        else:
+            logger.warning("Managed job retention requires the primary database")
+
     return stats
 
 
@@ -763,7 +820,9 @@ def run_scheduled_retention(
     ``entitlement_service`` answers whether an account keeps approval journal rows
     past their jobs. Without one (or one without ``entitlement_status``) the answer
     is unknown, and an account with a positive journal retention keeps every
-    journal row in that pass.
+    journal row in that pass. The service also supplies operator-managed
+    retention settings and identifies accounts with a storage cap before their
+    storage inventory is ready.
     """
     resolved_dsn = resolve_observability_dsn(dsn)
     defaults = argparse.Namespace(
@@ -781,6 +840,7 @@ def run_scheduled_retention(
     entitlement_status = getattr(entitlement_service, "entitlement_status", None)
     if callable(entitlement_status):
         cfg.journal_entitled = lambda account_id: entitlement_status(account_id, "approval_journal")
+    cfg.storage_entitlements = entitlement_service
     stats = run_cleanup(resolved_dsn, cfg)
     logger.info(
         "Retention pass removed %s",

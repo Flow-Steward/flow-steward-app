@@ -22,10 +22,14 @@ from collections.abc import Iterator
 from typing import Any
 
 from fastapi import APIRouter, Request, Response
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
 from core.application.extensions.runtime_grants import PLATFORM_SERVED_ARTIFACT_PATH
+from core.application.settings.account_storage_quota import (
+    StorageQuotaExceededError,
+    StorageQuotaInventoryRequiredError,
+)
 from core.infrastructure.security.artifact_access_tokens import (
     HEADER_NAME,
     ArtifactAccessTokenError,
@@ -56,21 +60,22 @@ def _refused(detail: str) -> Response:
 def create_extension_artifacts_router(*, artifact_plane: Any, logger: Any) -> APIRouter:
     router = APIRouter(tags=["extension-artifacts"])
 
-    def _authorized(request: Request, *, kind: str, object_id: str, method: str) -> bool:
+    def _access_claims(
+        request: Request, *, kind: str, object_id: str, method: str
+    ) -> dict[str, Any] | None:
         try:
-            verify_artifact_access_token(
+            return verify_artifact_access_token(
                 str(request.headers.get(HEADER_NAME) or ""),
                 object_id=object_id,
                 kind=kind,
                 method=method,
             )
         except ArtifactAccessTokenError:
-            return False
-        return True
+            return None
 
     @router.get(_ROUTE, operation_id="get_extension_artifact_content")
     async def get_extension_artifact_content(request: Request, kind: str, object_id: str):
-        if not _authorized(request, kind=kind, object_id=object_id, method="GET"):
+        if _access_claims(request, kind=kind, object_id=object_id, method="GET") is None:
             return _refused(_REFUSED)
         if kind != "artifact":
             return _refused(_REFUSED)
@@ -101,11 +106,19 @@ def create_extension_artifacts_router(*, artifact_plane: Any, logger: Any) -> AP
 
     @router.put(_ROUTE, operation_id="put_extension_artifact_content")
     async def put_extension_artifact_content(request: Request, kind: str, object_id: str):
-        if not _authorized(request, kind=kind, object_id=object_id, method="PUT"):
+        claims = _access_claims(request, kind=kind, object_id=object_id, method="PUT")
+        if claims is None:
             return _refused(_REFUSED)
-        if kind != "artifact":
+        if kind not in {"artifact", "dataset"}:
             return _refused(_REFUSED)
-        body = await _bounded_body(request)
+        writer = getattr(artifact_plane, f"write_{kind}_content", None)
+        if not callable(writer):
+            return _refused(_REFUSED)
+        signed_limit = claims.get("max_size_bytes")
+        max_size_bytes = _MAX_UPLOAD_BYTES
+        if type(signed_limit) is int and signed_limit > 0:
+            max_size_bytes = min(max_size_bytes, signed_limit)
+        body = await _bounded_body(request, max_size_bytes=max_size_bytes)
         if body is None:
             return Response(
                 content='{"error":"Artifact upload is too large"}',
@@ -115,11 +128,13 @@ def create_extension_artifacts_router(*, artifact_plane: Any, logger: Any) -> AP
         try:
             # P2: storage I/O is synchronous; run inline it stalled every other request.
             written = await run_in_threadpool(
-                artifact_plane.write_artifact_content,
+                writer,
                 object_id,
                 body=body,
                 content_type=str(request.headers.get("content-type") or ""),
             )
+        except (StorageQuotaExceededError, StorageQuotaInventoryRequiredError) as exc:
+            return JSONResponse(exc.payload, status_code=exc.status_code)
         except ValueError:
             # An artifact body is written once; a second attempt with a live token is
             # refused here rather than trusted to the extension's own bookkeeping.
@@ -131,7 +146,7 @@ def create_extension_artifacts_router(*, artifact_plane: Any, logger: Any) -> AP
                 status_code=503,
                 media_type=_JSON,
             )
-        if written is None:
+        if written is None or (kind == "dataset" and not written.get("sha256")):
             return Response(
                 content='{"error":"Artifact upload could not be stored"}',
                 status_code=503,
@@ -142,7 +157,7 @@ def create_extension_artifacts_router(*, artifact_plane: Any, logger: Any) -> AP
     return router
 
 
-async def _bounded_body(request: Request) -> bytes | None:
+async def _bounded_body(request: Request, *, max_size_bytes: int | None = None) -> bytes | None:
     """The request body, or None as soon as it is known to exceed the limit.
 
     P2: the body was read in full and measured afterwards, so a client could make the
@@ -150,14 +165,15 @@ async def _bounded_body(request: Request) -> bytes | None:
     refused before anything is read; an undeclared or understated one is refused at
     the chunk that crosses it.
     """
+    limit = _MAX_UPLOAD_BYTES if max_size_bytes is None else max_size_bytes
     declared = str(request.headers.get("content-length") or "").strip()
-    if declared.isdigit() and int(declared) > _MAX_UPLOAD_BYTES:
+    if declared.isdigit() and int(declared) > limit:
         return None
     chunks: list[bytes] = []
     received = 0
     async for chunk in request.stream():
         received += len(chunk)
-        if received > _MAX_UPLOAD_BYTES:
+        if received > limit:
             return None
         chunks.append(chunk)
     return b"".join(chunks)

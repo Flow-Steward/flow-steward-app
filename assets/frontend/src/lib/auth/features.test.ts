@@ -3,22 +3,22 @@ import { featureState, holdsAnyEntitlement, requiredEntitlements } from "@/lib/a
 type Session = Parameters<typeof featureState>[0];
 
 describe("featureState", () => {
-  const endpoint = "/api/modules/acme.approvals/approval-steps";
+  const endpoint = "/api/modules/acme.reference/records";
 
   it("is enabled only with the flag on and an endpoint named", () => {
-    expect(featureState({ feature_flags: { approval_assignees: true }, feature_endpoints: { approval_assignees: endpoint } }, "approval_assignees"))
+    expect(featureState({ feature_flags: { reference_records: true }, feature_endpoints: { reference_records: endpoint } }, "reference_records"))
       .toEqual({ enabled: true, endpoint });
   });
 
   const disabled: Array<[string, Session]> = [
     ["no session", null],
-    ["no flag", { feature_flags: {}, feature_endpoints: { approval_assignees: endpoint } }],
-    ["flag off", { feature_flags: { approval_assignees: false }, feature_endpoints: { approval_assignees: endpoint } }],
-    ["no endpoints", { feature_flags: { approval_assignees: true } }],
-    ["blank endpoint", { feature_flags: { approval_assignees: true }, feature_endpoints: { approval_assignees: "  " } }],
+    ["no flag", { feature_flags: {}, feature_endpoints: { reference_records: endpoint } }],
+    ["flag off", { feature_flags: { reference_records: false }, feature_endpoints: { reference_records: endpoint } }],
+    ["no endpoints", { feature_flags: { reference_records: true } }],
+    ["blank endpoint", { feature_flags: { reference_records: true }, feature_endpoints: { reference_records: "  " } }],
   ];
   it.each(disabled)("is disabled with %s", (_label, session) => {
-    expect(featureState(session, "approval_assignees")).toEqual({ enabled: false, endpoint: "" });
+    expect(featureState(session, "reference_records")).toEqual({ enabled: false, endpoint: "" });
   });
 });
 

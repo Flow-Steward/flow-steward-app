@@ -38,6 +38,22 @@ class DatasetOperationsMixin:
     _datasets: dict[str, dict[str, Any]]
     _persist_owner_manifest: _PersistOwnerManifest
 
+    def write_dataset_content(
+        self, dataset_id: str, *, body: bytes, content_type: str = ""
+    ) -> dict[str, Any] | None:
+        row = self.get_dataset(dataset_id)
+        if not row:
+            return None
+        if row.get("sha256"):
+            raise ValueError("Dataset bodies are immutable once written")
+        resolved_type = content_type or row.get("content_type") or APPLICATION_JSON_VALUE
+        return self._write_granted_body(
+            row,
+            body,
+            content_type=resolved_type,
+            finalize=lambda: self.finalize_dataset_upload(dataset_id, content_type=resolved_type),
+        )
+
     def create_dataset(
         self,
         *,
@@ -75,6 +91,7 @@ class DatasetOperationsMixin:
         }
         # Persist a recovery pointer before the body. If the process or final
         # sidecar write fails, a restarted sweeper can still find the exact body.
+        quota = self.reserve_storage_body(reservation, len(body))
         manifest = _replay_owner_manifest(reservation, kind="dataset")
         manifest_key = manifest[0] if manifest is not None else None
         try:
@@ -100,6 +117,8 @@ class DatasetOperationsMixin:
                 json.dumps(meta, ensure_ascii=False, separators=(",", ":")).encode("utf-8"),
                 content_type=APPLICATION_JSON_VALUE,
             )
+            if quota is not None:
+                quota.commit(meta["size_bytes"])
         except Exception:
             body_absent = False
             try:
@@ -107,6 +126,11 @@ class DatasetOperationsMixin:
                 body_absent = deleted or self._storage.stat(object_key) is None
             except Exception:
                 body_absent = False
+            if body_absent and quota is not None:
+                try:
+                    quota.abort()
+                except Exception:
+                    body_absent = False
             if body_absent:
                 with contextlib.suppress(Exception):
                     self._storage.delete(metadata_key)
@@ -210,6 +234,7 @@ class DatasetOperationsMixin:
                 self._storage.delete(object_key)
                 if self._storage.stat(object_key) is not None:
                     return False
+                self.release_storage_body(row)
             representation_key = f"datasets/{dataset_id}/representations/rows.ndjson"
             self._storage.delete(representation_key)
             self._storage.delete(f"{representation_key}.json")
@@ -217,6 +242,7 @@ class DatasetOperationsMixin:
                 return False
             if self._storage.stat(f"{representation_key}.json") is not None:
                 return False
+            self.release_storage_body(row, object_key=representation_key)
             claim_key = f"_replay_owners/dataset/{dataset_id}.json"
             self._storage.delete(claim_key)
             if self._storage.stat(claim_key) is not None:
@@ -251,6 +277,8 @@ class DatasetOperationsMixin:
         if safe_method == "GET" and unavailable:
             return ""
         if safe_method == "PUT":
+            if self.requires_mediated_upload(row):
+                return ""
             if (
                 str(row.get("upload_status") or "").strip().lower() == "rejected"
                 or str(row.get("upload_error") or "").strip()
@@ -286,11 +314,22 @@ class DatasetOperationsMixin:
             materialize_dataset_representation,
         )
 
+        write_guard = None
+        if self.requires_mediated_upload(row):
+
+            def write_guard(object_key: str, size_bytes: int):
+                return self.protect_storage_body_write(
+                    {**row, "object_key": object_key},
+                    size_bytes=size_bytes,
+                    metadata_key=f"{object_key}.json",
+                )
+
         return materialize_dataset_representation(
             self._storage,
             row,
             content_type=content_type,
             max_size_bytes=max_size_bytes,
+            write_guard=write_guard,
         )
 
     def dataset_representation_presigned_url(

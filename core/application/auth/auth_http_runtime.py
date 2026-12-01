@@ -293,8 +293,7 @@ async def _module_machine_refusal(
 
     No blanket rule of the machine branch applies there: the declared permission must
     be held through the principal's roles and the stored role permissions, the mapping
-    a person's request uses. A route no module rule maps is a read under the generic
-    ``platform.read`` rule or an unmapped write, refused to everybody.
+    a person's request uses. An unmapped module route is refused.
     """
     if match is None or match.permission is None:
         return JSONResponse({"error": err_route_not_mapped}, status_code=403)
@@ -373,18 +372,19 @@ async def local_auth_middleware(
     path = str(request.url.path or "")
     method = str(request.method or "GET").upper()
     dev_principal = mcp_dev_system_principal(request)
-    if not (local_auth_enabled or external_enabled):
-        if dev_principal is None and _auth_disabled_override_allowed():
-            return await call_next(request)
-        if dev_principal is None:
+    module_tree = is_module_api_path(path)
+    auth_disabled = not (local_auth_enabled or external_enabled) and dev_principal is None
+    if auth_disabled:
+        if not _auth_disabled_override_allowed():
             return JSONResponse({"error": "Authentication is not configured"}, status_code=503)
+        if not module_tree:
+            return await call_next(request)
 
     if path in PROTOCOL_PATHS:
         # ADR 0047 decision 4: the protocol endpoints authenticate the client by the
         # protocol itself and never derive identity from a cookie or a bearer.
         return await call_next(request)
 
-    public_auth_path = bool(is_public_auth_path_fn(path))
     if callable(route_registered_fn):
         try:
             if not route_registered_fn(path, method):
@@ -392,6 +392,13 @@ async def local_auth_middleware(
         except Exception:
             pass
 
+    if auth_disabled:
+        rules = _contributed_route_rules(contributed_route_rules_fn)
+        if route_permission(method, path, rules) is None:
+            return JSONResponse({"error": err_route_not_mapped}, status_code=403)
+        return await call_next(request)
+
+    public_auth_path = bool(is_public_auth_path_fn(path))
     auth_source = ""
     token_source = ""
     bl = None
@@ -531,9 +538,7 @@ async def local_auth_middleware(
     authoring_validate = _is_workflow_authoring_validate(path, method)
     machine = is_machine_principal(user)
     contributed_rules = _contributed_route_rules(contributed_route_rules_fn)
-    # ADR 0082: a module's API tree is decided by its own rules, else the generic read
-    # rule; no own-account or machine-write default reaches into it.
-    module_tree = is_module_api_path(path)
+    # ADR 0082: a module's API tree requires a matching module rule.
     module_match = route_permission(method, path, contributed_rules) if module_tree else None
     # ADR 0076 §3: token scopes and service accounts keep their rules. A former
     # admin-only route, a delete and creating workflows need admin:all from a token and

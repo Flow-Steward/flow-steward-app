@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime
 from typing import Any
 
@@ -13,6 +15,7 @@ from core.infrastructure.db import psycopg_runtime as psycopg_runtime
 _PROJECT_EXECUTION_SLOTS_TABLE = "project_execution_slots"
 _PROJECT_POLICIES_TABLE = "project_policies"
 _PROJECT_LEASE_LOCK_NAMESPACE = 43191
+_ACCOUNT_EXECUTION_LOCK_NAMESPACE = 43192
 
 
 def normalize_project_execution_lease_row(
@@ -169,6 +172,67 @@ def _release_project_execution_lock(cur, project_id: str) -> None:
     )
 
 
+def _project_account_id(cur, project_id: str) -> str:
+    cur.execute("SELECT account_id FROM projects WHERE id = %s", (project_id,))
+    row = cur.fetchone()
+    return str(row["account_id"]) if row else ""
+
+
+@contextmanager
+def _account_execution_lock(cur, account_id: str) -> Iterator[None]:
+    # The worker uses autocommit. Keep the session lock through each committed
+    # admission or renewal so a sibling sees the last lease state.
+    key = (_ACCOUNT_EXECUTION_LOCK_NAMESPACE, _project_execution_lock_key(account_id))
+    cur.execute("SELECT pg_advisory_lock(%s, %s)", key)
+    try:
+        yield
+    finally:
+        cur.execute("SELECT pg_advisory_unlock(%s, %s)", key)
+
+
+@contextmanager
+def _account_execution_admission(
+    cur, project_id: str, account_execution_limit: Callable[[str], int | None] | None
+) -> Iterator[tuple[str, int | None]]:
+    if account_execution_limit is None:
+        yield "", None
+        return
+    account_id = _project_account_id(cur, project_id)
+    if not account_id:
+        yield "", 0
+        return
+    with _account_execution_lock(cur, account_id):
+        limit = account_execution_limit(account_id)
+        if limit is not None:
+            yield account_id, limit
+            return
+    yield account_id, None
+
+
+def _count_active_account_execution_rows(cur, account_id: str) -> int:
+    cur.execute(
+        """
+        SELECT COUNT(*) AS count
+        FROM project_execution_slots AS slot
+        JOIN projects AS project ON project.id = slot.project_id
+        WHERE project.account_id = %s AND slot.expires_at > now()
+        """,
+        (account_id,),
+    )
+    return int(cur.fetchone()["count"])
+
+
+def _active_slot_token_exists(cur, *, project_id: str, lease_token: str) -> bool:
+    cur.execute(
+        """
+        SELECT 1 FROM project_execution_slots
+        WHERE project_id = %s AND lease_token = %s AND expires_at > now()
+        """,
+        (project_id, lease_token),
+    )
+    return cur.fetchone() is not None
+
+
 def _update_slot_lease_row(
     *,
     cur,
@@ -184,8 +248,8 @@ def _update_slot_lease_row(
         f"""
         UPDATE {_PROJECT_EXECUTION_SLOTS_TABLE}
         SET
-            heartbeat_at = now(),
-            expires_at = now() + make_interval(secs => %s),
+            heartbeat_at = clock_timestamp(),
+            expires_at = clock_timestamp() + make_interval(secs => %s),
             active_job_id = %s,
             drain_status = %s,
             updated_at = now()
@@ -193,6 +257,7 @@ def _update_slot_lease_row(
             project_id = %s
             AND worker_instance_id = %s
             AND lease_token = %s
+            AND expires_at > clock_timestamp()
         RETURNING
             project_id,
             worker_instance_id,
@@ -276,6 +341,7 @@ def acquire_project_execution_lease(
     ttl_seconds: int = 45,
     drain_status: str = "acquired",
     active_job_id: str | None = None,
+    account_execution_limit: Callable[[str], int | None] | None = None,
 ) -> dict[str, Any] | None:
     if not _slots_table_exists(table_exists):
         return None
@@ -288,21 +354,43 @@ def acquire_project_execution_lease(
     normalized_token = str(lease_token or "").strip() or uuid.uuid4().hex
     normalized_ttl = max(15, coerce_int(ttl_seconds, 45))
     normalized_status = str(drain_status or "acquired").strip() or "acquired"
-    with conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur:
+    with (
+        conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur,
+        _account_execution_admission(cur, normalized_project_id, account_execution_limit) as (
+            account_id,
+            account_limit,
+        ),
+    ):
+        if account_limit == 0:
+            return None
         _with_project_execution_lock(cur, normalized_project_id)
         try:
-            existing = _update_slot_lease_row(
-                cur=cur,
-                coerce_int=coerce_int,
-                project_id=normalized_project_id,
-                worker_instance_id=normalized_worker_id,
-                lease_token=normalized_token,
-                ttl_seconds=normalized_ttl,
-                drain_status=normalized_status,
-                active_job_id=active_job_id,
-            )
-            if existing:
-                return existing
+            if account_limit is not None:
+                if _count_active_account_execution_rows(cur, account_id) >= account_limit:
+                    return None
+                # A second claim cannot spend an existing account slot, even
+                # when two callers provide the same explicit lease token.
+                if lease_token:
+                    if _active_slot_token_exists(
+                        cur, project_id=normalized_project_id, lease_token=normalized_token
+                    ):
+                        return None
+                    # A supplied stale token must not authorize heartbeats for
+                    # the next run. A capped claim always issues a fresh token.
+                    normalized_token = uuid.uuid4().hex
+            else:
+                existing = _update_slot_lease_row(
+                    cur=cur,
+                    coerce_int=coerce_int,
+                    project_id=normalized_project_id,
+                    worker_instance_id=normalized_worker_id,
+                    lease_token=normalized_token,
+                    ttl_seconds=normalized_ttl,
+                    drain_status=normalized_status,
+                    active_job_id=active_job_id,
+                )
+                if existing:
+                    return existing
 
             _prune_project_execution_rows(
                 cur=cur,
@@ -368,7 +456,12 @@ def acquire_project_execution_lease(
             row = cur.fetchone()
         finally:
             _release_project_execution_lock(cur, normalized_project_id)
-    return normalize_project_execution_lease_row(dict(row), coerce_int=coerce_int) if row else None
+    if not row:
+        return None
+    lease = normalize_project_execution_lease_row(dict(row), coerce_int=coerce_int)
+    if account_limit is not None:
+        lease["account_execution_capped"] = True
+    return lease
 
 
 def heartbeat_project_execution_lease(
@@ -382,6 +475,7 @@ def heartbeat_project_execution_lease(
     ttl_seconds: int = 45,
     drain_status: str = "draining",
     active_job_id: str | None = None,
+    serialize_account: bool = False,
 ) -> dict[str, Any] | None:
     if not _slots_table_exists(table_exists):
         return None
@@ -393,19 +487,20 @@ def heartbeat_project_execution_lease(
     normalized_ttl = max(15, coerce_int(ttl_seconds, 45))
     normalized_status = str(drain_status or "draining").strip() or "draining"
     with conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur:
-        slot_row = _update_slot_lease_row(
-            cur=cur,
-            coerce_int=coerce_int,
-            project_id=normalized_project_id,
-            worker_instance_id=normalized_worker_id,
-            lease_token=normalized_token,
-            ttl_seconds=normalized_ttl,
-            drain_status=normalized_status,
-            active_job_id=active_job_id,
-        )
-        if slot_row:
-            return slot_row
-    return None
+        account_id = _project_account_id(cur, normalized_project_id) if serialize_account else ""
+        if serialize_account and not account_id:
+            return None
+        with _account_execution_lock(cur, account_id) if account_id else nullcontext():
+            return _update_slot_lease_row(
+                cur=cur,
+                coerce_int=coerce_int,
+                project_id=normalized_project_id,
+                worker_instance_id=normalized_worker_id,
+                lease_token=normalized_token,
+                ttl_seconds=normalized_ttl,
+                drain_status=normalized_status,
+                active_job_id=active_job_id,
+            )
 
 
 def release_project_execution_lease(

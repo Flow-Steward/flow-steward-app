@@ -618,14 +618,6 @@ class ProjectQueryServiceCoreMixin:
             raise ServiceUnavailableError(DATABASE_NOT_CONFIGURED_MESSAGE)
         self._require_project_in_scope(bl, str(project_id), resolved)
 
-        if not is_default_workflow_catalog_account(resolved):
-            return ProjectWorkflowBindingsView(
-                project_id=str(project_id),
-                workflow_ids=[],
-                operator_default_workflow_id="",
-                project_workflows=[],
-            )
-
         # enabled_only=False so a disabled-but-present binding still shows;
         # include_deleted=False so one the operator removed does not.
         project_workflows = (

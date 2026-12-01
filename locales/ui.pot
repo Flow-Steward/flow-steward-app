@@ -25534,10 +25534,19 @@ msgstr ""
 msgid "settings.retention.job_logs.help"
 msgstr ""
 
+msgid "settings.retention.job_logs.purge_hint"
+msgstr ""
+
 msgid "settings.retention.job_logs.title"
 msgstr ""
 
 msgid "settings.retention.load_failed"
+msgstr ""
+
+msgid "settings.retention.managed_description"
+msgstr ""
+
+msgid "settings.retention.managed_unavailable"
 msgstr ""
 
 msgid "settings.retention.policy_scope"
@@ -31705,112 +31714,7 @@ msgstr ""
 msgid "react.workflows.approval_waiting_for_assigned"
 msgstr ""
 
-msgid "react.workflows.approvers"
-msgstr ""
-
-msgid "react.workflows.approvers_after_save"
-msgstr ""
-
-msgid "react.workflows.approvers_anyone_help"
-msgstr ""
-
-msgid "react.workflows.approvers_load_failed"
-msgstr ""
-
-msgid "react.workflows.approvers_placeholder"
-msgstr ""
-
-msgid "react.workflows.approvers_restricted_help"
-msgstr ""
-
-msgid "react.workflows.approvers_save"
-msgstr ""
-
-msgid "react.workflows.approvers_save_failed"
-msgstr ""
-
-msgid "react.workflows.approvers_save_failed_reason"
-msgstr ""
-
-msgid "react.workflows.approvers_saved"
-msgstr ""
-
-msgid "react.workflows.approvers_saved_separately"
-msgstr ""
-
-msgid "react.workflows.approvers_saving"
-msgstr ""
-
-msgid "react.workflows.loading_people"
-msgstr ""
-
 msgid "react.auth.project_action_not_allowed"
-msgstr ""
-
-msgid "react.settings.project_access"
-msgstr ""
-
-msgid "react.settings.project_access_all"
-msgstr ""
-
-msgid "react.settings.project_access_one"
-msgstr ""
-
-msgid "react.settings.project_access_count"
-msgstr ""
-
-msgid "react.settings.project_access_admin"
-msgstr ""
-
-msgid "react.settings.project_access_no_access"
-msgstr ""
-
-msgid "react.settings.project_access_all_help"
-msgstr ""
-
-msgid "react.settings.project_access_role_for"
-msgstr ""
-
-msgid "react.settings.project_access_load_failed"
-msgstr ""
-
-msgid "react.settings.project_access_not_saved"
-msgstr ""
-
-msgid "react.settings.project_access_save"
-msgstr ""
-
-msgid "react.settings.project_access_saved"
-msgstr ""
-
-msgid "react.settings.project_access_limit_places"
-msgstr ""
-
-msgid "react.settings.project_access_places_help"
-msgstr ""
-
-msgid "react.settings.project_access_inherited"
-msgstr ""
-
-msgid "react.settings.project_access_whole_workspace"
-msgstr ""
-
-msgid "react.settings.project_access_projects_of"
-msgstr ""
-
-msgid "react.settings.project_access_workflows_of"
-msgstr ""
-
-msgid "react.settings.project_access_workspace_named"
-msgstr ""
-
-msgid "react.settings.project_access_workspace_count"
-msgstr ""
-
-msgid "react.settings.project_access_workflow_one"
-msgstr ""
-
-msgid "react.settings.project_access_workflow_count"
 msgstr ""
 
 msgid "react.settings.secret_storage.name"

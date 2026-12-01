@@ -21,6 +21,10 @@ from core.application.management.staged_attachment_service import (
     staged_attachment_filename_is_safe,
 )
 from core.application.registry.workflow_contract import normalize_sample_file
+from core.application.settings.account_storage_quota import (
+    StorageQuotaExceededError,
+    StorageQuotaInventoryRequiredError,
+)
 from core.infrastructure.config.workflow_file_limits import workflow_test_file_max_bytes
 
 SAMPLE_FILE_PURPOSE = "workflow_sample_file"
@@ -226,6 +230,12 @@ class WorkflowSampleFileService:
                 retention_class="persistent",
                 body=bytes(body),
             )
+        except (StorageQuotaExceededError, StorageQuotaInventoryRequiredError) as exc:
+            raise WorkflowSampleFileError(
+                exc.message,
+                code=exc.payload["code"],
+                status_code=exc.status_code,
+            ) from exc
         except Exception as exc:
             raise WorkflowSampleFileError(
                 "The file could not be stored.",

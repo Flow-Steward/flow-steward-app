@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 from core.application.extensions.binding_service import ExtensionBindingService
+from core.application.jobs.account_execution_limit import AccountExecutionLimit
 from core.application.management.command_services import (
     ApprovalCommandService,
     CommandDispatchService,
@@ -348,8 +349,17 @@ def build_event_command_service_factory(**kwargs) -> Callable[[], EventCommandSe
     return _factory
 
 
-def create_external_agent_command_service(*, get_logger) -> ExternalAgentCommandService:
-    return ExternalAgentCommandService(get_logger=get_logger)
+def create_external_agent_command_service(
+    *,
+    get_logger,
+    get_account_execution_limit: Callable[[], AccountExecutionLimit | None] | None = None,
+) -> ExternalAgentCommandService:
+    return ExternalAgentCommandService(
+        get_logger=get_logger,
+        account_execution_limit=(
+            get_account_execution_limit() if get_account_execution_limit is not None else None
+        ),
+    )
 
 
 def build_external_agent_command_service_factory(
@@ -437,6 +447,8 @@ def create_trash_lifecycle_service(
     begin_project_executor_quiescence=None,
     end_project_executor_quiescence=None,
     workflow_secret_default_service=None,
+    get_account_storage_limit=None,
+    get_split_account_storage_state=None,
 ) -> TrashLifecycleService:
     return TrashLifecycleService(
         get_logger=get_logger,
@@ -447,6 +459,8 @@ def create_trash_lifecycle_service(
         begin_project_executor_quiescence=begin_project_executor_quiescence,
         end_project_executor_quiescence=end_project_executor_quiescence,
         workflow_secret_default_service=workflow_secret_default_service,
+        get_account_storage_limit=get_account_storage_limit,
+        get_split_account_storage_state=get_split_account_storage_state,
     )
 
 

@@ -13,8 +13,89 @@ from __future__ import annotations
 
 from .command_services_common import *  # NOSONAR
 
+_MANAGED_PROJECT_JOBS_MESSAGE = (
+    "Permanently delete managed jobs individually before deleting their project"
+)
+
 
 class TrashLifecycleServicePurgeMixin:
+    def _uses_managed_job_purge(self, bl: Any, account_id: str) -> bool:
+        from core.application.settings.account_storage_quota import account_storage_purge_state
+
+        read_split_state = self._get_split_account_storage_state
+        try:
+            read_limit = self._get_account_storage_limit
+            limit = read_limit(account_id) if read_limit is not None else None
+            inventory_ready, ledger_exists = (
+                read_split_state(account_id)
+                if read_split_state is not None
+                else account_storage_purge_state(bl.conn, account_id)
+            )
+        except Exception as exc:
+            logger.warning("Could not verify job purge storage policy", exc_info=True)
+            raise ServiceConflictError("Job storage policy could not be verified") from exc
+
+        if read_split_state is not None and (limit is not None or inventory_ready or ledger_exists):
+            raise ServiceConflictError(
+                "Managed job purge requires jobs and storage accounting in the same database"
+            )
+        if limit is None:
+            if inventory_ready or ledger_exists:
+                raise ServiceConflictError("Job storage policy could not be verified")
+            return False
+        if not inventory_ready:
+            raise ServiceConflictError(
+                "Account storage inventory must be ready before purging jobs"
+            )
+        return True
+
+    def _purge_managed_trash_job(
+        self,
+        bl: Any,
+        *,
+        account_id: str,
+        project_id: str | None,
+        job_id: str,
+    ) -> None:
+        from core.application.tooling.ops.managed_job_retention import purge_managed_job
+        from core.infrastructure.db.job_admin_store import _JOB_CHILD_TABLES
+
+        try:
+            if purge_managed_job(
+                bl.conn,
+                storage=self._artifact_storage(),
+                account_id=account_id,
+                project_id=project_id,
+                job_id=job_id,
+                days=None,
+                trash=True,
+                dry_run=False,
+                child_tables=_JOB_CHILD_TABLES,
+            ):
+                return
+        except Exception as exc:
+            logger.exception("Managed permanent job deletion failed (job_id=%s)", job_id)
+            raise ServiceConflictError("This job could not be safely deleted from Trash") from exc
+        raise ServiceConflictError("This job could not be safely deleted from Trash")
+
+    def _require_projects_without_managed_jobs(
+        self, bl: Any, account_id: str, project_ids: list[str]
+    ) -> None:
+        if not project_ids:
+            return
+        with bl.conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT 1 FROM jobs
+                WHERE account_id = %s AND project_id = ANY(%s::uuid[])
+                LIMIT 1
+                """,
+                (account_id, project_ids),
+            )
+            has_jobs = cur.fetchone() is not None
+        if has_jobs and self._uses_managed_job_purge(bl, account_id):
+            raise ServiceConflictError(_MANAGED_PROJECT_JOBS_MESSAGE)
+
     def _load_trashed_project_row(self, bl: Any, project_id: str | int) -> dict[str, Any]:
         if callable(getattr(bl, "get_project", None)):
             project_row = bl.get_project(str(project_id), include_trashed=True)
@@ -48,7 +129,7 @@ class TrashLifecycleServicePurgeMixin:
         project_name = str(project_row.get("name") or "").strip()
         if not project_id:
             raise ServiceValidationError("project hard delete requires a valid project id")
-        self._purge_project_jobs_before_delete(bl, project_id)
+        self._purge_project_jobs_before_delete(bl, project_id, account_id=account_id)
         self._purge_project_mcp_projections_before_delete(
             bl,
             project_id=project_id,
@@ -93,7 +174,9 @@ class TrashLifecycleServicePurgeMixin:
         if not register_transaction_after_commit(bl.conn, cleanup_external_project_scope):
             cleanup_external_project_scope()
 
-    def _purge_project_jobs_before_delete(self, bl: Any, project_id: str) -> None:
+    def _purge_project_jobs_before_delete(
+        self, bl: Any, project_id: str, *, account_id: str = ""
+    ) -> None:
         lease_lister = getattr(bl, "list_project_execution_leases", None)
         active_leases = list(
             lease_lister(active_only=True, project_id=project_id) or []
@@ -116,11 +199,13 @@ class TrashLifecycleServicePurgeMixin:
                     "active_job_ids": active_job_ids,
                 },
             )
-        if not callable(getattr(bl, "delete_job", None)):
-            return
         with bl.conn.cursor() as cur:
             cur.execute("SELECT id FROM jobs WHERE project_id = %s", (project_id,))
             job_ids = [str(row[0]) for row in cur.fetchall() or [] if row and row[0] is not None]
+        if job_ids and account_id and self._uses_managed_job_purge(bl, account_id):
+            raise ServiceConflictError(_MANAGED_PROJECT_JOBS_MESSAGE)
+        if not callable(getattr(bl, "delete_job", None)):
+            return
         jobs = [
             (job_id, bl.get_job(job_id))
             for job_id in job_ids

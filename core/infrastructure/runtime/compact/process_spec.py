@@ -163,7 +163,7 @@ _SECURITY_ENV = frozenset(
 # ADR 0082: the one carrier of the operator's platform-module settings. Only the roles
 # that load platform modules (app, worker, control) receive it; each publishes the
 # FS_MODULE_* names its own modules declare, so no module name is listed here.
-_MODULE_SETTINGS_ENV = frozenset({MODULE_SETTINGS_ENV})
+_MODULE_SETTINGS_ENV = frozenset({MODULE_SETTINGS_ENV, "FS_REQUIRED_ENTITLEMENT_SOURCE"})
 # Optional OpenTelemetry export: the operator-supported names only. Each process
 # pins the conventions mode itself, so that variable is not delivered.
 _TELEMETRY_ENV = SUPPORTED_ENV_NAMES - {SEMCONV_STABILITY_ENV}

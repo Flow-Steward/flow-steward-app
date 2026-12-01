@@ -5,6 +5,7 @@ import { interpolate } from "@/lib/i18n/interpolate";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 
+import { AuthContext, type AuthContextValue } from "@/lib/auth/context";
 import { useAuth } from "@/lib/auth/useAuth";
 import { permissionsForRoles } from "@/test/role-permissions";
 import { SettingsUsersPage } from "@/pages/settings/users";
@@ -119,9 +120,9 @@ function authValue(roles = ["admin"]) {
   };
 }
 
-function renderUsersPage(initialEntry = "/settings/users", locale: "en" | "lt" = "en") {
+function renderUsersPage(initialEntry = "/settings/users", locale: "en" | "lt" = "en", auth: AuthContextValue | null = null) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<I18nContext.Provider value={{ ...fallbackContext, locale, messages: {}, t: (key, text = "", params) => interpolate(locale === "lt" && key === "react.settings.users_count" ? "Naudotojų: {count}" : text, params) }}><QueryClientProvider client={queryClient}><MemoryRouter initialEntries={[initialEntry]}><SettingsUsersPage /></MemoryRouter></QueryClientProvider></I18nContext.Provider>);
+  return render(<I18nContext.Provider value={{ ...fallbackContext, locale, messages: {}, t: (key, text = "", params) => interpolate(locale === "lt" && key === "react.settings.users_count" ? "Naudotojų: {count}" : text, params) }}><QueryClientProvider client={queryClient}><MemoryRouter initialEntries={[initialEntry]}><AuthContext.Provider value={auth}><SettingsUsersPage /></AuthContext.Provider></MemoryRouter></QueryClientProvider></I18nContext.Provider>);
 }
 
 describe("SettingsUsersPage", () => {
@@ -463,6 +464,31 @@ describe("SettingsUsersPage", () => {
     await user.click(screen.getByRole("menuitem", { name: "Clear sign-in lockout" }));
     await waitFor(() => expect(screen.getByText("Lockout service unavailable")).toBeInTheDocument());
     expect(screen.queryByText(/cleared for Maya/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["without module metadata", false],
+    ["with stale module metadata", true],
+  ] as const)("keeps the Core user table and role editor %s", async (_label, staleMetadata) => {
+    const user = userEvent.setup();
+    const auth = authValue();
+    const session = {
+      ...auth.session,
+      // Supply metadata for any feature this Core page tries to read.
+      feature_flags: staleMetadata ? new Proxy({}, { get: () => true }) : {},
+      feature_endpoints: staleMetadata ? new Proxy({}, { get: () => "/api/modules/example" }) : {},
+    };
+    mockedUseAuth.mockReturnValue({ ...auth, session });
+    renderUsersPage(undefined, undefined, { ...auth, session });
+
+    const table = await screen.findByRole("table", { name: "Users and access" });
+    expect(within(table).getByRole("columnheader", { name: "Role here" })).toBeInTheDocument();
+    expect(within(table).queryByRole("columnheader", { name: "Project access" })).not.toBeInTheDocument();
+    await user.click(await within(table).findByRole("button", { name: "Actions for Maya Chen" }));
+    await user.click(screen.getByRole("menuitem", { name: "Edit access" }));
+    const dialog = screen.getByRole("dialog", { name: "Edit access for Maya Chen" });
+    expect(within(dialog).getByRole("button", { name: "Save changes" })).toBeInTheDocument();
+    expect(within(dialog).queryByText("Project access", { exact: true })).not.toBeInTheDocument();
   });
 
   it("keeps edit open for a blank name and only succeeds when the returned name matches", async () => {

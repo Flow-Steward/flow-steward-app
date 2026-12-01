@@ -37,17 +37,18 @@ def test_an_empty_registry_leaves_core_decisions_unchanged() -> None:
 
     assert registry.rules() == ()
     for method, path in [
-        ("GET", "/api/modules/acme.ledger/exports"),
-        ("POST", "/api/modules/acme.ledger/exports"),
         ("GET", "/api/jobs"),
         ("POST", "/api/projects"),
     ]:
         assert route_permission(method, path, registry.rules()) == route_permission(method, path)
-    # A module write has no rule of its own: unmapped and denied to everybody.
-    assert route_permission("POST", "/api/modules/acme.ledger/exports") is None
-    assert route_permission("GET", "/api/modules/acme.ledger/exports").permission == (
+    assert route_permission("GET", "/api/anything-else", registry.rules()).permission == (
         "platform.read"
     )
+
+
+@pytest.mark.parametrize("method", ["GET", "HEAD", "OPTIONS", "POST"])
+def test_an_empty_registry_leaves_module_routes_unmapped(method: str) -> None:
+    assert route_permission(method, "/api/modules/acme.ledger/exports") is None
 
 
 def test_core_table_is_not_changed_by_registration() -> None:
@@ -71,7 +72,7 @@ def test_a_module_write_rule_maps_its_route() -> None:
     assert not route_allowed("POST", "/api/modules/acme.ledger/exports", {"jobs.read"}, rules)
 
 
-def test_a_module_read_rule_runs_before_the_catch_all() -> None:
+def test_a_module_read_rule_maps_only_its_route() -> None:
     registry = ModuleRoutePermissionRegistry()
     registry.register(_MODULE, methods=("GET",), pattern=r"reports/.+", permission="reports.read")
 
@@ -79,8 +80,12 @@ def test_a_module_read_rule_runs_before_the_catch_all() -> None:
     unmatched = route_permission("GET", "/api/modules/acme.ledger/other", registry.rules())
 
     assert match.permission == "reports.read"
-    assert unmatched.permission == "platform.read"
-    assert unmatched.rule.pattern.pattern == r"/api/.*"
+    assert unmatched is None
+    for method in ("HEAD", "OPTIONS"):
+        assert (
+            route_permission(method, "/api/modules/acme.ledger/reports/r-1", registry.rules())
+            == match
+        )
 
 
 def test_a_core_rule_still_wins_over_a_module_rule() -> None:
@@ -322,7 +327,7 @@ _MATRIX = (
     ("POST", "purge"),  # platform.manage
     ("GET", "members"),  # users.manage, admin-only
     ("POST", "members"),  # users.manage, admin-only
-    ("GET", "unknown"),  # no module rule: the generic platform.read rule
+    ("GET", "unknown"),  # no module rule: unmapped, refused
     ("POST", "unknown"),  # no module rule: unmapped, refused
 )
 _READ_COMMAND = ["read:*", "command:*"]
@@ -353,27 +358,27 @@ def _module_principal(kind: str, role: str, scopes: list[str] | None = None) -> 
     ("kind", "role", "scopes", "expected"),
     [
         # Interactive people: the role's permissions.
-        ("session", "viewer", None, "TFFFFFTF"),
-        ("session", "operator", None, "TTTFFFTF"),
-        ("session", "admin", None, "TTTTTTTF"),
-        ("external", "operator", None, "TTTFFFTF"),
+        ("session", "viewer", None, "TFFFFFFF"),
+        ("session", "operator", None, "TTTFFFFF"),
+        ("session", "admin", None, "TTTTTTFF"),
+        ("external", "operator", None, "TTTFFFFF"),
         # A person's token: the coarse scope, the catalogue grant and the owner's role.
-        ("pat", "operator", _READ_COMMAND, "TTFFFFTF"),
-        ("pat", "admin", _READ_COMMAND, "TTFFFFTF"),
-        ("pat", "admin", ["admin:all"], "TTTTTTTF"),
-        ("pat", "operator", ["read:*"], "TFFFFFTF"),
-        ("oauth", "operator", _READ_COMMAND, "TTFFFFTF"),
-        ("oauth", "admin", ["admin:all"], "TTTTTTTF"),
+        ("pat", "operator", _READ_COMMAND, "TTFFFFFF"),
+        ("pat", "admin", _READ_COMMAND, "TTFFFFFF"),
+        ("pat", "admin", ["admin:all"], "TTTTTTFF"),
+        ("pat", "operator", ["read:*"], "TFFFFFFF"),
+        ("oauth", "operator", _READ_COMMAND, "TTFFFFFF"),
+        ("oauth", "admin", ["admin:all"], "TTTTTTFF"),
         # Service accounts: their role's permissions and their token's grant, no blanket rule.
-        ("service_account", "viewer", _READ_COMMAND, "TFFFFFTF"),
-        ("service_account", "operator", _READ_COMMAND, "TTFFFFTF"),
-        ("service_account", "operator", [*_READ_COMMAND, "registry.read"], "TTTFFFTF"),
-        ("service_account", "admin", _READ_COMMAND, "TTFFFFTF"),
-        ("service_account", "admin", ["admin:all"], "TTTTTTTF"),
+        ("service_account", "viewer", _READ_COMMAND, "TFFFFFFF"),
+        ("service_account", "operator", _READ_COMMAND, "TTFFFFFF"),
+        ("service_account", "operator", [*_READ_COMMAND, "registry.read"], "TTTFFFFF"),
+        ("service_account", "admin", _READ_COMMAND, "TTFFFFFF"),
+        ("service_account", "admin", ["admin:all"], "TTTTTTFF"),
         # An internal machine principal without a token: its role's permissions.
-        ("system_actor", "viewer", None, "TFFFFFTF"),
-        ("system_actor", "operator", None, "TTTFFFTF"),
-        ("system_actor", "admin", None, "TTTTTTTF"),
+        ("system_actor", "viewer", None, "TFFFFFFF"),
+        ("system_actor", "operator", None, "TTTFFFFF"),
+        ("system_actor", "admin", None, "TTTTTTFF"),
     ],
 )
 def test_every_principal_kind_needs_the_declared_permission_on_a_module_route(
@@ -429,36 +434,23 @@ def test_an_unmatched_module_write_is_refused_even_to_an_admin(
     assert allowed is False
 
 
-@pytest.mark.parametrize(
-    ("kind", "role", "scopes", "expected"),
-    [
-        ("service_account", "viewer", ["read:*"], True),
-        ("service_account", "operator", ["command:*"], False),
-        ("pat", "viewer", ["read:*"], True),
-        ("pat", "operator", ["command:*"], False),
-        ("oauth", "viewer", ["read:*"], True),
-    ],
-)
-def test_an_unmatched_module_read_falls_to_the_generic_read_rule(
-    kind: str, role: str, scopes: list[str], expected: bool, monkeypatch
+@pytest.mark.parametrize("register_write_rule", [False, True])
+@pytest.mark.parametrize("method", ["GET", "HEAD", "OPTIONS"])
+def test_an_unmapped_module_read_is_refused_even_to_an_admin(
+    register_write_rule: bool, method: str
 ) -> None:
-    from core.application.auth import auth_http_runtime
     from tests.unit.test_route_permission_parity import middleware_decision
 
-    monkeypatch.setattr(auth_http_runtime, "_oauth_request_refusal", lambda *_a, **_k: None)
-    path = "/api/modules/acme.ledger/unknown"
-    assert route_permission("GET", path, _matrix_rules()).rule.pattern.pattern == r"/api/.*"
-
     allowed, _state = middleware_decision(
-        path,
-        "GET",
-        _module_principal(kind, role, scopes),
+        f"{module_api_prefix(_MODULE)}exports",
+        method,
+        _module_principal("session", "admin"),
         public=False,
-        contributed=_matrix_rules(),
+        contributed=_registry_with_write_rule().rules() if register_write_rule else (),
         check_scopes=True,
     )
 
-    assert allowed is expected
+    assert allowed is False
 
 
 @pytest.mark.parametrize(

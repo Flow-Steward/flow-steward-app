@@ -8,6 +8,7 @@ import time
 from collections.abc import Callable, Collection
 from typing import Any
 
+from core.application.jobs.account_execution_limit import AccountExecutionLimit
 from core.infrastructure.config.runtime_env import runtime_env as _runtime_env
 from core.infrastructure.runtime.worker.consumer_observer import ConsumerStateSink
 from core.infrastructure.runtime.worker.queue_broker import (
@@ -245,6 +246,7 @@ def consume_project_queue(
     stop_event: threading.Event | None = None,
     maintenance_active: Callable[[], bool] = _maintenance_inactive,
     terminal_statuses: Collection[str] = (),
+    account_execution_limit: AccountExecutionLimit | None = None,
 ) -> None:
     """
     Dedicated single-project consumer with lease protection.
@@ -256,7 +258,12 @@ def consume_project_queue(
     project_id = _normalize_entity_id(project_id)
     url = amqp_url or _runtime_env.get("RABBITMQ_URL", _DEFAULT_URL)
     wid = _lease_worker_id(worker_id or f"worker-project-{project_id}")
-    lease_store = _ProjectLeaseStore(wid, terminal_statuses=terminal_statuses)
+    limit_options = (
+        {"account_execution_limit": account_execution_limit}
+        if account_execution_limit is not None
+        else {}
+    )
+    lease_store = _ProjectLeaseStore(wid, terminal_statuses=terminal_statuses, **limit_options)
 
     logger.info(
         "[%s] Starting dedicated consumer for project %s queue=%s",
@@ -463,6 +470,9 @@ def _drain_project_queue(
     """
     drained = 0
     failed = False
+    account_capped = bool(lease and lease.get("account_execution_capped"))
+    if account_capped:
+        max_messages = 1
     bounded = isinstance(max_messages, int) and max_messages > 0
     _declare_queue(ch, project_id)
 
@@ -477,6 +487,7 @@ def _drain_project_queue(
         if method is None:
             break
         if lease_store and isinstance(lease, dict):
+            updated = None
             try:
                 updated = lease_store.heartbeat(
                     lease,
@@ -486,6 +497,9 @@ def _drain_project_queue(
                     lease.update(updated)
             except Exception as e:
                 logger.debug("[%s] Lease heartbeat before process failed: %s", worker_id, e)
+            if account_capped and not isinstance(updated, dict):
+                ch.basic_nack(delivery_tag=method.delivery_tag, requeue=True)
+                return drained, True
         try:
             _process_project_message(
                 ch,
@@ -516,11 +530,17 @@ def consume_ready_projects(
     observation_sink: ConsumerStateSink | None = None,
     maintenance_active: Callable[[], bool] = _maintenance_inactive,
     terminal_statuses: Collection[str] = (),
+    account_execution_limit: AccountExecutionLimit | None = None,
 ) -> None:
     """Consume ready signals and dynamically drain project queues under DB lease slots."""
     url = amqp_url or _runtime_env.get("RABBITMQ_URL", _DEFAULT_URL)
     wid = _lease_worker_id(worker_id or "worker-ready")
-    lease_store = _ProjectLeaseStore(wid, terminal_statuses=terminal_statuses)
+    limit_options = (
+        {"account_execution_limit": account_execution_limit}
+        if account_execution_limit is not None
+        else {}
+    )
+    lease_store = _ProjectLeaseStore(wid, terminal_statuses=terminal_statuses, **limit_options)
     allowed = {
         str(pid).strip() for pid in (allowed_project_ids or set()) if str(pid).strip()
     } or None
@@ -549,6 +569,7 @@ def consume_ready_projects(
                     worker_id=wid,
                 )
             ch = conn.channel()
+            ready_publisher = None
             _declare_ready_queue(ch)
             ch.basic_qos(prefetch_count=1)
             if maintenance_active():
@@ -563,7 +584,8 @@ def consume_ready_projects(
             if observation_sink is not None:
                 observation_sink.record("registered")
 
-            def _on_ready(ch, method, properties, body):
+            def _on_ready(ch, method, properties, body, *, connection=conn):
+                nonlocal ready_publisher
                 if maintenance_active():
                     return
                 settled = False
@@ -575,16 +597,49 @@ def consume_ready_projects(
                     ch.basic_ack(delivery_tag=method.delivery_tag)
                     settled = True
 
-                def _requeue_ready() -> None:
-                    nonlocal settled
-                    if settled:
-                        return
+                def _wait_before_retry() -> None:
                     if stop_event is not None:
                         stop_event.wait(0.25)
                     else:
                         time.sleep(0.25)
+
+                def _requeue_ready(*, wait: bool = True) -> None:
+                    nonlocal settled
+                    if settled:
+                        return
+                    if wait:
+                        _wait_before_retry()
                     ch.basic_nack(delivery_tag=method.delivery_tag, requeue=True)
                     settled = True
+
+                def _defer_capped_project() -> None:
+                    nonlocal ready_publisher
+                    # A requeue may return this hint to the head of the shared
+                    # queue. Move only the hint to the tail. The next delivery in
+                    # the project's own queue stays in place.
+                    _wait_before_retry()
+                    try:
+                        if ready_publisher is None:
+                            ready_publisher = connection.channel()
+                            ready_publisher.confirm_delivery()
+                        _publish_ready_hint(
+                            ready_publisher,
+                            project_id=project_id,
+                            job_id=event.get("job_id"),
+                            task_id=event.get("task_id"),
+                            enqueued_at=event.get("enqueued_at"),
+                        )
+                    except Exception:
+                        logger.warning(
+                            "[%s] Could not defer ready hint for project=%s", wid, project_id
+                        )
+                        if ready_publisher is not None:
+                            with contextlib.suppress(Exception):
+                                ready_publisher.close()
+                            ready_publisher = None
+                        _requeue_ready(wait=False)
+                    else:
+                        _ack_ready()
 
                 try:
                     event = _decode_ready_event(body)
@@ -618,7 +673,25 @@ def consume_ready_projects(
                             return
                         raise
                     if not lease:
-                        _requeue_ready()
+                        if account_execution_limit is not None and not lease_store.project_exists(
+                            project_id
+                        ):
+                            _ack_ready()
+                        elif account_execution_limit is not None:
+                            try:
+                                is_capped = lease_store.project_uses_account_execution_limit(
+                                    project_id
+                                )
+                            except Exception:
+                                # When the cap cannot be resolved, preserve the
+                                # original broker delivery for another attempt.
+                                is_capped = False
+                            if is_capped:
+                                _defer_capped_project()
+                            else:
+                                _requeue_ready()
+                        else:
+                            _requeue_ready()
                         return
 
                     logger.debug(
@@ -762,6 +835,7 @@ def consume_all_projects(
     observation_sink: ConsumerStateSink | None = None,
     maintenance_active: Callable[[], bool] = _maintenance_inactive,
     terminal_statuses: Collection[str] = (),
+    account_execution_limit: AccountExecutionLimit | None = None,
 ) -> None:
     """
     Worker entrypoint for dynamic ready-queue consumption.
@@ -770,6 +844,11 @@ def consume_all_projects(
     by platform.projects.ready events plus short DB project leases.
     """
     allowlist = {str(pid).strip() for pid in (project_ids or []) if str(pid).strip()}
+    limit_options = (
+        {"account_execution_limit": account_execution_limit}
+        if account_execution_limit is not None
+        else {}
+    )
     consume_ready_projects(
         callback=callback,
         allowed_project_ids=allowlist or None,
@@ -780,4 +859,5 @@ def consume_all_projects(
         observation_sink=observation_sink,
         maintenance_active=maintenance_active,
         terminal_statuses=terminal_statuses,
+        **limit_options,
     )

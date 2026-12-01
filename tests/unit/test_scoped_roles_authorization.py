@@ -98,6 +98,8 @@ def run_middleware(
     loader=None,
     public: bool = False,
     stored: dict | None = None,
+    backend_logger=None,
+    route_rules=(),
 ) -> tuple[int, object]:
     """The real middleware once; ``(status, request state)``. Token scopes always pass."""
     external = user.get("auth_source") == "external"
@@ -123,7 +125,9 @@ def run_middleware(
                 normalize_live_principal_fn=lambda raw, **_kwargs: (
                     ResolvedPrincipal(**raw) if isinstance(raw, dict) else None
                 ),
-                get_logger_only_fn=lambda: object(),
+                get_logger_only_fn=lambda: (
+                    backend_logger if backend_logger is not None else object()
+                ),
                 auth_tables_available_fn=lambda _bl: True,
                 get_user_by_session_token_fn=lambda _bl, _token: dict(user),
                 local_auth_bootstrap_required_fn=lambda _bl=None: False,
@@ -149,7 +153,7 @@ def run_middleware(
                 load_role_permissions_fn=lambda _bl: (
                     SYSTEM_ROLE_PERMISSIONS if stored is None else stored
                 ),
-                contributed_route_rules_fn=lambda: (),
+                contributed_route_rules_fn=lambda: route_rules,
                 load_scope_limit_fn=loader,
             )
         )

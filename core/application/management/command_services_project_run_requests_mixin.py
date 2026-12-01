@@ -9,6 +9,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
+from core.application.auth.config import DEFAULT_ACCOUNT_ID
 from core.application.jobs.workflow_definition_snapshot_repository import (
     WorkflowRevisionChangedError,
 )
@@ -35,11 +36,11 @@ from core.application.management.command_services_common import (
 )
 from core.application.management.guards import (
     require_account_access,
-    require_default_workflow_catalog_account,
     require_project_permission,
     require_workflow_permission,
     workflow_in_scope_limit,
 )
+from core.application.registry.workflow_account import workflow_account_scope
 from core.application.workflows.workflow_start_runtime import (
     SCHEDULED_RUN_REQUESTED_BY_KEY,
     run_started_by,
@@ -128,7 +129,6 @@ class ProjectCommandServiceRunRequestsMixin:
         command = BuilderWorkflowRunInput.model_validate(command)
         workflow_id = str(workflow_id or "").strip()
         resolved = self._scope(scope, project_id=command.project_id, workflow_id=workflow_id)
-        require_default_workflow_catalog_account(resolved)
         bl = self._logger()
         project = self._require_project_in_scope(bl, command.project_id, resolved)
         require_project_permission(resolved, project, _RUN_PERMISSION, workflow_id=workflow_id)
@@ -147,12 +147,20 @@ class ProjectCommandServiceRunRequestsMixin:
         registry = RegistryManager.instance()
         from core.application.registry.workflow_lookup import get_workflow_row
 
-        workflow = get_workflow_row(registry.db_store, workflow_id) if registry.db_store else None
+        workflow = (
+            get_workflow_row(registry.db_store, workflow_id, account_id=resolved.account_id)
+            if registry.db_store
+            else None
+        )
         if not isinstance(workflow, dict):
             raise ServiceNotFoundError("Workflow not found")
         # The editor also reads deployment-global system definitions with no
         # account owner; ordinary launch does not grant mutation authority.
-        if workflow.get("account_id") or workflow.get("scope_kind") != "system":
+        if (
+            resolved.account_id != DEFAULT_ACCOUNT_ID
+            or workflow.get("account_id")
+            or workflow.get("scope_kind") != "system"
+        ):
             require_account_access(resolved, workflow)
         if workflow.get("project_id"):
             self._require_project_in_scope(bl, workflow["project_id"], resolved)
@@ -194,35 +202,37 @@ class ProjectCommandServiceRunRequestsMixin:
             if idempotency_key
             else uuid.uuid4().hex
         )
-        return self.enqueue_manual_task(
-            ProjectTaskEnqueueInput(
-                project_id=command.project_id,
-                workflow_id=workflow_id,
-                task_id=f"workflow-run-{correlation}",
-                task_summary=command.summary,
-                job_meta={
-                    "expected_workflow_revision": command.expected_revision,
-                    "submitted_by": submitted_by(resolved),
-                },
-                task_source="manual_ui",
-                entry_path="manual_ui",
-                test_mode=False,
-                inputs=command.inputs,
-                files=[
-                    ProjectTaskFileInput(
-                        input_name=row.input_name,
-                        filename=row.filename,
-                        mime_type=row.mime_type,
-                        content=row.decoded_content(),
-                    )
-                    for row in command.files
-                ],
-                idempotency_key=idempotency_key,
-            ),
-            allow_implicit_project=False,
-            trusted_internal=True,
-            scope=resolved,
+        enqueue_input = ProjectTaskEnqueueInput(
+            project_id=command.project_id,
+            workflow_id=workflow_id,
+            task_id=f"workflow-run-{correlation}",
+            task_summary=command.summary,
+            job_meta={
+                "expected_workflow_revision": command.expected_revision,
+                "submitted_by": submitted_by(resolved),
+            },
+            task_source="manual_ui",
+            entry_path="manual_ui",
+            test_mode=False,
+            inputs=command.inputs,
+            files=[
+                ProjectTaskFileInput(
+                    input_name=row.input_name,
+                    filename=row.filename,
+                    mime_type=row.mime_type,
+                    content=row.decoded_content(),
+                )
+                for row in command.files
+            ],
+            idempotency_key=idempotency_key,
         )
+        with workflow_account_scope(resolved.account_id):
+            return self.enqueue_manual_task(
+                enqueue_input,
+                allow_implicit_project=False,
+                trusted_internal=True,
+                scope=resolved,
+            )
 
     def start_mcp_workflow_run(
         self,
@@ -260,36 +270,38 @@ class ProjectCommandServiceRunRequestsMixin:
             if idempotency_key
             else uuid.uuid4().hex
         )
-        return self.enqueue_manual_task(
-            ProjectTaskEnqueueInput(
-                project_id=command.project_id,
-                workflow_id=command.workflow_id,
-                task_id=f"workflow-run-{correlation}",
-                task_summary=workflow_run_summary(command.workflow_id),
-                job_meta={
-                    **workflow_run_summary_metadata(command.workflow_id),
-                    "submitted_by": submitted_by(resolved),
-                },
-                task_source="mcp_workflow",
-                entry_path="mcp",
-                inputs=command.inputs,
-                files=[
-                    ProjectTaskFileInput(
-                        input_name=row.input_name,
-                        filename=row.filename,
-                        mime_type=row.mime_type,
-                        content=row.decoded_content(),
-                    )
-                    for row in command.files
-                ],
-                client_context=command.client_context,
-                test_mode=command.test_mode,
-                idempotency_key=idempotency_key,
-            ),
-            allow_implicit_project=False,
-            trusted_internal=True,
-            scope=resolved,
+        enqueue_input = ProjectTaskEnqueueInput(
+            project_id=command.project_id,
+            workflow_id=command.workflow_id,
+            task_id=f"workflow-run-{correlation}",
+            task_summary=workflow_run_summary(command.workflow_id),
+            job_meta={
+                **workflow_run_summary_metadata(command.workflow_id),
+                "submitted_by": submitted_by(resolved),
+            },
+            task_source="mcp_workflow",
+            entry_path="mcp",
+            inputs=command.inputs,
+            files=[
+                ProjectTaskFileInput(
+                    input_name=row.input_name,
+                    filename=row.filename,
+                    mime_type=row.mime_type,
+                    content=row.decoded_content(),
+                )
+                for row in command.files
+            ],
+            client_context=command.client_context,
+            test_mode=command.test_mode,
+            idempotency_key=idempotency_key,
         )
+        with workflow_account_scope(resolved.account_id):
+            return self.enqueue_manual_task(
+                enqueue_input,
+                allow_implicit_project=False,
+                trusted_internal=True,
+                scope=resolved,
+            )
 
     def _require_operator_publication(
         self, resolved: ScopeContext, project_id: str, workflow_id: str
@@ -314,7 +326,11 @@ class ProjectCommandServiceRunRequestsMixin:
         from core.application.registry.workflow_lookup import get_workflow_row
 
         db = RegistryManager.instance().db_store
-        workflow = get_workflow_row(db, workflow_id) if db is not None else None
+        workflow = (
+            get_workflow_row(db, workflow_id, account_id=resolved.account_id)
+            if db is not None
+            else None
+        )
         if not isinstance(workflow, dict) or workflow.get("deleted_at"):
             raise ServiceNotFoundError("Workflow not found")
         require_operator_can_run(

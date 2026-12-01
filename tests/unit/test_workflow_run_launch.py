@@ -647,29 +647,70 @@ def test_builder_retry_preserves_admission_identity(builder_workflow_service):
     assert queued == []
 
 
-@pytest.mark.parametrize("foreign_catalog", [False, True])
-def test_builder_preserves_editor_catalog_and_workflow_owner_project_scope(
-    builder_workflow_service, foreign_catalog
-):
+def test_builder_preserves_workflow_owner_project_scope(builder_workflow_service):
     from core.application.management.errors import ServiceForbiddenError
 
     service, _, queued, workflow = builder_workflow_service
     store = service._get_logger()
-    if foreign_catalog:
-        workflow["account_id"] = "other-account"
-        store.get_project.return_value["account_id"] = "other-account"
-        scope = ScopeContext(account_id="other-account")
-    else:
-        workflow["project_id"] = "other-project"
-        selected = dict(store.get_project.return_value)
-        store.get_project.side_effect = lambda project_id: {**selected, "id": project_id}
-        scope = ScopeContext(
-            account_id=DEFAULT_ACCOUNT_ID, allowed_project_ids=frozenset({PROJECT_ID})
-        )
+    workflow["project_id"] = "other-project"
+    selected = dict(store.get_project.return_value)
+    store.get_project.side_effect = lambda project_id: {**selected, "id": project_id}
+    scope = ScopeContext(account_id=DEFAULT_ACCOUNT_ID, allowed_project_ids=frozenset({PROJECT_ID}))
     request = _builder_request()
     with pytest.raises(ServiceForbiddenError):
         service.start_builder_workflow_run("stock-import", request, scope=scope)
     assert queued == []
+
+
+@pytest.mark.parametrize("channel", ["ui", "mcp"])
+def test_launch_and_enqueue_reads_use_the_secondary_accounts_workflow(
+    builder_workflow_service, channel
+):
+    from core.application.management.errors import ServiceForbiddenError
+    from core.application.registry.registry_manager import RegistryManager
+    from core.application.registry.workflow_account import (
+        bound_workflow_account,
+        workflow_account_scope,
+    )
+
+    service, _, queued, workflow = builder_workflow_service
+    account = "secondary"
+    service._get_logger().get_project.return_value["account_id"] = account
+    workflow["account_id"] = account
+    workflow["settings"]["callable"]["trigger_channels"] = ["ui", "mcp"]
+    _publish(workflow)
+    registry = RegistryManager.instance()
+
+    def get_workflow(workflow_id):
+        assert workflow_id == "stock-import"
+        assert bound_workflow_account() == account
+        return workflow
+
+    registry.db_store.get_workflow = get_workflow
+    scope = _operator(
+        account_id=account,
+        auth_source="pat",
+        allowed_project_ids=frozenset({PROJECT_ID}),
+        allowed_workflow_ids=frozenset({"stock-import"}),
+    )
+
+    def launch(caller):
+        if channel == "ui":
+            return service.start_builder_workflow_run(
+                "stock-import", _builder_request(), scope=caller
+            )
+        return service.start_mcp_workflow_run(
+            {"project_id": PROJECT_ID, "workflow_id": "stock-import"}, scope=caller
+        )
+
+    with workflow_account_scope(DEFAULT_ACCOUNT_ID):
+        accepted = launch(scope)
+        assert bound_workflow_account() == DEFAULT_ACCOUNT_ID
+    with pytest.raises(ServiceForbiddenError):
+        launch(scope.model_copy(update={"account_id": "foreign"}))
+
+    assert accepted.job_id == "91"
+    assert len(queued) == 1
 
 
 @pytest.mark.parametrize("kind", ["unknown", "empty_name", "oversized", "aggregate", "too_many"])

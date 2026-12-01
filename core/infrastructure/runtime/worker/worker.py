@@ -4,14 +4,14 @@ and runs the LangGraph graph for each task.
 
 Usage:
   # Generic worker — consumes ready signals and dynamically leases projects (recommended)
-  python -m core.infrastructure.runtime.worker.worker
+  python -m core.entrypoints.cli.worker_process
 
   # Dedicated worker for a single project (optional/debug)
-  python -m core.infrastructure.runtime.worker.worker --project-id 1
+  python -m core.entrypoints.cli.worker_process --project-id 1
 
   # Multiple dedicated workers (run these as separate containers or processes):
-  python -m core.infrastructure.runtime.worker.worker --project-id 1  &
-  python -m core.infrastructure.runtime.worker.worker --project-id 2  &
+  python -m core.entrypoints.cli.worker_process --project-id 1  &
+  python -m core.entrypoints.cli.worker_process --project-id 2  &
 
 Design:
   - Project queues hold real jobs for each project.
@@ -27,8 +27,8 @@ Recovery:
   - If the worker crashes mid-task, lease heartbeat stops and another worker can
     take over after lease expiry; failed message deliveries are requeued.
   - The worker reconnects to RabbitMQ automatically on disconnect.
-  - LangGraph checkpointing means interrupted approval-gated tasks can be
-    resumed later via /api/approvals/{thread_id} — they do NOT go through the queue again.
+  - Approval-gated workflows release the worker while they wait.
+    A durable resume returns through the project's worker queue.
 """
 
 from __future__ import annotations
@@ -39,6 +39,7 @@ import signal
 import threading
 from collections.abc import Callable, Collection
 
+from core.application.jobs.account_execution_limit import AccountExecutionLimit
 from core.infrastructure.config.runtime_env import runtime_env as _runtime_env
 from core.infrastructure.runtime.monitoring.heartbeat_runtime import (
     CompositeConsumerSink,
@@ -179,12 +180,20 @@ def main(
     maintenance_active: Callable[[], bool] = _maintenance_inactive,
     curate_terminal_job: Callable[..., list[str]] | None = None,
     job_terminal_statuses: Collection[str] = (),
+    account_execution_limit: AccountExecutionLimit | None = None,
     start_runtime_reporting: Callable[
         [str, ConsumerStateSink | None],
         tuple[ConsumerStateSink | None, MonitoringRuntimeHandle | None],
     ]
     | None = None,
 ):
+    if (
+        account_execution_limit is None
+        and _runtime_env.get("FS_REQUIRED_ENTITLEMENT_SOURCE", "").strip()
+    ):
+        raise SystemExit(
+            "An entitlement source is required. Start core.entrypoints.cli.worker_process."
+        )
     _shutdown_requested.clear()
     signal.signal(signal.SIGTERM, _sigterm_handler)
     parser = argparse.ArgumentParser(description="Flow Steward Task Queue Worker")
@@ -293,6 +302,11 @@ def main(
     )
     workflow_knowledge_sync_handle = start_workflow_knowledge_sync_loop(worker_id=wid)
 
+    limit_options = (
+        {"account_execution_limit": account_execution_limit}
+        if account_execution_limit is not None
+        else {}
+    )
     try:
         if args.project_id is not None:
             logger.info("[%s] Dedicated worker for project_id=%s", wid, args.project_id)
@@ -305,6 +319,7 @@ def main(
                 stop_event=_shutdown_requested,
                 maintenance_active=maintenance_active,
                 terminal_statuses=job_terminal_statuses,
+                **limit_options,
             )
         else:
             logger.info("[%s] Starting ready-queue scheduling for all projects", wid)
@@ -318,6 +333,7 @@ def main(
                 observation_sink=observation_sink,
                 maintenance_active=maintenance_active,
                 terminal_statuses=job_terminal_statuses,
+                **limit_options,
             )
     finally:
         if observation_heartbeat_handle is not None:

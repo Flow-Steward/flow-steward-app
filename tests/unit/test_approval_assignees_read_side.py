@@ -893,7 +893,7 @@ def test_settings_api_refuses_journal_retention_without_the_entitlement() -> Non
         "/api/settings/retention", json={"approval_journal_retention_days": 30}
     )
     assert refused.status_code == 403
-    assert refused.json()["code"] == "feature_not_entitled"
+    assert refused.json() == {"error": "Retention setting is unavailable."}
     store.save_retention_settings.assert_not_called()
 
     other = _retention_client(store, CoreEntitlementService()).post(
@@ -930,6 +930,45 @@ def test_an_unentitled_account_keeps_or_clears_but_never_sets_a_journal_retentio
     else:
         with pytest.raises(FeatureNotEntitledError):
             _check()
+
+
+@pytest.mark.parametrize("days", [0, 30])
+def test_settings_api_hides_journal_retention_without_the_entitlement(days: int) -> None:
+    store = MagicMock()
+    stored = {"approval_journal_retention_days": days, "trash_days": 12}
+    store.get_retention_settings.return_value = stored
+    store.save_retention_settings.return_value = stored
+    with _retention_client(store, CoreEntitlementService()) as client:
+        fetched = client.get("/api/settings/retention")
+        saved = client.post("/api/settings/retention", json={"trash_days": 12})
+    assert fetched.status_code == saved.status_code == 200
+    assert fetched.json()["settings"] == saved.json()["settings"] == {"trash_days": 12}
+    assert stored["approval_journal_retention_days"] == days
+    store.save_retention_settings.assert_called_once_with(
+        {"trash_days": 12}, actor="alice", account_id=ACCOUNT
+    )
+
+
+def test_entitled_admin_can_read_change_and_clear_journal_retention() -> None:
+    store = MagicMock()
+    store.get_retention_settings.return_value = {"approval_journal_retention_days": 30}
+    store.save_retention_settings.side_effect = lambda payload, **_kwargs: payload
+    entitled = CoreEntitlementService()
+    entitled.register_entitlement_source(_Source({ACCOUNT: ["approval_journal"]}))
+
+    with _retention_client(store, entitled) as client:
+        fetched = client.get("/api/settings/retention")
+        changed = client.post(
+            "/api/settings/retention", json={"approval_journal_retention_days": 60}
+        )
+        cleared = client.post(
+            "/api/settings/retention", json={"approval_journal_retention_days": 0}
+        )
+
+    assert fetched.status_code == changed.status_code == cleared.status_code == 200
+    assert fetched.json()["settings"]["approval_journal_retention_days"] == 30
+    assert changed.json()["settings"]["approval_journal_retention_days"] == 60
+    assert cleared.json()["settings"]["approval_journal_retention_days"] == 0
 
 
 def test_settings_api_saves_an_unchanged_journal_retention_without_the_entitlement() -> None:

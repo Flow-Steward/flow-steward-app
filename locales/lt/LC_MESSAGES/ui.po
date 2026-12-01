@@ -25898,11 +25898,20 @@ msgstr ""
 msgid "settings.retention.job_logs.help"
 msgstr "Agentų tarpusavio vykdymo žurnalo įrašų saugojimo trukmė dienomis."
 
+msgid "settings.retention.job_logs.purge_hint"
+msgstr "Pasibaigus užduočių žurnalų saugojimo terminui, užbaigti vykdymai ir jų sukurti failai gali būti ištrinti visam laikui."
+
 msgid "settings.retention.job_logs.title"
 msgstr "Užduočių žurnalai"
 
 msgid "settings.retention.load_failed"
 msgstr "Nepavyko įkelti saugojimo nustatymų: {error}"
+
+msgid "settings.retention.managed_description"
+msgstr "Šios paskyros duomenų saugojimo terminai ir versijų skaičiaus ribos valdomi centralizuotai."
+
+msgid "settings.retention.managed_unavailable"
+msgstr "Saugojimo politika nepasiekiama"
 
 msgid "settings.retention.policy_scope"
 msgstr "Politikos aprėptis: dabartinė paskyra {account_id}"
@@ -33191,113 +33200,8 @@ msgstr "Laukiama, kol nuspręs šiam žingsniui priskirti tvirtintojai."
 msgid "react.workflows.approval_waiting_for_assigned"
 msgstr "Laukiama sprendimo"
 
-msgid "react.workflows.approvers"
-msgstr "Tvirtintojai"
-
-msgid "react.workflows.approvers_after_save"
-msgstr "Išsaugokite darbo eigą su šiuo žingsniu, kad galėtumėte pasirinkti, kas gali jį spręsti."
-
-msgid "react.workflows.approvers_anyone_help"
-msgstr "Niekas nepasirinktas: šį žingsnį gali spręsti kiekvienas, kuris gali spręsti patvirtinimus."
-
-msgid "react.workflows.approvers_load_failed"
-msgstr "Nepavyko įkelti tvirtintojų. Atidarykite žingsnį iš naujo ir bandykite dar kartą."
-
-msgid "react.workflows.approvers_placeholder"
-msgstr "Ieškoti žmonių"
-
-msgid "react.workflows.approvers_restricted_help"
-msgstr "Šį žingsnį gali spręsti tik čia pasirinkti žmonės."
-
-msgid "react.workflows.approvers_save"
-msgstr "Išsaugoti tvirtintojus"
-
-msgid "react.workflows.approvers_save_failed"
-msgstr "Tvirtintojai neišsaugoti."
-
-msgid "react.workflows.approvers_save_failed_reason"
-msgstr "Tvirtintojai neišsaugoti: {reason}"
-
-msgid "react.workflows.approvers_saved"
-msgstr "Tvirtintojai išsaugoti."
-
-msgid "react.workflows.approvers_saved_separately"
-msgstr "Tvirtintojai išsaugomi atskirai ir įsigalioja iš karto; „Išsaugoti parametrus“ jų neapima."
-
-msgid "react.workflows.approvers_saving"
-msgstr "Išsaugomi tvirtintojai…"
-
-msgid "react.workflows.loading_people"
-msgstr "Įkeliami žmonės…"
-
 msgid "react.auth.project_action_not_allowed"
 msgstr "Jūsų prieiga prie šio projekto neapima šio veiksmo."
-
-msgid "react.settings.project_access"
-msgstr "Prieiga prie projektų"
-
-msgid "react.settings.project_access_all"
-msgstr "Visi projektai"
-
-msgid "react.settings.project_access_one"
-msgstr "1 projektas"
-
-msgid "react.settings.project_access_count"
-msgstr "Projektų: {count}"
-
-msgid "react.settings.project_access_admin"
-msgstr "Administratoriai pasiekia visus projektus."
-
-msgid "react.settings.project_access_no_access"
-msgstr "Be prieigos"
-
-msgid "react.settings.project_access_all_help"
-msgstr "Šis asmuo pasiekia visus projektus, kuriuos pasiekia jo vaidmuo."
-
-msgid "react.settings.project_access_role_for"
-msgstr "Vaidmuo projekte {project}"
-
-msgid "react.settings.project_access_load_failed"
-msgstr "Nepavyko įkelti prieigos prie projektų. Atidarykite langą iš naujo ir bandykite dar kartą."
-
-msgid "react.settings.project_access_not_saved"
-msgstr "Prieiga prie projektų neišsaugota"
-
-msgid "react.settings.project_access_save"
-msgstr "Išsaugoti prieigą prie projektų"
-
-msgid "react.settings.project_access_saved"
-msgstr "Prieiga prie projektų išsaugota."
-
-msgid "react.settings.project_access_limit_places"
-msgstr "Apriboti pasirinktomis vietomis"
-
-msgid "react.settings.project_access_places_help"
-msgstr "Šis asmuo pasiekia tik čia pasirinktas vietas. Darbo sritis apima visus savo projektus, projektas – visas savo darbo eigas; taikomas tiksliausias pasirinkimas, bet niekada ne aukštesnis už jo paties vaidmenį."
-
-msgid "react.settings.project_access_inherited"
-msgstr "Kaip aukščiau ({role})"
-
-msgid "react.settings.project_access_whole_workspace"
-msgstr "Visa darbo sritis, įskaitant vėliau pridėtus projektus"
-
-msgid "react.settings.project_access_projects_of"
-msgstr "Darbo srities {workspace} projektai"
-
-msgid "react.settings.project_access_workflows_of"
-msgstr "Projekto {project} darbo eigos"
-
-msgid "react.settings.project_access_workspace_named"
-msgstr "{name} (darbo sritis)"
-
-msgid "react.settings.project_access_workspace_count"
-msgstr "Darbo sričių: {count}"
-
-msgid "react.settings.project_access_workflow_one"
-msgstr "1 darbo eiga"
-
-msgid "react.settings.project_access_workflow_count"
-msgstr "Darbo eigų: {count}"
 
 msgid "react.settings.secret_storage.name"
 msgstr "Pavadinimas"

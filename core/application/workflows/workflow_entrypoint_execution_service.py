@@ -287,6 +287,7 @@ class WorkflowEntrypointExecutionCoordinator:
                 entry_key=entry_key,
                 request_id=claim_owner_id,
                 run_id=request_id,
+                project_id=str(kwargs.get("project_id") or "").strip(),
                 request_fingerprint=request_fingerprint,
                 idempotency_keys=owned_keys,
                 renew_reservation=self._renew_reservation,

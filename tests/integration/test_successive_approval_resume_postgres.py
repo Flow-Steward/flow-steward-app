@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import json
+import platform
+import sys
 import uuid
 from functools import partial
+from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -26,6 +29,7 @@ from core.application.management.query_service_runtime import serialize_awaiting
 from core.application.management.query_services import ApprovalQueryService, JobQueryService
 from core.application.management.scope import ScopeContext
 from core.application.orchestration.run_definition import clear_run_definition_cache
+from core.application.release.platform_modules import PreparedModuleRef
 from core.application.reports.job_detail_sections import build_execution_steps
 from core.application.workflows.test_run_query_service import WorkflowTestRunQueryService
 from core.infrastructure.config.platform_identity import DEFAULT_ACCOUNT_ID, DEFAULT_TENANT_ID
@@ -37,6 +41,11 @@ from core.infrastructure.db.worker import WorkflowResumeRepositoryAdapter
 from core.infrastructure.db.workflow_test_run_query_repository import (
     PostgresWorkflowTestRunJobRepository,
 )
+from core.infrastructure.platform_modules.loader import activate_prepared_platform_modules
+from core.infrastructure.release.platform_module_activator import (
+    FilesystemModuleActivator,
+    RoleRestartPort,
+)
 from core.infrastructure.runtime.worker.worker_execution_adapters import (
     _persist_awaiting_approval_state,
 )
@@ -46,6 +55,7 @@ from core.infrastructure.runtime.worker.worker_resume_adapters import (
     WorkerWorkflowResumeTerminalAdapter,
 )
 from tests._successive_approval_graph import ApprovalGraphRun, approval_rework_definition
+from tests.support.platform_module_builder import build_staged_artifact
 
 pytestmark = pytest.mark.integration
 
@@ -56,7 +66,7 @@ pytestmark = pytest.mark.integration
     ids=["root", "loop", "assigned-rework"],
 )
 def test_actual_resume_publishes_next_gate_and_fences_old_decisions(
-    disposable_db, monkeypatch, loop: bool, rework: bool
+    disposable_db, monkeypatch, tmp_path: Path, loop: bool, rework: bool
 ) -> None:
     from core.application.orchestration.agents import common
 
@@ -82,6 +92,36 @@ def test_actual_resume_publishes_next_gate_and_fences_old_decisions(
         )
         for step in ("a1", "a2")
     }
+    modules_root = tmp_path / "platform-modules"
+    if rework:
+        modules_root.mkdir()
+        reference = build_staged_artifact(
+            Path(__file__).resolve().parents[1]
+            / "fixtures"
+            / "platform_modules"
+            / "reference_approval_seams",
+            modules_root,
+            python_cache_tag=sys.implementation.cache_tag,
+            machine=platform.machine(),
+        )
+        activator = FilesystemModuleActivator(
+            modules_root, restarter=MagicMock(spec=RoleRestartPort)
+        )
+        activator.activate(
+            (
+                PreparedModuleRef(
+                    id=reference.id, version=reference.version, digest=reference.digest
+                ),
+            )
+        )
+        assert [
+            module.module_id
+            for module in activate_prepared_platform_modules(
+                "app", root=modules_root, sys_path=list(sys.path)
+            )
+        ] == [reference.id]
+    else:
+        assert not activate_prepared_platform_modules("app", root=modules_root)
     task_id = f"TASK-{uuid.uuid4()}"
     with psycopg.connect(disposable_db.dsn) as conn, conn.cursor() as cur:
         cur.execute(
@@ -267,6 +307,18 @@ def test_actual_resume_publishes_next_gate_and_fences_old_decisions(
                 ],
                 1,
             ):
+                if index == 2:
+                    # The first decision returned to a1. Remove the module before
+                    # anyone decides the next occurrence of that same stored step.
+                    activator.activate(())
+                    assert not activate_prepared_platform_modules("app", root=modules_root)
+                    with psycopg.connect(disposable_db.dsn) as conn:
+                        assignments = ApprovalAssigneeRepository(
+                            conn, account_id=DEFAULT_ACCOUNT_ID
+                        )
+                        assert assignments.list_approver_ids(workflow_id, "a1") == (
+                            people["a1"].user_id,
+                        )
                 active = run.approval()
                 assert active["step_id"] == step
                 assert active["approval_id"] == occurrence_ids[-1]
@@ -290,7 +342,7 @@ def test_actual_resume_publishes_next_gate_and_fences_old_decisions(
                         actor=other,
                     )
                 assert len(messages) == index - 1
-                decide(
+                accepted = decide(
                     active["approval_id"],
                     approved=approved,
                     key=f"stage-{index}",
@@ -298,6 +350,7 @@ def test_actual_resume_publishes_next_gate_and_fences_old_decisions(
                     comment=comment,
                     values={"amount": 125 + index} if approved else None,
                 )
+                assert accepted.status == "resume_pending"
                 assert service.execute(messages[-1])["action"] == "ack"
                 assert str(fresh()["id"]) == job_id
                 if index < 5:

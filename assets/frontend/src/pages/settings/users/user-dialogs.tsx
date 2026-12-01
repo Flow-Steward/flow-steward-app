@@ -16,7 +16,6 @@ import {
   type EditorMode,
   type EditorState,
 } from "./user-form-model";
-import { UserProjectAccess } from "./user-project-access";
 
 function userEditorSubmitLabel(addingUser: boolean, t: I18nContextValue["t"] = fallbackContext.t): string {
   return addingUser ? t("react.settings.add_user", "Add user") : t("react.settings.save_changes", "Save changes");
@@ -234,7 +233,6 @@ export function UserEditorDialog({
               {t("react.settings.changing_your_own_administrator_role_can_remove_access_to_this_page", "Changing your own administrator role can remove access to this page.")} </span>
           ) : null}
         </fieldset>
-        {addingUser ? null : <UserProjectAccess role={editor.role} user={editingUser} />}
         <fieldset className="fs-field">
           <legend className="fs-field-label">{t("react.settings.initial_controls", "Initial controls")}</legend>
           <div className="fs-control-grid">

@@ -61,4 +61,9 @@ def build_artifact_storage(
         if backend != "s3" or exc.name != "boto3" or "pytest" not in sys.modules:
             raise
         adapter = create_storage_adapter({"backend": "memory", "key_prefix": key_prefix})
+    from core.application.extensions.artifact_dataset_plane_v2 import ArtifactDatasetPlane
+    from core.infrastructure.runtime.artifact_storage_quota import runtime_artifact_storage_quota
+
+    if artifact_plane_factory is ArtifactDatasetPlane:
+        return artifact_plane_factory(storage=adapter, storage_quota=runtime_artifact_storage_quota)
     return artifact_plane_factory(storage=adapter)

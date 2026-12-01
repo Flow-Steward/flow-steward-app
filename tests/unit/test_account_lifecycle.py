@@ -512,3 +512,89 @@ def test_core_attaches_the_accounts_port_for_modules() -> None:
     assert isinstance(container.accounts, AccountsPort)
     container.accounts.create_account("acme.new", created_by="module:ops", caller=ADMIN)
     assert "acme.new" in store.rows
+
+
+def test_the_port_enrolls_only_generated_tenants_in_the_creation_transaction() -> None:
+    generated_id = "c07462d0-6bc8-49f0-afeb-42bba38ad1aa"
+    supplied_id = "7bc09c12-dda9-4af3-ba33-2e2d597ce37c"
+    conn = object()
+    service = _Limit(5)
+    enrolled: list[tuple[Any, Any, str]] = []
+
+    class GeneratingStore(_Store):
+        @contextmanager
+        def account_lifecycle_transaction(self) -> Iterator[Any]:
+            with self._lock:
+                yield conn
+
+        def create_account(
+            self, *, account_id: str, display_name: str = "", is_active: bool = True
+        ) -> dict[str, Any]:
+            return super().create_account(
+                account_id=generated_id if account_id == "acme.new" else account_id,
+                display_name=display_name,
+                is_active=is_active,
+            )
+
+    store = GeneratingStore()
+
+    def enroll(connection: Any, entitlements: Any, account_id: str) -> None:
+        assert store._lock.locked()
+        enrolled.append((connection, entitlements, account_id))
+
+    port = AccountsPort(lambda: store, lambda: service, on_account_created=enroll)
+    port.create_account("acme.new", is_active=False, created_by="module:ops", caller=ADMIN)
+    port.enable_account(generated_id, actor="module:ops", caller=ADMIN)
+    port.create_account(supplied_id, created_by="module:ops", caller=ADMIN)
+
+    assert enrolled == [(conn, service, generated_id)]
+
+
+@pytest.mark.parametrize(
+    ("limit", "required_source", "degraded", "ready"),
+    [
+        (0, "plans", False, True),
+        (1024, "plans", False, True),
+        (None, "plans", False, False),
+        (RuntimeError(), "plans", False, False),
+        (1024, "other-plans", False, False),
+        (1024, "", False, False),
+        (1024, "plans", True, False),
+    ],
+)
+def test_managed_enrollment_requires_a_readable_storage_limit(
+    monkeypatch: pytest.MonkeyPatch,
+    limit: int | RuntimeError | None,
+    required_source: str,
+    degraded: bool,
+    ready: bool,
+) -> None:
+    from core.application.settings import account_storage_quota
+    from core.application.settings.platform_contracts import CoreEntitlementService
+
+    class Plans:
+        def features_for(self, _account_id: str) -> set[str]:
+            return set()
+
+        def limits_for(self, _account_id: str) -> dict[str, int]:
+            if isinstance(limit, RuntimeError):
+                raise limit
+            return {} if limit is None else {"storage_bytes": limit}
+
+    service = CoreEntitlementService()
+    with service.platform_module_scope("plans", {"entitlement_source"}):
+        service.register_entitlement_source(Plans())
+    if degraded:
+        service.mark_loading_degraded("optional-module")
+    calls: list[tuple[Any, str]] = []
+    monkeypatch.setattr(
+        account_storage_quota,
+        "initialize_empty_storage_account",
+        lambda conn, account: calls.append((conn, account)),
+    )
+    conn = object()
+    account_storage_quota.initialize_managed_account_storage(
+        conn, service, OTHER_ACCOUNT, required_source=required_source
+    )
+
+    assert calls == ([(conn, OTHER_ACCOUNT)] if ready else [])

@@ -9,6 +9,11 @@ from core.application.jobs.job_lifecycle_repository import JobLifecycleRepositor
 from core.application.jobs.workflow_definition_snapshot_repository import (
     WorkflowDefinitionSnapshotRepository,
 )
+from core.application.jobs.workflow_launch_admission import (
+    AccountLaunchLimit,
+    check_launch_admission,
+    record_launch_admission,
+)
 
 
 class JobSubmissionRepository:
@@ -16,7 +21,20 @@ class JobSubmissionRepository:
         self.bl = bl
         self.transaction_conn = transaction_conn
 
-    def create(self, *, encrypted_envelope: str, outbox_status: str, **job_fields: Any) -> Any:
+    def create(
+        self,
+        *,
+        encrypted_envelope: str,
+        outbox_status: str,
+        account_launch_limit: AccountLaunchLimit | None = None,
+        **job_fields: Any,
+    ) -> Any:
+        account_id = check_launch_admission(
+            self.transaction_conn,
+            project_id=job_fields.get("project_id"),
+            task_source=job_fields.get("task_source") or "manual",
+            account_launch_limit=account_launch_limit,
+        )
         owner_token = job_fields.pop("preparation_owner_token", None)
         lease_seconds = int(job_fields.pop("preparation_lease_seconds", 300))
         job_id = JobLifecycleRepository(
@@ -39,4 +57,6 @@ class JobSubmissionRepository:
             preparation_owner_token=owner_token,
             preparation_lease_seconds=lease_seconds,
         )
+        if account_id is not None:
+            record_launch_admission(self.transaction_conn, account_id=account_id, job_id=job_id)
         return job_id

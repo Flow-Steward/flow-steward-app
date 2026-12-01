@@ -1876,16 +1876,18 @@ class TestQueryServices:
             "wf-2",
         ]
 
-    def test_project_query_service_hides_global_workflow_bindings_from_foreign_account(self):
-        foreign_account_id = "11111111-1111-1111-1111-111111111111"
+    def test_project_query_service_lists_secondary_account_bindings_with_token_scope(self):
+        account_id = "11111111-1111-1111-1111-111111111111"
+        foreign_account_id = "22222222-2222-2222-2222-222222222222"
         bl = MagicMock()
-        bl.get_project.return_value = {
-            "account_id": foreign_account_id,
-            "id": 7,
-            "name": "Dormant tenant project",
+        projects = {
+            "7": {"account_id": account_id, "id": 7, "name": "Tenant project"},
+            "8": {"account_id": foreign_account_id, "id": 8, "name": "Tenant project"},
         }
+        bl.get_project.side_effect = lambda project_id: projects[str(project_id)]
         bl.get_project_workflows.return_value = [
-            {"workflow_id": "global-workflow", "enabled": True, "is_default": True}
+            {"workflow_id": "allowed", "enabled": True, "is_default": True},
+            {"workflow_id": "other", "enabled": True},
         ]
         service = ProjectQueryService(
             get_logger=lambda: bl,
@@ -1894,19 +1896,23 @@ class TestQueryServices:
             get_ready_queue_depth=lambda: 0,
         )
 
-        payload = service.get_workflow_bindings(
-            7,
-            scope=ScopeContext(
-                account_id=foreign_account_id,
-                actor_id="foreign-admin",
-                principal_type="admin",
-            ),
-        ).dump()
+        scope = ScopeContext(
+            account_id=account_id,
+            actor_id="operator",
+            auth_source="pat",
+            allowed_project_ids=frozenset({"7"}),
+            allowed_workflow_ids=frozenset({"allowed"}),
+        )
+        payload = service.get_workflow_bindings(7, scope=scope).dump()
+        with pytest.raises(ServiceForbiddenError):
+            service.get_workflow_bindings(8, scope=scope)
 
-        assert payload["operator_default_workflow_id"] == ""
-        assert payload["workflow_ids"] == []
-        assert payload["project_workflows"] == []
-        bl.get_project_workflows.assert_not_called()
+        assert payload["operator_default_workflow_id"] == "allowed"
+        assert payload["workflow_ids"] == ["allowed"]
+        assert [row["workflow_id"] for row in payload["project_workflows"]] == ["allowed"]
+        bl.get_project_workflows.assert_called_once_with(
+            "7", enabled_only=False, include_deleted=False
+        )
 
     def test_project_query_service_get_policy_returns_stable_payload(self):
         bl = MagicMock()

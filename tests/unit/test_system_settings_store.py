@@ -241,6 +241,24 @@ def test_save_retention_settings_upserts_normalized_payload() -> None:
     assert payload["updated_by"] == "operator"
 
 
+def test_save_approval_journal_retention_leaves_other_settings_in_place() -> None:
+    conn = _Conn(
+        fetchone_results=[
+            {"setting_value_jsonb": {"action_logs_days": 14, "approval_journal_retention_days": 30}}
+        ]
+    )
+
+    payload = system_settings_store.save_retention_settings(
+        conn=conn, settings={"approval_journal_retention_days": 30}
+    )
+
+    sql, params = conn.cursor_obj.calls[-1]
+    assert "system_settings.setting_value_jsonb || EXCLUDED.setting_value_jsonb" in sql
+    assert json.loads(params[2]) == {"approval_journal_retention_days": 30}
+    assert payload["action_logs_days"] == 14
+    assert payload["approval_journal_retention_days"] == 30
+
+
 def test_save_retention_settings_raises_runtime_error_when_table_is_missing() -> None:
     conn = _Conn(execute_errors=[_PgLookupError(errorcodes.UNDEFINED_TABLE)])
 

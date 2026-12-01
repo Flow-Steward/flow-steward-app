@@ -1371,3 +1371,53 @@ CREATE INDEX IF NOT EXISTS idx_account_owner_transfers_recipient
     ON public.account_owner_transfers USING btree (to_user_id)
     WHERE status = 'pending';
 -- End of block: migration 20261127220000_account_owner.sql.
+
+-- Admission facts survive job deletion for the duration of the rate window.
+CREATE TABLE public.workflow_launch_admissions (
+    job_id uuid PRIMARY KEY,
+    account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+    accepted_at timestamp with time zone NOT NULL
+);
+
+CREATE INDEX idx_workflow_launch_admissions_account_time
+    ON public.workflow_launch_admissions (account_id, accepted_at DESC);
+
+CREATE INDEX idx_jobs_account_pending_launches
+    ON public.jobs (account_id, task_source)
+    WHERE status IN ('pending', 'queued')
+        AND NULLIF(worker_id, '') IS NULL
+        AND deleted_at IS NULL;
+
+-- Account-scoped storage quota accounting and deployment inventory readiness.
+CREATE TABLE IF NOT EXISTS public.account_storage_inventory (
+    account_id uuid PRIMARY KEY REFERENCES public.accounts(id) ON DELETE CASCADE,
+    reconciled_at timestamp with time zone NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.account_storage_objects (
+    account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+    storage_key text NOT NULL,
+    size_bytes bigint NOT NULL CHECK (size_bytes >= 0),
+    state text NOT NULL CHECK (state IN ('reserved', 'committed', 'closed')),
+    PRIMARY KEY (account_id, storage_key),
+    UNIQUE (storage_key),
+    CHECK (octet_length(storage_key) BETWEEN 1 AND 1024)
+);
+
+CREATE INDEX IF NOT EXISTS idx_account_storage_objects_active
+    ON public.account_storage_objects (account_id, state) INCLUDE (size_bytes)
+    WHERE state IN ('reserved', 'committed');
+
+CREATE TABLE public.generated_result_cleanup_intents (
+    account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+    artifact_id text NOT NULL,
+    job_id uuid NOT NULL,
+    project_id uuid NOT NULL,
+    object_key text NOT NULL,
+    sha256 text NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$'),
+    size_bytes bigint NOT NULL CHECK (size_bytes >= 0),
+    confirmation text NOT NULL CHECK (confirmation ~ '^[0-9a-f]{64}$'),
+    requested_at timestamp with time zone NOT NULL DEFAULT now(),
+    completed_at timestamp with time zone,
+    PRIMARY KEY (account_id, artifact_id)
+);

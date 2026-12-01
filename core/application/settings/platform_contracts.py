@@ -237,8 +237,8 @@ class CoreEntitlementService:
 
     Exactly one :class:`EntitlementSource` supplies features and limits; the
     service asks it and decides. With no source registered nothing is entitled and
-    every limit is ``None``, so callers keep their instance default. ``None``
-    therefore means "no source speaks for this limit", never "a source failed".
+    every limit is ``None``, so callers keep their instance default. By default
+    ``None`` means no source speaks for this limit.
 
     Rules:
 
@@ -259,10 +259,10 @@ class CoreEntitlementService:
       (:meth:`restore_loading_checkpoint`) while the role starts.
     - A source that raises, or answers with an invalid shape, fails the whole call
       closed: ``is_entitled`` answers ``False``, ``limit`` answers ``0`` (nothing
-      allowed) and ``snapshot`` answers an empty mapping. ``limit`` must not answer
-      ``None`` here: callers read ``None`` as "use the instance default", which is
-      wider than any limit a source narrowed below it. The failure is logged once
-      per source.
+      allowed) and ``snapshot`` answers an empty mapping. ``limit`` defaults to
+      zero on failure because callers use ``None`` to apply the instance default.
+      A caller that handles absence and failure itself can choose a different
+      failure value. The failure is logged once per source.
     - An empty account id (an anonymous request) is never entitled.
     - When a platform module failed to load in this role, Core's loader marks the
       service degraded (:meth:`mark_loading_degraded`): the failed module may have
@@ -455,8 +455,8 @@ class CoreEntitlementService:
             return True
         return None if self._degraded_by else False
 
-    def limit(self, account_id: str, name: str) -> int | None:
-        """The account's limit; ``None`` when no source defines it, ``0`` on a source failure."""
+    def limit(self, account_id: str, name: str, *, on_source_failure: int | None = 0) -> int | None:
+        """Read a limit, defaulting to zero on failure and None when absent."""
         account = _normalize_text(account_id)
         limit_name = normalize_entitlement_name(name)
         if not account or not limit_name:
@@ -467,10 +467,48 @@ class CoreEntitlementService:
                 limits = _source_limits(source, account)
             except Exception as exc:
                 self._report_failure(source, exc)
-                return 0
+                return on_source_failure
             if limit_name in limits:
                 values.append(limits[limit_name])
         return max(values) if values else None
+
+    def retention_policy_owner(self, account_id: str, default_account_id: str) -> str | None:
+        """Resolve optional settings delegation without reading unrelated limits.
+
+        A source can implement this hook instead of supplying inline retention
+        limits. The result must be the requested account or the installation's
+        default account. A hook returning None leaves the requested account local.
+        The absence of a hook returns None for inline resolution by the caller.
+        """
+        for source in self._sources:
+            owner_for = getattr(source, "retention_policy_owner", None)
+            if not callable(owner_for):
+                continue
+            try:
+                owner = owner_for(account_id, default_account_id)
+                if owner is None:
+                    return account_id
+                if not isinstance(owner, str) or owner not in (account_id, default_account_id):
+                    raise EntitlementSourceError("retention policy owner is invalid")
+                return owner
+            except Exception as exc:
+                self._report_failure(source, exc)
+                raise EntitlementSourceError("retention policy owner is unavailable") from exc
+        return None
+
+    def limits_snapshot(self, account_id: str) -> Mapping[str, int] | None:
+        """Read all limits together so absence and source failure stay distinct."""
+        account = _normalize_text(account_id)
+        if not account:
+            return {}
+        limits: dict[str, int] = {}
+        for source in self._sources:
+            try:
+                limits.update(_source_limits(source, account))
+            except Exception as exc:
+                self._report_failure(source, exc)
+                return None
+        return limits
 
     def snapshot(self, account_id: str) -> Mapping[str, bool]:
         """The entitled features of an account for the browser; a missing key is ``False``."""

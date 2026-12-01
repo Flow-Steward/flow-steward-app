@@ -10,6 +10,7 @@ from typing import Any
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+from core.application.jobs.workflow_launch_admission import WorkflowLaunchLimitedError
 from core.application.registry.workflow_account import account_scope_if_named
 from core.application.workflows.workflow_trigger_guards import provider_trigger_admission
 from core.entrypoints.api.provider_webhook_callbacks import (
@@ -416,6 +417,18 @@ def handle_workflow_trigger_webhook(
                     },
                 },
             )
+        except WorkflowLaunchLimitedError as exc:
+            with suppress(Exception):
+                _mark_provider_webhook_delivery_failed(
+                    bl,
+                    provider_key=normalized_provider_key,
+                    delivery_key=delivery_key,
+                    request_id=task_id,
+                    error_text=str(exc.payload["code"]),
+                )
+            retry_after = exc.payload.get("retry_after")
+            headers = {"Retry-After": str(retry_after)} if retry_after else None
+            return JSONResponse(exc.payload, status_code=429, headers=headers)
         except Exception as exc:
             with suppress(Exception):
                 _mark_provider_webhook_delivery_failed(

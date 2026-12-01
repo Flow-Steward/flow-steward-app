@@ -20,6 +20,7 @@ from core.application.auth.external_sign_in_service import (
 from core.application.auth.route_permissions import route_admin_only, route_permission
 from core.application.management.errors import ServiceForbiddenError
 from core.entrypoints.api import external_sign_in_routes as routes
+from core.entrypoints.api.route_registration import _register_external_sign_in_routes
 
 PUBLIC = ("options", "start", "callback")
 
@@ -71,6 +72,26 @@ def test_core_serves_no_sign_in_configuration_routes(client) -> None:
 
     assert not any(path.startswith("/api/settings/external-sign-in/providers") for path in paths)
     assert "/api/auth/external/providers" not in paths
+
+
+@pytest.mark.parametrize("provider_registered", [False, True])
+def test_app_registers_external_sign_in_flow_only_with_a_provider(
+    provider_registered: bool,
+) -> None:
+    app = FastAPI()
+    app.state.runtime_container = SimpleNamespace(
+        external_sign_in=SimpleNamespace(
+            header_source=None, sign_in_methods=[object()] if provider_registered else []
+        )
+    )
+
+    _register_external_sign_in_routes(app)
+
+    paths = {getattr(route, "path", "") for route in app.routes}
+    public_paths = {f"/api/auth/external/{name}" for name in PUBLIC}
+    assert public_paths & paths == (public_paths if provider_registered else set())
+    assert "/api/settings/external-sign-in/identities" in paths
+    assert "/api/settings/external-sign-in/identities/{identity_id}" in paths
 
 
 # --- the HTTP transport ---------------------------------------------------------------

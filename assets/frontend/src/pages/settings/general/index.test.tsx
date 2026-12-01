@@ -70,6 +70,21 @@ describe("SettingsGeneralPage", () => {
     expect(screen.getByText("Anthropic")).toBeInTheDocument();
   });
 
+  it("shows Core auth modes without an unregistered external sign-in flow", async () => {
+    mockedFetchGeneralSettingsOverview.mockResolvedValueOnce({
+      app_bootstrap: { auth: { local_auth_enabled: true, external_auth_enabled: true } },
+      auth_session: { auth_source: "local" },
+      model_providers: [{ provider_id: "openai", display_name: "OpenAI" }],
+    });
+
+    renderPage();
+
+    await screen.findByText("OpenAI");
+    expect(screen.getByText("Local password auth")).toBeInTheDocument();
+    expect(screen.getByText("External auth")).toBeInTheDocument();
+    expect(screen.queryByText("External sign-in")).not.toBeInTheDocument();
+  });
+
   it("surfaces backend load errors with an operator-facing message", async () => {
     mockedFetchGeneralSettingsOverview.mockRejectedValueOnce(new Error("bootstrap unavailable"));
 

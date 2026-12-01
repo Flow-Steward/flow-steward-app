@@ -84,10 +84,12 @@ def create_external_sign_in_router(
     auth_cookie_name: str,
     auth_csrf_cookie_name: str,
     auth_session_ttl_hours: int,
+    offer_sign_in: bool = True,
     request_client_ip: Callable[[Request], str] | None = None,
     now_fn: Callable[[], float] = time.time,
 ) -> APIRouter:
     router = APIRouter(tags=["auth-external-sign-in"])
+    sign_in_router = APIRouter()
     # Light throttling of account-hint lookups: a hint names an account, so a client
     # that probes many hints is slowed down (per process, per client address).
     hint_attempts: dict[str, dict[str, Any]] = {}
@@ -200,7 +202,7 @@ def create_external_sign_in_router(
         )
         return response
 
-    @router.get(OPTIONS_PATH)
+    @sign_in_router.get(OPTIONS_PATH)
     async def external_sign_in_options(request: Request):
         bl = get_logger_only()
         service = _service(bl, request)
@@ -222,7 +224,7 @@ def create_external_sign_in_router(
             payload = empty
         return JSONResponse(payload, headers=_NO_STORE)
 
-    @router.get("/api/auth/external/start")
+    @sign_in_router.get("/api/auth/external/start")
     async def external_sign_in_start(request: Request):
         params = request.query_params
         next_path = safe_return_path(params.get("next"))
@@ -276,7 +278,7 @@ def create_external_sign_in_router(
         )
         return response
 
-    @router.get("/api/auth/external/callback")
+    @sign_in_router.get("/api/auth/external/callback")
     async def external_sign_in_callback(request: Request):
         bl = get_logger_only()
         service = _service(bl, request)
@@ -326,6 +328,8 @@ def create_external_sign_in_router(
     async def unlink_external_identity(identity_id: str, request: Request):
         return await _admin(request, lambda admin, scope: admin.unlink_identity(scope, identity_id))
 
+    if offer_sign_in:
+        router.include_router(sign_in_router)
     return router
 
 

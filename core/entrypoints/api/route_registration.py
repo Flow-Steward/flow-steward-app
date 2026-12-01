@@ -7,6 +7,7 @@ from core.application.auth.project_scope_limit import (
     stored_scope_limit,
 )
 from core.application.extensions.artifact_presentation import ArtifactPresentationResolver
+from core.application.jobs.workflow_launch_admission import account_launch_limits
 from core.application.management.approval_assignees import (
     APPROVAL_NOT_ASSIGNED_CODE,
     StepApproverRequiredError,
@@ -19,6 +20,7 @@ from core.application.workflows.workflow_secret_default_service import (
 )
 from core.entrypoints.api.first_admin_runtime import build_first_admin_service
 from core.entrypoints.api.runtime_wiring import *  # noqa: F403,F401  # NOSONAR
+from core.infrastructure.config.runtime_env import runtime_env as _runtime_env
 from core.infrastructure.runtime import http_app_reactions_extensions as _reactions_runtime
 from core.infrastructure.runtime.http_app_events_resume import (
     _approval_fallback_payload,
@@ -236,11 +238,25 @@ def _app_external_sign_in(current_app: FastAPI) -> dict:
     return {}
 
 
+def _app_account_launch_limits(current_app: FastAPI):
+    return account_launch_limits(
+        _app_platform_contract(current_app, "entitlement_service"),
+        required_source=_runtime_env.get("FS_REQUIRED_ENTITLEMENT_SOURCE", ""),
+    )
+
+
+def _enqueue_task_for_app(current_app: FastAPI, **kwargs: Any):
+    limits = _app_account_launch_limits(current_app)
+    if limits is not None:
+        kwargs["account_launch_limit"] = limits
+    return _enqueue_task(**kwargs)
+
+
 def _initialize_shared_route_dependencies(current_app: FastAPI) -> None:
     _route_deps.init(
         get_logger_only=lambda: _composed_service(current_app, "ui_store"),
         get_platform_logger=_get_platform_logger,
-        enqueue_task=_enqueue_task,
+        enqueue_task=lambda **kwargs: _enqueue_task_for_app(current_app, **kwargs),
         get_ready_queue_depth=_get_ready_queue_depth,
         get_queue_depth=_get_queue_depth,
         get_checkpointer=_get_checkpointer,
@@ -402,7 +418,7 @@ def _register_api_route_bindings(current_app: FastAPI) -> None:
             project_id=str(job.get("project_id") or ""),
             job_id=str(job.get("id") or ""),
         ),
-        enqueue_task=lambda **kwargs: _enqueue_task(**kwargs),
+        enqueue_task=lambda **kwargs: _enqueue_task_for_app(current_app, **kwargs),
         require_authenticated_user=lambda request, required_roles=None: _require_authenticated_user(
             request,
             required_roles=required_roles,
@@ -584,7 +600,6 @@ def _register_auth_route_bindings(current_app: FastAPI) -> None:
         ),
         installation_wide_methods=lambda: _installation_wide_methods(current_app),
     )
-    _register_external_sign_in_routes(current_app)
 
 
 def _installation_wide_methods(current_app: FastAPI) -> list[str]:
@@ -624,6 +639,7 @@ def _register_external_sign_in_routes(current_app: FastAPI) -> None:
             auth_cookie_name=_AUTH_COOKIE_NAME,
             auth_csrf_cookie_name=_AUTH_CSRF_COOKIE_NAME,
             auth_session_ttl_hours=_AUTH_SESSION_TTL_HOURS,
+            offer_sign_in=bool(_app_external_sign_in(current_app)),
             request_client_ip=lambda request: _request_client_ip(request),
         )
     )
@@ -956,7 +972,7 @@ def _register_job_and_webhook_routes(current_app: FastAPI) -> None:
         get_logger_only=lambda: _composed_service(current_app, "project_store"),
         get_trigger_store=lambda: _workflow_trigger_store(current_app),
         request_scope=lambda request, **kwargs: _request_scope(request, **kwargs),
-        enqueue_task=lambda **kwargs: _enqueue_task(**kwargs),
+        enqueue_task=lambda **kwargs: _enqueue_task_for_app(current_app, **kwargs),
         redeliver_task=lambda **kwargs: _task_enqueue_runtime.redeliver_pre_execution_job(
             enqueue_task_fn=_enqueue_task_in_queue,
             logger=logger,

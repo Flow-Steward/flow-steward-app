@@ -7,9 +7,9 @@ and for the public protocol routes that never authenticate by role (sign-in, OAu
 signed webhooks and artifact uploads; :func:`core.application.auth.enforce.is_public_auth_path`
 still decides those).
 
-A route no rule matches is unmapped. Reads end in a rule for every remaining API
-read, the default every role had; writes have no such rule, so an unmapped write is
-denied to everybody (closed by default) and the route-matrix test fails on it.
+A route no rule matches is unmapped and denied. The Core table ends with a
+default read rule for ordinary API routes. Core writes and module API routes
+require a rule for the requested operation.
 
 The middleware decides every request of a person (browser session, external sign-in)
 and of a person's own token with it: it replaced the operator allowlist, the
@@ -25,14 +25,12 @@ that list; the parity test proves it marks exactly the routes the list matched.
 
 Platform modules (ADR 0082) add rules only through a
 :class:`ModuleRouteRuleRegistrar` that Core binds to the module's loaded identity,
-and only under their own prefix ``/api/modules/<module id>/``. Their rules are checked right before the generic
-``/api/.*`` read rule, after every other Core rule, and name only permissions of
-Core's catalogue. A module rule is admin-only exactly when its permission is
-admin-only on some Core rule; own-account and interactive-only permissions are
-refused. A module rule may also ask for an installation administrator
-(``requires_installation_admin``); its permission must then be admin-only, and the
-middleware additionally asks its installation-administrator predicate. With nothing
-registered the decision is the table's alone.
+and only under their own prefix ``/api/modules/<module id>/``. Every module API
+request needs a matching module rule, which names a permission of Core's catalogue.
+A module rule is admin-only when the same permission is admin-only on a Core
+rule. The registrar refuses own-account and interactive-only permissions. A module
+rule can require an installation administrator (``requires_installation_admin``)
+when its permission is admin-only. The middleware checks that requirement.
 """
 
 from __future__ import annotations
@@ -334,10 +332,6 @@ class RoutePermission:
     rule: RoutePermissionRule
 
 
-#: Where module rules are checked: right before the generic API read rule.
-_API_READ_CATCH_ALL_INDEX = next(
-    index for index, rule in enumerate(ROUTE_PERMISSION_RULES) if rule.pattern.pattern == r"/api/.*"
-)
 #: Every module API route lives under this prefix, followed by the module id.
 MODULE_API_PREFIX = "/api/modules/"
 
@@ -395,18 +389,16 @@ def route_permission(
 ) -> RoutePermission | None:
     """The permission ``method path`` needs, or ``None`` when no rule maps the route.
 
-    ``contributed`` are module rules from :class:`ModuleRoutePermissionRegistry`;
-    they are checked after every Core rule except the generic API read rule.
+    ``contributed`` are the rules from :class:`ModuleRoutePermissionRegistry`.
+    They are the only rules used for routes under the module API prefix.
     """
     method_text = str(method or "").strip().upper()
     if method_text in _SAFE_ALIASES:
         method_text = "GET"
     path_text = str(path or "").strip()
-    for index, rule in enumerate(ROUTE_PERMISSION_RULES):
-        if index == _API_READ_CATCH_ALL_INDEX and contributed:
-            match = _contributed_match(method_text, path_text, contributed)
-            if match is not None:
-                return match
+    if is_module_api_path(path_text):
+        return _contributed_match(method_text, path_text, contributed)
+    for rule in ROUTE_PERMISSION_RULES:
         if method_text in rule.methods and rule.pattern.fullmatch(path_text):
             return RoutePermission(rule.permission, rule)
     return None

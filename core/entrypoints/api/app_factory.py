@@ -1,6 +1,8 @@
 # mypy: ignore-errors
 import logging
 from collections.abc import Callable
+from datetime import datetime
+from functools import partial
 from typing import Any
 
 from fastapi import FastAPI
@@ -8,6 +10,7 @@ from fastapi import FastAPI
 from core.application.auth.installation_admin import is_installation_admin
 from core.application.auth.route_permissions import ModuleRoutePermissionRegistry
 from core.application.extensions.artifact_presentation import ArtifactPresentationResolver
+from core.application.jobs.account_execution_limit import account_execution_limit_for
 from core.entrypoints.admin.deps import require_entitlement
 from core.entrypoints.api import route_registration as api_routes
 from core.entrypoints.api.platform_module_loading import (
@@ -15,6 +18,7 @@ from core.entrypoints.api.platform_module_loading import (
     load_platform_modules,
 )
 from core.entrypoints.api.public_openapi_policy import PUBLIC_OPENAPI_POLICY
+from core.infrastructure.config.runtime_env import runtime_env as _runtime_env
 from core.infrastructure.extension_runtime.extension_runtime_helpers import (
     get_extension_query_provider,
     list_extension_runtime_records,
@@ -143,7 +147,7 @@ def _build_event_command_service_factory(current_app: FastAPI):
         to_json_obj=runtime._to_json_obj,
         serialize_domain_event_datetime=runtime._serialize_domain_event_datetime,
         sanitize_external_input=runtime.sanitize_external_input,
-        enqueue_task=runtime._enqueue_task,
+        enqueue_task=lambda **kwargs: api_routes._enqueue_task_for_app(current_app, **kwargs),
         resolve_workflow_selection=lambda requested, _source="", project_workflows=None: (
             runtime._resolve_workflow_selection(requested, project_workflows)
         ),
@@ -190,6 +194,8 @@ def _build_composed_service_factories(
         get_project_store=get_project_store,
         get_event_store=get_event_store,
         get_trace_store=get_observability_store,
+        enqueue_task=lambda **kwargs: api_routes._enqueue_task_for_app(current_app, **kwargs),
+        account_launch_limit_factory=lambda: api_routes._app_account_launch_limits(current_app),
     )
     event_command_service = _build_event_command_service_factory(current_app)
     event_query_service = runtime._query_service_runtime.build_event_query_service_factory(
@@ -351,9 +357,19 @@ def _build_composed_service_factories(
             )
         ),
     )
+
+    def get_account_execution_limit():
+        container = _runtime_container(current_app)
+        factory = container.service_factories.get("entitlement_service") if container else None
+        return account_execution_limit_for(
+            factory() if factory else None,
+            required_source=_runtime_env.get("FS_REQUIRED_ENTITLEMENT_SOURCE", ""),
+        )
+
     external_agent_command_service = (
         runtime._command_service_runtime.build_external_agent_command_service_factory(
             get_logger=get_job_store,
+            get_account_execution_limit=get_account_execution_limit,
         )
     )
     return {
@@ -651,6 +667,11 @@ def create_app(
     seal_entitlement_sources = getattr(platform_contracts["entitlement_service"], "seal", None)
     if callable(seal_entitlement_sources):
         seal_entitlement_sources()
+    from core.infrastructure.runtime.artifact_storage_quota import configure_artifact_storage_quota
+
+    configure_artifact_storage_quota(
+        platform_contracts["entitlement_service"], dsn=str(runtime.CONFIG.get("fs_db_dsn") or "")
+    )
     current_app.state.platform_module_registrations = container.metadata[
         "platform_module_registrations"
     ]
@@ -661,6 +682,7 @@ def create_app(
         )
     container.metadata["optional_private_modules_loaded"] = list(optional_private_modules_loaded)
     current_app.state.optional_private_modules_loaded = list(optional_private_modules_loaded)
+    api_routes._register_external_sign_in_routes(current_app)
     api_routes._register_registered_frontend_shell_routes(current_app)
     runtime._register_curated_openapi_routes(
         current_app,
@@ -678,6 +700,10 @@ def _attach_module_ports(container: Any) -> None:
     from core.application.auth.account_lifecycle import AccountsPort
     from core.application.auth.external_sign_in_ports import ExternalSignInPort
     from core.application.auth.scoped_role_ports import ScopedRolesPort
+    from core.application.jobs.generated_result_cleanup import (
+        GeneratedResultCleanupPreview,
+        preview_generated_result_cleanup,
+    )
     from core.application.lifecycle.runtime_installation_context import (
         projected_installation_id,
     )
@@ -685,6 +711,8 @@ def _attach_module_ports(container: Any) -> None:
         ApprovalAssignmentsPort,
         ApprovalJournalPort,
     )
+    from core.application.management.errors import ServiceUnavailableError
+    from core.application.settings.account_storage_quota import initialize_managed_account_storage
     from core.application.settings.feature_endpoints import FeatureEndpointRegistry
     from core.infrastructure.config.runtime_env import runtime_env
     from core.infrastructure.runtime.entrypoint_db_adapters import database_transaction
@@ -693,12 +721,33 @@ def _attach_module_ports(container: Any) -> None:
     def connection():
         return database_transaction(runtime._get_job_store().conn)
 
+    def generated_result_cleanup(
+        *,
+        account_id: str,
+        retention_days: int,
+        now: datetime,
+        not_before: datetime | None = None,
+    ) -> GeneratedResultCleanupPreview:
+        plane = runtime._artifact_plane
+        if plane is None:
+            raise ServiceUnavailableError("Artifact storage is unavailable")
+        return preview_generated_result_cleanup(
+            runtime._get_job_store(),
+            account_id=account_id,
+            retention_days=retention_days,
+            now=now,
+            not_before=not_before,
+            resolve_artifact=plane.get_persisted_artifact,
+            artifact_plane=plane,
+        )
+
     container.installation_id = projected_installation_id(dict(runtime_env))
     container.feature_endpoints = FeatureEndpointRegistry()
     container.approval_assignments = ApprovalAssignmentsPort(connection)
     container.approval_journal = ApprovalJournalPort(connection)
     container.scoped_roles = ScopedRolesPort(connection)
     factories = container.service_factories
+    factories["generated_result_cleanup"] = lambda: generated_result_cleanup
     container.external_sign_in = ExternalSignInPort(
         connection, entitlement_service=lambda: factories["entitlement_service"]()
     )
@@ -706,6 +755,10 @@ def _attach_module_ports(container: Any) -> None:
     container.accounts = AccountsPort(
         store=lambda: factories["identity_store"](),
         entitlement_service=lambda: factories["entitlement_service"](),
+        on_account_created=partial(
+            initialize_managed_account_storage,
+            required_source=runtime_env.get("FS_REQUIRED_ENTITLEMENT_SOURCE", ""),
+        ),
     )
 
 

@@ -38,7 +38,7 @@ export function SettingsGeneralPage() {
   const localAuthEnabled = Boolean(bootstrapAuth.local_auth_enabled ?? authSession.local_auth_enabled);
   const externalAuthEnabled = Boolean(bootstrapAuth.external_auth_enabled ?? authSession.external_auth_enabled);
   const bootstrapRequired = Boolean(bootstrapAuth.bootstrap_required);
-  const externalSignInEnabled = Boolean(externalSignIn.providers_path);
+  const externalSignInAvailable = Boolean(externalSignIn.providers_path);
   const providerCount = providers.length;
   const providerLabels = providers.slice(0, 6).map((provider, index) => {
     const id = firstStringFromUnknownValue([provider.provider_id, provider.id, `provider-${index}`]);
@@ -61,7 +61,7 @@ export function SettingsGeneralPage() {
           {[
             [t("react.settings.local_password_auth", "Local password auth"), localAuthEnabled],
             [t("react.settings.external_auth", "External auth"), externalAuthEnabled],
-            [t("react.settings.external_sign_in", "External sign-in"), externalSignInEnabled],
+            ...(externalSignInAvailable ? [[t("react.settings.external_sign_in", "External sign-in"), true]] : []),
             [t("react.settings.bootstrap_required", "Bootstrap required"), bootstrapRequired],
           ].map(([label, enabled]) => (
             <div className="fs-detail-row" key={String(label)}>

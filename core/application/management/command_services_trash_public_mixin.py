@@ -20,6 +20,8 @@ class TrashLifecycleServicePublicMixin:
         begin_project_executor_quiescence: Callable[[str], bool] | None = None,
         end_project_executor_quiescence: Callable[[str], Any] | None = None,
         workflow_secret_default_service: Any | None = None,
+        get_account_storage_limit: Callable[[str], int | None] | None = None,
+        get_split_account_storage_state: Callable[[str], tuple[bool, bool]] | None = None,
     ):
         self._logger = get_logger
         self._audit_store = get_audit_store or get_logger
@@ -29,6 +31,8 @@ class TrashLifecycleServicePublicMixin:
         self._begin_project_executor_quiescence = begin_project_executor_quiescence
         self._end_project_executor_quiescence = end_project_executor_quiescence
         self._workflow_secret_default_service = workflow_secret_default_service
+        self._get_account_storage_limit = get_account_storage_limit
+        self._get_split_account_storage_state = get_split_account_storage_state
 
     @staticmethod
     def _reload_workflow_registry() -> None:
@@ -81,7 +85,7 @@ class TrashLifecycleServicePublicMixin:
         entity_type: str,
         entity_id: str,
         scope: ScopeContext,
-    ) -> None:
+    ) -> str | None:
         if entity_type in {"project", "workspace"}:
             self._require_lifecycle_root_in_scope(
                 bl,
@@ -89,7 +93,7 @@ class TrashLifecycleServicePublicMixin:
                 entity_id=str(entity_id),
                 scope=scope,
             )
-            return
+            return None
 
         table = str(cfg.get("table") or "").strip()
         id_col = str(cfg.get("id_col") or "").strip()
@@ -135,7 +139,7 @@ class TrashLifecycleServicePublicMixin:
         elif isinstance(row, (tuple, list)) and description and len(description) == len(row):
             payload = {description[idx]: row[idx] for idx in range(len(row))}
         else:
-            return
+            return None
 
         account_id = str(payload.get("account_id") or "").strip()
         tenant_id = str(payload.get("tenant_id") or "").strip()
@@ -148,7 +152,7 @@ class TrashLifecycleServicePublicMixin:
             scope_account_id = str(scope.account_id or DEFAULT_ACCOUNT_ID).strip()
             if not deployment_global or scope_account_id != DEFAULT_ACCOUNT_ID:
                 raise ServiceForbiddenError(_MESSAGE_ACCESS_DENIED)
-            return
+            return None
         if account_id and account_id != str(scope.account_id or "").strip():
             raise ServiceForbiddenError(_MESSAGE_ACCESS_DENIED)
         if tenant_id and tenant_id != str(scope.tenant_id or "").strip():
@@ -166,6 +170,7 @@ class TrashLifecycleServicePublicMixin:
             )
             if not workspace:
                 raise ServiceForbiddenError(_MESSAGE_ACCESS_DENIED)
+        return project_id or None
 
     def plan(
         self,
@@ -342,6 +347,19 @@ class TrashLifecycleServicePublicMixin:
                 )
                 or "Lifecycle selection has unresolved direct dependencies."
             )
+        if action_type == "hard_delete" and entity_type in {"project", "workspace"}:
+            project_ids = [
+                str(node["entity_id"])
+                for node in self._collect_project_root_nodes(plan_root)
+                if node.get("node_id") in effective_selected
+            ]
+            if entity_type == "workspace" and plan_root.get("node_id") in effective_selected:
+                project_ids = [
+                    str(project["id"])
+                    for project in self._list_workspace_projects_including_trashed(bl, entity_id)
+                    if project.get("id")
+                ]
+            self._require_projects_without_managed_jobs(bl, scope.account_id, project_ids)
         return self._execute_lifecycle_selection(
             bl,
             action_type=action_type,
@@ -671,7 +689,7 @@ class TrashLifecycleServicePublicMixin:
         resolved = _service_scope(scope)
         _require_role(resolved, "admin")
         try:
-            self._require_direct_entity_in_scope(
+            authorized_project_id = self._require_direct_entity_in_scope(
                 bl,
                 cfg=cfg,
                 entity_type=str(entity_type or "").strip(),
@@ -795,7 +813,14 @@ class TrashLifecycleServicePublicMixin:
                 " AND deleted_at IS NOT NULL",
             ]
         )
-        if entity_type == "job" and callable(getattr(bl, "delete_job", None)):
+        if entity_type == "job" and self._uses_managed_job_purge(bl, resolved.account_id):
+            self._purge_managed_trash_job(
+                bl,
+                account_id=resolved.account_id,
+                project_id=authorized_project_id,
+                job_id=str(entity_id),
+            )
+        elif entity_type == "job" and callable(getattr(bl, "delete_job", None)):
             job = bl.get_job(str(entity_id)) if callable(getattr(bl, "get_job", None)) else None
             conflict_message = _job_delete_conflict_message(
                 str(entity_id),

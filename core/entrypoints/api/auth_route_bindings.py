@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from functools import partial
 from typing import Any
 
 from fastapi import FastAPI
 
+from core.application.settings.account_storage_quota import initialize_managed_account_storage
 from core.entrypoints.api.auth_mfa import create_auth_mfa_router
 from core.entrypoints.api.auth_passwords import create_auth_passwords_router
 from core.entrypoints.api.auth_sessions import create_auth_sessions_router
 from core.entrypoints.api.auth_tokens_accounts import create_auth_tokens_accounts_router
 from core.entrypoints.api.auth_users import create_auth_users_router
+from core.infrastructure.config.runtime_env import runtime_env
 
 
 def _app_entitlement_service(app: FastAPI) -> Any:
@@ -156,6 +159,10 @@ def register_auth_routes(
         err_service_account_key_required=err_service_account_key_required,
         err_machine_token_tables_not_available=err_machine_token_tables_not_available,
         entitlement_service=lambda: _app_entitlement_service(app),
+        on_account_created=partial(
+            initialize_managed_account_storage,
+            required_source=runtime_env.get("FS_REQUIRED_ENTITLEMENT_SOURCE", ""),
+        ),
     )
     app.include_router(auth_tokens_accounts_router)
 

@@ -223,6 +223,11 @@ def save_retention_settings(
         # A form that does not show this field must not reset it: the upsert
         # below keeps the stored value when the payload leaves it out.
         normalized.pop(APPROVAL_JOURNAL_RETENTION_FIELD, None)
+    if submitted.keys() == {APPROVAL_JOURNAL_RETENTION_FIELD}:
+        # A journal-only edit leaves separately managed settings in place.
+        normalized = {
+            APPROVAL_JOURNAL_RETENTION_FIELD: normalized[APPROVAL_JOURNAL_RETENTION_FIELD]
+        }
     updated_by = str(actor or "system").strip() or "system"
     try:
         with _dict_cursor(conn) as cur:
@@ -236,6 +241,8 @@ def save_retention_settings(
                 ) VALUES (%s, %s, %s::jsonb, %s)
                 ON CONFLICT (account_id, setting_key) DO UPDATE SET
                     setting_value_jsonb = CASE
+                        WHEN NOT (EXCLUDED.setting_value_jsonb ? 'action_logs_days')
+                            THEN system_settings.setting_value_jsonb || EXCLUDED.setting_value_jsonb
                         WHEN EXCLUDED.setting_value_jsonb ? 'approval_journal_retention_days'
                             THEN EXCLUDED.setting_value_jsonb
                         ELSE EXCLUDED.setting_value_jsonb || jsonb_strip_nulls(

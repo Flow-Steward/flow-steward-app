@@ -49,6 +49,8 @@ class TrashLifecycleServiceEntitiesMixin(TrashLifecycleServicePurgeMixin):
         if entity_type == "project":
             self._hard_delete_project_direct(bl, entity_id)
             return
+        if entity_type == "job" and self._uses_managed_job_purge(bl, account_id):
+            raise ServiceConflictError("Permanently delete this job from its Trash entry")
         cfg = self._entity_config(entity_type)
         table = cfg["table"]
         id_col = cfg["id_col"]
@@ -676,6 +678,11 @@ class TrashLifecycleServiceEntitiesMixin(TrashLifecycleServicePurgeMixin):
                 raise ServiceValidationError(
                     "workspace hard delete requires every child project to be trashed or selected"
                 )
+            self._require_projects_without_managed_jobs(
+                bl,
+                str(remaining_projects[0].get("account_id") or ""),
+                [str(project["id"]) for project in remaining_projects],
+            )
             for project in remaining_projects:
                 self._hard_delete_project_direct(bl, str(project.get("id") or ""))
         with bl.conn.cursor() as cur:

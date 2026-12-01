@@ -4,6 +4,7 @@ from __future__ import annotations
 
 # Must stay the first import: fixes the OTEL_* environment before libraries read it.
 import core.infrastructure.observability.otel_bootstrap  # noqa: F401  # isort: split
+from core.application.jobs.account_execution_limit import account_execution_limit_for
 from core.application.jobs.submission_admission import public_submission_pause_active
 from core.application.management.command_services import (  # type: ignore[attr-defined]
     _process_extension_response_envelope,
@@ -67,6 +68,11 @@ def _register_worker_platform_modules(config) -> list[dict[str, str]]:
         installation_id=projected_installation_id(dict(_runtime_env)),
     )
     _WORKER_ENTITLEMENT_SERVICE.seal()
+    from core.infrastructure.runtime.artifact_storage_quota import configure_artifact_storage_quota
+
+    configure_artifact_storage_quota(
+        _WORKER_ENTITLEMENT_SERVICE, dsn=resolve_platform_dsn(str(config.get("fs_db_dsn") or ""))
+    )
     secret_backends.seal()
     if loaded_modules or module_failures:
         from core.infrastructure.platform_modules.role_status import (
@@ -104,18 +110,31 @@ def main() -> None:
             # remains rejected after the startup window.
             retry_rejected=True,
         )
+    from core.application.jobs.workflow_launch_admission import account_launch_limits
+
+    launch_limits = account_launch_limits(
+        _WORKER_ENTITLEMENT_SERVICE,
+        required_source=_runtime_env.get("FS_REQUIRED_ENTITLEMENT_SOURCE", ""),
+    )
     process_extension_response = build_worker_inbound_poll_response_processor(
         process_extension_response_envelope=_process_extension_response_envelope,
         approval_command_service_builder=create_runtime_approval_command_service,
+        account_launch_limit=launch_limits,
     )
     run_worker(
         ensure_guardrails_seeded=ensure_canonical_guardrails_seeded,
         process_extension_response_envelope=process_extension_response,
-        sweep_provider_event_dispatches=build_provider_event_dispatch_sweep(),
+        sweep_provider_event_dispatches=build_provider_event_dispatch_sweep(
+            account_launch_limit=launch_limits
+        ),
         background_poll_ports=build_background_poll_ports(),
         maintenance_active=public_submission_pause_active,
         curate_terminal_job=curate_completed_job_to_memory,
         job_terminal_statuses=JOB_TERMINAL_STATUSES,
+        account_execution_limit=account_execution_limit_for(
+            _WORKER_ENTITLEMENT_SERVICE,
+            required_source=_runtime_env.get("FS_REQUIRED_ENTITLEMENT_SOURCE", ""),
+        ),
         start_runtime_reporting=lambda worker_id, inherited_sink: start_optional_worker_reporting(
             runtime_values=dict(_runtime_env),
             worker_id=worker_id,

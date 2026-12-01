@@ -493,7 +493,7 @@ def test_both_modules_are_loaded_under_their_identity(stand: Stand) -> None:
     assert set(stand.loaded) == {"fs_reference_entitlements", "fs_reference_notes"}
     assert registrations[NOTES_ID]["version"] == "1.0.0"
     assert registrations[NOTES_ID]["pages"] == ["reference_notes"]
-    assert registrations[NOTES_ID]["route_rules"] == 2
+    assert registrations[NOTES_ID]["route_rules"] == 3
     assert registrations[ENTITLEMENTS_ID] == {
         "id": ENTITLEMENTS_ID,
         "version": "1.0.0",
@@ -618,6 +618,16 @@ def test_an_anonymous_request_is_not_authenticated(stand: Stand) -> None:
     _write_entitlements(stand.root, {"acc-a": [FEATURE]})
 
     assert stand.call("GET", "/notes", account=None).status_code == 401
+
+
+def test_the_api_requires_a_route_permission_rule(stand: Stand) -> None:
+    _write_entitlements(stand.root, {"acc-a": [FEATURE]})
+    rules = stand.container.registries["module_route_permissions"]
+    rules.restore_loading_checkpoint(ModuleRoutePermissionRegistry().loading_checkpoint())
+
+    assert stand.call("GET", "/notes", account="acc-a").status_code == 403
+    assert stand.call("POST", "/notes", account="acc-a", json={"title": "x"}).status_code == 403
+    assert stand.store.rows == []
 
 
 def test_the_contributed_route_rule_decides_writes(stand: Stand) -> None:

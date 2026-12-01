@@ -137,6 +137,7 @@ def _enqueue_job_unadmitted(
     artifact_plane=None,
     replay_snapshot: dict[str, Any] | None = None,
     job_created_hook=None,
+    account_launch_limit=None,
 ) -> int:
     """Create a pending job row, publish it, and perform non-fatal side effects.
 
@@ -172,6 +173,11 @@ def _enqueue_job_unadmitted(
 
         job_id = JobSubmissionRepository(bl, transaction_conn).create(
             encrypted_envelope=dispatch_outbox_ciphertext,
+            **(
+                {"account_launch_limit": account_launch_limit}
+                if account_launch_limit is not None
+                else {}
+            ),
             outbox_status="preparing" if needs_preparation else "pending",
             preparation_owner_token=preparation_owner_token or None,
             preparation_lease_seconds=preparation_lease_seconds,
@@ -478,6 +484,7 @@ def enqueue_task(
     artifact_plane=None,
     replay_snapshot: dict[str, Any] | None = None,
     job_created_hook=None,
+    account_launch_limit=None,
 ) -> int:
     dsn = config.get("fs_observability_dsn", "") or config.get("fs_db_dsn", "")
     if not dsn:
@@ -511,6 +518,7 @@ def enqueue_task(
         notification_dispatch_fn=dispatch_project_notification_event,
         notification_account_id=project_account_id_fn(bl, project_id),
         job_created_hook=job_created_hook,
+        account_launch_limit=account_launch_limit,
     )
 
 

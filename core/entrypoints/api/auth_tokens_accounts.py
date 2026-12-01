@@ -10,6 +10,7 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
 
 from core.application.auth.account_lifecycle import (
+    OnAccountCreated,
     create_account_within_limit,
     disable_account,
 )
@@ -70,6 +71,7 @@ def create_auth_tokens_accounts_router(
     err_service_account_key_required: str,
     err_machine_token_tables_not_available: str,
     entitlement_service: Callable[[], Any] | None = None,
+    on_account_created: OnAccountCreated | None = None,
 ) -> APIRouter:
     """Token, account and service-account routes.
 
@@ -328,6 +330,7 @@ def create_auth_tokens_accounts_router(
                     display_name=str(body.display_name or "").strip(),
                     is_active=bool(body.is_active),
                     acting_account=acting_account_id(admin_user),
+                    on_account_created=on_account_created,
                 )
                 if hasattr(bl, "create_account")
                 else None

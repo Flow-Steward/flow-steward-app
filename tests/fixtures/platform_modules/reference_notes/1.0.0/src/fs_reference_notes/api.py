@@ -24,8 +24,7 @@ from fs_reference_notes.repository import (
 
 #: The feature an account needs for every route and for the page.
 FEATURE = "reference_notes"
-#: Core permission the write routes need. Reads fall to Core's generic API read
-#: rule (``platform.read``), so a viewer can list notes but not change them.
+#: Core permission the write routes need.
 WRITE_PERMISSION = "extensions.use"
 #: Page visibility: the settings page is shown to operators and admins.
 PAGE_PERMISSION = "operator"
@@ -69,6 +68,7 @@ def install(app: FastAPI, container: Any) -> None:
     app.include_router(router)
 
     routes = container.registries["module_route_permissions"]
+    routes.register(methods=("GET",), pattern="notes", permission="platform.read")
     routes.register(methods=("POST",), pattern="notes", permission=WRITE_PERMISSION)
     routes.register(methods=("PUT", "DELETE"), pattern="notes/[^/]+", permission=WRITE_PERMISSION)
 

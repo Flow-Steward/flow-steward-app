@@ -719,7 +719,9 @@ def _submission_http_response(
         elif outcome.replay_job_id:
             payload["job_id"] = outcome.replay_job_id
         return JSONResponse(
-            payload, status_code=_application_failure_http_status(outcome.failure_kind)
+            payload,
+            status_code=_application_failure_http_status(outcome.failure_kind),
+            headers={"Retry-After": str(outcome.retry_after)} if outcome.retry_after else None,
         )
 
     payload = {
@@ -751,10 +753,12 @@ def _failure_http_response(failure: WorkflowEntrypointTransportFailure) -> JSONR
 def _application_failure_http_status(failure_kind: str | None) -> int:
     return {
         "invalid_request": 400,
+        "payload_too_large": 413,
         "not_found": 404,
         "conflict": 409,
         "gone": 410,
         "unavailable": 503,
+        "rate_limited": 429,
         "internal": 500,
     }.get(str(failure_kind or "internal"), 500)
 

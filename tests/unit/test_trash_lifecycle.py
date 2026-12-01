@@ -2357,7 +2357,100 @@ class TestTrashLifecycleService:
 
         assert result.status == "hard_deleted"
         bl.delete_job.assert_called_once_with("7", allow_active=False)
-        assert cur.execute.call_count == 2
+        assert cur.execute.call_count == 3
+
+    def test_hard_delete_managed_job_uses_authorized_scope_and_preserves_audit(self):
+        bl = _mock_logger()
+        cur = bl.conn.cursor.return_value.__enter__.return_value
+        cur.fetchone.side_effect = [(1,), (True, False)]
+        service = TrashLifecycleService(
+            get_logger=lambda: bl, get_account_storage_limit=lambda _account_id: 4096
+        )
+        service._require_direct_entity_in_scope = MagicMock(return_value="project-7")
+        service._artifact_storage = MagicMock()
+        with patch(
+            "core.application.tooling.ops.managed_job_retention.purge_managed_job",
+            return_value=True,
+        ) as purge:
+            result = service.hard_delete("job", 7, scope=_scope("admin"))
+
+        assert result.status == "hard_deleted"
+        assert purge.call_args.kwargs["project_id"] == "project-7"
+        assert purge.call_args.kwargs["account_id"] == DEFAULT_ACCOUNT_ID
+        assert purge.call_args.kwargs["job_id"] == "7"
+        assert purge.call_args.kwargs["days"] is None
+        assert purge.call_args.kwargs["trash"] is True
+        assert bl.log_action.call_args.kwargs["status"] == "hard_deleted"
+        bl.delete_job.assert_not_called()
+
+    @pytest.mark.parametrize(("limit", "inventory"), [(4096, False), (None, True)])
+    def test_hard_delete_job_refuses_unreconciled_inventory_or_policy(self, limit, inventory):
+        bl = _mock_logger()
+        cur = bl.conn.cursor.return_value.__enter__.return_value
+        cur.fetchone.side_effect = [(1,), (inventory, False)]
+        service = TrashLifecycleService(
+            get_logger=lambda: bl, get_account_storage_limit=lambda _account_id: limit
+        )
+        service._require_direct_entity_in_scope = MagicMock(return_value="project-7")
+
+        with pytest.raises(ServiceConflictError):
+            service.hard_delete("job", 7, scope=_scope("admin"))
+
+        bl.delete_job.assert_not_called()
+        bl.log_action.assert_not_called()
+
+    def test_split_job_store_uses_primary_ledger_when_storage_limit_is_removed(self):
+        bl = _mock_logger()
+        cur = bl.conn.cursor.return_value.__enter__.return_value
+        cur.fetchone.return_value = (1,)
+        read_primary_storage = MagicMock(return_value=(False, True))
+        service = TrashLifecycleService(
+            get_logger=lambda: bl,
+            get_account_storage_limit=lambda _account_id: None,
+            get_split_account_storage_state=read_primary_storage,
+        )
+        service._require_direct_entity_in_scope = MagicMock(return_value="project-7")
+
+        with pytest.raises(ServiceConflictError, match="same database"):
+            service.hard_delete("job", 7, scope=_scope("admin"))
+
+        read_primary_storage.assert_called_once_with(DEFAULT_ACCOUNT_ID)
+        assert cur.execute.call_count == 1
+        bl.delete_job.assert_not_called()
+
+    def test_managed_project_plan_blocks_before_executing_children(self):
+        bl = _mock_logger()
+        cur = bl.conn.cursor.return_value.__enter__.return_value
+        cur.fetchone.side_effect = [(1,), (True, True)]
+        service = TrashLifecycleService(
+            get_logger=lambda: bl, get_account_storage_limit=lambda _account_id: 4096
+        )
+        service._require_lifecycle_root_in_scope = MagicMock()
+        service._build_lifecycle_plan = MagicMock(
+            return_value={
+                "tree": {
+                    "node_id": "project:project-7",
+                    "entity_type": "project",
+                    "entity_id": "project-7",
+                    "selectable": True,
+                }
+            }
+        )
+        service._collect_direct_dependency_conflicts = MagicMock(return_value=[])
+        service._execute_lifecycle_selection = MagicMock()
+
+        with pytest.raises(ServiceConflictError, match="delete managed jobs individually"):
+            service._validate_and_execute_lifecycle_plan(
+                bl,
+                entity_type="project",
+                entity_id="project-7",
+                action_type="hard_delete",
+                selection={"selected_node_ids": ["project:project-7"]},
+                scope=_scope("admin"),
+            )
+
+        service._execute_lifecycle_selection.assert_not_called()
+        bl.delete_job.assert_not_called()
 
     def test_hard_delete_job_purges_artifact_storage_from_meta(self):
         from core.application.extensions.artifact_dataset_plane_v2 import ArtifactDatasetPlane

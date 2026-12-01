@@ -294,7 +294,9 @@ def _storage_offered_url(plane: Any, object_id: str, *, kind: str, method: str, 
     return ""
 
 
-def grant_target(plane: Any, object_id: str, *, kind: str, method: str) -> GrantTarget:
+def grant_target(
+    plane: Any, object_id: str, *, kind: str, method: str, max_size_bytes: int | None = None
+) -> GrantTarget:
     """Resolve how this caller reaches the object, serving it ourselves if we must.
 
     AC17-R123. The question is never which storage backend is configured, it is
@@ -318,6 +320,12 @@ def grant_target(plane: Any, object_id: str, *, kind: str, method: str) -> Grant
     elif safe_method == "PUT":
         require_empty_output_target(plane, object_id, kind=normalized_kind, meta=meta)
 
+    mediated_upload = getattr(plane, "requires_mediated_upload", None)
+    if safe_method == "PUT" and callable(mediated_upload) and mediated_upload(meta):
+        return _platform_served_target(
+            object_id, kind=normalized_kind, method=safe_method, max_size_bytes=max_size_bytes
+        )
+
     offered = _storage_offered_url(
         plane,
         object_id,
@@ -328,10 +336,14 @@ def grant_target(plane: Any, object_id: str, *, kind: str, method: str) -> Grant
     if offered:
         require_safe_grant_url(offered)
         return GrantTarget(url=offered)
-    return _platform_served_target(object_id, kind=normalized_kind, method=safe_method)
+    return _platform_served_target(
+        object_id, kind=normalized_kind, method=safe_method, max_size_bytes=max_size_bytes
+    )
 
 
-def _platform_served_target(object_id: str, *, kind: str, method: str) -> GrantTarget:
+def _platform_served_target(
+    object_id: str, *, kind: str, method: str, max_size_bytes: int | None = None
+) -> GrantTarget:
     from core.infrastructure.security.artifact_access_tokens import (
         HEADER_NAME,
         issue_artifact_access_token,
@@ -349,7 +361,9 @@ def _platform_served_target(object_id: str, *, kind: str, method: str) -> GrantT
             "cannot hand an extension a URL, so the platform has to serve the object "
             "itself, and it has not been told the address to serve it from"
         )
-    token = issue_artifact_access_token(object_id=object_id, kind=kind, method=method)
+    token = issue_artifact_access_token(
+        object_id=object_id, kind=kind, method=method, max_size_bytes=max_size_bytes
+    )
     if not token:
         raise ServiceUnavailableError(
             f"{kind.title()} access needs FS_SECRET_KEY: the platform has to serve this "
@@ -389,15 +403,18 @@ def build_descriptor_for_invocation(
     )
     mode = "read" if normalized_role == "input" else "write"
     method = "GET" if normalized_role == "input" else "PUT"
-    override = str(url_override or "").strip()
+    override = str(url_override or "").strip() if normalized_role == "input" else ""
+    output_size = output_max_size(max_size_bytes) if normalized_role == "output" else None
     target = (
         GrantTarget(url=override)
         if override
-        else grant_target(plane, object_id, kind=normalized_kind, method=method)
+        else grant_target(
+            plane, object_id, kind=normalized_kind, method=method, max_size_bytes=output_size
+        )
     )
     url = target.url
     size_bytes = meta.get("size_bytes") if normalized_role == "input" else None
-    grant_max_size = size_bytes if normalized_role == "input" else output_max_size(max_size_bytes)
+    grant_max_size = size_bytes if normalized_role == "input" else output_size
     id_field = _id_field(normalized_kind)
     object_key = str(meta.get("object_key") or "").strip()
     descriptor = build_artifact_access_descriptor(

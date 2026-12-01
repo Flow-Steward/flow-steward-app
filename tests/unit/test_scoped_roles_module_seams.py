@@ -21,6 +21,7 @@ import sys
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -28,6 +29,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 
+from core.application.auth.auth_http_runtime import read_stored_scope_limit
 from core.application.auth.permissions import (
     ALL_PERMISSION_KEYS,
     OPERATOR_PERMISSIONS,
@@ -53,6 +55,13 @@ from core.infrastructure.release.platform_module_activator import FilesystemModu
 from core.infrastructure.runtime.app_factory import RuntimeContainer, build_runtime_container
 from core.infrastructure.runtime.http_app_lifecycle import _register_core_exception_handlers
 from tests.support.platform_module_builder import BuiltModule, build_staged_artifact
+from tests.unit.test_scoped_roles_authorization import (
+    PERSON_ID,
+    PROJECT_X,
+    PROJECT_Y,
+    _person,
+    run_middleware,
+)
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "platform_modules"
 SOURCE = FIXTURES / "reference_scoped_seams"
@@ -326,3 +335,66 @@ def test_cores_route_rule_applies_to_the_module_route(stand: Stand) -> None:
     ).status_code in {403, 405}
     assert stand.scoped_roles.calls == []
     assert stand.scoped_roles.writes == []
+
+
+class StoredProjectLimit:
+    """One account's saved limit and grant rows at the database boundary."""
+
+    description = None
+
+    def cursor(self):
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        return False
+
+    def execute(self, sql, params):
+        if "FROM public.scoped_role_users" in sql:
+            assert params == (PERSON_ID, "acc-a")
+            self.rows = [{"present": 1}]
+        else:
+            assert "FROM public.user_roles ur" in sql
+            assert params == ([PERSON_ID], ["operator", "viewer"], "acc-a", "acc-a")
+            self.rows = [{"user_id": PERSON_ID, "project_id": PROJECT_X, "role_key": "operator"}]
+
+    def fetchall(self):
+        return self.rows
+
+
+def test_stored_access_limits_survive_disabling_the_module(stand: Stand) -> None:
+    _write_entitlements(stand.root, {"acc-a": [FEATURE]})
+    assert stand.get(GRANTS, account="acc-a").status_code == 200
+    person = _person(account_id="acc-a")
+    backend = SimpleNamespace(conn=StoredProjectLimit())
+
+    def project_read(project: str, container: RuntimeContainer) -> int:
+        status, _state = run_middleware(
+            f"/api/projects/{project}",
+            "GET",
+            person,
+            loader=read_stored_scope_limit,
+            backend_logger=backend,
+            route_rules=container.registries["module_route_permissions"].rules(),
+        )
+        return status
+
+    assert project_read(PROJECT_X, stand.container) == 204
+    assert project_read(PROJECT_Y, stand.container) == 403
+
+    FilesystemModuleActivator(
+        stand.root, restarter=NoRestart(), cache_tag=CACHE_TAG, machine=MACHINE
+    ).activate(())
+    _forget_module_imports()
+    sys.path[:] = [entry for entry in sys.path if not Path(entry).is_relative_to(stand.root)]
+    restarted_app = FastAPI()
+    restarted = _container(restarted_app)
+    prepared = activate_prepared_platform_modules("app", root=stand.root)
+    assert load_platform_modules(restarted_app, restarted, prepared, module_names=()) == ()
+    assert not restarted.feature_endpoints.snapshot()
+    assert TestClient(restarted_app).get(GRANTS).status_code == 404
+
+    assert project_read(PROJECT_X, restarted) == 204
+    assert project_read(PROJECT_Y, restarted) == 403

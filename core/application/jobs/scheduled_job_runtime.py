@@ -21,6 +21,7 @@ def run_scheduled_job_once(
     advance_schedule: bool = True,
     now_utc: datetime | None = None,
     get_project_run_config_fn=None,
+    account_launch_limit=None,
 ) -> dict[str, Any]:
     scheduled_job_tz = (
         str(
@@ -58,6 +59,11 @@ def run_scheduled_job_once(
         _record_scheduled_job_outcome_fn=record_scheduled_job_outcome_fn,
         _scheduled_job_next_run_at_fn=_scheduled_next_run_cb,
         _get_project_run_config_fn=get_project_run_config_fn,
+        **(
+            {"account_launch_limit": account_launch_limit}
+            if account_launch_limit is not None
+            else {}
+        ),
     )
 
 
@@ -84,6 +90,7 @@ def build_transport_helpers(
         scheduled_for: datetime | None = None,
         advance_schedule: bool = True,
         now_utc: datetime | None = None,
+        account_launch_limit=None,
     ) -> dict[str, Any]:
         return run_scheduled_job_once(
             bl,
@@ -98,6 +105,7 @@ def build_transport_helpers(
             scheduled_for=scheduled_for,
             advance_schedule=advance_schedule,
             now_utc=now_utc,
+            account_launch_limit=account_launch_limit,
         )
 
     return _record_scheduled_job_outcome, _run_scheduled_job_once

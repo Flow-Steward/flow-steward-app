@@ -7,7 +7,7 @@ import hashlib
 import json
 import threading
 import time
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from typing import Any
 from urllib.parse import urlparse
 
@@ -42,11 +42,56 @@ from core.infrastructure.extension_runtime.object_storage import (
 class ArtifactDatasetPlane(DatasetOperationsMixin, ArtifactRetentionMixin):
     """Handle-based metadata plane. Blob bodies stay in object storage."""
 
-    def __init__(self, *, storage: ObjectStorageAdapter | None = None):
+    def __init__(self, *, storage: ObjectStorageAdapter | None = None, storage_quota=None):
         self._storage: ObjectStorageAdapter = storage or InMemoryObjectStorage()
         self._artifacts: dict[str, dict[str, Any]] = {}
         self._datasets: dict[str, dict[str, Any]] = {}
         self._ownership_lock = threading.RLock()
+        self._storage_quota = storage_quota
+
+    def requires_mediated_upload(self, row: dict[str, Any]) -> bool:
+        return self._storage_quota is not None and self._storage_quota.requires_mediated_upload(
+            row.get("owner_scope") or {}
+        )
+
+    def reserve_storage_body(self, row: dict[str, Any], size_bytes: int):
+        if self._storage_quota is None:
+            return None
+        return self._storage_quota.reserve(
+            row.get("owner_scope") or {}, row["object_key"], size_bytes
+        )
+
+    def release_storage_body(self, row: dict[str, Any], *, object_key: str | None = None) -> None:
+        if self._storage_quota is not None:
+            self._storage_quota.release(
+                row.get("owner_scope") or {}, object_key or row["object_key"]
+            )
+
+    @contextlib.contextmanager
+    def protect_storage_body_write(
+        self, row: dict[str, Any], *, size_bytes: int, metadata_key: str
+    ) -> Iterator[None]:
+        """Reserve known file bytes before a callback writes its immutable object."""
+        quota = self.reserve_storage_body(row, size_bytes)
+        try:
+            yield
+            if quota is not None:
+                stored = self._storage.stat(row["object_key"])
+                if not isinstance(stored, dict) or stored.get("size_bytes") != size_bytes:
+                    raise RuntimeError("Managed storage body size verification failed")
+                quota.commit(size_bytes)
+        except Exception:
+            if quota is not None:
+                with contextlib.suppress(Exception):
+                    object_key = row["object_key"]
+                    abort_fn = getattr(self._storage, "abort_incomplete_uploads", None)
+                    if callable(abort_fn):
+                        abort_fn(object_key)
+                    self._storage.delete(object_key)
+                    if self._storage.stat(object_key) is None:
+                        quota.abort()
+                        self._storage.delete(metadata_key)
+            raise
 
     def _persist_owner_manifest(self, row: dict[str, Any], *, kind: str) -> str | None:
         manifest = _replay_owner_manifest(row, kind=kind)
@@ -71,6 +116,7 @@ class ArtifactDatasetPlane(DatasetOperationsMixin, ArtifactRetentionMixin):
         content_type: str,
         retention_class: str = "run_window",
         body: bytes | None = None,
+        quota_exempt: bool = False,
     ) -> tuple[ArtifactHandle, dict[str, Any]]:
         retention = _normalize_retention(retention_class)
         now = time.time()
@@ -99,6 +145,11 @@ class ArtifactDatasetPlane(DatasetOperationsMixin, ArtifactRetentionMixin):
             "created_at": now,
             "updated_at": now,
         }
+        quota = (
+            self.reserve_storage_body(meta, len(body))
+            if body is not None and not quota_exempt
+            else None
+        )
         manifest = _replay_owner_manifest(meta, kind="artifact")
         manifest_key = manifest[0] if manifest is not None else None
         try:
@@ -130,12 +181,19 @@ class ArtifactDatasetPlane(DatasetOperationsMixin, ArtifactRetentionMixin):
                     json.dumps(meta, ensure_ascii=False, separators=(",", ":")).encode("utf-8"),
                     content_type=APPLICATION_JSON_VALUE,
                 )
+            if quota is not None:
+                quota.commit(meta["size_bytes"])
         except Exception:
             body_absent = body is None
             if body is not None:
                 try:
                     deleted = bool(self._storage.delete(object_key))
                     body_absent = deleted or self._storage.stat(object_key) is None
+                except Exception:
+                    body_absent = False
+            if body_absent and quota is not None:
+                try:
+                    quota.abort()
                 except Exception:
                     body_absent = False
             if body_absent:
@@ -193,6 +251,7 @@ class ArtifactDatasetPlane(DatasetOperationsMixin, ArtifactRetentionMixin):
             "created_at": now,
             "updated_at": now,
         }
+        quota = self.reserve_storage_body(meta, max_size_bytes)
         manifest = _replay_owner_manifest(meta, kind="artifact")
         manifest_key = manifest[0] if manifest is not None else None
         try:
@@ -234,6 +293,8 @@ class ArtifactDatasetPlane(DatasetOperationsMixin, ArtifactRetentionMixin):
                 json.dumps(updated, ensure_ascii=False, separators=(",", ":")).encode("utf-8"),
                 content_type=APPLICATION_JSON_VALUE,
             )
+            if quota is not None:
+                quota.commit(stored_size)
             self._artifacts[artifact_id] = updated
             return ArtifactHandle(artifact_id=artifact_id), dict(updated)
         except Exception:
@@ -249,6 +310,11 @@ class ArtifactDatasetPlane(DatasetOperationsMixin, ArtifactRetentionMixin):
                 body_absent = False
             # The sidecar is the durable recovery pointer. Never remove it while
             # an attachment body (or an incomplete multipart upload) may remain.
+            if body_absent and quota is not None:
+                try:
+                    quota.abort()
+                except Exception:
+                    body_absent = False
             if body_absent:
                 with contextlib.suppress(Exception):
                     self._storage.delete(artifact_metadata_key(artifact_id))
@@ -281,6 +347,107 @@ class ArtifactDatasetPlane(DatasetOperationsMixin, ArtifactRetentionMixin):
         result = dict(row)
         result.pop("presentation", None)
         return result
+
+    def get_durable_artifact_metadata(self, artifact_id: str) -> dict[str, Any] | None:
+        """Read the artifact identity directly from its durable sidecar."""
+        if not artifact_id or "/" in artifact_id or "\\" in artifact_id:
+            return None
+        raw = self._storage.get(artifact_metadata_key(artifact_id))
+        try:
+            row = json.loads(raw) if raw else None
+        except (UnicodeError, ValueError):
+            return None
+        if not isinstance(row, dict) or row.get("artifact_id") != artifact_id:
+            return None
+        object_key = row.get("object_key")
+        if not isinstance(object_key, str) or not object_key.startswith(
+            f"artifacts/{artifact_id}/"
+        ):
+            return None
+        return row
+
+    def get_persisted_artifact(self, artifact_id: str) -> dict[str, Any] | None:
+        """Read durable artifact metadata and verify its body without using the cache."""
+        row = self.get_durable_artifact_metadata(artifact_id)
+        if row is None:
+            return None
+        stat = self._storage.stat(row["object_key"])
+        if stat is None or row.get("size_bytes") != stat.get("size_bytes"):
+            return None
+        checksum = stat.get("sha256")
+        if checksum and row.get("sha256") != checksum:
+            return None
+        return row
+
+    @property
+    def supports_exact_local_cleanup(self) -> bool:
+        from core.application.extensions.artifact_storage import LocalFilesystemStorageAdapter
+
+        return isinstance(self._storage, LocalFilesystemStorageAdapter)
+
+    def delete_exact_local_artifact_body(
+        self,
+        object_key: str,
+        *,
+        sha256: str,
+        size_bytes: int,
+        allow_absent: bool,
+        before_delete: Callable[[], None],
+    ) -> bool:
+        """Verify an exact local artifact body and durably unlink it during maintenance."""
+        from core.application.extensions.artifact_storage import LocalFilesystemStorageAdapter
+
+        if not isinstance(self._storage, LocalFilesystemStorageAdapter):
+            return False
+        return self._storage.delete_exact(
+            object_key,
+            sha256=sha256,
+            size_bytes=size_bytes,
+            allow_absent=allow_absent,
+            before_delete=before_delete,
+        )
+
+    def mark_local_artifact_body_removed(
+        self,
+        artifact_id: str,
+        *,
+        account_id: str,
+        project_id: str,
+        job_id: str,
+        object_key: str,
+        sha256: str,
+        size_bytes: int,
+        clear_preview: bool = False,
+    ) -> bool:
+        """Retain history while disabling the removed artifact's download and preview."""
+        if not self.supports_exact_local_cleanup:
+            return False
+        row = self.get_durable_artifact_metadata(artifact_id)
+        if row is None:
+            return False
+        owner = row.get("owner_scope")
+        if (
+            not isinstance(owner, dict)
+            or (owner.get("account_id"), owner.get("project_id"), owner.get("job_id"))
+            != (account_id, project_id, job_id)
+            or (row.get("object_key"), row.get("sha256"), row.get("size_bytes"))
+            != (object_key, sha256, size_bytes)
+            or self._storage.stat(object_key) is not None
+        ):
+            return False
+        if not row.get("expired") or (clear_preview and row.get("preview_text")):
+            row["expired"] = True
+            if clear_preview:
+                row["preview_text"] = ""
+            payload = json.dumps(row, separators=(",", ":")).encode()
+            self._storage.put_stream(
+                artifact_metadata_key(artifact_id),
+                (payload,),
+                content_type=APPLICATION_JSON_VALUE,
+                max_size_bytes=len(payload),
+            )
+        self._artifacts.pop(artifact_id, None)
+        return True
 
     def read_artifact_presentation(
         self, authorized_metadata: dict[str, Any]
@@ -524,6 +691,7 @@ class ArtifactDatasetPlane(DatasetOperationsMixin, ArtifactRetentionMixin):
                 self._storage.delete(object_key)
                 if self._storage.stat(object_key) is not None:
                     return False
+                self.release_storage_body(row)
             claim_key = f"_replay_owners/artifact/{artifact_id}.json"
             self._storage.delete(claim_key)
             if self._storage.stat(claim_key) is not None:
@@ -713,6 +881,8 @@ class ArtifactDatasetPlane(DatasetOperationsMixin, ArtifactRetentionMixin):
         if safe_method == "GET" and unavailable:
             return ""
         if safe_method == "PUT":
+            if self.requires_mediated_upload(row):
+                return ""
             if (
                 str(row.get("upload_status") or "").strip().lower() == "rejected"
                 or str(row.get("upload_error") or "").strip()
@@ -815,8 +985,37 @@ class ArtifactDatasetPlane(DatasetOperationsMixin, ArtifactRetentionMixin):
             or str(row.get("content_type") or "").strip()
             or "application/octet-stream"
         )
-        self._storage.put(object_key, body, content_type=resolved_type)
-        return self.finalize_artifact_upload(artifact_id, content_type=resolved_type)
+        return self._write_granted_body(
+            row,
+            body,
+            content_type=resolved_type,
+            finalize=lambda: self.finalize_artifact_upload(artifact_id, content_type=resolved_type),
+        )
+
+    def _write_granted_body(self, row, body, *, content_type, finalize):
+        object_key = row["object_key"]
+        quota = self.reserve_storage_body(row, len(body))
+        try:
+            self._storage.put(object_key, body, content_type=content_type)
+            if quota is not None:
+                stored = self._storage.stat(object_key)
+                stored_size = stored.get("size_bytes") if isinstance(stored, dict) else None
+                if stored_size != len(body):
+                    raise RuntimeError("Managed upload size verification failed")
+                quota.commit(stored_size)
+            result = finalize()
+            if quota is not None and (result is None or not result.get("sha256")):
+                self._storage.delete(object_key)
+                if self._storage.stat(object_key) is None:
+                    quota.abort()
+            return result
+        except Exception:
+            if quota is not None:
+                with contextlib.suppress(Exception):
+                    self._storage.delete(object_key)
+                    if self._storage.stat(object_key) is None:
+                        quota.abort()
+            raise
 
     def artifact_local_stream(
         self,

@@ -551,3 +551,55 @@ def test_finish_job_updates_terminal_state_and_runtime_callbacks() -> None:
         for _sql, params in logger.conn.calls
         if isinstance(params, tuple)
     )
+
+
+def test_submission_checks_account_pending_limit_before_inserting_job() -> None:
+    from core.application.jobs.workflow_launch_admission import WorkflowLaunchLimitedError
+
+    logger = _make_logger()
+    project_id = "00000000-0000-0000-0000-000000000078"
+    logger.conn.fetchone_results = [(DEFAULT_ACCOUNT_ID,), (1,)]
+    checked_limits = []
+
+    def resolve_limit(account_id, key):
+        checked_limits.append((account_id, key))
+        return 1 if key == "pending_runs" else None
+
+    with pytest.raises(WorkflowLaunchLimitedError) as failure:
+        JobSubmissionRepository(logger, logger.conn).create(
+            encrypted_envelope="encrypted-envelope",
+            outbox_status="pending",
+            account_launch_limit=resolve_limit,
+            project_id=project_id,
+            task_id="at-queue-capacity",
+        )
+
+    assert failure.value.status_code == 429
+    assert failure.value.payload["code"] == "tenant_queue_full"
+    assert checked_limits == [
+        (DEFAULT_ACCOUNT_ID, "pending_runs"),
+        (DEFAULT_ACCOUNT_ID, "launches_per_minute"),
+    ]
+    executed_sql = "\n".join(sql for sql, _params in logger.conn.calls)
+    assert "pg_advisory_xact_lock" in executed_sql
+    assert "INSERT INTO jobs" not in executed_sql
+
+
+def test_submission_checks_launch_rate_without_a_pending_limit() -> None:
+    from core.application.jobs.workflow_launch_admission import WorkflowLaunchLimitedError
+
+    logger = _make_logger()
+    logger.conn.fetchone_results = [(DEFAULT_ACCOUNT_ID,), (19,)]
+
+    with pytest.raises(WorkflowLaunchLimitedError) as failure:
+        JobSubmissionRepository(logger, logger.conn).create(
+            encrypted_envelope="encrypted-envelope",
+            outbox_status="pending",
+            account_launch_limit=lambda _account, key: 3 if key == "launches_per_minute" else None,
+            project_id="00000000-0000-0000-0000-000000000078",
+            task_id="at-launch-rate",
+        )
+
+    assert failure.value.payload["code"] == "tenant_launch_rate_limited"
+    assert failure.value.payload["retry_after"] == 19
+    assert all("INSERT INTO jobs" not in sql for sql, _ in logger.conn.calls)

@@ -2676,3 +2676,80 @@ def test_local_storage_preserves_setgid_on_directories_it_touches(tmp_path) -> N
     adapter.put("artifacts/nested/deep.json", b"{}", content_type="application/json")
 
     assert os.stat(root).st_mode & stat.S_ISGID, "setgid was stripped from the storage root"
+
+
+def test_storage_quota_denies_stream_before_side_effect_or_consumption() -> None:
+    storage = InMemoryObjectStorage()
+
+    class DenyingQuota:
+        def reserve(self, owner_scope, object_key, size_bytes):
+            assert owner_scope == {"account_id": "tenant-a"}
+            assert object_key == "artifacts/art_quota/attachment.txt"
+            assert size_bytes == 16
+            raise RuntimeError("quota_denied")
+
+    def chunks():
+        pytest.fail("a denied upload must not consume the body")
+        yield b""
+
+    plane = ArtifactDatasetPlane(storage=storage, storage_quota=DenyingQuota())
+    with pytest.raises(RuntimeError, match="quota_denied"):
+        plane.create_artifact_from_stream(
+            artifact_id="art_quota",
+            owner_scope={"account_id": "tenant-a"},
+            run_id="run_a",
+            step_id="upload_a",
+            filename="attachment.txt",
+            content_type="text/plain",
+            chunks=chunks(),
+            max_size_bytes=16,
+        )
+
+    assert plane.get_artifact("art_quota") is None
+    assert storage.stat("artifacts/art_quota/attachment.txt") is None
+
+
+def test_storage_quota_prevents_direct_put_presigning(monkeypatch) -> None:
+    from core.application.extensions import runtime_grants
+
+    storage = InMemoryObjectStorage()
+    monkeypatch.setattr(storage, "presign", MagicMock(side_effect=AssertionError("direct PUT")))
+    quota = SimpleNamespace(requires_mediated_upload=lambda owner_scope: True)
+    plane = ArtifactDatasetPlane(storage=storage, storage_quota=quota)
+    handle, _ = plane.create_artifact(
+        owner_scope={"account_id": "tenant-a"},
+        run_id="run_a",
+        step_id="upload_a",
+        filename="attachment.txt",
+        content_type="text/plain",
+    )
+    mediated = runtime_grants.GrantTarget(url="https://app.example.test/mediated")
+    monkeypatch.setattr(runtime_grants, "_platform_served_target", lambda *args, **kw: mediated)
+
+    assert (
+        runtime_grants.grant_target(plane, handle.artifact_id, kind="artifact", method="PUT")
+        == mediated
+    )
+    assert plane.artifact_presigned_url(handle.artifact_id, method="PUT") == ""
+
+
+def test_artifact_quota_optional_unlimited_and_required_source_failure() -> None:
+    from core.application.management.errors import ServiceUnavailableError
+    from core.infrastructure.runtime.artifact_storage_quota import ArtifactStorageQuota
+
+    policy = ArtifactStorageQuota(required_source="tenant_policy")
+    owner = {"account_id": "tenant-a"}
+    with pytest.raises(ServiceUnavailableError, match="policy is unavailable"):
+        policy.requires_mediated_upload(owner)
+
+    limits = MagicMock(return_value=None)
+    policy.entitlements = SimpleNamespace(source_owner="tenant_policy", limit=limits)
+    assert not policy.requires_mediated_upload(owner)
+    assert policy.reserve(owner, "artifacts/art_quota/attachment.txt", 16) is None
+    limits.assert_called_with("tenant-a", "storage_bytes", on_source_failure=-1)
+
+    limits.return_value = 0
+    assert policy.requires_mediated_upload(owner)
+    limits.return_value = -1
+    with pytest.raises(ServiceUnavailableError, match="policy is unavailable"):
+        policy.requires_mediated_upload(owner)

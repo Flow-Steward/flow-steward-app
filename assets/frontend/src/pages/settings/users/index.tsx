@@ -16,8 +16,6 @@ import { PendingInvitations } from "./pending-invitations";
 import { OwnerTransferNotice, TransferOwnershipDialog } from "./owner-transfer";
 import { useAccountOwner } from "./owner-transfer-api";
 import { OneTimeTokenSecret } from "@/pages/settings/shared/one-time-token-secret";
-import { projectAccessLabel, useProjectAccessColumn } from "./user-project-access-model";
-import type { ProjectAccessGrants } from "./user-project-access-api";
 import { useI18n } from "@/lib/i18n/useI18n";
 import {
   useState,
@@ -119,7 +117,6 @@ function UserInventoryRow({
   onPassword,
   onTransfer,
   owner,
-  projectAccess,
   rowMenu,
   setRowMenu,
   user,
@@ -136,8 +133,6 @@ function UserInventoryRow({
   rowMenu: UserRecord | null;
   setRowMenu: Dispatch<SetStateAction<UserRecord | null>>;
   user: UserRecord;
-  /** Present only while the account holds the scoped roles feature. */
-  projectAccess?: { data: ProjectAccessGrants | undefined };
 }>) {
   const { t } = useI18n();
   const statusLabel = userStatusLabel(user, busyUserId, t);
@@ -178,7 +173,6 @@ function UserInventoryRow({
           ) : null}
         </span>
       </td>
-      {projectAccess ? <td data-testid="user-project-access-cell">{projectAccessLabel(user, projectAccess.data, t)}</td> : null}
       <td>{user.must_change_password ? t("react.settings.change_required", "Change required") : t("monitoring.table.current", "Current")}</td>
       <td className="fs-table-action-cell">
         {protectedOwner ? null : (
@@ -364,8 +358,6 @@ function UsersInventory({
   users: UserRecord[];
 }>) {
   const { t } = useI18n();
-  // ADR 0076 §8: who is limited to chosen projects, while the account holds the feature.
-  const projectAccess = useProjectAccessColumn();
   return (
     <article className="fs-card fs-table-card">
       <div className="fs-table-toolbar">
@@ -424,7 +416,6 @@ function UsersInventory({
           <thead>
             <tr>
               <th>{t("trash.type.user", "User")}</th><th>{t("account_settings.card.status", "Status")}</th><th>{t("react.settings.role_here", "Role here")}</th>
-              {projectAccess.enabled ? <th>{t("react.settings.project_access", "Project access")}</th> : null}
               <th>{t("auth.common.password", "Password")}</th><th aria-label={t("monitoring.table.actions", "Actions")} />
             </tr>
           </thead>
@@ -440,7 +431,6 @@ function UsersInventory({
                 onPassword={onPassword}
                 onTransfer={onTransfer}
                 owner={owner}
-                projectAccess={projectAccess.enabled ? projectAccess : undefined}
                 rowMenu={rowMenu}
                 setRowMenu={setRowMenu}
                 user={user}

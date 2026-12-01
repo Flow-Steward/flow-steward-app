@@ -24,11 +24,13 @@ class WorkflowEntrypointArtifactLifecycle:
         renew_reservation: Callable[..., bool],
         journal_reservation: Callable[..., bool],
         run_id: str | None = None,
+        project_id: str = "",
         persist_attachments: Callable[..., list[dict[str, Any]]] = persist_staged_attachments,
     ) -> None:
         self._logger = logger
         self._artifact_plane = artifact_plane
         self._entry_key = str(entry_key or "").strip()
+        self._project_id = project_id.strip()
         self._request_id = str(request_id or "").strip()
         self._run_id = str(run_id or request_id or "").strip()
         self._request_fingerprint = str(request_fingerprint or "").strip()
@@ -83,13 +85,13 @@ class WorkflowEntrypointArtifactLifecycle:
 
     def persist(self, staged_files: list[Any]) -> list[dict[str, Any]]:
         """Persist staged transport files inside the application-owned lifecycle."""
+        owner_scope = {"entry_path": "webhook", "entry_key": self._entry_key}
+        if self._project_id:
+            owner_scope["project_id"] = self._project_id
         return self._persist_attachments(
             staged_files=staged_files,
             artifact_plane=self._artifact_plane,
-            owner_scope={
-                "entry_path": "webhook",
-                "entry_key": self._entry_key,
-            },
+            owner_scope=owner_scope,
             run_id=self._run_id,
             step_id="workflow_entrypoint",
             source_ref_prefix="multipart",

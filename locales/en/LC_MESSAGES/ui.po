@@ -25523,11 +25523,20 @@ msgstr "Job timeline entries shown on job detail pages."
 msgid "settings.retention.job_logs.help"
 msgstr "Days to keep agent-to-agent runtime journal entries."
 
+msgid "settings.retention.job_logs.purge_hint"
+msgstr "When job logs expire, completed runs and their generated files can be permanently deleted."
+
 msgid "settings.retention.job_logs.title"
 msgstr "Job Logs"
 
 msgid "settings.retention.load_failed"
 msgstr "Failed to load retention settings: {error}"
+
+msgid "settings.retention.managed_description"
+msgstr "Cleanup windows and revision limits are managed centrally for this account."
+
+msgid "settings.retention.managed_unavailable"
+msgstr "Retention policy is unavailable"
 
 msgid "settings.retention.policy_scope"
 msgstr "Policy scope: current account {account_id}"
@@ -32764,113 +32773,8 @@ msgstr "Waiting for the approvers assigned to this step to decide."
 msgid "react.workflows.approval_waiting_for_assigned"
 msgstr "Waiting for a decision"
 
-msgid "react.workflows.approvers"
-msgstr "Approvers"
-
-msgid "react.workflows.approvers_after_save"
-msgstr "Save the workflow with this step to choose who may decide it."
-
-msgid "react.workflows.approvers_anyone_help"
-msgstr "No one chosen: anyone who may decide approvals can decide this step."
-
-msgid "react.workflows.approvers_load_failed"
-msgstr "Approvers could not be loaded. Reopen the step to try again."
-
-msgid "react.workflows.approvers_placeholder"
-msgstr "Search people"
-
-msgid "react.workflows.approvers_restricted_help"
-msgstr "Only the people chosen here can decide this step."
-
-msgid "react.workflows.approvers_save"
-msgstr "Save approvers"
-
-msgid "react.workflows.approvers_save_failed"
-msgstr "Approvers were not saved."
-
-msgid "react.workflows.approvers_save_failed_reason"
-msgstr "Approvers were not saved: {reason}"
-
-msgid "react.workflows.approvers_saved"
-msgstr "Approvers saved."
-
-msgid "react.workflows.approvers_saved_separately"
-msgstr "Approvers are saved on their own and apply at once; Save parameters does not include them."
-
-msgid "react.workflows.approvers_saving"
-msgstr "Saving approvers…"
-
-msgid "react.workflows.loading_people"
-msgstr "Loading people…"
-
 msgid "react.auth.project_action_not_allowed"
 msgstr "Your access to this project does not include this action."
-
-msgid "react.settings.project_access"
-msgstr "Project access"
-
-msgid "react.settings.project_access_all"
-msgstr "All projects"
-
-msgid "react.settings.project_access_one"
-msgstr "1 project"
-
-msgid "react.settings.project_access_count"
-msgstr "{count} projects"
-
-msgid "react.settings.project_access_admin"
-msgstr "Administrators reach every project."
-
-msgid "react.settings.project_access_no_access"
-msgstr "No access"
-
-msgid "react.settings.project_access_all_help"
-msgstr "This person reaches every project their role reaches."
-
-msgid "react.settings.project_access_role_for"
-msgstr "Role in {project}"
-
-msgid "react.settings.project_access_load_failed"
-msgstr "Project access could not be loaded. Reopen the dialog to try again."
-
-msgid "react.settings.project_access_not_saved"
-msgstr "Project access was not saved"
-
-msgid "react.settings.project_access_save"
-msgstr "Save project access"
-
-msgid "react.settings.project_access_saved"
-msgstr "Project access saved."
-
-msgid "react.settings.project_access_limit_places"
-msgstr "Limit to chosen places"
-
-msgid "react.settings.project_access_places_help"
-msgstr "This person reaches only the places chosen here. A workspace covers all its projects, a project all its workflows; the most specific choice applies, never above their own role."
-
-msgid "react.settings.project_access_inherited"
-msgstr "As above ({role})"
-
-msgid "react.settings.project_access_whole_workspace"
-msgstr "Whole workspace, including projects added later"
-
-msgid "react.settings.project_access_projects_of"
-msgstr "Projects of {workspace}"
-
-msgid "react.settings.project_access_workflows_of"
-msgstr "Workflows of {project}"
-
-msgid "react.settings.project_access_workspace_named"
-msgstr "{name} (workspace)"
-
-msgid "react.settings.project_access_workspace_count"
-msgstr "{count} workspaces"
-
-msgid "react.settings.project_access_workflow_one"
-msgstr "1 workflow"
-
-msgid "react.settings.project_access_workflow_count"
-msgstr "{count} workflows"
 
 msgid "react.settings.secret_storage.name"
 msgstr "Name"

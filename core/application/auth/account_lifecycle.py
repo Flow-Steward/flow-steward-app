@@ -21,6 +21,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
 from typing import Any
+from uuid import UUID
 
 from core.application.auth.account_limit import (
     account_limit_unavailable,
@@ -55,6 +56,13 @@ class AccountAlreadyExistsError(ValueError):
 
 def _text(value: Any) -> str:
     return str(value or "").strip()
+
+
+def _uuid_text(value: Any) -> str | None:
+    try:
+        return str(UUID(_text(value)))
+    except ValueError:
+        return None
 
 
 def count_active_accounts(store: Any) -> int:
@@ -93,6 +101,8 @@ def _require_place(store: Any, entitlement_service: Any, acting_account: str) ->
 
 #: Called inside the lifecycle transaction with the written account, e.g. to audit it.
 OnWritten = Callable[[dict[str, Any]], None]
+#: Called with the pinned connection only when a new account id was generated.
+OnAccountCreated = Callable[[Any, Any, str], None]
 
 
 def create_account_within_limit(
@@ -104,6 +114,7 @@ def create_account_within_limit(
     is_active: bool = True,
     acting_account: str = INSTALLATION_ACCOUNT_ID,
     on_written: OnWritten | None = None,
+    on_account_created: OnAccountCreated | None = None,
 ) -> dict[str, Any] | None:
     """Create an account if the limit leaves a place; count and insert are one decision.
 
@@ -111,7 +122,7 @@ def create_account_within_limit(
     limit, 503 when it cannot be checked), :class:`AccountAlreadyExistsError`, or
     ``ValueError`` for an invalid id. ``None`` means the store has no accounts table.
     """
-    with _lifecycle(store):
+    with _lifecycle(store) as conn:
         _require_place(store, entitlement_service, acting_account)
         try:
             account = store.create_account(
@@ -123,8 +134,13 @@ def create_account_within_limit(
             if "already exists" in str(exc).lower():
                 raise AccountAlreadyExistsError(str(exc)) from exc
             raise
-        if account and on_written is not None:
-            on_written(dict(account))
+        if account:
+            if on_account_created is not None and _uuid_text(account_id) is None:
+                generated_id = _uuid_text(account.get("account_id"))
+                if generated_id is not None:
+                    on_account_created(conn, entitlement_service, generated_id)
+            if on_written is not None:
+                on_written(dict(account))
         return account
 
 
@@ -225,9 +241,16 @@ class AccountsPort:
     whose message says "already exists").
     """
 
-    def __init__(self, store: StoreFactory, entitlement_service: Callable[[], Any]) -> None:
+    def __init__(
+        self,
+        store: StoreFactory,
+        entitlement_service: Callable[[], Any],
+        *,
+        on_account_created: OnAccountCreated | None = None,
+    ) -> None:
         self._store = store
         self._entitlement_service = entitlement_service
+        self._on_account_created = on_account_created
 
     @staticmethod
     def _require_installation_admin(caller: Any) -> None:
@@ -316,6 +339,7 @@ class AccountsPort:
             display_name=_text(display_name),
             is_active=bool(is_active),
             acting_account=acting_account_id(caller),
+            on_account_created=self._on_account_created,
             on_written=self._audit(
                 store, "account_create", normalized, actor, is_active=bool(is_active)
             ),

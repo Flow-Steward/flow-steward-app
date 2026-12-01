@@ -94,6 +94,9 @@ def _register_control_platform_modules(config, dsn: str) -> list[dict[str, str]]
         installation_id=projected_installation_id(dict(_runtime_env)),
     )
     _CONTROL_ENTITLEMENT_SERVICE.seal()
+    from core.infrastructure.runtime.artifact_storage_quota import configure_artifact_storage_quota
+
+    configure_artifact_storage_quota(_CONTROL_ENTITLEMENT_SERVICE, dsn=dsn)
     secret_backends.seal()
     _CONTROL_MODULE_JOBS.seal(
         {module.module_id: module.version for module in loaded_modules},
@@ -425,6 +428,12 @@ def _create_stores(dsn: str | None = None):
 
 def _build_control_scan_fns(*, stores, cfg, artifact_plane):
     """Compose all dedicated control-process scans from responsibility-owned ports."""
+    from core.application.jobs.workflow_launch_admission import account_launch_limits
+
+    launch_limits = account_launch_limits(
+        _CONTROL_ENTITLEMENT_SERVICE,
+        required_source=_runtime_env.get("FS_REQUIRED_ENTITLEMENT_SOURCE", ""),
+    )
     from core.infrastructure.runtime.control import scans
 
     return {
@@ -436,7 +445,9 @@ def _build_control_scan_fns(*, stores, cfg, artifact_plane):
             stores["projects"], cfg, artifact_plane=artifact_plane
         ),
         "watchdog": lambda: scans.watchdog_scan(stores["worker"], cfg),
-        "scheduled_jobs": lambda: scans.scheduled_jobs_scan(stores["scheduler"], cfg),
+        "scheduled_jobs": lambda: scans.scheduled_jobs_scan(
+            stores["scheduler"], cfg, account_launch_limit=launch_limits
+        ),
         "dashboard_rollup": lambda: scans.dashboard_rollup_scan(stores["observability"], cfg),
         "security_posture": lambda: scans.security_posture_scan(stores["projects"], cfg),
         "workflow_knowledge_sync": lambda: scans.workflow_knowledge_sync_scan(

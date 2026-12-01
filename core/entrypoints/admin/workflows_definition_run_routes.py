@@ -4,11 +4,13 @@ import uuid
 from typing import Any
 
 from fastapi import Response
+from fastapi.responses import JSONResponse
 
 from core.application.jobs.workflow_definition_snapshot_repository import (
     WorkflowDefinitionPinError,
     WorkflowRevisionChangedError,
 )
+from core.application.jobs.workflow_launch_admission import WorkflowLaunchLimitedError
 from core.application.management.errors import ServiceForbiddenError
 from core.application.management.guards import require_project_access, require_workflow_access
 from core.entrypoints.admin.workflows_definition_common import (
@@ -374,6 +376,10 @@ def register_run_routes(router, ctx) -> None:
                 expected_revision=body.expected_revision,
                 kept_test_outputs=kept_test_outputs_for_workflow(db, wf),
             )
+        except WorkflowLaunchLimitedError as exc:
+            retry_after = exc.payload.get("retry_after")
+            headers = {"Retry-After": str(retry_after)} if retry_after else None
+            return JSONResponse(exc.payload, status_code=429, headers=headers)
         except WorkflowRevisionChangedError as exc:
             raise _revision_conflict(workflow_id, exc.expected_revision, exc.revision) from exc
         except WorkflowDefinitionPinError as exc:
@@ -524,6 +530,10 @@ def register_run_routes(router, ctx) -> None:
                 sample_files=_test_run_sample_files(step_workflow, project),
                 expected_revision=body.expected_revision,
             )
+        except WorkflowLaunchLimitedError as exc:
+            retry_after = exc.payload.get("retry_after")
+            headers = {"Retry-After": str(retry_after)} if retry_after else None
+            return JSONResponse(exc.payload, status_code=429, headers=headers)
         except WorkflowRevisionChangedError as exc:
             raise _revision_conflict(workflow_id, exc.expected_revision, exc.revision) from exc
         except WorkflowDefinitionPinError as exc:

@@ -62,6 +62,7 @@ def _enqueue_scheduled_job_unadmitted(
     mode: str | None = None,
     artifact_plane=None,
     replay_snapshot: dict[str, Any] | None = None,
+    account_launch_limit=None,
 ) -> dict[str, Any]:
     """Create a pending job and scheduled lock atomically before publishing."""
     normalized_mode = str(mode or "").strip() or None
@@ -96,6 +97,11 @@ def _enqueue_scheduled_job_unadmitted(
 
             job_id = JobSubmissionRepository(bl, transaction_conn).create(
                 encrypted_envelope=_encrypt_dispatch_envelope(dispatch_envelope),
+                **(
+                    {"account_launch_limit": account_launch_limit}
+                    if account_launch_limit is not None
+                    else {}
+                ),
                 outbox_status="preparing" if replay_snapshot is not None else "pending",
                 preparation_owner_token=preparation_owner_token or None,
                 preparation_lease_seconds=preparation_lease_seconds,
