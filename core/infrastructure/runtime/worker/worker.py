@@ -197,7 +197,7 @@ def main(
         account_execution_limit is None
         and _runtime_env.get("FS_REQUIRED_ENTITLEMENT_SOURCE", "").strip()
     ):
-        raise SystemExit(
+        raise RuntimeError(
             "An entitlement source is required. Start core.entrypoints.cli.worker_process."
         )
     _shutdown_requested.clear()
