@@ -31,20 +31,21 @@ if TYPE_CHECKING:
 
 
 class RuntimeOperations:
-    def _prepare_default_host_artifact_root(
-        self: DockerInstallerGateway, config: InstallConfig, *, log: InstallerLog
+    def _prepare_default_host_runtime_directories(
+        self: DockerInstallerGateway, config: DeploymentConfig, *, log: InstallerLog
     ) -> None:
-        if (
-            config.deployment_profile != "scalable"
-            or config.data_placement != "host_directories"
-            or config.file_storage != "local_fs"
-        ):
+        if config.deployment_profile != "scalable":
             return
+        uses_host_artifacts = (
+            config.data_placement == "host_directories" and config.file_storage == "local_fs"
+        )
         environment = _read_env(self._env_path(config))
         default_logs = self.repo_root / "logs"
         selected = Path(str(environment.get("FS_LOGS_DIR") or default_logs))
         if not selected.is_absolute():
             selected = self.repo_root / "infra/docker" / selected
+        if not uses_host_artifacts and Path(os.path.abspath(selected)) != default_logs:
+            return
         try:
             if selected.is_symlink():
                 raise ValueError("FS_LOGS_DIR must not be a symlink")
@@ -53,15 +54,22 @@ class RuntimeOperations:
             # Create this installation's defaults as the persisted host user
             # before any Compose invocation can create root-owned bind sources.
             # External roots and existing permissions remain operator-owned.
-            for directory in (default_logs, default_logs / "artifacts"):
+            directories = [default_logs]
+            if uses_host_artifacts:
+                directories.append(default_logs / "artifacts")
+            for directory in directories:
                 if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
-                    raise ValueError("The default artifact root must be a real directory")
+                    raise ValueError(
+                        f"{directory.relative_to(self.repo_root)} must be a real directory"
+                    )
                 directory.mkdir(mode=0o700, exist_ok=True)
         except (OSError, ValueError) as exc:
-            log.write(f"Default artifact root preparation failed: {exc}")
+            log.write(f"Default runtime directory preparation failed: {exc}")
             raise InstallerFailure(
-                code="host_artifact_root_unavailable",
-                cause=f"The installation-owned artifact root could not be prepared: {exc}",
+                code="host_artifact_root_unavailable"
+                if uses_host_artifacts
+                else "host_log_root_unavailable",
+                cause=f"The installation-owned runtime directories could not be prepared: {exc}",
                 remediation="Repair the default logs directory ownership or select an existing FS_LOGS_DIR, then resume ./install.sh.",
                 exit_code=8,
                 retryable=True,
@@ -71,7 +79,7 @@ class RuntimeOperations:
     def start_core(
         self: DockerInstallerGateway, config: InstallConfig, *, log: InstallerLog
     ) -> None:
-        self._prepare_default_host_artifact_root(config, log=log)
+        self._prepare_default_host_runtime_directories(config, log=log)
         self.restore_container_names(config)
         services = core_service_names(config)
         safety_args = self._exact_prebuilt_compose_safety_args(config)
@@ -112,7 +120,7 @@ class RuntimeOperations:
     def start_runtime(
         self: DockerInstallerGateway, config: InstallConfig, *, log: InstallerLog
     ) -> None:
-        self._prepare_default_host_artifact_root(config, log=log)
+        self._prepare_default_host_runtime_directories(config, log=log)
         self._ensure_mcp_forward_secret(config, log=log)
         self.restore_container_names(config)
         services = (

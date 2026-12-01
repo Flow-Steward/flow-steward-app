@@ -2628,8 +2628,8 @@ installations' current and rollback records before manual image cleanup.
 
 > **Operational stop condition:** if backup or scheduled lifecycle commands
 > report a repair-lock timeout, treat backups as unavailable until the lock
-> owner is confirmed live or stale-owner recovery succeeds. Check the latest
-> `logs/runtime/backup.log`, create a fresh backup, and run `backup verify`
+> owner is confirmed live or stale-owner recovery succeeds. Check the log path
+> reported by the backup command, create a fresh backup, and run `backup verify`
 > before resuming normal operation.
 
 The built-in backup flow is PostgreSQL-only:

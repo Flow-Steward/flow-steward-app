@@ -7749,25 +7749,34 @@ def test_cli_repair_prepares_missing_default_clone_transfer_root_as_private_dire
     assert any("up" in command for command in process.commands)
 
 
-def test_core_start_prepares_default_artifacts_before_docker_can_create_root_owned_logs(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("file_storage", ["local_fs", "bundled"])
+@pytest.mark.parametrize("start", ["start_core", "start_runtime"])
+def test_scalable_start_prepares_default_logs_before_compose(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, file_storage: str, start: str
 ) -> None:
     process = FakeProcessExecutor()
     gateway = _gateway(tmp_path, process)
-    config = InstallConfig(environment="production", file_storage="local_fs")
+    config = InstallConfig(environment="production", file_storage=file_storage)
+    _write_env_values(tmp_path / ".env.prod", {"FS_LOGS_DIR": "../../logs"})
+    logs = tmp_path / "logs"
+    assert not logs.exists()
     original_run = process.run
 
-    def require_artifact_source(command, **kwargs):
+    def require_log_source(command, **kwargs):
         if "up" in command:
-            assert (tmp_path / "logs/artifacts").is_dir()
+            assert logs.is_dir(), "installer must create logs before Docker binds it"
+            assert logs.stat().st_uid == os.getuid()
+            assert logs.stat().st_mode & 0o777 == 0o700
+            assert (logs / "artifacts").is_dir() is (file_storage == "local_fs")
         return original_run(command, **kwargs)
 
-    monkeypatch.setattr(process, "run", require_artifact_source)
-    log = gateway.state_store.open_log("early-artifact-root")
+    monkeypatch.setattr(process, "run", require_log_source)
+    log = gateway.state_store.open_log("early-runtime-logs")
     try:
-        gateway.start_core(config, log=log)
+        getattr(gateway, start)(config, log=log)
     finally:
         log.close()
+    assert any("up" in command for command in process.commands)
 
 
 def test_cli_repair_prepares_default_artifact_directory_before_start(
@@ -7801,8 +7810,9 @@ def test_cli_repair_prepares_default_artifact_directory_before_start(
 
 
 @pytest.mark.parametrize("external_exists", [False, True])
-def test_core_start_does_not_create_or_change_external_artifact_roots(
-    tmp_path: Path, external_exists: bool
+@pytest.mark.parametrize("file_storage", ["local_fs", "bundled"])
+def test_core_start_does_not_create_or_change_external_log_roots(
+    tmp_path: Path, external_exists: bool, file_storage: str
 ) -> None:
     process = FakeProcessExecutor()
     gateway = _gateway(tmp_path, process)
@@ -7813,7 +7823,7 @@ def test_core_start_does_not_create_or_change_external_artifact_roots(
     log = gateway.state_store.open_log("external-artifacts")
     try:
         gateway.start_core(
-            InstallConfig(environment="production", file_storage="local_fs"), log=log
+            InstallConfig(environment="production", file_storage=file_storage), log=log
         )
     finally:
         log.close()
