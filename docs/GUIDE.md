@@ -2401,13 +2401,13 @@ through the procedure for the installation's [deployment profile](operations/com
 
 ### Maintenance and release upgrade
 
-`release upgrade` enables maintenance, drains active work, creates and verifies a
-database backup, activates the pinned release and applies its database migrations
-when needed. After successful activation and mandatory health checks it disables
-maintenance. An error or interruption leaves maintenance enabled; rerun the same
-command to resume the pinned target. Unfinished mutations (config apply, release
-upgrade, restore, stack changes) block `maintenance disable` until their mutating
-steps have completed. A failed
+`release upgrade` enables maintenance, drains active work and activates the pinned
+release. When a database migration is required, it creates and verifies a backup
+before applying the migration. After successful activation and mandatory health
+checks it disables maintenance. An error or interruption leaves maintenance enabled.
+Rerun the same command to resume the pinned target. Unfinished mutations
+(config apply, release upgrade, restore, stack changes) block `maintenance disable`
+until their mutating steps have completed. A failed
 `backup create` does not: it changed nothing in the installation, so `status`
 and `doctor` only report it until a later backup succeeds, and the next
 `backup create` starts a new backup.

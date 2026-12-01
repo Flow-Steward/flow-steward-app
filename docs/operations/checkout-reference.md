@@ -447,8 +447,9 @@ users, workflows, and system configuration remain; objects are neither copied
 nor migrated between the local and external storage backends.
 
 Release upgrades enable and drain durable Maintenance Mode before changing the
-checkout or runtime. They create and verify a database backup, apply required
-migrations and reopen work only after successful activation and health checks.
+checkout or runtime. When a database migration is required, they create and verify
+a backup before applying it. They reopen work after successful activation and
+health checks.
 
 #### Official release upgrade
 
