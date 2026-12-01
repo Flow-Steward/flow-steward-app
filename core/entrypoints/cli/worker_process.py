@@ -6,6 +6,7 @@ from __future__ import annotations
 import core.infrastructure.observability.otel_bootstrap  # noqa: F401  # isort: split
 from core.application.jobs.account_execution_limit import account_execution_limit_for
 from core.application.jobs.submission_admission import public_submission_pause_active
+from core.application.jobs.workflow_identity import resolve_job_workflow_id
 from core.application.management.command_services import (  # type: ignore[attr-defined]
     _process_extension_response_envelope,
 )
@@ -102,7 +103,7 @@ def _register_worker_platform_modules(config) -> list[dict[str, str]]:
         installation_id=projected_installation_id(dict(_runtime_env)),
     )
     _WORKER_ENTITLEMENT_SERVICE.seal()
-    from core.infrastructure.runtime.artifact_storage_quota import configure_artifact_storage_quota
+    from core.application.settings.artifact_storage_quota import configure_artifact_storage_quota
 
     configure_artifact_storage_quota(_WORKER_ENTITLEMENT_SERVICE, dsn=dsn)
     secret_backends.seal()
@@ -168,6 +169,7 @@ def main() -> None:
         module_jobs=module_jobs,
         maintenance_active=public_submission_pause_active,
         curate_terminal_job=curate_completed_job_to_memory,
+        resolve_job_workflow_id=resolve_job_workflow_id,
         job_terminal_statuses=JOB_TERMINAL_STATUSES,
         account_execution_limit=account_execution_limit_for(
             _WORKER_ENTITLEMENT_SERVICE,

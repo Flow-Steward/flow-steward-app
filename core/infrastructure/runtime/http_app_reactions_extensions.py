@@ -328,7 +328,7 @@ def _get_project_dataset_catalog_store():
 
 
 def _trash_lifecycle_service(*, workflow_secret_default_service):
-    from core.infrastructure.runtime.artifact_storage_quota import runtime_artifact_storage_quota
+    from core.application.settings.artifact_storage_quota import runtime_artifact_storage_quota
     from core.infrastructure.runtime.worker.queue_broker import delete_project_queues
 
     project_store = _get_project_store()

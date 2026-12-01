@@ -214,6 +214,7 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/application/auth/membership_roles.py \
     core/application/auth/password.py \
     core/application/auth/password_policy.py \
+    core/application/auth/pat_issuance_policy.py \
     core/application/auth/principal.py \
     core/application/auth/resolve.py \
     core/application/auth/scope_contracts.py \
@@ -373,7 +374,7 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs core/application/projects/connection_repo
 COPY --chmod=u=rwX,go=rX --chown=fs:fs core/application/notifications/repository.py core/application/notifications/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs core/application/workflows/workflow_reaction_scope_repository.py core/application/workflows/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs core/infrastructure/db/psycopg_runtime/ core/infrastructure/db/psycopg_runtime/
-COPY --chmod=u=rwX,go=rX --chown=fs:fs core/infrastructure/extension_runtime/package_identity.py core/infrastructure/extension_runtime/object_storage.py core/infrastructure/extension_runtime/
+COPY --chmod=u=rwX,go=rX --chown=fs:fs core/infrastructure/extension_runtime/package_identity.py core/infrastructure/extension_runtime/object_storage.py core/infrastructure/extension_runtime/artifact_plane_storage_quota.py core/infrastructure/extension_runtime/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs core/infrastructure/installer/ core/infrastructure/installer/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs core/infrastructure/lifecycle/ core/infrastructure/lifecycle/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs core/infrastructure/platform_modules/ core/infrastructure/platform_modules/

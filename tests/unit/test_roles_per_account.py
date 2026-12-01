@@ -124,6 +124,36 @@ def test_a_personal_token_without_an_account_is_refused() -> None:
     assert not any("user_account_memberships" in sql for sql, _ in cursor.calls)
 
 
+def test_a_token_store_without_the_issuance_policy_mints_nothing() -> None:
+    from core.infrastructure.db.logger_extensions_accounts_pat_mixin import (
+        PlatformLoggerPersonalAccessTokensMixin,
+    )
+
+    cursor = _Cursor()
+
+    class _Store(PlatformLoggerPersonalAccessTokensMixin):
+        conn = SimpleNamespace(cursor=lambda **_kwargs: cursor)
+
+    with pytest.raises(RuntimeError, match="issuance policy is not composed"):
+        _Store().create_pat(user_id=PERSON, account_id=ACCOUNT_A)
+    assert cursor.calls == []
+
+
+def test_every_store_that_issues_tokens_composes_the_issuance_policy() -> None:
+    from core.application.auth.pat_issuance_policy import PatIssuancePolicyMixin
+    from core.infrastructure.db import platform_stores
+
+    issuers = [
+        store
+        for store in vars(platform_stores).values()
+        if isinstance(store, type)
+        and store.__module__ == platform_stores.__name__
+        and hasattr(store, "create_pat")
+    ]
+    assert issuers
+    assert all(issubclass(store, PatIssuancePolicyMixin) for store in issuers)
+
+
 def test_no_code_reads_or_writes_a_global_role_row() -> None:
     """``user_roles`` holds scoped rows only; a person's role is the membership's."""
     global_predicate = re.compile(

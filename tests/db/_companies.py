@@ -40,6 +40,7 @@ from core.application.auth.auth_http_runtime import (
 from core.application.auth.inbound_oauth_policy import INBOUND_OAUTH_SETTING_KEY, secret_digest
 from core.application.auth.installation_admin import is_installation_admin
 from core.application.auth.password import session_token_hash
+from core.application.auth.pat_issuance_policy import PatIssuancePolicyMixin
 from core.application.auth.principal import ResolvedPrincipal
 from core.application.auth.scoped_role_ports import ScopedRolesPort
 from core.application.auth.user_admin.account_invitations import invitation_token_hash, invite
@@ -125,6 +126,7 @@ class TxConnection:
 class Store(
     PlatformLoggerServiceTokensMixin,
     PlatformLoggerPersonalAccessTokensMixin,
+    PatIssuancePolicyMixin,
     PlatformLoggerExtensionsAccountsCommonMixin,
 ):
     """What the middleware and the auth routes read: Core's own queries, this transaction."""

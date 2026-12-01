@@ -2735,7 +2735,7 @@ def test_storage_quota_prevents_direct_put_presigning(monkeypatch) -> None:
 
 def test_artifact_quota_optional_unlimited_and_required_source_failure() -> None:
     from core.application.management.errors import ServiceUnavailableError
-    from core.infrastructure.runtime.artifact_storage_quota import ArtifactStorageQuota
+    from core.application.settings.artifact_storage_quota import ArtifactStorageQuota
 
     policy = ArtifactStorageQuota(required_source="tenant_policy")
     owner = {"account_id": "tenant-a"}
@@ -2768,7 +2768,7 @@ def test_artifact_quota_optional_unlimited_and_required_source_failure() -> None
 def test_managed_storage_requires_entitlement_source_on_startup(
     monkeypatch, required, source, owner, error
 ) -> None:
-    from core.infrastructure.runtime import artifact_storage_quota as quota_runtime
+    from core.application.settings import artifact_storage_quota as quota_runtime
 
     monkeypatch.setenv("FS_ENTITLEMENTS_REQUIRED", required)
     monkeypatch.setenv("FS_REQUIRED_ENTITLEMENT_SOURCE", source)
@@ -2784,10 +2784,35 @@ def test_managed_storage_requires_entitlement_source_on_startup(
         assert quota_runtime.runtime_artifact_storage_quota.dsn == "runtime-dsn"
 
 
+def test_storage_factory_binds_the_runtime_quota_to_the_dataset_plane_only(monkeypatch) -> None:
+    from core.application.settings import artifact_storage_quota as quota_runtime
+
+    runtime_quota = quota_runtime.ArtifactStorageQuota()
+    monkeypatch.setattr(quota_runtime, "runtime_artifact_storage_quota", runtime_quota)
+    adapter = InMemoryObjectStorage()
+    environ = {"ARTIFACT_STORAGE_BACKEND": "memory"}
+
+    plane = build_artifact_storage(
+        create_storage_adapter=lambda _config: adapter,
+        artifact_plane_factory=ArtifactDatasetPlane,
+        environ=environ,
+    )
+    assert plane._storage_quota is runtime_quota
+    assert plane._storage is adapter
+    assert (
+        build_artifact_storage(
+            create_storage_adapter=lambda _config: adapter,
+            artifact_plane_factory=lambda *, storage: storage,
+            environ=environ,
+        )
+        is adapter
+    )
+
+
 def test_release_clears_ledger_without_reading_current_plan(monkeypatch) -> None:
     from contextlib import nullcontext
 
-    from core.infrastructure.runtime.artifact_storage_quota import ArtifactStorageQuota
+    from core.application.settings.artifact_storage_quota import ArtifactStorageQuota
 
     policy = ArtifactStorageQuota(required_source="tenant_policy")
     policy.dsn = "runtime-dsn"

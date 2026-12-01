@@ -17,9 +17,9 @@ from core.application.settings.account_storage_quota import (
     StorageReservation,
     initialize_empty_storage_account,
 )
+from core.application.settings.artifact_storage_quota import ArtifactStorageQuota
 from core.infrastructure.db import psycopg_runtime
 from core.infrastructure.extension_runtime.object_storage import InMemoryObjectStorage
-from core.infrastructure.runtime.artifact_storage_quota import ArtifactStorageQuota
 
 pytestmark = pytest.mark.integration
 

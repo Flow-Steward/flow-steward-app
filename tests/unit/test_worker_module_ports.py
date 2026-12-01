@@ -7,10 +7,11 @@ from __future__ import annotations
 
 import pytest
 
+from core.application.settings import artifact_storage_quota
 from core.entrypoints.cli import control_process, worker_process
 from core.infrastructure.platform_modules import loader as platform_modules
 from core.infrastructure.platform_modules import module_jobs
-from core.infrastructure.runtime import artifact_storage_quota, entrypoint_db_adapters
+from core.infrastructure.runtime import entrypoint_db_adapters
 
 DSN = "postgresql://flow@db.invalid/flow"
 

@@ -40,13 +40,13 @@ import threading
 from collections.abc import Callable, Collection
 from typing import TYPE_CHECKING
 
-from core.application.jobs.account_execution_limit import AccountExecutionLimit
 from core.infrastructure.config.runtime_env import runtime_env as _runtime_env
 from core.infrastructure.runtime.monitoring.heartbeat_runtime import (
     CompositeConsumerSink,
     MonitoringRuntimeHandle,
 )
 from core.infrastructure.runtime.worker.queue import consume_all_projects, consume_project_queue
+from core.infrastructure.runtime.worker.queue_lease_store import AccountExecutionLimit
 
 if TYPE_CHECKING:
     from core.infrastructure.platform_modules.module_jobs import ModuleJobScheduler
@@ -54,7 +54,7 @@ if TYPE_CHECKING:
 from . import worker_schema_compat as _schema_compat_runtime
 from . import worker_task_execution as _task_execution_runtime
 from .consumer_observer import ConsumerStateSink, create_observation_sink, run_observation_heartbeat
-from .terminal_curation import start_terminal_curation_loop
+from .terminal_curation import JobWorkflowIdResolver, start_terminal_curation_loop
 from .worker_bootstrap import (
     _get_all_project_ids,
     _repair_canonical_guardrails_for_worker,
@@ -184,6 +184,7 @@ def main(
     module_jobs: ModuleJobScheduler | None = None,
     maintenance_active: Callable[[], bool] = _maintenance_inactive,
     curate_terminal_job: Callable[..., list[str]] | None = None,
+    resolve_job_workflow_id: JobWorkflowIdResolver | None = None,
     job_terminal_statuses: Collection[str] = (),
     account_execution_limit: AccountExecutionLimit | None = None,
     start_runtime_reporting: Callable[
@@ -304,6 +305,7 @@ def main(
     terminal_curation_handle = start_terminal_curation_loop(
         curate_terminal_job=curate_terminal_job,
         worker_id=wid,
+        resolve_job_workflow_id=resolve_job_workflow_id,
     )
     workflow_knowledge_sync_handle = start_workflow_knowledge_sync_loop(worker_id=wid)
 

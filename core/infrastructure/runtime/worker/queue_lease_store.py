@@ -6,11 +6,14 @@ import logging
 import os
 import socket
 import uuid
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from typing import Any
 
-from core.application.jobs.account_execution_limit import AccountExecutionLimit
 from core.infrastructure.config.runtime_env import runtime_env as _runtime_env
+
+#: The per-account running-job cap the worker admits leases under. Core resolves it
+#: from its entitlement policy at the composition root; this adapter only applies it.
+AccountExecutionLimit = Callable[[str], int | None]
 
 logger = logging.getLogger(__name__)
 

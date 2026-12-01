@@ -7,59 +7,22 @@ import secrets
 from datetime import UTC, datetime
 from typing import Any
 
-from core.application.auth.principal import PatIssuanceForbiddenError
-from core.application.auth.user_lifecycle_lock import lock_user_lifecycle
 from core.infrastructure.db import psycopg_runtime as psycopg_runtime
 from core.infrastructure.db.db_pool import transaction_connection
 from core.infrastructure.db.logger_extensions_accounts_common import (
     _normalize_string_list,
 )
-from core.infrastructure.db.membership_role_reader import MEMBERSHIP_ROLE_SQL, membership_role_keys
-
-
-def _require_active_pat_membership(cur: Any, user_id: str, account_id: str) -> None:
-    cur.execute(
-        """
-        SELECT 1 FROM user_account_memberships AS m
-        JOIN users AS u ON u.id = m.user_id AND u.is_active
-        JOIN accounts AS a ON a.id = m.account_id AND a.is_active
-        WHERE m.user_id = %s AND m.account_id = %s
-        """,
-        (user_id, account_id),
-    )
-    if cur.fetchone() is None:
-        raise PatIssuanceForbiddenError("An active membership is required to issue a token")
-
-
-_ACTIVE_SESSION_ISSUER = """
-    SELECT 1 FROM auth_sessions
-    WHERE id = %s AND user_id = %s AND account_id = %s
-      AND NOT revoked AND expires_at > now()
-    FOR SHARE
-"""
-_ACTIVE_PAT_ISSUER = """
-    SELECT 1 FROM personal_access_tokens
-    WHERE id = %s AND user_id = %s AND account_id = %s
-      AND NOT revoked AND (expires_at IS NULL OR expires_at > now())
-    FOR SHARE
-"""
-
-
-def _require_active_pat_issuer(
-    cur: Any, user_id: str, account_id: str, session_id: str, pat_id: str
-) -> None:
-    for statement, credential_id in (
-        (_ACTIVE_SESSION_ISSUER, session_id),
-        (_ACTIVE_PAT_ISSUER, pat_id),
-    ):
-        if not credential_id:
-            continue
-        cur.execute(statement, (credential_id, user_id, account_id))
-        if cur.fetchone() is None:
-            raise PatIssuanceForbiddenError("The issuing credential is no longer valid")
+from core.infrastructure.db.membership_role_reader import membership_role_keys
 
 
 class PlatformLoggerPersonalAccessTokensMixin:
+    """Personal access token rows.
+
+    Issuance eligibility is Core policy, not storage: the composed store supplies
+    ``_authorize_pat_issuance`` (``core.application.auth.pat_issuance_policy``),
+    which runs on the issuing transaction before the insert.
+    """
+
     def resolve_pat(self, token: str) -> dict | None:
         """Resolve a bearer token as a personal access token.
 
@@ -161,6 +124,9 @@ class PlatformLoggerPersonalAccessTokensMixin:
         resolved_account = str(account_id or "").strip()
         if not resolved_account:
             raise ValueError("account_id is required to create a personal access token")
+        authorize_issuance = getattr(self, "_authorize_pat_issuance", None)
+        if not callable(authorize_issuance):
+            raise RuntimeError("Personal access token issuance policy is not composed")
         raw_token = f"fs_pat_{secrets.token_urlsafe(32)}"
         token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
         scopes_json = json.dumps(scopes or [])
@@ -177,18 +143,12 @@ class PlatformLoggerPersonalAccessTokensMixin:
             transaction_connection(self.conn) as conn,
             conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur,
         ):
-            # Membership removal and role changes take this same transaction lock.
-            lock_user_lifecycle(cur)
-            if self._table_exists("user_account_memberships"):
-                _require_active_pat_membership(cur, str(user_id), resolved_account)
-                if self._column_exists("user_account_memberships", "role_id"):
-                    cur.execute(MEMBERSHIP_ROLE_SQL, (str(user_id), resolved_account))
-                    if cur.fetchone() is None:
-                        raise PatIssuanceForbiddenError(
-                            "An account role is required to issue a token"
-                        )
-            _require_active_pat_issuer(
-                cur, str(user_id), resolved_account, issuer_session_id, issuer_pat_id
+            authorize_issuance(
+                cur,
+                user_id=str(user_id),
+                account_id=resolved_account,
+                issuer_session_id=issuer_session_id,
+                issuer_pat_id=issuer_pat_id,
             )
             cur.execute(
                 """

@@ -8,7 +8,6 @@ import time
 from collections.abc import Callable, Collection
 from typing import Any
 
-from core.application.jobs.account_execution_limit import AccountExecutionLimit
 from core.infrastructure.config.runtime_env import runtime_env as _runtime_env
 from core.infrastructure.runtime.worker.consumer_observer import ConsumerStateSink
 from core.infrastructure.runtime.worker.queue_broker import (
@@ -22,6 +21,7 @@ from core.infrastructure.runtime.worker.queue_broker import (
     _publish_ready_hint,
     _queue_name,
 )
+from core.infrastructure.runtime.worker.queue_lease_store import AccountExecutionLimit
 from core.infrastructure.runtime.worker.queue_lease_store import (
     ProjectLeaseStore as _ProjectLeaseStore,
 )

@@ -3,6 +3,8 @@ from __future__ import annotations
 from contextlib import contextmanager
 from datetime import UTC, datetime
 
+from core.application.jobs.workflow_identity import resolve_job_workflow_id
+
 
 class _EventStore:
     def __init__(
@@ -95,6 +97,7 @@ def test_terminal_curation_batch_claims_only_terminal_events_and_marks_success()
         event_store=store,
         memory_store=object(),
         curate_terminal_job=lambda *, job_id, logger_instance: curated.append(str(job_id)) or [],
+        resolve_job_workflow_id=resolve_job_workflow_id,
         worker_id="worker-1",
         now=lambda: datetime(2026, 8, 29, tzinfo=UTC),
     )
@@ -170,6 +173,7 @@ def test_terminal_curation_batch_releases_failed_event_for_retry() -> None:
         event_store=store,
         memory_store=object(),
         curate_terminal_job=fail_curator,
+        resolve_job_workflow_id=resolve_job_workflow_id,
         worker_id="worker-1",
         now=lambda: datetime(2026, 8, 29, tzinfo=UTC),
     )
@@ -232,6 +236,7 @@ def test_terminal_curation_stale_claim_cannot_finalize_or_record_success() -> No
         event_store=store,
         memory_store=object(),
         curate_terminal_job=lambda *, job_id, logger_instance: curated.append(str(job_id)) or [],
+        resolve_job_workflow_id=resolve_job_workflow_id,
         worker_id="worker-a",
     )
 
@@ -265,6 +270,7 @@ def test_terminal_curation_unavailable_effect_claim_is_non_fatal_and_skips_work(
         event_store=store,
         memory_store=object(),
         curate_terminal_job=lambda **_kwargs: curated.append("called") or [],
+        resolve_job_workflow_id=resolve_job_workflow_id,
         worker_id="worker-a",
     )
 
@@ -306,6 +312,7 @@ def test_curation_skips_a_job_that_was_deleted_and_does_not_retry_it() -> None:
         event_store=store,
         memory_store=object(),
         curate_terminal_job=lambda **kwargs: curated.append(kwargs["job_id"]),
+        resolve_job_workflow_id=resolve_job_workflow_id,
         worker_id="worker-1",
     )
 
@@ -337,6 +344,7 @@ def test_curation_still_runs_when_the_job_is_present() -> None:
         event_store=store,
         memory_store=object(),
         curate_terminal_job=lambda **kwargs: curated.append(kwargs["job_id"]),
+        resolve_job_workflow_id=resolve_job_workflow_id,
         worker_id="worker-1",
     )
 
@@ -362,6 +370,7 @@ def test_curation_keeps_the_work_when_the_check_itself_fails() -> None:
         event_store=store,
         memory_store=object(),
         curate_terminal_job=lambda **kwargs: curated.append(kwargs["job_id"]),
+        resolve_job_workflow_id=resolve_job_workflow_id,
         worker_id="worker-1",
     )
 
@@ -403,6 +412,7 @@ def test_a_job_deleted_after_the_check_does_not_retry_forever() -> None:
         event_store=store,
         memory_store=object(),
         curate_terminal_job=curator_racing_a_delete,
+        resolve_job_workflow_id=resolve_job_workflow_id,
         worker_id="worker-1",
     )
 
@@ -428,6 +438,7 @@ def test_an_ordinary_curation_failure_is_still_retried() -> None:
         event_store=store,
         memory_store=object(),
         curate_terminal_job=broken_curator,
+        resolve_job_workflow_id=resolve_job_workflow_id,
         worker_id="worker-1",
     )
 
@@ -452,6 +463,7 @@ def test_the_ledger_write_racing_a_delete_does_not_reopen_the_event() -> None:
         event_store=store,
         memory_store=object(),
         curate_terminal_job=lambda **kwargs: None,
+        resolve_job_workflow_id=resolve_job_workflow_id,
         worker_id="worker-1",
     )
 
@@ -485,6 +497,7 @@ def test_an_unrelated_foreign_key_conflict_is_still_retried() -> None:
         event_store=store,
         memory_store=object(),
         curate_terminal_job=curator,
+        resolve_job_workflow_id=resolve_job_workflow_id,
         worker_id="worker-1",
     )
 
@@ -515,6 +528,7 @@ def test_a_violation_naming_the_job_key_is_still_treated_as_vanished() -> None:
         event_store=store,
         memory_store=object(),
         curate_terminal_job=curator,
+        resolve_job_workflow_id=resolve_job_workflow_id,
         worker_id="worker-1",
     )
 
@@ -545,6 +559,7 @@ def test_terminal_curation_attributes_legacy_pending_event_to_durable_job() -> N
             "payload": {"terminal_status": "completed"},
         },
         status="succeeded",
+        resolve_job_workflow_id=resolve_job_workflow_id,
     )
 
     event = store.ledger_calls[0]

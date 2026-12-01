@@ -28,6 +28,9 @@ from core.application.extensions.artifact_retention import (
     _owner_retention_expiry,
 )
 from core.application.management.errors import ServiceConflictError
+from core.infrastructure.extension_runtime.artifact_plane_storage_quota import (
+    register_artifact_plane_storage_quota,
+)
 from core.infrastructure.extension_runtime.object_storage import (
     _MESSAGE_MAX_SIZE_BYTES_MUST_BE_A_POSITIVE_INTEGER,
     APPLICATION_JSON_VALUE,
@@ -1208,3 +1211,13 @@ class ArtifactDatasetPlane(DatasetOperationsMixin, ArtifactRetentionMixin):
                 content_type=APPLICATION_JSON_VALUE,
             )
         return dict(updated)
+
+
+def _runtime_storage_quota():
+    from core.application.settings.artifact_storage_quota import runtime_artifact_storage_quota
+
+    return runtime_artifact_storage_quota
+
+
+# build_artifact_storage accounts this plane's writes against the process storage quota.
+register_artifact_plane_storage_quota(ArtifactDatasetPlane, _runtime_storage_quota)

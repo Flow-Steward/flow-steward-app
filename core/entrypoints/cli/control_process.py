@@ -94,7 +94,7 @@ def _register_control_platform_modules(config, dsn: str) -> list[dict[str, str]]
         installation_id=projected_installation_id(dict(_runtime_env)),
     )
     _CONTROL_ENTITLEMENT_SERVICE.seal()
-    from core.infrastructure.runtime.artifact_storage_quota import configure_artifact_storage_quota
+    from core.application.settings.artifact_storage_quota import configure_artifact_storage_quota
 
     configure_artifact_storage_quota(_CONTROL_ENTITLEMENT_SERVICE, dsn=dsn)
     secret_backends.seal()

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import ClassVar
 
+from core.application.auth.pat_issuance_policy import PatIssuancePolicyMixin
 from core.application.notifications.repository import NotificationRepositoryMixin
 from core.application.projects.connection_repository import ProjectConnectionRepositoryMixin
 from core.infrastructure.db.logger_dashboard_rollups_mixin import LoggerDashboardRollupsMixin
@@ -51,6 +52,7 @@ class PlatformTestStore(
     NotificationRepositoryMixin,
     PlatformLoggerEventsDispatchMixin,
     PlatformLoggerExtensionsAccountsMixin,
+    PatIssuancePolicyMixin,
     PlatformLoggerPolicyProjectsMixin,
     PlatformLoggerLifecycleProjectsMixin,
 ):

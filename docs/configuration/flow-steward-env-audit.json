@@ -5812,7 +5812,7 @@
   {
     "canonical_name": "FS_ENTITLEMENTS_REQUIRED",
     "code_read_locations": [
-      "core/infrastructure/runtime/artifact_storage_quota.py",
+      "core/application/settings/artifact_storage_quota.py",
       "infra/docker/docker-compose.compact.yaml",
       "infra/docker/docker-compose.prod.yaml",
       "infra/docker/docker-compose.yaml"
@@ -9943,6 +9943,7 @@
   {
     "canonical_name": "FS_REQUIRED_ENTITLEMENT_SOURCE",
     "code_read_locations": [
+      "core/application/settings/artifact_storage_quota.py",
       "core/application/tooling/ops/retention_cleanup.py",
       "core/entrypoints/admin/settings_retention.py",
       "core/entrypoints/api/app_factory.py",
@@ -9950,7 +9951,6 @@
       "core/entrypoints/api/route_registration.py",
       "core/entrypoints/cli/control_process.py",
       "core/entrypoints/cli/worker_process.py",
-      "core/infrastructure/runtime/artifact_storage_quota.py",
       "core/infrastructure/runtime/worker/worker.py",
       "infra/docker/docker-compose.compact.yaml",
       "infra/docker/docker-compose.prod.yaml",

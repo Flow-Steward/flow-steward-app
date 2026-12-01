@@ -667,7 +667,7 @@ def create_app(
     seal_entitlement_sources = getattr(platform_contracts["entitlement_service"], "seal", None)
     if callable(seal_entitlement_sources):
         seal_entitlement_sources()
-    from core.infrastructure.runtime.artifact_storage_quota import configure_artifact_storage_quota
+    from core.application.settings.artifact_storage_quota import configure_artifact_storage_quota
 
     configure_artifact_storage_quota(
         platform_contracts["entitlement_service"], dsn=str(runtime.CONFIG.get("fs_db_dsn") or "")

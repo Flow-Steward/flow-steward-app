@@ -6,6 +6,9 @@ from collections.abc import Callable
 from typing import Any
 
 from core.infrastructure.config.runtime_env import runtime_env as _runtime_env
+from core.infrastructure.extension_runtime.artifact_plane_storage_quota import (
+    artifact_plane_storage_quota_provider,
+)
 
 SUPPORTED_ARTIFACT_STORAGE_BACKENDS = frozenset({"local_fs", "s3", "memory"})
 
@@ -61,9 +64,7 @@ def build_artifact_storage(
         if backend != "s3" or exc.name != "boto3" or "pytest" not in sys.modules:
             raise
         adapter = create_storage_adapter({"backend": "memory", "key_prefix": key_prefix})
-    from core.application.extensions.artifact_dataset_plane_v2 import ArtifactDatasetPlane
-    from core.infrastructure.runtime.artifact_storage_quota import runtime_artifact_storage_quota
-
-    if artifact_plane_factory is ArtifactDatasetPlane:
-        return artifact_plane_factory(storage=adapter, storage_quota=runtime_artifact_storage_quota)
+    quota_provider = artifact_plane_storage_quota_provider(artifact_plane_factory)
+    if quota_provider is not None:
+        return artifact_plane_factory(storage=adapter, storage_quota=quota_provider())
     return artifact_plane_factory(storage=adapter)

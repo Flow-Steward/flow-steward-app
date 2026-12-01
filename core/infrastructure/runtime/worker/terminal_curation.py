@@ -10,7 +10,6 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from core.application.jobs.workflow_identity import resolve_job_workflow_id
 from core.infrastructure.db.db_pool import transaction_connection
 from core.infrastructure.db.platform_logger_jobs_mixin import (
     TERMINAL_MEMORY_CURATION_EVENT_TYPE,
@@ -18,12 +17,22 @@ from core.infrastructure.db.platform_logger_jobs_mixin import (
 
 logger = logging.getLogger("platform.worker.terminal_curation")
 
+#: Core's canonical workflow identity of a durable job row, injected by the
+#: worker composition root (``core.entrypoints.cli.worker_process``).
+JobWorkflowIdResolver = Callable[[dict[str, Any]], str]
+
 #: A foreign-key violation that names the job column or its constraint. The
 #: message is the only place the database says which key failed.
 _JOB_KEY_VIOLATION = re.compile(r"job_id", re.IGNORECASE)
 
 
-def _record_result(event_store: Any, row: dict[str, Any], *, status: str) -> None:
+def _record_result(
+    event_store: Any,
+    row: dict[str, Any],
+    *,
+    status: str,
+    resolve_job_workflow_id: JobWorkflowIdResolver,
+) -> None:
     job_id = str(row.get("job_id") or row.get("aggregate_id") or "").strip()
     account_id = str(row.get("account_id") or "").strip()
     project_id = row.get("project_id")
@@ -129,6 +138,7 @@ def process_terminal_curation_batch(
     memory_store: Any,
     curate_terminal_job: Callable[..., list[str]],
     worker_id: str,
+    resolve_job_workflow_id: JobWorkflowIdResolver,
     now: Callable[[], datetime] | None = None,
 ) -> int:
     clock = now or (lambda: datetime.now(UTC))
@@ -190,7 +200,12 @@ def process_terminal_curation_batch(
                     )
                     if finalized:
                         with contextlib.suppress(Exception):
-                            _record_result(event_store, row, status="failed")
+                            _record_result(
+                                event_store,
+                                row,
+                                status="failed",
+                                resolve_job_workflow_id=resolve_job_workflow_id,
+                            )
                 else:
                     finalized = event_store.mark_domain_event_outbox_status(
                         outbox_id,
@@ -199,7 +214,12 @@ def process_terminal_curation_batch(
                     )
                     if finalized:
                         try:
-                            _record_result(event_store, row, status="succeeded")
+                            _record_result(
+                                event_store,
+                                row,
+                                status="succeeded",
+                                resolve_job_workflow_id=resolve_job_workflow_id,
+                            )
                         except Exception as exc:
                             if not _is_vanished_job_error(exc):
                                 raise
@@ -225,10 +245,13 @@ def start_terminal_curation_loop(
     *,
     curate_terminal_job: Callable[..., list[str]] | None,
     worker_id: str,
+    resolve_job_workflow_id: JobWorkflowIdResolver | None,
     interval_seconds: float = 5.0,
 ) -> tuple[threading.Event, threading.Thread] | None:
     if not callable(curate_terminal_job):
         return None
+    if not callable(resolve_job_workflow_id):
+        raise ValueError("Terminal memory curation needs the job workflow identity resolver")
 
     from core.infrastructure.db.platform_logger_common import resolve_observability_dsn
     from core.infrastructure.db.platform_stores import PlatformWorkerStore
@@ -248,6 +271,7 @@ def start_terminal_curation_loop(
                 memory_store=memory_store,
                 curate_terminal_job=curate_terminal_job,
                 worker_id=worker_id,
+                resolve_job_workflow_id=resolve_job_workflow_id,
             )
             stop_event.wait(max(1.0, float(interval_seconds)))
 

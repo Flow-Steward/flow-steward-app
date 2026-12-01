@@ -28,6 +28,7 @@ from core.application.auth.membership_roles import (
     set_membership_role,
 )
 from core.application.auth.password import session_token_hash
+from core.application.auth.pat_issuance_policy import PatIssuancePolicyMixin
 from core.application.auth.scoped_assignments import load_scope_limit
 from core.application.auth.scoped_role_ports import ScopedRoleGrantInvalidError, ScopedRolesPort
 from core.application.auth.user_admin.account_members import remove_member
@@ -57,7 +58,7 @@ class World:
     dave: str  # operator in A and in B
 
 
-class _Store(PlatformLoggerPersonalAccessTokensMixin):
+class _Store(PlatformLoggerPersonalAccessTokensMixin, PatIssuancePolicyMixin):
     """The principal resolvers' view of the database, answered from its catalog."""
 
     def __init__(self, conn) -> None:
