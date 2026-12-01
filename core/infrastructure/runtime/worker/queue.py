@@ -259,12 +259,11 @@ def consume_project_queue(
     project_id = _normalize_entity_id(project_id)
     url = amqp_url or _runtime_env.get("RABBITMQ_URL", _DEFAULT_URL)
     wid = _lease_worker_id(worker_id or f"worker-project-{project_id}")
-    limit_options = (
-        {"account_execution_limit": account_execution_limit}
-        if account_execution_limit is not None
-        else {}
+    lease_store = _ProjectLeaseStore(
+        wid,
+        terminal_statuses=terminal_statuses,
+        account_execution_limit=account_execution_limit,
     )
-    lease_store = _ProjectLeaseStore(wid, terminal_statuses=terminal_statuses, **limit_options)
 
     logger.info(
         "[%s] Starting dedicated consumer for project %s queue=%s",
@@ -536,12 +535,11 @@ def consume_ready_projects(
     """Consume ready signals and dynamically drain project queues under DB lease slots."""
     url = amqp_url or _runtime_env.get("RABBITMQ_URL", _DEFAULT_URL)
     wid = _lease_worker_id(worker_id or "worker-ready")
-    limit_options = (
-        {"account_execution_limit": account_execution_limit}
-        if account_execution_limit is not None
-        else {}
+    lease_store = _ProjectLeaseStore(
+        wid,
+        terminal_statuses=terminal_statuses,
+        account_execution_limit=account_execution_limit,
     )
-    lease_store = _ProjectLeaseStore(wid, terminal_statuses=terminal_statuses, **limit_options)
     allowed = {
         str(pid).strip() for pid in (allowed_project_ids or set()) if str(pid).strip()
     } or None

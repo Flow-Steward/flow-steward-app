@@ -105,7 +105,7 @@ _PROTECTED_REFERENCES_SQL = f"""
       JOIN scope USING (account_id)
      WHERE replay.replay_state = 'available'
     LIMIT %s
-"""
+"""  # nosec B608 - interpolates only the module constant above; every value is bound.
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,10 +211,21 @@ def _replay_reference_ids(
 def _saved_at(metadata: dict[str, Any]) -> datetime | None:
     # Creation may precede a streamed write. The storage writer updates the
     # sidecar on persistence. Later updates can only extend retention.
-    values = [metadata.get("created_at"), metadata.get("updated_at", metadata.get("created_at"))]
+    raw_values = (
+        metadata.get("created_at"),
+        metadata.get("updated_at", metadata.get("created_at")),
+    )
+    values: list[int | float] = []
     try:
-        if any(type(value) not in (int, float) or not math.isfinite(value) for value in values):
-            return None
+        for value in raw_values:
+            # Exactly int or float: a bool or other subclass is not a timestamp.
+            if (
+                not isinstance(value, int | float)
+                or type(value) not in (int, float)
+                or not math.isfinite(value)
+            ):
+                return None
+            values.append(value)
         return datetime.fromtimestamp(max(values), UTC)
     except (OverflowError, OSError, ValueError):
         return None

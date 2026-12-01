@@ -357,6 +357,7 @@ def create_api_app_bootstrap_router(
                 )
                 if authenticated
                 and account_id
+                and auth_user is not None
                 and not role_less
                 and auth_source in {"local", "external"}
                 and callable(account_admin_labels_resolver)

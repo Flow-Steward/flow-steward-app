@@ -7,6 +7,7 @@ import time
 from collections.abc import Iterator
 from typing import Any
 
+from core.application.extensions.artifact_plane_storage_bodies import ArtifactBodyStorageMixin
 from core.application.extensions.artifact_plane_values import (
     _replay_owner_manifest,
     _valid_dataset_object_key,
@@ -49,7 +50,7 @@ def _normalize_retention(value: str) -> str:
     return retention
 
 
-class ArtifactRetentionMixin:
+class ArtifactRetentionMixin(ArtifactBodyStorageMixin):
     _storage: ObjectStorageAdapter
     _datasets: dict[str, dict[str, Any]]
     _artifacts: dict[str, dict[str, Any]]

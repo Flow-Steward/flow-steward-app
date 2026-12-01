@@ -8,6 +8,7 @@ import json
 import time
 from typing import Any, Protocol
 
+from core.application.extensions.artifact_plane_storage_bodies import ArtifactBodyStorageMixin
 from core.application.extensions.artifact_plane_values import (
     DEFAULT_ARTIFACT_UPLOAD_FINALIZE_MAX_SIZE_BYTES,
     PREPARING_RESERVATION_TTL_SECONDS,
@@ -33,7 +34,7 @@ class _PersistOwnerManifest(Protocol):
     def __call__(self, row: dict[str, Any], *, kind: str) -> str | None: ...
 
 
-class DatasetOperationsMixin:
+class DatasetOperationsMixin(ArtifactBodyStorageMixin):
     _storage: ObjectStorageAdapter
     _datasets: dict[str, dict[str, Any]]
     _persist_owner_manifest: _PersistOwnerManifest

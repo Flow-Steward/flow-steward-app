@@ -25,7 +25,7 @@ configured hook never arrives empty because its workflow id changed.
 from __future__ import annotations
 
 from collections.abc import Callable, Collection
-from typing import Any
+from typing import Any, Protocol
 
 from core.application.workflows.workflow_catalog_identity import (
     parse_projected_identity,
@@ -105,6 +105,15 @@ def bound_child_ids(bundle: dict[str, Any], carried_ids: Collection[str]) -> set
     }
 
 
+class _DependencySnapshot(Protocol):
+    def __call__(
+        self,
+        item: dict[str, Any],
+        *,
+        child_lookup: Callable[[str], dict[str, Any] | None] | None = ...,
+    ) -> dict[str, Any]: ...
+
+
 class HookBindingCollector:
     """The bindings of each exported workflow, read once, and the children they name."""
 
@@ -150,7 +159,7 @@ class WorkflowPortabilityHookBindingsMixin:
     account_id: str
     _mapped_ref: Callable[..., str]
     _target_workflow_id: Callable[..., str]
-    _dependency_snapshot: Callable[[dict[str, Any]], dict[str, Any]]
+    _dependency_snapshot: _DependencySnapshot
 
     # -- export --------------------------------------------------------------
 
