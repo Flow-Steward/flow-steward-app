@@ -671,6 +671,9 @@ def test_execute_task_routes_workflow_resume_message_to_worker_resume_handler():
 
     fake_platform_logger.PlatformIntegrationStore = _PlatformIntegrationStore
     fake_platform_logger.PlatformLoggerCallback = object
+    # Worker completion events go through the shared event store; this test does not
+    # observe them, so the store resolves to none.
+    fake_platform_logger.PlatformEventStore = SimpleNamespace(get_shared_instance=lambda _dsn: None)
 
     fake_core_graph = ModuleType("core.application.orchestration.graph_runtime")
     fake_core_graph.graph_run_config = graph_run_config
