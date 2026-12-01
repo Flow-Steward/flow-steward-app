@@ -556,7 +556,12 @@ def test_every_rule_is_used_by_a_route_or_documented() -> None:
             used.add(id(match.rule))
     unused = [rule.pattern.pattern for rule in ROUTE_PERMISSION_RULES if id(rule) not in used]
 
-    assert unused == [r"/admin(?:/.*)?"]
+    # The external sign-in routes are mounted only while an external sign-in method is
+    # configured (a platform module offers one); plain Core has none, so their public
+    # rule is reached only on such installations.
+    assert sorted(unused) == sorted(
+        [r"/admin(?:/.*)?", r"/api/auth/external/(?:options|start|callback)"]
+    )
 
 
 def test_every_permission_the_table_names_is_in_the_catalogue() -> None:
