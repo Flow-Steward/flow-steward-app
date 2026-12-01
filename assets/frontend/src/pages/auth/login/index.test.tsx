@@ -395,7 +395,7 @@ describe("LoginPage", () => {
     expect(mockedFetchJson).toHaveBeenCalledExactlyOnceWith(
       "/api/auth/external/options?account=acme&company_only=1",
     );
-    expect(screen.getByText("Your SSO sign-in is pending administrator approval.")).toBeInTheDocument();
+    expect(screen.getByText("Your sign-in is pending administrator approval.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to sign in" })).toHaveAttribute(
       "href",
       "/login?next=%2Fsettings%2Fsecurity",

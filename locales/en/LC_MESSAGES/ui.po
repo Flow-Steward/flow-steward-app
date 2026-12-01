@@ -33219,7 +33219,7 @@ msgid "react.auth.company_sign_in_unavailable"
 msgstr "Company sign-in is unavailable."
 
 msgid "react.auth.external_approval_required"
-msgstr "Your SSO sign-in is pending administrator approval."
+msgstr "Your sign-in is pending administrator approval."
 
 msgid "react.auth.external_attempt_expired"
 msgstr "External sign-in session expired. Try again."

@@ -524,6 +524,7 @@ def register_page(
     control_surface: Mapping[str, Any] | None = None,
     notification_feed_path: str | None = None,
     user_directory_filter_label: str | None = None,
+    user_directory_filter_labels: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Register one internal React shell page/navigation record.
 
@@ -599,6 +600,25 @@ def register_page(
         ):
             raise ValueError("user_directory_filter_label requires an owned feed and a label")
         record["user_directory_filter_label"] = user_directory_filter_label.strip()
+    if user_directory_filter_labels is not None:
+        if not isinstance(user_directory_filter_labels, Mapping) or not record.get(
+            "user_directory_filter_label"
+        ):
+            raise ValueError("user_directory_filter_labels requires a fallback filter label")
+        translations = {}
+        for raw_locale, label in user_directory_filter_labels.items():
+            locale = normalize_ui_locale(raw_locale) if isinstance(raw_locale, str) else ""
+            if (
+                not locale
+                or locale in translations
+                or not isinstance(label, str)
+                or not label.strip()
+            ):
+                raise ValueError(
+                    "user_directory_filter_labels requires unique supported locales and nonempty labels"
+                )
+            translations[locale] = label.strip()
+        record["_user_directory_filter_labels"] = translations
     if scope is not None and source_module is None and _has_host_renderer(record):
         # ADR 0082, section 6: only Core and verified platform modules may use a
         # renderer that ships in the Core bundle.
@@ -645,13 +665,15 @@ def register_settings_page(
     control_surface: Mapping[str, Any] | None = None,
     notification_feed_path: str | None = None,
     user_directory_filter_label: str | None = None,
+    user_directory_filter_labels: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Register one internal settings or shell-navigation page.
 
     A notification feed is a GET endpoint whose module enforces the request's
     user permission and account scope. Core advertises it through settings metadata.
     Set ``user_directory_filter_label`` when the same feed also supports the Users
-    directory's pagination and filtering contract.
+    directory's pagination and filtering contract. Optional translations in
+    ``user_directory_filter_labels`` override that fallback for supported locales.
     """
 
     return register_page(
@@ -675,6 +697,7 @@ def register_settings_page(
         control_surface=control_surface,
         notification_feed_path=notification_feed_path,
         user_directory_filter_label=user_directory_filter_label,
+        user_directory_filter_labels=user_directory_filter_labels,
     )
 
 
@@ -699,6 +722,9 @@ def _localized_page_record(
     record: dict[str, Any], locale: str, *, include_notification_feed: bool = False
 ) -> dict[str, Any]:
     localized = dict(record)
+    filter_labels = localized.pop("_user_directory_filter_labels", {})
+    if include_notification_feed and locale in filter_labels:
+        localized["user_directory_filter_label"] = filter_labels[locale]
     if not include_notification_feed:
         localized.pop("notification_feed_path", None)
         localized.pop("user_directory_filter_label", None)

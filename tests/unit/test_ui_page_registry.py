@@ -60,13 +60,18 @@ def test_module_feed_metadata_follows_account_permission_and_entitlement() -> No
     registries = {}
     feed_path = "/api/modules/notice-fixture/inbox"
     with page_registration_scope(module_id="notice-fixture"):
-        _register_notice_page(registries, feed_path, user_directory_filter_label="Needs review")
+        _register_notice_page(
+            registries,
+            feed_path,
+            user_directory_filter_label="Needs review",
+            user_directory_filter_labels={"lt-LT": "Reikia peržiūrėti"},
+        )
 
     entitlements = _entitlements({"a": {"fixture_notices"}})
 
-    def visible_for(auth_user):
+    def visible_for(auth_user, locale="en"):
         return resolve_registered_settings_pages(
-            registries, auth_user=auth_user, entitlement_service=entitlements
+            registries, auth_user=auth_user, entitlement_service=entitlements, locale=locale
         )
 
     admin = {
@@ -78,6 +83,11 @@ def test_module_feed_metadata_follows_account_permission_and_entitlement() -> No
     }
     assert visible_for(admin)[0]["notification_feed_path"] == feed_path
     assert visible_for(admin)[0]["user_directory_filter_label"] == "Needs review"
+    localized = visible_for(admin, "lt")[0]
+    assert localized["user_directory_filter_label"] == "Reikia peržiūrėti"
+    assert not any(key.endswith("user_directory_filter_labels") for key in localized)
+    machine = visible_for({**admin, "principal_type": "service_account"}, "lt")[0]
+    assert not any("user_directory_filter_label" in key for key in machine)
     assert (
         "notification_feed_path"
         not in visible_for({**admin, "principal_type": "service_account"})[0]
@@ -131,6 +141,29 @@ def test_user_directory_filter_requires_an_owned_feed() -> None:
         pytest.raises(ValueError, match="user_directory_filter_label"),
     ):
         _register_notice_page({}, None, user_directory_filter_label="Needs review")
+
+
+@pytest.mark.parametrize(
+    ("fallback", "labels"),
+    [
+        (None, {"lt": "Reikia peržiūrėti"}),
+        ("Needs review", {"fr": "À examiner"}),
+        ("Needs review", {"lt": "  "}),
+        ("Needs review", {"lt": 1}),
+        ("Needs review", {"lt": "A", "lt-LT": "B"}),
+    ],
+)
+def test_user_directory_filter_rejects_invalid_translations(fallback, labels) -> None:
+    with (
+        page_registration_scope(module_id="notice-fixture"),
+        pytest.raises(ValueError, match="user_directory_filter_labels"),
+    ):
+        _register_notice_page(
+            {},
+            "/api/modules/notice-fixture/inbox",
+            user_directory_filter_label=fallback,
+            user_directory_filter_labels=labels,
+        )
 
 
 def test_register_core_settings_pages_covers_public_settings_surface() -> None:

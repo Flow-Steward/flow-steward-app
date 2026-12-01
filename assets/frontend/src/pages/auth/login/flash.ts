@@ -5,7 +5,7 @@ export function normalizeFlashMessage(raw: string | null, t: Translate = (_key, 
     case "invitation_joined":
       return t("react.auth.invitation_joined", "You joined the company. Sign in again to open it.");
     case "approval_required":
-      return t("react.auth.external_approval_required", "Your SSO sign-in is pending administrator approval.");
+      return t("react.auth.external_approval_required", "Your sign-in is pending administrator approval.");
     case "external_attempt_expired":
       return t("react.auth.external_attempt_expired", "External sign-in session expired. Try again.");
     case "link_needs_recent_password":

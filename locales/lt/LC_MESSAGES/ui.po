@@ -33646,7 +33646,7 @@ msgid "react.auth.company_sign_in_unavailable"
 msgstr "Prisijungimas prie įmonės nepasiekiamas."
 
 msgid "react.auth.external_approval_required"
-msgstr "Jūsų prisijungimas naudojant SSO laukia administratoriaus patvirtinimo."
+msgstr "Jūsų prisijungimas laukia administratoriaus patvirtinimo."
 
 msgid "react.auth.external_attempt_expired"
 msgstr "Išorinio prisijungimo seansas baigėsi. Bandykite dar kartą."
