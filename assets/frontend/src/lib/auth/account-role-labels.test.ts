@@ -18,7 +18,7 @@ describe("roleLabel", () => {
 
   it("names the admin role with the account's scoped label when the account has one", () => {
     const labels = { installation: "Installation administrator", account: "Company administrator", installation_account_id: "acc-root" };
-    const scoped = { ...lithuanian, "react.settings.role_company_admin": "Įmonės administratorius" };
+    const scoped: Record<string, string> = { ...lithuanian, "react.settings.role_company_admin": "Įmonės administratorius" };
     const tScoped = (key: string, fallback = "") => scoped[key] ?? fallback;
     expect(roleLabel("admin", tScoped, scopedAdminLabel(labels, "acc-1", tScoped))).toBe("Įmonės administratorius");
     expect(roleLabel("admin", tScoped, scopedAdminLabel(labels, "acc-root", tScoped))).toBe("Global Admin");
