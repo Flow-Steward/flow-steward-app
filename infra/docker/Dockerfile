@@ -143,6 +143,7 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs core/application/installer/ core/applicat
 COPY --chmod=u=rwX,go=rX --chown=fs:fs core/application/doctor/ core/application/doctor/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/application/jobs/schema_metadata.py \
+    core/application/jobs/workflow_identity.py \
     core/application/jobs/workflow_run_models.py \
     core/application/jobs/workflow_wait_contract.py \
     core/application/jobs/artifact_cleanup_runtime.py \
@@ -208,6 +209,7 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/application/auth/principal.py \
     core/application/auth/resolve.py \
     core/application/auth/scope_contracts.py \
+    core/application/auth/user_lifecycle_lock.py \
     core/application/auth/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/application/extensions/release_membership_lock.py \
