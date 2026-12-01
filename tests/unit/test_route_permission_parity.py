@@ -481,7 +481,17 @@ def test_a_write_an_edition_contributes_as_own_account_needs_account_self() -> N
         )
         == "account.self"
     )
-    # Open owner question: an external sign-in writes to its own account as an operator.
+    # An external sign-in writes to its own account as an operator, except ending its
+    # own session, which every role may do.
+    assert (
+        _person_route_permission(
+            "POST",
+            "/api/private/me",
+            interactive_source="external",
+            contributed_own_account_write=True,
+        )
+        == "account.profile.write"
+    )
     assert (
         _person_route_permission(
             "POST",
@@ -489,7 +499,7 @@ def test_a_write_an_edition_contributes_as_own_account_needs_account_self() -> N
             interactive_source="external",
             contributed_own_account_write=True,
         )
-        == "account.profile.write"
+        == "account.self"
     )
 
 
