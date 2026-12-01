@@ -43,7 +43,7 @@ MODULE_ROUTE_PERMISSIONS_KEY = "module_route_permissions"
 PLATFORM_MODULE_METADATA_KEY = "platform_module"
 ACCOUNT_ADMIN_LABELS_KEY = "account_admin_labels"
 #: Read-only availability, bound to verified HTTP module views.
-_SYSTEM_EMAIL_AVAILABLE_KEY = "system_email_available"
+_MODULE_MAIL_AVAILABLE_KEY = "system_email_available"
 #: Metadata key of what each loaded platform module registered, for diagnostics.
 PLATFORM_MODULE_REGISTRATIONS_KEY = "platform_module_registrations"
 #: The container dictionaries a module's view copies at the top level.
@@ -53,7 +53,7 @@ _VIEW_DICTS = ("registries", "service_factories", "auth_helpers", "metadata")
 _BOUND_KEYS = {
     "registries": MODULE_ROUTE_PERMISSIONS_KEY,
     "metadata": PLATFORM_MODULE_METADATA_KEY,
-    "service_factories": _SYSTEM_EMAIL_AVAILABLE_KEY,
+    "service_factories": _MODULE_MAIL_AVAILABLE_KEY,
 }
 
 
@@ -117,7 +117,7 @@ def _module_container(
         bound["external_sign_in"] = binder(str(identity.get("id") or ""), requires)
     service_factories = dict(container.service_factories)
     if identity is not None:
-        service_factories[_SYSTEM_EMAIL_AVAILABLE_KEY] = module_system_email_available
+        service_factories[_MODULE_MAIL_AVAILABLE_KEY] = module_system_email_available
     return dataclasses.replace(
         container,
         auth_helpers=dict(container.auth_helpers),
