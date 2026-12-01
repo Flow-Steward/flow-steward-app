@@ -24,6 +24,7 @@ from core.infrastructure.installer.gateway_support import (
     _SOURCE_REVISION_FAILURE_CODE,
     _SOURCE_REVISION_REMEDIATION,
     _TOKEN_HEAD_COMMIT,
+    _ExactImageIdentity,
     _read_env,
     _repository_release_version,
 )
@@ -246,7 +247,7 @@ class ImagePreparationOperations:
                         "FS_COMPACT_IMAGE_PLATFORM": identity.platform,
                     }
                 )
-        self.state_store.update_env_values(env_path, updates)
+        self.state_store.update_env_values(env_path, updates, publish_active=True)
         self._environment = {**self._environment, **updates}
         log.write("Resolved the complete official release image set without local builds.")
         if "POSTGRES_IMAGE" not in updates:
@@ -305,17 +306,6 @@ class ImagePreparationOperations:
             step="prepare",
         )
         frontend_tag = frontend_local_tag(_repository_release_version(self.repo_root))
-        self._checked(
-            [*compose_prefix, "build", *_DEVELOPMENT_EXTRA_SERVICES],
-            log=log,
-            code="core_image_preparation_failed",
-            remediation=remediation,
-            exit_code=7,
-            step="prepare",
-            # The process environment wins over the env file in Compose: name the local
-            # tag here so the build never writes over a pinned image reference.
-            environment={**self._environment, "FS_FRONTEND_IMAGE": frontend_tag},
-        )
 
         def checked(command: Sequence[str]) -> ProcessOutcome:
             return self._checked(
@@ -327,20 +317,52 @@ class ImagePreparationOperations:
                 step="prepare",
             )
 
-        frontend_id = checked(
-            ["docker", "image", "inspect", "--format", "{{.Id}}", frontend_tag]
-        ).stdout.strip()
-        if _IMAGE_ID.fullmatch(frontend_id) is None:
-            raise self._production_provenance_failure(
-                "The development frontend image did not produce an immutable image ID."
+        def inspect_frontend() -> _ExactImageIdentity:
+            image_id = checked(
+                ["docker", "image", "inspect", "--format", "{{.Id}}", frontend_tag]
+            ).stdout.strip()
+            if _IMAGE_ID.fullmatch(image_id) is None:
+                raise self._production_provenance_failure(
+                    "The development frontend image did not produce an immutable image ID."
+                )
+            return self._inspect_exact_prebuilt_image("frontend", image_id, checked)
+
+        identity = None
+        handoff = self.state_store.load_release_handoff()
+        if (
+            handoff is not None
+            and handoff.phase == "checkout_applied"
+            and handoff.target.commit_sha == release_commit
+            and self._development_extras_present(config, {"FS_BUILD_SHA": release_commit})
+        ):
+            try:
+                inspected = inspect_frontend()
+            except InstallerFailure:
+                pass  # The exact local frontend is unavailable; build it below.
+            else:
+                if inspected.revision == release_commit:
+                    identity = inspected
+                    log.write(f"Reusing verified development images at {release_commit}.")
+
+        if identity is None:
+            self._checked(
+                [*compose_prefix, "build", *_DEVELOPMENT_EXTRA_SERVICES],
+                log=log,
+                code="core_image_preparation_failed",
+                remediation=remediation,
+                exit_code=7,
+                step="prepare",
+                # The process environment wins over the immutable frontend pin.
+                environment={**self._environment, "FS_FRONTEND_IMAGE": frontend_tag},
             )
-        identity = self._inspect_exact_prebuilt_image("frontend", frontend_id, checked)
+            identity = inspect_frontend()
         if identity.revision != release_commit:
             raise self._production_provenance_failure(
                 "The development frontend image was not built at the release commit."
             )
+        frontend_id = identity.image_id
         updates = {"FS_FRONTEND_IMAGE": frontend_id, "FS_FRONTEND_IMAGE_REVISION": release_commit}
-        self.state_store.update_env_values(env_path, updates)
+        self.state_store.update_env_values(env_path, updates, publish_active=True)
         self._environment = {**self._environment, **updates}
         for service in _DEVELOPMENT_UNPINNED_EXTRAS:
             image = f"{self._project_identity()}-{service}"
@@ -349,7 +371,7 @@ class ImagePreparationOperations:
                     f"The development {service} image was not built at the release commit."
                 )
         log.write(
-            f"Built the development frontend, test runner and audit images at {release_commit}."
+            f"Verified development frontend, test runner and audit images at {release_commit}."
         )
 
     def _development_extras_present(
@@ -552,7 +574,7 @@ class ImagePreparationOperations:
                         "FS_COMPACT_IMAGE_PLATFORM": identity.platform,
                     }
                 )
-        self.state_store.update_env_values(env_path, updates)
+        self.state_store.update_env_values(env_path, updates, publish_active=True)
         for role, identity in identities.items():
             log.write(
                 f"Validated exact prebuilt image role={role} "

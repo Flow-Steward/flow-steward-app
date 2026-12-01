@@ -447,8 +447,9 @@ users, workflows, and system configuration remain; objects are neither copied
 nor migrated between the local and external storage backends.
 
 Release upgrades enable and drain durable Maintenance Mode before changing the
-checkout or runtime. They create and verify a database backup, apply required
-migrations and reopen work only after successful activation and health checks.
+checkout or runtime. When a database migration is required, they create and verify
+a backup before applying it. They reopen work after successful activation and
+health checks.
 
 #### Official release upgrade
 
@@ -466,15 +467,16 @@ before changing the checkout.
 ./flow-steward release upgrade --confirm
 ./flow-steward doctor
 
-# Explicitly accept proceeding without a database backup:
+# Explicitly waive the backup if a database migration is required:
 ./flow-steward release upgrade --skip-db-backup --confirm
 ```
 
 The reviewed `release upgrade --confirm` transitions a source installation onto
 the selected official installed identity, or upgrades an existing official
 installation. The handoff is resumable and keeps maintenance enabled on failure;
-follow its printed recovery action and rerun the same command. The backup waiver
-is retained on resume and never disables writer/session safety checks. Automatic
+follow its printed recovery action and rerun the same command. The upgrade creates
+and verifies a database backup only when the target requires a migration. The backup
+waiver is retained on resume and writer/session safety checks still apply. Automatic
 orchestration requires CLI 0.9.21 or newer; for the initial update from an older
 CLI, see "Upgrading from 0.9.20 or older" in the 0.9.21 release notes.
 Official release upgrades resolve the complete role set from GHCR,

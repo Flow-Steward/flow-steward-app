@@ -180,6 +180,7 @@ class ImageBuildOperations:
                 "FS_CLI_IMAGE_DIGEST": image_id,
                 "FS_CLI_IMAGE_REVISION": revision,
             },
+            publish_active=True,
         )
         log.write(f"Recorded Compact management image {image_id} at revision {revision}.")
 
@@ -331,7 +332,7 @@ class ImageBuildOperations:
                 "FS_BUILD_SHA": revision,
             }
         )
-        self.state_store.update_env_values(env_path, replaced)
+        self.state_store.update_env_values(env_path, replaced, publish_active=True)
         self._environment = {
             **self._environment,
             **dict.fromkeys(_COMPACT_IMAGE_PIN_NAMES if stale_revision else (), ""),
@@ -508,7 +509,7 @@ class ImageBuildOperations:
                 if revision_key != "MCP_IMAGE_REVISION":
                     recorded[revision_key] = ""
             recorded["FS_BUILD_SHA"] = revision
-        self.state_store.update_env_values(env_path, recorded)
+        self.state_store.update_env_values(env_path, recorded, publish_active=True)
         self._environment = {**self._environment, **recorded}
         log.write(f"Recorded {len(recorded)} Scalable image references at revision {revision}.")
         return True

@@ -72,6 +72,24 @@ _STORAGE_SECRET_ENVIRONMENT_KEYS = frozenset(
 )
 _STORAGE_CREDENTIALS_BEGIN = "# BEGIN FLOW STEWARD STORAGE CREDENTIALS"
 _STORAGE_CREDENTIALS_END = "# END FLOW STEWARD STORAGE CREDENTIALS"
+# Keep the existing prepared-publication envelope readable by the previously installed
+# CLI, which may have to resume the release before the target CLI has started.
+_INSTALLER_ENVIRONMENT_HASH = "FS_INSTALLER_ENVIRONMENT_SHA256"
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+def _publication_sha256(payload: Mapping[str, Any]) -> str:
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+def _sync_directory(path: Path) -> None:
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 class LifecycleConfigurationStore:
@@ -95,7 +113,13 @@ class LifecycleConfigurationStore:
     def read_active(self) -> DeploymentConfig | None:
         pending = self.read_active_publication_pending()
         if pending is not None:
-            return DeploymentConfig.model_validate(pending["previous"])
+            previous = DeploymentConfig.model_validate(pending["previous"])
+            intent = self._installer_environment_intent(pending)
+            if intent is not None and not self._committed_publication_matches(
+                previous, environment_intent=intent
+            ):
+                raise ValueError("Interrupted installer environment does not match its publication")
+            return previous
         active = self._read_active_file()
         if (
             active is not None
@@ -267,6 +291,94 @@ class LifecycleConfigurationStore:
         finally:
             os.close(directory_fd)
 
+    def publish_installer_environment(self, env_path: Path, content: str) -> None:
+        """Publish an installer-owned env update under the installation/lifecycle locks."""
+        if env_path.is_symlink():
+            raise ValueError("Installer environment must not be a symlink")
+        env_path = env_path.resolve()
+        relative = env_path.relative_to(self.project_root).as_posix()
+        if not self.active_revision_path.exists():
+            _atomic_write_text(env_path, content, mode=0o600)
+            return
+        self.recover_installer_environment()
+        marker = json.loads(self.active_revision_path.read_text(encoding="utf-8"))
+        if marker["target_env_path"] != relative:
+            # An inactive profile/environment may still be staged by the installer.
+            _atomic_write_text(env_path, content, mode=0o600)
+            return
+
+        if self.active_publication_pending_path.exists():
+            raise ValueError("A different active configuration publication is unresolved")
+        active = self.read_active()
+        if active is None or self.env_path(active) != env_path:
+            raise ValueError("Installer environment differs from the active publication")
+
+        current = hashlib.sha256(env_path.read_bytes()).hexdigest()
+        desired = hashlib.sha256(content.encode("utf-8")).hexdigest()
+        if current == desired:
+            return
+        self.begin_active_publication(
+            active,
+            active,
+            target_env_path=env_path,
+            compose_values={_INSTALLER_ENVIRONMENT_HASH: desired},
+        )
+        _sync_directory(self.state_root)
+        _atomic_write_text(env_path, content, mode=0o600, allow_bind_mount_copy=False)
+        _sync_directory(env_path.parent)
+        self._finish_installer_environment(marker, desired)
+
+    def recover_installer_environment(self) -> None:
+        """Finish a verified installer env publication under the installer locks."""
+        pending = self.read_active_publication_pending()
+        if pending is None or (intent := self._installer_environment_intent(pending)) is None:
+            return
+        previous = DeploymentConfig.model_validate(pending["previous"])
+        if not self._committed_publication_matches(previous, environment_intent=intent):
+            raise ValueError("Interrupted installer environment does not match its publication")
+        env_path = self.project_root / intent[0]
+        marker = json.loads(self.active_revision_path.read_text(encoding="utf-8"))
+        digest = hashlib.sha256(env_path.read_bytes()).hexdigest()
+        _sync_directory(env_path.parent)
+        self._finish_installer_environment(marker, digest)
+
+    def _finish_installer_environment(self, marker: dict[str, Any], digest: str) -> None:
+        self._write_environment_revision(marker, digest)
+        _sync_directory(self.state_root)
+        self.active_publication_pending_path.unlink()
+        _sync_directory(self.state_root)
+
+    @staticmethod
+    def _installer_environment_intent(
+        pending: Mapping[str, Any],
+    ) -> tuple[str, str, str] | None:
+        compose_values = pending.get("compose_values")
+        if (
+            not isinstance(compose_values, dict)
+            or _INSTALLER_ENVIRONMENT_HASH not in compose_values
+        ):
+            return None
+        path = pending["target_env_path"]
+        original = pending["target_env_sha256"]
+        desired = compose_values[_INSTALLER_ENVIRONMENT_HASH]
+        descriptor = {
+            key: value
+            for key, value in pending.items()
+            if key not in {"schema_version", "state", "pending_revision"}
+        }
+        if (
+            set(compose_values) != {_INSTALLER_ENVIRONMENT_HASH}
+            or pending["previous"] != pending["candidate"]
+            or path not in {".env", ".env.prod"}
+            or not isinstance(original, str)
+            or not isinstance(desired, str)
+            or not _SHA256.fullmatch(original)
+            or not _SHA256.fullmatch(desired)
+            or pending["pending_revision"] != _publication_sha256(descriptor)
+        ):
+            raise ValueError("Invalid installer environment publication")
+        return path, original, desired
+
     def refresh_active_environment(self, config: DeploymentConfig, *, env_path: Path) -> None:
         """Refresh the committed publication after an owner changed only bootstrap env keys.
 
@@ -284,21 +396,34 @@ class LifecycleConfigurationStore:
         target = (self.project_root / marker["target_env_path"]).resolve()
         if target != env_path.resolve():
             raise ValueError("Bootstrap environment differs from the active publication")
-        marker["target_env_sha256"] = hashlib.sha256(target.read_bytes()).hexdigest()
-        core = {key: value for key, value in marker.items() if key != "revision"}
-        marker["revision"] = hashlib.sha256(
-            json.dumps(core, sort_keys=True, separators=(",", ":")).encode()
-        ).hexdigest()
-        _atomic_write_text(
-            self.active_revision_path, json.dumps(marker, sort_keys=True) + "\n", mode=0o600
-        )
+        self._write_environment_revision(marker, hashlib.sha256(target.read_bytes()).hexdigest())
         if not self.active_publication_matches(config):
             raise ValueError("Bootstrap publication failed canonical verification")
 
+    def _write_environment_revision(self, marker: dict[str, Any], digest: str) -> None:
+        marker["target_env_sha256"] = digest
+        core = {key: value for key, value in marker.items() if key != "revision"}
+        marker["revision"] = _publication_sha256(core)
+        _atomic_write_text(
+            self.active_revision_path, json.dumps(marker, sort_keys=True) + "\n", mode=0o600
+        )
+
+    def has_active_publication(self) -> bool:
+        return self.active_revision_path.exists() or self.active_publication_pending_path.exists()
+
     def active_publication_matches(self, candidate: DeploymentConfig) -> bool:
+        return (
+            not self.active_publication_pending_path.exists()
+            and self._committed_publication_matches(candidate)
+        )
+
+    def _committed_publication_matches(
+        self,
+        candidate: DeploymentConfig,
+        *,
+        environment_intent: tuple[str, str, str] | None = None,
+    ) -> bool:
         try:
-            if self.active_publication_pending_path.exists():
-                return False
             marker = json.loads(self.active_revision_path.read_text(encoding="utf-8"))
             if not isinstance(marker, dict) or set(marker) != {
                 "schema_version",
@@ -320,23 +445,28 @@ class LifecycleConfigurationStore:
             ):
                 return False
             marker_core = {key: value for key, value in marker.items() if key != "revision"}
-            if (
-                hashlib.sha256(
-                    json.dumps(marker_core, sort_keys=True, separators=(",", ":")).encode()
-                ).hexdigest()
-                != marker["revision"]
-            ):
+            if _publication_sha256(marker_core) != marker["revision"]:
                 return False
-            target_path = (self.project_root / str(marker["target_env_path"])).resolve()
-            target_path.relative_to(self.project_root)
+            target_path = self.project_root / str(marker["target_env_path"])
+            target_path.resolve().relative_to(self.project_root)
+            if not target_path.is_file() or target_path.is_symlink():
+                return False
+            observed = hashlib.sha256(target_path.read_bytes()).hexdigest()
+            committed = marker["target_env_sha256"]
+            if environment_intent is None:
+                environment_matches = observed == committed
+            else:
+                path, original, desired = environment_intent
+                environment_matches = (
+                    marker["target_env_path"] == path
+                    and committed in {original, desired}
+                    and (observed == committed or (committed == original and observed == desired))
+                )
             return bool(
                 self._read_active_file() == candidate
                 and hashlib.sha256(self.active_path.read_bytes()).hexdigest()
                 == marker["stack_sha256"]
-                and target_path.is_file()
-                and not target_path.is_symlink()
-                and hashlib.sha256(target_path.read_bytes()).hexdigest()
-                == marker["target_env_sha256"]
+                and environment_matches
                 and hashlib.sha256(self.compose_env_path.read_bytes()).hexdigest()
                 == marker["compose_env_sha256"]
             )

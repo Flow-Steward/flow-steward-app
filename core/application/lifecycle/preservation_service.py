@@ -77,6 +77,7 @@ _DOCKER_IDENTITY_FIELDS = ("compose_project", "durable_volumes")
 
 class ComparisonPolicy(StrEnum):
     MUST_EQUAL = "must_equal"
+    MUST_EQUAL_WITH_OPTIONAL_VOLUME = "must_equal_with_optional_volume"
     MUST_RETAIN = "must_retain"
     MUST_NOT_DECREASE = "must_not_decrease"
     MUST_EXIST = "must_exist"
@@ -217,6 +218,7 @@ class PreservationService:
         operation: LifecycleOperationKind,
         declared_migration_change: DeclaredMigrationChange | None = None,
         allow_volume_additions: bool = False,
+        allowed_new_volume: str | None = None,
     ) -> PreservationComparison:
         """Apply the closed preservation policy for one lifecycle operation."""
         validate_manifest(before, expected_stage="before")
@@ -228,6 +230,7 @@ class PreservationService:
             database_was_reachable=before.database_reachable,
             declared_migration_change=declared_migration_change,
             allow_volume_additions=allow_volume_additions,
+            allowed_new_volume=allowed_new_volume,
         )
         failures = tuple(
             failure
@@ -342,6 +345,7 @@ def _comparison_plan(
     database_was_reachable: bool,
     declared_migration_change: DeclaredMigrationChange | None,
     allow_volume_additions: bool = False,
+    allowed_new_volume: str | None = None,
 ) -> tuple[dict[str, ComparisonPolicy], dict[str, Any]]:
     if operation is LifecycleOperationKind.STACK_STOP or (
         operation
@@ -380,6 +384,9 @@ def _comparison_plan(
         operation is LifecycleOperationKind.CONFIG_APPLY and allow_volume_additions
     ):
         policies["durable_volumes"] = ComparisonPolicy.MUST_RETAIN
+    elif operation is LifecycleOperationKind.CONFIG_APPLY and allowed_new_volume is not None:
+        policies["durable_volumes"] = ComparisonPolicy.MUST_EQUAL_WITH_OPTIONAL_VOLUME
+        expected["durable_volumes"] = allowed_new_volume
     policies.update(dict.fromkeys(_COUNT_FIELDS, ComparisonPolicy.MUST_NOT_DECREASE))
     policies.update(dict.fromkeys(_EXISTENCE_FIELDS, ComparisonPolicy.MUST_EXIST))
     policies["secret_ref_control_decryptable"] = ComparisonPolicy.MUST_DECRYPT
@@ -437,6 +444,10 @@ def _compare_field(
         )
     if policy is ComparisonPolicy.MUST_EQUAL and not _structurally_equal(before, after):
         return PreservationFailure(name, policy.value, "values_differ", before, after)
+    if policy is ComparisonPolicy.MUST_EQUAL_WITH_OPTIONAL_VOLUME and not (
+        _matches_with_optional_volume(before, after, expected)
+    ):
+        return PreservationFailure(name, policy.value, "unexpected_volume_change", before, after)
     if policy is ComparisonPolicy.MUST_RETAIN and not _retains_all(before, after):
         return PreservationFailure(name, policy.value, "required_value_removed", before, after)
     if policy is ComparisonPolicy.MUST_NOT_DECREASE:
@@ -485,6 +496,15 @@ def _structurally_equal(left: Any, right: Any) -> bool:
             _structurally_equal(left[key], right[key]) for key in left
         )
     return left == right
+
+
+def _matches_with_optional_volume(before: Any, after: Any, name: str) -> bool:
+    if _structurally_equal(before, after):
+        return True
+    if any(volume["name"] == name for volume in before):
+        return False
+    retained = tuple(volume for volume in after if volume["name"] != name)
+    return len(after) == len(retained) + 1 and _structurally_equal(before, retained)
 
 
 def _retains_all(before: Any, after: Any) -> bool:

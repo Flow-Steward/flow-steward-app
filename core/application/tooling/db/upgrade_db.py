@@ -463,10 +463,15 @@ def baseline_migration_history(
                 for phase in upgrade_phases.UPGRADE_PHASES
                 if phase.phase_id not in upgrade_phases.recorded_phases(conn)
             ]
+            if state["drifted"]:
+                raise RuntimeError(
+                    "Applied database migrations differ from this release: "
+                    + ", ".join(state["drifted"])
+                )
             module_mismatch = _module_migration_mismatch(
                 migration_runner.inspect_module_migrations(conn, sources)
             )
-            if state["pending"] or state["drifted"] or missing_phases or module_mismatch:
+            if state["pending"] or missing_phases or module_mismatch:
                 detail = (
                     f" Platform module migrations not applied as shipped: {module_mismatch}."
                     if module_mismatch

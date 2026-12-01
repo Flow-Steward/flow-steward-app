@@ -571,7 +571,7 @@ def test_release_tag_guard_checks_remote_ref_before_create_or_update(kind: str) 
     guard = script.split("async function assertTagMatchesRevision() {", 1)[1].split(
         "\nlet release;", 1
     )[0]
-    assert script.count("await assertTagMatchesRevision();") == 3
+    assert script.count("await assertTagMatchesRevision();") == 4
     assert "await assertTagMatchesRevision();\nawait github.rest.repos.uploadReleaseAsset" in script
     node = f"""const kind = {json.dumps(kind)};
 const expected = "a".repeat(40);
@@ -607,7 +607,10 @@ const scenario = {json.dumps(existing)};
 const notes = {json.dumps(notes)};
 const wanted = {json.dumps(wanted)};
 const notice = 'Registry availability: verified complete AMD64 and ARM64 images: ghcr.io/flow-steward. See attached digest evidence.';
-const fs = {{readFileSync: () => JSON.stringify({{registries: [{{status:'verified', namespace:'ghcr.io/flow-steward'}}]}}), writeFileSync: () => {{}}}};
+const upgradeSource = '/source/scripts/release/upgrade-installed.sh';
+const fs = {{existsSync: path => path === upgradeSource,
+  readFileSync: path => path === upgradeSource ? 'pinned upgrade script' : JSON.stringify({{registries: [{{status:'verified', namespace:'ghcr.io/flow-steward'}}]}}),
+  writeFileSync: () => {{}}}};
 const fakeRequire = name => {{
   if (name === 'node:fs' || name === 'fs') return fs;
   if (name === 'node:child_process') return {{execFileSync: () => JSON.stringify({{body:wanted}})}};
@@ -621,6 +624,7 @@ process.env.FS_RELEASE_PREVIOUS_TAG='v1.2.2';
 process.env.FS_RELEASE_NOTES_SHA256='b'.repeat(64);
 process.env.RUNNER_TEMP='/temporary';
 let published;
+const assets = [];
 const github = {{rest: {{
   git: {{getRef: async () => ({{data: {{object: {{type:'commit', sha:'a'.repeat(40)}}}}}})}},
   repos: {{
@@ -628,13 +632,17 @@ const github = {{rest: {{
       return {{data: {{id:1, draft:false, prerelease:false, body: scenario === 'human-edited' ? wanted + '\\n\\nRegistry availability: old mirror.' : 'Registry availability: old mirror.'}}}};}},
     createRelease: async args => {{published=args.body;return {{data: {{id:1,draft:false,prerelease:false,body:args.body}}}};}},
     updateRelease: async args => {{published=args.body;return {{data: {{id:1,draft:false,prerelease:false,body:args.body}}}};}},
-    uploadReleaseAsset: async () => ({{}}),
+    uploadReleaseAsset: async args => {{assets.push(args);return {{}};}},
   }}
 }}}};
 const context = {{repo: {{owner:'Flow-Steward',repo:'flow-steward-app'}},runId:7}};
 const AsyncFunction = Object.getPrototypeOf(async function(){{}}).constructor;
 new AsyncFunction('require','github','context',{json.dumps(release["with"]["script"])})(fakeRequire,github,context)
- .then(() => {{if (published !== wanted + '\\n\\n' + notice) throw new Error('Incorrect published product notes: ' + published);}})
+ .then(() => {{
+   if (published !== wanted + '\\n\\n' + notice) throw new Error('Incorrect published product notes: ' + published);
+   if (assets.filter(a => a.name === 'flow-steward-upgrade.sh' && a.data === 'pinned upgrade script').length !== 1)
+     throw new Error('The stable release must publish the upgrade script from the pinned checkout');
+ }})
  .catch(error => {{console.error(error.message);process.exitCode=1;}});
 """
     result = subprocess.run(["node", "-e", node], capture_output=True, text=True)

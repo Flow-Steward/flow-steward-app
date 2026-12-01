@@ -149,7 +149,7 @@ def test_disposable_official_handoff_activates_exact_profile_or_stops_for_migrat
                 durable_secrets_present=True,
             )
 
-        def installed_config(self, recorded):
+        def installed_config(self, recorded, *, resume_environment=False):
             return recorded
 
         def unfinished_profile_switch(self):

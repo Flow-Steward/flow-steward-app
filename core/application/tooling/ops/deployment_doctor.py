@@ -144,6 +144,13 @@ def _run_current_process_live_checks(
     base_url = _resolve_base_url(env, options.base_url)
     mcp_url = _resolve_mcp_url(env, options.mcp_url)
     timeout = max(1.0, float(options.timeout_seconds or 0))
+    api_checks, queue_worker_health = _live._check_app_readiness(
+        base_url,
+        deployment_profile=deployment_profile,
+        timeout=timeout,
+        allow_lifecycle_mutation=options.allow_lifecycle_mutation,
+        allow_release_transition=options.allow_release_transition,
+    )
     checks = [
         CheckResult(
             id="live_probe_boundary",
@@ -152,21 +159,10 @@ def _run_current_process_live_checks(
             status="pass",
             detail=f"{boundary} process",
         ),
-        _check_api_readiness(
-            base_url,
-            deployment_profile=deployment_profile,
-            timeout=timeout,
-            allow_lifecycle_mutation=options.allow_lifecycle_mutation,
-            allow_release_transition=options.allow_release_transition,
-        ),
+        *api_checks,
         _check_db_connectivity(env, timeout=timeout),
         _check_queue_connectivity(env, timeout=timeout),
-        _check_queue_worker_health(
-            base_url,
-            timeout=timeout,
-            allow_lifecycle_mutation=options.allow_lifecycle_mutation,
-            allow_release_transition=options.allow_release_transition,
-        ),
+        queue_worker_health,
         _check_mcp_auth_readiness(
             mcp_url,
             deployment_profile=deployment_profile,
@@ -177,7 +173,7 @@ def _run_current_process_live_checks(
         ),
     ]
     if include_compose_runtime:
-        checks.insert(5, _check_compose_runtime_services(options, repo_root, env_path))
+        checks.insert(-1, _check_compose_runtime_services(options, repo_root, env_path))
     return checks
 
 

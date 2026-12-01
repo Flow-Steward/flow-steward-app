@@ -216,7 +216,7 @@ class InstallerReleaseHandoff:
                     release, exc=exc, timeout_seconds=timeout_seconds
                 ) from exc
             if outcome.returncode != 0:
-                error, log_path = self._child_error(outcome)
+                error, log_path = self._child_error(outcome, target=release)
                 if error["code"] in _MIGRATION_CODES:
                     self.state.save_release_handoff(
                         journal.model_copy(update={"phase": "migration_required"})
@@ -778,7 +778,9 @@ class InstallerReleaseHandoff:
         except (TypeError, ValueError) as exc:
             raise self._failed("The private installer returned an invalid success result.") from exc
 
-    def _child_error(self, outcome: ProcessOutcome) -> tuple[dict[str, str], str | None]:
+    def _child_error(
+        self, outcome: ProcessOutcome, *, target: ReleaseIdentity
+    ) -> tuple[dict[str, str], str | None]:
         try:
             payload = json.loads(outcome.stdout)
             if not isinstance(payload, dict) or not set(payload).issubset({"error", "log_path"}):
@@ -800,7 +802,28 @@ class InstallerReleaseHandoff:
             log_path = str(raw_log_path) if isinstance(raw_log_path, str) and raw_log_path else None
             return parsed, log_path
         except (TypeError, ValueError) as exc:
-            raise self._failed("The private installer returned an invalid failure result.") from exc
+            returncode = outcome.returncode
+            status = (
+                f"was stopped by signal {-returncode}"
+                if returncode < 0
+                else (f"exited with status {returncode} without a readable result")
+            )
+            resume = "./flow-steward release upgrade"
+            raise LifecycleError.recovery_required(
+                code="release_installer_unreported_failure",
+                cause=f"The installer for release {target.version} {status}.",
+                remediation=(
+                    "Keep maintenance enabled. Inspect the installer log in the state "
+                    f"directory, resolve the reported problem, then resume with {resume}."
+                ),
+                step="installer_handoff",
+                recovery_command=resume,
+                details={
+                    "target_version": target.version,
+                    "phase": "checkout_applied",
+                    "returncode": returncode,
+                },
+            ) from exc
 
     @staticmethod
     def _failed_child(*, error: Mapping[str, str], log_path: str | None) -> LifecycleError:

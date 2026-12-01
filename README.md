@@ -81,6 +81,25 @@ under `.flow-steward/`. The new installation gets its own Compose project name.
 Rerunning `./install.sh` uses the recorded release. `./flow-steward release upgrade`
 updates it explicitly. To start on a specific published version, clone its tag.
 
+To upgrade an existing `0.9.30` or `0.9.31` installation with the compatibility
+script from a newer release, paste this in the installation directory:
+
+```bash
+(
+  set -e
+  upgrade=$(mktemp)
+  trap 'rm -f -- "$upgrade"' EXIT
+  curl -fsSL --proto '=https' --proto-redir '=https' \
+    https://github.com/Flow-Steward/flow-steward-app/releases/latest/download/flow-steward-upgrade.sh \
+    -o "$upgrade"
+  bash "$upgrade"
+)
+```
+
+The compatibility script uses the installation's existing Docker access to prepare
+the legacy backup log directories when needed, then opens the normal upgrade review.
+It runs from the account that installed Flow Steward, without sudo.
+
 The published installer downloads the complete official image set from GHCR, with Docker
 Hub as the alternate registry. The release checkout and image revisions must agree.
 Download or provenance failures stop installation. There is no automatic source

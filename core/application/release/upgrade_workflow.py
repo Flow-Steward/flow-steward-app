@@ -189,11 +189,8 @@ class ReleaseUpgradeWorkflow:
             and request.target_modules != journal.prepared_modules
         ):
             raise self._conflict(journal)
-        # An omitted flag retains the previous explicit waiver. A new explicit
-        # waiver is allowed only before activation/migration ever started.
         if request.skip_db_backup and not prepared.skip_db_backup:
-            if journal.activation_started:
-                raise self._conflict(journal)
+            self._require_new_backup_waiver_allowed(journal)
             prepared = prepared.model_copy(update={"skip_db_backup": True})
         return prepared.model_copy(
             update={
@@ -222,7 +219,7 @@ class ReleaseUpgradeWorkflow:
             "on_failure": "Maintenance remains enabled; repeat the same release upgrade.",
             "database_backup": "SKIPPED: operator accepts the risk"
             if prepared.skip_db_backup
-            else "create and verify before activation",
+            else "create and verify before applying a required database migration",
             "skip_db_backup": prepared.skip_db_backup,
             "migration_policy": "apply the target release's migrations automatically when required",
         }
@@ -287,6 +284,10 @@ class ReleaseUpgradeWorkflow:
             ):
                 raise self._conflict(journal)
             else:
+                if prepared.skip_db_backup != journal.prepared.skip_db_backup:
+                    if not prepared.skip_db_backup:
+                        raise self._conflict(journal)
+                    self._require_new_backup_waiver_allowed(journal)
                 journal = journal.model_copy(update={"prepared": prepared})
             self.state.save_release_upgrade(journal)
         token = sinks.get("cancellation")
@@ -300,22 +301,20 @@ class ReleaseUpgradeWorkflow:
             if self.maintenance.status().status != "enabled":
                 self.maintenance.enable()
             with self.state.operation_lock():
-                journal = journal.model_copy(update={"maintenance_enabled": True})
+                journal = self._reload_reviewed_operation(journal).model_copy(
+                    update={"maintenance_enabled": True}
+                )
                 self.state.save_release_upgrade(journal)
         with self.state.operation_lock() as held_locks:
-            current = self.state.load_release_upgrade()
-            if current is None or current.operation_id != journal.operation_id:
-                raise self._conflict(journal)
-            journal = current
+            journal = self._reload_reviewed_operation(journal)
             if journal.modules_rollback_started:
                 # An interrupted rollback is finished before anything else.
                 self._rollback_modules(journal, sinks, failure=None, step="modules_rollback")
             if not journal.activation_completed:
                 if not journal.activation_started:
                     # Repeat origin/configuration validation under the mutation
-                    # lock before creating a dump or touching the checkout.
+                    # lock before touching the checkout.
                     release._activate_upgrade(prepared.model_copy(update={"dry_run": True}))
-                journal = self._backup(journal, sinks)
                 if not journal.activation_started:
                     journal = journal.model_copy(update={"activation_started": True})
                     self.state.save_release_upgrade(journal)
@@ -388,6 +387,7 @@ class ReleaseUpgradeWorkflow:
             maintenance_status=MaintenanceStatusResult(status="disabled"),
             next_steps=(),
             preflight={
+                "migration_required": journal.migration_required,
                 "skip_db_backup": prepared.skip_db_backup,
                 "backup_path": journal.backup_path,
                 "platform_modules": self._module_summary(journal.prepared_modules),
@@ -404,7 +404,7 @@ class ReleaseUpgradeWorkflow:
     ) -> ReleaseUpgradeJournal:
         prepared = journal.prepared
         if journal.migration_required:
-            self._migrate(journal, sinks)
+            journal = self._migrate(journal, sinks)
         if prepared.target_release == prepared.installed_release:
             # A module-only change: the installed release stays active as it is.
             return journal
@@ -422,7 +422,7 @@ class ReleaseUpgradeWorkflow:
         if result.status == "migration_required":
             journal = journal.model_copy(update={"migration_required": True})
             self.state.save_release_upgrade(journal)
-            self._migrate(journal, sinks)
+            journal = self._migrate(journal, sinks)
             result = release.activator.activate(
                 prepared.target_release,
                 timeout_seconds=prepared.timeout_seconds,
@@ -493,7 +493,7 @@ class ReleaseUpgradeWorkflow:
                 journal = journal.model_copy(update={"modules_migration_started": True})
                 self.state.save_release_upgrade(journal)
             try:
-                self._migrate(journal, sinks)
+                journal = self._migrate(journal, sinks)
             except BaseException as failure:
                 # The database step is the first check of the new set inside the
                 # application image; a repeating failure there (module SQL guard,
@@ -781,20 +781,10 @@ class ReleaseUpgradeWorkflow:
             saved = self.backup.find_verified(journal.operation_id)
             if saved is not None and saved.path == journal.backup_path:
                 return journal
-            if not journal.activation_started:
-                journal = journal.model_copy(update={"backup_completed": False, "backup_path": ""})
-            else:
-                raise LifecycleError.stable_failure(
-                    code="release_backup_evidence_missing",
-                    cause="The verified pre-upgrade backup is no longer available.",
-                    remediation="Recover the original verified backup before resuming this upgrade.",
-                    step="backup",
-                )
-        if journal.activation_started:
             raise LifecycleError.stable_failure(
                 code="release_backup_evidence_missing",
-                cause="The pre-upgrade backup was not recorded before activation.",
-                remediation=self._resume_command(journal),
+                cause="The verified pre-migration backup is no longer available.",
+                remediation="Recover the original verified backup before resuming this upgrade.",
                 step="backup",
             )
         self._progress(sinks, "database_backup", "Create and verify the database backup")
@@ -818,9 +808,9 @@ class ReleaseUpgradeWorkflow:
         self.state.save_release_upgrade(journal)
         return journal
 
-    def _migrate(self, journal: ReleaseUpgradeJournal, sinks: dict[str, object]) -> None:
-        self._progress(sinks, "database_upgrade", "Apply the target release's database migrations")
-        self._cancelled(sinks, journal)
+    def _migrate(
+        self, journal: ReleaseUpgradeJournal, sinks: dict[str, object]
+    ) -> ReleaseUpgradeJournal:
         if self.maintenance.status().status != "enabled":
             raise LifecycleError.stable_failure(
                 code="release_maintenance_required",
@@ -828,10 +818,36 @@ class ReleaseUpgradeWorkflow:
                 remediation=self._resume_command(journal),
                 step="database_upgrade",
             )
+        # The target installer checks its migration history before any database
+        # migration. Only that outcome enters this path, including on resume.
+        journal = self._backup(journal, sinks)
+        self._progress(sinks, "database_upgrade", "Apply the target release's database migrations")
+        self._cancelled(sinks, journal)
         self.migration.upgrade(
             skip_db_backup=journal.prepared.skip_db_backup,
             timeout_seconds=journal.prepared.timeout_seconds,
         )
+        return journal
+
+    @classmethod
+    def _require_new_backup_waiver_allowed(cls, journal: ReleaseUpgradeJournal) -> None:
+        # Without a verified backup or a recorded waiver, a requested migration
+        # cannot have run. It is still safe to review an explicit waiver.
+        if journal.activation_started and (
+            not journal.migration_required or journal.backup_completed
+        ):
+            raise cls._conflict(journal)
+
+    def _reload_reviewed_operation(self, journal: ReleaseUpgradeJournal) -> ReleaseUpgradeJournal:
+        current = self.state.load_release_upgrade()
+        if (
+            current is None
+            or current.operation_id != journal.operation_id
+            or current.completed
+            or current.prepared.skip_db_backup != journal.prepared.skip_db_backup
+        ):
+            raise self._conflict(journal)
+        return current
 
     @staticmethod
     def _progress(sinks: dict[str, object], step: str, label: str) -> None:

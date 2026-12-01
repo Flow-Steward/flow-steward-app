@@ -501,6 +501,16 @@ jobs:
               data: fs.readFileSync(process.env.FS_RELEASE_EVIDENCE),
               headers: {'content-type': 'application/json'}
             });
+            const upgradeAsset = 'flow-steward-upgrade.sh';
+            const upgradeSource = `${process.env.FS_RELEASE_SOURCE}/scripts/release/upgrade-installed.sh`;
+            if (fs.existsSync(upgradeSource) && !release.assets?.some(asset => asset.name === upgradeAsset)) {
+              await assertTagMatchesRevision();
+              await github.rest.repos.uploadReleaseAsset({
+                ...context.repo, release_id: release.id, name: upgradeAsset,
+                data: fs.readFileSync(upgradeSource),
+                headers: {'content-type': 'application/x-sh'}
+              });
+            }
   api-reference:
     needs: [resolve, publish]
     if: ${{ always() && needs.resolve.result == 'success' && needs.publish.result == 'success' }}

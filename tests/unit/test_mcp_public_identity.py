@@ -14,8 +14,12 @@ by the supervisor on Compact), and where discovery is routed (every ingress).
 
 from __future__ import annotations
 
+import json
+import os
 import re
+import subprocess
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 import yaml
@@ -45,6 +49,65 @@ def test_scalable_does_not_pin_the_mcp_urls_to_development_names() -> None:
 
 
 @pytest.mark.parametrize(
+    ("configured_url", "expected_origin"),
+    (
+        pytest.param(None, "https://localhost:8099", id="local-default"),
+        pytest.param(
+            "https://previous.example.test", "https://previous.example.test", id="original-domain"
+        ),
+        pytest.param(
+            "https://current.example.test:443", "https://current.example.test", id="renamed-domain"
+        ),
+        pytest.param(
+            "https://current.example.test:8443",
+            "https://current.example.test:8443",
+            id="non-default-port",
+        ),
+    ),
+)
+def test_development_mcp_derives_public_identity_from_compose_environment(
+    configured_url: str | None, expected_origin: str
+) -> None:
+    from core.entrypoints.mcp.server_main import _allowed_hosts
+    from core.entrypoints.mcp.server_public_identity import mcp_auth_urls
+
+    environment = os.environ.copy()
+    for key in ("FS_PUBLIC_BASE_URL", "FS_MCP_ISSUER_URL", "FS_MCP_RESOURCE_URL"):
+        environment.pop(key, None)
+    if configured_url is not None:
+        environment["FS_PUBLIC_BASE_URL"] = configured_url
+
+    rendered = subprocess.run(
+        [
+            "docker",
+            "compose",
+            "--env-file",
+            os.devnull,
+            "-f",
+            str(ROOT / "infra/docker/docker-compose.yaml"),
+            "config",
+            "--no-env-resolution",
+            "--format",
+            "json",
+        ],
+        cwd=ROOT,
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert rendered.returncode == 0, rendered.stderr
+    services = json.loads(rendered.stdout)["services"]
+    app_environment = services["fs-app"]["environment"]
+    mcp_environment = services["fs-mcp"]["environment"]
+
+    assert mcp_environment.get("FS_PUBLIC_BASE_URL") == app_environment["FS_PUBLIC_BASE_URL"]
+    assert mcp_auth_urls(mcp_environment) == (expected_origin, f"{expected_origin}/mcp")
+    assert urlsplit(expected_origin).netloc in _allowed_hosts(mcp_environment)
+
+
+@pytest.mark.parametrize(
     ("public", "issuer", "resource"),
     (
         (
@@ -53,7 +116,11 @@ def test_scalable_does_not_pin_the_mcp_urls_to_development_names() -> None:
             "https://162.55.214.63:8611/mcp",
         ),
         # The installer writes the default port out; clients never send it (AC17-R55).
-        ("https://flow.example.com:443", "https://flow.example.com", "https://flow.example.com/mcp"),
+        (
+            "https://flow.example.com:443",
+            "https://flow.example.com",
+            "https://flow.example.com/mcp",
+        ),
         ("https://flow.example.com", "https://flow.example.com", "https://flow.example.com/mcp"),
     ),
 )

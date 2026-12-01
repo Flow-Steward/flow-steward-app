@@ -7259,7 +7259,7 @@
   {
     "canonical_name": "FS_LOCAL_AUTH_ENABLED",
     "code_read_locations": [
-      "core/entrypoints/api/route_registration.py",
+      "core/entrypoints/api/route_registration_app_state.py",
       "core/infrastructure/runtime/http_app_auth_runtime.py",
       "infra/docker/docker-compose.prod.yaml",
       "infra/docker/docker-compose.yaml"
@@ -9948,7 +9948,7 @@
       "core/entrypoints/admin/settings_retention.py",
       "core/entrypoints/api/app_factory.py",
       "core/entrypoints/api/auth_route_bindings.py",
-      "core/entrypoints/api/route_registration.py",
+      "core/entrypoints/api/route_registration_app_state.py",
       "core/entrypoints/cli/control_process.py",
       "core/entrypoints/cli/worker_process.py",
       "core/infrastructure/runtime/worker/worker.py",
@@ -14920,6 +14920,7 @@
       "tests/unit/test_release_smoke_gate.py",
       "tests/unit/test_release_stabilization_ledger_validator.py",
       "tests/unit/test_start_server_trusted_proxies.py",
+      "tests/unit/test_upgrade_installed.py",
       "tests/unit/tooling/quality/test_hosted_quality.py",
       "tests/unit/tooling/quality/test_secret_scan_workflow.py"
     ],

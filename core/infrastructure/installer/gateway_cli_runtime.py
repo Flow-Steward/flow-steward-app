@@ -142,7 +142,7 @@ class CliRuntimeOperations:
                 return
 
             log.write(f"Repairing reusable CLI runtime: {mismatch}")
-            self._prepare_default_host_artifact_root(config, log=log)
+            self._prepare_default_host_runtime_directories(config, log=log)
             # The new transfer bind must not let Docker create a root-owned
             # directory. Only this installation's default root is ours to create;
             # explicitly configured external roots must already exist.
