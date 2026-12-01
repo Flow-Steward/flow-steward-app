@@ -243,6 +243,7 @@ def _update_slot_lease_row(
     ttl_seconds: int,
     drain_status: str,
     active_job_id: str | None,
+    require_unexpired: bool = False,
 ) -> dict[str, Any] | None:
     cur.execute(
         f"""
@@ -257,7 +258,7 @@ def _update_slot_lease_row(
             project_id = %s
             AND worker_instance_id = %s
             AND lease_token = %s
-            AND expires_at > clock_timestamp()
+            AND (NOT %s OR expires_at > clock_timestamp())
         RETURNING
             project_id,
             worker_instance_id,
@@ -277,6 +278,7 @@ def _update_slot_lease_row(
             str(project_id),
             str(worker_instance_id or "").strip(),
             str(lease_token or "").strip(),
+            require_unexpired,
         ),
     )
     row = cur.fetchone()
@@ -500,6 +502,7 @@ def heartbeat_project_execution_lease(
                 ttl_seconds=normalized_ttl,
                 drain_status=normalized_status,
                 active_job_id=active_job_id,
+                require_unexpired=serialize_account,
             )
 
 

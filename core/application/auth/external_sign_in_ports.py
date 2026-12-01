@@ -140,6 +140,8 @@ class SignInOption:
     account_id: str = ""
     #: The entitlement the option needs; empty when none.
     feature: str = ""
+    #: Operator-verified authorization host, shown beside the provider label.
+    authorization_host: str = ""
 
 
 @dataclass(frozen=True)

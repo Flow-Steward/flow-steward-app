@@ -402,6 +402,12 @@ def account_id_for_hint(cur: Any, hint: str, *, key_only: bool = False) -> str |
     return str(rows[0].get("id") or "") or None
 
 
+def active_account_display_name(cur: Any, account_id: str) -> str:
+    cur.execute("SELECT display_name FROM accounts WHERE id = %s AND is_active", (account_id,))
+    row = _row(cur)
+    return str(row.get("display_name") or "") if row else ""
+
+
 def insert_session(
     cur: Any,
     *,

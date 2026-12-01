@@ -110,6 +110,7 @@ def test_account_limit_serializes_concurrent_projects_and_releases_expired_slots
                 project_id=winner["project_id"],
                 worker_instance_id=winner["worker_instance_id"],
                 lease_token=winner["lease_token"],
+                serialize_account=True,
             )
             is None
         )
@@ -121,3 +122,22 @@ def test_account_limit_serializes_concurrent_projects_and_releases_expired_slots
     assert acquire(loser) is None
     del cap[accounts[0]]
     assert acquire(loser) is not None
+
+    with psycopg_runtime.connect(lease_dsn, autocommit=True) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE project_execution_slots SET expires_at = now()"
+                " WHERE project_id = %s RETURNING worker_instance_id, lease_token",
+                (loser,),
+            )
+            worker_instance_id, lease_token = cur.fetchone()
+        renewed = project_execution_store.heartbeat_project_execution_lease(
+            conn=conn,
+            table_exists=lambda _: True,
+            coerce_int=lambda value, default: int(value) if value is not None else default,
+            project_id=loser,
+            worker_instance_id=worker_instance_id,
+            lease_token=lease_token,
+        )
+        assert renewed is not None
+        assert renewed["lease_token"] == lease_token

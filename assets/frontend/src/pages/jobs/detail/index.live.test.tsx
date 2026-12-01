@@ -148,7 +148,8 @@ describe("JobsDetailPage live updates", () => {
     await waitFor(() => expect(screen.queryByText("Decision submitted. Refreshing job state…")).not.toBeInTheDocument());
     if (nextState === "second_gate") {
       expect(screen.queryByTestId("approval-approve-button")).not.toBeInTheDocument();
-      expect(screen.getByText("Approval decisions are temporarily unavailable. Refresh the gate before deciding.")).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByText("Loading approval workspace…")).toBeInTheDocument());
+      expect(screen.queryByText("Approval decisions are temporarily unavailable. Refresh the gate before deciding.")).not.toBeInTheDocument();
     }
   });
 

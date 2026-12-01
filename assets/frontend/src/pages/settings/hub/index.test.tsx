@@ -790,6 +790,32 @@ describe("RegisteredSettingsResourceAdminPage resource paths", () => {
     },
   );
 
+  it("requires a successful choices lookup before submitting an active choice field", async () => {
+    const choicesPath = "/api/modules/fixture/people";
+    let rejectChoices: (reason: Error) => void = () => undefined;
+    let choices = new Promise<unknown>((_resolve, reject) => { rejectChoices = reject; });
+    mockedFetchJson.mockImplementation((path) => path === choicesPath
+      ? choices
+      : Promise.resolve({ items: [{ id: "r1", name: "Usable record", people: ["u1"] }] }));
+    renderPage({ fields: [
+      { key: "people", label: "People", type: "multi_choice", options_path: choicesPath },
+    ] });
+
+    await waitFor(() => expect(screen.getByText("Usable record")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByText("Loading field choices…")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+    rejectChoices(new Error("Lookup unavailable"));
+    await waitFor(() => expect(screen.getByText("Field choices could not be loaded. Select Refresh and try again.")).toBeVisible());
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(mockedFetchJson.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(false);
+
+    choices = Promise.resolve({ options: [] });
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled());
+  });
+
   it("substitutes a usable record id into the final item path segment", async () => {
     mockedFetchJson.mockResolvedValue({ items: [{ id: "a.b c", name: "Usable record" }] });
     renderPage({});

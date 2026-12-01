@@ -125,6 +125,7 @@ function renderUsersPage(initialEntry = "/settings/users", locale: "en" | "lt" =
   const translations: Record<string, string> = locale === "lt" ? {
     "react.settings.users_count": "Naudotojų: {count}",
     "react.settings.role_admin": "Administratorius",
+    "react.settings.role_company_admin": "Įmonės administratorius",
   } : {};
   return render(<I18nContext.Provider value={{ ...fallbackContext, locale, messages: {}, t: (key, text = "", params) => interpolate(translations[key] ?? text, params) }}><QueryClientProvider client={queryClient}><MemoryRouter initialEntries={[initialEntry]}><AuthContext.Provider value={auth}><SettingsUsersPage /></AuthContext.Provider></MemoryRouter></QueryClientProvider></I18nContext.Provider>);
 }
@@ -255,9 +256,12 @@ describe("SettingsUsersPage", () => {
   it("keeps an unavailable directory view empty without loading all users", async () => {
     renderUsersPage("/settings/users?user_view=missing_directory&focus_user=u1");
 
-    await waitFor(() => expect(screen.getByText("No users match these filters")).toBeVisible());
+    await waitFor(() => expect(screen.getByText("This user view is unavailable")).toBeVisible());
     expect(mockedFetchUsersCollection).not.toHaveBeenCalled();
     expect(screen.queryByText("Maya Chen")).not.toBeInTheDocument();
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Return to users" }));
+    await waitFor(() => expect(screen.getByText("Maya Chen")).toBeVisible());
   });
 
   it("lists pending invitations with the email as typed and cancels one (ADR 0085)", async () => {
@@ -693,7 +697,7 @@ describe("SettingsUsersPage", () => {
     const owner = { ...mayaRecord, id: "owner-1", roles: ["admin"] };
     mockedFetchUsersCollection.mockResolvedValue(userPage([owner]));
     mockedFetchAccountOwner.mockResolvedValue(ownerState({ owner_user_id: owner.id }));
-    const expected = optedIn ? "Company administrator" : "Administratorius";
+    const expected = optedIn ? "Įmonės administratorius" : "Administratorius";
     renderUsersPage("/settings/users", "lt");
 
     await waitFor(() => {

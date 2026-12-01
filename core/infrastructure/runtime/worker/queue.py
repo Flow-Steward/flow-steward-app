@@ -18,6 +18,7 @@ from core.infrastructure.runtime.worker.queue_broker import (
     _declare_queue,
     _declare_ready_queue,
     _project_queue_depth,
+    _publish_deferred_ready_hint,
     _publish_ready_hint,
     _queue_name,
 )
@@ -603,32 +604,23 @@ def consume_ready_projects(
                     else:
                         time.sleep(0.25)
 
-                def _requeue_ready(*, wait: bool = True) -> None:
+                def _requeue_ready() -> None:
                     nonlocal settled
                     if settled:
                         return
-                    if wait:
-                        _wait_before_retry()
+                    _wait_before_retry()
                     ch.basic_nack(delivery_tag=method.delivery_tag, requeue=True)
                     settled = True
 
                 def _defer_capped_project() -> None:
                     nonlocal ready_publisher
-                    # A requeue may return this hint to the head of the shared
-                    # queue. Move only the hint to the tail. The next delivery in
-                    # the project's own queue stays in place.
-                    _wait_before_retry()
+                    # Only the ready hint is delayed. Keep the durable project
+                    # message in its original queue and the shared consumer free.
                     try:
                         if ready_publisher is None:
                             ready_publisher = connection.channel()
                             ready_publisher.confirm_delivery()
-                        _publish_ready_hint(
-                            ready_publisher,
-                            project_id=project_id,
-                            job_id=event.get("job_id"),
-                            task_id=event.get("task_id"),
-                            enqueued_at=event.get("enqueued_at"),
-                        )
+                        _publish_deferred_ready_hint(ready_publisher, body)
                     except Exception:
                         logger.warning(
                             "[%s] Could not defer ready hint for project=%s", wid, project_id
@@ -637,7 +629,7 @@ def consume_ready_projects(
                             with contextlib.suppress(Exception):
                                 ready_publisher.close()
                             ready_publisher = None
-                        _requeue_ready(wait=False)
+                        _requeue_ready()
                     else:
                         _ack_ready()
 

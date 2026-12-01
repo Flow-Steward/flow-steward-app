@@ -118,6 +118,7 @@ def _build_app_scoped_service_factories(
             **kwargs,
         ),
         enqueue_task=enqueue_task or (lambda **kwargs: _enqueue_task(**kwargs)),
+        account_launch_limit_factory=account_launch_limit_factory,
         get_thread_state_values=lambda thread_id: _get_thread_state_values(thread_id),
         append_runtime_journal=lambda *args, **kwargs: _append_runtime_journal(*args, **kwargs),
         enqueue_task_in_queue=lambda **kwargs: _enqueue_task_in_queue(**kwargs),

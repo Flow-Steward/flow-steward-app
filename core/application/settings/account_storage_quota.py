@@ -130,7 +130,8 @@ class AccountStorageQuota:
     """Serialize the accounting decision independently of the storage side effect.
 
     The DB must be a pooled facade or dedicated autocommit connection. Only an
-    ACQUIRED reservation authorizes a new write. An object key is single-use.
+    ACQUIRED reservation authorizes a new write. An object key is single-use
+    except when its unfinished grant has been verified for retry.
     """
 
     def __init__(self, db: Any) -> None:
@@ -204,9 +205,15 @@ class AccountStorageQuota:
                 raise StorageQuotaIdentityConflictError()
 
     def reserve(
-        self, account_id: str, storage_key: str, size_bytes: int, limit_bytes: int | None
+        self,
+        account_id: str,
+        storage_key: str,
+        size_bytes: int,
+        limit_bytes: int | None,
+        *,
+        retry_closed: bool = False,
     ) -> StorageReservation:
-        """Hold an exact size or a conservative upper bound before writing bytes."""
+        """Hold bytes before writing. A retry requires an unfinished grant and absent body."""
         _validate_size(size_bytes)
         _validate_key(storage_key)
         if limit_bytes is not None:
@@ -217,7 +224,7 @@ class AccountStorageQuota:
                 (account_id, storage_key),
             )
             row = cur.fetchone()
-            if row is not None:
+            if row is not None and not (retry_closed and row[0] == StorageReservation.CLOSED):
                 return StorageReservation(row[0])
             if limit_bytes is not None:
                 if limit_bytes == 0 and size_bytes > 0:
@@ -230,6 +237,15 @@ class AccountStorageQuota:
                     and snapshot.used_bytes + snapshot.reserved_bytes + size_bytes > limit_bytes
                 ):
                     raise StorageQuotaExceededError()
+            if row is not None:
+                cur.execute(
+                    """
+                    UPDATE account_storage_objects SET state = 'reserved', size_bytes = %s
+                     WHERE account_id = %s AND storage_key = %s
+                    """,
+                    (size_bytes, account_id, storage_key),
+                )
+                return StorageReservation.ACQUIRED
             cur.execute(
                 """
                 INSERT INTO account_storage_objects (account_id, storage_key, size_bytes, state)

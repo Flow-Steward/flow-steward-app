@@ -313,12 +313,17 @@ function iconForNavigation(item: ShellNavigationItem): LucideIcon {
   return FileCode2;
 }
 
+export function shellNavigationLabel(key: string, ...labels: unknown[]): string {
+  const label = firstStringFromUnknownValue(labels).trim();
+  return !label || label === key ? shellHumanizeLabel(key) : label;
+}
+
 export function normalizeNavigationEntries(items: ShellNavigationItem[]): NavEntry[] {
   return items
     .map((item) => {
       const to = firstStringFromUnknownValue([item.path, ""]).trim();
       const key = firstStringFromUnknownValue([item.page_key, ""]).trim();
-      const label = firstStringFromUnknownValue([item.nav_label, item.title, key, ""]).trim();
+      const label = shellNavigationLabel(key, item.nav_label, item.title);
       if (!to || !to.startsWith("/") || !key || !label) {
         return null;
       }

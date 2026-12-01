@@ -173,6 +173,7 @@ def create_job_command_service(
     build_replay_diff_excerpt,
     retryable_interrupted_step_status,
     get_project_run_config=None,
+    account_launch_limit_factory=None,
 ) -> JobCommandService:
     return JobCommandService(
         get_logger=get_logger,
@@ -202,6 +203,9 @@ def create_job_command_service(
         build_replay_diff_excerpt=build_replay_diff_excerpt,
         retryable_interrupted_step_status=retryable_interrupted_step_status,
         get_project_run_config=get_project_run_config,
+        account_launch_limit=(
+            account_launch_limit_factory() if account_launch_limit_factory is not None else None
+        ),
     )
 
 
@@ -228,6 +232,7 @@ def create_job_command_service_from_runtime(
     validate_explicit_workflow_override=None,
     invoke_step_replay_llm=None,
     get_project_run_config=None,
+    account_launch_limit_factory=None,
 ) -> JobCommandService:
     return create_job_command_service(
         get_logger=get_logger,
@@ -265,6 +270,7 @@ def create_job_command_service_from_runtime(
         build_replay_diff_excerpt=step_replay_runtime_module.build_replay_diff_excerpt,
         retryable_interrupted_step_status=retryable_interrupted_step_status,
         get_project_run_config=get_project_run_config,
+        account_launch_limit_factory=account_launch_limit_factory,
     )
 
 

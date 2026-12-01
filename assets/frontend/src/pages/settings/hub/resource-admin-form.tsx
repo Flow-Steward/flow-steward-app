@@ -258,6 +258,7 @@ export function ResourceFormField({
 }
 
 export function ResourceForm({
+  blockedMessage,
   editingId,
   formValues,
   onCancel,
@@ -267,6 +268,7 @@ export function ResourceForm({
   saving,
   setFormValues,
 }: Readonly<{
+  blockedMessage?: string;
   editingId: string;
   formValues: FormValues;
   onCancel: () => void;
@@ -307,8 +309,9 @@ export function ResourceForm({
           <div className="fs-disclosure-body fs-form-grid">{advancedFields.map(renderField)}</div>
         </details>
       ) : null}
+      {blockedMessage ? <p className="fs-field-helper" role="status">{blockedMessage}</p> : null}
       <div className="fs-footer-actions">
-        <Button busy={saving} busyLabel={t("react.settings.saving", "Saving…")} type="submit" variant="primary">
+        <Button busy={saving} busyLabel={t("react.settings.saving", "Saving…")} disabled={Boolean(blockedMessage)} type="submit" variant="primary">
           {resourceSaveLabel(Boolean(editingId), t)}
         </Button>
         <button className="fs-button" onClick={onCancel} type="button">

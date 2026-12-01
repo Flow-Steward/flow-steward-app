@@ -3,10 +3,12 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from threading import Barrier
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 
+from core.application.extensions.artifact_dataset_plane_v2 import ArtifactDatasetPlane
 from core.application.settings.account_storage_quota import (
     AccountStorageQuota,
     StorageQuotaExceededError,
@@ -16,6 +18,8 @@ from core.application.settings.account_storage_quota import (
     initialize_empty_storage_account,
 )
 from core.infrastructure.db import psycopg_runtime
+from core.infrastructure.extension_runtime.object_storage import InMemoryObjectStorage
+from core.infrastructure.runtime.artifact_storage_quota import ArtifactStorageQuota
 
 pytestmark = pytest.mark.integration
 
@@ -126,3 +130,60 @@ def test_empty_account_marker_shares_the_account_transaction(storage_accounts):
         with conn.transaction():
             initialize_empty_storage_account(conn, account)
         assert quota.snapshot(account).inventory_ready
+
+
+def test_pending_artifact_upload_can_retry_after_storage_failure(storage_accounts, monkeypatch):
+    dsn, (account_id, _) = storage_accounts
+    policy = ArtifactStorageQuota(required_source="test.entitlements")
+    policy.dsn = dsn
+
+    policy.entitlements = SimpleNamespace(
+        source_owner="test.entitlements", loading_degraded=(), limit=lambda *args, **kwargs: 16
+    )
+    storage = InMemoryObjectStorage()
+    plane = ArtifactDatasetPlane(storage=storage, storage_quota=policy)
+    with policy.ledger() as ledger:
+        ledger.mark_inventory_ready(account_id, {})
+    handle, row = plane.create_artifact(
+        owner_scope={"account_id": account_id},
+        run_id="run_a",
+        step_id="upload_a",
+        filename="attachment.txt",
+        content_type="text/plain",
+    )
+    object_key = row["object_key"]
+
+    def fail_upload(*args, **kwargs):
+        raise OSError("Temporary storage failure")
+
+    with monkeypatch.context() as storage_failure:
+        storage_failure.setattr(storage, "put", fail_upload)
+        storage_failure.setattr(storage, "put_if_absent", fail_upload)
+        with pytest.raises(OSError, match="Temporary storage failure"):
+            plane.write_artifact_content(handle.artifact_id, body=b"hello")
+    assert storage.stat(object_key) is None
+    with policy.ledger() as ledger:
+        assert ledger.snapshot(account_id).reserved_bytes == 0
+        assert ledger.snapshot(account_id).used_bytes == 0
+
+    result = plane.write_artifact_content(handle.artifact_id, body=b"hello")
+    assert result["size_bytes"] == 5
+    with policy.ledger() as ledger:
+        assert ledger.snapshot(account_id).used_bytes == 5
+
+
+def test_storage_release_survives_entitlement_changes(storage_accounts):
+    dsn, (account_id, _) = storage_accounts
+    policy = ArtifactStorageQuota(required_source="test.entitlements")
+    policy.dsn = dsn
+    policy.entitlements = SimpleNamespace(
+        source_owner="test.entitlements", loading_degraded=(), limit=lambda *args, **kwargs: None
+    )
+    key = "removed-object"
+    with policy.ledger() as ledger:
+        ledger.mark_inventory_ready(account_id, {})
+        assert ledger.reserve(account_id, key, 5, 16) is StorageReservation.ACQUIRED
+        assert ledger.commit(account_id, key, 5)
+    policy.release({"account_id": account_id}, key)
+    with policy.ledger() as ledger:
+        assert ledger.snapshot(account_id).used_bytes == 0

@@ -12,6 +12,8 @@ AccountLaunchLimit = Callable[[str, str], int | None]
 _LAUNCH_SOURCES = (
     "manual",
     "manual_ui",
+    "job_restart",
+    "manual_retry_step",
     "mcp_workflow",
     "webhook",
     "provider",
@@ -101,7 +103,11 @@ def check_launch_admission(
                       FROM jobs
                       JOIN job_dispatch_outbox AS outbox ON outbox.job_id = jobs.id
                      WHERE jobs.account_id = %s
-                       AND jobs.task_source = ANY(%s)
+                       AND (
+                            jobs.task_source = ANY(%s)
+                            OR jobs.meta ? 'rerun_from_job_id'
+                            OR jobs.meta->'last_retry_step_request'->>'manual' = 'true'
+                       )
                        AND jobs.status IN ('pending', 'queued')
                        AND NULLIF(jobs.worker_id, '') IS NULL
                        AND jobs.deleted_at IS NULL

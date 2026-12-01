@@ -309,13 +309,15 @@ class ExternalSignInService:
             if retry_path:
                 query_params["retry"] = retry_path
             query = urlencode(query_params)
-            buttons.append(
-                {
-                    "provider_key": button_key,
-                    "display_name": option.display_name,
-                    "login_path": f"{START_PATH}?{query}",
-                }
-            )
+            button = {
+                "provider_key": button_key,
+                "display_name": option.display_name,
+                "login_path": f"{START_PATH}?{query}",
+            }
+            authorization_host = str(getattr(option, "authorization_host", "") or "")
+            if authorization_host:
+                button["authorization_host"] = authorization_host
+            buttons.append(button)
         return buttons
 
     def account_for_hint(self, hint: str, *, key_only: bool = False) -> str | None:
@@ -330,12 +332,14 @@ class ExternalSignInService:
         if company_only:
             retry_path = company_login_path(hint)
             account_id = self.account_for_hint(hint, key_only=True) if retry_path else None
-            return {
-                "options": self.sign_in_options(account_id, retry_path=retry_path)
-                if account_id
-                else [],
-                "account_hint_supported": False,
-            }
+            options = self.sign_in_options(account_id, retry_path=retry_path) if account_id else []
+            result: dict[str, Any] = {"options": options, "account_hint_supported": False}
+            if account_id and any(option.get("authorization_host") for option in options):
+                with self._connection() as conn, conn.cursor() as cur:
+                    name = repository.active_account_display_name(cur, account_id)
+                if name:
+                    result["company_name"] = name
+            return result
         account_id: str | None = ""
         if str(hint or "").strip():
             account_id = self.account_for_hint(hint)

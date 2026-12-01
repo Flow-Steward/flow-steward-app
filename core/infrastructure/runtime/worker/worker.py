@@ -38,6 +38,7 @@ import logging
 import signal
 import threading
 from collections.abc import Callable, Collection
+from typing import TYPE_CHECKING
 
 from core.application.jobs.account_execution_limit import AccountExecutionLimit
 from core.infrastructure.config.runtime_env import runtime_env as _runtime_env
@@ -46,6 +47,9 @@ from core.infrastructure.runtime.monitoring.heartbeat_runtime import (
     MonitoringRuntimeHandle,
 )
 from core.infrastructure.runtime.worker.queue import consume_all_projects, consume_project_queue
+
+if TYPE_CHECKING:
+    from core.infrastructure.platform_modules.module_jobs import ModuleJobScheduler
 
 from . import worker_schema_compat as _schema_compat_runtime
 from . import worker_task_execution as _task_execution_runtime
@@ -177,6 +181,7 @@ def main(
     process_extension_response_envelope: Callable[..., object] | None = None,
     sweep_provider_event_dispatches: Callable[[], object] | None = None,
     background_poll_ports: BackgroundPollPorts | None = None,
+    module_jobs: ModuleJobScheduler | None = None,
     maintenance_active: Callable[[], bool] = _maintenance_inactive,
     curate_terminal_job: Callable[..., list[str]] | None = None,
     job_terminal_statuses: Collection[str] = (),
@@ -322,6 +327,8 @@ def main(
                 **limit_options,
             )
         else:
+            if module_jobs is not None:
+                module_jobs.start(_shutdown_requested)
             logger.info("[%s] Starting ready-queue scheduling for all projects", wid)
             consume_all_projects(
                 project_ids=[],
@@ -336,6 +343,8 @@ def main(
                 **limit_options,
             )
     finally:
+        if module_jobs is not None and args.project_id is None:
+            module_jobs.stop()
         if observation_heartbeat_handle is not None:
             stop_event, thread = observation_heartbeat_handle
             stop_event.set()

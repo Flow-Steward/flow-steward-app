@@ -72,6 +72,7 @@ import {
   readStoredThemeMode,
   requestAwaitingApprovalJobs,
   shellHumanizeLabel,
+  shellNavigationLabel,
   shouldRefreshApprovalsFromEvent,
   type AwaitingApprovalJob,
   type GlobalSearchItem,
@@ -580,23 +581,14 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
         (page) =>
           [
             page.path,
-            firstStringFromUnknownValue([
-              page.title,
-              page.nav_label,
-              page.page_key,
-            ]),
+            shellNavigationLabel(page.page_key, page.title, page.nav_label),
           ] as const,
       );
       const registeredRouteLabels = (auth.session?.registered_pages ?? []).map(
         (page) =>
           [
             page.path,
-            firstStringFromUnknownValue([
-              page.title,
-              page.label,
-              page.nav_label,
-              page.page_key,
-            ]),
+            shellNavigationLabel(page.page_key, page.title, page.label, page.nav_label),
           ] as const,
       );
       return new Map([

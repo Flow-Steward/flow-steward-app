@@ -61,7 +61,9 @@ import {
   type FormValues,
   type OptionsByPath,
   defaultFormValues,
+  fieldConditionHolds,
   fieldOptions,
+  isChoiceField,
   normalizeField,
   payloadFromValues,
   valuesFromRecord,
@@ -572,6 +574,12 @@ function ResourceAdminPanel({
   const [saving, setSaving] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<AdminRecord | null>(null);
   const [pendingAction, setPendingAction] = useState<{ action: RowAction; record: AdminRecord } | null>(null);
+  const choicesUnavailable = resource.fields.some((field) =>
+    isChoiceField(field) && field.optionsPath && !field.searchOptions &&
+    !(editingId && field.createOnly) &&
+    fieldConditionHolds(field, formValues, resource.fields, optionsByPath) &&
+    (loading || !Object.hasOwn(optionsByPath, field.optionsPath)),
+  );
 
   function beginCreate() {
     setEditingId("");
@@ -598,6 +606,7 @@ function ResourceAdminPanel({
 
   async function saveResource(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (choicesUnavailable || saving) return;
     setMessage(null);
     const editing = Boolean(editingId);
     const target = editing ? resolveItemPath(resource, editingId) : resource.listPath;
@@ -726,6 +735,9 @@ function ResourceAdminPanel({
       {message ? <DsAlert title={message.text} tone={message.tone} /> : null}
       {formOpen && !(blockedBy && !editingId) ? (
         <ResourceForm
+          blockedMessage={choicesUnavailable ? (loading
+            ? t("react.settings.loading_record_choices", "Loading field choices…")
+            : t("react.settings.record_choices_failed", "Field choices could not be loaded. Select Refresh and try again.")) : undefined}
           editingId={editingId}
           formValues={formValues}
           onCancel={cancelForm}
@@ -831,7 +843,7 @@ function RegisteredResourceAdminSurface({
         try {
           return [path, choiceOptionsFromPayload(await fetchJson<unknown>(path))] as const;
         } catch {
-          // Without its options a field offers nothing, and nothing is blocked.
+          // An absent entry distinguishes a failed lookup from a valid empty result.
           return null;
         }
       }),
@@ -847,6 +859,7 @@ function RegisteredResourceAdminSurface({
       setOptionsByPath(Object.fromEntries((await optionsRequest).filter(isTruthy)));
     } catch (error) {
       setRecordsByResource({});
+      setOptionsByPath({});
       if (isFeatureNotEntitled(error)) {
         setUnavailable(error instanceof Error ? error.message : "");
       } else {

@@ -470,14 +470,23 @@ function UsersInventory({
             ))}
           </tbody>
         </table>
-        <UserTableState
-          filters={filters}
-          isError={isError}
-          isLoading={isLoading}
-          onRetry={onRetry}
-          userCount={users.length}
-          viewRequested={viewRequested}
-        />
+        {viewRequested && !selectedView ? (
+          <div className="fs-table-state">
+            <strong>{t("react.settings.this_user_view_is_unavailable", "This user view is unavailable")}</strong>
+            <button className="fs-button" onClick={() => updateFilters({ userView: "", search: "", role: "", status: "" }, true)} type="button">
+              {t("react.settings.return_to_users", "Return to users")}
+            </button>
+          </div>
+        ) : (
+          <UserTableState
+            filters={filters}
+            isError={isError}
+            isLoading={isLoading}
+            onRetry={onRetry}
+            userCount={users.length}
+            viewRequested={viewRequested}
+          />
+        )}
       </div>
       <Pagination
         onPageChange={(page) => updateFilters({ page })}
@@ -501,7 +510,7 @@ export function SettingsUsersPage() {
   // The company owner (ADR 0085): badge, protected actions and transfer offers.
   const ownerQuery = useAccountOwner(isAdmin);
   const accountId = auth.session?.user?.account_id ?? "";
-  const adminRoleLabel = scopedAdminLabel(auth.session?.account_admin_labels, accountId);
+  const adminRoleLabel = scopedAdminLabel(auth.session?.account_admin_labels, accountId, t);
   const userId = auth.session?.user?.id;
   const directoryViews = isAdmin && auth.session?.authenticated && accountId && userId
     ? userDirectoryViews(auth.session.settings_pages)

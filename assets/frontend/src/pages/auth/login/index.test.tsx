@@ -376,28 +376,39 @@ describe("LoginPage", () => {
       options: [{
         provider_key: "acme-ticket:main",
         display_name: "Acme ID",
+        authorization_host: "id.acme.example",
         login_path: `/api/auth/external/start?method=acme-ticket&key=main&retry=${retry}`,
       }],
+      company_name: "Acme Company",
       account_hint_supported: false,
     });
     renderLogin({
-      route: "/app/login/company/acme?flash=Waiting+for+approval&next=%2Fsettings%2Fsecurity",
+      route: "/app/login/company/acme?flash=approval_required&next=%2Fsettings%2Fsecurity",
       sessionOverrides: { external_sign_in: { providers_path: "/api/auth/external/options" } },
     });
 
-    await waitFor(() => expect(screen.getByRole("link", { name: "Continue with Acme ID" })).toHaveAttribute(
+    await waitFor(() => expect(screen.getByRole("link", { name: "Continue with Acme ID (id.acme.example)" })).toHaveAttribute(
       "href",
       `/api/auth/external/start?method=acme-ticket&key=main&retry=${retry}&next=%2Fsettings%2Fsecurity`,
     ));
+    expect(screen.getByText("Acme Company")).toBeInTheDocument();
     expect(mockedFetchJson).toHaveBeenCalledExactlyOnceWith(
       "/api/auth/external/options?account=acme&company_only=1",
     );
-    expect(screen.getByText("Waiting for approval")).toBeInTheDocument();
+    expect(screen.getByText("Your SSO sign-in is pending administrator approval.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to sign in" })).toHaveAttribute(
       "href",
       "/login?next=%2Fsettings%2Fsecurity",
     );
     expect(screen.queryByLabelText("Company identifier")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
+  });
+
+  it("shows a clear fallback when company sign-in is not configured", () => {
+    renderLogin({ route: "/app/login/company/acme" });
+
+    expect(screen.getByText("Company sign-in is unavailable.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to sign in" })).toHaveAttribute("href", "/login?next=%2F");
     expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
   });
 
@@ -951,10 +962,10 @@ describe("LoginPage", () => {
   });
 
   it("renders normalized flash feedback as an informational notice", () => {
-    renderLogin({ route: "/login?flash=External+sign-in+session+expired" });
+    renderLogin({ route: "/login?flash=external_attempt_expired" });
 
     expect(screen.getByText("Sign-in update")).toBeInTheDocument();
-    expect(screen.getByText("External sign-in session expired")).toBeInTheDocument();
+    expect(screen.getByText("External sign-in session expired. Try again.")).toBeInTheDocument();
   });
 
   it("redirects an existing authenticated session to the safe requested route", () => {
@@ -975,14 +986,9 @@ describe("normalizeFlashMessage", () => {
     expect(normalizeFlashMessage("   ")).toBe("");
   });
 
-  it("converts plus signs to spaces and trims", () => {
-    expect(normalizeFlashMessage("External+sign-in+session+expired")).toBe(
-      "External sign-in session expired",
-    );
-  });
-
-  it("caps message length to avoid oversized query payload rendering", () => {
-    const longMessage = "x".repeat(500);
-    expect(normalizeFlashMessage(longMessage)).toHaveLength(240);
+  it("ignores arbitrary text, oversized values and unknown codes", () => {
+    expect(normalizeFlashMessage("External+sign-in+session+expired")).toBe("");
+    expect(normalizeFlashMessage("x".repeat(500))).toBe("");
+    expect(normalizeFlashMessage("constructor")).toBe("");
   });
 });

@@ -33590,3 +33590,42 @@ msgstr "Kvietimo nuoroda nukopijuota."
 
 msgid "react.settings.invitation_link_shown_once"
 msgstr "El. paštas nenustatytas, todėl šią nuorodą asmeniui nusiųskite patys. Ji rodoma tik dabar ir veikia vieną kartą."
+
+msgid "react.settings.this_user_view_is_unavailable"
+msgstr "Šis naudotojų rodinys nepasiekiamas"
+
+msgid "react.settings.return_to_users"
+msgstr "Grįžti į naudotojų sąrašą"
+
+msgid "react.settings.role_installation_admin"
+msgstr "Diegimo administratorius"
+
+msgid "react.settings.role_company_admin"
+msgstr "Įmonės administratorius"
+
+msgid "react.jobs.approval_decisions_temporarily_unavailable"
+msgstr "Šiuo metu negalima priimti sprendimo dėl patvirtinimo. Prieš priimdami sprendimą, atnaujinkite patvirtinimo veiksmą."
+
+msgid "react.settings.loading_record_choices"
+msgstr "Įkeliami laukų pasirinkimai…"
+
+msgid "react.settings.record_choices_failed"
+msgstr "Nepavyko įkelti laukų pasirinkimų. Pasirinkite „Atnaujinti“ ir bandykite dar kartą."
+
+msgid "react.auth.company_sign_in_try_general"
+msgstr "Naudokitės bendruoju prisijungimo puslapiu arba kreipkitės į darbo srities administratorių."
+
+msgid "react.auth.company_sign_in_unavailable"
+msgstr "Prisijungimas prie įmonės nepasiekiamas."
+
+msgid "react.auth.external_approval_required"
+msgstr "Jūsų prisijungimas naudojant SSO laukia administratoriaus patvirtinimo."
+
+msgid "react.auth.external_attempt_expired"
+msgstr "Išorinio prisijungimo seansas baigėsi. Bandykite dar kartą."
+
+msgid "react.auth.external_link_needs_recent_password"
+msgstr "Norėdami susieti prisijungimą, dar kartą prisijunkite slaptažodžiu ir iš karto atverkite nuorodą."
+
+msgid "react.auth.external_sign_in_failed"
+msgstr "Išorinis prisijungimas nepavyko. Bandykite dar kartą arba kreipkitės į administratorių."

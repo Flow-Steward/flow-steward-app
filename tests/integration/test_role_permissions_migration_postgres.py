@@ -598,50 +598,36 @@ def test_upgrade_lookup_seed_inserts_missing_defaults_without_promoting_key_coll
         ).fetchone() == ("active",)
 
 
-@pytest.mark.parametrize("provenance", ["known", "other-digest", "wrong-key", "wrong-neighbor"])
-def test_demo_ledger_requires_exact_provenance_and_catalog(
-    create_database, provenance: str
+def test_demo_checksum_is_drift_even_with_released_neighbor_and_composite_key(
+    create_database,
 ) -> None:
     dsn = create_database()
     _apply_migrations(dsn, bootstrap=True)
     grant = _seed_edited_role_and_scoped_grant(dsn)
     with psycopg.connect(dsn) as conn:
+        with conn.cursor() as cur:
+            assert schema_contract.workflow_roles_have_account_key(cur)
+        assert migration_runner.fetch_applied_migrations(conn)[WORKFLOW_IDENTITY] == (
+            migration_runner.migration_checksum(
+                (MIGRATION.parent / WORKFLOW_IDENTITY).read_text(encoding="utf-8")
+            )
+        )
         conn.execute(
             "UPDATE public.platform_schema_migrations SET checksum = %s WHERE migration_id = %s",
-            ("f" * 64 if provenance == "other-digest" else DEMO_ROLE_CHECKSUM, MIGRATION.name),
+            (DEMO_ROLE_CHECKSUM, MIGRATION.name),
         )
-        if provenance == "wrong-neighbor":
-            conn.execute(
-                "UPDATE public.platform_schema_migrations SET checksum = %s WHERE migration_id = %s",
-                ("f" * 64, WORKFLOW_IDENTITY),
-            )
-        if provenance == "wrong-key":
-            conn.execute(
-                "ALTER TABLE public.user_roles DROP CONSTRAINT user_roles_workflow_id_fkey"
-            )
         upgrade_phases.run_pending_phases(conn)
     with psycopg.connect(dsn) as conn:
         issues = upgrade_preflight.source_migration_issues(conn, root=ROOT)
+        assert "migration_drift" in {item["code"] for item in issues}
         inspector = schema_contract._ConnectionSchemaInspector(conn)
-        if provenance == "known":
-            assert issues == []
+        with pytest.raises(schema_contract.RuntimeSchemaContractViolation, match="drifted"):
             schema_contract._enforce_migration_history(inspector, component="test")
-        else:
-            assert "migration_drift" in {item["code"] for item in issues}
-            with pytest.raises(schema_contract.RuntimeSchemaContractViolation, match="drifted"):
-                schema_contract._enforce_migration_history(inspector, component="test")
-    if provenance == "known":
-        result = _apply_migrations(dsn)
-        assert MIGRATION.name in result["skipped"]
-        with psycopg.connect(dsn) as conn:
-            assert (
-                migration_runner.fetch_applied_migrations(conn)[MIGRATION.name]
-                == DEMO_ROLE_CHECKSUM
-            )
-        _assert_roles_preserved(dsn, grant)
-    else:
-        with pytest.raises(migration_runner.MigrationChecksumError, match=MIGRATION.name):
-            _apply_migrations(dsn)
+    with pytest.raises(migration_runner.MigrationChecksumError, match=MIGRATION.name):
+        _apply_migrations(dsn)
+    with psycopg.connect(dsn) as conn:
+        assert migration_runner.fetch_applied_migrations(conn)[MIGRATION.name] == DEMO_ROLE_CHECKSUM
+    _assert_roles_preserved(dsn, grant)
 
 
 def _assert_bootstrap_keys(dsn: str) -> None:

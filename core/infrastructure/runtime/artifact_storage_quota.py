@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
@@ -112,7 +112,12 @@ class ArtifactStorageQuota:
         return self._account_limit(owner_scope) is not None
 
     def reserve(
-        self, owner_scope: dict[str, Any], object_key: str, size_bytes: int
+        self,
+        owner_scope: dict[str, Any],
+        object_key: str,
+        size_bytes: int,
+        *,
+        can_retry_closed: Callable[[], bool] | None = None,
     ) -> _StorageWrite | None:
         policy = self._account_limit(owner_scope)
         if policy is None:
@@ -120,15 +125,25 @@ class ArtifactStorageQuota:
         account_id, limit = policy
         with self.ledger() as ledger:
             status = ledger.reserve(account_id, object_key, size_bytes, limit)
+        if status is StorageReservation.CLOSED and can_retry_closed and can_retry_closed():
+            with self.ledger() as ledger:
+                status = ledger.reserve(
+                    account_id, object_key, size_bytes, limit, retry_closed=True
+                )
         if status is not StorageReservation.ACQUIRED:
             raise ServiceConflictError("This storage object already has a write reservation")
         return _StorageWrite(self, account_id, object_key)
 
     def release(self, owner_scope: dict[str, Any], object_key: str) -> None:
-        policy = self._account_limit(owner_scope)
-        if policy is None:
+        if not (owner_scope.get("account_id") or owner_scope.get("project_id")):
             return
-        account_id, _limit = policy
+        if (
+            not self.dsn
+            and not self.required_source
+            and getattr(self.entitlements, "source_owner", None) is None
+        ):
+            return
+        account_id = self._owner_account(owner_scope)
         with self.ledger() as ledger:
             ledger.release(account_id, object_key)
 
@@ -139,6 +154,15 @@ runtime_artifact_storage_quota = ArtifactStorageQuota(
 
 
 def configure_artifact_storage_quota(service: CoreEntitlementService, *, dsn: str) -> None:
-    """Bind the process policy after its module registration finishes."""
+    """Validate and bind the process policy after its module registration finishes."""
+    required = str(runtime_env.get("FS_ENTITLEMENTS_REQUIRED") or "").strip().lower()
+    if required not in {"", "0", "false", "no", "off", "1", "true", "yes", "on"}:
+        raise ValueError("FS_ENTITLEMENTS_REQUIRED must be a boolean")
+    required_source = str(runtime_env.get("FS_REQUIRED_ENTITLEMENT_SOURCE") or "").strip()
+    if required in {"1", "true", "yes", "on"} and not required_source:
+        raise RuntimeError("Managed entitlements require FS_REQUIRED_ENTITLEMENT_SOURCE")
+    if required_source and service.source_owner != required_source:
+        raise RuntimeError("FS_REQUIRED_ENTITLEMENT_SOURCE did not register an entitlement source")
+    runtime_artifact_storage_quota.required_source = required_source
     runtime_artifact_storage_quota.dsn = dsn
     runtime_artifact_storage_quota.entitlements = service

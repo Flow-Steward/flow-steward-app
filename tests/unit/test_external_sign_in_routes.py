@@ -202,7 +202,7 @@ def test_a_refused_callback_returns_to_the_sign_in_page_without_a_session(client
     response = client.get("/api/auth/external/callback?state=s&code=c")
 
     assert response.status_code == 303
-    assert response.headers["location"].startswith("/login?flash=")
+    assert response.headers["location"].startswith("/login?flash=external_sign_in_failed")
     assert "next=%2Fjobs" in response.headers["location"]
     assert not any(
         item.startswith("fs_session=") for item in response.headers.get_list("set-cookie")

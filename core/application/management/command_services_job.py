@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from core.application.jobs.workflow_identity import resolve_job_workflow_id
+from core.application.jobs.workflow_launch_admission import AccountLaunchLimit
 
 from .approval_assignees import require_step_approver
 from .approval_journal_recording import record_override
@@ -109,11 +110,13 @@ class JobCommandService(JobCommandServiceReplayMixin):
         build_replay_diff_excerpt: Callable[[str, str], str] | None = None,
         retryable_interrupted_step_status: str = "retryable_interrupted_step",
         get_project_run_config: Callable[[str], dict[str, Any] | None] | None = None,
+        account_launch_limit: AccountLaunchLimit | None = None,
     ):
         self._get_logger = get_logger
         self._build_rerun_workflow_selection = build_rerun_workflow_selection
         self._load_replay_snapshot = load_replay_snapshot
         self._enqueue_task = enqueue_task
+        self._account_launch_limit = account_launch_limit
         self._get_thread_state_values = get_thread_state_values or (lambda thread_id: {})
         self._runtime_step_scope_id = runtime_step_scope_id or (lambda runtime_state: "")
         self._latest_runtime_message_id = latest_runtime_message_id or (
@@ -467,6 +470,7 @@ class JobCommandService(JobCommandServiceReplayMixin):
         # The restart is started by whoever restarted it; an internal restart keeps
         # the original run's starter.
         rerun_meta = dict(rerun_meta or {})
+        rerun_meta["rerun_from_job_id"] = str(job_id)
         started_by = run_started_by(resolved) or _original_started_by(job)
         if started_by is not None:
             rerun_meta["submitted_by"] = started_by
@@ -485,7 +489,7 @@ class JobCommandService(JobCommandServiceReplayMixin):
                 test_mode=bool(replay_snapshot.get("test_mode")),
                 replay_snapshot=replay_snapshot,
             )
-        except ServiceForbiddenError:  # an extension action's run restarts with its caller
+        except ServiceError:
             raise
         except Exception as exc:
             logger.warning("restart_job(%s) failed: %s", job_id, exc)

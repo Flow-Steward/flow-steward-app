@@ -526,23 +526,25 @@ def test_control_plane_receives_dispatch_encryption_key() -> None:
         assert env.get("ENCRYPTION_KEY") == value
 
 
-def test_control_plane_has_public_origin_and_read_only_notification_bundles() -> None:
+def test_worker_owns_the_read_only_extension_bundle_mount() -> None:
     for compose_file in ("docker-compose.yaml", "docker-compose.prod.yaml"):
+        worker = _service_config("fs-worker", compose_file=compose_file)
         control = _service_config("control-plane", compose_file=compose_file)
-        app = _service_environment("fs-app", compose_file=compose_file)
-        assert control["environment"]["FS_PUBLIC_BASE_URL"] == app["FS_PUBLIC_BASE_URL"]
-        assert control["environment"]["FS_EXTENSIONS_ROOT"] == "/app/extensions"
-        assert "${FS_EXTENSIONS_DIR:-../../extensions}:/app/extensions:ro" in control["volumes"]
+        assert any(":/app/extensions:ro" in str(mount) for mount in worker["volumes"])
+        assert not any(":/app/extensions" in str(mount) for mount in control["volumes"])
         assert (
-            control["depends_on"]["extension-dependencies"]["condition"]
+            worker["depends_on"]["extension-dependencies"]["condition"]
             == "service_completed_successfully"
         )
-    compact = _service_config("control-plane", compose_file="scalable/data-compact_volume.yaml")
-    extension_mount = next(
-        mount for mount in compact["volumes"] if mount["target"] == "/app/extensions"
-    )
-    assert extension_mount["read_only"] is True
-    assert extension_mount["volume"]["subpath"] == "extensions"
+        assert "extension-dependencies" not in control["depends_on"]
+
+    overlay_path = "scalable/data-compact_volume.yaml"
+    worker = _service_config("fs-worker", compose_file=overlay_path)
+    control = _service_config("control-plane", compose_file=overlay_path)
+    mount = next(mount for mount in worker["volumes"] if mount["target"] == "/app/extensions")
+    assert mount["read_only"] is True
+    assert mount["volume"]["subpath"] == "extensions"
+    assert all(mount["target"] != "/app/extensions" for mount in control["volumes"])
 
 
 def test_scalable_system_email_source_slices_have_exact_import_closure() -> None:

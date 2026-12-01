@@ -300,12 +300,14 @@ def test_publication_sequence_advances_without_rechecking_cached_evidence(monkey
     assert second.payload.source_availability == "expired"
 
 
-def test_worker_runtime_injects_reporting_after_actual_identity_and_closes(monkeypatch):
+@pytest.mark.parametrize("project_id", [None, "project-1"])
+def test_worker_runtime_owns_reporting_and_general_worker_module_jobs(monkeypatch, project_id):
     from unittest.mock import MagicMock
 
     from core.infrastructure.runtime.worker import worker
 
-    monkeypatch.setattr("sys.argv", ["worker"])
+    argv = ["worker"] if project_id is None else ["worker", "--project-id", project_id]
+    monkeypatch.setattr("sys.argv", argv)
     monkeypatch.setattr(worker.signal, "signal", lambda *_: None)
     monkeypatch.setattr(worker, "_enforce_schema_compatibility", lambda: None)
     monkeypatch.setattr(worker, "_repair_canonical_guardrails_for_worker", lambda **_: None)
@@ -320,10 +322,24 @@ def test_worker_runtime_injects_reporting_after_actual_identity_and_closes(monke
     )
     sink, handle = MagicMock(), MagicMock()
     start = MagicMock(return_value=(sink, handle))
-    consume = MagicMock()
-    monkeypatch.setattr(worker, "consume_all_projects", consume)
-    worker.main(start_runtime_reporting=start)
+    lifecycle = MagicMock()
+    monkeypatch.setattr(worker, "consume_all_projects", lifecycle.general)
+    monkeypatch.setattr(worker, "consume_project_queue", lifecycle.dedicated)
+    worker.main(start_runtime_reporting=start, module_jobs=lifecycle.module_jobs)
     start.assert_called_once_with(" raw:worker ", None)
-    assert consume.call_args.kwargs["observation_sink"] is sink
+    if project_id is None:
+        assert [entry[0] for entry in lifecycle.mock_calls] == [
+            "module_jobs.start",
+            "general",
+            "module_jobs.stop",
+        ]
+        assert lifecycle.general.call_args.kwargs["observation_sink"] is sink
+        assert (
+            lifecycle.general.call_args.kwargs["stop_event"]
+            is (lifecycle.module_jobs.start.call_args.args[0])
+        )
+    else:
+        assert [entry[0] for entry in lifecycle.mock_calls] == ["dedicated"]
+        assert lifecycle.dedicated.call_args.kwargs["project_id"] == project_id
     sink.close.assert_called_once()
     handle.close.assert_called_once()

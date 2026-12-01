@@ -65,7 +65,6 @@ from core.application.tooling.db.module_migration_guard import (
 from core.infrastructure.db.schema_contract import (
     RELEASED_ROLE_PERMISSIONS_CHECKSUM,
     ROLE_PERMISSIONS_MIGRATION,
-    core_migration_checksum_matches,
     workflow_roles_have_account_key,
 )
 from core.infrastructure.db.schema_state import canonical_schema_fingerprint, fetch_schema_state
@@ -273,7 +272,7 @@ def inspect_migrations(conn, *, root: Path | None = None) -> dict[str, list[str]
             continue
         _raise_if_in_progress(path.name, recorded)
         checksum = migration_checksum(path.read_text(encoding="utf-8"))
-        if not core_migration_checksum_matches(conn.cursor, path.name, checksum, applied):
+        if recorded != checksum:
             drifted.append(path.name)
     return {"pending": pending, "drifted": drifted}
 
@@ -505,9 +504,6 @@ def _apply_discovered_migrations(
         apply_file=lambda db, name, content, checksum: _apply_core_file(
             db, name, content, checksum, canonical_bootstrap=canonical_bootstrap
         ),
-        checksum_matches=lambda name, checksum: core_migration_checksum_matches(
-            conn.cursor, name, checksum, applied
-        ),
     )
 
 
@@ -517,7 +513,6 @@ def _apply_migration_files(
     already_applied: dict[str, str],
     *,
     apply_file: Callable[[Any, str, str, str], None],
-    checksum_matches: Callable[[str, str], bool] | None = None,
 ) -> dict[str, Any]:
     """Apply ``files`` not yet in ``already_applied``; the ledger is ``apply_file``'s.
 
@@ -533,9 +528,7 @@ def _apply_migration_files(
         existing = already_applied.get(migration_id)
         if existing is not None:
             _raise_if_in_progress(migration_id, existing)
-            if existing != checksum and (
-                checksum_matches is None or not checksum_matches(migration_id, checksum)
-            ):
+            if existing != checksum:
                 raise MigrationChecksumError(
                     "Checksum drift for already-applied migration "
                     f"{migration_id}: recorded {existing[:12]}…, "

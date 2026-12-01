@@ -142,15 +142,18 @@ def _log_publish_failure(
             str(idempotency.get(key) or "").strip()
             for key in ("scope_key", "key_digest", "request_fingerprint")
         )
+        retry_request = job_meta.get("last_retry_step_request")
+        is_manual_step_retry = (
+            isinstance(retry_request, dict) and retry_request.get("manual") is True
+        )
         recoverable_delivery_state = str(_state.get("state") or "").strip().lower()
         if (
-            can_recover_idempotently
+            (can_recover_idempotently or is_manual_step_retry)
             and dispatch_state == "not_started"
             and recoverable_delivery_state in {"queued", "retrying_delivery"}
         ):
-            # A broker failure occurs before the worker can start the graph.
-            # Only a durable idempotency identity has a caller-driven recovery
-            # path that can safely re-publish this exact pending job.
+            # The broker did not receive the task. The durable outbox can
+            # republish an idempotent submission or an explicit step retry.
             persisted = _persist_queue_delivery_transition(
                 bl,
                 job_id,

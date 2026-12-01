@@ -454,9 +454,9 @@ describe("AppShell", () => {
     fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
     const menu = within(screen.getByRole("menu", { name: "Account menu" }));
     expect(menu.getAllByText("Primary Account")).toHaveLength(multiple ? 2 : 1);
-    expect(menu.getAllByText("Installation administrator")).toHaveLength(multiple ? 2 : 1);
+    expect(menu.getAllByText("Global Admin")).toHaveLength(multiple ? 2 : 1);
     if (multiple) {
-      expect(within(menu.getByRole("menuitemradio", { name: "Ops Account" })).getByText("Company administrator")).toBeVisible();
+      expect(within(menu.getByRole("menuitemradio", { name: "Ops Account" })).getByText("Tenant Admin")).toBeVisible();
     } else {
       expect(menu.queryByRole("group", { name: "Accounts" })).not.toBeInTheDocument();
     }
@@ -1338,7 +1338,7 @@ describe("AppShell", () => {
             {
               page_key: "private_fixture",
               path: "/private/fixture",
-              nav_label: "Private Fixture",
+              nav_label: "private_fixture",
               nav_icon: "extension",
             },
           ],

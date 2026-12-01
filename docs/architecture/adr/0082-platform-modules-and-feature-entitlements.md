@@ -219,15 +219,26 @@ factory that returns the role's connection store on the role's own database DSN
 `service_factories["db"]`. The store is created on first call, so a hook must not
 query the database while it registers.
 
+**Worker delivery jobs.** Verified modules can schedule installation-wide background
+jobs through `register_worker`. The worker scheduler uses the same durable advisory
+lease and maintenance lifecycle as control jobs. Dedicated project workers do not
+run these jobs. Module system email is a worker operation through the operator's
+confirmed system sender. The app supplies only sender availability, and control
+jobs retain their existing non-module-mail responsibilities. The module owns any
+durable intent, recipient authorization and refresh at delivery admission.
+
 **Account execution limits.** A source can define the numeric `concurrent_runs`
 limit per account. New worker deliveries and external-agent claims count the
 account's live project execution leases and reserve one atomically. Project caps
 still apply. A capped worker drain processes one delivery before rechecking the
 limit for further work. A limit reduction defers further admissions while existing
 leases drain. A deployment that needs this protection sets
-`FS_REQUIRED_ENTITLEMENT_SOURCE` to the owning module ID. The app and worker refuse
-new admissions if that module did not register the source or the source supplies no
-limit. An optional, absent limit keeps the instance's existing project behavior.
+`FS_REQUIRED_ENTITLEMENT_SOURCE` to the owning module ID. Set
+`FS_ENTITLEMENTS_REQUIRED=1` when the deployment must refuse to start if the
+owner is omitted. When a required owner is configured, app, worker and control
+startup require that module to register the source. New execution admissions
+require the source to supply a limit. An optional, absent limit keeps the
+instance's existing project behavior.
 
 **Account retention policy.** The designated source can supply a complete inline
 policy using the numeric keys `retention_action_logs_days`,

@@ -95,6 +95,7 @@ type ExternalSignInProvider = {
   provider_key: string;
   display_name?: string;
   login_path?: string;
+  authorization_host?: string;
 };
 
 type ExternalSignInState = {
@@ -104,11 +105,13 @@ type ExternalSignInState = {
   accountHintSupported: boolean;
   providers: ExternalSignInProvider[];
   requestedPath: string;
+  companyName?: string;
   status: "idle" | "loading" | "ready" | "unavailable";
 };
 
 type ExternalSignInOptionsPayload = ExternalSignInProvider[] | {
   account_hint_supported?: unknown;
+  company_name?: unknown;
   options?: unknown;
 };
 
@@ -129,6 +132,7 @@ function readExternalSignInOptions(payload: ExternalSignInOptionsPayload | null 
           "",
         ]).trim(),
         login_path: firstStringFromUnknownValue([provider.login_path, ""]).trim(),
+        authorization_host: firstStringFromUnknownValue([provider.authorization_host, ""]).trim(),
       };
     })
     .filter((provider) => (
@@ -137,7 +141,11 @@ function readExternalSignInOptions(payload: ExternalSignInOptionsPayload | null 
       && provider.login_path
       && isSafeLocalPath(provider.login_path)
     ));
-  return { accountHintSupported: record?.account_hint_supported === true, providers };
+  return {
+    accountHintSupported: record?.account_hint_supported === true,
+    companyName: firstStringFromUnknownValue([record?.company_name, ""]).trim(),
+    providers,
+  };
 }
 
 function externalSignInOptionsPath(path: string, account: string, companyOnly: boolean) {
@@ -413,7 +421,7 @@ function ExternalProviderSection({
         <div className="fs-public-auth__provider-list">
           {providers.map((provider) => (
             <MotionButton {...AUTH_BUTTON_MOTION} asChild className="fs-public-auth__button fs-public-auth__provider-button" key={provider.provider_key} size="lg" variant="secondary">
-              <a href={appendNextParam(provider.login_path || "", nextPath)}>{t("react.auth.continue_with", "Continue with")} {provider.display_name}</a>
+              <a href={appendNextParam(provider.login_path || "", nextPath)}>{t("react.auth.continue_with", "Continue with")} {provider.display_name}{provider.authorization_host ? ` (${provider.authorization_host})` : ""}</a>
             </MotionButton>
           ))}
         </div>
@@ -652,7 +660,7 @@ export function LoginPage() {
   );
   const chooserShown = auth.isAuthenticated && chooseAccountRequested && !accountChosen && sessionAccountOptions.length > 1;
   const accountSelectRef = useRef<HTMLSelectElement | null>(null);
-  const flashMessage = flashDismissed ? "" : normalizeFlashMessage(searchParams.get("flash"));
+  const flashMessage = flashDismissed ? "" : normalizeFlashMessage(searchParams.get("flash"), t);
   const localAuthEnabled = !companyOnly && (auth.session ? auth.session.local_auth_enabled : true);
   const externalSignInProvidersPath = firstStringFromUnknownValue([
     auth.session?.external_sign_in?.providers_path,
@@ -693,13 +701,14 @@ export function LoginPage() {
     )
       .then((payload) => {
         if (!active) return;
-        const { accountHintSupported, providers } = readExternalSignInOptions(payload);
+        const { accountHintSupported, companyName, providers } = readExternalSignInOptions(payload);
         setExternalSignIn({
           account: companyAccount,
           accountHintSupported,
+          companyName,
           providers,
           requestedPath: optionsPath,
-          status: providers.length > 0 || accountHintSupported ? "ready" : "unavailable",
+          status: providers.length > 0 || (!companyOnly && accountHintSupported) ? "ready" : "unavailable",
         });
       })
       .catch(() => {
@@ -717,7 +726,7 @@ export function LoginPage() {
     return () => {
       active = false;
     };
-  }, [companyAccount, optionsPath, shouldLoadExternalSignIn]);
+  }, [companyAccount, companyOnly, optionsPath, shouldLoadExternalSignIn]);
 
   useEffect(() => {
     if (chooserShown && !form.getValues("accountId")) form.setValue("accountId", sessionAccountId);
@@ -1019,6 +1028,7 @@ export function LoginPage() {
                   </h2>
                   {passwordChange?.expired ? <p>{t("react.auth.password_expired", "Your password has expired. Choose a new password to sign in.")}</p> : null}
                   {passwordChange && !passwordChange.expired ? <p>{t("react.auth.your_administrator_set_a_temporary_password_replace_it_with_your_own_to_continue", "Your administrator set a temporary password. Replace it with your own to continue.")}</p> : null}
+                  {companyOnly && externalSignInStatus === "ready" && externalSignIn.companyName ? <p>{externalSignIn.companyName}</p> : null}
                   {!passwordChange && !mfaRequired ? <p>{t("react.auth.welcome_back_enter_your_details_to_continue", "Welcome back — enter your details to continue.")}</p> : null}
                 </header>
 
@@ -1057,6 +1067,13 @@ export function LoginPage() {
                   rememberMe={rememberMe}
                   setPasswordVisible={setPasswordVisible}
                 />
+                {companyOnly && !providersVisible ? (
+                  <Notice notice={{
+                    copy: t("react.auth.company_sign_in_try_general", "Use the general sign-in page or contact your workspace administrator."),
+                    title: t("react.auth.company_sign_in_unavailable", "Company sign-in is unavailable."),
+                    tone: "neutral",
+                  }} role="status" />
+                ) : null}
                 {companyOnly ? (
                   <Link className="fs-public-auth__quiet-link" to={`/login?next=${encodeURIComponent(nextPath)}`}>{t("react.auth.back_to_sign_in", "Back to sign in")}</Link>
                 ) : (

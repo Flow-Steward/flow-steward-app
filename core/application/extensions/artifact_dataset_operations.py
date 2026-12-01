@@ -51,6 +51,7 @@ class DatasetOperationsMixin:
             row,
             body,
             content_type=resolved_type,
+            metadata_key=f"datasets/{dataset_id}/meta.json",
             finalize=lambda: self.finalize_dataset_upload(dataset_id, content_type=resolved_type),
         )
 

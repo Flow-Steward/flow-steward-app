@@ -2753,3 +2753,50 @@ def test_artifact_quota_optional_unlimited_and_required_source_failure() -> None
     limits.return_value = -1
     with pytest.raises(ServiceUnavailableError, match="policy is unavailable"):
         policy.requires_mediated_upload(owner)
+
+
+@pytest.mark.parametrize(
+    ("required", "source", "owner", "error"),
+    [
+        ("1", "", None, "FS_REQUIRED_ENTITLEMENT_SOURCE"),
+        ("1", "test.entitlements", None, "did not register"),
+        ("0", "test.entitlements", "wrong.entitlements", "did not register"),
+        ("1", "test.entitlements", "test.entitlements", None),
+        ("0", "", None, None),
+    ],
+)
+def test_managed_storage_requires_entitlement_source_on_startup(
+    monkeypatch, required, source, owner, error
+) -> None:
+    from core.infrastructure.runtime import artifact_storage_quota as quota_runtime
+
+    monkeypatch.setenv("FS_ENTITLEMENTS_REQUIRED", required)
+    monkeypatch.setenv("FS_REQUIRED_ENTITLEMENT_SOURCE", source)
+    monkeypatch.setattr(
+        quota_runtime, "runtime_artifact_storage_quota", quota_runtime.ArtifactStorageQuota()
+    )
+    service = SimpleNamespace(source_owner=owner)
+    if error:
+        with pytest.raises(RuntimeError, match=error):
+            quota_runtime.configure_artifact_storage_quota(service, dsn="runtime-dsn")
+    else:
+        quota_runtime.configure_artifact_storage_quota(service, dsn="runtime-dsn")
+        assert quota_runtime.runtime_artifact_storage_quota.dsn == "runtime-dsn"
+
+
+def test_release_clears_ledger_without_reading_current_plan(monkeypatch) -> None:
+    from contextlib import nullcontext
+
+    from core.infrastructure.runtime.artifact_storage_quota import ArtifactStorageQuota
+
+    policy = ArtifactStorageQuota(required_source="tenant_policy")
+    policy.dsn = "runtime-dsn"
+    policy.entitlements = SimpleNamespace(
+        source_owner="tenant_policy",
+        limit=MagicMock(side_effect=RuntimeError("Current plan temporarily unavailable")),
+    )
+    release = MagicMock()
+    monkeypatch.setattr(policy, "ledger", lambda: nullcontext(SimpleNamespace(release=release)))
+    policy.release({"account_id": "9710a0e9-069d-4949-b2d0-59801f181afb"}, "artifacts/removed")
+    release.assert_called_once_with("9710a0e9-069d-4949-b2d0-59801f181afb", "artifacts/removed")
+    policy.entitlements.limit.assert_not_called()

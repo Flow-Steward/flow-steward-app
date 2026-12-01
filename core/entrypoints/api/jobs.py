@@ -507,7 +507,10 @@ def create_api_jobs_router(
         }
         enqueue_kwargs["test_mode"] = bool(replay_snapshot.get("test_mode"))
         enqueue_kwargs["replay_snapshot"] = replay_snapshot
-        new_job_id = enqueue_task(**enqueue_kwargs)
+        try:
+            new_job_id = enqueue_task(**enqueue_kwargs)
+        except ServiceError as exc:
+            return service_error_response(exc)
         append_runtime_journal(
             bl,
             job_id,

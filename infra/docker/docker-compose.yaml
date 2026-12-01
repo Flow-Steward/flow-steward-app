@@ -43,6 +43,7 @@ x-role-common-environment: &role-common-environment
   # ADR 0082: the operator's platform-module settings (FS_MODULE_*), one JSON carrier;
   # each module role publishes the names its own modules declare.
   FS_PLATFORM_MODULE_SETTINGS: ${FS_PLATFORM_MODULE_SETTINGS:-}
+  FS_ENTITLEMENTS_REQUIRED: ${FS_ENTITLEMENTS_REQUIRED:-0}
   FS_REQUIRED_ENTITLEMENT_SOURCE: ${FS_REQUIRED_ENTITLEMENT_SOURCE:-}
   ARTIFACT_LOCAL_ROOT_DIR: ${ARTIFACT_LOCAL_ROOT_DIR:-/app/logs/artifacts}
   ARTIFACT_S3_ACCESS_KEY: ${ARTIFACT_S3_ACCESS_KEY:-}
@@ -930,8 +931,6 @@ services:
     image: ${FS_CONTROL_IMAGE:-flow-steward-control:0.9.30}
     environment:
       <<: *role-common-environment
-      FS_PUBLIC_BASE_URL: ${FS_PUBLIC_BASE_URL:-https://localhost:8099}
-      FS_EXTENSIONS_ROOT: /app/extensions
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-local-dev-encryption-key-not-for-production}
       FS_DASHBOARD_ROLLUP_BACKFILL_DAYS: ${FS_DASHBOARD_ROLLUP_BACKFILL_DAYS:-7}
       FS_DASHBOARD_ROLLUP_INTERVAL_SECONDS: ${FS_DASHBOARD_ROLLUP_INTERVAL_SECONDS:-300}
@@ -964,14 +963,11 @@ services:
       FS_WORKFLOW_KNOWLEDGE_SYNC_ENABLED: ${FS_WORKFLOW_KNOWLEDGE_SYNC_ENABLED:-1}
       FS_WORKFLOW_KNOWLEDGE_SYNC_INTERVAL_SECONDS: ${FS_WORKFLOW_KNOWLEDGE_SYNC_INTERVAL_SECONDS:-300}
     volumes:
-      - ${FS_EXTENSIONS_DIR:-../../extensions}:/app/extensions:ro
       - ../../:/app
       - ${FS_INSTALLER_STATE_DIR:-../../.flow-steward}/runtime:/run/flow-steward-runtime:ro
     expose:
       - "${FS_CONTROL_METRICS_PORT:-9102}"
     depends_on:
-      extension-dependencies:
-        condition: service_completed_successfully
       dev-dataset-fixture:
         condition: service_completed_successfully
       pg-fs:

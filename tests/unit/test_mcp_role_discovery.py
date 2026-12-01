@@ -30,6 +30,11 @@ PERMISSIONS_PATH = "/api/auth/introspect"
 ALL_TOOLS = sorted(MCP_TOOL_SCOPES)
 
 
+@pytest.fixture(autouse=True)
+def _configured_mcp_forward_secret(monkeypatch):
+    monkeypatch.setenv("FS_MCP_FORWARD_SECRET", "f" * 40)
+
+
 def _role_keys(role: str) -> list[str]:
     person = {"id": f"{role}-1", "username": role, "roles": [role], "auth_source": "local"}
     return sorted(
@@ -264,6 +269,51 @@ def test_discovery_only_lists_target_tools_with_confirmed_place_permissions(monk
     assert "project_list" in listed
     assert "workflow_definition" in listed
     assert ("workflow_contract" in listed) is not legacy
+    assert "workflow_trigger" not in listed
+
+
+@pytest.mark.parametrize("role", ["viewer", "operator"])
+def test_discovery_uses_verified_account_role_without_forward_secret(monkeypatch, role):
+    monkeypatch.delenv("FS_MCP_FORWARD_SECRET")
+    payload = _introspection(_role_keys(role))
+    api = _FakeApi({"acting-token": payload})
+
+    listed = _list_tools(
+        monkeypatch, api.middleware(targets=False), access_token=api.verify("acting-token")
+    )
+
+    assert "workflow_list" in listed
+    assert "project_jobs" in listed
+    assert ("workflow_trigger" in listed) is (role == "operator")
+    assert "project_update" not in listed
+    assert api.calls == ["acting-token"]
+
+
+def test_discovery_without_forward_secret_requires_verified_role_permissions(monkeypatch):
+    monkeypatch.delenv("FS_MCP_FORWARD_SECRET")
+    api = _FakeApi({"machine-token": _introspection(None)})
+
+    listed = _list_tools(
+        monkeypatch, api.middleware(targets=False), access_token=api.verify("machine-token")
+    )
+
+    assert "project_list" in listed
+    assert "workflow_list" not in listed
+    assert "workflow_trigger" not in listed
+    assert api.calls == ["machine-token"]
+
+
+def test_discovery_without_forward_secret_still_applies_token_scopes(monkeypatch):
+    monkeypatch.delenv("FS_MCP_FORWARD_SECRET")
+    payload = _introspection(_role_keys("admin"))
+    payload["principal"]["scopes"] = ["read:*"]
+    api = _FakeApi({"acting-token": payload})
+
+    listed = _list_tools(
+        monkeypatch, api.middleware(targets=False), access_token=api.verify("acting-token")
+    )
+
+    assert "workflow_list" in listed
     assert "workflow_trigger" not in listed
 
 

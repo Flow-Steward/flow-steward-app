@@ -173,7 +173,9 @@ def start_optional_worker_reporting(
     runtime_values: Mapping[str, str],
     worker_id: str,
     inherited_sink: ConsumerStateSink | None,
-    platform_module_failures: Sequence[Mapping[str, str]] = (),
+    platform_module_failures: (
+        Sequence[Mapping[str, str]] | Callable[[], Sequence[Mapping[str, str]]]
+    ) = (),
 ) -> tuple[ConsumerStateSink | None, MonitoringRuntimeHandle | None]:
     stage = "installation_scope"
     try:

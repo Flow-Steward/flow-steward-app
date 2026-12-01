@@ -42,9 +42,7 @@ _ACCOUNT_JOBS_SQL = """
     LIMIT %s
 """
 
-_PROTECTED_REFERENCES_SQL = """
-    WITH scope AS (SELECT %s::uuid AS account_id, %s::int AS max_scan_bytes),
-    reference_docs AS (
+_PROTECTED_REFERENCE_DOCUMENTS_SQL = """
         SELECT jsonb_build_array(outputs_jsonb, source_job_id) AS payload
           FROM workflow_kept_test_outputs JOIN scope USING (account_id)
         UNION ALL
@@ -92,7 +90,11 @@ _PROTECTED_REFERENCES_SQL = """
         UNION ALL
         SELECT value_jsonb
           FROM extension_project_state JOIN scope USING (account_id)
-    )
+"""
+
+_PROTECTED_REFERENCES_SQL = f"""
+    WITH scope AS (SELECT %s::uuid AS account_id, %s::int AS max_scan_bytes),
+    reference_docs AS ({_PROTECTED_REFERENCE_DOCUMENTS_SQL})
     SELECT CASE WHEN octet_length(payload::text) <= scope.max_scan_bytes THEN payload END,
            NULL::text
       FROM reference_docs CROSS JOIN scope

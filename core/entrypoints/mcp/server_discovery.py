@@ -17,8 +17,9 @@
    This check does not indicate that a workflow is configured or ready to run.
 
 Every tool call forwards the caller's bearer to the app and is authorized there.
-If an older app cannot provide target availability, the transport keeps inventory
-tools but omits explicitly target-bound methods.
+Without a configured forwarding credential, discovery uses the verified account
+role and token scopes without checking live target availability. When forwarding
+is configured but the projection is unavailable, discovery keeps inventory tools.
 
 With authentication disabled (development) every tool is listed, as before.
 """
@@ -29,6 +30,7 @@ import logging
 from collections.abc import Awaitable, Callable, Iterable
 from typing import Any
 
+from core.entrypoints.mcp.server_api_auth import mcp_forward_headers
 from core.entrypoints.mcp.server_tool_annotations import tool_annotations
 from core.entrypoints.mcp.server_tool_scopes import (
     MCP_TOOL_SCOPES,
@@ -165,6 +167,13 @@ class McpToolDiscoveryMiddleware:
         from mcp.server.auth.middleware.auth_context import get_access_token
 
         access_token = get_access_token()
+        if not mcp_forward_headers():
+            if (
+                getattr(access_token, "account_id", "")
+                and getattr(access_token, "permissions", None) is not None
+            ):
+                return inventory | eligible
+            return inventory
         targets = (
             await self._load_target_permissions(
                 access_token.token, getattr(access_token, "account_id", "")

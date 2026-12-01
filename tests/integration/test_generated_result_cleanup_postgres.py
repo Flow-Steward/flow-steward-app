@@ -165,7 +165,6 @@ def test_managed_job_purge_removes_only_unheld_owned_results(
 ):
     from core.application.jobs.job_invocation_artifacts import capture_replay_snapshot
     from core.application.tooling.ops import managed_job_retention
-    from core.application.tooling.ops.retention_cleanup import AccountRetentionPolicy
     from core.infrastructure.db.db_pool import transaction_connection
     from core.infrastructure.security import secret_codec
 
@@ -285,15 +284,21 @@ def test_managed_job_purge_removes_only_unheld_owned_results(
             cur.execute("DELETE FROM workflow_kept_test_outputs WHERE account_id = %s", (account,))
         assert not attempt(protected_job)
         assert not attempt(approval)
-        if manual:
-            assert not attempt(job, expected_project=str(uuid4()))
-            with transaction_connection(conn):
-                assert not attempt(job)
-            with conn.cursor() as cur:
-                cur.execute("UPDATE jobs SET deleted_at = NULL WHERE id = %s", (job,))
+        if not manual:
+            assert not attempt(job, dry_run=True)
             assert not attempt(job)
-            with conn.cursor() as cur:
-                cur.execute("UPDATE jobs SET deleted_at = now() WHERE id = %s", (job,))
+            assert quota.snapshot(account).used_bytes == 12
+            assert storage.get(reports[job][1]) == b"result"
+            assert storage.get(reports[protected_job][1]) == b"result"
+            return
+        assert not attempt(job, expected_project=str(uuid4()))
+        with transaction_connection(conn):
+            assert not attempt(job)
+        with conn.cursor() as cur:
+            cur.execute("UPDATE jobs SET deleted_at = NULL WHERE id = %s", (job,))
+        assert not attempt(job)
+        with conn.cursor() as cur:
+            cur.execute("UPDATE jobs SET deleted_at = now() WHERE id = %s", (job,))
         assert attempt(job, dry_run=True)
         assert quota.snapshot(account).used_bytes == 12
         assert storage.get(reports[job][1]) == b"result"
@@ -319,23 +324,8 @@ def test_managed_job_purge_removes_only_unheld_owned_results(
                 attempt(job)
         assert storage.stat(reports[job][1]) is None
         assert quota.snapshot(account).used_bytes == 12
-        monkeypatch.setattr(managed_job_retention, "_candidate_after", None)
-        policy = AccountRetentionPolicy(
-            account_id=account,
-            job_logs_days=7,
-            action_logs_days=7,
-            trash_days=7,
-            terminal_job_checkpoints_days=7,
-            preserve_jobs=True,
-            managed_storage_cleanup=True,
-        )
-        if manual:
-            assert attempt(job)
-            assert not attempt(job)
-        else:
-            assert managed_job_retention.run_managed_job_retention(
-                conn, storage=storage, policies=[policy], dry_run=False, child_tables=()
-            ) == ((0, 1, 0) if trash else (1, 0, 0))
+        assert attempt(job)
+        assert not attempt(job)
         assert quota.snapshot(account).used_bytes == 6
         assert storage.stat(reports[job][1]) is None
         assert storage.get(reports[protected_job][1]) == b"result"
@@ -349,3 +339,74 @@ def test_managed_job_purge_removes_only_unheld_owned_results(
                 "SELECT id::text FROM jobs WHERE id = ANY(%s::uuid[])", ([job, protected_job],)
             )
             assert cur.fetchall() == [(protected_job,)]
+
+
+def test_scheduled_managed_retention_progresses_in_large_account(
+    disposable_db, tmp_path, monkeypatch
+):
+    from core.application.tooling.ops import managed_job_retention
+    from core.application.tooling.ops.retention_cleanup import AccountRetentionPolicy
+
+    account, project, other_project, eligible, held, approval = (str(uuid4()) for _ in range(6))
+    saved = datetime.now(UTC) - timedelta(days=9)
+    storage = LocalFilesystemStorageAdapter(root_dir=str(tmp_path))
+    policy = AccountRetentionPolicy(
+        account_id=account,
+        job_logs_days=7,
+        action_logs_days=7,
+        trash_days=7,
+        terminal_job_checkpoints_days=7,
+        preserve_jobs=True,
+        managed_storage_cleanup=True,
+    )
+    monkeypatch.setattr(managed_job_retention, "_candidate_after", None)
+    with closing(psycopg_runtime.connect(disposable_db.dsn)) as conn:
+        conn.autocommit = True
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO accounts (id, account_key, display_name) VALUES (%s, %s, %s)",
+                (account, account, account),
+            )
+            for project_id in (project, other_project):
+                cur.execute(
+                    "INSERT INTO projects (id, name, account_id) VALUES (%s, %s, %s)",
+                    (project_id, project_id, account),
+                )
+            cur.execute(
+                """
+                INSERT INTO jobs (account_id, project_id, status, task_id, finished_at)
+                SELECT %s, %s, 'completed', gen_random_uuid()::text, now()
+                FROM generate_series(1, 1025)
+                """,
+                (account, project),
+            )
+            for job_id, project_id, status, metadata in (
+                (str(uuid4()), project, "running", {}),
+                (eligible, project, "completed", {}),
+                (held, project, "completed", {}),
+                (approval, other_project, "awaiting_approval", {"invoke_parent_job_id": held}),
+            ):
+                cur.execute(
+                    """
+                    INSERT INTO jobs (id, account_id, project_id, status, task_id, finished_at, meta)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb)
+                    """,
+                    (job_id, account, project_id, status, job_id, saved, json.dumps(metadata)),
+                )
+        AccountStorageQuota(conn).mark_inventory_ready(account, {})
+
+        with (
+            closing(psycopg_runtime.connect(disposable_db.dsn)) as writer,
+            writer.cursor() as writer_cur,
+        ):
+            writer_cur.execute("LOCK TABLE workflow_kept_test_outputs IN ROW EXCLUSIVE MODE")
+            assert managed_job_retention.run_managed_job_retention(
+                conn, storage=storage, policies=[policy], dry_run=False, child_tables=()
+            ) == (1, 0, 0)
+
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id::text FROM jobs WHERE id = ANY(%s::uuid[]) ORDER BY id",
+                ([eligible, held, approval],),
+            )
+            assert [row[0] for row in cur.fetchall()] == sorted([held, approval])

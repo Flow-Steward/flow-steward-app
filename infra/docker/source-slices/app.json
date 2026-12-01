@@ -1855,11 +1855,11 @@
   "dynamic_paths": [
     {
       "path": "core/application/jobs/generated_result_cleanup_executor.py",
-      "consumer": "enterprise_saas.cleanup: platform module maintenance command executor"
+      "consumer": "Platform module maintenance command executor"
     },
     {
       "path": "core/application/jobs/generated_result_cleanup_offline.py",
-      "consumer": "enterprise_saas.cleanup: platform module maintenance command offline checks"
+      "consumer": "Platform module maintenance command offline checks"
     },
     {
       "path": "core/application/orchestration/tools/standard_tools.py",

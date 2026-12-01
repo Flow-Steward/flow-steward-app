@@ -1579,10 +1579,12 @@ def test_background_roles_hand_modules_their_ports_and_seal_the_decider(
 
     if role == "worker":
         monkeypatch.setattr(worker_process, "_WORKER_ENTITLEMENT_SERVICE", None)
+        monkeypatch.setattr(worker_process, "_WORKER_MODULE_JOBS", None)
         worker_process._register_worker_platform_modules({"fs_db_dsn": dsn})
         service = worker_process._WORKER_ENTITLEMENT_SERVICE
     else:
         monkeypatch.setattr(control_process, "_CONTROL_ENTITLEMENT_SERVICE", None)
+        monkeypatch.setattr(control_process, "_CONTROL_MODULE_JOBS", None)
         control_process._register_control_platform_modules({}, dsn)
         service = control_process._CONTROL_ENTITLEMENT_SERVICE
 
@@ -1592,7 +1594,8 @@ def test_background_roles_hand_modules_their_ports_and_seal_the_decider(
     assert isinstance(service, CoreEntitlementService)
     assert kwargs["services"]["entitlement_service"] is service
     assert kwargs["services"]["db"]() == ("db", dsn)
-    if role == "control":
+    assert callable(kwargs["services"]["schedule"])
+    if role == "worker":
         assert callable(kwargs["services"]["system_email"])
         assert callable(kwargs["services"]["public_base_url"])
     else:

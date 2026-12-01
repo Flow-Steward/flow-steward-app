@@ -119,6 +119,7 @@ def _publish_redelivery_candidate(
             project_name=str(envelope.get("project_name") or ""),
             project_config=dict(envelope["project_config"]),
             extra_state=dict(envelope["extra_state"]),
+            **({"mode": envelope["mode"]} if "mode" in envelope else {}),
         )
     except Exception as exc:
         disposition = _log_publish_failure(

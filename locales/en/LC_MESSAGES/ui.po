@@ -33163,3 +33163,42 @@ msgstr "Invitation link copied."
 
 msgid "react.settings.invitation_link_shown_once"
 msgstr "Email is not set up, so send this link to the person yourself. It is shown only now and works once."
+
+msgid "react.settings.this_user_view_is_unavailable"
+msgstr "This user view is unavailable"
+
+msgid "react.settings.return_to_users"
+msgstr "Return to users"
+
+msgid "react.settings.role_installation_admin"
+msgstr "Global Admin"
+
+msgid "react.settings.role_company_admin"
+msgstr "Tenant Admin"
+
+msgid "react.jobs.approval_decisions_temporarily_unavailable"
+msgstr "Approval decisions are temporarily unavailable. Refresh the gate before deciding."
+
+msgid "react.settings.loading_record_choices"
+msgstr "Loading field choices…"
+
+msgid "react.settings.record_choices_failed"
+msgstr "Field choices could not be loaded. Select Refresh and try again."
+
+msgid "react.auth.company_sign_in_try_general"
+msgstr "Use the general sign-in page or contact your workspace administrator."
+
+msgid "react.auth.company_sign_in_unavailable"
+msgstr "Company sign-in is unavailable."
+
+msgid "react.auth.external_approval_required"
+msgstr "Your SSO sign-in is pending administrator approval."
+
+msgid "react.auth.external_attempt_expired"
+msgstr "External sign-in session expired. Try again."
+
+msgid "react.auth.external_link_needs_recent_password"
+msgstr "To link a sign-in, sign in with your password again and open the link right away."
+
+msgid "react.auth.external_sign_in_failed"
+msgstr "External sign-in did not complete. Try again, or contact your administrator."

@@ -32104,3 +32104,42 @@ msgstr ""
 
 msgid "react.settings.invitation_link_shown_once"
 msgstr ""
+
+msgid "react.settings.this_user_view_is_unavailable"
+msgstr ""
+
+msgid "react.settings.return_to_users"
+msgstr ""
+
+msgid "react.settings.role_installation_admin"
+msgstr ""
+
+msgid "react.settings.role_company_admin"
+msgstr ""
+
+msgid "react.jobs.approval_decisions_temporarily_unavailable"
+msgstr ""
+
+msgid "react.settings.loading_record_choices"
+msgstr ""
+
+msgid "react.settings.record_choices_failed"
+msgstr ""
+
+msgid "react.auth.company_sign_in_try_general"
+msgstr ""
+
+msgid "react.auth.company_sign_in_unavailable"
+msgstr ""
+
+msgid "react.auth.external_approval_required"
+msgstr ""
+
+msgid "react.auth.external_attempt_expired"
+msgstr ""
+
+msgid "react.auth.external_link_needs_recent_password"
+msgstr ""
+
+msgid "react.auth.external_sign_in_failed"
+msgstr ""

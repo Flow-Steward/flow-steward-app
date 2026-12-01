@@ -4884,6 +4884,25 @@
       "notes": "Promoted from the audited runtime environment-read surface; parsed through the canonical runtime environment boundary."
     },
     {
+      "name": "FS_ENTITLEMENTS_REQUIRED",
+      "groups": [
+        "core_runtime"
+      ],
+      "environments": [
+        "production",
+        "local_development"
+      ],
+      "installer_managed": false,
+      "doctor_required": false,
+      "doctor_secret": false,
+      "secret": false,
+      "preserve_existing": true,
+      "default": "0",
+      "operator_settable": true,
+      "owner": "runtime",
+      "notes": "Requires a designated entitlement source at startup in the app, worker, and control roles. Set FS_REQUIRED_ENTITLEMENT_SOURCE to the owning platform module ID."
+    },
+    {
       "name": "FS_REQUIRED_ENTITLEMENT_SOURCE",
       "groups": [
         "core_runtime"
@@ -4900,7 +4919,7 @@
       "default": "",
       "operator_settable": true,
       "owner": "runtime",
-      "notes": "Optional platform module ID that must own the registered entitlement source and supply the concurrent_runs limit for runtime admission. With a required owner, unknown accounts and unresolved limits cannot acquire a new execution lease."
+      "notes": "Platform module ID that must register the entitlement source before the app, worker, and control roles start. Required when FS_ENTITLEMENTS_REQUIRED is enabled. With a required owner, unknown accounts and unresolved concurrent_runs limits cannot acquire a new execution lease."
     },
     {
       "name": "FS_PROJECT_LEASE_TTL_SECONDS",

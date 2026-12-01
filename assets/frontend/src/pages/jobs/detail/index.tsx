@@ -334,6 +334,10 @@ export function JobsDetailPage({
     approvalGate, reviewWorkspace, canonicalDetail.statusCode, approvalQuery.isLoading, approvalQuery.isError, hasReviewWorkspace,
     archivedOwnerMatches, executedDefinition, executionSteps, setViewState]);
 
+  const approvalAuthorityUnverified = typeof approvalGate.can_decide !== "boolean";
+  const approvalAuthorityLoading = approvalQuery.isLoading
+    || (approvalAuthorityUnverified && approvalQuery.isFetching && !approvalQuery.isError);
+
   return (
     <PageContainer width="standard">
     <section
@@ -382,11 +386,11 @@ export function JobsDetailPage({
         approvalCommentDraft={embeddedOwnerVerified ? approvalCommentDraft : undefined}
         approvalGate={approvalGate}
         approvalDecisionUnavailableReason={
-          approvalQuery.isError || typeof approvalGate.can_decide !== "boolean"
-            ? "Approval decisions are temporarily unavailable. Refresh the gate before deciding."
+          approvalQuery.isError || approvalAuthorityUnverified
+            ? t("react.jobs.approval_decisions_temporarily_unavailable", "Approval decisions are temporarily unavailable. Refresh the gate before deciding.")
             : undefined
         }
-        approvalQueryIsLoading={approvalQuery.isLoading}
+        approvalQueryIsLoading={approvalAuthorityLoading}
         approvalSubmitting={approvalMutation.isPending}
         canMutate={canMutate}
         canonicalDetail={canonicalDetail}

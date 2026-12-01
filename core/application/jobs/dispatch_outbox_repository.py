@@ -50,6 +50,27 @@ class DispatchOutboxRepository:
                 ),
             )
 
+    def reset_for_retry(self, *, job_id: str, encrypted_envelope: str) -> bool:
+        """Create a fresh dispatch for an interrupted job, including older jobs."""
+        with self.db.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO job_dispatch_outbox
+                    (job_id, encrypted_envelope, status, available_at)
+                VALUES (%s, %s, 'pending', now() + interval '30 seconds')
+                ON CONFLICT (job_id) DO UPDATE
+                SET encrypted_envelope = EXCLUDED.encrypted_envelope,
+                    status = 'pending', attempt_count = 0,
+                    available_at = EXCLUDED.available_at,
+                    published_at = NULL, last_error = NULL,
+                    preparation_owner_token = NULL, preparation_lease_expires_at = NULL,
+                    updated_at = now()
+                WHERE job_dispatch_outbox.status IN ('published', 'failed', 'superseded')
+                """,
+                (job_id, encrypted_envelope),
+            )
+            return bool(cur.rowcount)
+
     def renew_preparation_lease(
         self, *, job_id: str, owner_token: str, lease_seconds: int = 300
     ) -> bool:

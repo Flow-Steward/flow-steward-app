@@ -60,13 +60,12 @@ HINT_LOCKOUT_SECONDS = 60
 _HINT_THROTTLE_ACTION = "external_options_hint"
 #: Linking needs a password sign-in this recent (in seconds).
 LINK_PASSWORD_MAX_AGE_SECONDS = 600
-_LINK_NEEDS_RECENT_PASSWORD = (
-    "To link a sign-in, sign in with your password again and open the link right away."
-)
-_FAILED_FLASH = (
-    "External sign-in did not complete. Try again, or ask your administrator to link "
-    "your sign-in to your user."
-)
+_PUBLIC_FAILURE_CODES = {
+    "approval_required": "approval_required",
+    "state_invalid_or_used": "external_attempt_expired",
+    "link_needs_recent_password": "link_needs_recent_password",
+}
+_FAILED_FLASH = "external_sign_in_failed"
 
 
 def create_external_sign_in_router(
@@ -164,9 +163,8 @@ def create_external_sign_in_router(
             session_guard=guard,
         )
 
-    def _to_login(return_path: str, message: str = "", *, retry_path: str = "") -> RedirectResponse:
-        # A resolver's own sentence for the person, else the generic one.
-        query = {"flash": str(message or "").strip()[:240] or _FAILED_FLASH}
+    def _to_login(return_path: str, reason: str = "", *, retry_path: str = "") -> RedirectResponse:
+        query = {"flash": _PUBLIC_FAILURE_CODES.get(reason, _FAILED_FLASH)}
         if return_path and return_path != "/":
             query["next"] = return_path
         target = retry_path if company_login_key(retry_path) else "/login"
@@ -257,7 +255,7 @@ def create_external_sign_in_router(
                 lambda: _session_is_recent(bl, session_token)
             ):
                 # Linking adds a way in: only right after the password was entered.
-                return _to_login(next_path, _LINK_NEEDS_RECENT_PASSWORD)
+                return _to_login(next_path, "link_needs_recent_password")
         headers = {key.lower(): value for key, value in request.headers.items()}
         try:
             started = await run_in_threadpool(
@@ -273,7 +271,7 @@ def create_external_sign_in_router(
                 )
             )
         except ExternalSignInRefused as exc:
-            return _to_login(exc.return_path, exc.public_message, retry_path=retry_path)
+            return _to_login(exc.return_path, exc.reason, retry_path=retry_path)
         except Exception:
             return _to_login(next_path, retry_path=retry_path)
         if not isinstance(started, StartResult):
@@ -311,7 +309,7 @@ def create_external_sign_in_router(
                 )
             )
         except ExternalSignInRefused as exc:
-            return _to_login(exc.return_path, exc.public_message, retry_path=exc.retry_path)
+            return _to_login(exc.return_path, exc.reason, retry_path=exc.retry_path)
         except Exception:
             return _to_login("/")
         return _signed_in(result)

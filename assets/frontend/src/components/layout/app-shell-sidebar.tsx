@@ -343,7 +343,7 @@ function AccountMenu({
   const loggingOutShown = useLoaderDelay(loggingOut);
   const currentAccount = accountAdminLabels ? accountOptions.find((option) => option.id === currentAccountId) : undefined;
   const roleFor = (option: AccountOption) =>
-    accountRoleLabel(option.role, t, scopedAdminLabel(accountAdminLabels, option.id));
+    accountRoleLabel(option.role, t, scopedAdminLabel(accountAdminLabels, option.id, t));
   return (
     <AppShellMenu
       label={t("react.shared.account_menu", "Account menu")}

@@ -1,8 +1,8 @@
-"""Periodic background jobs that platform modules run in the control role (ADR 0082).
+"""Periodic background jobs that platform modules run in the worker and control roles (ADR 0082).
 
-A module's ``register_control`` hook schedules a job with
+A module's ``register_worker`` or ``register_control`` hook schedules a job with
 ``context["schedule"](name, interval_seconds, fn, timeout_seconds=None)``. The
-control process runs every job on its own scheduler thread:
+role runs every job on its own scheduler thread:
 
 - **Cadence.** The first run comes after a random delay of up to one tenth of the
   interval (at most 60 seconds); each later run comes one interval plus such a
@@ -44,7 +44,7 @@ control process runs every job on its own scheduler thread:
   (``loading_checkpoint`` / ``restore_loading_checkpoint``); after loading the
   scheduler is sealed and no job can be added.
 
-The job receives a read-only context: the control role's module ports, ``role``,
+The job receives a read-only context: the role's module ports, ``role``,
 ``platform_module`` (``{"id", "version"}``), ``job`` (its name), ``should_stop``
 and ``for_each_account(fn, *, feature=None)``, which calls ``fn(account_id)`` for
 every active account (with ``feature``, only for the accounts the role's
@@ -268,11 +268,12 @@ class _Job:
 
 
 class ModuleJobScheduler:
-    """The ``schedule`` port of the control role and the thread that runs the jobs."""
+    """A background role's ``schedule`` port and the thread that runs its jobs."""
 
     def __init__(
         self,
         *,
+        role: str = "control",
         services: Mapping[str, Any] | None = None,
         lease: AdvisoryJobLease | None = None,
         accounts: Callable[[], Iterable[str]] | None = None,
@@ -283,6 +284,7 @@ class ModuleJobScheduler:
         tick_seconds: float = DEFAULT_TICK_SECONDS,
         logger: logging.Logger | None = None,
     ) -> None:
+        self._role = role
         self._services = dict(services or {})
         self._lease = lease
         self._accounts = accounts or (lambda: ())
@@ -425,7 +427,7 @@ class ModuleJobScheduler:
                 return self._thread
             if stop_event is not None:
                 self._stop = stop_event
-            self._thread = self._start_thread(self._loop, "control-platform-module-jobs")
+            self._thread = self._start_thread(self._loop, f"{self._role}-platform-module-jobs")
             return self._thread
 
     @property
@@ -463,9 +465,10 @@ class ModuleJobScheduler:
             if thread.is_alive():
                 self._log.warning(
                     "Platform module %s job %s still runs after its timeout while the "
-                    "control role stops; its lock is released with the process",
+                    "%s role stops; its lock is released with the process",
                     job.module_id,
                     job.name,
+                    self._role,
                 )
         if self._lease is not None:
             self._lease.close()
@@ -694,7 +697,7 @@ class ModuleJobScheduler:
         return MappingProxyType(
             {
                 **services,
-                "role": "control",
+                "role": self._role,
                 "platform_module": MappingProxyType(
                     {"id": job.module_id, "version": self._versions.get(job.module_id, "")}
                 ),

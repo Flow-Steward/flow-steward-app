@@ -49,7 +49,6 @@ services:
       - *compact-extensions-rw
   control-plane:
     volumes:
-      - *compact-extensions-ro
       - *compact-artifacts
 
 volumes:

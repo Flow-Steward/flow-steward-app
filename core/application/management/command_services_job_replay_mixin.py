@@ -9,6 +9,14 @@ job whose step was cut off back on the queue at that step.
 
 from __future__ import annotations
 
+from core.application.jobs.job_submission_repository import JobSubmissionRepository
+from core.application.jobs.task_dispatch_common import (
+    QueueTransportUnavailableError,
+    _encrypt_dispatch_envelope,
+    _initialize_queue_delivery_meta,
+    _job_lifecycle_transaction,
+)
+from core.application.jobs.task_dispatch_recovery import redeliver_pre_execution_job
 from core.application.orchestration.agent_message_projection import (
     public_replay_outcome,
 )
@@ -307,15 +315,7 @@ class JobCommandServiceReplayMixin:
             "step_execution_id": snapshot.get("step_execution_id"),
         }
 
-        try:
-            bl.update_job(
-                str(job_id),
-                status="pending",
-                queue_name=queue_name,
-                queued_at="NOW()",
-                worker_id="",
-                meta=updated_meta,
-            )
+        def update_runtime() -> None:
             if hasattr(bl, "update_job_runtime"):
                 bl.update_job_runtime(
                     str(job_id),
@@ -327,18 +327,133 @@ class JobCommandServiceReplayMixin:
                     last_error=None,
                 )
 
-            self._enqueue_task_in_queue(
-                project_id=project_id,
-                job_id=str(job_id),
-                task_id=str(job.get("task_id") or f"retry-step-{job_id}"),
-                task_summary=str(job.get("task_summary") or "Retry interrupted step"),
-                task_source=str(job.get("task_source") or "manual"),
-                project_name=project_name,
-                project_config=project_config,
-                thread_id=thread_id,
-                mode=job.get("mode"),
-                extra_state=extra_state,
+        enqueue_kwargs = {
+            "project_id": project_id,
+            "job_id": str(job_id),
+            "task_id": str(job.get("task_id") or f"retry-step-{job_id}"),
+            "task_summary": str(job.get("task_summary") or "Retry interrupted step"),
+            "task_source": str(job.get("task_source") or "manual"),
+            "project_name": project_name,
+            "project_config": project_config,
+            "thread_id": thread_id,
+            "mode": job.get("mode"),
+            "extra_state": extra_state,
+        }
+        if self._account_launch_limit is not None:
+            self._queue_admitted_interrupted_step_retry(
+                bl,
+                job=job,
+                original_snapshot=meta.get("retryable_interrupted_step"),
+                retry_request=updated_meta["last_retry_step_request"],
+                queue_name=queue_name,
+                enqueue_kwargs=enqueue_kwargs,
+                update_runtime=update_runtime,
             )
+        else:
+            self._queue_interrupted_step_retry(
+                bl,
+                job_id=job_id,
+                snapshot=snapshot,
+                original_meta=original_meta,
+                updated_meta=updated_meta,
+                queue_name=queue_name,
+                enqueue_kwargs=enqueue_kwargs,
+                update_runtime=update_runtime,
+            )
+
+        if self._append_runtime_journal is not None:
+            self._append_runtime_journal(
+                bl,
+                str(job_id),
+                event="manual_retry_step",
+                reason="Interrupted step re-queued by operator",
+                detail={
+                    "requested_by": str(command.requested_by or "operator").strip() or "operator",
+                    "queue_name": queue_name,
+                    "thread_id": thread_id,
+                    "agent_id": snapshot.get("agent_id"),
+                    "skill": snapshot.get("skill"),
+                    "step_id": snapshot.get("step_id"),
+                    "step_execution_id": snapshot.get("step_execution_id"),
+                },
+            )
+        return JobLifecycleResultView(
+            job_id=str(job_id),
+            status="pending",
+            thread_id=thread_id,
+            queue_name=queue_name,
+            enqueued=True,
+        )
+
+    def _queue_admitted_interrupted_step_retry(
+        self,
+        bl: Any,
+        *,
+        job: dict[str, Any],
+        original_snapshot: Any,
+        retry_request: dict[str, Any],
+        queue_name: str,
+        enqueue_kwargs: dict[str, Any],
+        update_runtime: Callable[[], None],
+    ) -> None:
+        job_id = enqueue_kwargs["job_id"]
+        envelope = {
+            key: enqueue_kwargs[key]
+            for key in ("project_name", "project_config", "mode", "extra_state")
+        }
+        meta_patch = {"last_retry_step_request": {**retry_request, "manual": True}}
+        _initialize_queue_delivery_meta(
+            effective_meta=meta_patch,
+            queue_name=queue_name,
+            project_config=enqueue_kwargs["project_config"],
+        )
+        with _job_lifecycle_transaction(bl) as conn:
+            JobSubmissionRepository(bl, conn).queue_interrupted_step_retry(
+                job_id=job_id,
+                project_id=enqueue_kwargs["project_id"],
+                expected_status=str(job.get("status") or ""),
+                original_snapshot=original_snapshot,
+                queue_name=queue_name,
+                meta_patch=meta_patch,
+                encrypted_envelope=_encrypt_dispatch_envelope(envelope),
+                account_launch_limit=self._account_launch_limit,
+            )
+            update_runtime()
+        try:
+            redeliver_pre_execution_job(
+                bl=bl,
+                job_id=job_id,
+                enqueue_task_fn=self._enqueue_task_in_queue,
+                logger=logger,
+                log_prefix="manual_retry_step",
+            )
+        except QueueTransportUnavailableError as exc:
+            if not exc.recoverable:
+                raise ServiceUnavailableError("Failed to publish interrupted-step retry") from exc
+
+    def _queue_interrupted_step_retry(
+        self,
+        bl: Any,
+        *,
+        job_id: str,
+        snapshot: dict[str, Any],
+        original_meta: dict[str, Any],
+        updated_meta: dict[str, Any],
+        queue_name: str,
+        enqueue_kwargs: dict[str, Any],
+        update_runtime: Callable[[], None],
+    ) -> None:
+        try:
+            bl.update_job(
+                str(job_id),
+                status="pending",
+                queue_name=queue_name,
+                queued_at="NOW()",
+                worker_id="",
+                meta=updated_meta,
+            )
+            update_runtime()
+            self._enqueue_task_in_queue(**enqueue_kwargs)
         except Exception as exc:
             try:
                 rollback_meta = dict(original_meta)
@@ -365,30 +480,6 @@ class JobCommandServiceReplayMixin:
                     "status": self._retryable_interrupted_step_status,
                 },
             ) from exc
-
-        if self._append_runtime_journal is not None:
-            self._append_runtime_journal(
-                bl,
-                str(job_id),
-                event="manual_retry_step",
-                reason="Interrupted step re-queued by operator",
-                detail={
-                    "requested_by": str(command.requested_by or "operator").strip() or "operator",
-                    "queue_name": queue_name,
-                    "thread_id": thread_id,
-                    "agent_id": snapshot.get("agent_id"),
-                    "skill": snapshot.get("skill"),
-                    "step_id": snapshot.get("step_id"),
-                    "step_execution_id": snapshot.get("step_execution_id"),
-                },
-            )
-        return JobLifecycleResultView(
-            job_id=str(job_id),
-            status="pending",
-            thread_id=thread_id,
-            queue_name=queue_name,
-            enqueued=True,
-        )
 
 
 __all__ = [name for name in globals() if not name.startswith("__")]

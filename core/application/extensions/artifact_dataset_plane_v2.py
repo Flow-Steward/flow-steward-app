@@ -27,6 +27,7 @@ from core.application.extensions.artifact_retention import (
     _normalize_retention,
     _owner_retention_expiry,
 )
+from core.application.management.errors import ServiceConflictError
 from core.infrastructure.extension_runtime.object_storage import (
     _MESSAGE_MAX_SIZE_BYTES_MUST_BE_A_POSITIVE_INTEGER,
     APPLICATION_JSON_VALUE,
@@ -54,11 +55,18 @@ class ArtifactDatasetPlane(DatasetOperationsMixin, ArtifactRetentionMixin):
             row.get("owner_scope") or {}
         )
 
-    def reserve_storage_body(self, row: dict[str, Any], size_bytes: int):
+    def reserve_storage_body(
+        self,
+        row: dict[str, Any],
+        size_bytes: int,
+        *,
+        can_retry_closed: Callable[[], bool] | None = None,
+    ):
         if self._storage_quota is None:
             return None
+        retry = {"can_retry_closed": can_retry_closed} if can_retry_closed is not None else {}
         return self._storage_quota.reserve(
-            row.get("owner_scope") or {}, row["object_key"], size_bytes
+            row.get("owner_scope") or {}, row["object_key"], size_bytes, **retry
         )
 
     def release_storage_body(self, row: dict[str, Any], *, object_key: str | None = None) -> None:
@@ -989,33 +997,57 @@ class ArtifactDatasetPlane(DatasetOperationsMixin, ArtifactRetentionMixin):
             row,
             body,
             content_type=resolved_type,
+            metadata_key=artifact_metadata_key(artifact_id),
             finalize=lambda: self.finalize_artifact_upload(artifact_id, content_type=resolved_type),
         )
 
-    def _write_granted_body(self, row, body, *, content_type, finalize):
+    def _write_granted_body(self, row, body, *, content_type, metadata_key, finalize):
         object_key = row["object_key"]
-        quota = self.reserve_storage_body(row, len(body))
-        try:
+
+        def still_unfinished() -> bool:
+            raw = self._storage.get(metadata_key)
+            try:
+                current = json.loads(raw) if raw else None
+            except (UnicodeError, ValueError):
+                return False
+            return (
+                isinstance(current, dict)
+                and not current.get("sha256")
+                and current.get("object_key") == object_key
+                and current.get("owner_scope") == row.get("owner_scope")
+            )
+
+        quota = self.reserve_storage_body(
+            row,
+            len(body),
+            can_retry_closed=lambda: still_unfinished() and self._storage.stat(object_key) is None,
+        )
+        if quota is None:
             self._storage.put(object_key, body, content_type=content_type)
-            if quota is not None:
-                stored = self._storage.stat(object_key)
-                stored_size = stored.get("size_bytes") if isinstance(stored, dict) else None
-                if stored_size != len(body):
-                    raise RuntimeError("Managed upload size verification failed")
-                quota.commit(stored_size)
+            return finalize()
+        written = False
+        try:
+            written = self._storage.put_if_absent(object_key, body, content_type=content_type)
+            if not written:
+                raise ServiceConflictError("This storage object already has a body")
+            stored = self._storage.stat(object_key)
+            stored_size = stored.get("size_bytes") if isinstance(stored, dict) else None
+            if stored_size != len(body):
+                raise RuntimeError("Managed upload size verification failed")
+            quota.commit(stored_size)
             result = finalize()
-            if quota is not None and (result is None or not result.get("sha256")):
-                self._storage.delete(object_key)
+        except Exception:
+            with contextlib.suppress(Exception):
+                if written and still_unfinished():
+                    self._storage.delete(object_key)
                 if self._storage.stat(object_key) is None:
                     quota.abort()
-            return result
-        except Exception:
-            if quota is not None:
-                with contextlib.suppress(Exception):
-                    self._storage.delete(object_key)
-                    if self._storage.stat(object_key) is None:
-                        quota.abort()
             raise
+        if result is None or not result.get("sha256"):
+            self._storage.delete(object_key)
+            if self._storage.stat(object_key) is None:
+                quota.abort()
+        return result
 
     def artifact_local_stream(
         self,

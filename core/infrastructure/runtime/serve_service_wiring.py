@@ -107,6 +107,7 @@ def build_service_factories(
     write_project_profile_to_kb,
     workflow_helpers_module,
     workflow_availability_assert=None,
+    account_launch_limit_factory=None,
 ):
     job_store = get_job_store or get_logger_only
     project_store = get_project_store or get_logger_only
@@ -164,6 +165,7 @@ def build_service_factories(
         resolve_job_project_name=resolve_job_project_name,
         append_runtime_journal=append_runtime_journal,
         enqueue_task_in_queue=enqueue_task_in_queue,
+        account_launch_limit_factory=account_launch_limit_factory,
         collect_replay_step_trace=collect_replay_step_trace,
         invoke_step_reexecute_runtime=invoke_step_reexecute_runtime,
         workflow_override_runtime_module=workflow_override_runtime_module,

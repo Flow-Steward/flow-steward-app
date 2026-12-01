@@ -22,8 +22,10 @@ from core.application.extensions.artifact_presentation import presentation_key
 from core.application.extensions.artifact_storage import LocalFilesystemStorageAdapter
 from core.application.jobs.generated_result_cleanup import (
     _ACCOUNT_JOBS_SQL,
+    _MAX_REPLAY_CIPHERTEXT_BYTES,
     _MAX_SCAN_DOCUMENT_BYTES,
     _MAX_SCAN_ROWS,
+    _PROTECTED_REFERENCE_DOCUMENTS_SQL,
     _PROTECTED_REFERENCES_SQL,
     _TRUSTED_GENERATED_SOURCES,
     _declared_artifact_ids,
@@ -35,10 +37,12 @@ from core.application.jobs.job_invocation_artifacts import (
     REPLAY_SNAPSHOT_KIND,
     JobReplaySnapshotError,
     _required_pointer,
+    load_replay_snapshot,
 )
 from core.application.tooling.ops.retention_repository import (
     _TERMINAL_JOB_STATUSES,
     _delete_checkpoint_rows_for_thread,
+    _invoke_child_hold_sql,
     _table_exists,
 )
 
@@ -52,9 +56,8 @@ _MAX_RESULT_BYTES = 64 * 1024 * 1024
 _MAX_JOB_RESULTS = 16
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 
-# A row lock cannot exclude inserting a new JSON/opaque reference to an existing
-# job. Keep this list in step with the protected-reference query. NOWAIT lets the
-# scheduled pass leave jobs alone when a writer already holds any relation.
+# Manual file-body purge still needs to exclude opaque reference writers.
+# Scheduled retention never uses this fence or unlinks a file body.
 _WRITER_FENCE_SQL = """
     LOCK TABLE approval_decision_journal, external_effect_output_reconciliations,
         external_effect_replays, external_effects, extension_project_state,
@@ -68,10 +71,7 @@ _WRITER_FENCE_SQL = """
     IN SHARE ROW EXCLUSIVE MODE NOWAIT
 """
 
-_ADDITIONAL_REFERENCES_SQL = """
-
-    WITH scope AS (SELECT %s::uuid account_id, %s::int max_scan_bytes),
-    reference_docs AS (
+_ADDITIONAL_REFERENCE_DOCUMENTS_SQL = """
         SELECT jsonb_build_array(c.connection_config, c.connection_routes,
                                  c.ingress_config, c.workflow_mappings) AS payload
           FROM project_connections c JOIN scope USING (account_id)
@@ -83,10 +83,50 @@ _ADDITIONAL_REFERENCES_SQL = """
         SELECT jsonb_build_array(o.original_value, o.override_value)
           FROM job_decision_overrides o JOIN jobs j ON j.id = o.job_id
           JOIN scope USING (account_id)
-    )
+"""
+
+_ADDITIONAL_REFERENCES_SQL = f"""
+    WITH scope AS (SELECT %s::uuid account_id, %s::int max_scan_bytes),
+    reference_docs AS ({_ADDITIONAL_REFERENCE_DOCUMENTS_SQL})
     SELECT CASE WHEN octet_length(payload::text) <= scope.max_scan_bytes THEN payload END
       FROM reference_docs CROSS JOIN scope
     LIMIT %s
+"""
+
+_JOB_REFERENCE_EXISTS_SQL = f"""
+    WITH scope AS (SELECT %s::uuid account_id, %s::uuid candidate_id),
+    reference_docs AS (
+        {_PROTECTED_REFERENCE_DOCUMENTS_SQL}
+        UNION ALL
+        {_ADDITIONAL_REFERENCE_DOCUMENTS_SQL}
+        UNION ALL
+        SELECT j.meta FROM jobs j JOIN scope USING (account_id)
+         WHERE j.id <> scope.candidate_id
+    )
+    SELECT EXISTS (
+        SELECT 1 FROM reference_docs CROSS JOIN scope
+        WHERE strpos(payload::text, scope.candidate_id::text) > 0
+    )
+"""
+
+_DIRECT_JOB_HOLDS_SQL = """
+    SELECT EXISTS (SELECT 1 FROM job_attachments WHERE job_id = %s)
+        OR EXISTS (
+            SELECT 1 FROM job_dispatch_outbox
+            WHERE job_id = %s AND status IN ('preparing', 'cleanup_pending', 'pending')
+        )
+        OR EXISTS (
+            SELECT 1 FROM job_step_replays
+            WHERE job_id = %s AND status IN ('queued', 'running')
+        )
+        OR EXISTS (
+            SELECT 1 FROM project_execution_leases
+            WHERE active_job_id = %s AND expires_at > now()
+        )
+        OR EXISTS (
+            SELECT 1 FROM project_execution_slots
+            WHERE active_job_id = %s AND expires_at > now()
+        )
 """
 
 # A stable, bounded keyset walk lets later jobs progress past a held candidate.
@@ -235,33 +275,32 @@ def _reference_holds(
 
     cur.execute(
         """
-        SELECT EXISTS (SELECT 1 FROM job_attachments WHERE job_id = %s)
-            OR EXISTS (
-                SELECT 1 FROM job_dispatch_outbox d JOIN jobs j ON j.id = d.job_id
-                WHERE j.account_id = %s AND d.status = ANY(%s)
-            )
-            OR EXISTS (
-                SELECT 1 FROM job_step_replays r JOIN jobs j ON j.id = r.job_id
-                WHERE j.account_id = %s AND r.status IN ('queued', 'running')
-            )
-            OR EXISTS (
-                SELECT 1 FROM project_execution_leases
-                WHERE active_job_id = %s AND expires_at > now()
-            )
-            OR EXISTS (
-                SELECT 1 FROM project_execution_slots
-                WHERE active_job_id = %s AND expires_at > now()
-            )
+        SELECT EXISTS (
+            SELECT 1 FROM job_dispatch_outbox d JOIN jobs j ON j.id = d.job_id
+            WHERE j.account_id = %s AND d.status IN ('preparing', 'cleanup_pending', 'pending')
+        ) OR EXISTS (
+            SELECT 1 FROM job_step_replays r JOIN jobs j ON j.id = r.job_id
+            WHERE j.account_id = %s AND r.status IN ('queued', 'running')
+        )
         """,
-        (
-            job_id,
-            account_id,
-            ["preparing", "cleanup_pending", "pending"],
-            account_id,
-            job_id,
-            job_id,
-        ),
+        (account_id, account_id),
     )
+    return cur.fetchone() != (False,)
+
+
+def _direct_job_hold(cur, job_id: str) -> bool:
+    cur.execute(_DIRECT_JOB_HOLDS_SQL, (job_id,) * 5)
+    return cur.fetchone() != (False,)
+
+
+def _scheduled_job_hold(cur, *, account_id: str, job_id: str, meta: dict[str, Any]) -> bool:
+    # Original inputs may also be represented as inline files before an artifact
+    # manifest is available. Preserve the job route to those inputs.
+    if meta.get("files") or meta.get("attachment_persistence_artifacts"):
+        return True
+    if _direct_job_hold(cur, job_id):
+        return True
+    cur.execute(_JOB_REFERENCE_EXISTS_SQL, (account_id, job_id))
     return cur.fetchone() != (False,)
 
 
@@ -312,6 +351,8 @@ def _own_audit_replay(
     artifacts: dict[str, dict[str, Any]],
     project_id: str,
     job_id: str,
+    plane: ArtifactDatasetPlane,
+    require_fileless: bool,
 ) -> bool:
     if not isinstance(pointer, dict) or pointer.get("retention_class") != "audit":
         return False
@@ -342,6 +383,22 @@ def _own_audit_replay(
     cur.execute("SELECT 1 FROM account_storage_objects WHERE storage_key = %s", (object_key,))
     if cur.fetchone() is not None:
         return False
+    if require_fileless and not _expired_replay(pointer):
+        ciphertext_size = metadata.get("size_bytes")
+        if (
+            pointer["size_bytes"] > _MAX_SCAN_DOCUMENT_BYTES
+            or type(ciphertext_size) is not int
+            or not 0 < ciphertext_size <= _MAX_REPLAY_CIPHERTEXT_BYTES
+        ):
+            return False
+        try:
+            snapshot = load_replay_snapshot(
+                artifact_plane=plane, pointer=pointer, project_id=project_id, job_id=job_id
+            )
+        except JobReplaySnapshotError:
+            return False
+        if snapshot["files"]:
+            return False
     # Quota-exempt audit authority keeps its own expiry even after deleting the job.
     del artifacts[artifact_id]
     return True
@@ -468,27 +525,30 @@ def _prepare_or_apply(
 ) -> bool:
     cur.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
     cur.execute("SET LOCAL statement_timeout = '2s'")
+    scheduled = days is not None
+    if not scheduled:
+        cur.execute(
+            "SELECT pg_try_advisory_xact_lock(hashtextextended('account_storage_quota:' || %s, 0))",
+            (account_id,),
+        )
+        if cur.fetchone() != (True,):
+            return False
+        cur.execute(_WRITER_FENCE_SQL)
     cur.execute(
-        "SELECT pg_try_advisory_xact_lock(hashtextextended('account_storage_quota:' || %s, 0))",
-        (account_id,),
-    )
-    if cur.fetchone() != (True,):
-        return False
-    cur.execute(_WRITER_FENCE_SQL)
-    cur.execute(
-        """
+        f"""
         SELECT j.project_id::text, j.thread_id, j.meta
           FROM jobs j JOIN projects p ON p.id = j.project_id AND p.account_id = j.account_id
           JOIN account_storage_inventory inventory ON inventory.account_id = j.account_id
          WHERE j.id = %s AND j.account_id = %s AND j.status = ANY(%s)
            AND (%s::uuid IS NULL OR j.project_id = %s::uuid)
            AND j.finished_at IS NOT NULL AND j.finished_at < now()
+           {_invoke_child_hold_sql("j")}
            AND (
                NULLIF(j.thread_id, '') IS NULL OR NOT EXISTS (
                    SELECT 1 FROM jobs other WHERE other.thread_id = j.thread_id AND other.id <> j.id
                )
            )
-           AND octet_length(COALESCE(j.meta::text, '{}')) <= %s
+           AND octet_length(COALESCE(j.meta::text, '{{}}')) <= %s
            AND (
                (%s AND j.deleted_at IS NOT NULL
                    AND (%s::int IS NULL OR j.deleted_at < now() - %s::int * interval '1 day'))
@@ -515,7 +575,9 @@ def _prepare_or_apply(
     if job is None:
         return False
     project_id, thread_id, raw_meta = job
-    meta = raw_meta if isinstance(raw_meta, dict) else {}
+    if raw_meta is not None and not isinstance(raw_meta, dict):
+        return False
+    meta = raw_meta or {}
     if storage.stat(replay_cleanup_completion_key(project_id, job_id)) is not None:
         return False
     artifacts = _owned_artifacts(plane, storage, project_id=project_id, job_id=job_id)
@@ -528,11 +590,19 @@ def _prepare_or_apply(
         artifacts=artifacts,
         project_id=project_id,
         job_id=job_id,
+        plane=plane,
+        require_fileless=scheduled,
     ):
         return False
     if len(artifacts) > _MAX_JOB_RESULTS or set(artifacts) != set(_declared_artifact_ids(meta)):
         return False
-    if _reference_holds(
+    if scheduled:
+        if artifacts:
+            logger.debug("Scheduled retention held managed job %s with file bodies", job_id)
+            return False
+        if _scheduled_job_hold(cur, account_id=account_id, job_id=job_id, meta=meta):
+            return False
+    elif _direct_job_hold(cur, job_id) or _reference_holds(
         cur,
         plane=plane,
         account_id=account_id,
@@ -661,9 +731,11 @@ def purge_managed_job(
     project_id: str | None = None,
     child_tables: tuple[str, ...] = (),
 ) -> bool:
-    """Commit the exact intent before rechecking protections and applying it.
+    """Purge a managed job after checking its ownership and current holds.
 
-    Only an explicit, scoped trash purge may omit the retention age.
+    Scheduled retention with a policy age purges fileless jobs. An explicit,
+    scoped trash purge may omit the age and commit an exact file removal
+    intent before rechecking protections and applying it.
     """
     from core.infrastructure.db.db_pool import active_transaction_connection, transaction_connection
 
@@ -674,7 +746,13 @@ def purge_managed_job(
         or active_transaction_connection(conn) is not None
     ):
         return False
-    for apply in (False,) if dry_run else (False, True):
+    if dry_run:
+        phases = (False,)
+    elif days is None:
+        phases = (False, True)
+    else:
+        phases = (True,)
+    for apply in phases:
         try:
             with transaction_connection(conn) as tx, tx.cursor() as cur:
                 if not _prepare_or_apply(
@@ -692,7 +770,8 @@ def purge_managed_job(
                 ):
                     return False
         except Exception as exc:
-            if getattr(exc, "pgcode", None) == "55P03" or getattr(exc, "sqlstate", None) == "55P03":
+            sqlstate = getattr(exc, "sqlstate", None) or getattr(exc, "pgcode", None)
+            if sqlstate == "55P03":
                 return False
             raise
     return True
@@ -744,4 +823,7 @@ def run_managed_job_retention(
             trash_jobs += int(purged and trash)
     if not dry_run:
         _candidate_after = after
+    held = attempted - jobs - trash_jobs - failed
+    if held:
+        logger.info("Scheduled managed job retention skipped %d ineligible or locked jobs", held)
     return jobs, trash_jobs, failed

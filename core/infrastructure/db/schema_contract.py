@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -254,9 +254,6 @@ ROLE_PERMISSIONS_MIGRATION = "20261120090000_role_permissions.sql"
 RELEASED_ROLE_PERMISSIONS_CHECKSUM = (
     "bfb99044c641e048ad249fb4c4b67c830019aea5f7334e7a7bd373fb07cd6d39"
 )
-_DEMO_ROLE_PERMISSIONS_CHECKSUM = "8ed14adec5c568a5718ac399750324092f962f5bee2e06625b6280d389c4d574"
-_WORKFLOW_IDENTITY_MIGRATION = "20261126180000_workflow_account_identity.sql"
-_WORKFLOW_IDENTITY_CHECKSUM = "efceebf47a418b887331aa8829ec89b2494d025501be67c04553032e2338a5a7"
 
 
 def workflow_roles_have_account_key(cur: Any) -> bool:
@@ -292,27 +289,6 @@ def workflow_roles_have_account_key(cur: Any) -> bool:
     )
     row = cur.fetchone()
     return row is not None and _row_values(row, ("matches",))[0] is True
-
-
-def core_migration_checksum_matches(
-    cursor: Callable[[], Any],
-    migration_id: str,
-    expected: str,
-    applied: Mapping[str, str],
-) -> bool:
-    """Require exact Core history, including the single documented demo variant."""
-    actual = applied.get(migration_id)
-    if actual == expected:
-        return True
-    if (
-        migration_id != ROLE_PERMISSIONS_MIGRATION
-        or expected != RELEASED_ROLE_PERMISSIONS_CHECKSUM
-        or actual != _DEMO_ROLE_PERMISSIONS_CHECKSUM
-        or applied.get(_WORKFLOW_IDENTITY_MIGRATION) != _WORKFLOW_IDENTITY_CHECKSUM
-    ):
-        return False
-    with cursor() as cur:
-        return workflow_roles_have_account_key(cur)
 
 
 def _row_values(row: object, names: tuple[str, ...]) -> tuple[Any, ...]:
@@ -352,9 +328,7 @@ def _enforce_migration_history(bl, *, component: str) -> None:
     drifted = sorted(
         migration_id
         for migration_id in set(expected).intersection(actual)
-        if not core_migration_checksum_matches(
-            _cursor_factory(bl), migration_id, expected[migration_id], actual
-        )
+        if actual[migration_id] != expected[migration_id]
     )
     if not (missing or unknown or drifted):
         _enforce_upgrade_phases(bl, component=component)

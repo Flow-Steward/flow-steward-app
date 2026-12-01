@@ -1374,7 +1374,8 @@ CREATE INDEX IF NOT EXISTS idx_account_owner_transfers_recipient
 
 -- Admission facts survive job deletion for the duration of the rate window.
 CREATE TABLE public.workflow_launch_admissions (
-    job_id uuid PRIMARY KEY,
+    id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+    job_id uuid NOT NULL,
     account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
     accepted_at timestamp with time zone NOT NULL
 );
