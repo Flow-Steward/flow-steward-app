@@ -42,6 +42,7 @@ from core.application.auth.scoped_role_ports import (
     record_scope_limit_audit,
 )
 from core.application.auth.user_admin.account_members import cleanup_removed_membership
+from core.application.auth.user_lifecycle_lock import lock_user_lifecycle
 from core.application.management.errors import ServiceConflictError, ServiceNotFoundError
 from core.infrastructure.db.db_pool import transaction_connection
 
@@ -50,13 +51,6 @@ def _commit_if_possible(bl: Any) -> None:
     commit = getattr(getattr(bl, "conn", None), "commit", None)
     if callable(commit):
         commit()
-
-
-def _lock_user_lifecycle(cur: Any) -> None:
-    cur.execute(
-        "SELECT pg_advisory_xact_lock(hashtext(%s))",
-        ("flow-steward:user-lifecycle",),
-    )
 
 
 def _lift_scope_limit(
@@ -392,7 +386,7 @@ def create_auth_user(
 ) -> str:
     seed_default_roles(bl)
     with bl.conn.cursor() as cur:
-        _lock_user_lifecycle(cur)
+        lock_user_lifecycle(cur)
         roles = _roles_for_new_user(cur, roles)
         cur.execute(
             """
@@ -500,7 +494,7 @@ def update_auth_user(
     with transaction_connection(bl.conn) as conn, conn.cursor() as cur:
         locked = is_active is not None or roles is not None or requested_account_ids is not None
         if locked:
-            _lock_user_lifecycle(cur)
+            lock_user_lifecycle(cur)
         # Only a company owner changes their own sign-in (ADR 0085), checked first.
         _require_owner_rules(
             cur,
@@ -727,7 +721,7 @@ def delete_auth_user(
         transaction_connection(bl.conn) as conn,
         _dict_cursor_for_connection(conn) as cur,
     ):
-        _lock_user_lifecycle(cur)
+        lock_user_lifecycle(cur)
         cur.execute(
             """
             SELECT u.id::text AS id, u.is_active

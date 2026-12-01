@@ -48,6 +48,7 @@ from core.application.auth.user_admin.member_lookup_throttle import (
 from core.application.auth.user_admin.member_lookup_throttle import (
     consume as consume_lookup,
 )
+from core.application.auth.user_lifecycle_lock import lock_user_lifecycle
 from core.application.extensions.system_email import send_account_invitation_email
 from core.application.management.errors import (
     ServiceConflictError,
@@ -57,8 +58,6 @@ from core.application.management.errors import (
     ServiceValidationError,
 )
 from core.infrastructure.db.db_pool import transaction_connection
-
-_LIFECYCLE_LOCK = "flow-steward:user-lifecycle"
 
 #: Refusal of an invitation to the installation account answered from an external session.
 INSTALLATION_INVITATION_NEEDS_PASSWORD_MESSAGE = "Sign in with your password to join this company."
@@ -248,7 +247,7 @@ def cancel(cur: Any, *, account_id: str, invitation_id: str) -> dict[str, str]:
     Refused with :class:`ServiceNotFoundError` for an invitation of another account
     or one that is no longer open.
     """
-    cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (_LIFECYCLE_LOCK,))
+    lock_user_lifecycle(cur)
     cur.execute(
         """
         UPDATE account_invitations
@@ -473,7 +472,7 @@ def decide(
     """
     # Membership changes may cancel invitations, so acquire the lifecycle lock
     # before taking the invitation row lock.
-    cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (_LIFECYCLE_LOCK,))
+    lock_user_lifecycle(cur)
     found = _open_invitation(cur, token_hash, lock=True)
     if found is None:
         raise ServiceNotFoundError(INVITATION_INVALID_MESSAGE)
@@ -582,7 +581,7 @@ class AccountInvitationService:
                     *extra,
                 ],
             )
-            cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (_LIFECYCLE_LOCK,))
+            lock_user_lifecycle(cur)
             expired = delete_expired(cur, account)
             stored = invite(
                 cur,

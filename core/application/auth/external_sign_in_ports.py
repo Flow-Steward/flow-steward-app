@@ -49,6 +49,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from core.application.auth import external_sign_in_repository as repository
 from core.application.auth import user_lifecycle_events
+from core.application.auth.user_lifecycle_lock import lock_user_lifecycle
 from core.infrastructure.security.module_secret_codec import (
     ModuleSecretCodec,
     ModuleSecretScopeError,
@@ -63,7 +64,6 @@ GRANTABLE_ROLES = frozenset({"operator", "viewer"})
 _METHOD_KIND_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 #: Kinds Core reserves: the session values and the built-in trusted header kind.
 RESERVED_METHOD_KINDS = frozenset({"local", "external", "header"})
-_USER_LIFECYCLE_LOCK = "flow-steward:user-lifecycle"
 
 
 @dataclass(frozen=True)
@@ -467,7 +467,7 @@ class ExternalSignInPort:
         if not username or "@" not in username or len(username) > 320:
             raise ValueError("A user needs an email address")
         with self._connection() as conn, conn.cursor() as cur:
-            cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (_USER_LIFECYCLE_LOCK,))
+            lock_user_lifecycle(cur)
             _require_active_account(cur, account_id)
             cur.execute("SELECT EXISTS (SELECT 1 FROM users)")
             if not _first_value(cur.fetchone()):
@@ -557,7 +557,7 @@ class ExternalSignInPort:
         account_id = str(uuid.uuid4())
         with self._connection() as conn, conn.cursor() as cur:
             cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (ACCOUNT_LIFECYCLE_LOCK_KEY,))
-            cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (_USER_LIFECYCLE_LOCK,))
+            lock_user_lifecycle(cur)
             cur.execute("SELECT EXISTS (SELECT 1 FROM users)")
             if not _first_value(cur.fetchone()):
                 raise ValueError("The first user is created locally")
@@ -642,7 +642,7 @@ class ExternalSignInPort:
         if not repository.is_uuid(user_id):
             return False
         with self._connection() as conn, conn.cursor() as cur:
-            cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (_USER_LIFECYCLE_LOCK,))
+            lock_user_lifecycle(cur)
             cur.execute(
                 """
                 SELECT 1 FROM users u
@@ -708,7 +708,7 @@ class ExternalSignInPort:
         """
         granted = _grantable(roles)
         with self._connection() as conn, conn.cursor() as cur:
-            cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (_USER_LIFECYCLE_LOCK,))
+            lock_user_lifecycle(cur)
             if not repository.user_in_account(cur, user_id=user_id, account_id=account_id):
                 raise LookupError("The user is not a member of the account")
             return _grant(cur, user_id=user_id, account_id=account_id, roles=granted)
@@ -737,7 +737,7 @@ class ExternalSignInPort:
         )
 
         with self._connection() as conn, conn.cursor() as cur:
-            cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (_USER_LIFECYCLE_LOCK,))
+            lock_user_lifecycle(cur)
             if not repository.user_in_account(cur, user_id=user_id, account_id=account_id):
                 raise LookupError("The user is not a member of the account")
             try:

@@ -22,6 +22,7 @@ from core.application.auth.audit import log_auth_audit_event
 from core.application.auth.membership_roles import revoke_account_access, set_membership_role
 from core.application.auth.permissions import ADMIN_ROLE
 from core.application.auth.scoped_role_ports import ACCOUNT_SCOPED_ROW_PREDICATE
+from core.application.auth.user_lifecycle_lock import lock_user_lifecycle
 from core.application.management.errors import (
     ServiceForbiddenError,
     ServiceNotFoundError,
@@ -43,7 +44,6 @@ RECIPIENT_MESSAGE = "Ownership can only go to another active administrator of th
 #: A reassignment names a person who is an active member of the company.
 REASSIGN_MEMBER_MESSAGE = "The new owner must be an active member of this company"
 
-_LIFECYCLE_LOCK = "flow-steward:user-lifecycle"
 
 #: SQL true when person ``%s`` is active, undeleted and admin of account ``%s``.
 _ACTIVE_ADMIN_SQL = """SELECT 1
@@ -78,10 +78,6 @@ def _row(row: Any, keys: tuple[str, ...]) -> dict[str, Any]:
     if isinstance(row, Mapping):
         return {key: row.get(key) for key in keys}
     return dict(zip(keys, row, strict=False))
-
-
-def _lock(cur: Any) -> None:
-    cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (_LIFECYCLE_LOCK,))
 
 
 def _is_active_admin(cur: Any, user_id: str, account_id: str) -> bool:
@@ -162,7 +158,7 @@ def _close_pending(cur: Any, account_id: str, status: str) -> list[str]:
 
 def offer_transfer(cur: Any, *, account_id: str, owner_id: str, to_user_id: str) -> dict[str, Any]:
     """The owner offers ownership to another active administrator of the account."""
-    _lock(cur)
+    lock_user_lifecycle(cur)
     if not is_account_owner(cur, owner_id, account_id):
         raise ServiceForbiddenError(OWNER_ONLY_MESSAGE)
     recipient = _text(to_user_id)
@@ -185,7 +181,7 @@ def offer_transfer(cur: Any, *, account_id: str, owner_id: str, to_user_id: str)
 
 def cancel_transfer(cur: Any, *, account_id: str, owner_id: str) -> list[str]:
     """The owner withdraws the open offer; returns the cancelled offers."""
-    _lock(cur)
+    lock_user_lifecycle(cur)
     if not is_account_owner(cur, owner_id, account_id):
         raise ServiceForbiddenError(OWNER_ONLY_MESSAGE)
     cancelled = _close_pending(cur, account_id, "cancelled")
@@ -203,7 +199,7 @@ def decide_transfer(
     answered, cancelled, expired, made by someone who is no longer the owner, or a
     recipient who is no active administrator any more) is answered "no longer open".
     """
-    _lock(cur)
+    lock_user_lifecycle(cur)
     transfer = open_transfer(cur, account_id)
     if (
         transfer is None
@@ -236,7 +232,7 @@ def reassign_owner(cur: Any, *, account_id: str, to_user_id: str) -> dict[str, A
     limited). An open offer is cancelled. Returns the previous owner, whether the
     person was promoted and the cancelled offers.
     """
-    _lock(cur)
+    lock_user_lifecycle(cur)
     cur.execute(
         "SELECT CAST(owner_user_id AS TEXT) AS owner FROM accounts WHERE CAST(id AS TEXT) = %s FOR UPDATE",
         (account_id,),

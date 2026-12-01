@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from core.application.auth.membership_roles import ACCOUNT_ADMIN_PREDICATE, is_account_admin
+from core.application.auth.user_lifecycle_lock import lock_user_lifecycle
 
 from .scoped_assignments import SCOPED_ROLE_KEYS
 
@@ -44,7 +45,6 @@ ConnectionFactory = Callable[[], AbstractContextManager[Any]]
 _GRANT_KEYS = frozenset({"scope", "id", "project_id", "role"})
 #: The places a grant may name.
 GRANT_SCOPES = ("workspace", "project", "workflow")
-_USER_LIFECYCLE_LOCK = "flow-steward:user-lifecycle"
 #: ``user_roles`` rows this port owns: every scoped row (workspace, project, workflow).
 SCOPED_ROW_PREDICATE = "(ur.workspace_id IS NOT NULL OR ur.project_id IS NOT NULL)"
 #: Scoped rows on places of one account (two ``%s``: the account, twice). A limit is
@@ -173,10 +173,6 @@ def _normalise_grants(grants: Iterable[Any]) -> list[_Grant]:
         seen.add(item.key)
         result.append(item)
     return result
-
-
-def _lock_user_lifecycle(cur: Any) -> None:
-    cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (_USER_LIFECYCLE_LOCK,))
 
 
 def _refuse_self_change(user_id: str, acting_user_id: str | None) -> None:
@@ -462,7 +458,7 @@ class ScopedRolesPort:
         _refuse_self_change(user, acting_user_id)
         normalised = _normalise_grants(grants)
         with self._connection() as conn, conn.cursor() as cur:
-            _lock_user_lifecycle(cur)
+            lock_user_lifecycle(cur)
             username = _require_account_user(cur, account, user)
             if _is_admin(cur, user, account):
                 raise ScopedRoleGrantInvalidError("An administrator cannot be limited")
@@ -525,7 +521,7 @@ class ScopedRolesPort:
         user = _uuid(user_id, ScopedRoleUserNotFoundError, "User")
         _refuse_self_change(user, acting_user_id)
         with self._connection() as conn, conn.cursor() as cur:
-            _lock_user_lifecycle(cur)
+            lock_user_lifecycle(cur)
             username = _require_account_user(cur, account, user)
             _delete_scoped_rows(cur, user, account)
             cur.execute(
