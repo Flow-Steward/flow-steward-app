@@ -445,6 +445,7 @@ def update_auth_user(
     role_account_id: str | None = None,
     new_membership_role: str | None = "viewer",
     actor_user_id: str | None = None,
+    on_approval_steps_released: Callable[[list[dict[str, Any]]], None] | None = None,
 ) -> int:
     """Apply the changes in one transaction; returns the number of revoked sessions.
 
@@ -461,6 +462,11 @@ def update_auth_user(
 
     A change of the role alone revokes only what the person holds in that account:
     its sessions, personal tokens and OAuth grants (ADR 0085, owner decision B).
+    A removed membership takes the person off that account's approval steps (ADR
+    0085); after the commit ``on_approval_steps_released`` receives those steps for the
+    audit, as a member removal records them. Every revoked session is counted once: a
+    session ended with a removed membership is no longer active when the person's
+    remaining sessions are revoked.
     """
     normalized_user_id = str(user_id or "").strip()
     revoke_auth_material = (
@@ -485,11 +491,13 @@ def update_auth_user(
         str(role_account_id or "").strip() or str(existing_user.get("account_id") or "").strip()
     )
     revoked_sessions = 0
+    released_steps: list[dict[str, Any]] = []
 
     def cleanup_membership(cur: Any, user: str, account: str) -> None:
         nonlocal revoked_sessions
-        revoked, _ = cleanup_removed_membership(cur, user, account)
+        revoked, released = cleanup_removed_membership(cur, user, account)
         revoked_sessions += revoked
+        released_steps.extend(released)
 
     with transaction_connection(bl.conn) as conn, conn.cursor() as cur:
         locked = is_active is not None or roles is not None or requested_account_ids is not None
@@ -645,6 +653,8 @@ def update_auth_user(
             else []
         )
     _audit_cancelled_invitations(bl, cancelled_invitations, actor=actor)
+    if released_steps and on_approval_steps_released is not None:
+        on_approval_steps_released(released_steps)
     return revoked_sessions
 
 

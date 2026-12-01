@@ -601,6 +601,113 @@ def test_admin_repository_rejects_reused_password_before_any_user_mutation(
     assert all(not query.startswith(("UPDATE", "INSERT", "DELETE")) for query in sql)
 
 
+_RELEASED_STEP = {
+    "account_id": "acc-b",
+    "workflow_id": "wf-invoices",
+    "step_id": "review",
+    "handed_to_admins": ["admin-b"],
+}
+
+
+def test_update_reports_released_steps_and_counts_each_revoked_session_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A removed membership ends that account's sessions; the rest end once, too."""
+    from core.application.auth.user_admin import repository
+
+    # session id -> [account, revoked]
+    sessions = {"s-a": ["acc-a", False], "s-b1": ["acc-b", False], "s-b2": ["acc-b", False]}
+
+    class _Cursor:
+        rowcount = 0
+
+        def __enter__(self) -> _Cursor:
+            return self
+
+        def __exit__(self, *_exc: object) -> bool:
+            return False
+
+        def execute(self, sql: str, _params: Any = ()) -> None:
+            self.rowcount = 0
+            if " ".join(sql.split()).startswith(
+                "UPDATE auth_sessions SET revoked = true, updated_at = now() WHERE user_id = %s"
+            ):
+                active = [key for key, (_account, revoked) in sessions.items() if not revoked]
+                for key in active:
+                    sessions[key][1] = True
+                self.rowcount = len(active)
+
+        def fetchone(self) -> Any:
+            return None
+
+        def fetchall(self) -> list[Any]:
+            return []
+
+    cursor = _Cursor()
+    conn = MagicMock(conn=None, transaction=None, autocommit=True)
+    conn.cursor.return_value = cursor
+
+    def cleanup(_cur: Any, _user: str, account: str) -> tuple[int, list[dict[str, Any]]]:
+        ended = [
+            key for key, (owner, revoked) in sessions.items() if owner == account and not revoked
+        ]
+        for key in ended:
+            sessions[key][1] = True
+        return len(ended), [dict(_RELEASED_STEP)]
+
+    def sync(_bl: Any, *, user_id: str, on_membership_removed: Any, **_kwargs: Any) -> list[str]:
+        on_membership_removed(cursor, user_id, "acc-b")
+        return ["acc-a"]
+
+    monkeypatch.setattr(repository, "cleanup_removed_membership", cleanup)
+    monkeypatch.setattr(repository, "sync_user_account_memberships", sync)
+    released: list[list[dict[str, Any]]] = []
+
+    revoked = repository.update_auth_user(
+        MagicMock(conn=conn, _table_exists=lambda _name: False),
+        user_id="u_target",
+        existing_user={"username": "target@example.com", "account_id": "acc-a"},
+        display_name=None,
+        is_active=None,
+        password=None,
+        must_change_password=None,
+        roles=None,
+        requested_account_ids=["acc-a"],
+        primary_account_id="acc-a",
+        revoke_sessions=True,
+        on_approval_steps_released=released.append,
+    )
+
+    assert revoked == 3
+    assert all(revoked_flag for _account, revoked_flag in sessions.values())
+    assert released == [[_RELEASED_STEP]]
+
+
+def test_update_user_audits_the_approval_steps_a_removed_membership_released() -> None:
+    class _ReleasingRepository(_RecordingUserAdminRepository):
+        def update_auth_user(self, _bl: Any, **kwargs: Any) -> int:
+            kwargs["on_approval_steps_released"]([dict(_RELEASED_STEP)])
+            return super().update_auth_user(_bl, **kwargs)
+
+    audits: list[dict[str, Any]] = []
+    service = UserAdminCommandService(
+        get_logger=lambda: object(),
+        auth_tables_available_fn=lambda _logger: True,
+        get_user_by_id_fn=lambda *_args: {
+            "id": "u_repo",
+            "username": "repo@example.com",
+            "roles": ["viewer"],
+        },
+        log_auth_audit_event_fn=lambda _bl, **kwargs: audits.append(dict(kwargs)),
+        auth_login_clear_user_failures_fn=_clear_user_login_failures,
+        repository=_ReleasingRepository(),
+    )
+
+    service.update_user(UserUpdateInput(user_id="u_repo", display_name="Example"))
+
+    assert audits[0]["detail"]["released_approval_steps"] == [_RELEASED_STEP]
+
+
 def test_force_password_reset_delegates_persistence_to_repository() -> None:
     repository = _RecordingUserAdminRepository()
     user = {

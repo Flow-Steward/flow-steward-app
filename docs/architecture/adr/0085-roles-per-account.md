@@ -444,8 +444,9 @@ decisions of 2026-11-27 included):
   joins later is not added (assign them through the port). With no other active
   administrator (the last-administrator rule keeps one, so only an inconsistent
   account), the step keeps no rows and is unrestricted, as before. The removal's audit
-  entry (`account_member_remove`) lists the steps in `released_approval_steps` with the
-  administrators each went to (`handed_to_admins`).
+  entry (`account_member_remove`, or `user_update` when the memberships are edited on the
+  person) lists the steps in `released_approval_steps` with the administrators each went
+  to (`handed_to_admins`).
 - **Approvers are listed by membership.** `ApprovalAssignmentsPort.list_approvers` with
   an account kept only people whose home account it was; an approver who lives in
   another company and works here too is listed now, and one who left is not.
