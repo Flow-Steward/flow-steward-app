@@ -119,6 +119,7 @@ class FilesystemBackupGateway:
         target: ComposeTarget,
         key_source: KeySource = backup_encryption_key_from_environment,
         runner: ProcessRunner | None = None,
+        logs_root: Path | None = None,
     ) -> Self:
         """Build the process adapter from an application-derived Compose target."""
         root = Path(project_root).resolve()
@@ -140,6 +141,7 @@ class FilesystemBackupGateway:
             compose_project=target.project_name,
             recovery_target=target.project_name,
             runner=runner,
+            logs_root=logs_root,
         )
 
     @classmethod

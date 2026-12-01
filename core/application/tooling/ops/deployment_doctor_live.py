@@ -267,6 +267,170 @@ def _expected_release_transition_only(payload: Any) -> bool:
     return True
 
 
+def _check_app_readiness(
+    base_url: str,
+    *,
+    deployment_profile: str,
+    timeout: float,
+    allow_lifecycle_mutation: bool = False,
+    allow_release_transition: bool = False,
+) -> tuple[list[CheckResult], CheckResult]:
+    if not base_url:
+        api, queue = (
+            CheckResult(
+                id=check_id,
+                category="runtime",
+                title=title,
+                status="fail",
+                detail="No app base URL resolved.",
+                remediation="Pass --base-url or set FS_PUBLIC_BASE_URL/APP_PORT.",
+            )
+            for check_id, title in (
+                ("api_ready", API_READINESS_ENDPOINT_IS_REACHABLE_VALUE),
+                ("queue_worker_health", QUEUE_AND_WORKER_HEALTH_ARE_VISIBLE_VALUE),
+            )
+        )
+        return [api], queue
+    status, payload, detail = _http_json(_join_url(base_url, "/health/ready"), timeout=timeout)
+    return _project_app_readiness(
+        status,
+        payload,
+        detail,
+        deployment_profile=deployment_profile,
+        allow_lifecycle_mutation=allow_lifecycle_mutation,
+        allow_release_transition=allow_release_transition,
+    )
+
+
+def _project_app_readiness(
+    status: int,
+    payload: Any,
+    detail: str,
+    *,
+    deployment_profile: str,
+    allow_lifecycle_mutation: bool = False,
+    allow_release_transition: bool = False,
+) -> tuple[list[CheckResult], CheckResult]:
+    """Report application blockers and queue evidence from the same probe."""
+    checks: dict[str, Any] = {}
+    if isinstance(payload, dict) and isinstance(payload.get("checks"), dict):
+        ready = payload.get("ready")
+        if (status == 200 and ready is True) or (status == 503 and ready is False):
+            checks = payload["checks"]
+
+    api_checks = _app_readiness_findings(
+        status,
+        payload,
+        detail,
+        checks,
+        deployment_profile=deployment_profile,
+        allow_lifecycle_mutation=allow_lifecycle_mutation,
+        allow_release_transition=allow_release_transition,
+    )
+    queue_checks = (
+        "worker_manager",
+        "queue_lag",
+        "queue_delivery",
+        "lease_health",
+        "stuck_jobs",
+    )
+    queue_failures = [
+        name for name in queue_checks if not _readiness_check_passes(checks.get(name))
+    ]
+    if queue_failures:
+        queue = CheckResult(
+            id="queue_worker_health",
+            category="runtime",
+            title=QUEUE_AND_WORKER_HEALTH_ARE_VISIBLE_VALUE,
+            status="fail",
+            detail=(
+                "failed or missing checks: " + ", ".join(queue_failures)
+                if checks
+                else detail or f"HTTP {status}"
+            ),
+            remediation="Fix RabbitMQ, worker manager, queue lag, lease, or stuck-job readiness checks.",
+        )
+    else:
+        queue = CheckResult(
+            id="queue_worker_health",
+            category="runtime",
+            title=QUEUE_AND_WORKER_HEALTH_ARE_VISIBLE_VALUE,
+            status="pass",
+            detail=f"{len(queue_checks)} queue and worker readiness checks passed",
+        )
+    return api_checks, queue
+
+
+def _app_readiness_findings(
+    status: int,
+    payload: Any,
+    detail: str,
+    checks: dict[str, Any],
+    *,
+    deployment_profile: str,
+    allow_lifecycle_mutation: bool,
+    allow_release_transition: bool,
+) -> list[CheckResult]:
+    release_transition = (
+        bool(checks) and allow_release_transition and _expected_release_transition_only(payload)
+    )
+    failures = []
+    if not release_transition:
+        for check_id, raw_check in checks.items():
+            if _readiness_check_passes(raw_check) or (
+                allow_lifecycle_mutation
+                and check_id == "lifecycle_recovery"
+                and _expected_lifecycle_state(raw_check)
+            ):
+                continue
+            check = raw_check if isinstance(raw_check, dict) else {}
+            failures.append(
+                CheckResult(
+                    id=str(check.get("id") or check_id),
+                    category=str(check.get("category") or "runtime"),
+                    title=str(check.get("title") or check_id),
+                    status="fail",
+                    detail=_truncate_detail(
+                        str(
+                            check.get("detail")
+                            or check.get("error")
+                            or check.get("state_message")
+                            or detail
+                            or f"HTTP {status}"
+                        )
+                    ),
+                    remediation=str(check.get("remediation") or "").strip()
+                    or "Resolve this readiness check, then rerun flow-steward doctor.",
+                )
+            )
+    if failures:
+        return failures
+    ready = bool(checks) and (
+        status == 200
+        or release_transition
+        or (allow_lifecycle_mutation and _expected_lifecycle_mutation_only(payload))
+    )
+    return [
+        CheckResult(
+            id="api_ready",
+            category="runtime",
+            title=API_READINESS_ENDPOINT_IS_REACHABLE_VALUE,
+            status="pass" if ready else "fail",
+            detail=_runtime_check_detail(payload) if ready else detail or f"HTTP {status}",
+            remediation=(
+                ""
+                if ready
+                else f"Start {_operator_container('fs-app', deployment_profile)} and fix failing "
+                "/health/ready checks."
+            ),
+        )
+    ]
+
+
+def _readiness_check_passes(check: Any) -> bool:
+    return isinstance(check, dict) and check.get("ok") is True
+
+
 def _check_api_readiness(
     base_url: str,
     *,
@@ -275,63 +439,14 @@ def _check_api_readiness(
     allow_lifecycle_mutation: bool = False,
     allow_release_transition: bool = False,
 ) -> CheckResult:
-    if not base_url:
-        return CheckResult(
-            id="api_ready",
-            category="runtime",
-            title=API_READINESS_ENDPOINT_IS_REACHABLE_VALUE,
-            status="fail",
-            detail="No app base URL resolved.",
-            remediation="Pass --base-url or set FS_PUBLIC_BASE_URL/APP_PORT.",
-        )
-    status, payload, detail = _http_json(_join_url(base_url, "/health/ready"), timeout=timeout)
-    ready = status == 200 and isinstance(payload, dict) and bool(payload.get("ready"))
-    if allow_lifecycle_mutation and _expected_lifecycle_mutation_only(payload):
-        ready = True
-    if allow_release_transition and _expected_release_transition_only(payload):
-        ready = True
-    if ready:
-        return CheckResult(
-            id="api_ready",
-            category="runtime",
-            title=API_READINESS_ENDPOINT_IS_REACHABLE_VALUE,
-            status="pass",
-            detail=_runtime_check_detail(payload),
-        )
-    checks_raw = payload.get("checks") if isinstance(payload, dict) else None
-    checks = checks_raw if isinstance(checks_raw, dict) else {}
-    for check_id, raw_check in checks.items():
-        check = raw_check if isinstance(raw_check, dict) else {}
-        if bool(check.get("ok")):
-            continue
-        return CheckResult(
-            id=str(check.get("id") or check_id),
-            category=str(check.get("category") or "runtime"),
-            title=str(check.get("title") or check_id),
-            status="fail",
-            detail=_truncate_detail(
-                str(
-                    check.get("detail")
-                    or check.get("error")
-                    or check.get("state_message")
-                    or detail
-                    or f"HTTP {status}"
-                )
-            ),
-            remediation=str(check.get("remediation") or "").strip()
-            or "Resolve this readiness check, then rerun flow-steward doctor.",
-        )
-    return CheckResult(
-        id="api_ready",
-        category="runtime",
-        title=API_READINESS_ENDPOINT_IS_REACHABLE_VALUE,
-        status="fail",
-        detail=detail or _runtime_check_detail(payload) or f"HTTP {status}",
-        remediation=(
-            f"Start {_operator_container('fs-app', deployment_profile)} and fix failing "
-            "/health/ready checks."
-        ),
+    api_checks, _ = _check_app_readiness(
+        base_url,
+        deployment_profile=deployment_profile,
+        timeout=timeout,
+        allow_lifecycle_mutation=allow_lifecycle_mutation,
+        allow_release_transition=allow_release_transition,
     )
+    return api_checks[0]
 
 
 def _check_queue_worker_health(
@@ -341,53 +456,14 @@ def _check_queue_worker_health(
     allow_lifecycle_mutation: bool = False,
     allow_release_transition: bool = False,
 ) -> CheckResult:
-    if not base_url:
-        return CheckResult(
-            id="queue_worker_health",
-            category="runtime",
-            title=QUEUE_AND_WORKER_HEALTH_ARE_VISIBLE_VALUE,
-            status="fail",
-            detail="No app base URL resolved.",
-            remediation="Pass --base-url or set FS_PUBLIC_BASE_URL/APP_PORT.",
-        )
-    status, payload, detail = _http_json(_join_url(base_url, "/health/ready"), timeout=timeout)
-    ready = status == 200 and isinstance(payload, dict) and bool(payload.get("ready"))
-    if allow_lifecycle_mutation and _expected_lifecycle_mutation_only(payload):
-        ready = True
-    if allow_release_transition and _expected_release_transition_only(payload):
-        ready = True
-    if ready:
-        checks_raw = payload.get("checks")
-        checks: dict[Any, Any] = checks_raw if isinstance(checks_raw, dict) else {}
-        queue_checks = (
-            "worker_manager",
-            "queue_lag",
-            "queue_delivery",
-            "lease_health",
-            "stuck_jobs",
-        )
-        failed = [
-            name
-            for name in queue_checks
-            if name not in checks or not bool((checks.get(name) or {}).get("ok"))
-        ]
-        if not failed:
-            return CheckResult(
-                id="queue_worker_health",
-                category="runtime",
-                title=QUEUE_AND_WORKER_HEALTH_ARE_VISIBLE_VALUE,
-                status="pass",
-                detail=f"{len(queue_checks)} queue and worker readiness checks passed",
-            )
-        detail = "failed or missing checks: " + ", ".join(failed)
-    return CheckResult(
-        id="queue_worker_health",
-        category="runtime",
-        title=QUEUE_AND_WORKER_HEALTH_ARE_VISIBLE_VALUE,
-        status="fail",
-        detail=detail or _runtime_check_detail(payload) or f"HTTP {status}",
-        remediation="Fix RabbitMQ, worker manager, queue lag, lease, or stuck-job readiness checks.",
+    _, queue = _check_app_readiness(
+        base_url,
+        deployment_profile="scalable",
+        timeout=timeout,
+        allow_lifecycle_mutation=allow_lifecycle_mutation,
+        allow_release_transition=allow_release_transition,
     )
+    return queue
 
 
 def _check_db_connectivity(env: dict[str, str], *, timeout: float) -> CheckResult:

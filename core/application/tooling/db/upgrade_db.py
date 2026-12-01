@@ -329,7 +329,12 @@ def baseline_migration_history(
                 for phase in upgrade_phases.UPGRADE_PHASES
                 if phase.phase_id not in upgrade_phases.recorded_phases(conn)
             ]
-            if state["pending"] or state["drifted"] or missing_phases:
+            if state["drifted"]:
+                raise RuntimeError(
+                    "Applied database migrations differ from this release: "
+                    + ", ".join(state["drifted"])
+                )
+            if state["pending"] or missing_phases:
                 raise RuntimeError(
                     "Migration history already exists but does not match this release; "
                     "use flow-steward database upgrade after verifying a backup."

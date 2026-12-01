@@ -500,7 +500,7 @@ def test_deployment_doctor_host_probe_mode_runs_live_checks_in_current_process(
 ) -> None:
     repo = _write_ready_repo(tmp_path)
     seen: list[str] = []
-    http_base_urls: list[str] = []
+    readiness_urls: list[str] = []
 
     def _pass(check_id: str):
         def _inner(*_args, **_kwargs):
@@ -514,38 +514,26 @@ def test_deployment_doctor_host_probe_mode_runs_live_checks_in_current_process(
 
         return _inner
 
-    def _http_pass(check_id: str):
-        def _inner(
-            base_url: str,
-            *,
-            timeout: float,
-            # AC17-R106: the real checks now take the profile so their remediation can
-            # name a container this installation runs.
-            deployment_profile: str = "scalable",
-            allow_lifecycle_mutation: bool = False,
-            allow_release_transition: bool = False,
-        ):
-            del timeout, deployment_profile
-            del allow_lifecycle_mutation, allow_release_transition
-            seen.append(check_id)
-            http_base_urls.append(base_url)
-            return CheckResult(
-                id=check_id,
-                category="runtime",
-                title=check_id,
-                status="pass",
-            )
+    def _readiness_response(url: str, *, timeout: float):
+        readiness_urls.append(url)
+        return (
+            200,
+            {
+                "ready": True,
+                "checks": {
+                    "worker_manager": {"ok": True},
+                    "queue_lag": {"ok": True},
+                    "queue_delivery": {"ok": True},
+                    "lease_health": {"ok": True},
+                    "stuck_jobs": {"ok": True},
+                },
+            },
+            "",
+        )
 
-        return _inner
-
-    monkeypatch.setattr(doctor, "_check_api_readiness", _http_pass("api_ready"))
+    monkeypatch.setattr(doctor._live, "_http_json", _readiness_response)
     monkeypatch.setattr(doctor, "_check_db_connectivity", _pass("db_connectivity"))
     monkeypatch.setattr(doctor, "_check_queue_connectivity", _pass("rabbitmq_socket"))
-    monkeypatch.setattr(
-        doctor,
-        "_check_queue_worker_health",
-        _http_pass("queue_worker_health"),
-    )
     monkeypatch.setattr(doctor, "_check_mcp_auth_readiness", _pass("mcp_auth"))
     monkeypatch.setattr(doctor, "_check_compose_runtime_services", _pass("compose_runtime"))
 
@@ -560,36 +548,24 @@ def test_deployment_doctor_host_probe_mode_runs_live_checks_in_current_process(
     )
 
     assert payload["ok"] is True
-    assert {
-        "api_ready",
-        "db_connectivity",
-        "rabbitmq_socket",
-        "queue_worker_health",
-        "mcp_auth",
-        "compose_runtime",
-    } <= set(seen)
-    assert "runtime_python_dependencies" not in {check["id"] for check in payload["checks"]}
-    assert http_base_urls == ["http://fs-app:8099", "http://fs-app:8099"]
+    assert set(seen) == {"db_connectivity", "rabbitmq_socket", "mcp_auth", "compose_runtime"}
+    check_ids = {check["id"] for check in payload["checks"]}
+    assert {"api_ready", "queue_worker_health"} <= check_ids
+    assert "runtime_python_dependencies" not in check_ids
+    assert readiness_urls == ["http://fs-app:8099/health/ready"]
 
 
 def test_deployment_doctor_live_failure_blocks_ok(tmp_path: Path, monkeypatch) -> None:
     repo = _write_ready_repo(tmp_path)
 
     monkeypatch.setattr(
-        doctor,
-        "_check_api_readiness",
-        lambda *_args, **_kwargs: CheckResult(
-            id="api_ready",
-            category="runtime",
-            title="API readiness endpoint is reachable",
-            status="fail",
-            detail="connection refused",
-        ),
+        doctor._live,
+        "_http_json",
+        lambda *_args, **_kwargs: (0, {}, "connection refused"),
     )
     for name, check_id in (
         ("_check_db_connectivity", "db_connectivity"),
         ("_check_queue_connectivity", "rabbitmq_socket"),
-        ("_check_queue_worker_health", "queue_worker_health"),
         ("_check_mcp_auth_readiness", "mcp_auth"),
         ("_check_compose_runtime_services", "compose_runtime"),
     ):
@@ -614,7 +590,10 @@ def test_deployment_doctor_live_failure_blocks_ok(tmp_path: Path, monkeypatch) -
     )
 
     assert payload["ok"] is False
-    assert payload["summary"]["fail"] == 1
+    assert {row["id"]: row["detail"] for row in payload["checks"] if row["status"] == "fail"} == {
+        "api_ready": "connection refused",
+        "queue_worker_health": "connection refused",
+    }
 
 
 def test_warm_cli_resolves_internal_compose_application_url(monkeypatch) -> None:
@@ -671,6 +650,117 @@ def test_queue_worker_health_uses_public_readiness_evidence(monkeypatch) -> None
 
     assert check.status == "pass"
     assert requested_urls == ["http://fs-app:8099/health/ready"]
+
+
+@pytest.mark.parametrize(
+    ("scope", "allow_lifecycle_mutation", "queue_state", "expected_failures"),
+    [
+        pytest.param(
+            "release_upgrade",
+            True,
+            "healthy",
+            {"security_posture", "workflow_knowledge_sync"},
+            id="derived-failures-with-healthy-queue",
+        ),
+        pytest.param(
+            "release_upgrade",
+            True,
+            "failed",
+            {"security_posture", "workflow_knowledge_sync", "queue_lag", "queue_worker_health"},
+            id="genuine-queue-failure",
+        ),
+        pytest.param(
+            "release_upgrade",
+            True,
+            "missing",
+            {"security_posture", "workflow_knowledge_sync", "queue_worker_health"},
+            id="missing-queue-evidence",
+        ),
+        pytest.param(
+            "other",
+            True,
+            "healthy",
+            {"security_posture", "workflow_knowledge_sync", "lifecycle_recovery"},
+            id="unrelated-recovery",
+        ),
+        pytest.param(
+            "release_upgrade",
+            False,
+            "healthy",
+            {"security_posture", "workflow_knowledge_sync", "lifecycle_recovery"},
+            id="ordinary-doctor-preserves-recovery",
+        ),
+    ],
+)
+def test_live_doctor_preserves_readiness_blockers_during_release_recovery(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    scope: str,
+    allow_lifecycle_mutation: bool,
+    queue_state: str,
+    expected_failures: set[str],
+) -> None:
+    raw_checks = {
+        "postgres": {"ok": True},
+        "worker_manager": {"ok": True},
+        "security_posture": {"ok": False},
+        "workflow_knowledge_sync": {
+            "ok": False,
+            "detail": "workflow knowledge sync is stale by 900s (limit 480s)",
+            "last_failure_reason": "",
+            "consecutive_failures": 0,
+        },
+        "queue_lag": {"ok": queue_state != "failed"},
+        "queue_delivery": {"ok": True},
+        "lease_health": {"ok": True},
+        "stuck_jobs": {"ok": True},
+        "lifecycle_recovery": {
+            "ok": False,
+            "state": "recovery_required",
+            "recovery_required_scope": scope,
+        },
+    }
+    if queue_state == "missing":
+        del raw_checks["queue_lag"]
+    monkeypatch.setattr(
+        doctor._live,
+        "_http_json",
+        lambda *_args, **_kwargs: (503, {"ready": False, "checks": raw_checks}, "HTTP 503"),
+    )
+    for name, check_id in (
+        ("_check_db_connectivity", "db_connectivity"),
+        ("_check_queue_connectivity", "rabbitmq_socket"),
+        ("_check_mcp_auth_readiness", "mcp_auth"),
+    ):
+        monkeypatch.setattr(
+            doctor,
+            name,
+            lambda *_args, check_id=check_id, **_kwargs: CheckResult(
+                id=check_id,
+                category="runtime",
+                title=check_id,
+                status="pass",
+            ),
+        )
+
+    report = run_doctor(
+        DoctorOptions(
+            repo_root=tmp_path,
+            env_file=tmp_path / ".env.prod",
+            probe_mode="host",
+            live_only=True,
+            base_url="http://fs-app:8099",
+            allow_lifecycle_mutation=allow_lifecycle_mutation,
+        )
+    )
+
+    checks = {row["id"]: row for row in report["checks"]}
+    assert {check_id for check_id, row in checks.items() if row["status"] == "fail"} == (
+        expected_failures
+    )
+    assert checks["queue_worker_health"]["status"] == (
+        "pass" if queue_state == "healthy" else "fail"
+    )
 
 
 def test_api_readiness_preserves_exact_failed_check_contract(monkeypatch) -> None:

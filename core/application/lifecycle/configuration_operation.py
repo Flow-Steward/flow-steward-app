@@ -320,6 +320,7 @@ class _ConfigurationOperationGateway:
             self.context.service.write_active_configuration(
                 self.context.candidate,
                 prepared=self.context.prepared,
+                previous=self.context.previous,
             )
             self.adapter.apply_artifacts(
                 self.context.candidate,
@@ -402,17 +403,29 @@ class _ConfigurationOperationGateway:
                     "A retained container changed its image during config apply: "
                     + ("; ".join(drift) or "no change was seen on a second look")
                 )
-            self.adapter.compare_manifests(
-                self.context.before_manifest,
-                self.after_manifest,
-                profile_transition=(
-                    self.context.previous.deployment_profile
-                    != self.context.candidate.deployment_profile
-                ),
-            )
+            self._compare_manifests(self.context.before_manifest, self.after_manifest)
         except Exception as exc:
             self._recover_and_raise(exc)
         self.preservation_verified = True
+
+    def _compare_manifests(self, before: Mapping[str, object], after: Mapping[str, object]) -> None:
+        previous_target = self.context.previous_target
+        target = self.context.target
+        profile_transition = previous_target.deployment_profile != target.deployment_profile
+        acme_overlay = f"infra/docker/{target.deployment_profile}/tls-bundled-acme.yaml"
+        allowed_new_volume = None
+        if (
+            not profile_transition
+            and acme_overlay in target.compose_files
+            and acme_overlay not in previous_target.compose_files
+        ):
+            allowed_new_volume = f"{target.project_name}_fs-{target.deployment_profile}-acme"
+        self.adapter.compare_manifests(
+            before,
+            after,
+            profile_transition=profile_transition,
+            allowed_new_volume=allowed_new_volume,
+        )
 
     def _execute_commit_pending(self) -> None:
         try:
@@ -422,6 +435,26 @@ class _ConfigurationOperationGateway:
 
     def _recover_and_raise(self, cause: Exception) -> NoReturn:
         failure_details = _configuration_failure_details(cause)
+        recovery_failure = LifecycleError.recovery_required(
+            code="configuration_recovery_required",
+            cause="The target configuration failed and previous runtime recovery was not verified.",
+            remediation="Inspect the operation log and restore the previous runtime.",
+            step="recovery",
+            recovery_command=_MESSAGE_FLOW_STEWARD_CONFIG_APPLY,
+            details=failure_details,
+        )
+        if self.mutated and self.context.runtime_snapshot is not None:
+            # Resume rollback itself if the process exits between restoring files and runtime.
+            try:
+                self.context.lifecycle_state.mark_recovery_required(
+                    self.context.operation_id,
+                    step=recovery_failure.step,
+                    error_code=recovery_failure.code,
+                )
+            except (OSError, ValueError) as journal_error:
+                with suppress(Exception):
+                    self._output_sink("Rollback: the recovery checkpoint could not be written.")
+                raise recovery_failure from journal_error
         restored = self._restore_previous()
         if restored:
             failure_cause = "The target configuration failed; the previous runtime was restored."
@@ -439,15 +472,7 @@ class _ConfigurationOperationGateway:
                 step="recovery",
                 details=failure_details,
             ) from cause
-        failure = LifecycleError.recovery_required(
-            code="configuration_recovery_required",
-            cause="The target configuration failed and the previous runtime is not healthy.",
-            remediation="Inspect the operation log and restore the previous runtime.",
-            step="recovery",
-            recovery_command=_MESSAGE_FLOW_STEWARD_CONFIG_APPLY,
-        )
-        failure.details.update(failure_details)
-        raise failure from cause
+        raise recovery_failure from cause
 
     def _restore_previous(self) -> bool:
         """Restore the previous runtime; every stage says in the operation log how it went.
@@ -487,14 +512,7 @@ class _ConfigurationOperationGateway:
                 operation_id=self.context.operation_id,
                 stage="after",
             )
-            self.adapter.compare_manifests(
-                self.context.before_manifest,
-                recovered,
-                profile_transition=(
-                    self.context.previous.deployment_profile
-                    != self.context.candidate.deployment_profile
-                ),
-            )
+            self._compare_manifests(self.context.before_manifest, recovered)
             say("Rollback: verified; the data is as it was before the apply.")
             return True
         except Exception as exc:

@@ -26,6 +26,7 @@ from core.infrastructure.installer.gateway_support import (
     _TOKEN_ORG_OPENCONTAINERS_IMAGE_REVISION,
     _read_env,
 )
+from core.infrastructure.lifecycle.configuration_store import LifecycleConfigurationStore
 
 if TYPE_CHECKING:
     from core.infrastructure.installer.gateway import DockerInstallerGateway
@@ -374,14 +375,19 @@ class WorkerScaleOperations:
         notices, self.notices = tuple(self.notices), []
         return notices
 
-    def installed_config(self: DockerInstallerGateway, recorded: InstallConfig) -> InstallConfig:
+    def installed_config(
+        self: DockerInstallerGateway, recorded: InstallConfig, *, resume_environment: bool = False
+    ) -> InstallConfig:
         """The applied configuration of a completed installation, or what the journal recorded.
 
         The installer journal keeps the configuration of the install itself; every later
         `config apply` changes stack.toml only (measured on a live Scalable: stack.toml,
         .env.prod and fs-app held three trusted proxies, the journal still two).
         """
-        active = self._configuration.store.read_active()
+        store = self._configuration.store
+        if resume_environment and isinstance(store, LifecycleConfigurationStore):
+            store.recover_installer_environment()
+        active = store.read_active()
         if active is None:
             return recorded
         return InstallConfig.model_validate(active.model_dump(mode="json"))

@@ -105,7 +105,7 @@ def test_operation_log_uses_installed_project_root_outside_container_workdir(
     assert log.path.parent == project_root / ".flow-steward/logs"
 
 
-def test_backup_gateway_uses_installed_dedicated_key(
+def test_backup_gateway_uses_installation_owned_support(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -127,10 +127,19 @@ def test_backup_gateway_uses_installed_dedicated_key(
     monkeypatch.setattr(cli_runtime, "_REPO_ROOT", tmp_path)
     runtime = CLIRuntime()
     runtime.__dict__["configuration_service"] = configuration
+    shared_runtime_logs = tmp_path / "logs/runtime"
+    shared_runtime_logs.parent.mkdir()
+    shared_runtime_logs.write_text("unavailable for backup logging", encoding="utf-8")
 
     service = runtime._build_backup_service()
 
     assert service._gateway._key_source() == "installed-backup-key"
+    log = service._gateway.open_log("backup-create")
+    try:
+        assert log.path.parent == tmp_path / ".flow-steward/operations/logs"
+    finally:
+        log.close()
+    assert shared_runtime_logs.read_text(encoding="utf-8") == "unavailable for backup logging"
 
 
 @pytest.mark.parametrize(

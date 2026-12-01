@@ -139,6 +139,21 @@ def test_the_release_check_stops_an_update_that_carries_the_migration() -> None:
 
 
 @pytest.mark.usefixtures("released_097_database")
+def test_release_check_excludes_checksum_drift_from_migration_signal(monkeypatch) -> None:
+    monkeypatch.setattr(
+        upgrade_db.migration_runner,
+        "inspect_migrations",
+        lambda _conn: {"pending": [], "drifted": [MIGRATION]},
+    )
+
+    with pytest.raises(RuntimeError, match="Applied database migrations differ") as error:
+        upgrade_db.baseline_migration_history(author="installer")
+
+    assert _RELEASE_MIGRATION_REFUSAL not in str(error.value)
+    assert MIGRATION in str(error.value)
+
+
+@pytest.mark.usefixtures("released_097_database")
 def test_database_status_reports_the_migration_as_pending_despite_a_stamped_fingerprint() -> None:
     status = upgrade_db.inspect_database_upgrade()
 

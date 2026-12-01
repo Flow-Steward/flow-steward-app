@@ -67,7 +67,7 @@ class FakeGateway:
     def product_url(self, config):
         return f"https://{config.public_host}:{config.public_port}"
 
-    def installed_config(self, recorded):
+    def installed_config(self, recorded, *, resume_environment=False):
         return self.active_config or recorded
 
     def take_notices(self):

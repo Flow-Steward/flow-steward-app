@@ -36,6 +36,7 @@ from core.application.lifecycle.errors import (
     CandidateReadinessProbePendingError,
     LifecycleError,
 )
+from core.application.lifecycle.preservation_service import PreservationService
 from core.application.lifecycle.stack_service import (
     StackContainerRollbackState,
     StackContainerState,
@@ -64,6 +65,7 @@ from core.infrastructure.lifecycle.configuration_store import LifecycleConfigura
 from core.infrastructure.lifecycle.docker_gateway import DockerLifecycleGateway
 from core.infrastructure.lifecycle.preservation_repository import PreservationManifestStore
 from core.infrastructure.lifecycle.state_store import LifecycleStateStore
+from tests.unit.lifecycle.test_preservation_service import FakePreservationRepository
 
 
 class FakeConfigurationGateway:
@@ -219,8 +221,15 @@ class FakeConfigurationGateway:
         self.calls.append(f"recovery_health:{config.public_host}")
         return not self.fail_restore_health
 
-    def compare_manifests(self, before, after, *, profile_transition: bool = False) -> None:
-        del profile_transition
+    def compare_manifests(
+        self,
+        before,
+        after,
+        *,
+        profile_transition: bool = False,
+        allowed_new_volume: str | None = None,
+    ) -> None:
+        del profile_transition, allowed_new_volume
         self.calls.append(f"compare:{before['public_host']}:{after['public_host']}")
 
 
@@ -1889,6 +1898,38 @@ def test_apply_owns_validation_manifest_runtime_health_and_commit(tmp_path: Path
     ]
 
 
+@pytest.mark.parametrize("crash_after", ("", "stack.toml"), ids=("complete", "interrupted"))
+def test_apply_publishes_a_new_active_revision_after_environment_switch(
+    tmp_path: Path, crash_after: str
+) -> None:
+    service = _service(tmp_path, gateway=FakeConfigurationGateway())
+    store = CrashDuringActivePublicationStore(tmp_path, "")
+    service.store = store
+    previous = DeploymentConfig(environment="development", public_host="old.example.test")
+    production = previous.model_copy(update={"environment": "production"})
+    service.store.write_active(previous)
+    _write_lifecycle_secret_environment(tmp_path / ".env")
+    prepared = service.prepare_transition_environment(previous, production)
+    service.stage_transition_environment(previous, production, prepared)
+    service.mark_active(previous, production, prepared)
+    assert service.store.active_publication_matches(production)
+    service.set(ConfigurationPatch(public_host="new.example.test"))
+    request = ConfigApplyRequest()
+    if crash_after:
+        store.crash_after = crash_after
+        with pytest.raises(SimulatedCrash, match=crash_after):
+            service.apply(request)
+        assert LifecycleConfigurationStore(tmp_path).read_active() == production
+
+    result = service.apply(request)
+
+    expected = production.model_copy(update={"public_host": "new.example.test"})
+    assert result.active == expected
+    reopened = LifecycleConfigurationStore(tmp_path)
+    assert reopened.read_active() == expected
+    assert reopened.active_publication_matches(expected)
+
+
 def test_apply_preserves_source_compact_environment_for_runtime_export(tmp_path: Path) -> None:
     gateway = FakeConfigurationGateway()
     service = _service(tmp_path, gateway=gateway)
@@ -3141,6 +3182,206 @@ def _candidate_readiness_report(
         core_failed=len(failed_check_ids),
         process_exit_code=1 if failed_check_ids else 0,
     )
+
+
+_ACME_COMPOSE_PROJECT = "tls-apply-test"
+_ACME_VOLUME = "tls-apply-test_fs-scalable-acme"
+_POSTGRES_VOLUME = "tls-apply-test_fs-postgres"
+
+
+class _AcmeConfigurationDocker(_ArtifactDocker):
+    def __init__(self, project_root: Path) -> None:
+        super().__init__(project_root)
+        self.volume_ids = {_POSTGRES_VOLUME: "1" * 64}
+        self.new_volume_ids = {_ACME_VOLUME: "2" * 64}
+        self.fail_activation = False
+        self.fail_restore = False
+        self.interrupt_restore = False
+
+    def capture(self, project_name: str) -> SimpleNamespace:
+        assert project_name == _ACME_COMPOSE_PROJECT
+        return SimpleNamespace(
+            fields={
+                "compose_project": project_name,
+                "durable_volumes": tuple(
+                    {"name": name, "volume_id": volume_id}
+                    for name, volume_id in sorted(self.volume_ids.items())
+                ),
+            }
+        )
+
+    def apply_configuration(self, target: ComposeTarget, **kwargs) -> None:
+        super().apply_configuration(target, **kwargs)
+        assert "infra/docker/scalable/tls-bundled-acme.yaml" in target.compose_files
+        self.volume_ids.update(self.new_volume_ids)
+        if self.fail_activation:
+            raise StackGatewayError(action="configuration_apply", detail="activation failed")
+
+    def runtime_images_match(
+        self, _target: ComposeTarget, _snapshot: StackRollbackSnapshot
+    ) -> bool:
+        return True
+
+    def restore(self, target: ComposeTarget, **kwargs) -> bool:
+        if self.interrupt_restore:
+            raise SimulatedCrash("process disappeared before restoring runtime")
+        # Rolling back the Compose topology does not remove a named ACME volume.
+        return not self.fail_restore and super().restore(target, **kwargs)
+
+    def status(self, target: ComposeTarget) -> StackRuntimeState:
+        snapshot = self.restore_calls[-1][1]["snapshot"]
+        primary = next(item for item in snapshot.services if item.service == "fs-app")
+        return StackRuntimeState(
+            project_name=target.project_name,
+            services=(
+                StackContainerState(
+                    service=primary.service,
+                    container_id=primary.container_id,
+                    container_name="tls-apply-test-fs-app-1",
+                    state="running" if primary.topology == "running" else "exited",
+                ),
+            ),
+        )
+
+
+@pytest.fixture
+def acme_configuration_apply(
+    tmp_path: Path,
+) -> tuple[ConfigurationService, _AcmeConfigurationDocker]:
+    docker = _AcmeConfigurationDocker(tmp_path)
+    service = _service(tmp_path, installed_identity=_ACME_COMPOSE_PROJECT)
+    service.gateway = ConfigurationLifecycleGateway(
+        project_root=tmp_path,
+        docker=docker,  # type: ignore[arg-type]
+        preservation=PreservationService(
+            repository=FakePreservationRepository(), docker_gateway=docker
+        ),
+        manifest_store=PreservationManifestStore(tmp_path),
+        readiness_service=SimpleNamespace(check=_candidate_readiness_report),
+        release_provider=lambda: "0.9.31",
+    )
+    provided = DeploymentConfig(
+        tls_mode="provided",
+        public_host="provided.example.test",
+        certificate_path="operator/site.crt",
+        private_key_path="operator/site.key",
+    )
+    _write_certificate_pair(
+        tmp_path / provided.certificate_path,
+        tmp_path / provided.private_key_path,
+        host=provided.public_host,
+    )
+    service.store.write_active(provided)
+    _write_lifecycle_secret_environment(tmp_path / ".env")
+    service.set(
+        ConfigurationPatch(
+            tls_mode="acme",
+            public_host="acme.example.test",
+            acme_contact="operator@example.test",
+            acme_directory_url="https://ca.example.test/directory",
+        )
+    )
+    return service, docker
+
+
+def test_apply_allows_new_bundled_acme_volume(
+    acme_configuration_apply: tuple[ConfigurationService, _AcmeConfigurationDocker],
+) -> None:
+    service, _docker = acme_configuration_apply
+
+    applied = service.apply(ConfigApplyRequest())
+
+    assert applied.active.tls_mode == "acme"
+    assert applied.active.public_host == "acme.example.test"
+    assert applied.preservation_verified is True
+    assert service.store.read_pending() is None
+
+
+def test_apply_resumed_rollback_allows_retained_bundled_acme_volume(
+    acme_configuration_apply: tuple[ConfigurationService, _AcmeConfigurationDocker],
+    tmp_path: Path,
+) -> None:
+    service, docker = acme_configuration_apply
+    docker.fail_activation = True
+    docker.fail_restore = True
+    request = ConfigApplyRequest()
+    with pytest.raises(LifecycleError) as failed_apply:
+        service.apply(request)
+    assert failed_apply.value.code == "configuration_recovery_required"
+    operation_id = failed_apply.value.operation_id
+    assert operation_id is not None
+
+    docker.fail_restore = False
+    state = LifecycleStateStore(tmp_path)
+    resumed = ConfigurationService(
+        store=service.store, gateway=service.gateway, lifecycle_state=state
+    )
+    recovered = resumed.apply(request)
+
+    assert recovered.operation_id == operation_id
+    assert recovered.runtime_restored is True
+    assert recovered.preservation_verified is True
+    assert recovered.active.tls_mode == "provided"
+    assert recovered.active.public_host == "provided.example.test"
+    assert resumed.store.read_pending() is not None
+    journal = state.load_journal(operation_id)
+    assert journal is not None
+    assert journal.last_error_code == "configuration_recovery_completed"
+
+
+def test_apply_resumes_rollback_after_process_disappears_during_restoration(
+    acme_configuration_apply: tuple[ConfigurationService, _AcmeConfigurationDocker],
+    tmp_path: Path,
+) -> None:
+    service, docker = acme_configuration_apply
+    docker.fail_activation = True
+    docker.interrupt_restore = True
+    request = ConfigApplyRequest()
+
+    with pytest.raises(SimulatedCrash, match="process disappeared before restoring runtime"):
+        service.apply(request)
+
+    # The gateway restores files before asking Docker to restore the containers.
+    assert service.store.read_active().tls_mode == "provided"
+    state = LifecycleStateStore(tmp_path)
+    (interrupted,) = state.unfinished_journals()
+    assert interrupted.status is LifecycleOperationStatus.RECOVERY_REQUIRED
+
+    docker.interrupt_restore = False
+    resumed = ConfigurationService(
+        store=service.store, gateway=service.gateway, lifecycle_state=state
+    )
+    recovered = resumed.apply(request)
+
+    assert recovered.operation_id == interrupted.operation_id
+    assert recovered.runtime_restored is True
+    assert recovered.preservation_verified is True
+    assert recovered.active.tls_mode == "provided"
+    assert resumed.store.read_pending() is not None
+
+
+@pytest.mark.parametrize(
+    "unexpected_name",
+    ("tls-apply-test_unrelated", _POSTGRES_VOLUME),
+    ids=("new-unrelated-volume", "replaced-baseline-volume"),
+)
+def test_apply_bundled_acme_rejects_unexpected_volume_drift(
+    acme_configuration_apply: tuple[ConfigurationService, _AcmeConfigurationDocker],
+    unexpected_name: str,
+) -> None:
+    service, docker = acme_configuration_apply
+    docker.new_volume_ids[unexpected_name] = "3" * 64
+    request = ConfigApplyRequest()
+
+    with pytest.raises(LifecycleError) as failed_apply:
+        service.apply(request)
+
+    assert failed_apply.value.code == "configuration_recovery_required"
+    assert failed_apply.value.log_path is not None
+    log = Path(failed_apply.value.log_path).read_text(encoding="utf-8")
+    assert "Rollback: the previous runtime is ready." in log
+    assert "Configuration apply preservation checks failed" in log
+    assert service.store.read_pending() is not None
 
 
 @pytest.mark.parametrize(

@@ -417,6 +417,7 @@ class ImageProvenanceOperations:
                 "MCP_IMAGE_DIGEST": mcp_image_id,
                 "MCP_IMAGE_REVISION": revision,
             },
+            publish_active=True,
         )
         log.write("Durable Production image provenance is ready.")
 

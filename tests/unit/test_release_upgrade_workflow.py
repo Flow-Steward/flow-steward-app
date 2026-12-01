@@ -114,10 +114,12 @@ def test_release_request_accepts_explicit_backup_waiver():
     assert ReleaseUpgradeRequest(skip_db_backup=True).skip_db_backup is True
 
 
-def test_upgrade_automates_maintenance_backup_and_healthy_reopen(workflow):
+def test_upgrade_without_migrations_reopens_without_creating_a_backup(workflow):
     harness, events, maintenance, _, _, state, _ = workflow
     result = harness.service.upgrade(ReleaseUpgradeRequest())
-    assert events == ["maintenance_on", "backup", "activate", "maintenance_off"]
+    assert events == ["maintenance_on", "activate", "maintenance_off"]
+    assert result.preflight["backup_path"] == ""
+    assert result.preflight["migration_required"] is False
     assert result.status == "upgraded"
     assert result.maintenance_status.status == "disabled"
     assert result.next_steps == ()
@@ -132,8 +134,8 @@ def test_upgrade_runs_target_migrations_then_resumes_activation(workflow, skip):
     result = harness.service.upgrade(ReleaseUpgradeRequest(skip_db_backup=skip))
     assert events == [
         "maintenance_on",
-        *([] if skip else ["backup"]),
         "activate",
+        *([] if skip else ["backup"]),
         "migrate",
         "activate",
         "maintenance_off",
@@ -152,7 +154,7 @@ def test_failure_keeps_maintenance_enabled(workflow, failure):
         ["error"]
         if failure == "activation"
         else ["migration_required", "upgraded"]
-        if failure == "migration"
+        if failure in {"backup", "migration"}
         else ["upgraded"]
     )
     with pytest.raises(RuntimeError):
@@ -160,17 +162,22 @@ def test_failure_keeps_maintenance_enabled(workflow, failure):
     assert maintenance.phase == "enabled"
     assert state.journal.completed is False
     if failure == "backup":
-        assert "activate" not in events
+        assert events == ["maintenance_on", "activate", "backup"]
+        assert state.journal.migration_required
+        assert not state.journal.backup_completed
 
 
-def test_resume_after_activation_failure_reuses_verified_backup(workflow):
+@pytest.mark.parametrize("needs_migration", [False, True])
+def test_resume_after_activation_failure_only_reuses_backup_for_migration(
+    workflow, needs_migration
+):
     harness, events, _, _, _, _, outcomes = workflow
-    outcomes[:] = ["error"]
-    with pytest.raises(RuntimeError):
+    outcomes[:] = ["migration_required", "error"] if needs_migration else ["error"]
+    with pytest.raises(RuntimeError, match="activation failed"):
         harness.service.upgrade(ReleaseUpgradeRequest())
     outcomes[:] = ["upgraded"]
     harness.service.upgrade(ReleaseUpgradeRequest())
-    assert events.count("backup") == 1
+    assert events.count("backup") == int(needs_migration)
     assert events[-1] == "maintenance_off"
 
 
@@ -182,7 +189,7 @@ def test_resume_after_health_failure_does_not_activate_or_backup_again(workflow)
     maintenance.fail_disable = False
     harness.service.upgrade(ReleaseUpgradeRequest())
     assert events.count("activate") == 1
-    assert events.count("backup") == 1
+    assert "backup" not in events
     assert maintenance.phase == "disabled"
 
 
@@ -197,13 +204,54 @@ def test_resume_preserves_explicit_backup_waiver(workflow):
 
 
 def test_backup_failure_can_be_resumed_with_explicit_waiver(workflow):
-    harness, events, _, backup, _, state, _ = workflow
+    harness, events, _, backup, _, state, outcomes = workflow
     backup.fail = True
-    with pytest.raises(RuntimeError):
+    outcomes[:] = ["migration_required", "upgraded"]
+    with pytest.raises(RuntimeError, match="backup failed"):
         harness.service.upgrade(ReleaseUpgradeRequest())
     harness.service.upgrade(ReleaseUpgradeRequest(skip_db_backup=True))
     assert state.journal.prepared.skip_db_backup is True
-    assert events.count("backup") == 1
+    assert events == [
+        "maintenance_on",
+        "activate",
+        "backup",
+        "migrate",
+        "activate",
+        "maintenance_off",
+    ]
+
+
+@pytest.mark.parametrize("waiver_requested", [False, True])
+def test_resume_rejects_stale_backup_policy_review(workflow, waiver_requested):
+    from core.application.release.upgrade_workflow import ReleaseUpgradeJournal
+
+    harness, events, maintenance, _, _, state, _ = workflow
+    baseline = harness.service.prepare_upgrade(ReleaseUpgradeRequest())
+    maintenance.phase = "enabled"
+    state.journal = ReleaseUpgradeJournal(
+        prepared=baseline,
+        maintenance_enabled=True,
+        activation_started=True,
+        migration_required=True,
+    )
+    reviewed = harness.service.prepare_upgrade(
+        ReleaseUpgradeRequest(skip_db_backup=waiver_requested)
+    )
+    if waiver_requested:
+        state.journal = state.journal.model_copy(
+            update={"backup_completed": True, "backup_path": "/backups/upgrade.dump.enc"}
+        )
+    else:
+        state.journal = state.journal.model_copy(
+            update={"prepared": baseline.model_copy(update={"skip_db_backup": True})}
+        )
+
+    with pytest.raises(LifecycleError) as error:
+        harness.service.upgrade(reviewed)
+
+    assert error.value.code == "release_upgrade_state_changed"
+    assert events == []
+    assert state.journal.prepared.skip_db_backup is not waiver_requested
 
 
 def test_dry_run_does_not_change_maintenance_or_create_backup(workflow):
@@ -235,21 +283,64 @@ def test_resume_refuses_different_target(workflow):
 
 def test_resume_refuses_lost_pre_upgrade_backup(workflow):
     harness, events, maintenance, backup, _, _, outcomes = workflow
-    outcomes[:] = ["error"]
-    with pytest.raises(RuntimeError):
+    outcomes[:] = ["migration_required", "error"]
+    with pytest.raises(RuntimeError, match="activation failed"):
         harness.service.upgrade(ReleaseUpgradeRequest())
     backup.saved.clear()
-    with pytest.raises(LifecycleError, match="backup"):
+    with pytest.raises(LifecycleError) as error:
         harness.service.upgrade(ReleaseUpgradeRequest())
-    assert events.count("activate") == 1
+    assert error.value.code == "release_backup_evidence_missing"
+    assert events.count("activate") == 2
     assert events.count("backup") == 1
+    assert events.count("migrate") == 1
     assert maintenance.phase == "enabled"
+
+
+def test_resume_legacy_upgrade_without_migration_does_not_require_backup(workflow):
+    from core.application.release.upgrade_workflow import ReleaseUpgradeJournal
+
+    harness, events, maintenance, _, _, state, _ = workflow
+    maintenance.phase = "enabled"
+    state.journal = ReleaseUpgradeJournal(
+        prepared=harness.service.prepare_upgrade(ReleaseUpgradeRequest()),
+        maintenance_enabled=True,
+        activation_started=True,
+        backup_completed=True,
+        backup_path="/backups/missing.dump.enc",
+    )
+
+    assert harness.service.upgrade(ReleaseUpgradeRequest()).status == "upgraded"
+    assert events == ["activate", "maintenance_off"]
+
+
+def test_resume_reuses_verified_backup_published_before_journal_write(workflow):
+    harness, events, _, _, _, state, outcomes = workflow
+    outcomes[:] = ["migration_required", "upgraded"]
+    save = state.save_release_upgrade
+
+    def interrupt_after_backup(journal):
+        if journal.backup_completed:
+            raise OSError("journal write interrupted")
+        save(journal)
+
+    state.save_release_upgrade = interrupt_after_backup
+    with pytest.raises(OSError, match="journal write interrupted"):
+        harness.service.upgrade(ReleaseUpgradeRequest())
+    assert state.journal.migration_required
+    assert not state.journal.backup_completed
+    assert events == ["maintenance_on", "activate", "backup"]
+
+    state.save_release_upgrade = save
+    assert harness.service.upgrade(ReleaseUpgradeRequest()).status == "upgraded"
+    assert events.count("backup") == 1
+    assert events[-3:] == ["migrate", "activate", "maintenance_off"]
 
 
 def test_cooperative_cancellation_keeps_maintenance_enabled(workflow):
     from core.application.lifecycle.contracts import CancellationToken
 
-    harness, events, maintenance, _, _, _, _ = workflow
+    harness, events, maintenance, _, _, _, outcomes = workflow
+    outcomes[:] = ["migration_required"]
     token = CancellationToken()
 
     def progress(event):
@@ -259,7 +350,7 @@ def test_cooperative_cancellation_keeps_maintenance_enabled(workflow):
     with pytest.raises(LifecycleError) as error:
         harness.service.upgrade(ReleaseUpgradeRequest(), cancellation=token, progress_sink=progress)
     assert error.value.code == "lifecycle_cancelled"
-    assert events == ["maintenance_on"]
+    assert events == ["maintenance_on", "activate"]
     assert maintenance.phase == "enabled"
 
 
@@ -312,8 +403,8 @@ def test_development_upgrade_stops_checkout_writers_right_before_activation(work
     """Owner 2026-11-21 (D3): the handoff checks the release out under running services.
 
     A development installation's Core services run code bind-mounted from that
-    checkout, so they are stopped after the verified backup and immediately before
-    activation; the installer starts them again on the new images.
+    checkout, so they are stopped immediately before activation. The installer
+    starts them again on the new images.
     """
     harness, events, *_ = workflow
     harness.service.workflow.checkout_quiesce = lambda: events.append("quiesce")
@@ -321,7 +412,7 @@ def test_development_upgrade_stops_checkout_writers_right_before_activation(work
     result = harness.service.upgrade(ReleaseUpgradeRequest())
 
     assert result.status == "upgraded"
-    assert events == ["maintenance_on", "backup", "quiesce", "activate", "maintenance_off"]
+    assert events == ["maintenance_on", "quiesce", "activate", "maintenance_off"]
 
 
 @pytest.mark.parametrize("request_kind", ("dry_run", "already_current"))
