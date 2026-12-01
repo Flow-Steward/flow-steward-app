@@ -82,13 +82,12 @@ function InvitationAnswer({ invitation, token }: Readonly<{ invitation: Invitati
       if (joined.signInAgain) {
         // Joining moved the person out of the account this session was in, so the
         // session ended: say so on the sign-in page instead of failing later.
-        const message = t("react.invitations.sign_in_again", "You joined {company}. Sign in again to open it.", { company });
         try {
           await auth.refresh();
         } catch {
           // The session is gone; the sign-in page follows either way.
         }
-        await navigate(`/login?flash=${encodeURIComponent(message)}`, { replace: true });
+        await navigate("/login?flash=invitation_joined", { replace: true });
         return;
       }
       try {

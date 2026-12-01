@@ -33656,3 +33656,6 @@ msgstr "Norėdami susieti prisijungimą, dar kartą prisijunkite slaptažodžiu 
 
 msgid "react.auth.external_sign_in_failed"
 msgstr "Išorinis prisijungimas nepavyko. Bandykite dar kartą arba kreipkitės į administratorių."
+
+msgid "react.auth.invitation_joined"
+msgstr "Prisijungėte prie įmonės. Prisijunkite dar kartą, kad ją atvertumėte."

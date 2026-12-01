@@ -33229,3 +33229,6 @@ msgstr "To link a sign-in, sign in with your password again and open the link ri
 
 msgid "react.auth.external_sign_in_failed"
 msgstr "External sign-in did not complete. Try again, or contact your administrator."
+
+msgid "react.auth.invitation_joined"
+msgstr "You joined the company. Sign in again to open it."

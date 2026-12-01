@@ -373,11 +373,13 @@ def test_target_discovery_and_explicit_workflow_call_are_independent(monkeypatch
     from core.entrypoints.mcp import server_api_tool
     from core.entrypoints.mcp.server_api_client import AppApiError
 
+    monkeypatch.setenv("FS_MCP_FORWARD_SECRET", SECRET)
     introspections = []
     delegated = []
 
     def introspect(request):
         assert request.headers["Authorization"] == "Bearer role-token"
+        assert request.headers[MCP_FORWARD_HEADER] == SECRET
         introspections.append(bool(request.url.params.get("mcp_target_permissions")))
         payload = {
             "active": True,

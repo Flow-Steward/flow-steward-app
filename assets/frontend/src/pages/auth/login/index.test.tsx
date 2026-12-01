@@ -961,6 +961,12 @@ describe("LoginPage", () => {
     expect(screen.queryByText("Home destination")).not.toBeInTheDocument();
   });
 
+  it("explains that a joined invitation needs another sign-in", () => {
+    renderLogin({ route: "/login?flash=invitation_joined" });
+
+    expect(screen.getByText("You joined the company. Sign in again to open it.")).toBeInTheDocument();
+  });
+
   it("renders normalized flash feedback as an informational notice", () => {
     renderLogin({ route: "/login?flash=external_attempt_expired" });
 

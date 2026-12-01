@@ -32170,3 +32170,6 @@ msgstr ""
 
 msgid "react.auth.external_sign_in_failed"
 msgstr ""
+
+msgid "react.auth.invitation_joined"
+msgstr ""

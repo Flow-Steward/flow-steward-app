@@ -653,9 +653,11 @@ def authorize_direct_artifact_inputs(
     authorize: ArtifactInputAuthorizer | None,
 ) -> None:
     """Authorize request-supplied artifact IDs before any provider work is claimed."""
-    if authorize is None:
-        return
     rows = _grant_request_rows(inputs, kind="artifact")
+    if not rows:
+        return
+    if authorize is None:
+        raise ServiceUnavailableError("Artifact input authorization is not available")
     for object_id in dict.fromkeys(row["id"] for row in rows):
         authorize(object_id, meta_for_grant(plane, object_id, kind="artifact"), scope)
 

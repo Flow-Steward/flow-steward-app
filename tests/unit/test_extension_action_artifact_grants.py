@@ -645,3 +645,13 @@ def test_direct_artifact_grants_use_originating_workflow_read_permission(
     assert seen == []
     execute(handles["allowed"])
     assert [grant["artifact_id"] for grant in seen] == [handles["allowed"]]
+
+
+def test_direct_artifact_inputs_require_an_authorizer():
+    from core.application.extensions.runtime_grants import authorize_direct_artifact_inputs
+    from core.application.management.errors import ServiceUnavailableError
+
+    scope = ScopeContext(account_id="account-1")
+    authorize_direct_artifact_inputs(None, [], scope=scope, authorize=None)
+    with pytest.raises(ServiceUnavailableError, match="Artifact input authorization"):
+        authorize_direct_artifact_inputs(None, ["art_fixture"], scope=scope, authorize=None)

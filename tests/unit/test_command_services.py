@@ -9770,6 +9770,7 @@ class TestExtensionCommandServices:
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
             artifact_plane=plane,
+            authorize_artifact_input=MagicMock(),
         )
         body = ExtensionActionRequest(
             input={"object_key": "in.csv"},
@@ -10182,6 +10183,15 @@ class TestExtensionCommandServices:
             create_artifact=MagicMock(),
         )
 
+    @staticmethod
+    def _artifact_tool_service(bl, plane):
+        # These tests exercise grant preparation after source access is authorized.
+        return ToolExecutionService(
+            get_logger=lambda: bl,
+            artifact_plane=plane,
+            authorize_artifact_input=MagicMock(),
+        )
+
     def test_invoke_extension_denies_foreign_read_artifact(self):
         # FS-DEEP-CAND-023: caller-supplied READ artifact id owned by another
         # account must be rejected before a presigned URL is minted.
@@ -10199,7 +10209,7 @@ class TestExtensionCommandServices:
                 }
             }
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         _raises_input_10225_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_inputs=["art_foreign"]
@@ -10304,7 +10314,7 @@ class TestExtensionCommandServices:
             "required_scopes": ["extension:invoke"],
         }
         plane = self._artifact_plane_with({})
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         _raises_input_10336_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_inputs=["art_missing"]
@@ -10348,7 +10358,7 @@ class TestExtensionCommandServices:
                 "sha256": hashlib.sha256(b"owned").hexdigest(),
             }
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         with patch(
             "core.infrastructure.extension_runtime.extension_runtime.run_extension_invocation",
@@ -10410,7 +10420,7 @@ class TestExtensionCommandServices:
                 }
             }
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         _raises_input_10442_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_inputs=["art_same"], artifact_outputs=["art_same"]
@@ -10445,7 +10455,7 @@ class TestExtensionCommandServices:
             "enabled": True,
             "required_scopes": ["extension:invoke"],
         }
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         _raises_input_10483_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_inputs=[handle.artifact_id]
@@ -10502,7 +10512,7 @@ class TestExtensionCommandServices:
             "enabled": True,
             "required_scopes": ["extension:invoke"],
         }
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         # What the subprocess was handed is the whole question here, so whatever the
         # stubbed invocation returns afterwards is not this test's business.
@@ -10555,7 +10565,7 @@ class TestExtensionCommandServices:
                 return_value="file:///tmp/artifacts/art_file/blob?method=GET"
             ),
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         _raises_input_10525_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_inputs=["art_file"]
@@ -10590,7 +10600,7 @@ class TestExtensionCommandServices:
             "enabled": True,
             "required_scopes": ["extension:invoke"],
         }
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         _raises_input_10563_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_inputs=[handle.artifact_id]
@@ -10624,7 +10634,7 @@ class TestExtensionCommandServices:
                 return_value="inmemory://artifacts/art_memory/blob?method=GET"
             ),
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         _raises_input_10600_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_inputs=["art_memory"]
@@ -10752,7 +10762,7 @@ class TestExtensionCommandServices:
         extension["enabled"] = True
         extension["required_scopes"] = ["extension:invoke"]
         bl.get_extension.return_value = extension
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         payload = service.invoke_extension(
             "acme.artifact-bridge",
@@ -10959,7 +10969,7 @@ class TestExtensionCommandServices:
         extension["enabled"] = True
         extension["required_scopes"] = ["extension:invoke"]
         bl.get_extension.return_value = extension
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         _raises_input_10948_1 = ExtensionInvokeRequest(
             request={"action": "bridge"},
@@ -11016,7 +11026,7 @@ class TestExtensionCommandServices:
                 }
             }
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         _raises_input_11011_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_inputs=["art_p9"]

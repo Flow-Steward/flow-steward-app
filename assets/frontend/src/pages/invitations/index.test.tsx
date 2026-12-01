@@ -122,7 +122,7 @@ describe("InvitationPage (ADR 0085)", () => {
 
     await waitFor(() =>
       expect(screen.getByTestId("where")).toHaveTextContent(
-        `/login?flash=${encodeURIComponent("You joined Northwind. Sign in again to open it.")}`,
+        "/login?flash=invitation_joined",
       ),
     );
     expect(auth.refresh).toHaveBeenCalled();

@@ -1057,6 +1057,16 @@ def test_company_retry_is_independent_of_the_success_destination(harness: Harnes
     assert harness.callback(state, binding).return_path == "/jobs"
 
 
+def test_generic_company_provider_start_requires_an_active_account(harness: Harness) -> None:
+    state, _binding = harness.start()
+    assert state
+
+    harness.store.accounts.pop(ACCOUNT_ID)
+    with pytest.raises(ExternalSignInRefused) as refused:
+        harness.start()
+    assert refused.value.reason == "account_unavailable"
+
+
 def test_company_start_cannot_select_another_company_provider(harness: Harness) -> None:
     harness.store.accounts["different"] = "51a174ca-b64a-404e-8718-23d0c3285941"
     with pytest.raises(ExternalSignInRefused, match="option_unavailable"):

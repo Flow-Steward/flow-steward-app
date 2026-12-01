@@ -377,10 +377,17 @@ class ExternalSignInService:
             option, installation_wide=_installation_wide(sign_in)
         ):
             self._refuse("option_unavailable", option=f"{kind}:{option_key}", path=return_path)
+        option_account_id = self._option_account(kind, option)
+        if (
+            not retry_path
+            and option_account_id
+            and (self.account_for_hint(option_account_id) != option_account_id)
+        ):
+            self._refuse("account_unavailable", option=f"{kind}:{option_key}", path=return_path)
         if retry_path:
             company_key = company_login_key(retry_path)
             account_id = self.account_for_hint(company_key, key_only=True)
-            if not account_id or link_user_id or self._option_account(kind, option) != account_id:
+            if not account_id or link_user_id or option_account_id != account_id:
                 self._refuse("option_unavailable", option=f"{kind}:{option_key}", path=return_path)
         state = new_secret_value()
         try:
