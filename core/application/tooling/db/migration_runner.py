@@ -40,6 +40,52 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from core.application.tooling.db.canonical_role_bootstrap import (
+    ROLE_BOOTSTRAP_STATE as _ROLE_BOOTSTRAP_STATE,
+)
+from core.application.tooling.db.canonical_role_bootstrap import (
+    apply_role_permissions_to_canonical_bootstrap as _apply_role_permissions_to_canonical_bootstrap,
+)
+from core.application.tooling.db.canonical_role_bootstrap import (
+    canonical_role_bootstrap_pending as canonical_role_bootstrap_pending,
+)
+from core.application.tooling.db.canonical_role_bootstrap import (
+    prepare_canonical_role_bootstrap as _prepare_canonical_role_bootstrap,
+)
+from core.application.tooling.db.migration_errors import (
+    CanonicalMigrationHistoryMissingError as CanonicalMigrationHistoryMissingError,
+)
+from core.application.tooling.db.migration_errors import (
+    EmptyMigrationError as EmptyMigrationError,
+)
+from core.application.tooling.db.migration_errors import (
+    InvalidMigrationFilenameError as InvalidMigrationFilenameError,
+)
+from core.application.tooling.db.migration_errors import (
+    MigrationChecksumError as MigrationChecksumError,
+)
+from core.application.tooling.db.migration_errors import MigrationError as MigrationError
+from core.application.tooling.db.migration_errors import (
+    MigrationInProgressError as MigrationInProgressError,
+)
+from core.application.tooling.db.migration_errors import (
+    MigrationTransactionControlError as MigrationTransactionControlError,
+)
+from core.application.tooling.db.migration_errors import (
+    ModuleMigrationDowngradeError as ModuleMigrationDowngradeError,
+)
+from core.application.tooling.db.migration_errors import (
+    ModuleMigrationError as ModuleMigrationError,
+)
+from core.application.tooling.db.migration_errors import (
+    ModuleMigrationGuardError as ModuleMigrationGuardError,
+)
+from core.application.tooling.db.migration_errors import (
+    ModuleSchemaMissingError as ModuleSchemaMissingError,
+)
+from core.application.tooling.db.migration_errors import (
+    ModuleSchemaOwnershipError as ModuleSchemaOwnershipError,
+)
 from core.application.tooling.db.migration_text import (
     find_explicit_transaction_control,
     generate_migration_filename,
@@ -66,9 +112,10 @@ from core.infrastructure.db.schema_contract import (
     RELEASED_ROLE_PERMISSIONS_CHECKSUM,
     ROLE_PERMISSIONS_MIGRATION,
     core_migration_checksum_matches,
-    workflow_roles_have_account_key,
 )
-from core.infrastructure.db.schema_state import canonical_schema_fingerprint, fetch_schema_state
+from core.infrastructure.db.schema_state import (
+    canonical_schema_fingerprint as canonical_schema_fingerprint,
+)
 from core.infrastructure.extension_runtime.package_identity import is_canonical_extension_id
 
 logger = logging.getLogger(__name__)
@@ -92,46 +139,6 @@ POSTGRES_IDENTIFIER_MAX_BYTES = 63
 MIGRATION_ADVISORY_LOCK_KEY = 0x464D4947
 NON_TRANSACTIONAL_IN_PROGRESS_PREFIX = "in_progress:"
 MIGRATION_RECONCILIATION_COMMAND = "./flow-steward database status --json"
-
-
-class MigrationError(RuntimeError):
-    """Base class for migration runner failures."""
-
-
-class CanonicalMigrationHistoryMissingError(MigrationError):
-    """A database with an installed catalog cannot recreate its history from scratch."""
-
-
-class InvalidMigrationFilenameError(MigrationError, ValueError):
-    """A migration filename does not match ``YYYYMMDDHHMMSS_slug.sql``."""
-
-
-class EmptyMigrationError(MigrationError):
-    """A migration file has no executable SQL (empty or template-only)."""
-
-
-class MigrationChecksumError(MigrationError):
-    """An already-applied migration's on-disk checksum no longer matches."""
-
-
-class MigrationTransactionControlError(MigrationError):
-    """A migration file contains explicit transaction-control statements."""
-
-
-class MigrationInProgressError(MigrationError):
-    """A non-transactional migration has an unknown durable outcome."""
-
-
-class ModuleMigrationError(MigrationError, ValueError):
-    """A platform module's migration source is invalid (id, schema name, duplicates)."""
-
-
-class ModuleMigrationGuardError(MigrationError):
-    """A platform module's migration reaches outside the module's own schema."""
-
-
-class ModuleMigrationDowngradeError(MigrationError):
-    """A prepared module's ledger records migrations its files no longer carry."""
 
 
 def _raise_if_in_progress(migration_id: str, recorded_checksum: str) -> None:
@@ -325,90 +332,6 @@ def _finalize_migration(conn, migration_id: str, checksum: str) -> None:
 #: it. Fixing the path here — at the execution boundary, not inside the SQL —
 #: keeps that guarantee without editing a released migration's bytes.
 MIGRATION_SEARCH_PATH = "public, pg_catalog"
-
-
-_ROLE_BOOTSTRAP_STATE = "role_permissions_bootstrap"
-
-_ROLE_BOOTSTRAP_RECOVERY = (
-    "An initialized or populated database needs its installation migration history. "
-    "Restore the matching installation backup containing the migration ledger. "
-    "Without a matching backup, manually reconcile the catalog and ledger against the exact "
-    "release artifacts before retrying."
-)
-
-
-def canonical_role_bootstrap_pending(conn, *, root: Path | None = None) -> bool:
-    """Read the unfinished, release-bound marker written by canonical initialization."""
-    state = fetch_schema_state(conn, schema_key=_ROLE_BOOTSTRAP_STATE)
-    if state is None:
-        return False
-    if state["schema_fingerprint"] != canonical_schema_fingerprint(root):
-        raise MigrationError("Unfinished role bootstrap belongs to a different canonical schema")
-    if ROLE_PERMISSIONS_MIGRATION in fetch_applied_migrations(conn):
-        raise MigrationError("Unfinished role bootstrap already has a role migration ledger row")
-    return True
-
-
-def _require_clean_role_catalog(cur) -> None:
-    cur.execute(
-        """LOCK TABLE public.registry_workflows, public.users, public.roles,
-                      public.user_roles, public.role_permissions IN ACCESS EXCLUSIVE MODE"""
-    )
-    if not workflow_roles_have_account_key(cur):
-        raise MigrationError("Canonical role bootstrap requires the account-qualified workflow key")
-    cur.execute(
-        """SELECT NOT EXISTS (SELECT 1 FROM public.registry_workflows)
-              AND NOT EXISTS (SELECT 1 FROM public.users)
-              AND NOT EXISTS (SELECT 1 FROM public.roles)
-              AND NOT EXISTS (SELECT 1 FROM public.user_roles)
-              AND NOT EXISTS (SELECT 1 FROM public.role_permissions)"""
-    )
-    if not cur.fetchone()[0]:
-        raise CanonicalMigrationHistoryMissingError(_ROLE_BOOTSTRAP_RECOVERY)
-
-
-def _prepare_canonical_role_bootstrap(conn, *, root: Path | None) -> bool:
-    if canonical_role_bootstrap_pending(conn, root=root):
-        return True
-    if migrations_table_exists(conn):
-        return False
-    if fetch_schema_state(conn) is not None:
-        raise CanonicalMigrationHistoryMissingError(_ROLE_BOOTSTRAP_RECOVERY)
-    previous_autocommit = bool(getattr(conn, "autocommit", False))
-    _set_autocommit(conn, False)
-    try:
-        with conn.cursor() as cur:
-            _require_clean_role_catalog(cur)
-            cur.execute(
-                """INSERT INTO public.platform_schema_state (schema_key, schema_fingerprint)
-                   VALUES (%s, %s)""",
-                (_ROLE_BOOTSTRAP_STATE, canonical_schema_fingerprint(root)),
-            )
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        _set_autocommit(conn, previous_autocommit)
-    return True
-
-
-def _apply_role_permissions_to_canonical_bootstrap(cur, content: str) -> None:
-    """Run the unchanged released SQL on a freshly loaded account-qualified baseline."""
-    _require_clean_role_catalog(cur)
-    cur.execute(
-        """ALTER TABLE public.registry_workflows
-           ADD CONSTRAINT migration_bootstrap_workflow_id_key UNIQUE (workflow_id)"""
-    )
-    cur.execute(content)
-    cur.execute(
-        """ALTER TABLE public.user_roles DROP CONSTRAINT user_roles_workflow_id_fkey;
-           ALTER TABLE public.user_roles ADD CONSTRAINT user_roles_workflow_id_fkey
-               FOREIGN KEY (workflow_account_id, workflow_id)
-               REFERENCES public.registry_workflows(account_id, workflow_id) ON DELETE CASCADE;
-           ALTER TABLE public.registry_workflows
-               DROP CONSTRAINT migration_bootstrap_workflow_id_key"""
-    )
 
 
 def _apply_transactional(
@@ -626,14 +549,6 @@ class ModuleMigrationSource:
     module_id: str
     module_version: str
     migrations_dir: Path
-
-
-class ModuleSchemaOwnershipError(ModuleMigrationError):
-    """A module's schema exists but the runner did not create it for that module."""
-
-
-class ModuleSchemaMissingError(ModuleMigrationError):
-    """The ledger records a module's migrations as applied but its schema is gone."""
 
 
 def module_schema_name(module_id: str) -> str:
