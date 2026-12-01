@@ -182,7 +182,7 @@ else
     all)
       test_nodes=(
         "$positive_test"
-        "tests/integration/test_installer_disposable.py::test_interrupted_install_resumes_from_persisted_journal"
+        "tests/integration/test_installer_disposable.py::test_interrupted_install_rolls_back_then_restarts_from_beginning"
         "tests/integration/test_installer_disposable.py::test_repeat_after_completion_reports_already_installed"
         "tests/integration/test_installer_disposable.py::test_unreachable_external_s3_refuses_with_specific_redacted_error"
         "tests/integration/test_installer_disposable.py::test_occupied_public_port_refuses_before_compose_mutation"
@@ -203,7 +203,7 @@ else
         "${positive_test}[development-plain-external_s3]"
         "${positive_test}[development-non_interactive-bundled]"
         "${positive_test}[development-non_interactive-external_s3]"
-        "tests/integration/test_installer_disposable.py::test_interrupted_install_resumes_from_persisted_journal"
+        "tests/integration/test_installer_disposable.py::test_interrupted_install_rolls_back_then_restarts_from_beginning"
         "tests/integration/test_installer_disposable.py::test_repeat_after_completion_reports_already_installed"
         "tests/integration/test_installer_disposable.py::test_unreachable_external_s3_refuses_with_specific_redacted_error"
         "tests/integration/test_installer_disposable.py::test_occupied_public_port_refuses_before_compose_mutation"

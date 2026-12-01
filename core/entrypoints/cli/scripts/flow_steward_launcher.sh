@@ -1966,13 +1966,13 @@ render_compact_release_help() {
       cat <<'EOF'
 Usage: flow-steward release upgrade [OPTIONS]
 
-Upgrade automatically, including maintenance, backup, migrations and health checks.
+Upgrade with automatic maintenance and health checks. Back up PostgreSQL before applying a required migration.
 
 Options:
   --target-version X.Y.Z  Select an exact stable release (default: latest).
   --timeout-seconds N     Bound the complete installer handoff (default: 1800).
   --dry-run               Resolve and review without activation.
-  --skip-db-backup        Accept the risk of upgrading without a database backup.
+  --skip-db-backup        Accept the risk of migrating without a database backup.
   --confirm               Confirm the reviewed release activation.
   --json                   Emit one JSON document.
   --plain                  Print without colour or animation.

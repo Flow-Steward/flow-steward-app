@@ -2442,18 +2442,19 @@ complete digest-pinned image set before its resumable checkout handoff.
 ./flow-steward release upgrade --confirm
 ./flow-steward doctor
 
-# Explicitly accept updating without a database backup:
+# Explicitly waive the backup if a database migration is required:
 ./flow-steward release upgrade --skip-db-backup --confirm
 ```
 
-The review and `--dry-run` show the exact target and whether backup is enabled.
-`--confirm` skips the ordinary review prompt. `--skip-db-backup` explicitly accepts
-the risk of updating without a recoverable database dump; it never bypasses
-maintenance, writer shutdown, migration preflight, advisory locking or protected
-data verification. The choice is retained when an interrupted operation is
-resumed. A verified backup is reused for that operation; it is never replaced by
-a post-migration backup. If backup creation fails before activation, the same
-target can be resumed with an explicit `--skip-db-backup` waiver.
+The review and `--dry-run` show the exact target and the backup policy.
+The upgrade creates and verifies a database backup only when the target requires
+a database migration, before applying it. `--confirm` skips the ordinary review
+prompt. `--skip-db-backup` explicitly accepts the risk of migrating without a
+recoverable database dump. Maintenance, writer shutdown, migration preflight,
+advisory locking and protected data verification still apply. The choice is
+retained when an interrupted operation is resumed. A verified pre-migration
+backup is reused for that operation. If backup creation fails, the same target
+can be resumed with an explicit `--skip-db-backup` waiver.
 
 Automatic orchestration requires CLI 0.9.21 or newer (on Compact, the 0.9.20 CLI
 could not read maintenance once migration had stopped the runtime). From an older
@@ -2513,8 +2514,8 @@ A Development installation from a release tag upgrades with the same command:
 
 Development Core services run code from the checkout, so the upgrade needs the
 checkout clean: commit, stash or revert tracked changes first, or it stops with
-`release_checkout_dirty`. After the backup it stops `fs-app`, `fs-worker`,
-`control-plane`, `fs-mcp`, `fs-extension-installer` and `fs-frontend`, checks the
+`release_checkout_dirty`. The upgrade stops `fs-app`, `fs-worker`, `control-plane`,
+`fs-mcp`, `fs-extension-installer` and `fs-frontend`, checks the
 new tag out (the checkout is left on a detached HEAD there), pulls the release
 images, builds the frontend dev server and the test/audit images at that tag and
 starts everything again. PostgreSQL, RabbitMQ and storage keep running.
@@ -2627,8 +2628,8 @@ installations' current and rollback records before manual image cleanup.
 
 > **Operational stop condition:** if backup or scheduled lifecycle commands
 > report a repair-lock timeout, treat backups as unavailable until the lock
-> owner is confirmed live or stale-owner recovery succeeds. Check the latest
-> `logs/runtime/backup.log`, create a fresh backup, and run `backup verify`
+> owner is confirmed live or stale-owner recovery succeeds. Check the log path
+> reported by the backup command, create a fresh backup, and run `backup verify`
 > before resuming normal operation.
 
 The built-in backup flow is PostgreSQL-only:

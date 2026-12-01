@@ -985,6 +985,6 @@ These names were found by broad env-read scanning, but they are not in shipped `
 |---|---|---|
 | Internal Runtime | `3` | CLI scripts (3), Tests (1) |
 | Script Internal | `128` | CLI scripts (196), CLI (12), Tests (8), Tooling (6), Docker Compose (4) |
-| Test Only | `44` | Tests (81), Tooling (1), Database (1), Control plane (1), CLI scripts (1) |
+| Test Only | `44` | Tests (82), Tooling (1), Database (1), Control plane (1), CLI scripts (1) |
 | Tooling Internal | `8` | CLI scripts (8), Tooling (2) |
 | Uncategorized | `40` | Docker Compose (35), Tooling (9), Infrastructure (4), Database (4), Security (3) |

@@ -68,9 +68,10 @@ RELEASE_COMMAND_SPECS: tuple[CommandSpec, ...] = (
         path=("release", "upgrade"),
         summary="Upgrade to an exact official release.",
         description=(
-            "Preflight an exact release, enable maintenance, create a verified database "
-            "backup, apply migrations and activate the release. Disable maintenance after "
-            "healthy completion; leave it enabled on failure."
+            "Preflight an exact release and enable maintenance. If the target requires "
+            "database migrations, create a verified backup before applying them. Activate "
+            "the release and disable maintenance after successful health checks. "
+            "Leave maintenance enabled if the upgrade fails."
         ),
         examples=(
             "flow-steward release upgrade",
@@ -105,7 +106,7 @@ RELEASE_COMMAND_SPECS: tuple[CommandSpec, ...] = (
                 type=FieldType.BOOLEAN,
                 default=False,
                 option_name="--skip-db-backup",
-                description="Accept the risk of upgrading without creating a database backup.",
+                description="Accept the risk of applying database migrations without a backup.",
                 examples=("true",),
             ),
             FieldSpec(

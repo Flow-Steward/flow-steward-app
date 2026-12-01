@@ -24,7 +24,9 @@ class EnvWorkerIdentitySecretStore:
         normalized = str(value or "").strip()
         if not normalized:
             raise ValueError("worker machine token is required")
-        self._state_store.update_env_values(self._env_path, {_TOKEN_ENV_KEY: normalized})
+        self._state_store.update_env_values(
+            self._env_path, {_TOKEN_ENV_KEY: normalized}, publish_active=True
+        )
 
 
 class FileWorkerIdentitySecretStore:

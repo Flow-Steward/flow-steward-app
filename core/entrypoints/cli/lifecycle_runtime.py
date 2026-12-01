@@ -735,6 +735,7 @@ class LifecycleCLIRuntime:
                 docker_host_project_root=_docker_host_project_root(),
                 target=target,
                 key_source=lambda: _installed_required_secret("FS_BACKUP_ENCRYPTION_KEY"),
+                logs_root=self._lifecycle_state().logs_dir,
             )
         )
 

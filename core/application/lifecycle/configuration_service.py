@@ -447,20 +447,8 @@ class ConfigurationService(ConfigurationRenderingMixin):
     ) -> None:
         """Idempotently publish all canonical active files and a final revision marker."""
         target, path, managed = prepared
-        compose_values = self._active_compose_values(config, target)
-        revision = self.store.begin_active_publication(
-            previous,
-            config,
-            target_env_path=path,
-            compose_values=compose_values,
-        )
-        self.store.write_active(config)
-        self.store.write_runtime_environment(path, managed)
-        self.store.write_compose_environment(compose_values)
-        self.store.commit_active_publication(
-            config,
-            revision=revision,
-            target_env_path=path,
+        self._write_active_files(
+            config, path, managed, self._active_compose_values(config, target), previous=previous
         )
 
     def active_publication_matches(
@@ -476,12 +464,39 @@ class ConfigurationService(ConfigurationRenderingMixin):
         config: DeploymentConfig,
         *,
         prepared: tuple[ComposeTarget, Path, dict[str, str]] | None = None,
+        previous: DeploymentConfig | None = None,
     ) -> ComposeTarget:
         target, path, managed = prepared or self._prepared_environment(config)
+        self._write_active_files(
+            config,
+            path,
+            managed,
+            self.compose_environment(config, target),
+            previous=(
+                previous if previous is not None and self.store.has_active_publication() else None
+            ),
+        )
+        return target
+
+    def _write_active_files(
+        self,
+        config: DeploymentConfig,
+        path: Path,
+        managed: Mapping[str, str],
+        compose_values: Mapping[str, str],
+        *,
+        previous: DeploymentConfig | None,
+    ) -> None:
+        revision = None
+        if previous is not None:
+            revision = self.store.begin_active_publication(
+                previous, config, target_env_path=path, compose_values=compose_values
+            )
         self.store.write_active(config)
         self.store.write_runtime_environment(path, managed)
-        self.store.write_compose_environment(self.compose_environment(config, target))
-        return target
+        self.store.write_compose_environment(compose_values)
+        if revision is not None:
+            self.store.commit_active_publication(config, revision=revision, target_env_path=path)
 
     def apply(
         self,

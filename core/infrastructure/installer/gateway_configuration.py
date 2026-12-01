@@ -263,7 +263,7 @@ class ConfigurationOperations:
             "FS_RELEASE_VERSION": release.version,
             "FS_BUILD_SHA": release.commit_sha,
         }
-        self.state_store.update_env_values(self._env_path(config), values)
+        self.state_store.update_env_values(self._env_path(config), values, publish_active=True)
         self._environment.update(values)
 
     def publish_bootstrap_token(

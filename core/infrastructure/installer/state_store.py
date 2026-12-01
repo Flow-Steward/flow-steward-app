@@ -593,6 +593,7 @@ class InstallerStateStore:
         names: Sequence[str],
         *,
         secret_factory: Callable[[], str],
+        publish_active: bool = False,
     ) -> dict[str, str]:
         values = _read_env(env_path)
         updates: dict[str, str] = {}
@@ -602,7 +603,7 @@ class InstallerStateStore:
                 values[name] = generated
                 updates[name] = generated
         if updates or not env_path.exists():
-            self.update_env_values(env_path, updates)
+            self.update_env_values(env_path, updates, publish_active=publish_active)
         else:
             env_path.chmod(0o600)
         return {name: values[name] for name in names}
@@ -669,7 +670,9 @@ class InstallerStateStore:
         self._ensure_directory(path)
         return path
 
-    def update_env_values(self, env_path: Path, updates: Mapping[str, str]) -> None:
+    def update_env_values(
+        self, env_path: Path, updates: Mapping[str, str], *, publish_active: bool = False
+    ) -> None:
         lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
         pending = dict(updates)
         rendered: list[str] = []
@@ -684,7 +687,17 @@ class InstallerStateStore:
         if rendered and rendered[-1].strip():
             rendered.append("")
         rendered.extend(f"{key}={shlex.quote(str(value))}" for key, value in pending.items())
-        _atomic_write_text(env_path, "\n".join(rendered).rstrip() + "\n", mode=0o600)
+        content = "\n".join(rendered).rstrip() + "\n"
+        if publish_active:
+            from core.infrastructure.lifecycle.configuration_store import (
+                LifecycleConfigurationStore,
+            )
+
+            LifecycleConfigurationStore(
+                env_path.parent, state_root=self.root
+            ).publish_installer_environment(env_path, content)
+        else:
+            _atomic_write_text(env_path, content, mode=0o600)
 
     def read_env_values(self, env_path: Path) -> dict[str, str]:
         return _read_env(env_path)
@@ -714,11 +727,17 @@ def _assert_secret_free(value: object, *, path: str = "") -> None:
             _assert_secret_free(item, path=f"{path}{index}.")
 
 
-def _atomic_write_text(path: Path, text: str, *, mode: int) -> None:
-    _atomic_write_bytes(path, text.encode("utf-8"), mode=mode)
+def _atomic_write_text(
+    path: Path, text: str, *, mode: int, allow_bind_mount_copy: bool = True
+) -> None:
+    _atomic_write_bytes(
+        path, text.encode("utf-8"), mode=mode, allow_bind_mount_copy=allow_bind_mount_copy
+    )
 
 
-def _atomic_write_bytes(path: Path, payload: bytes, *, mode: int) -> None:
+def _atomic_write_bytes(
+    path: Path, payload: bytes, *, mode: int, allow_bind_mount_copy: bool = True
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     temp_path = path.with_name(f".{path.name}.{uuid4().hex}.tmp")
     fd = os.open(temp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
@@ -731,7 +750,11 @@ def _atomic_write_bytes(path: Path, payload: bytes, *, mode: int) -> None:
         try:
             os.replace(temp_path, path)
         except OSError as exc:
-            if exc.errno not in {errno.EBUSY, errno.EPERM} or not path.exists():
+            if (
+                not allow_bind_mount_copy
+                or exc.errno not in {errno.EBUSY, errno.EPERM}
+                or not path.exists()
+            ):
                 raise
             # Docker file-level bind mounts cannot be replaced with rename(2):
             # Linux returns EBUSY and Docker Desktop returns EPERM even though
