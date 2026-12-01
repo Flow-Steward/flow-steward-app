@@ -136,6 +136,20 @@ def test_options_belong_to_no_account_and_need_the_installation_feature(
     assert service.has_account_options() is False
 
 
+def test_a_company_link_never_offers_or_starts_installation_options(wide_store: FakeStore) -> None:
+    service = _service({(INSTALLATION_ACCOUNT_ID, FEATURE)}, Recorder())
+    assert service.public_options("acme", company_only=True)["options"] == []
+    with pytest.raises(ExternalSignInRefused, match="option_unavailable"):
+        service.start(
+            method="wide",
+            key="one",
+            next_path="/",
+            callback_url=CALLBACK,
+            retry_path="/app/login/company/acme",
+        )
+    assert not wide_store.states
+
+
 def test_the_identity_names_no_account_and_is_marked_installation_wide(
     wide_store: FakeStore,
 ) -> None:

@@ -38,6 +38,7 @@ from core.application.auth.external_sign_in_service import (
     ExternalSignInService,
     SignInResult,
     StartResult,
+    company_login_key,
     safe_return_path,
 )
 from core.application.auth.password import session_token_hash
@@ -161,12 +162,15 @@ def create_external_sign_in_router(
             session_guard=guard,
         )
 
-    def _to_login(return_path: str, message: str = "") -> RedirectResponse:
+    def _to_login(return_path: str, message: str = "", *, retry_path: str = "") -> RedirectResponse:
         # A resolver's own sentence for the person, else the generic one.
         query = {"flash": str(message or "").strip()[:240] or _FAILED_FLASH}
         if return_path and return_path != "/":
             query["next"] = return_path
-        response = RedirectResponse(f"/login?{urlencode(query)}", status_code=303)
+        target = retry_path if company_login_key(retry_path) else "/login"
+        response = RedirectResponse(
+            f"{target}?{urlencode(query)}", status_code=303, headers=_NO_STORE
+        )
         response.delete_cookie(BINDING_COOKIE, path=_BINDING_COOKIE_PATH)
         return response
 
@@ -207,7 +211,11 @@ def create_external_sign_in_router(
         empty = {"options": [], "account_hint_supported": False}
         if service is None:
             return JSONResponse(empty, headers=_NO_STORE)
-        hint = str(request.query_params.get("account") or "")[:255]
+        hint = str(request.query_params.get("account") or "")
+        company_only = request.query_params.get("company_only") == "1"
+        if company_only and len(hint) > 255:
+            return JSONResponse(empty, headers=_NO_STORE)
+        hint = hint[:255]
         if hint.strip():
             throttled, retry_after = _hint_throttled(_client_ip(request))
             if throttled:
@@ -217,7 +225,9 @@ def create_external_sign_in_router(
                     headers={**_NO_STORE, "Retry-After": str(max(1, retry_after))},
                 )
         try:
-            payload = await run_in_threadpool(lambda: service.public_options(hint))
+            payload = await run_in_threadpool(
+                lambda: service.public_options(hint, company_only=company_only)
+            )
         except Exception:
             payload = empty
         return JSONResponse(payload, headers=_NO_STORE)
@@ -226,10 +236,13 @@ def create_external_sign_in_router(
     async def external_sign_in_start(request: Request):
         params = request.query_params
         next_path = safe_return_path(params.get("next"))
+        retry_path = str(params.get("retry") or "")
+        if retry_path and (not company_login_key(retry_path) or params.get("intent") == "link"):
+            return _to_login(next_path)
         bl = get_logger_only()
         service = _service(bl, request)
         if service is None:
-            return _to_login(next_path)
+            return _to_login(next_path, retry_path=retry_path)
         link_user_id = None
         if params.get("intent") == "link":
             auth_user = getattr(request.state, "auth_user", None)
@@ -250,6 +263,7 @@ def create_external_sign_in_router(
                     method=str(params.get("method") or ""),
                     key=str(params.get("key") or ""),
                     next_path=next_path,
+                    retry_path=retry_path,
                     callback_url=_redirect_uri(),
                     headers=headers,
                     link_user_id=link_user_id,
@@ -257,9 +271,9 @@ def create_external_sign_in_router(
                 )
             )
         except ExternalSignInRefused as exc:
-            return _to_login(exc.return_path, exc.public_message)
+            return _to_login(exc.return_path, exc.public_message, retry_path=retry_path)
         except Exception:
-            return _to_login(next_path)
+            return _to_login(next_path, retry_path=retry_path)
         if not isinstance(started, StartResult):
             # A method that does not redirect (the trusted header kind) completed at once.
             return _signed_in(started)
@@ -295,7 +309,7 @@ def create_external_sign_in_router(
                 )
             )
         except ExternalSignInRefused as exc:
-            return _to_login(exc.return_path, exc.public_message)
+            return _to_login(exc.return_path, exc.public_message, retry_path=exc.retry_path)
         except Exception:
             return _to_login("/")
         return _signed_in(result)

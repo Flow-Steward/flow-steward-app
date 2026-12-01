@@ -82,12 +82,14 @@ class PlatformLoggerAccountsMixin:
             ]
         where: list[str] = []
         params: list[Any] = []
+        has_account_key = self._column_exists("accounts", "account_key")
+        account_key_projection = ", account_key" if has_account_key else ""
         if not bool(include_inactive):
             where.append("is_active = true")
         normalized_search = str(search or "").strip()
         if normalized_search:
             account_expr = self._accounts_identity_expr()
-            if self._column_exists("accounts", "account_key"):
+            if has_account_key:
                 where.append(
                     f"({account_expr}::text ILIKE %s OR COALESCE(account_key, '') ILIKE %s "
                     "OR COALESCE(display_name, '') ILIKE %s)"
@@ -105,7 +107,7 @@ class PlatformLoggerAccountsMixin:
         with self.conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur:
             cur.execute(
                 f"""
-                SELECT {account_expr}::text AS account_id, display_name, is_active, created_at, updated_at
+                SELECT {account_expr}::text AS account_id, display_name, is_active, created_at, updated_at{account_key_projection}
                 FROM accounts
                 {where_sql}
                 ORDER BY {account_expr}

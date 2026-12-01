@@ -100,12 +100,15 @@ def test_frontend_shell_serves_index_and_assets(tmp_path: Path) -> None:
     client = _build_client(dist_root)
 
     shell = client.get("/app/dashboard")
+    company_login_shell = client.get("/app/login/company/acme")
     root_shell = client.get("/")
     public_shell = client.get("/dashboard")
     workflow_shell = client.get("/registry/workflows/demo")
     asset = client.get("/app/assets/main.js")
 
     assert shell.status_code == 200
+    assert company_login_shell.status_code == 200
+    assert "<div id='root'></div>" in company_login_shell.text
     assert root_shell.status_code == 200
     assert public_shell.status_code == 200
     assert workflow_shell.status_code == 200

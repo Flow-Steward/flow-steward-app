@@ -26,7 +26,7 @@ import {
   type UseFormRegisterReturn,
   type UseFormReturn,
 } from "react-hook-form";
-import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { normalizeAccountMemberships } from "@/components/layout/app-shell-helpers";
 import { DsLoader } from "@/components/shared/ds-loader";
@@ -140,10 +140,10 @@ function readExternalSignInOptions(payload: ExternalSignInOptionsPayload | null 
   return { accountHintSupported: record?.account_hint_supported === true, providers };
 }
 
-function externalSignInOptionsPath(path: string, account: string) {
-  if (!account) return path;
+function externalSignInOptionsPath(path: string, account: string, companyOnly: boolean) {
+  if (!account && !companyOnly) return path;
   const separator = path.includes("?") ? "&" : "?";
-  return `${path}${separator}account=${encodeURIComponent(account)}`;
+  return `${path}${separator}account=${encodeURIComponent(account)}${companyOnly ? "&company_only=1" : ""}`;
 }
 
 type PasswordChange = { minLength: number; expired: boolean };
@@ -168,8 +168,14 @@ function appendNextParam(path: string, nextPath: string) {
  * HomeGate sends each role to its own landing (admins to the Dashboard,
  * operators and viewers to their sections, ADR 0075).
  */
-function normalizeNextPath(raw: string | null) {
-  return raw && isSafeLocalPath(raw) ? raw : "/";
+function normalizeNextPath(raw: string | null, companyOnly = false) {
+  if (!raw || !isSafeLocalPath(raw)) return "/";
+  if (companyOnly) {
+    const target = new URL(raw, globalThis.location.origin);
+    if (target.origin !== globalThis.location.origin
+      || /^\/(?:app\/)?login(?:\/|$)/i.test(target.pathname)) return "/";
+  }
+  return raw;
 }
 
 function payloadRecord(error: HttpError) {
@@ -610,7 +616,9 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const rawNextPath = searchParams.get("next");
-  const nextPath = normalizeNextPath(rawNextPath);
+  const { accountKey } = useParams();
+  const companyOnly = accountKey !== undefined;
+  const nextPath = normalizeNextPath(rawNextPath, companyOnly);
   const [accountOptions, setAccountOptions] = useState<AccountOption[]>([]);
   const [notice, setNotice] = useState<AuthNotice | null>(null);
   const [passwordChange, setPasswordChange] = useState<PasswordChange | null>(null);
@@ -627,7 +635,8 @@ export function LoginPage() {
     requestedPath: "",
     status: "idle",
   });
-  const [companyAccount, setCompanyAccount] = useState("");
+  const [companyHint, setCompanyAccount] = useState("");
+  const companyAccount = accountKey ?? companyHint;
   // ADR 0083 amendment: after an installation-wide external sign-in, a person with a
   // role in several companies chooses one here, as after a password sign-in; the
   // session starts in their default company and can switch later too.
@@ -644,7 +653,7 @@ export function LoginPage() {
   const chooserShown = auth.isAuthenticated && chooseAccountRequested && !accountChosen && sessionAccountOptions.length > 1;
   const accountSelectRef = useRef<HTMLSelectElement | null>(null);
   const flashMessage = flashDismissed ? "" : normalizeFlashMessage(searchParams.get("flash"));
-  const localAuthEnabled = auth.session ? auth.session.local_auth_enabled : true;
+  const localAuthEnabled = !companyOnly && (auth.session ? auth.session.local_auth_enabled : true);
   const externalSignInProvidersPath = firstStringFromUnknownValue([
     auth.session?.external_sign_in?.providers_path,
     "",
@@ -652,6 +661,9 @@ export function LoginPage() {
   const shouldLoadExternalSignIn = Boolean(externalSignInProvidersPath)
     && !auth.isAuthenticated
     && !auth.session?.bootstrap_required;
+  const optionsPath = externalSignInProvidersPath
+    ? externalSignInOptionsPath(externalSignInProvidersPath, companyAccount, companyOnly)
+    : "";
 
   const form = useForm<LoginFormValues>({
     defaultValues: {
@@ -677,7 +689,7 @@ export function LoginPage() {
     }
 
     fetchJson<ExternalSignInOptionsPayload>(
-      externalSignInOptionsPath(externalSignInProvidersPath, companyAccount),
+      optionsPath,
     )
       .then((payload) => {
         if (!active) return;
@@ -686,7 +698,7 @@ export function LoginPage() {
           account: companyAccount,
           accountHintSupported,
           providers,
-          requestedPath: externalSignInProvidersPath,
+          requestedPath: optionsPath,
           status: providers.length > 0 || accountHintSupported ? "ready" : "unavailable",
         });
       })
@@ -696,7 +708,7 @@ export function LoginPage() {
             account: companyAccount,
             accountHintSupported: false,
             providers: [],
-            requestedPath: externalSignInProvidersPath,
+            requestedPath: optionsPath,
             status: "unavailable",
           });
         }
@@ -705,7 +717,7 @@ export function LoginPage() {
     return () => {
       active = false;
     };
-  }, [companyAccount, externalSignInProvidersPath, shouldLoadExternalSignIn]);
+  }, [companyAccount, optionsPath, shouldLoadExternalSignIn]);
 
   useEffect(() => {
     if (chooserShown && !form.getValues("accountId")) form.setValue("accountId", sessionAccountId);
@@ -948,7 +960,7 @@ export function LoginPage() {
     : null);
   const providersVisible = shouldLoadExternalSignIn;
   const externalSignInStatus = providersVisible
-    && (externalSignIn.requestedPath !== externalSignInProvidersPath
+    && (externalSignIn.requestedPath !== optionsPath
       || externalSignIn.account !== companyAccount)
     ? "loading"
     : externalSignIn.status;
@@ -1010,9 +1022,11 @@ export function LoginPage() {
                   {!passwordChange && !mfaRequired ? <p>{t("react.auth.welcome_back_enter_your_details_to_continue", "Welcome back — enter your details to continue.")}</p> : null}
                 </header>
 
+                {companyOnly && activeNotice ? <Notice notice={activeNotice} /> : null}
+
                 <ExternalProviderSection
                   account={externalSignIn.account}
-                  accountHintSupported={externalSignIn.accountHintSupported}
+                  accountHintSupported={!companyOnly && externalSignIn.accountHintSupported}
                   localAuthEnabled={localAuthEnabled}
                   nextPath={nextPath}
                   onCompanySubmit={setCompanyAccount}
@@ -1043,11 +1057,15 @@ export function LoginPage() {
                   rememberMe={rememberMe}
                   setPasswordVisible={setPasswordVisible}
                 />
-                <PasswordUnavailableNotice
-                  externalUnavailable={externalSignInStatus === "unavailable"}
-                  localAuthEnabled={localAuthEnabled}
-                  providersVisible={providersVisible}
-                />
+                {companyOnly ? (
+                  <Link className="fs-public-auth__quiet-link" to={`/login?next=${encodeURIComponent(nextPath)}`}>{t("react.auth.back_to_sign_in", "Back to sign in")}</Link>
+                ) : (
+                  <PasswordUnavailableNotice
+                    externalUnavailable={externalSignInStatus === "unavailable"}
+                    localAuthEnabled={localAuthEnabled}
+                    providersVisible={providersVisible}
+                  />
+                )}
               </>}
             </AuthContentPresence>
           </motion.div>

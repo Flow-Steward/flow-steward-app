@@ -383,12 +383,12 @@ def external_person_refusal(
     return None
 
 
-def account_id_for_hint(cur: Any, hint: str) -> str | None:
+def account_id_for_hint(cur: Any, hint: str, *, key_only: bool = False) -> str | None:
     """The active account a sign-in page hint names: its id or its key (slug)."""
     text = str(hint or "").strip()
     if not text or len(text) > 255:
         return None
-    if is_uuid(text):
+    if not key_only and is_uuid(text):
         cur.execute("SELECT id::text AS id FROM accounts WHERE id = %s AND is_active", (text,))
     else:
         cur.execute(
