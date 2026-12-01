@@ -149,7 +149,9 @@ def test_active_lifecycle_revision_requires_current_workflow_authority(bind_read
     with pytest.raises(HTTPException) as raised:
         routes.get_workflow_revision(WORKFLOW_ID, 1, request)
 
-    assert raised.value.status_code == 403
+    # A workflow outside the caller's allowlist is hidden as not found; a workflow of
+    # another company is refused.
+    assert raised.value.status_code == (404 if boundary == "workflow-allowlist" else 403)
 
 
 def test_active_matching_workflow_returns_selected_lifecycle_revision(bind_reader):

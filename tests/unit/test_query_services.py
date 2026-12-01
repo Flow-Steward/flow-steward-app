@@ -2543,10 +2543,12 @@ class TestQueryServices:
 
     def test_approval_query_service_identifies_job_without_active_gate(self):
         bl = MagicMock()
+        # A job outside any project is authorized by its own company.
         bl.get_job.return_value = {
             "id": 42,
             "status": "completed",
             "project_id": None,
+            "account_id": DEFAULT_ACCOUNT_ID,
         }
         service = ApprovalQueryService(
             get_logger=lambda: bl,

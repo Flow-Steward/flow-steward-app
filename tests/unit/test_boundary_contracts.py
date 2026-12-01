@@ -1,6 +1,7 @@
 """Malformed step boundary entry rows remain visible without mutating stored data."""
 
 from copy import deepcopy
+from types import SimpleNamespace
 
 import pytest
 
@@ -106,7 +107,9 @@ def test_detail_route_exposes_canonical_invalid_object_errors(monkeypatch, input
     monkeypatch.setattr(
         workflows_routes_read, "_get_workflow_portability_service", lambda db: Portability()
     )
-    result = workflows_routes_read.get_workflow("legacy_inputs", object())
+    result = workflows_routes_read.get_workflow(
+        "legacy_inputs", SimpleNamespace(state=SimpleNamespace())
+    )
     step = result["steps"][0]
     assert step["boundary_contract"]["entry"] == []
     assert step["raw_expected_inputs"] == inputs

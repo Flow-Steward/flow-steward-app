@@ -291,10 +291,10 @@ def test_management_publication_resumes_after_environment_write_failure(
         )
     update = gateway.state_store.update_env_values
 
-    def fail_selection_write(path, values):
+    def fail_selection_write(path, values, **kwargs):
         if "FS_CLI_IMAGE" in values:
             raise OSError("simulated selection write failure")
-        return update(path, values)
+        return update(path, values, **kwargs)
 
     monkeypatch.setattr(gateway.state_store, "update_env_values", fail_selection_write)
     with pytest.raises(OSError, match="simulated selection"):

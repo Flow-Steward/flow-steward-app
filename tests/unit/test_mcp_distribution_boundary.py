@@ -169,6 +169,8 @@ def test_mcp_compose_environment_is_a_closed_transport_allowlist() -> None:
         "FS_MCP_ISSUER_URL",
         "FS_MCP_RESOURCE_URL",
         "FS_STACK_ENVIRONMENT",
+        # P1-5: the same public origin as fs-app, as in the production override.
+        "FS_PUBLIC_BASE_URL",
         "PYTHONPYCACHEPREFIX",
     }
     assert set(production.get("environment") or {}) == OTEL_EXPORT_ENV_NAMES | {

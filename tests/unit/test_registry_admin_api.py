@@ -5554,6 +5554,7 @@ class TestWorkflowCRUD:
             [],
             account_id="acc_team",
             enabled_only=False,
+            visible_ids=None,
         )
 
     def test_list_workflows_hides_inactive_durable_projection_anchor(self, registry_client):
@@ -8882,7 +8883,7 @@ class TestWorkflowCRUD:
             "path": "workflow.steps.compose_sections.boundary_contract.entry",
         }
 
-        def readiness(store, workflow_id):
+        def readiness(store, workflow_id, **_scope):
             candidate = store.get_workflow(workflow_id)
             added = next(
                 step for step in candidate["steps"] if step["step_id"] == "compose_sections"
@@ -9172,7 +9173,7 @@ class TestWorkflowCRUD:
             "path": "workflow.steps.compose_sections.boundary_contract.entry",
         }
 
-        def readiness(store, workflow_id):
+        def readiness(store, workflow_id, **_scope):
             candidate = store.get_workflow(workflow_id)
             edited = next(
                 step for step in candidate["steps"] if step["step_id"] == "compose_sections"

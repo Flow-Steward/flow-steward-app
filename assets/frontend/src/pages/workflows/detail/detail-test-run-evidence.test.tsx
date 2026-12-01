@@ -20,7 +20,8 @@ const detailKey = ["jobs", "detail", "42", "approval"];
 const comment = "Reviewed this recorded run";
 function gate(approvalId = "gate-first", payload: Record<string, unknown> = {}, jobId = "42") {
   const threadId = `thread-${jobId}`;
-  return { job_id: jobId, thread_id: threadId, approval_id: approvalId,
+  // The caller's own approval read grants the decision controls (can_decide).
+  return { job_id: jobId, thread_id: threadId, approval_id: approvalId, can_decide: true,
     payload: { approval_id: approvalId, thread_id: threadId, step_id: "review", message: "Review the recorded run",
       allowed_actions: ["approve", "reject"], ...payload } };
 }

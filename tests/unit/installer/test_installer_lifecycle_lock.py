@@ -173,6 +173,8 @@ def test_every_compact_lifecycle_store_holds_the_installation_lock() -> None:
         "backup_command_service",
         "maintenance_service",
         "environment_service",
+        # Reads only the logs directory; the backup command service owns the lock.
+        "_build_backup_service",
     }
 
     from core.entrypoints.cli.compact_platform_runtime import CompactPlatformRuntime
