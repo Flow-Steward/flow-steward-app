@@ -138,6 +138,8 @@ def test_control_hooks_receive_the_ports_and_the_schedule_port(monkeypatch) -> N
         "encrypt_secret",
         "decrypt_secret",
         "external_sign_in_revocation",
+        "system_email",
+        "public_base_url",
     ):
         assert name in services
     scheduler = services["schedule"]
@@ -151,3 +153,85 @@ def test_control_hooks_receive_the_ports_and_the_schedule_port(monkeypatch) -> N
             assert "only while modules load" in str(exc)
         else:
             raise AssertionError("a sealed scheduler accepted a job")
+
+
+def test_the_system_email_port_sends_a_module_notice_through_one_lazy_store(
+    monkeypatch,
+) -> None:
+    from core.application.extensions import system_email
+
+    stores: list[object] = []
+    monkeypatch.setattr(
+        entrypoint_db_adapters,
+        "create_integration_store",
+        lambda dsn: stores.append(("store", dsn)) or stores[-1],
+    )
+    sent: list[dict] = []
+
+    def send(kind, **kwargs):
+        sent.append({"kind": kind, **kwargs})
+        return {"ok": True}
+
+    monkeypatch.setattr(system_email, "_send_message", send)
+    port = control_process._control_module_ports(DSN)["system_email"]
+
+    # A refused message never opens the store.
+    assert port(recipient="not an address", subject="Hi", message="Body") == {
+        "ok": False,
+        "reason": "invalid_recipient",
+    }
+    assert port(recipient="ada@example.test", subject="  ", message="Body") == {
+        "ok": False,
+        "reason": "invalid_message",
+    }
+    assert stores == []
+
+    assert port(recipient="ada@example.test", subject=" Sign-in \n changed ", message="Body") == {
+        "ok": True
+    }
+    assert port(recipient="bob@example.test", subject="Again", message="Body") == {"ok": True}
+
+    assert stores == [("store", DSN)]
+    assert [(item["kind"], item["recipient"], item["subject"]) for item in sent] == [
+        ("module_notice", "ada@example.test", "Sign-in changed"),
+        ("module_notice", "bob@example.test", "Again"),
+    ]
+    assert all(item["store"] is stores[0] for item in sent)
+    assert all(item["recipient_sensitive"] is True for item in sent)
+
+
+def test_a_failing_system_email_send_is_reported_not_raised(monkeypatch) -> None:
+    from core.application.extensions import system_email
+
+    monkeypatch.setattr(entrypoint_db_adapters, "create_integration_store", lambda _dsn: object())
+
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("smtp down")
+
+    monkeypatch.setattr(system_email, "_send_message", fail)
+    port = control_process._control_module_ports(DSN)["system_email"]
+
+    assert port(recipient="ada@example.test", subject="Hi", message="Body") == {
+        "ok": False,
+        "reason": "send_failed",
+    }
+
+
+@pytest.mark.parametrize(
+    ("configured", "expected"),
+    [
+        ("https://fs.example.test:443/app/", "https://fs.example.test"),
+        ("http://fs.example.test:8080", "http://fs.example.test:8080"),
+        ("https://user:pw@fs.example.test", ""),
+        ("ftp://fs.example.test", ""),
+        ("", ""),
+    ],
+)
+def test_the_public_base_url_port_reads_the_configured_public_origin_at_call_time(
+    monkeypatch, configured: str, expected: str
+) -> None:
+    monkeypatch.delenv("FS_PUBLIC_BASE_URL", raising=False)
+    port = control_process._control_module_ports(DSN)["public_base_url"]
+    monkeypatch.setenv("FS_PUBLIC_BASE_URL", configured)
+
+    assert port() == expected
