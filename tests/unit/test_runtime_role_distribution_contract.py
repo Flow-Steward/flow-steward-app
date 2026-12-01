@@ -106,6 +106,12 @@ COMMON_ROLE_ENV_KEYS = COMMON_ROLE_ENV_KEYS | (SUPPORTED_ENV_NAMES - {SEMCONV_ST
 # ADR 0082: the carrier of the operator's platform-module settings rides it too; the
 # roles that load modules (app, worker, control) publish the FS_MODULE_* names.
 COMMON_ROLE_ENV_KEYS = COMMON_ROLE_ENV_KEYS | {"FS_PLATFORM_MODULE_SETTINGS"}
+# ADR 0082: every role reads whether entitlements are required and which source must
+# own them, so a failed module load can never widen limits.
+COMMON_ROLE_ENV_KEYS = COMMON_ROLE_ENV_KEYS | {
+    "FS_ENTITLEMENTS_REQUIRED",
+    "FS_REQUIRED_ENTITLEMENT_SOURCE",
+}
 APP_WORKER_ENV_KEYS = {
     "ENCRYPTION_KEY",
     # local credential policy (5687946e), read wherever local passwords are checked
