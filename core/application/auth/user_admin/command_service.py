@@ -137,6 +137,7 @@ class UserAdminCommandRepository(Protocol):
         actor: str = "",
         role_account_id: str | None = None,
         actor_user_id: str | None = None,
+        on_approval_steps_released: Callable[[list[dict[str, Any]]], None] | None = None,
     ) -> int: ...
 
     def force_password_reset(
@@ -726,6 +727,7 @@ class UserAdminCommandService:
         if roles is not None:
             self._seed_default_roles(bl)
         lifted_scope_limit: list[bool] = []
+        released_approval_steps: list[dict[str, Any]] = []
         revoked_sessions = self._repository.update_auth_user(
             bl,
             user_id=str(user["id"]),
@@ -743,6 +745,7 @@ class UserAdminCommandService:
             actor=resolve_audit_context(command.actor, audit_context).actor,
             role_account_id=role_account_id,
             actor_user_id=str(command.actor_user_id or "").strip() or None,
+            on_approval_steps_released=released_approval_steps.extend,
         )
 
         username = str(user.get("username") or "")
@@ -772,6 +775,9 @@ class UserAdminCommandService:
                 detail["is_active"] = command.is_active
         if lifted_scope_limit:
             detail["lifted_project_scope_limit"] = True
+        if released_approval_steps:
+            # As a member removal records them (ADR 0085): the steps the person left.
+            detail["released_approval_steps"] = released_approval_steps
         self._log_auth_audit_event(
             bl,
             action=audit_action,

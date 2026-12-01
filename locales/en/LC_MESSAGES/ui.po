@@ -14130,6 +14130,9 @@ msgstr "No catalog fields match your search."
 msgid "react.registry.no_data_contracts_match_search"
 msgstr "No data contracts match your search."
 
+msgid "react.shared.type_to_narrow_results"
+msgstr "Type to narrow the results."
+
 msgid "react.workflows.action_invoke_connection"
 msgstr "Connection: {value0}"
 

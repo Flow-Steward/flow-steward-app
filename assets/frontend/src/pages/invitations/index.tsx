@@ -19,7 +19,7 @@ import type { I18nContextValue } from "@/lib/i18n/context";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { formatDate } from "@/lib/time/date-time-format";
 import { ignoreAsyncResult } from "@/lib/utils/async";
-import { roleLabel } from "@/pages/settings/shared/oauth-copy";
+import { roleLabel } from "@/lib/auth/account-role-labels";
 
 import "@/pages/settings/shared/settings.css";
 

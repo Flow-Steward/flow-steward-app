@@ -52,6 +52,7 @@
     "core/application/auth/scope_contracts.py",
     "core/application/auth/secrets.py",
     "core/application/auth/serve_auth_runtime.py",
+    "core/application/auth/user_lifecycle_lock.py",
     "core/application/canonical_json.py",
     "core/application/datasets/__init__.py",
     "core/application/datasets/saved_query_binding.py",

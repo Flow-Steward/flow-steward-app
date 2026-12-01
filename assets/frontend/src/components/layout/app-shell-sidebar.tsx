@@ -1,7 +1,6 @@
-import { scopedAdminLabel } from "@/lib/auth/account-role-labels";
+import { isSystemRole, roleLabel, scopedAdminLabel } from "@/lib/auth/account-role-labels";
 import type { AccountAdminLabels } from "@/lib/auth/AuthProvider";
 import { useI18n } from "@/lib/i18n/useI18n";
-import type { I18nContextValue } from "@/lib/i18n/context";
 import { useId, useState, type ReactNode } from "react";
 
 import {
@@ -74,14 +73,6 @@ export type AccountOption = {
   role?: string;
   isOwner?: boolean;
 };
-
-/** The role's human name in the account menu. */
-function accountRoleLabel(role: string | undefined, t: I18nContextValue["t"], adminLabel?: string): string {
-  if (role === "admin") return adminLabel || t("react.settings.role_admin", "Admin");
-  if (role === "operator") return t("react.settings.role_operator", "Operator");
-  if (role === "viewer") return t("react.settings.role_viewer", "Viewer");
-  return "";
-}
 
 export type AppShellSidebarProps = {
   /**
@@ -343,7 +334,7 @@ function AccountMenu({
   const loggingOutShown = useLoaderDelay(loggingOut);
   const currentAccount = accountAdminLabels ? accountOptions.find((option) => option.id === currentAccountId) : undefined;
   const roleFor = (option: AccountOption) =>
-    accountRoleLabel(option.role, t, scopedAdminLabel(accountAdminLabels, option.id, t));
+    isSystemRole(option.role) ? roleLabel(option.role, t, scopedAdminLabel(accountAdminLabels, option.id, t)) : "";
   return (
     <AppShellMenu
       label={t("react.shared.account_menu", "Account menu")}

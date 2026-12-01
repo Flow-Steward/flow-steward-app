@@ -36,6 +36,7 @@ from core.application.auth.user_admin.member_lookup_throttle import (
 from core.application.auth.user_admin.member_lookup_throttle import (
     consume as consume_lookup,
 )
+from core.application.auth.user_lifecycle_lock import lock_user_lifecycle
 from core.application.management.errors import (
     ServiceConflictError,
     ServiceForbiddenError,
@@ -49,8 +50,6 @@ from core.infrastructure.db.db_pool import transaction_connection
 CANDIDATE_QUERY_MIN_LENGTH = 2
 #: Most people one search returns.
 CANDIDATE_LIMIT = 10
-
-_LIFECYCLE_LOCK = "flow-steward:user-lifecycle"
 
 
 def _text(value: Any) -> str:
@@ -177,7 +176,7 @@ def add_member(
     people of the accounts they manage, ADR 0085); ``None`` skips that check for an
     invitation the person accepted themselves.
     """
-    cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (_LIFECYCLE_LOCK,))
+    lock_user_lifecycle(cur)
     person = _person(cur, user_id)
     if person is None:
         raise ServiceNotFoundError("The person was not found")
@@ -270,7 +269,7 @@ def remove_member(
     """
     if _text(actor_user_id).casefold() == _text(user_id).casefold():
         raise ServiceForbiddenError("You cannot remove yourself from this company")
-    cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (_LIFECYCLE_LOCK,))
+    lock_user_lifecycle(cur)
     person = _person(cur, user_id)
     if person is None:
         raise ServiceNotFoundError("The person was not found")

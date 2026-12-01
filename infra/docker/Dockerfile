@@ -137,13 +137,22 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/application/extensions/artifact_dataset_plane_v2.py \
     core/application/extensions/artifact_dataset_operations.py \
     core/application/extensions/artifact_plane_values.py \
+    core/application/extensions/artifact_presentation.py \
     core/application/extensions/artifact_retention.py \
+    core/application/extensions/artifact_storage.py \
     core/application/extensions/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs core/application/installer/ core/application/installer/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs core/application/doctor/ core/application/doctor/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs \
+    core/application/jobs/generated_result_cleanup.py \
+    core/application/jobs/job_artifact_access.py \
+    core/application/jobs/job_invocation_artifacts.py \
+    core/application/jobs/public_approval_serializer.py \
+    core/application/jobs/public_secret_redaction.py \
     core/application/jobs/schema_metadata.py \
+    core/application/jobs/workflow_identity.py \
     core/application/jobs/workflow_run_models.py \
+    core/application/jobs/workflow_run_projection.py \
     core/application/jobs/workflow_wait_contract.py \
     core/application/jobs/artifact_cleanup_runtime.py \
     core/application/jobs/artifact_cleanup_recovery.py \
@@ -208,6 +217,7 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/application/auth/principal.py \
     core/application/auth/resolve.py \
     core/application/auth/scope_contracts.py \
+    core/application/auth/user_lifecycle_lock.py \
     core/application/auth/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/application/extensions/release_membership_lock.py \
@@ -222,6 +232,11 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs \
 COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/application/management/scope.py \
     core/application/management/
+COPY --chmod=u=rwX,go=rX --chown=fs:fs \
+    core/application/settings/__init__.py \
+    core/application/settings/platform_contracts.py \
+    core/application/settings/retention_policy.py \
+    core/application/settings/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/application/observability/job_trace_context.py \
     core/application/observability/llm_usage.py \
@@ -238,6 +253,7 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/infrastructure/observability/otel_runtime.py \
     core/infrastructure/observability/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs \
+    core/application/orchestration/agent_file_content.py \
     core/application/orchestration/models.py \
     core/application/orchestration/task_envelope.py \
     core/application/orchestration/

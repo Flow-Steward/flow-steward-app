@@ -75,15 +75,9 @@ def _handle_field(kind: str) -> str:
 
 
 def _content_type_for_kind(kind: str, meta: dict[str, Any]) -> str:
-    if _normalize_kind(kind) == "dataset":
-        return (
-            str(meta.get("content_type") or _TOKEN_APPLICATION_JSON).strip()
-            or _TOKEN_APPLICATION_JSON
-        )
-    return (
-        str(meta.get("content_type") or _TOKEN_APPLICATION_OCTET_STREAM).strip()
-        or _TOKEN_APPLICATION_OCTET_STREAM
-    )
+    dataset = _normalize_kind(kind) == "dataset"
+    default = _TOKEN_APPLICATION_JSON if dataset else _TOKEN_APPLICATION_OCTET_STREAM
+    return str(meta.get("content_type") or default).strip() or default
 
 
 def normalize_grant_id(value: Any, *, kind: str) -> str:
@@ -125,12 +119,8 @@ def retention_class_from_spec(spec: dict[str, Any]) -> str:
 
 
 def trusted_local_fs_artifact_grants_enabled() -> bool:
-    value = (
-        str(_runtime_env.get(FS_EXTENSION_TRUSTED_LOCAL_FS_ARTIFACT_GRANTS_ENV) or "")
-        .strip()
-        .lower()
-    )
-    return value in {"1", "true", "yes", "on"}
+    value = _runtime_env.get(FS_EXTENSION_TRUSTED_LOCAL_FS_ARTIFACT_GRANTS_ENV) or ""
+    return str(value).strip().lower() in {"1", "true", "yes", "on"}
 
 
 def require_safe_grant_url(url: str) -> None:
@@ -208,18 +198,11 @@ def require_disjoint_grants(
     kind: str,
 ) -> None:
     normalized_kind = _normalize_kind(kind)
-    inputs = {
-        normalize_grant_id(item, kind=normalized_kind)
-        for item in input_ids
-        if normalize_grant_id(item, kind=normalized_kind)
-    }
-    outputs = {
-        normalize_grant_id(item, kind=normalized_kind)
-        for item in output_ids
-        if normalize_grant_id(item, kind=normalized_kind)
-    }
-    overlap = sorted(inputs & outputs)
-    if overlap:
+    inputs, outputs = (
+        {grant_id for item in ids if (grant_id := normalize_grant_id(item, kind=normalized_kind))}
+        for ids in (input_ids, output_ids)
+    )
+    if inputs & outputs:
         raise ServiceValidationError(
             f"Output {normalized_kind}_id must differ from input {normalized_kind}_id "
             f"({normalized_kind} bodies are immutable; create a new output {normalized_kind})"
@@ -234,17 +217,18 @@ def require_empty_output_target(
     meta: dict[str, Any] | None = None,
 ) -> None:
     normalized_kind = _normalize_kind(kind)
+    not_empty = ServiceValidationError(
+        f"Output {normalized_kind}_id must reference an empty unfinalized "
+        f"{normalized_kind} ({normalized_kind} bodies are immutable; create a new output "
+        f"{normalized_kind})"
+    )
     current = dict(meta) if isinstance(meta, dict) else meta_for_grant(plane, object_id, kind=kind)
     if (
         str(current.get("upload_status") or "").strip().lower() == "rejected"
         or str(current.get("upload_error") or "").strip()
         or str(current.get("sha256") or "").strip()
     ):
-        raise ServiceValidationError(
-            f"Output {normalized_kind}_id must reference an empty unfinalized "
-            f"{normalized_kind} ({normalized_kind} bodies are immutable; create a new output "
-            f"{normalized_kind})"
-        )
+        raise not_empty
     stat_fn = getattr(plane, _upload_stat_name(kind), None)
     if not callable(stat_fn):
         return
@@ -253,11 +237,7 @@ def require_empty_output_target(
     except Exception as exc:
         raise ServiceUnavailableError(f"{normalized_kind.title()} access is not available") from exc
     if isinstance(stat, dict):
-        raise ServiceValidationError(
-            f"Output {normalized_kind}_id must reference an empty unfinalized "
-            f"{normalized_kind} ({normalized_kind} bodies are immutable; create a new output "
-            f"{normalized_kind})"
-        )
+        raise not_empty
 
 
 @dataclass(frozen=True, slots=True)
@@ -514,15 +494,10 @@ def cleanup_output_grant_placeholder(
     kind: str,
     allowed_object_ids: set[str] | frozenset[str] | None = None,
 ) -> bool:
-    return (
-        cleanup_output_grant_placeholder_status(
-            plane,
-            object_id,
-            kind=kind,
-            allowed_object_ids=allowed_object_ids,
-        )
-        == "removed"
+    status = cleanup_output_grant_placeholder_status(
+        plane, object_id, kind=kind, allowed_object_ids=allowed_object_ids
     )
+    return status == "removed"
 
 
 def cleanup_output_grant_placeholder_status(
@@ -583,29 +558,17 @@ def cleanup_prepared_extension_grants(
     plane: Any,
     prepared: PreparedExtensionGrants | None,
 ) -> dict[str, int]:
+    counts = {"artifacts": 0, "datasets": 0}
     if prepared is None:
-        return {"artifacts": 0, "datasets": 0}
-    artifact_count = 0
-    dataset_count = 0
-    minted_artifact_ids = frozenset(getattr(prepared, "minted_artifact_output_ids", None) or [])
-    minted_dataset_ids = frozenset(getattr(prepared, "minted_dataset_output_ids", None) or [])
-    for object_id in minted_artifact_ids:
-        if cleanup_output_grant_placeholder(
-            plane,
-            object_id,
-            kind="artifact",
-            allowed_object_ids=minted_artifact_ids,
-        ):
-            artifact_count += 1
-    for object_id in minted_dataset_ids:
-        if cleanup_output_grant_placeholder(
-            plane,
-            object_id,
-            kind="dataset",
-            allowed_object_ids=minted_dataset_ids,
-        ):
-            dataset_count += 1
-    return {"artifacts": artifact_count, "datasets": dataset_count}
+        return counts
+    for kind in ("artifact", "dataset"):
+        minted_ids = frozenset(getattr(prepared, f"minted_{kind}_output_ids", None) or [])
+        for object_id in minted_ids:
+            if cleanup_output_grant_placeholder(
+                plane, object_id, kind=kind, allowed_object_ids=minted_ids
+            ):
+                counts[_kind_collection_name(kind)] += 1
+    return counts
 
 
 def _grant_request_rows(values: list[Any] | None, *, kind: str) -> list[dict[str, Any]]:
@@ -633,10 +596,7 @@ def _grant_request_rows(values: list[Any] | None, *, kind: str) -> list[dict[str
         normalized_id = normalize_grant_id(object_id, kind=normalized_kind)
         if not normalized_id:
             continue
-        row: dict[str, Any] = {
-            "id": normalized_id,
-            "binding_key": binding_key,
-        }
+        row: dict[str, Any] = {"id": normalized_id, "binding_key": binding_key}
         if max_size_bytes is not None:
             row["max_size_bytes"] = max_size_bytes
         if content_type:
@@ -652,7 +612,10 @@ def authorize_direct_artifact_inputs(
     scope: Any,
     authorize: ArtifactInputAuthorizer | None,
 ) -> None:
-    """Authorize request-supplied artifact IDs before any provider work is claimed."""
+    """Authorize request-supplied artifact IDs before any provider work is claimed.
+
+    A composition root without an authorizer cannot pass artifacts through.
+    """
     rows = _grant_request_rows(inputs, kind="artifact")
     if not rows:
         return

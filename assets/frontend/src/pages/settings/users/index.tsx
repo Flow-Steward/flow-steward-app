@@ -1,4 +1,4 @@
-import { scopedAdminLabel } from "@/lib/auth/account-role-labels";
+import { roleLabel, scopedAdminLabel } from "@/lib/auth/account-role-labels";
 import { DsSearchInput } from "@/components/ui/search-input";
 import { useFilterSearchParams } from "@/lib/filters/use-filter-search-params";
 import { useLocation } from "react-router";
@@ -7,7 +7,6 @@ import { directoryFocusUserId, fetchUserDirectoryView } from "./directory-views"
 import {
   ROLE_OPTIONS,
   isUserAuthenticatorAction,
-  roleLabel,
   userAuthenticatorActionLabel,
   userLabel,
   type ConfirmAction,
@@ -394,7 +393,7 @@ function UsersInventory({
               label: t("react.settings.role", "Role"),
               options: ROLE_OPTIONS.map((role) => ({
                 value: role,
-                label: adminRoleLabel ? roleLabel(role, t, adminRoleLabel) : role[0]?.toUpperCase() + role.slice(1),
+                label: roleLabel(role, t, adminRoleLabel),
               })),
             },
             {

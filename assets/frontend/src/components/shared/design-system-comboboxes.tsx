@@ -170,6 +170,7 @@ export function MultiCombobox({
   loading,
   loadingLabel,
   maxVisibleOptions,
+  moreOptionsHint,
   selectionLayout = "chips",
 }: Readonly<{
   ariaLabel: string;
@@ -180,6 +181,8 @@ export function MultiCombobox({
   disabled?: boolean;
   required?: boolean;
   maxVisibleOptions?: number;
+  /** Shown under the options when `maxVisibleOptions` hides some; the caller names what to type. */
+  moreOptionsHint?: string;
   /**
    * Where chosen values show. "chips" (default) puts them in the field. "list"
    * keeps the field for search only, always empty with its placeholder, and
@@ -302,7 +305,7 @@ export function MultiCombobox({
           ))}
           {filtered.length || busy ? null : <span className="fs-field-helper">{t("react.shared.no_results", "No results")}</span>}
           {matches.length > filtered.length ? (
-            <span className="fs-field-helper">{t("react.shared.narrow_options_search", "Type a name or username to narrow the results.")}</span>
+            <span className="fs-field-helper">{moreOptionsHint || t("react.shared.type_to_narrow_results", "Type to narrow the results.")}</span>
           ) : null}
         </div>,
         document.body,

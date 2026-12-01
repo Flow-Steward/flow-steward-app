@@ -14175,6 +14175,9 @@ msgstr ""
 msgid "react.shared.try_a_shorter_query_another_category_or_remove_a_filter"
 msgstr ""
 
+msgid "react.shared.type_to_narrow_results"
+msgstr ""
+
 msgid "react.shared.uninstall_extension"
 msgstr ""
 

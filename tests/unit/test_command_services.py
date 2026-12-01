@@ -10236,7 +10236,7 @@ class TestExtensionCommandServices:
                 }
             }
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         _raises_input_10252_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_outputs=["art_foreign"]
@@ -10263,7 +10263,7 @@ class TestExtensionCommandServices:
                 }
             }
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         _raises_input_10279_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_outputs=["art_finalized"]
@@ -10293,7 +10293,7 @@ class TestExtensionCommandServices:
         plane.artifact_upload_stat = MagicMock(
             return_value={"key": "artifacts/art_pending/blob", "size_bytes": 8}
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         _raises_input_10312_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_outputs=["art_pending"]
@@ -10840,7 +10840,7 @@ class TestExtensionCommandServices:
         extension["enabled"] = True
         extension["required_scopes"] = ["extension:invoke"]
         bl.get_extension.return_value = extension
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         payload = service.invoke_extension(
             "acme.dataset-bridge",
@@ -10901,7 +10901,7 @@ class TestExtensionCommandServices:
         extension["enabled"] = True
         extension["required_scopes"] = ["extension:invoke"]
         bl.get_extension.return_value = extension
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         _raises_input_10876_1 = ExtensionInvokeRequest(
             request={"action": "bridge"},

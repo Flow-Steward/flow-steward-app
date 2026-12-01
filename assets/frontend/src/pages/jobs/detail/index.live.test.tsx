@@ -139,7 +139,21 @@ describe("JobsDetailPage live updates", () => {
     act(() => { mockJobStream.latestOptions?.onMessage?.({ type: "status", data: { status: "awaiting_approval" } }); });
     expect(screen.getByText("Decision submitted. Refreshing job state…")).toBeInTheDocument();
     mockedFetchJobDetail.mockImplementation(() => new Promise(() => undefined));
-    mockedFetchJobApproval.mockImplementation(() => new Promise(() => undefined));
+    // The caller's own read of the next gate says who may decide it; it stays in
+    // flight until the test releases it.
+    let releaseSecondGate!: () => void;
+    const secondGateRead = new Promise<void>((resolve) => { releaseSecondGate = resolve; });
+    if (nextState === "second_gate") {
+      mockedFetchJobApproval.mockImplementation(async () => {
+        await secondGateRead;
+        return {
+          job_id: "42", thread_id: "thread-42", approval_id: "gate-second", can_decide: true,
+          payload: { approval_id: "gate-second", thread_id: "thread-42", allowed_actions: ["approve", "reject"] },
+        };
+      });
+    } else {
+      mockedFetchJobApproval.mockImplementation(() => new Promise(() => undefined));
+    }
     act(() => {
       mockJobStream.latestOptions?.onMessage?.(nextState === "second_gate"
         ? { type: "approval", data: { approval_id: "gate-second", thread_id: "thread-42", allowed_actions: ["approve", "reject"] } }
@@ -149,6 +163,9 @@ describe("JobsDetailPage live updates", () => {
     if (nextState === "second_gate") {
       expect(screen.queryByTestId("approval-approve-button")).not.toBeInTheDocument();
       await waitFor(() => expect(screen.getByText("Loading approval workspace…")).toBeInTheDocument());
+      expect(screen.queryByText("Approval decisions are temporarily unavailable. Refresh the gate before deciding.")).not.toBeInTheDocument();
+      act(() => { releaseSecondGate(); });
+      await waitFor(() => expect(screen.getByTestId("approval-approve-button")).toBeEnabled());
       expect(screen.queryByText("Approval decisions are temporarily unavailable. Refresh the gate before deciding.")).not.toBeInTheDocument();
     }
   });

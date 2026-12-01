@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from core.application.auth.principal import PatIssuanceForbiddenError
+from core.application.auth.user_lifecycle_lock import lock_user_lifecycle
 from core.infrastructure.db import psycopg_runtime as psycopg_runtime
 from core.infrastructure.db.db_pool import transaction_connection
 from core.infrastructure.db.logger_extensions_accounts_common import (
@@ -177,9 +178,7 @@ class PlatformLoggerPersonalAccessTokensMixin:
             conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur,
         ):
             # Membership removal and role changes take this same transaction lock.
-            cur.execute(
-                "SELECT pg_advisory_xact_lock(hashtext(%s))", ("flow-steward:user-lifecycle",)
-            )
+            lock_user_lifecycle(cur)
             if self._table_exists("user_account_memberships"):
                 _require_active_pat_membership(cur, str(user_id), resolved_account)
                 if self._column_exists("user_account_memberships", "role_id"):
