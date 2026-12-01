@@ -673,9 +673,9 @@ def test_modules_are_activated_before_the_release(module_workflow):
     result = harness.service.upgrade(ReleaseUpgradeRequest(target_modules=target))
 
     assert result.status == "upgraded"
+    # No database migration is required, so no backup is taken.
     assert events == [
         "maintenance_on",
-        "backup",
         "stop",
         "modules",
         "activate",
@@ -704,7 +704,7 @@ def test_interruption_between_module_and_release_activation_resumes_at_release(
 
     assert len(modules.calls) == 1
     assert events.count("activate") == 1
-    assert events.count("backup") == 1
+    assert "backup" not in events
     assert events.index("modules") < events.index("activate")
     assert maintenance.phase == "disabled"
     assert state.journal.completed is True
@@ -727,7 +727,7 @@ def test_resume_after_module_activation_failure_activates_the_pinned_set(module_
 
     assert result.status == "upgraded"
     assert modules.calls == [target, target]
-    assert events.count("backup") == 1
+    assert "backup" not in events
     assert events.count("activate") == 1
     assert events[-1] == "maintenance_off"
     assert maintenance.phase == "disabled"
@@ -744,11 +744,12 @@ def test_module_only_change_migrates_after_activation_and_before_restart(module_
     )
 
     assert result.status == "upgraded"
+    # The backup is taken right before the database step, after the set is written.
     assert events == [
         "maintenance_on",
-        "backup",
         "stop",
         "modules",
+        "backup",
         "migrate",
         "restart",
         "maintenance_off",
@@ -818,10 +819,10 @@ def test_release_and_module_change_activates_modules_before_the_single_migration
     assert result.status == "upgraded"
     assert events == [
         "maintenance_on",
-        "backup",
         "stop",
         "modules",
         "activate",
+        "backup",
         "migrate",
         "activate",
         "maintenance_off",
@@ -1094,7 +1095,7 @@ def test_ordinary_upgrade_without_a_requested_set_never_activates_modules(module
     assert result.status == "upgraded"
     assert modules.calls == []
     assert modules.restarts == 0
-    assert events == ["maintenance_on", "backup", "activate", "maintenance_off"]
+    assert events == ["maintenance_on", "activate", "maintenance_off"]
     assert state.journal.prepared_modules == (_module("reports"),)
     assert state.journal.modules_required is False
 
@@ -1616,7 +1617,7 @@ def test_ordinary_upgrade_survives_an_unreadable_installed_set(module_workflow):
     assert result.status == "upgraded"
     assert state.journal.previous_modules is None
     assert state.journal.modules_required is False
-    assert events == ["maintenance_on", "backup", "activate", "maintenance_off"]
+    assert events == ["maintenance_on", "activate", "maintenance_off"]
 
 
 def test_module_change_still_fails_closed_on_an_unreadable_installed_set(module_workflow):
