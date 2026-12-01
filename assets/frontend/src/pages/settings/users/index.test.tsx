@@ -251,12 +251,14 @@ describe("SettingsUsersPage", () => {
     }
   });
 
-  it("keeps an unavailable directory view empty without loading all users", async () => {
+  it("opens the whole list when a link names a directory view that is not available", async () => {
     renderUsersPage("/settings/users?user_view=missing_directory&focus_user=u1");
 
-    await waitFor(() => expect(screen.getByText("No users match these filters")).toBeVisible());
-    expect(mockedFetchUsersCollection).not.toHaveBeenCalled();
-    expect(screen.queryByText("Maya Chen")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("Maya Chen")).toBeVisible());
+    expect(screen.queryByText("No users match these filters")).not.toBeInTheDocument();
+    expect(mockedFetchUsersCollection).toHaveBeenCalledWith(expect.objectContaining({ search: "", role: "", status: "" }));
+    // The whole list, not a view projection limited to chosen people.
+    expect(mockedFetchUsersCollection.mock.calls.every(([, options]) => options === undefined)).toBe(true);
   });
 
   it("lists pending invitations with the email as typed and cancels one (ADR 0085)", async () => {

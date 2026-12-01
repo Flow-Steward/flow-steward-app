@@ -1,8 +1,9 @@
-import { fallbackContext, type I18nContextValue } from "@/lib/i18n/context";
+import { SYSTEM_ROLES } from "@/lib/auth/account-role-labels";
+import type { I18nContextValue } from "@/lib/i18n/context";
 import type { UserAuthenticatorAction, UserRecord } from "@/pages/settings/shared/types";
 
 /** The system roles, lowest first (ADR 0066, ADR 0076 §7): a user holds one of them. */
-export const ROLE_OPTIONS = ["viewer", "operator", "admin"];
+export const ROLE_OPTIONS: string[] = [...SYSTEM_ROLES];
 export type EditorState = {
   displayName: string;
   email: string;
@@ -13,14 +14,6 @@ export type EditorState = {
   mustChangePassword: boolean;
 };
 export type EditorMode = "closed" | "add" | "edit";
-
-/** The role's human name. */
-export function roleLabel(role: string, t: I18nContextValue["t"] = fallbackContext.t, adminLabel?: string): string {
-  if (role === "admin") return adminLabel || t("react.settings.role_admin", "Admin");
-  if (role === "operator") return t("react.settings.role_operator", "Operator");
-  if (role === "viewer") return t("react.settings.role_viewer", "Viewer");
-  return role;
-}
 
 /** The highest system role among `roles`, or "" when there is none. */
 export function highestSystemRole(roles: readonly string[]): string {

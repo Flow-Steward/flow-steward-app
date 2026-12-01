@@ -92,14 +92,6 @@ export function oauthPresetDescription(preset: string, t: Translate = fallbackCo
   return t("react.oauth.preset_operational_description", "Find projects, read statuses, errors, reports and approvals, and start or cancel runs.");
 }
 
-/** A system role's name, as the user form shows it. */
-export function roleLabel(role: string, t: Translate = fallbackContext.t): string {
-  if (role === "admin") return t("react.settings.role_admin", "Admin");
-  if (role === "operator") return t("react.settings.role_operator", "Operator");
-  if (role === "viewer") return t("react.settings.role_viewer", "Viewer");
-  return role;
-}
-
 /** One permission of the catalogue in plain words; the server's text is the fallback. */
 export function permissionText(key: string, description: string, t: Translate = fallbackContext.t): string {
   return t(`react.permissions.${key.replaceAll(".", "_")}`, description);

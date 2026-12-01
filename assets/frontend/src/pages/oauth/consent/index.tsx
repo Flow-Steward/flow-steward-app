@@ -22,7 +22,8 @@ import { formatDate } from "@/lib/time/date-time-format";
 import { ignoreAsyncResult } from "@/lib/utils/async";
 import { fetchProjectsList } from "@/pages/projects/list/api";
 import { decideOAuthConsent, fetchOAuthConsent } from "@/pages/settings/shared/api";
-import { oauthNotice, oauthPresetDescription, oauthPresetLabel, permissionText, roleLabel } from "@/pages/settings/shared/oauth-copy";
+import { roleLabel } from "@/lib/auth/account-role-labels";
+import { oauthNotice, oauthPresetDescription, oauthPresetLabel, permissionText } from "@/pages/settings/shared/oauth-copy";
 import type { OAuthConsentDecision, OAuthConsentPreset, OAuthConsentView, OAuthPresetId } from "@/pages/settings/shared/types";
 
 import "@/pages/settings/shared/settings.css";

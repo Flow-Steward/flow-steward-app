@@ -1,4 +1,4 @@
-import { scopedAdminLabel } from "@/lib/auth/account-role-labels";
+import { roleLabel, scopedAdminLabel } from "@/lib/auth/account-role-labels";
 import { DsSearchInput } from "@/components/ui/search-input";
 import { useFilterSearchParams } from "@/lib/filters/use-filter-search-params";
 import { useLocation } from "react-router";
@@ -7,7 +7,6 @@ import { directoryFocusUserId, fetchUserDirectoryView } from "./directory-views"
 import {
   ROLE_OPTIONS,
   isUserAuthenticatorAction,
-  roleLabel,
   userAuthenticatorActionLabel,
   userLabel,
   type ConfirmAction,
@@ -24,6 +23,7 @@ import { projectAccessLabel, useProjectAccessColumn } from "./user-project-acces
 import type { ProjectAccessGrants } from "./user-project-access-api";
 import { useI18n } from "@/lib/i18n/useI18n";
 import {
+  useEffect,
   useState,
   type Dispatch,
   type SetStateAction,
@@ -402,7 +402,7 @@ function UsersInventory({
               label: t("react.settings.role", "Role"),
               options: ROLE_OPTIONS.map((role) => ({
                 value: role,
-                label: adminRoleLabel ? roleLabel(role, t, adminRoleLabel) : role[0]?.toUpperCase() + role.slice(1),
+                label: roleLabel(role, t, adminRoleLabel),
               })),
             },
             {
@@ -504,8 +504,7 @@ export function SettingsUsersPage() {
   const { t } = useI18n();
   const auth = useAuth();
   const queryClient = useQueryClient();
-  const viewRequested = new URLSearchParams(useLocation().search).has("user_view");
-  const [params, setParams] = useFilterSearchParams("users", ["search", "role", "status"], !viewRequested);
+  const requestedViewKey = new URLSearchParams(useLocation().search).get("user_view");
   // Users & access needs users.manage (ADR 0076), the permission of /api/auth/users.
   const isAdmin = hasCapability(sessionPermissions(auth.session), "manage_users");
   // The company owner (ADR 0085): badge, protected actions and transfer offers.
@@ -516,6 +515,21 @@ export function SettingsUsersPage() {
   const directoryViews = isAdmin && auth.session?.authenticated && accountId && userId
     ? userDirectoryViews(auth.session.settings_pages)
     : [];
+  // A link to a view this session does not offer (its module is gone, or it
+  // belongs to another account) opens the whole list instead of an empty page.
+  const unknownView = requestedViewKey !== null && auth.status !== "loading" &&
+    !directoryViews.some(({ key }) => key === requestedViewKey);
+  const viewRequested = requestedViewKey !== null && !unknownView;
+  const [params, setParams] = useFilterSearchParams("users", ["search", "role", "status"], !viewRequested);
+  useEffect(() => {
+    if (!unknownView) return;
+    setParams((latest) => {
+      const next = new URLSearchParams(latest);
+      next.delete("user_view");
+      next.delete("focus_user");
+      return next;
+    }, { replace: true });
+  }, [unknownView, setParams]);
   const selectedView = directoryViews.find(({ key }) => key === params.get("user_view"));
   const focusUserId = params.get("focus_user");
   const directoryFocus = directoryFocusUserId(focusUserId);

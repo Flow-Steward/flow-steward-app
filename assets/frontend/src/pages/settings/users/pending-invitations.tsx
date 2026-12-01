@@ -12,7 +12,7 @@ import {
   type SentAccountInvitation,
 } from "@/pages/settings/shared/api";
 
-import { roleLabel } from "./user-form-model";
+import { roleLabel } from "@/lib/auth/account-role-labels";
 
 /**
  * Invitations of this company that wait for an answer (ADR 0085). Every invitation

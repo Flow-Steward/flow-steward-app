@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
+import { roleLabel } from "@/lib/auth/account-role-labels";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { fallbackContext, type I18nContextValue } from "@/lib/i18n/context";
 import { DsAlert, DsCheckbox, DsDialog, DsRadio, RequiredLabel, SensitiveInput } from "@/components/shared/design-system";
@@ -8,7 +9,6 @@ import type { UserRecord } from "@/pages/settings/shared/types";
 import {
   ROLE_OPTIONS,
   isUserAuthenticatorAction,
-  roleLabel,
   userAuthenticatorActionLabel,
   userLabel,
   type ConfirmAction,
