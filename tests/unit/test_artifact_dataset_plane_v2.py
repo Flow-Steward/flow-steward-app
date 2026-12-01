@@ -884,7 +884,7 @@ def test_finalize_artifact_upload_uses_default_cap_before_body_read(
     tmp_path,
     monkeypatch,
 ) -> None:
-    from core.application.extensions import artifact_dataset_plane_v2 as plane_module
+    from core.application.extensions import artifact_plane_storage_bodies as plane_module
 
     monkeypatch.setattr(
         plane_module,

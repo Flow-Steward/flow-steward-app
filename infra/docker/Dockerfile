@@ -136,6 +136,7 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs core/application/extensions/identity.py c
 COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/application/extensions/artifact_dataset_plane_v2.py \
     core/application/extensions/artifact_dataset_operations.py \
+    core/application/extensions/artifact_plane_storage_bodies.py \
     core/application/extensions/artifact_plane_values.py \
     core/application/extensions/artifact_presentation.py \
     core/application/extensions/artifact_retention.py \

@@ -63,6 +63,7 @@
     "core/application/extensions/account_enablement.py",
     "core/application/extensions/artifact_dataset_operations.py",
     "core/application/extensions/artifact_dataset_plane_v2.py",
+    "core/application/extensions/artifact_plane_storage_bodies.py",
     "core/application/extensions/artifact_plane_values.py",
     "core/application/extensions/artifact_presentation.py",
     "core/application/extensions/artifact_retention.py",

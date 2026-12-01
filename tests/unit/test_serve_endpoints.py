@@ -5556,7 +5556,7 @@ class TestJobEndpoints:
                 "_terminate_worker_pid",
                 return_value={"attempted": True, "signal": "SIGTERM", "pid": 101},
             ),
-            patch("core.entrypoints.api.jobs.cancel_job_terminally") as status_mock,
+            patch("core.entrypoints.api.job_watchdog_routes.cancel_job_terminally") as status_mock,
             patch.object(
                 runtime_helpers, "_append_runtime_journal", return_value={"event": "watchdog_kill"}
             ),
@@ -5724,7 +5724,7 @@ class TestJobEndpoints:
             patch.object(
                 runtime_helpers, "_append_runtime_journal", return_value={"event": "watchdog_retry"}
             ),
-            patch("core.entrypoints.api.jobs.cancel_job_terminally") as status_mock,
+            patch("core.entrypoints.api.job_watchdog_routes.cancel_job_terminally") as status_mock,
         ):
             resp = client.post(
                 "/api/watchdog/jobs/88/recover",
@@ -5893,7 +5893,7 @@ class TestJobEndpoints:
                     "_workflow_secret_ref_fingerprints": [],
                 },
             ),
-            patch("core.entrypoints.api.jobs.cancel_job_terminally") as status_mock,
+            patch("core.entrypoints.api.job_watchdog_routes.cancel_job_terminally") as status_mock,
         ):
             resp = client.post(
                 "/api/watchdog/jobs/89/recover",
