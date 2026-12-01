@@ -129,9 +129,17 @@ def _control_module_ports(dsn: str) -> dict[str, object]:
     decrypts to ``""``). ``external_sign_in_revocation`` revokes what external
     sign-in issued, inside the caller's transaction (ADR 0083).
     """
+    from functools import cache, partial
+
     from core.application.auth.audit import log_auth_audit_event
     from core.application.auth.external_session_revocation import ExternalSignInRevocationPort
-    from core.infrastructure.runtime.entrypoint_db_adapters import create_identity_store
+    from core.application.auth.inbound_oauth_policy import current_oauth_environment
+    from core.application.extensions.system_email import send_module_system_email
+    from core.infrastructure.public_identity import public_origin
+    from core.infrastructure.runtime.entrypoint_db_adapters import (
+        create_identity_store,
+        create_integration_store,
+    )
     from core.infrastructure.security.module_secret_codec import ModuleSecretPort
 
     audit_store: list[object] = []
@@ -161,7 +169,16 @@ def _control_module_ports(dsn: str) -> dict[str, object]:
             detail=dict(detail or {}),
         )
 
+    def configured_public_origin() -> str:
+        return public_origin(current_oauth_environment().as_identity_mapping())
+
+    @cache
+    def system_email_store():
+        return create_integration_store(dsn)
+
     return {
+        "system_email": partial(send_module_system_email, store_factory=system_email_store),
+        "public_base_url": configured_public_origin,
         "log_auth_audit_event": write_auth_audit_event,
         "encrypt_secret": ModuleSecretPort("encrypt"),
         "decrypt_secret": ModuleSecretPort("decrypt"),

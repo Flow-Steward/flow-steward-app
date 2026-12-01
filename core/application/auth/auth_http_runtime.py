@@ -174,6 +174,8 @@ def _person_route_permission(
         permission == OWN_ACCOUNT_PERMISSION
         and method not in _HTTP_SAFE_METHODS
         and interactive_source == "external"
+        # Signing out ends only the current session.
+        and (method, path) != ("POST", "/api/auth/logout")
     ):
         return _EXTERNAL_OWN_ACCOUNT_WRITE_PERMISSION
     return permission
@@ -521,7 +523,6 @@ async def local_auth_middleware(
     expected_account = request.headers.get("x-fs-expected-account")
     if (
         token_source == "cookie"
-        and method in auth_unsafe_methods
         and not public_auth_path
         and path not in {"/api/auth/logout", "/api/auth/switch-account"}
         and expected_account is not None

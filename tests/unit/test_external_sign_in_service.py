@@ -147,7 +147,9 @@ class FakeStore:
     def user_holds_admin_role(self, _cur, user_id):
         return user_id in self.admins
 
-    def account_id_for_hint(self, _cur, hint):
+    def account_id_for_hint(self, _cur, hint, *, key_only=False):
+        if key_only and hint == ACCOUNT_ID:
+            return None
         return self.accounts.get(hint)
 
     def insert_session(self, _cur, **values):
@@ -1025,3 +1027,38 @@ def test_a_header_source_option_carries_the_sources_account() -> None:
     option = HeaderSignInMethod(port).option("trusted")
 
     assert option is not None and option.account_id == ACCOUNT_ID
+
+
+def test_company_options_only_accept_the_active_account_key(harness: Harness) -> None:
+    payload = harness.service.public_options("acme", company_only=True)
+    assert payload["account_hint_supported"] is False
+    assert len(payload["options"]) == 1
+    query = parse_qs(urlparse(payload["options"][0]["login_path"]).query)
+    assert query["retry"] == ["/app/login/company/acme"]
+    for key in ("", "missing", "a/b", ACCOUNT_ID):
+        assert harness.service.public_options(key, company_only=True)["options"] == []
+
+
+def test_company_retry_is_independent_of_the_success_destination(harness: Harness) -> None:
+    retry = "/app/login/company/acme"
+    state, binding = harness.start(retry_path=retry)
+    with pytest.raises(ExternalSignInRefused) as refused:
+        harness.callback(state, binding, ticket="invalid")
+    assert refused.value.retry_path == retry
+    assert refused.value.return_path == "/jobs"
+
+    state, binding = harness.start(retry_path=retry)
+    with pytest.raises(ExternalSignInRefused) as refused:
+        harness.callback(state, "wrong browser")
+    assert refused.value.retry_path == ""
+
+    harness.link()
+    state, binding = harness.start(retry_path=retry)
+    assert harness.callback(state, binding).return_path == "/jobs"
+
+
+def test_company_start_cannot_select_another_company_provider(harness: Harness) -> None:
+    harness.store.accounts["different"] = "51a174ca-b64a-404e-8718-23d0c3285941"
+    with pytest.raises(ExternalSignInRefused, match="option_unavailable"):
+        harness.start(retry_path="/app/login/company/different")
+    assert not harness.store.states

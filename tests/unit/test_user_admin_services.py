@@ -476,6 +476,34 @@ def test_user_creation_logs_redacted_notification_failures_without_failing_creat
     assert "private-delivery-detail" not in caplog.text
 
 
+@pytest.mark.parametrize("is_active", [True, False, None])
+def test_update_user_audit_records_explicit_active_state(is_active: bool | None) -> None:
+    audits: list[dict[str, Any]] = []
+    service = UserAdminCommandService(
+        get_logger=lambda: object(),
+        auth_tables_available_fn=lambda _logger: True,
+        get_user_by_id_fn=lambda *_args: {
+            "id": "u_repo",
+            "username": "repo@example.com",
+            "roles": ["viewer"],
+        },
+        log_auth_audit_event_fn=lambda _bl, **kwargs: audits.append(dict(kwargs)),
+        auth_login_clear_user_failures_fn=_clear_user_login_failures,
+        repository=_RecordingUserAdminRepository(),
+    )
+
+    service.update_user(
+        UserUpdateInput(user_id="u_repo", display_name="Example", is_active=is_active)
+    )
+
+    detail = audits[0]["detail"]
+    assert detail["changed_is_active"] is (is_active is not None)
+    if is_active is None:
+        assert "is_active" not in detail
+    else:
+        assert detail["is_active"] is is_active
+
+
 def test_set_password_delegates_persistence_and_preserves_audit_semantics() -> None:
     repository = _RecordingUserAdminRepository()
     audits: list[dict[str, Any]] = []

@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
+from core.application.auth.installation_admin import INSTALLATION_ACCOUNT_ID
 from core.application.reports.ui_page_registry import (
     page_registration_scope,
     register_core_settings_pages,
@@ -46,6 +47,9 @@ def _build_client(
     account_id: str = "acc_default",
     entitlement_service: _EntitlementServiceStub | None = None,
     account_memberships: list[dict] | None = None,
+    admin_labels: dict | None = None,
+    roles: list[str] | None = None,
+    auth_source: str = "local",
 ) -> TestClient:
     app = FastAPI()
     entitlements = entitlement_service or _EntitlementServiceStub()
@@ -54,13 +58,13 @@ def _build_client(
 
         @app.middleware("http")
         async def _inject_auth(request, call_next):
-            request.state.auth_source = "local"
+            request.state.auth_source = auth_source
             request.state.auth_user = {
                 "id": 7,
                 "username": "admin",
                 "email": "admin@example.test",
                 "display_name": "Admin User",
-                "roles": ["admin"],
+                "roles": ["admin"] if roles is None else roles,
                 "account_id": account_id,
                 "account_ids": ["acc_default", "acc_ops"],
                 "account_memberships": account_memberships
@@ -99,6 +103,7 @@ def _build_client(
                 "auth_user_present": bool(auth_user),
                 "path": str(request.url.path),
             },
+            account_admin_labels_resolver=lambda: admin_labels,
             settings_pages_resolver=lambda auth_user=None, locale=None: [
                 {
                     "page_key": "retention",
@@ -138,6 +143,50 @@ def _build_client(
     )
 
     return TestClient(app, raise_server_exceptions=False)
+
+
+def test_only_authenticated_members_receive_configured_account_admin_labels() -> None:
+    labels = {"installation": "Installation administrator", "account": "Company administrator"}
+    for with_auth, roles, expected in (
+        (True, ["admin"], True),
+        (True, [], False),
+        (False, None, False),
+    ):
+        client = _build_client(
+            with_auth=with_auth,
+            roles=roles,
+            admin_labels=labels,
+            account_id=INSTALLATION_ACCOUNT_ID,
+        )
+        response = client.get("/api/app/bootstrap")
+        assert response.status_code == 200
+        auth = response.json()["auth"]
+        if expected:
+            assert auth["account_admin_labels"] == {
+                **labels,
+                "installation_account_id": INSTALLATION_ACCOUNT_ID,
+            }
+        else:
+            assert "account_admin_labels" not in auth
+    response = _build_client(with_auth=True).get("/api/app/bootstrap")
+    assert "account_admin_labels" not in response.json()["auth"]
+
+
+def test_only_active_installation_members_receive_its_account_identity() -> None:
+    labels = {"installation": "Installation administrator", "account": "Company administrator"}
+    for active, expected_id in ((True, INSTALLATION_ACCOUNT_ID), (False, "")):
+        response = _build_client(
+            with_auth=True,
+            account_id="another-company",
+            account_memberships=[{"account_id": INSTALLATION_ACCOUNT_ID, "is_active": active}],
+            admin_labels=labels,
+        ).get("/api/app/bootstrap")
+        assert (
+            response.json()["auth"]["account_admin_labels"]["installation_account_id"]
+            == expected_id
+        )
+    token = _build_client(with_auth=True, auth_source="pat", admin_labels=labels)
+    assert "account_admin_labels" not in token.get("/api/app/bootstrap").json()["auth"]
 
 
 def test_api_app_bootstrap_returns_public_payload_for_anonymous_requests() -> None:
@@ -561,6 +610,9 @@ def _registered_pages_client(registries: dict) -> TestClient:
     @app.middleware("http")
     async def inject_auth(request, call_next):
         request.state.auth_user = {
+            "id": "bc9b064f-0bf4-4eed-8655-2115bd58e300",
+            "auth_source": "local",
+            "principal_type": "admin",
             "account_id": DEFAULT_ACCOUNT_ID,
             "roles": ["admin"],
             "locale": "en",
@@ -576,6 +628,9 @@ def _registered_pages_client(registries: dict) -> TestClient:
             current_app_edition=lambda: "community",
             platform_contract=lambda _key: None,
             build_client_i18n_payload=build_client_i18n_payload,
+            settings_pages_resolver=lambda **kwargs: resolve_registered_settings_pages(
+                registries, auth_user=kwargs.get("auth_user"), locale=kwargs.get("locale")
+            ),
             registered_pages_resolver=lambda **kwargs: resolve_registered_pages(
                 registries, auth_user=kwargs.get("auth_user"), locale=kwargs.get("locale")
             ),
@@ -583,6 +638,28 @@ def _registered_pages_client(registries: dict) -> TestClient:
         )
     )
     return TestClient(app, raise_server_exceptions=False)
+
+
+def test_bootstrap_exposes_module_feed_only_in_authorized_settings_metadata() -> None:
+    registries: dict = {}
+    path = "/api/modules/acme.example/notices"
+    with page_registration_scope(module_id="acme.example"):
+        register_page(
+            registries,
+            key="module_settings",
+            path="/settings/module-settings",
+            component_key="module.settings",
+            settings_tab=True,
+            required_permission="manage_users",
+            notification_feed_path=path,
+        )
+
+    response = _registered_pages_client(registries).get("/api/app/bootstrap")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["settings_pages"][0]["notification_feed_path"] == path
+    assert "notification_feed_path" not in body["registered_pages"][0]
 
 
 def test_bootstrap_keeps_a_keyless_status_document_page() -> None:

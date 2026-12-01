@@ -87,6 +87,31 @@ def test_each_module_view_carries_the_sign_in_port_bound_to_that_module() -> Non
         engine_port.for_platform_module(ADDON)
 
 
+def test_only_prepared_http_module_views_offer_system_email_availability() -> None:
+    container = Container()
+    views = PlatformModuleViews()
+    with views.module_view(_module(ENGINE), container) as view:
+        assert callable(view.service_factories["system_email_available"])
+        assert "system_email" not in view.service_factories
+    assert "system_email_available" not in container.service_factories
+    with views.module_view(None, container) as view:
+        assert "system_email_available" not in view.service_factories
+
+
+def test_only_prepared_module_registrations_can_contribute_account_admin_labels() -> None:
+    container = Container()
+    views = PlatformModuleViews()
+    label_key = "account_admin_labels"
+    labels = {"installation": "Installation administrator", "account": "Company administrator"}
+    with views.module_view(_module(ENGINE), container) as view:
+        view.metadata[label_key] = labels
+    assert container.metadata[label_key] == labels
+    with views.module_view(None, container) as view:
+        assert label_key not in view.metadata
+        view.metadata[label_key] = {"installation": "Wrong", "account": "Wrong"}
+    assert container.metadata[label_key] == labels
+
+
 def test_cores_own_port_refuses_the_codec() -> None:
     shared = ExternalSignInPort(lambda: None)
 

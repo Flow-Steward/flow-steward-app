@@ -1592,6 +1592,11 @@ def test_background_roles_hand_modules_their_ports_and_seal_the_decider(
     assert isinstance(service, CoreEntitlementService)
     assert kwargs["services"]["entitlement_service"] is service
     assert kwargs["services"]["db"]() == ("db", dsn)
+    if role == "control":
+        assert callable(kwargs["services"]["system_email"])
+        assert callable(kwargs["services"]["public_base_url"])
+    else:
+        assert "system_email" not in kwargs["services"]
     # Loading has finished: nothing can register a source any more.
     with pytest.raises(EntitlementSourceRefusedError):
         service.register_entitlement_source(

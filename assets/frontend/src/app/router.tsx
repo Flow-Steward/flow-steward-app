@@ -271,6 +271,7 @@ function AppRoutes() {
         <Route path="bootstrap" element={<BootstrapPage />} />
         <Route element={<PublicAuthMotionLayout />}>
           <Route path="login" element={<LoginPage />} />
+          <Route path="login/company/:accountKey" element={<LoginPage />} />
           <Route path="forgot-password" element={<ResetPasswordPage />} />
           <Route path="reset-password" element={<ResetPasswordPage />} />
         </Route>

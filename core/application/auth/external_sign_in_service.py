@@ -45,13 +45,14 @@ import hashlib
 import hmac
 import json
 import logging
+import posixpath
 import re
 import secrets
 from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Any, NoReturn
-from urllib.parse import urlencode
+from urllib.parse import quote, unquote, urlencode, urlsplit
 
 from core.application.auth import external_sign_in_repository as repository
 from core.application.auth.external_sign_in_methods import HeaderSignInMethod
@@ -75,6 +76,32 @@ START_PATH = "/api/auth/external/start"
 CALLBACK_PATH = "/api/auth/external/callback"
 OPTIONS_PATH = "/api/auth/external/options"
 _MAX_RETURN_PATH = 2048
+COMPANY_LOGIN_PREFIX = "/app/login/company/"
+_COMPANY_RETRY_STATE_KEY = "_flow_steward_company_retry_path"
+
+
+def _company_key(raw: str) -> str:
+    if (
+        not raw
+        or raw != raw.strip()
+        or len(raw) > 255
+        or raw in {".", ".."}
+        or any(char in "/\\%" or ord(char) < 0x20 or ord(char) == 0x7F for char in raw)
+    ):
+        return ""
+    return raw
+
+
+def company_login_path(account_key: str) -> str:
+    key = _company_key(account_key)
+    return f"{COMPANY_LOGIN_PREFIX}{quote(key, safe='')}" if key else ""
+
+
+def company_login_key(path: str) -> str:
+    if not path.startswith(COMPANY_LOGIN_PREFIX):
+        return ""
+    key = _company_key(unquote(path.removeprefix(COMPANY_LOGIN_PREFIX)))
+    return key if company_login_path(key) == path else ""
 
 
 def safe_return_path(raw: Any) -> str:
@@ -91,6 +118,12 @@ def safe_return_path(raw: Any) -> str:
         or len(text) > _MAX_RETURN_PATH
         or any(ord(char) < 0x20 or ord(char) == 0x7F for char in text)
     ):
+        return "/"
+    try:
+        path = posixpath.normpath(unquote(urlsplit(text).path)).lower()
+    except ValueError:
+        return "/"
+    if path in {"/login", "/app/login"} or path.startswith(("/login/", "/app/login/")):
         return "/"
     return text
 
@@ -137,6 +170,7 @@ class ExternalSignInRefused(Exception):
 
     def __init__(self, reason: str, *, return_path: str = "/", public_message: str = "") -> None:
         super().__init__(reason)
+        self.retry_path = ""
         self.reason = reason
         self.return_path = return_path
         self.public_message = public_message
@@ -247,7 +281,9 @@ class ExternalSignInService:
             listed.extend((kind, option) for option in options)
         return listed
 
-    def sign_in_options(self, account_id: str | None = "") -> list[dict[str, str]]:
+    def sign_in_options(
+        self, account_id: str | None = "", *, retry_path: str = ""
+    ) -> list[dict[str, str]]:
         """The buttons of the public sign-in page.
 
         Without an account (``""``) only the options that belong to no account, the
@@ -263,13 +299,16 @@ class ExternalSignInService:
         for kind, option in self._all_options():
             button_key = f"{kind}:{option.key}"
             option_account = self._option_account(kind, option)
-            if option_account and option_account != wanted:
+            if option_account != wanted and (option_account or retry_path):
                 continue
             offered = self._offered(option, installation_wide=_installation_wide(methods.get(kind)))
             if button_key in seen or not option.display_name or not offered:
                 continue
             seen.add(button_key)
-            query = urlencode({"method": kind, "key": option.key})
+            query_params = {"method": kind, "key": option.key}
+            if retry_path:
+                query_params["retry"] = retry_path
+            query = urlencode(query_params)
             buttons.append(
                 {
                     "provider_key": button_key,
@@ -279,15 +318,24 @@ class ExternalSignInService:
             )
         return buttons
 
-    def account_for_hint(self, hint: str) -> str | None:
+    def account_for_hint(self, hint: str, *, key_only: bool = False) -> str | None:
         """The active account a sign-in page hint (id or key) names, or ``None``."""
         if not str(hint or "").strip():
             return None
         with self._connection() as conn, conn.cursor() as cur:
-            return repository.account_id_for_hint(cur, hint)
+            return repository.account_id_for_hint(cur, hint, key_only=key_only)
 
-    def public_options(self, hint: str = "") -> dict[str, Any]:
+    def public_options(self, hint: str = "", *, company_only: bool = False) -> dict[str, Any]:
         """The public answer of ``GET /api/auth/external/options``."""
+        if company_only:
+            retry_path = company_login_path(hint)
+            account_id = self.account_for_hint(hint, key_only=True) if retry_path else None
+            return {
+                "options": self.sign_in_options(account_id, retry_path=retry_path)
+                if account_id
+                else [],
+                "account_hint_supported": False,
+            }
         account_id: str | None = ""
         if str(hint or "").strip():
             account_id = self.account_for_hint(hint)
@@ -304,6 +352,7 @@ class ExternalSignInService:
         method: str,
         key: str,
         next_path: Any,
+        retry_path: str = "",
         callback_url: str,
         headers: Mapping[str, str] | None = None,
         link_user_id: str | None = None,
@@ -324,6 +373,11 @@ class ExternalSignInService:
             option, installation_wide=_installation_wide(sign_in)
         ):
             self._refuse("option_unavailable", option=f"{kind}:{option_key}", path=return_path)
+        if retry_path:
+            company_key = company_login_key(retry_path)
+            account_id = self.account_for_hint(company_key, key_only=True)
+            if not account_id or link_user_id or self._option_account(kind, option) != account_id:
+                self._refuse("option_unavailable", option=f"{kind}:{option_key}", path=return_path)
         state = new_secret_value()
         try:
             begun = sign_in.begin(
@@ -349,6 +403,10 @@ class ExternalSignInService:
         if not callback_url:
             self._refuse("public_url_missing", option=f"{kind}:{option_key}", path=return_path)
         binding = new_secret_value()
+        method_data = dict(begun.data)
+        # Keep the existing provider state object readable across rolling upgrades.
+        if retry_path:
+            method_data[_COMPANY_RETRY_STATE_KEY] = retry_path
         with self._connection() as conn, conn.cursor() as cur:
             repository.insert_state(
                 cur,
@@ -356,7 +414,7 @@ class ExternalSignInService:
                 method=kind,
                 option_key=option_key,
                 browser_binding_hash=value_hash(binding),
-                method_data_encrypted=encrypt_secret(json.dumps(dict(begun.data))),
+                method_data_encrypted=encrypt_secret(json.dumps(method_data)),
                 redirect_uri=callback_url,
                 return_path=return_path,
                 link_user_id=link_user_id or None,
@@ -384,29 +442,38 @@ class ExternalSignInService:
         label = f"{kind}:{option_key}"
         if not same_hash(browser_binding, str(attempt.get("browser_binding_hash") or "")):
             self._refuse("browser_mismatch", option=label, path=return_path)
-        sign_in = self.methods().get(kind)
-        if sign_in is None:
-            self._refuse("method_unavailable", option=label, path=return_path)
         try:
             encrypted = str(attempt.get("method_data_encrypted") or "")
             data = json.loads(decrypt_secret(encrypted)) if encrypted else {}
         except Exception:
             self._refuse("attempt_unreadable", option=label, path=return_path)
-        identity = self._complete_method(
-            sign_in,
-            option_key,
-            params=params,
-            headers=headers or {},
-            data=data if isinstance(data, dict) else {},
-            callback_url=str(attempt.get("redirect_uri") or ""),
-            path=return_path,
-            client_address=client_address,
-        )
-        return self._finish(
-            identity,
-            link_user_id=str(attempt.get("link_user_id") or "") or None,
-            return_path=return_path,
-        )
+        retry_path = ""
+        if isinstance(data, dict):
+            candidate = data.pop(_COMPANY_RETRY_STATE_KEY, "")
+            if isinstance(candidate, str) and company_login_key(candidate):
+                retry_path = candidate
+        try:
+            sign_in = self.methods().get(kind)
+            if sign_in is None:
+                self._refuse("method_unavailable", option=label, path=return_path)
+            identity = self._complete_method(
+                sign_in,
+                option_key,
+                params=params,
+                headers=headers or {},
+                data=data if isinstance(data, dict) else {},
+                callback_url=str(attempt.get("redirect_uri") or ""),
+                path=return_path,
+                client_address=client_address,
+            )
+            return self._finish(
+                identity,
+                link_user_id=str(attempt.get("link_user_id") or "") or None,
+                return_path=return_path,
+            )
+        except ExternalSignInRefused as exc:
+            exc.retry_path = retry_path
+            raise
 
     def _complete_method(
         self,

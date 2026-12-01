@@ -674,6 +674,27 @@ def test_auth_users_admin_routes_are_account_scoped() -> None:
     list_params = [params for params in cursor.executed_params if isinstance(params, tuple)]
     assert any("acc-a" in str(params) for params in list_params)
 
+    filtered = client.get(
+        "/api/auth/users",
+        params=[("user_ids", _USER_77), ("user_ids", _USER_88), ("role", "viewer")],
+    )
+    assert filtered.status_code == 200
+    sql = next(query for query in reversed(cursor.executed_queries) if "GROUP BY u.id" in query)
+    assert "AND u.id = ANY(%s::uuid[])" in sql
+    assert "uam_member.account_id::text = %s" in sql
+    assert "r_scope.key = %s" in sql
+    params = next(
+        params
+        for params in reversed(cursor.executed_params)
+        if isinstance(params, tuple) and params[-2:] == (25, 0)
+    )
+    assert [_USER_77, _USER_88] in params
+    assert "viewer" in params
+    assert "acc-a" in params
+    assert "acc-b" not in params
+    assert client.get("/api/auth/users", params={"user_ids": "not-a-uuid"}).status_code == 422
+    assert client.get("/api/auth/users", params={"user_ids": [_USER_77] * 51}).status_code == 422
+
     cross_account_create = client.post(
         "/api/auth/users",
         json={

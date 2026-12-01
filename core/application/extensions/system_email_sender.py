@@ -346,9 +346,10 @@ def ensure_upgrade_pin(bl: Any) -> None:
         )
 
 
-def sender_status(bl: Any) -> SenderStatus:
-    """Read the setting and the selected connection once, and judge them."""
-    ensure_upgrade_pin(bl)
+def sender_status(bl: Any, *, allow_upgrade_pin: bool = True) -> SenderStatus:
+    """Read the setting and selected connection, optionally allowing the legacy pin."""
+    if allow_upgrade_pin:
+        ensure_upgrade_pin(bl)
     _, setting = read_setting(bl)
     if setting is None or not setting.connection_id:
         return SenderStatus(available=False, reason=REASON_NOT_SELECTED, setting=setting)

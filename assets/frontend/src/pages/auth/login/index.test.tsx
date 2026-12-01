@@ -91,6 +91,7 @@ function renderLogin({
         <PasswordLengthNotice />
         <Routes>
           <Route element={<LoginPage />} path="/login" />
+          <Route element={<LoginPage />} path="/app/login/company/:accountKey" />
           <Route element={<div>Home destination</div>} path="/" />
           <Route element={<div>Dashboard destination</div>} path="/dashboard" />
           <Route element={<div>Security destination</div>} path="/settings/security" />
@@ -367,6 +368,37 @@ describe("LoginPage", () => {
       "/api/auth/external/start?method=acme-ticket&key=main&next=%2Fsettings%2Fsecurity",
     ));
     expect(mockedFetchJson).toHaveBeenLastCalledWith("/api/auth/external/options?account=acme%20corp");
+  });
+
+  it("loads a shared company link directly and keeps approval feedback visible", async () => {
+    const retry = "%2Fapp%2Flogin%2Fcompany%2Facme";
+    mockedFetchJson.mockResolvedValueOnce({
+      options: [{
+        provider_key: "acme-ticket:main",
+        display_name: "Acme ID",
+        login_path: `/api/auth/external/start?method=acme-ticket&key=main&retry=${retry}`,
+      }],
+      account_hint_supported: false,
+    });
+    renderLogin({
+      route: "/app/login/company/acme?flash=Waiting+for+approval&next=%2Fsettings%2Fsecurity",
+      sessionOverrides: { external_sign_in: { providers_path: "/api/auth/external/options" } },
+    });
+
+    await waitFor(() => expect(screen.getByRole("link", { name: "Continue with Acme ID" })).toHaveAttribute(
+      "href",
+      `/api/auth/external/start?method=acme-ticket&key=main&retry=${retry}&next=%2Fsettings%2Fsecurity`,
+    ));
+    expect(mockedFetchJson).toHaveBeenCalledExactlyOnceWith(
+      "/api/auth/external/options?account=acme&company_only=1",
+    );
+    expect(screen.getByText("Waiting for approval")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to sign in" })).toHaveAttribute(
+      "href",
+      "/login?next=%2Fsettings%2Fsecurity",
+    );
+    expect(screen.queryByLabelText("Company identifier")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
   });
 
   it("says when a company has no sign-in options", async () => {

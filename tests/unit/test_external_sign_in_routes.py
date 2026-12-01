@@ -104,12 +104,16 @@ class _FakeService:
     def __init__(self, **_kwargs: Any) -> None:
         pass
 
-    def public_options(self, hint=""):
+    def public_options(self, hint="", *, company_only=False):
         type(self).calls.append(("options", hint))
-        options = [{"provider_key": "p0", "display_name": "Everyone", "login_path": "/w"}]
+        options = (
+            []
+            if company_only
+            else [{"provider_key": "p0", "display_name": "Everyone", "login_path": "/w"}]
+        )
         if hint == "acme":
             options.append({"provider_key": "p1", "display_name": "Acme ID", "login_path": "/x"})
-        return {"options": options, "account_hint_supported": True}
+        return {"options": options, "account_hint_supported": not company_only}
 
     def start(self, **kwargs):
         type(self).calls.append(("start", kwargs))
@@ -307,3 +311,26 @@ def test_a_sign_in_with_several_companies_goes_to_the_chooser(client, monkeypatc
     assert response.status_code == 303
     assert response.headers["location"] == "/login?choose_account=1&next=%2Fjobs"
     assert any(item.startswith("fs_session=") for item in response.headers.get_list("set-cookie"))
+
+
+def test_company_sign_in_options_and_start_preserve_scope(client) -> None:
+    retry = "/app/login/company/acme"
+    response = client.get(
+        "/api/auth/external/options", params={"account": "acme", "company_only": "1"}
+    )
+    assert [option["provider_key"] for option in response.json()["options"]] == ["p1"]
+    assert response.json()["account_hint_supported"] is False
+    _FakeService.refuse = "approval_required"
+    response = client.get("/api/auth/external/start", params={"retry": retry, "next": "/jobs"})
+    assert response.status_code == 303
+    assert response.headers["location"].startswith(retry + "?")
+    assert "next=%2Fjobs" in response.headers["location"]
+
+
+@pytest.mark.parametrize(
+    "retry", ["//example.com", "/app/login/company/%2E%2E", "/app/login/company/acme/other"]
+)
+def test_invalid_company_retry_does_not_start_authentication(client, retry: str) -> None:
+    response = client.get("/api/auth/external/start", params={"retry": retry})
+    assert response.headers["location"].startswith("/login?")
+    assert not _FakeService.calls

@@ -1,3 +1,5 @@
+import { scopedAdminLabel } from "@/lib/auth/account-role-labels";
+import type { AccountAdminLabels } from "@/lib/auth/AuthProvider";
 import { useI18n } from "@/lib/i18n/useI18n";
 import type { I18nContextValue } from "@/lib/i18n/context";
 import { useId, useState, type ReactNode } from "react";
@@ -70,11 +72,12 @@ export type AccountOption = {
   displayName: string;
   /** The person's role in this account (ADR 0085): admin, operator or viewer. */
   role?: string;
+  isOwner?: boolean;
 };
 
 /** The role's human name in the account menu. */
-function accountRoleLabel(role: string | undefined, t: I18nContextValue["t"]): string {
-  if (role === "admin") return t("react.settings.role_admin", "Admin");
+function accountRoleLabel(role: string | undefined, t: I18nContextValue["t"], adminLabel?: string): string {
+  if (role === "admin") return adminLabel || t("react.settings.role_admin", "Admin");
   if (role === "operator") return t("react.settings.role_operator", "Operator");
   if (role === "viewer") return t("react.settings.role_viewer", "Viewer");
   return "";
@@ -86,6 +89,7 @@ export type AppShellSidebarProps = {
    * switch only when there are two or more.
    */
   accountOptions?: AccountOption[];
+  accountAdminLabels?: AccountAdminLabels;
   /** Whether the account menu links to Users & access (the `administer_platform` capability). */
   canManageUsers: boolean;
   currentAccountId?: string;
@@ -303,6 +307,7 @@ function WorkspaceMenu({
 }
 
 type AccountMenuProps = {
+  accountAdminLabels?: AccountAdminLabels;
   accountOptions: AccountOption[];
   canManageUsers: boolean;
   currentAccountId: string;
@@ -318,6 +323,7 @@ type AccountMenuProps = {
 };
 
 function AccountMenu({
+  accountAdminLabels,
   accountOptions,
   canManageUsers,
   currentAccountId,
@@ -335,6 +341,9 @@ function AccountMenu({
   const tooltip = useSidebarTooltip(railState === "collapsed" && !open);
   const accountInitials = getInitials(userDisplayName);
   const loggingOutShown = useLoaderDelay(loggingOut);
+  const currentAccount = accountAdminLabels ? accountOptions.find((option) => option.id === currentAccountId) : undefined;
+  const roleFor = (option: AccountOption) =>
+    accountRoleLabel(option.role, t, scopedAdminLabel(accountAdminLabels, option.id));
   return (
     <AppShellMenu
       label={t("react.shared.account_menu", "Account menu")}
@@ -370,8 +379,17 @@ function AccountMenu({
         <span className="fs-app-sidebar__account-avatar" aria-hidden="true">
           {accountInitials}
         </span>
-        <span className="fs-app-sidebar__account-meta">
+        <span className={currentAccount ? "fs-app-sidebar__account-menu-meta" : "fs-app-sidebar__account-meta"}>
           <span className="fs-app-sidebar__account-name">{userDisplayName}</span>
+          {currentAccount ? (
+            <>
+              <span className="fs-app-sidebar__account-secondary">{currentAccount.displayName}</span>
+              <span className="fs-app-sidebar__account-menu-badges">
+                {roleFor(currentAccount) ? <span className="fs-badge">{roleFor(currentAccount)}</span> : null}
+                {currentAccount.isOwner ? <span className="fs-badge green">{t("react.settings.owner", "Owner")}</span> : null}
+              </span>
+            </>
+          ) : null}
         </span>
       </div>
       <hr className="fs-shell-menu__separator" />
@@ -421,9 +439,10 @@ function AccountMenu({
                   <Building2 aria-hidden="true" size={16} strokeWidth={1.5} />
                 </span>
                 <span className="fs-shell-menu__item-label">{option.displayName}</span>
-                {accountRoleLabel(option.role, t) ? (
-                  <span className="fs-shell-menu__item-shortcut">{accountRoleLabel(option.role, t)}</span>
+                {roleFor(option) ? (
+                  <span className={accountAdminLabels ? "fs-badge" : "fs-shell-menu__item-shortcut"}>{roleFor(option)}</span>
                 ) : null}
+                {accountAdminLabels && option.isOwner ? <span className="fs-badge green">{t("react.settings.owner", "Owner")}</span> : null}
                 {option.id === currentAccountId ? (
                   <Check aria-hidden="true" size={14} strokeWidth={1.5} />
                 ) : null}
@@ -585,6 +604,7 @@ const NO_ACCOUNT_OPTIONS: AccountOption[] = [];
 const ignoreAccountChange = () => undefined;
 
 export function AppShellSidebar({
+  accountAdminLabels,
   accountOptions = NO_ACCOUNT_OPTIONS,
   canManageUsers,
   currentAccountId = "",
@@ -669,6 +689,7 @@ export function AppShellSidebar({
       </nav>
       <footer className="fs-app-sidebar__footer">
         <AccountMenu
+          accountAdminLabels={accountAdminLabels}
           accountOptions={accountOptions}
           canManageUsers={canManageUsers}
           currentAccountId={currentAccountId}

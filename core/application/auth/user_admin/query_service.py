@@ -43,6 +43,7 @@ class UserAdminQueryRepository(Protocol):
         managed_account_ids: list[str] | None,
         role_account_id: str | None = None,
         member_account_id: str | None = None,
+        user_ids: list[str] | None = None,
     ) -> tuple[list[dict[str, Any]], int, int, int]: ...
 
 
@@ -94,6 +95,7 @@ class UserAdminQueryService:
         managed_account_ids: list[str] | None = None,
         role_account_id: str | None = None,
         member_account_id: str | None = None,
+        user_ids: list[str] | None = None,
     ) -> UserListView:
         bl = self._logger()
         rows, total, normalized_limit, normalized_offset = self._repository.list_auth_users(
@@ -108,6 +110,7 @@ class UserAdminQueryService:
             managed_account_ids=managed_account_ids,
             role_account_id=role_account_id,
             member_account_id=member_account_id,
+            **({"user_ids": user_ids} if user_ids is not None else {}),
         )
         membership_map = get_user_membership_map(
             bl,

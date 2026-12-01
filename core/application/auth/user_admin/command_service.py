@@ -768,6 +768,8 @@ class UserAdminCommandService:
                 "changed_accounts": command.account_ids is not None
                 or command.account_id is not None,
             }
+            if command.is_active is not None:
+                detail["is_active"] = command.is_active
         if lifted_scope_limit:
             detail["lifted_project_scope_limit"] = True
         self._log_auth_audit_event(

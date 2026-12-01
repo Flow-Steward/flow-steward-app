@@ -50,6 +50,7 @@ export type AccountMembership = {
   withoutRole: boolean;
   isActive: boolean;
   isDefault: boolean;
+  isOwner?: boolean;
 };
 
 export type WorkspaceOption = {
@@ -370,6 +371,7 @@ export function normalizeAccountMemberships(value: unknown): AccountMembership[]
       withoutRole: ("role" in record || "membership_role" in record) && !role,
       isActive: record.is_active !== false,
       isDefault: Boolean(record.is_default),
+      ...(record.is_owner === true ? { isOwner: true } : {}),
     });
   });
   return rows;

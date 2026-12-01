@@ -409,6 +409,7 @@ def create_auth_users_router(
         search: Annotated[str, Query()] = "",
         role: Annotated[str, Query()] = "",
         active: Annotated[str, Query()] = "",
+        user_ids: Annotated[list[UUID] | None, Query(max_length=50)] = None,
     ):
         if not local_auth_enabled():
             return JSONResponse({"error": err_local_auth_disabled}, status_code=400)
@@ -454,6 +455,11 @@ def create_auth_users_router(
                 managed_account_ids=managed_account_ids,
                 role_account_id=acting_account_id,
                 member_account_id=acting_account_id,
+                **(
+                    {"user_ids": [str(user_id) for user_id in user_ids]}
+                    if user_ids is not None
+                    else {}
+                ),
             )
         except Exception as e:
             return _user_service_error(e)

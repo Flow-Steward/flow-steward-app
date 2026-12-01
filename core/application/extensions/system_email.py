@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Callable
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -234,7 +235,75 @@ def system_email_available(bl: Any = None, *, clock: Any = time.monotonic) -> bo
         return False
 
 
+def module_system_email_available() -> bool:
+    """Read confirmed sender availability without pinning a sender or contacting it."""
+    from core.application.extensions.system_email_sender import sender_status
+
+    try:
+        return sender_status(_platform_store(), allow_upgrade_pin=False).available
+    except Exception as exc:
+        logger.debug("Module system email availability check failed: %s", type(exc).__name__)
+        return False
+
+
+def send_module_system_email(
+    *,
+    recipient: str,
+    subject: str,
+    message: str,
+    admission_check: Callable[[], bool] | None = None,
+    store_factory: Callable[[], Any] = _platform_store,
+) -> dict[str, Any]:
+    """Trusted control-role port for a plain-text notice through the confirmed sender."""
+    from core.application.auth.email import normalize_email_address
+
+    try:
+        recipient = normalize_email_address(recipient)
+    except ValueError:
+        return {"ok": False, "reason": "invalid_recipient"}
+    normalized_subject = " ".join(_text(subject).split())
+    normalized_message = _text(message)
+    if not normalized_subject or not normalized_message:
+        return {"ok": False, "reason": "invalid_message"}
+    try:
+        return _send_message(
+            "module_notice",
+            recipient=recipient,
+            subject=normalized_subject,
+            message=normalized_message,
+            store=store_factory(),
+            module_admission=admission_check,
+            recipient_sensitive=True,
+        )
+    except Exception as exc:
+        logger.warning("Module system email failed: %s", type(exc).__name__)
+        return {"ok": False, "reason": "send_failed"}
+
+
 def _send(kind: str, *, recipient: str, locale: str, bl: Any = None, **values: Any) -> dict:
+    normalized_recipient = _normalize_email(recipient)
+    if not normalized_recipient:
+        return {"ok": False, "reason": "invalid_recipient"}
+    subject, message = render_system_email(kind, locale=locale, **values)
+    return _send_message(
+        kind,
+        recipient=normalized_recipient,
+        subject=subject,
+        message=message,
+        store=bl if bl is not None else _platform_store(),
+    )
+
+
+def _send_message(
+    kind: str,
+    *,
+    recipient: str,
+    subject: str,
+    message: str,
+    store: Any,
+    module_admission: Callable[[], bool] | None = None,
+    recipient_sensitive: bool = False,
+) -> dict[str, Any]:
     from core.application.extensions import system_email_sender
     from core.application.notifications.delivery import (
         NotificationAuthorizationRequired,
@@ -243,13 +312,13 @@ def _send(kind: str, *, recipient: str, locale: str, bl: Any = None, **values: A
         deliver_direct_notification,
     )
 
-    normalized_recipient = _normalize_email(recipient)
-    if not normalized_recipient:
-        return {"ok": False, "reason": "invalid_recipient"}
-    store = bl if bl is not None else _platform_store()
     # One read of the setting and the connection; the send is built from it.
     try:
-        status = system_email_sender.sender_status(store)
+        status = (
+            system_email_sender.sender_status(store, allow_upgrade_pin=False)
+            if recipient_sensitive
+            else system_email_sender.sender_status(store)
+        )
     except Exception as exc:
         logger.warning("System email sender could not be read: %s", type(exc).__name__)
         return {"ok": False, "reason": "disabled_or_unconfigured"}
@@ -276,34 +345,42 @@ def _send(kind: str, *, recipient: str, locale: str, bl: Any = None, **values: A
         logged_connection=logged_connection,
         capability=status.capability,
     )
-    subject, body = render_system_email(kind, locale=locale, **values)
+
+    def check_admission() -> str:
+        # Run the caller's check before the final sender read, preserving the
+        # sender admission point even when the caller uses its own database.
+        if module_admission is not None and module_admission() is not True:
+            return "delivery_not_admitted"
+        return system_email_sender.admission_check(store, status)
+
     result = deliver_direct_notification(
         store,
         connection=status.connection,
         extension_key=extension_key,
         event_type=f"system.{kind}",
-        recipients=[normalized_recipient],
+        recipients=[recipient],
         subject=subject,
-        message=body,
+        message=message,
         prepared_target=prepared,
-        admission_check=lambda: system_email_sender.admission_check(store, status),
+        admission_check=check_admission,
         payload_sensitive=True,
+        **({"recipient_sensitive": True} if recipient_sensitive else {}),
     )
     if _text(result.get("status")) == "delivered":
         return {"ok": True, "reason": "sent", "provider": extension_key}
     from core.application.security.credential_redaction import redact_text
 
     error_text = _text(result.get("error_text"))
+    reason = (
+        error_text
+        if error_text in {system_email_sender.SYSTEM_SENDER_CHANGED, "delivery_not_admitted"}
+        else "send_failed"
+    )
     logger.warning(
         "System email %s was not delivered through %s: %s",
         kind,
         extension_key,
-        redact_text(error_text) or "delivery failed",
-    )
-    reason = (
-        system_email_sender.SYSTEM_SENDER_CHANGED
-        if error_text == system_email_sender.SYSTEM_SENDER_CHANGED
-        else "send_failed"
+        reason if recipient_sensitive else redact_text(error_text) or "delivery failed",
     )
     return {"ok": False, "reason": reason, "provider": extension_key}
 

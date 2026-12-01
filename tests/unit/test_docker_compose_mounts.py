@@ -526,6 +526,35 @@ def test_control_plane_receives_dispatch_encryption_key() -> None:
         assert env.get("ENCRYPTION_KEY") == value
 
 
+def test_control_plane_has_public_origin_and_read_only_notification_bundles() -> None:
+    for compose_file in ("docker-compose.yaml", "docker-compose.prod.yaml"):
+        control = _service_config("control-plane", compose_file=compose_file)
+        app = _service_environment("fs-app", compose_file=compose_file)
+        assert control["environment"]["FS_PUBLIC_BASE_URL"] == app["FS_PUBLIC_BASE_URL"]
+        assert control["environment"]["FS_EXTENSIONS_ROOT"] == "/app/extensions"
+        assert "${FS_EXTENSIONS_DIR:-../../extensions}:/app/extensions:ro" in control["volumes"]
+        assert (
+            control["depends_on"]["extension-dependencies"]["condition"]
+            == "service_completed_successfully"
+        )
+    compact = _service_config("control-plane", compose_file="scalable/data-compact_volume.yaml")
+    extension_mount = next(
+        mount for mount in compact["volumes"] if mount["target"] == "/app/extensions"
+    )
+    assert extension_mount["read_only"] is True
+    assert extension_mount["volume"]["subpath"] == "extensions"
+
+
+def test_scalable_system_email_source_slices_have_exact_import_closure() -> None:
+    from infra.docker.materialize_source_slice import load_manifest, static_python_paths
+
+    for role in ("control", "worker"):
+        manifest = load_manifest(ROOT / f"infra/docker/source-slices/{role}.json")
+        declared = set(manifest.static_paths)
+        assert "core/application/auth/email.py" in declared
+        assert declared == static_python_paths(source_root=ROOT, entrypoints=manifest.entrypoints)
+
+
 def test_runtime_services_do_not_depend_on_memory_postgres_extensions() -> None:
     expected = {
         "docker-compose.yaml": (

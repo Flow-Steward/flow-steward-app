@@ -2,6 +2,7 @@ import { HttpError } from "@/lib/http/errors";
 import { isApiEnvelope } from "@/lib/http/types";
 import { stringFromUnknownValue } from "@/lib/utils/unknown-values";
 
+export const EXPECTED_SESSION_ACCOUNT_HEADER = "x-fs-expected-account";
 export const SESSION_ACCOUNT_CONFLICT_EVENT = "fs:session-account-conflict";
 let expectedSessionAccount = "";
 
@@ -79,7 +80,7 @@ function sessionHeaders(input: RequestInfo | URL, init: RequestInit): Headers {
     url.origin === window.location.origin &&
     !["/api/auth/logout", "/api/auth/switch-account"].includes(url.pathname)
   ) {
-    headers.set("x-fs-expected-account", expectedSessionAccount);
+    headers.set(EXPECTED_SESSION_ACCOUNT_HEADER, expectedSessionAccount);
   }
   return headers;
 }

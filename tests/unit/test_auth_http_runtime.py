@@ -153,6 +153,47 @@ def _run_middleware_with_principal(
 
 
 @pytest.mark.parametrize(
+    ("path", "method", "csrf_header", "expected_status"),
+    [
+        ("/api/auth/logout", "POST", b"csrf-token", 204),
+        ("/api/auth/logout", "POST", b"invalid", 403),
+        ("/api/users/me/profile", "PATCH", b"csrf-token", 403),
+    ],
+)
+def test_external_viewer_can_end_own_session_without_profile_write(
+    path: str, method: str, csrf_header: bytes, expected_status: int
+) -> None:
+    response = _run_middleware_with_principal(
+        path=path,
+        method=method,
+        principal=ResolvedPrincipal(
+            id="viewer-1", roles=["viewer"], principal_type="viewer", auth_source="external"
+        ),
+        cookie_auth=True,
+        csrf_header=csrf_header,
+    )
+
+    assert response.status_code == expected_status
+    if csrf_header == b"invalid":
+        assert json.loads(response.body)["error"] == "CSRF validation failed"
+
+
+def test_logout_still_enforces_token_scope() -> None:
+    response = _run_middleware_with_principal(
+        path="/api/auth/logout",
+        principal=ResolvedPrincipal(
+            id="viewer-1",
+            roles=["viewer"],
+            principal_type="viewer",
+            auth_source="pat",
+            scopes=["projects.read"],
+        ),
+    )
+    assert response.status_code == 403
+    assert "Missing required token scope" in json.loads(response.body)["error"]
+
+
+@pytest.mark.parametrize(
     ("method", "path", "cookie_auth", "expected_account", "csrf_header", "expected_status"),
     [
         ("POST", "/api/projects", True, "acct-a", b"csrf-token", 409),
@@ -160,13 +201,16 @@ def _run_middleware_with_principal(
         ("POST", "/api/projects", True, None, b"csrf-token", 204),
         ("POST", "/api/projects", True, "acct-a", b"invalid", 403),
         ("POST", "/api/projects", True, "acct-b", b"invalid", 403),
-        ("GET", "/api/projects", True, "acct-a", b"invalid", 204),
+        ("GET", "/api/projects", True, "acct-a", b"invalid", 409),
+        ("GET", "/api/projects", True, "acct-b", b"invalid", 204),
+        ("GET", "/api/projects", True, None, b"invalid", 204),
+        ("GET", "/api/projects", False, "acct-a", None, 204),
         ("POST", "/api/projects", False, "acct-a", None, 204),
         ("POST", "/api/auth/switch-account", True, "acct-a", b"csrf-token", 204),
         ("POST", "/api/auth/logout", True, "acct-a", b"csrf-token", 204),
     ],
 )
-def test_cookie_write_checks_the_expected_account(
+def test_cookie_requests_with_an_expected_account_check_the_session(
     method: str,
     path: str,
     cookie_auth: bool,

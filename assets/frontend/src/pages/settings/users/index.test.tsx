@@ -122,7 +122,11 @@ function authValue(roles = ["admin"]) {
 
 function renderUsersPage(initialEntry = "/settings/users", locale: "en" | "lt" = "en", auth: AuthContextValue | null = null) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<I18nContext.Provider value={{ ...fallbackContext, locale, messages: {}, t: (key, text = "", params) => interpolate(locale === "lt" && key === "react.settings.users_count" ? "Naudotojų: {count}" : text, params) }}><QueryClientProvider client={queryClient}><MemoryRouter initialEntries={[initialEntry]}><AuthContext.Provider value={auth}><SettingsUsersPage /></AuthContext.Provider></MemoryRouter></QueryClientProvider></I18nContext.Provider>);
+  const translations: Record<string, string> = locale === "lt" ? {
+    "react.settings.users_count": "Naudotojų: {count}",
+    "react.settings.role_admin": "Administratorius",
+  } : {};
+  return render(<I18nContext.Provider value={{ ...fallbackContext, locale, messages: {}, t: (key, text = "", params) => interpolate(translations[key] ?? text, params) }}><QueryClientProvider client={queryClient}><MemoryRouter initialEntries={[initialEntry]}><AuthContext.Provider value={auth}><SettingsUsersPage /></AuthContext.Provider></MemoryRouter></QueryClientProvider></I18nContext.Provider>);
 }
 
 describe("SettingsUsersPage", () => {
@@ -134,6 +138,126 @@ describe("SettingsUsersPage", () => {
     mockedFetchSentInvitations.mockResolvedValue([]);
     mockedUpdateUserAuthenticator.mockReset();
     mockedFetchAccountOwner.mockResolvedValue(ownerState());
+  });
+
+  it("filters a deep link and marks only the matching user row", async () => {
+    const email = "maya+work@example.com";
+    mockedFetchUsersCollection.mockResolvedValue(userPage([
+      { ...mayaRecord, email, is_active: false },
+      { ...mayaRecord, id: "u2", email, is_active: false, display_name: "Another Maya" },
+    ]));
+    renderUsersPage(`/settings/users?search=${encodeURIComponent(email)}&status=inactive&focus_user=u1`);
+
+    await waitFor(() => expect(screen.getByRole("row", { name: /Maya Chen/ })).toHaveAttribute("aria-current", "true"));
+    expect(screen.getByRole("row", { name: /Another Maya/ })).not.toHaveAttribute("aria-current");
+    expect(mockedFetchUsersCollection).toHaveBeenCalledWith(expect.objectContaining({ search: email, status: "inactive" }));
+  });
+
+  it("selects a module Status view and projects only its page of users", async () => {
+    const user = userEvent.setup();
+    const label = "Needs review";
+    const viewKey = "fixture_directory";
+    const path = "/api/modules/fixture/notices";
+    const originalAuth = authValue();
+    mockedUseAuth.mockReturnValue({
+      ...originalAuth,
+      session: { ...originalAuth.session, settings_pages: [
+        { page_key: viewKey, path: "/settings/fixture", title: "Fixture", notification_feed_path: path, user_directory_filter_label: label },
+      ] },
+    });
+    const first = { ...mayaRecord, id: "bc9b064f-0bf4-4eed-8655-2115bd58e300", is_active: false };
+    const next = { ...mayaRecord, id: "bc9b064f-0bf4-4eed-8655-2115bd58e301", display_name: "Maya Smith", is_active: false };
+    const unrelated = Array.from({ length: 50 }, (_, index) => ({
+      ...mayaRecord, id: `unrelated-${index}`, display_name: `Unrelated ${index}`, is_active: false,
+    }));
+    mockedFetchUsersCollection.mockImplementation(async (_filters, options) => {
+      if (!options?.userIds) return userPage(unrelated);
+      return userPage([first, next].filter(({ id }) => options.userIds?.includes(id)));
+    });
+    const originalFetch = globalThis.fetch;
+    const sourceQueries: URLSearchParams[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname !== path) return originalFetch(input, init);
+      sourceQueries.push(url.searchParams);
+      const offset = Number(url.searchParams.get("offset"));
+      return Response.json({ items: [{ user_id: offset ? next.id : first.id }], total: 6 });
+    }));
+
+    try {
+      renderUsersPage("/settings/users?search=Maya&role=operator");
+      await screen.findByText("Unrelated 0");
+      await user.click(screen.getByRole("button", { name: "Add filter" }));
+      await user.click(screen.getByRole("menuitem", { name: "Status" }));
+      await user.click(screen.getByRole("menuitem", { name: label }));
+
+      const row = await screen.findByRole("row", { name: /Maya Chen/ });
+      expect(within(row).getByText(label)).toBeVisible();
+      expect(within(row).queryByText("Inactive")).not.toBeInTheDocument();
+      expect(screen.queryByText("Unrelated 0")).not.toBeInTheDocument();
+      expect(Object.fromEntries(sourceQueries[0])).toEqual({ limit: "5", offset: "0", search: "Maya", role: "operator" });
+      expect(mockedFetchUsersCollection).toHaveBeenLastCalledWith(
+        expect.objectContaining({ page: 1, perPage: 5, role: "operator", status: "" }),
+        expect.objectContaining({ userIds: [first.id] }),
+      );
+
+      await user.click(screen.getByRole("button", { name: "Next page" }));
+      await waitFor(() => expect(screen.getByRole("row", { name: /Maya Smith/ })).toHaveTextContent(label));
+      expect(sourceQueries.at(-1)?.get("offset")).toBe("5");
+      expect(mockedFetchUsersCollection).toHaveBeenLastCalledWith(
+        expect.objectContaining({ page: 1 }),
+        expect.objectContaining({ userIds: [next.id] }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("pins a focused directory request and drops a person whose status changed during projection", async () => {
+    const id = "bc9b064f-0bf4-4eed-8655-2115bd58e300";
+    const path = "/api/modules/fixture/notices";
+    const originalAuth = authValue();
+    mockedUseAuth.mockReturnValue({
+      ...originalAuth,
+      session: { ...originalAuth.session, settings_pages: [
+        { page_key: "fixture_directory", path: "/settings/fixture", title: "Fixture", notification_feed_path: path, user_directory_filter_label: "Needs review" },
+      ] },
+    });
+    mockedFetchUsersCollection.mockResolvedValue(userPage([{ ...mayaRecord, id, is_active: true }]));
+    const originalFetch = globalThis.fetch;
+    const sourceQueries: URLSearchParams[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname !== path) return originalFetch(input, init);
+      expect(new Headers(init?.headers).get("x-fs-expected-account")).toBe("acc-1");
+      sourceQueries.push(url.searchParams);
+      return Response.json({ items: [{ user_id: id, is_active: false }], total: 1 });
+    }));
+
+    try {
+      renderUsersPage(`/settings/users?user_view=fixture_directory&search=Maya&focus_user=${id}`);
+      await waitFor(() => expect(screen.getByText("No users match these filters")).toBeVisible());
+      expect(sourceQueries[0]?.get("user_id")).toBe(id);
+      expect(mockedFetchUsersCollection).toHaveBeenLastCalledWith(
+        expect.objectContaining({ search: "Maya" }),
+        expect.objectContaining({ userIds: [id], accountId: "acc-1" }),
+      );
+      expect(screen.queryByText("Maya Chen")).not.toBeInTheDocument();
+
+      const user = userEvent.setup();
+      await user.clear(screen.getByRole("searchbox", { name: "Search users" }));
+      await waitFor(() => expect(sourceQueries.at(-1)?.get("user_id")).toBeNull());
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps an unavailable directory view empty without loading all users", async () => {
+    renderUsersPage("/settings/users?user_view=missing_directory&focus_user=u1");
+
+    await waitFor(() => expect(screen.getByText("No users match these filters")).toBeVisible());
+    expect(mockedFetchUsersCollection).not.toHaveBeenCalled();
+    expect(screen.queryByText("Maya Chen")).not.toBeInTheDocument();
   });
 
   it("lists pending invitations with the email as typed and cancels one (ADR 0085)", async () => {
@@ -557,6 +681,33 @@ describe("SettingsUsersPage", () => {
     await waitFor(() => expect(screen.getByText("Access for Maya Chen was updated.")).toBeInTheDocument());
   });
   // ADR 0076 §7: a user holds one system role; the form offers one of three.
+  it.each([true, false])("keeps ownership independent and uses the scoped label when configured (%s)", async (optedIn) => {
+    const original = authValue();
+    mockedUseAuth.mockReturnValue({
+      ...original,
+      session: { ...original.session, account_admin_labels: optedIn ? {
+        installation: "Installation administrator", account: "Company administrator",
+        installation_account_id: "installation",
+      } : undefined },
+    });
+    const owner = { ...mayaRecord, id: "owner-1", roles: ["admin"] };
+    mockedFetchUsersCollection.mockResolvedValue(userPage([owner]));
+    mockedFetchAccountOwner.mockResolvedValue(ownerState({ owner_user_id: owner.id }));
+    const expected = optedIn ? "Company administrator" : "Administratorius";
+    renderUsersPage("/settings/users", "lt");
+
+    await waitFor(() => {
+      const row = within(screen.getByRole("row", { name: /Maya Chen/ }));
+      expect(row.getByText(expected)).toBeVisible();
+      expect(row.getByTestId("user-owner-badge")).toHaveTextContent("Owner");
+    });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Add user" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Add user" }));
+    await user.click(dialog.getByText(expected));
+    expect(dialog.getByRole("form", { name: "Add user form" })).toHaveFormValues({ "user-role": "admin" });
+  });
+
   it("offers one role out of three, each with what it can do", async () => {
     const user = userEvent.setup();
     renderUsersPage();

@@ -18,6 +18,7 @@ import re
 from typing import Any
 
 SENSITIVE_FLAG = "payload_sensitive"
+SENSITIVE_RECIPIENTS = "_sensitive_recipients"
 _PLACEHOLDER_PREFIX = "<redacted"
 #: Route fields that carry message text rather than an address.
 _ROUTE_TEXT_FIELDS = ("subject",)
@@ -62,6 +63,7 @@ def redact_event(event: dict[str, Any] | None) -> dict[str, Any]:
     if not is_payload_sensitive(payload):
         return payload
     redacted = dict(payload)
+    redacted.pop(SENSITIVE_RECIPIENTS, None)
     redacted["payload"] = _redact_strings(_as_dict(payload.get("payload")))
     for key in ("summary", "title", "message"):
         if isinstance(redacted.get(key), str) and redacted[key]:
@@ -78,6 +80,8 @@ def redact_route(route: dict[str, Any] | None, event: dict[str, Any] | None) -> 
     for key in _ROUTE_TEXT_FIELDS:
         if isinstance(config.get(key), str) and config[key]:
             config[key] = placeholder(config[key])
+    if event and event.get(SENSITIVE_RECIPIENTS) and "to" in config:
+        config["to"] = ["<redacted>"]
     return {**payload, "route_config": config} if "route_config" in payload else payload
 
 
@@ -110,6 +114,7 @@ def sensitive_values(event: dict[str, Any] | None) -> list[str]:
                 collect(item)
 
     collect(payload.get("payload"))
+    collect(payload.get(SENSITIVE_RECIPIENTS))
     for key in ("summary", "title", "message"):
         collect(payload.get(key))
     return sorted(found, key=len, reverse=True)

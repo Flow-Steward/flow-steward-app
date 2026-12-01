@@ -34,12 +34,16 @@ from core.application.auth.route_permissions import (
     ModuleRoutePermissionRegistry,
     ModuleRouteRuleRegistrar,
 )
+from core.application.extensions.system_email import module_system_email_available
 from core.application.reports.ui_page_registry import page_registration_scope
 
 #: Registry key of the route permission registration point (ADR 0082, section 2).
 MODULE_ROUTE_PERMISSIONS_KEY = "module_route_permissions"
 #: Metadata key of the identity under which Core loaded a platform module.
 PLATFORM_MODULE_METADATA_KEY = "platform_module"
+ACCOUNT_ADMIN_LABELS_KEY = "account_admin_labels"
+#: Read-only availability, bound to verified HTTP module views.
+_SYSTEM_EMAIL_AVAILABLE_KEY = "system_email_available"
 #: Metadata key of what each loaded platform module registered, for diagnostics.
 PLATFORM_MODULE_REGISTRATIONS_KEY = "platform_module_registrations"
 #: The container dictionaries a module's view copies at the top level.
@@ -49,6 +53,7 @@ _VIEW_DICTS = ("registries", "service_factories", "auth_helpers", "metadata")
 _BOUND_KEYS = {
     "registries": MODULE_ROUTE_PERMISSIONS_KEY,
     "metadata": PLATFORM_MODULE_METADATA_KEY,
+    "service_factories": _SYSTEM_EMAIL_AVAILABLE_KEY,
 }
 
 
@@ -110,10 +115,13 @@ def _module_container(
     binder = getattr(port, "for_platform_module", None)
     if identity is not None and callable(binder):
         bound["external_sign_in"] = binder(str(identity.get("id") or ""), requires)
+    service_factories = dict(container.service_factories)
+    if identity is not None:
+        service_factories[_SYSTEM_EMAIL_AVAILABLE_KEY] = module_system_email_available
     return dataclasses.replace(
         container,
         auth_helpers=dict(container.auth_helpers),
-        service_factories=dict(container.service_factories),
+        service_factories=service_factories,
         registries=registries,
         metadata=metadata,
         **bound,
@@ -177,10 +185,14 @@ def _environment_module_container(container: ContainerT) -> Iterator[ContainerT]
     registries = container.registries
     had_routes = MODULE_ROUTE_PERMISSIONS_KEY in registries
     shared_routes = registries.pop(MODULE_ROUTE_PERMISSIONS_KEY, None)
+    shared_labels = container.metadata.pop(ACCOUNT_ADMIN_LABELS_KEY, None)
     try:
         with page_registration_scope(module_id=None):
             yield container
     finally:
+        container.metadata.pop(ACCOUNT_ADMIN_LABELS_KEY, None)
+        if shared_labels is not None:
+            container.metadata[ACCOUNT_ADMIN_LABELS_KEY] = shared_labels
         if had_routes:
             registries[MODULE_ROUTE_PERMISSIONS_KEY] = shared_routes
         else:
@@ -242,6 +254,7 @@ class PlatformModuleViews:
 
 
 __all__ = [
+    "ACCOUNT_ADMIN_LABELS_KEY",
     "MODULE_ROUTE_PERMISSIONS_KEY",
     "PLATFORM_MODULE_METADATA_KEY",
     "PLATFORM_MODULE_REGISTRATIONS_KEY",

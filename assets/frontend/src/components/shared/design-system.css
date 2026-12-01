@@ -1021,6 +1021,7 @@ code.fs-code-value { font-family: var(--ff-code); font-size: var(--fs-type-code-
   box-shadow: var(--fs-table-sticky-shadow);
 }
 .fs-management-table { min-width: 780px; }
+.fs-management-table tr[aria-current="true"] > td { background: var(--fs-action-primary-wash); }
 
 /* Embedded variant: the same semantic table inside a dialog or panel rather
    than a full page. It keeps the row, header and hover contract and only drops

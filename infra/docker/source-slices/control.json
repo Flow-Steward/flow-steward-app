@@ -20,6 +20,7 @@
     "core/application/auth/config.py",
     "core/application/auth/csrf.py",
     "core/application/auth/effective_permissions.py",
+    "core/application/auth/email.py",
     "core/application/auth/enforce.py",
     "core/application/auth/external_session_revocation.py",
     "core/application/auth/first_admin.py",
