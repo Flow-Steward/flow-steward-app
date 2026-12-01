@@ -154,15 +154,3 @@ def test_the_api_composition_gives_operations_the_integration_store() -> None:
     # The runtime record carries the store an operation persists through.
     assert "get_logger_only=get_integration_store" in binding
     assert "get_logger_only=get_identity_store" not in binding
-
-
-def test_the_split_http_runtime_composition_gives_operations_the_integration_store() -> None:
-    source = (ROOT / "core/infrastructure/runtime/http_app_request_helpers.py").read_text(
-        encoding="utf-8"
-    )
-    binding = source.split("build_extension_binding_service_factory(", 1)[1].split(
-        "extension_identifier=", 1
-    )[0]
-
-    assert "get_operation_store=lambda: _get_integration_store()" in binding
-    assert "get_logger=lambda: _get_identity_store()" in binding

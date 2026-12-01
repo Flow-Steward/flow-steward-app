@@ -104,6 +104,10 @@ EXTERNAL_PROJECT_ID_DENIED = "00000000-0000-0000-0000-000000000799"
 TRUSTED_LOCAL_FS_ARTIFACT_GRANTS_ENV = "FS_EXTENSION_TRUSTED_LOCAL_FS_ARTIFACT_GRANTS"
 
 
+def _allow_artifact_input(_artifact_id, _metadata, _scope) -> None:
+    """Test authorizer: these tests prove grant handling after authorization."""
+
+
 def test_idempotency_result_retention_is_capped() -> None:
     from core.application.management.command_services_project_tasks_mixin import (
         _idempotency_result_expires_at,
@@ -9770,6 +9774,7 @@ class TestExtensionCommandServices:
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
             artifact_plane=plane,
+            authorize_artifact_input=_allow_artifact_input,
         )
         body = ExtensionActionRequest(
             input={"object_key": "in.csv"},
@@ -10199,7 +10204,11 @@ class TestExtensionCommandServices:
                 }
             }
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = ToolExecutionService(
+            get_logger=lambda: bl,
+            artifact_plane=plane,
+            authorize_artifact_input=_allow_artifact_input,
+        )
 
         _raises_input_10225_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_inputs=["art_foreign"]
@@ -10226,7 +10235,11 @@ class TestExtensionCommandServices:
                 }
             }
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = ToolExecutionService(
+            get_logger=lambda: bl,
+            artifact_plane=plane,
+            authorize_artifact_input=_allow_artifact_input,
+        )
 
         _raises_input_10252_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_outputs=["art_foreign"]
@@ -10253,7 +10266,11 @@ class TestExtensionCommandServices:
                 }
             }
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = ToolExecutionService(
+            get_logger=lambda: bl,
+            artifact_plane=plane,
+            authorize_artifact_input=_allow_artifact_input,
+        )
 
         _raises_input_10279_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_outputs=["art_finalized"]
@@ -10283,7 +10300,11 @@ class TestExtensionCommandServices:
         plane.artifact_upload_stat = MagicMock(
             return_value={"key": "artifacts/art_pending/blob", "size_bytes": 8}
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = ToolExecutionService(
+            get_logger=lambda: bl,
+            artifact_plane=plane,
+            authorize_artifact_input=_allow_artifact_input,
+        )
 
         _raises_input_10312_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_outputs=["art_pending"]
@@ -10304,7 +10325,11 @@ class TestExtensionCommandServices:
             "required_scopes": ["extension:invoke"],
         }
         plane = self._artifact_plane_with({})
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = ToolExecutionService(
+            get_logger=lambda: bl,
+            artifact_plane=plane,
+            authorize_artifact_input=_allow_artifact_input,
+        )
 
         _raises_input_10336_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_inputs=["art_missing"]
@@ -10348,7 +10373,11 @@ class TestExtensionCommandServices:
                 "sha256": hashlib.sha256(b"owned").hexdigest(),
             }
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = ToolExecutionService(
+            get_logger=lambda: bl,
+            artifact_plane=plane,
+            authorize_artifact_input=_allow_artifact_input,
+        )
 
         with patch(
             "core.infrastructure.extension_runtime.extension_runtime.run_extension_invocation",
@@ -10410,7 +10439,11 @@ class TestExtensionCommandServices:
                 }
             }
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = ToolExecutionService(
+            get_logger=lambda: bl,
+            artifact_plane=plane,
+            authorize_artifact_input=_allow_artifact_input,
+        )
 
         _raises_input_10442_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_inputs=["art_same"], artifact_outputs=["art_same"]
@@ -10445,7 +10478,11 @@ class TestExtensionCommandServices:
             "enabled": True,
             "required_scopes": ["extension:invoke"],
         }
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = ToolExecutionService(
+            get_logger=lambda: bl,
+            artifact_plane=plane,
+            authorize_artifact_input=_allow_artifact_input,
+        )
 
         _raises_input_10483_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_inputs=[handle.artifact_id]
@@ -10502,7 +10539,11 @@ class TestExtensionCommandServices:
             "enabled": True,
             "required_scopes": ["extension:invoke"],
         }
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = ToolExecutionService(
+            get_logger=lambda: bl,
+            artifact_plane=plane,
+            authorize_artifact_input=_allow_artifact_input,
+        )
 
         # What the subprocess was handed is the whole question here, so whatever the
         # stubbed invocation returns afterwards is not this test's business.
@@ -10555,7 +10596,11 @@ class TestExtensionCommandServices:
                 return_value="file:///tmp/artifacts/art_file/blob?method=GET"
             ),
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = ToolExecutionService(
+            get_logger=lambda: bl,
+            artifact_plane=plane,
+            authorize_artifact_input=_allow_artifact_input,
+        )
 
         _raises_input_10525_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_inputs=["art_file"]
@@ -10590,7 +10635,11 @@ class TestExtensionCommandServices:
             "enabled": True,
             "required_scopes": ["extension:invoke"],
         }
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = ToolExecutionService(
+            get_logger=lambda: bl,
+            artifact_plane=plane,
+            authorize_artifact_input=_allow_artifact_input,
+        )
 
         _raises_input_10563_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_inputs=[handle.artifact_id]
@@ -10624,7 +10673,11 @@ class TestExtensionCommandServices:
                 return_value="inmemory://artifacts/art_memory/blob?method=GET"
             ),
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = ToolExecutionService(
+            get_logger=lambda: bl,
+            artifact_plane=plane,
+            authorize_artifact_input=_allow_artifact_input,
+        )
 
         _raises_input_10600_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_inputs=["art_memory"]
@@ -10752,7 +10805,11 @@ class TestExtensionCommandServices:
         extension["enabled"] = True
         extension["required_scopes"] = ["extension:invoke"]
         bl.get_extension.return_value = extension
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = ToolExecutionService(
+            get_logger=lambda: bl,
+            artifact_plane=plane,
+            authorize_artifact_input=_allow_artifact_input,
+        )
 
         payload = service.invoke_extension(
             "acme.artifact-bridge",
@@ -10830,7 +10887,11 @@ class TestExtensionCommandServices:
         extension["enabled"] = True
         extension["required_scopes"] = ["extension:invoke"]
         bl.get_extension.return_value = extension
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = ToolExecutionService(
+            get_logger=lambda: bl,
+            artifact_plane=plane,
+            authorize_artifact_input=_allow_artifact_input,
+        )
 
         payload = service.invoke_extension(
             "acme.dataset-bridge",
@@ -10891,7 +10952,11 @@ class TestExtensionCommandServices:
         extension["enabled"] = True
         extension["required_scopes"] = ["extension:invoke"]
         bl.get_extension.return_value = extension
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = ToolExecutionService(
+            get_logger=lambda: bl,
+            artifact_plane=plane,
+            authorize_artifact_input=_allow_artifact_input,
+        )
 
         _raises_input_10876_1 = ExtensionInvokeRequest(
             request={"action": "bridge"},
@@ -10959,7 +11024,11 @@ class TestExtensionCommandServices:
         extension["enabled"] = True
         extension["required_scopes"] = ["extension:invoke"]
         bl.get_extension.return_value = extension
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = ToolExecutionService(
+            get_logger=lambda: bl,
+            artifact_plane=plane,
+            authorize_artifact_input=_allow_artifact_input,
+        )
 
         _raises_input_10948_1 = ExtensionInvokeRequest(
             request={"action": "bridge"},
@@ -11016,7 +11085,11 @@ class TestExtensionCommandServices:
                 }
             }
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = ToolExecutionService(
+            get_logger=lambda: bl,
+            artifact_plane=plane,
+            authorize_artifact_input=_allow_artifact_input,
+        )
 
         _raises_input_11011_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_inputs=["art_p9"]

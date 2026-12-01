@@ -214,65 +214,10 @@ _external_agent_command_service = (
 )
 
 
-_extension_binding_service = _command_service_runtime.build_extension_binding_service_factory(
-    get_logger=lambda: _get_identity_store(),
-    get_operation_store=lambda: _get_integration_store(),
-    # Resolved per action: the plane is built further down this module.
-    get_artifact_plane=lambda: _artifact_plane,
-    get_project_by_id=lambda project_id: _get_project_store().get_project(project_id),
-    resolve_extension_runtime_record=lambda *args, **kwargs: _resolve_extension_runtime_record(
-        *args,
-        **kwargs,
-    ),
-    extension_identifier=lambda *args, **kwargs: _extension_identifier(*args, **kwargs),
-    extension_operation_handler_mode=lambda *args, **kwargs: _extension_operation_handler_mode(
-        *args,
-        **kwargs,
-    ),
-    extension_operation_failure_status=lambda *args, **kwargs: _extension_operation_failure_status(
-        *args,
-        **kwargs,
-    ),
-    event_command_service_factory=lambda: _event_command_service(),
-    get_extension_install_store=lambda: _get_extension_install_store(),
-    get_extension_runtime_store=lambda: _get_extension_runtime_store(),
-    extension_query_service_factory=lambda *, bl, install_store, runtime_store: (
-        _query_service_runtime.create_extension_query_service(
-            get_logger=lambda: bl,
-            get_install_store=lambda: install_store,
-            get_runtime_store=lambda: runtime_store,
-            resolve_extension_runtime_record=lambda *args, **kwargs: (
-                _resolve_extension_runtime_record(*args, **kwargs)
-            ),
-            list_extension_runtime_records=(
-                _extension_runtime_helpers.list_extension_runtime_records
-            ),
-            list_extension_projects=lambda *, account_id: _get_project_store().get_projects(
-                account_id=account_id
-            ),
-            build_extension_compiled_manifest=_build_extension_compiled_manifest,
-            extension_validation_summary=_extension_validation_summary,
-            compile_extension_preview=lambda *args, **kwargs: __import__(
-                _TOKEN_CORE_INFRASTRUCTURE_EXTENSION_RUNTIME_EXTENSION_RUNTIME,
-                fromlist=["compile_extension_preview"],
-            ).compile_extension_preview(*args, **kwargs),
-            extension_governance_status=_extension_governance_status,
-        )
-    ),
-)
-
-
 _artifact_plane = build_artifact_storage(
     environ=dict(_runtime_env),
     create_storage_adapter=create_storage_adapter,
     artifact_plane_factory=ArtifactDatasetPlane,
-)
-
-
-_tool_execution_service = _command_service_runtime.build_tool_execution_service_factory(
-    get_logger=lambda: _get_job_store(),
-    artifact_plane=_artifact_plane,
-    event_command_service_factory=lambda: _event_command_service(),
 )
 
 

@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from core.application.extensions import operation_targets
+from core.application.extensions import operation_targets, runtime_grants
 from core.application.extensions.artifact_dataset_plane_v2 import ArtifactDatasetPlane
 from core.application.extensions.artifact_storage import LocalFilesystemStorageAdapter
 from core.application.extensions.direct_artifact_input import authorize_direct_artifact_input
@@ -213,11 +213,6 @@ def test_direct_action_without_grant_fields_never_builds_the_plane(
             "get_artifact_plane=lambda: runtime._artifact_plane",
         ),
         (
-            "core/infrastructure/runtime/http_app_request_helpers.py",
-            "build_extension_binding_service_factory(",
-            "get_artifact_plane=lambda: _artifact_plane",
-        ),
-        (
             "core/entrypoints/cli/runtime.py",
             "def extension_binding_service",
             "get_artifact_plane=lambda: self.artifact_plane",
@@ -231,6 +226,64 @@ def test_every_composition_root_gives_direct_actions_the_artifact_plane(
     binding = source.split(marker, 1)[1].split("extension_identifier=", 1)[0]
 
     assert expected in binding
+    # Without an authorizer every request-supplied artifact is refused.
+    assert "authorize_artifact_input=authorize_artifact_input" in binding
+
+
+def test_the_split_http_runtime_composes_no_artifact_capable_extension_service() -> None:
+    """Only the API and CLI roots compose these services, both with an authorizer."""
+    source = (ROOT / "core/infrastructure/runtime/http_app_request_helpers.py").read_text(
+        encoding="utf-8"
+    )
+
+    assert "build_extension_binding_service_factory(" not in source
+    assert "build_tool_execution_service_factory(" not in source
+
+
+@pytest.mark.parametrize("inputs", [[], [""], [{"artifact_id": " "}]])
+def test_no_requested_artifact_needs_no_authorizer(inputs: list[Any]) -> None:
+    plane = SimpleNamespace(get_artifact=lambda _id: pytest.fail("nothing to authorize"))
+
+    runtime_grants.authorize_direct_artifact_inputs(plane, inputs, scope=_scope(), authorize=None)
+
+
+def test_requested_artifact_without_an_authorizer_is_refused() -> None:
+    plane = SimpleNamespace(get_artifact=lambda _id: pytest.fail("no metadata read"))
+
+    with pytest.raises(ServiceForbiddenError, match=r"^Artifact access denied$"):
+        runtime_grants.authorize_direct_artifact_inputs(
+            plane, ["art_1"], scope=_scope(), authorize=None
+        )
+
+
+def test_direct_action_artifact_input_without_an_authorizer_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv(FS_EXTENSION_TRUSTED_LOCAL_FS_ARTIFACT_GRANTS_ENV, "1")
+    monkeypatch.setattr(
+        extension_runtime,
+        "run_extension_action",
+        lambda *_args, **_kwargs: pytest.fail("an unauthorized artifact must not reach it"),
+    )
+    plane = ArtifactDatasetPlane(
+        storage=LocalFilesystemStorageAdapter(root_dir=str(tmp_path / "artifacts"))
+    )
+    handle, _ = plane.create_artifact(
+        owner_scope={"account_id": "account-1", "project_id": "project-1"},
+        run_id="job-a",
+        step_id="file-output",
+        filename="document.txt",
+        content_type="text/plain",
+        body=b"file contents",
+    )
+    request = ExtensionActionRequest(
+        target={"connection_id": "connection-1"}, artifact_inputs=[handle.artifact_id]
+    )
+
+    with pytest.raises(ServiceForbiddenError, match=r"^Artifact access denied$"):
+        _service(lambda: plane).execute_action(
+            "fixture.files", "fetch_file", request, scope=_scope()
+        )
 
 
 def test_direct_action_sdk_receipt_commits_opted_in_download_presentation(monkeypatch, tmp_path):

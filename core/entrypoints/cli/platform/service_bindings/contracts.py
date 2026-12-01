@@ -256,6 +256,14 @@ class JobQueryServiceProtocol(Protocol):
         scope: ScopeContext | None = None,
     ) -> JobErrorsView: ...
 
+    def get_job_artifact_download(
+        self,
+        job_id: str,
+        artifact_id: str,
+        *,
+        scope: ScopeContext | None = None,
+    ) -> Any: ...
+
 
 class JobCommandServiceProtocol(Protocol):
     def acknowledge_job(
