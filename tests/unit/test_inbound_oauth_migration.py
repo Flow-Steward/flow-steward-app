@@ -191,5 +191,9 @@ def test_database_status_reports_the_migration_as_pending_despite_a_stamped_fing
         "20261127190000_account_invitations.sql",
         "20261127210000_extension_install_requests.sql",
         "20261127220000_account_owner.sql",
+        "20261128100000_workflow_launch_admissions.sql",
+        "20261128110000_account_storage_quota.sql",
+        "20261128120000_generated_result_cleanup.sql",
+        "20261201120000_workflow_launch_admission_retries.sql",
     ]
     assert status["needs_upgrade"] is True
