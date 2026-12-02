@@ -16,7 +16,7 @@ import { JobFileItem } from "@/pages/jobs/detail/job-detail-file-preview";
 
 import { OperatorPageHead, OperatorPageShell } from "./operator-page-shell";
 import { ReviewOriginal } from "./review-panel";
-import { reviewFileUrl, reviewFiles, reviewFormField, reviewFormValues, type JobReview, type ReviewField, type ReviewFile } from "./review-model";
+import { operatorJobHasFinished, reviewFileUrl, reviewFiles, reviewFormField, reviewFormValues, type JobReview, type ReviewField, type ReviewFile } from "./review-model";
 import { OperatorCell } from "./section-cell";
 import { OperatorSubmitDialog, type SubmissionPrefill } from "./submit-dialog";
 import type { OperatorListColumn, OperatorResultFieldConfig, OperatorReviewDecision, OperatorSectionDetail } from "./types";
@@ -409,7 +409,7 @@ export function OperatorJobView({
         head={
           <OperatorPageHead
             status={
-              <span data-testid="operator-job-status">
+              <span aria-live="polite" data-testid="operator-job-status">
                 <ValueCell jobId={jobId} name="status" source="job" value={status} />
               </span>
             }
@@ -427,7 +427,7 @@ export function OperatorJobView({
         {review?.waiting && review.access === "none" ? (
           <DsAlert title={t("react.operator_review.waiting_elsewhere", "This job waits for a decision by people who have access to it.")} tone="neutral" />
         ) : null}
-        {outputs ? (
+        {outputs || operatorJobHasFinished(status) ? (
           <DsCard className="min-w-0" testId="operator-job-result" title={t("react.operator_job.result", "Result")}>
             {result.length ? (
               <ValueList rows={result} testId="operator-job-outputs" />

@@ -20,9 +20,10 @@ import { isTypingTarget, operatorJobPath, queueListFilters, sectionListPath } fr
 import { OperatorJobView } from "./operator-job-view";
 import { OperatorPageHead } from "./operator-page-shell";
 import { OperatorReviewPanel } from "./review-panel";
-import { reviewFileUrl, reviewPageDecides, type JobReview } from "./review-model";
+import { operatorJobHasFinished, reviewFileUrl, reviewPageDecides, type JobReview } from "./review-model";
 import "./operator.css";
 
+const JOB_REVIEW_REFRESH_MS = 5_000;
 const prefetched = new Set<string>();
 
 /** Load the first original of the next job ahead, so it shows at once; never one over the preview limit. */
@@ -133,6 +134,8 @@ export function OperatorJobPage() {
     queryFn: () => fetchJobReview(jobId, projectId, workflowId),
     enabled: Boolean(jobId),
     retry: false,
+    refetchInterval: ({ state: { data } }) =>
+      data && !operatorJobHasFinished(data.status) ? JOB_REVIEW_REFRESH_MS : false,
   });
   const listFilters = useMemo(
     () =>
