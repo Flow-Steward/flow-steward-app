@@ -6,6 +6,7 @@
 import type { FormFieldView, FormProblem, FormValues } from "@/components/workflow-inputs/form-field";
 import { formProblems, parseLocaleNumber } from "@/components/workflow-inputs/form-field";
 import { isHttpError } from "@/lib/http/errors";
+import { jobStatusesOfGroups } from "@/pages/jobs/status-groups";
 
 import type { OperatorJobValues, OperatorReviewDecision } from "./types";
 
@@ -56,6 +57,16 @@ export type JobReview = {
   /** The last decided typed review of the job or of the Invoke child that held it. */
   decision?: OperatorReviewDecision | null;
 };
+
+const FINISHED_JOB_STATUSES = new Set([
+  ...jobStatusesOfGroups(["completed", "failed", "cancelled"]),
+  "success",
+  "succeeded",
+]);
+
+export function operatorJobHasFinished(status: string): boolean {
+  return FINISHED_JOB_STATUSES.has(status);
+}
 
 /** Up to this many choices a review field shows them all as radio buttons. */
 export const RADIO_CHOICES = 4;

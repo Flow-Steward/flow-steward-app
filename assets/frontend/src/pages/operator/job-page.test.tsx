@@ -1,5 +1,5 @@
 /* eslint-disable testing-library/no-node-access, testing-library/no-container -- review fields are addressed by their data-field frame. */
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 
@@ -753,6 +753,7 @@ describe("OperatorJobPage finished job", () => {
     renderPage();
 
     const decided = await screen.findByTestId("operator-job-review");
+    expect(screen.getByTestId("operator-job-result")).toHaveTextContent("This run returned nothing to show.");
     expect(within(decided).getByText(/Rejected by Marta/)).toBeInTheDocument();
     expect(within(decided).getByTestId("operator-job-review-comment")).toHaveTextContent("Reason: Wrong supplier: the invoice is from Baltic Paper.");
     expect(within(decided).queryByTestId("operator-job-review-values")).not.toBeInTheDocument();
@@ -794,6 +795,49 @@ describe("OperatorJobPage finished job", () => {
       "The result appears here when the run finishes.",
     );
     expect(screen.queryByText("Marta")).not.toBeInTheDocument();
+  });
+
+  it("refreshes the open job after a failed poll and stops polling after the result arrives", async () => {
+    const completed = finished({ decision: null });
+    const running = finished({
+      status: "in_progress",
+      job_values: { ...completed.job_values, status: "in_progress", outputs: null },
+      decision: null,
+    });
+    serveFinished(running);
+    const fetch = mockedFetchJson.getMockImplementation()!;
+    const fetchReview = vi.fn()
+      .mockResolvedValueOnce(running)
+      .mockRejectedValueOnce(new Error("Connection interrupted"))
+      .mockResolvedValue(completed);
+    mockedFetchJson.mockImplementation((input, init) =>
+      String(input).startsWith("/api/v2/jobs/j3/review?") ? fetchReview() : fetch(input, init),
+    );
+
+    vi.useFakeTimers();
+    const view = renderPage();
+    try {
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(screen.getByTestId("operator-job-status")).toHaveTextContent(/in progress/i);
+      expect(screen.getByTestId("operator-job-result-pending")).toBeInTheDocument();
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+      expect(fetchReview).toHaveBeenCalledTimes(2);
+      expect(screen.getByTestId("operator-job-status")).toHaveTextContent(/in progress/i);
+      expect(screen.getByTestId("operator-job-result-pending")).toBeInTheDocument();
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+      expect(screen.getByTestId("operator-job-status")).toHaveTextContent(/completed/i);
+      expect(within(screen.getByTestId("operator-job-outputs")).getByText("ACME")).toBeInTheDocument();
+      expect(screen.queryByTestId("operator-job-result-pending")).not.toBeInTheDocument();
+      expect(screen.getByTestId("location")).toHaveTextContent(`/work/jobs/j3?${LIST}`);
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+      expect(fetchReview).toHaveBeenCalledTimes(3);
+    } finally {
+      view.unmount();
+      vi.useRealTimers();
+    }
   });
 });
 
