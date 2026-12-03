@@ -46,6 +46,8 @@ def _artifact_download_headers(download: Any, size_bytes: int) -> dict[str, str]
     encoded_filename = quote(download.filename, safe="")
     headers = {
         "Content-Disposition": f"attachment; filename*=UTF-8''{encoded_filename}",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
     }
     if size_bytes > 0:
         headers["Content-Length"] = str(size_bytes)

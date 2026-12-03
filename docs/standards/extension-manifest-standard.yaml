@@ -580,6 +580,9 @@ runtime:
     #          Optional boolean llm_provider.text_file_fallback defaults false.
     #          True requires file_content_blocks: true and requests bounded
     #          UTF-8 text handling for providers without a native text-file form.
+    #   1.12.0 Terminal attachment claims accept producer-declared media types
+    #          (ADR 0045). Extensions relying on this behavior declare
+    #          runtime.compatibility.platform_min 1.12.0. Core 0.9.35 ships host 1.12.0.
     # The settings panel also links to the extension's vendor.support_url (or
     # vendor.website_url) as "How to fill this in".
     # llm_provider:

@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from core.application.jobs.job_artifact_access import resolve_job_artifact_download
 from core.application.management.errors import ServiceConflictError, ServiceNotFoundError
 from core.entrypoints.api import dependencies
+from core.entrypoints.api.job_detail_routes import _artifact_download_headers
 from core.entrypoints.api.jobs import create_api_jobs_router
 
 
@@ -120,6 +121,15 @@ def test_job_artifact_access_rejects_incomplete_legacy_metadata_without_checksum
             artifact_id="art-1",
             resolve_artifact=lambda _artifact_id: metadata,
         )
+
+
+def test_streamed_artifact_download_is_an_attachment_with_browser_protections() -> None:
+    headers = _artifact_download_headers(SimpleNamespace(filename="sample image.avif"), 42)
+
+    assert headers["Content-Disposition"] == "attachment; filename*=UTF-8''sample%20image.avif"
+    assert headers["Content-Length"] == "42"
+    assert headers["X-Content-Type-Options"] == "nosniff"
+    assert headers["Content-Security-Policy"] == "sandbox; default-src 'none'"
 
 
 def test_job_artifact_route_redirects_to_signed_storage_without_reading_body(

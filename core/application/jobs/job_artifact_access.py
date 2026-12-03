@@ -114,7 +114,10 @@ def resolve_job_artifact_download(
     except (TypeError, ValueError):
         raise ServiceConflictError("Artifact metadata is invalid") from None
 
-    from core.application.extensions.artifact_presentation import artifact_presentation_view
+    from core.application.extensions.artifact_presentation import (
+        artifact_presentation_view,
+        attachment_content_type,
+    )
 
     # Ownership and availability above are checked against the original row.
     # Empty when the row declares no type: the preview then falls back to the file's extension.
@@ -123,8 +126,7 @@ def resolve_job_artifact_download(
     return JobArtifactDownload(
         artifact_id=normalized_artifact_id,
         filename=str(metadata.get("filename") or "artifact.bin").strip() or "artifact.bin",
-        content_type=str(metadata.get("content_type") or "application/octet-stream").strip()
-        or "application/octet-stream",
+        content_type=attachment_content_type(metadata),
         size_bytes=size_bytes,
         preview_content_type=preview_content_type,
     )

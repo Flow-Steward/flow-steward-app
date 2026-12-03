@@ -96,6 +96,11 @@ def _artifact_descriptors(
                 "content_type": str(
                     metadata.get("content_type") or "application/octet-stream"
                 ).strip(),
+                **(
+                    {"preview_content_type": metadata["preview_content_type"]}
+                    if "preview_content_type" in metadata
+                    else {}
+                ),
                 "size_bytes": size_bytes,
                 # Known before anyone asks: the run view says so instead of offering a preview.
                 "preview_too_large": size_bytes > file_preview_max_bytes(),

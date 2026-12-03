@@ -21,7 +21,7 @@ from core.infrastructure.extension_sdk.public.flowsteward_extension_sdk.artifact
     write_artifact_bytes,
 )
 
-BODY = b"sku,quantity\nABC-1,2\n"
+BODY = b"key,value\na,2\n"
 BINDING = "attachment_artifact_handle"
 
 
@@ -37,13 +37,13 @@ def _prepared(tmp_path, monkeypatch, *, opted=True):
         plane=plane,
         scope=ScopeContext(account_id="account-a", project_id="project-a"),
         audit={"account_id": "account-a", "project_id": "project-a", "job_id": "job-a"},
-        extension_id="fixture.imap",
+        extension_id="fixture.producer",
         installed_extension=extension,
         operation_id="get_attachment",
         artifact_output_specs=[
             {
                 "binding_key": BINDING,
-                "filename": "imap-attachment.bin",
+                "filename": "output.bin",
                 "content_type": "application/octet-stream",
                 "max_size_bytes": 1000,
             }
@@ -56,7 +56,7 @@ def _prepared(tmp_path, monkeypatch, *, opted=True):
         content_type="application/octet-stream",
     )
     claim = {key: receipt[key] for key in ("artifact_id", "binding_key", "size_bytes", "sha256")}
-    claim.update(filename="orders.csv", content_type="text/csv")
+    claim.update(filename="data.csv", content_type="text/csv")
     invocation = {
         "status": "succeeded",
         "response": {"ok": True, "result": {"attachment_presentation": claim}},
@@ -64,17 +64,59 @@ def _prepared(tmp_path, monkeypatch, *, opted=True):
     return plane, storage, prepared, extension, receipt, invocation
 
 
-def test_actual_sdk_upload_terminal_claim_changes_display_and_download_only(tmp_path, monkeypatch):
+def test_job_and_report_show_declared_mime_and_original_preview_type(tmp_path, monkeypatch):
+    from core.application.jobs.workflow_run_projection import public_artifact_summaries
+    from core.application.reports.ui_projection_artifacts import _artifact_descriptors
+
+    plane, _, prepared, _, receipt, invocation = _prepared(tmp_path, monkeypatch)
+    invocation["response"]["result"]["attachment_presentation"].update(
+        filename="drawing.svg", content_type="image/svg+xml"
+    )
+    finalized = runtime_grants.finalize_prepared_extension_grants(
+        plane, prepared, invocation=invocation
+    )
+    assert finalized.errors == []
+    resolver = ArtifactPresentationResolver(plane)
+    job = {"id": "job-a", "project_id": "project-a"}
+    reference = {"artifact_id": receipt["artifact_id"]}
+    summaries = public_artifact_summaries([reference], job=job, resolve_artifact=resolver)
+    descriptors = _artifact_descriptors(
+        reference, role="output", project_id="project-a", job_id="job-a", resolve_artifact=resolver
+    )
+    for projection in (summaries, descriptors):
+        assert len(projection) == 1
+        assert projection[0]["content_type"] == "image/svg+xml"
+        assert projection[0]["preview_content_type"] == "application/octet-stream"
+    download = resolve_job_artifact_download(
+        job=job, artifact_id=receipt["artifact_id"], resolve_artifact=resolver
+    )
+    assert download.content_type == "application/octet-stream"
+
+
+@pytest.mark.parametrize(
+    "filename,content_type",
+    [
+        pytest.param("data.csv", "text/csv", id="with-extension"),
+        pytest.param("output", "image/avif", id="without-extension"),
+        pytest.param("output", "application/pdf", id="same-name-different-media-type"),
+    ],
+)
+def test_actual_sdk_upload_terminal_claim_changes_display_and_download_only(
+    tmp_path, monkeypatch, filename, content_type
+):
     plane, storage, prepared, _, receipt, invocation = _prepared(tmp_path, monkeypatch)
+    invocation["response"]["result"]["attachment_presentation"].update(
+        filename=filename, content_type=content_type
+    )
     before = deepcopy(plane.get_artifact(receipt["artifact_id"]))
     finalized = runtime_grants.finalize_prepared_extension_grants(
         plane, prepared, invocation=invocation
     )
     assert finalized.errors == []
-    assert finalized.produced_artifacts[0]["filename"] == "orders.csv"
-    assert finalized.produced_artifacts[0]["content_type"] == "text/csv"
+    assert finalized.produced_artifacts[0]["filename"] == filename
+    assert finalized.produced_artifacts[0]["content_type"] == content_type
     canonical = plane.get_artifact(receipt["artifact_id"])
-    assert canonical["filename"] == "imap-attachment.bin"
+    assert canonical["filename"] == "output.bin"
     assert canonical["content_type"] == "application/octet-stream"
     for key in ("artifact_id", "object_key", "owner_scope", "expires_at", "retention_class"):
         assert canonical[key] == before[key]
@@ -86,8 +128,8 @@ def test_actual_sdk_upload_terminal_claim_changes_display_and_download_only(tmp_
         resolve_artifact=ArtifactPresentationResolver(fresh),
     )
     assert (download.filename, download.content_type, download.size_bytes) == (
-        "orders.csv",
-        "text/csv",
+        filename,
+        content_type,
         len(BODY),
     )
     assert receipt["content_type"] == "application/octet-stream"
@@ -100,7 +142,7 @@ def test_actual_sdk_upload_terminal_claim_changes_display_and_download_only(tmp_
         binding_key="read_existing",
         audit={"account_id": "account-a"},
     )
-    assert descriptor["filename"] == "imap-attachment.bin"
+    assert descriptor["filename"] == "output.bin"
     assert descriptor["content_type"] == "application/octet-stream"
 
 
@@ -115,14 +157,14 @@ def test_early_finalization_and_installed_policy_snapshot_cannot_erase_claim(tmp
         plane, prepared, already_finalized=early, invocation=invocation
     )
     assert finalized.errors == []
-    assert finalized.produced_artifacts[0]["filename"] == "orders.csv"
+    assert finalized.produced_artifacts[0]["filename"] == "data.csv"
     plane.finalize_artifact_upload(receipt["artifact_id"])
     assert (
         artifact_presentation_view(
             plane.get_artifact(receipt["artifact_id"]),
             resolve_artifact=ArtifactPresentationResolver(plane),
         )["filename"]
-        == "orders.csv"
+        == "data.csv"
     )
     assert plane.get_artifact(receipt["artifact_id"])["content_type"] == "application/octet-stream"
 
@@ -139,8 +181,8 @@ def test_early_finalization_and_installed_policy_snapshot_cannot_erase_claim(tmp
         ("filename", "folder\\escape.csv"),
         ("filename", "unsafe\r\nheader.csv"),
         ("filename", "unsafe\x00.csv"),
-        ("content_type", "text/html"),
-        ("content_type", "image/svg+xml"),
+        ("content_type", "image/*"),
+        ("content_type", "image/avif; charset=utf-8"),
         ("content_type", "text/csv\r\nx: bad"),
     ],
 )
@@ -152,7 +194,7 @@ def test_mismatched_or_unsafe_claim_cannot_publish_success(tmp_path, monkeypatch
     )
     assert finalized.errors
     assert storage.get(f"artifacts/{receipt['artifact_id']}/_presentation.json") is None
-    assert plane.get_artifact(receipt["artifact_id"])["filename"] == "imap-attachment.bin"
+    assert plane.get_artifact(receipt["artifact_id"])["filename"] == "output.bin"
 
 
 @pytest.mark.parametrize("status", ["failed", "timed_out", "unknown"])
@@ -178,7 +220,7 @@ def test_external_effect_presentation_can_be_finalized_without_publishing_claim(
     )
 
     assert finalized.errors == []
-    assert finalized.produced_artifacts[0]["filename"] == "imap-attachment.bin"
+    assert finalized.produced_artifacts[0]["filename"] == "output.bin"
     assert storage.get(f"artifacts/{receipt['artifact_id']}/_presentation.json") is None
     assert plane.read_artifact_bytes(receipt["artifact_id"], max_size_bytes=1000) == BODY
 
@@ -217,7 +259,7 @@ def test_external_effect_presentation_can_be_finalized_without_publishing_claim(
         confirmed_success=True,
     )
     assert errors == []
-    assert produced_artifacts[0]["filename"] == "orders.csv"
+    assert produced_artifacts[0]["filename"] == "data.csv"
     assert storage.get(f"artifacts/{receipt['artifact_id']}/_presentation.json") is not None
 
 
@@ -227,7 +269,7 @@ def test_uninstalled_opt_in_cannot_be_enabled_by_output_specs_or_claim(tmp_path,
         plane, prepared, invocation=invocation
     )
     assert finalized.errors == []
-    assert finalized.produced_artifacts[0]["filename"] == "imap-attachment.bin"
+    assert finalized.produced_artifacts[0]["filename"] == "output.bin"
     assert storage.get(f"artifacts/{receipt['artifact_id']}/_presentation.json") is None
 
 
@@ -252,7 +294,7 @@ def test_identical_replay_is_idempotent_and_conflicting_replay_refused(tmp_path,
             plane.get_artifact(receipt["artifact_id"]),
             resolve_artifact=ArtifactPresentationResolver(plane),
         )["filename"]
-        == "orders.csv"
+        == "data.csv"
     )
 
 
@@ -276,7 +318,19 @@ def test_orphan_sidecar_is_hidden_and_original_lifecycle_removes_it(tmp_path, mo
     assert ArtifactDatasetPlane(storage=storage).get_artifact(receipt["artifact_id"]) is None
 
 
-def test_s3_atomic_presentation_replay_and_browser_mime_override():
+@pytest.mark.parametrize(
+    "filename,declared_type,download_type",
+    [
+        ("image.avif", "image/avif", "image/avif"),
+        ("notice.html", "text/html", "application/octet-stream"),
+        ("drawing.svg", "image/svg+xml", "application/octet-stream"),
+        ("script.js", "text/javascript1.5", "application/octet-stream"),
+        ("style.css", "text/css", "application/octet-stream"),
+    ],
+)
+def test_s3_atomic_presentation_replay_and_browser_mime_override(
+    filename, declared_type, download_type
+):
     import hashlib
     import io
     from types import SimpleNamespace
@@ -332,15 +386,15 @@ def test_s3_atomic_presentation_replay_and_browser_mime_override():
         owner_scope={"account_id": "account-a"},
         run_id="run-a",
         step_id="fetch",
-        filename="imap-attachment.bin",
+        filename="output.bin",
         content_type="application/octet-stream",
         body=BODY,
     )
     claim = {
         "artifact_id": handle.artifact_id,
         "binding_key": BINDING,
-        "filename": "orders.csv",
-        "content_type": "text/csv",
+        "filename": filename,
+        "content_type": declared_type,
         "size_bytes": len(BODY),
         "sha256": hashlib.sha256(BODY).hexdigest(),
     }
@@ -351,18 +405,19 @@ def test_s3_atomic_presentation_replay_and_browser_mime_override():
             handle.artifact_id, {**claim, "filename": "conflict.csv"}
         )
     fresh = ArtifactDatasetPlane(storage=storage)
-    assert (
-        artifact_presentation_view(
-            fresh.get_artifact(handle.artifact_id),
-            resolve_artifact=ArtifactPresentationResolver(fresh),
-        )["filename"]
-        == "orders.csv"
+    view = artifact_presentation_view(
+        fresh.get_artifact(handle.artifact_id),
+        resolve_artifact=ArtifactPresentationResolver(fresh),
     )
-    assert fresh.artifact_public_download_url(handle.artifact_id, filename="imap-attachment.bin")
-    assert client.signed["Params"]["ResponseContentType"] == "text/csv"
+    assert view["filename"] == filename
+    assert view["presentation"]["content_type"] == declared_type
+    assert view["content_type"] == declared_type
+    assert view["preview_content_type"] == "application/octet-stream"
+    assert fresh.artifact_public_download_url(handle.artifact_id, filename="output.bin")
+    assert client.signed["Params"]["ResponseContentType"] == download_type
     assert (
         client.signed["Params"]["ResponseContentDisposition"]
-        == "attachment; filename*=UTF-8''orders.csv"
+        == f"attachment; filename*=UTF-8''{filename}"
     )
     assert (
         json.loads(client.objects[f"artifacts/_metadata/{handle.artifact_id}.json"])["content_type"]
@@ -563,7 +618,7 @@ def test_unauthorized_production_readers_never_read_presentation_sidecar(tmp_pat
         artifact_id=receipt["artifact_id"],
         resolve_artifact=resolver,
     )
-    assert download.filename == "orders.csv"
+    assert download.filename == "data.csv"
     assert reads == [key]
 
 

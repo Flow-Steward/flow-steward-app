@@ -37,6 +37,7 @@ _ARTIFACT_KEYS = frozenset(
         "size_bytes",
         "sha256",
         "retention_class",
+        "preview_content_type",
     }
 )
 _ERROR_DETAIL_KEYS = frozenset(

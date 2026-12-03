@@ -760,12 +760,16 @@ class ArtifactDatasetPlane(DatasetOperationsMixin, ArtifactRetentionMixin):
         presign = getattr(self._storage, "presign_public_download", None)
         if not callable(presign):
             return ""
-        from .artifact_presentation import ArtifactPresentationResolver, artifact_presentation_view
+        from .artifact_presentation import (
+            ArtifactPresentationResolver,
+            artifact_presentation_view,
+            attachment_content_type,
+        )
 
         # The browser-download caller has already authorized this original.
         view = artifact_presentation_view(row, resolve_artifact=ArtifactPresentationResolver(self))
         presentation_type = (
-            {"content_type": view["content_type"]} if view.get("presentation") else {}
+            {"content_type": attachment_content_type(view)} if view.get("presentation") else {}
         )
         url = str(
             presign(

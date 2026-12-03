@@ -56,7 +56,10 @@ export function filePreviewUrl(downloadUrl: string): string {
 
 /** How the file is previewed, or "" when it is offered as a download only. */
 export function filePreviewKind(file: PreviewedFile): FilePreviewKind | "" {
-  const contentType = firstStringFromUnknownValue([file.content_type, file.mime_type, ""])
+  const declared = typeof file.preview_content_type === "string"
+    ? file.preview_content_type
+    : firstStringFromUnknownValue([file.content_type, file.mime_type, ""]);
+  const contentType = declared
     .split(";")[0]
     .trim()
     .toLowerCase();

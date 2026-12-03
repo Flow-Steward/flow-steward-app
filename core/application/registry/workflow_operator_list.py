@@ -35,7 +35,14 @@ MAX_FILTERS_PARAM_BYTES = 8 * 1024
 MAX_SEARCH_CHARS = 500
 MAX_CHOICES = 50
 _SECRET_KEYS = frozenset({"secret_ref", "secret_id", "$secret", "$secret_ref", "catalog_ref"})
-_FILE_KEYS = ("filename", "content_type", "mime_type", "size_bytes", "artifact_id")
+_FILE_KEYS = (
+    "filename",
+    "content_type",
+    "preview_content_type",
+    "mime_type",
+    "size_bytes",
+    "artifact_id",
+)
 _JOB_VALUES = {
     "job_id": "job_id",
     "status": "status",

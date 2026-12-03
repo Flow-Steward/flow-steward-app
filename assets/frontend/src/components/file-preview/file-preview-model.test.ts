@@ -13,6 +13,7 @@ describe("which files the page previews", () => {
     [{ content_type: "text/csv; charset=utf-8" }, "spreadsheet"],
     [{ mime_type: DOCX }, "docx"],
     [{ filename: "scan.PDF" }, "pdf"],
+    [{ preview_content_type: "", content_type: "application/octet-stream", filename: "scan.pdf" }, "pdf"],
     [{ filename: "totals.xlsx" }, "spreadsheet"],
     [{ filename: "legacy.xls" }, "spreadsheet"],
     [{ filename: "rows.csv" }, "spreadsheet"],
@@ -24,6 +25,7 @@ describe("which files the page previews", () => {
   it.each([
     [{ content_type: "application/msword", filename: "letter.doc" }],
     [{ filename: "letter.doc" }],
+    [{ preview_content_type: "application/octet-stream", content_type: DOCX, filename: "letter.docx" }],
     [{ content_type: "application/vnd.ms-powerpoint", filename: "slides.ppt" }],
     [{ filename: "slides.ppt" }],
     [{ filename: "slides.pptx" }],
