@@ -17,7 +17,7 @@ import { fetchJobsQueuePosition, type JobsQueuePosition } from "@/pages/jobs/lis
 
 import { fetchJobReview, fetchOperatorSection } from "./api";
 import { isTypingTarget, operatorJobPath, queueListFilters, sectionListPath } from "./queue";
-import { OperatorJobView } from "./operator-job-view";
+import { OperatorJobView, SubmittedValues } from "./operator-job-view";
 import { OperatorPageHead } from "./operator-page-shell";
 import { OperatorReviewPanel } from "./review-panel";
 import { operatorJobHasFinished, reviewFileUrl, reviewPageDecides, type JobReview } from "./review-model";
@@ -254,6 +254,9 @@ export function OperatorJobPage() {
         }}
         onDecided={refreshAfterDecision}
         onSkip={openNext}
+        originalFallback={
+          <SubmittedValues fields={section.data.operator.form_fields} inputs={data.job_values?.inputs ?? {}} jobId={jobId} />
+        }
         review={data}
       />
     );

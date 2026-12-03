@@ -128,11 +128,51 @@ function shownInput(field: FormFieldView, value: unknown): unknown {
   return value;
 }
 
+function submittedFields(fields: readonly FormFieldView[], inputs: Record<string, unknown>) {
+  return fields.filter((field) => !field.hidden && !field.fixed && inputs[field.name] !== undefined && inputs[field.name] !== null);
+}
+
 /** A submitted value by its widget: formatted text, a group or table, else as the list shows it. */
-function SubmittedValue({ field, value, jobId }: Readonly<{ field: FormFieldView; value: unknown; jobId: string }>) {
+function renderSubmittedValue(field: FormFieldView, value: unknown, jobId: string) {
   if (field.widget === "wysiwyg" && typeof value === "string") return <FormattedText text={value} />;
+  if (field.widget === "textarea" && typeof value === "string" && value !== "") {
+    return <span className="whitespace-pre-wrap">{value}</span>;
+  }
   if (isStructured(field, value)) return <StructuredValue field={field} value={value} />;
   return <ValueCell jobId={jobId} name={field.name} source="input" value={shownInput(field, value)} />;
+}
+
+/** The Submitted card, with the section form's labels, order and visibility. */
+export function SubmittedValues({
+  fields,
+  inputs,
+  jobId,
+  hasFilePreview = false,
+}: Readonly<{
+  fields: readonly FormFieldView[];
+  inputs: Record<string, unknown>;
+  jobId: string;
+  hasFilePreview?: boolean;
+}>) {
+  const { t } = useI18n();
+  const rows = submittedFields(fields, inputs)
+    .filter((field) => !(hasFilePreview && isFileField(field) && filesOf(inputs[field.name]).length))
+    .map((field) => ({
+      name: field.name,
+      label: field.label || field.name,
+      value: renderSubmittedValue(field, inputs[field.name], jobId),
+    }));
+
+  if (!rows.length && hasFilePreview) return null;
+  return (
+    <DsCard className="min-w-0" testId="operator-job-submitted" title={t("react.operator_job.submitted", "Submitted")}>
+      {rows.length ? (
+        <ValueList rows={rows} testId="operator-job-inputs" />
+      ) : (
+        <p className="fs-empty-copy">{t("react.operator_job.nothing_submitted", "No values were submitted.")}</p>
+      )}
+    </DsCard>
+  );
 }
 
 const RESULT_FORMATS: Record<string, string> = {
@@ -336,18 +376,10 @@ export function OperatorJobView({
   const status = values?.status || review?.status || "";
   const inputs = values?.inputs ?? {};
   const outputs = values?.outputs ?? null;
-  const shownFields = section.operator.form_fields.filter(
-    (field) => !field.hidden && !field.fixed && inputs[field.name] !== undefined && inputs[field.name] !== null,
-  );
   // Every uploaded file in one previewer, paged; its fields leave the value list.
-  const originals = shownFields.filter(isFileField).flatMap((field) => reviewFiles(inputs[field.name]));
-  const submitted: Row[] = shownFields
-    .filter((field) => !(isFileField(field) && filesOf(inputs[field.name]).length))
-    .map((field) => ({
-      name: field.name,
-      label: field.label || field.name,
-      value: <SubmittedValue field={field} jobId={jobId} value={inputs[field.name]} />,
-    }));
+  const originals = submittedFields(section.operator.form_fields, inputs)
+    .filter(isFileField)
+    .flatMap((field) => reviewFiles(inputs[field.name]));
   const result = outputs ? resultRows(section, outputs, jobId) : [];
   const by = record(values?.submitted_by);
   const byName = String(by.name ?? by.display_name ?? by.id ?? "");
@@ -441,15 +473,7 @@ export function OperatorJobView({
           </DsCard>
         )}
         {review?.decision ? <ReviewDecisionCard decision={review.decision} /> : null}
-        {submitted.length || !originals.length ? (
-          <DsCard className="min-w-0" testId="operator-job-submitted" title={t("react.operator_job.submitted", "Submitted")}>
-            {submitted.length ? (
-              <ValueList rows={submitted} testId="operator-job-inputs" />
-            ) : (
-              <p className="fs-empty-copy">{t("react.operator_job.nothing_submitted", "No values were submitted.")}</p>
-            )}
-          </DsCard>
-        ) : null}
+        <SubmittedValues fields={section.operator.form_fields} hasFilePreview={originals.length > 0} inputs={inputs} jobId={jobId} />
       </OperatorPageShell>
       {resend ? (
         <OperatorSubmitDialog

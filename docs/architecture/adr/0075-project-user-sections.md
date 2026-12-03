@@ -323,6 +323,7 @@ in the operator view shows:
 - on the left — the original, through the existing job file preview; several
   files can be paged through; the page renders PDF, spreadsheets and DOCX itself
   ([ADR 0080](0080-in-browser-document-preview.md));
+  when there is no original file, the left shows the submitted values with the section form's labels;
 - on the right — review fields as widgets by type; a changed field is marked
   and shows its initial value;
 - buttons — the step's labels (`approve_label`, `reject_label`), for example

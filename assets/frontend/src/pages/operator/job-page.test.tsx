@@ -109,10 +109,10 @@ const SECTION = {
 let reviews: Record<string, JobReview>;
 let decide: (body: Record<string, unknown>) => unknown;
 
-function serve() {
+function serve(section = SECTION) {
   mockedFetchJson.mockImplementation(async (input, init) => {
     const url = new URL(String(input), "https://example.test");
-    if (url.pathname === "/api/v2/projects/p1/workflows/wf.contracts/section") return SECTION as never;
+    if (url.pathname === "/api/v2/projects/p1/workflows/wf.contracts/section") return section as never;
     const reviewMatch = /^\/api\/v2\/jobs\/([^/]+)\/review$/.exec(url.pathname);
     if (reviewMatch) return reviews[reviewMatch[1]] as never;
     if (url.pathname === "/api/v2/jobs" && url.searchParams.get("around")) {
@@ -212,6 +212,60 @@ describe("OperatorJobPage review", () => {
     expect(screen.getByRole("button", { name: "Export" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Recognize again" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId("operator-queue-position")).toHaveTextContent("3 of 47"));
+  });
+
+  it.each([true, false])("shows the submitted form only when the original file is absent (file: %s)", async (hasOriginal) => {
+    serve({
+      ...SECTION,
+      operator: {
+        ...SECTION.operator,
+        form_fields: [
+          { name: "sender", label: "From", kind: "string", widget: "email" },
+          { name: "message", label: "Request message", kind: "string", widget: "textarea" },
+          { name: "internal", label: "Internal value", kind: "string", widget: "text", hidden: true },
+          { name: "policy", label: "Fixed policy", kind: "string", widget: "text", fixed: true },
+        ],
+      },
+    });
+    const data = review("j3");
+    const gate = data.gate!;
+    reviews.j3 = {
+      ...data,
+      job_values: {
+        inputs: {
+          message: "Please review this request.",
+          sender: "sender@example.test",
+          internal: "hidden value",
+          policy: "fixed value",
+        },
+      },
+      gate: {
+        ...gate,
+        review: {
+          ...gate.review!,
+          original: hasOriginal ? gate.review!.original : [],
+        },
+      },
+    };
+
+    renderPage();
+    const original = within(await screen.findByRole("region", { name: "Original" }));
+    const check = within(screen.getByRole("region", { name: "Check and correct" }));
+
+    expect(check.getByRole("heading", { name: "Check and correct" })).toBeInTheDocument();
+    expect(check.queryByText("Please review this request.")).not.toBeInTheDocument();
+    if (hasOriginal) {
+      expect(original.getByRole("img", { name: "page-1.png" })).toBeInTheDocument();
+      expect(original.queryByText("Submitted")).not.toBeInTheDocument();
+    } else {
+      expect(original.getByRole("heading", { name: "Submitted" })).toBeInTheDocument();
+      expect(original.getAllByRole("term").map((label) => label.textContent)).toEqual(["From", "Request message"]);
+      expect(original.getAllByRole("definition").map((value) => value.textContent)).toEqual([
+        "sender@example.test",
+        "Please review this request.",
+      ]);
+      expect(original.queryByTestId("review-original")).not.toBeInTheDocument();
+    }
   });
 
   it("lays the review out as the original beside the panel: heading with the steps, cards, the decision in the footer", async () => {

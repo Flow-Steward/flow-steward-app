@@ -294,6 +294,12 @@
   align-items: baseline;
 }
 
+@media (width >= 80rem) {
+  .fs-operator-review-original .fs-operator-value-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+}
+
 .fs-operator-value-row dt {
   color: var(--fs-text-tertiary);
 }

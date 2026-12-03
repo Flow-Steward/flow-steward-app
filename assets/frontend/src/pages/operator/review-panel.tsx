@@ -145,6 +145,7 @@ export function OperatorReviewPanel({
   review,
   head,
   back,
+  originalFallback,
   onApprovedNext,
   onSkip,
   onDecided,
@@ -154,6 +155,8 @@ export function OperatorReviewPanel({
   head?: ReactNode;
   /** The way back to the list, kept in the panel's footer beside the decision. */
   back?: { to: string; label: string };
+  /** The submitted values when the review holds no original file. */
+  originalFallback: ReactNode;
   /** After "Approve and next": open the next job of the list. */
   onApprovedNext: () => void;
   /** Leave this one undecided and open the next job. */
@@ -351,7 +354,13 @@ export function OperatorReviewPanel({
         )
       }
       head={head}
-      original={<ReviewOriginal files={captured.original} jobId={reviewJobId} layout="pane" />}
+      original={
+        captured.original.length ? (
+          <ReviewOriginal files={captured.original} jobId={reviewJobId} layout="pane" />
+        ) : (
+          <div className="fs-operator-review-scroll">{originalFallback}</div>
+        )
+      }
       originalLabel={t("react.operator_review.original", "Original")}
       panelLabel={t("react.operator_review.fields", "Check and correct")}
       testId="operator-review"
