@@ -3037,16 +3037,37 @@ def test_configuration_gateway_prepares_images_from_in_memory_target(
 )
 @pytest.mark.parametrize("check_id", ("queue_worker_health", "worker_manager"))
 def test_configuration_gateway_retries_transient_candidate_readiness(
-    tmp_path: Path, config: DeploymentConfig, check_id: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, config: DeploymentConfig, check_id: str
 ) -> None:
+    from core.application.monitoring.readiness_projection import public_readiness_checks
+    from core.application.readiness import CoreReadinessService
+    from core.entrypoints.cli import lifecycle_runtime
+
     docker = _ArtifactDocker(tmp_path)
     clock = [0.0]
     readiness_calls: list[DeploymentConfig] = []
 
-    def candidate_readiness(candidate: DeploymentConfig) -> ReadinessReport:
+    def app_health() -> dict[str, object]:
+        return {
+            "checks": public_readiness_checks(
+                {check_id: {"ok": len(readiness_calls) >= 3, "title": "Worker availability"}}
+            )
+        }
+
+    def candidate_health(candidate: DeploymentConfig) -> dict[str, object]:
         readiness_calls.append(candidate)
-        ready = len(readiness_calls) >= 3
-        return _candidate_readiness_report(() if ready else (check_id,))
+        if candidate.deployment_profile == "compact":
+            return {"ready": True}
+        return app_health()
+
+    monkeypatch.setattr(lifecycle_runtime, "_candidate_health_payload", candidate_health)
+
+    def candidate_readiness(candidate: DeploymentConfig) -> ReadinessReport:
+        return CoreReadinessService(
+            probe=lambda: lifecycle_runtime._app_runtime_readiness_payload(
+                allow_lifecycle_mutation=True, config=candidate, compact_app_probe=app_health
+            )
+        ).check()
 
     gateway = ConfigurationLifecycleGateway(
         project_root=tmp_path,
