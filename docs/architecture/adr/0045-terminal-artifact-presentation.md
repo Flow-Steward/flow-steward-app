@@ -60,13 +60,20 @@ An orphan or mismatched sidecar cannot establish existence, availability, read
 grants or ownership. Original lifecycle cleanup also removes the sidecar.
 
 Filename is a bounded basename without path separators, traversal segments, NUL,
-CR/LF or other control characters. MIME comes from an explicit non-active set;
-HTML/SVG/script formats are not admitted. It is display/download metadata, never
-authority for execution, content safety or access. Inline preview eligibility uses
-the canonical original MIME, so a presentation claim cannot activate a new preview.
-The existing preview allowlist, CSP and size limits remain unchanged. The host browser-S3 GET presigner
-uses an explicit accepted response MIME override; signed PUT and runtime input
-grant types are unaffected. Authorized local downloads use the same presentation.
+CR/LF or other control characters. The producer supplies the MIME type for each
+file. Core validates the bare type and subtype syntax from [RFC 6838](https://www.rfc-editor.org/rfc/rfc6838.html#section-4.2)
+and stores the declaration as metadata. An opted-in fresh output descriptor can
+advertise `presentation_accepts_media_type: true`. Extensions can use the binary
+MIME type with older hosts that lack this capability.
+
+The browser download serves an [attachment](https://www.rfc-editor.org/rfc/rfc6266.html#section-4.2).
+The declared MIME type sets the attachment response type for data formats.
+Browser-executable types and compound message formats use `application/octet-stream`
+in the response while retaining their declared type in the presentation metadata.
+Local streaming and the browser-S3 GET presigner use the same attachment policy.
+Local streaming adds anti-sniff and sandbox response headers. Signed PUT and
+runtime input grant types retain the canonical MIME. Inline preview eligibility
+uses the original MIME and its separate preview policy.
 
 ## Verification
 

@@ -828,6 +828,10 @@ def prepare_extension_grants(
     prepared.artifact_presentations = authorize_prepared_presentations(
         prepared, presentation_policy
     )
+    presentation_ids = {row.artifact_id for row in prepared.artifact_presentations}
+    for descriptor in prepared.artifact_outputs:
+        if descriptor["artifact_id"] in presentation_ids:
+            descriptor["presentation_accepts_media_type"] = True
     return prepared
 
 

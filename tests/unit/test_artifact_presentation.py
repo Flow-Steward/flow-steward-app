@@ -15,6 +15,7 @@ from core.application.extensions.artifact_presentation import (
     strip_unaccepted_presentation_claims,
 )
 from core.application.extensions.artifact_storage import LocalFilesystemStorageAdapter
+from core.application.extensions.remote_runtime_protocol_v2 import build_action_envelope
 from core.application.jobs.job_artifact_access import resolve_job_artifact_download
 from core.application.management.scope import ScopeContext
 from core.infrastructure.extension_sdk.public.flowsteward_extension_sdk.artifacts import (
@@ -25,7 +26,7 @@ BODY = b"sku,quantity\nABC-1,2\n"
 BINDING = "attachment_artifact_handle"
 
 
-def _prepared(tmp_path, monkeypatch, *, opted=True):
+def _prepared(tmp_path, monkeypatch, *, opted=True, body=BODY):
     monkeypatch.setenv(runtime_grants.FS_EXTENSION_TRUSTED_LOCAL_FS_ARTIFACT_GRANTS_ENV, "1")
     storage = LocalFilesystemStorageAdapter(root_dir=str(tmp_path))
     plane = ArtifactDatasetPlane(storage=storage)
@@ -51,7 +52,7 @@ def _prepared(tmp_path, monkeypatch, *, opted=True):
     )
     receipt = write_artifact_bytes(
         {"artifacts": {"outputs": prepared.artifact_outputs}},
-        BODY,
+        body,
         binding_key=BINDING,
         content_type="application/octet-stream",
     )
@@ -64,15 +65,99 @@ def _prepared(tmp_path, monkeypatch, *, opted=True):
     return plane, storage, prepared, extension, receipt, invocation
 
 
-def test_actual_sdk_upload_terminal_claim_changes_display_and_download_only(tmp_path, monkeypatch):
+def test_job_and_report_show_declared_mime_and_original_preview_type(tmp_path, monkeypatch):
+    from core.application.jobs.workflow_run_projection import public_artifact_summaries
+    from core.application.reports.ui_projection_artifacts import _artifact_descriptors
+
+    plane, _, prepared, _, receipt, invocation = _prepared(tmp_path, monkeypatch)
+    invocation["response"]["result"]["attachment_presentation"].update(
+        filename="drawing.svg", content_type="image/svg+xml"
+    )
+    finalized = runtime_grants.finalize_prepared_extension_grants(
+        plane, prepared, invocation=invocation
+    )
+    assert finalized.errors == []
+    resolver = ArtifactPresentationResolver(plane)
+    job = {"id": "job-a", "project_id": "project-a"}
+    reference = {"artifact_id": receipt["artifact_id"]}
+    summaries = public_artifact_summaries([reference], job=job, resolve_artifact=resolver)
+    descriptors = _artifact_descriptors(
+        reference, role="output", project_id="project-a", job_id="job-a", resolve_artifact=resolver
+    )
+    for projection in (summaries, descriptors):
+        assert len(projection) == 1
+        assert projection[0]["content_type"] == "image/svg+xml"
+        assert projection[0]["preview_content_type"] == "application/octet-stream"
+    download = resolve_job_artifact_download(
+        job=job, artifact_id=receipt["artifact_id"], resolve_artifact=resolver
+    )
+    assert download.content_type == "application/octet-stream"
+
+
+def test_written_empty_file_accepts_a_terminal_presentation(tmp_path, monkeypatch):
+    plane, _, prepared, _, receipt, invocation = _prepared(tmp_path, monkeypatch, body=b"")
+    finalized = runtime_grants.finalize_prepared_extension_grants(
+        plane, prepared, invocation=invocation
+    )
+    assert finalized.errors == []
+    artifact = finalized.produced_artifacts[0]
+    assert artifact["size_bytes"] == 0
+    assert artifact["sha256"] == receipt["sha256"]
+    assert artifact["filename"] == "orders.csv"
+
+
+@pytest.mark.parametrize(
+    "filename,content_type",
+    [
+        pytest.param("orders.csv", "text/csv", id="csv"),
+        pytest.param(
+            "KYC Questionnaire.docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            id="docx",
+        ),
+        pytest.param(
+            "parts.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            id="xlsx",
+        ),
+        pytest.param(
+            "catalog.pptx",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            id="pptx",
+        ),
+        pytest.param("catalog.pdf", "application/pdf", id="pdf"),
+        pytest.param("part-photo.png", "image/png", id="png"),
+        pytest.param("part-photo.avif", "image/avif", id="avif"),
+        pytest.param("part-model.bin", "application/vnd.fixture.part-model+zip", id="custom"),
+        pytest.param("terms.odt", "application/vnd.oasis.opendocument.text", id="odt"),
+        pytest.param("parts.ods", "application/vnd.oasis.opendocument.spreadsheet", id="ods"),
+        pytest.param("catalog.odp", "application/vnd.oasis.opendocument.presentation", id="odp"),
+    ],
+)
+def test_actual_sdk_upload_terminal_claim_changes_display_and_download_only(
+    tmp_path, monkeypatch, filename, content_type
+):
     plane, storage, prepared, _, receipt, invocation = _prepared(tmp_path, monkeypatch)
+    envelope = build_action_envelope(
+        action_id="get_attachment",
+        input_payload={},
+        scope={},
+        connection={},
+        artifact_outputs=prepared.artifact_outputs,
+    )
+    invocation["response"]["result"]["attachment_presentation"].update(
+        filename=filename, content_type=content_type
+    )
     before = deepcopy(plane.get_artifact(receipt["artifact_id"]))
     finalized = runtime_grants.finalize_prepared_extension_grants(
         plane, prepared, invocation=invocation
     )
     assert finalized.errors == []
-    assert finalized.produced_artifacts[0]["filename"] == "orders.csv"
-    assert finalized.produced_artifacts[0]["content_type"] == "text/csv"
+    output = envelope["artifacts"]["outputs"][0]
+    assert output["presentation_accepts_media_type"] is True
+    assert "presentation_content_types" not in output
+    assert finalized.produced_artifacts[0]["filename"] == filename
+    assert finalized.produced_artifacts[0]["content_type"] == content_type
     canonical = plane.get_artifact(receipt["artifact_id"])
     assert canonical["filename"] == "imap-attachment.bin"
     assert canonical["content_type"] == "application/octet-stream"
@@ -86,8 +171,8 @@ def test_actual_sdk_upload_terminal_claim_changes_display_and_download_only(tmp_
         resolve_artifact=ArtifactPresentationResolver(fresh),
     )
     assert (download.filename, download.content_type, download.size_bytes) == (
-        "orders.csv",
-        "text/csv",
+        filename,
+        content_type,
         len(BODY),
     )
     assert receipt["content_type"] == "application/octet-stream"
@@ -139,8 +224,8 @@ def test_early_finalization_and_installed_policy_snapshot_cannot_erase_claim(tmp
         ("filename", "folder\\escape.csv"),
         ("filename", "unsafe\r\nheader.csv"),
         ("filename", "unsafe\x00.csv"),
-        ("content_type", "text/html"),
-        ("content_type", "image/svg+xml"),
+        ("content_type", "image/*"),
+        ("content_type", "image/avif; charset=utf-8"),
         ("content_type", "text/csv\r\nx: bad"),
     ],
 )
@@ -276,7 +361,19 @@ def test_orphan_sidecar_is_hidden_and_original_lifecycle_removes_it(tmp_path, mo
     assert ArtifactDatasetPlane(storage=storage).get_artifact(receipt["artifact_id"]) is None
 
 
-def test_s3_atomic_presentation_replay_and_browser_mime_override():
+@pytest.mark.parametrize(
+    "filename,declared_type,download_type",
+    [
+        ("part-photo.avif", "image/avif", "image/avif"),
+        ("notice.html", "text/html", "application/octet-stream"),
+        ("drawing.svg", "image/svg+xml", "application/octet-stream"),
+        ("script.js", "text/javascript1.5", "application/octet-stream"),
+        ("style.css", "text/css", "application/octet-stream"),
+    ],
+)
+def test_s3_atomic_presentation_replay_and_browser_mime_override(
+    filename, declared_type, download_type
+):
     import hashlib
     import io
     from types import SimpleNamespace
@@ -339,8 +436,8 @@ def test_s3_atomic_presentation_replay_and_browser_mime_override():
     claim = {
         "artifact_id": handle.artifact_id,
         "binding_key": BINDING,
-        "filename": "orders.csv",
-        "content_type": "text/csv",
+        "filename": filename,
+        "content_type": declared_type,
         "size_bytes": len(BODY),
         "sha256": hashlib.sha256(BODY).hexdigest(),
     }
@@ -351,18 +448,19 @@ def test_s3_atomic_presentation_replay_and_browser_mime_override():
             handle.artifact_id, {**claim, "filename": "conflict.csv"}
         )
     fresh = ArtifactDatasetPlane(storage=storage)
-    assert (
-        artifact_presentation_view(
-            fresh.get_artifact(handle.artifact_id),
-            resolve_artifact=ArtifactPresentationResolver(fresh),
-        )["filename"]
-        == "orders.csv"
+    view = artifact_presentation_view(
+        fresh.get_artifact(handle.artifact_id),
+        resolve_artifact=ArtifactPresentationResolver(fresh),
     )
+    assert view["filename"] == filename
+    assert view["presentation"]["content_type"] == declared_type
+    assert view["content_type"] == declared_type
+    assert view["preview_content_type"] == "application/octet-stream"
     assert fresh.artifact_public_download_url(handle.artifact_id, filename="imap-attachment.bin")
-    assert client.signed["Params"]["ResponseContentType"] == "text/csv"
+    assert client.signed["Params"]["ResponseContentType"] == download_type
     assert (
         client.signed["Params"]["ResponseContentDisposition"]
-        == "attachment; filename*=UTF-8''orders.csv"
+        == f"attachment; filename*=UTF-8''{filename}"
     )
     assert (
         json.loads(client.objects[f"artifacts/_metadata/{handle.artifact_id}.json"])["content_type"]

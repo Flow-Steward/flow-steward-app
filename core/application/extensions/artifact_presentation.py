@@ -9,23 +9,22 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-_MIME_TYPES = frozenset(
+# RFC 6838 section 4.2 registered-name syntax, including vendor and private types.
+_MEDIA_TYPE_NAME = r"[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,126}"
+_MEDIA_TYPE = re.compile(rf"{_MEDIA_TYPE_NAME}/{_MEDIA_TYPE_NAME}", re.ASCII)
+# Browser-executable subtypes, including legacy JavaScript aliases from MIME Sniffing.
+_BROWSER_ACTIVE_SUBTYPES = frozenset(
     {
-        "application/octet-stream",
-        "application/pdf",
-        "application/json",
-        "application/zip",
-        "text/plain",
-        "text/csv",
-        "application/csv",
-        "application/vnd.ms-excel",
-        "application/msexcel",
-        "application/x-msexcel",
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "image/png",
-        "image/jpeg",
-        "image/gif",
-        "image/webp",
+        "css",
+        "ecmascript",
+        "html",
+        "javascript",
+        "jscript",
+        "livescript",
+        "wasm",
+        "x-ecmascript",
+        "x-javascript",
+        "xml",
     }
 )
 _CLAIM_KEYS = frozenset(
@@ -175,8 +174,9 @@ def validate_presentation_claim(value: Any) -> dict[str, Any]:
         or "\\" in filename
     ):
         raise ValueError("artifact_presentation_filename_invalid")
-    if claim["content_type"] not in _MIME_TYPES:
+    if not _MEDIA_TYPE.fullmatch(claim["content_type"]):
         raise ValueError("artifact_presentation_content_type_invalid")
+    claim["content_type"] = claim["content_type"].lower()
     if (
         isinstance(claim["size_bytes"], bool)
         or not isinstance(claim["size_bytes"], int)
@@ -239,6 +239,21 @@ class DeferredArtifactPresentationResolver:
         return self._plane_factory().read_artifact_presentation(dict(authorized_metadata))
 
 
+def attachment_content_type(view: Mapping[str, Any]) -> str:
+    declared_type = str(view.get("content_type") or "application/octet-stream").strip()
+    if not view.get("presentation"):
+        return declared_type or "application/octet-stream"
+    media_type, subtype = declared_type.split("/", 1)
+    if (
+        media_type in {"message", "multipart"}
+        or subtype in _BROWSER_ACTIVE_SUBTYPES
+        or subtype.endswith("+xml")
+        or subtype.startswith("javascript1.")
+    ):
+        return "application/octet-stream"
+    return declared_type
+
+
 def artifact_presentation_view(
     row: Mapping[str, Any], *, resolve_artifact: Any = None
 ) -> dict[str, Any]:
@@ -251,6 +266,7 @@ def artifact_presentation_view(
     if claim:
         view["presentation"] = claim
         view["filename"] = claim["filename"]
+        view["preview_content_type"] = str(row.get("content_type") or "").strip()
         view["content_type"] = claim["content_type"]
     return view
 

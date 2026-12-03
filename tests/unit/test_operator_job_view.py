@@ -222,7 +222,14 @@ def test_job_values_show_inputs_with_their_files_and_outputs_only_on_success() -
         "inputs": {"doc_type": "invoice", "pages": [{"filename": "p1.jpg"}]},
         "input_files": [{"artifact_id": "a1", "filename": "p1.jpg", "field_name": "pages"}],
         "outputs": {"total": 318.5},
-        "output_files": {"report": {"artifact_id": "r1", "filename": "report.pdf"}},
+        "output_files": {
+            "report": {
+                "artifact_id": "r1",
+                "filename": "report.pdf",
+                "content_type": "application/pdf",
+                "preview_content_type": "application/octet-stream",
+            }
+        },
         "submitted_by": {"id": "u1", "name": "Olga"},
     }
 
@@ -241,7 +248,12 @@ def test_job_values_show_inputs_with_their_files_and_outputs_only_on_success() -
     assert done["inputs"]["pages"] == [{"filename": "p1.jpg", "artifact_id": "a1"}]
     assert done["outputs"] == {
         "total": 318.5,
-        "report": {"artifact_id": "r1", "filename": "report.pdf"},
+        "report": {
+            "artifact_id": "r1",
+            "filename": "report.pdf",
+            "content_type": "application/pdf",
+            "preview_content_type": "application/octet-stream",
+        },
     }
     assert done["submitted_by"] == {"id": "u1", "name": "Olga"}
     assert running["outputs"] is None
