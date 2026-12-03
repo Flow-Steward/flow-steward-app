@@ -443,6 +443,13 @@ it("shows workflow test run outputs artifacts and per-step payload details", asy
     const fallback = fetchSpy.getMockImplementation()!;
     fetchSpy.mockImplementation(async (input, init) => {
       if (String(input) === "/api/workflows/weekly_report/run") return new Response(JSON.stringify({ job_id: "ordinary-job-42" }), { headers: { "content-type": "application/json" } });
+      if (new URL(String(input), "http://localhost").pathname === "/api/v2/jobs/ordinary-job-42") {
+        const job = {
+          id: "ordinary-job-42", status: "completed", project_id: "project_alpha", selected_workflow: "weekly_report",
+          trigger: { kind: "manual_ui", label: "Started in the app", run_type: "regular" },
+        };
+        return new Response(JSON.stringify({ ...job, job }), { headers: { "content-type": "application/json" } });
+      }
       return fallback(input, init);
     });
     renderPage({ initialEntry: "/registry/workflows/weekly_report/builder?drawer=workflow-test-run&project_id=project_alpha", surface: "builder" });
@@ -461,6 +468,9 @@ it("shows workflow test run outputs artifacts and per-step payload details", asy
     expect(mockedTestRunWorkflow).not.toHaveBeenCalled();
     expect(screen.queryByTestId("workflow-test-run-results")).not.toBeInTheDocument();
     expect(localStorage.getItem("fs.workflow-run-job.weekly_report")).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Results", exact: true }));
+    await waitFor(() => expect(screen.getByRole("dialog", { name: "Workflow results" })).toBeVisible());
+    expect(screen.queryByRole("dialog", { name: "Test Run results" })).not.toBeInTheDocument();
   });
 
   it("uploads unfamiliar files from the ordinary run’s file-list picker as separate entries", async () => {

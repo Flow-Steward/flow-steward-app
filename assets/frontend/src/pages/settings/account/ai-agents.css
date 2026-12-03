@@ -5,7 +5,10 @@
  * numbered rows, a skipped step says why. The column keeps the 880px measure
  * of Tabbed settings detail so the long setup lines stay readable.
  */
-.fs-agent-setup { max-width: 880px; }
+.fs-agent-setup {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 880px;
+}
 
 .fs-agent-steps {
   display: flex;
