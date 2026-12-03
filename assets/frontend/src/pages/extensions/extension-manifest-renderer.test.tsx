@@ -82,8 +82,8 @@ describe("renderManifestComponent", () => {
 
     render(<ConnectionSettings />);
     const form = screen.getByRole("form", { name: "Connection settings" });
-    const general = within(form).getByText("General").closest<HTMLElement>(".fs-manifest-inset")!;
-    const options = within(form).getByText("Options").closest<HTMLElement>(".fs-manifest-inset")!;
+    const general = within(form).getByRole("group", { name: "General" });
+    const options = within(form).getByRole("group", { name: "Options" });
     const name = within(form).getByLabelText("Name");
     expect(general).not.toContainElement(name);
     expect(options).not.toContainElement(name);

@@ -239,10 +239,11 @@ export function renderManifestComponent(
       const fieldIds = sectionFieldIds(section);
       const sectionFields = fields.filter((field) => fieldIds.includes(sectionFieldId(field)));
       const declaration = sourceDeclaration(section);
+      const title = stringFrom(section.title || t("react.registry.section", "Section"));
       return (
-        <div className="fs-manifest-inset" key={stringFrom(declaration.section_id || declaration.title)}>
+        <div className="fs-manifest-inset" key={stringFrom(declaration.section_id || declaration.title)} role="group" aria-label={title}>
           <div>
-            <p className="fs-manifest-section-title">{stringFrom(section.title || t("react.registry.section", "Section"))}</p>
+            <p className="fs-manifest-section-title">{title}</p>
             {stringFrom(section.description) ? <p className="fs-manifest-description">{stringFrom(section.description)}</p> : null}
           </div>
           <div className="fs-manifest-fields">{sectionFields.map(renderField)}</div>
