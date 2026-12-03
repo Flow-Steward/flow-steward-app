@@ -566,6 +566,20 @@ class TestExtensionDescriptorSchema:
         assert result["valid"] is False
         assert any(e["path"] == "runtime.compatibility.platform_min" for e in result["errors"])
 
+    def test_descriptor_requiring_producer_declared_media_types_needs_host_1_12(self, tmp_path):
+        descriptor = self._descriptor_data()
+        descriptor["runtime"]["compatibility"]["platform_min"] = "1.12.0"
+        descriptor_path = self._write_descriptor_fixture(tmp_path, descriptor)
+
+        previous_host = validate_extension_descriptor_file(
+            descriptor_path, platform_version="1.11.0"
+        )
+        assert any(
+            error["path"] == "runtime.compatibility.platform_min"
+            for error in previous_host["errors"]
+        )
+        assert validate_extension_descriptor_file(descriptor_path)["valid"] is True
+
     def test_descriptor_url_validation_success(self, monkeypatch):
         descriptor = self._descriptor_data()
         self._embed_artifact_snapshots(descriptor)
