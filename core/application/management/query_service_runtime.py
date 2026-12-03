@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 from core.application.extensions.query_service import create_extension_query_service
+from core.application.jobs.public_approval_serializer import bounded_actor_identity
 from core.application.management.query_services import (
     ApprovalQueryService,
     EventQueryService,
@@ -19,6 +20,7 @@ from core.application.observability_vocabulary import (
 from core.application.observability_vocabulary import (
     job_status_meta,
 )
+from core.application.reports.job_trigger import job_run_actor
 from core.application.workflows.workflow_action_contract import action_run_label
 from core.application.workflows.workflow_hook_contract import hook_run_label
 from core.application.workflows.workflow_run_title import job_run_title
@@ -78,6 +80,22 @@ def serialize_attention_job_row(
         "project_name": _opt_str(row.get("project_name")),
         "task_id": _opt_str(row.get("task_id")),
         "task_source": _opt_str(row.get("task_source")),
+        "submitted_by": job_run_actor(
+            {
+                "task_source": row.get("task_source"),
+                "meta": {
+                    "submitted_by": row.get("submitted_by"),
+                    "actor_id": row.get("test_run_actor"),
+                },
+            }
+        ),
+        "approved_by": list(
+            dict.fromkeys(
+                actor
+                for value in (row.get("approved_by") or [])
+                if (actor := bounded_actor_identity(value))
+            )
+        ),
         "duration_ms": row.get("duration_ms"),
         "task_summary": task_summary,
         "task_summary_key": WORKFLOW_RUN_SUMMARY_KEY if generated_summary else None,

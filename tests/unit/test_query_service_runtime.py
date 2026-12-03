@@ -422,3 +422,20 @@ def test_attention_row_labels_a_hook_run_as_the_hook_not_its_storage_workflow() 
     assert hook_run["selected_workflow_display_name"] == "Before finish · Order fulfilment"
     assert ordinary["selected_workflow_display_name"] == "Inventory Import"
     assert hook_without_parent["selected_workflow_display_name"] == "Before finish"
+
+
+def test_job_list_includes_submitter_and_deduplicates_approvers() -> None:
+    row = {
+        "id": "job-1",
+        "status": "completed",
+        "task_source": "workflow_test_run",
+        "test_run_actor": "run-starter",
+        "approved_by": ["reviewer-one", "reviewer-two", "reviewer-one"],
+    }
+    payload = serialize_attention_job_row(
+        row,
+        truncate_text_fn=lambda *args, **_kwargs: "",
+        build_display_summary_fn=lambda text: text,
+    )
+    assert payload["submitted_by"] == {"id": "run-starter", "kind": "person"}
+    assert payload["approved_by"] == ["reviewer-one", "reviewer-two"]

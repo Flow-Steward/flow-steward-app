@@ -193,3 +193,33 @@ it("shows no counts and no 'No step has run yet' while a finished run's steps ar
   expect(screen.queryByText("done")).not.toBeInTheDocument();
   expect(screen.queryByText("No step has run yet.")).not.toBeInTheDocument();
 });
+
+
+it("shows who started an ordinary run and the recorded approval decision", () => {
+  const attribution = {
+    terminal: true,
+    trigger: { kind: "manual_ui", label: "Started in the app", run_type: "regular", actor: { id: "run-starter" } },
+    decisions: [{ id: "approval-0", title: "Review decision", actor: "review-admin", actor_type: "admin", outcome_label: "Approved", comment: "Review complete", timestamp: "2026-12-02T16:12:16Z" }],
+  };
+  render(<WorkflowTestRunResults evidence={evidence(attribution)} />);
+  expect(screen.getByText("Workflow run")).toBeVisible();
+  expect(screen.getByText("Started by: run-starter")).toBeVisible();
+  expect(screen.getByText(/review-admin/)).toHaveTextContent("Admin");
+  expect(screen.getByText("Approved")).toBeVisible();
+  expect(screen.getByText("Review complete")).toBeVisible();
+});
+
+
+it("shows the recorded reviewer for the exact approval on a step with another decision", () => {
+  render(<WorkflowTestRunResults evidence={evidence({
+    passes: [pass({ label: "Review step", stepKind: "approval", stepExecutionId: "pass-1", approvalId: "gate-1" })],
+    decisions: [
+      { id: "recovery", step_execution_id: "pass-1", approval_id: "gate-2", actor: "recovery-reviewer" },
+      { id: "approval", step_execution_id: "pass-1", approval_id: "gate-1", actor: "approval-reviewer" },
+    ],
+  })} />);
+  const step = within(screen.getByTestId("workflow-run-pass"));
+  fireEvent.click(step.getByRole("button", { name: /Review step/ }));
+  expect(step.getByText("Decided by: approval-reviewer")).toBeVisible();
+  expect(step.queryByText("Decided by: recovery-reviewer")).not.toBeInTheDocument();
+});

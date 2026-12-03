@@ -166,6 +166,9 @@ class ApprovalRepository:
             "actor_type": str(scope.principal_type or "") or None,
             "timestamp": datetime.now(UTC).isoformat(),
         }
+        step_execution_id = str(payload.get("step_execution_id") or "").strip()
+        if step_execution_id:
+            entry["step_execution_id"] = step_execution_id
         if not bool(decision.approved):
             try:
                 entry["retry_ordinal"] = (

@@ -3241,3 +3241,87 @@ def test_artifact_descriptor_says_when_a_file_is_over_the_preview_limit(monkeypa
         ("art-small", False),
         ("art-large", True),
     ]
+
+
+def test_compact_completed_job_keeps_approval_attribution_without_opening_a_gate() -> None:
+    class Completed(_JobQueryService):
+        async def get_job_status(self, job_id, *, scope=None, include_workflow_result=False):
+            return _Dump(
+                {
+                    "id": job_id,
+                    "project_id": "proj-42",
+                    "status": "completed",
+                    "has_approval_history": True,
+                    "trigger": {
+                        "kind": "manual_ui",
+                        "label": "Started in the app",
+                        "run_type": "regular",
+                        "actor": {"id": "run-starter", "kind": "person"},
+                    },
+                }
+            )
+
+    class History(_ApprovalQueryService):
+        def get_current_gate(self, *_args, **_kwargs):
+            pytest.fail("A completed job only needs its recorded decisions")
+
+        def list_history(self, *_args, **_kwargs):
+            return _Dump(
+                {
+                    "approvals": [
+                        {
+                            "approval_id": "gate-1",
+                            "stage": "Verify",
+                            "approved": True,
+                            "actor": "review-admin",
+                            "actor_type": "admin",
+                            "comment": "Review complete.",
+                            "timestamp": "2026-12-02T16:12:16Z",
+                            "step_execution_id": "pass-1",
+                        }
+                    ]
+                }
+            )
+
+    payload = asyncio.run(
+        build_job_detail_contract(
+            job_id="42",
+            scope=None,
+            job_query_service=Completed(),
+            approval_query_service=History(),
+            include_workflow_run=False,
+            execution_step_limit=1,
+        )
+    )
+    assert payload["job"]["trigger"]["actor"]["id"] == "run-starter"
+    (decision,) = payload["sections"]["previous_decisions"]
+    assert decision["actor"] == "review-admin"
+    assert decision["actor_type"] == "admin"
+    assert decision["comment"] == "Review complete."
+    assert decision["step_execution_id"] == "pass-1"
+
+
+def test_execution_steps_publish_the_approval_id_only_for_the_recorded_approval_node() -> None:
+    approval = {
+        "id": "1",
+        "from_agent": "human_approval_gate",
+        "skill": "approval",
+        "step_id": "verify",
+        "step_execution_id": "pass-1",
+        "status": "pass",
+        "artifacts": {"step_kind": "approval", "approval_id": "gate-1", "decision": "approved"},
+    }
+    unrelated = {
+        **approval,
+        "id": "2",
+        "from_agent": "connector_step",
+        "skill": "call_service",
+        "step_execution_id": "pass-2",
+    }
+    rows, _ = build_execution_steps(
+        job={"id": "42", "status": "completed"}, messages=[approval, unrelated]
+    )
+    first, second = rows
+    assert first["step_execution_id"] == "pass-1"
+    assert first["approval_id"] == "gate-1"
+    assert "approval_id" not in second

@@ -28,10 +28,10 @@ python -m core.application.tooling.ops.generate_env_catalog
 | `artifact_storage_external_s3` | External S3-compatible artifact storage. | `10` |
 | `artifact_storage_local_fs` | Local persistent filesystem artifact storage. | `2` |
 | `audit_tools` | Audit and security scanning helpers. | `33` |
-| `compact_runtime` | Compact profile process inventory, ports, and bounded lifecycle budgets. | `46` |
+| `compact_runtime` | Compact profile process inventory, ports, and bounded lifecycle budgets. | `47` |
 | `core_attachment_policy` | Attachment upload policy defaults that must stay aligned with runtime parsing. | `23` |
 | `core_redaction_pii` | Payload redaction and PII-protection defaults. | `8` |
-| `core_runtime` | Always-on runtime and service wiring for Flow Steward stacks. | `178` |
+| `core_runtime` | Always-on runtime and service wiring for Flow Steward stacks. | `179` |
 | `core_security_auth` | Auth, bootstrap, secret, and origin settings required for OSS deployments. | `37` |
 | `graph_postgres_age` | PostgreSQL plus Apache AGE graph topology. | `5` |
 | `local_development` | Local development-only runtime defaults. | `6` |
@@ -51,16 +51,16 @@ python -m core.application.tooling.ops.generate_env_catalog
 | `vector_pgvector` | pgvector-backed vector search. | `4` |
 
 ## Summary
-- Raw env-like names discovered by audit: `834`
-- Cataloged variables from `.env.example*` or manifest: `611`
+- Raw env-like names discovered by audit: `835`
+- Cataloged variables from `.env.example*` or manifest: `612`
 - Raw audit-only names outside examples/manifest: `223`
 - Unique variables in shipped `.env.example*` files: `381`
-- Variables in canonical manifest: `521`
+- Variables in canonical manifest: `522`
 
 Cataloged variables by scope:
 - Internal Bridge: `5`
 - Internal Runtime: `141`
-- Public / Operator: `334`
+- Public / Operator: `335`
 - Test Config: `34`
 - Test Only: `16`
 - Tooling Internal: `81`
@@ -151,6 +151,7 @@ These variables are published in `.env.example*` overlays but are not registry-m
 | `FS_REVERSE_PROXY_MCP_PORT` | runtime | compact_runtime | used but undocumented in .env.example surfaces |
 | `FS_RUNTIME_HTTP_PORT` | runtime | compact_runtime | used but undocumented in .env.example surfaces |
 | `FS_TLS_CERTIFICATE_PATH` | runtime | compact_runtime | Host path mounted read-only into bundled Traefik for file-managed TLS. |
+| `FS_TLS_MODE` | runtime | core_runtime, compact_runtime | Installed TLS mode used for AI agent certificate setup guidance. Managed by deployment configuration. |
 | `FS_TLS_PRIVATE_KEY_PATH` | runtime | compact_runtime | Host path mounted read-only into bundled Traefik for file-managed TLS. |
 | `FS_TRAEFIK_CERT_RESOLVER` | runtime | compact_runtime | used but undocumented in .env.example surfaces |
 | `FS_TRAEFIK_HTTPS_ENTRYPOINT` | runtime | compact_runtime | used but undocumented in .env.example surfaces |
@@ -483,6 +484,7 @@ The table below includes every variable that is either shipped in an `.env.examp
 | `FS_SERVE_SSL` | core_runtime | production, local_development | no | no | `0` | .env.example.ops | Application (1), CLI scripts (1), Tests (1) | Promoted from the audited runtime environment-read surface; parsed through the canonical runtime environment boundary. | `core/application/orchestration/tools/mcp_tools_client.py`<br>`tests/integration/test_mcp_server.py`<br>`core/entrypoints/cli/scripts/start_server.sh` |
 | `FS_STUCK_JOB_SECONDS` | core_runtime | production, local_development | no | no | `180` | .env.example.ops | Jobs (1) | Threshold for classifying jobs as stuck in runtime payload summaries. | `core/application/jobs/job_runtime_payload.py` |
 | `FS_TLS_CERTIFICATE_PATH` | compact_runtime | production | no | no | `.ssl/cert.pem` | - | Docker Compose (1) | Host path mounted read-only into bundled Traefik for file-managed TLS. | `infra/docker/compact/tls-bundled-files.yaml` |
+| `FS_TLS_MODE` | core_runtime, compact_runtime | production, local_development | no | no | - | - | Docker Compose (3) | Installed TLS mode used for AI agent certificate setup guidance. Managed by deployment configuration. | `infra/docker/docker-compose.compact.yaml`<br>`infra/docker/docker-compose.prod.yaml`<br>`infra/docker/docker-compose.yaml` |
 | `FS_TLS_PRIVATE_KEY_PATH` | compact_runtime | production | no | no | `.ssl/key.pem` | - | Docker Compose (1) | Host path mounted read-only into bundled Traefik for file-managed TLS. | `infra/docker/compact/tls-bundled-files.yaml` |
 | `FS_TRAEFIK_CERT_RESOLVER` | compact_runtime | production | no | no | - | - | Docker Compose (2) | used but undocumented in .env.example surfaces | `infra/docker/compact/tls-external-resolver.yaml`<br>`infra/docker/scalable/tls-external-resolver.yaml` |
 | `FS_TRAEFIK_HTTPS_ENTRYPOINT` | compact_runtime | production | no | no | `websecure` | - | Docker Compose (2) | used but undocumented in .env.example surfaces | `infra/docker/compact/ingress-external_traefik.yaml`<br>`infra/docker/scalable/ingress-external_traefik.yaml` |

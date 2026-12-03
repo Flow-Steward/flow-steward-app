@@ -530,6 +530,7 @@ services:
       # them to uvicorn's --forwarded-allow-ips. Compact hands the same value to its router.
       FS_PROXY_TRUSTED_IPS: ${FS_PROXY_TRUSTED_IPS:-}
       FS_PUBLIC_BASE_URL: ${FS_PUBLIC_BASE_URL:-https://localhost:8099}
+      FS_TLS_MODE: ${FS_TLS_MODE:-}
       # ADR 0047: readiness of the inbound OAuth server (issuer/resource overrides and
       # the MCP forward secret). Optional; without the secret OAuth stays unavailable.
       FS_MCP_ISSUER_URL: ${FS_MCP_ISSUER_URL:-}

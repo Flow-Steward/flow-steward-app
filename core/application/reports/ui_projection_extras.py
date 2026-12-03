@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from core.infrastructure.security.secret_detection import redact_detected_secrets
+from core.application.jobs.public_approval_serializer import bounded_actor_identity
 
 from .ui_projection_extras_tabs import (
     WORKFLOW_STEP_VALUE,
@@ -48,14 +48,6 @@ def _bounded_semantic_text(
         job_id=job_id,
     )
     return _truncate_text(safe_value, limit=limit)
-
-
-def _bounded_actor_identity(value: Any, *, limit: int = 160) -> str:
-    """Preserve an authorized actor identity while still removing credentials."""
-    try:
-        return _truncate_text(redact_detected_secrets(str(value or "").strip()), limit=limit)
-    except Exception:
-        return ""
 
 
 def _build_previous_decisions(
@@ -111,7 +103,7 @@ def _build_previous_decisions(
         if not summary:
             summary = f"{stage} was {outcome_label.lower()}."
         actor = (
-            _bounded_actor_identity(
+            bounded_actor_identity(
                 entry.get("actor")
                 or entry.get("actor_username")
                 or entry.get("approved_by")
@@ -143,6 +135,11 @@ def _build_previous_decisions(
                     project_id=project_id,
                     job_id=job_id,
                 ).strip(),
+                "approval_id": str(entry.get("approval_id") or "")[:255],
+                "step_execution_id": str(entry.get("step_execution_id") or "")[:64],
+                "actor_type": str(entry.get("actor_type") or "")[:32],
+                "question": summary_bits[0],
+                "comment": summary_bits[1],
                 "actor": actor,
                 "tone": tone,
                 "detail": _bounded_semantic_text(
@@ -171,9 +168,7 @@ def _build_previous_decisions(
         if override_value:
             summary_parts.append(f"Override: {_truncate_text(override_value, limit=120)}")
         summary = " ".join(summary_parts).strip() or f"{domain} was overridden."
-        override_actor = (
-            _bounded_actor_identity(entry.get("created_by") or "Operator") or "Operator"
-        )
+        override_actor = bounded_actor_identity(entry.get("created_by") or "Operator") or "Operator"
         override_facts = _fact_rows(
             [
                 ("Domain", domain),

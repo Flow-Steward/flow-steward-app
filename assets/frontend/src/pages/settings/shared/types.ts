@@ -313,6 +313,7 @@ export type AgentRoleAccess = {
 
 export type AgentAccessSetup = {
   mcp_url: string;
+  local_tls_certificate_path?: string | null;
   mcp_blocker: string;
   cloud_readiness: OAuthReadiness;
   core_version: string;

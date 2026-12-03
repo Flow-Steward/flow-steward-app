@@ -335,7 +335,7 @@ describe("JobsDetailPage canonical rendering", () => {
     renderPage();
 
     const trigger = await screen.findByTestId("job-trigger");
-    expect(trigger).toHaveTextContent("Started by: Another workflow (workflow wf-parent)");
+    expect(trigger).toHaveTextContent("Trigger: Another workflow (workflow wf-parent)");
     expect(trigger).toHaveAttribute("href", "/jobs/parent-7");
   });
 

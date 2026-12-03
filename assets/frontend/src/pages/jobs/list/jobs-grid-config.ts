@@ -80,6 +80,8 @@ export function buildJobsGridConfig(t: I18nContextValue["t"], roleFlags: JobsGri
         width: "180px",
         tooltip_key: "_completed_tooltip",
       },
+      { key: "_started_by", label: t("react.jobs.started_by_column", "Started by"), type: "text", width: "180px", truncate: true, tooltip_key: "_started_by" },
+      { key: "_approved_by", label: t("react.jobs.approved_by_column", "Approved by"), type: "text", width: "180px", truncate: true, tooltip_key: "_approved_by" },
       { key: "_duration", label: t("jobs.columns.duration", "Duration"), type: "text", width: "88px" },
     ],
     row_actions: rowActions,

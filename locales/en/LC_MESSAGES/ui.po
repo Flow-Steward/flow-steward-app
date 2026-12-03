@@ -29021,10 +29021,7 @@ msgid "react.oauth.public_https_required_title"
 msgstr "A public HTTPS address is required"
 
 msgid "react.oauth.public_https_required_copy"
-msgstr ""
-"Cloud AI apps such as ChatGPT and Claude can connect only to an "
-"installation with a public HTTPS address. Set FS_PUBLIC_BASE_URL to that "
-"address; localhost, private and local network addresses cannot be used."
+msgstr "Cloud AI apps such as ChatGPT and Claude connect from their servers. Set FS_PUBLIC_BASE_URL to a reachable public HTTPS address with a publicly trusted certificate."
 
 msgid "react.oauth.issuer_mismatch_title"
 msgstr "The MCP address does not match this installation"
@@ -32571,3 +32568,54 @@ msgstr "Change installation settings, security policy, model providers and updat
 
 msgid "react.permissions.platform_manage"
 msgstr "Run generic commands, restore or purge the trash, and take agent and reaction intake"
+
+msgid "react.jobs.run_trigger"
+msgstr "Trigger: {trigger}"
+
+msgid "react.jobs.run_type_test"
+msgstr "Test run"
+
+msgid "react.jobs.run_type_regular"
+msgstr "Workflow run"
+
+msgid "react.jobs.started_by_column"
+msgstr "Started by"
+
+msgid "react.jobs.approved_by_column"
+msgstr "Approved by"
+
+msgid "react.jobs.decided_by"
+msgstr "Decided by: {actor}"
+
+msgid "react.jobs.actor_service_account"
+msgstr "Service account"
+
+msgid "react.jobs.actor_system"
+msgstr "System"
+
+msgid "react.agent_access.public_trusted_tls_title"
+msgstr "This cloud client requires a trusted HTTPS certificate"
+
+msgid "react.agent_access.public_trusted_tls_copy"
+msgstr "Configure a publicly trusted certificate for the installation’s HTTPS address before setting up this client."
+
+msgid "react.agent_access.local_tls_title"
+msgstr "Trust this installation’s HTTPS certificate"
+
+msgid "react.agent_access.local_tls_path"
+msgstr "Use the public certificate in the Flow Steward installation folder:"
+
+msgid "react.agent_access.local_tls_trust"
+msgstr "Add this certificate to the trust store used by your agent. On macOS, use Keychain Access for clients that use the system trust store. Then restart the agent."
+
+msgid "react.agent_access.local_tls_claude_cli"
+msgstr "For Claude Code in Terminal, run this from the Flow Steward installation folder."
+
+msgid "react.agent_access.local_tls_claude_command"
+msgstr "Start Claude Code with this certificate"
+
+msgid "react.agent_access.local_tls_claude_desktop"
+msgstr "For a local Claude Code session in Claude Desktop, add NODE_EXTRA_CA_CERTS with the absolute PEM path under env in ~/.claude/settings.json. Quit the app completely and start a new session."
+
+msgid "react.agent_access.local_tls_rotation"
+msgstr "If the installation replaces this certificate, trust the new PEM and restart the agent again."

@@ -54,10 +54,12 @@ function text_(value: unknown): string { return typeof value === "string" ? valu
  */
 export function isLiveRun(detail: unknown): boolean {
   const data = record(detail);
-  const source = text_(record(data.job).task_source) || text_(data.task_source);
-  if (source) return source !== "workflow_test_run";
-  const trigger = text_(record(data.trigger).kind) || text_(record(record(data.job).trigger).kind);
-  return Boolean(trigger) && trigger !== "test_run";
+  const job = record(data.job);
+  const trigger = { ...record(data.trigger), ...record(job.trigger) };
+  if (trigger.run_type === "regular") return true;
+  if (trigger.run_type === "test" || trigger.kind === "test_run") return false;
+  const source = text_(job.task_source) || text_(data.task_source);
+  return Boolean(source || trigger.kind) && source !== "workflow_test_run" && source !== "step_test_run";
 }
 
 /** The approval the selected run waits on, when every source names the same one. */

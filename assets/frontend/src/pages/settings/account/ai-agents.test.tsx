@@ -188,7 +188,7 @@ describe("AiAgentsSection", () => {
     mockedSetup.mockResolvedValue(setupPayload());
     mockedConnections.mockResolvedValue({ connections: [], reminder_days: 7 });
     mockedProjects.mockResolvedValue({ projects: [{ id: "p-1", name: "Shop" }] } as never);
-    mockedToken.mockResolvedValue({ token: { id: "tok-1", label: "AI agent · Local agent", scopes: ["projects.read"], last_used_at: null, expires_at: "2026-11-30T12:00:00Z", allowed_project_ids: [] } });
+    mockedToken.mockResolvedValue({ token: { id: "tok-1", label: "AI agent · Local agent", scopes: ["projects.read"], last_used_at: null, expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(), allowed_project_ids: [] } });
     mockedTokens.mockResolvedValue({ tokens: [], total: 0, page: 1, per_page: 25, total_pages: 1 } as never);
   });
 
@@ -556,5 +556,21 @@ describe("AiAgentsSection", () => {
     expect(screen.getByRole("button", { name: "Hide advanced options" })).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("radio", { name: /Monitor and run workflows/ })).toBeChecked();
     expect(screen.getByText("Expiration")).toBeInTheDocument();
+  });
+
+  it.each(["claude_code", "codex"])("shows the local certificate path in step 4 for %s", async (clientId) => {
+    const mcpUrl = "https://localhost:8099/mcp";
+    const view = setupPayload({ local_tls_certificate_path: ".ssl/cert.pem" }, mcpUrl);
+    view.clients = view.clients.map((client) => client.id === "claude_code" ? { ...client, id: clientId } : client);
+    mockedSetup.mockResolvedValue(view);
+    await createLocalToken();
+    const setup = within(currentStep());
+    expect(setup.getByText("Trust this installation’s HTTPS certificate")).toBeVisible();
+    expect(setup.getByText(".ssl/cert.pem")).toBeVisible();
+    if (clientId === "claude_code") {
+      expect(setup.getByText(/NODE_EXTRA_CA_CERTS=/)).toBeVisible();
+    } else {
+      expect(setup.queryByText(/NODE_EXTRA_CA_CERTS=/)).not.toBeInTheDocument();
+    }
   });
 });

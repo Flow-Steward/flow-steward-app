@@ -37,6 +37,7 @@ export type RunPass = {
   message: string;
   error: string;
   /** The value a decision step reports (Approved / Rejected, a branch outcome). */
+  approvalId?: string;
   decision: string;
   groupId: string;
   forEachId: string;
@@ -192,6 +193,7 @@ export function buildRunPasses(rawRows: Entity[], names: RunDefinitionNames, sna
       outputs,
       message: text(row.message),
       error,
+      approvalId: text(row.approval_id),
       decision,
       groupId,
       forEachId,

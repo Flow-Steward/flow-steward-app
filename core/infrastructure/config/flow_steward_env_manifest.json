@@ -6424,6 +6424,24 @@
       "notes": "Host path mounted read-only into bundled Traefik for file-managed TLS."
     },
     {
+      "name": "FS_TLS_MODE",
+      "groups": [
+        "core_runtime",
+        "compact_runtime"
+      ],
+      "environments": [
+        "production",
+        "local_development"
+      ],
+      "installer_managed": true,
+      "doctor_required": false,
+      "secret": false,
+      "preserve_existing": false,
+      "default": "",
+      "owner": "runtime",
+      "notes": "Installed TLS mode used for AI agent certificate setup guidance. Managed by deployment configuration."
+    },
+    {
       "name": "FS_TLS_PRIVATE_KEY_PATH",
       "groups": [
         "compact_runtime"

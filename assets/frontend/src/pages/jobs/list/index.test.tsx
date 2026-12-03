@@ -321,6 +321,8 @@ describe("JobsListPage", () => {
       "Status",
       "Started",
       "Completed",
+      "Started by",
+      "Approved by",
       "Duration",
     ]);
     expect(within(table).queryByRole("columnheader", { name: "#" })).not.toBeInTheDocument();
@@ -329,6 +331,18 @@ describe("JobsListPage", () => {
     expect(within(table).queryByRole("columnheader", { name: "Agent" })).not.toBeInTheDocument();
     expect(within(table).getByText("formatted:2026-09-09T15:05:01Z")).toBeInTheDocument();
     expect(within(table).getByText("formatted:2026-09-09T15:05:14Z")).toBeInTheDocument();
+  });
+
+  it("shows the recorded starter and each approver on the Jobs row", async () => {
+    mockedFetchJson.mockResolvedValue({ jobs: [{ ...FAILED_ROW, status: "completed",
+      submitted_by: { id: "run-starter", name: "Run owner" },
+      approved_by: ["reviewer-one", "reviewer-two"],
+    }] } as never);
+    renderJobsListPage();
+    await waitFor(() => {
+      const row = screen.getByRole("row", { name: /Run owner/ });
+      expect(within(row).getByText("reviewer-one, reviewer-two")).toBeVisible();
+    });
   });
 
   it("shows the workflow name without exposing its technical identifier", async () => {

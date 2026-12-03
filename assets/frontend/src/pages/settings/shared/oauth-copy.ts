@@ -15,7 +15,7 @@ export function oauthNotice(code: string, t: Translate = fallbackContext.t): OAu
     case "public_https_required":
       return {
         title: t("react.oauth.public_https_required_title", "A public HTTPS address is required"),
-        copy: t("react.oauth.public_https_required_copy", "Cloud AI apps such as ChatGPT and Claude can connect only to an installation with a public HTTPS address. Set FS_PUBLIC_BASE_URL to that address; localhost, private and local network addresses cannot be used."),
+        copy: t("react.oauth.public_https_required_copy", "Cloud AI apps such as ChatGPT and Claude connect from their servers. Set FS_PUBLIC_BASE_URL to a reachable public HTTPS address with a publicly trusted certificate."),
       };
     case "issuer_mismatch":
       return {

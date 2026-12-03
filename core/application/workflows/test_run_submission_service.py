@@ -313,6 +313,13 @@ def submit_test_run(
         "step_kind": _text(step_payload.get("step_kind")) or None,
         **_bounded_caller_meta(caller),
     }
+    if actor_id := meta.get("actor_id"):
+        meta["submitted_by"] = {
+            "id": actor_id,
+            "kind": "service_account"
+            if meta.get("principal_type") == "service_account"
+            else "person",
+        }
     if normalized_kind == "workflow" and kept_test_outputs:
         meta["kept_test_outputs"] = {
             str(step_id): dict(outputs)

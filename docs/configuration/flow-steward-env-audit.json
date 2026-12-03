@@ -11326,6 +11326,30 @@
     "variable_name": "FS_TLS_CERTIFICATE_PATH"
   },
   {
+    "canonical_name": "FS_TLS_MODE",
+    "code_read_locations": [
+      "infra/docker/docker-compose.compact.yaml",
+      "infra/docker/docker-compose.prod.yaml",
+      "infra/docker/docker-compose.yaml"
+    ],
+    "conditional_groups": [
+      "core_runtime",
+      "compact_runtime"
+    ],
+    "default_example_value": "",
+    "documented_sources": [],
+    "environments": [
+      "production",
+      "local_development"
+    ],
+    "notes": "Installed TLS mode used for AI agent certificate setup guidance. Managed by deployment configuration.; used but undocumented in .env.example surfaces",
+    "owning_subsystem": "runtime",
+    "required": false,
+    "retired_alias_names": [],
+    "secret": false,
+    "variable_name": "FS_TLS_MODE"
+  },
+  {
     "canonical_name": "FS_TLS_PRIVATE_KEY_PATH",
     "code_read_locations": [
       "infra/docker/compact/tls-bundled-files.yaml"

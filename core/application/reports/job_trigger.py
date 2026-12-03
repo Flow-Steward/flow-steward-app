@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from core.application.jobs.public_approval_serializer import bounded_actor_identity
 from core.application.workflows.workflow_action_contract import action_run_of
 
 
@@ -22,18 +23,60 @@ def _mapping(value: Any) -> Mapping[str, Any]:
     return value if isinstance(value, Mapping) else {}
 
 
+def public_run_actor(value: Any) -> dict[str, str] | None:
+    actor = _mapping(value)
+    identity = bounded_actor_identity(actor.get("id"))
+    if not identity:
+        return None
+    role = _text(actor.get("role")).lower()
+    kind = "service_account" if "service_account" in (actor.get("kind"), role) else "person"
+    result = {"id": identity, "kind": kind}
+    if name := bounded_actor_identity(actor.get("name")):
+        result["name"] = name
+    if role in {"admin", "operator", "viewer", "service_account", "system_actor"}:
+        result["role"] = role
+    return result
+
+
+def job_run_actor(job: Mapping[str, Any]) -> dict[str, str] | None:
+    """Return the recorded submitter, including caller metadata on older builder runs."""
+    meta = _mapping(job.get("meta"))
+    submitted = _mapping(meta.get("submitted_by"))
+    builder_test = _text(job.get("task_source")).lower() in {"workflow_test_run", "step_test_run"}
+    return public_run_actor(
+        {
+            "id": submitted.get("id") or (meta.get("actor_id") if builder_test else None),
+            "name": submitted.get("name"),
+            "kind": submitted.get("kind"),
+            "role": meta.get("principal_type") if builder_test else None,
+        }
+    )
+
+
 def job_trigger(job: Mapping[str, Any]) -> dict[str, Any]:
     """``{kind, label, detail?, link?}`` describing what started ``job``."""
     meta = _mapping(job.get("meta"))
-    invocation = _mapping(job.get("invocation"))
+    invocation = _mapping(job.get("invocation") or meta.get("invocation"))
     source = _text(job.get("task_source")).lower()
     channel = _text(invocation.get("channel")).lower()
     entry_path = _text(invocation.get("entry_path")).lower()
 
+    # The manual editor action creates an ordinary job on the UI channel.
+    # Older metadata hints cannot turn that explicit source into a builder test.
+    manual = source == "manual_ui" or channel == "manual_ui" or entry_path == "manual_ui"
+    step_test = source == "step_test_run" or (not manual and meta.get("step_test_run") is True)
+    workflow_test = source == "workflow_test_run" or (
+        not manual and meta.get("workflow_test_run") is True
+    )
+    run_type = "test" if step_test or workflow_test or meta.get("test_mode") is True else "regular"
+    actor = job_run_actor(job)
+
     def trigger(
         kind: str, label: str, detail: str = "", link: str = "", *, label_key: str = ""
     ) -> dict[str, Any]:
-        result: dict[str, Any] = {"kind": kind, "label": label}
+        result: dict[str, Any] = {"kind": kind, "label": label, "run_type": run_type}
+        if actor:
+            result["actor"] = actor
         if label_key:
             result["label_key"] = label_key
         if detail:
@@ -42,14 +85,14 @@ def job_trigger(job: Mapping[str, Any]) -> dict[str, Any]:
             result["link"] = link
         return result
 
-    if source == "step_test_run" or meta.get("step_test_run"):
+    if step_test:
         step = _text(meta.get("step_id"))
         return trigger(
             "test_run",
             "Step test run from the workflow builder",
             f"step {step}" if step else "",
         )
-    if source == "workflow_test_run" or meta.get("workflow_test_run"):
+    if workflow_test:
         return trigger(
             "test_run",
             "Test run from the workflow builder",
@@ -99,9 +142,9 @@ def job_trigger(job: Mapping[str, Any]) -> dict[str, Any]:
         return trigger("replay", "Step replay")
     if source == "command_dispatch":
         return trigger("automation", "Automation")
-    if channel == "manual_ui" or entry_path == "manual_ui" or source in {"web", "ui", "chat"}:
+    if manual or source in {"web", "ui", "chat"}:
         return trigger("manual_ui", "Started in the app")
     return trigger("api", "API")
 
 
-__all__ = ["job_trigger"]
+__all__ = ["job_run_actor", "job_trigger", "public_run_actor"]

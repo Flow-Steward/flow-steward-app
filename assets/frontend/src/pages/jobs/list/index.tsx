@@ -137,7 +137,7 @@ export type JobsListScope = {
 
 const NO_FILTER_FIELDS: DsFilterField[] = [];
 
-const SCOPED_HIDDEN_COLUMNS = new Set(["_workflow_display", "project_name"]);
+const SCOPED_HIDDEN_COLUMNS = new Set(["_workflow_display", "project_name", "_started_by", "_approved_by"]);
 
 export function JobsListPage({ scope }: Readonly<{ scope?: JobsListScope }> = {}) {
   const { t } = useI18n();

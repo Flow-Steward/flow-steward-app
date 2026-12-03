@@ -24,6 +24,7 @@ from pathlib import Path
 import pytest
 
 from core.application.installer import InstallConfig
+from core.application.lifecycle.configuration_service import ConfigurationService
 from core.application.lifecycle.contracts import DeploymentConfig
 from core.infrastructure.lifecycle import configuration_store as store_module
 from core.infrastructure.lifecycle.configuration_store import LifecycleConfigurationStore
@@ -108,3 +109,22 @@ def test_a_saved_previous_configuration_validates(profile: str) -> None:
     previous = _previous_journal_config(profile)
 
     assert DeploymentConfig.model_validate(previous).worker_replicas == 1
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_previous_release_tls_mode_is_projected_into_compose(tmp_path: Path, profile: str) -> None:
+    store = _installation(tmp_path, profile)
+    service = ConfigurationService(store=store)
+
+    active = store.read_active()
+    assert active is not None
+    assert active.tls_mode == "self_signed"
+    store.env_path(active).write_text("FS_COMPOSE_PROJECT_NAME=fixture\n", encoding="utf-8")
+
+    target = service.derive_target(active)
+    values = service.compose_environment(active, target)
+    expected = "docker-compose.compact.yaml" if profile == "compact" else "docker-compose.prod.yaml"
+
+    assert target.compose_files[0] == f"infra/docker/{expected}"
+    assert values["FS_TLS_MODE"] == active.tls_mode
+    assert values["FS_TLS_CERTIFICATE_PATH"] == str(tmp_path / ".ssl/cert.pem")

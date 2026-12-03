@@ -746,3 +746,24 @@ def test_the_wizard_labels_its_tokens_for_the_connection_list(world) -> None:
     store, _table = world
     _issue(_service(store), user=_user("operator"))
     assert store.tokens[0]["label"] == f"AI agent · {CLAUDE_CODE_LABEL}"
+
+
+@pytest.mark.parametrize(
+    ("base_url", "mode", "path"),
+    [
+        ("https://localhost:8099", "", ".ssl/cert.pem"),
+        ("https://127.0.0.1:8099", "local", ".ssl/cert.pem"),
+        ("https://flow.example.com", "self_signed", ".ssl/cert.pem"),
+        ("https://flow.example.com", "acme", None),
+        ("https://localhost:8099", "provided", None),
+        ("http://localhost:8099", "local", None),
+    ],
+)
+def test_wizard_describes_generated_tls_only(world, base_url, mode, path) -> None:
+    store, _table = world
+    service = _service(store, base_url=base_url)
+    service.tls_mode = mode
+    setup = service.setup_view(_user())
+    assert setup.get("local_tls_certificate_path") == path
+    if mode == "self_signed":
+        assert "public_trusted_tls_required" in setup["cloud_readiness"]["blockers"]

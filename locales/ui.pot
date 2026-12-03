@@ -3330,6 +3330,33 @@ msgstr ""
 msgid "projects.status.unknown"
 msgstr ""
 
+msgid "react.agent_access.local_tls_claude_cli"
+msgstr ""
+
+msgid "react.agent_access.local_tls_claude_command"
+msgstr ""
+
+msgid "react.agent_access.local_tls_claude_desktop"
+msgstr ""
+
+msgid "react.agent_access.local_tls_path"
+msgstr ""
+
+msgid "react.agent_access.local_tls_rotation"
+msgstr ""
+
+msgid "react.agent_access.local_tls_title"
+msgstr ""
+
+msgid "react.agent_access.local_tls_trust"
+msgstr ""
+
+msgid "react.agent_access.public_trusted_tls_copy"
+msgstr ""
+
+msgid "react.agent_access.public_trusted_tls_title"
+msgstr ""
+
 msgid "react.auth.access_denied"
 msgstr ""
 
@@ -5532,6 +5559,12 @@ msgstr ""
 msgid "react.jobs.active_human_decision"
 msgstr ""
 
+msgid "react.jobs.actor_service_account"
+msgstr ""
+
+msgid "react.jobs.actor_system"
+msgstr ""
+
 msgid "react.jobs.answer_required"
 msgstr ""
 
@@ -5539,6 +5572,9 @@ msgid "react.jobs.approval_comment_required"
 msgstr ""
 
 msgid "react.jobs.approval_request_failed"
+msgstr ""
+
+msgid "react.jobs.approved_by_column"
 msgstr ""
 
 msgid "react.jobs.archived_configuration"
@@ -5623,6 +5659,9 @@ msgid "react.jobs.current_phase"
 msgstr ""
 
 msgid "react.jobs.current_step"
+msgstr ""
+
+msgid "react.jobs.decided_by"
 msgstr ""
 
 msgid "react.jobs.decision_details"
@@ -5946,6 +5985,15 @@ msgstr ""
 msgid "react.jobs.run_overview"
 msgstr ""
 
+msgid "react.jobs.run_trigger"
+msgstr ""
+
+msgid "react.jobs.run_type_regular"
+msgstr ""
+
+msgid "react.jobs.run_type_test"
+msgstr ""
+
 msgid "react.jobs.schedule_run_now"
 msgstr ""
 
@@ -5977,6 +6025,9 @@ msgid "react.jobs.started"
 msgstr ""
 
 msgid "react.jobs.started_by"
+msgstr ""
+
+msgid "react.jobs.started_by_column"
 msgstr ""
 
 msgid "react.jobs.status"

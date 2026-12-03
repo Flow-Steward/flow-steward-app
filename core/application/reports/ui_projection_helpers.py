@@ -11,16 +11,19 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
+from core.application.jobs.public_approval_serializer import bounded_approval_text
 from core.application.jobs.workflow_wait_projection import (
     STATUS_AWAITING_CHILD,
     STATUS_AWAITING_EVENT,
     STATUS_AWAITING_TIMER,
 )
 from core.application.orchestration.active_step import ActiveStep, active_step
+from core.application.orchestration.approval_payload import APPROVAL_NODE
 from core.application.orchestration.helpers import resolve_step_agent
 from core.application.orchestration.state_paths import StatePathError, resolve_state_path
 from core.application.workflows.workflow_step_kinds import (
     CONTROL_FLOW_STEP_KINDS,
+    STEP_KIND_APPROVAL,
     STEP_KIND_COLLECT,
     STEP_KIND_RUNTIME_ACTOR_LABELS,
     STEP_KIND_TRANSFORM,
@@ -588,6 +591,11 @@ def _build_message_steps(
         child_workflow = str(artifacts.get("child_workflow") or "").strip()
         if child_workflow:
             title = f"{child_workflow} / {title}"
+        approval_id = (
+            bounded_approval_text(artifacts.get("approval_id"), limit=255)
+            if agent == APPROVAL_NODE and artifacts.get("step_kind") == STEP_KIND_APPROVAL
+            else ""
+        )
         steps.append(
             {
                 "id": step_id,
@@ -637,6 +645,7 @@ def _build_message_steps(
                 "source": "message",
                 "selected": False,
                 "can_restart_from_here": False,
+                **({"approval_id": approval_id} if approval_id else {}),
                 **debug_fields,
             }
         )

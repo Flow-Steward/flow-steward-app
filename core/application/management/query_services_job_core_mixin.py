@@ -428,7 +428,7 @@ class JobQueryServiceCoreMixin(JobQueryServiceStatusMixin):
             payload = payloads.get(job_id)
             values = operator_row_values(columns, row, payload)
             view.operator_values = cast(dict[str, Any], redact(values))
-            view.submitted_by = (payload or {}).get("submitted_by")
+            view.submitted_by = (payload or {}).get("submitted_by") or view.submitted_by
             view.review_job_id = targets.get(job_id)
         return views
 

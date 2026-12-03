@@ -1,4 +1,6 @@
 import type { DrawerGeometry } from "@/components/shared/design-system-overlays";
+import { JobDecisionActor, JobDecisionEntries } from "./job-decision-entries";
+import { decisionForStep } from "./job-detail-view-model";
 import { StepInspectorPanel } from "./job-step-inspector-panel";
 import { ReadableDataFields, ReadableFileList } from "./readable-data-fields";
 import { usageAgentLabel } from "./job-usage-label";
@@ -742,6 +744,7 @@ function JobExecutionWaterfall({
 
 function JobStepInspectorDrawer({
   canonicalDetail,
+  decisionHistory,
   userTimezone,
   selectedStep,
   setViewState,
@@ -750,6 +753,7 @@ function JobStepInspectorDrawer({
   stepInspectorChrome,
 }: Readonly<JobDetailPrimaryContentProps>) {
   const { t } = useI18n();
+  const decision = decisionForStep(decisionHistory, selectedStep?.step_execution_id, selectedStep?.approval_id);
   return (
     <DsDrawer
       closeLabel={t("react.jobs.close_step_details", "Close step details")}
@@ -765,6 +769,7 @@ function JobStepInspectorDrawer({
       title={t("react.jobs.step_details", "Step details")}
     >
       {stepInspectorChrome}
+      {decision ? <p className="px-3 py-2 text-sm"><JobDecisionActor decision={decision} /></p> : null}
       <StepInspectorPanel
         jobId={canonicalDetail.jobId}
         selectedStep={selectedStep}
@@ -785,46 +790,7 @@ function JobDecisionHistoryCard({
   }
   return (
     <DsCard title={t("react.jobs.decision_history", "Decision history")}>
-      <div className="space-y-2">
-        {decisionHistory.map((decision, index) => (
-          <div
-            className="fs-surface-radius border border-subtle fs-surface-inset px-3 py-2 text-sm fs-ink-primary"
-            key={
-              firstStringFromUnknownValue([
-                decision.entry_id,
-                decision.id,
-                index,
-              ]) +
-              "-" +
-              index
-            }
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-medium">
-                {firstStringFromUnknownValue([
-                  decision.title,
-                  decision.override_key,
-                  t("jobs.detail.previous_decisions.decision", "Decision"),
-                ])}
-              </span>
-              <span className="text-xs fs-ink-tertiary">
-                {normalizeTimestamp(
-                  decision.timestamp || decision.created_at,
-                  userTimezone,
-                )}
-              </span>
-            </div>
-            <p className="mt-1 text-xs fs-ink-tertiary">
-              {firstStringFromUnknownValue([
-                decision.summary,
-                decision.override_value,
-                decision.reason,
-                t("react.jobs.no_summary_recorded", "No summary recorded."),
-              ])}
-            </p>
-          </div>
-        ))}
-      </div>
+      <JobDecisionEntries decisions={decisionHistory} timezone={userTimezone} />
     </DsCard>
   );
 }
