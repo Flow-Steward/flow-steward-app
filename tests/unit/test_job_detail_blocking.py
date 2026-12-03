@@ -16,7 +16,10 @@ import time
 
 import pytest
 
-from core.application.reports.job_detail_contract import build_job_detail_contract
+from core.application.reports.job_detail_contract import (
+    build_job_detail_contract,
+    build_job_execution_steps_page,
+)
 from core.infrastructure.security import integration
 from core.infrastructure.security.policy import SecurityPolicy
 
@@ -148,6 +151,31 @@ def test_a_policy_that_failed_to_resolve_is_not_remembered(
 
     # one failed attempt, then one resolution per key
     assert policy_lookups["global"] == 1 + len(policy_lookups["keys"])
+
+
+class _PagedFinishedJob(_FinishedJob):
+    """The same job read through the lazy execution-history pages of Job Details."""
+
+    def list_messages(self, job_id, *, before_id="", newest=True, limit=50, scope=None):
+        _ = (job_id, before_id, newest, limit, scope)
+        return _Dump({"messages": [self._message], "last_id": "", "has_more": False})
+
+
+def test_one_execution_history_page_resolves_each_projects_security_policy_once(
+    policy_lookups: dict,
+) -> None:
+    """The paged history redacted the same previews outside the reuse: measured on the
+    demo stand, a 50-step page resolved the policy 830 times and took 0.9 s."""
+    asyncio.run(
+        build_job_execution_steps_page(
+            job_id="job-1",
+            scope=None,
+            job_query_service=_PagedFinishedJob(),
+        )
+    )
+
+    assert policy_lookups["scans"] >= 100  # non-vacuity: the rows were redacted leaf by leaf
+    assert policy_lookups["global"] == len(policy_lookups["keys"])
 
 
 def test_building_a_job_detail_does_not_hold_the_event_loop() -> None:
