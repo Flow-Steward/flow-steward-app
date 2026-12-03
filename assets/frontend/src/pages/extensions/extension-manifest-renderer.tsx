@@ -222,6 +222,35 @@ export function renderManifestComponent(
     }
   }
 
+  function sectionFieldIds(section: Record<string, unknown>) {
+    return stringListFromUnknown(section.field_ids);
+  }
+
+  function sectionFieldId(field: Record<string, unknown>) {
+    return stringFrom(field.field_id || field.id || field.path);
+  }
+
+  function renderFieldSections(
+    sections: Array<Record<string, unknown>>,
+    fields: Array<Record<string, unknown>>,
+    renderField: (field: Record<string, unknown>) => ReactNode,
+  ) {
+    return sections.map((section) => {
+      const fieldIds = sectionFieldIds(section);
+      const sectionFields = fields.filter((field) => fieldIds.includes(sectionFieldId(field)));
+      const declaration = sourceDeclaration(section);
+      return (
+        <div className="fs-manifest-inset" key={stringFrom(declaration.section_id || declaration.title)}>
+          <div>
+            <p className="fs-manifest-section-title">{stringFrom(section.title || t("react.registry.section", "Section"))}</p>
+            {stringFrom(section.description) ? <p className="fs-manifest-description">{stringFrom(section.description)}</p> : null}
+          </div>
+          <div className="fs-manifest-fields">{sectionFields.map(renderField)}</div>
+        </div>
+      );
+    });
+  }
+
   function renderForm() {
     const fields = listFromUnknown(uiSchema.fields);
     const sections = listFromUnknown(uiSchema.sections);
@@ -229,6 +258,15 @@ export function renderManifestComponent(
       ...fields,
       ...sections.flatMap((section) => listFromUnknown(objectOrEmpty(section).fields)),
     ]);
+    const renderField = (field: Record<string, unknown>) => renderManifestField({
+      componentId,
+      field,
+      values,
+      onFieldChange: (fieldName, nextValue) => context.onFieldChange(componentId, fieldName, nextValue),
+      invalidFieldPath,
+      invalidMessage: componentError,
+      t,
+    });
     return (
       <form
         className="fs-manifest-block"
@@ -252,51 +290,9 @@ export function renderManifestComponent(
             ))}
           </dl>
         ) : null}
-        {sections.length ? (
-          sections.map((section) => {
-            const fieldIds = Array.isArray(section.field_ids) ? section.field_ids.map((item) => stringFrom(item)) : [];
-            const sectionFields = fields.filter((field) => fieldIds.includes(stringFrom(field.field_id || field.id || field.path)));
-            return (
-              <div className="fs-manifest-inset" key={stringFrom(sourceDeclaration(section).section_id || sourceDeclaration(section).title)}>
-                <div>
-                  <p className="fs-manifest-section-title">{stringFrom(section.title || t("react.registry.section", "Section"))}</p>
-                  {stringFrom(section.description) ? <p className="fs-manifest-description">{stringFrom(section.description)}</p> : null}
-                </div>
-                <div className="fs-manifest-fields">
-                  {sectionFields.map((field) =>
-                    renderManifestField({
-                      componentId,
-                      field,
-                      values,
-                      onFieldChange: (fieldName, nextValue) => {
-                        context.onFieldChange(componentId, fieldName, nextValue);
-                      },
-                      invalidFieldPath,
-                      invalidMessage: componentError,
-                      t,
-                    }),
-                  )}
-                </div>
-              </div>
-            );
-          })
-        ) : (
-          <div className="fs-manifest-fields">
-            {fields.map((field) =>
-              renderManifestField({
-                componentId,
-                field,
-                values,
-                onFieldChange: (fieldName, nextValue) => {
-                  context.onFieldChange(componentId, fieldName, nextValue);
-                },
-                invalidFieldPath,
-                invalidMessage: componentError,
-                t,
-              }),
-            )}
-          </div>
-        )}
+        {sections.length
+          ? renderFieldSections(sections, fields, renderField)
+          : <div className="fs-manifest-fields">{fields.map(renderField)}</div>}
         <div className="fs-manifest-actions">
           {manifestFormActions(component, t).map((action, index) => {
             const actionKey = manifestActionKey("action", componentId, action.kind, action.actionId || action.queryId);
@@ -322,7 +318,7 @@ export function renderManifestComponent(
     );
   }
 
-  function renderConnectionForm( ) {
+  function renderConnectionForm() {
     const feedback = context.connectionSaveFeedback?.[componentId];
     const data = objectOrEmpty(component.data);
     if ((context.oauthConnectionProviderIds || []).includes(stringFrom(data.oauth_provider_id))) {
@@ -398,6 +394,37 @@ export function renderManifestComponent(
       ...stringListFromUnknown(saveData.secret_fields),
       ...stringListFromUnknown(saveData.required_secret_fields),
     ]);
+    const sections = listFromUnknown(uiSchema.sections);
+    const groupedFieldIds = new Set(sections.flatMap(sectionFieldIds));
+    const ungroupedFields = activeFields.filter((field) => !groupedFieldIds.has(sectionFieldId(field)));
+    const renderField = (field: Record<string, unknown>) => {
+      const rendered = renderManifestField({
+        componentId,
+        field,
+        values: effectiveValues,
+        onFieldChange: (fieldName, nextValue) => context.onFieldChange(componentId, fieldName, nextValue),
+        invalidFieldPath,
+        invalidMessage: componentError,
+        savedSecretPaths,
+        t,
+      });
+      const fieldPath = manifestFieldPath(field);
+      // OAuth grant values belong to the platform, never to the catalog.
+      if (oauthConnection || !fieldPath || !manifestFieldIsSecret(field, secretFieldPaths)) return rendered;
+      const choiceKey = storedSecretChoiceKey(fieldPath);
+      return (
+        <ConnectionStoredSecretField
+          boundSecretId={connectionCatalogBindings(objectOrEmpty(selectedRow).secret_refs)[fieldPath] ?? ""}
+          choice={choiceKey in effectiveValues ? stringFrom(effectiveValues[choiceKey]) : undefined}
+          field={fieldPath}
+          fieldLabel={stringFrom(field.label || fieldPath)}
+          key={`${fieldPath}-with-catalog`}
+          onChoose={(secretId) => context.onFieldChange(componentId, choiceKey, secretId)}
+        >
+          {rendered}
+        </ConnectionStoredSecretField>
+      );
+    };
     return (
       <div className="fs-manifest-block" key={componentId}>
         <div className="fs-manifest-head">
@@ -426,48 +453,24 @@ export function renderManifestComponent(
         <form aria-label={title} className="fs-manifest-inset" onSubmit={(event) => event.preventDefault()}>
           {selectedLocked ? <SystemEmailSenderNotice row={selectedRow} /> : null}
           <fieldset className="contents" disabled={selectedLocked}>
-          <div className="fs-manifest-fields">
-            {credentialsFrom ? renderCredentialsConfigurationField({
-              componentId,
-              invalidFieldPath,
-              invalidMessage: componentError,
-              onChange: (configurationId) => context.onFieldChange(componentId, CREDENTIALS_CONFIGURATION_FIELD, configurationId),
-              onOpenSetup: context.onNavigateToAnchor
-                ? (setupPageId) => context.onNavigateToAnchor?.(setupPageId, "")
-                : undefined,
-              options: credentialsOptions,
-              t,
-              value: stringFrom(effectiveValues[CREDENTIALS_CONFIGURATION_FIELD]),
-            }) : null}
-            {activeFields.map((field) => {
-              const rendered = renderManifestField({
-                componentId,
-                field,
-                values: effectiveValues,
-                onFieldChange: (fieldName, nextValue) => context.onFieldChange(componentId, fieldName, nextValue),
-                invalidFieldPath,
-                invalidMessage: componentError,
-                savedSecretPaths,
-                t,
-              });
-              const fieldPath = manifestFieldPath(field);
-              // OAuth grant values belong to the platform, never to the catalog.
-              if (oauthConnection || !fieldPath || !manifestFieldIsSecret(field, secretFieldPaths)) return rendered;
-              const choiceKey = storedSecretChoiceKey(fieldPath);
-              return (
-                <ConnectionStoredSecretField
-                  boundSecretId={connectionCatalogBindings(objectOrEmpty(selectedRow).secret_refs)[fieldPath] ?? ""}
-                  choice={choiceKey in effectiveValues ? stringFrom(effectiveValues[choiceKey]) : undefined}
-                  field={fieldPath}
-                  fieldLabel={stringFrom(field.label || fieldPath)}
-                  key={`${fieldPath}-with-catalog`}
-                  onChoose={(secretId) => context.onFieldChange(componentId, choiceKey, secretId)}
-                >
-                  {rendered}
-                </ConnectionStoredSecretField>
-              );
-            })}
-          </div>
+            {credentialsFrom || ungroupedFields.length || !sections.length ? (
+              <div className="fs-manifest-fields">
+                {credentialsFrom ? renderCredentialsConfigurationField({
+                  componentId,
+                  invalidFieldPath,
+                  invalidMessage: componentError,
+                  onChange: (configurationId) => context.onFieldChange(componentId, CREDENTIALS_CONFIGURATION_FIELD, configurationId),
+                  onOpenSetup: context.onNavigateToAnchor
+                    ? (setupPageId) => context.onNavigateToAnchor?.(setupPageId, "")
+                    : undefined,
+                  options: credentialsOptions,
+                  t,
+                  value: stringFrom(effectiveValues[CREDENTIALS_CONFIGURATION_FIELD]),
+                }) : null}
+                {ungroupedFields.map(renderField)}
+              </div>
+            ) : null}
+            {renderFieldSections(sections, activeFields, renderField)}
           </fieldset>
           <div className="min-h-8" role={feedback?.status === "error" ? "alert" : "status"}>
             {feedback ? <p className={feedback.status === "error" ? "m-0 text-xs text-[var(--fs-status-danger)]" : feedback.status === "success" ? "fs-manifest-success" : "fs-manifest-description"}>{feedback.message}</p> : null}
