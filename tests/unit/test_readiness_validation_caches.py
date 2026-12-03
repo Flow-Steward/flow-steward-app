@@ -111,3 +111,34 @@ def test_incomplete_attachment_schema_is_checked_again() -> None:
 
     assert broken.calls.count("validate") == 2
     assert dsn not in PlatformLoggerCoreMixin._storage_ready_dsns
+
+
+def test_extension_manifest_is_parsed_once_per_content(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import yaml
+
+    from core.infrastructure.extension_runtime import extension_runtime_manifest as manifest
+
+    manifest._parse_yaml_text.cache_clear()
+    parsed: list[str] = []
+    original = yaml.safe_load
+
+    def _count(text):
+        parsed.append(text)
+        return original(text)
+
+    monkeypatch.setattr(yaml, "safe_load", _count)
+    path = tmp_path / "extension.yaml"
+    path.write_text("id: demo\nactions:\n  - name: one\n", encoding="utf-8")
+
+    first = manifest._load_manifest_file(path)
+    first["actions"].append({"name": "added by a caller"})
+    second = manifest._load_manifest_file(path)
+
+    assert len(parsed) == 1
+    assert second == {"id": "demo", "actions": [{"name": "one"}]}
+
+    path.write_text("id: demo\nactions: []\n", encoding="utf-8")
+    assert manifest._load_manifest_file(path) == {"id": "demo", "actions": []}
+    assert len(parsed) == 2  # an edited manifest is parsed again
