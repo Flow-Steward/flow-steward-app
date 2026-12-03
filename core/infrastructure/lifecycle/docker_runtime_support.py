@@ -41,6 +41,7 @@ _TRANSIENT_CANDIDATE_READINESS_IDS = frozenset(
         "queue_worker_health",
         "rabbitmq_socket",
         "security_posture",
+        "worker_manager",
         "workflow_knowledge_sync",
     }
 )

@@ -3021,19 +3021,53 @@ def test_configuration_gateway_prepares_images_from_in_memory_target(
     assert timeout == 1800
 
 
+@pytest.mark.parametrize(
+    "config",
+    (
+        pytest.param(
+            DeploymentConfig(environment="production", deployment_profile="compact"),
+            id="production-compact",
+        ),
+        pytest.param(
+            DeploymentConfig(environment="production", deployment_profile="scalable"),
+            id="production-scalable",
+        ),
+        pytest.param(DeploymentConfig(environment="development"), id="development-scalable"),
+    ),
+)
+@pytest.mark.parametrize("check_id", ("queue_worker_health", "worker_manager"))
 def test_configuration_gateway_retries_transient_candidate_readiness(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, config: DeploymentConfig, check_id: str
 ) -> None:
+    from core.application.monitoring.readiness_projection import public_readiness_checks
+    from core.application.readiness import CoreReadinessService
+    from core.entrypoints.cli import lifecycle_runtime
+
     docker = _ArtifactDocker(tmp_path)
     clock = [0.0]
-    readiness_calls: list[str] = []
+    readiness_calls: list[DeploymentConfig] = []
 
-    def candidate_readiness(config: DeploymentConfig) -> ReadinessReport:
-        readiness_calls.append(config.environment)
-        ready = len(readiness_calls) >= 3
-        return _candidate_readiness_report(
-            () if ready else ("queue_worker_health",),
-        )
+    def app_health() -> dict[str, object]:
+        return {
+            "checks": public_readiness_checks(
+                {check_id: {"ok": len(readiness_calls) >= 3, "title": "Worker availability"}}
+            )
+        }
+
+    def candidate_health(candidate: DeploymentConfig) -> dict[str, object]:
+        readiness_calls.append(candidate)
+        if candidate.deployment_profile == "compact":
+            return {"ready": True}
+        return app_health()
+
+    monkeypatch.setattr(lifecycle_runtime, "_candidate_health_payload", candidate_health)
+
+    def candidate_readiness(candidate: DeploymentConfig) -> ReadinessReport:
+        return CoreReadinessService(
+            probe=lambda: lifecycle_runtime._app_runtime_readiness_payload(
+                allow_lifecycle_mutation=True, config=candidate, compact_app_probe=app_health
+            )
+        ).check()
 
     gateway = ConfigurationLifecycleGateway(
         project_root=tmp_path,
@@ -3047,13 +3081,12 @@ def test_configuration_gateway_retries_transient_candidate_readiness(
         readiness_clock=lambda: clock[0],
         readiness_sleep=lambda seconds: clock.__setitem__(0, clock[0] + seconds),
     )
-    config = DeploymentConfig(environment="development")
     target = _service(tmp_path).derive_target(config)
 
     assert gateway.healthy(config, target) is True
     assert docker.security_posture_reconcile_calls == []
     assert docker.workflow_knowledge_reconcile_calls == []
-    assert readiness_calls == ["development", "development", "development"]
+    assert readiness_calls == [config, config, config]
     assert clock[0] == 2
 
 
@@ -3105,6 +3138,7 @@ def test_configuration_gateway_retries_all_candidate_startup_failures_together(
         "queue_worker_health",
         "rabbitmq_socket",
         "security_posture",
+        "worker_manager",
         "workflow_knowledge_sync",
     )
 
@@ -3863,7 +3897,10 @@ def test_a_restored_runtime_that_never_gets_ready_says_why(tmp_path: Path) -> No
     )
 
 
-def test_configuration_gateway_caps_transient_wait_at_deadline(tmp_path: Path) -> None:
+@pytest.mark.parametrize("check_id", ("queue_worker_health", "worker_manager"))
+def test_configuration_gateway_caps_transient_wait_at_deadline(
+    tmp_path: Path, check_id: str
+) -> None:
     docker = _ArtifactDocker(tmp_path)
     clock = [0.0]
     calls = 0
@@ -3872,7 +3909,7 @@ def test_configuration_gateway_caps_transient_wait_at_deadline(tmp_path: Path) -
     def candidate_readiness(_config: DeploymentConfig) -> ReadinessReport:
         nonlocal calls
         calls += 1
-        return _candidate_readiness_report(("queue_worker_health",))
+        return _candidate_readiness_report((check_id,))
 
     def sleep(seconds: float) -> None:
         sleeps.append(seconds)
@@ -3897,7 +3934,7 @@ def test_configuration_gateway_caps_transient_wait_at_deadline(tmp_path: Path) -
         gateway.healthy(_raises_input_2642_1, _raises_input_2642_2)
 
     assert raised.value.action == "candidate_readiness"
-    assert raised.value.detail == ("Candidate readiness timed out: queue_worker_health.")
+    assert raised.value.detail == f"Candidate readiness timed out: {check_id}."
     assert calls == 2
     assert sleeps == [1.0, 1.0]
     assert clock[0] == 2.0
