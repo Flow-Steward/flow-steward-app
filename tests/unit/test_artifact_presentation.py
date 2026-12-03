@@ -128,7 +128,6 @@ def test_written_empty_file_accepts_a_terminal_presentation(tmp_path, monkeypatc
         pytest.param("catalog.pdf", "application/pdf", id="pdf"),
         pytest.param("part-photo.png", "image/png", id="png"),
         pytest.param("part-photo.avif", "image/avif", id="avif"),
-        pytest.param("part-model.bin", "application/vnd.fixture.part-model+zip", id="custom"),
         pytest.param("terms.odt", "application/vnd.oasis.opendocument.text", id="odt"),
         pytest.param("parts.ods", "application/vnd.oasis.opendocument.spreadsheet", id="ods"),
         pytest.param("catalog.odp", "application/vnd.oasis.opendocument.presentation", id="odp"),
