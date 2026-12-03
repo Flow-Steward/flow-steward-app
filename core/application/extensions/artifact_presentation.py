@@ -123,6 +123,7 @@ def authorize_prepared_presentations(
             raise ValueError("artifact_presentation_output_not_fresh")
         artifact_id = matches[0]["artifact_id"]
         row = rows[artifact_id]
+        matches[0]["presentation_accepts_media_type"] = True
         authorizations.append(
             ArtifactPresentationAuthorization(
                 artifact_id, binding, claim_output, _owner_json(row), str(row["object_key"])
