@@ -109,10 +109,10 @@ const SECTION = {
 let reviews: Record<string, JobReview>;
 let decide: (body: Record<string, unknown>) => unknown;
 
-function serve() {
+function serve(section = SECTION) {
   mockedFetchJson.mockImplementation(async (input, init) => {
     const url = new URL(String(input), "https://example.test");
-    if (url.pathname === "/api/v2/projects/p1/workflows/wf.contracts/section") return SECTION as never;
+    if (url.pathname === "/api/v2/projects/p1/workflows/wf.contracts/section") return section as never;
     const reviewMatch = /^\/api\/v2\/jobs\/([^/]+)\/review$/.exec(url.pathname);
     if (reviewMatch) return reviews[reviewMatch[1]] as never;
     if (url.pathname === "/api/v2/jobs" && url.searchParams.get("around")) {
@@ -214,6 +214,104 @@ describe("OperatorJobPage review", () => {
     await waitFor(() => expect(screen.getByTestId("operator-queue-position")).toHaveTextContent("3 of 47"));
   });
 
+  it.each([
+    { name: "one original and values", fileCount: 1, hasValues: true },
+    { name: "several originals and values", fileCount: 2, hasValues: true },
+    { name: "values only", fileCount: 0, hasValues: true },
+    { name: "no original or values", fileCount: 0, hasValues: false },
+  ])("keeps the original and the submitted values on the left with $name", async ({ fileCount, hasValues }) => {
+    serve({
+      ...SECTION,
+      operator: {
+        ...SECTION.operator,
+        form_fields: [
+          { name: "sender", label: "From", kind: "string", widget: "email" },
+          { name: "message", label: "Request message", kind: "string", widget: "textarea" },
+          { name: "pages", label: "Pages", kind: "file_list", widget: "files" },
+          { name: "internal", label: "Internal value", kind: "string", widget: "text", hidden: true },
+          { name: "policy", label: "Fixed policy", kind: "string", widget: "text", fixed: true },
+        ],
+      },
+    });
+    const data = review("j3");
+    const gate = data.gate!;
+    const files = gate.review!.original.slice(0, fileCount);
+    reviews.j3 = {
+      ...data,
+      job_values: {
+        inputs: {
+          ...(hasValues ? { message: "Please review this request.", sender: "sender@example.test" } : {}),
+          pages: files,
+          internal: "hidden value",
+          policy: "fixed value",
+        },
+      },
+      gate: { ...gate, review: { ...gate.review!, original: files } },
+    };
+
+    renderPage();
+    const source = within(await screen.findByTestId("operator-page-original"));
+    const check = within(screen.getByRole("region", { name: "Check and correct" }));
+
+    expect(check.getByRole("heading", { name: "Check and correct" })).toBeVisible();
+    expect(check.queryByRole("heading", { name: "Submitted" })).not.toBeInTheDocument();
+    const heading = source.getByRole("heading", { name: "Submitted" });
+    if (hasValues) {
+      expect(source.getAllByRole("term").map((label) => label.textContent)).toEqual(["From", "Request message"]);
+      expect(source.getAllByRole("definition").map((value) => value.textContent)).toEqual([
+        "sender@example.test",
+        "Please review this request.",
+      ]);
+    } else {
+      expect(source.getByText("No values were submitted.")).toBeVisible();
+    }
+
+    expect(source.queryByText("This review has no original file.")).not.toBeInTheDocument();
+    if (fileCount) {
+      const file = source.getByRole("img", { name: "page-1.png" });
+      expect(file.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(source.getByRole("link", { name: /download/i })).toHaveAttribute("href", "/api/jobs/j3-child/artifacts/art-1");
+    } else {
+      expect(source.queryByTestId("review-original")).not.toBeInTheDocument();
+    }
+    if (fileCount > 1) {
+      fireEvent.click(source.getByRole("button", { name: "Next file" }));
+      expect(source.getByText("File 2 of 2")).toBeVisible();
+      expect(source.getByRole("link", { name: /download/i })).toHaveAttribute("href", "/api/jobs/j3-child/artifacts/art-2");
+      expect(source.getByText("Please review this request.")).toBeVisible();
+      fireEvent.click(source.getByRole("button", { name: "Previous file" }));
+      expect(source.getByRole("img", { name: "page-1.png" })).toBeVisible();
+    }
+  });
+
+  it("previews the submitted files when the approval has no captured original", async () => {
+    serve({
+      ...SECTION,
+      operator: {
+        ...SECTION.operator,
+        form_fields: [
+          { name: "page", label: "Page", kind: "file", widget: "file" },
+          { name: "quantity", label: "Quantity", kind: "number", widget: "number" },
+        ],
+      },
+    });
+    const data = review("j3");
+    const gate = data.gate!;
+    reviews.j3 = {
+      ...data,
+      job_values: { inputs: { page: { artifact_id: "root-page", filename: "submitted-page.png", content_type: "image/png" }, quantity: 0 } },
+      gate: { ...gate, review: { ...gate.review!, original: [] } },
+    };
+
+    renderPage();
+
+    const source = within(await screen.findByTestId("operator-page-original"));
+    expect(source.getByRole("img", { name: "submitted-page.png" })).toBeVisible();
+    expect(source.getByRole("link", { name: /download/i })).toHaveAttribute("href", "/api/jobs/j3/artifacts/root-page");
+    expect(source.queryByText("Page", { exact: true })).not.toBeInTheDocument();
+    expect(source.getByRole("definition")).toHaveTextContent("0");
+  });
+
   it("lays the review out as the original beside the panel: heading with the steps, cards, the decision in the footer", async () => {
     renderPage();
     const page = await screen.findByTestId("operator-review");
@@ -270,7 +368,7 @@ describe("OperatorJobPage review", () => {
     await screen.findByTestId("operator-review");
     const totalInput = () => frame(container, "total").querySelector("input") as HTMLInputElement;
     // Text that is not a number is named at its field and nothing is sent.
-    fireEvent.change(totalInput(), { target: { value: "318,5О" } });
+    fireEvent.change(totalInput(), { target: { value: "318,5x" } });
     fireEvent.click(screen.getByTestId("review-approve-next"));
     await waitFor(() => expect(within(frame(container, "total")).getByText("Enter a number.")).toBeInTheDocument());
     expect(decisions()).toHaveLength(0);
@@ -438,10 +536,10 @@ describe("OperatorJobPage finished job", () => {
     };
   }
 
-  function serveFinished(detail: JobReview) {
+  function serveFinished(detail: JobReview, section = withForm) {
     mockedFetchJson.mockImplementation(async (input) => {
       const url = new URL(String(input), "https://example.test");
-      if (url.pathname === "/api/v2/projects/p1/workflows/wf.contracts/section") return withForm as never;
+      if (url.pathname === "/api/v2/projects/p1/workflows/wf.contracts/section") return section as never;
       if (url.pathname === "/api/v2/jobs/j3/review") return detail as never;
       if (url.pathname === "/api/v2/jobs") return { job_id: "j3", in_list: true, position: 3, total: 47, previous_job_id: null, next_job_id: null } as never;
       throw new Error(`unexpected ${url.pathname}`);
@@ -461,7 +559,6 @@ describe("OperatorJobPage finished job", () => {
     // The same layout as the review: the uploaded pages on the left, the panel on the right.
     const page = screen.getByTestId("operator-job");
     expect(page).toHaveClass("fs-operator-review");
-    expect(page).toHaveAttribute("data-original", "shown");
     const [left, right] = Array.from(page.children) as HTMLElement[];
     expect(left).toHaveClass("fs-operator-review-original");
     const original = within(left).getByTestId("review-original");
@@ -469,9 +566,10 @@ describe("OperatorJobPage finished job", () => {
     expect(within(original).getByText("p1.jpg")).toBeInTheDocument();
     expect(within(original).getByRole("link", { name: /download/i })).toHaveAttribute("href", "/api/jobs/j3/artifacts/a1");
     expect(right).toHaveClass("fs-operator-review-check");
-    // The cards in the panel: the result, the decided review, then the other submitted values.
+    expect(original.compareDocumentPosition(submitted) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(left).getByRole("heading", { name: "Submitted" })).toBeVisible();
     const cards = Array.from(right.querySelectorAll(".fs-card")).map((card) => card.getAttribute("data-testid"));
-    expect(cards).toEqual(["operator-job-result", "operator-job-review", "operator-job-submitted"]);
+    expect(cards).toEqual(["operator-job-result", "operator-job-review"]);
     // The heading: the job named by its file, its status, when, who and how long, and the steps.
     const head = screen.getByTestId("operator-job-head");
     expect(within(head).getByRole("heading", { level: 1 })).toHaveTextContent("p1.jpg");
@@ -498,6 +596,42 @@ describe("OperatorJobPage finished job", () => {
 
     expect(screen.queryByTestId("job-detail")).not.toBeInTheDocument();
     expect(screen.queryByTestId("operator-job-details-link")).not.toBeInTheDocument();
+  });
+
+  it("offers a projected document for preview and download from each job that owns it", async () => {
+    const document = {
+      artifact_id: "art-document",
+      filename: "document.docx",
+      content_type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      size_bytes: 2048,
+    };
+    serveFinished(finished({
+      job_values: {
+        status: "completed",
+        inputs: { doc_type: "artifact:art-document" },
+        input_artifacts: { doc_type: document },
+        outputs: { document },
+      },
+      decision: {
+        access: "read",
+        job_id: "j3-child",
+        approved: true,
+        fields: [{ name: "document", label: "Document", type: "file" }],
+        values: { document },
+      },
+    }));
+    renderPage();
+
+    const submitted = await screen.findByTestId("operator-job-inputs");
+    const result = screen.getByTestId("operator-job-outputs");
+    const decided = screen.getByTestId("operator-job-review-values");
+    for (const [region, jobId] of [[submitted, "j3"], [result, "j3"], [decided, "j3-child"]] as const) {
+      expect(within(region).getByText("document.docx")).toBeVisible();
+      expect(within(region).getByText("2 KB")).toBeVisible();
+      expect(within(region).getByRole("button", { name: "View" })).toBeVisible();
+      expect(within(region).getByRole("link", { name: "Download" })).toHaveAttribute("href", `/api/jobs/${jobId}/artifacts/art-document`);
+    }
+    expect(screen.queryByText("artifact:art-document")).not.toBeInTheDocument();
   });
 
   it("renders a formatted result through the Markdown renderer and a list of objects as a table", async () => {
@@ -646,6 +780,50 @@ describe("OperatorJobPage finished job", () => {
     await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent(`/projects/p1/workflows/wf.contracts/work/jobs/j9?${LIST}`));
   });
 
+  it("keeps the submitted reference and structured data when sending a job again", async () => {
+    vi.mocked(useHasCapability).mockImplementation((capability) => capability === "run_workflows");
+    vi.mocked(runBuilderWorkflow).mockResolvedValue({ job_id: "j9" });
+    const section = {
+      ...withForm,
+      operator: {
+        ...withForm.operator,
+        form_fields: [
+          { name: "reference", label: "Reference", kind: "string", widget: "text" },
+          {
+            name: "metadata", label: "Metadata", kind: "object", widget: "group",
+            sub_fields: [
+              { name: "artifact_id", label: "Record ID", kind: "string", widget: "text" },
+              { name: "artifact_handle", label: "Record handle", kind: "string", widget: "text" },
+              { name: "note", label: "Note", kind: "string", widget: "text" },
+            ],
+          },
+        ],
+      },
+    } as OperatorSectionDetail;
+    const metadata = { artifact_id: "record-42", artifact_handle: "external:record-42", note: "Keep for reference" };
+    const inputs = { reference: "artifact:art-document", metadata };
+    serveFinished(finished({
+      job_values: {
+        status: "completed", inputs, outputs: {},
+        input_artifacts: { reference: { artifact_id: "art-document", filename: "document.docx" } },
+      },
+      decision: null,
+    }), section);
+    renderPage();
+
+    const submitted = await screen.findByTestId("operator-job-inputs");
+    expect(within(submitted).getByRole("link", { name: "Download" })).toHaveAttribute("href", "/api/jobs/j3/artifacts/art-document");
+    expect(within(submitted).getByDisplayValue("Keep for reference")).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId("operator-job-send-again"));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByDisplayValue("artifact:art-document")).toBeVisible();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect(runBuilderWorkflow).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(runBuilderWorkflow).mock.calls[0][1].inputs).toEqual(inputs);
+  });
+
   it("forgets a Send again started on a job the operator has left", async () => {
     vi.mocked(useHasCapability).mockImplementation((capability) => capability === "run_workflows");
     let release: (body: ArrayBuffer) => void = () => undefined;
@@ -759,29 +937,50 @@ describe("OperatorJobPage finished job", () => {
     expect(within(decided).queryByTestId("operator-job-review-values")).not.toBeInTheDocument();
   });
 
-  it("gives a text result the wider column", async () => {
-    const textOnly = {
-      ...withForm,
-      operator: {
-        ...withForm.operator,
-        settings: { published: true, result: { order: ["notes"], fields: { notes: { label: "Post", display: "wysiwyg" } } } },
-        output_schema: { properties: { notes: { type: "string" } } },
+  it("shows submitted values below the pager as the job's original changes", async () => {
+    const detail = finished();
+    serveFinished({
+      ...detail,
+      job_values: {
+        ...detail.job_values,
+        inputs: {
+          ...detail.job_values?.inputs,
+          pages: [
+            { filename: "p1.jpg", content_type: "image/jpeg", artifact_id: "a1" },
+            { filename: "p1.jpg", content_type: "image/jpeg", artifact_id: "a1" },
+            { filename: "p2.jpg", content_type: "image/jpeg", artifact_id: "a2" },
+          ],
+        },
       },
-    } as unknown as OperatorSectionDetail;
-    const detail = finished({ job_values: { status: "completed", inputs: { doc_type: "invoice" }, outputs: { notes: "## Coffee machines" } }, decision: null });
-    mockedFetchJson.mockImplementation(async (input) => {
-      const url = new URL(String(input), "https://example.test");
-      if (url.pathname === "/api/v2/projects/p1/workflows/wf.contracts/section") return textOnly as never;
-      if (url.pathname === "/api/v2/jobs/j3/review") return detail as never;
-      if (url.pathname === "/api/v2/jobs") return { job_id: "j3", in_list: true, position: 3, total: 47, previous_job_id: null, next_job_id: null } as never;
-      throw new Error(`unexpected ${url.pathname}`);
     });
     renderPage();
 
-    await waitFor(() => expect(screen.getByTestId("operator-formatted-text")).toBeInTheDocument());
-    // No files: the panel alone, the whole width.
-    expect(screen.getByTestId("operator-job")).toHaveAttribute("data-original", "none");
-    expect(screen.queryByTestId("operator-page-original")).not.toBeInTheDocument();
+    const source = within(await screen.findByTestId("operator-page-original"));
+    fireEvent.click(source.getByRole("button", { name: "Next file" }));
+    expect(source.getByText("File 2 of 2")).toBeVisible();
+    expect(source.getByRole("img", { name: "p2.jpg" })).toBeVisible();
+    expect(source.getByRole("link", { name: /download/i })).toHaveAttribute("href", "/api/jobs/j3/artifacts/a2");
+    expect(source.getByText("Invoice")).toBeVisible();
+    expect(source.queryByText("Pages")).not.toBeInTheDocument();
+    fireEvent.click(source.getByRole("button", { name: "Previous file" }));
+    expect(source.getByRole("img", { name: "p1.jpg" })).toBeVisible();
+  });
+
+  it.each([
+    { name: "values only", inputs: { doc_type: "invoice" }, text: "Invoice" },
+    { name: "no original or values", inputs: { pages: [] }, text: "No values were submitted." },
+  ])("keeps Submitted separate from the result with $name", async ({ inputs, text }) => {
+    serveFinished(finished({ job_values: { ...finished().job_values, inputs }, decision: null }));
+    renderPage();
+
+    const source = within(await screen.findByTestId("operator-page-original"));
+    expect(source.getByRole("heading", { name: "Submitted" })).toBeVisible();
+    expect(source.getByText(text)).toBeVisible();
+    expect(source.queryByTestId("review-original")).not.toBeInTheDocument();
+    expect(source.queryByText("This review has no original file.")).not.toBeInTheDocument();
+    const panel = within(screen.getByRole("region", { name: "Job" }));
+    expect(panel.getByRole("heading", { name: "Result" })).toBeVisible();
+    expect(panel.queryByRole("heading", { name: "Submitted" })).not.toBeInTheDocument();
   });
 
   it("shows no result before the run succeeded and only that a review was decided without access", async () => {

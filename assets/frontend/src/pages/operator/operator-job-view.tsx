@@ -12,11 +12,10 @@ import { useI18n } from "@/lib/i18n/useI18n";
 import { formatDateTime } from "@/lib/time/date-time-format";
 import { renderMarkdownBlocks } from "@/pages/extensions/extension-markdown";
 import { formatStepDuration } from "@/pages/jobs/detail/job-detail-execution";
-import { JobFileItem } from "@/pages/jobs/detail/job-detail-file-preview";
 
 import { OperatorPageHead, OperatorPageShell } from "./operator-page-shell";
-import { ReviewOriginal } from "./review-panel";
-import { operatorJobHasFinished, reviewFileUrl, reviewFiles, reviewFormField, reviewFormValues, type JobReview, type ReviewField, type ReviewFile } from "./review-model";
+import { JobValueFiles, ReviewOriginal } from "./review-panel";
+import { operatorJobHasFinished, reviewFieldFiles, reviewFileUrl, reviewFileValues, reviewFiles, reviewFormField, reviewFormValues, submittedFields, submittedOriginals, type JobReview, type ReviewField, type ReviewFile } from "./review-model";
 import { OperatorCell } from "./section-cell";
 import { OperatorSubmitDialog, type SubmissionPrefill } from "./submit-dialog";
 import type { OperatorListColumn, OperatorResultFieldConfig, OperatorReviewDecision, OperatorSectionDetail } from "./types";
@@ -58,24 +57,6 @@ function StructuredValue({ field, value }: Readonly<{ field: FormFieldView; valu
   return (
     <div className="fs-operator-readonly-form" data-testid={`operator-structured-${field.name}`}>
       <WorkflowInputFields disabled fields={[field]} onChange={() => undefined} values={{ [field.name]: value }} />
-    </div>
-  );
-}
-
-/** Files only: one file, or a list where every item is a stored file. */
-function filesOf(value: unknown): ReviewFile[] {
-  const files = reviewFiles(value);
-  const count = Array.isArray(value) ? value.length : 1;
-  return files.length && files.length === count ? files : [];
-}
-
-/** Result files with their name, size, preview on demand and download, as Job Details shows them. */
-function ResultFiles({ jobId, files }: Readonly<{ jobId: string; files: ReviewFile[] }>) {
-  return (
-    <div className="grid gap-2">
-      {files.map((file, index) => (
-        <JobFileItem file={{ ...file, download_url: reviewFileUrl(jobId, file) }} key={`${file.artifact_id}-${index}`} />
-      ))}
     </div>
   );
 }
@@ -129,10 +110,59 @@ function shownInput(field: FormFieldView, value: unknown): unknown {
 }
 
 /** A submitted value by its widget: formatted text, a group or table, else as the list shows it. */
-function SubmittedValue({ field, value, jobId }: Readonly<{ field: FormFieldView; value: unknown; jobId: string }>) {
+function renderSubmittedValue(field: FormFieldView, value: unknown, jobId: string) {
   if (field.widget === "wysiwyg" && typeof value === "string") return <FormattedText text={value} />;
+  if (field.widget === "textarea" && typeof value === "string" && value !== "") {
+    return <span className="whitespace-pre-wrap">{value}</span>;
+  }
   if (isStructured(field, value)) return <StructuredValue field={field} value={value} />;
   return <ValueCell jobId={jobId} name={field.name} source="input" value={shownInput(field, value)} />;
+}
+
+/** The Submitted card, with the section form's labels, order and visibility. */
+export function SubmittedValues({
+  fields,
+  inputs,
+  artifacts,
+  jobId,
+  originals,
+}: Readonly<{
+  fields: readonly FormFieldView[];
+  inputs: Record<string, unknown>;
+  artifacts: Record<string, unknown>;
+  jobId: string;
+  originals: readonly ReviewFile[];
+}>) {
+  const { t } = useI18n();
+  const previewed = new Set(originals.map((file) => file.artifact_id));
+  const isPreviewed = (value: unknown) => reviewFiles(value).some((file) => previewed.has(file.artifact_id));
+  const rows = submittedFields(fields, inputs).flatMap((field) => {
+    const fileValue = isFileField(field) || Object.hasOwn(artifacts, field.name);
+    let value = artifacts[field.name] ?? inputs[field.name];
+    if (fileValue) {
+      if (Array.isArray(value)) {
+        const remaining = value.filter((file) => !isPreviewed(file));
+        if (!remaining.length) return [];
+        value = remaining;
+      } else if (isPreviewed(value)) {
+        return [];
+      }
+    }
+    const files = fileValue ? reviewFileValues(value) : [];
+    const shown = files.length ? <JobValueFiles files={files} jobId={jobId} /> : renderSubmittedValue(field, value, jobId);
+    return [{ name: field.name, label: field.label || field.name, value: shown }];
+  });
+
+  if (!rows.length && originals.length) return null;
+  return (
+    <DsCard className="min-w-0" testId="operator-job-submitted" title={t("react.operator_job.submitted", "Submitted")}>
+      {rows.length ? (
+        <ValueList rows={rows} testId="operator-job-inputs" />
+      ) : (
+        <p className="fs-empty-copy">{t("react.operator_job.nothing_submitted", "No values were submitted.")}</p>
+      )}
+    </DsCard>
+  );
 }
 
 const RESULT_FORMATS: Record<string, string> = {
@@ -160,13 +190,13 @@ function resultRows(section: OperatorSectionDetail, outputs: Record<string, unkn
     if (config?.hidden || value === undefined || value === null) continue;
     const label = config?.label || String(record(properties[name]).title ?? "") || name;
     const structure = schemaFormField(name, label, properties[name]);
-    const files = filesOf(value);
+    const files = reviewFileValues(value);
     const formatted = config?.display === "wysiwyg" && typeof value === "string";
     let shown: ReactNode;
     if (formatted) {
       shown = <FormattedText text={value} />;
     } else if (files.length) {
-      shown = <ResultFiles files={files} jobId={jobId} />;
+      shown = <JobValueFiles files={files} jobId={jobId} />;
     } else if (structure && isStructured(structure, value)) {
       shown = <StructuredValue field={structure} value={value} />;
     } else {
@@ -188,6 +218,7 @@ function resultRows(section: OperatorSectionDetail, outputs: Record<string, unkn
 async function resendPrefill(
   fields: readonly FormFieldView[],
   inputs: Record<string, unknown>,
+  artifacts: Record<string, unknown>,
   jobId: string,
   signal: AbortSignal,
 ): Promise<SubmissionPrefill> {
@@ -202,7 +233,7 @@ async function resendPrefill(
       values[field.name] = value;
       continue;
     }
-    const stored = reviewFiles(value);
+    const stored = reviewFiles(artifacts[field.name] ?? value);
     expected[field.name] = stored.length;
     const read = await Promise.all(
       stored.map(async (file) => {
@@ -244,16 +275,20 @@ function ReviewDecisionCard({ decision }: Readonly<{ decision: OperatorReviewDec
     .map((field) => {
       const change = changed.get(field.name);
       const structure = reviewFormField(field);
-      const value = structure && isStructured(structure, formValues[field.name]) ? (
-        <StructuredValue field={structure} value={formValues[field.name]} />
-      ) : (
-        <ValueCell jobId={holder} name={field.name} source="output" value={values[field.name]} />
-      );
+      const files = reviewFieldFiles(field, values[field.name]);
+      let value: ReactNode;
+      if (files.length) {
+        value = <JobValueFiles files={files} jobId={holder} />;
+      } else if (structure && isStructured(structure, formValues[field.name])) {
+        value = <StructuredValue field={structure} value={formValues[field.name]} />;
+      } else {
+        value = <ValueCell jobId={holder} name={field.name} source="output" value={values[field.name]} />;
+      }
       return {
         name: field.name,
         label: field.label || field.name,
         value: (
-          <span className="fs-operator-decided-value">
+          <div className="fs-operator-decided-value">
             {value}
             {change ? (
               <span className="fs-operator-corrected" data-testid={`decision-corrected-${field.name}`}>
@@ -261,7 +296,7 @@ function ReviewDecisionCard({ decision }: Readonly<{ decision: OperatorReviewDec
                 <span>{t("react.operator_review.was", "Was: {value}", { value: change.before === null || change.before === undefined ? "—" : typeof change.before === "object" ? JSON.stringify(change.before) : String(change.before) })}</span>
               </span>
             ) : null}
-          </span>
+          </div>
         ),
       };
     });
@@ -335,19 +370,10 @@ export function OperatorJobView({
   const values = review?.job_values ?? null;
   const status = values?.status || review?.status || "";
   const inputs = values?.inputs ?? {};
+  const artifacts = values?.input_artifacts ?? {};
   const outputs = values?.outputs ?? null;
-  const shownFields = section.operator.form_fields.filter(
-    (field) => !field.hidden && !field.fixed && inputs[field.name] !== undefined && inputs[field.name] !== null,
-  );
   // Every uploaded file in one previewer, paged; its fields leave the value list.
-  const originals = shownFields.filter(isFileField).flatMap((field) => reviewFiles(inputs[field.name]));
-  const submitted: Row[] = shownFields
-    .filter((field) => !(isFileField(field) && filesOf(inputs[field.name]).length))
-    .map((field) => ({
-      name: field.name,
-      label: field.label || field.name,
-      value: <SubmittedValue field={field} jobId={jobId} value={inputs[field.name]} />,
-    }));
+  const originals = submittedOriginals(section.operator.form_fields, { ...inputs, ...artifacts });
   const result = outputs ? resultRows(section, outputs, jobId) : [];
   const by = record(values?.submitted_by);
   const byName = String(by.name ?? by.display_name ?? by.id ?? "");
@@ -367,7 +393,7 @@ export function OperatorJobView({
     loading.current = controller;
     setPreparing(true);
     try {
-      const prepared = await resendPrefill(section.operator.form_fields, inputs, jobId, controller.signal);
+      const prepared = await resendPrefill(section.operator.form_fields, inputs, artifacts, jobId, controller.signal);
       if (!controller.signal.aborted) setResend(prepared);
     } catch {
       // Aborted: the operator left this job; nothing opens.
@@ -422,6 +448,7 @@ export function OperatorJobView({
         original={originals.length ? <ReviewOriginal files={originals} jobId={jobId} layout="pane" /> : null}
         originalLabel={t("react.operator_review.original", "Original")}
         panelLabel={t("react.operator_job.title", "Job")}
+        submitted={<SubmittedValues artifacts={artifacts} fields={section.operator.form_fields} inputs={inputs} jobId={jobId} originals={originals} />}
         testId="operator-job"
       >
         {review?.waiting && review.access === "none" ? (
@@ -441,15 +468,6 @@ export function OperatorJobView({
           </DsCard>
         )}
         {review?.decision ? <ReviewDecisionCard decision={review.decision} /> : null}
-        {submitted.length || !originals.length ? (
-          <DsCard className="min-w-0" testId="operator-job-submitted" title={t("react.operator_job.submitted", "Submitted")}>
-            {submitted.length ? (
-              <ValueList rows={submitted} testId="operator-job-inputs" />
-            ) : (
-              <p className="fs-empty-copy">{t("react.operator_job.nothing_submitted", "No values were submitted.")}</p>
-            )}
-          </DsCard>
-        ) : null}
       </OperatorPageShell>
       {resend ? (
         <OperatorSubmitDialog

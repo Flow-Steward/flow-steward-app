@@ -4,7 +4,7 @@
  * decision sends.
  */
 import type { FormFieldView, FormProblem, FormValues } from "@/components/workflow-inputs/form-field";
-import { formProblems, parseLocaleNumber } from "@/components/workflow-inputs/form-field";
+import { formProblems, isFileField, parseLocaleNumber } from "@/components/workflow-inputs/form-field";
 import { isHttpError } from "@/lib/http/errors";
 import { jobStatusesOfGroups } from "@/pages/jobs/status-groups";
 
@@ -93,7 +93,7 @@ function nestedFields(value: unknown): ReviewField[] {
 
 /**
  * A review field as the operator form's field model, with the default widget of
- * its type (ADR "Показ: виджет по типу"). A file or a list the form cannot edit
+ * its type (ADR 0075). A file or a list the form cannot edit
  * (for example a list of plain strings) has no form field: the page shows its
  * value read-only instead.
  */
@@ -223,6 +223,35 @@ export function reviewFormValues(fields: readonly ReviewField[], values: Readonl
 export function reviewFiles(value: unknown): ReviewFile[] {
   const items = Array.isArray(value) ? value : [value];
   return items.filter((item): item is ReviewFile => Boolean(record(item).artifact_id));
+}
+
+/** One file, or a list containing only files. */
+export function reviewFileValues(value: unknown): ReviewFile[] {
+  const files = reviewFiles(value);
+  return files.length === (Array.isArray(value) ? value.length : 1) ? files : [];
+}
+
+/** File display is limited to declared file fields and scalar handles. */
+export function reviewFieldFiles(field: ReviewField, value: unknown): ReviewFile[] {
+  if (field.type === "object" || (field.type === "array" && record(field.items).type === "object")) return [];
+  return reviewFileValues(value);
+}
+
+export function submittedFields(fields: readonly FormFieldView[], inputs: Record<string, unknown>) {
+  return fields.filter((field) => !field.hidden && !field.fixed && inputs[field.name] !== undefined && inputs[field.name] !== null);
+}
+
+/** Original files whose references are visible in the section's submitted fields. */
+export function submittedOriginals(fields: readonly FormFieldView[], inputs: Record<string, unknown>): ReviewFile[] {
+  const files = submittedFields(fields, inputs)
+    .filter(isFileField)
+    .flatMap((field) => reviewFiles(inputs[field.name]));
+  const seen = new Set<string>();
+  return files.filter((file) => {
+    if (!file.artifact_id || seen.has(file.artifact_id)) return false;
+    seen.add(file.artifact_id);
+    return true;
+  });
 }
 
 /** Download address of a file the job holding the approval owns. */
