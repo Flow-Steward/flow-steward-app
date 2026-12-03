@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from core.application.extensions.extension_catalog_install import install_option_rows
 from core.application.extensions.service_support import get_default_extension_install_store
 from core.application.management.errors import ServiceUnavailableError
@@ -26,6 +28,21 @@ from core.entrypoints.admin.workflows_projection import *  # NOSONAR
 from core.entrypoints.admin.workflows_scope import *  # NOSONAR
 from core.entrypoints.admin.workflows_models import *  # NOSONAR
 
+# The definition body of a workflow. A summary row keeps identity, naming,
+# ownership, portability and extension links: enough for pickers, filters and
+# name lookups, at a few percent of the full list's size.
+_SUMMARY_OMITTED_FIELDS = frozenset(
+    {
+        "steps",
+        "groups",
+        "for_each",
+        "settings",
+        "trigger",
+        "participants",
+        "builder_metadata_jsonb",
+    }
+)
+
 
 @router.get(
     "",
@@ -42,8 +59,9 @@ def list_workflows(
     request: Request,
     enabled_only: Annotated[bool, Query()] = False,
     search: Annotated[str | None, Query()] = None,
+    view: Annotated[Literal["full", "summary"], Query()] = "full",
 ):
-    """List all workflows."""
+    """List all workflows; ``view=summary`` leaves out each definition body."""
     scope = _request_scope(request)
     db = _get_db()
     portability = _get_workflow_portability_service(db)
@@ -95,6 +113,8 @@ def list_workflows(
     for row, extensions in zip(visible_rows, associations, strict=True):
         item = portability.redact_protected_workflow(row)
         item["extensions"] = extensions
+        if view == "summary":
+            item = {key: value for key, value in item.items() if key not in _SUMMARY_OMITTED_FIELDS}
         normalized_rows.append(_with_viewer_extension_permission(item, request))
     return normalized_rows
 

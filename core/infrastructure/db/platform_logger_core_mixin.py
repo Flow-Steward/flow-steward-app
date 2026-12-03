@@ -1,7 +1,8 @@
 # mypy: ignore-errors
 from __future__ import annotations
 
-from typing import Self
+import threading
+from typing import ClassVar, Self
 
 from core.infrastructure.db import (
     job_attachment_store,
@@ -34,6 +35,13 @@ from core.infrastructure.db.platform_logger_common import (
 
 
 class PlatformLoggerCoreMixin:
+    # Databases whose storage backfills and attachment schema check already ran
+    # in this process. Request handlers build stores per call; repeating the
+    # backfills there cost a dozen catalog queries and a job_attachments scan
+    # per store, i.e. hundreds per workflow list.
+    _storage_ready_dsns: ClassVar[set[str]] = set()
+    _storage_ready_lock: ClassVar[threading.Lock] = threading.Lock()
+
     def __init__(self, dsn):
         self.dsn = resolve_observability_dsn(dsn)
         self._direct_conn = None
@@ -53,15 +61,28 @@ class PlatformLoggerCoreMixin:
             self._direct_conn.autocommit = True
             self.conn = self._direct_conn
         self._lifecycle_starts = {}
-        try:
-            self._backfill_plaintext_secret_storage()
-        except Exception as exc:
-            logger.debug("secure storage backfill skipped (non-fatal): %s", exc)
-        try:
-            self._backfill_plaintext_attachment_storage()
-        except Exception as exc:
-            logger.debug("attachment storage backfill skipped (non-fatal): %s", exc)
-        self._validate_attachment_encryption_schema()
+        self._prepare_storage_once()
+
+    def _prepare_storage_once(self) -> None:
+        ready = PlatformLoggerCoreMixin._storage_ready_dsns
+        if self.dsn and self.dsn in ready:
+            return
+        with PlatformLoggerCoreMixin._storage_ready_lock:
+            if self.dsn and self.dsn in ready:
+                return
+            try:
+                self._backfill_plaintext_secret_storage()
+            except Exception as exc:
+                logger.debug("secure storage backfill skipped (non-fatal): %s", exc)
+            try:
+                self._backfill_plaintext_attachment_storage()
+            except Exception as exc:
+                logger.debug("attachment storage backfill skipped (non-fatal): %s", exc)
+            # Raises while the schema is incomplete; the database is then not
+            # marked ready and the next store checks it again.
+            self._validate_attachment_encryption_schema()
+            if self.dsn:
+                ready.add(self.dsn)
 
     @classmethod
     def get_shared_instance(cls, dsn: object | None = None) -> Self:

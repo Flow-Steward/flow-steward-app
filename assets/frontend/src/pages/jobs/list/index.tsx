@@ -610,7 +610,7 @@ export function JobsListPage({ scope }: Readonly<{ scope?: JobsListScope }> = {}
         active = false;
       };
     }
-    fetchWorkflows({ enabledOnly: false, search: "" })
+    fetchWorkflows({ enabledOnly: false, search: "", summary: true })
       .then((workflows) => {
         if (!active || !Array.isArray(workflows)) return;
         workflowSourceRef.current = new Map(

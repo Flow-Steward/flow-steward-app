@@ -211,6 +211,13 @@ class IOResolverCommonMixin:
         self._definition_graphs: dict[int, tuple[dict, Any]] | None = (
             {} if keep_definition_graphs else None
         )
+        # The same opt-in keeps each step's collected outputs: a readiness check
+        # asks for the upstream outputs of every step, which re-collects every
+        # earlier step once per later step. Keyed like the graphs: the step row
+        # is held with its entry, so its id cannot be reused meanwhile.
+        self._step_outputs: dict[tuple, tuple[dict, list[dict]]] | None = (
+            {} if keep_definition_graphs else None
+        )
         self._workflow_cache: dict[str, dict | None] = {}
         self._workflow_list_cache: list[dict] | None = None
         self._tool_cache: dict[str, dict | None] = {}

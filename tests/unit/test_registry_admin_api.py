@@ -5444,6 +5444,53 @@ class TestWorkflowCRUD:
         )
         mock_db.get_tool.assert_not_called()
 
+    def test_list_workflows_summary_view_leaves_out_definition_bodies(self, registry_client):
+        from core.entrypoints.admin import workflows as workflow_routes
+
+        workflow = {
+            "workflow_id": "demo_invoice",
+            "display_name": "Demo invoice",
+            "projection_mode": "derived",
+            "enabled": True,
+            "settings": {"retries": 2},
+            "groups": [{"group_id": "g1"}],
+            "for_each": [],
+            "builder_metadata_jsonb": {"layout": {}},
+            "steps": [
+                {
+                    "step_id": "render",
+                    "step_kind": "connector",
+                    "connector_id": "example.gotenberg.render",
+                }
+            ],
+        }
+        mock_db = MagicMock()
+        mock_db.list_workflows.return_value = [workflow]
+        mock_db.find_live_tool_ids.return_value = set()
+
+        with (
+            patch.object(workflow_routes, "_get_db", return_value=mock_db),
+            patch(
+                "core.entrypoints.admin.workflows_routes_listing_import.projection_aware_catalog_rows",
+                return_value=[workflow],
+            ),
+        ):
+            full = registry_client.get("/api/workflows")
+            summary = registry_client.get("/api/workflows", params={"view": "summary"})
+            invalid = registry_client.get("/api/workflows", params={"view": "everything"})
+
+        assert full.status_code == 200 and summary.status_code == 200
+        (full_item,) = full.json()
+        (summary_item,) = summary.json()
+        assert full_item["steps"] and full_item["settings"]
+        for omitted in ("steps", "groups", "for_each", "settings", "builder_metadata_jsonb"):
+            assert omitted not in summary_item
+        assert summary_item["workflow_id"] == "demo_invoice"
+        assert summary_item["display_name"] == "Demo invoice"
+        # Extension links are computed from the steps before they are left out.
+        assert summary_item["extensions"] == full_item["extensions"] != []
+        assert invalid.status_code == 422
+
     def test_list_workflows_uses_request_account_scope_for_extension_rows(self, registry_client):
         try:
             import core.entrypoints.admin.workflows as workflow_routes
