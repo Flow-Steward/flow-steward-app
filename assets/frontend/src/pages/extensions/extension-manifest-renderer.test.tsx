@@ -45,6 +45,63 @@ function renderContext(overrides: Partial<ManifestRenderContext> = {}): Manifest
 }
 
 describe("renderManifestComponent", () => {
+  it("groups visible connection fields and saves through one selected connection", async () => {
+    const user = userEvent.setup();
+    const onConnectionSave = vi.fn();
+    const component = {
+      component_id: "settings",
+      type: "connection_form",
+      title: "Connection settings",
+      data: { connection_type: "example" },
+      fields: [
+        { path: "display_name", label: "Name" },
+        { field_id: "address", path: "endpoint", label: "Endpoint" },
+        { path: "enabled", label: "Enable options", widget: "boolean" },
+        { path: "region", label: "Region", visible_if: { path: "enabled", eq: true } },
+      ],
+      ui_schema: {
+        sections: [
+          { section_id: "general", title: "General", description: "Connection address", variant: "card", field_ids: ["address"] },
+          { section_id: "options", title: "Options", variant: "card", field_ids: ["enabled", "region"] },
+        ],
+      },
+    };
+    function ConnectionSettings() {
+      const [values, setValues] = useState<Record<string, unknown>>({
+        connection_id: "connection_a", display_name: "Example", endpoint: "https://example.test", enabled: false,
+      });
+      return <>{renderManifestComponent(component, renderContext({
+        formValuesByComponent: { settings: values },
+        projectConnections: [{
+          connection_id: "connection_a", connection_type: "example", extension_id: "example.markdown-extension",
+        }],
+        onConnectionSave,
+        onFieldChange: (_componentId, field, value) => setValues((current) => ({ ...current, [field]: value })),
+      }))}</>;
+    }
+
+    render(<ConnectionSettings />);
+    const form = screen.getByRole("form", { name: "Connection settings" });
+    const general = within(form).getByText("General").closest<HTMLElement>(".fs-manifest-inset")!;
+    const options = within(form).getByText("Options").closest<HTMLElement>(".fs-manifest-inset")!;
+    const name = within(form).getByLabelText("Name");
+    expect(general).not.toContainElement(name);
+    expect(options).not.toContainElement(name);
+    expect(name).toBeVisible();
+    expect(within(general).getByText("Connection address")).toBeVisible();
+    expect(within(general).getByLabelText("Endpoint")).toHaveValue("https://example.test");
+    expect(within(options).queryByLabelText("Region")).not.toBeInTheDocument();
+
+    await user.click(within(options).getByText("Enable options"));
+    await user.type(within(options).getByLabelText("Region"), "North");
+    const saveButtons = within(form).getAllByRole("button", { name: "Save connection" });
+    expect(saveButtons).toHaveLength(1);
+    await user.click(saveButtons[0]);
+    expect(onConnectionSave).toHaveBeenCalledExactlyOnceWith(component, expect.objectContaining({
+      connection_id: "connection_a", endpoint: "https://example.test", region: "North",
+    }));
+  });
+
   it.each([
     { status: "success", message: "Connection saved.", role: "status" },
     { status: "error", message: "Service unavailable", role: "alert" },
