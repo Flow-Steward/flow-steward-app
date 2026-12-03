@@ -88,6 +88,8 @@ export type OperatorJobValues = {
   finished_at?: string | null;
   duration_ms?: number | null;
   inputs?: Record<string, unknown>;
+  /** Display values for submitted file handles, apart from the original form data. */
+  input_artifacts?: Record<string, unknown>;
   /** Only once the run succeeded. */
   outputs?: Record<string, unknown> | null;
 };

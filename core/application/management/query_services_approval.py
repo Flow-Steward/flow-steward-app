@@ -9,6 +9,7 @@ from core.application.jobs.public_approval_serializer import (
     serialize_token_approval_payload,
 )
 from core.application.jobs.workflow_identity import resolve_job_workflow_id
+from core.application.reports.ui_projection_artifacts import project_artifact_handle_values
 from core.application.workflows.approval_review import REVIEW_PAYLOAD_KEY
 
 from .approval_decision_service import ApprovalDecisionService
@@ -260,11 +261,35 @@ class ApprovalQueryService:
         view.review_job_id = target_id
         view.access = "decide" if can_decide else "read"
         view.gate = gate
+        if gate.review:
+            fields = gate.review["fields"]
+            values = gate.review["values"]
+            read_only = {
+                field["name"]: values[field["name"]]
+                for field in fields
+                if not field.get("editable") and field["name"] in values
+            }
+            gate.review["values"] = {
+                **values,
+                **self._file_values(
+                    read_only, project_id=gate.project_id, job_id=gate.job_id, role="review"
+                ),
+            }
         return view
 
-    @staticmethod
+    def _file_values(
+        self, values: dict[str, Any], *, project_id: Any, job_id: str, role: str
+    ) -> dict[str, Any]:
+        return project_artifact_handle_values(
+            values,
+            project_id=str(project_id or ""),
+            job_id=job_id,
+            role=role,
+            resolve_artifact=self._resolve_artifact,
+        )
+
     def _operator_job_values(
-        bl: Any, resolved: ScopeContext, job: dict[str, Any], job_id: str
+        self, bl: Any, resolved: ScopeContext, job: dict[str, Any], job_id: str
     ) -> dict[str, Any]:
         """What the job submitted and returned, read and shown as the operator list does."""
         from core.application.registry.workflow_operator_list import operator_job_values
@@ -276,7 +301,24 @@ class ApprovalQueryService:
         )
         payload = payloads.get(job_id) if isinstance(payloads, dict) else None
         redacted = redact(operator_job_values(job, payload if isinstance(payload, dict) else None))
-        return dict(redacted) if isinstance(redacted, dict) else {}
+        if not isinstance(redacted, dict):
+            return {}
+        project_id = job.get("project_id")
+        inputs = redacted.get("inputs")
+        if isinstance(inputs, dict):
+            projected = self._file_values(
+                inputs, project_id=project_id, job_id=job_id, role="input"
+            )
+            files = {name: value for name, value in projected.items() if value != inputs[name]}
+            if files:
+                # The form uses the original submitted values when sending the job again.
+                redacted["input_artifacts"] = files
+        outputs = redacted.get("outputs")
+        if isinstance(outputs, dict):
+            redacted["outputs"] = self._file_values(
+                outputs, project_id=project_id, job_id=job_id, role="output"
+            )
+        return redacted
 
     def _can_read_job(self, bl: Any, scope: ScopeContext | None, row: dict[str, Any]) -> bool:
         """The review endpoint's access rule for a job of the chain: project and workflow."""
@@ -298,13 +340,21 @@ class ApprovalQueryService:
             invoke_chain_max_depth,
         )
 
-        return last_review_decision(
+        decision = last_review_decision(
             bl,
             job_id,
             job,
             can_read=lambda row: self._can_read_job(bl, scope, dict(row)),
             max_depth=invoke_chain_max_depth(),
         )
+        if decision and decision.get("access") == "read":
+            decision["values"] = self._file_values(
+                decision["values"],
+                project_id=job.get("project_id"),
+                job_id=decision["job_id"],
+                role="review",
+            )
+        return decision
 
     def list_history(
         self,

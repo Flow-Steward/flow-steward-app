@@ -368,7 +368,7 @@ describe("OperatorJobPage review", () => {
     await screen.findByTestId("operator-review");
     const totalInput = () => frame(container, "total").querySelector("input") as HTMLInputElement;
     // Text that is not a number is named at its field and nothing is sent.
-    fireEvent.change(totalInput(), { target: { value: "318,5О" } });
+    fireEvent.change(totalInput(), { target: { value: "318,5x" } });
     fireEvent.click(screen.getByTestId("review-approve-next"));
     await waitFor(() => expect(within(frame(container, "total")).getByText("Enter a number.")).toBeInTheDocument());
     expect(decisions()).toHaveLength(0);
@@ -536,10 +536,10 @@ describe("OperatorJobPage finished job", () => {
     };
   }
 
-  function serveFinished(detail: JobReview) {
+  function serveFinished(detail: JobReview, section = withForm) {
     mockedFetchJson.mockImplementation(async (input) => {
       const url = new URL(String(input), "https://example.test");
-      if (url.pathname === "/api/v2/projects/p1/workflows/wf.contracts/section") return withForm as never;
+      if (url.pathname === "/api/v2/projects/p1/workflows/wf.contracts/section") return section as never;
       if (url.pathname === "/api/v2/jobs/j3/review") return detail as never;
       if (url.pathname === "/api/v2/jobs") return { job_id: "j3", in_list: true, position: 3, total: 47, previous_job_id: null, next_job_id: null } as never;
       throw new Error(`unexpected ${url.pathname}`);
@@ -596,6 +596,42 @@ describe("OperatorJobPage finished job", () => {
 
     expect(screen.queryByTestId("job-detail")).not.toBeInTheDocument();
     expect(screen.queryByTestId("operator-job-details-link")).not.toBeInTheDocument();
+  });
+
+  it("offers a projected document for preview and download from each job that owns it", async () => {
+    const document = {
+      artifact_id: "art-document",
+      filename: "document.docx",
+      content_type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      size_bytes: 2048,
+    };
+    serveFinished(finished({
+      job_values: {
+        status: "completed",
+        inputs: { doc_type: "artifact:art-document" },
+        input_artifacts: { doc_type: document },
+        outputs: { document },
+      },
+      decision: {
+        access: "read",
+        job_id: "j3-child",
+        approved: true,
+        fields: [{ name: "document", label: "Document", type: "file" }],
+        values: { document },
+      },
+    }));
+    renderPage();
+
+    const submitted = await screen.findByTestId("operator-job-inputs");
+    const result = screen.getByTestId("operator-job-outputs");
+    const decided = screen.getByTestId("operator-job-review-values");
+    for (const [region, jobId] of [[submitted, "j3"], [result, "j3"], [decided, "j3-child"]] as const) {
+      expect(within(region).getByText("document.docx")).toBeVisible();
+      expect(within(region).getByText("2 KB")).toBeVisible();
+      expect(within(region).getByRole("button", { name: "View" })).toBeVisible();
+      expect(within(region).getByRole("link", { name: "Download" })).toHaveAttribute("href", `/api/jobs/${jobId}/artifacts/art-document`);
+    }
+    expect(screen.queryByText("artifact:art-document")).not.toBeInTheDocument();
   });
 
   it("renders a formatted result through the Markdown renderer and a list of objects as a table", async () => {
@@ -742,6 +778,50 @@ describe("OperatorJobPage finished job", () => {
     expect(request.files).toEqual([{ input_name: "pages", filename: "contract.pdf", mime_type: "application/pdf", content_base64: "eA==" }]);
     // The new run opens with the same list around it.
     await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent(`/projects/p1/workflows/wf.contracts/work/jobs/j9?${LIST}`));
+  });
+
+  it("keeps the submitted reference and structured data when sending a job again", async () => {
+    vi.mocked(useHasCapability).mockImplementation((capability) => capability === "run_workflows");
+    vi.mocked(runBuilderWorkflow).mockResolvedValue({ job_id: "j9" });
+    const section = {
+      ...withForm,
+      operator: {
+        ...withForm.operator,
+        form_fields: [
+          { name: "reference", label: "Reference", kind: "string", widget: "text" },
+          {
+            name: "metadata", label: "Metadata", kind: "object", widget: "group",
+            sub_fields: [
+              { name: "artifact_id", label: "Record ID", kind: "string", widget: "text" },
+              { name: "artifact_handle", label: "Record handle", kind: "string", widget: "text" },
+              { name: "note", label: "Note", kind: "string", widget: "text" },
+            ],
+          },
+        ],
+      },
+    } as OperatorSectionDetail;
+    const metadata = { artifact_id: "record-42", artifact_handle: "external:record-42", note: "Keep for reference" };
+    const inputs = { reference: "artifact:art-document", metadata };
+    serveFinished(finished({
+      job_values: {
+        status: "completed", inputs, outputs: {},
+        input_artifacts: { reference: { artifact_id: "art-document", filename: "document.docx" } },
+      },
+      decision: null,
+    }), section);
+    renderPage();
+
+    const submitted = await screen.findByTestId("operator-job-inputs");
+    expect(within(submitted).getByRole("link", { name: "Download" })).toHaveAttribute("href", "/api/jobs/j3/artifacts/art-document");
+    expect(within(submitted).getByDisplayValue("Keep for reference")).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId("operator-job-send-again"));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByDisplayValue("artifact:art-document")).toBeVisible();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect(runBuilderWorkflow).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(runBuilderWorkflow).mock.calls[0][1].inputs).toEqual(inputs);
   });
 
   it("forgets a Send again started on a job the operator has left", async () => {

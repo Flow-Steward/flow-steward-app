@@ -8,10 +8,13 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
+import pytest
+
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
 from core.application.jobs.public_approval_serializer import serialize_approval_history_entry
 from core.application.management.approval_repository import ApprovalRepository
 from core.application.management.command_models_api_inputs import ApprovalDecisionInput
+from core.application.management.errors import ServiceForbiddenError
 from core.application.management.query_services_approval import ApprovalQueryService
 from core.application.management.scope import ScopeContext
 from core.application.registry.workflow_operator_list import operator_job_values
@@ -289,3 +292,117 @@ def test_the_review_read_of_a_finished_job_carries_its_values_and_decision() -> 
     assert view["job_values"]["outputs"] == {"total": 318.5}
     assert view["decision"]["job_id"] == "child-1"
     assert view["decision"]["values"]["api_key"] == "[REDACTED]"
+
+
+def _artifact(artifact_id: str, *, owner: str = "root-1") -> dict:
+    return {
+        "artifact_id": artifact_id,
+        "owner_scope": {"project_id": "project-1", "job_id": owner},
+        "object_key": "test/artifacts/document",
+        "sha256": "checksum",
+        "filename": "document.docx",
+        "content_type": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+        "size_bytes": 2048,
+    }
+
+
+def test_operator_values_resolve_only_job_owned_artifact_handles() -> None:
+    jobs = _chain({})
+    jobs["root-1"]["selected_workflow"] = "wf.documents"
+    store = MagicMock()
+    store.get_job.side_effect = jobs.get
+    store.get_project.return_value = {"id": "project-1", "account_id": DEFAULT_ACCOUNT_ID}
+    store.read_job_operator_payloads.return_value = {
+        "root-1": {
+            "inputs": {"attachment": "artifact:art_document"},
+            "outputs": {
+                "document": "artifact:art_document",
+                "foreign": "artifact:art_foreign",
+                "mismatched": "artifact:art_other",
+                "expired": "artifact:art_expired",
+                "documents": ["artifact:art_document", "artifact:art_document"],
+            },
+        },
+    }
+    artifacts = {
+        "art_document": _artifact("art_document"),
+        "art_foreign": _artifact("art_foreign", owner="child-1"),
+        "art_other": _artifact("art_document"),
+        "art_expired": {**_artifact("art_expired"), "expired": True},
+    }
+    resolver = MagicMock(side_effect=artifacts.get)
+    service = ApprovalQueryService(
+        get_logger=lambda: store,
+        get_thread_state_snapshot=lambda _thread_id: None,
+        approval_fallback_payload=lambda _job: {},
+        resolve_artifact=resolver,
+    )
+
+    scope = ScopeContext(
+        account_id=DEFAULT_ACCOUNT_ID,
+        actor_id="viewer",
+        principal_type="user",
+        allowed_workflow_ids=frozenset({"wf.documents"}),
+    )
+    denied = scope.model_copy(update={"allowed_workflow_ids": frozenset({"wf.other"})})
+    with pytest.raises(ServiceForbiddenError):
+        service.get_review("root-1", scope=denied, can_decide=False)
+    resolver.assert_not_called()
+
+    values = service.get_review(
+        "root-1",
+        scope=scope,
+        can_decide=False,
+        project_id="project-1",
+        workflow_id="wf.documents",
+    ).job_values
+    assert values is not None
+    output = values["outputs"]
+    document = output["document"]
+    assert values["inputs"] == {"attachment": "artifact:art_document"}
+    assert values["input_artifacts"]["attachment"]["artifact_id"] == "art_document"
+    assert document["artifact_id"] == "art_document"
+    assert document["filename"] == "document.docx"
+    assert document["content_type"] == artifacts["art_document"]["content_type"]
+    assert document["size_bytes"] == 2048
+    assert document["download_url"] == "/api/jobs/root-1/artifacts/art_document"
+    assert output["foreign"] == "artifact:art_foreign"
+    assert output["mismatched"] == "artifact:art_other"
+    assert output["expired"] == "artifact:art_expired"
+    assert output["documents"] == [document, document]
+
+
+def test_operator_review_displays_a_read_only_file_and_keeps_editable_text() -> None:
+    job = {
+        "id": "root-1",
+        "status": "awaiting_approval",
+        "project_id": "project-1",
+        "thread_id": "thread-1",
+    }
+    store = MagicMock()
+    store.get_job.return_value = job
+    store.get_project.return_value = {"id": "project-1", "account_id": DEFAULT_ACCOUNT_ID}
+    service = ApprovalQueryService(
+        get_logger=lambda: store,
+        get_thread_state_snapshot=lambda _thread_id: None,
+        approval_fallback_payload=lambda _job: {
+            "approval_id": "approval-1",
+            "review": {
+                "fields": [
+                    {"name": "document", "type": "file"},
+                    {"name": "reference", "type": "string", "editable": True},
+                ],
+                "values": {
+                    "document": "artifact:art_document",
+                    "reference": "artifact:art_document",
+                },
+            },
+        },
+        resolve_artifact=lambda artifact_id: _artifact(artifact_id),
+    )
+
+    gate = service.get_review("root-1", can_decide=True).gate
+    assert gate is not None
+    assert gate.review is not None
+    assert gate.review["values"]["document"]["filename"] == "document.docx"
+    assert gate.review["values"]["reference"] == "artifact:art_document"

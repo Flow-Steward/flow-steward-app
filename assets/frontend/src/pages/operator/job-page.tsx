@@ -236,9 +236,10 @@ export function OperatorJobPage() {
   if (data?.gate?.review && (data.access === "decide" || data.access === "read")) {
     const fields = section.data.operator.form_fields;
     const inputs = data.job_values?.inputs ?? {};
+    const artifacts = data.job_values?.input_artifacts ?? {};
     const capturedOriginals = data.gate.review.original;
     const hasCapturedOriginals = capturedOriginals.length > 0;
-    const originals = hasCapturedOriginals ? capturedOriginals : submittedOriginals(fields, inputs);
+    const originals = hasCapturedOriginals ? capturedOriginals : submittedOriginals(fields, { ...inputs, ...artifacts });
     return (
       <OperatorReviewPanel
         back={{ to: listPath, label: t("react.operator_queue.back", "Back to {title}", { title: section.data.title }) }}
@@ -259,7 +260,7 @@ export function OperatorJobPage() {
         onSkip={openNext}
         original={<ReviewOriginal files={originals} jobId={hasCapturedOriginals ? data.gate.job_id : jobId} layout="pane" />}
         review={data}
-        submitted={<SubmittedValues fields={fields} inputs={inputs} jobId={jobId} originals={originals} />}
+        submitted={<SubmittedValues artifacts={artifacts} fields={fields} inputs={inputs} jobId={jobId} originals={originals} />}
       />
     );
   }
