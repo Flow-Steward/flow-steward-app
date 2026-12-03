@@ -234,8 +234,8 @@ export function OperatorJobPage() {
     );
   }
   if (data?.gate?.review && (data.access === "decide" || data.access === "read")) {
-    // The page fills the space under the header: the original on the left, the
-    // fields on the right, each scrolling on its own, the decision always in view.
+    // The submission and originals share the left pane. The review fields and
+    // decision controls stay together on the right.
     return (
       <OperatorReviewPanel
         back={{ to: listPath, label: t("react.operator_queue.back", "Back to {title}", { title: section.data.title }) }}
@@ -254,10 +254,10 @@ export function OperatorJobPage() {
         }}
         onDecided={refreshAfterDecision}
         onSkip={openNext}
-        originalFallback={
+        review={data}
+        submitted={
           <SubmittedValues fields={section.data.operator.form_fields} inputs={data.job_values?.inputs ?? {}} jobId={jobId} />
         }
-        review={data}
       />
     );
   }

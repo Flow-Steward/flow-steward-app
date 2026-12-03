@@ -320,10 +320,10 @@ by the previous rules: without `values`, as now.
 While a job is in `awaiting_approval` on an Approval step with fields, the job page
 in the operator view shows:
 
-- on the left — the original, through the existing job file preview; several
-  files can be paged through; the page renders PDF, spreadsheets and DOCX itself
-  ([ADR 0080](0080-in-browser-document-preview.md));
-  when there is no original file, the left shows the submitted values with the section form's labels;
+- on the left — the submitted values with the section form's labels, followed
+  by the existing preview if there are original files. The operator can page
+  through files and preview PDF, spreadsheets and DOCX in the app
+  ([ADR 0080](0080-in-browser-document-preview.md)).
 - on the right — review fields as widgets by type; a changed field is marked
   and shows its initial value;
 - buttons — the step's labels (`approve_label`, `reject_label`), for example

@@ -54,9 +54,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The review page (ADR 0075), edge to edge with no page padding: the original
-   above the fields, the decision sticky at the bottom. From 80rem up the two
-   sit side by side in the space under the header, each scrolling on its own. */
+/* ADR 0075: submitted values and originals stack above the review fields
+   on narrow screens. From 80rem up, the two panes scroll side by side. */
 .fs-shell-main:has(.fs-operator-review) {
   padding: 0;
 }
@@ -110,8 +109,9 @@
   display: none;
 }
 
-.fs-operator-review-original > .fs-operator-original-empty {
-  padding: var(--fs-space-150);
+/* Keep the preview below long submissions in the same scrolling pane. */
+.fs-operator-review-original > .fs-operator-review-scroll > .fs-operator-original {
+  flex: none;
 }
 
 .fs-operator-review-check {

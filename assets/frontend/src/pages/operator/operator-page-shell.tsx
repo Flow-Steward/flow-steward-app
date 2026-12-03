@@ -16,7 +16,7 @@ export function OperatorPageShell({
   actions,
   testId,
 }: Readonly<{
-  /** The job's originals or its submitted values during a review. */
+  /** The left pane can show submitted values and the job's originals. */
   original?: ReactNode;
   originalLabel: string;
   panelLabel: string;

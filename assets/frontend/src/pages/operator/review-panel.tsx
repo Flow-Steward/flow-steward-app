@@ -50,9 +50,7 @@ export function ReviewOriginal({
   const { t } = useI18n();
   const maxBytes = useFilePreviewMaxBytes();
   const [index, setIndex] = useState(0);
-  if (!files.length) {
-    return <p className="fs-empty-copy fs-operator-original-empty">{t("react.operator_review.no_original", "This review has no original file.")}</p>;
-  }
+  if (!files.length) return null;
   const at = Math.min(index, files.length - 1);
   const file = files[at];
   const href = reviewFileUrl(jobId, file);
@@ -145,7 +143,7 @@ export function OperatorReviewPanel({
   review,
   head,
   back,
-  originalFallback,
+  submitted,
   onApprovedNext,
   onSkip,
   onDecided,
@@ -155,8 +153,8 @@ export function OperatorReviewPanel({
   head?: ReactNode;
   /** The way back to the list, kept in the panel's footer beside the decision. */
   back?: { to: string; label: string };
-  /** The submitted values when the review holds no original file. */
-  originalFallback: ReactNode;
+  /** The section form's submitted values, shown above the original files. */
+  submitted: ReactNode;
   /** After "Approve and next": open the next job of the list. */
   onApprovedNext: () => void;
   /** Leave this one undecided and open the next job. */
@@ -355,11 +353,10 @@ export function OperatorReviewPanel({
       }
       head={head}
       original={
-        captured.original.length ? (
+        <div className="fs-operator-review-scroll">
+          {submitted}
           <ReviewOriginal files={captured.original} jobId={reviewJobId} layout="pane" />
-        ) : (
-          <div className="fs-operator-review-scroll">{originalFallback}</div>
-        )
+        </div>
       }
       originalLabel={t("react.operator_review.original", "Original")}
       panelLabel={t("react.operator_review.fields", "Check and correct")}

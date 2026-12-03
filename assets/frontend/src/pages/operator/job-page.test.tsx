@@ -214,7 +214,7 @@ describe("OperatorJobPage review", () => {
     await waitFor(() => expect(screen.getByTestId("operator-queue-position")).toHaveTextContent("3 of 47"));
   });
 
-  it.each([true, false])("shows the submitted form only when the original file is absent (file: %s)", async (hasOriginal) => {
+  it.each([true, false])("shows the submitted form above any original file (file: %s)", async (hasOriginal) => {
     serve({
       ...SECTION,
       operator: {
@@ -254,17 +254,19 @@ describe("OperatorJobPage review", () => {
 
     expect(check.getByRole("heading", { name: "Check and correct" })).toBeInTheDocument();
     expect(check.queryByText("Please review this request.")).not.toBeInTheDocument();
+    const heading = original.getByRole("heading", { name: "Submitted" });
+    expect(original.getAllByRole("term").map((label) => label.textContent)).toEqual(["From", "Request message"]);
+    expect(original.getAllByRole("definition").map((value) => value.textContent)).toEqual([
+      "sender@example.test",
+      "Please review this request.",
+    ]);
+
     if (hasOriginal) {
-      expect(original.getByRole("img", { name: "page-1.png" })).toBeInTheDocument();
-      expect(original.queryByText("Submitted")).not.toBeInTheDocument();
+      const file = original.getByRole("img", { name: "page-1.png" });
+      expect(heading.compareDocumentPosition(file) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     } else {
-      expect(original.getByRole("heading", { name: "Submitted" })).toBeInTheDocument();
-      expect(original.getAllByRole("term").map((label) => label.textContent)).toEqual(["From", "Request message"]);
-      expect(original.getAllByRole("definition").map((value) => value.textContent)).toEqual([
-        "sender@example.test",
-        "Please review this request.",
-      ]);
       expect(original.queryByTestId("review-original")).not.toBeInTheDocument();
+      expect(original.queryByText("This review has no original file.")).not.toBeInTheDocument();
     }
   });
 
