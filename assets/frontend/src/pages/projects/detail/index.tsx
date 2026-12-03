@@ -188,7 +188,7 @@ export function ProjectsDetailPage() {
 
   const workflowCatalogQuery = useQuery({
     queryKey: ["workflows", "catalog", "project-edit"],
-    queryFn: () => fetchWorkflows({ enabledOnly: false, search: "" }),
+    queryFn: () => fetchWorkflows({ enabledOnly: false, search: "", summary: true }),
     enabled: canManageWorkflows,
   });
 
