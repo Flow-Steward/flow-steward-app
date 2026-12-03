@@ -124,9 +124,9 @@ def test_job_artifact_access_rejects_incomplete_legacy_metadata_without_checksum
 
 
 def test_streamed_artifact_download_is_an_attachment_with_browser_protections() -> None:
-    headers = _artifact_download_headers(SimpleNamespace(filename="part photo.avif"), 42)
+    headers = _artifact_download_headers(SimpleNamespace(filename="sample image.avif"), 42)
 
-    assert headers["Content-Disposition"] == "attachment; filename*=UTF-8''part%20photo.avif"
+    assert headers["Content-Disposition"] == "attachment; filename*=UTF-8''sample%20image.avif"
     assert headers["Content-Length"] == "42"
     assert headers["X-Content-Type-Options"] == "nosniff"
     assert headers["Content-Security-Policy"] == "sandbox; default-src 'none'"
