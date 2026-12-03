@@ -388,6 +388,8 @@ def list_jobs_for_attention(
     params.append(max(1, min(int(limit or 200), 2000)))
     params.append(max(0, int(offset or 0)))
 
+    # The page is chosen from narrow rows first: ``jobs.meta`` can hold megabytes
+    # per run, and reading it before the sort would read it for every listed job.
     with conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur:
         cur.execute(
             f"""
@@ -419,15 +421,22 @@ def list_jobs_for_attention(
                 j.last_error,
                 j.acknowledged_at,
                 j.acknowledged_by
-            FROM jobs j
+            FROM (
+                SELECT j.id, COALESCE(j.started_at, j.queued_at) AS list_sort_at
+                FROM jobs j
+                JOIN projects p ON p.id = j.project_id
+                LEFT JOIN registry_workflows rw ON rw.workflow_id = j.selected_workflow
+                {where_sql}
+                ORDER BY COALESCE(j.started_at, j.queued_at) DESC NULLS LAST, j.id DESC
+                LIMIT %s
+                OFFSET %s
+            ) page
+            JOIN jobs j ON j.id = page.id
             JOIN projects p ON p.id = j.project_id
             LEFT JOIN registry_workflows rw ON rw.workflow_id = j.selected_workflow
             LEFT JOIN registry_workflows aw
                 ON aw.workflow_id = rw.settings -> 'hook_storage' ->> 'author_workflow_id'
-            {where_sql}
-            ORDER BY COALESCE(j.started_at, j.queued_at) DESC NULLS LAST, j.id DESC
-            LIMIT %s
-            OFFSET %s
+            ORDER BY page.list_sort_at DESC NULLS LAST, j.id DESC
             """,
             tuple(params),
         )

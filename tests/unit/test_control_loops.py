@@ -568,6 +568,8 @@ class TestWatchdogScan:
         result = watchdog_scan(bl, cfg)
         assert result["active_count"] == 0
         assert result["detection_count"] == 0
+        # Only watchdog-marked jobs can be recovered; nothing else is listed.
+        bl.list_jobs_for_attention.assert_called_once_with(limit=500, status=("stuck", "orphaned"))
 
     def test_stuck_job_detected(self):
         from core.infrastructure.runtime.control.scans import watchdog_scan

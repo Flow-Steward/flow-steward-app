@@ -6488,7 +6488,9 @@ class TestJobEndpoints:
                 elif kwargs.get("last_error") is not None:
                     self.job["last_error"] = str(kwargs.get("last_error") or "")
 
-            def list_jobs_for_attention(self, limit=500):
+            def list_jobs_for_attention(self, limit=500, status=None):
+                if status and str(self.job.get("status") or "").lower() not in status:
+                    return []
                 return [dict(self.job)]
 
         fake_bl = _FakeBL()

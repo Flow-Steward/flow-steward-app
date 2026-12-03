@@ -21,6 +21,10 @@ from core.infrastructure.config.runtime_config import CONFIG
 from core.infrastructure.runtime import state_reader_runtime
 from core.infrastructure.runtime.control.config import ControlConfig
 from core.infrastructure.runtime.control.scans_health import (
+    WATCHDOG_RECOVERABLE_STATUSES,
+    classify_runtime_health,
+)
+from core.infrastructure.runtime.control.scans_health import (
     _as_utc_datetime as _as_utc_datetime,
 )
 from core.infrastructure.runtime.control.scans_health import (
@@ -37,9 +41,6 @@ from core.infrastructure.runtime.control.scans_health import (
 )
 from core.infrastructure.runtime.control.scans_health import (
     _lease_timestamp_age_seconds as _lease_timestamp_age_seconds,
-)
-from core.infrastructure.runtime.control.scans_health import (
-    classify_runtime_health,
 )
 from core.infrastructure.runtime.control.scans_rollups import (
     dashboard_rollup_scan as _dashboard_rollup_scan_impl,
@@ -331,10 +332,19 @@ def _append_runtime_journal(
 
 
 def _list_watchdog_recovery_candidates(bl, *, limit: int = 500) -> list[dict]:
+    """Watchdog-marked jobs that live runtime signals may return to ``in_progress``.
+
+    Only the recoverable statuses are asked for: the newest jobs of every status
+    would make this every-pass query read each listed job's ``meta`` (megabytes
+    for a resumable run) and would hide a marked job older than the page.
+    """
     getter = getattr(bl, "list_jobs_for_attention", None)
     if callable(getter):
         try:
-            rows = getter(limit=max(50, min(int(limit or 500), 2000)))
+            rows = getter(
+                limit=max(50, min(int(limit or 500), 2000)),
+                status=WATCHDOG_RECOVERABLE_STATUSES,
+            )
             if isinstance(rows, list):
                 return [dict(row) for row in rows if isinstance(row, dict)]
         except Exception:

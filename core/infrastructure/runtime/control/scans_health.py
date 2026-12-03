@@ -9,6 +9,9 @@ from typing import Any
 from core.application.jobs.workflow_wait_projection import DURABLE_WAIT_STATUSES
 from core.infrastructure.runtime.control.config import ControlConfig
 
+#: Statuses a watchdog mark leaves behind and that live runtime signals may clear.
+WATCHDOG_RECOVERABLE_STATUSES: tuple[str, ...] = ("stuck", "orphaned")
+
 
 def _as_utc_datetime(value: Any, fallback: datetime | None = None) -> datetime | None:
     if isinstance(value, datetime):
@@ -255,7 +258,7 @@ def _classify_watchdog_recovery(
     cfg: ControlConfig,
 ) -> dict | None:
     status = str(job.get("status") or "").strip().lower()
-    if status not in {"stuck", "orphaned"}:
+    if status not in WATCHDOG_RECOVERABLE_STATUSES:
         return None
     # A graph may intentionally finish with ``stuck`` when retry policy is
     # exhausted.  Only watchdog-marked, unfinished jobs are eligible for
