@@ -583,6 +583,9 @@ runtime:
     #   1.12.0 Terminal attachment claims accept producer-declared media types
     #          (ADR 0045). Extensions relying on this behavior declare
     #          runtime.compatibility.platform_min 1.12.0. Core 0.9.35 ships host 1.12.0.
+    #   1.13.0 Connection forms render ui_schema.sections (ADR 0067).
+    #          Extensions relying on these sections declare
+    #          runtime.compatibility.platform_min 1.13.0. Core 0.9.36 ships host 1.13.0.
     # The settings panel also links to the extension's vendor.support_url (or
     # vendor.website_url) as "How to fill this in".
     # llm_provider:
