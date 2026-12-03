@@ -4,7 +4,7 @@
  * decision sends.
  */
 import type { FormFieldView, FormProblem, FormValues } from "@/components/workflow-inputs/form-field";
-import { formProblems, parseLocaleNumber } from "@/components/workflow-inputs/form-field";
+import { formProblems, isFileField, parseLocaleNumber } from "@/components/workflow-inputs/form-field";
 import { isHttpError } from "@/lib/http/errors";
 import { jobStatusesOfGroups } from "@/pages/jobs/status-groups";
 
@@ -223,6 +223,23 @@ export function reviewFormValues(fields: readonly ReviewField[], values: Readonl
 export function reviewFiles(value: unknown): ReviewFile[] {
   const items = Array.isArray(value) ? value : [value];
   return items.filter((item): item is ReviewFile => Boolean(record(item).artifact_id));
+}
+
+export function submittedFields(fields: readonly FormFieldView[], inputs: Record<string, unknown>) {
+  return fields.filter((field) => !field.hidden && !field.fixed && inputs[field.name] !== undefined && inputs[field.name] !== null);
+}
+
+/** Original files whose references are visible in the section's submitted fields. */
+export function submittedOriginals(fields: readonly FormFieldView[], inputs: Record<string, unknown>): ReviewFile[] {
+  const files = submittedFields(fields, inputs)
+    .filter(isFileField)
+    .flatMap((field) => reviewFiles(inputs[field.name]));
+  const seen = new Set<string>();
+  return files.filter((file) => {
+    if (!file.artifact_id || seen.has(file.artifact_id)) return false;
+    seen.add(file.artifact_id);
+    return true;
+  });
 }
 
 /** Download address of a file the job holding the approval owns. */

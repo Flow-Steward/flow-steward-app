@@ -133,8 +133,8 @@ function ReadOnlyReviewValue({ field, value, jobId }: Readonly<{ field: ReviewFi
 type Decided = { approved: boolean; status: string; actor: string };
 
 /**
- * The review of an Approval step with fields (ADR 0075): the original on the
- * left, the fields on the right with the default widget of their type. An
+ * The review of an Approval step with fields (ADR 0075): originals and
+ * submissions on the left, and review fields as their own widgets on the right. An
  * edited field says it was corrected and what it held; a refused value is
  * shown at its field. Who may only read sees the same page without inputs or
  * buttons. Ctrl+Enter (Cmd+Enter) approves and opens the next job.
@@ -143,6 +143,7 @@ export function OperatorReviewPanel({
   review,
   head,
   back,
+  original,
   submitted,
   onApprovedNext,
   onSkip,
@@ -153,7 +154,7 @@ export function OperatorReviewPanel({
   head?: ReactNode;
   /** The way back to the list, kept in the panel's footer beside the decision. */
   back?: { to: string; label: string };
-  /** The section form's submitted values, shown above the original files. */
+  original: ReactNode;
   submitted: ReactNode;
   /** After "Approve and next": open the next job of the list. */
   onApprovedNext: () => void;
@@ -352,14 +353,10 @@ export function OperatorReviewPanel({
         )
       }
       head={head}
-      original={
-        <div className="fs-operator-review-scroll">
-          {submitted}
-          <ReviewOriginal files={captured.original} jobId={reviewJobId} layout="pane" />
-        </div>
-      }
+      original={original}
       originalLabel={t("react.operator_review.original", "Original")}
       panelLabel={t("react.operator_review.fields", "Check and correct")}
+      submitted={submitted}
       testId="operator-review"
     >
       {decided ? (

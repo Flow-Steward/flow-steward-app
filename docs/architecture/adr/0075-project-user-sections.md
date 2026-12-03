@@ -317,15 +317,16 @@ by the previous rules: without `values`, as now.
 
 ### Review page
 
-While a job is in `awaiting_approval` on an Approval step with fields, the job page
-in the operator view shows:
+The operator's job page shows the original file preview on the left when an
+original is available, followed by the remaining submitted values with the
+section form's labels. The operator can page through original files and preview
+PDF, spreadsheets and DOCX in the app ([ADR 0080](0080-in-browser-document-preview.md)).
+If there are no originals and no submitted values, the left pane shows an empty state.
 
-- on the left — the submitted values with the section form's labels, followed
-  by the existing preview if there are original files. The operator can page
-  through files and preview PDF, spreadsheets and DOCX in the app
-  ([ADR 0080](0080-in-browser-document-preview.md)).
-- on the right — review fields as widgets by type; a changed field is marked
-  and shows its initial value;
+While a job is in `awaiting_approval` on an Approval step with fields, the right
+pane shows the review fields as widgets by type. A changed field is marked and
+shows its initial value.
+
 - buttons — the step's labels (`approve_label`, `reject_label`), for example
   "Export to accounting" and "Recognize again"; the comment follows the step's rules.
 

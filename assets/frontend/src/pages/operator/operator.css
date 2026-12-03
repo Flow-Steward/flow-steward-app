@@ -54,7 +54,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ADR 0075: submitted values and originals stack above the review fields
+/* ADR 0075: originals and submitted values stack above the review fields
    on narrow screens. From 80rem up, the two panes scroll side by side. */
 .fs-shell-main:has(.fs-operator-review) {
   padding: 0;
@@ -76,7 +76,7 @@
 
 .fs-operator-original[data-layout="pane"] {
   display: flex;
-  flex: 1 1 auto;
+  flex: none;
   flex-direction: column;
   gap: 0;
   min-height: 0;
@@ -109,23 +109,11 @@
   display: none;
 }
 
-/* Keep the preview below long submissions in the same scrolling pane. */
-.fs-operator-review-original > .fs-operator-review-scroll > .fs-operator-original {
-  flex: none;
-}
-
 .fs-operator-review-check {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-}
-
-/* Alone on a wide screen the panel's content keeps a readable width. */
-.fs-operator-review[data-original="none"] .fs-operator-review-scroll > * {
-  width: 100%;
-  max-width: var(--fs-page-width-standard);
-  margin-inline: auto;
 }
 
 /* The panel holds its own visually hidden labels, so none stretches the page. */
@@ -227,18 +215,9 @@
     overflow: hidden;
   }
 
-  /* A job without files: the panel alone. */
-  .fs-operator-review[data-original="none"] {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .fs-operator-review-original {
     border-right: 1px solid var(--fs-border-subtle);
     border-bottom: 0;
-  }
-
-  .fs-operator-original-canvas {
-    max-height: none;
   }
 
   .fs-operator-review-scroll {

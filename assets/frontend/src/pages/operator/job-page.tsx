@@ -19,8 +19,8 @@ import { fetchJobReview, fetchOperatorSection } from "./api";
 import { isTypingTarget, operatorJobPath, queueListFilters, sectionListPath } from "./queue";
 import { OperatorJobView, SubmittedValues } from "./operator-job-view";
 import { OperatorPageHead } from "./operator-page-shell";
-import { OperatorReviewPanel } from "./review-panel";
-import { operatorJobHasFinished, reviewFileUrl, reviewPageDecides, type JobReview } from "./review-model";
+import { OperatorReviewPanel, ReviewOriginal } from "./review-panel";
+import { operatorJobHasFinished, reviewFileUrl, reviewPageDecides, submittedOriginals, type JobReview } from "./review-model";
 import "./operator.css";
 
 const JOB_REVIEW_REFRESH_MS = 5_000;
@@ -234,8 +234,11 @@ export function OperatorJobPage() {
     );
   }
   if (data?.gate?.review && (data.access === "decide" || data.access === "read")) {
-    // The submission and originals share the left pane. The review fields and
-    // decision controls stay together on the right.
+    const fields = section.data.operator.form_fields;
+    const inputs = data.job_values?.inputs ?? {};
+    const capturedOriginals = data.gate.review.original;
+    const hasCapturedOriginals = capturedOriginals.length > 0;
+    const originals = hasCapturedOriginals ? capturedOriginals : submittedOriginals(fields, inputs);
     return (
       <OperatorReviewPanel
         back={{ to: listPath, label: t("react.operator_queue.back", "Back to {title}", { title: section.data.title }) }}
@@ -254,10 +257,9 @@ export function OperatorJobPage() {
         }}
         onDecided={refreshAfterDecision}
         onSkip={openNext}
+        original={<ReviewOriginal files={originals} jobId={hasCapturedOriginals ? data.gate.job_id : jobId} layout="pane" />}
         review={data}
-        submitted={
-          <SubmittedValues fields={section.data.operator.form_fields} inputs={data.job_values?.inputs ?? {}} jobId={jobId} />
-        }
+        submitted={<SubmittedValues fields={fields} inputs={inputs} jobId={jobId} originals={originals} />}
       />
     );
   }
