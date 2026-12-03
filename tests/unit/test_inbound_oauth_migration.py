@@ -176,5 +176,6 @@ def test_database_status_reports_the_migration_as_pending_despite_a_stamped_fing
         "20261122130000_connection_poll_delivery.sql",
         "20261122140000_system_email_sender.sql",
         "20261122150000_connection_credentials_from.sql",
+        "20261203120000_jobs_queue_delivery_count_columns.sql",
     ]
     assert status["needs_upgrade"] is True

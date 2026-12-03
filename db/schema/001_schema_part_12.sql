@@ -634,3 +634,28 @@ ALTER TABLE ONLY public.personal_access_tokens
     ADD COLUMN expiry_reminder_sent_at timestamp with time zone;
 ALTER TABLE ONLY public.oauth_grants
     ADD COLUMN expiry_reminder_sent_at timestamp with time zone;
+
+-- Queue-delivery counts (monitoring summary, project overview) without reading
+-- jobs.meta. meta is large and toasted (workflow_resume alone can be tens of MB),
+-- so a count that reads meta->'queue_delivery' decompresses every job. These two
+-- columns copy the two fields the counts need. Stored generated columns are
+-- recomputed only by an UPDATE that sets meta, from the value being written, so
+-- status and heartbeat updates do not read meta for them (an expression index
+-- would). The partial index holds only the jobs a count can include: pending,
+-- delivery retrying, unacknowledged dead-lettered, and unacknowledged
+-- failed-after-delivery jobs. See core/application/jobs/queue_delivery_queries.py.
+-- Migration 20261203120000_jobs_queue_delivery_count_columns.sql adds the same.
+ALTER TABLE ONLY public.jobs
+    ADD COLUMN meta_queue_delivery_state text
+        GENERATED ALWAYS AS (((meta -> 'queue_delivery'::text) ->> 'state'::text)) STORED;
+ALTER TABLE ONLY public.jobs
+    ADD COLUMN meta_queue_delivery_succeeded text
+        GENERATED ALWAYS AS (((meta -> 'queue_delivery'::text) ->> 'delivery_succeeded'::text)) STORED;
+
+CREATE INDEX idx_jobs_queue_delivery_counts ON public.jobs USING btree (project_id)
+    WHERE ((deleted_at IS NULL) AND (
+        (lower(status) = 'pending'::text)
+        OR (meta_queue_delivery_state = 'retrying_delivery'::text)
+        OR ((meta_queue_delivery_state = 'dead_lettered'::text) AND (acknowledged_at IS NULL))
+        OR ((meta_queue_delivery_succeeded = 'true'::text) AND (acknowledged_at IS NULL)
+            AND (lower(status) = ANY (ARRAY['failed'::text, 'max_iterations'::text, 'retryable_interrupted_step'::text])))));

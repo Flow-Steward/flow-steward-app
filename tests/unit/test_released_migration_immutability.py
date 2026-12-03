@@ -98,6 +98,12 @@ def test_upgrade_preflight_accepts_the_0_9_23_baseline() -> None:
     assert baseline_0_9_23 in upgrade_preflight._released_baselines(ROOT)
 
 
+def test_upgrade_preflight_accepts_the_0_9_36_baseline() -> None:
+    """0.9.24 through 0.9.36 shipped this baseline; the jobs count columns replaced it."""
+    baseline_0_9_36 = "bee01d39d2fb3719ae8e6abd6af2a7393ee0fca3daf99cdadcb4a4718c524b28"  # pragma: allowlist secret - a schema fingerprint
+    assert baseline_0_9_36 in upgrade_preflight._released_baselines(ROOT)
+
+
 def test_editing_a_released_migration_still_fails_the_upgrade_closed(tmp_path: Path) -> None:
     """The guard above replaces nothing: drift must still stop an upgrade."""
     migrations = tmp_path / "db" / "migrations"

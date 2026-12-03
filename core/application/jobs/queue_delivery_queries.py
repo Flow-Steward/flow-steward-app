@@ -217,25 +217,44 @@ def load_queue_delivery_counts(
         if callable(column_exists) and column_exists("jobs", "acknowledged_at")
         else sql.SQL("")
     )
-    where_sql = sql.SQL("WHERE {}").format(sql.SQL(" AND ").join(where)) if where else sql.SQL("")
+    # jobs.meta is large and toasted, so reading meta->'queue_delivery' here
+    # decompressed every job (1.7 s on a 700-job demo). The two
+    # meta_queue_delivery_* columns are stored copies of the fields the counts
+    # read, so no count touches meta. The row filter below admits every row any
+    # FILTER can count (it is their union, loosened), and it is the predicate of
+    # idx_jobs_queue_delivery_counts, so PostgreSQL reads only that small index's
+    # rows. Keep the filter and the index predicate (db/schema part 12) identical.
+    where.append(
+        sql.SQL("""(
+            LOWER(status) = 'pending'
+            OR meta_queue_delivery_state = 'retrying_delivery'
+            OR (meta_queue_delivery_state = 'dead_lettered' {acknowledged_filter})
+            OR (
+                meta_queue_delivery_succeeded = 'true'
+                {acknowledged_filter}
+                AND LOWER(status) IN ('failed', 'max_iterations', 'retryable_interrupted_step')
+            )
+        )""").format(acknowledged_filter=acknowledged_filter)
+    )
+    where_sql = sql.SQL("WHERE {}").format(sql.SQL(" AND ").join(where))
     with bl.conn.cursor() as cur:
         cur.execute(
             sql.SQL("""
             SELECT
                 COUNT(*) FILTER (
                     WHERE LOWER(COALESCE(status, '')) = 'pending'
-                      AND COALESCE(meta->'queue_delivery'->>'state', 'queued') <> 'retrying_delivery'
+                      AND COALESCE(meta_queue_delivery_state, 'queued') <> 'retrying_delivery'
                 )::int AS queued_pending_jobs,
                 COUNT(*) FILTER (
-                    WHERE COALESCE(meta->'queue_delivery'->>'state', '') = 'retrying_delivery'
+                    WHERE COALESCE(meta_queue_delivery_state, '') = 'retrying_delivery'
                 )::int AS retrying_delivery_jobs,
                 COUNT(*) FILTER (
-                    WHERE COALESCE(meta->'queue_delivery'->>'state', '') = 'dead_lettered'
+                    WHERE COALESCE(meta_queue_delivery_state, '') = 'dead_lettered'
                       {acknowledged_filter}
                 )::int AS dead_lettered_jobs,
                 COUNT(*) FILTER (
-                    WHERE COALESCE(meta->'queue_delivery'->>'delivery_succeeded', 'false') = 'true'
-                      AND COALESCE(meta->'queue_delivery'->>'state', '') <> 'dead_lettered'
+                    WHERE COALESCE(meta_queue_delivery_succeeded, 'false') = 'true'
+                      AND COALESCE(meta_queue_delivery_state, '') <> 'dead_lettered'
                       {acknowledged_filter}
                       AND LOWER(COALESCE(status, '')) IN (
                         'failed',

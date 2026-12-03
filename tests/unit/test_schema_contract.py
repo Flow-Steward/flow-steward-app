@@ -317,6 +317,10 @@ def _canonical_runtime_index_rows() -> list[tuple[str, str]]:
             "idx_mcp_connector_oauth_states_expiry",
             "CREATE INDEX idx_mcp_connector_oauth_states_expiry ON public.mcp_connector_oauth_states USING btree (expires_at) WHERE (consumed_at IS NULL)",
         ),
+        (
+            "idx_jobs_queue_delivery_counts",
+            "CREATE INDEX idx_jobs_queue_delivery_counts ON public.jobs USING btree (project_id) WHERE ((deleted_at IS NULL) AND ((lower(status) = 'pending'::text) OR (meta_queue_delivery_state = 'retrying_delivery'::text) OR ((meta_queue_delivery_state = 'dead_lettered'::text) AND (acknowledged_at IS NULL)) OR ((meta_queue_delivery_succeeded = 'true'::text) AND (acknowledged_at IS NULL) AND (lower(status) = ANY (ARRAY['failed'::text, 'max_iterations'::text, 'retryable_interrupted_step'::text])))))",
+        ),
     ]
 
 
