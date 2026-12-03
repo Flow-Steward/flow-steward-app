@@ -566,13 +566,22 @@ class TestExtensionDescriptorSchema:
         assert result["valid"] is False
         assert any(e["path"] == "runtime.compatibility.platform_min" for e in result["errors"])
 
-    def test_descriptor_requiring_producer_declared_media_types_needs_host_1_12(self, tmp_path):
+    @pytest.mark.parametrize(
+        ("platform_min", "previous_version"),
+        [
+            pytest.param("1.12.0", "1.11.0", id="producer-declared-media-types"),
+            pytest.param("1.13.0", "1.12.0", id="connection-form-sections"),
+        ],
+    )
+    def test_descriptor_rejects_host_before_required_contract(
+        self, tmp_path, platform_min, previous_version
+    ):
         descriptor = self._descriptor_data()
-        descriptor["runtime"]["compatibility"]["platform_min"] = "1.12.0"
+        descriptor["runtime"]["compatibility"]["platform_min"] = platform_min
         descriptor_path = self._write_descriptor_fixture(tmp_path, descriptor)
 
         previous_host = validate_extension_descriptor_file(
-            descriptor_path, platform_version="1.11.0"
+            descriptor_path, platform_version=previous_version
         )
         assert any(
             error["path"] == "runtime.compatibility.platform_min"
