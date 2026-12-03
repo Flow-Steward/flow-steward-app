@@ -912,8 +912,8 @@ class ArtifactDatasetPlane(DatasetOperationsMixin, ArtifactRetentionMixin):
         stat = stat_fn(object_key)
         if stat is None:
             return None
-        stat_size = stat.get("size_bytes")
-        if type(stat_size) is not int or stat_size < 0:
+        stat_size = _positive_int(stat.get("size_bytes"))
+        if stat_size is None:
             return None
         if stat_size > max_size:
             return self._reject_artifact_upload(

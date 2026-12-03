@@ -600,12 +600,6 @@ def _normalize_artifacts(
                 scope=_normalize_scope(row.get("scope")),
             )
         )
-        if (
-            default_role == "output"
-            and normalized[-1]["role"] == "output"
-            and row.get("presentation_accepts_media_type") is True
-        ):
-            normalized[-1]["presentation_accepts_media_type"] = True
     return normalized
 
 

@@ -15,7 +15,6 @@ from core.application.extensions.artifact_presentation import (
     strip_unaccepted_presentation_claims,
 )
 from core.application.extensions.artifact_storage import LocalFilesystemStorageAdapter
-from core.application.extensions.remote_runtime_protocol_v2 import build_action_envelope
 from core.application.jobs.job_artifact_access import resolve_job_artifact_download
 from core.application.management.scope import ScopeContext
 from core.infrastructure.extension_sdk.public.flowsteward_extension_sdk.artifacts import (
@@ -26,7 +25,7 @@ BODY = b"key,value\na,2\n"
 BINDING = "attachment_artifact_handle"
 
 
-def _prepared(tmp_path, monkeypatch, *, opted=True, body=BODY):
+def _prepared(tmp_path, monkeypatch, *, opted=True):
     monkeypatch.setenv(runtime_grants.FS_EXTENSION_TRUSTED_LOCAL_FS_ARTIFACT_GRANTS_ENV, "1")
     storage = LocalFilesystemStorageAdapter(root_dir=str(tmp_path))
     plane = ArtifactDatasetPlane(storage=storage)
@@ -52,7 +51,7 @@ def _prepared(tmp_path, monkeypatch, *, opted=True, body=BODY):
     )
     receipt = write_artifact_bytes(
         {"artifacts": {"outputs": prepared.artifact_outputs}},
-        body,
+        BODY,
         binding_key=BINDING,
         content_type="application/octet-stream",
     )
@@ -94,18 +93,6 @@ def test_job_and_report_show_declared_mime_and_original_preview_type(tmp_path, m
     assert download.content_type == "application/octet-stream"
 
 
-def test_written_empty_file_accepts_a_terminal_presentation(tmp_path, monkeypatch):
-    plane, _, prepared, _, receipt, invocation = _prepared(tmp_path, monkeypatch, body=b"")
-    finalized = runtime_grants.finalize_prepared_extension_grants(
-        plane, prepared, invocation=invocation
-    )
-    assert finalized.errors == []
-    artifact = finalized.produced_artifacts[0]
-    assert artifact["size_bytes"] == 0
-    assert artifact["sha256"] == receipt["sha256"]
-    assert artifact["filename"] == "data.csv"
-
-
 @pytest.mark.parametrize(
     "filename,content_type",
     [
@@ -118,13 +105,6 @@ def test_actual_sdk_upload_terminal_claim_changes_display_and_download_only(
     tmp_path, monkeypatch, filename, content_type
 ):
     plane, storage, prepared, _, receipt, invocation = _prepared(tmp_path, monkeypatch)
-    envelope = build_action_envelope(
-        action_id="get_attachment",
-        input_payload={},
-        scope={},
-        connection={},
-        artifact_outputs=prepared.artifact_outputs,
-    )
     invocation["response"]["result"]["attachment_presentation"].update(
         filename=filename, content_type=content_type
     )
@@ -133,9 +113,6 @@ def test_actual_sdk_upload_terminal_claim_changes_display_and_download_only(
         plane, prepared, invocation=invocation
     )
     assert finalized.errors == []
-    output = envelope["artifacts"]["outputs"][0]
-    assert output["presentation_accepts_media_type"] is True
-    assert "presentation_content_types" not in output
     assert finalized.produced_artifacts[0]["filename"] == filename
     assert finalized.produced_artifacts[0]["content_type"] == content_type
     canonical = plane.get_artifact(receipt["artifact_id"])

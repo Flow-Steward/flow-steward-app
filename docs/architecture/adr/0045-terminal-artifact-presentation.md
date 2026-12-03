@@ -62,9 +62,7 @@ grants or ownership. Original lifecycle cleanup also removes the sidecar.
 Filename is a bounded basename without path separators, traversal segments, NUL,
 CR/LF or other control characters. The producer supplies the MIME type for each
 file. Core validates the bare type and subtype syntax from [RFC 6838](https://www.rfc-editor.org/rfc/rfc6838.html#section-4.2)
-and stores the declaration as metadata. An opted-in fresh output descriptor can
-advertise `presentation_accepts_media_type: true`. Extensions can use the binary
-MIME type with older hosts that lack this capability.
+and stores the declaration as metadata.
 
 The browser download serves an [attachment](https://www.rfc-editor.org/rfc/rfc6266.html#section-4.2).
 The declared MIME type sets the attachment response type for data formats.
