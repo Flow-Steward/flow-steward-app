@@ -468,7 +468,7 @@ it("shows workflow test run outputs artifacts and per-step payload details", asy
     expect(mockedTestRunWorkflow).not.toHaveBeenCalled();
     expect(screen.queryByTestId("workflow-test-run-results")).not.toBeInTheDocument();
     expect(localStorage.getItem("fs.workflow-run-job.weekly_report")).toBeNull();
-    fireEvent.click(await screen.findByRole("button", { name: "Results", exact: true }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Results$/ }));
     await waitFor(() => expect(screen.getByRole("dialog", { name: "Workflow results" })).toBeVisible());
     expect(screen.queryByRole("dialog", { name: "Test Run results" })).not.toBeInTheDocument();
   });
