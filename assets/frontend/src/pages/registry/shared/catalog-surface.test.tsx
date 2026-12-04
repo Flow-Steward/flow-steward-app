@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { act, render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
@@ -225,6 +225,60 @@ describe("RegistryCatalogSurface", () => {
       guardrail_id: "no-secrets",
       display_name: "No Secrets",
     });
+  });
+
+  it.each([
+    ["agents", "agent_id", "Agent"],
+    ["skills", "skill_id", "Skill"],
+  ])("validates all %s catalog rows in one request and preserves their badges", async (kind, idKey, label) => {
+    const endpoint = `/api/${kind}`;
+    const categories = Promise.withResolvers<Array<{ id: string; label: string }>>();
+    mockedFetchRegistryList.mockResolvedValue([
+      { [idKey]: "ready", display_name: "Ready row", category: "data" },
+      { [idKey]: "invalid", display_name: "Invalid row" },
+      { [idKey]: "removed", display_name: "Removed row" },
+    ]);
+    mockedFetchJson.mockImplementation(async (url) => {
+      switch (url) {
+        case "/api/catalog-categories":
+          return categories.promise;
+        case `${endpoint}/contract-validation/batch`:
+          return { statuses: { ready: "ok", invalid: "error" } };
+        case `${endpoint}/ready/contract-validation`:
+          return { validation: { errors: [], warnings: [{ code: "fixture_warning" }] } };
+        case `${endpoint}/invalid/contract-validation`:
+          return { validation: { errors: [{ code: "fixture_error" }] } };
+        case `${endpoint}/removed/contract-validation`:
+          throw new Error("Row no longer available");
+        default:
+          return {};
+      }
+    });
+    renderCatalogSurface({
+      createLabel: label,
+      endpoint,
+      idKey,
+      listGridId: `${kind}-grid`,
+      listQueryKey: ["registry", kind],
+      routerEntry: `/registry/${kind}`,
+    });
+
+    const ready = await screen.findByRole("row", { name: /Ready row/ });
+    const invalid = screen.getByRole("row", { name: /Invalid row/ });
+    const removed = screen.getByRole("row", { name: /Removed row/ });
+    await waitFor(() => expect(within(ready).getByText("ok")).toBeVisible());
+    expect(within(invalid).getByText("error")).toBeVisible();
+    expect(within(removed).getByText("error")).toBeVisible();
+
+    categories.resolve([{ id: "data", label: "Data services" }]);
+    await waitFor(() => expect(within(ready).getByText("Data services")).toBeVisible());
+    await waitFor(() => expect(within(ready).getByText("ok")).toBeVisible());
+
+    const validationCalls = mockedFetchJson.mock.calls.filter(([url]) => String(url).includes("/contract-validation"));
+    expect(validationCalls.map(([url]) => url)).toEqual([`${endpoint}/contract-validation/batch`]);
+    const [, options] = validationCalls[0];
+    expect(options?.method).toBe("POST");
+    expect(JSON.parse(String(options?.body))).toEqual({ ids: ["ready", "invalid", "removed"] });
   });
 
   it("keeps operator-readable catalogs read-only", async () => {

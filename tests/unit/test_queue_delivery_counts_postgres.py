@@ -277,7 +277,7 @@ def test_migration_adds_the_columns_and_index_idempotently(audit_db) -> None:
                   JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
                  WHERE a.attrelid = 'public.jobs'::regclass
                    AND a.attgenerated = 's'
-                   AND a.attname LIKE 'meta_queue_delivery_%'
+                   AND a.attname IN ('meta_queue_delivery_state', 'meta_queue_delivery_succeeded')
                 """
             )
         }

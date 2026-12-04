@@ -25,6 +25,11 @@ from core.application.management.query_models import (
     AgentRecordView,
     AgentValidationView,
 )
+from core.application.management.registry_contract_batch import (
+    RegistryContractBatchRequest,
+    RegistryContractBatchView,
+    registry_contract_statuses,
+)
 from core.application.registry.contract_validation import validate_agent_skill_compatibility
 from core.entrypoints.admin._registry_scope import assert_row_in_account_scope, request_scope
 from core.entrypoints.admin._service_errors import raise_service_http_error, service_db_getter
@@ -186,6 +191,18 @@ def get_agent(agent_id: str, request: Request):
         return _agent_command_service().get_agent(agent_id, scope=request_scope(request))
     except ServiceError as exc:
         raise_service_http_error(exc)
+
+
+@router.post("/contract-validation/batch", response_model=RegistryContractBatchView)
+def get_agent_contract_validation_batch(
+    request: Request, body: RegistryContractBatchRequest
+) -> RegistryContractBatchView:
+    """Read contract statuses for the requested agents."""
+    service = _agent_command_service()
+    scope = request_scope(request)
+    return registry_contract_statuses(
+        body.ids, validate=lambda entity_id: service.validate_agent(entity_id, scope=scope)
+    )
 
 
 @router.get(

@@ -659,3 +659,33 @@ CREATE INDEX idx_jobs_queue_delivery_counts ON public.jobs USING btree (project_
         OR ((meta_queue_delivery_state = 'dead_lettered'::text) AND (acknowledged_at IS NULL))
         OR ((meta_queue_delivery_succeeded = 'true'::text) AND (acknowledged_at IS NULL)
             AND (lower(status) = ANY (ARRAY['failed'::text, 'max_iterations'::text, 'retryable_interrupted_step'::text])))));
+
+-- Project the fields used before a resume worker reserves a job. The generated
+-- expression passes the resume object once, including when it contains a large
+-- execution snapshot. The claim object has only the eight scalar fields.
+CREATE FUNCTION public.job_workflow_resume_claim_fields(resume jsonb)
+RETURNS jsonb
+LANGUAGE sql
+IMMUTABLE
+STRICT
+PARALLEL SAFE
+SET search_path = pg_catalog
+AS $$
+    SELECT jsonb_object(ARRAY[
+        'state', resume ->> 'state',
+        'revision', resume ->> 'revision',
+        'retry_not_before', resume ->> 'retry_not_before',
+        'lease_expires_at', resume ->> 'lease_expires_at',
+        'finalizer_token', resume ->> 'finalizer_token',
+        'finalizer_expires_at', resume ->> 'finalizer_expires_at',
+        'publish_token', resume ->> 'publish_token',
+        'publish_lease_expires_at', resume ->> 'publish_lease_expires_at'
+    ]);
+$$;
+
+-- Add both stored columns in one ALTER so this migration needs one table rewrite.
+ALTER TABLE ONLY public.jobs
+    ADD COLUMN meta_workflow_resume_claim jsonb
+        GENERATED ALWAYS AS (public.job_workflow_resume_claim_fields(meta -> 'workflow_resume')) STORED,
+    ADD COLUMN meta_queue_delivery_dead_lettered_at text
+        GENERATED ALWAYS AS ((meta -> 'queue_delivery') ->> 'dead_lettered_at') STORED;

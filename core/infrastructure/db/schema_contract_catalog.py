@@ -238,6 +238,9 @@ REQUIRED_RUNTIME_COLUMNS: tuple[tuple[str, str], ...] = (
     # (migration 20261203120000).
     ("jobs", "meta_queue_delivery_state"),
     ("jobs", "meta_queue_delivery_succeeded"),
+    # Resume claims and queue attention ordering (migration 20261204180000).
+    ("jobs", "meta_workflow_resume_claim"),
+    ("jobs", "meta_queue_delivery_dead_lettered_at"),
     ("external_effect_rate_windows", "scope_hash"),
     ("external_effect_rate_windows", "scope_type"),
     ("external_effect_rate_windows", "account_id"),

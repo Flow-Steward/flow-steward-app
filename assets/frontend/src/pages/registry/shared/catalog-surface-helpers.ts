@@ -315,36 +315,20 @@ export function buildGridRows(
   });
 }
 
-export async function applyContractValidation(
-  endpoint: string,
-  rows: GridEntityRow[],
-): Promise<GridEntityRow[]> {
-  if (endpoint !== "/api/agents" && endpoint !== "/api/skills") {
-    return rows;
-  }
-  const idField = endpoint === "/api/agents" ? "agent_id" : "skill_id";
-  const results = await Promise.allSettled(
-    rows.map(async (row) => {
-      const entityId = normalizeString(row[idField] || row._entity_id);
-      if (!entityId) {
-        throw new Error("missing_id");
-      }
-      const payload = await fetchJson<unknown>(
-        `${endpoint}/${encodeURIComponent(entityId)}/contract-validation`,
-      );
-      return objectOrEmpty(payload).validation || payload;
-    }),
-  );
-  return rows.map((row, index) => {
-    const outcome = results[index];
-    if (outcome.status !== "fulfilled") {
-      return { ...row, _contract: "error" };
-    }
-    const validation = objectOrEmpty(outcome.value);
-    const errors = Array.isArray(validation.errors) ? validation.errors : [];
-    return {
-      ...row,
-      _contract: errors.length ? "error" : "ok",
-    };
-  });
+export async function fetchContractStatuses(endpoint: string, ids: string[]): Promise<RegistryEntity> {
+  const requestedIds = [...new Set(ids.filter(isTruthy))];
+  if (!requestedIds.length) return {};
+
+  const payload = await fetchJson<{ statuses?: unknown }>(`${endpoint}/contract-validation/batch`, {
+    method: "POST",
+    body: JSON.stringify({ ids: requestedIds }),
+  }).catch(() => undefined);
+  return objectOrEmpty(payload?.statuses);
+}
+
+export function applyContractValidation(rows: GridEntityRow[], statuses: RegistryEntity): GridEntityRow[] {
+  return rows.map((row) => ({
+    ...row,
+    _contract: statuses[row._entity_id] === "ok" ? "ok" : "error",
+  }));
 }

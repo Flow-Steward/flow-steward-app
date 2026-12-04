@@ -314,7 +314,10 @@ def test_bootstrap_core_metadata_matches_effective_interface_locale(
 
     assert response.status_code == 200
     body = response.json()
+    assert "changelog" not in body
+    assert set(body["i18n"]) == {"locale", "fallback_locale", "supported_locales", "messages"}
     assert body["i18n"]["locale"] == expected_locale
+    assert body["i18n"]["fallback_locale"] == "en"
     assert body["i18n"]["messages"]["registry.workflow_detail.settings.general"] == expected_title
     settings = {page["page_key"]: page for page in body["settings_pages"]}
     assert settings["general"]["title"] == expected_title

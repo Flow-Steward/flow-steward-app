@@ -726,29 +726,29 @@ class WorkflowResumeRepositoryAdapter:
                       FROM jobs AS candidate
                      WHERE candidate.thread_id IS NOT NULL
                        AND candidate.task_id IS NOT NULL
-                       AND COALESCE(NULLIF(candidate.meta->'workflow_resume'->>'retry_not_before', '')::timestamptz,
+                       AND COALESCE(NULLIF(candidate.meta_workflow_resume_claim->>'retry_not_before', '')::timestamptz,
                                     '-infinity'::timestamptz) <= NOW()
                        AND COALESCE(
-                           (candidate.meta->'workflow_resume'->>'revision')::int,
+                           (candidate.meta_workflow_resume_claim->>'revision')::int,
                            0
                        ) > 0
                        AND (
                            (
                                candidate.status = 'resume_pending'
                                AND COALESCE(
-                                   candidate.meta->'workflow_resume'->>'state',
+                                   candidate.meta_workflow_resume_claim->>'state',
                                    'pending'
                                ) IN ('pending', 'publish_failed')
                            )
                            OR (
                                candidate.status = 'in_progress'
                                AND COALESCE(
-                                   candidate.meta->'workflow_resume'->>'state',
+                                   candidate.meta_workflow_resume_claim->>'state',
                                    ''
                                ) = 'running'
                                AND COALESCE(
                                    NULLIF(
-                                       candidate.meta->'workflow_resume'->>'lease_expires_at',
+                                       candidate.meta_workflow_resume_claim->>'lease_expires_at',
                                        ''
                                    )::timestamptz,
                                    '-infinity'::timestamptz
@@ -767,17 +767,17 @@ class WorkflowResumeRepositoryAdapter:
                                    'awaiting_event'
                                )
                                AND COALESCE(
-                                   candidate.meta->'workflow_resume'->>'state',
+                                   candidate.meta_workflow_resume_claim->>'state',
                                    ''
                                ) = 'finalizing'
                                AND (
                                    COALESCE(
-                                       candidate.meta->'workflow_resume'->>'finalizer_token',
+                                       candidate.meta_workflow_resume_claim->>'finalizer_token',
                                        ''
                                    ) = ''
                                    OR COALESCE(
                                        NULLIF(
-                                           candidate.meta->'workflow_resume'
+                                           candidate.meta_workflow_resume_claim
                                                ->>'finalizer_expires_at',
                                            ''
                                        )::timestamptz,
@@ -788,12 +788,12 @@ class WorkflowResumeRepositoryAdapter:
                        )
                        AND (
                            COALESCE(
-                               candidate.meta->'workflow_resume'->>'publish_token',
+                               candidate.meta_workflow_resume_claim->>'publish_token',
                                ''
                            ) = ''
                            OR COALESCE(
                                NULLIF(
-                                   candidate.meta->'workflow_resume'
+                                   candidate.meta_workflow_resume_claim
                                        ->>'publish_lease_expires_at',
                                    ''
                                )::timestamptz,

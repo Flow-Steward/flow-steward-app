@@ -12580,6 +12580,45 @@ def _scoped_skills_client(monkeypatch, scope_context):
 
 
 class TestRegistryAccountScope:
+    @pytest.mark.parametrize("kind", ["agents", "skills"])
+    def test_batch_contract_validation_preserves_single_read_scope(self, monkeypatch, kind):
+        import core.entrypoints.admin.agents as agent_routes
+        import core.entrypoints.admin.skills as skill_routes
+
+        scope = normalize_scope(account_id="account-A")
+        entity_type = "agent" if kind == "agents" else "skill"
+        own_id = f"acctA_{entity_type}"
+        global_id = f"global_{entity_type}"
+        foreign_id = f"acctB_{entity_type}"
+        if kind == "agents":
+            client, _db = _scoped_agents_client(monkeypatch, scope)
+            routes, validation_hook = agent_routes, "_get_agent_validation"
+        else:
+            client, db = _scoped_skills_client(monkeypatch, scope)
+            db.skills[own_id] = {"skill_id": own_id, "account_id": "account-A"}
+            routes, validation_hook = skill_routes, "_get_skill_validation"
+
+        validations = {
+            own_id: {"valid": True, "errors": [], "warnings": [{"code": "fixture_warning"}]},
+            global_id: {"valid": False, "errors": [{"code": "fixture_error"}], "warnings": []},
+        }
+        validate = MagicMock(side_effect=lambda _db, entity_id, **_kwargs: validations[entity_id])
+        monkeypatch.setattr(routes, validation_hook, validate)
+        for entity_id, validation in validations.items():
+            single = client.get(f"/api/{kind}/{entity_id}/contract-validation")
+            assert single.status_code == 200
+            assert single.json() == {f"{entity_type}_id": entity_id, "validation": validation}
+        validate.reset_mock()
+
+        response = client.post(
+            f"/api/{kind}/contract-validation/batch",
+            json={"ids": [foreign_id, own_id, "missing", global_id, own_id]},
+        )
+
+        assert response.status_code == 200
+        assert response.json() == {"statuses": {own_id: "ok", global_id: "error"}}
+        assert [call.args[1] for call in validate.call_args_list] == [own_id, global_id]
+
     @pytest.mark.parametrize("path", ["/api/agents", "/api/agents?search=agent"])
     def test_list_agents_hides_foreign_account_rows(self, monkeypatch, path):
         scope = normalize_scope(account_id="account-A")

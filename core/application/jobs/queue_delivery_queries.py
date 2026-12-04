@@ -405,7 +405,7 @@ def load_queue_delivery_attention_jobs(
         (
             (
                 LOWER(COALESCE(j.status, '')) = 'triage_needed'
-                AND COALESCE(j.meta->'queue_delivery'->>'state', '') = 'dead_lettered'
+                AND j.meta_queue_delivery_state = 'dead_lettered'
             )
             OR
             (
@@ -414,8 +414,8 @@ def load_queue_delivery_attention_jobs(
                     'max_iterations',
                     'retryable_interrupted_step'
                 )
-                AND COALESCE(j.meta->'queue_delivery'->>'delivery_succeeded', 'false') = 'true'
-                AND COALESCE(j.meta->'queue_delivery'->>'state', '') <> 'dead_lettered'
+                AND j.meta_queue_delivery_succeeded = 'true'
+                AND j.meta_queue_delivery_state IS DISTINCT FROM 'dead_lettered'
             )
         )
         """)
@@ -431,6 +431,8 @@ def load_queue_delivery_attention_jobs(
     if callable(column_exists) and column_exists("jobs", "acknowledged_at"):
         where.append(sql.SQL("j.acknowledged_at IS NULL"))
     params.append(max(1, min(25, _coerce_int(limit, 5))))
+    # Select the page with stored queue-delivery fields and the legacy text
+    # ordering. Only the selected jobs need their full queue-delivery payload.
     with bl.conn.cursor() as cur:
         cur.execute(
             sql.SQL("""
@@ -452,23 +454,25 @@ def load_queue_delivery_attention_jobs(
                 j.finished_at,
                 j.acknowledged_at,
                 j.meta->'queue_delivery' AS queue_delivery
-            FROM jobs j
+            FROM (
+                SELECT
+                    j.id,
+                    CASE WHEN j.meta_queue_delivery_state = 'dead_lettered'
+                        THEN 0 ELSE 1 END AS attention_priority,
+                    COALESCE(
+                        j.meta_queue_delivery_dead_lettered_at,
+                        j.finished_at::text,
+                        j.started_at::text,
+                        j.queued_at::text
+                    ) AS attention_at
+                FROM jobs j
+                WHERE {where}
+                ORDER BY attention_priority ASC, attention_at DESC NULLS LAST, j.id ASC
+                LIMIT %s
+            ) page
+            JOIN jobs j ON j.id = page.id
             LEFT JOIN projects p ON p.id = j.project_id
-            WHERE {where}
-            ORDER BY
-                CASE
-                    WHEN COALESCE(j.meta->'queue_delivery'->>'state', '') = 'dead_lettered'
-                    THEN 0
-                    ELSE 1
-                END ASC,
-                COALESCE(
-                    j.meta->'queue_delivery'->>'dead_lettered_at',
-                    j.finished_at::text,
-                    j.started_at::text,
-                    j.queued_at::text
-                ) DESC NULLS LAST,
-                j.id ASC
-            LIMIT %s
+            ORDER BY page.attention_priority ASC, page.attention_at DESC NULLS LAST, page.id ASC
             """).format(where=sql.SQL(" AND ").join(where)),
             tuple(params),
         )

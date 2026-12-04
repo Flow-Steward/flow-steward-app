@@ -37,6 +37,17 @@ def test_maintenance_allows_required_read_and_session_surfaces(method: str, path
     assert maintenance_request_decision(method, path, authenticated=True).allowed is True
 
 
+@pytest.mark.parametrize("kind", ["agents", "skills"])
+def test_maintenance_allows_registry_contract_batch_reads_only(kind: str) -> None:
+    catalog = f"/api/{kind}"
+    batch = f"{catalog}/contract-validation/batch"
+
+    assert maintenance_request_decision("POST", batch, authenticated=True).allowed
+    assert not maintenance_request_decision("DELETE", batch, authenticated=True).allowed
+    assert not maintenance_request_decision("POST", catalog, authenticated=True).allowed
+    assert not maintenance_request_decision("POST", f"{batch}/other", authenticated=True).allowed
+
+
 @pytest.mark.parametrize(
     ("method", "path"),
     [

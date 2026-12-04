@@ -539,6 +539,21 @@ def test_pending_rows_atomically_reserve_publish_lease() -> None:
     assert connection.commits == 1
 
 
+def test_pending_rows_reads_only_small_claim_fields_before_locking() -> None:
+    repository, connection = _repository(0)
+
+    assert repository.pending_rows(batch_size=3) == []
+
+    sql, _ = connection.calls[0]
+    selection, mutation = sql.split("UPDATE jobs AS job")
+    assert "candidate.meta " not in selection
+    assert "candidate.meta->" not in selection
+    assert "candidate.meta_workflow_resume_claim" in selection
+    assert "ORDER BY candidate.heartbeat_at ASC NULLS FIRST" in selection
+    assert "FOR UPDATE SKIP LOCKED" in selection
+    assert "job.meta" in mutation
+
+
 @pytest.mark.parametrize(("rowcount", "expected"), [(1, True), (0, False)])
 def test_mark_publish_state_uses_revision_token_and_expected_state_cas(
     rowcount: int,
