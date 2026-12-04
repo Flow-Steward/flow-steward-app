@@ -203,7 +203,7 @@ def load_queue_delivery_counts(
             "dead_lettered_jobs": 0,
             "post_claim_execution_failed_jobs": 0,
         }
-    where = []
+    where: list[sql.Composable] = []
     params: list[Any] = []
     normalized_project_id = str(project_id or "").strip()
     if normalized_project_id:
