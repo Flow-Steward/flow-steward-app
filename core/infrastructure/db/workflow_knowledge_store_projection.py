@@ -286,6 +286,18 @@ class WorkflowKnowledgeProjectionMixin:
                     for document, embedding in zip(documents, embeddings, strict=False)
                 }
 
+        # SQL and AGE both replace the scope. Prepare one row per identity for
+        # both writes, keeping the last valid value as the graph merge did.
+        nodes = {
+            str(node.id): node for node in (projection.nodes or []) if str(node.id or "").strip()
+        }
+        edges = {
+            str(edge.id): edge
+            for edge in (projection.edges or [])
+            if str(edge.id or "").strip()
+            and str(edge.source_id or "").strip()
+            and str(edge.target_id or "").strip()
+        }
         node_rows = [
             (
                 normalized_account_id,
@@ -299,8 +311,7 @@ class WorkflowKnowledgeProjectionMixin:
                 _json_dumps(dict(node.metadata or {})),
                 indexed_at,
             )
-            for node in (projection.nodes or [])
-            if str(node.id or "").strip()
+            for node in nodes.values()
         ]
         edge_rows = [
             (
@@ -314,10 +325,7 @@ class WorkflowKnowledgeProjectionMixin:
                 _json_dumps(dict(edge.metadata or {})),
                 indexed_at,
             )
-            for edge in (projection.edges or [])
-            if str(edge.id or "").strip()
-            and str(edge.source_id or "").strip()
-            and str(edge.target_id or "").strip()
+            for edge in edges.values()
         ]
         doc_rows = []
         for document in documents:
@@ -342,14 +350,11 @@ class WorkflowKnowledgeProjectionMixin:
             )
 
         graph_node_rows = []
-        for node in projection.nodes or []:
-            entity_id = str(node.id or "").strip()
-            if not entity_id:
-                continue
+        for entity_id, node in nodes.items():
             metadata = dict(node.metadata or {})
             graph_node_rows.append(
                 {
-                    "id": entity_id,
+                    "id": entity_id.strip(),
                     "account_id": normalized_account_id,
                     "tenant_id": normalized_tenant_id,
                     "project_scope": project_scope,
@@ -359,12 +364,10 @@ class WorkflowKnowledgeProjectionMixin:
                 }
             )
         graph_edge_rows = []
-        for edge in projection.edges or []:
-            if not str(edge.id or "").strip():
-                continue
+        for edge_id, edge in edges.items():
             graph_edge_rows.append(
                 {
-                    "edge_id": str(edge.id),
+                    "edge_id": edge_id,
                     "account_id": normalized_account_id,
                     "tenant_id": normalized_tenant_id,
                     "project_scope": project_scope,

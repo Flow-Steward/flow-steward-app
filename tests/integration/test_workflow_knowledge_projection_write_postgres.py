@@ -41,7 +41,8 @@ def _projection(workflow_id: str, *, steps: int) -> WorkflowKnowledgeProjection:
                 target_id=step_node,
             )
         )
-    # A repeated edge must still be written once, as the former MERGE did.
+    # A repeated node or edge must appear only once in the scope.
+    nodes.append(nodes[0])
     edges.append(edges[0])
     return WorkflowKnowledgeProjection(nodes=nodes, edges=edges)
 
