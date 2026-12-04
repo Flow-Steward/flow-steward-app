@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from functools import lru_cache
 from typing import Any
 
 
@@ -57,6 +58,19 @@ def _canonical(value: Any) -> str:
     )
 
 
+@lru_cache(maxsize=4096)
+def _check_schema_text(canonical_schema: str) -> None:
+    """Validate one canonical schema text against the metaschema, once per text.
+
+    Metaschema validation walks the whole Draft 2020-12 vocabulary and costs
+    milliseconds; a workflow readiness check declares the same few schemas
+    thousands of times. A failure raises every time (exceptions are not cached).
+    """
+    from jsonschema import Draft202012Validator
+
+    Draft202012Validator.check_schema(json.loads(canonical_schema))
+
+
 _TYPE_ALIASES = {
     **dict.fromkeys(("text", "paragraph", "select", "secret"), "string"),
     "json": "object",
@@ -78,8 +92,6 @@ def _type(value: Any) -> str:
 
 def _declaration_views(row: dict, schema: dict | None) -> tuple[str, dict, dict]:
     """Keep declaration constraints separate from legacy response-format defaults."""
-    from jsonschema import Draft202012Validator
-
     raw_type = str(row.get("type") or "string").strip().lower()
     normalized = _type(raw_type)
     authored = schema if schema is not None else row.get("contract_schema")
@@ -98,10 +110,12 @@ def _declaration_views(row: dict, schema: dict | None) -> tuple[str, dict, dict]
         response = {"description": description} if description else {}
     else:
         response = response_field_json_schema(raw_type, description, authored)
-    declaration = json.loads(_canonical(declaration))
-    response = json.loads(_canonical(response))
-    Draft202012Validator.check_schema(declaration)
-    Draft202012Validator.check_schema(response)
+    declaration_text = _canonical(declaration)
+    response_text = _canonical(response)
+    declaration = json.loads(declaration_text)
+    response = json.loads(response_text)
+    _check_schema_text(declaration_text)
+    _check_schema_text(response_text)
     schema_type = declaration.get("type")
     schema_types = schema_type if isinstance(schema_type, list) else [schema_type]
     declared_types = {_type(value) for value in schema_types if isinstance(value, str)}

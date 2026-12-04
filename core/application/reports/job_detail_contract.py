@@ -787,13 +787,16 @@ async def build_job_execution_steps_page(
         )
     )
     messages = _payload_rows(messages_payload, "messages")
-    execution_steps, _selected = build_execution_steps(
-        job=status_payload,
-        runtime=status_payload,
-        messages=messages,
-        workflow_run=section_workflow_run,
-        resolve_artifact=resolve_artifact,
-    )
+    # Each page redacts every leaf of its debug previews: one policy resolution for
+    # the page, not one per leaf (a 50-step page resolved it 830 times).
+    with reuse_resolved_policies():
+        execution_steps, _selected = build_execution_steps(
+            job=status_payload,
+            runtime=status_payload,
+            messages=messages,
+            workflow_run=section_workflow_run,
+            resolve_artifact=resolve_artifact,
+        )
     await _name_step_extensions(execution_steps, job_query_service=job_query_service, scope=scope)
     page = _execution_step_page_meta(
         page_window=page_window,

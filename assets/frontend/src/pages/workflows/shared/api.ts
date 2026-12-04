@@ -478,9 +478,12 @@ export type WorkflowStepContractPreview = {
 export async function fetchWorkflows({
   enabledOnly,
   search,
+  summary = false,
 }: {
   enabledOnly: boolean;
   search: string;
+  /** Leave out each definition body (steps, groups, settings): for name lookups and filters. */
+  summary?: boolean;
 }) {
   const params = new URLSearchParams();
   if (enabledOnly) {
@@ -488,6 +491,9 @@ export async function fetchWorkflows({
   }
   if (search.trim()) {
     params.set("search", search.trim());
+  }
+  if (summary) {
+    params.set("view", "summary");
   }
   const suffix = params.toString() ? `?${params.toString()}` : "";
   return fetchJson<WorkflowListItem[]>(`/api/workflows${suffix}`, { cache: "no-store" });

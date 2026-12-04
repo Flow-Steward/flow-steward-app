@@ -366,7 +366,7 @@ export function WorkflowsListPage() {
 
   const workflowsQuery = useQuery({
     queryKey: [...queryKeys.workflowsList({ search: deferredSearch, enabledOnly }), projectFilter.accountId],
-    queryFn: () => fetchWorkflows({ enabledOnly, search: deferredSearch }),
+    queryFn: () => fetchWorkflows({ enabledOnly, search: deferredSearch, summary: true }),
     enabled: canReadRegistry,
     refetchOnMount: "always",
   });

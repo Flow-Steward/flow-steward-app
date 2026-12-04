@@ -13,6 +13,53 @@ from core.infrastructure.db import psycopg_runtime
 
 from .workflow_knowledge_store_common import _json_dumps, _scope_value, _tenant_value, logger
 
+_CREATE_GRAPH_NODES = """
+UNWIND $rows AS row
+CREATE (n:Entity {
+    id: row.id,
+    account_id: row.account_id,
+    tenant_id: row.tenant_id,
+    project_scope: row.project_scope,
+    kind: row.kind,
+    label: row.label,
+    workflow_id: row.workflow_id
+})
+RETURN count(*)
+"""
+
+_CREATE_GRAPH_EDGES = """
+UNWIND $rows AS row
+MATCH (a:Entity)
+WHERE a.id = row.source_id
+  AND a.account_id = row.account_id
+  AND a.tenant_id = row.tenant_id
+  AND a.project_scope = row.project_scope
+MATCH (b:Entity)
+WHERE b.id = row.target_id
+  AND b.account_id = row.account_id
+  AND b.tenant_id = row.tenant_id
+  AND b.project_scope = row.project_scope
+CREATE (a)-[r:RELATES_TO {
+    edge_id: row.edge_id,
+    account_id: row.account_id,
+    tenant_id: row.tenant_id,
+    project_scope: row.project_scope,
+    kind: row.kind,
+    source_id: row.source_id,
+    target_id: row.target_id
+}]->(b)
+RETURN count(*)
+"""
+
+
+def _unique_rows(rows: Sequence[Mapping[str, Any]], key: str) -> list[Mapping[str, Any]]:
+    """Keep the last row per key, as the former MERGE ... SET did."""
+
+    unique: dict[str, Mapping[str, Any]] = {}
+    for row in rows:
+        unique[str(row.get(key) or "")] = row
+    return list(unique.values())
+
 
 class WorkflowKnowledgeProjectionMixin:
     def _clear_scope(self, *, account_id: str, tenant_id: str, project_scope: str) -> None:
@@ -437,31 +484,18 @@ class WorkflowKnowledgeProjectionMixin:
                     """,
                     edge_rows,
                 )
+        # The scope was cleared above, so the graph rows are plain inserts.
+        # MERGE and property-map patterns ({id: row.id, ...}) compile to an
+        # agtype containment filter that no index serves: every batch scanned
+        # the whole Entity label once per row, which made a scope rebuild take
+        # minutes once every project scope was projected. Equality predicates
+        # in WHERE use the idx_entity_* expression indexes instead.
         if graph_node_rows:
-            self._run_write_batch(
-                """
-                UNWIND $rows AS row
-                MERGE (n:Entity {id: row.id, account_id: row.account_id, tenant_id: row.tenant_id, project_scope: row.project_scope})
-                SET n.kind = row.kind,
-                    n.label = row.label,
-                    n.workflow_id = row.workflow_id
-                RETURN count(*)
-                """,
-                rows=graph_node_rows,
-            )
+            self._run_write_batch(_CREATE_GRAPH_NODES, rows=_unique_rows(graph_node_rows, "id"))
         if graph_edge_rows:
             self._run_write_batch(
-                """
-                UNWIND $rows AS row
-                MATCH (a:Entity {id: row.source_id, account_id: row.account_id, tenant_id: row.tenant_id, project_scope: row.project_scope})
-                MATCH (b:Entity {id: row.target_id, account_id: row.account_id, tenant_id: row.tenant_id, project_scope: row.project_scope})
-                MERGE (a)-[r:RELATES_TO {edge_id: row.edge_id, account_id: row.account_id, tenant_id: row.tenant_id, project_scope: row.project_scope}]->(b)
-                SET r.kind = row.kind,
-                    r.source_id = row.source_id,
-                    r.target_id = row.target_id
-                RETURN count(*)
-                """,
-                rows=graph_edge_rows,
+                _CREATE_GRAPH_EDGES,
+                rows=_unique_rows(graph_edge_rows, "edge_id"),
             )
 
     def delete_scope(

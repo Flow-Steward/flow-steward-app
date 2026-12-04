@@ -101,7 +101,12 @@ def test_external_traefik_overlay_removes_the_mcp_forward_header() -> None:
         f"traefik.http.middlewares.{middleware}.headers.customrequestheaders."
         "X-Flow-Steward-Mcp-Forward="
     ) in labels["fs-app"]
-    assert f"traefik.http.routers.{project}-app.middlewares={middleware}@docker" in labels["fs-app"]
+    compress = f"{project}-compress"
+    assert f"traefik.http.middlewares.{compress}.compress=true" in labels["fs-app"]
+    assert (
+        f"traefik.http.routers.{project}-app.middlewares={middleware}@docker,{compress}@docker"
+        in labels["fs-app"]
+    )
     assert f"traefik.http.routers.{project}-mcp.middlewares={middleware}@docker" in labels["fs-mcp"]
 
 
