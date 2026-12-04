@@ -53,7 +53,7 @@ def bootstrap_host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Pat
         _git(origin, "commit", "-m", f"Release {version}")
         _git(origin, "tag", "-a", f"v{version}", "-m", f"Release {version}")
 
-    checkout = tmp_path / "demo.flowsteward.com"
+    checkout = tmp_path / "demo.example.com"
     _init(checkout)
     for name in ("install.sh", "flow-steward"):
         shutil.copy2(ROOT / name, checkout / name)
@@ -146,7 +146,7 @@ def test_fresh_branch_on_an_older_release_commit_still_selects_latest(bootstrap_
 
 def test_independent_install_directories_get_distinct_default_projects(bootstrap_host) -> None:
     checkout, _, _ = bootstrap_host
-    another_checkout = checkout.with_name("another.flowsteward.com")
+    another_checkout = checkout.with_name("another.example.com")
     shutil.copytree(checkout, another_checkout)
 
     first = _run(checkout, "install.sh")

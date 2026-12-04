@@ -571,6 +571,7 @@ def test_v2_lazy_execution_steps_preserves_post_authorization_presentation_reade
                 "role": "output",
                 "filename": "orders.csv",
                 "content_type": "text/csv",
+                "preview_content_type": "application/octet-stream",
                 "size_bytes": 21,
                 "preview_too_large": False,
                 "available": True,

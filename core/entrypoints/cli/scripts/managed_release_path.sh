@@ -1,4 +1,4 @@
-# Sourced by both host launchers. Keep this file compatible with /bin/sh.
+# Managed release path helpers for the installer and CLI. Keep this file compatible with /bin/sh.
 
 flow_steward_public_release_repository="Flow-Steward/flow-steward-app"
 
@@ -79,3 +79,37 @@ flow_steward_can_select_release() (
   tag_commit=$(git -C "$root" rev-parse --verify "refs/tags/v$version^{commit}" 2>/dev/null) || return 0
   [ "$head" != "$tag_commit" ]
 )
+
+# The root launcher executes this dispatcher. Installer callers source only the helpers.
+if [ "${0##*/}" = managed_release_path.sh ] && [ "${1:-}" = --exec-cli ]; then
+  set -eu
+  managed_root=$2
+  shift 2
+  if ! flow_steward_has_managed_release "$managed_root"; then
+    exec "$managed_root/core/entrypoints/cli/scripts/flow_steward_launcher.sh" "$@"
+  fi
+  if [ -n "${FS_INSTALLER_STATE_DIR:-}" ]; then
+    printf '%s\n' "Flow Steward: this directory is bound to its managed release state." >&2
+    exit 4
+  fi
+  if ! managed_checkout=$(flow_steward_managed_checkout "$managed_root"); then
+    printf '%s\n' "Flow Steward: the managed release checkout is pending or unavailable. Rerun ./install.sh." >&2
+    exit 4
+  fi
+  if [ ! -f "$managed_checkout/.flow-steward/compose.env" ]; then
+    printf '%s\n' "Flow Steward: this release has no installation configuration yet. Rerun ./install.sh." >&2
+    exit 4
+  fi
+  if ! flow_steward_read_release_pin "$managed_root"; then
+    printf '%s\n' "Flow Steward: the saved release pin is invalid. Rerun ./install.sh to diagnose it." >&2
+    exit 4
+  fi
+  if [ "${FS_COMPOSE_PROJECT_NAME:-$managed_project}" != "$managed_project" ] ||
+    ! flow_steward_managed_project_matches "$managed_checkout" "$managed_project"; then
+    printf '%s\n' "Flow Steward: this installation is bound to Compose project $managed_project." >&2
+    exit 4
+  fi
+  FS_COMPOSE_PROJECT_NAME=$managed_project
+  export FS_COMPOSE_PROJECT_NAME
+  exec "$managed_checkout/flow-steward" "$@"
+fi

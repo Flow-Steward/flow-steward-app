@@ -169,6 +169,8 @@ def test_mcp_compose_environment_is_a_closed_transport_allowlist() -> None:
         "FS_MCP_ISSUER_URL",
         "FS_MCP_RESOURCE_URL",
         "FS_STACK_ENVIRONMENT",
+        # ADR 0047 decision 3: the public origin supplies the issuer and protected resource.
+        "FS_PUBLIC_BASE_URL",
         "PYTHONPYCACHEPREFIX",
     }
     assert set(production.get("environment") or {}) == OTEL_EXPORT_ENV_NAMES | {

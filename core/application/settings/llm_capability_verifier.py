@@ -10,6 +10,7 @@ import re
 import time
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
+from copy import deepcopy
 from typing import Any
 
 from jsonschema import Draft202012Validator
@@ -254,9 +255,16 @@ def run_capability_suite(
     anthropic = provider_type == "anthropic"
     tools: list[Mapping[str, Any]] = [_PROBE_TOOL]
     if anthropic:
-        from langchain_anthropic.chat_models import convert_to_anthropic_tool
-
-        tools = [convert_to_anthropic_tool(_PROBE_TOOL["function"], strict=True)]
+        # Combined replay uses bind(), which expects an already formatted tool.
+        function = deepcopy(_PROBE_TOOL["function"])
+        tools = [
+            {
+                "name": function["name"],
+                "description": function["description"],
+                "input_schema": function["parameters"],
+                "strict": True,
+            }
+        ]
     # Some Claude models reject forced calls. The prompt asks for the call,
     # and the probe still requires the exact tool name and arguments.
     tool_model = model.bind_tools(

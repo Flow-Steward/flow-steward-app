@@ -4,11 +4,16 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from core.application.management.errors import ServiceConflictError
 from core.application.management.scope import ScopeContext, normalize_scope
+
+if TYPE_CHECKING:
+    from types import SimpleNamespace
+
+    from .install import ExtensionInstallRecord
 
 _TRUST_KEY = "catalog_secret_update_trust"
 _REPOSITORY_PART = re.compile(r"[A-Za-z0-9_.-]+")
@@ -177,3 +182,21 @@ class CatalogSecretUpdate:
             raise ServiceConflictError(
                 "Extension installation was removed during the catalog update"
             )
+
+
+def require_catalog_update_target(
+    update: CatalogSecretUpdate | None,
+    current_install: ExtensionInstallRecord | SimpleNamespace | None,
+) -> None:
+    """Reject an update if its installation or pinned release changed during download."""
+    if update is None:
+        return
+    if (
+        current_install is None
+        or getattr(current_install, "install_id", None) != update.install_id
+        or (
+            update.expected_release_id is not None
+            and current_install.release_id != update.expected_release_id
+        )
+    ):
+        raise ServiceConflictError("Extension installation changed during the catalog update")

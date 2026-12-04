@@ -171,6 +171,7 @@ def test_every_compact_lifecycle_store_holds_the_installation_lock() -> None:
         "configuration_service",
         "stack_service",
         "backup_command_service",
+        "_build_backup_service",
         "maintenance_service",
         "environment_service",
     }
