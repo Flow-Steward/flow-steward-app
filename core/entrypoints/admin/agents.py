@@ -193,7 +193,7 @@ def get_agent(agent_id: str, request: Request):
         raise_service_http_error(exc)
 
 
-@router.post("/contract-validation/batch", response_model=RegistryContractBatchView)
+@router.post("/contract-validation/batch")
 def get_agent_contract_validation_batch(
     request: Request, body: RegistryContractBatchRequest
 ) -> RegistryContractBatchView:
