@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from uuid import uuid4
+
 import pytest
 
-from core.application.tooling.db.upgrade_db import upgrade_database
 from core.application.workflows.knowledge_projection_models import (
     WorkflowKnowledgeEdge,
     WorkflowKnowledgeNode,
@@ -11,11 +12,11 @@ from core.application.workflows.knowledge_projection_models import (
 from core.infrastructure.db.workflow_knowledge_store import (
     PostgresAgeWorkflowKnowledgeStore,
 )
-from tests import _disposable_db
+from tests._disposable_db import DisposableDatabase
 
 _ACCOUNT_ID = "00000000-0000-0000-0000-000000000002"
-_PROJECT_A = "11111111-1111-1111-1111-111111111111"
-_PROJECT_B = "22222222-2222-2222-2222-222222222222"
+_PROJECT_A = str(uuid4())
+_PROJECT_B = str(uuid4())
 
 
 def _projection(workflow_id: str, *, steps: int) -> WorkflowKnowledgeProjection:
@@ -74,41 +75,32 @@ def _scope_graph(
 
 
 @pytest.mark.integration
-def test_projection_rewrite_replaces_scope_graph_without_crossing_scopes() -> None:
+def test_projection_rewrite_replaces_scope_graph_without_crossing_scopes(
+    disposable_db: DisposableDatabase,
+) -> None:
     """Rebuilding a scope must replace its graph exactly and leave other scopes intact."""
 
-    reason = _disposable_db.unavailable_reason()
-    if reason:
-        pytest.skip(f"disposable canonical PostgreSQL unavailable: {reason}")
-
-    database = _disposable_db.start_disposable_db()
+    store = PostgresAgeWorkflowKnowledgeStore(dsn=disposable_db.dsn)
     try:
-        with _disposable_db.redirected_to(database):
-            upgrade_database(
-                dsn=database.dsn,
-                author="workflow-knowledge-projection-write-test",
-                maintenance_confirmed=True,
-            )
-            store = PostgresAgeWorkflowKnowledgeStore(dsn=database.dsn)
-
-            # Both scopes hold the same entity ids, as project scopes do for
-            # account-wide workflows.
-            for project_id in (_PROJECT_A, _PROJECT_B):
-                store.upsert_projection(
-                    projection=_projection("shared", steps=3),
-                    account_id=_ACCOUNT_ID,
-                    project_id=project_id,
-                )
+        # Both scopes hold the same entity ids, as project scopes do for
+        # account-wide workflows.
+        for project_id in (_PROJECT_A, _PROJECT_B):
             store.upsert_projection(
-                projection=_projection("shared", steps=2),
+                projection=_projection("shared", steps=3),
                 account_id=_ACCOUNT_ID,
-                project_id=_PROJECT_A,
+                project_id=project_id,
             )
+        store.upsert_projection(
+            projection=_projection("shared", steps=2),
+            account_id=_ACCOUNT_ID,
+            project_id=_PROJECT_A,
+        )
 
-            nodes_a, edges_a = _scope_graph(store, _PROJECT_A)
-            nodes_b, edges_b = _scope_graph(store, _PROJECT_B)
+        nodes_a, edges_a = _scope_graph(store, _PROJECT_A)
+        nodes_b, edges_b = _scope_graph(store, _PROJECT_B)
     finally:
-        _disposable_db.stop_disposable_db(database.container)
+        for project_id in (_PROJECT_A, _PROJECT_B):
+            store.delete_scope(account_id=_ACCOUNT_ID, project_id=project_id)
 
     assert nodes_a == ["step:shared:0", "step:shared:1", "workflow:shared"]
     assert edges_a == [

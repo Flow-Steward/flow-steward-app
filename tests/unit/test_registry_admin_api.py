@@ -12171,7 +12171,10 @@ class TestWorkflowCRUD:
             resp, "assets/frontend/src/pages/workflows/list/index.tsx"
         )
         assert "Workflow catalog" in contract_text
-        assert "fetchWorkflows({ enabledOnly, search: deferredSearch })" in contract_text
+        assert (
+            "fetchWorkflows({ enabledOnly, search: deferredSearch, summary: true })"
+            in contract_text
+        )
         assert "handleCloneWorkflow" in contract_text
         assert 'action_id: "clone"' in contract_text
         assert 'action_id: "export"' in contract_text
