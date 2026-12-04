@@ -350,7 +350,7 @@ export function ProjectsListPage() {
   // is needed for the list itself and not only while the dialog is open.
   useEffect(() => {
     let cancelled = false;
-    fetchWorkflows({ enabledOnly: false, search: "" })
+    fetchWorkflows({ enabledOnly: false, search: "", summary: true })
       .then((rows) => {
         if (!cancelled) {
           setWorkflowCatalog(Array.isArray(rows) ? rows : []);

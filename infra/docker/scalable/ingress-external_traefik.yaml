@@ -18,7 +18,13 @@ services:
       # fs-mcp sends it to fs-app on the internal network, and the shared secret is the
       # control.
       - "traefik.http.middlewares.${COMPOSE_PROJECT_NAME:-flow-steward}-strip-mcp-forward.headers.customrequestheaders.X-Flow-Steward-Mcp-Forward="
-      - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-flow-steward}-app.middlewares=${COMPOSE_PROJECT_NAME:-flow-steward}-strip-mcp-forward@docker"
+      # fs-app runs with FS_GZIP_ENABLED=0 and leaves compression to the proxy, as the
+      # bundled Traefik does with fs-compress. Without it every JSON response and the
+      # i18n bootstrap went out uncompressed (MBs per page on real content). Only the
+      # long-standing options, so an older operator Traefik accepts the middleware.
+      - "traefik.http.middlewares.${COMPOSE_PROJECT_NAME:-flow-steward}-compress.compress=true"
+      - "traefik.http.middlewares.${COMPOSE_PROJECT_NAME:-flow-steward}-compress.compress.minresponsebodybytes=1024"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-flow-steward}-app.middlewares=${COMPOSE_PROJECT_NAME:-flow-steward}-strip-mcp-forward@docker,${COMPOSE_PROJECT_NAME:-flow-steward}-compress@docker"
       - "traefik.http.services.${COMPOSE_PROJECT_NAME:-flow-steward}-app.loadbalancer.server.port=8099"
   fs-mcp:
     networks:

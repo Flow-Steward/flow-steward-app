@@ -2,8 +2,10 @@
 # mypy: ignore-errors
 from __future__ import annotations
 
+import copy
 import logging
 import os
+from functools import lru_cache
 from urllib.parse import urlparse
 
 from core.infrastructure.config.runtime_env import runtime_env as _runtime_env
@@ -66,15 +68,23 @@ def extension_broken_reason(extension: dict[str, Any] | None) -> str:
     return ""
 
 
+@lru_cache(maxsize=256)
+def _parse_yaml_text(raw_text: str) -> Any:
+    try:
+        import yaml
+    except ImportError as exc:
+        raise ValueError(f"YAML support requires PyYAML: {exc}") from exc
+    return yaml.safe_load(raw_text)
+
+
 def _load_data_file(path: Path) -> Any:
     suffix = path.suffix.lower()
     raw_text = path.read_text(encoding="utf-8")
     if suffix in {".yaml", ".yml"}:
-        try:
-            import yaml
-        except ImportError as exc:
-            raise ValueError(f"YAML support requires PyYAML: {exc}") from exc
-        return yaml.safe_load(raw_text)
+        # Every extension list re-scans every manifest: parsing 23 of them took 0.5 s
+        # of each GET /api/extensions on the demo stand. The file is still read each
+        # time, so an edited manifest is parsed again; callers get their own copy.
+        return copy.deepcopy(_parse_yaml_text(raw_text))
     raise ValueError(f"Unsupported extension contract file format '{suffix}'; use YAML")
 
 

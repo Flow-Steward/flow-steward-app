@@ -32,7 +32,7 @@ import { fetchWorkflows } from "@/pages/workflows/shared/api";
 /** Workflow id -> enabled for every workflow already here; null when it could not be read. */
 async function loadExistingWorkflows(): Promise<Map<string, boolean> | null> {
   try {
-    const rows = await fetchWorkflows({ enabledOnly: false, search: "" });
+    const rows = await fetchWorkflows({ enabledOnly: false, search: "", summary: true });
     return Array.isArray(rows) ? new Map(rows.map((row) => [row.workflow_id, Boolean(row.enabled)])) : null;
   } catch {
     return null;

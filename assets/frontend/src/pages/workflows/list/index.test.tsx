@@ -669,5 +669,5 @@ it("restores remembered workflow filters into the first catalog request", async 
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<AuthContext.Provider value={{ session: { user: { id: "user-1", account_id: "account-1" } } } as AuthContextValue}><QueryClientProvider client={queryClient}><MemoryRouter initialEntries={["/registry/workflows"]}><WorkflowsListPage /></MemoryRouter></QueryClientProvider></AuthContext.Provider>);
   await waitFor(() => expect(screen.getByRole("searchbox", { name: "Search workflows" })).toHaveValue("nightly"));
-  await waitFor(() => expect(mockedFetchWorkflows).toHaveBeenNthCalledWith(1, { search: "nightly", enabledOnly: true }));
+  await waitFor(() => expect(mockedFetchWorkflows).toHaveBeenNthCalledWith(1, { search: "nightly", enabledOnly: true, summary: true }));
 });

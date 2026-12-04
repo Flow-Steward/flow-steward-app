@@ -27,6 +27,11 @@ from core.application.management.query_models import (
     SkillRecordView,
     SkillValidationView,
 )
+from core.application.management.registry_contract_batch import (
+    RegistryContractBatchRequest,
+    RegistryContractBatchView,
+    registry_contract_statuses,
+)
 from core.application.registry.contract_validation import validate_skill_readiness
 from core.entrypoints.admin._registry_scope import (
     assert_row_in_account_scope,
@@ -197,6 +202,18 @@ def get_skill(skill_id: str, request: Request):
         return _skill_command_service().get_skill(skill_id, scope=request_scope(request))
     except ServiceError as exc:
         raise_service_http_error(exc)
+
+
+@router.post("/contract-validation/batch")
+def get_skill_contract_validation_batch(
+    request: Request, body: RegistryContractBatchRequest
+) -> RegistryContractBatchView:
+    """Read contract statuses for the requested skills."""
+    service = _skill_command_service()
+    scope = request_scope(request)
+    return registry_contract_statuses(
+        body.ids, validate=lambda entity_id: service.validate_skill(entity_id, scope=scope)
+    )
 
 
 @router.get(

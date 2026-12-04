@@ -3,16 +3,25 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 
+import { AuthProvider } from "@/lib/auth/AuthProvider";
+import { useAuth } from "@/lib/auth/useAuth";
 import { SettingsGeneralPage } from "@/pages/settings/general";
 import { SettingsNotificationsPage } from "@/pages/settings/notifications";
 
 const internalId = "e33de3e5-9bd0-4d5b-a1ea-2fc6cb9325b1";
 
+function SignedInGeneralSettings() {
+  const { isAuthenticated } = useAuth();
+  return isAuthenticated ? <SettingsGeneralPage /> : null;
+}
+
 function renderPage(page: "general" | "notifications") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>{page === "general" ? <SettingsGeneralPage /> : <SettingsNotificationsPage />}</MemoryRouter>
+      <MemoryRouter>
+        {page === "general" ? <AuthProvider><SignedInGeneralSettings /></AuthProvider> : <SettingsNotificationsPage />}
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -36,7 +45,9 @@ function installHttp(
       if (state === "loading") return new Promise<Response>(() => undefined);
       if (state === "unavailable") return response({ detail: "Catalog unavailable" }, 503);
     }
-    if (url.pathname === "/api/app/bootstrap") return response({ auth: { local_auth_enabled: true } });
+    if (url.pathname === "/api/app/bootstrap") {
+      return response({ auth: { authenticated: true, local_auth_enabled: true } });
+    }
     if (url.pathname === "/api/auth/me") return response({ auth_source: "local" });
     if (url.pathname === "/api/model-providers") return response({ providers });
     if (url.pathname === "/api/v2/projects") {
@@ -67,6 +78,18 @@ describe("Settings readable labels with internal IDs unchanged", () => {
     expect(http.providers[0]?.id).toBe(internalId);
     expect(http.requests.every(({ method }) => method === "GET")).toBe(true);
     expect(screen.getByRole("link", { name: "Chat Models" })).toHaveAttribute("href", "/settings/providers");
+  });
+
+  it("uses the signed-in session for auth mode without fetching it again", async () => {
+    const http = installHttp();
+    renderPage("general");
+
+    await waitFor(() => expect(screen.getByText("Production model provider")).toBeInTheDocument());
+    expect(screen.getByText("Enabled")).toBeInTheDocument();
+    expect(http.requests).toEqual([
+      { path: "/api/app/bootstrap", method: "GET" },
+      { path: "/api/model-providers", method: "GET" },
+    ]);
   });
 
   it("distinguishes loading provider inventory from an empty inventory", async () => {

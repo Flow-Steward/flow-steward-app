@@ -20,6 +20,12 @@ _ALLOWED_SESSION_MUTATIONS = frozenset(
         "/api/auth/switch-account",
     }
 )
+_READ_ONLY_POST_PATHS = frozenset(
+    {
+        "/api/agents/contract-validation/batch",
+        "/api/skills/contract-validation/batch",
+    }
+)
 _SAFE_METHOD_SIDE_EFFECT_PATHS = frozenset(
     {
         "/api/integrations/oauth/callback",
@@ -99,7 +105,9 @@ def maintenance_request_decision(
     normalized_method = str(method or "").upper()
     normalized_path = str(path or "").split("?", 1)[0]
     if normalized_method not in _SAFE_METHODS:
-        if normalized_path in _ALLOWED_SESSION_MUTATIONS:
+        if normalized_path in _ALLOWED_SESSION_MUTATIONS or (
+            normalized_method == "POST" and normalized_path in _READ_ONLY_POST_PATHS
+        ):
             return MaintenanceRequestDecision(allowed=True)
         return MaintenanceRequestDecision(
             allowed=False,

@@ -131,7 +131,7 @@ export function SettingsServiceAccountsPage() {
 
   const workflowsQuery = useQuery({
     queryKey: ["settings", "service-accounts", "workflow-picker"],
-    queryFn: () => fetchWorkflows({ enabledOnly: false, search: "" }),
+    queryFn: () => fetchWorkflows({ enabledOnly: false, search: "", summary: true }),
     enabled: isAdmin,
   });
 

@@ -234,6 +234,13 @@ REQUIRED_RUNTIME_COLUMNS: tuple[tuple[str, str], ...] = (
     ("workflow_entrypoints", "project_id"),
     # A schedule's name titles the jobs it starts (migration 20261114150000).
     ("scheduled_jobs", "name"),
+    # Queue-delivery counts read these instead of jobs.meta
+    # (migration 20261203120000).
+    ("jobs", "meta_queue_delivery_state"),
+    ("jobs", "meta_queue_delivery_succeeded"),
+    # Resume claims and queue attention ordering (migration 20261204180000).
+    ("jobs", "meta_workflow_resume_claim"),
+    ("jobs", "meta_queue_delivery_dead_lettered_at"),
     ("external_effect_rate_windows", "scope_hash"),
     ("external_effect_rate_windows", "scope_type"),
     ("external_effect_rate_windows", "account_id"),
@@ -338,6 +345,7 @@ REQUIRED_RUNTIME_INDEXES: tuple[str, ...] = (
     "idx_project_connections_oauth_release",
     "idx_mcp_connector_oauth_states_connector",
     "idx_mcp_connector_oauth_states_expiry",
+    "idx_jobs_queue_delivery_counts",
 )
 
 _REQUIRED_RUNTIME_INDEX_DEFINITIONS: dict[str, tuple[str, ...]] = {
@@ -433,6 +441,12 @@ _REQUIRED_RUNTIME_INDEX_DEFINITIONS: dict[str, tuple[str, ...]] = {
         "mcp_connector_oauth_states",
         "expires_at",
         "WHERE (consumed_at IS NULL)",
+    ),
+    "idx_jobs_queue_delivery_counts": (
+        "jobs",
+        "project_id",
+        "meta_queue_delivery_state",
+        "meta_queue_delivery_succeeded",
     ),
 }
 

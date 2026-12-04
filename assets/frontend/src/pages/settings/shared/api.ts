@@ -54,19 +54,6 @@ function listFromPayload(payload: unknown, preferredKey?: string): SettingsEntit
   return [];
 }
 
-export async function fetchGeneralSettingsOverview() {
-  const [bootstrap, auth, providers] = await Promise.all([
-    fetchJson<unknown>("/api/app/bootstrap"),
-    fetchJson<unknown>("/api/auth/me"),
-    fetchJson<unknown>("/api/model-providers"),
-  ]);
-  return {
-    app_bootstrap: objectOrEmpty(bootstrap),
-    auth_session: objectOrEmpty(auth),
-    model_providers: listFromPayload(providers, "providers"),
-  } satisfies SettingsEntity;
-}
-
 export async function fetchCurrentAccountRecord() {
   const payload = await fetchJson<unknown>("/api/auth/accounts/current");
   const account = objectOrEmpty(payload).account;

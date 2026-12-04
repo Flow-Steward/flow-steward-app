@@ -7,7 +7,7 @@ import { useI18n } from "@/lib/i18n/useI18n";
 import { RegistryCreateDialog } from "./catalog-create-dialog";
 import { useCatalogCategories } from "./catalog-categories";
 import { buildCreatePayload, cloneIdentifier, cloneBodyKey, renderWhen, renderChoice } from "./catalog-create-payload";
-import { useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useDeferredValue, useMemo, useRef, useState } from "react";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
@@ -44,6 +44,7 @@ import {
   buildGridRows,
   buildPayload,
   EMPTY_FORM,
+  fetchContractStatuses,
   modalIdForEndpoint,
   normalizeString,
   objectOrEmpty,
@@ -131,7 +132,6 @@ export function RegistryCatalogSurface({
   const [createFormOpen, setCreateFormOpen] = useState(false);
   /* The running action by name, so only the pressed button shows it; one runs at a time. */
   const [pending, setPending] = useState<CatalogPendingAction | null>(null);
-  const [displayRows, setDisplayRows] = useState<GridEntityRow[]>([]);
   const [search, setSearch] = useFilterState(`registry/${endpoint}/search`, textFilterSchema, "");
   const deferredSearch = useDeferredValue(search);
   const [activeFilters, setActiveFilters] = useFilterState(`registry/${endpoint}/filters`, stringFiltersSchema, EMPTY_CATALOG_FILTERS);
@@ -218,6 +218,22 @@ export function RegistryCatalogSurface({
   const rows = useMemo(
     () => buildGridRows(endpoint, idKey, items, t, categories.labelOf),
     [categories.labelOf, endpoint, idKey, items, t],
+  );
+  const hasContractValidation = endpoint === "/api/agents" || endpoint === "/api/skills";
+  const contractIds = useMemo(
+    () => hasContractValidation ? items.map((item) => normalizeString(item[idKey] || item.id)) : [],
+    [hasContractValidation, idKey, items],
+  );
+  // Validate once per list response. Category labels and filters only change presentation.
+  const contractQuery = useQuery({
+    queryKey: ["registry-contract-validation", endpoint, accountId, listQuery.dataUpdatedAt, contractIds],
+    queryFn: () => fetchContractStatuses(endpoint, contractIds),
+    enabled: contractIds.length > 0,
+    staleTime: Infinity,
+  });
+  const displayRows = useMemo(
+    () => contractQuery.data ? applyContractValidation(rows, contractQuery.data) : rows,
+    [contractQuery.data, rows],
   );
   const showsIdentifierField = endpoint !== "/api/guardrails";
   const requiresIdentifier = endpoint === "/api/agents" || endpoint === "/api/tools" || endpoint === "/api/skills";
@@ -371,24 +387,6 @@ export function RegistryCatalogSurface({
     }
     await refreshList();
   }, [detailRouteForEntity, endpoint, idKey, navigate, refreshList]);
-
-  // Agents and skills get their contract column filled in after the list
-  // lands, so the rendered rows are state rather than the query result.
-  useEffect(() => {
-    let disposed = false;
-    setDisplayRows(rows);
-    if (rows.length && (endpoint === "/api/agents" || endpoint === "/api/skills")) {
-      ignoreAsyncResult((async () => {
-        const validatedRows = await applyContractValidation(endpoint, rows);
-        if (!disposed) {
-          setDisplayRows(validatedRows);
-        }
-      })());
-    }
-    return () => {
-      disposed = true;
-    };
-  }, [endpoint, rows]);
 
   function openEntity(row: Record<string, unknown>) {
     const entityId = normalizeString(row[idKey] || row._entity_id || row.id);

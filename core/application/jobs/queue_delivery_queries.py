@@ -203,7 +203,7 @@ def load_queue_delivery_counts(
             "dead_lettered_jobs": 0,
             "post_claim_execution_failed_jobs": 0,
         }
-    where = []
+    where: list[sql.Composable] = []
     params: list[Any] = []
     normalized_project_id = str(project_id or "").strip()
     if normalized_project_id:
@@ -217,25 +217,44 @@ def load_queue_delivery_counts(
         if callable(column_exists) and column_exists("jobs", "acknowledged_at")
         else sql.SQL("")
     )
-    where_sql = sql.SQL("WHERE {}").format(sql.SQL(" AND ").join(where)) if where else sql.SQL("")
+    # jobs.meta is large and toasted, so reading meta->'queue_delivery' here
+    # decompressed every job (1.7 s on a 700-job demo). The two
+    # meta_queue_delivery_* columns are stored copies of the fields the counts
+    # read, so no count touches meta. The row filter below admits every row any
+    # FILTER can count (it is their union, loosened), and it is the predicate of
+    # idx_jobs_queue_delivery_counts, so PostgreSQL reads only that small index's
+    # rows. Keep the filter and the index predicate (db/schema part 12) identical.
+    where.append(
+        sql.SQL("""(
+            LOWER(status) = 'pending'
+            OR meta_queue_delivery_state = 'retrying_delivery'
+            OR (meta_queue_delivery_state = 'dead_lettered' {acknowledged_filter})
+            OR (
+                meta_queue_delivery_succeeded = 'true'
+                {acknowledged_filter}
+                AND LOWER(status) IN ('failed', 'max_iterations', 'retryable_interrupted_step')
+            )
+        )""").format(acknowledged_filter=acknowledged_filter)
+    )
+    where_sql = sql.SQL("WHERE {}").format(sql.SQL(" AND ").join(where))
     with bl.conn.cursor() as cur:
         cur.execute(
             sql.SQL("""
             SELECT
                 COUNT(*) FILTER (
                     WHERE LOWER(COALESCE(status, '')) = 'pending'
-                      AND COALESCE(meta->'queue_delivery'->>'state', 'queued') <> 'retrying_delivery'
+                      AND COALESCE(meta_queue_delivery_state, 'queued') <> 'retrying_delivery'
                 )::int AS queued_pending_jobs,
                 COUNT(*) FILTER (
-                    WHERE COALESCE(meta->'queue_delivery'->>'state', '') = 'retrying_delivery'
+                    WHERE COALESCE(meta_queue_delivery_state, '') = 'retrying_delivery'
                 )::int AS retrying_delivery_jobs,
                 COUNT(*) FILTER (
-                    WHERE COALESCE(meta->'queue_delivery'->>'state', '') = 'dead_lettered'
+                    WHERE COALESCE(meta_queue_delivery_state, '') = 'dead_lettered'
                       {acknowledged_filter}
                 )::int AS dead_lettered_jobs,
                 COUNT(*) FILTER (
-                    WHERE COALESCE(meta->'queue_delivery'->>'delivery_succeeded', 'false') = 'true'
-                      AND COALESCE(meta->'queue_delivery'->>'state', '') <> 'dead_lettered'
+                    WHERE COALESCE(meta_queue_delivery_succeeded, 'false') = 'true'
+                      AND COALESCE(meta_queue_delivery_state, '') <> 'dead_lettered'
                       {acknowledged_filter}
                       AND LOWER(COALESCE(status, '')) IN (
                         'failed',
@@ -386,7 +405,7 @@ def load_queue_delivery_attention_jobs(
         (
             (
                 LOWER(COALESCE(j.status, '')) = 'triage_needed'
-                AND COALESCE(j.meta->'queue_delivery'->>'state', '') = 'dead_lettered'
+                AND j.meta_queue_delivery_state = 'dead_lettered'
             )
             OR
             (
@@ -395,8 +414,8 @@ def load_queue_delivery_attention_jobs(
                     'max_iterations',
                     'retryable_interrupted_step'
                 )
-                AND COALESCE(j.meta->'queue_delivery'->>'delivery_succeeded', 'false') = 'true'
-                AND COALESCE(j.meta->'queue_delivery'->>'state', '') <> 'dead_lettered'
+                AND j.meta_queue_delivery_succeeded = 'true'
+                AND j.meta_queue_delivery_state IS DISTINCT FROM 'dead_lettered'
             )
         )
         """)
@@ -412,6 +431,8 @@ def load_queue_delivery_attention_jobs(
     if callable(column_exists) and column_exists("jobs", "acknowledged_at"):
         where.append(sql.SQL("j.acknowledged_at IS NULL"))
     params.append(max(1, min(25, _coerce_int(limit, 5))))
+    # Select the page with stored queue-delivery fields and the legacy text
+    # ordering. Only the selected jobs need their full queue-delivery payload.
     with bl.conn.cursor() as cur:
         cur.execute(
             sql.SQL("""
@@ -433,23 +454,25 @@ def load_queue_delivery_attention_jobs(
                 j.finished_at,
                 j.acknowledged_at,
                 j.meta->'queue_delivery' AS queue_delivery
-            FROM jobs j
+            FROM (
+                SELECT
+                    j.id,
+                    CASE WHEN j.meta_queue_delivery_state = 'dead_lettered'
+                        THEN 0 ELSE 1 END AS attention_priority,
+                    COALESCE(
+                        j.meta_queue_delivery_dead_lettered_at,
+                        j.finished_at::text,
+                        j.started_at::text,
+                        j.queued_at::text
+                    ) AS attention_at
+                FROM jobs j
+                WHERE {where}
+                ORDER BY attention_priority ASC, attention_at DESC NULLS LAST, j.id ASC
+                LIMIT %s
+            ) page
+            JOIN jobs j ON j.id = page.id
             LEFT JOIN projects p ON p.id = j.project_id
-            WHERE {where}
-            ORDER BY
-                CASE
-                    WHEN COALESCE(j.meta->'queue_delivery'->>'state', '') = 'dead_lettered'
-                    THEN 0
-                    ELSE 1
-                END ASC,
-                COALESCE(
-                    j.meta->'queue_delivery'->>'dead_lettered_at',
-                    j.finished_at::text,
-                    j.started_at::text,
-                    j.queued_at::text
-                ) DESC NULLS LAST,
-                j.id ASC
-            LIMIT %s
+            ORDER BY page.attention_priority ASC, page.attention_at DESC NULLS LAST, page.id ASC
             """).format(where=sql.SQL(" AND ").join(where)),
             tuple(params),
         )

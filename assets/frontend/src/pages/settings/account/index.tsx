@@ -289,7 +289,7 @@ export function SettingsAccountPage() {
   const [revoking, setRevoking] = useState(false);
 
   const projectsQuery = useQuery({ queryKey: ["settings", "account", "token-projects"], queryFn: () => fetchProjectsList({ page: 1, perPage: 200, search: "" }), enabled: createTokenOpen });
-  const workflowsQuery = useQuery({ queryKey: ["settings", "account", "token-workflows"], queryFn: () => fetchWorkflows({ enabledOnly: false, search: "" }), enabled: createTokenOpen });
+  const workflowsQuery = useQuery({ queryKey: ["settings", "account", "token-workflows"], queryFn: () => fetchWorkflows({ enabledOnly: false, search: "", summary: true }), enabled: createTokenOpen });
   const projectOptions = (projectsQuery.data?.projects || []).map((project) => ({ value: String(project.id), label: project.name?.trim() || t("react.settings.unnamed_project", "Unnamed project") }));
   const workflowOptions = (workflowsQuery.data || []).map((workflow) => ({ value: workflow.workflow_id, label: workflow.display_name?.trim() || t("react.settings.unnamed_workflow", "Unnamed workflow") }));
 

@@ -569,6 +569,7 @@
     "core/application/management/query_services_project_ops_mixin.py",
     "core/application/management/query_services_tool.py",
     "core/application/management/registry_authoring_schema.py",
+    "core/application/management/registry_contract_batch.py",
     "core/application/management/registry_name_conflicts.py",
     "core/application/management/requests.py",
     "core/application/management/scope.py",
@@ -2017,6 +2018,14 @@
     },
     {
       "path": "db/migrations/20261122150000_connection_credentials_from.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261203120000_jobs_queue_delivery_count_columns.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261204180000_jobs_resume_claim_and_attention_order.sql",
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {

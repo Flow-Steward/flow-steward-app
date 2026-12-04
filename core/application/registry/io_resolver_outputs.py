@@ -1,5 +1,7 @@
 # ruff: noqa: F405, RUF100
 # mypy: ignore-errors
+import copy
+
 from core.application.orchestration.state_paths import StatePathError, parse_state_path
 from core.application.registry.state_selector_shape import StateSelectorShape
 from core.application.registry.workflow_contract import normalize_field_type
@@ -204,6 +206,33 @@ class IOResolverOutputMixin:
         }
 
     def _collect_step_outputs(
+        self,
+        step: dict,
+        *,
+        include_runtime_io: bool = True,
+        state_only: bool = False,
+        exact_state_writes: bool = False,
+        workflow_account_id: str = "",
+    ) -> list[dict]:
+        """Collect all outputs one step produces, kept when the resolver keeps graphs."""
+        options = {
+            "include_runtime_io": include_runtime_io,
+            "state_only": state_only,
+            "exact_state_writes": exact_state_writes,
+            "workflow_account_id": workflow_account_id,
+        }
+        cache = getattr(self, "_step_outputs", None)
+        if cache is None or not isinstance(step, dict):
+            return self._collect_step_outputs_uncached(step, **options)
+        key = (id(step), *options.values())
+        entry = cache.get(key)
+        if entry is None or entry[0] is not step:
+            entry = (step, self._collect_step_outputs_uncached(step, **options))
+            cache[key] = entry
+        # Callers extend and annotate the rows they get; hand out copies.
+        return copy.deepcopy(entry[1])
+
+    def _collect_step_outputs_uncached(
         self,
         step: dict,
         *,

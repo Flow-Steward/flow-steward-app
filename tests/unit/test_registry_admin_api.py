@@ -5444,6 +5444,53 @@ class TestWorkflowCRUD:
         )
         mock_db.get_tool.assert_not_called()
 
+    def test_list_workflows_summary_view_leaves_out_definition_bodies(self, registry_client):
+        from core.entrypoints.admin import workflows as workflow_routes
+
+        workflow = {
+            "workflow_id": "demo_invoice",
+            "display_name": "Demo invoice",
+            "projection_mode": "derived",
+            "enabled": True,
+            "settings": {"retries": 2},
+            "groups": [{"group_id": "g1"}],
+            "for_each": [],
+            "builder_metadata_jsonb": {"layout": {}},
+            "steps": [
+                {
+                    "step_id": "render",
+                    "step_kind": "connector",
+                    "connector_id": "example.gotenberg.render",
+                }
+            ],
+        }
+        mock_db = MagicMock()
+        mock_db.list_workflows.return_value = [workflow]
+        mock_db.find_live_tool_ids.return_value = set()
+
+        with (
+            patch.object(workflow_routes, "_get_db", return_value=mock_db),
+            patch(
+                "core.entrypoints.admin.workflows_routes_listing_import.projection_aware_catalog_rows",
+                return_value=[workflow],
+            ),
+        ):
+            full = registry_client.get("/api/workflows")
+            summary = registry_client.get("/api/workflows", params={"view": "summary"})
+            invalid = registry_client.get("/api/workflows", params={"view": "everything"})
+
+        assert full.status_code == 200 and summary.status_code == 200
+        (full_item,) = full.json()
+        (summary_item,) = summary.json()
+        assert full_item["steps"] and full_item["settings"]
+        for omitted in ("steps", "groups", "for_each", "settings", "builder_metadata_jsonb"):
+            assert omitted not in summary_item
+        assert summary_item["workflow_id"] == "demo_invoice"
+        assert summary_item["display_name"] == "Demo invoice"
+        # Extension links are computed from the steps before they are left out.
+        assert summary_item["extensions"] == full_item["extensions"] != []
+        assert invalid.status_code == 422
+
     def test_list_workflows_uses_request_account_scope_for_extension_rows(self, registry_client):
         try:
             import core.entrypoints.admin.workflows as workflow_routes
@@ -12124,7 +12171,10 @@ class TestWorkflowCRUD:
             resp, "assets/frontend/src/pages/workflows/list/index.tsx"
         )
         assert "Workflow catalog" in contract_text
-        assert "fetchWorkflows({ enabledOnly, search: deferredSearch })" in contract_text
+        assert (
+            "fetchWorkflows({ enabledOnly, search: deferredSearch, summary: true })"
+            in contract_text
+        )
         assert "handleCloneWorkflow" in contract_text
         assert 'action_id: "clone"' in contract_text
         assert 'action_id: "export"' in contract_text
@@ -12530,6 +12580,45 @@ def _scoped_skills_client(monkeypatch, scope_context):
 
 
 class TestRegistryAccountScope:
+    @pytest.mark.parametrize("kind", ["agents", "skills"])
+    def test_batch_contract_validation_preserves_single_read_scope(self, monkeypatch, kind):
+        import core.entrypoints.admin.agents as agent_routes
+        import core.entrypoints.admin.skills as skill_routes
+
+        scope = normalize_scope(account_id="account-A")
+        entity_type = "agent" if kind == "agents" else "skill"
+        own_id = f"acctA_{entity_type}"
+        global_id = f"global_{entity_type}"
+        foreign_id = f"acctB_{entity_type}"
+        if kind == "agents":
+            client, _db = _scoped_agents_client(monkeypatch, scope)
+            routes, validation_hook = agent_routes, "_get_agent_validation"
+        else:
+            client, db = _scoped_skills_client(monkeypatch, scope)
+            db.skills[own_id] = {"skill_id": own_id, "account_id": "account-A"}
+            routes, validation_hook = skill_routes, "_get_skill_validation"
+
+        validations = {
+            own_id: {"valid": True, "errors": [], "warnings": [{"code": "fixture_warning"}]},
+            global_id: {"valid": False, "errors": [{"code": "fixture_error"}], "warnings": []},
+        }
+        validate = MagicMock(side_effect=lambda _db, entity_id, **_kwargs: validations[entity_id])
+        monkeypatch.setattr(routes, validation_hook, validate)
+        for entity_id, validation in validations.items():
+            single = client.get(f"/api/{kind}/{entity_id}/contract-validation")
+            assert single.status_code == 200
+            assert single.json() == {f"{entity_type}_id": entity_id, "validation": validation}
+        validate.reset_mock()
+
+        response = client.post(
+            f"/api/{kind}/contract-validation/batch",
+            json={"ids": [foreign_id, own_id, "missing", global_id, own_id]},
+        )
+
+        assert response.status_code == 200
+        assert response.json() == {"statuses": {own_id: "ok", global_id: "error"}}
+        assert [call.args[1] for call in validate.call_args_list] == [own_id, global_id]
+
     @pytest.mark.parametrize("path", ["/api/agents", "/api/agents?search=agent"])
     def test_list_agents_hides_foreign_account_rows(self, monkeypatch, path):
         scope = normalize_scope(account_id="account-A")
