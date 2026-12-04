@@ -26,7 +26,6 @@ import {
 } from "./job-detail-live-state";
 import {
   usageBreakdownStreamPatch,
-  decisionDiagnosticsPatch,
   jobDetailWithApprovalFrame,
   jobDetailWithoutStaleSummaries,
   jobMetadataPatch,
@@ -279,22 +278,11 @@ export function useJobDetailRealtime({
           pendingApprovalRefresh.current = { frame: frameRecord, key: frameRefreshKey };
         }
         dispatchApprovalsRefresh();
-      } else if (frameType === "approval_history" && Array.isArray(frameData)) {
-        const diagnosticsPatchForHistory = (current?: JobDetail) =>
-          decisionDiagnosticsPatch(frameData, current);
-        queryClient.setQueryData<JobDetail | undefined>(
-          queryKeys.jobDetail(jobId),
-          (current) => ({
-            ...(current ||
-              ({ id: currentJobId, status: "unknown" } as JobDetail)),
-            previous_decisions: frameData,
-            diagnostics: diagnosticsPatchForHistory(current),
-            sections: mergeSectionsRecord(current, {
-              previous_decisions: frameData,
-              diagnostics: diagnosticsPatchForHistory(current),
-            }),
-          }),
-        );
+      } else if (frameType === "approval_history" && Array.isArray(frameData) && frameData.length) {
+        // History frames carry stored rows. Refresh the canonical decision
+        // projection so live and reloaded views use the same content and bounds.
+        void queryClient.invalidateQueries({ queryKey: queryKeys.jobDetail(jobId), exact: true });
+        void queryClient.invalidateQueries({ queryKey: ["jobs", "detail", jobId, "approval-history"], exact: true });
         dispatchApprovalsRefresh();
       } else if (frameType === "usage") {
         const projectedUsageBreakdown = (current?: JobDetail) =>

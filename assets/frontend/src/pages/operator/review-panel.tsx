@@ -23,7 +23,7 @@ import {
   reviewEdits,
   reviewFieldError,
   reviewFileUrl,
-  reviewFiles,
+  reviewFieldFiles,
   reviewFormField,
   reviewFormValues,
   reviewNumberProblems,
@@ -50,9 +50,7 @@ export function ReviewOriginal({
   const { t } = useI18n();
   const maxBytes = useFilePreviewMaxBytes();
   const [index, setIndex] = useState(0);
-  if (!files.length) {
-    return <p className="fs-empty-copy fs-operator-original-empty">{t("react.operator_review.no_original", "This review has no original file.")}</p>;
-  }
+  if (!files.length) return null;
   const at = Math.min(index, files.length - 1);
   const file = files[at];
   const href = reviewFileUrl(jobId, file);
@@ -113,18 +111,25 @@ function shownValue(value: unknown, t: ReturnType<typeof useI18n>["t"]): string 
   return String(value);
 }
 
-/** A field the form cannot edit (a file, a list of plain values): its value, read-only. */
+/** A job's file values with their name, size, preview and download. */
+export function JobValueFiles({ jobId, files }: Readonly<{ jobId: string; files: ReviewFile[] }>) {
+  return (
+    <div className="grid gap-2">
+      {files.map((file, index) => (
+        <JobFileItem file={{ ...file, download_url: reviewFileUrl(jobId, file) }} key={`${file.artifact_id}-${index}`} />
+      ))}
+    </div>
+  );
+}
+
+/** A field the form cannot edit: its value, read-only. */
 function ReadOnlyReviewValue({ field, value, jobId }: Readonly<{ field: ReviewField; value: unknown; jobId: string }>) {
-  const files = field.type === "file" || (field.type === "array" && (field.items as { type?: string } | null)?.type === "file") ? reviewFiles(value) : [];
+  const files = reviewFieldFiles(field, value);
   return (
     <div className="fs-field fs-workflow-field" data-field={field.name}>
       <span className="fs-field-label">{field.label || field.name}</span>
       {files.length ? (
-        <div className="grid gap-2">
-          {files.map((file, index) => (
-            <JobFileItem file={{ ...file, download_url: reviewFileUrl(jobId, file) }} key={`${file.artifact_id}-${index}`} />
-          ))}
-        </div>
+        <JobValueFiles files={files} jobId={jobId} />
       ) : (
         <ReadableDataFields value={{ [field.label || field.name]: value }} />
       )}
@@ -135,8 +140,8 @@ function ReadOnlyReviewValue({ field, value, jobId }: Readonly<{ field: ReviewFi
 type Decided = { approved: boolean; status: string; actor: string };
 
 /**
- * The review of an Approval step with fields (ADR 0075): the original on the
- * left, the fields on the right with the default widget of their type. An
+ * The review of an Approval step with fields (ADR 0075): originals and
+ * submissions on the left, and review fields as their own widgets on the right. An
  * edited field says it was corrected and what it held; a refused value is
  * shown at its field. Who may only read sees the same page without inputs or
  * buttons. Ctrl+Enter (Cmd+Enter) approves and opens the next job.
@@ -145,6 +150,8 @@ export function OperatorReviewPanel({
   review,
   head,
   back,
+  original,
+  submitted,
   onApprovedNext,
   onSkip,
   onDecided,
@@ -154,6 +161,8 @@ export function OperatorReviewPanel({
   head?: ReactNode;
   /** The way back to the list, kept in the panel's footer beside the decision. */
   back?: { to: string; label: string };
+  original: ReactNode;
+  submitted: ReactNode;
   /** After "Approve and next": open the next job of the list. */
   onApprovedNext: () => void;
   /** Leave this one undecided and open the next job. */
@@ -179,11 +188,11 @@ export function OperatorReviewPanel({
     const other: ReviewField[] = [];
     for (const field of fields) {
       const form = reviewFormField(field);
-      if (form) shown.push(form);
+      if (form && (field.editable || !reviewFieldFiles(field, capturedValues[field.name]).length)) shown.push(form);
       else other.push(field);
     }
     return { shown, other };
-  }, [fields]);
+  }, [capturedValues, fields]);
   const readOnly = useMemo(() => new Set(fields.filter((field) => !field.editable).map((field) => field.name)), [fields]);
   const [values, setValues] = useState<FormValues>(initial);
   const [comment, setComment] = useState("");
@@ -351,9 +360,10 @@ export function OperatorReviewPanel({
         )
       }
       head={head}
-      original={<ReviewOriginal files={captured.original} jobId={reviewJobId} layout="pane" />}
+      original={original}
       originalLabel={t("react.operator_review.original", "Original")}
       panelLabel={t("react.operator_review.fields", "Check and correct")}
+      submitted={submitted}
       testId="operator-review"
     >
       {decided ? (
@@ -386,7 +396,7 @@ export function OperatorReviewPanel({
           values={values}
         />
         {formFields.other.map((field) => (
-          <ReadOnlyReviewValue field={field} jobId={reviewJobId} key={field.name} value={values[field.name]} />
+          <ReadOnlyReviewValue field={field} jobId={reviewJobId} key={field.name} value={capturedValues[field.name]} />
         ))}
       </DsCard>
       {deciding ? (

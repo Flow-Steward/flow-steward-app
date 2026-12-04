@@ -2,13 +2,13 @@ import type { ReactNode } from "react";
 
 /**
  * The one layout of a job of a section (ADR 0075), whatever its state: the
- * original on the left when the job has files, the panel on the right with its
- * heading and cards, and the footer with the way back and the job's actions.
- * Without files the panel takes the whole width.
+ * original files and submitted values on the left, and the job's result or
+ * review on the right with its heading and actions.
  */
 export function OperatorPageShell({
   original,
   originalLabel,
+  submitted,
   panelLabel,
   head,
   children,
@@ -16,8 +16,8 @@ export function OperatorPageShell({
   actions,
   testId,
 }: Readonly<{
-  /** The job's files; nothing when it has none. */
-  original?: ReactNode;
+  original: ReactNode;
+  submitted: ReactNode;
   originalLabel: string;
   panelLabel: string;
   head: ReactNode;
@@ -28,12 +28,13 @@ export function OperatorPageShell({
   testId?: string;
 }>) {
   return (
-    <div className="fs-operator-review" data-original={original ? "shown" : "none"} data-testid={testId}>
-      {original ? (
-        <section aria-label={originalLabel} className="fs-operator-review-original" data-testid="operator-page-original">
+    <div className="fs-operator-review" data-testid={testId}>
+      <section aria-label={originalLabel} className="fs-operator-review-original" data-testid="operator-page-original">
+        <div className="fs-operator-review-scroll">
           {original}
-        </section>
-      ) : null}
+          {submitted}
+        </div>
+      </section>
       <section aria-label={panelLabel} className="fs-operator-review-check">
         <div className="fs-operator-review-scroll">
           {head}

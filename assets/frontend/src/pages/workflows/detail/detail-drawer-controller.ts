@@ -184,7 +184,9 @@ export function useWorkflowDrawerController(ctx: Record<string, any>) {
   const drawerTitle = (() => {
     if (drawerMode === "workflow-interface") return t("react.workflows.workflow_interface", "Workflow interface");
     if (drawerMode === "workflow-test-run") {
-      return t("react.workflows.test_run_results", "Test Run results");
+      return ctx.isOrdinaryRunSelected
+        ? t("react.workflows.workflow_results", "Workflow results")
+        : t("react.workflows.test_run_results", "Test Run results");
     }
     if (drawerMode === "workflow-settings") return t("react.workflows.manual_workflow_settings", "Workflow settings");
     if (drawerMode === "group") {

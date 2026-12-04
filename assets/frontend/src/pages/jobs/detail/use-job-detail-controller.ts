@@ -257,6 +257,7 @@ export function useJobDetailController(jobIdOverride = "", detailQueryEnabled = 
         id: row.id || row.entry_id || `approval-${index}`,
         title: row.title || t("react.jobs.value1_decision", "{value1} decision", { value1: String(stage) }),
         status: row.status || outcome,
+        outcome_label: outcome,
         summary:
           row.summary ||
           [question, comment].filter(Boolean).join(" ") ||
@@ -266,7 +267,7 @@ export function useJobDetailController(jobIdOverride = "", detailQueryEnabled = 
       };
     });
     if (fromApprovalHistory.length) {
-      return fromApprovalHistory;
+      return fromApprovalHistory.reverse();
     }
     return listFromUnknown(decisionOverridesQuery.data?.overrides).map(
       (row) => ({

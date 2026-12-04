@@ -722,70 +722,33 @@ it("prefers nested job payload over stale top-level job metadata", async () => {
     await waitFor(() => expect(screen.getByText("Selected-step result")).toBeInTheDocument());
   });
 
-  it("keeps sections-backed decision history and diagnostics in sync when approval history frames arrive", async () => {
-    primeApi(
-      jobPayload({
-        previous_decisions: [],
-        sections: {
-          previous_decisions: [
-            {
-              id: "stale-decision",
-              title: "Stale section decision",
-              status: "Recorded",
-              summary: "This should be replaced.",
-            },
-          ],
-          diagnostics: {
-            tabs: {
-              decisions: {
-                count: 1,
-                rows: [
-                  {
-                    id: "stale-decision",
-                    title: "Stale section decision",
-                    status: "Recorded",
-                    summary: "This should be replaced.",
-                  },
-                ],
-              },
-              overrides: {
-                count: 1,
-                rows: [
-                  {
-                    id: "stale-decision",
-                    title: "Stale section decision",
-                    status: "Recorded",
-                    summary: "This should be replaced.",
-                  },
-                ],
-              },
-            },
-          },
-        },
-      }),
-    );
-
+  it("refreshes the canonical history when a stored approval frame arrives", async () => {
+    primeApi(jobPayload({
+      sections: { previous_decisions: [{ id: "stale", title: "Stale section decision" }] },
+    }));
     renderPage();
-
     await waitFor(() => expect(screen.getByText("Stale section decision")).toBeInTheDocument());
+
+    mockedFetchJobDetail.mockResolvedValue(jobPayload({
+      sections: { previous_decisions: [{
+        id: "fresh", kind: "approval", title: "Review decision", outcome_label: "Approved",
+        actor: "review-admin", actor_type: "admin", comment: "Published comment",
+        timestamp: "2026-04-25T10:06:00Z",
+      }] },
+    }) as never);
 
     act(() => {
       mockJobStream.latestOptions?.onMessage?.({
         type: "approval_history",
-        data: [
-          {
-            id: "fresh-decision",
-            title: "Fresh section decision",
-            status: "Approved",
-            summary: "The stream updated the canonical decision history.",
-            timestamp: "2026-04-25T10:06:00Z",
-          },
-        ],
+        data: [{ approval_id: "gate-1", stage: "Review", approved: true, comment: "Raw stream comment" }],
       });
     });
 
-    await waitFor(() => expect(screen.getByText("Fresh section decision")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Decided by: review-admin (Admin)")).toBeInTheDocument());
+    expect(screen.getByText("Approved")).toBeInTheDocument();
+    expect(screen.getByText("Published comment")).toBeInTheDocument();
     expect(screen.queryByText("Stale section decision")).not.toBeInTheDocument();
+    expect(screen.queryByText("Raw stream comment")).not.toBeInTheDocument();
   });
 
   it("keeps sections-backed token totals in sync when usage stream frames arrive", async () => {

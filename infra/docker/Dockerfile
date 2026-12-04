@@ -231,6 +231,7 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/infrastructure/observability/otel_runtime.py \
     core/infrastructure/observability/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs \
+    core/application/orchestration/agent_file_content.py \
     core/application/orchestration/models.py \
     core/application/orchestration/task_envelope.py \
     core/application/orchestration/

@@ -105,7 +105,7 @@ def _documented_chat_ids(client: httpx.Client, path: str) -> set[str]:
 def _openai_chat_catalog(_refresh_period: int) -> frozenset[str]:
     # Public compatibility metadata is shared across accounts. This client has
     # no access to provider credentials and only reads fixed-origin Markdown.
-    transport = build_pinned_httpx_transport(purpose="OpenAI model documentation")
+    transport = build_pinned_httpx_transport(purpose="OpenAI model documentation", retries=0)
     with httpx.Client(transport=transport, timeout=5, trust_env=False) as client:
         index = _read_model_document(client, _OPENAI_MODEL_INDEX)
         paths = {
@@ -186,7 +186,7 @@ def discover_official_models(provider_type: str, api_key: str) -> list[dict[str,
     base_url = official_provider_base_url(provider_type)
     read_models = _openai_models if provider_type == "openai" else _anthropic_models
     try:
-        transport = build_pinned_httpx_transport(purpose="official model discovery")
+        transport = build_pinned_httpx_transport(purpose="official model discovery", retries=0)
         with httpx.Client(transport=transport, timeout=10, trust_env=False) as client:
             rows = read_models(client, base_url, api_key)
     except httpx.TimeoutException:

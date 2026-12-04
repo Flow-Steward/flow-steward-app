@@ -90,6 +90,8 @@ export type WorkflowTestRunEvidence = {
   passes: RunPass[];
   counts: RunCounts;
   duration: string;
+  trigger?: Record<string, unknown>;
+  decisions?: readonly Record<string, unknown>[];
   approval: TestRunApproval | null;
   kept: ReadonlyMap<string, KeptTestOutput>;
   keptPending: boolean;
@@ -259,6 +261,8 @@ export function useWorkflowTestRunEvidence(options: Options): WorkflowTestRunEvi
     error: data.error instanceof Error ? data.error.message : "",
     isLatest: Boolean(jobId) && (!latestJobId || latestJobId === jobId),
     runNumber: runs.find((row) => row.jobId === jobId)?.number ?? null,
+    trigger: record(canonical?.job.trigger),
+    decisions: canonical?.sections.previousDecisions.filter((decision) => decision.kind === "approval"),
     statusWord: canonical ? runStatusWord(canonical.statusCode, t) : "",
     statusTone,
     terminal: Boolean(canonical?.isTerminal),

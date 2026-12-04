@@ -85,6 +85,22 @@ export function AgentStep({
   );
 }
 
+export function AgentTlsSetup({ certificatePath, claudeCode }: Readonly<{ certificatePath: string; claudeCode: boolean }>) {
+  const { t } = useI18n();
+  return <DsAlert title={t("react.agent_access.local_tls_title", "Trust this installation’s HTTPS certificate")} tone="warning">
+    <div className="space-y-2">
+      <p>{t("react.agent_access.local_tls_path", "Use the public certificate in the Flow Steward installation folder:")} <code>{certificatePath}</code></p>
+      <p>{t("react.agent_access.local_tls_trust", "Add this certificate to the trust store used by your agent. On macOS, use Keychain Access for clients that use the system trust store. Then restart the agent.")}</p>
+      {claudeCode ? <>
+        <p>{t("react.agent_access.local_tls_claude_cli", "For Claude Code in Terminal, run this from the Flow Steward installation folder.")}</p>
+        <AgentCodeBlock label={t("react.agent_access.local_tls_claude_command", "Start Claude Code with this certificate")} text={`NODE_EXTRA_CA_CERTS="$PWD/${certificatePath}" claude`} />
+        <p>{t("react.agent_access.local_tls_claude_desktop", "For a local Claude Code session in Claude Desktop, add NODE_EXTRA_CA_CERTS with the absolute PEM path under env in ~/.claude/settings.json. Quit the app completely and start a new session.")}</p>
+      </> : null}
+      <p>{t("react.agent_access.local_tls_rotation", "If the installation replaces this certificate, trust the new PEM and restart the agent again.")}</p>
+    </div>
+  </DsAlert>;
+}
+
 /** Step 4: what to do in the client, as the server described it. */
 export function AgentSetupSteps({
   packageId = "",

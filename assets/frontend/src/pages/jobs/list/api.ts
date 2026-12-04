@@ -4,6 +4,8 @@ import { firstStringFromUnknownValue, stringFromUnknownValue } from "@/lib/utils
 export type JobListItem = {
   id: string;
   job_id?: string;
+  submitted_by?: { id?: string; name?: string } | null;
+  approved_by?: string[];
   status: string;
   task_source?: string | null;
   duration_ms?: number | null;

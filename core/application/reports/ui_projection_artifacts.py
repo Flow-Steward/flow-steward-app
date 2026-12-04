@@ -77,6 +77,8 @@ def _artifact_descriptors(
             metadata = _artifact_metadata(resolve_artifact(artifact_id))
         except Exception:
             metadata = {}
+        if str(metadata.get("artifact_id") or "").strip() != artifact_id:
+            continue
         if not artifact_metadata_belongs_to_job(
             metadata,
             project_id=project_id,
@@ -87,7 +89,10 @@ def _artifact_descriptors(
         from core.application.extensions.artifact_presentation import artifact_presentation_view
 
         metadata = artifact_presentation_view(metadata, resolve_artifact=resolve_artifact)
-        size_bytes = max(0, int(metadata.get("size_bytes") or 0))
+        try:
+            size_bytes = max(0, int(metadata.get("size_bytes") or 0))
+        except (TypeError, ValueError):
+            continue
         descriptors.append(
             {
                 "artifact_id": artifact_id,
@@ -111,3 +116,35 @@ def _artifact_descriptors(
             }
         )
     return descriptors
+
+
+def project_artifact_handle_values(
+    values: dict[str, Any],
+    *,
+    role: str,
+    project_id: str,
+    job_id: str,
+    resolve_artifact: Callable[[str], Any] | None,
+) -> dict[str, Any]:
+    """Resolve job-owned file handles in displayed field values."""
+    descriptors = {
+        descriptor["artifact_id"]: descriptor
+        for descriptor in _artifact_descriptors(
+            values,
+            role=role,
+            project_id=project_id,
+            job_id=job_id,
+            resolve_artifact=resolve_artifact,
+        )
+        if descriptor["available"]
+    }
+    if not descriptors:
+        return values
+
+    def project_value(value: Any) -> Any:
+        if isinstance(value, list):
+            return [project_value(item) for item in value]
+        descriptor = descriptors.get(_artifact_id_from_value(value))
+        return descriptor if descriptor is not None else value
+
+    return {name: project_value(value) for name, value in values.items()}

@@ -4,6 +4,10 @@ import { DsAlert, DsBadge, type DsBadgeTone } from "@/components/shared/design-s
 import { DsLoader } from "@/components/shared/ds-loader";
 import { useLoaderDelay } from "@/components/shared/use-loader-delay";
 import { Button } from "@/components/ui/button";
+import { JobDecisionActor, JobDecisionEntries } from "@/pages/jobs/detail/job-decision-entries";
+import { decisionForStep } from "@/pages/jobs/detail/job-detail-view-model";
+import { JobRunAttribution } from "@/pages/jobs/detail/job-run-badges";
+import { useUserTimezone } from "@/lib/time/user-timezone";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { ignoreAsyncResult } from "@/lib/utils/async";
 import { stepKindKeepsOutput } from "@/pages/workflows/shared/kept-test-output-api";
@@ -44,6 +48,7 @@ function PassRow({ pass, open, evidence, onToggle }: Readonly<{ pass: RunPass; o
         : pass.outputsCut ? t("react.workflows.kept_output_cut_short", "The run kept only the start of this output. Write it yourself in the step's Test Run tab.")
           : "";
   const meta = [pass.kindLabel, pass.place].filter(Boolean).join(" · ");
+  const decision = decisionForStep(evidence.decisions ?? [], pass.stepExecutionId, pass.approvalId);
   const dataId = `workflow-run-pass-${pass.key}`;
   return <li className="workflow-run-pass" data-open={open || undefined} data-testid="workflow-run-pass" data-step-id={pass.stepId}>
     <button aria-controls={open ? dataId : undefined} aria-expanded={open} className="workflow-run-pass-row" onClick={onToggle} type="button">
@@ -56,6 +61,7 @@ function PassRow({ pass, open, evidence, onToggle }: Readonly<{ pass: RunPass; o
       <PassTime pass={pass} />
     </button>
     {open ? <div className="workflow-run-pass-data" id={dataId}>
+      {decision ? <p className="workflow-run-pass-meta"><JobDecisionActor decision={decision} /></p> : null}
       {pass.message && pass.state !== "failed" ? <p className="workflow-run-pass-meta">{pass.message}</p> : null}
       {pass.state === "running" ? <p className="workflow-run-pass-meta">{t("react.workflows.test_run_pass_running", "Running — its output appears when it finishes.")}</p>
         : <RunPassValues error={pass.state === "failed" ? pass.error : ""} inputs={pass.inputs} outputs={pass.outputs} />}
@@ -91,6 +97,7 @@ export function WorkflowTestRunResults({ evidence, inspect, commentDraft }: Read
   inspect?: Readonly<{ serial: number; jobId: string; stepExecutionId: string }> | null;
 }>) {
   const { t } = useI18n();
+  const timezone = useUserTimezone();
   const [openKey, setOpenKey] = useState("");
   const [handledInspect, setHandledInspect] = useState(0);
   const litInspect = useRef(0);
@@ -108,9 +115,11 @@ export function WorkflowTestRunResults({ evidence, inspect, commentDraft }: Read
     evidence.lightStep(inspected);
   }, [evidence, inspect, inspected]);
   const loader = useLoaderDelay(evidence.loading);
-  const heading = evidence.isLatest
-    ? t("react.workflows.test_run_latest", "Latest test run")
-    : t("react.workflows.test_run_numbered", "Test run #{number}", { number: String(evidence.runNumber ?? "") });
+  const heading = evidence.trigger?.run_type === "regular"
+    ? t("react.jobs.run_type_regular", "Workflow run")
+    : evidence.isLatest
+      ? t("react.workflows.test_run_latest", "Latest test run")
+      : t("react.workflows.test_run_numbered", "Test run #{number}", { number: String(evidence.runNumber ?? "") });
   const toggle = (pass: RunPass) => {
     const next = openKey === pass.key ? "" : pass.key;
     setOpenKey(next);
@@ -135,6 +144,13 @@ export function WorkflowTestRunResults({ evidence, inspect, commentDraft }: Read
       <h3 className="workflow-run-results-heading" id="workflow-test-run-heading">
         {heading}{evidence.statusWord ? <DsBadge tone={BADGE_TONES[evidence.statusTone]}>{evidence.statusWord}</DsBadge> : null}
       </h3>
+      {evidence.trigger?.kind ? <div className="flex flex-wrap items-center gap-2">
+        <JobRunAttribution showRunType={false} trigger={evidence.trigger} />
+      </div> : null}
+      {evidence.decisions?.length ? <div className="workflow-run-results-section">
+        <h4 className="workflow-run-results-heading">{t("react.jobs.decision_history", "Decision history")}</h4>
+        <JobDecisionEntries decisions={evidence.decisions} timezone={timezone} />
+      </div> : null}
       {evidence.executedRevision ? <p className="workflow-run-pass-meta" data-testid="workflow-test-run-revision">
         {t("react.workflows.test_run_executed_revision", "Executed definition: revision {revision}", { revision: String(evidence.executedRevision) })}
         {evidence.executedDigest ? ` · ${evidence.executedDigest.slice(0, 12)}` : ""}</p> : null}

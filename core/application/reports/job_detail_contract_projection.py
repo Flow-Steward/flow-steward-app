@@ -7,7 +7,7 @@ from typing import Any
 
 from core.application.jobs.workflow_run_models import PublicWorkflowResultV1
 from core.application.reports.job_detail_payloads import _payload_nested_dict
-from core.application.reports.job_trigger import job_trigger
+from core.application.reports.job_trigger import job_trigger, public_run_actor
 from core.application.workflows.workflow_run_title import job_run_title
 
 from .ui_projection_common import _bounded_diagnostic_value, _redact_for_ui
@@ -223,11 +223,17 @@ def _build_contract_payload(
     public_test_trigger = job_trigger({"task_source": "workflow_test_run"})
     original_trigger = _payload_nested_dict(job_bucket, "trigger")
     bounded_trigger = _payload_nested_dict(bounded_job_bucket, "trigger")
-    if bounded_trigger and all(
-        original_trigger.get(key) == public_test_trigger[key]
-        for key in ("kind", "label", "label_key")
-    ):
-        bounded_trigger["label_key"] = public_test_trigger["label_key"]
+    if bounded_trigger:
+        # The scoped identity has its own credential-only projection. Diagnostic
+        # redaction pseudonymizes email addresses, which would hide the submitter.
+        bounded_trigger.pop("actor", None)
+        if actor := public_run_actor(original_trigger.get("actor")):
+            bounded_trigger["actor"] = actor
+        if all(
+            original_trigger.get(key) == public_test_trigger[key]
+            for key in ("kind", "label", "label_key")
+        ):
+            bounded_trigger["label_key"] = public_test_trigger["label_key"]
         bounded_job_bucket["trigger"] = bounded_trigger
     bounded_lifecycle = dict(lifecycle)
     bounded_lifecycle.pop("steps", None)

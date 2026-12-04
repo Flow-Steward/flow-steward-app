@@ -274,6 +274,7 @@ def test_install_catalog_delegates_a_pinned_release(monkeypatch: pytest.MonkeyPa
         "version": "1.2.3",
         "release_sha256": "a" * 64,
         "approved_browser_authority_impact_hash": "",
+        "secret_update_trust": None,
     }
 
 

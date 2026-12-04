@@ -13,7 +13,7 @@ import { useWorkflowTestRunController } from "@/pages/workflows/detail/detail-te
 import { useSelectedWorkflowTestRun } from "@/pages/workflows/detail/detail-selected-test-run";
 import type { JobExecutionSnapshot } from "@/pages/jobs/detail/api";
 import type { JobDetailInspectionRequest } from "@/pages/jobs/detail";
-import { useWorkflowRunBarController } from "@/pages/workflows/detail/detail-run-bar-controller";
+import { isLiveRun, useWorkflowRunBarController } from "@/pages/workflows/detail/detail-run-bar-controller";
 import { useWorkflowTestRunEvidence } from "@/pages/workflows/detail/detail-test-run-evidence";
 import { KeptTestOutputStepsContext } from "@/pages/workflows/builder/kept-test-output-context";
 import type { RunPass } from "@/pages/workflows/detail/detail-test-run-results-model";
@@ -328,6 +328,7 @@ function WorkflowDetailPageContent({
     searchParams, setSearchParams, setSaveError,
   });
   const drawer = useWorkflowDrawerController({
+    isOrdinaryRunSelected: Boolean(verifiedSelectedProof && isLiveRun(selectedRun.verifiedDetail)),
     localToolDraftOwnerKey: JSON.stringify([workflowId, selectedProjectId, inHook ? hookProjectId : "author", inHook ? hookScope.authorityEpoch : null]),
     stepToolCategoryDraft,
     captureLocalToolDraftOwner: (canvasId: string) => {

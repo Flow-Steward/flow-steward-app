@@ -86,6 +86,7 @@ class JobStatusView(ViewModel):
     )
     current_agent: str | None = None
     invocation: dict[str, Any] = Field(default_factory=dict)
+    has_approval_history: bool = False
     trigger: dict[str, Any] = Field(default_factory=dict)
     runtime: dict[str, Any] = Field(default_factory=dict)
     usage: JobUsageSummaryView = Field(default_factory=JobUsageSummaryView)

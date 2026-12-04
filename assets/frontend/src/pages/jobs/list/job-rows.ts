@@ -244,6 +244,8 @@ export function jobDisplayRow(
   }
   return {
     ...job,
+    _started_by: firstStringFromUnknownValue([job.submitted_by?.name, job.submitted_by?.id]) || "—",
+    _approved_by: job.approved_by?.join(", ") || "—",
     _duration: durationLabel(job, t),
     _task_display: taskDisplay,
     _task_full: taskFull,

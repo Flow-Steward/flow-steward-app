@@ -339,7 +339,7 @@ def test_workflow_test_history_source_is_bound_in_both_scoped_queries_before_pag
     assert rows_params[-2:] == (8, 8)
     assert tuple(rows_params[:-2]) == tuple(count_params)
     assert "workflow_test_run" in count_params
-    assert "workflow_test_run" not in rows_sql
+    assert "workflow_test_run" not in rows_sql.split("FROM jobs j", 1)[1]
 
 
 def test_attention_list_joins_the_hook_owner_so_a_hook_run_can_be_labelled() -> None:

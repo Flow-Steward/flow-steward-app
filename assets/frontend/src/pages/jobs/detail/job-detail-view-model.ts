@@ -109,6 +109,17 @@ export function detailUsageBreakdownProjection(detailEntity: Entity): Entity {
   return objectOrEmpty(detailEntity.usage_breakdown);
 }
 
+export function decisionForStep(decisions: readonly Entity[], executionId: unknown, approvalId: unknown): Entity | undefined {
+  const step = firstReadableText(executionId);
+  const approval = firstReadableText(approvalId);
+  if (approval) {
+    return decisions.find((decision) => decision.approval_id === approval
+      && (!step || !decision.step_execution_id || decision.step_execution_id === step));
+  }
+  // The canonical history is newest first.
+  return step ? decisions.find((decision) => decision.step_execution_id === step) : undefined;
+}
+
 export function detailPreviousDecisionRows(detailEntity: Entity): Entity[] {
   const sectionRows = listFromUnknown(detailSections(detailEntity).previous_decisions);
   if (sectionRows.length) {
@@ -676,32 +687,6 @@ export function jobDetailWithApprovalFrame(
       review_workspace: projectedWorkspace,
     },
     review_workspace: projectedWorkspace,
-  };
-}
-
-export function decisionDiagnosticsPatch(frameData: unknown, current?: JobDetail): Entity {
-  if (!Array.isArray(frameData)) {
-    return {};
-  }
-  const currentDiagnostics = detailDiagnosticsProjection(objectOrEmpty(current as unknown));
-  const currentTabs = objectOrEmpty(currentDiagnostics.tabs);
-  const decisionsTab = {
-    ...objectOrEmpty(currentTabs.decisions),
-    count: frameData.length,
-    rows: frameData,
-  };
-  const overridesTab = {
-    ...objectOrEmpty(currentTabs.overrides),
-    count: frameData.length,
-    rows: frameData,
-  };
-  return {
-    ...currentDiagnostics,
-    tabs: {
-      ...currentTabs,
-      decisions: decisionsTab,
-      overrides: overridesTab,
-    },
   };
 }
 

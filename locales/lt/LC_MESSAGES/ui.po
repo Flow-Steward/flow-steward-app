@@ -14637,7 +14637,7 @@ msgid "react.jobs.completed_successfully"
 msgstr "Sėkmingai baigta"
 
 msgid "react.jobs.started_by"
-msgstr "Paleidimo šaltinis: {trigger}"
+msgstr "Paleido: {trigger}"
 
 msgid "react.jobs.completed_requested_work"
 msgstr "Flow Steward atliko prašytą darbą."
@@ -29447,11 +29447,7 @@ msgid "react.oauth.public_https_required_title"
 msgstr "Reikia viešo HTTPS adreso"
 
 msgid "react.oauth.public_https_required_copy"
-msgstr ""
-"Debesijos DI programos, pavyzdžiui, ChatGPT ir Claude, gali prisijungti "
-"tik prie diegimo su viešu HTTPS adresu. Nustatykite FS_PUBLIC_BASE_URL į "
-"tą adresą; localhost, privačių ir vietinio tinklo adresų naudoti "
-"negalima."
+msgstr "Debesijos DI programos, tokios kaip „ChatGPT“ ir „Claude“, jungiasi iš savo serverių. Nustatykite FS_PUBLIC_BASE_URL į pasiekiamą viešą HTTPS adresą su viešai patikimu sertifikatu."
 
 msgid "react.oauth.issuer_mismatch_title"
 msgstr "MCP adresas nesutampa su šiuo diegimu"
@@ -32999,3 +32995,54 @@ msgstr "Keisti diegimo nustatymus, saugumo politiką, modelių teikėjus ir atna
 
 msgid "react.permissions.platform_manage"
 msgstr "Vykdyti bendrąsias komandas, atkurti ar išvalyti šiukšlinę ir priimti agentų bei reakcijų užklausas"
+
+msgid "react.jobs.run_trigger"
+msgstr "Paleidimo šaltinis: {trigger}"
+
+msgid "react.jobs.run_type_test"
+msgstr "Bandomasis paleidimas"
+
+msgid "react.jobs.run_type_regular"
+msgstr "Darbo eigos paleidimas"
+
+msgid "react.jobs.started_by_column"
+msgstr "Paleido"
+
+msgid "react.jobs.approved_by_column"
+msgstr "Patvirtino"
+
+msgid "react.jobs.decided_by"
+msgstr "Sprendimą priėmė: {actor}"
+
+msgid "react.jobs.actor_service_account"
+msgstr "Tarnybinė paskyra"
+
+msgid "react.jobs.actor_system"
+msgstr "Sistema"
+
+msgid "react.agent_access.public_trusted_tls_title"
+msgstr "Šiai debesijos programai reikalingas patikimas HTTPS sertifikatas"
+
+msgid "react.agent_access.public_trusted_tls_copy"
+msgstr "Prieš konfigūruodami šią programą, diegimo HTTPS adresui nustatykite viešai patikimą sertifikatą."
+
+msgid "react.agent_access.local_tls_title"
+msgstr "Nustatykite šio diegimo HTTPS sertifikatą kaip patikimą"
+
+msgid "react.agent_access.local_tls_path"
+msgstr "Naudokite viešąjį sertifikatą iš „Flow Steward“ diegimo aplanko:"
+
+msgid "react.agent_access.local_tls_trust"
+msgstr "Pridėkite šį sertifikatą prie agento naudojamos patikimų sertifikatų saugyklos. „macOS“ sistemoje programoms, kurios naudoja sistemos saugyklą, naudokite „Keychain Access“. Tada paleiskite agentą iš naujo."
+
+msgid "react.agent_access.local_tls_claude_cli"
+msgstr "Jei naudojate „Claude Code“ terminale, vykdykite šią komandą iš „Flow Steward“ diegimo aplanko."
+
+msgid "react.agent_access.local_tls_claude_command"
+msgstr "Paleiskite „Claude Code“ su šiuo sertifikatu"
+
+msgid "react.agent_access.local_tls_claude_desktop"
+msgstr "Jei naudojate vietinį „Claude Code“ seansą „Claude Desktop“ programoje, faile ~/.claude/settings.json, skiltyje env, pridėkite NODE_EXTRA_CA_CERTS su absoliučiu PEM failo keliu. Visiškai užverkite programą ir pradėkite naują seansą."
+
+msgid "react.agent_access.local_tls_rotation"
+msgstr "Jei diegimas pakeičia sertifikatą, nustatykite naują PEM failą kaip patikimą ir iš naujo paleiskite agentą."

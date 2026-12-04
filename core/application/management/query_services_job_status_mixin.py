@@ -168,6 +168,8 @@ class JobQueryServiceStatusMixin:
             current_agent=current_agent or None,
             invocation=invocation,
             workflow_result=workflow_result,
+            has_approval_history=isinstance(meta.get("approvals"), list)
+            and bool(meta["approvals"]),
             trigger=job_trigger({**job, "meta": meta, "invocation": invocation}),
             runtime=runtime or {},
             usage=JobUsageSummaryView(

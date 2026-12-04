@@ -23,6 +23,7 @@ replayed, logged or put in a URL.
 
 from __future__ import annotations
 
+import ipaddress
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -69,6 +70,7 @@ from core.application.auth.inbound_oauth_policy import (
     OAuthEnvironment,
     OAuthReadiness,
     current_oauth_environment,
+    public_https_blocker,
 )
 from core.application.auth.principal import (
     TokenAuthorityError,
@@ -80,6 +82,7 @@ from core.application.idempotency import (
     RequestIdempotencyRepository,
     RequestIdempotencyService,
 )
+from core.infrastructure.config.runtime_env import runtime_env
 from core.infrastructure.config.version import get_app_version
 from core.infrastructure.db.db_pool import transaction_connection
 from core.infrastructure.public_identity import mcp_auth_urls, public_origin
@@ -89,6 +92,7 @@ ISSUE_OPERATION = "auth.agent_access.issue_token"
 REPLAY_WINDOW = timedelta(days=1)
 
 BLOCKER_PUBLIC_ADDRESS_MISSING = "public_address_missing"
+BLOCKER_PUBLIC_TRUSTED_TLS = "public_trusted_tls_required"
 BLOCKER_INTERNAL_ADDRESS = "internal_address"
 
 
@@ -144,6 +148,26 @@ def agent_mcp_endpoint(environment: OAuthEnvironment) -> McpEndpoint:
     return McpEndpoint(url=resource.rstrip("/"))
 
 
+def _uses_installation_certificate(endpoint: str, origin: str, mode: str) -> bool:
+    parsed = urlsplit(endpoint)
+    public = urlsplit(origin)
+    if (
+        parsed.scheme != "https"
+        or public.scheme != "https"
+        or parsed.netloc.lower() != public.netloc.lower()
+    ):
+        return False
+    if mode:
+        return mode in {"local", "self_signed"}
+    # Older managed installations did not export the TLS mode. The local
+    # default is self-signed, so offer the certificate instructions there.
+    hostname = (parsed.hostname or "").rstrip(".")
+    try:
+        return ipaddress.ip_address(hostname).is_loopback
+    except ValueError:
+        return hostname == "localhost" or hostname.endswith(".localhost")
+
+
 def _iso(value: Any) -> str | None:
     if value is None or value == "":
         return None
@@ -185,6 +209,7 @@ class AgentConnectionService:
     #: ``account_id -> readiness`` of inbound OAuth; the OAuth service in production.
     oauth_readiness: Callable[[str], OAuthReadiness] | None = None
     core_version: str = field(default_factory=get_app_version)
+    tls_mode: str = field(default_factory=lambda: str(runtime_env.get("FS_TLS_MODE") or "").strip())
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
 
     # ------------------------------------------------------------------
@@ -273,6 +298,15 @@ class AgentConnectionService:
         cloud_blockers = list(cloud.get("blockers") or [])
         if endpoint.blocker and endpoint.blocker not in cloud_blockers:
             cloud_blockers.insert(0, endpoint.blocker)
+        local_certificate = _uses_installation_certificate(
+            endpoint.url, public_origin(self.environment.as_identity_mapping()) or "", self.tls_mode
+        )
+        if endpoint.url:
+            blocker = public_https_blocker(endpoint.url)
+            if blocker and blocker not in cloud_blockers:
+                cloud_blockers.append(blocker)
+            elif local_certificate and not blocker:
+                cloud_blockers.append(BLOCKER_PUBLIC_TRUSTED_TLS)
         clients = []
         for client in CLIENTS:
             is_cloud = client.connection == CONNECTION_CLOUD
@@ -298,6 +332,7 @@ class AgentConnectionService:
             )
         return {
             "mcp_url": endpoint.url,
+            "local_tls_certificate_path": ".ssl/cert.pem" if local_certificate else None,
             "mcp_blocker": endpoint.blocker,
             "cloud_readiness": {"ready": not cloud_blockers, "blockers": cloud_blockers},
             "core_version": self.core_version,

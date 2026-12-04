@@ -10,5 +10,7 @@ export const JOB_SKELETON_WIDTHS: Record<string, string> = {
   status: "4.5rem",
   _started_display: "8rem",
   _completed_display: "8rem",
+  _started_by: "8rem",
+  _approved_by: "8rem",
   _duration: "3rem",
 };

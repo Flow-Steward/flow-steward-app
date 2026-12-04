@@ -77,6 +77,7 @@ class AttentionJobView(ViewModel):
     operator_values: dict[str, Any] | None = None
     #: Who started the run, recorded from the authenticated scope at launch.
     submitted_by: dict[str, Any] | None = None
+    approved_by: list[str] = Field(default_factory=list)
     #: ADR 0075, operator list: the job holding the approval this job waits for
     #: (itself, or a child down its Invoke chain), when the caller may read it.
     review_job_id: str | None = None

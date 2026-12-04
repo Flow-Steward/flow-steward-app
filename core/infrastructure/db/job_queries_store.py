@@ -401,6 +401,19 @@ def list_jobs_for_attention(
                 LEFT(COALESCE(j.task_summary, ''), 512) AS task_summary,
                 j.meta ->> 'task_summary_key' AS task_summary_key,
                 j.meta -> 'task_summary_params' AS task_summary_params,
+                j.meta -> 'submitted_by' AS submitted_by,
+                CASE WHEN j.task_source IN ('workflow_test_run', 'step_test_run')
+                    THEN j.meta ->> 'actor_id' END AS test_run_actor,
+                ARRAY(
+                    SELECT DISTINCT decision ->> 'actor'
+                    FROM jsonb_array_elements(CASE
+                        WHEN jsonb_typeof(j.meta -> 'approvals') = 'array'
+                        THEN j.meta -> 'approvals' ELSE '[]'::jsonb END) AS approvals(decision)
+                    WHERE decision -> 'approved' = 'true'::jsonb
+                      AND NULLIF(BTRIM(decision ->> 'actor'), '') IS NOT NULL
+                    ORDER BY 1
+                    LIMIT 50
+                ) AS approved_by,
                 j.meta ->> 'run_title' AS run_title,
                 j.status,
                 j.queued_at,

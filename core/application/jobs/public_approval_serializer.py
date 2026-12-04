@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from core.application.jobs.public_secret_redaction import redact_public_secrets
+from core.infrastructure.security.secret_detection import redact_detected_secrets
 
 TOKEN_APPROVAL_KEYS = frozenset(
     {
@@ -33,6 +34,7 @@ TOKEN_APPROVAL_CONTENT_KEYS = frozenset({"summary", "title", "reason", "descript
 APPROVAL_HISTORY_KEYS = frozenset(
     {
         "approval_id",
+        "step_execution_id",
         "stage",
         "question",
         "content_preview",
@@ -61,6 +63,13 @@ _FIELD_LIMITS = {
     "approve_label": 255,
     "reject_label": 255,
 }
+
+
+def bounded_actor_identity(value: Any) -> str:
+    """Preserve a recorded identity for authorized readers while removing credentials."""
+    if not isinstance(value, str):
+        return ""
+    return redact_detected_secrets(value.strip())[:160]
 
 
 def bounded_approval_text(value: Any, *, limit: int) -> str:
@@ -242,6 +251,7 @@ def build_approval_notification_payload(payload: Mapping[str, Any]) -> dict[str,
 
 
 __all__ = [
+    "bounded_actor_identity",
     "bounded_approval_actions",
     "bounded_approval_content",
     "bounded_approval_text",

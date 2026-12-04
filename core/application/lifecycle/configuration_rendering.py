@@ -268,6 +268,7 @@ class ConfigurationRenderingMixin:
             "FS_REVERSE_PROXY_MCP_PORT": str(config.reverse_proxy_mcp_port),
             "FS_ACME_CONTACT": config.acme_contact,
             "FS_ACME_DIRECTORY_URL": config.acme_directory_url,
+            "FS_TLS_MODE": config.tls_mode,
             "FS_TLS_CERTIFICATE_PATH": config.certificate_path,
             "FS_TLS_PRIVATE_KEY_PATH": config.private_key_path,
             "FS_EXTENSION_INSTALLER_ORIGIN": config.extension_installer_origin,
@@ -349,6 +350,7 @@ class ConfigurationRenderingMixin:
                 "FS_REVERSE_PROXY_MCP_PORT": str(config.reverse_proxy_mcp_port),
                 "FS_ACME_CONTACT": config.acme_contact,
                 "FS_ACME_DIRECTORY_URL": config.acme_directory_url,
+                "FS_TLS_MODE": config.tls_mode,
                 "FS_TLS_CERTIFICATE_PATH": str(
                     self.store.resolve_project_path(config.certificate_path).resolve()
                 ),

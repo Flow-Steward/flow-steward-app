@@ -12,7 +12,6 @@ from core.application.management.command_models_registry_tools import (
     ExtensionArchiveInstallResultView,
 )
 from core.application.management.errors import (
-    ServiceConflictError,
     ServiceUnavailableError,
     ServiceValidationError,
 )
@@ -42,7 +41,7 @@ from .browser_authority_approval import (
     candidate_browser_tree_sha256,
     require_browser_authority_approval,
 )
-from .catalog_secret_update import CatalogSecretUpdate
+from .catalog_secret_update import CatalogSecretUpdate, require_catalog_update_target
 from .extension_state_service import ExtensionStateService
 from .lifecycle_ports import (
     ERR_DATABASE_NOT_CONFIGURED,
@@ -227,17 +226,7 @@ class ExtensionArchiveInstallService:
                 extensions_root=extensions_root,
                 install_store=install_store,
             )
-            if catalog_secret_update is not None and (
-                current_install is None
-                or getattr(current_install, "install_id", None) != catalog_secret_update.install_id
-                or (
-                    catalog_secret_update.expected_release_id is not None
-                    and current_install.release_id != catalog_secret_update.expected_release_id
-                )
-            ):
-                raise ServiceConflictError(
-                    "Extension installation changed during the catalog update"
-                )
+            require_catalog_update_target(catalog_secret_update, current_install)
             handoff = self._prepare_browser_authority_handoff(
                 bundle=bundle,
                 current_install=current_install,

@@ -22,6 +22,8 @@
     "core/application/management/mcp_connector_client.py|_terminate_session|open_pinned_url": {"count": 1, "owner": "no_retry_control_exchange"},
     "core/application/orchestration/http_request_step_runtime.py|_execute_http_request_step|stream": {"count": 1, "owner": "orchestrator"},
     "core/application/orchestration/tools/mcp_tools_client.py|_bootstrap_fs_session_token_via_http|post": {"count": 1, "owner": "no_retry_control_exchange"},
+    "core/application/settings/official_model_discovery.py|_read_model_document|stream": {"count": 1, "owner": "no_retry_control_exchange"},
+    "core/application/settings/official_model_discovery.py|_read_page|get": {"count": 1, "owner": "no_retry_control_exchange"},
     "core/infrastructure/release/github.py|_http_get_bytes|request": {
       "count": 1,
       "owner": "no_retry_control_exchange",

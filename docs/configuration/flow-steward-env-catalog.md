@@ -28,10 +28,10 @@ python -m core.application.tooling.ops.generate_env_catalog
 | `artifact_storage_external_s3` | External S3-compatible artifact storage. | `10` |
 | `artifact_storage_local_fs` | Local persistent filesystem artifact storage. | `2` |
 | `audit_tools` | Audit and security scanning helpers. | `33` |
-| `compact_runtime` | Compact profile process inventory, ports, and bounded lifecycle budgets. | `46` |
+| `compact_runtime` | Compact profile process inventory, ports, and bounded lifecycle budgets. | `47` |
 | `core_attachment_policy` | Attachment upload policy defaults that must stay aligned with runtime parsing. | `23` |
 | `core_redaction_pii` | Payload redaction and PII-protection defaults. | `8` |
-| `core_runtime` | Always-on runtime and service wiring for Flow Steward stacks. | `178` |
+| `core_runtime` | Always-on runtime and service wiring for Flow Steward stacks. | `179` |
 | `core_security_auth` | Auth, bootstrap, secret, and origin settings required for OSS deployments. | `37` |
 | `graph_postgres_age` | PostgreSQL plus Apache AGE graph topology. | `5` |
 | `local_development` | Local development-only runtime defaults. | `6` |
@@ -51,16 +51,16 @@ python -m core.application.tooling.ops.generate_env_catalog
 | `vector_pgvector` | pgvector-backed vector search. | `4` |
 
 ## Summary
-- Raw env-like names discovered by audit: `834`
-- Cataloged variables from `.env.example*` or manifest: `611`
+- Raw env-like names discovered by audit: `835`
+- Cataloged variables from `.env.example*` or manifest: `612`
 - Raw audit-only names outside examples/manifest: `223`
 - Unique variables in shipped `.env.example*` files: `381`
-- Variables in canonical manifest: `521`
+- Variables in canonical manifest: `522`
 
 Cataloged variables by scope:
 - Internal Bridge: `5`
 - Internal Runtime: `141`
-- Public / Operator: `334`
+- Public / Operator: `335`
 - Test Config: `34`
 - Test Only: `16`
 - Tooling Internal: `81`
@@ -151,6 +151,7 @@ These variables are published in `.env.example*` overlays but are not registry-m
 | `FS_REVERSE_PROXY_MCP_PORT` | runtime | compact_runtime | used but undocumented in .env.example surfaces |
 | `FS_RUNTIME_HTTP_PORT` | runtime | compact_runtime | used but undocumented in .env.example surfaces |
 | `FS_TLS_CERTIFICATE_PATH` | runtime | compact_runtime | Host path mounted read-only into bundled Traefik for file-managed TLS. |
+| `FS_TLS_MODE` | runtime | core_runtime, compact_runtime | Installed TLS mode used for AI agent certificate setup guidance. Managed by deployment configuration. |
 | `FS_TLS_PRIVATE_KEY_PATH` | runtime | compact_runtime | Host path mounted read-only into bundled Traefik for file-managed TLS. |
 | `FS_TRAEFIK_CERT_RESOLVER` | runtime | compact_runtime | used but undocumented in .env.example surfaces |
 | `FS_TRAEFIK_HTTPS_ENTRYPOINT` | runtime | compact_runtime | used but undocumented in .env.example surfaces |
@@ -284,11 +285,11 @@ The table below includes every variable that is either shipped in an `.env.examp
 #### images
 | Variable | Groups | Environments | Required | Secret | Default / Example | Documented In | Usage Areas | Description | First Read Locations |
 |---|---|---|---|---|---|---|---|---|---|
-| `FS_APP_IMAGE` | production_images | production | no | no | `flow-steward-app:0.9.37` | .env.example.prod, .env.example.ops | Docker Compose (2) | Optional auth extensions / limits; Immutable role image IDs exposed for candidate verification.; Public runtime; Immutable role image IDs deployed from the CI candidate artifacts. | `infra/docker/docker-compose.prod.yaml`<br>`infra/docker/docker-compose.yaml` |
-| `FS_CONTROL_IMAGE` | production_images | production | no | no | `flow-steward-control:0.9.37` | .env.example.prod, .env.example.ops | Docker Compose (2) | Optional auth extensions / limits; Public runtime | `infra/docker/docker-compose.prod.yaml`<br>`infra/docker/docker-compose.yaml` |
-| `FS_FRONTEND_IMAGE` | local_development | local_development | no | no | `flow-steward-frontend:0.9.37` | - | Docker Compose (1) | Optional development frontend image; production application images already contain the built frontend shell. | `infra/docker/docker-compose.yaml` |
-| `FS_WORKER_IMAGE` | production_images | production | no | no | `flow-steward-worker:0.9.37` | .env.example.prod, .env.example.ops | Docker Compose (2) | Optional auth extensions / limits; Public runtime | `infra/docker/docker-compose.prod.yaml`<br>`infra/docker/docker-compose.yaml` |
-| `MCP_IMAGE` | production_images | production | no | no | `flow-steward-mcp:0.9.37` | - | Docker Compose (2) | used but undocumented in .env.example surfaces | `infra/docker/docker-compose.prod.yaml`<br>`infra/docker/docker-compose.yaml` |
+| `FS_APP_IMAGE` | production_images | production | no | no | `flow-steward-app:0.9.38` | .env.example.prod, .env.example.ops | Docker Compose (2) | Optional auth extensions / limits; Immutable role image IDs exposed for candidate verification.; Public runtime; Immutable role image IDs deployed from the CI candidate artifacts. | `infra/docker/docker-compose.prod.yaml`<br>`infra/docker/docker-compose.yaml` |
+| `FS_CONTROL_IMAGE` | production_images | production | no | no | `flow-steward-control:0.9.38` | .env.example.prod, .env.example.ops | Docker Compose (2) | Optional auth extensions / limits; Public runtime | `infra/docker/docker-compose.prod.yaml`<br>`infra/docker/docker-compose.yaml` |
+| `FS_FRONTEND_IMAGE` | local_development | local_development | no | no | `flow-steward-frontend:0.9.38` | - | Docker Compose (1) | Optional development frontend image; production application images already contain the built frontend shell. | `infra/docker/docker-compose.yaml` |
+| `FS_WORKER_IMAGE` | production_images | production | no | no | `flow-steward-worker:0.9.38` | .env.example.prod, .env.example.ops | Docker Compose (2) | Optional auth extensions / limits; Public runtime | `infra/docker/docker-compose.prod.yaml`<br>`infra/docker/docker-compose.yaml` |
+| `MCP_IMAGE` | production_images | production | no | no | `flow-steward-mcp:0.9.38` | - | Docker Compose (2) | used but undocumented in .env.example surfaces | `infra/docker/docker-compose.prod.yaml`<br>`infra/docker/docker-compose.yaml` |
 | `POSTGRES_IMAGE` | production_images | production | no | no | `fs-postgres-extended:0.1.0-pgvector-0.8.5` | .env.example.prod | Docker Compose (4) | Official release discovery and third-party infrastructure pins; Official installs and upgrades pin the release's flow-steward-postgres digest (0.9.2+); Source installs build this versioned tag locally. Do not use a floating pg17/latest tag. | `infra/docker/docker-compose.compact.yaml`<br>`infra/docker/docker-compose.postgres-extended.yaml`<br>`infra/docker/docker-compose.prod.yaml`<br>`infra/docker/docker-compose.yaml` |
 | `RABBITMQ_IMAGE` | production_images | production | no | no | `rabbitmq:3.13-management` | .env.example.prod | Docker Compose (3) | Official release discovery and third-party infrastructure pins | `infra/docker/docker-compose.compact.yaml`<br>`infra/docker/docker-compose.prod.yaml`<br>`infra/docker/docker-compose.yaml` |
 | `TRAEFIK_IMAGE` | production_images | production | no | no | `traefik:v3.3` | .env.example.prod | Docker Compose (4) | Official release discovery and third-party infrastructure pins | `infra/docker/compact/ingress-bundled_traefik.yaml`<br>`infra/docker/docker-compose.oauth-browser.yaml`<br>`infra/docker/docker-compose.prod.yaml`<br>`infra/docker/docker-compose.yaml` |
@@ -430,7 +431,7 @@ The table below includes every variable that is either shipped in an `.env.examp
 | `FS_COMPACT_RESTART_WINDOW_SECONDS` | compact_runtime | production | no | no | `300` | - | Docker Compose (1) | used but undocumented in .env.example surfaces | `infra/docker/docker-compose.compact.yaml` |
 | `FS_COMPACT_SHUTDOWN_GRACE_SECONDS` | compact_runtime | production | no | no | `180` | - | Docker Compose (1) | used but undocumented in .env.example surfaces | `infra/docker/docker-compose.compact.yaml` |
 | `FS_COMPACT_STARTUP_TIMEOUT_SECONDS` | compact_runtime | production | no | no | `300` | - | Docker Compose (1) | used but undocumented in .env.example surfaces | `infra/docker/docker-compose.compact.yaml` |
-| `FS_COMPOSE_PROJECT_NAME` | core_runtime | production, local_development | no | no | `flow-steward` | .env.example.ops | Application (1), CLI (1), CLI scripts (6), Docker Compose (5), Tests (1), Tooling (2) | Promoted from the audited runtime environment-read surface; parsed through the canonical runtime environment boundary. | `core/application/lifecycle/configuration_service.py`<br>`core/application/tooling/ops/deployment_doctor_common.py`<br>`core/application/tooling/quality/runtime_routing.py`<br>`core/entrypoints/cli/installer.py`<br>`tests/performance/test_cli_warm_runtime_performance.py`<br>`core/entrypoints/cli/scripts/db_restore.sh`<br>+10 more in JSON audit |
+| `FS_COMPOSE_PROJECT_NAME` | core_runtime | production, local_development | no | no | `flow-steward` | .env.example.ops | Application (1), CLI (1), CLI scripts (7), Docker Compose (5), Tests (1), Tooling (2) | Promoted from the audited runtime environment-read surface; parsed through the canonical runtime environment boundary. | `core/application/lifecycle/configuration_service.py`<br>`core/application/tooling/ops/deployment_doctor_common.py`<br>`core/application/tooling/quality/runtime_routing.py`<br>`core/entrypoints/cli/installer.py`<br>`tests/performance/test_cli_warm_runtime_performance.py`<br>`core/entrypoints/cli/scripts/db_restore.sh`<br>+11 more in JSON audit |
 | `FS_CONTROL_IMAGE_DIGEST` | core_runtime | production, local_development | no | no | - | .env.example.prod, .env.example.ops | Docker Compose (1) | Immutable control-plane image identity captured by the installer and release lifecycle. | `infra/docker/docker-compose.prod.yaml` |
 | `FS_DATASET_QUERY_MAX_RUNTIME_ROWS` | core_runtime | production, local_development | no | no | `1000` | .env.example.ops | Config (1) | The one limit N on collections a run handles: rows one dataset_query may materialise into workflow state (a step row_limit above it is rejected) and items one For each pass walks (a longer source is truncated to the first N and reported). A positive whole number; an invalid value is an error, never the default. | `core/infrastructure/config/workflow_collection_limits.py` |
 | `FS_DB_DSN` | core_runtime | production, local_development | yes | yes | `dbname=flow_steward user=flow_steward password=flow-steward-pass host=pg-fs port=5432` | .env.example, .env.example.prod | Admin (1), Application (3), CLI (8), CLI scripts (1), Config (1), Database (3), Docker Compose (3), Security (2), Tests (25), Tooling (1), Worker runtime (1) | Public runtime; Core runtime / target project | `core/application/orchestration/tools/mcp_tools_client.py`<br>`core/application/registry/registry_manager.py`<br>`core/application/search/global_search_service.py`<br>`core/application/tooling/testing/cutover_preflight.py`<br>`core/entrypoints/admin/agents_io_routes.py`<br>`core/entrypoints/cli/common.py`<br>+43 more in JSON audit |
@@ -483,6 +484,7 @@ The table below includes every variable that is either shipped in an `.env.examp
 | `FS_SERVE_SSL` | core_runtime | production, local_development | no | no | `0` | .env.example.ops | Application (1), CLI scripts (1), Tests (1) | Promoted from the audited runtime environment-read surface; parsed through the canonical runtime environment boundary. | `core/application/orchestration/tools/mcp_tools_client.py`<br>`tests/integration/test_mcp_server.py`<br>`core/entrypoints/cli/scripts/start_server.sh` |
 | `FS_STUCK_JOB_SECONDS` | core_runtime | production, local_development | no | no | `180` | .env.example.ops | Jobs (1) | Threshold for classifying jobs as stuck in runtime payload summaries. | `core/application/jobs/job_runtime_payload.py` |
 | `FS_TLS_CERTIFICATE_PATH` | compact_runtime | production | no | no | `.ssl/cert.pem` | - | Docker Compose (1) | Host path mounted read-only into bundled Traefik for file-managed TLS. | `infra/docker/compact/tls-bundled-files.yaml` |
+| `FS_TLS_MODE` | core_runtime, compact_runtime | production, local_development | no | no | - | - | Docker Compose (3) | Installed TLS mode used for AI agent certificate setup guidance. Managed by deployment configuration. | `infra/docker/docker-compose.compact.yaml`<br>`infra/docker/docker-compose.prod.yaml`<br>`infra/docker/docker-compose.yaml` |
 | `FS_TLS_PRIVATE_KEY_PATH` | compact_runtime | production | no | no | `.ssl/key.pem` | - | Docker Compose (1) | Host path mounted read-only into bundled Traefik for file-managed TLS. | `infra/docker/compact/tls-bundled-files.yaml` |
 | `FS_TRAEFIK_CERT_RESOLVER` | compact_runtime | production | no | no | - | - | Docker Compose (2) | used but undocumented in .env.example surfaces | `infra/docker/compact/tls-external-resolver.yaml`<br>`infra/docker/scalable/tls-external-resolver.yaml` |
 | `FS_TRAEFIK_HTTPS_ENTRYPOINT` | compact_runtime | production | no | no | `websecure` | - | Docker Compose (2) | used but undocumented in .env.example surfaces | `infra/docker/compact/ingress-external_traefik.yaml`<br>`infra/docker/scalable/ingress-external_traefik.yaml` |
@@ -810,7 +812,7 @@ The table below includes every variable that is either shipped in an `.env.examp
 | `FS_HOST_GID` | core_runtime | production, local_development | no | no | - | - | CLI scripts (1), Docker Compose (3) | Promoted from the audited runtime environment-read surface; parsed through the canonical runtime environment boundary. | `core/entrypoints/cli/scripts/flow_steward_launcher.sh`<br>`infra/docker/docker-compose.compact.yaml`<br>`infra/docker/docker-compose.prod.yaml`<br>`infra/docker/docker-compose.yaml` |
 | `FS_HOST_ROOT_DIR` | core_runtime | production, local_development | no | no | - | - | CLI scripts (1) | Promoted from the audited runtime environment-read surface; parsed through the canonical runtime environment boundary. | `core/entrypoints/cli/scripts/lint.sh` |
 | `FS_HOST_UID` | core_runtime | production, local_development | no | no | - | - | CLI scripts (1), Docker Compose (3) | Promoted from the audited runtime environment-read surface; parsed through the canonical runtime environment boundary. | `core/entrypoints/cli/scripts/flow_steward_launcher.sh`<br>`infra/docker/docker-compose.compact.yaml`<br>`infra/docker/docker-compose.prod.yaml`<br>`infra/docker/docker-compose.yaml` |
-| `FS_INSTALLER_STATE_DIR` | core_runtime | production, local_development | no | no | - | - | CLI (1), CLI scripts (2), Docker Compose (4), Infrastructure (1) | Promoted from the audited runtime environment-read surface; parsed through the canonical runtime environment boundary. | `core/entrypoints/cli/bootstrap_recovery.py`<br>`core/infrastructure/lifecycle/docker_gateway.py`<br>`core/entrypoints/cli/scripts/docker_compose_env.sh`<br>`core/entrypoints/cli/scripts/flow_steward_launcher.sh`<br>`infra/docker/compact/storage-bundled.yaml`<br>`infra/docker/docker-compose.compact.yaml`<br>+2 more in JSON audit |
+| `FS_INSTALLER_STATE_DIR` | core_runtime | production, local_development | no | no | - | - | CLI (1), CLI scripts (3), Docker Compose (4), Infrastructure (1) | Promoted from the audited runtime environment-read surface; parsed through the canonical runtime environment boundary. | `core/entrypoints/cli/bootstrap_recovery.py`<br>`core/infrastructure/lifecycle/docker_gateway.py`<br>`core/entrypoints/cli/scripts/docker_compose_env.sh`<br>`core/entrypoints/cli/scripts/flow_steward_launcher.sh`<br>`core/entrypoints/cli/scripts/managed_release_path.sh`<br>`infra/docker/compact/storage-bundled.yaml`<br>+3 more in JSON audit |
 | `FS_LINT_CONTAINER_FALLBACK` | core_runtime | production, local_development | no | no | - | - | CLI scripts (1) | Promoted from the audited runtime environment-read surface; parsed through the canonical runtime environment boundary. | `core/entrypoints/cli/scripts/lint.sh` |
 | `FS_LOAD_REPO_DOTENV` | core_runtime | production, local_development | no | no | - | - | Config (1) | Promoted from the audited runtime environment-read surface; parsed through the canonical runtime environment boundary. | `core/infrastructure/config/runtime_config.py` |
 | `FS_MCP_AGENT` | core_runtime | production, local_development | no | no | - | - | No direct literal reads found | Promoted from the audited runtime environment-read surface; parsed through the canonical runtime environment boundary. | - |

@@ -7,7 +7,7 @@ import { jobPayload, mockedFetchJobApproval, primeApi, renderPage } from "./inde
 const messages: Record<string, string> = {
   "react.jobs.completed_successfully": "Sėkmingai užbaigta",
   "react.jobs.status_group_completed": "Užbaigta",
-  "react.jobs.started_by": "Pradėjo: {trigger}",
+  "react.jobs.run_trigger": "Paleidimo šaltinis: {trigger}",
   "project_detail.scheduled.fields.schedule": "Tvarkaraštis",
   "react.jobs.completed_requested_work": "Flow Steward atliko prašytą darbą.",
   "react.jobs.current_step": "Dabartinis žingsnis",
@@ -173,7 +173,7 @@ describe("Lithuanian completed Schedule job", () => {
     const overview = await screen.findByTestId("job-run-overview");
     // A completed run reads as its status group, in Lithuanian.
     await waitFor(() => expect(within(overview).getByText("Užbaigta")).toBeInTheDocument());
-    expect(screen.getByTestId("job-trigger")).toHaveTextContent("Pradėjo: Tvarkaraštis (cron * * * * *)");
+    expect(screen.getByTestId("job-trigger")).toHaveTextContent("Paleidimo šaltinis: Tvarkaraštis (cron * * * * *)");
     expect(within(overview).getByText("Flow Steward atliko prašytą darbą.")).toBeInTheDocument();
     for (const label of ["Dabartinis žingsnis", "Pradėta", "Trukmė", "Paskutinis atnaujinimas"]) {
       expect(within(overview).getByText(label)).toBeInTheDocument();
@@ -247,14 +247,28 @@ describe("Workflow builder Test Run trigger locale", () => {
     }));
     const translated = locale === "lt" ? "Bandomasis paleidimas iš darbo eigos kūrimo priemonės" : rawLabel;
     const localeMessages: Record<string, string> = {
-      "react.jobs.started_by": locale === "lt" ? "Paleidimo šaltinis: {trigger}" : "Started by: {trigger}",
+      "react.jobs.run_trigger": locale === "lt" ? "Paleidimo šaltinis: {trigger}" : "Trigger: {trigger}",
       [labelKey]: translated,
     };
     renderPage({}, { ...fallbackContext, locale, messages: localeMessages, t: (key, text = "", params) => interpolate(localeMessages[key] || text, params) });
     const trigger = await screen.findByTestId("job-trigger");
-    expect(trigger).toHaveTextContent(`${locale === "lt" ? "Paleidimo šaltinis" : "Started by"}: ${translated} (${detail})`);
+    expect(trigger).toHaveTextContent(`${locale === "lt" ? "Paleidimo šaltinis" : "Trigger"}: ${translated} (${detail})`);
     if (locale === "lt") {
       expect(trigger).not.toHaveTextContent(rawLabel);
     }
   });
+});
+
+
+it("shows the named starter separately from the trigger and run type", async () => {
+  primeApi(jobPayload({
+    status: "completed",
+    job: { trigger: { kind: "manual_ui", label: "Started in the app", run_type: "regular", actor: { id: "run-starter" } },
+      },
+    execution_steps: [],
+  }));
+  renderPage();
+  await waitFor(() => expect(screen.getByText("Started by: run-starter")).toBeVisible());
+  expect(screen.getByTestId("job-trigger")).toHaveTextContent("Trigger: Started in the app");
+  expect(screen.getByTestId("job-run-type")).toHaveTextContent("Workflow run");
 });

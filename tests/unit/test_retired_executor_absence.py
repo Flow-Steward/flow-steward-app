@@ -138,7 +138,25 @@ ALLOWED_TOOLKIT_DOCUMENTATION_LINES = {
         )
     },
     Path("docs/GUIDE.md"): {
-        f"Follow the package README's supported {_EXTERNAL_AGENT_RUNTIME.title()} local marketplace, Cursor local".lower().encode(
+        line.lower().encode("utf-8")
+        for line in (
+            f"Follow the package README's supported {_EXTERNAL_AGENT_RUNTIME.title()} local marketplace, Cursor local",
+            f"Run the following command from the installation folder when starting {_EXTERNAL_CODE_CLIENT} in a terminal.",
+            f"For a local {_EXTERNAL_CODE_CLIENT} session in Claude Desktop, set `NODE_EXTRA_CA_CERTS`",
+        )
+    },
+    # These are setup instructions for the external client's trust store. The
+    # wizard copies text for the user and never runs the external client.
+    Path("assets/frontend/src/pages/settings/account/ai-agents-setup.tsx"): {
+        line.lower().encode("utf-8")
+        for line in (
+            f'<p>{{t("react.agent_access.local_tls_{_EXTERNAL_CODE_CLIENT.split()[0].lower()}_cli", "For {_EXTERNAL_CODE_CLIENT} in Terminal, run this from the Flow Steward installation folder.")}}</p>',
+            f'<AgentCodeBlock label={{t("react.agent_access.local_tls_claude_command", "Start {_EXTERNAL_CODE_CLIENT} with this certificate")}} text={{`NODE_EXTRA_CA_CERTS="$PWD/${{certificatePath}}" claude`}} />',
+            f'<p>{{t("react.agent_access.local_tls_claude_desktop", "For a local {_EXTERNAL_CODE_CLIENT} session in Claude Desktop, add NODE_EXTRA_CA_CERTS with the absolute PEM path under env in ~/.claude/settings.json. Quit the app completely and start a new session.")}}</p>',
+        )
+    },
+    Path("assets/frontend/src/pages/settings/account/ai-agents.test.tsx"): {
+        f'it.each(["claude_code", "{_EXTERNAL_AGENT_RUNTIME}"])("shows the local certificate path in step 4 for %s", async (clientId) => {{'.lower().encode(
             "utf-8"
         ),
     },

@@ -344,6 +344,7 @@ class TestQueryServices:
             "kind": "test_run",
             "label": "Test run from the workflow builder",
             "label_key": "react.jobs.workflow_builder_test_run",
+            "run_type": "test",
         }
         build_runtime_payload.assert_awaited_once()
 

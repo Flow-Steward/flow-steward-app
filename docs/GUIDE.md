@@ -1421,6 +1421,31 @@ carries both packages as archives with checksums; how they are built, attached
 to the GitHub Release and submitted to client catalogs is in
 [agent-skills/publishing](agent-skills/publishing/README.md).
 
+#### HTTPS trust for agent connections
+
+A local installation with installer-generated TLS keeps its public certificate
+at `.ssl/cert.pem` inside the installation folder. Trust that PEM in the store
+used by the client on the machine that runs the client. On macOS, clients that
+use system trust can use Keychain Access. Restart the client after changing its
+trust configuration and repeat the process if the installation replaces its
+certificate.
+
+Run the following command from the installation folder when starting Claude Code in a terminal.
+
+```bash
+NODE_EXTRA_CA_CERTS="$PWD/.ssl/cert.pem" claude
+```
+
+For a local Claude Code session in Claude Desktop, set `NODE_EXTRA_CA_CERTS`
+to the absolute PEM path under
+`env` in `~/.claude/settings.json`. Quit the app completely, then start a new
+session. For a certificate supplied by an organization, follow its instructions
+for trusting the issuing CA.
+
+Cloud clients such as ChatGPT and Claude.ai connect from their servers. Set up a
+reachable public HTTPS address with a publicly trusted certificate and use that
+address in Flow Steward's cloud connection setup.
+
 #### Inspect operations and reports
 
 Use `job_list(group_by="attention")` for a triage view, or normal paginated

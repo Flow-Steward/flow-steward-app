@@ -54,9 +54,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The review page (ADR 0075), edge to edge with no page padding: the original
-   above the fields, the decision sticky at the bottom. From 80rem up the two
-   sit side by side in the space under the header, each scrolling on its own. */
+/* ADR 0075: originals and submitted values stack above the review fields
+   on narrow screens. From 80rem up, the two panes scroll side by side. */
 .fs-shell-main:has(.fs-operator-review) {
   padding: 0;
 }
@@ -77,7 +76,7 @@
 
 .fs-operator-original[data-layout="pane"] {
   display: flex;
-  flex: 1 1 auto;
+  flex: none;
   flex-direction: column;
   gap: 0;
   min-height: 0;
@@ -110,22 +109,11 @@
   display: none;
 }
 
-.fs-operator-review-original > .fs-operator-original-empty {
-  padding: var(--fs-space-150);
-}
-
 .fs-operator-review-check {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-}
-
-/* Alone on a wide screen the panel's content keeps a readable width. */
-.fs-operator-review[data-original="none"] .fs-operator-review-scroll > * {
-  width: 100%;
-  max-width: var(--fs-page-width-standard);
-  margin-inline: auto;
 }
 
 /* The panel holds its own visually hidden labels, so none stretches the page. */
@@ -227,18 +215,9 @@
     overflow: hidden;
   }
 
-  /* A job without files: the panel alone. */
-  .fs-operator-review[data-original="none"] {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .fs-operator-review-original {
     border-right: 1px solid var(--fs-border-subtle);
     border-bottom: 0;
-  }
-
-  .fs-operator-original-canvas {
-    max-height: none;
   }
 
   .fs-operator-review-scroll {
@@ -292,6 +271,12 @@
   grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr);
   gap: var(--fs-space-075);
   align-items: baseline;
+}
+
+@media (width >= 80rem) {
+  .fs-operator-review-original .fs-operator-value-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
 }
 
 .fs-operator-value-row dt {

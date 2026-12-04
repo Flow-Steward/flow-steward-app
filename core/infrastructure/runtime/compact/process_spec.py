@@ -158,6 +158,7 @@ _RUNTIME_ENV = frozenset(
         "ENVIRONMENT",
         "FS_STACK_ENVIRONMENT",
         "FS_DEPLOYMENT_PROFILE",
+        "FS_TLS_MODE",
         "FS_PUBLIC_BASE_URL",
         "FS_AUTH_TRUSTED_ORIGINS",
         # AC17-R99: the catalogs are core functionality and must reach every role.

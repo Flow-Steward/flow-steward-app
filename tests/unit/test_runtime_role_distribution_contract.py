@@ -191,7 +191,7 @@ APP_ENV_KEYS = (
 APP_ENV_KEYS = APP_ENV_KEYS | {"FS_APP_INTERNAL_URL"}
 # External review P2: the proxies `config` recorded as trusted reach the app, whose
 # start script adds them to uvicorn's --forwarded-allow-ips.
-APP_ENV_KEYS = APP_ENV_KEYS | {"FS_PROXY_TRUSTED_IPS"}
+APP_ENV_KEYS = APP_ENV_KEYS | {"FS_PROXY_TRUSTED_IPS", "FS_TLS_MODE"}
 # Retention defaults the settings page shows for accounts with no saved policy; the
 # control plane applies them with the platform-wide windows only it reads.
 RETENTION_POLICY_ENV_KEYS = {

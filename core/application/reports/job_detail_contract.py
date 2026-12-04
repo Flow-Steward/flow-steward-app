@@ -506,6 +506,9 @@ async def _build_job_detail_contract(
                     )
                 )
                 approval_gate = {}
+    if approval_query_service is not None and (
+        include_approval_context or status_payload.get("has_approval_history")
+    ):
         try:
             history_view = _payload_dict(
                 await _invoke_service_method(

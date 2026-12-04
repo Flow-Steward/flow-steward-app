@@ -15,7 +15,7 @@ import { fetchProjectsList } from "@/pages/projects/list/api";
 import { AGENT_CONNECTIONS_QUERY_KEY } from "@/pages/settings/account/agent-connections-query";
 import { AgentConnectionsList } from "@/pages/settings/account/ai-agents-connections";
 import { AgentCodeBlock } from "@/pages/settings/account/ai-agents-copy";
-import { AgentRequestCheck, AgentSetupSteps, AgentStep, AgentTokenStep, type AgentStepStatus } from "@/pages/settings/account/ai-agents-setup";
+import { AgentRequestCheck, AgentSetupSteps, AgentStep, AgentTlsSetup, AgentTokenStep, type AgentStepStatus } from "@/pages/settings/account/ai-agents-setup";
 import {
   fetchAgentAccessSetup,
   fetchPersonalTokensCollection,
@@ -66,6 +66,12 @@ function blockerNotice(code: string, t: Translate = fallbackContext.t) {
     return {
       title: t("react.agent_access.internal_address_title", "The MCP address is an internal one"),
       copy: t("react.agent_access.internal_address_copy", "FS_MCP_RESOURCE_URL names a service inside the installation's network, which an AI client cannot reach. An administrator removes the override or sets it to a public address."),
+    };
+  }
+  if (code === "public_trusted_tls_required") {
+    return {
+      title: t("react.agent_access.public_trusted_tls_title", "This cloud client requires a trusted HTTPS certificate"),
+      copy: t("react.agent_access.public_trusted_tls_copy", "Configure a publicly trusted certificate for the installation’s HTTPS address before setting up this client."),
     };
   }
   return oauthNotice(code, t);
@@ -522,6 +528,9 @@ export function AiAgentsSection() {
             <AgentCodeBlock label={t("react.agent_access.address_title", "Address")} text={setup.mcp_url} />
             <p className="fs-agent-text">{t("react.agent_access.role_connected_instruction", "Add Flow Steward in {client} with the steps below; the address and your key are already filled in.", { client: client.label })}</p>
           </div>
+        ) : null}
+        {needsAccess && client.connection === "local" && !mcpBlocked && setup?.local_tls_certificate_path ? (
+          <AgentTlsSetup certificatePath={setup.local_tls_certificate_path} claudeCode={client.id === "claude_code"} />
         ) : null}
         {/* Blocked: only the package steps; no address to paste and no token to use. */}
         <AgentSetupSteps packageId={choice.package_id} packageVersion={packageMeta?.version || ""} secret={usesToken ? secret : ""} steps={mcpBlocked ? steps.filter((step) => !step.uses_mcp_url && !step.uses_token) : steps} />
