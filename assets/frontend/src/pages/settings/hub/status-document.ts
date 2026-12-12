@@ -9,10 +9,21 @@ import { isTruthy } from "@/lib/utils/unknown-values";
  * before they reach a request.
  */
 
+/** Tones a `badge` field may give a value; any value it does not list is neutral. */
+export type StatusDocumentTone = "danger" | "green" | "neutral" | "orange";
+
 export type StatusDocumentField = {
   key: string;
   label: string;
-  type: "badge" | "datetime" | "text";
+  /** `badge` only: displayed value text -> tone. */
+  tones: Record<string, StatusDocumentTone>;
+  type: "badge" | "datetime" | "tags" | "text";
+};
+
+/** One pill of a `tags` value; the description is shown on hover and focus. */
+export type StatusDocumentTag = {
+  description: string;
+  label: string;
 };
 
 export type StatusDocumentSurface = {
@@ -33,7 +44,8 @@ export type StatusDocumentSurface = {
   uploadPath: string;
 };
 
-const FIELD_TYPES = new Set(["badge", "datetime", "text"]);
+const FIELD_TYPES = new Set(["badge", "datetime", "tags", "text"]);
+const TONES = new Set<string>(["danger", "green", "neutral", "orange"]);
 const SURFACE_KEY = /^[A-Za-z_]\w*$/;
 const DEFAULT_MAX_BYTES = 65_536;
 const MAX_BYTES_LIMIT = 1_048_576;
@@ -51,7 +63,23 @@ function normalizeField(value: unknown): StatusDocumentField | null {
   const key = reportText(record.key);
   const type = reportText(record.type) || "text";
   if (!SURFACE_KEY.test(key) || !FIELD_TYPES.has(type)) return null;
-  return { key, label: reportText(record.label) || key, type: type as StatusDocumentField["type"] };
+  return {
+    key,
+    label: reportText(record.label) || key,
+    tones: type === "badge" ? normalizeTones(record.tones) : {},
+    type: type as StatusDocumentField["type"],
+  };
+}
+
+function normalizeTones(value: unknown): Record<string, StatusDocumentTone> {
+  const record = reportMapping(value);
+  const tones: Record<string, StatusDocumentTone> = {};
+  if (!record) return tones;
+  for (const [text, tone] of Object.entries(record)) {
+    const key = text.trim();
+    if (key && typeof tone === "string" && TONES.has(tone)) tones[key] = tone as StatusDocumentTone;
+  }
+  return tones;
 }
 
 export function normalizeStatusDocumentSurface(value: unknown): StatusDocumentSurface | undefined {
@@ -100,6 +128,32 @@ export function statusValueText(value: unknown): string {
   } catch {
     return "";
   }
+}
+
+/** The tone a `badge` field gives this displayed text; neutral when it lists none. */
+export function badgeTone(field: StatusDocumentField, text: string): StatusDocumentTone {
+  return Object.hasOwn(field.tones, text) ? field.tones[text] : "neutral";
+}
+
+/**
+ * The pills of a `tags` value: objects with a text `label` (and an optional
+ * text `description`), or plain texts as label only. Anything else is ignored.
+ */
+export function statusTags(value: unknown): StatusDocumentTag[] {
+  if (!Array.isArray(value)) return [];
+  const tags: StatusDocumentTag[] = [];
+  for (const item of value) {
+    if (typeof item === "string") {
+      const label = item.trim();
+      if (label) tags.push({ description: "", label });
+      continue;
+    }
+    const record = reportMapping(item);
+    if (!record || typeof record.label !== "string" || !record.label.trim()) continue;
+    const description = typeof record.description === "string" ? record.description.trim() : "";
+    tags.push({ description, label: record.label.trim() });
+  }
+  return tags;
 }
 
 /** Size of the text as it is sent (UTF-8). */

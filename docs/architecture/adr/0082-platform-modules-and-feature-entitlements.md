@@ -359,7 +359,10 @@ page is registered and again when a row is drawn. Labels carry an optional
 The third kind is `status_document`: one status object and one text document.
 The page reads `status_path` (GET, a JSON object, or the object under an
 optional `status_key`) and shows the declared `fields` (`text`, `datetime`,
-`badge`) as label and value rows. Below them a text box, which a file picker
+`badge`, `tags`) as label and value rows. A `badge` may declare `tones`, a map
+from the displayed value to `neutral`, `green`, `orange` or `danger` (an unlisted
+value is neutral); a `tags` value is a list of `{"label", "description"}` objects
+(or plain texts) shown as pills, a description on hover and keyboard focus. Below them a text box, which a file picker
 can fill (`accept`, at most `max_bytes`, default 64 KiB), sends
 `{"<upload_field>": "<text>"}` (field `document` by default) to `upload_path`
 with PUT, after which the status is read again. Both paths are called verbatim

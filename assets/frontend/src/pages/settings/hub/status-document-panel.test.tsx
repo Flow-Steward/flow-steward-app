@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 
 import { fetchJson } from "@/lib/http/client";
@@ -104,6 +104,76 @@ describe("StatusDocumentPanel", () => {
     expect(definition("Seats")).toHaveTextContent("25");
     expect(screen.queryByText("ignored")).not.toBeInTheDocument();
     expect(mockedFetchJson).toHaveBeenCalledWith(STATUS_PATH);
+  });
+
+  it("colours a badge by its declared tones and leaves other values neutral", async () => {
+    const surface = surfaceOf({
+      fields: [
+        { key: "state", label: "State", type: "badge", tones: { Active: "green", Failed: "danger", Odd: "purple" } },
+        { key: "other", label: "Other", type: "badge", tones: { Active: "orange" } },
+        { key: "odd", label: "Odd", type: "badge", tones: { Odd: "purple" } },
+      ],
+    });
+    mockedFetchJson.mockResolvedValue({ state: "Active", other: "Unlisted", odd: "Odd" });
+
+    renderPanel(surface);
+
+    await waitFor(() => expect(definition("State")).toHaveTextContent("Active"));
+    expect(within(definition("State")).getByText("Active")).toHaveClass("fs-badge", "green");
+    expect(within(definition("Other")).getByText("Unlisted")).toHaveClass("fs-badge", { exact: true });
+    expect(within(definition("Odd")).getByText("Odd")).toHaveClass("fs-badge", { exact: true });
+  });
+
+  it("shows a tags value as pills with an info button only for a described tag", async () => {
+    const surface = surfaceOf({ fields: [{ key: "options", label: "Options", type: "tags" }] });
+    mockedFetchJson.mockResolvedValue({
+      options: [
+        { label: "Reports", description: "Scheduled reports by email." },
+        { label: "Exports" },
+        "Imports",
+        42,
+        { description: "No label" },
+        null,
+      ],
+    });
+
+    renderPanel(surface);
+
+    await waitFor(() => expect(definition("Options")).toHaveTextContent("Reports"));
+    const pills = within(definition("Options")).getAllByRole("listitem").map((pill) => pill.textContent);
+    expect(pills).toEqual(["Reports", "Exports", "Imports"]);
+    const info = screen.getAllByRole("button", { name: "Scheduled reports by email." });
+    expect(info).toHaveLength(1);
+    expect(within(definition("Options")).getAllByRole("button")).toHaveLength(1);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+
+    fireEvent.focus(info[0]);
+
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip).toHaveTextContent("Scheduled reports by email.");
+    expect(info[0]).toHaveAttribute("aria-describedby", tooltip.id);
+
+    fireEvent.blur(info[0]);
+    await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
+
+    fireEvent.mouseEnter(info[0]);
+    await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Scheduled reports by email."));
+  });
+
+  it("marks an empty or malformed tags value as missing", async () => {
+    const surface = surfaceOf({
+      fields: [
+        { key: "empty", label: "Empty", type: "tags" },
+        { key: "text", label: "Text", type: "tags" },
+      ],
+    });
+    mockedFetchJson.mockResolvedValue({ empty: [], text: "Reports, Exports" });
+
+    renderPanel(surface);
+
+    await waitFor(() => expect(definition("Empty")).toHaveTextContent("—"));
+    expect(definition("Text")).toHaveTextContent("—");
+    expect(screen.queryByText("Reports, Exports")).not.toBeInTheDocument();
   });
 
   it("reads the status object under status_key and marks a missing value", async () => {

@@ -51,7 +51,13 @@ _RESOURCE_REPORT_PAGING_KEYS = frozenset({"limit", "offset"})
 _RESOURCE_REPORT_REFUSED_KEYS = ("item_path", "resources", "fields")
 # status_document: one status object shown as label/value rows, plus a text
 # document (typed or read from a file) the page PUTs to the module.
-_STATUS_DOCUMENT_FIELD_TYPES = frozenset({"text", "datetime", "badge"})
+# ``tags``: the value is a list of ``{"label", "description"}`` objects (or plain
+# texts) shown as a row of pills.
+_STATUS_DOCUMENT_FIELD_TYPES = frozenset({"text", "datetime", "badge", "tags"})
+# A ``badge`` field may colour its value: displayed text -> tone; any other is neutral.
+_STATUS_DOCUMENT_BADGE_TONES = frozenset({"neutral", "green", "orange", "danger"})
+_STATUS_DOCUMENT_TONES_MAX = 32
+_STATUS_DOCUMENT_TONE_VALUE_MAX_LENGTH = 200
 _STATUS_DOCUMENT_DEFAULT_MAX_BYTES = 65_536
 _STATUS_DOCUMENT_MAX_BYTES_LIMIT = 1_048_576
 # File-picker hint such as ``.txt,.json,text/plain``: extensions and media types only.
@@ -571,11 +577,43 @@ def _status_document_field(value: Mapping[str, Any]) -> dict[str, Any]:
     field_type = _normalize_text(value.get("type"), fallback="text")
     if field_type not in _STATUS_DOCUMENT_FIELD_TYPES:
         raise ValueError(f"status_document field {key!r} has unknown type {field_type!r}")
-    return {
+    field: dict[str, Any] = {
         "key": key,
         "type": field_type,
         **_report_label(value, label=f"status_document field {key!r}"),
     }
+    if "tones" in value:
+        if field_type != "badge":
+            raise ValueError(f"status_document field {key!r} has tones but is not a badge")
+        field["tones"] = _status_document_tones(value.get("tones"), field_key=key)
+    return field
+
+
+def _status_document_tones(value: Any, *, field_key: str) -> dict[str, str]:
+    """A badge's displayed text -> tone mapping; a value it does not list stays neutral."""
+    label = f"status_document field {field_key!r} tones"
+    if not isinstance(value, Mapping):
+        raise ValueError(f"{label} must be a mapping of value text to tone")
+    if len(value) > _STATUS_DOCUMENT_TONES_MAX:
+        raise ValueError(f"{label} may list at most {_STATUS_DOCUMENT_TONES_MAX} values")
+    tones: dict[str, str] = {}
+    for text, tone in value.items():
+        if (
+            not isinstance(text, str)
+            or not text.strip()
+            or len(text) > _STATUS_DOCUMENT_TONE_VALUE_MAX_LENGTH
+        ):
+            raise ValueError(
+                f"{label} keys must be non-empty texts of at most "
+                f"{_STATUS_DOCUMENT_TONE_VALUE_MAX_LENGTH} characters, got {text!r}"
+            )
+        if tone not in _STATUS_DOCUMENT_BADGE_TONES:
+            raise ValueError(
+                f"{label} value {text!r} has unknown tone {tone!r}; "
+                f"use one of {sorted(_STATUS_DOCUMENT_BADGE_TONES)}"
+            )
+        tones[text.strip()] = tone
+    return tones
 
 
 def _status_document_surface(surface: Mapping[str, Any], *, api_prefix: str) -> dict[str, Any]:

@@ -1,11 +1,12 @@
 import { useI18n } from "@/lib/i18n/useI18n";
-import { Upload } from "lucide-react";
+import { Info, Upload } from "lucide-react";
 import { useCallback, useEffect, useId, useState, type ChangeEvent, type SyntheticEvent } from "react";
 
 import { BlankCell, DsAlert, DsBadge, DsCard } from "@/components/shared/design-system";
 import { DsLoader } from "@/components/shared/ds-loader";
 import { useLoaderDelay } from "@/components/shared/use-loader-delay";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { fileSize } from "@/components/workflow-inputs/file-dropzone-support";
 import { fetchJson } from "@/lib/http/client";
 import { formatUserDateTime, useUserTimezone } from "@/lib/time/user-timezone";
@@ -13,8 +14,10 @@ import { ignoreAsyncResult } from "@/lib/utils/async";
 import { isFeatureNotEntitled } from "@/pages/settings/hub/resource-report";
 import { RegisteredPageUnavailable } from "@/pages/settings/hub/resource-report-panel";
 import {
+  badgeTone,
   documentByteLength,
   statusObject,
+  statusTags,
   statusValueText,
   type StatusDocumentField,
   type StatusDocumentSurface,
@@ -33,11 +36,31 @@ function StatusValue({ field, status, timezone }: Readonly<{
   timezone: string;
 }>) {
   const raw = status[field.key];
+  if (field.type === "tags") return <StatusTags value={raw} />;
   const text = statusValueText(raw);
   if (!text) return <BlankCell />;
-  if (field.type === "badge") return <DsBadge>{text}</DsBadge>;
+  if (field.type === "badge") return <DsBadge tone={badgeTone(field, text)}>{text}</DsBadge>;
   if (field.type === "datetime") return <>{formatUserDateTime(raw, timezone) || text}</>;
   return <>{text}</>;
+}
+
+/**
+ * A `tags` value as a wrapping row of pills. A pill with a description has an
+ * info button beside it that shows the description on hover and keyboard focus.
+ */
+function StatusTags({ value }: Readonly<{ value: unknown }>) {
+  const tags = statusTags(value);
+  if (tags.length === 0) return <BlankCell />;
+  return (
+    <ul className="flex flex-wrap items-center gap-2">
+      {tags.map((tag, index) => (
+        <li className="inline-flex items-center gap-1" key={`${tag.label}-${index}`}>
+          <DsBadge>{tag.label}</DsBadge>
+          {tag.description ? <IconButton icon={Info} label={tag.description} size="small" tooltipInViewport /> : null}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 export function StatusDocumentPanel({

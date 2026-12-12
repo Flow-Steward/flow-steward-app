@@ -1368,6 +1368,60 @@ def test_status_document_defaults_its_upload_field_and_size() -> None:
     assert "status_key" not in document
 
 
+def test_status_document_badge_tones_and_tags_fields_are_accepted() -> None:
+    surface = _status_surface(
+        fields=[
+            {
+                "key": "state",
+                "label": "State",
+                "type": "badge",
+                "tones": {"Active": "green", " Paused ": "orange", "Failed": "danger"},
+            },
+            {"key": "plain", "label": "Plain", "type": "badge"},
+            {"key": "options", "label": "Options", "type": "tags"},
+        ]
+    )
+
+    fields = _register_status(_empty_registries(), surface)["control_surface"]["fields"]
+
+    assert fields[0]["tones"] == {"Active": "green", "Paused": "orange", "Failed": "danger"}
+    assert "tones" not in fields[1]
+    assert fields[2] == {"key": "options", "label": "Options", "type": "tags"}
+
+
+@pytest.mark.parametrize(
+    "tones",
+    [
+        "green",
+        ["Active"],
+        {"Active": "purple"},
+        {"Active": "new"},
+        {"Active": None},
+        {"": "green"},
+        {"   ": "green"},
+        {1: "green"},
+        {"x" * 201: "green"},
+        {f"Value {index}": "green" for index in range(33)},
+    ],
+)
+def test_invalid_status_document_badge_tones_are_refused(tones: object) -> None:
+    surface = _status_surface(
+        fields=[{"key": "state", "label": "State", "type": "badge", "tones": tones}]
+    )
+
+    with pytest.raises(ValueError):
+        _register_status(_empty_registries(), surface)
+
+
+def test_status_document_tones_on_a_field_that_is_not_a_badge_are_refused() -> None:
+    surface = _status_surface(
+        fields=[{"key": "options", "label": "Options", "type": "tags", "tones": {"A": "green"}}]
+    )
+
+    with pytest.raises(ValueError):
+        _register_status(_empty_registries(), surface)
+
+
 @pytest.mark.parametrize(
     "overrides",
     [
