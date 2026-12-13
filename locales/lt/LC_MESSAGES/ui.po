@@ -3485,6 +3485,9 @@ msgstr ""
 "Jūsų dabartinis vaidmuo nesuteikia prieigos prie šios srities. Jokie ribotos "
 "prieigos duomenys nebuvo įkelti."
 
+msgid "react.auth.account_disabled"
+msgstr "Jūsų įmonė išjungta. Kreipkitės į administratorių."
+
 msgid "react.auth.account_selection_is_temporarily_unavailable"
 msgstr "Paskyros pasirinkimas laikinai nepasiekiamas."
 
@@ -3849,6 +3852,9 @@ msgstr "Naudokite bent 10 simbolių."
 
 msgid "react.auth.use_at_least_count_characters"
 msgstr "Naudokite bent {count} simbolių."
+
+msgid "react.auth.user_disabled"
+msgstr "Jūsų paskyra išjungta. Kreipkitės į administratorių."
 
 msgid "react.auth.verifying_reset_link"
 msgstr "Tikrinama atkūrimo nuoroda…"

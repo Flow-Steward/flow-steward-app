@@ -3339,6 +3339,9 @@ msgstr ""
 msgid "react.auth.access_denied_detail"
 msgstr ""
 
+msgid "react.auth.account_disabled"
+msgstr ""
+
 msgid "react.auth.account_selection_is_temporarily_unavailable"
 msgstr ""
 
@@ -3682,6 +3685,9 @@ msgid "react.auth.use_at_least_10_characters"
 msgstr ""
 
 msgid "react.auth.use_at_least_count_characters"
+msgstr ""
+
+msgid "react.auth.user_disabled"
 msgstr ""
 
 msgid "react.auth.verifying_reset_link"

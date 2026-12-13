@@ -1706,3 +1706,139 @@ def test_a_personal_token_of_a_person_without_a_role_reads_nothing() -> None:
 
     assert response.status_code == 403
     assert json.loads(response.body)["code"] == "no_role_in_account"
+
+
+def _run_disabled_middleware(
+    *,
+    path: str,
+    accept: str,
+    user_active: bool = True,
+    account_active: bool = True,
+    public_paths: frozenset[str] = frozenset({"/login"}),
+) -> tuple[Response, list[str]]:
+    reached: list[str] = []
+
+    async def _call_next(request: Request) -> Response:
+        reached.append(request.url.path)
+        return Response(status_code=200)
+
+    principal = ResolvedPrincipal(
+        id="user-1",
+        account_id="acct-a",
+        roles=["admin"],
+        principal_type="user",
+        auth_source="local",
+        is_active=user_active,
+    )
+    store = type("Store", (), {"is_account_active": lambda _self, _account: account_active})()
+    headers = [(b"cookie", b"session=session-token")]
+    if accept:
+        headers.append((b"accept", accept.encode()))
+    response = asyncio.run(
+        auth_http_runtime.local_auth_middleware(
+            _request(path, method="GET", headers=headers),
+            _call_next,
+            local_auth_enabled_fn=lambda: True,
+            external_auth_enabled=False,
+            is_public_auth_path_fn=lambda candidate: candidate in public_paths,
+            route_registered_fn=lambda _path, _method: True,
+            request_principal_resolver_fn=lambda _request, _bl: None,
+            normalize_live_principal_fn=lambda user, **_kwargs: user,
+            get_logger_only_fn=lambda: store,
+            auth_tables_available_fn=lambda _bl: True,
+            get_user_by_session_token_fn=lambda _bl, token: (
+                principal if token == "session-token" else None
+            ),
+            local_auth_bootstrap_required_fn=lambda _bl=None: False,
+            auth_account_tables_available_fn=lambda _bl: True,
+            roles_intersect_fn=roles_intersect,
+            is_registry_read_route_fn=lambda _path: False,
+            is_self_service_auth_write_route_fn=lambda _path: False,
+            csrf_request_valid_fn=lambda _request: True,
+            auth_cookie_name="session",
+            auth_unsafe_methods={"POST", "PUT", "PATCH", "DELETE"},
+            auth_admin_roles={"admin"},
+            auth_write_roles={"admin", "operator"},
+            err_database_not_configured="Database not configured",
+            err_auth_tables_not_available="Auth tables unavailable",
+            err_authentication_required="Authentication required",
+            err_account_disabled="Account is disabled",
+            err_admin_role_required="Admin role required",
+            err_operator_role_required="Operator role required",
+            path_bootstrap="/bootstrap",
+            path_login="/login",
+            load_role_permissions_fn=lambda _bl: SYSTEM_ROLE_PERMISSIONS,
+        )
+    )
+    return response, reached
+
+
+_BROWSER_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+
+
+@pytest.mark.parametrize(
+    ("user_active", "account_active", "code"),
+    [(False, True, "user_disabled"), (True, False, "account_disabled")],
+)
+def test_a_disabled_person_or_company_opening_a_page_goes_to_sign_in_with_the_reason(
+    user_active: bool, account_active: bool, code: str
+) -> None:
+    response, reached = _run_disabled_middleware(
+        path="/settings",
+        accept=_BROWSER_ACCEPT,
+        user_active=user_active,
+        account_active=account_active,
+    )
+
+    assert response.status_code == 302
+    assert response.headers["location"] == f"/login?flash={code}"
+    assert reached == []
+
+
+@pytest.mark.parametrize(
+    ("path", "accept"),
+    [
+        ("/api/projects", _BROWSER_ACCEPT),
+        ("/api/projects", "application/json"),
+        ("/settings", "application/json"),
+        ("/settings", ""),
+    ],
+)
+@pytest.mark.parametrize(("user_active", "account_active"), [(False, True), (True, False)])
+def test_a_disabled_person_or_company_keeps_the_json_refusal_outside_page_loads(
+    path: str, accept: str, user_active: bool, account_active: bool
+) -> None:
+    response, reached = _run_disabled_middleware(
+        path=path, accept=accept, user_active=user_active, account_active=account_active
+    )
+
+    assert response.status_code == 403
+    assert json.loads(response.body) == {"error": "Account is disabled"}
+    assert reached == []
+
+
+@pytest.mark.parametrize(("user_active", "account_active"), [(False, True), (True, False)])
+def test_the_sign_in_page_opens_for_a_disabled_session_without_another_redirect(
+    user_active: bool, account_active: bool
+) -> None:
+    response, reached = _run_disabled_middleware(
+        path="/login",
+        accept=_BROWSER_ACCEPT,
+        user_active=user_active,
+        account_active=account_active,
+    )
+
+    assert response.status_code == 200
+    assert reached == ["/login"]
+
+
+def test_the_sign_in_redirect_carries_the_reason_beside_a_return_path() -> None:
+    assert (
+        auth_http_runtime._login_redirect_target("/login", next_path="", flash="user_disabled")
+        == "/login?flash=user_disabled"
+    )
+    assert (
+        auth_http_runtime._login_redirect_target("/login", next_path="/settings")
+        == "/login?next=%2Fsettings"
+    )
+    assert auth_http_runtime._login_redirect_target("/login", next_path="//evil") == "/login"

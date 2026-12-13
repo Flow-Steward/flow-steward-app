@@ -316,13 +316,38 @@ async def _module_machine_refusal(
     return JSONResponse({"error": error}, status_code=403)
 
 
-def _login_redirect_target(path_login: str, *, next_path: str) -> str:
+#: Fixed codes the sign-in page turns into its own message (``flash``); never free text.
+USER_DISABLED_LOGIN_CODE = "user_disabled"
+ACCOUNT_DISABLED_LOGIN_CODE = "account_disabled"
+
+
+def _login_redirect_target(path_login: str, *, next_path: str, flash: str = "") -> str:
     target = str(path_login or "/login").strip() or "/login"
+    query: dict[str, str] = {}
+    if flash:
+        query["flash"] = flash
     requested = str(next_path or "").strip()
-    if not requested.startswith("/") or requested.startswith("//"):
+    if requested.startswith("/") and not requested.startswith("//"):
+        query["next"] = requested
+    if not query:
         return target
     separator = "&" if "?" in target else "?"
-    return f"{target}{separator}{urlencode({'next': requested})}"
+    return f"{target}{separator}{urlencode(query)}"
+
+
+def _html_navigation(request: Any, path: str) -> bool:
+    return "text/html" in str(request.headers.get("accept") or "") and not path.startswith("/api/")
+
+
+def _disabled_refusal(request: Any, path: str, *, path_login: str, code: str, error: str) -> Any:
+    """A disabled person or company: a page load goes to sign-in with the fixed reason,
+    an API call keeps the JSON refusal."""
+    if _html_navigation(request, path):
+        return RedirectResponse(
+            url=_login_redirect_target(path_login, next_path="", flash=code),
+            status_code=302,
+        )
+    return JSONResponse({"error": error}, status_code=403)
 
 
 async def local_auth_middleware(
@@ -452,8 +477,7 @@ async def local_auth_middleware(
         bootstrap_required = bool(
             local_auth_enabled and await run_in_threadpool(local_auth_bootstrap_required_fn, bl)
         )
-        accept = str(request.headers.get("accept") or "")
-        if "text/html" in accept and not path.startswith("/api/"):
+        if _html_navigation(request, path):
             query_suffix = f"?{request.url.query}" if request.url.query else ""
             next_path = f"{path}{query_suffix}"
             return RedirectResponse(
@@ -473,7 +497,13 @@ async def local_auth_middleware(
     if not bool(principal.is_active):
         if public_auth_path:
             return await call_next(request)
-        return JSONResponse({"error": err_account_disabled}, status_code=403)
+        return _disabled_refusal(
+            request,
+            path,
+            path_login=path_login,
+            code=USER_DISABLED_LOGIN_CODE,
+            error=err_account_disabled,
+        )
     if local_auth_enabled and bl and await run_in_threadpool(auth_account_tables_available_fn, bl):
         account_active = getattr(bl, "is_account_active", None)
         if callable(account_active):
@@ -481,7 +511,13 @@ async def local_auth_middleware(
                 if not bool(await run_in_threadpool(account_active, principal.account_id)):
                     if public_auth_path:
                         return await call_next(request)
-                    return JSONResponse({"error": err_account_disabled}, status_code=403)
+                    return _disabled_refusal(
+                        request,
+                        path,
+                        path_login=path_login,
+                        code=ACCOUNT_DISABLED_LOGIN_CODE,
+                        error=err_account_disabled,
+                    )
             except Exception:
                 if public_auth_path:
                     return await call_next(request)

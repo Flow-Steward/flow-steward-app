@@ -10,6 +10,10 @@ export function normalizeFlashMessage(raw: string | null, t: Translate = (_key, 
       return t("react.auth.external_attempt_expired", "External sign-in session expired. Try again.");
     case "link_needs_recent_password":
       return t("react.auth.external_link_needs_recent_password", "To link a sign-in, sign in with your password again and open the link right away.");
+    case "account_disabled":
+      return t("react.auth.account_disabled", "Your company has been disabled. Contact your administrator.");
+    case "user_disabled":
+      return t("react.auth.user_disabled", "Your account has been disabled. Contact your administrator.");
     case "external_sign_in_failed":
       return t("react.auth.external_sign_in_failed", "External sign-in did not complete. Try again, or contact your administrator.");
     default:

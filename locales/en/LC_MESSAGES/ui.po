@@ -3441,6 +3441,9 @@ msgstr ""
 "Your current role does not allow access to this area. No privileged "
 "inventory was loaded."
 
+msgid "react.auth.account_disabled"
+msgstr "Your company has been disabled. Contact your administrator."
+
 msgid "react.auth.account_selection_is_temporarily_unavailable"
 msgstr "Account selection is temporarily unavailable."
 
@@ -3797,6 +3800,9 @@ msgstr "Use at least 10 characters."
 
 msgid "react.auth.use_at_least_count_characters"
 msgstr "Use at least {count} characters."
+
+msgid "react.auth.user_disabled"
+msgstr "Your account has been disabled. Contact your administrator."
 
 msgid "react.auth.verifying_reset_link"
 msgstr "Verifying reset link…"

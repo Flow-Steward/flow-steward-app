@@ -974,6 +974,16 @@ describe("LoginPage", () => {
     expect(screen.getByText("External sign-in session expired. Try again.")).toBeInTheDocument();
   });
 
+  it.each([
+    ["account_disabled", "Your company has been disabled. Contact your administrator."],
+    ["user_disabled", "Your account has been disabled. Contact your administrator."],
+  ])("explains a sign-in refused because of %s", (code, message) => {
+    renderLogin({ route: `/login?flash=${code}` });
+
+    expect(screen.getByText("Sign-in update")).toBeInTheDocument();
+    expect(screen.getByText(message)).toBeInTheDocument();
+  });
+
   it("redirects an existing authenticated session to the safe requested route", () => {
     renderLogin({ authenticated: true, route: "/login?next=/settings/security" });
     expect(screen.getByText("Security destination")).toBeInTheDocument();
