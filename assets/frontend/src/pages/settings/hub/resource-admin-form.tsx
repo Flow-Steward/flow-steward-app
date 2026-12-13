@@ -1,5 +1,5 @@
 import { useI18n } from "@/lib/i18n/useI18n";
-import { useEffect, useId, useRef, useState, type Dispatch, type SetStateAction, type SyntheticEvent } from "react";
+import { useEffect, useId, useRef, useState, type Dispatch, type ReactNode, type SetStateAction, type SyntheticEvent } from "react";
 
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Info } from "lucide-react";
@@ -245,6 +245,7 @@ export function ResourceFormField({
   optionsByPath,
   resource,
   setFormValues,
+  trailing,
 }: Readonly<{
   editingId: string;
   field: ControlSurfaceField;
@@ -252,6 +253,8 @@ export function ResourceFormField({
   optionsByPath: OptionsByPath;
   resource: FormResource;
   setFormValues: Dispatch<SetStateAction<FormValues>>;
+  /** Controls shown on the checkbox's line after its hint (record actions). */
+  trailing?: ReactNode;
 }>) {
   const { t } = useI18n();
   const controlId = fieldControlId(resource, field, editingId);
@@ -269,6 +272,7 @@ export function ResourceFormField({
             {field.label}
           </DsCheckbox>
           {hint}
+          {trailing ? <span className="fs-field-trailing">{trailing}</span> : null}
         </div>
         {help}
       </div>
@@ -342,8 +346,20 @@ export function ResourceForm({
 }>) {
   const { t } = useI18n();
   const visibleFields = visibleFormFields(resource, formValues, editingId, optionsByPath);
+  const actionButtons = editingId && actions.length
+    ? actions.map((action) => (
+        // Not submit buttons: an action leaves the form's unsaved values as they are.
+        <button className="fs-button" disabled={saving} key={action.key} onClick={() => onAction?.(action)} type="button">
+          {action.label}
+        </button>
+      ))
+    : null;
+  const lastBasicField = visibleFields.filter((field) => !field.advanced).at(-1);
+  // After a last checkbox the actions share its line; otherwise they end the fields' row.
+  const actionsOnCheckbox = Boolean(actionButtons) && lastBasicField?.type === "checkbox";
   const renderField = (field: ControlSurfaceField) => (
     <ResourceFormField
+      trailing={actionsOnCheckbox && field === lastBasicField ? actionButtons : undefined}
       editingId={editingId}
       field={field}
       formValues={formValues}
@@ -363,16 +379,7 @@ export function ResourceForm({
     >
       <div className="fs-form-row-with-actions">
         <div className="fs-form-grid">{basicFields.map(renderField)}</div>
-        {editingId && actions.length ? (
-          // Not submit buttons: an action leaves the form's unsaved values as they are.
-          <div className="fs-form-inline-actions">
-            {actions.map((action) => (
-              <button className="fs-button" disabled={saving} key={action.key} onClick={() => onAction?.(action)} type="button">
-                {action.label}
-              </button>
-            ))}
-          </div>
-        ) : null}
+        {actionButtons && !actionsOnCheckbox ? <div className="fs-form-inline-actions">{actionButtons}</div> : null}
       </div>
       {advancedFields.length ? (
         <details className="fs-disclosure">

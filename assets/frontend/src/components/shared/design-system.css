@@ -2504,7 +2504,12 @@ body[data-bulk-action-bar="2"] .fs-shell-main {
 /* A checkbox beside a text field sits on the field's input line, not its label line. */
 .fs-form-grid > .fs-field-checkbox { display: flex; flex-direction: column; justify-content: flex-end; align-self: stretch; }
 .fs-form-grid > .fs-field-checkbox > .fs-field-label-row.checkbox { height: var(--fs-input-height); align-items: center; }
+/* On that line the mark, its text and the hint centre together (no top-aligned hit box). */
+.fs-form-grid > .fs-field-checkbox .fs-checkbox-label { align-items: center; min-height: 0; }
+.fs-form-grid > .fs-field-checkbox .fs-checkbox-label > .fs-checkbox-mark { margin-top: 0; }
 .fs-form-grid > .fs-field-checkbox .fs-field-hint { align-self: center; }
+/* Record actions right after the checkbox's hint, with a small gap. */
+.fs-field-trailing { display: inline-flex; flex: none; align-items: center; gap: var(--fs-space-100); margin-left: var(--fs-space-150); }
 /* Record actions of an edited record sit on the fields' input line, at its end. */
 .fs-form-row-with-actions { display: flex; align-items: flex-end; gap: var(--fs-page-header-action-gap); min-width: 0; }
 .fs-form-row-with-actions > .fs-form-grid { flex: 1 1 auto; min-width: 0; }
