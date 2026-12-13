@@ -759,6 +759,11 @@ def _attach_module_ports(container: Any) -> None:
             initialize_managed_account_storage,
             required_source=runtime_env.get("FS_REQUIRED_ENTITLEMENT_SOURCE", ""),
         ),
+        public_base_url=lambda: runtime._public_base_url(),
+        # A new administrator chooses their password on the password reset page.
+        password_setup_enabled=lambda: bool(
+            runtime._local_auth_enabled() and runtime._password_reset_enabled()
+        ),
     )
 
 

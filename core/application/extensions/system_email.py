@@ -64,6 +64,15 @@ _MESSAGES: dict[str, dict[str, tuple[str, str]]] = {
             "Sign in first, or create your sign-in if you do not have one yet.\n\n"
             "If you did not expect this invitation, you can ignore this email.",
         ),
+        "account_admin_setup": (
+            "Choose your password for {company}",
+            "Hi,\n\n"
+            "You are now an administrator of {company} in Flow Steward.\n\n"
+            "Open this link to choose your password and sign in:\n"
+            "{setup_url}\n\n"
+            "The link works once and expires in {expires_in_days} days.\n\n"
+            "If you did not expect this email, you can ignore it.",
+        ),
         "email_address_in_use": (
             "Your email address was entered for another sign-in",
             "Hi,\n\n"
@@ -125,6 +134,15 @@ _MESSAGES: dict[str, dict[str, tuple[str, str]]] = {
             "Nuoroda veikia vieną kartą ir galioja {expires_in_days} d. "
             "Pirmiausia prisijunkite arba susikurkite prisijungimą, jei jo dar neturite.\n\n"
             "Jei šio kvietimo nesitikėjote, galite nepaisyti šio laiško.",
+        ),
+        "account_admin_setup": (
+            "Pasirinkite slaptažodį: {company}",
+            "Sveiki,\n\n"
+            "Dabar esate {company} administratorius Flow Steward sistemoje.\n\n"
+            "Atverkite šią nuorodą, kad pasirinktumėte slaptažodį ir prisijungtumėte:\n"
+            "{setup_url}\n\n"
+            "Nuoroda veikia vieną kartą ir galioja {expires_in_days} d.\n\n"
+            "Jei šio laiško nesitikėjote, galite jo nepaisyti.",
         ),
         "email_address_in_use": (
             "Jūsų el. pašto adresas nurodytas kitam prisijungimui",
@@ -471,6 +489,27 @@ def send_account_invitation_email(
     )
 
 
+def send_account_admin_setup_email(
+    *,
+    recipient: str,
+    company: str,
+    setup_url: str,
+    expires_in_days: int,
+    locale: str = "",
+    bl: Any = None,
+) -> dict[str, Any]:
+    """Send a new company administrator their single-use password-setup link."""
+    return _send(
+        "account_admin_setup",
+        recipient=recipient,
+        locale=locale,
+        bl=bl,
+        company=company,
+        setup_url=setup_url,
+        expires_in_days=max(1, int(expires_in_days or 1)),
+    )
+
+
 def send_email_address_in_use_email(
     *,
     recipient: str,
@@ -522,6 +561,7 @@ def send_agent_connection_expiring_email(
 __all__ = [
     "find_email_connection",
     "render_system_email",
+    "send_account_admin_setup_email",
     "send_account_invitation_email",
     "send_agent_connection_expiring_email",
     "send_email_address_in_use_email",

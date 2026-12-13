@@ -41,6 +41,7 @@
     "core/__init__.py",
     "core/application/__init__.py",
     "core/application/auth/__init__.py",
+    "core/application/auth/account_admin_setup.py",
     "core/application/auth/account_lifecycle.py",
     "core/application/auth/account_limit.py",
     "core/application/auth/account_memberships.py",

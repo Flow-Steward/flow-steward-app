@@ -910,6 +910,107 @@ describe("RegisteredSettingsResourceAdminPage resource paths", () => {
     expect(screen.queryByRole("button", { name: "Revoke sessions" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
   });
+
+  const createAdmin = {
+    key: "create_admin",
+    label: "Create admin",
+    path_template: "/api/modules/fixture/records/{id}/admins",
+    dialog_title: "Create record administrator",
+    submit_label: "Create",
+    fields: [{ key: "email", label: "Email", type: "email", required: true }],
+    result_link_key: "setup_link",
+    result_link_text: "Send this link to the new administrator. It works once.",
+  };
+
+  it("asks for a row action's fields in a dialog and shows the answered link once to copy", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    mockedFetchJson.mockImplementation((path) => String(path).endsWith("/admins")
+      ? Promise.resolve({ setup_link: "/reset-password?token=abc" })
+      : Promise.resolve({ items: [{ id: "r 1", name: "Usable record" }] }));
+    renderPage({ row_actions: [createAdmin] });
+    await waitFor(() => expect(screen.getByText("Usable record")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "Create admin" }));
+    const dialog = await screen.findByRole("dialog", { name: "Create record administrator" });
+    // Nothing is sent without the required email.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Fill in Email.");
+    expect(mockedFetchJson).toHaveBeenCalledTimes(1);
+
+    const email = within(dialog).getByLabelText(/Email/);
+    expect(email).toHaveAttribute("type", "email");
+    fireEvent.change(email, { target: { value: " new@example.com " } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+
+    await waitFor(() => {
+      expect(mockedFetchJson).toHaveBeenCalledWith(
+        "/api/modules/fixture/records/r%201/admins",
+        expect.objectContaining({ method: "POST", body: JSON.stringify({ email: "new@example.com" }) }),
+      );
+    });
+    const link = `${globalThis.location.origin}/reset-password?token=abc`;
+    await waitFor(() => expect(within(dialog).getByText(link)).toBeInTheDocument());
+    expect(dialog).toHaveTextContent("Send this link to the new administrator. It works once.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Copy link" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(link));
+    // The list is read again after the action.
+    await waitFor(() => expect(mockedFetchJson.mock.calls.filter(([path]) => path === "/api/modules/fixture/records")).toHaveLength(2));
+
+    fireEvent.click(within(dialog).getAllByRole("button", { name: "Close" }).at(-1) as HTMLElement);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.queryByText(link)).not.toBeInTheDocument();
+  });
+
+  it("keeps a row action dialog open with the error of a failed request", async () => {
+    mockedFetchJson.mockImplementation((path) => String(path).endsWith("/admins")
+      ? Promise.reject(new Error("A person with this email already exists"))
+      : Promise.resolve({ items: [{ id: "r1", name: "Usable record" }] }));
+    renderPage({ row_actions: [createAdmin] });
+    await waitFor(() => expect(screen.getByText("Usable record")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "Create admin" }));
+    const dialog = await screen.findByRole("dialog", { name: "Create record administrator" });
+    fireEvent.change(within(dialog).getByLabelText(/Email/), { target: { value: "taken@example.com" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+
+    await waitFor(() => expect(within(dialog).getByRole("alert")).toHaveTextContent("A person with this email already exists"));
+    expect(within(dialog).getByLabelText(/Email/)).toHaveValue("taken@example.com");
+  });
+
+  it.each<[string, unknown]>([
+    ["a link of another scheme", "javascript:alert(1)"],
+    ["a protocol-relative link", "//evil.example/reset"],
+    ["no link", undefined],
+  ])("shows no link for %s and closes with the success text", async (_name, answered) => {
+    mockedFetchJson.mockImplementation((path) => String(path).endsWith("/admins")
+      ? Promise.resolve({ setup_link: answered })
+      : Promise.resolve({ items: [{ id: "r1", name: "Usable record" }] }));
+    renderPage({ row_actions: [{ ...createAdmin, success_text: "Administrator created." }] });
+    await waitFor(() => expect(screen.getByText("Usable record")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "Create admin" }));
+    const dialog = await screen.findByRole("dialog", { name: "Create record administrator" });
+    fireEvent.change(within(dialog).getByLabelText(/Email/), { target: { value: "new@example.com" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+
+    await waitFor(() => expect(screen.getByText("Administrator created.")).toBeInTheDocument());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Copy link" })).not.toBeInTheDocument();
+  });
+
+  it.each<Record<string, unknown>>([
+    { fields: [{ key: "email", label: "Email", type: "password" }] },
+    { fields: [{ key: "Email", label: "Email" }] },
+    { fields: "email" },
+    { result_link_key: "setup-link" },
+  ])("leaves out a row action dialog the server would have refused: %j", async (overrides) => {
+    mockedFetchJson.mockResolvedValue({ items: [{ id: "r1", name: "Usable record" }] });
+    renderPage({ row_actions: [{ ...createAdmin, ...overrides }] });
+    await waitFor(() => expect(screen.getByText("Usable record")).toBeInTheDocument());
+
+    expect(screen.queryByRole("button", { name: "Create admin" })).not.toBeInTheDocument();
+  });
 });
 
 describe("resource_report host renderer dispatch", () => {

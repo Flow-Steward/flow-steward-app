@@ -230,8 +230,8 @@ class AccountsPort:
     ``accounts`` limit and the lifecycle lock are the same. The port writes the
     audit event itself, inside the same transaction as the change (category
     ``auth``; actions ``account_create``, ``account_update``, ``account_disable``,
-    ``account_enable``); ``created_by`` or ``actor`` names who made it. A module
-    does not write a second one.
+    ``account_enable``, ``account_admin_create``); ``created_by`` or ``actor`` names
+    who made it. A module does not write a second one.
 
     Refusals: :class:`~core.application.auth.account_limit.AccountLimitError`
     (``status_code`` 409 or 503, ``payload()`` for the body); ``LookupError``
@@ -247,10 +247,18 @@ class AccountsPort:
         entitlement_service: Callable[[], Any],
         *,
         on_account_created: OnAccountCreated | None = None,
+        public_base_url: Callable[[], str] | None = None,
+        password_setup_enabled: Callable[[], bool] | None = None,
+        send_setup_email: Callable[..., Mapping[str, Any]] | None = None,
+        new_setup_token: Callable[[], str] | None = None,
     ) -> None:
         self._store = store
         self._entitlement_service = entitlement_service
         self._on_account_created = on_account_created
+        self._public_base_url = public_base_url
+        self._password_setup_enabled = password_setup_enabled
+        self._send_setup_email = send_setup_email
+        self._new_setup_token = new_setup_token
 
     @staticmethod
     def _require_installation_admin(caller: Any) -> None:
@@ -402,6 +410,113 @@ class AccountsPort:
         if not account:
             raise AccountNotFoundError(f"Account {normalized!r} was not found")
         return dict(account)
+
+    def create_account_admin(
+        self,
+        account_id: str,
+        /,
+        *,
+        email: str,
+        actor: str,
+        caller: Any,
+        locale: str = "",
+    ) -> dict[str, Any]:
+        """Make ``email`` a new administrator of an active account, with a setup link.
+
+        The person is created in the account with the ``admin`` role and no usable
+        password, and gets a single-use link to Core's password page, where they
+        choose their own password (:mod:`core.application.auth.account_admin_setup`).
+        Nobody else sets or sees a password.
+
+        The answer carries ``setup_link`` once, for the installation administrator to
+        deliver; it is also sent by system email when the installation can send email
+        and has a public URL (``delivery`` is then ``"email"``, else ``"link"``). A
+        relative ``setup_link`` means no public URL is configured: the caller resolves
+        it against the origin it serves.
+
+        Refusals: ``ValueError`` for an invalid email address, a disabled account, an
+        installation where local password sign-in or password reset is turned off,
+        and an address that belongs to someone already
+        (:class:`~core.application.auth.account_admin_setup.AccountAdminExistsError`,
+        "already exists"); ``LookupError`` for an unknown account. The audit entry
+        ``account_admin_create`` is written in the change's transaction.
+        """
+        from core.application.auth import account_admin_setup as setup
+        from core.application.auth.user_admin.account_invitations import invited_address
+        from core.application.management.errors import ServiceValidationError
+
+        self._require_installation_admin(caller)
+        who = self._actor(actor, "actor")
+        normalized = self._account_id(account_id)
+        try:
+            _typed, address = invited_address(email)
+        except ServiceValidationError as exc:
+            raise ValueError(str(exc)) from exc
+        if self._password_setup_enabled is not None and not self._password_setup_enabled():
+            raise ValueError(
+                "Password sign-in or password reset is turned off in this installation, "
+                "so a new administrator cannot choose a password"
+            )
+        store = self._store_or_fail()
+        token = (self._new_setup_token or setup.new_setup_token)()
+        with _lifecycle(store):
+            current = store.get_account(normalized)
+            if not current:
+                raise AccountNotFoundError(f"Account {normalized!r} was not found")
+            account = dict(current)
+            if not bool(account.get("is_active")):
+                raise ValueError("The account is disabled: enable it first")
+            target = _text(account.get("account_id")) or normalized
+            with store.conn.cursor() as cur:
+                created = setup.insert_account_admin(
+                    cur,
+                    account_id=target,
+                    email=address,
+                    token_hash=setup.setup_token_hash(token),
+                    requested_by=who,
+                )
+            log_auth_audit_event(
+                store,
+                action="account_admin_create",
+                username=address,
+                actor=who,
+                detail={
+                    "account_id": target,
+                    "user_id": created["user_id"],
+                    "role": "admin",
+                    "expires_at": created["expires_at"],
+                },
+            )
+        base = _text(self._public_base_url() if self._public_base_url is not None else "")
+        link = setup.password_setup_link(base, token)
+        emailed = False
+        if base:
+            sender = self._send_setup_email
+            if sender is None:
+                from core.application.extensions.system_email import (
+                    send_account_admin_setup_email as sender,
+                )
+            try:
+                delivery = sender(
+                    recipient=address,
+                    company=_text(account.get("display_name")) or target,
+                    setup_url=link,
+                    expires_in_days=setup.ACCOUNT_ADMIN_SETUP_LIFETIME_DAYS,
+                    locale=locale,
+                )
+            except Exception:
+                delivery = {"ok": False}
+            emailed = bool((delivery or {}).get("ok"))
+        return {
+            "status": "created",
+            "account_id": target,
+            "user_id": created["user_id"],
+            "email": address,
+            "role": "admin",
+            "expires_at": created["expires_at"],
+            "delivery": "email" if emailed else "link",
+            "setup_link": link,
+        }
 
 
 __all__ = [

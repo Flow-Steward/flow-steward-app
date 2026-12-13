@@ -211,18 +211,98 @@ _ROW_ACTION_KEYS = frozenset(
         "confirm_key",
         "success_text",
         "success_text_key",
+        "fields",
+        "dialog_title",
+        "dialog_title_key",
+        "submit_label",
+        "submit_label_key",
+        "result_link_key",
+        "result_link_text",
+        "result_link_text_key",
     }
 )
-_ROW_ACTION_TEXTS = ("label_key", "confirm", "confirm_key", "success_text", "success_text_key")
+_ROW_ACTION_TEXTS = (
+    "label_key",
+    "confirm",
+    "confirm_key",
+    "success_text",
+    "success_text_key",
+    "dialog_title",
+    "dialog_title_key",
+    "submit_label",
+    "submit_label_key",
+    "result_link_text",
+    "result_link_text_key",
+)
+# Inputs a row action asks for in its dialog; the values are the POST body.
+_ROW_ACTION_FIELD_TYPES = frozenset({"text", "email"})
+_ROW_ACTION_FIELD_KEYS = frozenset(
+    {"key", "label", "label_key", "type", "required", "placeholder", "help", "help_key"}
+)
+_ROW_ACTION_FIELD_TEXTS = ("label_key", "placeholder", "help", "help_key")
+_ROW_ACTION_FIELDS_MAX = 8
 
 
-def _resource_admin_row_action(value: Any, *, resource_key: str, api_prefix: str) -> dict[str, str]:
+def _row_action_field(value: Any, *, label: str) -> dict[str, Any]:
+    """One input of a row action's dialog: a text or email box whose value is sent."""
+    if not isinstance(value, Mapping):
+        raise ValueError(f"{label} fields must be mappings")
+    field_key = _normalize_text(value.get("key"))
+    field_label = f"{label} field {field_key or '?'}"
+    if not _ROW_ACTION_KEY.fullmatch(field_key):
+        raise ValueError(f"{field_label} key must match {_ROW_ACTION_KEY.pattern}")
+    unknown = sorted(set(value) - _ROW_ACTION_FIELD_KEYS)
+    if unknown:
+        raise ValueError(f"{field_label} has unknown keys {unknown}")
+    text = _normalize_text(value.get("label"))
+    if not text:
+        raise ValueError(f"{field_label} requires a label")
+    field_type = _normalize_text(value.get("type"), fallback="text")
+    if field_type not in _ROW_ACTION_FIELD_TYPES:
+        raise ValueError(f"{field_label} has unknown type {field_type!r}")
+    required = value.get("required", False)
+    if not isinstance(required, bool):
+        raise ValueError(f"{field_label} required must be a boolean")
+    field: dict[str, Any] = {
+        "key": field_key,
+        "label": text,
+        "type": field_type,
+        "required": required,
+    }
+    for text_key in _ROW_ACTION_FIELD_TEXTS:
+        if text_key not in value or value[text_key] is None:
+            continue
+        if not isinstance(value[text_key], str):
+            raise ValueError(f"{field_label} {text_key} must be text")
+        if value[text_key].strip():
+            field[text_key] = value[text_key].strip()
+    return field
+
+
+def _row_action_fields(value: Any, *, label: str) -> list[dict[str, Any]]:
+    if isinstance(value, (str, bytes, Mapping)) or not isinstance(value, Iterable):
+        raise ValueError(f"{label} fields must be a list")
+    fields = [_row_action_field(item, label=label) for item in value]
+    if not fields or len(fields) > _ROW_ACTION_FIELDS_MAX:
+        raise ValueError(f"{label} fields must list 1 to {_ROW_ACTION_FIELDS_MAX} inputs")
+    keys = [field["key"] for field in fields]
+    if len(set(keys)) != len(keys):
+        raise ValueError(f"{label} repeats a field key")
+    return fields
+
+
+def _resource_admin_row_action(value: Any, *, resource_key: str, api_prefix: str) -> dict[str, Any]:
     """One row action: a button next to Edit and Delete that POSTs to a row's path.
 
     ``path_template`` lies in the page's API tree (``api_prefix``, the module's own
     tree for a module) and carries exactly one ``{name}`` token as a whole path
     segment; the renderer fills it with the row's record id, so the id can never
     change which resource the request addresses.
+
+    With ``fields`` (text or email inputs) the button opens a dialog
+    (``dialog_title``, ``submit_label``) whose values are the POST body; such an
+    action asks no ``confirm``. ``result_link_key`` names a link in the answer that
+    the dialog then shows once with a Copy button and ``result_link_text``.
     """
     if not isinstance(value, Mapping):
         raise ValueError(f"resource_admin resource {resource_key!r} row_actions must be mappings")
@@ -250,7 +330,7 @@ def _resource_admin_row_action(value: Any, *, resource_key: str, api_prefix: str
             f"{label} path_template must carry exactly one {{name}} token as a whole "
             f"path segment, got {path!r}"
         )
-    action = {
+    action: dict[str, Any] = {
         "key": action_key,
         "label": _normalize_text(value.get("label")),
         "method": method,
@@ -264,12 +344,21 @@ def _resource_admin_row_action(value: Any, *, resource_key: str, api_prefix: str
         text = value[text_key].strip()
         if text:
             action[text_key] = text
+    if value.get("fields") is not None:
+        action["fields"] = _row_action_fields(value["fields"], label=label)
+        if "confirm" in action or "confirm_key" in action:
+            raise ValueError(f"{label} asks for fields, so it takes no confirm")
+    if value.get("result_link_key") is not None:
+        result_key = _normalize_text(value.get("result_link_key"))
+        if not isinstance(value["result_link_key"], str) or not _REPORT_KEY.fullmatch(result_key):
+            raise ValueError(f"{label} result_link_key must match {_REPORT_KEY.pattern}")
+        action["result_link_key"] = result_key
     return action
 
 
 def _resource_admin_row_actions(
     value: Any, *, resource_key: str, api_prefix: str
-) -> list[dict[str, str]]:
+) -> list[dict[str, Any]]:
     if isinstance(value, (str, bytes, Mapping)) or not isinstance(value, Iterable):
         raise ValueError(f"resource_admin resource {resource_key!r} row_actions must be a list")
     actions = [
@@ -756,15 +845,24 @@ def _localized_resource_admin(surface: Mapping[str, Any], locale: str) -> dict[s
             fields.append(copy)
         resource_copy["fields"] = fields
         if "row_actions" in resource:
-            resource_copy["row_actions"] = [
-                translated(
+            actions = []
+            for action in resource["row_actions"]:
+                action_copy = translated(
                     action,
                     ("label", "label_key"),
                     ("confirm", "confirm_key"),
                     ("success_text", "success_text_key"),
+                    ("dialog_title", "dialog_title_key"),
+                    ("submit_label", "submit_label_key"),
+                    ("result_link_text", "result_link_text_key"),
                 )
-                for action in resource["row_actions"]
-            ]
+                if "fields" in action:
+                    action_copy["fields"] = [
+                        translated(field, ("label", "label_key"), ("help", "help_key"))
+                        for field in action["fields"]
+                    ]
+                actions.append(action_copy)
+            resource_copy["row_actions"] = actions
         resources.append(resource_copy)
     localized["resources"] = resources
     return localized

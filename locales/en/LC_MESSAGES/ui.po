@@ -12743,6 +12743,21 @@ msgstr "Nothing to choose for {field} yet."
 msgid "react.settings.reference_search_failed"
 msgstr "Options could not be loaded. Change your search to try again."
 
+msgid "react.settings.row_action_copy_link"
+msgstr "Copy link"
+
+msgid "react.settings.row_action_field_required"
+msgstr "Fill in {field}."
+
+msgid "react.settings.row_action_link"
+msgstr "Link"
+
+msgid "react.settings.row_action_link_copied"
+msgstr "Link copied."
+
+msgid "react.settings.row_action_link_shown_once"
+msgstr "Copy this link and send it. It is shown only now and works once."
+
 msgid "react.settings.secret_keep_blank"
 msgstr "Leave blank to keep the saved value"
 

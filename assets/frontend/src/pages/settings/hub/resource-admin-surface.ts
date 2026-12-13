@@ -39,14 +39,31 @@ export type ControlSurfaceResource = {
 
 /**
  * A declared row action (ADR 0082): `pathTemplate` lies in the page's API tree and
- * carries one `{name}` token, which is filled with the row's record id.
+ * carries one `{name}` token, which is filled with the row's record id. With
+ * `fields` it opens a dialog whose values are the POST body; `resultLinkKey` names
+ * a link in the answer that the dialog shows once to copy.
  */
 export type RowAction = {
   confirm: string;
+  dialogTitle: string;
+  fields: RowActionField[];
   key: string;
   label: string;
   pathTemplate: string;
+  resultLinkKey: string;
+  resultLinkText: string;
+  submitLabel: string;
   successText: string;
+};
+
+/** One input of a row action's dialog. */
+export type RowActionField = {
+  help: string;
+  key: string;
+  label: string;
+  placeholder: string;
+  required: boolean;
+  type: "email" | "text";
 };
 
 /** A value the table summary shows, with an optional caption ("Linked: …"). */
@@ -80,6 +97,37 @@ function summaryFieldList(value: unknown): SummaryField[] {
 }
 
 const PATH_TOKEN = /\{[A-Za-z_]\w*\}/g;
+const ROW_ACTION_KEY = /^[a-z][a-z0-9_]{0,63}$/;
+const RESULT_LINK_KEY = /^[A-Za-z_]\w*$/;
+
+function normalizeRowActionField(value: unknown): RowActionField | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  const key = firstStringFromUnknownValue([record.key, ""]).trim();
+  const label = firstStringFromUnknownValue([record.label, ""]).trim();
+  const type = firstStringFromUnknownValue([record.type, "text"]).trim() || "text";
+  if (!ROW_ACTION_KEY.test(key) || !label || (type !== "email" && type !== "text")) {
+    return null;
+  }
+  return {
+    help: firstStringFromUnknownValue([record.help, ""]).trim(),
+    key,
+    label,
+    placeholder: firstStringFromUnknownValue([record.placeholder, ""]).trim(),
+    required: record.required === true,
+    type,
+  };
+}
+
+/** The declared inputs, or null when any of them is one the page cannot show. */
+function normalizeRowActionFields(value: unknown): RowActionField[] | null {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) return null;
+  const fields = value.map(normalizeRowActionField);
+  return fields.every(isTruthy) && fields.length > 0 ? fields.filter(isTruthy) : null;
+}
 
 function normalizeRowAction(value: unknown): RowAction | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -91,6 +139,8 @@ function normalizeRowAction(value: unknown): RowAction | null {
   const method = firstStringFromUnknownValue([record.method, "POST"]).trim().toUpperCase() || "POST";
   const pathTemplate = firstStringFromUnknownValue([record.path_template, ""]).trim();
   const tokens = pathTemplate.match(PATH_TOKEN) ?? [];
+  const fields = normalizeRowActionFields(record.fields);
+  const resultLinkKey = firstStringFromUnknownValue([record.result_link_key, ""]).trim();
   // The server checked these when the page was registered; a row action that
   // still fails them is left out rather than sent anywhere.
   if (
@@ -100,16 +150,46 @@ function normalizeRowAction(value: unknown): RowAction | null {
     || !isSameOriginApiPath(pathTemplate)
     || tokens.length !== 1
     || !pathTemplate.split("/").includes(tokens[0])
+    || fields === null
+    || (resultLinkKey !== "" && !RESULT_LINK_KEY.test(resultLinkKey))
   ) {
     return null;
   }
   return {
-    confirm: firstStringFromUnknownValue([record.confirm, ""]).trim(),
+    // An action that asks for input opens its own dialog instead of a confirmation.
+    confirm: fields.length ? "" : firstStringFromUnknownValue([record.confirm, ""]).trim(),
+    dialogTitle: firstStringFromUnknownValue([record.dialog_title, ""]).trim(),
+    fields,
     key,
     label,
     pathTemplate,
+    resultLinkKey,
+    resultLinkText: firstStringFromUnknownValue([record.result_link_text, ""]).trim(),
+    submitLabel: firstStringFromUnknownValue([record.submit_label, ""]).trim(),
     successText: firstStringFromUnknownValue([record.success_text, ""]).trim(),
   };
+}
+
+/**
+ * The link a row action answered under `resultLinkKey`, made absolute against the
+ * page's origin when it is relative; empty for anything that is not an http(s) or
+ * same-origin path link.
+ */
+export function rowActionResultLink(action: RowAction, payload: unknown, origin: string): string {
+  if (!action.resultLinkKey || !payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return "";
+  }
+  const raw = firstStringFromUnknownValue([(payload as Record<string, unknown>)[action.resultLinkKey], ""]).trim();
+  if (!raw) return "";
+  if (raw.startsWith("/") && !raw.startsWith("//")) {
+    return `${trimRepeatedEnd(origin, "/")}${raw}`;
+  }
+  try {
+    const url = new URL(raw);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : "";
+  } catch {
+    return "";
+  }
 }
 
 function normalizeRowActions(value: unknown): RowAction[] {

@@ -74,6 +74,7 @@ import {
   resolveItemPath,
   resolveRowActionPath,
 } from "@/pages/settings/hub/resource-admin-surface";
+import { RowActionDialog } from "@/pages/settings/hub/row-action-dialog";
 import { SettingsSecretStoragePage } from "@/pages/settings/secret-storage";
 import { groupSettingsTabs } from "@/pages/settings/hub/settings-nav";
 import { SettingsNavigation } from "@/pages/settings/hub/settings-nav-view";
@@ -310,6 +311,7 @@ function ResourceAdminPanel({
   const [saving, setSaving] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<AdminRecord | null>(null);
   const [pendingAction, setPendingAction] = useState<{ action: RowAction; record: AdminRecord } | null>(null);
+  const [inputAction, setInputAction] = useState<{ action: RowAction; record: AdminRecord; target: string } | null>(null);
   const choicesUnavailable = resource.fields.some((field) =>
     isChoiceField(field) && field.optionsPath && !field.searchOptions &&
     !(editingId && field.createOnly) &&
@@ -408,11 +410,29 @@ function ResourceAdminPanel({
       recordIdUnusable();
       return;
     }
+    if (action.fields.length) {
+      const target = resolveRowActionPath(action, id);
+      if (target === null) {
+        recordIdUnusable();
+        return;
+      }
+      setMessage(null);
+      setInputAction({ action, record, target });
+      return;
+    }
     if (action.confirm) {
       setPendingAction({ action, record });
       return;
     }
     ignoreAsyncResult(runRowAction(record, action));
+  }
+
+  function finishInputAction(text: string) {
+    if (text) {
+      setInputAction(null);
+      setMessage({ text, tone: "success" });
+    }
+    ignoreAsyncResult(onReload());
   }
 
   async function runRowAction(record: AdminRecord, action: RowAction) {
@@ -543,6 +563,13 @@ function ResourceAdminPanel({
         open={Boolean(pendingAction)}
         title={pendingAction ? `${pendingAction.action.label}: ${recordLabel(pendingAction.record, resource)}` : ""}
         variant="confirm"
+      />
+      <RowActionDialog
+        action={inputAction?.action ?? null}
+        onClose={() => setInputAction(null)}
+        onDone={finishInputAction}
+        recordName={inputAction ? recordLabel(inputAction.record, resource) : ""}
+        target={inputAction?.target ?? ""}
       />
     </div>
   );

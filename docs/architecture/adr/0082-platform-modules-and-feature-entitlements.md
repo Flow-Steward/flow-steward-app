@@ -696,6 +696,14 @@ additions give it that without new Core tables.
    confirmation dialog, and the outcome (`success_text`, else "Done.", or the
    error) is shown in the page's alert, after which the list is read again. The
    POST body is `{}`; the module's route rule decides who may call it.
+   An action may instead ask for input (2026-12-13): `fields: [{key, label,
+   label_key?, type: "text" | "email", required?, placeholder?, help?, help_key?}]`
+   (1 to 8, keys unique and matching the action key pattern) opens a dialog titled
+   `dialog_title` (else the label) with a `submit_label` button (else the label);
+   the values are the POST body, and such an action takes no `confirm`.
+   `result_link_key` names a link in the answer (a relative one is resolved
+   against the page's origin) that the dialog then shows once with a Copy button
+   and `result_link_text`. Each text has a `*_key` catalogue key.
 4. **The secret codec is bound to the module.** Decision (review 2026-11-27): a
    module encrypts values bound to itself and decrypts only values it encrypted, or
    that a module it declares under `requires` encrypted

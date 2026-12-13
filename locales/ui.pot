@@ -12633,6 +12633,21 @@ msgstr ""
 msgid "react.settings.reference_search_failed"
 msgstr ""
 
+msgid "react.settings.row_action_copy_link"
+msgstr ""
+
+msgid "react.settings.row_action_field_required"
+msgstr ""
+
+msgid "react.settings.row_action_link"
+msgstr ""
+
+msgid "react.settings.row_action_link_copied"
+msgstr ""
+
+msgid "react.settings.row_action_link_shown_once"
+msgstr ""
+
 msgid "react.settings.secret_keep_blank"
 msgstr ""
 
