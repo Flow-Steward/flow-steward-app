@@ -26,7 +26,6 @@ import { useLocation, useNavigate } from "react-router";
 import { useAuth } from "@/lib/auth/useAuth";
 import { hasCapability } from "@/lib/auth/capabilities";
 import { sessionPermissions } from "@/lib/auth/permissions";
-import { useIsAdmin } from "@/lib/auth/use-is-admin";
 import { fetchJson } from "@/lib/http/client";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { useEventStream } from "@/lib/realtime/useEventStream";
@@ -89,9 +88,9 @@ import {
 
 export function AppShell({ children }: Readonly<PropsWithChildren>) {
   const auth = useAuth();
-  // The workspace registry (/api/workspaces) is admin-only; skip the fetch for
-  // non-admins so denied navigation doesn't emit a 403 on every page load.
-  const canListWorkspaces = useIsAdmin();
+  // Anyone signed in may read the workspace list (/api/workspaces); the server lists
+  // only the workspaces the person reaches, so the switcher always has a real name.
+  const canListWorkspaces = Boolean(auth.session?.user);
   const { t } = useI18n();
   const location = useLocation();
   const navigate = useNavigate();
@@ -659,8 +658,7 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
     setSelectedWorkspaceId((current) => (current === nextWorkspaceId ? current : nextWorkspaceId));
   }
 
-  // The workspace registry is admin-only, so a non-admin gets no selectable option set and
-  // the active workspace applies as non-removable request context instead.
+  // The active workspace applies as non-removable request context.
   const searchWorkspaceOptions = useMemo(
     () =>
       workspaceOptions.map((workspace) => ({

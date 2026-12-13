@@ -173,6 +173,10 @@ ROUTE_PERMISSION_RULES: tuple[RoutePermissionRule, ...] = (
         r"/api/(?:providers|changelog)(?:/.*)?|/api/(?:model-selection/options|workload|runs)",
         "registry.read",
     ),
+    # Reading the workspace list is open to anyone who reads projects: the service
+    # lists only the workspaces the caller reaches (a person limited to projects sees
+    # the workspaces holding them). Every other workspace route stays admin-only.
+    _rule(_READ, r"/api/workspaces", "projects.read"),
     _rule(_ANY, r"/api/workspaces(?:/.*)?", "workspaces.manage", admin_only=True),
     # --- extensions -----------------------------------------------------------------------
     # Requests to install an extension (ADR 0084): an account administrator asks, the
