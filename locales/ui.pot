@@ -12168,6 +12168,27 @@ msgstr ""
 msgid "react.settings.google_official"
 msgstr ""
 
+msgid "react.settings.group.ai"
+msgstr ""
+
+msgid "react.settings.group.data_secrets"
+msgstr ""
+
+msgid "react.settings.group.general"
+msgstr ""
+
+msgid "react.settings.group.installation"
+msgstr ""
+
+msgid "react.settings.group.other"
+msgstr ""
+
+msgid "react.settings.group.people_access"
+msgstr ""
+
+msgid "react.settings.group.workflows"
+msgstr ""
+
 msgid "react.settings.i_ve_saved_it"
 msgstr ""
 

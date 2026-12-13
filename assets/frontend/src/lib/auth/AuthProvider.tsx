@@ -97,6 +97,8 @@ export type SettingsPageRecord = {
   path: string;
   nav_section?: string;
   settings_tab?: boolean;
+  /** The Settings hub group the page is listed under; absent means "other". */
+  settings_group?: string;
   notification_feed_path?: string;
   user_directory_filter_label?: string;
   sort_order?: number;

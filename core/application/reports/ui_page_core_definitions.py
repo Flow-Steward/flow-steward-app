@@ -11,6 +11,19 @@ from typing import Any
 
 _COMMUNITY_SAFE_EDITIONS = ("community", "private")
 
+# The groups of the Settings hub navigation, in the order the hub shows them. A
+# page declares one through ``settings_group``; a page without one is "other".
+SETTINGS_PAGE_GROUPS = (
+    "general",
+    "people_access",
+    "ai",
+    "workflows",
+    "data_secrets",
+    "installation",
+    "other",
+)
+DEFAULT_SETTINGS_PAGE_GROUP = "other"
+
 _CORE_SETTINGS_TITLE_KEYS = {
     "settings_home": "shell.nav.settings",
     "extensions": "shell.nav.extensions",
@@ -71,6 +84,7 @@ _CORE_SETTINGS_PAGE_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "core_page": True,
         "sidebar_nav": False,
         "settings_tab": True,
+        "settings_group": "general",
         "sort_order": 1,
         "loading_text": "Loading general settings...",
     },
@@ -85,6 +99,7 @@ _CORE_SETTINGS_PAGE_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "core_page": True,
         "sidebar_nav": False,
         "settings_tab": True,
+        "settings_group": "people_access",
         "sort_order": 20,
         "loading_text": "Loading security settings...",
     },
@@ -99,6 +114,7 @@ _CORE_SETTINGS_PAGE_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "core_page": True,
         "sidebar_nav": False,
         "settings_tab": True,
+        "settings_group": "general",
         "sort_order": 55,
         "loading_text": "Loading email settings...",
     },
@@ -113,6 +129,7 @@ _CORE_SETTINGS_PAGE_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "core_page": True,
         "sidebar_nav": False,
         "settings_tab": True,
+        "settings_group": "workflows",
         "sort_order": 40,
         "loading_text": "Loading retention settings...",
     },
@@ -127,6 +144,7 @@ _CORE_SETTINGS_PAGE_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "core_page": True,
         "sidebar_nav": False,
         "settings_tab": True,
+        "settings_group": "general",
         "sort_order": 50,
         "loading_text": "Loading notifications...",
     },
@@ -141,6 +159,7 @@ _CORE_SETTINGS_PAGE_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "core_page": True,
         "sidebar_nav": False,
         "settings_tab": True,
+        "settings_group": "data_secrets",
         "sort_order": 60,
         "loading_text": "Loading service accounts...",
     },
@@ -155,6 +174,7 @@ _CORE_SETTINGS_PAGE_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "core_page": True,
         "sidebar_nav": False,
         "settings_tab": True,
+        "settings_group": "ai",
         "sort_order": 70,
         "loading_text": "Loading chat models...",
     },
@@ -171,6 +191,7 @@ _CORE_SETTINGS_PAGE_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "core_page": True,
         "sidebar_nav": False,
         "settings_tab": True,
+        "settings_group": "data_secrets",
         "sort_order": 75,
         "loading_text": "Loading secret storage...",
     },
@@ -201,6 +222,7 @@ _CORE_SETTINGS_PAGE_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "core_page": True,
         "sidebar_nav": True,
         "settings_tab": False,
+        "settings_group": "people_access",
         "sort_order": 20,
         "nav_label": "Users & Access",
         "nav_icon": "users",

@@ -11,6 +11,7 @@ from core.application.reports.ui_page_registry import (
     page_registration_scope,
     register_core_settings_pages,
     register_page,
+    register_settings_page,
     resolve_registered_navigation_sections,
     resolve_registered_pages,
     resolve_registered_settings_pages,
@@ -660,6 +661,40 @@ def test_bootstrap_exposes_module_feed_only_in_authorized_settings_metadata() ->
     body = response.json()
     assert body["settings_pages"][0]["notification_feed_path"] == path
     assert "notification_feed_path" not in body["registered_pages"][0]
+
+
+def test_bootstrap_settings_pages_carry_the_declared_settings_group() -> None:
+    registries: dict = {}
+    register_core_settings_pages(registries)
+    with page_registration_scope(module_id="acme.example"):
+        register_settings_page(
+            registries,
+            page_key="module_grouped",
+            title="Grouped",
+            path="/settings/module-grouped",
+            nav_section="settings_hub",
+            render_mode="react_shell",
+            settings_tab=True,
+            settings_group="workflows",
+        )
+        register_settings_page(
+            registries,
+            page_key="module_ungrouped",
+            title="Ungrouped",
+            path="/settings/module-ungrouped",
+            nav_section="settings_hub",
+            render_mode="react_shell",
+            settings_tab=True,
+        )
+
+    response = _registered_pages_client(registries).get("/api/app/bootstrap")
+
+    assert response.status_code == 200
+    groups = {
+        page["page_key"]: page["settings_group"] for page in response.json()["settings_pages"]
+    }
+    assert groups["module_grouped"] == "workflows"
+    assert groups["module_ungrouped"] == "other"
 
 
 def test_bootstrap_keeps_a_keyless_status_document_page() -> None:

@@ -15,6 +15,8 @@ from core.application.reports.ui_page_core_definitions import (
     _COMMUNITY_SAFE_EDITIONS,
     _CORE_SETTINGS_PAGE_DEFINITIONS,
     _CORE_SETTINGS_TITLE_KEYS,
+    DEFAULT_SETTINGS_PAGE_GROUP,
+    SETTINGS_PAGE_GROUPS,
 )
 from core.application.reports.ui_page_surfaces import (
     HOST_RENDERER_KINDS,
@@ -403,6 +405,19 @@ def _reject_page_collision(
             )
 
 
+def _settings_group(value: Any, page_key: str) -> str:
+    """Return the Settings hub group a page declares; absent means "other"."""
+
+    if value is None or value == "":
+        return DEFAULT_SETTINGS_PAGE_GROUP
+    if not isinstance(value, str) or value.strip() not in SETTINGS_PAGE_GROUPS:
+        raise ValueError(
+            f"page {page_key!r} declares unknown settings_group {value!r}; "
+            f"expected one of {', '.join(SETTINGS_PAGE_GROUPS)}"
+        )
+    return value.strip()
+
+
 def _build_page_record(
     *,
     key: str = "",
@@ -421,6 +436,7 @@ def _build_page_record(
     core_page: bool = False,
     sidebar_nav: bool = False,
     settings_tab: bool = False,
+    settings_group: str | None = None,
     sort_order: int = 100,
     nav_label: str = "",
     nav_icon: str = "",
@@ -452,6 +468,7 @@ def _build_page_record(
         "core_page": bool(core_page),
         "sidebar_nav": bool(sidebar_nav),
         "settings_tab": bool(settings_tab),
+        "settings_group": _settings_group(settings_group, normalized_page_key),
         "sort_order": normalized_order,
         "nav_order": normalized_order,
         "nav_label": normalized_label,
@@ -516,6 +533,7 @@ def register_page(
     core_page: bool = False,
     sidebar_nav: bool = False,
     settings_tab: bool = False,
+    settings_group: str | None = None,
     sort_order: int = 100,
     nav_label: str = "",
     nav_icon: str = "",
@@ -561,6 +579,7 @@ def register_page(
         core_page=core_page,
         sidebar_nav=sidebar_nav,
         settings_tab=settings_tab,
+        settings_group=settings_group,
         sort_order=sort_order,
         nav_label=nav_label,
         nav_icon=nav_icon,
@@ -657,6 +676,7 @@ def register_settings_page(
     core_page: bool = False,
     sidebar_nav: bool = False,
     settings_tab: bool = False,
+    settings_group: str | None = None,
     sort_order: int = 100,
     nav_label: str = "",
     nav_icon: str = "",
@@ -674,6 +694,10 @@ def register_settings_page(
     Set ``user_directory_filter_label`` when the same feed also supports the Users
     directory's pagination and filtering contract. Optional translations in
     ``user_directory_filter_labels`` override that fallback for supported locales.
+
+    ``settings_group`` places a settings tab under one heading of the Settings hub
+    navigation: one of ``SETTINGS_PAGE_GROUPS``. Without it the page is listed
+    under "other"; an unknown group raises ``ValueError``.
     """
 
     return register_page(
@@ -689,6 +713,7 @@ def register_settings_page(
         core_page=core_page,
         sidebar_nav=sidebar_nav,
         settings_tab=settings_tab,
+        settings_group=settings_group,
         sort_order=sort_order,
         nav_label=nav_label,
         nav_icon=nav_icon,
@@ -878,6 +903,7 @@ def resolve_registered_shell_paths(registries: dict[str, Any]) -> tuple[str, ...
 __all__ = [
     "HOST_RENDERER_KINDS",
     "PAGE_PERMISSIONS",
+    "SETTINGS_PAGE_GROUPS",
     "SOURCE_MODULE_FIELD",
     "PageRegistrationScope",
     "PageRegistrySealedError",

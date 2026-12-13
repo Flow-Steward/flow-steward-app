@@ -12265,6 +12265,27 @@ msgstr "Findings"
 msgid "react.settings.google_official"
 msgstr "Google (official)"
 
+msgid "react.settings.group.ai"
+msgstr "AI"
+
+msgid "react.settings.group.data_secrets"
+msgstr "Data & secrets"
+
+msgid "react.settings.group.general"
+msgstr "General"
+
+msgid "react.settings.group.installation"
+msgstr "Installation"
+
+msgid "react.settings.group.other"
+msgstr "Other"
+
+msgid "react.settings.group.people_access"
+msgstr "People & access"
+
+msgid "react.settings.group.workflows"
+msgstr "Workflows"
+
 msgid "react.settings.i_ve_saved_it"
 msgstr "I've saved it"
 

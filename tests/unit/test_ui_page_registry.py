@@ -4,6 +4,7 @@ import pytest
 
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
 from core.application.reports.ui_page_registry import (
+    SETTINGS_PAGE_GROUPS,
     PageRegistrySealedError,
     page_registration_scope,
     page_registries_sealed,
@@ -1604,3 +1605,66 @@ def test_a_raising_installation_admin_predicate_hides_the_page() -> None:
         )
         is False
     )
+
+
+def _grouped_page(registries, **kwargs):
+    return register_settings_page(
+        registries,
+        page_key="grouped_fixture",
+        title="Grouped fixture",
+        path="/settings/grouped-fixture",
+        nav_section="settings_hub",
+        render_mode="react_shell",
+        settings_tab=True,
+        **kwargs,
+    )
+
+
+@pytest.mark.parametrize("group", SETTINGS_PAGE_GROUPS)
+def test_settings_page_keeps_a_declared_settings_group(group: str) -> None:
+    registries: dict = {}
+
+    record = _grouped_page(registries, settings_group=group)
+
+    assert record["settings_group"] == group
+    assert registries["settings_pages"]["grouped_fixture"]["settings_group"] == group
+
+
+@pytest.mark.parametrize("given", [None, ""])
+def test_settings_page_without_a_group_is_listed_under_other(given) -> None:
+    registries: dict = {}
+
+    record = _grouped_page(registries, settings_group=given)
+
+    assert record["settings_group"] == "other"
+
+
+@pytest.mark.parametrize("group", ["licensing", "General", "people access", 3, ["general"]])
+def test_settings_page_refuses_an_unknown_settings_group(group) -> None:
+    registries: dict = {}
+
+    with pytest.raises(ValueError, match="unknown settings_group"):
+        _grouped_page(registries, settings_group=group)
+
+    assert "grouped_fixture" not in registries.get("settings_pages", {})
+
+
+def test_resolved_settings_pages_carry_their_settings_group() -> None:
+    registries: dict = {}
+    register_core_settings_pages(registries)
+    with page_registration_scope(module_id="acme.example"):
+        _grouped_page(registries, settings_group="installation")
+
+    rows = resolve_registered_settings_pages(
+        registries,
+        auth_user={"account_id": DEFAULT_ACCOUNT_ID, "roles": ["admin"]},
+        include_core=True,
+    )
+
+    groups = {row["page_key"]: row["settings_group"] for row in rows}
+    assert groups["grouped_fixture"] == "installation"
+    assert groups["general"] == "general"
+    assert groups["security"] == "people_access"
+    assert groups["model_providers"] == "ai"
+    assert groups["retention"] == "workflows"
+    assert groups["secret_storage"] == "data_secrets"

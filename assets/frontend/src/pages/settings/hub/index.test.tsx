@@ -114,7 +114,7 @@ describe("SettingsHubPage", () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole("tab", { name: "Service Accounts" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Service Accounts" })).toBeInTheDocument();
     expect(screen.getByText("Service accounts surface")).toBeInTheDocument();
   });
 
@@ -167,8 +167,8 @@ describe("SettingsHubPage", () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole("tab", { name: "General" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Security" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "General" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Security" })).toBeInTheDocument();
     expect(screen.getByText("General surface")).toBeInTheDocument();
   });
 
@@ -197,7 +197,7 @@ describe("SettingsHubPage", () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole("tab", { name: "Custom Module" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Custom Module" })).toHaveAttribute(
       "data-tab",
       "custom_module",
     );
@@ -443,9 +443,9 @@ describe("SettingsHubPage", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Add" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Unsaved source" } });
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Unsaved source");
-    fireEvent.click(screen.getByRole("tab", { name: "destinations" }));
+    fireEvent.click(screen.getByRole("link", { name: "destinations" }));
 
-    await waitFor(() => expect(screen.getByRole("tab", { name: "destinations" })).toHaveAttribute("aria-selected", "true"));
+    await waitFor(() => expect(screen.getByRole("link", { name: "destinations" })).toHaveAttribute("aria-current", "page"));
     expect(screen.queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole("button", { name: "Add" }));
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("");
@@ -1044,7 +1044,8 @@ describe("SettingsHubPage for someone who does not administer the platform", () 
     ]);
 
     await waitFor(() => expect(screen.getByRole("table", { name: "Journal" })).toHaveTextContent("approve"));
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Journal"]);
+    const navigation = screen.getByRole("navigation", { name: "Settings areas" });
+    expect(within(navigation).getAllByRole("link").map((link) => link.textContent)).toEqual(["Journal"]);
     expect(screen.queryByText("General surface")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Registry dashboard" })).not.toBeInTheDocument();
   });
@@ -1052,7 +1053,7 @@ describe("SettingsHubPage for someone who does not administer the platform", () 
   it("offers no built-in fallback tabs when the bootstrap lists none for the operator", () => {
     renderAsOperator([]);
 
-    expect(screen.queryByRole("tab", { name: "General" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "General" })).not.toBeInTheDocument();
     expect(screen.queryByText("General surface")).not.toBeInTheDocument();
   });
 });
@@ -1123,15 +1124,167 @@ describe("status_document host renderer dispatch", () => {
     render(<MemoryRouter initialEntries={["/settings/acme-status"]}><Routes><Route path="/settings/:settingsPageKey" element={<SettingsHubPage />} /></Routes></MemoryRouter>);
 
     await waitFor(() => expect(screen.getByText("active")).toBeInTheDocument());
-    expect(screen.getByRole("tab", { name: "Module status" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("link", { name: "Module status" })).toHaveAttribute("aria-current", "page");
   });
 
   it("keeps an installation-wide status tab from someone who does not administer the platform", () => {
     mockSession(["operator"], [statusPage]);
     render(<MemoryRouter initialEntries={["/settings/acme-status"]}><Routes><Route path="/settings/:settingsPageKey" element={<SettingsHubPage />} /></Routes></MemoryRouter>);
 
-    expect(screen.queryByRole("tab", { name: "Module status" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Module status" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Upload" })).not.toBeInTheDocument();
     expect(mockedFetchJson).not.toHaveBeenCalledWith("/api/modules/acme.status/status");
+  });
+});
+
+describe("grouped settings navigation", () => {
+  const corePages = [
+    { page_key: "general", title: "General", path: "/settings/general", sort_order: 1 },
+    { page_key: "security", title: "Security", path: "/settings/security", sort_order: 20 },
+    { page_key: "retention", title: "Retention", path: "/settings/retention", sort_order: 40 },
+    { page_key: "notifications", title: "Notifications", path: "/settings/notifications", sort_order: 50 },
+    { page_key: "email", title: "Email", path: "/settings/email", sort_order: 55 },
+    { page_key: "service_accounts", title: "Service Accounts", path: "/settings/service-accounts", sort_order: 60 },
+    { page_key: "model_providers", title: "Chat Models", path: "/settings/providers", sort_order: 70 },
+    { page_key: "secret_storage", title: "Secret storage", path: "/settings/secret-storage", sort_order: 75 },
+  ];
+  const modulePages = [
+    { page_key: "approval_journal", title: "Approval journal", path: "/settings/approval-journal", sort_order: 910, settings_group: "workflows" },
+    { page_key: "approval_approvers", title: "Approval approvers", path: "/settings/approval-approvers", sort_order: 905, settings_group: "workflows" },
+    { page_key: "project_access", title: "Project access", path: "/settings/project-access", sort_order: 920, settings_group: "people_access" },
+    { page_key: "module_licence", title: "Licence", path: "/settings/licence", sort_order: 940, settings_group: "installation" },
+    { page_key: "module_accounts", title: "Accounts", path: "/settings/accounts", sort_order: 930, settings_group: "installation" },
+    { page_key: "pilot_accounts", title: "Pilot accounts", path: "/settings/pilot-accounts", sort_order: 935 },
+    { page_key: "odd_module", title: "Odd module", path: "/settings/odd-module", sort_order: 950, settings_group: "licensing" },
+  ];
+
+  function mockSession(role: "admin" | "operator", settingsPages: Array<Record<string, unknown>>) {
+    mockedUseAuth.mockReturnValue({
+      error: null,
+      isAuthenticated: true,
+      logout: vi.fn(async () => undefined),
+      refresh: vi.fn(async () => undefined),
+      switchAccount: vi.fn(async () => undefined),
+      session: {
+        authenticated: true,
+        auth_source: "local",
+        bootstrap_required: false,
+        external_auth_enabled: false,
+        local_auth_enabled: true,
+        roles: [role],
+        user: sessionUser(role),
+        permissions: { can_read: true, can_mutate: true },
+        account_memberships: [],
+        i18n: { locale: "en", fallback_locale: "en", supported_locales: [], messages: {} },
+        feature_flags: {},
+        environment: { edition: "community" },
+        settings_pages: settingsPages.map((page) => ({ settings_tab: true, ...page })) as never,
+        registered_pages: [],
+        shell_navigation: {},
+      },
+      status: "authenticated",
+    });
+  }
+
+  function renderHub(path = "/settings") {
+    return render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/settings" element={<SettingsHubPage />} />
+          <Route path="/settings/users" element={<div>Users page</div>} />
+          <Route path="/settings/:settingsPageKey" element={<SettingsHubPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  function navigationGroups() {
+    const navigation = screen.getByRole("navigation", { name: "Settings areas" });
+    return within(navigation).getAllByRole("group").map((group) => [
+      group.getAttribute("aria-labelledby") ? within(group).getByRole("heading").textContent : "",
+      within(group).getAllByRole("link").map((link) => link.textContent),
+    ]);
+  }
+
+  beforeEach(() => {
+    mockedFetchJson.mockReset();
+    mockedFetchJson.mockResolvedValue({});
+  });
+
+  it("lists built-in pages in their groups and module pages after them by sort order", () => {
+    mockSession("admin", [...corePages, ...modulePages]);
+    renderHub();
+
+    expect(navigationGroups()).toEqual([
+      ["General", ["General", "Notifications", "Email"]],
+      ["People & access", ["Users", "Security", "Project access"]],
+      ["AI", ["Chat Models"]],
+      ["Workflows", ["Retention", "Approval approvers", "Approval journal"]],
+      ["Data & secrets", ["Secret storage", "Service Accounts"]],
+      ["Installation", ["Accounts", "Licence"]],
+      ["Other", ["Pilot accounts", "Odd module"]],
+    ]);
+    expect(screen.getByRole("link", { name: "General" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByText("General surface")).toBeInTheDocument();
+  });
+
+  it("marks the page of the current path and keeps its address", () => {
+    mockSession("admin", [...corePages, ...modulePages]);
+    renderHub("/settings/approval-journal");
+
+    const current = screen.getByRole("link", { name: "Approval journal" });
+    expect(current).toHaveAttribute("aria-current", "page");
+    expect(current).toHaveAttribute("href", "/settings/approval-journal");
+    expect(screen.getByRole("link", { name: "Chat Models" })).toHaveAttribute("href", "/settings/providers");
+    expect(screen.getByRole("link", { name: "General" })).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("region", { name: "Approval journal" })).toBeInTheDocument();
+  });
+
+  it("hides groups without items and the Other heading when every page has a group", () => {
+    mockSession("admin", [corePages[0]!, modulePages[0]!]);
+    renderHub();
+
+    expect(navigationGroups()).toEqual([
+      ["General", ["General"]],
+      ["People & access", ["Users"]],
+      ["Workflows", ["Approval journal"]],
+    ]);
+    expect(screen.queryByRole("heading", { name: "Other" })).not.toBeInTheDocument();
+  });
+
+  it("offers the Users item only to someone who may manage users, as a link to its page", () => {
+    mockSession("admin", corePages);
+    const { unmount } = renderHub();
+
+    const users = screen.getByRole("link", { name: "Users" });
+    expect(users).toHaveAttribute("href", "/settings/users");
+    fireEvent.click(users);
+    expect(screen.getByText("Users page")).toBeInTheDocument();
+    unmount();
+
+    mockSession("operator", [{ ...modulePages[0]!, required_permission: "operator" }]);
+    renderHub("/settings/approval-journal");
+    expect(screen.queryByRole("link", { name: "Users" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { hidden: true, name: "Users" })).not.toBeInTheDocument();
+  });
+
+  it("offers the same grouped items in one select for narrow screens", () => {
+    mockSession("admin", [...corePages, ...modulePages]);
+    renderHub("/settings/security");
+
+    // The stylesheet shows the select only below md; the test reads it regardless.
+    const select = screen.getByRole("combobox", { hidden: true, name: "Settings areas" });
+    expect(select).toHaveValue("/settings/security");
+    const optgroups = within(select).getAllByRole("group", { hidden: true }).map((group) => [
+      group.getAttribute("label"),
+      within(group).getAllByRole("option", { hidden: true }).map((option) => option.textContent),
+    ]);
+    expect(optgroups).toEqual(navigationGroups());
+
+    fireEvent.change(select, { target: { value: "/settings/service-accounts" } });
+    expect(screen.getByRole("link", { name: "Service Accounts" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByText("Service accounts surface")).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox", { hidden: true, name: "Settings areas" }), { target: { value: "/settings/users" } });
+    expect(screen.getByText("Users page")).toBeInTheDocument();
   });
 });

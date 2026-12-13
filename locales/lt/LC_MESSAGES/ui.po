@@ -12456,6 +12456,27 @@ msgstr "Radiniai"
 msgid "react.settings.google_official"
 msgstr "Google (oficialus)"
 
+msgid "react.settings.group.ai"
+msgstr "DI"
+
+msgid "react.settings.group.data_secrets"
+msgstr "Duomenys ir paslaptys"
+
+msgid "react.settings.group.general"
+msgstr "Bendra"
+
+msgid "react.settings.group.installation"
+msgstr "Diegimas"
+
+msgid "react.settings.group.other"
+msgstr "Kita"
+
+msgid "react.settings.group.people_access"
+msgstr "Žmonės ir prieiga"
+
+msgid "react.settings.group.workflows"
+msgstr "Darbo eigos"
+
 msgid "react.settings.i_ve_saved_it"
 msgstr "Išsaugojau"
 

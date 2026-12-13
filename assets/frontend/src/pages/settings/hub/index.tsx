@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 
-import { Link, useLocation, useNavigate } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import type { RegisteredPageRecord, SettingsPageRecord } from "@/lib/auth/AuthProvider";
 import { hasCapability } from "@/lib/auth/capabilities";
@@ -75,6 +75,8 @@ import {
   resolveRowActionPath,
 } from "@/pages/settings/hub/resource-admin-surface";
 import { SettingsSecretStoragePage } from "@/pages/settings/secret-storage";
+import { groupSettingsTabs } from "@/pages/settings/hub/settings-nav";
+import { SettingsNavigation } from "@/pages/settings/hub/settings-nav-view";
 
 type SettingsTab = {
   controlSurface?: SettingsControlSurface;
@@ -82,6 +84,8 @@ type SettingsTab = {
   reportSurface?: ResourceReportSurface;
   /** A `status_document` surface; drawn by StatusDocumentPanel. */
   statusSurface?: StatusDocumentSurface;
+  /** The Settings hub group a module page declares (`settings_group`). */
+  group?: string;
   pageKey: string;
   path: string;
   title: string;
@@ -142,6 +146,7 @@ function normalizeTabs(
       controlSurface: normalizeControlSurface(record.control_surface),
       reportSurface: normalizeResourceReportSurface(record.control_surface),
       statusSurface: normalizeStatusDocumentSurface(record.control_surface),
+      group: firstStringFromUnknownValue([record.settings_group, ""]).trim(),
       pageKey: normalizePageKey(firstStringFromUnknownValue([record.page_key, ""])),
       path: firstStringFromUnknownValue([record.path, ""]).trim() || "/settings",
       title: firstStringFromUnknownValue([record.title, record.page_key, ""]).trim(),
@@ -149,7 +154,7 @@ function normalizeTabs(
     }))
     .filter((record) => Boolean(record.pageKey) && Boolean(record.title))
     .sort((left, right) => left.sortOrder - right.sortOrder || left.pageKey.localeCompare(right.pageKey))
-    .map(({ controlSurface, reportSurface, statusSurface, pageKey, path, title }) => ({ controlSurface, reportSurface, statusSurface, pageKey, path, title }));
+    .map(({ controlSurface, reportSurface, statusSurface, group, pageKey, path, title }) => ({ controlSurface, reportSurface, statusSurface, group, pageKey, path, title }));
   return tabs.length || !administers ? tabs : getFallbackSettingsTabs(t);
 }
 
@@ -675,36 +680,27 @@ export function SettingsHubPage() {
   const { t } = useI18n();
   const auth = useAuth();
   const location = useLocation();
-  const navigate = useNavigate();
-  const administers = hasCapability(sessionPermissions(auth.session), "administer_platform");
+  const permissions = sessionPermissions(auth.session);
+  const administers = hasCapability(permissions, "administer_platform");
+  // The same rule as the profile menu's Users & access link.
+  const canManageUsers = hasCapability(permissions, "manage_users");
   const tabs = useMemo(
     () => normalizeTabs(auth.session?.settings_pages || [], t, administers),
     [auth.session?.settings_pages, t, administers],
   );
-  const pathTab = useMemo(() => {
-    const matchedTab = tabs.find((tab) => tabPath(tab) === location.pathname);
-    if (matchedTab) {
-      return matchedTab.pageKey;
-    }
-    return "";
-  }, [location.pathname, tabs]);
-  const activeTab = useMemo(() => {
-    const requested = normalizePageKey(pathTab || tabs[0]?.pageKey || "general");
-    if (tabs.some((tab) => tab.pageKey === requested)) {
-      return requested;
-    }
-    return tabs[0]?.pageKey || "general";
-  }, [pathTab, tabs]);
-  const activeTabRecord = useMemo(
-    () => tabs.find((tab) => tab.pageKey === activeTab) || tabs[0],
-    [activeTab, tabs],
+  const groups = useMemo(
+    () => groupSettingsTabs(tabs, t, canManageUsers ? t("react.shared.users", "Users") : undefined),
+    [tabs, t, canManageUsers],
   );
-
-  function switchTab(nextTab: string) {
-    const normalizedTab = normalizePageKey(nextTab);
-    const tab = tabs.find((candidate) => candidate.pageKey === normalizedTab);
-    ignoreAsyncResult(navigate(tabPath(tab || { pageKey: normalizedTab, path: "", title: normalizedTab })));
-  }
+  // The hub opens on the first page of its navigation.
+  const orderedTabs = useMemo(
+    () => groups.flatMap((group) => group.items).map((item) => item.tab).filter(isTruthy),
+    [groups],
+  );
+  const activeTabRecord = useMemo(
+    () => orderedTabs.find((tab) => tabPath(tab) === location.pathname) || orderedTabs[0],
+    [location.pathname, orderedTabs],
+  );
 
   function renderTabContent(tab: SettingsTab) {
     const pageKey = normalizePageKey(tab.pageKey);
@@ -742,24 +738,8 @@ export function SettingsHubPage() {
     }
   }
 
-  // The row scrolls rather than truncating, so a tab past the right edge would
-  // be selected but out of sight. Bring it into view whenever it changes.
-  useEffect(() => {
-    const selected = document.getElementById(`settings-tab-${activeTab}`);
-    if (typeof selected?.scrollIntoView === "function") {
-      selected.scrollIntoView({ block: "nearest", inline: "nearest" });
-    }
-  }, [activeTab]);
-
-  function focusTab(index: number) {
-    const next = tabs[(index + tabs.length) % tabs.length];
-    if (!next) return;
-    switchTab(next.pageKey);
-    queueMicrotask(() => document.getElementById(`settings-tab-${next.pageKey}`)?.focus());
-  }
-
   return (
-    <PageContainer className="fs-page-sections" width="wide">
+    <PageContainer className="fs-page-sections" width="fluid">
       <DsPageHeader
         description={t("react.settings.platform_configuration_one_area_per_tab", "Platform configuration, one area per tab.")}
         action={
@@ -771,54 +751,23 @@ export function SettingsHubPage() {
         eyebrow={t("shell.nav.settings", "Settings")}
         title={t("react.settings.settings_hub", "Settings hub")}
       />
-      <section aria-label={t("monitoring.settings", "Settings")} className="fs-settings-tabs">
-        {/* `#settings-tabs [data-tab=…]` is what tests/ui addresses. */}
-        <div className="fs-tabs-scroll" id="settings-tabs">
-          <div aria-label={t("react.settings.settings_areas", "Settings areas")} className="fs-tabs-list" role="tablist">
-            {tabs.map((tab, index) => {
-              const selected = tab.pageKey === activeTab;
-              return (
-                <button
-                  aria-controls={`${tab.pageKey}-content`}
-                  aria-selected={selected}
-                  className="fs-tab"
-                  data-tab={tab.pageKey}
-                  id={`settings-tab-${tab.pageKey}`}
-                  key={tab.pageKey}
-                  onClick={() => switchTab(tab.pageKey)}
-                  onKeyDown={(event) => {
-                    const moves: Record<string, number> = {
-                      ArrowRight: index + 1,
-                      ArrowLeft: index - 1,
-                      Home: 0,
-                      End: tabs.length - 1,
-                    };
-                    if (!(event.key in moves)) return;
-                    event.preventDefault();
-                    focusTab(moves[event.key] ?? index);
-                  }}
-                  role="tab"
-                  tabIndex={selected ? 0 : -1}
-                  type="button"
-                >
-                  {tab.title}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+      <div className="fs-settings-layout">
+        <SettingsNavigation
+          activeKey={activeTabRecord?.pageKey ?? ""}
+          groups={groups}
+          pathOf={(item) => (item.tab ? tabPath(item.tab) : item.path)}
+        />
         {activeTabRecord ? (
-          <div
+          <section
             aria-labelledby={`settings-tab-${activeTabRecord.pageKey}`}
-            className="fs-tabs-panel"
+            className="fs-settings-content"
             id={`${activeTabRecord.pageKey}-content`}
             key={activeTabRecord.pageKey}
-            role="tabpanel"
           >
             <div className="fs-panel-stack">{renderTabContent(activeTabRecord)}</div>
-          </div>
+          </section>
         ) : null}
-      </section>
+      </div>
     </PageContainer>
   );
 }
