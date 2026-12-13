@@ -535,6 +535,13 @@
 .fs-input-shell,
 .fs-combo-field,
 .fs-multi-field { display: flex; align-items: center; gap: var(--fs-input-gap); padding: 0 var(--fs-input-padding-x); }
+/* Chosen values wrap onto more lines: the field grows instead of hiding values. */
+.fs-multi-field { height: auto; min-height: var(--fs-input-height); padding-block: var(--fs-space-050); }
+/* The clear-all control sits inside the field like a chip's remove mark, not as a framed button. */
+.fs-multi-field > .fs-icon-button { width: var(--fs-select-utility-size); height: var(--fs-select-utility-size); min-width: 0; flex: none; border: 0; border-radius: var(--fs-select-utility-radius); background: transparent; color: var(--fs-text-tertiary); padding: 0; }
+.fs-multi-field > .fs-icon-button:hover,
+.fs-multi-field > .fs-icon-button:focus-visible { background: var(--fs-bg-surface-muted); color: var(--fs-text-primary); outline: 0; }
+.fs-multi-field > .fs-icon-button svg { width: var(--fs-select-utility-icon-size); height: var(--fs-select-utility-icon-size); }
 
 .fs-input-shell input,
 .fs-combo-field input,
@@ -1361,7 +1368,7 @@ body:has(.fs-dialog-layer) :is(.fs-filter-menu, .fs-filter-tooltip) { z-index: v
   text-transform: uppercase;
 }
 
-.fs-multi-summary { display: inline-flex; align-items: center; gap: var(--fs-combobox-summary-gap); min-width: 0; flex: 1 1 auto; overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: none; }
+.fs-multi-summary { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--fs-combobox-summary-gap); min-width: 0; flex: 1 1 auto; }
 .fs-multi-summary::-webkit-scrollbar { display: none; }
 .fs-multi-chip { display: inline-flex; align-items: center; gap: var(--fs-space-050); height: var(--fs-combobox-chip-height); flex: 0 0 auto; border: 1px solid var(--fs-status-success-border); border-radius: var(--fs-combobox-chip-radius); background: var(--fs-action-primary-wash); color: var(--fs-text-brand); padding: var(--fs-combobox-chip-padding-removable); font-size: 12px; font-weight: var(--fs-type-weight-medium); white-space: nowrap; }
 .fs-multi-chip-label { white-space: nowrap; }
