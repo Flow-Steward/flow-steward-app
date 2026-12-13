@@ -704,6 +704,14 @@ additions give it that without new Core tables.
    `result_link_key` names a link in the answer (a relative one is resolved
    against the page's origin) that the dialog then shows once with a Copy button
    and `result_link_text`. Each text has a `*_key` catalogue key.
+   `placement` (2026-12-13) is `"row"` (the default: the button is in each row) or
+   `"edit_form"`: the button is a secondary button below the fields of the edit
+   form of an existing record, never in the Add form, and the resource must keep
+   its edit form (`allow_edit` not `false`). The action's dialog opens over the form
+   and closing it returns to the form with its unsaved values. `hidden_when:
+   {field, equals}` hides the button for a record whose saved `field` holds exactly
+   `equals` (text, a number, a boolean or null), such as a disabled record; the
+   action's route still decides what it accepts.
 4. **The secret codec is bound to the module.** Decision (review 2026-11-27): a
    module encrypts values bound to itself and decrypts only values it encrypted, or
    that a module it declares under `requires` encrypted

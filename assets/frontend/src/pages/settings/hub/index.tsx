@@ -73,6 +73,7 @@ import {
   recordsFromPayload,
   resolveItemPath,
   resolveRowActionPath,
+  rowActionsFor,
 } from "@/pages/settings/hub/resource-admin-surface";
 import { RowActionDialog } from "@/pages/settings/hub/row-action-dialog";
 import { SettingsSecretStoragePage } from "@/pages/settings/secret-storage";
@@ -224,7 +225,7 @@ function resourceRecordColumns({
       ariaLabel: t("monitoring.table.actions", "Actions"),
       cell: (record) => (
         <span className="fs-footer-actions">
-          {resource.rowActions.map((action) => (
+          {rowActionsFor(resource.rowActions, "row", record).map((action) => (
             <button className="fs-button ghost" disabled={saving} key={action.key} onClick={() => onRowAction(record, action)} type="button">
               {action.label}
             </button>
@@ -305,6 +306,9 @@ function ResourceAdminPanel({
 }>) {
   const { t } = useI18n();
   const [editingId, setEditingId] = useState("");
+  // The saved record being edited: its edit_form actions act on what is stored,
+  // not on the form's unsaved values.
+  const [editingRecord, setEditingRecord] = useState<AdminRecord | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [formValues, setFormValues] = useState<FormValues>(() => defaultFormValues(resource));
   const [message, setMessage] = useState<{ text: string; tone: "success" | "danger" } | null>(null);
@@ -321,6 +325,7 @@ function ResourceAdminPanel({
 
   function beginCreate() {
     setEditingId("");
+    setEditingRecord(null);
     setFormValues(defaultFormValues(resource));
     setMessage(null);
     setFormOpen(true);
@@ -337,6 +342,7 @@ function ResourceAdminPanel({
       return;
     }
     setEditingId(id);
+    setEditingRecord(record);
     setFormValues(valuesFromRecord(resource, record));
     setMessage(null);
     setFormOpen(true);
@@ -361,6 +367,7 @@ function ResourceAdminPanel({
       });
       setMessage({ text: editing ? t("react.settings.record_updated", "Record updated.") : t("react.settings.record_created", "Record created."), tone: "success" });
       setEditingId("");
+      setEditingRecord(null);
       setFormValues(defaultFormValues(resource));
       setFormOpen(false);
       await onReload();
@@ -460,12 +467,15 @@ function ResourceAdminPanel({
   function cancelForm() {
     setFormOpen(false);
     setEditingId("");
+    setEditingRecord(null);
     setFormValues(defaultFormValues(resource));
   }
 
   // A required reference with nothing to choose blocks creating a record: the
   // records it points to must exist first.
   const blockedBy = resource.allowCreate ? missingReference(resource, optionsByPath) : null;
+  // Actions of an existing record shown in its edit form, never in the Add form.
+  const formActions = editingId && editingRecord ? rowActionsFor(resource.rowActions, "edit_form", editingRecord) : [];
   return (
     <div className="fs-panel-group">
       <div className="fs-panel-heading">
@@ -494,8 +504,12 @@ function ResourceAdminPanel({
           blockedMessage={choicesUnavailable ? (loading
             ? t("react.settings.loading_record_choices", "Loading field choices…")
             : t("react.settings.record_choices_failed", "Field choices could not be loaded. Select Refresh and try again.")) : undefined}
+          actions={formActions}
           editingId={editingId}
           formValues={formValues}
+          onAction={(action) => {
+            if (editingRecord) requestRowAction(editingRecord, action);
+          }}
           onCancel={cancelForm}
           onSubmit={(event) => ignoreAsyncResult(saveResource(event))}
           optionsByPath={optionsByPath}

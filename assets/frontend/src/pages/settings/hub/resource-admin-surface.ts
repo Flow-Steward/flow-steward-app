@@ -29,7 +29,10 @@ export type ControlSurfaceResource = {
   key: string;
   listPath: string;
   recordKey: string;
-  /** Buttons next to Edit and Delete that POST to a path built from the row's id. */
+  /**
+   * Buttons that POST to a path built from a record's id: next to Edit and Delete,
+   * or in the edit form of an existing record (`placement`).
+   */
   rowActions: RowAction[];
   /** False keeps the record id out of the table (a generated key, a UUID). */
   showId: boolean;
@@ -41,20 +44,29 @@ export type ControlSurfaceResource = {
  * A declared row action (ADR 0082): `pathTemplate` lies in the page's API tree and
  * carries one `{name}` token, which is filled with the row's record id. With
  * `fields` it opens a dialog whose values are the POST body; `resultLinkKey` names
- * a link in the answer that the dialog shows once to copy.
+ * a link in the answer that the dialog shows once to copy. `placement` puts the
+ * button in each row or in the edit form of an existing record; `hiddenWhen` hides
+ * it for a record whose field holds exactly that value.
  */
 export type RowAction = {
   confirm: string;
   dialogTitle: string;
   fields: RowActionField[];
+  hiddenWhen: RowActionCondition | null;
   key: string;
   label: string;
   pathTemplate: string;
+  placement: RowActionPlacement;
   resultLinkKey: string;
   resultLinkText: string;
   submitLabel: string;
   successText: string;
 };
+
+export type RowActionPlacement = "edit_form" | "row";
+
+/** A record value that hides a row action: `record[field] === equals`. */
+export type RowActionCondition = { equals: boolean | number | string | null; field: string };
 
 /** One input of a row action's dialog. */
 export type RowActionField = {
@@ -121,6 +133,23 @@ function normalizeRowActionField(value: unknown): RowActionField | null {
   };
 }
 
+/** The declared hiding condition, undefined when there is none, null when malformed. */
+function normalizeRowActionCondition(value: unknown): RowActionCondition | null | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "object" || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  const field = typeof record.field === "string" ? record.field.trim() : "";
+  const equals = record.equals;
+  if (
+    !RESULT_LINK_KEY.test(field)
+    || !Object.hasOwn(record, "equals")
+    || !(equals === null || ["boolean", "number", "string"].includes(typeof equals))
+  ) {
+    return null;
+  }
+  return { equals: equals as RowActionCondition["equals"], field };
+}
+
 /** The declared inputs, or null when any of them is one the page cannot show. */
 function normalizeRowActionFields(value: unknown): RowActionField[] | null {
   if (value === undefined || value === null) return [];
@@ -141,6 +170,10 @@ function normalizeRowAction(value: unknown): RowAction | null {
   const tokens = pathTemplate.match(PATH_TOKEN) ?? [];
   const fields = normalizeRowActionFields(record.fields);
   const resultLinkKey = firstStringFromUnknownValue([record.result_link_key, ""]).trim();
+  const declaredPlacement = firstStringFromUnknownValue([record.placement, "row"]).trim() || "row";
+  const placement: RowActionPlacement | null =
+    declaredPlacement === "row" || declaredPlacement === "edit_form" ? declaredPlacement : null;
+  const hiddenWhen = normalizeRowActionCondition(record.hidden_when);
   // The server checked these when the page was registered; a row action that
   // still fails them is left out rather than sent anywhere.
   if (
@@ -152,6 +185,8 @@ function normalizeRowAction(value: unknown): RowAction | null {
     || !pathTemplate.split("/").includes(tokens[0])
     || fields === null
     || (resultLinkKey !== "" && !RESULT_LINK_KEY.test(resultLinkKey))
+    || placement === null
+    || hiddenWhen === null
   ) {
     return null;
   }
@@ -160,9 +195,11 @@ function normalizeRowAction(value: unknown): RowAction | null {
     confirm: fields.length ? "" : firstStringFromUnknownValue([record.confirm, ""]).trim(),
     dialogTitle: firstStringFromUnknownValue([record.dialog_title, ""]).trim(),
     fields,
+    hiddenWhen: hiddenWhen ?? null,
     key,
     label,
     pathTemplate,
+    placement,
     resultLinkKey,
     resultLinkText: firstStringFromUnknownValue([record.result_link_text, ""]).trim(),
     submitLabel: firstStringFromUnknownValue([record.submit_label, ""]).trim(),
@@ -190,6 +227,17 @@ export function rowActionResultLink(action: RowAction, payload: unknown, origin:
   } catch {
     return "";
   }
+}
+
+/** The actions placed in `placement` that this record does not hide. */
+export function rowActionsFor(
+  actions: RowAction[],
+  placement: RowActionPlacement,
+  record: Record<string, unknown>,
+): RowAction[] {
+  return actions.filter((action) => action.placement === placement
+    && !(action.hiddenWhen && Object.hasOwn(record, action.hiddenWhen.field)
+      && record[action.hiddenWhen.field] === action.hiddenWhen.equals));
 }
 
 function normalizeRowActions(value: unknown): RowAction[] {

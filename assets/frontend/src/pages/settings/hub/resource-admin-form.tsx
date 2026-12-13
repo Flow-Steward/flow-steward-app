@@ -27,6 +27,7 @@ import {
   resourceSaveLabel,
   visibleFormFields,
 } from "@/pages/settings/hub/resource-admin-fields";
+import type { RowAction } from "@/pages/settings/hub/resource-admin-surface";
 
 /** The host-rendered form of a settings record; its field rules live in resource-admin-fields. */
 
@@ -314,9 +315,11 @@ export function ResourceFormField({
 }
 
 export function ResourceForm({
+  actions = [],
   blockedMessage,
   editingId,
   formValues,
+  onAction,
   onCancel,
   onSubmit,
   optionsByPath,
@@ -324,9 +327,12 @@ export function ResourceForm({
   saving,
   setFormValues,
 }: Readonly<{
+  /** Declared actions of the record being edited (placement edit_form). */
+  actions?: RowAction[];
   blockedMessage?: string;
   editingId: string;
   formValues: FormValues;
+  onAction?: (action: RowAction) => void;
   onCancel: () => void;
   onSubmit: (event: SyntheticEvent<HTMLFormElement>) => void;
   optionsByPath: OptionsByPath;
@@ -364,6 +370,16 @@ export function ResourceForm({
           </summary>
           <div className="fs-disclosure-body fs-form-grid">{advancedFields.map(renderField)}</div>
         </details>
+      ) : null}
+      {editingId && actions.length ? (
+        // Not submit buttons: an action leaves the form's unsaved values as they are.
+        <div className="fs-footer-actions">
+          {actions.map((action) => (
+            <button className="fs-button" disabled={saving} key={action.key} onClick={() => onAction?.(action)} type="button">
+              {action.label}
+            </button>
+          ))}
+        </div>
       ) : null}
       {blockedMessage ? <p className="fs-field-helper" role="status">{blockedMessage}</p> : null}
       <div className="fs-footer-actions">

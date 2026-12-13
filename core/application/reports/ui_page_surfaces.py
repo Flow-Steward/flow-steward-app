@@ -219,8 +219,13 @@ _ROW_ACTION_KEYS = frozenset(
         "result_link_key",
         "result_link_text",
         "result_link_text_key",
+        "placement",
+        "hidden_when",
     }
 )
+# Where an action's button is: in each row (the default) or in the edit form of an
+# existing record.
+_ROW_ACTION_PLACEMENTS = frozenset({"row", "edit_form"})
 _ROW_ACTION_TEXTS = (
     "label_key",
     "confirm",
@@ -303,6 +308,10 @@ def _resource_admin_row_action(value: Any, *, resource_key: str, api_prefix: str
     (``dialog_title``, ``submit_label``) whose values are the POST body; such an
     action asks no ``confirm``. ``result_link_key`` names a link in the answer that
     the dialog then shows once with a Copy button and ``result_link_text``.
+
+    ``placement: "edit_form"`` puts the button in the edit form of an existing
+    record instead of the row. ``hidden_when: {field, equals}`` hides it for a
+    record whose ``field`` holds exactly ``equals`` (a JSON scalar).
     """
     if not isinstance(value, Mapping):
         raise ValueError(f"resource_admin resource {resource_key!r} row_actions must be mappings")
@@ -353,7 +362,30 @@ def _resource_admin_row_action(value: Any, *, resource_key: str, api_prefix: str
         if not isinstance(value["result_link_key"], str) or not _REPORT_KEY.fullmatch(result_key):
             raise ValueError(f"{label} result_link_key must match {_REPORT_KEY.pattern}")
         action["result_link_key"] = result_key
+    if value.get("placement") is not None:
+        placement = value["placement"]
+        if not isinstance(placement, str) or placement.strip() not in _ROW_ACTION_PLACEMENTS:
+            raise ValueError(
+                f"{label} placement must be one of {sorted(_ROW_ACTION_PLACEMENTS)}, "
+                f"got {placement!r}"
+            )
+        action["placement"] = placement.strip()
+    if value.get("hidden_when") is not None:
+        action["hidden_when"] = _row_action_hidden_when(value["hidden_when"], label=label)
     return action
+
+
+def _row_action_hidden_when(value: Any, *, label: str) -> dict[str, Any]:
+    """The record value that hides an action: ``{field, equals}``, compared exactly."""
+    if not isinstance(value, Mapping) or set(value) != {"field", "equals"}:
+        raise ValueError(f"{label} hidden_when must be a mapping of field and equals")
+    field = value["field"]
+    if not isinstance(field, str) or not _REPORT_KEY.fullmatch(field.strip()):
+        raise ValueError(f"{label} hidden_when field must match {_REPORT_KEY.pattern}")
+    equals = value["equals"]
+    if equals is not None and not isinstance(equals, (str, bool, int, float)):
+        raise ValueError(f"{label} hidden_when equals must be text, a number, a boolean or null")
+    return {"field": field.strip(), "equals": equals}
 
 
 def _resource_admin_row_actions(
@@ -433,6 +465,13 @@ def _resource_admin_resource(value: Any, *, api_prefix: str) -> dict[str, Any]:
         resource["row_actions"] = _resource_admin_row_actions(
             resource["row_actions"], resource_key=resource_key, api_prefix=api_prefix
         )
+        if not resource["allow_edit"] and any(
+            action.get("placement") == "edit_form" for action in resource["row_actions"]
+        ):
+            raise ValueError(
+                f"resource_admin resource {resource_key!r} has no edit form for an "
+                "edit_form row action"
+            )
     return resource
 
 

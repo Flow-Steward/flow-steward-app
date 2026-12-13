@@ -1011,6 +1011,95 @@ describe("RegisteredSettingsResourceAdminPage resource paths", () => {
 
     expect(screen.queryByRole("button", { name: "Create admin" })).not.toBeInTheDocument();
   });
+
+  const formAction = { ...createAdmin, placement: "edit_form", hidden_when: { field: "active", equals: false } };
+
+  it("shows an edit_form action in the edit form of an existing record only", async () => {
+    mockedFetchJson.mockResolvedValue({ items: [{ id: "r1", name: "Usable record", active: true }] });
+    renderPage({ row_actions: [formAction] });
+    await waitFor(() => expect(screen.getByText("Usable record")).toBeInTheDocument());
+
+    // Not in the row.
+    expect(screen.queryByRole("button", { name: "Create admin" })).not.toBeInTheDocument();
+
+    // Not in the Add form.
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(screen.getByRole("textbox", { name: /Name/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create admin" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const button = screen.getByRole("button", { name: "Create admin" });
+    expect(button).toHaveAttribute("type", "button");
+  });
+
+  it("opens an edit_form action's dialog and returns to the form with its unsaved values", async () => {
+    mockedFetchJson.mockImplementation((path) => String(path).endsWith("/admins")
+      ? Promise.resolve({ setup_link: "/reset-password?token=abc" })
+      : Promise.resolve({ items: [{ id: "r1", name: "Usable record", active: true }] }));
+    renderPage({ row_actions: [formAction] });
+    await waitFor(() => expect(screen.getByText("Usable record")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /Name/ }), { target: { value: "Renamed, not saved" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Create admin" }));
+    const dialog = await screen.findByRole("dialog", { name: "Create record administrator" });
+    fireEvent.change(within(dialog).getByLabelText(/Email/), { target: { value: "new@example.com" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+
+    await waitFor(() => {
+      expect(mockedFetchJson).toHaveBeenCalledWith(
+        "/api/modules/fixture/records/r1/admins",
+        expect.objectContaining({ method: "POST", body: JSON.stringify({ email: "new@example.com" }) }),
+      );
+    });
+    const link = `${globalThis.location.origin}/reset-password?token=abc`;
+    await waitFor(() => expect(within(dialog).getByText(link)).toBeInTheDocument());
+
+    fireEvent.click(within(dialog).getAllByRole("button", { name: "Close" }).at(-1) as HTMLElement);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("textbox", { name: /Name/ })).toHaveValue("Renamed, not saved");
+    expect(screen.getByRole("button", { name: "Create admin" })).toBeInTheDocument();
+    expect(mockedFetchJson.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(false);
+  });
+
+  it("hides an edit_form action for a record its hidden_when matches", async () => {
+    mockedFetchJson.mockResolvedValue({ items: [{ id: "r1", name: "Disabled record", active: false }] });
+    renderPage({ row_actions: [formAction] });
+    await waitFor(() => expect(screen.getByText("Disabled record")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+
+    expect(screen.getByRole("textbox", { name: /Name/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create admin" })).not.toBeInTheDocument();
+  });
+
+  it("hides a row action for a row its hidden_when matches", async () => {
+    mockedFetchJson.mockResolvedValue({ items: [
+      { id: "r1", name: "Active record", active: true },
+      { id: "r2", name: "Disabled record", active: false },
+    ] });
+    renderPage({ row_actions: [{ ...createAdmin, hidden_when: { field: "active", equals: false } }] });
+    await waitFor(() => expect(screen.getByText("Disabled record")).toBeInTheDocument());
+
+    expect(screen.getAllByRole("button", { name: "Create admin" })).toHaveLength(1);
+  });
+
+  it.each<Record<string, unknown>>([
+    { placement: "toolbar" },
+    { hidden_when: { field: "active" } },
+    { hidden_when: { field: "is-active", equals: false } },
+    { hidden_when: { field: "active", equals: [false] } },
+    { hidden_when: "active" },
+  ])("leaves out an action whose placement or hidden_when the server would have refused: %j", async (overrides) => {
+    mockedFetchJson.mockResolvedValue({ items: [{ id: "r1", name: "Usable record", active: true }] });
+    renderPage({ row_actions: [{ ...formAction, placement: "row", ...overrides }] });
+    await waitFor(() => expect(screen.getByText("Usable record")).toBeInTheDocument());
+
+    expect(screen.queryByRole("button", { name: "Create admin" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.queryByRole("button", { name: "Create admin" })).not.toBeInTheDocument();
+  });
 });
 
 describe("resource_report host renderer dispatch", () => {

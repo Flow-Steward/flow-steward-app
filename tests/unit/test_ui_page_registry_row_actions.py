@@ -249,3 +249,87 @@ def test_row_action_dialog_texts_with_a_catalogue_key_are_translated(monkeypatch
     assert action["submit_label"] == "lt:acme.submit"
     assert action["result_link_text"] == "lt:acme.link"
     assert action["fields"][0]["label"] == "lt:acme.email"
+
+
+def test_an_edit_form_action_keeps_its_placement_and_hidden_when() -> None:
+    registries = _registries()
+    _register(
+        registries,
+        [
+            {
+                **INVITE,
+                "placement": " edit_form ",
+                "hidden_when": {"field": " is_active ", "equals": False},
+            },
+            {**REVOKE, "placement": "row", "hidden_when": {"field": "status", "equals": None}},
+        ],
+    )
+
+    invite, revoke = _resolved_resource(registries)["row_actions"]
+
+    assert invite["placement"] == "edit_form"
+    assert invite["hidden_when"] == {"field": "is_active", "equals": False}
+    assert revoke["placement"] == "row"
+    assert revoke["hidden_when"] == {"field": "status", "equals": None}
+
+
+def test_an_action_without_placement_stays_in_the_row() -> None:
+    registries = _registries()
+    _register(registries, [INVITE])
+
+    [action] = _resolved_resource(registries)["row_actions"]
+
+    assert "placement" not in action
+    assert "hidden_when" not in action
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"placement": "toolbar"},
+        {"placement": ""},
+        {"placement": 3},
+        {"placement": ["edit_form"]},
+        {"hidden_when": "is_active"},
+        {"hidden_when": {"field": "is_active"}},
+        {"hidden_when": {"equals": False}},
+        {"hidden_when": {"field": "is-active", "equals": False}},
+        {"hidden_when": {"field": 3, "equals": False}},
+        {"hidden_when": {"field": "is_active", "equals": [False]}},
+        {"hidden_when": {"field": "is_active", "equals": {"x": 1}}},
+        {"hidden_when": {"field": "is_active", "equals": False, "contains": "x"}},
+    ],
+)
+def test_a_placement_or_hidden_when_core_cannot_render_is_refused(change) -> None:
+    registries = _registries()
+
+    with pytest.raises(ValueError):
+        _register(registries, [{**INVITE, **change}])
+
+    assert "module_people" not in registries["registered_pages"]
+
+
+def test_an_edit_form_action_needs_an_edit_form() -> None:
+    registries = _registries()
+    resource = {
+        "key": "people",
+        "title": "People",
+        "list_path": "/api/modules/acme.ledger/people",
+        "item_path": "/api/modules/acme.ledger/people/{id}",
+        "id_field": "id",
+        "allow_edit": False,
+        "fields": [{"key": "name", "label": "Name", "type": "text"}],
+        "row_actions": [{**INVITE, "placement": "edit_form"}],
+    }
+
+    with pytest.raises(ValueError, match="edit form"), page_registration_scope(module_id=MODULE):
+        register_page(
+            registries,
+            key="module_people",
+            label="People",
+            path="/modules/people",
+            sidebar_nav=True,
+            control_surface={"kind": "resource_admin", "resources": [resource]},
+        )
+
+    assert "module_people" not in registries["registered_pages"]
