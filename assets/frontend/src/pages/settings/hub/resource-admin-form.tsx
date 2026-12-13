@@ -263,7 +263,7 @@ export function ResourceFormField({
   if (field.type === "checkbox") {
     // The checkbox carries its own label, the published control anatomy.
     return (
-      <div className="fs-field">
+      <div className="fs-field fs-field-checkbox">
         <div className="fs-field-label-row checkbox">
           <DsCheckbox checked={Boolean(formValues[field.key])} describedBy={field.help ? helpId : undefined} name={field.key} onChange={setFieldValue}>
             {field.label}
@@ -371,16 +371,6 @@ export function ResourceForm({
           <div className="fs-disclosure-body fs-form-grid">{advancedFields.map(renderField)}</div>
         </details>
       ) : null}
-      {editingId && actions.length ? (
-        // Not submit buttons: an action leaves the form's unsaved values as they are.
-        <div className="fs-footer-actions">
-          {actions.map((action) => (
-            <button className="fs-button" disabled={saving} key={action.key} onClick={() => onAction?.(action)} type="button">
-              {action.label}
-            </button>
-          ))}
-        </div>
-      ) : null}
       {blockedMessage ? <p className="fs-field-helper" role="status">{blockedMessage}</p> : null}
       <div className="fs-footer-actions">
         <Button busy={saving} busyLabel={t("react.settings.saving", "Saving…")} disabled={Boolean(blockedMessage)} type="submit" variant="primary">
@@ -388,6 +378,16 @@ export function ResourceForm({
         </Button>
         <button className="fs-button" onClick={onCancel} type="button">
           {t("common.cancel", "Cancel")} </button>
+        {editingId && actions.length ? (
+          // Not submit buttons: an action leaves the form's unsaved values as they are.
+          <span className="fs-footer-actions-end">
+            {actions.map((action) => (
+              <button className="fs-button" disabled={saving} key={action.key} onClick={() => onAction?.(action)} type="button">
+                {action.label}
+              </button>
+            ))}
+          </span>
+        ) : null}
       </div>
     </form>
   );

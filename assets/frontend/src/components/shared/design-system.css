@@ -2500,3 +2500,8 @@ body[data-bulk-action-bar="2"] .fs-shell-main {
 }
 .fs-icon-button[data-size="medium"] svg { width: var(--fs-icon-button-icon-size-md); height: var(--fs-icon-button-icon-size-md); }
 .fs-icon-button[data-size="small"] svg { width: var(--fs-icon-button-icon-size-sm); height: var(--fs-icon-button-icon-size-sm); }
+
+/* A checkbox beside a text field sits on the field's input line, not its label line. */
+.fs-form-grid > .fs-field-checkbox { display: flex; flex-direction: column; justify-content: center; align-self: end; min-height: var(--fs-input-height); }
+/* Record actions share the Save/Cancel line, pushed to its end. */
+.fs-footer-actions-end { display: inline-flex; gap: var(--fs-space-100); margin-left: auto; }
