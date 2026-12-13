@@ -386,12 +386,17 @@
 .fs-badge-described:focus-visible { outline: 0; box-shadow: var(--fs-focus-ring); }
 /* A field's help as a small info icon beside its label (resource_admin forms): the
    icon takes focus and shows the help in a viewport tooltip on hover and focus. */
-.fs-field-label-row { display: flex; align-items: center; gap: var(--fs-space-050); min-width: 0; }
+/* The icon box is one text line high and starts at the top, so the icon sits
+   centred on the label's first line 4px after its text: a checkbox label is a
+   32px hit box with its 20px text line at the top, so centring on the row would
+   put the icon below the text. */
+.fs-field-label-row { display: flex; align-items: flex-start; gap: var(--fs-space-050); min-width: 0; }
 .fs-field-hint {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
+  height: calc(var(--fs-field-label-size) * var(--fs-field-label-line-height));
   margin: 0;
   padding: 0;
   border: 0;
@@ -400,7 +405,8 @@
   color: var(--fs-text-tertiary);
   cursor: default;
 }
-.fs-field-hint svg { width: 14px; height: 14px; }
+.fs-field-label-row.checkbox > .fs-field-hint { height: var(--fs-space-250); }
+.fs-field-hint svg { display: block; width: 14px; height: 14px; }
 .fs-field-hint:hover { color: var(--fs-text-secondary); }
 .fs-field-hint:focus-visible { outline: 0; box-shadow: var(--fs-focus-ring); }
 .fs-badge.green { border-color: var(--fs-badge-green-border); background: var(--fs-badge-green-bg); color: var(--fs-badge-green-text); }

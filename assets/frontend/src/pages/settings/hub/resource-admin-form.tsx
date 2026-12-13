@@ -264,7 +264,7 @@ export function ResourceFormField({
     // The checkbox carries its own label, the published control anatomy.
     return (
       <div className="fs-field">
-        <div className="fs-field-label-row">
+        <div className="fs-field-label-row checkbox">
           <DsCheckbox checked={Boolean(formValues[field.key])} describedBy={field.help ? helpId : undefined} name={field.key} onChange={setFieldValue}>
             {field.label}
           </DsCheckbox>
