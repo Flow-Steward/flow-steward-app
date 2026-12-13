@@ -1,8 +1,8 @@
 import { useI18n } from "@/lib/i18n/useI18n";
-import { useEffect, useState, type Dispatch, type SetStateAction, type SyntheticEvent } from "react";
+import { useEffect, useId, useRef, useState, type Dispatch, type SetStateAction, type SyntheticEvent } from "react";
 
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Info } from "lucide-react";
 
 import {
   DsCheckbox,
@@ -12,6 +12,7 @@ import {
   SingleCombobox,
 } from "@/components/shared/design-system";
 import { Button } from "@/components/ui/button";
+import { ViewportTooltip } from "@/components/ui/viewport-tooltip";
 import { fetchJson } from "@/lib/http/client";
 import { choiceOptionsFromPayload, type ChoiceOption } from "@/pages/settings/hub/choice-options";
 import {
@@ -28,6 +29,51 @@ import {
 } from "@/pages/settings/hub/resource-admin-fields";
 
 /** The host-rendered form of a settings record; its field rules live in resource-admin-fields. */
+
+/**
+ * A field's help as a small info icon beside its label. The icon takes focus (a
+ * button that does nothing when pressed), so a screen reader reads its name, then
+ * the help; hover and keyboard focus show the help as a tooltip, and Escape or
+ * leaving hides it. The control itself stays described by the same text.
+ */
+function FieldHelpHint({ fieldLabel, help }: Readonly<{ fieldLabel: string; help: string }>) {
+  const { t } = useI18n();
+  const tooltipId = useId();
+  const icon = useRef<HTMLButtonElement>(null);
+  const [focused, setFocused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const shown = (focused || hovered) && !dismissed;
+  return (
+    <>
+      <button
+        aria-describedby={shown ? tooltipId : undefined}
+        aria-label={t("react.settings.field_help", "About {field}", { field: fieldLabel })}
+        className="fs-field-hint"
+        onBlur={() => {
+          setFocused(false);
+          setDismissed(false);
+        }}
+        onFocus={() => setFocused(true)}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape" || !shown) return;
+          event.stopPropagation();
+          setDismissed(true);
+        }}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => {
+          setHovered(false);
+          setDismissed(false);
+        }}
+        ref={icon}
+        type="button"
+      >
+        <Info aria-hidden="true" />
+      </button>
+      {shown ? <ViewportTooltip anchor={icon} id={tooltipId}>{help}</ViewportTooltip> : null}
+    </>
+  );
+}
 
 function SearchableReference({
   controlId,
@@ -165,6 +211,7 @@ export function ResourceFieldControl({
   if (field.type === "textarea" || field.type === "json") {
     return (
       <textarea
+        aria-describedby={field.help ? `${controlId}-help` : undefined}
         className={field.type === "json" ? "fs-textarea fs-code-value" : "fs-textarea"}
         id={controlId}
         name={field.key}
@@ -177,6 +224,7 @@ export function ResourceFieldControl({
   }
   return (
     <input
+      aria-describedby={field.help ? `${controlId}-help` : undefined}
       className="fs-input"
       id={controlId}
       name={field.key}
@@ -208,25 +256,33 @@ export function ResourceFormField({
   const controlId = fieldControlId(resource, field, editingId);
   const helpId = `${controlId}-help`;
   const setFieldValue = (value: FormValue) => setFormValues((current) => ({ ...current, [field.key]: value }));
-  const help = field.help ? <span className="fs-field-helper" id={helpId}>{field.help}</span> : null;
+  // The help is a hint beside the label; the control stays described by the text.
+  const hint = field.help ? <FieldHelpHint fieldLabel={field.label} help={field.help} /> : null;
+  const help = field.help ? <span className="sr-only" id={helpId}>{field.help}</span> : null;
   if (field.type === "checkbox") {
     // The checkbox carries its own label, the published control anatomy.
     return (
       <div className="fs-field">
-        <DsCheckbox checked={Boolean(formValues[field.key])} name={field.key} onChange={setFieldValue}>
-          {field.label}
-        </DsCheckbox>
+        <div className="fs-field-label-row">
+          <DsCheckbox checked={Boolean(formValues[field.key])} describedBy={field.help ? helpId : undefined} name={field.key} onChange={setFieldValue}>
+            {field.label}
+          </DsCheckbox>
+          {hint}
+        </div>
         {help}
       </div>
     );
   }
   const fixed = fixedOption(field, optionsByPath);
+  const label = (
+    <label className={field.required && !fixed ? "fs-field-label fs-required-label" : "fs-field-label"} htmlFor={controlId}>
+      {field.label}
+      {field.required && !fixed ? <span aria-hidden="true" className="fs-required">*</span> : null}
+    </label>
+  );
   return (
     <div className="fs-field">
-      <label className={field.required && !fixed ? "fs-field-label fs-required-label" : "fs-field-label"} htmlFor={controlId}>
-        {field.label}
-        {field.required && !fixed ? <span aria-hidden="true" className="fs-required">*</span> : null}
-      </label>
+      {hint ? <div className="fs-field-label-row">{label}{hint}</div> : label}
       {fixed ? (
         // One allowed value: nothing to choose, so it is shown, not offered.
         <input

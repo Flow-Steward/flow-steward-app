@@ -384,6 +384,25 @@
 }
 .fs-badge-described svg { flex: none; width: 12px; height: 12px; opacity: 0.7; }
 .fs-badge-described:focus-visible { outline: 0; box-shadow: var(--fs-focus-ring); }
+/* A field's help as a small info icon beside its label (resource_admin forms): the
+   icon takes focus and shows the help in a viewport tooltip on hover and focus. */
+.fs-field-label-row { display: flex; align-items: center; gap: var(--fs-space-050); min-width: 0; }
+.fs-field-hint {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--fs-text-tertiary);
+  cursor: default;
+}
+.fs-field-hint svg { width: 14px; height: 14px; }
+.fs-field-hint:hover { color: var(--fs-text-secondary); }
+.fs-field-hint:focus-visible { outline: 0; box-shadow: var(--fs-focus-ring); }
 .fs-badge.green { border-color: var(--fs-badge-green-border); background: var(--fs-badge-green-bg); color: var(--fs-badge-green-text); }
 
 /* The theme publishes five badge families; only green had a rule, so every

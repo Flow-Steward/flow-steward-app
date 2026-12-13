@@ -200,9 +200,47 @@ describe("resource_admin choice fields", () => {
     expect(within(row).queryByText("r1")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
-    expect(screen.getByText("What happens at a first sign-in.")).toBeInTheDocument();
+    // The field help is an info hint beside the label, not text under the field.
+    expect(screen.getByRole("button", { name: "About Who may sign in" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Who may sign in" })).toHaveAccessibleDescription("What happens at a first sign-in.");
     expect(screen.getByText("Only people already linked")).toBeInTheDocument();
     expect(screen.queryByText("invite_only")).not.toBeInTheDocument();
+  });
+
+  it("shows a field's help in a tooltip on hover and keyboard focus of its info icon", async () => {
+    serve({ [LIST]: { items: [] } });
+    renderPage([
+      NAME,
+      { key: "is_active", label: "Active", type: "checkbox", default: true, help: "People of a disabled account cannot sign in." },
+      { key: "note", label: "Note", type: "text", help: "Shown to the team." },
+    ]);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    // No visible help text and no tooltip until the icon is pointed at or focused.
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    expect(screen.getByText("People of a disabled account cannot sign in.")).toHaveClass("sr-only");
+    expect(screen.getByRole("checkbox", { name: "Active" })).toHaveAccessibleDescription("People of a disabled account cannot sign in.");
+    expect(screen.getByRole("textbox", { name: "Note" })).toHaveAccessibleDescription("Shown to the team.");
+    // A field without help has no hint.
+    expect(screen.queryByRole("button", { name: "About Name" })).not.toBeInTheDocument();
+
+    const hint = screen.getByRole("button", { name: "About Active" });
+    fireEvent.mouseEnter(hint);
+    const tooltip = screen.getByRole("tooltip");
+    expect(tooltip).toHaveTextContent("People of a disabled account cannot sign in.");
+    expect(hint).toHaveAttribute("aria-describedby", tooltip.id);
+    fireEvent.mouseLeave(hint);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+
+    const noteHint = screen.getByRole("button", { name: "About Note" });
+    fireEvent.focus(noteHint);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Shown to the team.");
+    expect(noteHint).toHaveAccessibleDescription("Shown to the team.");
+    fireEvent.keyDown(noteHint, { key: "Escape" });
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    fireEvent.blur(noteHint);
+    expect(noteHint).not.toHaveAttribute("aria-describedby");
   });
 
   it("blocks adding while a required reference has nothing to choose", async () => {

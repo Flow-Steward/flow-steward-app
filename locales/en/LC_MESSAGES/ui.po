@@ -12262,6 +12262,9 @@ msgstr "Failed to update token."
 msgid "react.settings.failed_to_verify_provider"
 msgstr "Failed to verify provider."
 
+msgid "react.settings.field_help"
+msgstr "About {field}"
+
 msgid "react.settings.filter_providers"
 msgstr "Filter providers"
 
