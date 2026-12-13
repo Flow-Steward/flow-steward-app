@@ -1366,6 +1366,15 @@ def test_status_document_defaults_its_upload_field_and_size() -> None:
     assert document["accept"] == ""
     assert document["upload_label"] == ""
     assert "status_key" not in document
+    assert "refresh_label" not in document
+
+
+def test_status_document_takes_an_optional_refresh_label() -> None:
+    surface = _status_surface(refresh_label="  Check status  ")
+
+    document = _register_status(_empty_registries(), surface)["control_surface"]
+
+    assert document["refresh_label"] == "Check status"
 
 
 def test_status_document_badge_tones_and_tags_fields_are_accepted() -> None:
@@ -1448,6 +1457,11 @@ def test_status_document_tones_on_a_field_that_is_not_a_badge_are_refused() -> N
         {"max_bytes": True},
         {"accept": "javascript:alert(1)"},
         {"accept": ".txt;.json"},
+        {"refresh_label": ""},
+        {"refresh_label": "   "},
+        {"refresh_label": None},
+        {"refresh_label": 5},
+        {"refresh_label": "x" * 81},
         {"resources": []},
         {"columns": []},
         {"list_path": "/api/modules/acme.ledger/status"},

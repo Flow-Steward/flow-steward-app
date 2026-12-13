@@ -1,12 +1,12 @@
 import { useI18n } from "@/lib/i18n/useI18n";
 import { Info, Upload } from "lucide-react";
-import { useCallback, useEffect, useId, useState, type ChangeEvent, type SyntheticEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type SyntheticEvent } from "react";
 
 import { BlankCell, DsAlert, DsBadge, DsCard } from "@/components/shared/design-system";
 import { DsLoader } from "@/components/shared/ds-loader";
 import { useLoaderDelay } from "@/components/shared/use-loader-delay";
 import { Button } from "@/components/ui/button";
-import { IconButton } from "@/components/ui/icon-button";
+import { ViewportTooltip } from "@/components/ui/viewport-tooltip";
 import { fileSize } from "@/components/workflow-inputs/file-dropzone-support";
 import { fetchJson } from "@/lib/http/client";
 import { formatUserDateTime, useUserTimezone } from "@/lib/time/user-timezone";
@@ -21,6 +21,7 @@ import {
   statusValueText,
   type StatusDocumentField,
   type StatusDocumentSurface,
+  type StatusDocumentTag,
 } from "@/pages/settings/hub/status-document";
 
 /**
@@ -45,8 +46,52 @@ function StatusValue({ field, status, timezone }: Readonly<{
 }
 
 /**
- * A `tags` value as a wrapping row of pills. A pill with a description has an
- * info button beside it that shows the description on hover and keyboard focus.
+ * A described tag: one pill, the label and a small info glyph. The whole pill
+ * takes focus (a button that does nothing when pressed), so a screen reader
+ * reads the label, then the description; hover and keyboard focus show the
+ * description as a tooltip, and Escape or leaving hides it.
+ */
+function DescribedTag({ tag }: Readonly<{ tag: StatusDocumentTag }>) {
+  const tooltipId = useId();
+  const pill = useRef<HTMLButtonElement>(null);
+  const [focused, setFocused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const shown = (focused || hovered) && !dismissed;
+  return (
+    <>
+      <button
+        aria-describedby={shown ? tooltipId : undefined}
+        className="fs-badge fs-badge-described"
+        onBlur={() => {
+          setFocused(false);
+          setDismissed(false);
+        }}
+        onFocus={() => setFocused(true)}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape" || !shown) return;
+          event.stopPropagation();
+          setDismissed(true);
+        }}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => {
+          setHovered(false);
+          setDismissed(false);
+        }}
+        ref={pill}
+        type="button"
+      >
+        {tag.label}
+        <Info aria-hidden="true" />
+      </button>
+      {shown ? <ViewportTooltip anchor={pill} id={tooltipId}>{tag.description}</ViewportTooltip> : null}
+    </>
+  );
+}
+
+/**
+ * A `tags` value as a wrapping row of pills; a described one shows its
+ * description on hover and keyboard focus (`DescribedTag`).
  */
 function StatusTags({ value }: Readonly<{ value: unknown }>) {
   const tags = statusTags(value);
@@ -54,9 +99,8 @@ function StatusTags({ value }: Readonly<{ value: unknown }>) {
   return (
     <ul className="flex flex-wrap items-center gap-2">
       {tags.map((tag, index) => (
-        <li className="inline-flex items-center gap-1" key={`${tag.label}-${index}`}>
-          <DsBadge>{tag.label}</DsBadge>
-          {tag.description ? <IconButton icon={Info} label={tag.description} size="small" tooltipInViewport /> : null}
+        <li className="inline-flex" key={`${tag.label}-${index}`}>
+          {tag.description ? <DescribedTag tag={tag} /> : <DsBadge>{tag.label}</DsBadge>}
         </li>
       ))}
     </ul>
@@ -193,7 +237,7 @@ export function StatusDocumentPanel({
         <div className="fs-panel-heading">
           <span />
           <Button busy={loading} busyLabel={t("registry.index.reloading", "Reloading…")} onClick={() => setReloads((value) => value + 1)} type="button" variant="secondary">
-            {t("account.tokens.refresh", "Refresh")} </Button>
+            {surface.refreshLabel || t("account.tokens.refresh", "Refresh")} </Button>
         </div>
         {message ? <DsAlert title={message} tone="warning" /> : null}
         {statusBody}

@@ -58,6 +58,8 @@ _STATUS_DOCUMENT_FIELD_TYPES = frozenset({"text", "datetime", "badge", "tags"})
 _STATUS_DOCUMENT_BADGE_TONES = frozenset({"neutral", "green", "orange", "danger"})
 _STATUS_DOCUMENT_TONES_MAX = 32
 _STATUS_DOCUMENT_TONE_VALUE_MAX_LENGTH = 200
+# Optional text of the status card's reload button; Core's own "Refresh" otherwise.
+_STATUS_DOCUMENT_REFRESH_LABEL_MAX_LENGTH = 80
 _STATUS_DOCUMENT_DEFAULT_MAX_BYTES = 65_536
 _STATUS_DOCUMENT_MAX_BYTES_LIMIT = 1_048_576
 # File-picker hint such as ``.txt,.json,text/plain``: extensions and media types only.
@@ -677,12 +679,33 @@ def _status_document_surface(surface: Mapping[str, Any], *, api_prefix: str) -> 
         catalogue_key = _normalize_text(surface.get(f"{text_key}_key"))
         if catalogue_key:
             document[f"{text_key}_key"] = catalogue_key
+    if "refresh_label" in surface:
+        document["refresh_label"] = _status_document_refresh_label(surface.get("refresh_label"))
+        catalogue_key = _normalize_text(surface.get("refresh_label_key"))
+        if catalogue_key:
+            document["refresh_label_key"] = catalogue_key
     return document
+
+
+def _status_document_refresh_label(value: Any) -> str:
+    text = value.strip() if isinstance(value, str) else ""
+    if not text or len(text) > _STATUS_DOCUMENT_REFRESH_LABEL_MAX_LENGTH:
+        raise ValueError(
+            "status_document refresh_label must be a non-empty text of at most "
+            f"{_STATUS_DOCUMENT_REFRESH_LABEL_MAX_LENGTH} characters, got {value!r}"
+        )
+    return text
 
 
 def _localized_status_document(surface: Mapping[str, Any], locale: str) -> dict[str, Any]:
     localized = dict(surface)
-    for text_key in ("description", "empty_text", "upload_label", "upload_description"):
+    for text_key in (
+        "description",
+        "empty_text",
+        "upload_label",
+        "upload_description",
+        "refresh_label",
+    ):
         catalogue_key = _normalize_text(surface.get(f"{text_key}_key"))
         if catalogue_key:
             localized[text_key] = translate_ui_text(

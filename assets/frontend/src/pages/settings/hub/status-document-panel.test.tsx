@@ -124,7 +124,7 @@ describe("StatusDocumentPanel", () => {
     expect(within(definition("Odd")).getByText("Odd")).toHaveClass("fs-badge", { exact: true });
   });
 
-  it("shows a tags value as pills with an info button only for a described tag", async () => {
+  it("shows a tags value as pills; a described one is a focusable pill with an info glyph inside", async () => {
     const surface = surfaceOf({ fields: [{ key: "options", label: "Options", type: "tags" }] });
     mockedFetchJson.mockResolvedValue({
       options: [
@@ -140,24 +140,49 @@ describe("StatusDocumentPanel", () => {
     renderPanel(surface);
 
     await waitFor(() => expect(definition("Options")).toHaveTextContent("Reports"));
-    const pills = within(definition("Options")).getAllByRole("listitem").map((pill) => pill.textContent);
-    expect(pills).toEqual(["Reports", "Exports", "Imports"]);
-    const info = screen.getAllByRole("button", { name: "Scheduled reports by email." });
-    expect(info).toHaveLength(1);
-    expect(within(definition("Options")).getAllByRole("button")).toHaveLength(1);
+    const options = within(definition("Options"));
+    expect(options.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Reports", "Exports", "Imports"]);
+    // One control per described tag: the pill itself, named by its label, the glyph inside it.
+    const [pill] = options.getAllByRole("button");
+    expect(options.getAllByRole("button")).toHaveLength(1);
+    expect(pill).toHaveAccessibleName("Reports");
+    expect(pill).toHaveClass("fs-badge", "fs-badge-described");
+    expect(pill.innerHTML).toMatch(/lucide-info/);
+    expect(options.getByText("Exports")).toHaveClass("fs-badge", { exact: true });
+    expect(options.getByText("Imports")).toHaveClass("fs-badge", { exact: true });
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
 
-    fireEvent.focus(info[0]);
+    fireEvent.focus(pill);
 
-    const tooltip = await screen.findByRole("tooltip");
-    expect(tooltip).toHaveTextContent("Scheduled reports by email.");
-    expect(info[0]).toHaveAttribute("aria-describedby", tooltip.id);
+    await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Scheduled reports by email."));
+    expect(pill).toHaveAttribute("aria-describedby", screen.getByRole("tooltip").id);
+    expect(pill).toHaveAccessibleDescription("Scheduled reports by email.");
 
-    fireEvent.blur(info[0]);
+    fireEvent.keyDown(pill, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
 
-    fireEvent.mouseEnter(info[0]);
+    fireEvent.blur(pill);
+    fireEvent.mouseEnter(pill);
     await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Scheduled reports by email."));
+    fireEvent.mouseLeave(pill);
+    await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
+  });
+
+  it("names the reload button with the declared refresh_label", async () => {
+    mockedFetchJson.mockResolvedValue({ state: "active" });
+
+    renderPanel(surfaceOf({ refresh_label: "Check status" }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Check status" })).toBeEnabled());
+    expect(screen.queryByRole("button", { name: "Refresh" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the default reload label without a refresh_label", async () => {
+    mockedFetchJson.mockResolvedValue({ state: "active" });
+
+    renderPanel();
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled());
   });
 
   it("marks an empty or malformed tags value as missing", async () => {

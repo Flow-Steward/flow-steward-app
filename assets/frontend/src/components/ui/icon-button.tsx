@@ -1,10 +1,10 @@
 import type { ButtonHTMLAttributes } from "react";
-import { useId, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useId, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 
 import { DsLoader } from "@/components/shared/ds-loader";
 import { useLoaderDelay } from "@/components/shared/use-loader-delay";
+import { ViewportTooltip } from "@/components/ui/viewport-tooltip";
 
 import { cn } from "@/lib/utils/cn";
 
@@ -41,50 +41,18 @@ export function IconButton({
 }: Readonly<IconButtonProps>) {
   const tooltipId = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const tooltipRef = useRef<HTMLSpanElement>(null);
   const busy = props["aria-busy"] === true || props["aria-busy"] === "true";
   const loaderVisible = useLoaderDelay(busy);
   const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
   const tooltipVisible = showTooltip && (focused || hovered);
 
-  useLayoutEffect(() => {
-    if (!tooltipInViewport || !tooltipVisible) return;
-    const button = buttonRef.current;
-    const tooltip = tooltipRef.current;
-    if (!button || !tooltip) return;
-    const position = () => {
-      const anchor = button.getBoundingClientRect();
-      const { width, height } = tooltip.getBoundingClientRect();
-      const gap = Number.parseFloat(getComputedStyle(button).getPropertyValue("--fs-tooltip-offset")) || 8;
-      const inset = 8;
-      const { clientWidth, clientHeight } = document.documentElement;
-      const below = anchor.bottom + gap;
-      const top = below + height <= clientHeight - inset ? below : anchor.top - height - gap;
-      const left = anchor.left + (anchor.width - width) / 2;
-      tooltip.style.top = `${Math.max(inset, top)}px`;
-      tooltip.style.left = `${Math.max(inset, Math.min(left, clientWidth - width - inset))}px`;
-      tooltip.style.visibility = anchor.bottom < 0 || anchor.top > clientHeight ? "hidden" : "";
-    };
-    position();
-    window.addEventListener("scroll", position, true);
-    window.addEventListener("resize", position);
-    return () => {
-      window.removeEventListener("scroll", position, true);
-      window.removeEventListener("resize", position);
-    };
-  }, [label, tooltipInViewport, tooltipVisible]);
-
-  const tooltip = tooltipVisible ? (
-    <span
-      className={cn("fs-shell-tooltip", tooltipInViewport && "fs-icon-button-viewport-tooltip")}
-      id={tooltipId}
-      ref={tooltipRef}
-      role="tooltip"
-    >
-      {label}
-    </span>
-  ) : null;
+  let tooltip = null;
+  if (tooltipVisible && tooltipInViewport) {
+    tooltip = <ViewportTooltip anchor={buttonRef} id={tooltipId}>{label}</ViewportTooltip>;
+  } else if (tooltipVisible) {
+    tooltip = <span className="fs-shell-tooltip" id={tooltipId} role="tooltip">{label}</span>;
+  }
 
   return (
     <span className="fs-icon-button-wrap">
@@ -124,7 +92,7 @@ export function IconButton({
           strokeWidth={2}
         />}
       </button>
-      {tooltip && tooltipInViewport ? createPortal(tooltip, document.body) : tooltip}
+      {tooltip}
     </span>
   );
 }

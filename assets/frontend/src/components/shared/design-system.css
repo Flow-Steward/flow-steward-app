@@ -308,6 +308,20 @@
   line-height: 1;
   white-space: nowrap;
 }
+/* A pill with a description: the whole pill is a button that takes focus, the
+   label followed by a small info glyph in the pill's own ink, slightly muted. */
+.fs-badge.fs-badge-described {
+  gap: var(--fs-space-050);
+  margin: 0;
+  font: inherit;
+  font-family: var(--fs-badge-font);
+  font-size: var(--fs-badge-font-size-sm);
+  font-weight: var(--fs-badge-font-weight);
+  line-height: 1;
+  cursor: default;
+}
+.fs-badge-described svg { flex: none; width: 12px; height: 12px; opacity: 0.7; }
+.fs-badge-described:focus-visible { outline: 0; box-shadow: var(--fs-focus-ring); }
 .fs-badge.green { border-color: var(--fs-badge-green-border); background: var(--fs-badge-green-bg); color: var(--fs-badge-green-text); }
 
 /* The theme publishes five badge families; only green had a rule, so every

@@ -34,6 +34,8 @@ export type StatusDocumentSurface = {
   fields: StatusDocumentField[];
   kind: "status_document";
   maxBytes: number;
+  /** Text of the status card's reload button; empty uses Core's own. */
+  refreshLabel: string;
   /** The status object is the response itself, or the object under this key. */
   statusKey: string;
   statusPath: string;
@@ -102,6 +104,7 @@ export function normalizeStatusDocumentSurface(value: unknown): StatusDocumentSu
     fields,
     kind: "status_document",
     maxBytes,
+    refreshLabel: reportText(record.refresh_label),
     statusKey,
     statusPath,
     uploadDescription: reportText(record.upload_description),

@@ -258,6 +258,8 @@ def test_status_document_labels_use_the_ui_catalogue() -> None:
                 "upload_path": "/api/modules/acme.status/document",
                 "upload_label": "Look",
                 "upload_label_key": "react.shared.appearance",
+                "refresh_label": "Reload",
+                "refresh_label_key": "account.tokens.refresh",
                 "fields": [
                     {"key": "since", "label": "From", "label_key": "react.shared.filter_from"},
                     {"key": "state", "label": "State"},
@@ -271,8 +273,10 @@ def test_status_document_labels_use_the_ui_catalogue() -> None:
     surface = page["control_surface"]
     assert [field["label"] for field in surface["fields"]] == ["Nuo", "State"]
     assert surface["upload_label"] == "Išvaizda"
+    assert surface["refresh_label"] == "Atnaujinti"
     assert registries == original
 
     [english] = resolve_registered_pages(registries, auth_user={"locale": "en"})
     assert [field["label"] for field in english["control_surface"]["fields"]] == ["From", "State"]
     assert english["control_surface"]["upload_label"] == "Look"
+    assert english["control_surface"]["refresh_label"] == "Reload"
