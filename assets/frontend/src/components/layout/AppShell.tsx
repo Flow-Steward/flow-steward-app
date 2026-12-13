@@ -553,10 +553,24 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
         : null,
     [permissions, t],
   );
+  // Operators and viewers also open their projects and jobs: both lists show only
+  // what the person reaches (projects they hold a role in, jobs of those projects).
+  const operatorMainSection = useMemo<NavSection>(
+    () => ({
+      key: "main",
+      label: t("shell.nav.main", "Main"),
+      items: [
+        { key: "projects", to: "/projects", label: t("shell.nav.projects", "Projects"), icon: FolderKanban },
+        { key: "jobs", to: "/jobs", label: t("shell.nav.jobs", "Jobs"), icon: Network },
+      ],
+    }),
+    [t],
+  );
   const sidebarSections = useMemo(
     () =>
       sectionsView
         ? [
+            operatorMainSection,
             ...buildProjectSectionNavigation(sectionNavigationQuery.data ?? [], {
               singleLabel: t("react.operator.menu", "Sections"),
             }),
@@ -569,7 +583,7 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
             ...injectedSections,
           ]
         : adminSidebarSections,
-    [sectionsView, sectionNavigationQuery.data, t, operatorSettingsSection, injectedSystem, injectedSections, adminSidebarSections],
+    [sectionsView, operatorMainSection, sectionNavigationQuery.data, t, operatorSettingsSection, injectedSystem, injectedSections, adminSidebarSections],
   );
   const routeLabels = useMemo(
     () => {
