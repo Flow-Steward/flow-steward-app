@@ -361,7 +361,19 @@ export function ResourceForm({
       noValidate
       onSubmit={onSubmit}
     >
-      <div className="fs-form-grid">{basicFields.map(renderField)}</div>
+      <div className="fs-form-row-with-actions">
+        <div className="fs-form-grid">{basicFields.map(renderField)}</div>
+        {editingId && actions.length ? (
+          // Not submit buttons: an action leaves the form's unsaved values as they are.
+          <div className="fs-form-inline-actions">
+            {actions.map((action) => (
+              <button className="fs-button" disabled={saving} key={action.key} onClick={() => onAction?.(action)} type="button">
+                {action.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
       {advancedFields.length ? (
         <details className="fs-disclosure">
           <summary>
@@ -378,16 +390,6 @@ export function ResourceForm({
         </Button>
         <button className="fs-button" onClick={onCancel} type="button">
           {t("common.cancel", "Cancel")} </button>
-        {editingId && actions.length ? (
-          // Not submit buttons: an action leaves the form's unsaved values as they are.
-          <span className="fs-footer-actions-end">
-            {actions.map((action) => (
-              <button className="fs-button" disabled={saving} key={action.key} onClick={() => onAction?.(action)} type="button">
-                {action.label}
-              </button>
-            ))}
-          </span>
-        ) : null}
       </div>
     </form>
   );
