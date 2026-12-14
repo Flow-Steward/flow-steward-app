@@ -76,6 +76,8 @@ def _workflow(workflow_id: str, display_name: str) -> dict:
         "workflow_id": workflow_id,
         "display_name": display_name,
         "enabled": True,
+        "groups": [],
+        "for_each": [],
         "steps": [
             {
                 "step_id": "check",

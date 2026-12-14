@@ -1338,8 +1338,11 @@ class TestAgentCRUD:
         import core.entrypoints.admin.agents as agent_routes
         from core.application.settings import model_catalog
 
+        # The caller's own agent: a platform agent is changed only from the
+        # installation account (ADR 0084, section 9).
         existing = {
             "agent_id": "composer",
+            "account_id": "acc-extension",
             "display_name": "Developer",
             "category": "developer-tools",
             "enabled": False,
@@ -12749,11 +12752,19 @@ class TestRegistryAccountScope:
         assert "acctB_skill" not in db.deleted
 
     def test_delete_skill_records_request_actor(self, monkeypatch):
-        scope = normalize_scope(account_id="account-A", actor_id="alice@example.com")
+        # A platform skill is deleted only from the installation account (ADR 0084, 9).
+        scope = normalize_scope(account_id=DEFAULT_ACCOUNT_ID, actor_id="alice@example.com")
         client, db = _scoped_skills_client(monkeypatch, scope)
         resp = client.delete("/api/skills/global_skill")
         assert resp.status_code == 200
         assert db.deleted_authors["global_skill"] == "alice@example.com"
+
+    def test_a_company_account_cannot_delete_a_platform_skill(self, monkeypatch):
+        scope = normalize_scope(account_id="account-A", actor_id="alice@example.com")
+        client, db = _scoped_skills_client(monkeypatch, scope)
+        resp = client.delete("/api/skills/global_skill")
+        assert resp.status_code == 403
+        assert "global_skill" not in db.deleted_authors
 
 
 def test_delete_workflow_records_request_actor(monkeypatch):
