@@ -52,7 +52,8 @@
     "20261201120000_workflow_launch_admission_retries.sql": "dc607ecfe7fe782318c6b61a46ffad02ad8c1dceeb81a6579bfb2d123f16b6bf",
     "20261214100000_platform_standard_tools.sql": "338f0621705be269523f95be582030184cd8e41c9a95bd5b453e4d8b0f1b8c4f",
     "20261214110000_registry_owner_keys.sql": "01b4934111a39912a7664b4e6ec89efea2af316f2628a44a667b422ddea8c242",
-    "20261214120000_registry_ids_per_account.sql": "be6f925153267df33b8f8f936f221b6dd60bc86246887a4bede4c1fd20756389"
+    "20261214120000_registry_ids_per_account.sql": "be6f925153267df33b8f8f936f221b6dd60bc86246887a4bede4c1fd20756389",
+    "20261214130000_default_workspace_per_account.sql": "47e61463bce4e53911570a941735484329bdf18eb2997982d9b76a8d2e2a057c"
   },
   "released_baseline_fingerprints": [
     "1e11d7a421ff40ebbfd3fd910a04daad48439bee36a1f56930e331823cecfe7b",
