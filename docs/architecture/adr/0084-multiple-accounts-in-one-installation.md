@@ -343,6 +343,54 @@ in place (hidden, not deleted).
 Evidence: `tests/db/test_extension_projections_per_account_postgres.py`,
 `tests/unit/test_extension_projections_per_account.py`.
 
+### 11. Agent, skill and tool ids are per account (amendment, 2026-12-14)
+
+Two accounts may use the same agent, skill or tool id; one account never reads,
+changes, moves, deletes or runs another account's agent, skill or tool. Platform
+rows (no account, such as the shipped Standard Tools) stay shared by every account
+and are changed only from the installation account.
+
+Keys. `registry_agents`, `registry_skills` and `registry_tools` carry `owner_key`
+(the owning account as text, empty for a platform row) and are keyed by
+`(owner_key, id)`. Every row that names one (assignments, agent and skill contract
+rows, guardrail scopes) names its owner too and references it by both columns.
+Migration `20261214110000_registry_owner_keys.sql` adds the keys while ids stay
+unique; `20261214120000_registry_ids_per_account.sql` then drops the
+installation-wide id keys. Database rules that stay in force:
+
+- an id is a platform id or an account id, never both
+  (`registry_catalog_id_scope`, under a transaction advisory lock on the id);
+- a workflow step names an agent or a skill of its own account or a platform one
+  (`registry_workflow_steps_same_account`);
+- a row that names an id without its owner takes the owner of the one row the id
+  names, and is refused when several accounts use the id
+  (`registry_fill_catalog_owner` plus the composite foreign keys);
+- one statement never changes or removes the rows of one id in two accounts
+  (`registry_single_owner_per_id`), so a writer that names an id without its owner
+  fails closed instead of reaching another account's row.
+
+Resolution. `core.application.registry.catalog_owner` resolves an id within the
+acting account: the account a caller names, else the one bound to the request or
+job (`workflow_account`). Within an account the id names its own row, else a
+platform row. Without any account (bootstrap and maintenance code) it names the
+platform row, else the installation account's, else the only row that uses it,
+else nothing. The registry store, the in-memory agent, skill and tool registries,
+the tool resolver and the remaining direct SQL readers (trash, retention,
+workflow definitions, public contract projection, MCP connector projection,
+uninstall inventory, connector catalog) all resolve this way; id-taken checks,
+suggested ids and `409` conflicts are per account. A row saved without an account
+belongs to the bound account, else the installation's.
+
+Accepted effect: removing a platform skill that agents of two accounts with the
+same agent id use is refused (the cascade would reach one id in two accounts in
+one statement); remove the assignments first.
+
+Rollback: re-adding the three unique id keys is possible only while no two
+accounts share an id; the owner keys and rules of the first migration can stay.
+
+Evidence: `tests/db/test_registry_ids_per_account_postgres.py`,
+`tests/unit/test_catalog_owner.py`.
+
 ## Known gaps
 
 These are deliberate and recorded so that nobody reads more into the guarantees
@@ -353,8 +401,8 @@ than section 5 states:
   owns that key. Account-qualified block keys need a later migration.
 - **In-memory registries.** The workflow cache holds only the installation
   account's workflows and is bypassed for every other account. The agent, skill
-  and tool caches hold every row; their ids are unique across the installation and
-  each use is checked by `row_in_account_scope`.
+  and tool caches hold every row keyed by owner and answer in the bound account
+  (section 11).
 - **Request-time helpers** (model selection context, system settings
   normalisation, provider runtime configuration, principal scope normalisation)
   still fill in the installation account for a caller without one, and a request

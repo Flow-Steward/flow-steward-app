@@ -45,12 +45,13 @@ def _account(conn) -> str:
 
 
 def _upsert_tool(conn, tool_id: str, account_id: str | None) -> None:
+    # Ids are unique per owner only (ADR 0084, section 11): replace every row of
+    # the id with the one row this test needs.
+    conn.execute("DELETE FROM registry_agent_tools WHERE tool_id = %s", (tool_id,))
+    conn.execute("DELETE FROM registry_tools WHERE tool_id = %s", (tool_id,))
     conn.execute(
         """INSERT INTO registry_tools (tool_id, display_name, account_id, scope_kind)
-           VALUES (%s, %s, %s, 'system')
-           ON CONFLICT (tool_id) DO UPDATE
-              SET account_id = EXCLUDED.account_id, scope_kind = 'system',
-                  project_id = NULL, source_install_id = NULL""",
+           VALUES (%s, %s, %s, 'system')""",
         (tool_id, tool_id, account_id),
     )
 

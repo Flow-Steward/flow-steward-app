@@ -1854,3 +1854,15 @@ CREATE TRIGGER trg_registry_guardrail_agents_single_owner_del AFTER DELETE ON pu
     REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT
     EXECUTE FUNCTION public.registry_single_owner_per_id('agent_id', 'agent_owner');
 -- End of block: migration 20261214110000_registry_owner_keys.sql.
+
+-- Agents, skills and tools keyed by owner (ADR 0084, section 11), step two: the id
+-- is no longer unique across the installation, so two accounts may use the same id.
+-- Migration 20261214120000_registry_ids_per_account.sql makes the same change.
+ALTER TABLE ONLY public.registry_agents DROP CONSTRAINT IF EXISTS registry_agents_agent_id_key;
+ALTER TABLE ONLY public.registry_skills DROP CONSTRAINT IF EXISTS registry_skills_skill_id_key;
+ALTER TABLE ONLY public.registry_tools DROP CONSTRAINT IF EXISTS registry_tools_tool_id_key;
+
+CREATE INDEX IF NOT EXISTS idx_registry_agents_agent_id ON public.registry_agents USING btree (agent_id);
+CREATE INDEX IF NOT EXISTS idx_registry_skills_skill_id ON public.registry_skills USING btree (skill_id);
+CREATE INDEX IF NOT EXISTS idx_registry_tools_tool_id ON public.registry_tools USING btree (tool_id);
+-- End of block: migration 20261214120000_registry_ids_per_account.sql.

@@ -5783,7 +5783,7 @@ class TestMcpConnectorCommandService:
         assert after_purge["lifecycle_state"] == "available_to_add"
         assert after_purge["can_publish"] is True
 
-    def test_discovery_conceals_cross_account_projected_tombstone_owner(self):
+    def test_discovery_ignores_cross_account_projected_tombstone(self):
         registry_manager = _FakeRegistryManager()
         registry_manager.db_store.rows["fs.catalog.read"] = {
             "tool_id": "fs.catalog.read",
@@ -5818,8 +5818,9 @@ class TestMcpConnectorCommandService:
                 "discovered_tools_jsonb"
             ][0]
 
-        assert discovered["lifecycle_state"] == "id_conflict"
-        assert discovered["can_publish"] is False
+        # Tool ids are per account (ADR 0084, section 11): another account's
+        # tombstone with the same id neither blocks nor shows here.
+        assert discovered["lifecycle_state"] == "available_to_add"
         assert "deleted_by" not in discovered
         assert "foreign-admin" not in json.dumps(discovered)
 

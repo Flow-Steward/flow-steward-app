@@ -532,13 +532,19 @@ def _annotate_discovered_tool_lifecycle(
         if db_store is not None and hasattr(db_store, "list_tools")
         else []
     )
+    connector_id = str(connector_row.get("connector_id") or "").strip()
+    account_id = str(connector_row.get("account_id") or "").strip()
+    from core.application.registry.catalog_owner import row_owner_key
+
+    # The connector account's own rows (and platform rows): another account's
+    # tool may use the same id (ADR 0084, section 11).
     rows_by_id = {
         str(tool.get("tool_id") or "").strip(): tool
         for tool in all_tools
-        if isinstance(tool, dict) and str(tool.get("tool_id") or "").strip()
+        if isinstance(tool, dict)
+        and str(tool.get("tool_id") or "").strip()
+        and (not account_id or row_owner_key(tool) in {account_id, ""})
     }
-    connector_id = str(connector_row.get("connector_id") or "").strip()
-    account_id = str(connector_row.get("account_id") or "").strip()
     result: list[dict[str, Any]] = []
     for discovered in discovered_tools:
         payload = dict(discovered)
