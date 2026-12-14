@@ -114,13 +114,30 @@ class RegistryDBStoreContractsMixin:
             "required": required,
         }
 
-    def registry_entity_reserved(self, kind: str, entity_id: str) -> bool:
-        """Whether any row holds *entity_id*, in any account and including Trash."""
+    def registry_entity_reserved(
+        self, kind: str, entity_id: str, *, account_id: str | None = None
+    ) -> bool:
+        """Whether a row holds *entity_id*, including Trash.
+
+        An agent or skill id is taken when the acting account (the one named,
+        else the bound one) or the platform uses it; another account's row with
+        the same id does not take it (ADR 0084, section 11). Without an account,
+        any row takes it. Other kinds count every row.
+        """
         table, column = _RESERVABLE_REGISTRY_IDS[kind]
+        params: tuple = (str(entity_id or "").strip(),)
+        owner_sql = ""
+        if kind in {"agent", "skill"}:
+            from core.application.registry.catalog_owner import acting_account
+
+            acting = acting_account(account_id)
+            if acting:
+                owner_sql = " AND (owner_key = %s OR owner_key = '')"
+                params = (*params, acting)
         with self._cursor() as cur:
             cur.execute(
-                f"SELECT 1 FROM {table} WHERE {column}::text = %s LIMIT 1",  # nosec B608 - fixed names
-                (str(entity_id or "").strip(),),
+                f"SELECT 1 FROM {table} WHERE {column}::text = %s{owner_sql} LIMIT 1",  # nosec B608 - fixed names
+                params,
             )
             return cur.fetchone() is not None
 

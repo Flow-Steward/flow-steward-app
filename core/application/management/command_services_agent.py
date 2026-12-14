@@ -134,11 +134,18 @@ class AgentCommandService(AgentRelationshipCommandsMixin):
             )
 
     def _taken_agent_ids(self, db: Any) -> list[str]:
-        """Every stored agent id, Trash included, for a suggested free id."""
+        """Every stored agent id, Trash included, for a suggested free id.
+
+        Ids are taken per account (ADR 0084, section 11): the bound account's own
+        and platform rows count; another account's row with the same id does not.
+        """
+        from core.application.registry.catalog_owner import acting_account, row_owner_key
+
+        acting = acting_account()
         return [
             str(row.get("agent_id") or "")
             for row in db.list_agents(include_trashed=True) or []
-            if isinstance(row, Mapping)
+            if isinstance(row, Mapping) and (not acting or row_owner_key(row) in {acting, ""})
         ]
 
     @staticmethod

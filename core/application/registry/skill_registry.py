@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from core.application.management.errors import ServiceScopeNotFoundError
+from core.application.registry.catalog_owner import OwnerKeyedManifests, row_owner_key
 from core.application.registry.skill_manifest import SkillManifest
 
 if TYPE_CHECKING:
@@ -21,7 +22,8 @@ logger = logging.getLogger(__name__)
 class SkillRegistry:
     def __init__(self, db_store: RegistryDBStore):
         self._db_store = db_store
-        self._skills: dict[str, SkillManifest] = {}
+        # Keyed by (owner_key, skill_id) (ADR 0084, section 11).
+        self._skills = OwnerKeyedManifests()
         self._load_from_db()
 
     def _load_from_db(self) -> None:
@@ -38,7 +40,7 @@ class SkillRegistry:
                         # content. Active projections are loaded below.
                         continue
                     manifest = SkillManifest.from_db_row(row)
-                    self._skills[manifest.skill_id] = manifest
+                    self._skills.put(row_owner_key(row), manifest.skill_id, manifest)
                 except Exception as e:
                     logger.exception(
                         "Failed to load skill from DB row %s: %s", row.get("skill_id"), e
@@ -50,7 +52,7 @@ class SkillRegistry:
                     # The projected row already carries the declared I/O as
                     # `_inputs`/`_outputs`, as a registry row does.
                     manifest = SkillManifest.from_db_row(row)
-                    self._skills[manifest.skill_id] = manifest
+                    self._skills.put(row_owner_key(row), manifest.skill_id, manifest)
                 except Exception as e:
                     logger.exception(
                         "Failed to load projected skill %s: %s", row.get("skill_id"), e
@@ -59,8 +61,8 @@ class SkillRegistry:
         except Exception as e:
             logger.exception("Failed to load skills from DB: %s", e)
 
-    def get_skill(self, skill_id: str) -> SkillManifest | None:
-        return self._skills.get(skill_id)
+    def get_skill(self, skill_id: str, *, account_id: str | None = None) -> SkillManifest | None:
+        return self._skills.get(skill_id, account_id)
 
     def resolve_assigned_skill(
         self,

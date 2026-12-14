@@ -146,6 +146,67 @@ def require_catalog_row_writable(kind: str, object_id: Any, owner_key: Any, acti
         raise PlatformCatalogWriteError(kind, _clean(object_id))
 
 
+class OwnerKeyedManifests:
+    """A process-wide manifest cache keyed by ``(owner_key, id)``.
+
+    A lookup by id resolves the owner like the store does: the acting account's
+    own entry, else a platform entry; with no account, the platform entry, else
+    the installation account's, else the only entry. Another account's entry
+    with the same id is never returned. A listing in an account holds its own and
+    platform entries; with no account, every entry.
+    """
+
+    def __init__(self) -> None:
+        self._entries: dict[tuple[str, str], Any] = {}
+        self._owners: dict[str, set[str]] = {}
+
+    def clear(self) -> None:
+        self._entries.clear()
+        self._owners.clear()
+
+    def put(self, owner_key: Any, object_id: Any, manifest: Any) -> None:
+        owner = _clean(owner_key)
+        oid = _clean(object_id)
+        if not oid:
+            return
+        self._entries[(owner, oid)] = manifest
+        self._owners.setdefault(oid, set()).add(owner)
+
+    def get(self, object_id: Any, account_id: Any = None) -> Any:
+        oid = _clean(object_id)
+        owner = choose_owner(self._owners.get(oid, ()), acting_account(account_id))
+        if owner is None:
+            return None
+        return self._entries.get((owner, oid))
+
+    def values(self, account_id: Any = None) -> list[Any]:
+        acting = acting_account(account_id)
+        if not acting:
+            return list(self._entries.values())
+        return [
+            manifest
+            for (owner, _oid), manifest in self._entries.items()
+            if owner in {acting, PLATFORM_OWNER}
+        ]
+
+    def ids(self, account_id: Any = None) -> list[str]:
+        acting = acting_account(account_id)
+        return list(
+            dict.fromkeys(
+                oid
+                for (owner, oid) in self._entries
+                if not acting or owner in {acting, PLATFORM_OWNER}
+            )
+        )
+
+    def items(self) -> list[tuple[tuple[str, str], Any]]:
+        """Every ``((owner_key, id), value)`` entry, whatever the acting account."""
+        return list(self._entries.items())
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+
 def is_catalog_id_conflict(exc: BaseException) -> bool:
     """Whether *exc* is a unique violation on an agent, skill or tool id.
 

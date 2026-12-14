@@ -770,11 +770,15 @@ class ToolResolver:
     """Resolves typed tool manifests to LangChain-compatible tool callables."""
 
     def __init__(self):
-        self._cache: dict[str, list[Any]] = {}
-        self._manifests: dict[str, Any] = {}
+        from core.application.registry.catalog_owner import OwnerKeyedManifests
+
+        # Keyed by (owner_key, tool_id) (ADR 0084, section 11): a tool id resolves
+        # in the account bound to the run, never to another account's tool.
+        self._cache = OwnerKeyedManifests()
+        self._manifests = OwnerKeyedManifests()
         self._errors: list[str] = []
 
-    def register_from_manifest(self, manifest) -> None:
+    def register_from_manifest(self, manifest, *, owner_key: str = "") -> None:
         tool_id = manifest.tool_id
         impl = manifest.implementation
 
@@ -822,8 +826,8 @@ class ToolResolver:
 
             tools = build_manifest_dispatch_tools(manifest)
             if tools:
-                self._cache[tool_id] = tools
-                self._manifests[tool_id] = manifest
+                self._cache.put(owner_key, tool_id, tools)
+                self._manifests.put(owner_key, tool_id, manifest)
                 logger.info(
                     "ToolResolver: registered '%s' → %d callable(s): %s",
                     tool_id,
@@ -858,7 +862,7 @@ class ToolResolver:
                 )
                 continue
             else:
-                callables = self._cache.get(tool_id, [])
+                callables = self._cache.get(tool_id) or []
             if not callables:
                 logger.debug("ToolResolver: tool_id '%s' has no registered callables", tool_id)
                 continue
@@ -901,7 +905,7 @@ class ToolResolver:
     def list_registered(self) -> dict[str, list[str]]:
         return {
             tool_id: [getattr(tool, "name", "?") for tool in tools]
-            for tool_id, tools in self._cache.items()
+            for (_owner, tool_id), tools in self._cache.items()
         }
 
     @staticmethod

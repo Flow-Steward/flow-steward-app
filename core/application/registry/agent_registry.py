@@ -8,6 +8,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from core.application.registry.agent_manifest import AgentManifest
+from core.application.registry.catalog_owner import OwnerKeyedManifests, row_owner_key
 
 if TYPE_CHECKING:
     from core.application.registry.db_store import RegistryDBStore
@@ -16,9 +17,15 @@ logger = logging.getLogger(__name__)
 
 
 class AgentRegistry:
+    """Agent manifests keyed by ``(owner_key, agent_id)`` (ADR 0084, section 11).
+
+    Lookups and listings resolve in the account named, else the bound one: two
+    accounts may use the same agent id, and one never reads the other's agent.
+    """
+
     def __init__(self, db_store: RegistryDBStore):
         self._db_store = db_store
-        self._agents: dict[str, AgentManifest] = {}
+        self._agents = OwnerKeyedManifests()
         self._load_from_db()
 
     def _load_from_db(self) -> None:
@@ -28,7 +35,7 @@ class AgentRegistry:
             for row in rows:
                 try:
                     manifest = AgentManifest.from_db_row(row)
-                    self._agents[manifest.agent_id] = manifest
+                    self._agents.put(row_owner_key(row), manifest.agent_id, manifest)
                 except Exception as e:
                     logger.exception(
                         "Failed to load agent from DB row %s: %s", row.get("agent_id"), e
@@ -38,7 +45,7 @@ class AgentRegistry:
             for row in projected_artifact_rows(self._db_store, "agent", "agent_id"):
                 try:
                     manifest = AgentManifest.from_db_row(row)
-                    self._agents[manifest.agent_id] = manifest
+                    self._agents.put(row_owner_key(row), manifest.agent_id, manifest)
                 except Exception as e:
                     logger.exception(
                         "Failed to load projected agent %s: %s", row.get("agent_id"), e
@@ -47,15 +54,15 @@ class AgentRegistry:
         except Exception as e:
             logger.exception("Failed to load agents from DB: %s", e)
 
-    def get_agent(self, agent_id: str) -> AgentManifest | None:
-        return self._agents.get(agent_id)
+    def get_agent(self, agent_id: str, *, account_id: str | None = None) -> AgentManifest | None:
+        return self._agents.get(agent_id, account_id)
 
-    def get(self, agent_id: str) -> AgentManifest | None:
+    def get(self, agent_id: str, *, account_id: str | None = None) -> AgentManifest | None:
         """Convenience alias for dict-like access."""
-        return self.get_agent(agent_id)
+        return self.get_agent(agent_id, account_id=account_id)
 
-    def get_agent_or_raise(self, agent_id: str) -> AgentManifest:
-        agent = self._agents.get(agent_id)
+    def get_agent_or_raise(self, agent_id: str, *, account_id: str | None = None) -> AgentManifest:
+        agent = self._agents.get(agent_id, account_id)
         if not agent:
             raise KeyError(f"Agent '{agent_id}' not found in registry")
         return agent
@@ -98,7 +105,7 @@ class AgentRegistry:
         return list(self._agents.values())
 
     def list_ids(self) -> list[str]:
-        return list(self._agents.keys())
+        return self._agents.ids()
 
     def reload(self) -> None:
         logger.info("Reloading agent registry from DB")
