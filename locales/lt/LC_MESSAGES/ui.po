@@ -33707,3 +33707,9 @@ msgstr "Išorinis prisijungimas nepavyko. Bandykite dar kartą arba kreipkitės 
 
 msgid "react.auth.invitation_joined"
 msgstr "Prisijungėte prie įmonės. Prisijunkite dar kartą, kad ją atvertumėte."
+
+msgid "react.projects.create_a_workspace"
+msgstr "Sukurti darbo sritį"
+
+msgid "react.projects.no_workspaces_yet"
+msgstr "Ši įmonė dar neturi darbo srities. Projektas kuriamas darbo srityje."

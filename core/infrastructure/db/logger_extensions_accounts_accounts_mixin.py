@@ -230,6 +230,22 @@ class PlatformLoggerAccountsMixin:
             row = cur.fetchone()
             if not row:
                 raise ValueError(f"Account '{normalized_account_id}' already exists")
+            if account_column == "id" and self._table_exists("workspaces"):
+                # A new company starts with one workspace, as the installation's own
+                # account does: a project always lives in a workspace.
+                cur.execute(
+                    """
+                    INSERT INTO workspaces (
+                        tenant_id, account_id, workspace_key, display_name,
+                        description, status, metadata_jsonb
+                    )
+                    SELECT a.tenant_id, a.id, 'default', 'Default workspace', '', 'active', '{}'::jsonb
+                    FROM accounts a
+                    WHERE a.id = %s::uuid
+                    ON CONFLICT DO NOTHING
+                    """,
+                    (str(row["account_id"]),),
+                )
         return self._normalize_account_row(dict(row))
 
     def update_account(

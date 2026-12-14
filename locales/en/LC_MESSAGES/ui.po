@@ -33280,3 +33280,9 @@ msgstr "External sign-in did not complete. Try again, or contact your administra
 
 msgid "react.auth.invitation_joined"
 msgstr "You joined the company. Sign in again to open it."
+
+msgid "react.projects.create_a_workspace"
+msgstr "Create a workspace"
+
+msgid "react.projects.no_workspaces_yet"
+msgstr "This company has no workspace yet. A project lives in a workspace."

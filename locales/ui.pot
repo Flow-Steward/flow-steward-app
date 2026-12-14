@@ -32221,3 +32221,9 @@ msgstr ""
 
 msgid "react.auth.invitation_joined"
 msgstr ""
+
+msgid "react.projects.create_a_workspace"
+msgstr ""
+
+msgid "react.projects.no_workspaces_yet"
+msgstr ""

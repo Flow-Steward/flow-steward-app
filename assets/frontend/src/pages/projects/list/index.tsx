@@ -17,7 +17,7 @@ import {
 
 import { Plus } from "lucide-react";
 
-import { useNavigate, type NavigateFunction } from "react-router";
+import { Link, useNavigate, type NavigateFunction } from "react-router";
 import { appHref } from "@/lib/routing/app-href";
 
 import {
@@ -629,7 +629,10 @@ export function ProjectsListPage() {
                 value={createWorkspaceId}
               />
             ) : (
-              <p className="fs-field-helper">{t("react.projects.no_workspaces_available", "No workspaces available.")}</p>
+              <p className="fs-field-helper">
+                {t("react.projects.no_workspaces_yet", "This company has no workspace yet. A project lives in a workspace.")}{" "}
+                <Link className="fs-link" to="/registry/workspaces">{t("react.projects.create_a_workspace", "Create a workspace")}</Link>
+              </p>
             )}
           </div>
         </form>
