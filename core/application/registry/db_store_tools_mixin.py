@@ -34,6 +34,32 @@ def _redacted_error(exc: Exception) -> str:
     return redact_text(str(exc))
 
 
+def _is_platform_standard_tool(
+    tool_id: str,
+    *,
+    account_id: str,
+    project_id: str,
+    source_install_id: str,
+    scope_kind: str,
+) -> bool:
+    """Whether a save writes one of the shipped Standard Tools as a platform row.
+
+    Only the shipped ids, saved as system rows without a project or an extension
+    install, by the installation account or by no account. A tool of a company
+    account is never turned into a platform row.
+    """
+    from core.application.auth.config import DEFAULT_ACCOUNT_ID
+    from core.application.registry.builtin_standard_tools import builtin_standard_tool_ids
+
+    return (
+        tool_id in builtin_standard_tool_ids()
+        and scope_kind == "system"
+        and not str(project_id or "").strip()
+        and not str(source_install_id or "").strip()
+        and str(account_id or "").strip() in {"", DEFAULT_ACCOUNT_ID}
+    )
+
+
 class _ProjectScopeLoader(Protocol):
     def __call__(
         self,
@@ -442,6 +468,17 @@ class RegistryDBStoreToolsMixin:
         ).strip()
         if not source_install_id:
             source_install_id = _nested_text_value(payload.get("config"), "source_install_id")
+        if _is_platform_standard_tool(
+            tool_id,
+            account_id=owner_account_id,
+            project_id=owner_project_id,
+            source_install_id=source_install_id,
+            scope_kind=scope_kind,
+        ):
+            # A shipped Standard Tool is a platform object: no account owns it, so
+            # every account reads and uses it, and only the installation account
+            # changes it (ADR 0084, section 9).
+            persisted_account_id = None
         clear_deleted_assignments = psycopg_runtime.sql.SQL("")
         if has_deleted_at:
             clear_deleted_assignments += psycopg_runtime.sql.SQL(", deleted_at = NULL")

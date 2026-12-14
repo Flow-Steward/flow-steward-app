@@ -292,6 +292,28 @@ built for the installation account, so another account does not see an extension
 projected workflows among its choices; model providers configured by the
 installation operator stay installation-wide.
 
+### 9. Shipped Standard Tools are platform objects (amendment, 2026-12-14)
+
+The shipped Standard Tools (`std.array`, `std.boolean`, `std.date`, `std.json`,
+`std.money`, `std.numbers`, `std.text`) were stored as system rows owned by the
+installation account, so every other account resolved them as missing and could
+not use them in its workflows. They are now platform rows (no account): every
+account reads and uses them. The seed writes them without an account
+(`db_store_tools_mixin._is_platform_standard_tool`), and migration
+`20261214100000_platform_standard_tools.sql` clears the account of the existing
+shipped rows only while they are still the installation's system rows. Other
+installation tools, such as the operations tool `workflow_ops`, which acts on the
+installation's projects, stay the installation account's.
+
+Reading a platform object is not owning it. A change to a platform agent, skill or
+tool (update, patch, toggle, delete, restore, relationship and contract edits) is
+refused with `403` unless the caller acts in the installation account
+(`command_services_agent_rules.require_row_writable`); before this rule any
+account's administrator could change a platform object for every account.
+
+Evidence: `tests/unit/test_platform_standard_tools.py`,
+`tests/db/test_platform_standard_tools_postgres.py`.
+
 ## Known gaps
 
 These are deliberate and recorded so that nobody reads more into the guarantees

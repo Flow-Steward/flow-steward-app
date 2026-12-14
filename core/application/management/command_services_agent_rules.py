@@ -57,6 +57,28 @@ def require_row_in_account_scope(row: Any, scope: Any, *, detail: str) -> dict[s
     return row
 
 
+PLATFORM_OBJECT_WRITE_MESSAGE = (
+    "Platform objects are shared by every account and are changed only from the "
+    "installation account"
+)
+
+
+def require_row_writable(row: Any, scope: Any) -> None:
+    """Refuse a change to a platform object from any account but the installation's.
+
+    A row without an account is a platform object every account reads and uses
+    (ADR 0020, C4c). Reading it is not owning it: changing, disabling or deleting
+    it would change it for every account, so only the installation account may.
+    Call after the row was found visible; an account-owned row is unaffected.
+    """
+    if not isinstance(row, Mapping) or str(row.get("account_id") or "").strip():
+        return
+    from core.application.auth.installation_admin import acts_in_installation_account
+
+    if not acts_in_installation_account(scope):
+        raise ServiceForbiddenError(PLATFORM_OBJECT_WRITE_MESSAGE)
+
+
 def create_account_scope_allowed(payload: Mapping[str, Any] | None, scope: Any) -> bool:
     """A caller may create a global row or one in its own account, never another's."""
     requested_account_id = str((payload or {}).get("account_id") or "").strip()
@@ -257,6 +279,7 @@ def require_disable_allowed(
 
 __all__ = [
     "ACTIVE_WORKFLOW_DEPENDENCY_ERROR",
+    "PLATFORM_OBJECT_WRITE_MESSAGE",
     "agent_tool_id",
     "compose_agent_skills",
     "contract_items_error",
@@ -269,6 +292,7 @@ __all__ = [
     "require_create_account_scope",
     "require_disable_allowed",
     "require_row_in_account_scope",
+    "require_row_writable",
     "row_in_account_scope",
     "validate_agent_context_template",
     "validate_agent_provider_model",

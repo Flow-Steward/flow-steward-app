@@ -9,6 +9,7 @@ from core.application.registry.active_workflow_dependencies import (
 from core.application.registry.identifier_keys import require_tool_identifier, unique_text_key
 from core.application.registry.projected_artifact_rows import projection_aware_catalog_row
 
+from .command_services_agent_rules import require_row_writable
 from .command_services_common import *  # NOSONAR
 from .mcp_projected_tool_lifecycle import (
     McpProjectedToolLifecycleService,
@@ -127,6 +128,13 @@ class ToolCommandService:
             raise ServiceNotFoundError(f"Tool '{tool_id}' not found")
         return tool
 
+    def _require_writable_tool(self, db: Any, tool_id: str, scope: ScopeContext | None) -> dict:
+        """A tool the caller may change: visible, and a platform tool (a shipped
+        Standard Tool) only from the installation account."""
+        tool = self._require_tool_in_scope(db, tool_id, scope)
+        require_row_writable(tool, scope)
+        return tool
+
     def _validation_error(
         self, *, tool_id: str, action: str, validation: dict[str, Any]
     ) -> ServiceValidationError:
@@ -184,6 +192,8 @@ class ToolCommandService:
         existing = db.get_tool(tool_id)
         if existing and not _tool_row_in_scope(existing, resolved):
             raise ServiceNotFoundError(f"Tool '{tool_id}' not found")
+        if existing:
+            require_row_writable(existing, resolved)
         _require_tool_write_identifier(tool_id)
         data = command.model_dump()
         if _is_mcp_projection_payload(existing or {}) or _is_mcp_projection_payload(data):
@@ -221,7 +231,7 @@ class ToolCommandService:
     ) -> ToolMutationResultView:
         resolved = _service_scope(scope)
         db = self._db()
-        existing = self._require_tool_in_scope(db, tool_id, resolved)
+        existing = self._require_writable_tool(db, tool_id, resolved)
 
         _require_tool_write_identifier(tool_id)
         updates = command.model_dump(exclude_none=True)
@@ -265,7 +275,7 @@ class ToolCommandService:
     ) -> ToolMutationResultView:
         resolved = _service_scope(scope)
         db = self._db()
-        current = self._require_tool_in_scope(db, tool_id, resolved)
+        current = self._require_writable_tool(db, tool_id, resolved)
         _reject_public_mcp_projection_write(current)
         if bool(current.get("enabled", False)):
             dependencies = enabled_workflow_dependencies(
@@ -307,7 +317,7 @@ class ToolCommandService:
     ) -> ToolMutationResultView:
         resolved = _service_scope(scope)
         db = self._db()
-        current = self._require_tool_in_scope(db, tool_id, resolved)
+        current = self._require_writable_tool(db, tool_id, resolved)
         if mcp_projected_tool_connector_id(current):
             raise ServiceConflictError(
                 "MCP projected tool deletion requires a confirmed workflow-impact plan",
@@ -363,7 +373,7 @@ class ToolCommandService:
     ) -> ToolMutationResultView:
         resolved = _service_scope(scope)
         db = self._db()
-        row = self._require_tool_in_scope(db, tool_id, resolved)
+        row = self._require_writable_tool(db, tool_id, resolved)
         implementation = row.get("implementation") or {}
         project_id = str(row.get("project_id") or implementation.get("owner_project_id") or "")
         tenant_id = str(implementation.get("owner_tenant_id") or "")
@@ -448,7 +458,7 @@ class ToolCommandService:
     ) -> ToolMutationResultView:
         resolved = _service_scope(scope)
         db = self._db()
-        current = self._require_tool_in_scope(db, tool_id, resolved)
+        current = self._require_writable_tool(db, tool_id, resolved)
         _reject_public_mcp_projection_write(current)
         restore_validation_error_cls = restore_validation_error_cls or ValueError
 

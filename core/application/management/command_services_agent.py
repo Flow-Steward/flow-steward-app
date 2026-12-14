@@ -45,6 +45,7 @@ from .command_services_agent_rules import (
     require_create_account_scope,
     require_disable_allowed,
     require_row_in_account_scope,
+    require_row_writable,
     row_in_account_scope,
     validate_agent_context_template,
     validate_agent_provider_model,
@@ -107,6 +108,14 @@ class AgentCommandService(AgentRelationshipCommandsMixin):
         if not agent:
             raise ServiceNotFoundError(_agent_not_found(agent_id))
         return require_row_in_account_scope(agent, scope, detail=_agent_not_found(agent_id))
+
+    @classmethod
+    def _require_writable_agent(cls, db: Any, agent_id: str, scope: ScopeContext) -> dict[str, Any]:
+        """An agent the caller may change: visible, and a platform agent only from
+        the installation account."""
+        agent = cls._require_agent(db, agent_id, scope)
+        require_row_writable(agent, scope)
+        return agent
 
     @staticmethod
     def _check_enabled_transition(
@@ -312,6 +321,7 @@ class AgentCommandService(AgentRelationshipCommandsMixin):
         existing = db.get_agent(agent_id)
         if existing:
             require_row_in_account_scope(existing, scope, detail=_agent_not_found(agent_id))
+            require_row_writable(existing, scope)
         data = dict(payload)
         require_create_account_scope(data, scope)
         # A full replacement must not silently move an account-owned agent to the
@@ -343,7 +353,7 @@ class AgentCommandService(AgentRelationshipCommandsMixin):
         route field so the agent inherits the project route.
         """
         db = self._db()
-        existing = self._require_agent(db, agent_id, scope)
+        existing = self._require_writable_agent(db, agent_id, scope)
         updates = dict(updates)
         if not updates:
             return AgentMutationResultView(
@@ -416,7 +426,7 @@ class AgentCommandService(AgentRelationshipCommandsMixin):
         enabling additionally requires a valid readiness result.
         """
         db = self._db()
-        current = self._require_agent(db, agent_id, scope)
+        current = self._require_writable_agent(db, agent_id, scope)
         current_enabled = bool(current.get("enabled", False))
         target_enabled = not current_enabled
         self._check_enabled_transition(
@@ -444,6 +454,7 @@ class AgentCommandService(AgentRelationshipCommandsMixin):
         existing = db.get_agent(agent_id)
         if existing:
             require_row_in_account_scope(existing, scope, detail=_agent_not_found(agent_id))
+            require_row_writable(existing, scope)
         try:
             db.delete_agent(agent_id, author=scope.actor_name)
         except Exception as exc:
@@ -462,7 +473,7 @@ class AgentCommandService(AgentRelationshipCommandsMixin):
         self, agent_id: str, entry_id: str | int, *, scope: ScopeContext
     ) -> AgentMutationResultView:
         db = self._db()
-        self._require_agent(db, agent_id, scope)
+        self._require_writable_agent(db, agent_id, scope)
         try:
             outcome = db.restore_entity_revision(
                 entity_type="agent",

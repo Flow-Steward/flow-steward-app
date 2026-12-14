@@ -49,7 +49,8 @@
     "20261128100000_workflow_launch_admissions.sql": "a3b8e81da65541165340fb872347dc808ec24b8c224931d422e0cab7665d7626",
     "20261128110000_account_storage_quota.sql": "75969488e6cfc07ac4dc7d369c0e872413a217994ccf7766aa3147d1344a0091",
     "20261128120000_generated_result_cleanup.sql": "d8ec63cbf711da9c883279f24ece7b94e4295efb179d3c4250545bb8e50286b8",
-    "20261201120000_workflow_launch_admission_retries.sql": "dc607ecfe7fe782318c6b61a46ffad02ad8c1dceeb81a6579bfb2d123f16b6bf"
+    "20261201120000_workflow_launch_admission_retries.sql": "dc607ecfe7fe782318c6b61a46ffad02ad8c1dceeb81a6579bfb2d123f16b6bf",
+    "20261214100000_platform_standard_tools.sql": "338f0621705be269523f95be582030184cd8e41c9a95bd5b453e4d8b0f1b8c4f"
   },
   "released_baseline_fingerprints": [
     "1e11d7a421ff40ebbfd3fd910a04daad48439bee36a1f56930e331823cecfe7b",
