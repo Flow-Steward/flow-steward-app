@@ -6,7 +6,6 @@ from collections.abc import Callable, Iterator
 from functools import cache
 from typing import Any
 
-from core.application.auth.config import DEFAULT_ACCOUNT_ID
 from core.application.auth.principal import coerce_optional_project_id, coerce_optional_workflow_id
 from core.application.management.scope import ScopeContext
 from core.application.ports.platform_store import ProjectStorePort
@@ -17,9 +16,6 @@ from .errors import ServiceForbiddenError, ServiceScopeNotFoundError
 # Records with an explicitly falsy account_id are treated as inaccessible.
 _UNOWNED_ACCOUNT = "__unowned__"
 ACCESS_DENIED_MESSAGE = "Access denied"
-WORKFLOW_CATALOG_ACCOUNT_MESSAGE = (
-    "Workflow registry catalog is only supported for the default account"
-)
 
 
 def _normalize_account_id(value: Any) -> str:
@@ -384,18 +380,6 @@ def workflow_export_child_authorizer(
         )
 
     return allowed
-
-
-def is_default_workflow_catalog_account(scope: ScopeContext) -> bool:
-    """Return whether *scope* may access the OSS deployment-global workflow catalog."""
-    account_id = _normalize_account_id(scope.account_id) or DEFAULT_ACCOUNT_ID
-    return account_id == DEFAULT_ACCOUNT_ID
-
-
-def require_default_workflow_catalog_account(scope: ScopeContext) -> None:
-    """Fail closed when a dormant secondary account reaches the global catalog."""
-    if not is_default_workflow_catalog_account(scope):
-        raise ServiceForbiddenError(WORKFLOW_CATALOG_ACCOUNT_MESSAGE)
 
 
 def require_event_access(scope: ScopeContext, event: dict[str, Any]) -> None:

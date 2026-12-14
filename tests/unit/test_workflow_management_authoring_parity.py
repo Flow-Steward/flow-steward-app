@@ -929,6 +929,48 @@ def test_definition_export_import_and_stats_call_the_routes_services(monkeypatch
     assert ".get_workflow_stats(" in _route_source("/api/workflows/{workflow_id}/stats", "GET")
 
 
+def test_import_into_a_second_accounts_project_is_owned_by_that_account(monkeypatch) -> None:
+    # Every account imports into its own catalog (ADR 0084): an administrator of a
+    # second account is not refused, and the drafts are owned by that account.
+    from core.application.extensions import service_support
+    from core.application.management.scope import ScopeContext
+    from core.application.workflows import workflow_template_catalog_create
+
+    second_account_id = "33333333-3333-4333-8333-333333333333"
+    calls: list[tuple[str, Any]] = []
+    monkeypatch.setattr(
+        WorkflowPortabilityService,
+        "apply_import",
+        lambda self, bundle_yaml, **kwargs: (
+            calls.append(("apply_import", kwargs)) or {"imported": [WORKFLOW_ID]}
+        ),
+    )
+    monkeypatch.setattr(service_support, "get_default_extension_install_store", lambda **_k: None)
+    monkeypatch.setattr(
+        workflow_template_catalog_create,
+        "resolve_portable_extensions",
+        lambda _service, _bundle, *, resolutions, account_id, **_k: (
+            calls.append(("resolve_portable_extensions", account_id)) or (resolutions, [], {})
+        ),
+    )
+    service = _operator(_Store(_workflow()))
+    scope = ScopeContext(
+        account_id=second_account_id,
+        actor_id="second-admin",
+        principal_type="admin",
+    )
+
+    imported = service.import_workflow(
+        project_id=PROJECT_ID, bundle_yaml="kind: bundle\n", scope=scope
+    )
+
+    assert imported == {"imported": [WORKFLOW_ID]}
+    by_name = dict(calls)
+    assert by_name["apply_import"]["owner_account_id"] == second_account_id
+    assert by_name["apply_import"]["owner_project_id"] == PROJECT_ID
+    assert by_name["resolve_portable_extensions"] == second_account_id
+
+
 def test_reads_refuse_a_workflow_not_linked_to_the_project() -> None:
     from core.application.management.errors import ServiceNotFoundError
 

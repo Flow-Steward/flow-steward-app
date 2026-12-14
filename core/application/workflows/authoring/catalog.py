@@ -13,11 +13,11 @@ from core.application.management.errors import (
     ServiceValidationError,
 )
 from core.application.management.guards import (
-    require_default_workflow_catalog_account,
     require_project_access,
     require_workflow_access,
 )
 from core.application.management.scope import ScopeContext, normalize_scope
+from core.application.registry.workflow_account import workflow_account_scope
 from core.application.workflows.discovery.capability_contracts import (
     tool_expected_inputs,
     tool_expected_outputs,
@@ -96,7 +96,8 @@ class WorkflowAuthoringCatalog:
         self, scope: ScopeContext | Mapping[str, Any], project_id: str
     ) -> ScopeContext:
         resolved = normalize_scope(scope, project_id=project_id)
-        require_default_workflow_catalog_account(resolved)
+        # Every account authors in its own catalog (ADR 0084): the project must be
+        # the caller's account's, checked below, and every read names that account.
         if not resolved.project_id:
             raise ServiceValidationError("Project is required")
         getter = getattr(self.project_store, "get_project", None)
@@ -225,12 +226,15 @@ class WorkflowAuthoringCatalog:
             result["inputs"] = contract.get("expected_inputs") or []
             result["outputs"] = contract.get("expected_outputs") or []
             result["portability"] = self.portability.export_policy_for_workflow(row)
-            result["bundle_yaml"] = self.portability.export_yaml(
-                identifier,
-                include_children=False,
-                allowed_project_ids=resolved.allowed_project_ids,
-                allowed_workspace_ids=resolved.allowed_workspace_ids,
-            )
+            # The export reads the workflow by id: read it in the caller's account,
+            # whatever account the surrounding request happened to bind.
+            with workflow_account_scope(resolved.account_id):
+                result["bundle_yaml"] = self.portability.export_yaml(
+                    identifier,
+                    include_children=False,
+                    allowed_project_ids=resolved.allowed_project_ids,
+                    allowed_workspace_ids=resolved.allowed_workspace_ids,
+                )
             result["step_kind"] = "invoke_workflow"
         elif kind == "tool":
             operations = tool_operations(row)

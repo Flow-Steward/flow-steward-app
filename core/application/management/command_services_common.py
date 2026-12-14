@@ -179,7 +179,6 @@ from .errors import (
 from .guards import (
     ACCESS_DENIED_MESSAGE,
     require_account_access,
-    require_default_workflow_catalog_account,
     require_event_access,
     require_project_access,
     require_workflow_access,

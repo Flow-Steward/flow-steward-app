@@ -40,7 +40,6 @@ from .errors import (
     ServiceValidationError,
 )
 from .guards import (
-    is_default_workflow_catalog_account,
     require_account_access,
     require_event_access,
     require_project_access,
@@ -276,7 +275,6 @@ __all__ = [
     "event_status_meta",
     "event_type_meta",
     "humanize_observability_token",
-    "is_default_workflow_catalog_account",
     "json",
     "load_queue_delivery_counts",
     "log_host_extension_invocation",

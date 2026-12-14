@@ -401,15 +401,15 @@ class WorkflowOperatorAuthoringMixin:
         from core.application.extensions.service_support import (
             get_default_extension_install_store,
         )
-        from core.application.management.guards import require_default_workflow_catalog_account
         from core.application.workflows.workflow_portability import WorkflowPortabilityError
         from core.application.workflows.workflow_template_catalog_create import (
             resolve_portable_extensions,
         )
 
         self._require_authoring_admin(scope, "Importing a workflow")
-        require_default_workflow_catalog_account(scope)
         project_id = _text(project_id)
+        # Every account imports into its own catalog (ADR 0084): the drafts are owned
+        # by the caller's account and dependencies resolve there.
         # The project must exist and be visible; its bindings are the visibility check.
         self._project_query().get_workflow_bindings(project_id, scope=scope)
         chosen = [dict(row) for row in resolutions or [] if isinstance(row, dict)]

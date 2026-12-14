@@ -582,7 +582,6 @@ class ProjectCommandServiceCrudMixin:
             scope, project_id=project_id, workflow_id=command.operator_default_workflow_id
         )
         _require_role(resolved, "admin")
-        require_default_workflow_catalog_account(resolved)
         bl = self._logger()
         self._require_project_in_scope(bl, str(project_id), resolved)
         # An omitted operator default means "leave it alone". Passing it straight
@@ -593,9 +592,16 @@ class ProjectCommandServiceCrudMixin:
         if preserve_default:
             requested_default = self._current_operator_default_workflow_id(bl, str(project_id))
         try:
+            from core.application.registry.workflow_account import workflow_account_scope
             from core.infrastructure.db.db_pool import transaction_connection
 
-            with transaction_connection(bl) as transaction_conn:
+            # Every account links its own workflows (ADR 0084): the choices, the
+            # lookups and the extension anchors are read in the project's account,
+            # and the database refuses a link to another account's workflow.
+            with (
+                workflow_account_scope(resolved.account_id),
+                transaction_connection(bl) as transaction_conn,
+            ):
                 self._persist_authoritative_project_workflow_bindings(
                     bl=bl,
                     project_id=str(project_id),

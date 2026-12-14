@@ -8,7 +8,7 @@ import pytest
 import yaml
 
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
-from core.application.management.errors import ServiceNotFoundError
+from core.application.management.errors import ServiceForbiddenError, ServiceNotFoundError
 from core.application.workflows.authoring.catalog import WorkflowAuthoringCatalog
 from core.application.workflows.discovery import capability_discovery as discovery_module
 from core.application.workflows.discovery.capability_discovery import (
@@ -110,6 +110,37 @@ def test_search_without_any_workflow_uses_permitted_catalog_and_limit():
     )
     assert [item["ref"] for item in result["capabilities"]] == ["tool:publish"]
     assert db.workflow_reads == []
+
+
+SECOND_ACCOUNT_ID = "22222222-2222-4222-8222-222222222222"
+
+
+def test_second_account_searches_its_own_project_catalog_only():
+    # Every account authors in its own catalog (ADR 0084): a second account's
+    # administrator is not refused, and sees its own and platform objects only.
+    db = CatalogDB()
+    db.projects["second"] = {"id": "second", "account_id": SECOND_ACCOUNT_ID}
+    db.tools = {
+        "own": tool("own", account_id=SECOND_ACCOUNT_ID),
+        "installation": tool("installation"),
+    }
+    result = WorkflowAuthoringCatalog(db).search(
+        scope={"account_id": SECOND_ACCOUNT_ID, "project_id": "second"},
+        project_id="second",
+        query="publish",
+        kinds=["tool"],
+        limit=5,
+    )
+    assert [item["ref"] for item in result["capabilities"]] == ["tool:own"]
+
+
+def test_second_account_cannot_author_in_another_accounts_project():
+    db = CatalogDB()
+    db.projects["installation"] = {"id": "installation", "account_id": DEFAULT_ACCOUNT_ID}
+    with pytest.raises((ServiceForbiddenError, ServiceNotFoundError)):
+        WorkflowAuthoringCatalog(db).project_scope(
+            {"account_id": SECOND_ACCOUNT_ID, "project_id": "installation"}, "installation"
+        )
 
 
 def test_discovery_does_not_read_current_workflow_canvas():

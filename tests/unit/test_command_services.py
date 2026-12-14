@@ -12700,29 +12700,108 @@ class TestProjectCommandService:
         with pytest.raises(ServiceForbiddenError, match="Admin role required"):
             service.update_project_workflows(7, _raises_input_12912_1, scope=_raises_input_12912_2)
 
-    def test_update_project_workflows_rejects_foreign_account_global_catalog_access(self):
-        foreign_account_id = "11111111-1111-1111-1111-111111111111"
+    def test_update_project_workflows_links_a_second_accounts_own_workflow(self):
+        # Every account links its own workflows (ADR 0084): an administrator of a
+        # second account is not refused, and the choices and lookups are read in
+        # that account, never the installation account.
+        from core.application.registry.workflow_account import bound_workflow_account
+
+        second_account_id = "11111111-1111-1111-1111-111111111111"
         bl = MagicMock()
         bl.get_project.return_value = {
             "id": 7,
-            "name": "dormant tenant project",
-            "account_id": foreign_account_id,
+            "name": "second account project",
+            "account_id": second_account_id,
         }
-        list_workflow_choices = MagicMock(return_value=[{"workflow_id": "global-workflow"}])
+        bound_during_lookup: list[str | None] = []
+
+        def _get_workflow(workflow_id):
+            bound_during_lookup.append(bound_workflow_account())
+            return {"workflow_id": workflow_id, "account_id": second_account_id}
+
+        bl.get_workflow.side_effect = _get_workflow
+        list_workflow_choices = MagicMock(return_value=[{"workflow_id": "own-workflow"}])
         service = ProjectCommandService(
             get_logger=lambda: bl,
-            resolve_workflow_selection=lambda *args, **kwargs: ("global-workflow", "explicit"),
+            resolve_workflow_selection=lambda *args, **kwargs: ("own-workflow", "explicit"),
             list_workflow_choices=list_workflow_choices,
         )
 
-        _raises_input_12937_1 = ProjectWorkflowBindingsInput(
-            workflow_ids=["global-workflow"], operator_default_workflow_id="global-workflow"
+        service.update_project_workflows(
+            7,
+            ProjectWorkflowBindingsInput(
+                workflow_ids=["own-workflow"], operator_default_workflow_id="own-workflow"
+            ),
+            scope=ScopeContext(
+                account_id=second_account_id, actor_id="second-admin", principal_type="admin"
+            ),
         )
-        _raises_input_12937_2 = ScopeContext(
-            account_id=foreign_account_id, actor_id="foreign-admin", principal_type="admin"
+
+        assert {
+            entry.kwargs.get("account_id") for entry in list_workflow_choices.call_args_list
+        } == {second_account_id}
+        assert bound_during_lookup and set(bound_during_lookup) == {second_account_id}
+        assert bl.save_project_workflows.call_args.args[1] == ["own-workflow"]
+
+    def test_update_project_workflows_refuses_another_accounts_workflow(self):
+        # The second account's choices do not hold the other account's workflow,
+        # so linking it is an unknown id, exactly like a missing one.
+        second_account_id = "11111111-1111-1111-1111-111111111111"
+        bl = MagicMock()
+        bl.get_project.return_value = {
+            "id": 7,
+            "name": "second account project",
+            "account_id": second_account_id,
+        }
+        service = ProjectCommandService(
+            get_logger=lambda: bl,
+            resolve_workflow_selection=lambda *args, **kwargs: ("own-workflow", "explicit"),
+            list_workflow_choices=lambda **kwargs: (
+                [{"workflow_id": "own-workflow"}]
+                if kwargs.get("account_id") == second_account_id
+                else [{"workflow_id": "installation-workflow"}]
+            ),
         )
-        with pytest.raises(ServiceForbiddenError, match="default account"):
-            service.update_project_workflows(7, _raises_input_12937_1, scope=_raises_input_12937_2)
+
+        with pytest.raises(ServiceValidationError, match="Unknown workflow_id"):
+            service.update_project_workflows(
+                7,
+                ProjectWorkflowBindingsInput(
+                    workflow_ids=["installation-workflow"], operator_default_workflow_id=None
+                ),
+                scope=ScopeContext(
+                    account_id=second_account_id, actor_id="second-admin", principal_type="admin"
+                ),
+            )
+
+        bl.save_project_workflows.assert_not_called()
+
+    def test_update_project_workflows_refuses_another_accounts_project(self):
+        bl = MagicMock()
+        bl.get_project.return_value = {
+            "id": 7,
+            "name": "installation project",
+            "account_id": DEFAULT_ACCOUNT_ID,
+        }
+        list_workflow_choices = MagicMock(return_value=[{"workflow_id": "wf-1"}])
+        service = ProjectCommandService(
+            get_logger=lambda: bl,
+            resolve_workflow_selection=lambda *args, **kwargs: ("wf-1", "explicit"),
+            list_workflow_choices=list_workflow_choices,
+        )
+
+        with pytest.raises((ServiceForbiddenError, ServiceNotFoundError)):
+            service.update_project_workflows(
+                7,
+                ProjectWorkflowBindingsInput(
+                    workflow_ids=["wf-1"], operator_default_workflow_id=None
+                ),
+                scope=ScopeContext(
+                    account_id="11111111-1111-1111-1111-111111111111",
+                    actor_id="second-admin",
+                    principal_type="admin",
+                ),
+            )
 
         list_workflow_choices.assert_not_called()
         bl.save_project_workflows.assert_not_called()
