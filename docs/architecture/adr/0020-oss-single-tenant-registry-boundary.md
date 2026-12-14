@@ -633,6 +633,12 @@ again) before the primary key can be restored.
 Next in this ADR's backlog: C7, an ADR that supersedes this one. Steps C5 and C6
 were merged together into the integration branch on 2026-11-27.
 
+### Follow-up — last workflow fence removed (2026-12-14)
+
+`require_default_workflow_catalog_account`, still called when linking workflows to
+a project, importing into a project and in the authoring catalog, is removed; see
+[ADR 0084](0084-multiple-accounts-in-one-installation.md) section 8. No migration.
+
 ## Consequences
 
 - A dormant foreign-account session receives a controlled denial and never

@@ -256,6 +256,42 @@ it in the product instead of outside it.
   `db/schema/001_schema_part_12.sql`). Rolling back drops the table and its ledger
   row; the requests are lost, installs and enablements are not touched.
 
+### 8. Workflow authoring in every account (amendment, 2026-12-14)
+
+Section 6 records that every account creates its own workflows, but three service
+paths still called the ADR 0020 guard `require_default_workflow_catalog_account`
+and refused any account other than the installation account: linking workflows to
+a project (`update_project_workflows`), importing a bundle into a project
+(`POST /api/projects/{project_id}/workflow-imports`, the operator and MCP import),
+and the authoring catalog behind capability search, describe, examples and draft
+save and validate. The REST workflow routes (create, clone, update, toggle,
+delete, `/api/workflows/import/apply`) had no such guard.
+
+The guard and its three call sites are removed. Nothing else changes, because the
+ownership it stood in for exists (section 5): every workflow, project binding and
+definition row names its account; the database refuses a binding to another
+account's workflow; choices, lookups, imports and drafts read and write the
+caller's account. Linking binds the project's account for the whole write; the
+authoring catalog exports a described workflow in the caller's account. Another
+account's project is refused and another account's workflow id is an unknown id,
+exactly like a missing one.
+
+No migration is needed. Evidence: `tests/unit/test_command_services.py` (a second
+account links its own workflow, is refused another account's workflow and
+project), `tests/unit/test_workflow_authoring_catalog.py`,
+`tests/unit/test_workflow_management_authoring_parity.py` (an import into a second
+account is owned by that account) and
+`tests/db/test_account_workflow_linking_postgres.py` (two accounts with the same
+workflow key on PostgreSQL: each is offered and links its own; the link names its
+account).
+
+Unchanged and recorded as gaps: agent, skill and tool ids are unique across the
+installation (a taken id is a `409` that does not name the owner, so an account
+cannot reuse an id another account holds); extension workflow projections are
+built for the installation account, so another account does not see an extension's
+projected workflows among its choices; model providers configured by the
+installation operator stay installation-wide.
+
 ## Known gaps
 
 These are deliberate and recorded so that nobody reads more into the guarantees
