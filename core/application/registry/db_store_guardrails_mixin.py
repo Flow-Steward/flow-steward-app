@@ -372,6 +372,7 @@ class RegistryDBStoreGuardrailsMixin:
                     "  AND EXISTS (",
                     "      SELECT 1 FROM registry_guardrail_agents ga",
                     "      WHERE ga.guardrail_id = g.id AND ga.agent_id = %s",
+                    "        AND ga.agent_owner = g.account_id::text",
                     "  )",
                     "ORDER BY g.sort_order, g.id",
                 ]
@@ -584,8 +585,9 @@ class RegistryDBStoreGuardrailsMixin:
             )
             for aid in agents:
                 cur.execute(
-                    "INSERT INTO registry_guardrail_agents (guardrail_id, agent_id) VALUES (%s, %s)",
-                    (gid, aid),
+                    "INSERT INTO registry_guardrail_agents (guardrail_id, agent_owner, agent_id)"
+                    " VALUES (%s, %s, %s)",
+                    (gid, normalized_account_id, aid),
                 )
 
             self._log_change_cur(
@@ -771,8 +773,8 @@ class RegistryDBStoreGuardrailsMixin:
             )
             for aid in normalized_agent_ids:
                 cur.execute(
-                    """INSERT INTO registry_guardrail_agents (guardrail_id, agent_id)
-                       SELECT id, %s FROM registry_guardrails
+                    """INSERT INTO registry_guardrail_agents (guardrail_id, agent_owner, agent_id)
+                       SELECT id, account_id::text, %s FROM registry_guardrails
                         WHERE id::text = %s AND account_id::text = %s""",
                     (aid, guardrail_id, account_id),
                 )

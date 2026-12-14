@@ -266,7 +266,7 @@ def test_restore_checks_the_owner_inside_the_write_transaction_with_the_row_lock
         yield object()
         events.append("commit")
 
-    def _live(entity_type, entity_id, *, for_update=False):
+    def _live(entity_type, entity_id, *, for_update=False, account_id=None):
         events.append(f"ownership for_update={for_update}")
         return {"account_id": "account-b", "project_id": None, "scope_kind": "system"}
 
@@ -304,6 +304,9 @@ def test_the_live_owner_is_read_with_a_row_lock_when_asked():
         def fetchone(self):
             return {"account_id": "account-b"}
 
+        def fetchall(self):
+            return [{"owner_key": "account-b"}]
+
     @contextmanager
     def _cursor():
         yield _Cursor()
@@ -311,8 +314,10 @@ def test_the_live_owner_is_read_with_a_row_lock_when_asked():
     db._cursor = _cursor
     db._column_exists = MagicMock(return_value=True)
 
-    db._live_registry_ownership("tool", "shared-tool", for_update=True)
-    db._live_registry_ownership("tool", "shared-tool")
+    db._live_registry_ownership("tool", "shared-tool", for_update=True, account_id="account-b")
+    db._live_registry_ownership("tool", "shared-tool", account_id="account-b")
 
-    assert executed[0].endswith("WHERE tool_id = %s FOR UPDATE")
-    assert executed[1].endswith("WHERE tool_id = %s")
+    # Each read first resolves the id in the account, then reads that one row.
+    rows = [sql for sql in executed if not sql.startswith("SELECT owner_key")]
+    assert rows[0].endswith("WHERE owner_key = %s AND tool_id = %s FOR UPDATE")
+    assert rows[1].endswith("WHERE owner_key = %s AND tool_id = %s")

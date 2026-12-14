@@ -7,6 +7,7 @@ from typing import ClassVar
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
 from core.application.workflows import workflow_history_snapshot
 
+from .catalog_owner import owner_account_id, resolve_catalog_owner, row_owner_key
 from .db_store_common import *  # NOSONAR
 from .db_store_restore_payloads_mixin import RegistryDBStoreRestorePayloadsMixin
 from .db_store_workflows_mixin import WorkflowRevisionConflictError
@@ -302,13 +303,19 @@ class RegistryDBStoreRevisionsMixin(RegistryDBStoreRestorePayloadsMixin):
                     UPDATE {table_name}
                        SET builder_metadata_jsonb = %s::jsonb,
                            updated_at = NOW()
-                     WHERE {id_column} = %s
+                     WHERE owner_key = %s AND {id_column} = %s
                     """
                 ).format(
                     table_name=psycopg_runtime.sql.Identifier(table_name),
                     id_column=psycopg_runtime.sql.Identifier(id_column),
                 ),
-                (json.dumps(normalized_metadata), normalized_entity_id),
+                # The row the snapshot was read from: the acting account's own or a
+                # platform row, never another account's row with the same id.
+                (
+                    json.dumps(normalized_metadata),
+                    row_owner_key(current_snapshot),
+                    normalized_entity_id,
+                ),
             )
             updated_snapshot = dict(current_snapshot)
             updated_snapshot["builder_metadata_jsonb"] = normalized_metadata
@@ -319,6 +326,7 @@ class RegistryDBStoreRevisionsMixin(RegistryDBStoreRestorePayloadsMixin):
                 "update",
                 updated_snapshot,
                 author,
+                owner_account_id=owner_account_id(row_owner_key(current_snapshot)),
             )
         return True
 
@@ -697,12 +705,19 @@ class RegistryDBStoreRevisionsMixin(RegistryDBStoreRestorePayloadsMixin):
     }
 
     def _live_registry_ownership(
-        self, entity_type: str, entity_id: str, *, for_update: bool = False
+        self,
+        entity_type: str,
+        entity_id: str,
+        *,
+        for_update: bool = False,
+        account_id: str | None = None,
     ) -> dict | None:
         """The ownership columns of the live row (a row in Trash included), if any.
 
-        With *for_update* the row is locked (``FOR UPDATE``) until the caller's
-        transaction ends; the caller must hold one (``_transaction``).
+        The row is the one *entity_id* names in the acting account (*account_id*,
+        else the bound one): its own row or a platform row, never another
+        account's. With *for_update* the row is locked (``FOR UPDATE``) until the
+        caller's transaction ends; the caller must hold one (``_transaction``).
         """
         table, id_column = self._RESTORE_TABLES.get(entity_type, (None, None))
         if table is None:
@@ -716,9 +731,13 @@ class RegistryDBStoreRevisionsMixin(RegistryDBStoreRestorePayloadsMixin):
             return None
         lock = " FOR UPDATE" if for_update else ""
         with self._cursor() as cur:
+            owner = resolve_catalog_owner(cur, entity_type, entity_id, account_id=account_id)
+            if owner is None:
+                return None
             cur.execute(
-                f"SELECT {', '.join(columns)} FROM {table} WHERE {id_column} = %s{lock}",  # nosec B608 -- fixed identifiers
-                (entity_id,),
+                f"SELECT {', '.join(columns)} FROM {table}"  # nosec B608 -- fixed identifiers
+                f" WHERE owner_key = %s AND {id_column} = %s{lock}",
+                (owner, entity_id),
             )
             row = cur.fetchone()
         if not row:
@@ -742,7 +761,9 @@ class RegistryDBStoreRevisionsMixin(RegistryDBStoreRestorePayloadsMixin):
         does. Another account's entity is reported as not found. Called inside the
         restore's write transaction: the live row stays locked until it commits.
         """
-        live = self._live_registry_ownership(entity_type, entity_id, for_update=True)
+        live = self._live_registry_ownership(
+            entity_type, entity_id, for_update=True, account_id=caller_account
+        )
         if live is None:
             live = {"account_id": entry.get("account_id")}
         owner = str(live.get("account_id") or "").strip()

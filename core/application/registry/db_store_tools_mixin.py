@@ -7,6 +7,15 @@ from contextlib import AbstractContextManager
 from typing import Any, Protocol
 
 from core.application.registry.catalog_categories import catalog_category
+from core.application.registry.catalog_owner import (
+    acting_account,
+    catalog_id_conflicts_as_create_conflict,
+    owner_account_id as owner_key_account_id,
+    require_catalog_row_writable,
+    resolve_catalog_owner,
+    row_owner_key,
+    visible_owner_sql,
+)
 from core.application.registry.db_store_common import (
     DELETED_AT_IS_NULL_VALUE,
     DESCRIPTION_EXCLUDED_DESCRIPTION_SQL,
@@ -86,6 +95,7 @@ class RegistryDBStoreToolsMixin:
         *,
         reason_code: str,
         reason_text: str,
+        account_id: str | None = None,
     ) -> int:
         """Record that a tool's projecting source is gone.
 
@@ -109,24 +119,63 @@ class RegistryDBStoreToolsMixin:
         if self._column_exists("registry_tools", "availability_reason_text"):
             assignments.append("availability_reason_text = %s")
             params.append(str(reason_text or "").strip())
-        params.append(wanted)
+        changed = 0
         with self._cursor() as cur:
-            cur.execute(
-                psycopg_runtime.sql.SQL(
-                    "UPDATE registry_tools SET {} WHERE tool_id = ANY(%s)"
-                ).format(
-                    psycopg_runtime.sql.SQL(", ").join(
-                        psycopg_runtime.sql.SQL(assignment) for assignment in assignments
-                    )
-                ),
-                tuple(params),
-            )
-            return int(getattr(cur, "rowcount", 0) or 0)
+            for tool_id in wanted:
+                # Each id names the acting account's own tool (or a platform one);
+                # another account's tool with the same id is never marked.
+                owner = resolve_catalog_owner(cur, "tool", tool_id, account_id=account_id)
+                if owner is None:
+                    continue
+                cur.execute(
+                    psycopg_runtime.sql.SQL(
+                        "UPDATE registry_tools SET {} WHERE owner_key = %s AND tool_id = %s"
+                    ).format(
+                        psycopg_runtime.sql.SQL(", ").join(
+                            psycopg_runtime.sql.SQL(assignment) for assignment in assignments
+                        )
+                    ),
+                    (*params, owner, tool_id),
+                )
+                changed += int(getattr(cur, "rowcount", 0) or 0)
+        return changed
 
-    def get_tool(self, tool_id: str) -> dict | None:
+    def _tool_write_owner(
+        self,
+        cur,
+        tool_id: str,
+        *,
+        account_id: str | None = None,
+        live_only: bool = True,
+        snapshot: dict | None = None,
+    ) -> str:
+        """The owner key a change of *tool_id* writes; a platform row only from the installation.
+
+        *snapshot* is the row the caller already read in the acting account; its
+        owner is the row's owner.
+        """
+        if isinstance(snapshot, dict):
+            owner = row_owner_key(snapshot)
+            require_catalog_row_writable("tool", tool_id, owner, acting_account(account_id))
+            return owner
+        owner = resolve_catalog_owner(
+            cur, "tool", tool_id, account_id=account_id, live_only=live_only
+        )
+        if owner is None:
+            raise KeyError(f"Tool '{tool_id}' not found")
+        require_catalog_row_writable("tool", tool_id, owner, acting_account(account_id))
+        return owner
+
+    def get_tool(self, tool_id: str, *, account_id: str | None = None) -> dict | None:
+        """The tool *tool_id* names in the acting account (own row, else platform)."""
         with self._cursor() as cur:
-            conditions = ["tool_id = %s"]
-            params: list[Any] = [tool_id]
+            owner = resolve_catalog_owner(
+                cur, "tool", tool_id, account_id=account_id, live_only=True
+            )
+            if owner is None:
+                return None
+            conditions = ["owner_key = %s", "tool_id = %s"]
+            params: list[Any] = [owner, tool_id]
             if self._column_exists("registry_tools", "deleted_at"):
                 conditions.append(SQL_DELETED_AT_IS_NULL)
             where_sql = psycopg_runtime.sql.SQL(SQL_AND).join(
@@ -140,23 +189,40 @@ class RegistryDBStoreToolsMixin:
             if not row:
                 return None
             tool = dict(row)
-            cur.execute(
-                "SELECT DISTINCT agent_id FROM registry_agent_tools WHERE tool_id = %s ORDER BY agent_id",
-                (tool_id,),
-            )
-            using_agents = [str(r.get("agent_id") or "").strip() for r in cur.fetchall()]
-            using_agents = [agent_id for agent_id in using_agents if agent_id]
+            using_agents = self._agents_using_tool_cur(cur, owner, tool_id, account_id)
             tool["using_agents"] = using_agents
             tool["_agents"] = using_agents
             tool["agents"] = using_agents
             return tool
 
-    def find_live_tool_ids(self, tool_ids: set[str]) -> set[str]:
+    @staticmethod
+    def _agents_using_tool_cur(cur, owner: str, tool_id: str, account_id: str | None) -> list[str]:
+        """Agents the acting account sees that use the tool (all, without an account)."""
+        acting = acting_account(account_id)
+        visible_sql = " AND (agent_owner = %s OR agent_owner = '')" if acting else ""
+        params: tuple = (owner, tool_id, acting) if acting else (owner, tool_id)
+        cur.execute(
+            "SELECT DISTINCT agent_id FROM registry_agent_tools"
+            " WHERE tool_owner = %s AND tool_id = %s" + visible_sql + " ORDER BY agent_id",
+            params,
+        )
+        using = [str(r.get("agent_id") or "").strip() for r in cur.fetchall()]
+        return [agent_id for agent_id in using if agent_id]
+
+    def find_live_tool_ids(self, tool_ids: set[str], *, account_id: str | None = None) -> set[str]:
         """Return the requested registry IDs that resolve through get_tool."""
         if not tool_ids:
             return set()
+        acting = acting_account(account_id)
+        if not acting:
+            with self._cursor() as cur:
+                return {
+                    tool_id
+                    for tool_id in sorted(tool_ids)
+                    if resolve_catalog_owner(cur, "tool", tool_id, live_only=True) is not None
+                }
         with self._cursor() as cur:
-            conditions = ["tool_id = ANY(%s)"]
+            conditions = ["tool_id = ANY(%s)", visible_owner_sql("")]
             if self._column_exists("registry_tools", "deleted_at"):
                 conditions.append(SQL_DELETED_AT_IS_NULL)
             where_sql = psycopg_runtime.sql.SQL(SQL_AND).join(
@@ -166,14 +232,22 @@ class RegistryDBStoreToolsMixin:
                 psycopg_runtime.sql.SQL("SELECT tool_id FROM registry_tools WHERE {}").format(
                     where_sql
                 ),
-                (sorted(tool_ids),),
+                (sorted(tool_ids), acting),
             )
             return {row["tool_id"] for row in cur.fetchall()}
 
-    def get_tool_including_trashed(self, tool_id: str) -> dict | None:
+    def get_tool_including_trashed(
+        self, tool_id: str, *, account_id: str | None = None
+    ) -> dict | None:
         """Return an exact registry tool tombstone without making it live."""
         with self._cursor() as cur:
-            cur.execute("SELECT * FROM registry_tools WHERE tool_id = %s", (tool_id,))
+            owner = resolve_catalog_owner(cur, "tool", tool_id, account_id=account_id)
+            if owner is None:
+                return None
+            cur.execute(
+                "SELECT * FROM registry_tools WHERE owner_key = %s AND tool_id = %s",
+                (owner, tool_id),
+            )
             row = cur.fetchone()
             return dict(row) if row else None
 
@@ -571,12 +645,18 @@ class RegistryDBStoreToolsMixin:
                 "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
                 (f"registry_tool:{tool_id}",),
             )
+            requested_owner = str(persisted_account_id or "").strip()
+            # The save replaces the requested owner's row; a platform row with the
+            # id is the row every account sees, so a save for an account meets it
+            # (and is refused below) instead of creating a second row.
             cur.execute(
                 """SELECT account_id, project_id, scope_kind
                      FROM registry_tools
-                    WHERE tool_id = %s
+                    WHERE tool_id = %s AND (owner_key = %s OR owner_key = '')
+                    ORDER BY (owner_key = '')
+                    LIMIT 1
                     FOR UPDATE""",
-                (tool_id,),
+                (tool_id, requested_owner),
             )
             existing_raw = cur.fetchone()
             existing_ownership: tuple[str, str, str] | None = None
@@ -600,26 +680,43 @@ class RegistryDBStoreToolsMixin:
             if existing_ownership is not None and existing_ownership != requested_ownership:
                 raise ValueError("registry tool ownership cannot be changed by upsert")
             is_new = existing_ownership is None
-            cur.execute(
-                psycopg_runtime.sql.SQL("""INSERT INTO registry_tools ({columns})
-                    VALUES ({values})
-                    ON CONFLICT (tool_id) DO UPDATE SET
-                        {updates}{clear_deleted_assignments}""").format(
-                    columns=psycopg_runtime.sql.SQL(", ").join(
-                        psycopg_runtime.sql.Identifier(column) for column in columns
-                    ),
-                    values=psycopg_runtime.sql.SQL(", ").join(
-                        psycopg_runtime.sql.Placeholder(column) for column in columns
-                    ),
-                    updates=psycopg_runtime.sql.SQL(", ").join(update_assignments),
-                    clear_deleted_assignments=clear_deleted_assignments,
-                ),
-                row_payload,
-            )
+            if not is_new:
+                require_catalog_row_writable(
+                    "tool", tool_id, existing_ownership[0], acting_account(requested_owner)
+                )
+            with catalog_id_conflicts_as_create_conflict("tool", tool_id):
+                self._upsert_tool_row(
+                    cur, columns, update_assignments, clear_deleted_assignments, row_payload
+                )
             self._log_change_cur(
-                cur, "tool", tool_id, "create" if is_new else "update", snapshot, author
+                cur,
+                "tool",
+                tool_id,
+                "create" if is_new else "update",
+                snapshot,
+                author,
+                owner_account_id=owner_key_account_id(requested_owner),
             )
         self._trigger_public_contract_projection_sync()
+
+    @staticmethod
+    def _upsert_tool_row(cur, columns, update_assignments, clear_deleted_assignments, row_payload):
+        cur.execute(
+            psycopg_runtime.sql.SQL("""INSERT INTO registry_tools ({columns})
+                VALUES ({values})
+                ON CONFLICT (owner_key, tool_id) DO UPDATE SET
+                    {updates}{clear_deleted_assignments}""").format(
+                columns=psycopg_runtime.sql.SQL(", ").join(
+                    psycopg_runtime.sql.Identifier(column) for column in columns
+                ),
+                values=psycopg_runtime.sql.SQL(", ").join(
+                    psycopg_runtime.sql.Placeholder(column) for column in columns
+                ),
+                updates=psycopg_runtime.sql.SQL(", ").join(update_assignments),
+                clear_deleted_assignments=clear_deleted_assignments,
+            ),
+            row_payload,
+        )
 
     def get_tool_catalog_entry(self, tool_id: str) -> dict | None:
         from core.application.registry.tool_manifest import ToolManifest
@@ -648,14 +745,18 @@ class RegistryDBStoreToolsMixin:
         from core.application.registry.tool_manifest import ToolManifest
 
         with self._cursor() as cur:
+            agent_owner = resolve_catalog_owner(cur, "agent", agent_id)
+            if agent_owner is None:
+                return []
             cur.execute(
                 """SELECT DISTINCT t.*,
                           'direct' AS source
                    FROM registry_tools t
-                   JOIN registry_agent_tools at ON at.tool_id = t.tool_id
-                   WHERE at.agent_id = %s
+                   JOIN registry_agent_tools at
+                     ON at.tool_owner = t.owner_key AND at.tool_id = t.tool_id
+                   WHERE at.agent_owner = %s AND at.agent_id = %s
                    ORDER BY t.tool_id""",
-                (agent_id,),
+                (agent_owner, agent_id),
             )
             rows = [dict(r) for r in cur.fetchall()]
 
@@ -675,33 +776,51 @@ class RegistryDBStoreToolsMixin:
                 )
         return catalog
 
-    def delete_tool(self, tool_id: str, author: str = "admin") -> None:
-        snapshot = self.get_tool(tool_id)
+    def delete_tool(
+        self, tool_id: str, author: str = "admin", *, account_id: str | None = None
+    ) -> None:
+        snapshot = self.get_tool(tool_id, account_id=account_id)
         if not snapshot:
             raise KeyError(f"Tool '{tool_id}' not found")
         has_deleted_at = self._column_exists("registry_tools", "deleted_at")
         has_deleted_by = self._column_exists("registry_tools", "deleted_by")
         with self._transaction() as cur:
+            owner = self._tool_write_owner(cur, tool_id, account_id=account_id, snapshot=snapshot)
             if has_deleted_at and has_deleted_by:
                 cur.execute(
-                    "UPDATE registry_tools SET deleted_at = NOW(), deleted_by = %s WHERE tool_id = %s AND deleted_at IS NULL",
-                    (author, tool_id),
+                    "UPDATE registry_tools SET deleted_at = NOW(), deleted_by = %s"
+                    " WHERE owner_key = %s AND tool_id = %s AND deleted_at IS NULL",
+                    (author, owner, tool_id),
                 )
             elif has_deleted_at:
                 cur.execute(
-                    "UPDATE registry_tools SET deleted_at = NOW() WHERE tool_id = %s AND deleted_at IS NULL",
-                    (tool_id,),
+                    "UPDATE registry_tools SET deleted_at = NOW()"
+                    " WHERE owner_key = %s AND tool_id = %s AND deleted_at IS NULL",
+                    (owner, tool_id),
                 )
             else:
-                cur.execute("DELETE FROM registry_tools WHERE tool_id = %s", (tool_id,))
-            self._log_change_cur(cur, "tool", tool_id, "delete", snapshot, author)
+                cur.execute(
+                    "DELETE FROM registry_tools WHERE owner_key = %s AND tool_id = %s",
+                    (owner, tool_id),
+                )
+            self._log_change_cur(
+                cur,
+                "tool",
+                tool_id,
+                "delete",
+                snapshot,
+                author,
+                owner_account_id=owner_key_account_id(owner),
+            )
         self._trigger_public_contract_projection_sync()
 
-    def toggle_tool(self, tool_id: str) -> bool:
-        with self._cursor() as cur:
+    def toggle_tool(self, tool_id: str, *, account_id: str | None = None) -> bool:
+        with self._transaction() as cur:
+            owner = self._tool_write_owner(cur, tool_id, account_id=account_id, live_only=False)
             cur.execute(
-                "UPDATE registry_tools SET enabled = NOT enabled WHERE tool_id = %s RETURNING enabled",
-                (tool_id,),
+                "UPDATE registry_tools SET enabled = NOT enabled"
+                " WHERE owner_key = %s AND tool_id = %s RETURNING enabled",
+                (owner, tool_id),
             )
             row = cur.fetchone()
             if not row:
@@ -710,10 +829,10 @@ class RegistryDBStoreToolsMixin:
         self._trigger_public_contract_projection_sync()
         return enabled
 
-    def get_agents_using_tool(self, tool_id: str) -> list[str]:
+    def get_agents_using_tool(self, tool_id: str, *, account_id: str | None = None) -> list[str]:
+        """Agents the acting account sees that use the tool *tool_id* names for it."""
         with self._cursor() as cur:
-            cur.execute(
-                "SELECT DISTINCT agent_id FROM registry_agent_tools WHERE tool_id = %s ORDER BY agent_id",
-                (tool_id,),
-            )
-            return [r["agent_id"] for r in cur.fetchall()]
+            owner = resolve_catalog_owner(cur, "tool", tool_id, account_id=account_id)
+            if owner is None:
+                return []
+            return self._agents_using_tool_cur(cur, owner, tool_id, account_id)

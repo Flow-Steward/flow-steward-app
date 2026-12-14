@@ -111,7 +111,11 @@ def _system_registry_account_id(
     ).strip()
     scope_kind = str(data.get("scope_kind") or "system").strip() or "system"
     if scope_kind == "system" and not normalized_project_id and not normalized_source_install_id:
-        return DEFAULT_ACCOUNT_ID
+        # A row saved without an account belongs to the account the request or
+        # job acts for; only a caller with no account writes the installation's.
+        from core.application.registry.workflow_account import bound_workflow_account
+
+        return str(bound_workflow_account() or "").strip() or DEFAULT_ACCOUNT_ID
     return None
 
 

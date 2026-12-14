@@ -2,6 +2,7 @@
 # mypy: ignore-errors
 from __future__ import annotations
 
+from .catalog_owner import resolve_catalog_owner
 from .db_store_common import *  # NOSONAR
 from .workflow_account import bound_workflow_account, workflow_owner
 
@@ -289,7 +290,9 @@ class RegistryDBStoreBlocksMixin:
         source_kind: str,
         source_ref: str,
         block_key: str = "",
+        account_id: Any = None,
     ) -> None:
+        """Check the block's source exists in the block's account (own or platform)."""
         kind = str(source_kind or "").strip().lower()
         ref = str(source_ref or "").strip()
         if not kind or not ref:
@@ -302,20 +305,18 @@ class RegistryDBStoreBlocksMixin:
                 skill_id = str(skill_id or "").strip()
                 if not agent_id or not skill_id:
                     raise ValueError("agent source_ref must be 'agent_id::skill_id'")
-                cur.execute("SELECT 1 AS ok FROM registry_agents WHERE agent_id = %s", (agent_id,))
-                if not cur.fetchone():
+                agent_owner = resolve_catalog_owner(cur, "agent", agent_id, account_id=account_id)
+                if agent_owner is None:
                     raise ValueError(f"source_ref references unknown agent '{agent_id}'")
-                cur.execute(
-                    "SELECT 1 AS ok FROM registry_skills WHERE skill_id = %s",
-                    (skill_id,),
-                )
-                if not cur.fetchone():
+                skill_owner = resolve_catalog_owner(cur, "skill", skill_id, account_id=account_id)
+                if skill_owner is None:
                     raise ValueError(f"source_ref references unknown skill '{skill_id}'")
                 cur.execute(
                     """SELECT 1 AS ok
                        FROM registry_agent_skills
-                       WHERE agent_id = %s AND skill_id = %s""",
-                    (agent_id, skill_id),
+                       WHERE agent_owner = %s AND agent_id = %s
+                         AND skill_owner = %s AND skill_id = %s""",
+                    (agent_owner, agent_id, skill_owner, skill_id),
                 )
                 if not cur.fetchone():
                     raise ValueError(
@@ -324,11 +325,9 @@ class RegistryDBStoreBlocksMixin:
                 return
 
             # Transitional forms: either agent_id or skill_id must resolve.
-            cur.execute("SELECT 1 AS ok FROM registry_agents WHERE agent_id = %s", (ref,))
-            if cur.fetchone():
+            if resolve_catalog_owner(cur, "agent", ref, account_id=account_id) is not None:
                 return
-            cur.execute("SELECT 1 AS ok FROM registry_skills WHERE skill_id = %s", (ref,))
-            if cur.fetchone():
+            if resolve_catalog_owner(cur, "skill", ref, account_id=account_id) is not None:
                 return
             raise ValueError(
                 f"source_ref '{ref}' does not reference an existing agent_id or skill_id"
@@ -344,8 +343,7 @@ class RegistryDBStoreBlocksMixin:
             raise ValueError(f"source_ref references unknown workflow '{ref}'")
 
         if kind == "connector":
-            cur.execute("SELECT 1 AS ok FROM registry_tools WHERE tool_id = %s", (ref,))
-            if cur.fetchone():
+            if resolve_catalog_owner(cur, "tool", ref, account_id=account_id) is not None:
                 return
             raise ValueError(f"source_ref references unknown connector/tool '{ref}'")
 
@@ -587,6 +585,7 @@ class RegistryDBStoreBlocksMixin:
                     source_kind=str(snapshot["source_kind"]),
                     source_ref=str(snapshot["source_ref"]),
                     block_key=block_key,
+                    account_id=snapshot.get("account_id"),
                 )
             columns = [
                 "block_key",

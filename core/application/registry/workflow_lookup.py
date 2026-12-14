@@ -24,7 +24,9 @@ def get_registry_artifact_row(
 
     getter = getattr(db_store, platform_getter, None)
     if callable(getter):
-        with _account_binding(account_id if artifact_kind == "workflow" else None):
+        # Agent, skill and tool ids are account-qualified too (ADR 0084, section
+        # 11): the getter resolves the id in the account it is bound to.
+        with _account_binding(account_id):
             row = getter(normalized)
         if isinstance(row, dict):
             if artifact_kind == "skill" and _is_skill_projection_anchor(row):

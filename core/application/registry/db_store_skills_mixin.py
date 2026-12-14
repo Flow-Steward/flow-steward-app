@@ -7,6 +7,14 @@ from contextlib import AbstractContextManager
 from typing import Any
 
 from core.application.registry.catalog_categories import catalog_category
+from core.application.registry.catalog_owner import (
+    acting_account,
+    catalog_id_conflicts_as_create_conflict,
+    owner_account_id,
+    require_catalog_row_writable,
+    resolve_catalog_owner,
+    row_owner_key,
+)
 from core.application.registry.db_store_common import (
     BUILDER_METADATA_JSONB_EXCLUDED_BUILDER_METADATA_SQL,
     BUILDER_METADATA_JSONB_S_VALUE,
@@ -49,10 +57,67 @@ class RegistryDBStoreSkillsMixin:
         ):
             raise ValueError("Install-owned projected skills are read-only")
 
-    def get_skill(self, skill_id: str) -> dict | None:
+    def _skill_owner_cur(
+        self,
+        cur,
+        skill_id: str,
+        *,
+        account_id: str | None = None,
+        owner_key: str | None = None,
+        live_only: bool = False,
+    ) -> str | None:
+        """The owner key of the skill *skill_id* names (exact *owner_key* wins)."""
+        if owner_key is not None:
+            return str(owner_key).strip()
+        return resolve_catalog_owner(
+            cur, "skill", skill_id, account_id=account_id, live_only=live_only
+        )
+
+    def _skill_write_owner(
+        self,
+        cur,
+        skill_id: str,
+        *,
+        account_id: str | None = None,
+        live_only: bool = True,
+        snapshot: dict | None = None,
+    ) -> str:
+        """The owner key a change of *skill_id* writes; a platform row only from the installation.
+
+        *snapshot* is the row the caller already read in the acting account; its
+        owner is the row's owner.
+        """
+        if isinstance(snapshot, dict):
+            owner = row_owner_key(snapshot)
+            require_catalog_row_writable("skill", skill_id, owner, acting_account(account_id))
+            return owner
+        owner = self._skill_owner_cur(cur, skill_id, account_id=account_id, live_only=live_only)
+        if owner is None:
+            raise KeyError(f"Skill '{skill_id}' not found")
+        require_catalog_row_writable("skill", skill_id, owner, acting_account(account_id))
+        return owner
+
+    @staticmethod
+    def _agents_using_skill_cur(cur, owner: str, skill_id: str, acting: str) -> list[str]:
+        """Agents the acting account sees that use the skill (all, without an account)."""
+        visible_sql = " AND (agent_owner = %s OR agent_owner = '')" if acting else ""
+        params: tuple = (owner, skill_id, acting) if acting else (owner, skill_id)
+        cur.execute(
+            "SELECT DISTINCT agent_id FROM registry_agent_skills"
+            " WHERE skill_owner = %s AND skill_id = %s" + visible_sql + " ORDER BY agent_id",
+            params,
+        )
+        using = [str(r.get("agent_id") or "").strip() for r in cur.fetchall()]
+        return [agent_id for agent_id in using if agent_id]
+
+    def get_skill(self, skill_id: str, *, account_id: str | None = None) -> dict | None:
+        """The skill *skill_id* names in the acting account (own row, else platform)."""
         with self._cursor() as cur:
-            conditions = ["skill_id = %s"]
-            params: list[Any] = [skill_id]
+            owner = self._skill_owner_cur(cur, skill_id, account_id=account_id, live_only=True)
+            if owner is None:
+                return None
+            conditions = ["owner_key = %s", "skill_id = %s"]
+            params: list[Any] = [owner, skill_id]
             if self._column_exists("registry_skills", "deleted_at"):
                 conditions.append(SQL_DELETED_AT_IS_NULL)
             where_sql = psycopg_runtime.sql.SQL(SQL_AND).join(
@@ -73,9 +138,9 @@ class RegistryDBStoreSkillsMixin:
                    FROM registry_skill_inputs i
                    LEFT JOIN registry_data_contracts dc
                      ON dc.account_id = i.contract_account_id AND dc.contract_id = i.contract_id
-                   WHERE i.skill_id = %s
+                   WHERE i.skill_owner = %s AND i.skill_id = %s
                    ORDER BY i.sort_order""",
-                (skill_id,),
+                (owner, skill_id),
             )
             cap["_inputs"] = [dict(r) for r in cur.fetchall()]
             cur.execute(
@@ -84,17 +149,14 @@ class RegistryDBStoreSkillsMixin:
                    FROM registry_skill_outputs o
                    LEFT JOIN registry_data_contracts dc
                      ON dc.account_id = o.contract_account_id AND dc.contract_id = o.contract_id
-                   WHERE o.skill_id = %s
+                   WHERE o.skill_owner = %s AND o.skill_id = %s
                    ORDER BY o.sort_order""",
-                (skill_id,),
+                (owner, skill_id),
             )
             cap["_outputs"] = [dict(r) for r in cur.fetchall()]
-            cur.execute(
-                "SELECT DISTINCT agent_id FROM registry_agent_skills WHERE skill_id = %s ORDER BY agent_id",
-                (skill_id,),
+            using_agents = self._agents_using_skill_cur(
+                cur, owner, skill_id, acting_account(account_id)
             )
-            using_agents = [str(r.get("agent_id") or "").strip() for r in cur.fetchall()]
-            using_agents = [agent_id for agent_id in using_agents if agent_id]
             cap["using_agents"] = using_agents
             cap["_agents"] = using_agents
             cap["agents"] = using_agents
@@ -146,7 +208,7 @@ class RegistryDBStoreSkillsMixin:
                 },
             )
             caps = [dict(r) for r in cur.fetchall()]
-            cap_ids = [c["skill_id"] for c in caps]
+            cap_ids = sorted({c["skill_id"] for c in caps})
             if cap_ids:
                 cur.execute(
                     """SELECT i.*, dc.display_name AS contract_display_name, dc.kind AS contract_kind,
@@ -158,9 +220,10 @@ class RegistryDBStoreSkillsMixin:
                        ORDER BY i.skill_id, i.sort_order""",
                     (cap_ids,),
                 )
-                inputs_by_cap: dict[str, list] = {}
+                inputs_by_cap: dict[tuple[str, str], list] = {}
                 for r in cur.fetchall():
-                    inputs_by_cap.setdefault(r["skill_id"], []).append(dict(r))
+                    key = (str(r.get("skill_owner") or ""), r["skill_id"])
+                    inputs_by_cap.setdefault(key, []).append(dict(r))
                 cur.execute(
                     """SELECT o.*, dc.display_name AS contract_display_name, dc.kind AS contract_kind,
                               dc.schema_json AS contract_schema, dc.enabled AS contract_enabled
@@ -171,12 +234,14 @@ class RegistryDBStoreSkillsMixin:
                        ORDER BY o.skill_id, o.sort_order""",
                     (cap_ids,),
                 )
-                outputs_by_cap: dict[str, list] = {}
+                outputs_by_cap: dict[tuple[str, str], list] = {}
                 for r in cur.fetchall():
-                    outputs_by_cap.setdefault(r["skill_id"], []).append(dict(r))
+                    key = (str(r.get("skill_owner") or ""), r["skill_id"])
+                    outputs_by_cap.setdefault(key, []).append(dict(r))
                 for c in caps:
-                    c["_inputs"] = inputs_by_cap.get(c["skill_id"], [])
-                    c["_outputs"] = outputs_by_cap.get(c["skill_id"], [])
+                    key = (str(c.get("owner_key") or ""), c["skill_id"])
+                    c["_inputs"] = inputs_by_cap.get(key, [])
+                    c["_outputs"] = outputs_by_cap.get(key, [])
             return caps
 
     def list_skills_summary(
@@ -369,8 +434,9 @@ class RegistryDBStoreSkillsMixin:
     def save_skill(self, data: dict, author: str = "admin", *, create_only: bool = False) -> None:
         """Upsert a skill; *create_only* inserts it or raises, never touching an existing row."""
         skill_id = data["skill_id"]
-        self._assert_skill_anchor_mutable(self.get_skill(skill_id), author=author)
-        is_new = not self._exists("registry_skills", "skill_id", skill_id)
+        self._assert_skill_anchor_mutable(
+            self.get_skill(skill_id, account_id=data.get("account_id")), author=author
+        )
         expected_inputs = data.get("expected_inputs")
         if expected_inputs is None:
             expected_inputs = data.get("_inputs", [])
@@ -391,14 +457,19 @@ class RegistryDBStoreSkillsMixin:
             clear_deleted_assignments += psycopg_runtime.sql.SQL(", deleted_by = NULL")
 
         with self._transaction() as cur:
+            owner = self._skill_save_owner(cur, skill_id, data, create_only=create_only)
+            is_new = owner["existing"] is None
+            owner_key = owner["owner_key"]
             if create_only:
                 # Claim the id before the full write: a taken id, even one in Trash,
                 # fails here instead of being updated (or restored) by the upsert.
-                cur.execute(
-                    """INSERT INTO registry_skills (skill_id, display_name)
-                       VALUES (%s, %s) ON CONFLICT (skill_id) DO NOTHING RETURNING skill_id""",
-                    (skill_id, data.get("display_name", skill_id)),
-                )
+                with catalog_id_conflicts_as_create_conflict("skill", skill_id):
+                    cur.execute(
+                        """INSERT INTO registry_skills (skill_id, display_name, account_id)
+                           VALUES (%s, %s, %s)
+                           ON CONFLICT (owner_key, skill_id) DO NOTHING RETURNING skill_id""",
+                        (skill_id, data.get("display_name", skill_id), owner_account_id(owner_key)),
+                    )
                 if cur.fetchone() is None:
                     raise RegistryCreateConflictError("skill", skill_id)
             payload = {
@@ -418,7 +489,7 @@ class RegistryDBStoreSkillsMixin:
                 "skill_type": str(data.get("skill_type") or "secondary").strip() or "secondary",
             }
             optional_columns = [
-                ("account_id", _system_registry_account_id(data)),
+                ("account_id", owner_account_id(owner_key)),
                 ("project_id", str(data.get("project_id") or "").strip() or None),
                 ("scope_kind", str(data.get("scope_kind") or "system").strip() or "system"),
                 ("source_install_id", str(data.get("source_install_id") or "").strip() or None),
@@ -445,147 +516,118 @@ class RegistryDBStoreSkillsMixin:
             for column_name, column_value in optional_columns:
                 if column_name in optional_column_names:
                     payload[column_name] = column_value
-            if has_skill_type:
-                cur.execute(
-                    psycopg_runtime.sql.SQL(
-                        """INSERT INTO registry_skills
-                       (skill_id, version, display_name, description, enabled,
-                        category, instructions, prompt_template, examples, tags, input_schema, output_schema,
-                        skill_type{builder_column}{optional_columns})
-                       VALUES (%(skill_id)s, %(version)s, %(display_name)s, %(description)s, %(enabled)s,
-                               %(category)s, %(instructions)s, %(prompt_template)s, %(examples)s, %(tags)s, %(input_schema)s, %(output_schema)s,
-                               %(skill_type)s{builder_value}{optional_values})
-                       ON CONFLICT (skill_id) DO UPDATE SET
-                           version = EXCLUDED.version,
-                           display_name = EXCLUDED.display_name,
-                           description = EXCLUDED.description,
-                           enabled = EXCLUDED.enabled,
-                           category = EXCLUDED.category,
-                           instructions = EXCLUDED.instructions,
-                           prompt_template = EXCLUDED.prompt_template,
-                           examples = EXCLUDED.examples,
-                           tags = EXCLUDED.tags,
-                           input_schema = EXCLUDED.input_schema,
-                           output_schema = EXCLUDED.output_schema,
-                           skill_type = EXCLUDED.skill_type{builder_update}{optional_updates}{clear_deleted_assignments}"""
-                    ).format(
-                        clear_deleted_assignments=clear_deleted_assignments,
-                        builder_column=psycopg_runtime.sql.SQL(BUILDER_METADATA_JSONB_VALUE)
-                        if has_builder_metadata
-                        else psycopg_runtime.sql.SQL(""),
-                        builder_value=psycopg_runtime.sql.SQL(BUILDER_METADATA_JSONB_S_VALUE)
-                        if has_builder_metadata
-                        else psycopg_runtime.sql.SQL(""),
-                        builder_update=psycopg_runtime.sql.SQL(
-                            BUILDER_METADATA_JSONB_EXCLUDED_BUILDER_METADATA_SQL
-                        )
-                        if has_builder_metadata
-                        else psycopg_runtime.sql.SQL(""),
-                        optional_columns=psycopg_runtime.sql.SQL(
-                            "".join(f", {column}" for column in optional_column_names)
-                        ),
-                        optional_values=psycopg_runtime.sql.SQL(
-                            "".join(f", %({column})s" for column in optional_column_names)
-                        ),
-                        optional_updates=psycopg_runtime.sql.SQL(
-                            "".join(
-                                f", {column} = EXCLUDED.{column}"
-                                for column in optional_column_names
-                                # The live row keeps its owner: an upsert never
-                                # moves a skill into another account (ADR 0020).
-                                if column != "account_id"
+            with catalog_id_conflicts_as_create_conflict("skill", skill_id):
+                if has_skill_type:
+                    cur.execute(
+                        psycopg_runtime.sql.SQL(
+                            """INSERT INTO registry_skills
+                           (skill_id, version, display_name, description, enabled,
+                            category, instructions, prompt_template, examples, tags, input_schema, output_schema,
+                            skill_type{builder_column}{optional_columns})
+                           VALUES (%(skill_id)s, %(version)s, %(display_name)s, %(description)s, %(enabled)s,
+                                   %(category)s, %(instructions)s, %(prompt_template)s, %(examples)s, %(tags)s, %(input_schema)s, %(output_schema)s,
+                                   %(skill_type)s{builder_value}{optional_values})
+                           ON CONFLICT (owner_key, skill_id) DO UPDATE SET
+                               version = EXCLUDED.version,
+                               display_name = EXCLUDED.display_name,
+                               description = EXCLUDED.description,
+                               enabled = EXCLUDED.enabled,
+                               category = EXCLUDED.category,
+                               instructions = EXCLUDED.instructions,
+                               prompt_template = EXCLUDED.prompt_template,
+                               examples = EXCLUDED.examples,
+                               tags = EXCLUDED.tags,
+                               input_schema = EXCLUDED.input_schema,
+                               output_schema = EXCLUDED.output_schema,
+                               skill_type = EXCLUDED.skill_type{builder_update}{optional_updates}{clear_deleted_assignments}"""
+                        ).format(
+                            clear_deleted_assignments=clear_deleted_assignments,
+                            builder_column=psycopg_runtime.sql.SQL(BUILDER_METADATA_JSONB_VALUE)
+                            if has_builder_metadata
+                            else psycopg_runtime.sql.SQL(""),
+                            builder_value=psycopg_runtime.sql.SQL(BUILDER_METADATA_JSONB_S_VALUE)
+                            if has_builder_metadata
+                            else psycopg_runtime.sql.SQL(""),
+                            builder_update=psycopg_runtime.sql.SQL(
+                                BUILDER_METADATA_JSONB_EXCLUDED_BUILDER_METADATA_SQL
                             )
+                            if has_builder_metadata
+                            else psycopg_runtime.sql.SQL(""),
+                            optional_columns=psycopg_runtime.sql.SQL(
+                                "".join(f", {column}" for column in optional_column_names)
+                            ),
+                            optional_values=psycopg_runtime.sql.SQL(
+                                "".join(f", %({column})s" for column in optional_column_names)
+                            ),
+                            optional_updates=psycopg_runtime.sql.SQL(
+                                "".join(
+                                    f", {column} = EXCLUDED.{column}"
+                                    for column in optional_column_names
+                                    # The live row keeps its owner: an upsert never
+                                    # moves a skill into another account (ADR 0020).
+                                    if column != "account_id"
+                                )
+                            ),
                         ),
-                    ),
-                    payload,
-                )
-            else:
-                cur.execute(
-                    psycopg_runtime.sql.SQL(
-                        """INSERT INTO registry_skills
-                       (skill_id, version, display_name, description, enabled,
-                        category, instructions, prompt_template, examples, tags, input_schema, output_schema{builder_column}{optional_columns})
-                       VALUES (%(skill_id)s, %(version)s, %(display_name)s, %(description)s, %(enabled)s,
-                               %(category)s, %(instructions)s, %(prompt_template)s, %(examples)s, %(tags)s, %(input_schema)s, %(output_schema)s{builder_value}{optional_values})
-                       ON CONFLICT (skill_id) DO UPDATE SET
-                           version = EXCLUDED.version,
-                           display_name = EXCLUDED.display_name,
-                           description = EXCLUDED.description,
-                           enabled = EXCLUDED.enabled,
-                           category = EXCLUDED.category,
-                           instructions = EXCLUDED.instructions,
-                           prompt_template = EXCLUDED.prompt_template,
-                           examples = EXCLUDED.examples,
-                           tags = EXCLUDED.tags,
-                           input_schema = EXCLUDED.input_schema,
-                           output_schema = EXCLUDED.output_schema{builder_update}{optional_updates}{clear_deleted_assignments}"""
-                    ).format(
-                        clear_deleted_assignments=clear_deleted_assignments,
-                        builder_column=psycopg_runtime.sql.SQL(BUILDER_METADATA_JSONB_VALUE)
-                        if has_builder_metadata
-                        else psycopg_runtime.sql.SQL(""),
-                        builder_value=psycopg_runtime.sql.SQL(BUILDER_METADATA_JSONB_S_VALUE)
-                        if has_builder_metadata
-                        else psycopg_runtime.sql.SQL(""),
-                        builder_update=psycopg_runtime.sql.SQL(
-                            BUILDER_METADATA_JSONB_EXCLUDED_BUILDER_METADATA_SQL
-                        )
-                        if has_builder_metadata
-                        else psycopg_runtime.sql.SQL(""),
-                        optional_columns=psycopg_runtime.sql.SQL(
-                            "".join(f", {column}" for column in optional_column_names)
-                        ),
-                        optional_values=psycopg_runtime.sql.SQL(
-                            "".join(f", %({column})s" for column in optional_column_names)
-                        ),
-                        optional_updates=psycopg_runtime.sql.SQL(
-                            "".join(
-                                f", {column} = EXCLUDED.{column}"
-                                for column in optional_column_names
-                                # The live row keeps its owner: an upsert never
-                                # moves a skill into another account (ADR 0020).
-                                if column != "account_id"
+                        payload,
+                    )
+                else:
+                    cur.execute(
+                        psycopg_runtime.sql.SQL(
+                            """INSERT INTO registry_skills
+                           (skill_id, version, display_name, description, enabled,
+                            category, instructions, prompt_template, examples, tags, input_schema, output_schema{builder_column}{optional_columns})
+                           VALUES (%(skill_id)s, %(version)s, %(display_name)s, %(description)s, %(enabled)s,
+                                   %(category)s, %(instructions)s, %(prompt_template)s, %(examples)s, %(tags)s, %(input_schema)s, %(output_schema)s{builder_value}{optional_values})
+                           ON CONFLICT (owner_key, skill_id) DO UPDATE SET
+                               version = EXCLUDED.version,
+                               display_name = EXCLUDED.display_name,
+                               description = EXCLUDED.description,
+                               enabled = EXCLUDED.enabled,
+                               category = EXCLUDED.category,
+                               instructions = EXCLUDED.instructions,
+                               prompt_template = EXCLUDED.prompt_template,
+                               examples = EXCLUDED.examples,
+                               tags = EXCLUDED.tags,
+                               input_schema = EXCLUDED.input_schema,
+                               output_schema = EXCLUDED.output_schema{builder_update}{optional_updates}{clear_deleted_assignments}"""
+                        ).format(
+                            clear_deleted_assignments=clear_deleted_assignments,
+                            builder_column=psycopg_runtime.sql.SQL(BUILDER_METADATA_JSONB_VALUE)
+                            if has_builder_metadata
+                            else psycopg_runtime.sql.SQL(""),
+                            builder_value=psycopg_runtime.sql.SQL(BUILDER_METADATA_JSONB_S_VALUE)
+                            if has_builder_metadata
+                            else psycopg_runtime.sql.SQL(""),
+                            builder_update=psycopg_runtime.sql.SQL(
+                                BUILDER_METADATA_JSONB_EXCLUDED_BUILDER_METADATA_SQL
                             )
+                            if has_builder_metadata
+                            else psycopg_runtime.sql.SQL(""),
+                            optional_columns=psycopg_runtime.sql.SQL(
+                                "".join(f", {column}" for column in optional_column_names)
+                            ),
+                            optional_values=psycopg_runtime.sql.SQL(
+                                "".join(f", %({column})s" for column in optional_column_names)
+                            ),
+                            optional_updates=psycopg_runtime.sql.SQL(
+                                "".join(
+                                    f", {column} = EXCLUDED.{column}"
+                                    for column in optional_column_names
+                                    # The live row keeps its owner: an upsert never
+                                    # moves a skill into another account (ADR 0020).
+                                    if column != "account_id"
+                                )
+                            ),
                         ),
-                    ),
-                    payload,
-                )
-            # Sync inputs
-            cur.execute("DELETE FROM registry_skill_inputs WHERE skill_id = %s", (skill_id,))
-            for i, inp in enumerate(expected_inputs):
-                cur.execute(
-                    """INSERT INTO registry_skill_inputs
-                       (skill_id, name, type, description, required, sort_order, contract_id, contract_account_id)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
-                    (
-                        skill_id,
-                        inp.get("name", ""),
-                        inp.get("type", "text"),
-                        inp.get("description", ""),
-                        inp.get("required", False),
-                        i,
-                        inp.get("contract_id") or None,
-                        self._skill_contract_owner_cur(cur, skill_id, inp.get("contract_id")),
-                    ),
-                )
-            # Sync outputs
-            cur.execute("DELETE FROM registry_skill_outputs WHERE skill_id = %s", (skill_id,))
-            for i, out in enumerate(expected_outputs):
-                cur.execute(
-                    """INSERT INTO registry_skill_outputs
-                       (skill_id, name, type, description, sort_order, required, contract_id, contract_account_id)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
-                    (
-                        skill_id,
-                        out.get("name", ""),
-                        out.get("type", "text"),
-                        out.get("description", ""),
-                        i,
-                        out.get("required", True),
-                        out.get("contract_id") or None,
-                        self._skill_contract_owner_cur(cur, skill_id, out.get("contract_id")),
-                    ),
-                )
+                        payload,
+                    )
+            self._replace_skill_contract_rows(
+                cur, "registry_skill_inputs", skill_id, owner_key, expected_inputs
+            )
+            self._replace_skill_contract_rows(
+                cur, "registry_skill_outputs", skill_id, owner_key, expected_outputs
+            )
             self._log_change_cur(
                 cur,
                 "skill",
@@ -593,41 +635,108 @@ class RegistryDBStoreSkillsMixin:
                 "create" if is_new else "update",
                 data,
                 author,
+                owner_account_id=owner_account_id(owner_key),
             )
         self._trigger_public_contract_projection_sync()
 
-    def delete_skill(self, skill_id: str, author: str = "admin") -> None:
-        snapshot = self.get_skill(skill_id)
+    def _skill_save_owner(self, cur, skill_id: str, data: dict, *, create_only: bool) -> dict:
+        """The owner key a save writes, and the owner of the row it replaces, if any.
+
+        The save acts for the account *data* names, else the bound one. It replaces
+        that account's own row or a platform row with the id (only the installation
+        account changes a platform row); otherwise it creates a row for the account
+        the data names (the bound one, else the installation).
+        """
+        acting = acting_account(data.get("account_id"))
+        existing = resolve_catalog_owner(cur, "skill", skill_id, account_id=acting)
+        if existing is not None:
+            if create_only:
+                raise RegistryCreateConflictError("skill", skill_id)
+            require_catalog_row_writable("skill", skill_id, existing, acting)
+            return {"owner_key": existing, "existing": existing}
+        return {
+            "owner_key": str(_system_registry_account_id(data) or "").strip(),
+            "existing": None,
+        }
+
+    def _replace_skill_contract_rows(
+        self, cur, table: str, skill_id: str, owner: str, rows: list[dict]
+    ) -> None:
+        """Replace a skill's input or output rows (keyed by the skill's owner)."""
+        outputs = table == "registry_skill_outputs"
+        cur.execute(
+            f"DELETE FROM {table} WHERE skill_owner = %s AND skill_id = %s",  # nosec B608 - fixed identifiers
+            (owner, skill_id),
+        )
+        for i, row in enumerate(rows):
+            cur.execute(
+                f"""INSERT INTO {table}
+                   (skill_owner, skill_id, name, type, description, required, sort_order,
+                    contract_id, contract_account_id)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",  # nosec B608 - fixed identifiers
+                (
+                    owner,
+                    skill_id,
+                    row.get("name", ""),
+                    row.get("type", "text"),
+                    row.get("description", ""),
+                    row.get("required", outputs),
+                    i,
+                    row.get("contract_id") or None,
+                    self._skill_contract_owner_cur(cur, owner, row.get("contract_id")),
+                ),
+            )
+
+    def delete_skill(
+        self, skill_id: str, author: str = "admin", *, account_id: str | None = None
+    ) -> None:
+        snapshot = self.get_skill(skill_id, account_id=account_id)
         if not snapshot:
             raise KeyError(f"Skill '{skill_id}' not found")
         self._assert_skill_anchor_mutable(snapshot, author=author)
         has_deleted_at = self._column_exists("registry_skills", "deleted_at")
         has_deleted_by = self._column_exists("registry_skills", "deleted_by")
         with self._transaction() as cur:
+            owner = self._skill_write_owner(cur, skill_id, account_id=account_id, snapshot=snapshot)
             if has_deleted_at and has_deleted_by:
                 cur.execute(
-                    "UPDATE registry_skills SET deleted_at = NOW(), deleted_by = %s WHERE skill_id = %s AND deleted_at IS NULL",
-                    (author, skill_id),
+                    "UPDATE registry_skills SET deleted_at = NOW(), deleted_by = %s"
+                    " WHERE owner_key = %s AND skill_id = %s AND deleted_at IS NULL",
+                    (author, owner, skill_id),
                 )
             elif has_deleted_at:
                 cur.execute(
-                    "UPDATE registry_skills SET deleted_at = NOW() WHERE skill_id = %s AND deleted_at IS NULL",
-                    (skill_id,),
+                    "UPDATE registry_skills SET deleted_at = NOW()"
+                    " WHERE owner_key = %s AND skill_id = %s AND deleted_at IS NULL",
+                    (owner, skill_id),
                 )
             else:
-                cur.execute("DELETE FROM registry_skills WHERE skill_id = %s", (skill_id,))
-            self._log_change_cur(cur, "skill", skill_id, "delete", snapshot, author)
+                cur.execute(
+                    "DELETE FROM registry_skills WHERE owner_key = %s AND skill_id = %s",
+                    (owner, skill_id),
+                )
+            self._log_change_cur(
+                cur,
+                "skill",
+                skill_id,
+                "delete",
+                snapshot,
+                author,
+                owner_account_id=owner_account_id(owner),
+            )
         self._trigger_public_contract_projection_sync()
 
-    def toggle_skill(self, skill_id: str) -> bool:
-        snapshot = self.get_skill(skill_id)
+    def toggle_skill(self, skill_id: str, *, account_id: str | None = None) -> bool:
+        snapshot = self.get_skill(skill_id, account_id=account_id)
         if not snapshot:
             raise KeyError(f"Skill '{skill_id}' not found")
         self._assert_skill_anchor_mutable(snapshot)
         with self._transaction() as cur:
+            owner = self._skill_write_owner(cur, skill_id, account_id=account_id, snapshot=snapshot)
             cur.execute(
-                "UPDATE registry_skills SET enabled = NOT enabled WHERE skill_id = %s RETURNING enabled",
-                (skill_id,),
+                "UPDATE registry_skills SET enabled = NOT enabled"
+                " WHERE owner_key = %s AND skill_id = %s RETURNING enabled",
+                (owner, skill_id),
             )
             row = cur.fetchone()
             if not row:
@@ -635,29 +744,52 @@ class RegistryDBStoreSkillsMixin:
             enabled = row["enabled"]
             snapshot = dict(snapshot)
             snapshot["enabled"] = enabled
-            self._log_change_cur(cur, "skill", skill_id, "update", snapshot, "admin")
+            self._log_change_cur(
+                cur,
+                "skill",
+                skill_id,
+                "update",
+                snapshot,
+                "admin",
+                owner_account_id=owner_account_id(owner),
+            )
         self._trigger_public_contract_projection_sync()
         return enabled
 
-    def get_agents_using_skill(self, skill_id: str) -> list[str]:
+    def get_agents_using_skill(self, skill_id: str, *, account_id: str | None = None) -> list[str]:
+        """Agents the acting account sees that use the skill *skill_id* names for it."""
         with self._cursor() as cur:
-            cur.execute(
-                "SELECT DISTINCT agent_id FROM registry_agent_skills WHERE skill_id = %s ORDER BY agent_id",
-                (skill_id,),
-            )
-            return [r["agent_id"] for r in cur.fetchall()]
+            owner = self._skill_owner_cur(cur, skill_id, account_id=account_id)
+            if owner is None:
+                return []
+            return self._agents_using_skill_cur(cur, owner, skill_id, acting_account(account_id))
 
-    def get_skill_dependents(self, skill_id: str, *, limit: int = 26) -> list[dict]:
+    def get_skill_dependents(
+        self, skill_id: str, *, limit: int = 26, account_id: str | None = None
+    ) -> list[dict]:
+        """What uses the skill: agents, workflow steps and published blocks.
+
+        An account's skill is used only within that account. A platform skill may
+        be used by every account, and every use is listed, so removing it is
+        blocked while any account uses it.
+        """
         bounded_limit = max(1, min(int(limit), 100))
         with self._cursor() as cur:
+            owner = self._skill_owner_cur(cur, skill_id, account_id=account_id)
+            if owner is None:
+                return []
+            step_account_sql = " AND s.account_id = %s" if owner else ""
+            block_account_sql = " AND b.account_id = %s" if owner else ""
+            account_params: tuple = (owner,) if owner else ()
             cur.execute(
-                """SELECT dependency_kind, dependency_id
+                f"""SELECT dependency_kind, dependency_id
                    FROM (
                        SELECT 'agent'::text AS dependency_kind,
                               a.agent_id::text AS dependency_id
                        FROM registry_agent_skills relation
-                       JOIN registry_agents a ON a.agent_id = relation.agent_id
-                       WHERE relation.skill_id = %s
+                       JOIN registry_agents a
+                         ON a.owner_key = relation.agent_owner AND a.agent_id = relation.agent_id
+                       WHERE relation.skill_owner = %s AND relation.skill_id = %s
 
                        UNION
 
@@ -665,23 +797,31 @@ class RegistryDBStoreSkillsMixin:
                               CONCAT(s.owner_workflow_id, '/', s.step_id)::text
                                   AS dependency_id
                        FROM registry_workflow_steps s
-                       WHERE s.skill_id = %s
+                       WHERE s.skill_id = %s{step_account_sql}
 
                        UNION
 
                        SELECT 'published_block'::text AS dependency_kind,
                               block_key::text AS dependency_id
-                       FROM registry_published_block_contracts
+                       FROM registry_published_block_contracts b
                        WHERE source_kind = 'agent'
-                         AND split_part(source_ref, '::', 2) = %s
+                         AND split_part(source_ref, '::', 2) = %s{block_account_sql}
                    ) dependencies
                    ORDER BY dependency_kind, dependency_id
-                   LIMIT %s""",
-                (skill_id, skill_id, skill_id, bounded_limit),
+                   LIMIT %s""",  # nosec B608 - fixed identifiers
+                (
+                    owner,
+                    skill_id,
+                    skill_id,
+                    *account_params,
+                    skill_id,
+                    *account_params,
+                    bounded_limit,
+                ),
             )
             return [dict(row) for row in cur.fetchall()]
 
-    def _skill_contract_owner_cur(self, cur, skill_id: str, contract_id: Any) -> str | None:
+    def _skill_contract_owner_cur(self, cur, skill_owner: str, contract_id: Any) -> str | None:
         """The account of the data contract a skill input or output names.
 
         A skill may only name a data contract of its own account; a skill without
@@ -691,9 +831,7 @@ class RegistryDBStoreSkillsMixin:
         normalized = str(contract_id or "").strip()
         if not normalized:
             return None
-        cur.execute("SELECT account_id FROM registry_skills WHERE skill_id = %s", (skill_id,))
-        row = cur.fetchone()
-        owner = platform_catalog_owner((row or {}).get("account_id"))
+        owner = platform_catalog_owner(owner_account_id(skill_owner))
         cur.execute(
             "SELECT 1 AS ok FROM registry_data_contracts "
             "WHERE account_id = %s AND contract_id = %s FOR KEY SHARE",
@@ -703,54 +841,64 @@ class RegistryDBStoreSkillsMixin:
             raise ValueError(f"Referenced data contract '{normalized}' does not exist")
         return owner
 
-    def get_skill_inputs(self, skill_id: str) -> list[dict]:
+    def _skill_contract_read(self, table: str, skill_id: str, columns: str) -> list[dict]:
         with self._cursor() as cur:
+            owner = self._skill_owner_cur(cur, skill_id)
+            if owner is None:
+                return []
             cur.execute(
-                """SELECT i.*, dc.display_name AS contract_display_name, dc.kind AS contract_kind,
-                          dc.schema_json AS contract_schema, dc.enabled AS contract_enabled
-                   FROM registry_skill_inputs i
+                f"""SELECT {columns}, dc.display_name AS contract_display_name,
+                          dc.kind AS contract_kind, dc.schema_json AS contract_schema,
+                          dc.enabled AS contract_enabled
+                   FROM {table} r
                    LEFT JOIN registry_data_contracts dc
-                     ON dc.account_id = i.contract_account_id AND dc.contract_id = i.contract_id
-                   WHERE i.skill_id = %s
-                   ORDER BY i.sort_order""",
-                (skill_id,),
+                     ON dc.account_id = r.contract_account_id AND dc.contract_id = r.contract_id
+                   WHERE r.skill_owner = %s AND r.skill_id = %s
+                   ORDER BY r.sort_order""",  # nosec B608 - fixed identifiers
+                (owner, skill_id),
             )
             return [dict(r) for r in cur.fetchall()]
 
-    def set_skill_inputs(self, skill_id: str, inputs: list[dict]) -> None:
+    def get_skill_inputs(self, skill_id: str) -> list[dict]:
+        return self._skill_contract_read("registry_skill_inputs", skill_id, "r.*")
+
+    def _set_skill_contract(self, skill_id: str, rows: list[dict], *, outputs: bool) -> None:
         snapshot = self.get_skill(skill_id)
         if not snapshot:
             raise KeyError(f"Skill '{skill_id}' not found")
         self._assert_skill_anchor_mutable(snapshot)
-        schema = self._build_contract_schema(inputs)
+        for row in rows:
+            if not str((row or {}).get("name") or "").strip():
+                raise KeyError("name")
+        schema = self._build_contract_schema(rows)
+        table = "registry_skill_outputs" if outputs else "registry_skill_inputs"
+        schema_column = "output_schema" if outputs else "input_schema"
         with self._transaction() as cur:
-            cur.execute("DELETE FROM registry_skill_inputs WHERE skill_id = %s", (skill_id,))
-            for i, inp in enumerate(inputs):
-                cur.execute(
-                    """INSERT INTO registry_skill_inputs
-                       (skill_id, name, type, description, required, sort_order, contract_id, contract_account_id)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
-                    (
-                        skill_id,
-                        inp["name"],
-                        inp.get("type", "text"),
-                        inp.get("description", ""),
-                        inp.get("required", False),
-                        i,
-                        inp.get("contract_id") or None,
-                        self._skill_contract_owner_cur(cur, skill_id, inp.get("contract_id")),
-                    ),
-                )
+            owner = self._skill_write_owner(cur, skill_id, snapshot=snapshot)
+            self._replace_skill_contract_rows(cur, table, skill_id, owner, rows)
             cur.execute(
-                "UPDATE registry_skills SET input_schema = %s WHERE skill_id = %s",
-                (json.dumps(schema), skill_id),
+                f"UPDATE registry_skills SET {schema_column} = %s"  # nosec B608 - fixed identifiers
+                " WHERE owner_key = %s AND skill_id = %s",
+                (json.dumps(schema), owner, skill_id),
             )
             snapshot = dict(snapshot)
-            snapshot["expected_inputs"] = list(inputs)
-            snapshot["_inputs"] = list(inputs)
-            snapshot["input_schema"] = schema
-            self._log_change_cur(cur, "skill", skill_id, "update", snapshot, "admin")
+            key = "outputs" if outputs else "inputs"
+            snapshot[f"expected_{key}"] = list(rows)
+            snapshot[f"_{key}"] = list(rows)
+            snapshot[schema_column] = schema
+            self._log_change_cur(
+                cur,
+                "skill",
+                skill_id,
+                "update",
+                snapshot,
+                "admin",
+                owner_account_id=owner_account_id(owner),
+            )
         self._trigger_public_contract_projection_sync()
+
+    def set_skill_inputs(self, skill_id: str, inputs: list[dict]) -> None:
+        self._set_skill_contract(skill_id, inputs, outputs=False)
 
     def _projected_skill_outputs(self, skill_id: str) -> list[dict]:
         if not str(skill_id or "").startswith("extension."):
@@ -775,18 +923,7 @@ class RegistryDBStoreSkillsMixin:
         ]
 
     def get_skill_outputs(self, skill_id: str) -> list[dict]:
-        with self._cursor() as cur:
-            cur.execute(
-                """SELECT o.*, dc.display_name AS contract_display_name, dc.kind AS contract_kind,
-                          dc.schema_json AS contract_schema, dc.enabled AS contract_enabled
-                   FROM registry_skill_outputs o
-                   LEFT JOIN registry_data_contracts dc
-                     ON dc.account_id = o.contract_account_id AND dc.contract_id = o.contract_id
-                   WHERE o.skill_id = %s
-                   ORDER BY o.sort_order""",
-                (skill_id,),
-            )
-            rows = [dict(r) for r in cur.fetchall()]
+        rows = self._skill_contract_read("registry_skill_outputs", skill_id, "r.*")
         return rows or self._projected_skill_outputs(skill_id)
 
     def get_skill_contract(self, skill_id: str) -> dict:
@@ -799,19 +936,11 @@ class RegistryDBStoreSkillsMixin:
 
         Returns empty contract (no required_fields) if skill has no outputs defined.
         """
-        with self._cursor() as cur:
-            cur.execute(
-                """SELECT o.name, o.type, o.description, o.required, o.contract_id,
-                          dc.display_name AS contract_display_name, dc.kind AS contract_kind,
-                          dc.schema_json AS contract_schema, dc.enabled AS contract_enabled
-                   FROM registry_skill_outputs o
-                   LEFT JOIN registry_data_contracts dc
-                     ON dc.account_id = o.contract_account_id AND dc.contract_id = o.contract_id
-                   WHERE o.skill_id = %s
-                   ORDER BY o.sort_order""",
-                (skill_id,),
-            )
-            rows = [dict(r) for r in cur.fetchall()]
+        rows = self._skill_contract_read(
+            "registry_skill_outputs",
+            skill_id,
+            "r.name, r.type, r.description, r.required, r.contract_id",
+        )
         rows = rows or self._projected_skill_outputs(skill_id)
         return {
             "skill_id": skill_id,
@@ -821,36 +950,4 @@ class RegistryDBStoreSkillsMixin:
         }
 
     def set_skill_outputs(self, skill_id: str, outputs: list[dict]) -> None:
-        snapshot = self.get_skill(skill_id)
-        if not snapshot:
-            raise KeyError(f"Skill '{skill_id}' not found")
-        self._assert_skill_anchor_mutable(snapshot)
-        schema = self._build_contract_schema(outputs)
-        with self._transaction() as cur:
-            cur.execute("DELETE FROM registry_skill_outputs WHERE skill_id = %s", (skill_id,))
-            for i, out in enumerate(outputs):
-                cur.execute(
-                    """INSERT INTO registry_skill_outputs
-                       (skill_id, name, type, description, sort_order, required, contract_id, contract_account_id)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
-                    (
-                        skill_id,
-                        out["name"],
-                        out.get("type", "text"),
-                        out.get("description", ""),
-                        i,
-                        out.get("required", True),
-                        out.get("contract_id") or None,
-                        self._skill_contract_owner_cur(cur, skill_id, out.get("contract_id")),
-                    ),
-                )
-            cur.execute(
-                "UPDATE registry_skills SET output_schema = %s WHERE skill_id = %s",
-                (json.dumps(schema), skill_id),
-            )
-            snapshot = dict(snapshot)
-            snapshot["expected_outputs"] = list(outputs)
-            snapshot["_outputs"] = list(outputs)
-            snapshot["output_schema"] = schema
-            self._log_change_cur(cur, "skill", skill_id, "update", snapshot, "admin")
-        self._trigger_public_contract_projection_sync()
+        self._set_skill_contract(skill_id, outputs, outputs=True)

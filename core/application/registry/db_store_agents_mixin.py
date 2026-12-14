@@ -10,8 +10,16 @@ from core.application.registry.agent_relationship_errors import (  # re-exported
     new_readiness_errors,
 )
 from core.application.registry.catalog_categories import catalog_category
-from core.application.registry.db_store_agent_contract_mixin import (
-    RegistryDBStoreAgentContractMixin,
+from core.application.registry.catalog_owner import (
+    acting_account,
+    catalog_id_conflicts_as_create_conflict,
+    owner_account_id,
+    require_catalog_row_writable,
+    resolve_catalog_owner,
+    row_owner_key,
+)
+from core.application.registry.db_store_agent_relationships_mixin import (
+    RegistryDBStoreAgentRelationshipsMixin,
 )
 
 from .db_store_common import *  # NOSONAR
@@ -20,7 +28,7 @@ from .db_store_common import *  # NOSONAR
 _REMOVED_AGENT_COLUMNS = ("phases",)
 
 
-class RegistryDBStoreAgentsMixin(RegistryDBStoreAgentContractMixin):
+class RegistryDBStoreAgentsMixin(RegistryDBStoreAgentRelationshipsMixin):
     @staticmethod
     def _agent_row(row: Any) -> dict:
         """An agent row without the columns agents no longer have.
@@ -34,66 +42,14 @@ class RegistryDBStoreAgentsMixin(RegistryDBStoreAgentContractMixin):
             agent.pop(column, None)
         return agent
 
-    @staticmethod
-    def _lock_agent_relationship_parent(cur, agent_id: str) -> dict:
-        """Serialize every relationship writer on the owning agent row."""
-        cur.execute(
-            "SELECT agent_id, account_id, enabled FROM registry_agents"
-            " WHERE agent_id = %s FOR UPDATE",
-            (agent_id,),
-        )
-        row = cur.fetchone()
-        if not row:
-            raise KeyError(f"Agent '{agent_id}' not found")
-        return dict(row)
-
-    @staticmethod
-    def _require_relationship_capabilities_in_scope(
-        cur,
-        *,
-        account_id: str,
-        table_name: str,
-        id_column: str,
-        values: list[str],
-    ) -> None:
-        if not values:
-            return
-        if account_id:
-            cur.execute(
-                f"""SELECT {id_column} FROM {table_name}
-                    WHERE {id_column} = ANY(%s)
-                      AND deleted_at IS NULL
-                      AND (account_id IS NULL OR account_id = %s)""",
-                (values, account_id),
-            )
-        else:
-            cur.execute(
-                f"""SELECT {id_column} FROM {table_name}
-                    WHERE {id_column} = ANY(%s)
-                      AND deleted_at IS NULL
-                      AND account_id IS NULL""",
-                (values,),
-            )
-        visible = {str(row.get(id_column) or "") for row in cur.fetchall()}
-        missing = [value for value in values if value not in visible]
-        if missing:
-            raise AgentRelationshipValidationError(
-                {
-                    "valid": False,
-                    "errors": [
-                        {
-                            "message": "Skill or tool is outside the agent account scope",
-                            "ids": missing,
-                        }
-                    ],
-                    "warnings": [],
-                }
-            )
-
-    def get_agent(self, agent_id: str) -> dict | None:
+    def get_agent(self, agent_id: str, *, account_id: str | None = None) -> dict | None:
+        """The agent *agent_id* names in the acting account (own row, else platform)."""
         with self._cursor() as cur:
-            conditions = ["a.agent_id = %s"]
-            params: list[Any] = [agent_id]
+            owner = self._agent_owner_cur(cur, agent_id, account_id=account_id, live_only=True)
+            if owner is None:
+                return None
+            conditions = ["a.owner_key = %s", "a.agent_id = %s"]
+            params: list[Any] = [owner, agent_id]
             if self._column_exists("registry_agents", "deleted_at"):
                 conditions.append(A_DELETED_AT_IS_NULL_VALUE)
             where_sql = SQL_AND.join(conditions)
@@ -111,8 +67,8 @@ class RegistryDBStoreAgentsMixin(RegistryDBStoreAgentContractMixin):
             cur.execute(
                 """SELECT skill_id, skill_prompt, sort_order
                    FROM registry_agent_skills
-                   WHERE agent_id = %s ORDER BY sort_order""",
-                (agent_id,),
+                   WHERE agent_owner = %s AND agent_id = %s ORDER BY sort_order""",
+                (owner, agent_id),
             )
             agent["_skills"] = [dict(r) for r in cur.fetchall()]
             agent["skills"] = agent["_skills"]
@@ -120,20 +76,22 @@ class RegistryDBStoreAgentsMixin(RegistryDBStoreAgentContractMixin):
             cur.execute(
                 """SELECT tool_id, sort_order
                    FROM registry_agent_tools
-                   WHERE agent_id = %s ORDER BY sort_order""",
-                (agent_id,),
+                   WHERE agent_owner = %s AND agent_id = %s ORDER BY sort_order""",
+                (owner, agent_id),
             )
             agent["_tools"] = [dict(r) for r in cur.fetchall()]
             agent["tools"] = agent["_tools"]
             # Attach structured I/O
             cur.execute(
-                "SELECT * FROM registry_agent_inputs WHERE agent_id = %s ORDER BY sort_order",
-                (agent_id,),
+                "SELECT * FROM registry_agent_inputs"
+                " WHERE agent_owner = %s AND agent_id = %s ORDER BY sort_order",
+                (owner, agent_id),
             )
             agent["_inputs"] = [dict(r) for r in cur.fetchall()]
             cur.execute(
-                "SELECT * FROM registry_agent_outputs WHERE agent_id = %s ORDER BY sort_order",
-                (agent_id,),
+                "SELECT * FROM registry_agent_outputs"
+                " WHERE agent_owner = %s AND agent_id = %s ORDER BY sort_order",
+                (owner, agent_id),
             )
             agent["_outputs"] = [dict(r) for r in cur.fetchall()]
             self._canonicalize_agent_prompts(agent)
@@ -156,35 +114,42 @@ class RegistryDBStoreAgentsMixin(RegistryDBStoreAgentContractMixin):
             )
             agents = [self._agent_row(r) for r in cur.fetchall()]
 
-            # Batch-fetch skills and tools for all agents
-            agent_ids = [a["agent_id"] for a in agents]
+            # Batch-fetch skills and tools for all agents, keyed by (owner, id).
+            agent_ids = sorted({a["agent_id"] for a in agents})
             if agent_ids:
                 cur.execute(
-                    """SELECT agent_id, skill_id, skill_prompt, sort_order
+                    """SELECT agent_owner, agent_id, skill_id, skill_prompt, sort_order
                        FROM registry_agent_skills
                        WHERE agent_id = ANY(%s)
-                       ORDER BY agent_id, sort_order""",
+                       ORDER BY agent_owner, agent_id, sort_order""",
                     (agent_ids,),
                 )
-                caps_by_agent: dict[str, list] = {}
+                caps_by_agent: dict[tuple[str, str], list] = {}
                 for r in cur.fetchall():
-                    caps_by_agent.setdefault(r["agent_id"], []).append(dict(r))
+                    key = (str(r.get("agent_owner") or ""), r["agent_id"])
+                    item = dict(r)
+                    item.pop("agent_owner", None)
+                    caps_by_agent.setdefault(key, []).append(item)
 
                 cur.execute(
-                    """SELECT agent_id, tool_id, sort_order
+                    """SELECT agent_owner, agent_id, tool_id, sort_order
                        FROM registry_agent_tools
                        WHERE agent_id = ANY(%s)
-                       ORDER BY agent_id, sort_order""",
+                       ORDER BY agent_owner, agent_id, sort_order""",
                     (agent_ids,),
                 )
-                tools_by_agent: dict[str, list] = {}
+                tools_by_agent: dict[tuple[str, str], list] = {}
                 for r in cur.fetchall():
-                    tools_by_agent.setdefault(r["agent_id"], []).append(dict(r))
+                    key = (str(r.get("agent_owner") or ""), r["agent_id"])
+                    item = dict(r)
+                    item.pop("agent_owner", None)
+                    tools_by_agent.setdefault(key, []).append(item)
 
                 for a in agents:
-                    a["_skills"] = caps_by_agent.get(a["agent_id"], [])
+                    key = (str(a.get("owner_key") or ""), a["agent_id"])
+                    a["_skills"] = caps_by_agent.get(key, [])
                     a["skills"] = a["_skills"]
-                    a["_tools"] = tools_by_agent.get(a["agent_id"], [])
+                    a["_tools"] = tools_by_agent.get(key, [])
                     a["tools"] = a["_tools"]
                     self._canonicalize_agent_prompts(a)
                     self._apply_agent_composition_fields(a)
@@ -252,6 +217,7 @@ class RegistryDBStoreAgentsMixin(RegistryDBStoreAgentContractMixin):
                     FROM registry_agents a
                     LEFT JOIN (
                         SELECT
+                            ac.agent_owner,
                             ac.agent_id,
                             string_agg(
                                 COALESCE(c.display_name, ac.skill_id),
@@ -260,14 +226,19 @@ class RegistryDBStoreAgentsMixin(RegistryDBStoreAgentContractMixin):
                             ) AS skill_names,
                             COUNT(*)::INT AS skill_count
                         FROM registry_agent_skills ac
-                        LEFT JOIN registry_skills c ON c.skill_id = ac.skill_id
-                        GROUP BY ac.agent_id
-                    ) cap_summary ON cap_summary.agent_id = a.agent_id
+                        LEFT JOIN registry_skills c
+                          ON c.owner_key = ac.skill_owner AND c.skill_id = ac.skill_id
+                        GROUP BY ac.agent_owner, ac.agent_id
+                    ) cap_summary
+                      ON cap_summary.agent_owner = a.owner_key
+                     AND cap_summary.agent_id = a.agent_id
                     LEFT JOIN (
-                        SELECT agent_id, COUNT(*)::INT AS tool_count
+                        SELECT agent_owner, agent_id, COUNT(*)::INT AS tool_count
                         FROM registry_agent_tools
-                        GROUP BY agent_id
-                    ) tool_summary ON tool_summary.agent_id = a.agent_id
+                        GROUP BY agent_owner, agent_id
+                    ) tool_summary
+                      ON tool_summary.agent_owner = a.owner_key
+                     AND tool_summary.agent_id = a.agent_id
                     {where_sql}
                     ORDER BY a.agent_id""",
                 {
@@ -288,7 +259,6 @@ class RegistryDBStoreAgentsMixin(RegistryDBStoreAgentContractMixin):
         """Upsert an agent; *create_only* inserts it or raises, never touching an existing row."""
         agent_id = data["agent_id"]
         refuse_agent_phases(data)
-        is_new = not self._exists("registry_agents", "agent_id", agent_id)
         prompts = strip_agent_output_format(data.get("prompts") or {})
         cap_prompts = dict(prompts.get("skill_prompts") or {})
         prompts.pop("skill_prompts", None)
@@ -300,6 +270,9 @@ class RegistryDBStoreAgentsMixin(RegistryDBStoreAgentContractMixin):
         builder_metadata = normalize_builder_metadata(data.get("builder_metadata_jsonb"))
 
         with self._transaction() as cur:
+            owner = self._agent_save_owner(cur, agent_id, data, create_only=create_only)
+            is_new = owner.get("existing") is None
+            owner_key = owner["owner_key"]
             payload = {
                 "agent_id": agent_id,
                 "version": data.get("version", "1.0.0"),
@@ -345,7 +318,7 @@ class RegistryDBStoreAgentsMixin(RegistryDBStoreAgentContractMixin):
             optional_columns = [
                 ("builder_metadata_jsonb", payload.get("builder_metadata_jsonb")),
                 ("category", catalog_category(data.get("category"))),
-                ("account_id", _system_registry_account_id(data)),
+                ("account_id", owner_account_id(owner_key)),
                 ("project_id", str(data.get("project_id") or "").strip() or None),
                 ("scope_kind", str(data.get("scope_kind") or "system").strip() or "system"),
                 ("source_install_id", str(data.get("source_install_id") or "").strip() or None),
@@ -378,66 +351,62 @@ class RegistryDBStoreAgentsMixin(RegistryDBStoreAgentContractMixin):
                 if create_only
                 else f"DO UPDATE SET {', '.join(updates)}"  # nosec B608 - fixed column names
             )
-            cur.execute(
-                f"""INSERT INTO registry_agents ({", ".join(columns)})
-                    VALUES ({", ".join(f"%({column})s" for column in columns)})
-                    ON CONFLICT (agent_id) {conflict_sql}""",
-                payload,
-            )
+            with catalog_id_conflicts_as_create_conflict("agent", agent_id):
+                cur.execute(
+                    f"""INSERT INTO registry_agents ({", ".join(columns)})
+                        VALUES ({", ".join(f"%({column})s" for column in columns)})
+                        ON CONFLICT (owner_key, agent_id) {conflict_sql}""",
+                    payload,
+                )
             if create_only and cur.fetchone() is None:
                 raise RegistryCreateConflictError("agent", agent_id)
             if sync_relationships:
-                agent = self._lock_agent_relationship_parent(cur, agent_id)
+                agent = self._lock_agent_relationship_parent(cur, agent_id, owner_key=owner_key)
                 relationship_account_id = str(agent.get("account_id") or "")
                 caps = self._unique_relationship_ids(skills)
                 tools = self._unique_relationship_ids(data.get("tools", []))
-                self._require_relationship_capabilities_in_scope(
+                skill_owners = self._require_relationship_capabilities_in_scope(
                     cur,
                     account_id=relationship_account_id,
                     table_name="registry_skills",
                     id_column="skill_id",
                     values=caps,
                 )
-                self._require_relationship_capabilities_in_scope(
+                tool_owners = self._require_relationship_capabilities_in_scope(
                     cur,
                     account_id=relationship_account_id,
                     table_name="registry_tools",
                     id_column="tool_id",
                     values=tools,
                 )
-                cur.execute("DELETE FROM registry_agent_skills WHERE agent_id = %s", (agent_id,))
-                for i, cap_id in enumerate(caps):
-                    cur.execute(
-                        """INSERT INTO registry_agent_skills
-                           (agent_id, skill_id, sort_order, skill_prompt)
-                           VALUES (%s, %s, %s, %s)""",
-                        (agent_id, cap_id, i, cap_prompts.get(cap_id, "")),
-                    )
-                cur.execute("DELETE FROM registry_agent_tools WHERE agent_id = %s", (agent_id,))
-                for i, tool_id in enumerate(tools):
-                    cur.execute(
-                        """INSERT INTO registry_agent_tools (agent_id, tool_id, sort_order)
-                           VALUES (%s, %s, %s)""",
-                        (agent_id, tool_id, i),
-                    )
+                self._write_agent_relationship_rows(
+                    cur,
+                    agent_id=agent_id,
+                    agent_owner=owner_key,
+                    skills=caps,
+                    skill_owners=skill_owners,
+                    skill_prompts=cap_prompts,
+                    tools=tools,
+                    tool_owners=tool_owners,
+                )
                 changelog_snapshot = data
             else:
                 # PATCH does not own relationships. Materialize them while
                 # holding the same parent lock used by every relationship
                 # writer so the revision remains safe to restore later.
-                self._lock_agent_relationship_parent(cur, agent_id)
+                self._lock_agent_relationship_parent(cur, agent_id, owner_key=owner_key)
                 cur.execute(
                     """SELECT skill_id, skill_prompt, sort_order
                        FROM registry_agent_skills
-                       WHERE agent_id = %s ORDER BY sort_order, skill_id""",
-                    (agent_id,),
+                       WHERE agent_owner = %s AND agent_id = %s ORDER BY sort_order, skill_id""",
+                    (owner_key, agent_id),
                 )
                 skill_rows = [dict(row) for row in cur.fetchall()]
                 cur.execute(
                     """SELECT tool_id, sort_order
                        FROM registry_agent_tools
-                       WHERE agent_id = %s ORDER BY sort_order, tool_id""",
-                    (agent_id,),
+                       WHERE agent_owner = %s AND agent_id = %s ORDER BY sort_order, tool_id""",
+                    (owner_key, agent_id),
                 )
                 tool_rows = [dict(row) for row in cur.fetchall()]
                 skill_ids = [str(row.get("skill_id") or "") for row in skill_rows]
@@ -460,10 +429,18 @@ class RegistryDBStoreAgentsMixin(RegistryDBStoreAgentContractMixin):
                 # Materialization then derives inherited skill/tool I/O from the
                 # clone's own durable relationship rows before the changelog is saved.
                 if "structured_inputs" in data:
-                    self.set_agent_inputs(agent_id, list(data.get("structured_inputs") or []))
+                    self.set_agent_inputs(
+                        agent_id,
+                        list(data.get("structured_inputs") or []),
+                        owner_key=owner_key,
+                    )
                 if "structured_outputs" in data:
-                    self.set_agent_outputs(agent_id, list(data.get("structured_outputs") or []))
-                self.materialize_agent_contract(agent_id)
+                    self.set_agent_outputs(
+                        agent_id,
+                        list(data.get("structured_outputs") or []),
+                        owner_key=owner_key,
+                    )
+                self.materialize_agent_contract(agent_id, owner_key=owner_key)
             self._log_change_cur(
                 cur,
                 "agent",
@@ -471,37 +448,99 @@ class RegistryDBStoreAgentsMixin(RegistryDBStoreAgentContractMixin):
                 "create" if is_new else "update",
                 changelog_snapshot,
                 author,
+                owner_account_id=owner_account_id(owner_key),
             )
         self._trigger_public_contract_projection_sync()
 
-    def delete_agent(self, agent_id: str, author: str = "admin") -> None:
-        snapshot = self.get_agent(agent_id)
+    def _agent_save_owner(self, cur, agent_id: str, data: dict, *, create_only: bool) -> dict:
+        """The owner key a save writes, and the owner of the row it replaces, if any.
+
+        The save acts for the account *data* names, else the bound one. It
+        replaces that account's own row or a platform row with the id (only the
+        installation account changes a platform row); otherwise it creates a row
+        for the account the data names (the bound one, else the installation).
+        """
+        acting = acting_account(data.get("account_id"))
+        existing = resolve_catalog_owner(cur, "agent", agent_id, account_id=acting)
+        if existing is not None:
+            if create_only:
+                raise RegistryCreateConflictError("agent", agent_id)
+            require_catalog_row_writable("agent", agent_id, existing, acting)
+            return {"owner_key": existing, "existing": existing}
+        return {
+            "owner_key": str(_system_registry_account_id(data) or "").strip(),
+            "existing": None,
+        }
+
+    def _agent_write_owner(
+        self,
+        cur,
+        agent_id: str,
+        *,
+        account_id: str | None = None,
+        live_only: bool = True,
+        snapshot: dict | None = None,
+    ) -> str:
+        """The owner key a change of *agent_id* writes; a platform row only from the installation.
+
+        *snapshot* is the row the caller already read in the acting account; its
+        owner is the row's owner.
+        """
+        if isinstance(snapshot, dict):
+            owner = row_owner_key(snapshot)
+            require_catalog_row_writable("agent", agent_id, owner, acting_account(account_id))
+            return owner
+        owner = self._agent_owner_cur(cur, agent_id, account_id=account_id, live_only=live_only)
+        if owner is None:
+            raise KeyError(f"Agent '{agent_id}' not found")
+        require_catalog_row_writable("agent", agent_id, owner, acting_account(account_id))
+        return owner
+
+    def delete_agent(
+        self, agent_id: str, author: str = "admin", *, account_id: str | None = None
+    ) -> None:
+        snapshot = self.get_agent(agent_id, account_id=account_id)
         if not snapshot:
             raise KeyError(f"Agent '{agent_id}' not found")
         has_deleted_at = self._column_exists("registry_agents", "deleted_at")
         has_deleted_by = self._column_exists("registry_agents", "deleted_by")
         with self._transaction() as cur:
+            owner = self._agent_write_owner(cur, agent_id, account_id=account_id, snapshot=snapshot)
             if has_deleted_at and has_deleted_by:
                 cur.execute(
-                    "UPDATE registry_agents SET deleted_at = NOW(), deleted_by = %s WHERE agent_id = %s AND deleted_at IS NULL",
-                    (author, agent_id),
+                    "UPDATE registry_agents SET deleted_at = NOW(), deleted_by = %s"
+                    " WHERE owner_key = %s AND agent_id = %s AND deleted_at IS NULL",
+                    (author, owner, agent_id),
                 )
             elif has_deleted_at:
                 cur.execute(
-                    "UPDATE registry_agents SET deleted_at = NOW() WHERE agent_id = %s AND deleted_at IS NULL",
-                    (agent_id,),
+                    "UPDATE registry_agents SET deleted_at = NOW()"
+                    " WHERE owner_key = %s AND agent_id = %s AND deleted_at IS NULL",
+                    (owner, agent_id),
                 )
             else:
-                cur.execute("DELETE FROM registry_agents WHERE agent_id = %s", (agent_id,))
-            self._log_change_cur(cur, "agent", agent_id, "delete", snapshot, author)
+                cur.execute(
+                    "DELETE FROM registry_agents WHERE owner_key = %s AND agent_id = %s",
+                    (owner, agent_id),
+                )
+            self._log_change_cur(
+                cur,
+                "agent",
+                agent_id,
+                "delete",
+                snapshot,
+                author,
+                owner_account_id=owner_account_id(owner),
+            )
         self._trigger_public_contract_projection_sync()
 
-    def toggle_agent(self, agent_id: str) -> bool:
-        with self._cursor() as cur:
+    def toggle_agent(self, agent_id: str, *, account_id: str | None = None) -> bool:
+        with self._transaction() as cur:
+            owner = self._agent_write_owner(cur, agent_id, account_id=account_id, live_only=False)
             cur.execute(
                 """UPDATE registry_agents SET enabled = NOT enabled
-                   WHERE agent_id = %s RETURNING enabled""",
-                (agent_id,),
+                   WHERE owner_key = %s AND agent_id = %s RETURNING enabled""",
+                (owner, agent_id),
             )
             row = cur.fetchone()
             if not row:
@@ -510,490 +549,11 @@ class RegistryDBStoreAgentsMixin(RegistryDBStoreAgentContractMixin):
         self._trigger_public_contract_projection_sync()
         return enabled
 
-    def get_agent_skills(self, agent_id: str) -> list[dict]:
-        with self._cursor() as cur:
-            cur.execute(
-                """SELECT ac.skill_id, ac.sort_order, ac.skill_prompt,
-                          c.display_name, c.category, c.description, c.enabled
-                   FROM registry_agent_skills ac
-                   JOIN registry_skills c ON c.skill_id = ac.skill_id
-                   WHERE ac.agent_id = %s ORDER BY ac.sort_order""",
-                (agent_id,),
-            )
-            return [dict(r) for r in cur.fetchall()]
-
-    def list_agent_skill_pairs(
-        self,
-        agent_id: str | None = None,
-        enabled_only: bool = True,
-    ) -> list[dict]:
-        """Return valid agent+skill pairs for quick workflow step creation."""
-        where = []
-        params: list = []
-        if agent_id:
-            where.append("ac.agent_id = %s")
-            params.append(agent_id)
-        if enabled_only:
-            where.append(SQL_AGENT_ENABLED_TRUE)
-            where.append("c.enabled = true")
-
-        where_sql = f"WHERE {SQL_AND.join(where)}" if where else ""
-        with self._cursor() as cur:
-            cur.execute(
-                f"""
-                SELECT
-                    ac.agent_id,
-                    a.display_name AS agent_display_name,
-                    ac.skill_id,
-                    c.display_name AS skill_display_name,
-                    ac.sort_order
-                FROM registry_agent_skills ac
-                JOIN registry_agents a ON a.agent_id = ac.agent_id
-                JOIN registry_skills c ON c.skill_id = ac.skill_id
-                {where_sql}
-                ORDER BY ac.agent_id, ac.sort_order, ac.skill_id
-                """,
-                params,
-            )
-            rows = [dict(r) for r in cur.fetchall()]
-        for row in rows:
-            row["pair_id"] = f"{row['agent_id']}::{row['skill_id']}"
-        return rows
-
-    def add_agent_skill(
-        self,
-        agent_id: str,
-        skill_id: str,
-        prompt: str = "",
-        *,
-        validate_skill_compatibility=None,
-        validate_agent=None,
-    ) -> None:
-        """Commit a relationship only after supplied contract checks pass.
-
-        As with atomic relationship replacement, projection sync happens after
-        commit, never between inserting the mapping and validating it.
-        """
-        with self._transaction() as cur:
-            agent = self._lock_agent_relationship_parent(cur, agent_id)
-            self._require_relationship_capabilities_in_scope(
-                cur,
-                account_id=str(agent.get("account_id") or ""),
-                table_name="registry_skills",
-                id_column="skill_id",
-                values=[skill_id],
-            )
-            cur.execute(
-                "SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM registry_agent_skills WHERE agent_id = %s",
-                (agent_id,),
-            )
-            next_order = cur.fetchone()["next"]
-            cur.execute(
-                """INSERT INTO registry_agent_skills (agent_id, skill_id, sort_order, skill_prompt)
-                   VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING
-                   RETURNING agent_id""",
-                (agent_id, skill_id, next_order, prompt),
-            )
-            if cur.fetchone() is None:
-                raise AgentRelationshipConflictError("Skill already assigned")
-            if callable(validate_skill_compatibility):
-                validation = validate_skill_compatibility(self, agent_id, skill_id)
-                if not validation.get("valid", False):
-                    raise AgentRelationshipReadinessError(validation)
-            if callable(validate_agent):
-                validation = validate_agent(self, agent_id)
-                if not validation.get("valid", False):
-                    raise AgentRelationshipReadinessError(validation)
-            if callable(validate_skill_compatibility) or callable(validate_agent):
-                self.materialize_agent_contract(agent_id)
-        self._trigger_public_contract_projection_sync()
-
-    def remove_agent_skill(self, agent_id: str, skill_id: str, *, validate_agent=None) -> None:
-        """Remove one mapping; an enabled agent must stay as ready as it was.
-
-        With *validate_agent*, an enabled agent's readiness is checked before
-        and after the delete in the same transaction. A removal that adds a
-        readiness error (the last skill, say) is rolled back with
-        :class:`AgentRelationshipReadinessError`, the rule enabling and saving
-        an enabled agent already follow. An error the agent already had does
-        not block the removal, so a broken mapping can still be taken out.
-        """
-        with self._transaction() as cur:
-            agent = self._lock_agent_relationship_parent(cur, agent_id)
-            guarded = callable(validate_agent) and bool(agent.get("enabled"))
-            before = validate_agent(self, agent_id) if guarded else None
-            cur.execute(
-                "DELETE FROM registry_agent_skills WHERE agent_id = %s AND skill_id = %s",
-                (agent_id, skill_id),
-            )
-            if guarded:
-                after = validate_agent(self, agent_id)
-                if new_readiness_errors(before, after):
-                    raise AgentRelationshipReadinessError(after)
-        self._trigger_public_contract_projection_sync()
-
-    def reorder_agent_skills(self, agent_id: str, ordered_ids: list[str]) -> None:
-        with self._transaction() as cur:
-            self._lock_agent_relationship_parent(cur, agent_id)
-            for i, cap_id in enumerate(ordered_ids):
-                cur.execute(
-                    """UPDATE registry_agent_skills SET sort_order = %s
-                       WHERE agent_id = %s AND skill_id = %s""",
-                    (i, agent_id, cap_id),
-                )
-
-    def update_skill_prompt(self, agent_id: str, skill_id: str, prompt: str) -> None:
-        with self._transaction() as cur:
-            self._lock_agent_relationship_parent(cur, agent_id)
-            cur.execute(
-                """UPDATE registry_agent_skills SET skill_prompt = %s
-                   WHERE agent_id = %s AND skill_id = %s""",
-                (prompt, agent_id, skill_id),
-            )
-
-    def get_agent_tools(self, agent_id: str) -> list[dict]:
-        with self._cursor() as cur:
-            cur.execute(
-                """SELECT at.tool_id, at.sort_order,
-                          t.display_name, t.category, t.enabled
-                   FROM registry_agent_tools at
-                   JOIN registry_tools t ON t.tool_id = at.tool_id
-                   WHERE at.agent_id = %s ORDER BY at.sort_order""",
-                (agent_id,),
-            )
-            return [dict(r) for r in cur.fetchall()]
-
-    def add_agent_tool(self, agent_id: str, tool_id: str) -> None:
-        with self._transaction() as cur:
-            agent = self._lock_agent_relationship_parent(cur, agent_id)
-            self._require_relationship_capabilities_in_scope(
-                cur,
-                account_id=str(agent.get("account_id") or ""),
-                table_name="registry_tools",
-                id_column="tool_id",
-                values=[tool_id],
-            )
-            cur.execute(
-                "SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM registry_agent_tools WHERE agent_id = %s",
-                (agent_id,),
-            )
-            next_order = cur.fetchone()["next"]
-            cur.execute(
-                """INSERT INTO registry_agent_tools (agent_id, tool_id, sort_order)
-                   VALUES (%s, %s, %s) ON CONFLICT DO NOTHING
-                   RETURNING agent_id""",
-                (agent_id, tool_id, next_order),
-            )
-            if cur.fetchone() is None:
-                raise AgentRelationshipConflictError("Tool already assigned")
-
-    def remove_agent_tool(self, agent_id: str, tool_id: str) -> None:
-        with self._transaction() as cur:
-            self._lock_agent_relationship_parent(cur, agent_id)
-            cur.execute(
-                "DELETE FROM registry_agent_tools WHERE agent_id = %s AND tool_id = %s",
-                (agent_id, tool_id),
-            )
-
-    @staticmethod
-    def _unique_relationship_ids(values: list[str]) -> list[str]:
-        return list(
-            dict.fromkeys(str(value or "").strip() for value in values if str(value or "").strip())
-        )
-
-    def replace_agent_relationships(
-        self,
-        agent_id: str,
-        *,
-        expected_skill_ids: list[str],
-        expected_tool_ids: list[str],
-        skill_ids: list[str],
-        tool_ids: list[str],
-        validate_skill_compatibility=None,
-        validate_agent=None,
-    ) -> dict:
-        """CAS-replace skills and tools in one transaction.
-
-        Existing per-skill prompts are retained for skills that remain assigned.
-        The expected lists are the optimistic concurrency token: an order or
-        membership change made by another editor rejects the whole operation.
-        """
-        expected_skills = self._unique_relationship_ids(expected_skill_ids)
-        expected_tools = self._unique_relationship_ids(expected_tool_ids)
-        desired_skills = self._unique_relationship_ids(skill_ids)
-        desired_tools = self._unique_relationship_ids(tool_ids)
-        with self._transaction() as cur:
-            agent = self._lock_agent_relationship_parent(cur, agent_id)
-            account_id = str(agent.get("account_id") or "")
-            self._require_relationship_capabilities_in_scope(
-                cur,
-                account_id=account_id,
-                table_name="registry_skills",
-                id_column="skill_id",
-                values=desired_skills,
-            )
-            self._require_relationship_capabilities_in_scope(
-                cur,
-                account_id=account_id,
-                table_name="registry_tools",
-                id_column="tool_id",
-                values=desired_tools,
-            )
-            cur.execute(
-                """SELECT skill_id, skill_prompt FROM registry_agent_skills
-                   WHERE agent_id = %s ORDER BY sort_order, skill_id""",
-                (agent_id,),
-            )
-            skill_rows = [dict(row) for row in cur.fetchall()]
-            cur.execute(
-                """SELECT tool_id FROM registry_agent_tools
-                   WHERE agent_id = %s ORDER BY sort_order, tool_id""",
-                (agent_id,),
-            )
-            tool_rows = [dict(row) for row in cur.fetchall()]
-            current_skills = [str(row.get("skill_id") or "") for row in skill_rows]
-            current_tools = [str(row.get("tool_id") or "") for row in tool_rows]
-            if current_skills != expected_skills or current_tools != expected_tools:
-                raise AgentRelationshipConflictError(
-                    "Agent relationships changed; reload and retry"
-                )
-            if current_skills == desired_skills and current_tools == desired_tools:
-                return {
-                    "status": "no_change",
-                    "skills": self.get_agent_skills(agent_id),
-                    "tools": self.get_agent_tools(agent_id),
-                }
-
-            prompts = {
-                str(row.get("skill_id") or ""): str(row.get("skill_prompt") or "")
-                for row in skill_rows
-            }
-            cur.execute("DELETE FROM registry_agent_skills WHERE agent_id = %s", (agent_id,))
-            for sort_order, skill_id in enumerate(desired_skills):
-                cur.execute(
-                    """INSERT INTO registry_agent_skills
-                       (agent_id, skill_id, sort_order, skill_prompt)
-                       VALUES (%s, %s, %s, %s)""",
-                    (agent_id, skill_id, sort_order, prompts.get(skill_id, "")),
-                )
-            cur.execute("DELETE FROM registry_agent_tools WHERE agent_id = %s", (agent_id,))
-            for sort_order, tool_id in enumerate(desired_tools):
-                cur.execute(
-                    """INSERT INTO registry_agent_tools (agent_id, tool_id, sort_order)
-                       VALUES (%s, %s, %s)""",
-                    (agent_id, tool_id, sort_order),
-                )
-
-            if callable(validate_skill_compatibility):
-                for skill_id in desired_skills:
-                    pair_validation = validate_skill_compatibility(self, agent_id, skill_id)
-                    if not pair_validation.get("valid", False):
-                        raise AgentRelationshipValidationError(pair_validation)
-            if callable(validate_agent):
-                agent_validation = validate_agent(self, agent_id)
-                if not agent_validation.get("valid", False):
-                    raise AgentRelationshipValidationError(agent_validation)
-            self.materialize_agent_contract(agent_id)
-            result = {
-                "status": "updated",
-                "skills": self.get_agent_skills(agent_id),
-                "tools": self.get_agent_tools(agent_id),
-            }
-        self._trigger_public_contract_projection_sync()
-        return result
-
-    def get_agent_inputs(self, agent_id: str) -> list[dict]:
-        with self._cursor() as cur:
-            cur.execute(
-                "SELECT * FROM registry_agent_inputs WHERE agent_id = %s ORDER BY sort_order",
-                (agent_id,),
-            )
-            return [dict(r) for r in cur.fetchall()]
-
-    def get_agent_own_inputs(self, agent_id: str) -> list[dict]:
-        with self._cursor() as cur:
-            cur.execute(
-                """SELECT * FROM registry_agent_inputs
-                   WHERE agent_id = %s AND (source = 'own' OR source IS NULL)
-                   ORDER BY sort_order""",
-                (agent_id,),
-            )
-            return [dict(r) for r in cur.fetchall()]
-
-    def set_agent_inputs(self, agent_id: str, inputs: list[dict]) -> None:
-        """Replace the agent-authored (own) inputs, leaving inherited rows intact.
-
-        Callers should follow with materialize_agent_contract() to refresh the
-        inherited rows against the new own set.
-        """
-        with self._transaction() as cur:
-            cur.execute(
-                "DELETE FROM registry_agent_inputs "
-                "WHERE agent_id = %s AND (source = 'own' OR source IS NULL)",
-                (agent_id,),
-            )
-            for i, inp in enumerate(inputs):
-                cur.execute(
-                    """INSERT INTO registry_agent_inputs
-                       (agent_id, name, type, description, required, sort_order, source)
-                       VALUES (%s, %s, %s, %s, %s, %s, 'own')""",
-                    (
-                        agent_id,
-                        inp["name"],
-                        inp.get("type", "text"),
-                        inp.get("description", ""),
-                        inp.get("required", False),
-                        i,
-                    ),
-                )
-
-    def get_agent_outputs(self, agent_id: str) -> list[dict]:
-        with self._cursor() as cur:
-            cur.execute(
-                "SELECT * FROM registry_agent_outputs WHERE agent_id = %s ORDER BY sort_order",
-                (agent_id,),
-            )
-            return [dict(r) for r in cur.fetchall()]
-
-    def get_agent_own_outputs(self, agent_id: str) -> list[dict]:
-        with self._cursor() as cur:
-            cur.execute(
-                """SELECT * FROM registry_agent_outputs
-                   WHERE agent_id = %s AND (source = 'own' OR source IS NULL)
-                   ORDER BY sort_order""",
-                (agent_id,),
-            )
-            return [dict(r) for r in cur.fetchall()]
-
-    def set_agent_outputs(self, agent_id: str, outputs: list[dict]) -> None:
-        """Replace the agent-authored (own) outputs, leaving inherited rows intact."""
-        with self._transaction() as cur:
-            cur.execute(
-                "DELETE FROM registry_agent_outputs "
-                "WHERE agent_id = %s AND (source = 'own' OR source IS NULL)",
-                (agent_id,),
-            )
-            for i, out in enumerate(outputs):
-                cur.execute(
-                    """INSERT INTO registry_agent_outputs
-                       (agent_id, name, type, description, required, sort_order, source)
-                       VALUES (%s, %s, %s, %s, %s, %s, 'own')""",
-                    (
-                        agent_id,
-                        out["name"],
-                        out.get("type", "text"),
-                        out.get("description", ""),
-                        out.get("required", True),
-                        i,
-                    ),
-                )
-
-    def materialize_agent_contract(self, agent_id: str) -> None:
-        """Rebuild registry_agent_inputs/outputs for one agent from its effective I/O."""
-        aid = str(agent_id or "").strip()
-        if not aid:
-            return
-        from core.application.registry.io_resolver import IOResolver
-
-        effective = IOResolver(self).compute_effective_io(aid, own_only=True)
-        inputs = self._materialized_contract_rows(effective.get("inputs"))
-        outputs = self._materialized_contract_rows(effective.get("outputs"), output_contract=True)
-        with self._transaction() as cur:
-            cur.execute("DELETE FROM registry_agent_inputs WHERE agent_id = %s", (aid,))
-            for i, row in enumerate(inputs):
-                cur.execute(
-                    """INSERT INTO registry_agent_inputs
-                       (agent_id, name, type, description, required, sort_order, source)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s)""",
-                    (
-                        aid,
-                        row["name"],
-                        row["type"],
-                        row["description"],
-                        row["required"],
-                        i,
-                        row["source"],
-                    ),
-                )
-            cur.execute("DELETE FROM registry_agent_outputs WHERE agent_id = %s", (aid,))
-            for i, row in enumerate(outputs):
-                cur.execute(
-                    """INSERT INTO registry_agent_outputs
-                       (agent_id, name, type, description, required, sort_order, source)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s)""",
-                    (
-                        aid,
-                        row["name"],
-                        row["type"],
-                        row["description"],
-                        row["required"],
-                        i,
-                        row["source"],
-                    ),
-                )
-
-    def materialize_agents_for_skill(self, skill_id: str) -> None:
-        sid = str(skill_id or "").strip()
-        if not sid:
-            return
-        for agent_id in self.get_agents_using_skill(sid) or []:
-            self.materialize_agent_contract(agent_id)
-
-    def materialize_agents_for_tool(self, tool_id: str) -> None:
-        tid = str(tool_id or "").strip()
-        if not tid:
-            return
-        for agent_id in self.get_agents_using_tool(tid) or []:
-            self.materialize_agent_contract(agent_id)
-
-    def materialize_all_agent_contracts(self) -> int:
-        """Backfill: rebuild the materialized contract for every agent."""
-        count = 0
-        for agent in self.list_agents(include_trashed=True) or []:
-            agent_id = str((agent or {}).get("agent_id") or "").strip()
-            if not agent_id:
-                continue
-            self.materialize_agent_contract(agent_id)
-            count += 1
-        return count
-
-    def ensure_agent_contracts_materialized(self) -> None:
-        """One-time self-heal so a fresh database has materialized contracts.
-
-        If the contract tables are empty (new install, or first start after this
-        feature shipped), backfill every agent. After the first run the save-time
-        triggers keep contracts fresh, so the existence probe short-circuits on
-        every later startup. Best-effort: never block registry init on failure.
-        """
-        try:
-            with self._cursor() as cur:
-                cur.execute("SELECT 1 FROM registry_agent_outputs LIMIT 1")
-                if cur.fetchone():
-                    return
-                cur.execute("SELECT 1 FROM registry_agent_inputs LIMIT 1")
-                if cur.fetchone():
-                    return
-            materialized = self.materialize_all_agent_contracts()
-            if materialized:
-                logger.info("Materialized agent contracts for %d agents", materialized)
-        except Exception:  # pragma: no cover - self-heal must not break startup
-            logger.warning("Agent contract self-heal skipped", exc_info=True)
-
-    def get_effective_tools(self, agent_id: str) -> list[dict]:
-        """All tools assigned directly to the agent."""
-        with self._cursor() as cur:
-            cur.execute(
-                """SELECT DISTINCT t.tool_id, t.display_name, t.category, t.enabled,
-                          'direct' AS source
-                   FROM registry_tools t
-                   JOIN registry_agent_tools at ON at.tool_id = t.tool_id
-                   WHERE at.agent_id = %s
-                   ORDER BY t.tool_id""",
-                (agent_id,),
-            )
-            return [dict(r) for r in cur.fetchall()]
-
 
 __all__ = [
+    "AgentRelationshipConflictError",
+    "AgentRelationshipReadinessError",
+    "AgentRelationshipValidationError",
     "RegistryDBStoreAgentsMixin",
+    "new_readiness_errors",
 ]

@@ -24,8 +24,15 @@ class _Cursor:
         self.calls.append((statement, _params))
         if "COALESCE(MAX(sort_order)" in statement:
             self._result = {"next": 2}
+        elif statement.startswith("SELECT owner_key FROM registry_agents"):
+            # The agent's id names one row, owned by its account.
+            self._result = [{"owner_key": "account-1"}]
         elif "FROM registry_agents" in statement:
-            self._result = {"agent_id": "agent-1", "account_id": "account-1"}
+            self._result = {
+                "agent_id": "agent-1",
+                "account_id": "account-1",
+                "owner_key": "account-1",
+            }
         elif "FROM registry_skills" in statement:
             self._result = [{"skill_id": value} for value in (_params or ([],))[0]]
         elif "FROM registry_tools" in statement:
@@ -76,15 +83,15 @@ class _Store(RegistryDBStoreAgentsMixin):
     def _cursor(self):
         yield self.cursor
 
-    def get_agent_skills(self, _agent_id):
+    def get_agent_skills(self, _agent_id, **_kwargs):
         assert self.in_transaction
         return [{"skill_id": "base"}, {"skill_id": "new"}]
 
-    def get_agent_tools(self, _agent_id):
+    def get_agent_tools(self, _agent_id, **_kwargs):
         assert self.in_transaction
         return [{"tool_id": "new-tool"}]
 
-    def materialize_agent_contract(self, _agent_id):
+    def materialize_agent_contract(self, _agent_id, **_kwargs):
         assert self.in_transaction
         self.materialized = True
 
@@ -98,7 +105,9 @@ class _Store(RegistryDBStoreAgentsMixin):
     def _column_exists(self, _table, column):
         return column == "account_id"
 
-    def _log_change_cur(self, _cur, _entity_type, _entity_id, _action, snapshot, _author):
+    def _log_change_cur(
+        self, _cur, _entity_type, _entity_id, _action, snapshot, _author, **_kwargs
+    ):
         self.logged_snapshot = snapshot
 
     def _default_system_prompt(self, _data):

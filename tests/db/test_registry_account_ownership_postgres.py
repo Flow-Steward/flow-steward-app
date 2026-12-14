@@ -170,11 +170,11 @@ def test_a_skill_names_contracts_of_its_own_account_only(registry: Registry) -> 
     store.save_data_contract(_contract("B only"), account_id=b)
 
     with store._cursor() as cur, pytest.raises(ValueError, match="does not exist"):
-        store._skill_contract_owner_cur(cur, skill_id, CONTRACT)
+        store._skill_contract_owner_cur(cur, a, CONTRACT)
 
     store.save_data_contract(_contract("A lines"), account_id=a)
     with store._cursor() as cur:
-        assert store._skill_contract_owner_cur(cur, skill_id, CONTRACT) == a
+        assert store._skill_contract_owner_cur(cur, a, CONTRACT) == a
 
     with pytest.raises(psycopg.errors.ForeignKeyViolation), conn.transaction():
         conn.execute(

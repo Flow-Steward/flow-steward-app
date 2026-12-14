@@ -33,7 +33,7 @@ class RegistryDBStoreProjectedSkillsMixin:
     _cursor: Callable[[], AbstractContextManager[Any]]
     _transaction: Callable[[], AbstractContextManager[Any]]
     _build_contract_schema: Callable[[list[dict]], dict]
-    materialize_agent_contract: Callable[[str], None]
+    materialize_agent_contract: Callable[..., None]
 
     def ensure_projected_skill_anchor(self, data: dict, *, account_id: str) -> None:
         """Persist identity and declared I/O only for an active installed skill."""
@@ -71,7 +71,7 @@ class RegistryDBStoreProjectedSkillsMixin:
                     new_runs_blocked, visible_in_catalog)
                    VALUES (%s, %s, %s, %s, false, %s, %s, '', %s, %s, %s, %s,
                            %s, NULL, 'account', %s, 'available', 'none', '', false, false)
-                   ON CONFLICT (skill_id) DO NOTHING""",
+                   ON CONFLICT (owner_key, skill_id) DO NOTHING""",
                 (
                     skill_id,
                     str(data.get("version") or "1.0.0"),
@@ -90,8 +90,12 @@ class RegistryDBStoreProjectedSkillsMixin:
             cur.execute(
                 """SELECT account_id::text AS account_id, project_id, scope_kind,
                           source_install_id
-                   FROM registry_skills WHERE skill_id = %s FOR UPDATE""",
-                (skill_id,),
+                   FROM registry_skills
+                   WHERE skill_id = %s AND (owner_key = %s OR owner_key = '')
+                   ORDER BY (owner_key = '') DESC
+                   LIMIT 1
+                   FOR UPDATE""",
+                (skill_id, normalized_account_id),
             )
             existing = cur.fetchone()
             if (
@@ -112,7 +116,7 @@ class RegistryDBStoreProjectedSkillsMixin:
                        availability_status = 'available', availability_reason_code = 'none',
                        availability_reason_text = '', new_runs_blocked = false,
                        visible_in_catalog = false
-                   WHERE skill_id = %s AND account_id = %s AND source_install_id = %s""",
+                   WHERE owner_key = %s AND skill_id = %s AND source_install_id = %s""",
                 (
                     str(data.get("version") or "1.0.0"),
                     str(data.get("display_name") or skill_id),
@@ -123,18 +127,23 @@ class RegistryDBStoreProjectedSkillsMixin:
                     [],
                     json.dumps(self._build_contract_schema(inputs)),
                     json.dumps(self._build_contract_schema(outputs)),
-                    skill_id,
                     normalized_account_id,
+                    skill_id,
                     install_id,
                 ),
             )
-            cur.execute("DELETE FROM registry_skill_inputs WHERE skill_id = %s", (skill_id,))
+            cur.execute(
+                "DELETE FROM registry_skill_inputs WHERE skill_owner = %s AND skill_id = %s",
+                (normalized_account_id, skill_id),
+            )
             for sort_order, item in enumerate(inputs):
                 cur.execute(
                     """INSERT INTO registry_skill_inputs
-                       (skill_id, name, type, description, required, sort_order, contract_id)
-                       VALUES (%s, %s, %s, %s, %s, %s, NULL)""",
+                       (skill_owner, skill_id, name, type, description, required, sort_order,
+                        contract_id)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, NULL)""",
                     (
+                        normalized_account_id,
                         skill_id,
                         item["name"],
                         item["type"],
@@ -143,13 +152,18 @@ class RegistryDBStoreProjectedSkillsMixin:
                         sort_order,
                     ),
                 )
-            cur.execute("DELETE FROM registry_skill_outputs WHERE skill_id = %s", (skill_id,))
+            cur.execute(
+                "DELETE FROM registry_skill_outputs WHERE skill_owner = %s AND skill_id = %s",
+                (normalized_account_id, skill_id),
+            )
             for sort_order, item in enumerate(outputs):
                 cur.execute(
                     """INSERT INTO registry_skill_outputs
-                       (skill_id, name, type, description, sort_order, required, contract_id)
-                       VALUES (%s, %s, %s, %s, %s, %s, NULL)""",
+                       (skill_owner, skill_id, name, type, description, sort_order, required,
+                        contract_id)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, NULL)""",
                     (
+                        normalized_account_id,
                         skill_id,
                         item["name"],
                         item["type"],
@@ -169,10 +183,15 @@ class RegistryDBStoreProjectedSkillsMixin:
                 (install_id, account_id),
             )
             cur.fetchone()
+            owner = str(account_id or "").strip()
             cur.execute(
                 """SELECT account_id::text AS account_id, source_install_id
-                   FROM registry_skills WHERE skill_id = %s FOR UPDATE""",
-                (skill_id,),
+                   FROM registry_skills
+                   WHERE skill_id = %s AND (owner_key = %s OR owner_key = '')
+                   ORDER BY (owner_key = '') DESC
+                   LIMIT 1
+                   FOR UPDATE""",
+                (skill_id, owner),
             )
             row = cur.fetchone()
             if not row:
@@ -183,23 +202,32 @@ class RegistryDBStoreProjectedSkillsMixin:
             ):
                 raise ValueError("The projected skill identity is owned by another registry row")
             cur.execute(
-                "SELECT 1 FROM registry_agent_skills WHERE skill_id = %s LIMIT 1", (skill_id,)
+                "SELECT 1 FROM registry_agent_skills"
+                " WHERE skill_owner = %s AND skill_id = %s LIMIT 1",
+                (owner, skill_id),
             )
             if cur.fetchone():
-                cur.execute("DELETE FROM registry_skill_inputs WHERE skill_id = %s", (skill_id,))
-                cur.execute("DELETE FROM registry_skill_outputs WHERE skill_id = %s", (skill_id,))
+                cur.execute(
+                    "DELETE FROM registry_skill_inputs WHERE skill_owner = %s AND skill_id = %s",
+                    (owner, skill_id),
+                )
+                cur.execute(
+                    "DELETE FROM registry_skill_outputs WHERE skill_owner = %s AND skill_id = %s",
+                    (owner, skill_id),
+                )
                 cur.execute(
                     """UPDATE registry_skills SET input_schema = '{}'::jsonb,
                               output_schema = '{}'::jsonb, enabled = false,
                               visible_in_catalog = false
-                       WHERE skill_id = %s AND account_id = %s AND source_install_id = %s""",
-                    (skill_id, account_id, install_id),
+                       WHERE owner_key = %s AND skill_id = %s AND source_install_id = %s""",
+                    (owner, skill_id, install_id),
                 )
                 self.refresh_projected_skill_dependents({skill_id}, account_id=account_id)
                 return False
             cur.execute(
-                "DELETE FROM registry_skills WHERE skill_id = %s AND account_id = %s AND source_install_id = %s",
-                (skill_id, account_id, install_id),
+                "DELETE FROM registry_skills"
+                " WHERE owner_key = %s AND skill_id = %s AND source_install_id = %s",
+                (owner, skill_id, install_id),
             )
             return cur.rowcount == 1
 
@@ -231,17 +259,21 @@ class RegistryDBStoreProjectedSkillsMixin:
             return
         with self._cursor() as cur:
             cur.execute(
-                """SELECT DISTINCT a.agent_id
+                """SELECT DISTINCT a.owner_key, a.agent_id
                    FROM registry_agent_skills s
-                   JOIN registry_agents a ON a.agent_id = s.agent_id
-                   WHERE s.skill_id = ANY(%s) AND a.account_id = %s
+                   JOIN registry_agents a
+                     ON a.owner_key = s.agent_owner AND a.agent_id = s.agent_id
+                   WHERE s.skill_owner = %s AND s.skill_id = ANY(%s) AND a.owner_key = %s
                      AND a.project_id IS NULL AND COALESCE(a.source_install_id, '') = ''
                    ORDER BY a.agent_id""",
-                (normalized_ids, account_id),
+                (str(account_id or "").strip(), normalized_ids, str(account_id or "").strip()),
             )
-            agent_ids = [str(row.get("agent_id") or "") for row in cur.fetchall()]
-        for agent_id in agent_ids:
-            self.materialize_agent_contract(agent_id)
+            refs = [
+                (str(row.get("owner_key") or ""), str(row.get("agent_id") or ""))
+                for row in cur.fetchall()
+            ]
+        for owner, agent_id in refs:
+            self.materialize_agent_contract(agent_id, owner_key=owner)
 
     def deactivate_projected_skill_anchors(self, *, account_id: str, install_id: str) -> None:
         """Keep referenced identities but remove declarations when projections deactivate."""
@@ -261,17 +293,20 @@ class RegistryDBStoreProjectedSkillsMixin:
             skill_ids = {str(row.get("skill_id") or "") for row in cur.fetchall()}
             if not skill_ids:
                 return
+            owner = str(account_id or "").strip()
             cur.execute(
-                "DELETE FROM registry_skill_inputs WHERE skill_id = ANY(%s)", (list(skill_ids),)
+                "DELETE FROM registry_skill_inputs WHERE skill_owner = %s AND skill_id = ANY(%s)",
+                (owner, list(skill_ids)),
             )
             cur.execute(
-                "DELETE FROM registry_skill_outputs WHERE skill_id = ANY(%s)", (list(skill_ids),)
+                "DELETE FROM registry_skill_outputs WHERE skill_owner = %s AND skill_id = ANY(%s)",
+                (owner, list(skill_ids)),
             )
             cur.execute(
                 """UPDATE registry_skills SET input_schema = '{}'::jsonb,
                           output_schema = '{}'::jsonb, enabled = false,
                           visible_in_catalog = false
-                   WHERE skill_id = ANY(%s) AND account_id = %s AND source_install_id = %s""",
-                (list(skill_ids), account_id, install_id),
+                   WHERE owner_key = %s AND skill_id = ANY(%s) AND source_install_id = %s""",
+                (owner, list(skill_ids), install_id),
             )
         self.refresh_projected_skill_dependents(skill_ids, account_id=account_id)
