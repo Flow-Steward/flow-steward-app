@@ -338,7 +338,9 @@ class RegistryDBStoreWorkflowsMixin:
         return load_workflow_definition_rows(
             cur,
             workflow_ids,
-            derive_skill=lambda agent_id: agent_primary_skill_id(self, agent_id),
+            derive_skill=lambda agent_id: agent_primary_skill_id(
+                self, agent_id, account_id=account_id
+            ),
             account_id=account_id,
         )
 

@@ -530,9 +530,15 @@ class TrashLifecycleServiceEntitiesMixin(TrashLifecycleServicePurgeMixin):
                 "actor_id": str(scope.actor_id or scope.actor_name).strip(),
                 "actor_type": str(scope.principal_type or "unknown").strip(),
             }
-        elif changelog_type in ACCOUNT_KEYED_CHANGELOG_ENTITY_TYPES:
+        elif changelog_type in ACCOUNT_KEYED_CHANGELOG_ENTITY_TYPES or changelog_type in {
+            "agent",
+            "tool",
+            "skill",
+        }:
             # A workflow's or a contract's history is kept per account (ADR 0020,
-            # C5): the marker belongs to the account whose row was trashed.
+            # C5): the marker belongs to the account whose row was trashed. An
+            # agent, skill or tool in Trash is always an account's own row (a
+            # platform row is never trashed), so its marker is that account's too.
             ownership = {"owner_account_id": str(scope.account_id or "").strip()}
         with bl.conn.cursor() as cur:
             snapshot = {

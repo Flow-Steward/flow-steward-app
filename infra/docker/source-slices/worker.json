@@ -664,6 +664,7 @@
     "core/application/registry/builtin_standard_tools.py",
     "core/application/registry/builtin_step_kind_profiles.py",
     "core/application/registry/catalog_categories.py",
+    "core/application/registry/catalog_owner.py",
     "core/application/registry/contract_item_validation.py",
     "core/application/registry/contract_validation.py",
     "core/application/registry/contract_validation_common.py",
@@ -678,6 +679,7 @@
     "core/application/registry/dataset_query_limits.py",
     "core/application/registry/db_store.py",
     "core/application/registry/db_store_agent_contract_mixin.py",
+    "core/application/registry/db_store_agent_relationships_mixin.py",
     "core/application/registry/db_store_agents_mixin.py",
     "core/application/registry/db_store_blocks_mixin.py",
     "core/application/registry/db_store_common.py",
@@ -1490,6 +1492,14 @@
     },
     {
       "path": "db/migrations/20261201120000_workflow_launch_admission_retries.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261214100000_platform_standard_tools.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261214110000_registry_owner_keys.sql",
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {

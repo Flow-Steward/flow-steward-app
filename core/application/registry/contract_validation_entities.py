@@ -17,7 +17,7 @@ _logger = logging.getLogger(__name__)
 _AGENT_NOT_FOUND = "agent.not_found"
 
 
-def validate_skill_readiness(db, skill_id: str, *, account_id: str = DEFAULT_ACCOUNT_ID) -> dict:
+def validate_skill_readiness(db, skill_id: str, *, account_id: str | None = None) -> dict:
     from .workflow_lookup import get_registry_artifact_row
 
     cap = get_registry_artifact_row(

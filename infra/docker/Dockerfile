@@ -264,8 +264,10 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/application/registry/agent_relationship_errors.py \
     core/application/registry/builtin_mcp_tools.py \
     core/application/registry/builtin_standard_tools.py \
+    core/application/registry/catalog_owner.py \
     core/application/registry/db_store.py \
     core/application/registry/db_store_agent_contract_mixin.py \
+    core/application/registry/db_store_agent_relationships_mixin.py \
     core/application/registry/db_store_agents_mixin.py \
     core/application/registry/db_store_blocks_mixin.py \
     core/application/registry/db_store_common.py \

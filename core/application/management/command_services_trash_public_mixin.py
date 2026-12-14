@@ -412,8 +412,9 @@ class TrashLifecycleServicePublicMixin(TrashLifecycleServiceDependencyGuardsMixi
         if entity_type == "registry_tool":
             with bl.conn.cursor() as cur:
                 cur.execute(
-                    "SELECT implementation FROM registry_tools WHERE tool_id = %s AND deleted_at IS NULL",
-                    (str(entity_id),),
+                    "SELECT implementation FROM registry_tools"
+                    " WHERE owner_key = %s AND tool_id = %s AND deleted_at IS NULL",
+                    (str(resolved.account_id or ""), str(entity_id)),
                 )
                 raw = cur.fetchone()
             implementation = {}
@@ -450,6 +451,7 @@ class TrashLifecycleServicePublicMixin(TrashLifecycleServiceDependencyGuardsMixi
                 bl,
                 str(entity_id),
                 action="trashing",
+                owner_key=str(resolved.account_id or ""),
             )
         if entity_type == "registry_workflow":
             from core.application.workflows.workflow_trigger_lifecycle import retire_workflow
@@ -600,8 +602,9 @@ class TrashLifecycleServicePublicMixin(TrashLifecycleServiceDependencyGuardsMixi
 
             with bl.conn.cursor() as cur:
                 cur.execute(
-                    "SELECT implementation, deleted_at FROM registry_tools WHERE tool_id = %s",
-                    (str(entity_id),),
+                    "SELECT implementation, deleted_at FROM registry_tools"
+                    " WHERE owner_key = %s AND tool_id = %s",
+                    (str(resolved.account_id or ""), str(entity_id)),
                 )
                 raw = cur.fetchone()
             implementation = {}
@@ -716,8 +719,9 @@ class TrashLifecycleServicePublicMixin(TrashLifecycleServiceDependencyGuardsMixi
 
             with bl.conn.cursor() as cur:
                 cur.execute(
-                    "SELECT implementation, deleted_at FROM registry_tools WHERE tool_id = %s",
-                    (str(entity_id),),
+                    "SELECT implementation, deleted_at FROM registry_tools"
+                    " WHERE owner_key = %s AND tool_id = %s",
+                    (str(resolved.account_id or ""), str(entity_id)),
                 )
                 raw = cur.fetchone()
             implementation = {}
@@ -789,6 +793,7 @@ class TrashLifecycleServicePublicMixin(TrashLifecycleServiceDependencyGuardsMixi
                 bl,
                 str(entity_id),
                 action="hard deleting",
+                owner_key=str(resolved.account_id or ""),
             )
 
         if entity_type == "registry_workflow":
@@ -803,7 +808,9 @@ class TrashLifecycleServicePublicMixin(TrashLifecycleServiceDependencyGuardsMixi
             )
 
         if entity_type == "registry_agent":
-            self._purge_agent_published_blocks(bl, str(entity_id))
+            self._purge_agent_published_blocks(
+                bl, str(entity_id), account_id=str(resolved.account_id or "")
+            )
 
         delete_query = "".join(
             [

@@ -706,10 +706,16 @@ _TRASH_ENTITY_CONFIG: dict[str, dict[str, Any]] = {
     "registry_agent": {
         "table": "registry_agents",
         "id_col": "agent_id",
+        # Keyed by (owner_key, id) (ADR 0084, section 11): trash, restore and
+        # purge work on the caller's account's own row.
+        "owner_keyed": True,
     },
     "registry_tool": {
         "table": "registry_tools",
         "id_col": "tool_id",
+        # Keyed by (owner_key, id) (ADR 0084, section 11): trash, restore and
+        # purge work on the caller's account's own row.
+        "owner_keyed": True,
     },
     "mcp_connector": {
         "table": "mcp_connectors",
@@ -718,6 +724,9 @@ _TRASH_ENTITY_CONFIG: dict[str, dict[str, Any]] = {
     "registry_skill": {
         "table": "registry_skills",
         "id_col": "skill_id",
+        # Keyed by (owner_key, id) (ADR 0084, section 11): trash, restore and
+        # purge work on the caller's account's own row.
+        "owner_keyed": True,
     },
     "registry_workflow": {
         "table": "registry_workflows",
@@ -757,7 +766,11 @@ _PROJECT_CONNECTION_LIFECYCLE_DELETED = "__lifecycle_deleted__"
 
 def _trash_key_sql(cfg: Mapping[str, Any]) -> str:
     """The extra key predicate of an entity whose id is unique only per account."""
-    return " AND account_id = %s" if cfg.get("account_keyed") else ""
+    if cfg.get("account_keyed"):
+        return " AND account_id = %s"
+    if cfg.get("owner_keyed"):
+        return " AND owner_key = %s"
+    return ""
 
 
 def _trash_key_params(
@@ -769,7 +782,7 @@ def _trash_key_params(
     account (ADR 0020, C5); without one the operation is refused, never run for the
     installation account.
     """
-    if cfg.get("account_keyed"):
+    if cfg.get("account_keyed") or cfg.get("owner_keyed"):
         owner = str(account_id or "").strip()
         if not owner:
             raise ServiceForbiddenError("Access denied")

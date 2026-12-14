@@ -21,6 +21,7 @@ from core.application.registry.catalog_categories import (
     DEFAULT_CATALOG_CATEGORY,
     known_catalog_category,
 )
+from core.application.registry.workflow_account import account_scope_if_named
 from core.infrastructure.db.db_pool import (
     register_transaction_after_commit,
 )
@@ -132,6 +133,15 @@ class McpConnectorProjectionMixin:
         }
 
     def _sync_projected_registry_tools(
+        self,
+        connector_row: dict[str, Any],
+    ) -> None:
+        # Projected tools are the connector account's rows: every lookup by tool
+        # id inside resolves in that account (ADR 0084, section 11).
+        with account_scope_if_named(connector_row.get("account_id")):
+            self._sync_projected_registry_tools_in_account(connector_row)
+
+    def _sync_projected_registry_tools_in_account(
         self,
         connector_row: dict[str, Any],
     ) -> None:
@@ -340,6 +350,16 @@ class McpConnectorProjectionMixin:
         current_connector_row: dict[str, Any],
         next_connector_row: dict[str, Any],
     ) -> dict[str, dict[str, Any] | None]:
+        with account_scope_if_named(current_connector_row.get("account_id")):
+            return self._snapshot_projected_registry_tools_in_account(
+                current_connector_row, next_connector_row
+            )
+
+    def _snapshot_projected_registry_tools_in_account(
+        self,
+        current_connector_row: dict[str, Any],
+        next_connector_row: dict[str, Any],
+    ) -> dict[str, dict[str, Any] | None]:
         registry_manager = _maybe_registry_manager()
         db_store = (
             getattr(registry_manager, "db_store", None) if registry_manager is not None else None
@@ -423,6 +443,26 @@ class McpConnectorProjectionMixin:
         reload_registry: bool = True,
     ) -> None:
         """Disable and soft-delete every live tool owned by a deleted connector."""
+        with account_scope_if_named(account_id):
+            self._trash_projected_registry_tools_in_account(
+                tool_ids,
+                connector_id=connector_id,
+                account_id=account_id,
+                project_id=project_id,
+                tenant_id=tenant_id,
+                reload_registry=reload_registry,
+            )
+
+    def _trash_projected_registry_tools_in_account(
+        self,
+        tool_ids: list[str],
+        *,
+        connector_id: str,
+        account_id: str,
+        project_id: str,
+        tenant_id: str,
+        reload_registry: bool = True,
+    ) -> None:
         registry_manager = _maybe_registry_manager()
         db_store = (
             getattr(registry_manager, "db_store", None) if registry_manager is not None else None

@@ -817,7 +817,7 @@ def _apply_skill_contract_backrefs(db, backrefs: list[dict[str, str]], account_i
                     "WHERE skill_id = %s",
                     "  AND name = %s",
                     "  AND COALESCE(contract_id, '') <> %s",
-                    "  AND EXISTS (SELECT 1 FROM registry_skills s",
+                    "  AND skill_owner IN (SELECT s.owner_key FROM registry_skills s",
                     "               WHERE s.skill_id = %s",
                     "                 AND COALESCE(s.account_id::text, %s) = %s)",
                 ]
@@ -836,23 +836,28 @@ def _apply_skill_contract_backrefs(db, backrefs: list[dict[str, str]], account_i
                     projection_owner,
                 ),
             )
+        # The skill row of this projection's account: its own, or a platform skill
+        # for the installation account. Another account's skill with the same id
+        # is never read or rewritten (ADR 0084, section 11).
+        skill_owners = [account_id, *([""] if account_id == DEFAULT_ACCOUNT_ID else [])]
         for skill_id in affected_skills:
             schema_builder = getattr(db, "_build_contract_schema", None)
+            owner_params = (skill_owners, skill_id)
             cur.execute(
                 """SELECT name, type, description, required, contract_id
                    FROM registry_skill_inputs
-                   WHERE skill_id = %s
+                   WHERE skill_owner = ANY(%s) AND skill_id = %s
                    ORDER BY sort_order""",
-                (skill_id,),
+                owner_params,
             )
             fetchall = getattr(cur, "fetchall", None)
             inputs = [dict(row) for row in ((fetchall() or []) if callable(fetchall) else [])]
             cur.execute(
                 """SELECT name, type, description, required, contract_id
                    FROM registry_skill_outputs
-                   WHERE skill_id = %s
+                   WHERE skill_owner = ANY(%s) AND skill_id = %s
                    ORDER BY sort_order""",
-                (skill_id,),
+                owner_params,
             )
             outputs = [dict(row) for row in ((fetchall() or []) if callable(fetchall) else [])]
             input_schema = schema_builder(inputs) if callable(schema_builder) else None
@@ -866,10 +871,10 @@ def _apply_skill_contract_backrefs(db, backrefs: list[dict[str, str]], account_i
                 """UPDATE registry_skills
                    SET input_schema = %s,
                        output_schema = %s
-                   WHERE skill_id = %s""",
+                   WHERE owner_key = ANY(%s) AND skill_id = %s""",
                 (
                     json.dumps(input_schema),
                     json.dumps(output_schema),
-                    skill_id,
+                    *owner_params,
                 ),
             )

@@ -1116,12 +1116,15 @@ class TestTrashLifecycleService:
             ]
             assert changelog_writes, f"{method} wrote no changelog row"
             params = changelog_writes[0][1]
-            # (entity_type, entity_id, action, snapshot, author)
-            assert len(params) == 5
+            # (entity_type, entity_id, action, snapshot, author, account_id): a skill
+            # id is unique only within its account (ADR 0084, section 11), so the
+            # marker names the account whose row moved.
+            assert len(params) == 6
             assert "actor_id" not in changelog_writes[0][0]
             assert params[0] == "skill"
             assert params[1] == "skill-1"
             assert params[2] == action
+            assert params[5] == _scope("admin").account_id
 
     @pytest.mark.parametrize("field", ["account_id", "actor_id", "actor_type"])
     @pytest.mark.parametrize("value", [None, " "])
@@ -3177,16 +3180,27 @@ class TestAgentPublishedBlockOrphans:
         bl = _PlanStore(_PlanConn())
         service = TrashLifecycleService(get_logger=lambda: bl)
 
-        service._purge_agent_published_blocks(bl, "agent-1")
+        service._purge_agent_published_blocks(bl, "agent-1", account_id="account-1")
 
         statements = [sql for sql, _params in bl.conn.executed]
         assert any("DELETE FROM registry_published_block_contracts" in sql for sql in statements), (
             "agent hard delete leaves its derived published blocks behind"
         )
         params = next(p for sql, p in bl.conn.executed if "published_block_contracts" in sql)
-        assert params == ("agent-1",)
+        # Only the blocks of the agent's own account: another account's agent may
+        # use the same id (ADR 0084, section 11).
+        assert params == ("agent-1", "account-1")
 
     def test_purge_is_a_no_op_without_an_agent_id(self):
         bl = _PlanStore(_PlanConn())
-        TrashLifecycleService(get_logger=lambda: bl)._purge_agent_published_blocks(bl, "  ")
+        TrashLifecycleService(get_logger=lambda: bl)._purge_agent_published_blocks(
+            bl, "  ", account_id="account-1"
+        )
+        assert bl.conn.executed == []
+
+    def test_purge_is_a_no_op_without_an_account(self):
+        bl = _PlanStore(_PlanConn())
+        TrashLifecycleService(get_logger=lambda: bl)._purge_agent_published_blocks(
+            bl, "agent-1", account_id=""
+        )
         assert bl.conn.executed == []

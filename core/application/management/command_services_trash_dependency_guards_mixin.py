@@ -17,7 +17,7 @@ class TrashLifecycleServiceDependencyGuardsMixin:
     """Static registry-dependency checks for agent and skill lifecycle actions."""
 
     @staticmethod
-    def _purge_agent_published_blocks(bl: Any, agent_id: str) -> None:
+    def _purge_agent_published_blocks(bl: Any, agent_id: str, *, account_id: str) -> None:
         """Remove the published-block contracts an agent owns, before it is purged.
 
         A published block is derived from its agent, but hard-deleting the agent
@@ -28,16 +28,20 @@ class TrashLifecycleServiceDependencyGuardsMixin:
         orphans that already exist.
         """
         normalized = str(agent_id or "").strip()
-        if not normalized:
+        owner = str(account_id or "").strip()
+        if not normalized or not owner:
             return
         with bl.conn.cursor() as cur:
+            # Only the blocks of the agent's own account: another account's agent
+            # may use the same id (ADR 0084, section 11).
             cur.execute(
                 """
                 DELETE FROM registry_published_block_contracts
                  WHERE source_kind = 'agent'
                    AND split_part(source_ref, '::', 1) = %s
+                   AND account_id::text = %s
                 """,
-                (normalized,),
+                (normalized, owner),
             )
 
     @staticmethod
@@ -46,7 +50,20 @@ class TrashLifecycleServiceDependencyGuardsMixin:
         skill_id: str,
         *,
         action: str,
+        owner_key: str | None = None,
     ) -> None:
+        """Refuse to remove a skill something still uses.
+
+        *owner_key* names the skill's row (its account, empty for a platform
+        skill). An account's skill is used only inside that account; a platform
+        skill counts the uses of every account. Without it, uses of every row
+        with the id count, which can only refuse more.
+        """
+        owner = None if owner_key is None else str(owner_key).strip()
+        relation_sql = "" if owner is None else " AND relation.skill_owner = %s"
+        account_sql = "" if not owner else " AND {alias}.account_id::text = %s"
+        relation_params: tuple = () if owner is None else (owner,)
+        account_params: tuple = () if not owner else (owner,)
         with bl.conn.cursor() as cur:
             cur.execute(
                 """
@@ -55,8 +72,9 @@ class TrashLifecycleServiceDependencyGuardsMixin:
                     SELECT 'agent'::text AS dependency_kind,
                            a.agent_id::text AS dependency_id
                     FROM registry_agent_skills relation
-                    JOIN registry_agents a ON a.agent_id = relation.agent_id
-                    WHERE relation.skill_id = %s
+                    JOIN registry_agents a
+                      ON a.owner_key = relation.agent_owner AND a.agent_id = relation.agent_id
+                    WHERE relation.skill_id = %s{relation_sql}
 
                     UNION
 
@@ -64,7 +82,7 @@ class TrashLifecycleServiceDependencyGuardsMixin:
                            CONCAT(s.owner_workflow_id, '/', s.step_id)::text
                                AS dependency_id
                     FROM registry_workflow_steps s
-                    WHERE s.skill_id = %s
+                    WHERE s.skill_id = %s{step_account_sql}
 
                     UNION
 
@@ -78,17 +96,30 @@ class TrashLifecycleServiceDependencyGuardsMixin:
                            block_key::text AS dependency_id
                     FROM registry_published_block_contracts blocks
                     WHERE source_kind = 'agent'
-                      AND split_part(source_ref, '::', 2) = %s
+                      AND split_part(source_ref, '::', 2) = %s{block_account_sql}
                       AND EXISTS (
                           SELECT 1
                           FROM registry_agents owner
                           WHERE owner.agent_id = split_part(blocks.source_ref, '::', 1)
+                            AND (owner.account_id = blocks.account_id
+                                 OR owner.account_id IS NULL)
                       )
                 ) dependencies
                 ORDER BY dependency_kind, dependency_id
                 LIMIT 26
-                """,
-                (skill_id, skill_id, skill_id),
+                """.format(
+                    relation_sql=relation_sql,
+                    step_account_sql=account_sql.format(alias="s"),
+                    block_account_sql=account_sql.format(alias="blocks"),
+                ),
+                (
+                    skill_id,
+                    *relation_params,
+                    skill_id,
+                    *account_params,
+                    skill_id,
+                    *account_params,
+                ),
             )
             rows = cur.fetchall() or []
         dependent_ids: list[str] = []

@@ -36,14 +36,19 @@ _TRASH_ENTITY_TABLES: tuple[tuple[str, str], ...] = (
 )
 
 
-_TRASH_GLOBAL_ONLY_TABLES = frozenset(
-    {
-        "registry_guardrails",
-        "registry_skills",
-        "registry_tools",
-        "registry_agents",
-    }
-)
+_TRASH_GLOBAL_ONLY_TABLES = frozenset({"registry_guardrails"})
+
+# Agents, skills and tools are keyed by (owner_key, id) (ADR 0084, section 11):
+# each account's run purges its own expired rows, and the installation account's
+# run also purges platform rows (empty owner key). Another account's row with the
+# same id is never listed or removed.
+_TRASH_OWNER_KEYED_TABLES = frozenset({"registry_skills", "registry_tools", "registry_agents"})
+
+
+def _trash_owner_keys(account_id: str) -> list[str]:
+    owner = system_settings_store.normalize_account_id(account_id)
+    return [owner, ""] if owner == DEFAULT_ACCOUNT_ID else [owner]
+
 
 # Tables whose trash id is unique only within the owning account (ADR 0020, C4a
 # for data contracts, C4c for workflows): expired rows are listed and purged per
@@ -383,6 +388,18 @@ def _list_trashed_entity_ids(
             """,
             (resolved_account_id, days),
         )
+    elif table in _TRASH_OWNER_KEYED_TABLES:
+        cur.execute(
+            f"""
+            SELECT {id_col}
+            FROM {table}
+            WHERE owner_key = ANY(%s)
+              AND deleted_at IS NOT NULL
+              AND deleted_at < NOW() - (%s * INTERVAL '1 day')
+            ORDER BY deleted_at ASC
+            """,
+            (_trash_owner_keys(resolved_account_id), days),
+        )
     elif table in _TRASH_GLOBAL_ONLY_TABLES:
         if resolved_account_id != DEFAULT_ACCOUNT_ID:
             return []
@@ -490,6 +507,13 @@ def _delete_trashed_row(
             f"DELETE FROM {table} WHERE {id_col} = %s AND account_id = %s "
             "AND deleted_at IS NOT NULL",
             (entity_id, system_settings_store.normalize_account_id(account_id)),
+        )
+        return int(cur.rowcount or 0)
+    if table in _TRASH_OWNER_KEYED_TABLES:
+        cur.execute(
+            f"DELETE FROM {table} WHERE {id_col} = %s AND owner_key = ANY(%s) "
+            "AND deleted_at IS NOT NULL",
+            (entity_id, _trash_owner_keys(account_id)),
         )
         return int(cur.rowcount or 0)
     cur.execute(

@@ -63,7 +63,7 @@ class McpProjectedToolLifecycleService:
         project_id: str,
         tenant_id: str,
     ) -> dict[str, Any]:
-        row = self._db.get_tool(tool_id)
+        row = self._db.get_tool(tool_id, account_id=account_id)
         if not row:
             raise ServiceNotFoundError(f"Tool '{tool_id}' not found")
         _require_projected_tool_lineage(
@@ -156,8 +156,9 @@ class McpProjectedToolLifecycleService:
                 reason_text=(
                     f"MCP projected tool '{tool_id}' was moved to Trash. Restore it from Trash to publish it again."
                 ),
+                account_id=account_id,
             )
-            self._db.delete_tool(tool_id, author=deleted_by)
+            self._db.delete_tool(tool_id, author=deleted_by, account_id=account_id)
         if callable(self._reload_registry):
             self._reload_registry()
         return {"status": "trashed", "tool_id": tool_id, "connector_id": connector_id}
@@ -166,7 +167,7 @@ class McpProjectedToolLifecycleService:
         self, tool_id: str, *, account_id: str, project_id: str, tenant_id: str
     ) -> None:
         with self._db._transaction() as cur:
-            row = self._db.get_tool_including_trashed(tool_id)
+            row = self._db.get_tool_including_trashed(tool_id, account_id=account_id)
             if not row or not row.get("deleted_at"):
                 raise ServiceNotFoundError("MCP projected tool not found in Trash")
             _require_projected_tool_lineage(
@@ -248,7 +249,7 @@ class McpProjectedToolLifecycleService:
         self, tool_id: str, *, account_id: str, project_id: str, tenant_id: str
     ) -> None:
         with self._db._transaction() as cur:
-            row = self._db.get_tool_including_trashed(tool_id)
+            row = self._db.get_tool_including_trashed(tool_id, account_id=account_id)
             if not row or not row.get("deleted_at"):
                 raise ServiceNotFoundError("MCP projected tool not found in Trash")
             _require_projected_tool_lineage(

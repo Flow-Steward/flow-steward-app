@@ -25,8 +25,10 @@ def collect_projected_skill_dependents(
             """SELECT DISTINCT a.agent_id,
                       COALESCE(a.display_name, a.agent_id) AS display_name
                  FROM registry_skills s
-                 JOIN registry_agent_skills r ON r.skill_id = s.skill_id
-                 JOIN registry_agents a ON a.agent_id = r.agent_id
+                 JOIN registry_agent_skills r
+                   ON r.skill_owner = s.owner_key AND r.skill_id = s.skill_id
+                 JOIN registry_agents a
+                   ON a.owner_key = r.agent_owner AND a.agent_id = r.agent_id
                 WHERE s.account_id::text = %s AND s.source_install_id = %s
                   AND s.skill_id LIKE %s
                   AND a.account_id::text = %s AND a.project_id IS NULL

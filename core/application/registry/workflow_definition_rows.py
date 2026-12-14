@@ -86,8 +86,14 @@ def load_workflow_definition_rows(
            FROM registry_workflow_steps s
            LEFT JOIN registry_workflow_groups g ON g.id = s.group_id
            LEFT JOIN registry_workflow_for_each f ON f.id = s.for_each_id
-           LEFT JOIN registry_agents a ON a.agent_id = s.agent_id
-           LEFT JOIN registry_skills c ON c.skill_id = s.skill_id
+           -- The agent and skill the step's account sees: its own or a platform
+           -- row (an id is never both), never another account's row.
+           LEFT JOIN registry_agents a
+             ON a.agent_id = s.agent_id
+            AND (a.owner_key = s.account_id::text OR a.owner_key = '')
+           LEFT JOIN registry_skills c
+             ON c.skill_id = s.skill_id
+            AND (c.owner_key = s.account_id::text OR c.owner_key = '')
            WHERE s.account_id = %s AND s.owner_workflow_id = ANY(%s)
            ORDER BY s.owner_workflow_id, s.sort_order, s.step_id""",
         (owner, normalized_ids),

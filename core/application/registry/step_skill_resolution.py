@@ -18,8 +18,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from core.application.auth.config import DEFAULT_ACCOUNT_ID
-from core.application.registry.workflow_lookup import get_registry_artifact_row
+from core.application.registry.workflow_lookup import _account_binding, get_registry_artifact_row
 
 __all__ = [
     "agent_primary_skill_id",
@@ -30,7 +29,7 @@ __all__ = [
 
 
 def catalog_skill_row(
-    db: Any, skill_id: str, *, account_id: str = DEFAULT_ACCOUNT_ID
+    db: Any, skill_id: str, *, account_id: str | None = None
 ) -> dict[str, Any] | None:
     """Return the skill as the catalog shows it, host-owned or projected."""
     return get_registry_artifact_row(
@@ -44,7 +43,7 @@ def catalog_skill_row(
 
 
 def catalog_agent_row(
-    db: Any, agent_id: str, *, account_id: str = DEFAULT_ACCOUNT_ID
+    db: Any, agent_id: str, *, account_id: str | None = None
 ) -> dict[str, Any] | None:
     """Return the agent as the catalog shows it, host-owned or projected."""
     return get_registry_artifact_row(
@@ -68,12 +67,12 @@ def _first_skill_id(values: Any) -> str:
     return ""
 
 
-def agent_primary_skill_id(db: Any, agent_id: str, *, account_id: str = DEFAULT_ACCOUNT_ID) -> str:
+def agent_primary_skill_id(db: Any, agent_id: str, *, account_id: str | None = None) -> str:
     """Return the skill an agent step will run.
 
     A step never chooses a skill: the agent's base skill, or the first bound to
     it, is what runs. Answer that once, for a host-owned agent and a projected
-    one alike.
+    one alike. The agent is the one *account_id* (else the bound account) sees.
     """
     normalized = str(agent_id or "").strip()
     if not normalized:
@@ -81,7 +80,8 @@ def agent_primary_skill_id(db: Any, agent_id: str, *, account_id: str = DEFAULT_
 
     bound_getter = getattr(db, "get_agent_skills", None)
     if callable(bound_getter):
-        host_skill = _first_skill_id(bound_getter(normalized) or [])
+        with _account_binding(account_id):
+            host_skill = _first_skill_id(bound_getter(normalized) or [])
         if host_skill:
             return host_skill
 
