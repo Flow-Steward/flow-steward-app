@@ -783,9 +783,48 @@ class DBExtensionRuntimeStore:
         account_id: str,
         artifact_kind: str = "",
         only_active: bool = True,
+        include_enabled: bool = False,
     ) -> list[ExtensionRegistryProjectionRecord]:
-        conditions: list[Any] = [psycopg_sql.SQL("p.account_id = %s")]
-        params: list[Any] = [str(account_id or "").strip()]
+        """The projections of *account_id*'s own installs.
+
+        With *include_enabled*, also those of another account's active install that
+        this account reaches: one it enabled for itself, or one shared with every
+        account (ADR 0020, step C6; ADR 0084, section 10). A disabled enablement, an
+        install that is not active, and another account's enablement reach nothing.
+        The records keep the install's account; a caller that presents them to the
+        reaching account names that account itself.
+        """
+        normalized_account_id = str(account_id or "").strip()
+        if include_enabled:
+            conditions: list[Any] = [
+                psycopg_sql.SQL(
+                    """(
+                    p.account_id = %s
+                    OR EXISTS (
+                        SELECT 1
+                          FROM extension_installs gi
+                         WHERE gi.install_id = p.install_id
+                           AND gi.account_id = p.account_id
+                           AND gi.state = 'active'
+                           AND (
+                               gi.visibility = 'global'
+                               OR EXISTS (
+                                   SELECT 1
+                                     FROM extension_account_enablements ae
+                                    WHERE ae.install_id = gi.install_id
+                                      AND ae.extension_id = gi.extension_id
+                                      AND ae.account_id = %s
+                                      AND ae.state = 'enabled'
+                               )
+                           )
+                    )
+                )"""
+                )
+            ]
+            params: list[Any] = [normalized_account_id, normalized_account_id]
+        else:
+            conditions = [psycopg_sql.SQL("p.account_id = %s")]
+            params = [normalized_account_id]
         if artifact_kind:
             conditions.append(psycopg_sql.SQL("p.artifact_kind = %s"))
             params.append(str(artifact_kind).strip())

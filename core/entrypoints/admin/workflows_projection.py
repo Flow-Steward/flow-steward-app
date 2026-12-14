@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from core.application.extensions.projected_dataset_bridge import projection_bridge_id
+from core.application.registry.projected_artifact_rows import list_projections_reaching_account
 from core.application.workflows.workflow_secret_default_service import (
     normalize_disabled_workflow_validation,
 )
@@ -181,7 +182,8 @@ class _WorkflowValidationDBView:
         if runtime_store is None or not hasattr(runtime_store, "list_projections"):
             return None
         try:
-            rows = runtime_store.list_projections(
+            rows = list_projections_reaching_account(
+                runtime_store,
                 account_id=self._account_id,
                 artifact_kind=artifact_kind,
                 only_active=False,
@@ -439,7 +441,8 @@ def _extension_workflow_projection_rows(
     if runtime_store is None or not hasattr(runtime_store, "list_projections"):
         return []
     try:
-        rows = runtime_store.list_projections(
+        rows = list_projections_reaching_account(
+            runtime_store,
             account_id=str(account_id or DEFAULT_ACCOUNT_ID).strip() or DEFAULT_ACCOUNT_ID,
             artifact_kind="workflow",
             only_active=enabled_only,

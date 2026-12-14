@@ -269,7 +269,12 @@ class ExtensionRuntimeStore:
         account_id: str,
         artifact_kind: str = "",
         only_active: bool = True,
+        include_enabled: bool = False,
     ) -> list[ExtensionRegistryProjectionRecord]:
+        # The in-memory store keeps no per-account enablements, so another
+        # account's install reaches nothing here (*include_enabled* is accepted
+        # for the port's signature).
+        del include_enabled
         rows = [row for row in self._projections.values() if row.account_id == account_id]
         if artifact_kind:
             rows = [row for row in rows if row.artifact_kind == artifact_kind]

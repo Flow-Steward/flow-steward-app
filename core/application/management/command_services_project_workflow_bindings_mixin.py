@@ -4,6 +4,25 @@ from __future__ import annotations
 
 from .command_services_common import *  # NOSONAR
 
+#: An anchor in an account that reached an installation install through its own
+#: enablement names the install here instead of in ``source_install_id``, whose
+#: foreign key requires the install's own account.
+ENABLED_INSTALL_DERIVATION = "extension_install"
+
+
+def _account_owns_install(registry_store: Any, *, install_id: str, account_id: str) -> bool:
+    """Whether *account_id* owns the extension install (not merely enabled it)."""
+    cursor = getattr(registry_store, "_cursor", None)
+    if not callable(cursor):
+        return True
+    with cursor() as cur:
+        cur.execute(
+            """SELECT 1 FROM extension_installs
+                WHERE install_id = %s AND account_id::text = %s""",
+            (install_id, str(account_id or "").strip()),
+        )
+        return cur.fetchone() is not None
+
 
 class ProjectCommandServiceWorkflowBindingsMixin:
     def _persist_authoritative_project_workflow_bindings(
@@ -202,16 +221,28 @@ class ProjectCommandServiceWorkflowBindingsMixin:
                     if isinstance(existing, dict)
                     else {}
                 )
+                install_id = str(
+                    payload.get("source_install_id") or (parts[1] if len(parts) > 2 else "")
+                ).strip()
                 payload.update(
                     {
                         "workflow_id": workflow_id,
                         "display_name": display_name,
                         "enabled": bool(choice.get("enabled", payload.get("enabled", True))),
-                        "source_install_id": payload.get("source_install_id")
-                        or (parts[1] if len(parts) > 2 else ""),
+                        "source_install_id": install_id,
                         "projection_mode": "derived",
                     }
                 )
+                if install_id and not _account_owns_install(
+                    registry_store, install_id=install_id, account_id=account_id
+                ):
+                    # The installation's install, reached through this account's own
+                    # enablement (ADR 0084, section 10): the anchor is this account's
+                    # row and names the install it derives from, not as its owner.
+                    payload["source_install_id"] = ""
+                    payload["account_id"] = account_id
+                    payload["derived_from_kind"] = ENABLED_INSTALL_DERIVATION
+                    payload["derived_from_ref"] = install_id
                 save_workflow(
                     payload,
                     author=str(actor_id or "api").strip() or "api",

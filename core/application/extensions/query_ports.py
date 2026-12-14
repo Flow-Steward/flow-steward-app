@@ -63,6 +63,7 @@ class ExtensionRuntimeStorePort(Protocol):
         account_id: str,
         artifact_kind: str = "",
         only_active: bool = True,
+        include_enabled: bool = False,
     ) -> list[ExtensionRegistryProjectionRecord]: ...
 
 

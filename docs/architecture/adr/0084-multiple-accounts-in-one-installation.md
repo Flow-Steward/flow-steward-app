@@ -314,6 +314,35 @@ account's administrator could change a platform object for every account.
 Evidence: `tests/unit/test_platform_standard_tools.py`,
 `tests/db/test_platform_standard_tools_postgres.py`.
 
+### 10. Extension projections in every account that enabled the extension (amendment, 2026-12-14)
+
+Extension code is installed once, in the installation account (section 2), and its
+registry projections (workflows, agents, skills, tools, datasets) are stored once,
+under the install's account. An account that enables the extension for itself now
+reaches those projections: the projection listings that build catalogs, workflow
+choices and the workflow list read an account's own installs' projections plus
+those of an active install it enabled (or one shared with every account), and
+present them as that account's rows
+(`DBExtensionRuntimeStore.list_projections(include_enabled=True)`,
+`projected_artifact_rows.list_projections_reaching_account`). Nothing is copied per
+account, so enabling shows them at once, disabling hides them in that account only,
+and an install update or a new enablement needs no backfill. Lifecycle paths
+(activation, recovery, uninstall) keep reading the owner's projections only.
+
+Linking a projected workflow to a project stores the account's own anchor row, as
+for the installation account. Its foreign key on `source_install_id` requires the
+install's own account, so an anchor in an account that enabled (not owns) the
+install names the install in `derived_from_kind = 'extension_install'` /
+`derived_from_ref` instead; the catalog treats either as the anchor's install, so a
+disabled or removed extension hides the anchor in that account as well.
+
+Gaps: guardrail projections are still read for the owner only; uninstalling the
+code removes every enablement but leaves other accounts' anchors and project links
+in place (hidden, not deleted).
+
+Evidence: `tests/db/test_extension_projections_per_account_postgres.py`,
+`tests/unit/test_extension_projections_per_account.py`.
+
 ## Known gaps
 
 These are deliberate and recorded so that nobody reads more into the guarantees
