@@ -744,6 +744,112 @@ def test_page_refuses_a_malformed_entitlement_list(required: object) -> None:
         _register_any_of_page(registries, required)
 
 
+# --- pages that need a numeric limit -------------------------------------------------
+
+
+class _AccountLimits:
+    """An entitlement source that grants one feature and limits per account."""
+
+    def __init__(self, limits_by_account: dict[str, dict[str, int]]) -> None:
+        self._limits_by_account = limits_by_account
+
+    def features_for(self, account_id: str) -> set[str]:
+        return {"module_seats"} if account_id in self._limits_by_account else set()
+
+    def limits_for(self, account_id: str) -> dict[str, int]:
+        return dict(self._limits_by_account.get(account_id, {}))
+
+
+class _FailingLimits(_AccountLimits):
+    def limits_for(self, account_id: str) -> dict[str, int]:
+        raise RuntimeError("limit store down")
+
+
+def _register_limited_settings_page(registries: dict) -> dict:
+    return register_settings_page(
+        registries,
+        page_key="module_seats",
+        title="Seats",
+        path="/settings/seats",
+        nav_section="settings_hub",
+        render_mode="react_shell",
+        required_permission="view_settings",
+        required_entitlement="module_seats",
+        required_limit={" Seats ": 2},
+        settings_tab=True,
+    )
+
+
+def _limit_service(source: _AccountLimits) -> CoreEntitlementService:
+    service = CoreEntitlementService()
+    service.register_entitlement_source(source)
+    return service
+
+
+def _settings_keys(registries: dict, account: str, service: CoreEntitlementService) -> list[str]:
+    return [
+        row["page_key"]
+        for row in resolve_registered_settings_pages(
+            registries,
+            auth_user={"roles": ["admin"], "account_id": account},
+            entitlement_service=service,
+        )
+    ]
+
+
+def test_a_page_with_a_required_limit_opens_only_when_the_limit_reaches_it() -> None:
+    registries = _empty_registries()
+    record = _register_limited_settings_page(registries)
+    assert record["required_limit"] == {"seats": 2}
+    service = _limit_service(
+        _AccountLimits({"acc-two": {"seats": 2}, "acc-one": {"seats": 1}, "acc-none": {}})
+    )
+
+    assert _settings_keys(registries, "acc-two", service) == ["module_seats"]
+    # At a limit of one, or with no limit defined, the page is not offered.
+    assert _settings_keys(registries, "acc-one", service) == []
+    assert _settings_keys(registries, "acc-none", service) == []
+
+
+def test_a_page_with_a_required_limit_is_hidden_when_the_limit_cannot_be_read() -> None:
+    registries = _empty_registries()
+    _register_limited_settings_page(registries)
+    failing = _limit_service(_FailingLimits({"acc-two": {"seats": 2}}))
+
+    assert _settings_keys(registries, "acc-two", failing) == []
+    assert (
+        resolve_registered_settings_pages(registries, auth_user=None, entitlement_service=failing)
+        == []
+    )
+
+
+def test_a_page_without_a_required_limit_carries_none() -> None:
+    record = register_page(
+        _empty_registries(),
+        key="module_plain",
+        label="Module Plain",
+        path="/modules/plain",
+        component_key="module.plain",
+        required_permission="authenticated",
+    )
+
+    assert "required_limit" not in record
+
+
+@pytest.mark.parametrize(
+    "required", [{"seats": -1}, {"seats": True}, {"seats": "2"}, {"": 2}, {3: 2}, ["seats"], 2]
+)
+def test_page_refuses_a_malformed_required_limit(required: object) -> None:
+    with pytest.raises(ValueError, match="required_limit"):
+        register_page(
+            _empty_registries(),
+            key="module_bad_limit",
+            path="/modules/bad-limit",
+            component_key="module.bad",
+            required_limit=required,  # type: ignore[arg-type]
+        )
+
+
 # --- pages are bound to the identity Core loaded them under (ADR 0082) ------------
 
 

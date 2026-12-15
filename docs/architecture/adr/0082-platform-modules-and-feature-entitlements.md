@@ -747,6 +747,20 @@ additions give it that without new Core tables.
    another module's longer prefix (`acme.login` declaring `FS_MODULE_ACME_LOGIN_SYNC_*`
    while `acme.login-sync` is in the set).
 
+### 13. Amendment 2026-12-15: pages that need a numeric limit
+
+A page may declare `required_limit`, a mapping of numeric limit names to the least
+value that opens it (`{"accounts": 2}`). The page registry reads each limit with the
+entitlement service's `limit(<request's account>, <name>)` and shows the page only
+while every value reaches its minimum. A limit no source defines (`None`), a failing
+read and an anonymous request hide the page, so a page that manages several accounts
+is not offered while only one account is allowed. The limit is read on every
+bootstrap, so a change of the entitlement source shows without a restart. A module
+whose routes serve such a page checks the same limit on each route, as it checks
+its feature. Malformed values (not a mapping, an empty name, a negative or
+non-integer minimum) are refused at registration. A page without `required_limit`
+is unchanged.
+
 ## Before this record is accepted
 
 A prototype must show, on one unmodified Core image:

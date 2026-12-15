@@ -223,6 +223,58 @@ def _entitlement_visible(
     return False
 
 
+def _page_limits(value: Any, page_key: str) -> dict[str, int]:
+    """Validate ``required_limit``: numeric limit names mapped to the least value each needs."""
+    if value is None:
+        return {}
+    if not isinstance(value, Mapping):
+        raise ValueError(
+            f"page '{page_key}' declares required_limit {value!r}; use a mapping of "
+            "limit names to the least value that opens the page"
+        )
+    limits: dict[str, int] = {}
+    for name, minimum in value.items():
+        normalized = _normalize_text(name).lower() if isinstance(name, str) else ""
+        if (
+            not normalized
+            or isinstance(minimum, bool)
+            or not isinstance(minimum, int)
+            or minimum < 0
+        ):
+            raise ValueError(
+                f"page '{page_key}' declares required_limit {value!r}; each limit name "
+                "needs a non-negative whole number"
+            )
+        limits[normalized] = minimum
+    return limits
+
+
+def _limit_visible(
+    required_limit: Any,
+    auth_user: Mapping[str, Any] | None,
+    entitlement_service: Any = None,
+) -> bool:
+    """A page that needs numeric limits is visible only when each reaches its minimum.
+
+    The limit is read for the request's account. No account, no service, a limit no
+    source defines (``None``) or a failing read all hide the page.
+    """
+    if not isinstance(required_limit, Mapping) or not required_limit:
+        return True
+    account_id = _auth_account_id(auth_user)
+    read_limit = getattr(entitlement_service, "limit", None)
+    if not account_id or not callable(read_limit):
+        return False
+    for name, minimum in required_limit.items():
+        try:
+            value = read_limit(account_id, name)
+        except Exception:
+            return False
+        if isinstance(value, bool) or not isinstance(value, int) or value < int(minimum):
+            return False
+    return True
+
+
 #: The ``required_permission`` names a page may declare: the names Core's
 #: authorization service decides. Anything else would hide the page from everybody,
 #: so registration refuses it.
@@ -337,6 +389,8 @@ def _page_visible(
         entitlement_service,
     ):
         return False
+    if not _limit_visible(record.get("required_limit"), auth_user, entitlement_service):
+        return False
     return _permission_visible(
         _normalize_text(record.get("required_permission")),
         auth_user,
@@ -444,6 +498,7 @@ def _build_page_record(
     loading_text: str = "",
     control_surface: Mapping[str, Any] | None = None,
     api_prefix: str = "/api/",
+    required_limit: Mapping[str, int] | None = None,
 ) -> dict[str, Any]:
     normalized_page_key = _normalize_text(key or page_key)
     normalized_label = _normalize_text(label or nav_label or title, fallback=normalized_page_key)
@@ -487,6 +542,9 @@ def _build_page_record(
     )
     if surface is not None:
         record["control_surface"] = surface
+    limits = _page_limits(required_limit, normalized_page_key)
+    if limits:
+        record["required_limit"] = limits
     return record
 
 
@@ -543,6 +601,7 @@ def register_page(
     notification_feed_path: str | None = None,
     user_directory_filter_label: str | None = None,
     user_directory_filter_labels: Mapping[str, str] | None = None,
+    required_limit: Mapping[str, int] | None = None,
 ) -> dict[str, Any]:
     """Register one internal React shell page/navigation record.
 
@@ -587,6 +646,7 @@ def register_page(
         loading_text=loading_text,
         control_surface=control_surface,
         api_prefix=api_prefix,
+        required_limit=required_limit,
     )
     if notification_feed_path is not None:
         if (
@@ -686,6 +746,7 @@ def register_settings_page(
     notification_feed_path: str | None = None,
     user_directory_filter_label: str | None = None,
     user_directory_filter_labels: Mapping[str, str] | None = None,
+    required_limit: Mapping[str, int] | None = None,
 ) -> dict[str, Any]:
     """Register one internal settings or shell-navigation page.
 
@@ -698,6 +759,11 @@ def register_settings_page(
     ``settings_group`` places a settings tab under one heading of the Settings hub
     navigation: one of ``SETTINGS_PAGE_GROUPS``. Without it the page is listed
     under "other"; an unknown group raises ``ValueError``.
+
+    ``required_limit`` maps numeric limit names to the least value that opens the
+    page (``{"accounts": 2}``): the page is visible only while the entitlement
+    service's limit for the request's account reaches each value. A limit no source
+    defines, or a failing read, hides the page.
     """
 
     return register_page(
@@ -723,6 +789,7 @@ def register_settings_page(
         notification_feed_path=notification_feed_path,
         user_directory_filter_label=user_directory_filter_label,
         user_directory_filter_labels=user_directory_filter_labels,
+        required_limit=required_limit,
     )
 
 
