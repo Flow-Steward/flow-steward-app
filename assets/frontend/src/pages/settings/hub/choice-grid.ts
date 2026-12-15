@@ -1,5 +1,5 @@
 import { firstStringFromUnknownValue, isTruthy } from "@/lib/utils/unknown-values";
-import { normalizeChoiceOptions, type ChoiceOption } from "@/pages/settings/hub/choice-options";
+import { choiceLabel, normalizeChoiceOptions, type ChoiceOption } from "@/pages/settings/hub/choice-options";
 import { isSameOriginApiPath, reportMapping } from "@/pages/settings/hub/resource-report";
 
 /**
@@ -11,9 +11,14 @@ import { isSameOriginApiPath, reportMapping } from "@/pages/settings/hub/resourc
  * they reach a request, and every value filled into a path is percent-encoded.
  */
 
-export type ChoiceGridFieldType = "reference" | "select" | "text";
+export type ChoiceGridFieldType = "multi_select" | "radio" | "reference" | "select" | "text";
+
+/** A field is shown only while another field holds one of `values`. */
+export type ChoiceGridCondition = { field: string; values: string[] };
 
 export type ChoiceGridField = {
+  /** The value an action dialog starts with (from the module's answer). */
+  defaultValue: ChoiceGridFieldValue | null;
   key: string;
   label: string;
   options: ChoiceOption[];
@@ -21,7 +26,31 @@ export type ChoiceGridField = {
   required: boolean;
   search: boolean;
   type: ChoiceGridFieldType;
+  visibleWhen: ChoiceGridCondition | null;
 };
+
+/** A field value: one choice or text, or several choices of a `multi_select`. */
+export type ChoiceGridFieldValue = string | string[];
+
+/** What choosing an option of a form field sets: cell values and other fields' values. */
+export type ChoiceGridEffect = {
+  cells: { column: string; row: string; value: boolean | string }[];
+  fields: Record<string, ChoiceGridFieldValue>;
+};
+
+/** A field of an answered grid, shown above its cells and sent with Save. */
+export type ChoiceGridFormField = ChoiceGridField & {
+  editable: boolean;
+  effects: Record<string, ChoiceGridEffect>;
+  modeGated: boolean;
+  value: ChoiceGridFieldValue;
+};
+
+/** A message the answer shows above the grid. */
+export type ChoiceGridNotice = { modeGated: boolean; text: string; tone: "info" | "warning"; visibleWhen: ChoiceGridCondition | null };
+
+/** A further Save button: the body names its key as `option`. */
+export type ChoiceGridSaveOption = { key: string; label: string; modeGated: boolean; visibleWhen: ChoiceGridCondition | null };
 
 export type ChoiceGridPlacement = "column" | "grid" | "item" | "list" | "row";
 
@@ -44,7 +73,7 @@ export type ChoiceGridDeclaration = {
   dataPath: string;
   description: string;
   key: string;
-  list: { emptyText: string; listPath: string } | null;
+  list: { emptyText: string; listPath: string; openInline: boolean } | null;
   savePath: string;
   title: string;
 };
@@ -59,7 +88,7 @@ export type ChoiceGridSurface = {
 /** Texts of an action the module's answer gives (its language, its field options). */
 export type ChoiceGridActionText = {
   confirm: string;
-  fields: Record<string, { label: string; options: ChoiceOption[] | null }>;
+  fields: Record<string, { label: string; options: ChoiceOption[] | null; value: unknown }>;
   label: string;
   successText: string;
 };
@@ -104,6 +133,15 @@ export type ChoiceGridData = {
   columns: ChoiceGridColumn[];
   description: string;
   emptyText: string;
+  /** Fields above the cells; their values are sent with Save as `fields`. */
+  fields: ChoiceGridFormField[];
+  /** A toggle of this grid alone that makes its mode-gated cells and fields available. */
+  mode: { description: string; label: string } | null;
+  notices: ChoiceGridNotice[];
+  /** Asked before Save sends the changes. */
+  saveConfirm: string;
+  saveOptions: ChoiceGridSaveOption[];
+  searchable: boolean;
   /** Page texts in the reader's language; empty ones keep the declared text. */
   page: ChoiceGridPageTexts;
   revision: string;
@@ -113,11 +151,20 @@ export type ChoiceGridData = {
   title: string;
 };
 
-export type ChoiceGridItem = { actions: string[]; description: string; id: string; label: string };
+export type ChoiceGridItem = {
+  actions: string[];
+  description: string;
+  id: string;
+  label: string;
+  /** Texts of the list's further columns, by column id. */
+  values: Record<string, string>;
+};
 
 export type ChoiceGridList = {
   actionTexts: Record<string, ChoiceGridActionText>;
   actions: string[];
+  /** Further columns after the item's name. */
+  columns: { id: string; label: string }[];
   description: string;
   emptyText: string;
   itemHeader: string;
@@ -130,7 +177,9 @@ export type ChoiceGridList = {
 const KEY = /^[a-z][a-z0-9_]{0,63}$/;
 const TOKEN = /\{([A-Za-z_]\w*)\}/g;
 const PLACEMENTS = new Set<ChoiceGridPlacement>(["column", "grid", "item", "list", "row"]);
-const FIELD_TYPES = new Set<ChoiceGridFieldType>(["reference", "select", "text"]);
+const FIELD_TYPES = new Set<ChoiceGridFieldType>(["multi_select", "radio", "reference", "select", "text"]);
+const OPTION_FIELD_TYPES = new Set<ChoiceGridFieldType>(["multi_select", "radio", "select"]);
+const MAX_FIELDS = 16;
 const CELL_KINDS = new Set<ChoiceGridCellKind>(["check", "choice", "mark", "text"]);
 const PLACEMENT_TOKENS: Record<ChoiceGridPlacement, string[]> = {
   column: ["column", "item"],
@@ -177,6 +226,21 @@ export function resolveGridPath(path: string, values: Readonly<Record<string, st
   return missing ? null : resolved;
 }
 
+function normalizeCondition(value: unknown): ChoiceGridCondition | null {
+  const record = reportMapping(value);
+  const field = text(record?.field);
+  const values = list(record?.values).map(text).filter(Boolean);
+  return KEY.test(field) && values.length ? { field, values } : null;
+}
+
+/** Whether a field, notice or option with `condition` is shown for these field values. */
+export function conditionHolds(condition: ChoiceGridCondition | null, values: Readonly<Record<string, ChoiceGridFieldValue>>): boolean {
+  if (!condition) return true;
+  const current = values[condition.field];
+  const held = Array.isArray(current) ? current : [current ?? ""];
+  return held.some((value) => condition.values.includes(value));
+}
+
 function normalizeField(value: unknown): ChoiceGridField | null {
   const record = reportMapping(value);
   if (!record) return null;
@@ -186,14 +250,93 @@ function normalizeField(value: unknown): ChoiceGridField | null {
   const optionsPath = type === "reference" ? checkedPath(record.options_path, []) : "";
   if (type === "reference" && !optionsPath) return null;
   return {
+    defaultValue: null,
     key,
     label: text(record.label) || key,
-    options: type === "select" ? normalizeChoiceOptions(record.options) : [],
+    options: OPTION_FIELD_TYPES.has(type) ? normalizeChoiceOptions(record.options) : [],
     optionsPath,
     required: record.required === true,
     search: type === "reference" && record.search === true,
     type,
+    visibleWhen: normalizeCondition(record.visible_when),
   };
+}
+
+function fieldValue(value: unknown, type: ChoiceGridFieldType): ChoiceGridFieldValue {
+  if (type === "multi_select") return list(value).map((item) => firstStringFromUnknownValue([item, ""]).trim()).filter(Boolean);
+  return firstStringFromUnknownValue([value, ""]).trim();
+}
+
+function normalizeEffects(value: unknown, fieldTypes: ReadonlyMap<string, ChoiceGridFieldType>): Record<string, ChoiceGridEffect> {
+  const result: Record<string, ChoiceGridEffect> = {};
+  for (const [option, raw] of Object.entries(reportMapping(value) ?? {})) {
+    const effect = reportMapping(raw);
+    if (!option || !effect) continue;
+    const cells = list(effect.cells)
+      .map((item) => {
+        const cell = reportMapping(item);
+        const row = firstStringFromUnknownValue([cell?.row, ""]).trim();
+        const column = firstStringFromUnknownValue([cell?.column, ""]).trim();
+        if (!cell || !row || !column) return null;
+        return { column, row, value: typeof cell.value === "boolean" ? cell.value : firstStringFromUnknownValue([cell.value, ""]).trim() };
+      })
+      .filter(isTruthy);
+    const fields: Record<string, ChoiceGridFieldValue> = {};
+    for (const [key, fieldRaw] of Object.entries(reportMapping(effect.fields) ?? {})) {
+      const type = fieldTypes.get(key);
+      if (type) fields[key] = fieldValue(fieldRaw, type);
+    }
+    result[option] = { cells, fields };
+  }
+  return result;
+}
+
+function normalizeFormFields(value: unknown): ChoiceGridFormField[] {
+  const raws = list(value).slice(0, MAX_FIELDS);
+  const fields = raws.map(normalizeField);
+  const types = new Map(fields.filter(isTruthy).map((field) => [field.key, field.type]));
+  const seen = new Set<string>();
+  const result: ChoiceGridFormField[] = [];
+  fields.forEach((field, index) => {
+    if (!field || field.type === "reference" || seen.has(field.key)) return;
+    seen.add(field.key);
+    const record = reportMapping(raws[index]) ?? {};
+    result.push({
+      ...field,
+      editable: record.editable !== false,
+      effects: normalizeEffects(record.effects, types),
+      modeGated: record.mode_gated === true,
+      value: fieldValue(record.value, field.type),
+    });
+  });
+  return result;
+}
+
+function normalizeNotices(value: unknown): ChoiceGridNotice[] {
+  return list(value)
+    .map((raw) => {
+      const record = reportMapping(raw);
+      const noticeText = text(record?.text);
+      if (!record || !noticeText) return null;
+      return {
+        modeGated: record.mode_gated === true,
+        text: noticeText,
+        tone: record.tone === "warning" ? "warning" : "info",
+        visibleWhen: normalizeCondition(record.visible_when),
+      } satisfies ChoiceGridNotice;
+    })
+    .filter(isTruthy);
+}
+
+function normalizeSaveOptions(value: unknown): ChoiceGridSaveOption[] {
+  return list(value)
+    .map((raw) => {
+      const record = reportMapping(raw);
+      const key = text(record?.key);
+      if (!record || !KEY.test(key)) return null;
+      return { key, label: text(record.label) || key, modeGated: record.mode_gated === true, visibleWhen: normalizeCondition(record.visible_when) };
+    })
+    .filter(isTruthy);
 }
 
 function normalizeAction(value: unknown, hasList: boolean): ChoiceGridAction | null {
@@ -238,7 +381,7 @@ function normalizeGrid(value: unknown): ChoiceGridDeclaration | null {
     dataPath,
     description: text(record.description),
     key,
-    list: listing ? { emptyText: text(listing.empty_text), listPath } : null,
+    list: listing ? { emptyText: text(listing.empty_text), listPath, openInline: listing.open_inline === true } : null,
     savePath: optional("save_path"),
     title: text(record.title) || key,
   };
@@ -271,6 +414,7 @@ function normalizeActionTexts(value: unknown): Record<string, ChoiceGridActionTe
       fields[fieldKey] = {
         label: text(field.label),
         options: Array.isArray(field.options) ? normalizeChoiceOptions(field.options) : null,
+        value: field.value,
       };
     }
     result[key] = { confirm: text(entry.confirm), fields, label: text(entry.label), successText: text(entry.success_text) };
@@ -355,6 +499,7 @@ function uniqueById<T extends { id: string }>(items: T[]): T[] {
 
 export function normalizeGridData(payload: unknown): ChoiceGridData {
   const record = reportMapping(payload) ?? {};
+  const mode = reportMapping(record.mode);
   return {
     actionTexts: normalizeActionTexts(record.action_texts),
     actions: keys(record.actions),
@@ -363,6 +508,12 @@ export function normalizeGridData(payload: unknown): ChoiceGridData {
     columns: uniqueById(list(record.columns).map(normalizeColumn).filter(isTruthy)).slice(0, MAX_COLUMNS),
     description: text(record.description),
     emptyText: text(record.empty_text),
+    fields: normalizeFormFields(record.fields),
+    mode: mode && text(mode.label) ? { description: text(mode.description), label: text(mode.label) } : null,
+    notices: normalizeNotices(record.notices),
+    saveConfirm: text(record.save_confirm),
+    saveOptions: normalizeSaveOptions(record.save_options),
+    searchable: record.searchable !== false,
     page: pageTexts(record),
     revision: firstStringFromUnknownValue([record.revision, ""]).trim(),
     rowHeader: text(record.row_header),
@@ -393,13 +544,25 @@ export function normalizeGridList(payload: unknown): ChoiceGridList {
         const item = reportMapping(raw);
         const id = firstStringFromUnknownValue([item?.id, ""]).trim();
         if (!item || !id) return null;
-        return { actions: keys(item.actions), description: text(item.description), id, label: text(item.label) || id };
+        const values: Record<string, string> = {};
+        for (const [column, raw] of Object.entries(reportMapping(item.values) ?? {})) values[column] = firstStringFromUnknownValue([raw, ""]).trim();
+        return { actions: keys(item.actions), description: text(item.description), id, label: text(item.label) || id, values };
       })
       .filter(isTruthy),
   );
+  const columns = uniqueById(
+    list(record.columns)
+      .map((raw) => {
+        const column = reportMapping(raw);
+        const id = text(column?.id);
+        return id ? { id, label: text(column?.label) || id } : null;
+      })
+      .filter(isTruthy),
+  ).slice(0, MAX_COLUMNS);
   return {
     actionTexts: normalizeActionTexts(record.action_texts),
     actions: keys(record.actions),
+    columns,
     description: text(record.description),
     emptyText: text(record.empty_text),
     itemHeader: text(record.item_header),
@@ -500,10 +663,27 @@ export function withActionTexts(action: ChoiceGridAction, texts: Readonly<Record
       return {
         ...field,
         label: fieldText.label || field.label,
-        options: field.type === "select" && fieldText.options ? fieldText.options : field.options,
+        options: OPTION_FIELD_TYPES.has(field.type) && fieldText.options ? fieldText.options : field.options,
+        defaultValue: fieldText.value === undefined || fieldText.value === null ? field.defaultValue : fieldValue(fieldText.value, field.type),
       };
     }),
     label: own.label || action.label,
     successText: own.successText || action.successText,
   };
+}
+
+/** The cell values and field values choosing `option` of `field` sets. */
+export function fieldEffect(field: ChoiceGridFormField, option: ChoiceGridFieldValue): ChoiceGridEffect | null {
+  return typeof option === "string" ? field.effects[option] ?? null : null;
+}
+
+/** Whether a field holds nothing: empty text or no chosen value. */
+export function fieldValueEmpty(value: ChoiceGridFieldValue | undefined): boolean {
+  return Array.isArray(value) ? value.length === 0 : !(value ?? "").trim();
+}
+
+/** The value as the reader sees it: the chosen options' labels, or the text. */
+export function fieldValueText(field: ChoiceGridField, value: ChoiceGridFieldValue): string {
+  if (Array.isArray(value)) return value.map((item) => choiceLabel(field.options, item)).join(", ");
+  return field.type === "text" ? value : choiceLabel(field.options, value);
 }

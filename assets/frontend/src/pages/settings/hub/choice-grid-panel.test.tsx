@@ -348,3 +348,197 @@ describe("choice_grid declaration and data", () => {
     expect(visibleRows(data.rows, new Set(["a", "b"]), "").map(({ depth, row }) => [row.id, depth])).toEqual([["a", 0], ["c", 1], ["b", 0]]);
   });
 });
+
+const INLINE_SURFACE = {
+  kind: "choice_grid",
+  grids: [
+    {
+      key: "people",
+      title: "People",
+      list: { list_path: `${BASE}/people`, open_inline: true },
+      data_path: `${BASE}/people/{item}`,
+      save_path: `${BASE}/people/{item}`,
+      actions: [
+        {
+          key: "add_person",
+          label: "Add person",
+          placement: "list",
+          path: `${BASE}/people`,
+          fields: [
+            { key: "level", label: "Level", type: "select", required: true },
+            { key: "scope", label: "Scope", type: "radio", required: true },
+            { key: "groups", label: "Groups", type: "multi_select", required: true, visible_when: { field: "scope", values: ["some"] } },
+          ],
+        },
+        { key: "reset", label: "Reset", placement: "grid", path: `${BASE}/people/{item}/reset` },
+      ],
+    },
+  ],
+};
+
+const INLINE_PEOPLE = {
+  item_header: "Person",
+  columns: [{ id: "level", label: "Level" }, { id: "scope", label: "Scope" }],
+  items: [{ id: "u1", label: "Ann", values: { level: "Low *", scope: "Sales" } }],
+  actions: ["add_person"],
+  action_texts: {
+    add_person: {
+      fields: {
+        level: { options: [{ value: "low", label: "Low" }, { value: "high", label: "High" }] },
+        scope: { options: [{ value: "all", label: "All" }, { value: "some", label: "Some" }], value: "all" },
+        groups: { options: [{ value: "g1", label: "Sales" }, { value: "g2", label: "Finance" }] },
+      },
+    },
+  },
+};
+
+const LEVEL_OPTIONS = [{ value: "low", label: "Low" }, { value: "high", label: "High" }];
+
+function inlineDetail(extra: Record<string, unknown> = {}) {
+  return {
+    revision: "r",
+    row_header: "Entry",
+    searchable: false,
+    columns: [{ id: "on", label: "Allowed" }],
+    rows: [{ id: "area", label: "Area", expanded: true }, { id: "a.read", label: "Read things", parent: "area" }, { id: "a.write", label: "Write things", parent: "area" }],
+    cells: [
+      { row: "a.read", column: "on", kind: "check", value: true, editable: true, mode_gated: true },
+      { row: "a.write", column: "on", kind: "check", value: false, editable: true, mode_gated: true },
+    ],
+    fields: [
+      {
+        key: "level",
+        label: "Level",
+        type: "select",
+        options: LEVEL_OPTIONS,
+        value: "low",
+        effects: {
+          low: { cells: [{ row: "a.read", column: "on", value: true }, { row: "a.write", column: "on", value: false }], fields: { name: "Low" } },
+          high: { cells: [{ row: "a.read", column: "on", value: true }, { row: "a.write", column: "on", value: true }], fields: { name: "" } },
+        },
+      },
+      { key: "scope", label: "Scope", type: "radio", options: [{ value: "all", label: "All" }, { value: "some", label: "Some" }], value: "some" },
+      { key: "groups", label: "Groups", type: "multi_select", options: [{ value: "g1", label: "Sales" }], value: ["g1"], visible_when: { field: "scope", values: ["some"] } },
+      { key: "name", label: "Name", type: "text", required: true, mode_gated: true, value: "Low" },
+    ],
+    mode: { label: "Customize" },
+    notices: [{ text: "Shared by 2.", tone: "warning", mode_gated: true, visible_when: { field: "level", values: ["low"] } }],
+    save_options: [{ key: "copy", label: "Save as a copy", mode_gated: true }],
+    actions: ["reset"],
+    action_texts: { reset: { label: "Reset to Base" } },
+    ...extra,
+  };
+}
+
+describe("choice_grid inline list, answered fields and grid mode", () => {
+  beforeEach(() => {
+    mockedFetchJson.mockReset();
+  });
+
+  it("shows the list's columns and opens an item below the list", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    serve({ [`GET ${BASE}/people`]: INLINE_PEOPLE, [`GET ${BASE}/people/u1`]: inlineDetail() });
+    renderSurface(INLINE_SURFACE);
+
+    await waitFor(() => expect(screen.getByRole("cell", { name: "Low *" })).toBeInTheDocument());
+    expect(screen.getByRole("columnheader", { name: "Scope" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Open Ann" }));
+
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Ann" })).toBeInTheDocument());
+    expect(screen.getByRole("columnheader", { name: "Person" })).toBeInTheDocument();
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reset to Base" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Some" })).toBeChecked();
+    expect(screen.queryByLabelText(/^Name/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Read things, Allowed" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("heading", { name: "Ann" })).not.toBeInTheDocument();
+  });
+
+  it("applies a choice's effects, customizes in the grid's mode and saves fields, mode and option", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    serve({ [`GET ${BASE}/people`]: INLINE_PEOPLE, [`GET ${BASE}/people/u1`]: inlineDetail(), [`PUT ${BASE}/people/u1`]: { ok: true } });
+    renderSurface(INLINE_SURFACE);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Open Ann" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "Open Ann" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Customize" })).toBeInTheDocument());
+
+    await user.click(screen.getByRole("combobox", { name: "Level" }));
+    await user.click(screen.getByRole("option", { name: "High" }));
+    expect(screen.getByRole("img", { name: "Write things, Allowed: Yes" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Customize" }));
+    expect(screen.getByRole("button", { name: "Customize" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText("Shared by 2.")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Read things, Allowed" }));
+    await user.click(screen.getByRole("button", { name: "Save as a copy" }));
+    expect(screen.getByText("Fill in Name.")).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/^Name/), "Night shift");
+    await user.click(screen.getByRole("button", { name: "Save as a copy" }));
+
+    await waitFor(() =>
+      expect(bodyOf("PUT", `${BASE}/people/u1`)).toEqual({
+        revision: "r",
+        changes: [
+          { row: "a.write", column: "on", value: true },
+          { row: "a.read", column: "on", value: false },
+        ],
+        fields: { level: "high", scope: "some", groups: ["g1"], name: "Night shift" },
+        mode: true,
+        option: "copy",
+      }),
+    );
+    await waitFor(() => expect(requests("GET", `${BASE}/people`)).toBe(2));
+  });
+
+  it("shows a mode-gated notice for its choice and asks before a save the answer marks", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    serve({
+      [`GET ${BASE}/people`]: INLINE_PEOPLE,
+      [`GET ${BASE}/people/u1`]: inlineDetail({ save_confirm: "This replaces everything." }),
+      [`PUT ${BASE}/people/u1`]: { ok: true },
+    });
+    renderSurface(INLINE_SURFACE);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Open Ann" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "Open Ann" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Customize" })).toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "Customize" }));
+    expect(screen.getByText("Shared by 2.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Customize" }));
+    expect(screen.queryByText("Shared by 2.")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: "All" }));
+    expect(screen.queryByRole("combobox", { name: "Groups" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("This replaces everything.");
+    expect(requests("PUT", `${BASE}/people/u1`)).toBe(0);
+    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(bodyOf("PUT", `${BASE}/people/u1`)).toEqual({ revision: "r", changes: [], fields: { level: "low", scope: "all" }, mode: false }),
+    );
+  });
+
+  it("asks an action's choices with an answered starting value and a conditional field", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    serve({ [`GET ${BASE}/people`]: INLINE_PEOPLE, [`POST ${BASE}/people`]: { ok: true } });
+    renderSurface(INLINE_SURFACE);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add person" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "Add person" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("radio", { name: "All" })).toBeChecked();
+    expect(within(dialog).queryByRole("combobox", { name: "Groups" })).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("combobox", { name: "Level" }));
+    await user.click(screen.getByRole("option", { name: "High" }));
+    await user.click(within(dialog).getByRole("radio", { name: "Some" }));
+    await user.click(within(dialog).getByRole("button", { name: "Add person" }));
+    expect(within(dialog).getByText("Fill in Groups.")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("combobox", { name: "Groups" }));
+    await user.click(screen.getByRole("option", { name: "Finance" }));
+    await user.click(within(dialog).getByRole("button", { name: "Add person" }));
+
+    await waitFor(() => expect(bodyOf("POST", `${BASE}/people`)).toEqual({ level: "high", scope: "some", groups: ["g2"] }));
+  });
+});

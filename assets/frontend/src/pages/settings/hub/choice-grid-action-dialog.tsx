@@ -1,77 +1,18 @@
 import { useI18n } from "@/lib/i18n/useI18n";
 import { useEffect, useId, useRef, useState, type SyntheticEvent } from "react";
 
-import { useQuery } from "@tanstack/react-query";
-
-import { DsAlert, DsDialog, DsSelect, SingleCombobox } from "@/components/shared/design-system";
+import { DsAlert, DsDialog } from "@/components/shared/design-system";
 import { Button } from "@/components/ui/button";
 import { fetchJson } from "@/lib/http/client";
 import { ignoreAsyncResult } from "@/lib/utils/async";
-import { choiceOptionsFromPayload, type ChoiceOption } from "@/pages/settings/hub/choice-options";
-import type { ChoiceGridAction, ChoiceGridField } from "@/pages/settings/hub/choice-grid";
+import { conditionHolds, fieldValueEmpty, type ChoiceGridAction, type ChoiceGridFieldValue } from "@/pages/settings/hub/choice-grid";
+import { ChoiceGridFieldControl } from "@/pages/settings/hub/choice-grid-fields";
 
 /**
- * A `choice_grid` action that asks for input (ADR 0082): its text, select and
- * reference fields, sent as the POST body to the action's resolved path. A
- * reference loads its choices from the module (`options_path`, `?q=` while the
- * person types when it is searchable).
+ * A `choice_grid` action that asks for input (ADR 0082): its fields, sent as the
+ * POST body to the action's resolved path. A field shown only while another holds
+ * a value (`visible_when`) is neither asked nor sent while it is hidden.
  */
-
-function ReferenceField({
-  controlId,
-  field,
-  onChange,
-  value,
-}: Readonly<{
-  controlId: string;
-  field: ChoiceGridField;
-  onChange: (value: string) => void;
-  value: string;
-}>) {
-  const { t } = useI18n();
-  const [search, setSearch] = useState("");
-  const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState<ChoiceOption>();
-  useEffect(() => {
-    const timer = globalThis.setTimeout(() => setQuery(search), 200);
-    return () => globalThis.clearTimeout(timer);
-  }, [search]);
-  const effectiveQuery = field.search ? query : "";
-  const result = useQuery({
-    queryKey: ["choice-grid-reference", field.optionsPath, effectiveQuery],
-    queryFn: async ({ signal }) => {
-      const path = field.search ? `${field.optionsPath}?q=${encodeURIComponent(effectiveQuery)}` : field.optionsPath;
-      return choiceOptionsFromPayload(await fetchJson(path, { signal }));
-    },
-    retry: false,
-  });
-  const settled = !field.search || search === query;
-  const matches = settled ? result.data ?? [] : [];
-  const options = selected && selected.value === value && !matches.some((option) => option.value === value) ? [selected, ...matches] : matches;
-  return (
-    <>
-      <SingleCombobox
-        ariaLabel={field.label}
-        id={controlId}
-        loading={!settled || result.isFetching}
-        loadingLabel={t("react.settings.searching_options", "Searching…")}
-        onChange={(next) => {
-          setSelected(options.find((option) => option.value === next));
-          onChange(next);
-        }}
-        onSearchChange={field.search ? (next) => setSearch(next.trim().slice(0, 120)) : undefined}
-        options={options}
-        placeholder={t("react.settings.choose_option", "Choose…")}
-        value={value}
-      />
-      {settled && result.isError ? (
-        <span className="fs-field-helper error" role="alert">
-          {t("react.settings.reference_search_failed", "Options could not be loaded. Change your search to try again.")}
-        </span>
-      ) : null}
-    </>
-  );
-}
 
 export function ChoiceGridActionDialog({
   action,
@@ -91,7 +32,7 @@ export function ChoiceGridActionDialog({
   const { t } = useI18n();
   const formId = useId();
   const firstField = useRef<HTMLInputElement>(null);
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [values, setValues] = useState<Record<string, ChoiceGridFieldValue>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const open = Boolean(action && target);
@@ -101,18 +42,26 @@ export function ChoiceGridActionDialog({
       setValues({});
       setError("");
       setBusy(false);
+      return;
     }
-  }, [open]);
+    const defaults: Record<string, ChoiceGridFieldValue> = {};
+    for (const field of action?.fields ?? []) {
+      if (field.defaultValue !== null) defaults[field.key] = field.defaultValue;
+    }
+    setValues(defaults);
+  }, [open, action]);
 
   if (!action) return null;
 
   async function submit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!action || busy) return;
-    const body: Record<string, string> = {};
+    const body: Record<string, ChoiceGridFieldValue> = {};
     for (const field of action.fields) {
-      const value = (values[field.key] ?? "").trim();
-      if (field.required && !value) {
+      if (!conditionHolds(field.visibleWhen, values)) continue;
+      const raw = values[field.key] ?? (field.type === "multi_select" ? [] : "");
+      const value = Array.isArray(raw) ? raw : raw.trim();
+      if (field.required && fieldValueEmpty(value)) {
         setError(t("react.settings.row_action_field_required", "Fill in {field}.", { field: field.label }));
         return;
       }
@@ -130,7 +79,7 @@ export function ChoiceGridActionDialog({
     }
   }
 
-  const setValue = (key: string, value: string) => setValues((current) => ({ ...current, [key]: value }));
+  const setValue = (key: string, value: ChoiceGridFieldValue) => setValues((current) => ({ ...current, [key]: value }));
   return (
     <DsDialog
       busy={busy}
@@ -154,34 +103,21 @@ export function ChoiceGridActionDialog({
     >
       <form className="fs-panel-group" id={formId} noValidate onSubmit={(event) => ignoreAsyncResult(submit(event))}>
         {action.fields.map((field, index) => {
+          if (!conditionHolds(field.visibleWhen, values)) return null;
           const controlId = `${formId}-${field.key}`;
-          const value = values[field.key] ?? "";
-          let control;
-          if (field.type === "reference") {
-            control = <ReferenceField controlId={controlId} field={field} onChange={(next) => setValue(field.key, next)} value={value} />;
-          } else if (field.type === "select") {
-            control = <DsSelect ariaLabel={field.label} id={controlId} onChange={(next) => setValue(field.key, next)} options={field.options} required={field.required} value={value} />;
-          } else {
-            control = (
-              <input
-                className="fs-input"
-                id={controlId}
-                name={field.key}
-                onChange={(event) => setValue(field.key, event.target.value)}
-                ref={index === 0 ? firstField : undefined}
-                required={field.required}
-                type="text"
-                value={value}
-              />
-            );
-          }
           return (
             <div className="fs-field" key={field.key}>
               <label className={field.required ? "fs-field-label fs-required-label" : "fs-field-label"} htmlFor={controlId}>
                 {field.label}
                 {field.required ? <span aria-hidden="true" className="fs-required">*</span> : null}
               </label>
-              {control}
+              <ChoiceGridFieldControl
+                controlId={controlId}
+                field={field}
+                inputRef={index === 0 ? firstField : undefined}
+                onChange={(next) => setValue(field.key, next)}
+                value={values[field.key]}
+              />
             </div>
           );
         })}

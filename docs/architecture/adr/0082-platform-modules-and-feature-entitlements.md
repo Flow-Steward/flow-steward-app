@@ -383,11 +383,24 @@ makes `mode_gated` cells and actions available. Changed cells are sent together
 to `save_path` with PUT as `{"revision", "changes": [{"row", "column",
 "value"}]}`; a refusal shows the module's message and the grid is read again. A
 grid with a `list` (`list_path`) is a list of items, each opening its own grid;
-its paths then carry an `{item}` token. Actions (`grid`, `column`, `row`, `item`,
-`list`) POST their `fields` (`text`, `select`, or `reference` loading
-`options_path`, searchable with `?q=`) or DELETE; each path carries only the
-`{column}`, `{row}` or `{item}` tokens its placement allows, each as a whole
-segment, and every path lies in the module's API tree.
+its paths then carry an `{item}` token. The list answer may add `columns` whose
+texts each item gives in `values`; a list with `open_inline` shows the open item's
+grid below the list rather than in its place. A grid's answer may also carry
+`fields` shown above its cells (`text`, `select`, `radio`, `multi_select`; each
+with a `value`, `editable`, `required`, `mode_gated`, a `visible_when` condition
+on another field's value, and `effects`: the cell values and other field values
+choosing an option sets), its own `mode` toggle (`mode_gated` cells and fields of
+that grid alone), `notices` (optionally `mode_gated` or conditional), further Save
+buttons (`save_options`, sent as `option`), a `save_confirm` question and
+`searchable: false`. Save then sends `{"revision", "changes", "fields", "mode",
+"option"}` (only the keys the answer uses), and the module decides. Actions
+(`grid`, `column`, `row`, `item`, `list`) POST their `fields` (`text`, `select`,
+`radio`, `multi_select` sent as a list, or `reference` loading `options_path`,
+searchable with `?q=`; a field may be shown only `visible_when` an earlier field
+holds a value, and the answer's `action_texts` may give its options and starting
+value) or DELETE; each path carries only the `{column}`, `{row}` or `{item}`
+tokens its placement allows, each as a whole segment, and every path lies in the
+module's API tree.
 
 Core registers its own pages, loads the modules and then seals the page
 registries; a registration after that point is refused. A page key or path that

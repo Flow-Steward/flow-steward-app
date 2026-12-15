@@ -1996,3 +1996,85 @@ def test_a_list_grid_needs_its_item_token_and_item_actions_need_a_list() -> None
     surface["grids"][1]["actions"][1]["path"] = f"{_GRID_BASE}/entries/restore"
     with pytest.raises(ValueError):
         _register_grid(_empty_registries(), surface)
+
+
+def _entries_with_fields(fields: list[dict], **listing) -> dict:
+    surface = _grid_surface()
+    entries = surface["grids"][1]
+    entries["list"].update(listing)
+    entries["actions"][0]["fields"] = fields
+    return surface
+
+
+_CHOICE_FIELDS = [
+    {"key": "member", "label": "Member", "type": "reference", "options_path": f"{_GRID_BASE}/m"},
+    {"key": "level", "label": "Level", "type": "select"},
+    {
+        "key": "scope",
+        "label": "Scope",
+        "type": "radio",
+        "options": [{"value": "all", "label": "All"}, {"value": "some", "label": "Some"}],
+    },
+    {
+        "key": "groups",
+        "label": "Groups",
+        "type": "multi_select",
+        "visible_when": {"field": "scope", "values": ["some"]},
+    },
+]
+
+
+def test_choice_fields_a_condition_and_an_inline_list_are_accepted() -> None:
+    record = _register_grid(
+        _empty_registries(), _entries_with_fields(_CHOICE_FIELDS, open_inline=True)
+    )
+
+    entries = record["control_surface"]["grids"][1]
+    assert entries["list"]["open_inline"] is True
+    member, level, scope, groups = entries["actions"][0]["fields"]
+    assert (level["type"], level["options"]) == ("select", [])
+    assert scope["options"] == [
+        {"value": "all", "label": "All"},
+        {"value": "some", "label": "Some"},
+    ]
+    assert (groups["type"], groups["options"]) == ("multi_select", [])
+    assert groups["visible_when"] == {"field": "scope", "values": ["some"]}
+    assert "visible_when" not in member
+
+
+@pytest.mark.parametrize(
+    "surface",
+    [
+        _entries_with_fields(_CHOICE_FIELDS, open_inline="yes"),
+        _entries_with_fields(
+            [*_CHOICE_FIELDS[:3], {**_CHOICE_FIELDS[3], "visible_when": {"field": "later"}}]
+        ),
+        _entries_with_fields(
+            [
+                {**_CHOICE_FIELDS[3], "visible_when": {"field": "scope", "values": ["some"]}},
+                _CHOICE_FIELDS[2],
+            ]
+        ),
+        _entries_with_fields(
+            [
+                _CHOICE_FIELDS[2],
+                {**_CHOICE_FIELDS[3], "visible_when": {"field": "scope", "values": []}},
+            ]
+        ),
+        _entries_with_fields(
+            [
+                _CHOICE_FIELDS[2],
+                {
+                    **_CHOICE_FIELDS[3],
+                    "visible_when": {"field": "scope", "values": ["some"], "not": True},
+                },
+            ]
+        ),
+        _entries_with_fields(
+            [{"key": "x", "label": "X", "type": "radio", "options_path": f"{_GRID_BASE}/m"}]
+        ),
+    ],
+)
+def test_invalid_choice_fields_are_refused(surface: dict) -> None:
+    with pytest.raises(ValueError):
+        _register_grid(_empty_registries(), surface)

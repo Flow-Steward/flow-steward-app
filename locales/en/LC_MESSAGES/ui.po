@@ -33395,3 +33395,6 @@ msgstr "Yes"
 
 msgid "react.settings.choice_grid_open_item"
 msgstr "Open {name}"
+
+msgid "react.settings.choice_grid_close"
+msgstr "Close"

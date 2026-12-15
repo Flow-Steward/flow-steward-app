@@ -2521,3 +2521,5 @@ body[data-bulk-action-bar="2"] .fs-shell-main {
 .fs-choice-grid-cell { display: inline-flex; align-items: center; gap: var(--fs-space-2); }
 .fs-choice-grid-inherited { font-size: 13px; }
 .fs-choice-grid-mark { width: var(--fs-space-4); height: var(--fs-space-4); color: var(--fs-text-secondary); }
+.fs-choice-grid-radios { display: flex; flex-wrap: wrap; gap: var(--fs-space-4); }
+.fs-choice-grid-fields { display: grid; gap: var(--fs-space-3); }

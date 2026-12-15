@@ -12,11 +12,17 @@ them and ``data_path``/``save_path`` carry an ``{item}`` token. A page may decla
 mode (a toggle with the module's label) that makes the cells the module marks
 ``mode_gated`` editable.
 
+A list may set ``open_inline``: the open item's grid is then shown below the
+list instead of in its place.
+
 Actions are buttons the renderer shows where the module's answer offers them by
 key: on the grid's toolbar (``grid``), on a column (``column``), on a row
 (``row``), on an open item (``item``) or above the list of items (``list``). Each
 calls its declared ``path`` with POST (the values of its ``fields`` as the body) or
-DELETE. A path is same-origin, under the page's API prefix, and carries only the
+DELETE. A field is ``text``, a single choice (``select``, or ``radio`` drawn as
+buttons), several choices (``multi_select``, sent as a list) or a ``reference``
+loading its choices from the module; ``visible_when`` shows a field only while
+another field of the action holds one of the named values. A path is same-origin, under the page's API prefix, and carries only the
 ``{column}``, ``{row}`` and ``{item}`` tokens its placement allows, each as a whole
 path segment, so a filled-in value can never change which resource is addressed.
 """
@@ -41,7 +47,9 @@ _LABEL_MAX = 120
 _TEXT_MAX = 1000
 _PLACEMENTS = ("grid", "column", "row", "item", "list")
 _METHODS = frozenset({"POST", "DELETE"})
-_FIELD_TYPES = frozenset({"text", "select", "reference"})
+_FIELD_TYPES = frozenset({"text", "select", "radio", "multi_select", "reference"})
+#: Field types that take their choices from ``options`` (declared or answered).
+_OPTION_FIELD_TYPES = frozenset({"select", "radio", "multi_select"})
 _SURFACE_KEYS = frozenset({"kind", "description", "description_key", "mode", "grids"})
 _MODE_KEYS = frozenset({"label", "label_key", "description", "description_key"})
 _GRID_KEYS = frozenset(
@@ -58,7 +66,7 @@ _GRID_KEYS = frozenset(
         "actions",
     }
 )
-_LIST_KEYS = frozenset({"list_path", "empty_text", "empty_text_key"})
+_LIST_KEYS = frozenset({"list_path", "empty_text", "empty_text_key", "open_inline"})
 _ACTION_KEYS = frozenset(
     {
         "key",
@@ -86,8 +94,10 @@ _FIELD_KEYS = frozenset(
         "options",
         "options_path",
         "search",
+        "visible_when",
     }
 )
+_VISIBLE_WHEN_KEYS = frozenset({"field", "values"})
 #: The tokens a path of each placement may carry; ``required`` ones it must carry.
 _ACTION_TOKENS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
     "grid": (frozenset({"item"}), frozenset()),
@@ -246,7 +256,7 @@ def _field(value: Any, *, label: str, api_path: ApiPath, api_prefix: str) -> dic
         return field
     if options_path is not None or search:
         raise ValueError(f"{field_label} takes options_path and search only as a reference")
-    if field_type == "select":
+    if field_type in _OPTION_FIELD_TYPES:
         # The module may also send the options with its answer (``action_texts``).
         raw = (
             []
@@ -258,8 +268,27 @@ def _field(value: Any, *, label: str, api_path: ApiPath, api_prefix: str) -> dic
         if len(set(values)) != len(values):
             raise ValueError(f"{field_label} repeats an option value")
     elif options is not None:
-        raise ValueError(f"{field_label} has options but is not a select")
+        raise ValueError(f"{field_label} has options but is not a choice")
     return field
+
+
+def _visible_when(value: Any, *, label: str, earlier: list[str]) -> dict[str, Any]:
+    """``{"field", "values"}``: the field is shown while an earlier field holds a value."""
+    condition = _mapping(value, label=f"{label} visible_when")
+    _refuse_unknown(condition, _VISIBLE_WHEN_KEYS, label=f"{label} visible_when")
+    other = _key(condition.get("field"), label=f"{label} visible_when field")
+    if other not in earlier:
+        raise ValueError(f"{label} visible_when must name an earlier field of the action")
+    values = [
+        _text(entry, label=f"{label} visible_when value", required=True, limit=_LABEL_MAX)
+        for entry in _sequence(
+            condition.get("values"),
+            label=f"{label} visible_when values",
+            minimum=1,
+            maximum=_OPTIONS_MAX,
+        )
+    ]
+    return {"field": other, "values": values}
 
 
 def _action(
@@ -313,12 +342,18 @@ def _action(
     if item.get("fields") is not None:
         if method == "DELETE":
             raise ValueError(f"{label} sends no fields with DELETE")
-        fields = [
-            _field(entry, label=label, api_path=api_path, api_prefix=api_prefix)
-            for entry in _sequence(
-                item["fields"], label=f"{label} fields", minimum=1, maximum=_FIELDS_MAX
-            )
-        ]
+        fields: list[dict[str, Any]] = []
+        for entry in _sequence(
+            item["fields"], label=f"{label} fields", minimum=1, maximum=_FIELDS_MAX
+        ):
+            field = _field(entry, label=label, api_path=api_path, api_prefix=api_prefix)
+            if isinstance(entry, Mapping) and entry.get("visible_when") is not None:
+                field["visible_when"] = _visible_when(
+                    entry["visible_when"],
+                    label=f"{label} field {field['key']}",
+                    earlier=[known["key"] for known in fields],
+                )
+            fields.append(field)
         _unique(fields, label=f"{label} fields")
         action["fields"] = fields
     return action
@@ -362,6 +397,10 @@ def _grid(value: Any, *, api_path: ApiPath, api_prefix: str) -> dict[str, Any]:
             )
         }
         _texts(listing, grid_list, ("empty_text",), label=f"{label} list")
+        if "open_inline" in listing:
+            if not isinstance(listing["open_inline"], bool):
+                raise ValueError(f"{label} list open_inline must be a boolean")
+            grid_list["open_inline"] = listing["open_inline"]
         grid["list"] = grid_list
     actions = [
         _action(
