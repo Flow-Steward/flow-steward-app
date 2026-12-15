@@ -494,6 +494,7 @@ def test_a_project_name_shared_by_two_workspaces_is_refused_and_never_picked(too
         {"project_id": "project-2", "workspace_id": "support-id", "workspace_name": "Support"},
     ]
     assert "alpha" in error["message"]
+    assert "project_id as project_name" in error["message"]
     # Only the lookup ran: no project received the call.
     assert [request["path"] for request in _RecordingClient.requests] == ["/api/projects"]
 
@@ -530,6 +531,51 @@ def test_a_unique_project_name_resolves_beside_names_that_only_contain_it():
         "/api/projects",
         "/api/projects/project-1/jobs",
     ]
+
+
+_PROJECT_UUID = "3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+
+
+@pytest.mark.parametrize("given", [_PROJECT_UUID, _PROJECT_UUID.upper()])
+@pytest.mark.parametrize(
+    ("tool", "arguments", "path"),
+    [
+        (
+            "workflow_draft_save",
+            {"bundle_yaml": "bundle"},
+            f"/api/projects/{_PROJECT_UUID}/workflow-authoring/drafts",
+        ),
+        ("project_jobs", {}, f"/api/projects/{_PROJECT_UUID}/jobs"),
+        ("workflow_trigger", {"workflow_id": "invoice-flow"}, "/api/workflow-runs"),
+    ],
+)
+def test_a_project_id_in_project_name_selects_that_project_without_a_name_lookup(
+    given, tool, arguments, path
+):
+    """The way out of an ambiguous name: the ID goes to the route, which checks access."""
+    _queue_responses({"ok": True})
+    server_api_tool.api_tool_response(tool, {"project_name": given, **arguments})
+
+    (request,) = _RecordingClient.requests
+    assert request["path"] == path
+    assert request["bearer"] == "caller-token"
+    if tool == "workflow_trigger":
+        assert request["json_body"]["project_id"] == _PROJECT_UUID
+
+
+def test_a_project_id_the_caller_may_not_use_keeps_the_routes_refusal():
+    _queue_responses(AppApiError(403, {"error": "Access denied"}))
+    with pytest.raises(ToolError) as raised:
+        server_api_tool.api_tool_response("project_jobs", {"project_name": _PROJECT_UUID})
+    assert json.loads(str(raised.value))["error"]["status_code"] == 403
+    assert len(_RecordingClient.requests) == 1
+
+
+@pytest.mark.parametrize("name", [_PROJECT_UUID.replace("-", ""), f"{{{_PROJECT_UUID}}}"])
+def test_only_the_canonical_id_form_is_an_id_and_other_spellings_stay_names(name):
+    _queue_responses({"projects": [_project_row("project-1", name, "Sales")]}, {"jobs": []})
+    server_api_tool.api_tool_response("project_jobs", {"project_name": name})
+    assert _RecordingClient.requests[1]["path"] == "/api/projects/project-1/jobs"
 
 
 def test_authoring_conflict_retains_domain_code_from_real_service_envelope():

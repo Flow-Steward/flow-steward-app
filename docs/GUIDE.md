@@ -1629,7 +1629,7 @@ External webhook invocation belongs to CRM/ERP, forms, and other event providers
 
 | Area | Tool signature | Use |
 |---|---|---|
-| Projects | `project_list()` | List project names, IDs, and job counts. |
+| Projects | `project_list()` | List project names, IDs, and job counts. Every tool with a `project_name` argument also accepts the project ID there. When several accessible projects share a name, such a tool answers `project_name_ambiguous` with their IDs and workspaces and does nothing; repeat the call with the ID. |
 | Projects | `project_create(project)` | Create a project with `name` and `workspace_id` and return its ID. The Projects API validates optional settings and the caller's access. |
 | Projects | `project_update(project_id, changes)` | Edit a project by UUID. Supply only the project fields to change, such as `name` or `description`. The Projects API applies its usual access rules. |
 | Projects | `project_jobs(project_name, limit=10, page=1, status="")` | List one project's jobs the caller may see (its workflow restrictions apply), newest first, `limit` (at most 50) per page; `total`/`total_pages` tell whether more pages exist. `status` accepts statuses or group keys. |

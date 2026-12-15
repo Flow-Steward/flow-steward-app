@@ -10,7 +10,11 @@ from core.entrypoints.mcp.server_runtime import mcp
 
 @mcp.tool()
 def project_list() -> McpToolResult:
-    """List projects visible to the caller."""
+    """List projects visible to the caller.
+
+    Workspaces may hold projects of the same name. Tools that take `project_name`
+    refuse such a name; pass the project's `id` as `project_name` instead.
+    """
     return api_tool_response("project_list", locals())
 
 

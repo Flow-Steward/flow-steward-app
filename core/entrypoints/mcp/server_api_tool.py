@@ -34,6 +34,7 @@ _AUTHORING_ISSUE_KEYS = frozenset(
     {"code", "path", "message", "severity", "blocking", "repair_guidance"}
 )
 _AUTHORING_CODE_RE = re.compile(r"^[a-z][a-z0-9_.]{0,99}$")
+_PROJECT_ID_RE = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
 _NAME_CONFLICT_CODE = "registry_name_conflict"
 _NAME_CONFLICT_DETAIL_KEYS = (
     "code",
@@ -116,7 +117,8 @@ class _ProjectNameAmbiguous(AppApiError):
         message = (
             f"Project name '{project_name}' is ambiguous: {len(rows)} projects you can "
             "access have this name. None was chosen and nothing was run or changed. "
-            "Ask the user which project they mean; this tool needs a unique project name."
+            "Ask the user which project they mean, then repeat the call with that "
+            "match's project_id as project_name."
         )
         matches = [
             {
@@ -131,11 +133,16 @@ class _ProjectNameAmbiguous(AppApiError):
 
 
 def _project_id_from_name(client: AppApiClient, *, bearer: str, project_name: str) -> str:
-    """The one visible project with exactly this name.
+    """The project a ``project_name`` argument selects: an ID, or one exact name.
+
+    A project ID in its canonical form is always an ID, so a project named like
+    another one's ID cannot take its calls; the API route checks access to it.
 
     A name is unique within a workspace only and the caller names no workspace,
     so every page of the caller's projects is read before one is trusted.
     """
+    if _PROJECT_ID_RE.fullmatch(project_name):
+        return project_name.lower()
     matches: dict[str, dict[str, Any]] = {}
     page = total_pages = 1
     while page <= total_pages:
