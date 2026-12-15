@@ -95,7 +95,9 @@ accepted.
 - `secrets:bind` and `secrets:write` are exact-only. `scope_granted` (and the copy used
   for token delegation) checks for them before `admin:all` and wildcards. `admin:all`,
   `*:*`, `secrets:*`, `*:bind` and `*:write` do not grant them, and no existing token
-  receives them.
+  receives them. A token may put one of them on another token or a service account
+  only if it holds that scope itself, so `admin:all` cannot issue them. An
+  administrator signed in interactively can.
 - Saving a value straight into a connection field creates a secret and binds
   it. That is a create plus a bind, so it needs both rights. For a human, operator is
   enough, which keeps the operator's existing authority over connection credentials.
