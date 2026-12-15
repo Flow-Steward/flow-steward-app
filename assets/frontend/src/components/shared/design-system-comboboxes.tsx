@@ -99,6 +99,16 @@ export function SingleCombobox({
     setActiveIndex(-1);
     window.requestAnimationFrame(() => inputRef.current?.focus());
   }
+  // Opens the whole list with the current label selected, so typing or a new pick
+  // replaces the chosen value. Focus does this when the field is entered; a click
+  // does it while the field already has focus (after a pick, or after Escape).
+  function openList(input: HTMLInputElement) {
+    setQuery(selected?.label || value);
+    onSearchChange?.("");
+    setOpen(true);
+    setActiveIndex(-1);
+    input.select();
+  }
   return (
     <div className="fs-combo" ref={rootRef}>
       <div className="fs-combo-field">
@@ -119,13 +129,10 @@ export function SingleCombobox({
             setOpen(true);
             setActiveIndex(-1);
           }}
-          onFocus={(event) => {
-            setQuery(selected?.label || value);
-            onSearchChange?.("");
-            setOpen(true);
-            setActiveIndex(-1);
-            event.currentTarget.select();
+          onClick={(event) => {
+            if (!open) openList(event.currentTarget);
           }}
+          onFocus={(event) => openList(event.currentTarget)}
           onKeyDown={(event) => {
             if (event.key === "Escape") { event.preventDefault(); setOpen(false); setActiveIndex(-1); }
             else if (event.key === "ArrowDown") { event.preventDefault(); moveActive(normalizedActiveIndex + 1); }

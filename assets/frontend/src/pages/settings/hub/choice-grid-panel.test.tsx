@@ -1,0 +1,350 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+import { fetchJson } from "@/lib/http/client";
+import { HttpError } from "@/lib/http/errors";
+import { RegisteredSettingsResourceAdminPage } from "@/pages/settings/hub";
+import { normalizeChoiceGridSurface, resolveGridPath, visibleRows, normalizeGridData } from "@/pages/settings/hub/choice-grid";
+
+vi.mock("@/lib/http/client", () => ({
+  fetchJson: vi.fn(),
+}));
+
+const mockedFetchJson = vi.mocked(fetchJson);
+
+const BASE = "/api/modules/acme.grid/grid";
+
+type Handler = (body: unknown) => unknown;
+
+/** Answers by "METHOD path"; a handler may throw to refuse. */
+function serve(routes: Record<string, unknown>) {
+  mockedFetchJson.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const key = `${init?.method ?? "GET"} ${String(input)}`;
+    if (!(key in routes)) throw new Error(`unexpected request ${key}`);
+    const answer = routes[key];
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    return (typeof answer === "function" ? (answer as Handler)(body) : answer) as never;
+  });
+}
+
+function requests(method: string, path: string): number {
+  return mockedFetchJson.mock.calls.filter(([input, init]) => String(input) === path && (init?.method ?? "GET") === method).length;
+}
+
+function bodyOf(method: string, path: string): unknown {
+  const call = mockedFetchJson.mock.calls.findLast(([input, init]) => String(input) === path && init?.method === method);
+  return JSON.parse(String(call?.[1]?.body ?? "null"));
+}
+
+function renderSurface(surface: Record<string, unknown>) {
+  const page = { key: "acme_grid", page_key: "acme_grid", title: "Access", path: "/settings/acme-grid", control_surface: surface };
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><MemoryRouter><RegisteredSettingsResourceAdminPage page={page} /></MemoryRouter></QueryClientProvider>);
+}
+
+const MATRIX_SURFACE = {
+  kind: "choice_grid",
+  description: "Who may do what.",
+  mode: { label: "Edit mode" },
+  grids: [
+    {
+      key: "matrix",
+      title: "Matrix",
+      data_path: `${BASE}/matrix`,
+      save_path: `${BASE}/matrix`,
+      actions: [
+        { key: "add_column", label: "New column", placement: "grid", path: `${BASE}/columns`, mode_gated: true, fields: [{ key: "name", label: "Name", required: true }] },
+        { key: "remove", label: "Delete", placement: "column", method: "DELETE", path: `${BASE}/columns/{column}`, confirm: "Delete this column?", mode_gated: true },
+      ],
+    },
+  ],
+};
+
+const MATRIX = {
+  revision: "r1",
+  row_header: "Entry",
+  mode_label: "Advanced editing",
+  columns: [
+    { id: "fixed", label: "Fixed", editable: false },
+    { id: "c 1", label: "Custom", mode_gated: true, actions: ["remove"] },
+  ],
+  rows: [
+    { id: "area", label: "Area" },
+    { id: "a.read", label: "Read things", parent: "area" },
+    { id: "a.write", label: "Write things", parent: "area" },
+  ],
+  cells: [
+    { row: "a.read", column: "fixed", kind: "mark", value: true },
+    { row: "a.read", column: "c 1", kind: "check", value: false, editable: true },
+    { row: "a.write", column: "c 1", kind: "check", value: true, editable: true },
+  ],
+  actions: ["add_column"],
+};
+
+async function openMatrix(user: ReturnType<typeof userEvent.setup>) {
+  renderSurface(MATRIX_SURFACE);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Expand Area" })).toBeEnabled());
+  await user.click(screen.getByRole("button", { name: "Expand Area" }));
+}
+
+describe("choice_grid host renderer", () => {
+  beforeEach(() => {
+    mockedFetchJson.mockReset();
+  });
+
+  it("draws the module's rows as a collapsible tree and searches them", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    serve({ [`GET ${BASE}/matrix`]: MATRIX });
+    renderSurface(MATRIX_SURFACE);
+
+    await waitFor(() => expect(screen.getByRole("rowheader", { name: /Area/ })).toBeInTheDocument());
+    expect(screen.getByRole("columnheader", { name: "Entry" })).toBeInTheDocument();
+    expect(screen.queryByRole("rowheader", { name: /Read things/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Expand Area" }));
+    expect(screen.getByRole("button", { name: "Collapse Area" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("img", { name: "Read things, Fixed: Yes" })).toBeInTheDocument();
+
+    await user.type(screen.getByRole("searchbox", { name: "Search rows" }), "write");
+    expect(screen.getByRole("rowheader", { name: /Write things/ })).toBeInTheDocument();
+    expect(screen.getByRole("rowheader", { name: /Area/ })).toBeInTheDocument();
+    expect(screen.queryByRole("rowheader", { name: /Read things/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps mode-gated cells and actions read-only until the page mode is on, then saves the changed cells", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    serve({ [`GET ${BASE}/matrix`]: MATRIX, [`PUT ${BASE}/matrix`]: { ok: true } });
+    await openMatrix(user);
+
+    expect(screen.queryByRole("checkbox", { name: "Read things, Custom" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New column" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+    const mode = screen.getByRole("button", { name: "Advanced editing" });
+    expect(mode).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(mode);
+    expect(mode).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "New column" })).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Read things, Custom" }));
+    expect(screen.getByText("1 unsaved changes")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(screen.getByText("Changes saved.")).toBeInTheDocument());
+    expect(bodyOf("PUT", `${BASE}/matrix`)).toEqual({ revision: "r1", changes: [{ row: "a.read", column: "c 1", value: true }] });
+    await waitFor(() => expect(requests("GET", `${BASE}/matrix`)).toBe(2));
+    expect(screen.queryByText("1 unsaved changes")).not.toBeInTheDocument();
+  });
+
+  it("shows the module's refusal and reads the grid again", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    serve({
+      [`GET ${BASE}/matrix`]: MATRIX,
+      [`PUT ${BASE}/matrix`]: () => {
+        throw new HttpError({ status: 409, url: `${BASE}/matrix`, payload: { detail: "Changed meanwhile. Reload." } });
+      },
+    });
+    await openMatrix(user);
+    await user.click(screen.getByRole("button", { name: "Advanced editing" }));
+    await user.click(screen.getByRole("checkbox", { name: "Write things, Custom" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(screen.getByText("Changed meanwhile. Reload.")).toBeInTheDocument());
+    await waitFor(() => expect(requests("GET", `${BASE}/matrix`)).toBe(2));
+    expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+  });
+
+  it("runs a column action after its confirmation with the column id in the path", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    serve({ [`GET ${BASE}/matrix`]: MATRIX, [`DELETE ${BASE}/columns/c%201`]: { ok: true } });
+    await openMatrix(user);
+    await user.click(screen.getByRole("button", { name: "Advanced editing" }));
+    const group = screen.getByRole("group", { name: "Actions for Custom" });
+    await user.click(within(group).getByRole("button", { name: "Delete" }));
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Delete this column?");
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(requests("DELETE", `${BASE}/columns/c%201`)).toBe(1));
+    await waitFor(() => expect(requests("GET", `${BASE}/matrix`)).toBe(2));
+  });
+
+  it("asks for a grid action's fields and posts them", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    serve({ [`GET ${BASE}/matrix`]: MATRIX, [`POST ${BASE}/columns`]: { ok: true } });
+    await openMatrix(user);
+    await user.click(screen.getByRole("button", { name: "Advanced editing" }));
+    await user.click(screen.getByRole("button", { name: "New column" }));
+
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "New column" }));
+    expect(within(dialog).getByText("Fill in Name.")).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText(/Name/), "Auditors");
+    await user.click(within(dialog).getByRole("button", { name: "New column" }));
+    await waitFor(() => expect(bodyOf("POST", `${BASE}/columns`)).toEqual({ name: "Auditors" }));
+  });
+
+  it("shows the page as unavailable without the feature", async () => {
+    mockedFetchJson.mockRejectedValue(
+      new HttpError({ status: 403, url: `${BASE}/matrix`, payload: { code: "feature_not_entitled", message: "Not entitled" } }),
+    );
+    renderSurface(MATRIX_SURFACE);
+    await waitFor(() => expect(screen.getByText("This page is not available.")).toBeInTheDocument());
+  });
+});
+
+const LIST_SURFACE = {
+  kind: "choice_grid",
+  grids: [
+    {
+      key: "people",
+      title: "People",
+      list: { list_path: `${BASE}/people` },
+      data_path: `${BASE}/people/{item}`,
+      save_path: `${BASE}/people/{item}`,
+      children_path: `${BASE}/people/{item}/children`,
+      actions: [
+        {
+          key: "add_person",
+          label: "Add person",
+          placement: "list",
+          path: `${BASE}/people`,
+          opens_item: true,
+          fields: [{ key: "member", label: "Member", type: "reference", options_path: `${BASE}/members`, search: true, required: true }],
+        },
+        { key: "restore", label: "Restore", placement: "item", path: `${BASE}/people/{item}/restore`, confirm: "Restore this item?" },
+      ],
+    },
+  ],
+};
+
+const PEOPLE = { items: [{ id: "u1", label: "Ann", actions: ["restore"] }], actions: ["add_person"], item_header: "Person" };
+
+function detail(extra: Record<string, unknown> = {}) {
+  return {
+    row_header: "Entry",
+    revision: "x",
+    columns: [{ id: "level", label: "Level" }],
+    rows: [
+      { id: "all", label: "Everything", expanded: true },
+      { id: "g:1", label: "Sales", parent: "all", has_children: true },
+    ],
+    cells: [
+      { row: "all", column: "level", kind: "choice", value: "low", options: "top", editable: true },
+      { row: "g:1", column: "level", kind: "choice", value: "inherit", options: "levels", editable: true, inherited: "Low (from Everything)", inherited_when: "inherit" },
+    ],
+    choices: {
+      top: [{ value: "none", label: "None" }, { value: "low", label: "Low" }],
+      levels: [{ value: "inherit", label: "Inherit" }, { value: "low", label: "Low" }, { value: "high", label: "High" }],
+    },
+    ...extra,
+  };
+}
+
+describe("choice_grid list and detail", () => {
+  beforeEach(() => {
+    mockedFetchJson.mockReset();
+  });
+
+  it("opens an item's grid, loads children on demand, shows inherited values and saves a choice", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    serve({
+      [`GET ${BASE}/people`]: PEOPLE,
+      [`GET ${BASE}/people/u1`]: detail(),
+      [`GET ${BASE}/people/u1/children?parent=g%3A1`]: {
+        rows: [{ id: "l:1", label: "Ledger", parent: "g:1" }],
+        cells: [{ row: "l:1", column: "level", kind: "text", value: "High" }],
+      },
+      [`PUT ${BASE}/people/u1`]: { ok: true },
+    });
+    renderSurface(LIST_SURFACE);
+
+    await waitFor(() => expect(screen.getByRole("rowheader", { name: "Ann" })).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Open Ann" }));
+    await waitFor(() => expect(screen.getByText("Low (from Everything)")).toBeInTheDocument());
+    expect(screen.getByRole("heading", { name: "Ann" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Expand Sales" }));
+    await waitFor(() => expect(screen.getByRole("rowheader", { name: /Ledger/ })).toBeInTheDocument());
+
+    await user.click(screen.getByRole("combobox", { name: "Sales, Level" }));
+    await user.click(screen.getByRole("option", { name: "High" }));
+    expect(screen.queryByText("Low (from Everything)")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(bodyOf("PUT", `${BASE}/people/u1`)).toEqual({ revision: "x", changes: [{ row: "g:1", column: "level", value: "high" }] }));
+
+    await user.click(screen.getByRole("button", { name: "Back to the list" }));
+    await waitFor(() => expect(screen.getByRole("columnheader", { name: "Person" })).toBeInTheDocument());
+  });
+
+  it("adds an item through a searchable choice and opens it", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    serve({
+      [`GET ${BASE}/people`]: PEOPLE,
+      [`GET ${BASE}/members?q=`]: { options: [] },
+      [`GET ${BASE}/members?q=bo`]: { options: [{ value: "u2", label: "Bob" }] },
+      [`POST ${BASE}/people`]: { id: "u2", label: "Bob" },
+      [`GET ${BASE}/people/u2`]: detail(),
+    });
+    renderSurface(LIST_SURFACE);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add person" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "Add person" }));
+
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByRole("combobox", { name: "Member" }), "bo");
+    await user.click(await screen.findByRole("option", { name: "Bob" }));
+    await user.click(within(dialog).getByRole("button", { name: "Add person" }));
+
+    await waitFor(() => expect(bodyOf("POST", `${BASE}/people`)).toEqual({ member: "u2" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Bob" })).toBeInTheDocument());
+    await waitFor(() => expect(requests("GET", `${BASE}/people/u2`)).toBe(1));
+  });
+
+  it("runs an item action after its confirmation", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    serve({ [`GET ${BASE}/people`]: PEOPLE, [`POST ${BASE}/people/u1/restore`]: { ok: true } });
+    renderSurface(LIST_SURFACE);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Restore" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "Restore" }));
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Restore this item?");
+    await user.click(within(dialog).getByRole("button", { name: "Restore" }));
+    await waitFor(() => expect(requests("POST", `${BASE}/people/u1/restore`)).toBe(1));
+    await waitFor(() => expect(requests("GET", `${BASE}/people`)).toBe(2));
+  });
+});
+
+describe("choice_grid declaration and data", () => {
+  it("drops grids and actions whose paths leave the API or carry foreign tokens", () => {
+    expect(normalizeChoiceGridSurface({ kind: "choice_grid", grids: [{ key: "g", title: "G", data_path: "https://evil.example/api/x" }] })).toBeUndefined();
+    const surface = normalizeChoiceGridSurface({
+      kind: "choice_grid",
+      grids: [
+        {
+          key: "g",
+          title: "G",
+          data_path: `${BASE}/g`,
+          actions: [
+            { key: "ok", label: "Ok", placement: "column", path: `${BASE}/c/{column}` },
+            { key: "foreign", label: "Foreign", placement: "column", path: `${BASE}/c/{row}` },
+            { key: "partial", label: "Partial", placement: "column", path: `${BASE}/c/x{column}` },
+            { key: "item", label: "Item", placement: "item", path: `${BASE}/c/{item}` },
+          ],
+        },
+      ],
+    });
+    expect(surface?.grids[0].actions.map((action) => action.key)).toEqual(["ok"]);
+  });
+
+  it("encodes filled-in values and refuses a missing one", () => {
+    expect(resolveGridPath(`${BASE}/c/{column}`, { column: "a/b" })).toBe(`${BASE}/c/a%2Fb`);
+    expect(resolveGridPath(`${BASE}/c/{column}`, { column: "" })).toBeNull();
+  });
+
+  it("shows rows whose parents loop as top rows", () => {
+    const data = normalizeGridData({ rows: [{ id: "a", label: "A", parent: "b" }, { id: "b", label: "B", parent: "a" }, { id: "c", label: "C", parent: "a" }] });
+    expect(visibleRows(data.rows, new Set(["a", "b"]), "").map(({ depth, row }) => [row.id, depth])).toEqual([["a", 0], ["c", 1], ["b", 0]]);
+  });
+});

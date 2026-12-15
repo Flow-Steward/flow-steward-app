@@ -760,6 +760,7 @@
     "core/application/reports/job_diagnostic_report.py",
     "core/application/reports/job_trigger.py",
     "core/application/reports/step_full_value.py",
+    "core/application/reports/ui_page_choice_grid.py",
     "core/application/reports/ui_page_core_definitions.py",
     "core/application/reports/ui_page_registry.py",
     "core/application/reports/ui_page_surfaces.py",

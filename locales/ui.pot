@@ -32281,3 +32281,60 @@ msgstr ""
 
 msgid "react.shared.mark_all_notifications_as_read"
 msgstr ""
+
+msgid "react.settings.choice_grid_actions_of"
+msgstr ""
+
+msgid "react.settings.choice_grid_back"
+msgstr ""
+
+msgid "react.settings.choice_grid_cell_label"
+msgstr ""
+
+msgid "react.settings.choice_grid_children_failed"
+msgstr ""
+
+msgid "react.settings.choice_grid_collapse"
+msgstr ""
+
+msgid "react.settings.choice_grid_discard"
+msgstr ""
+
+msgid "react.settings.choice_grid_empty"
+msgstr ""
+
+msgid "react.settings.choice_grid_expand"
+msgstr ""
+
+msgid "react.settings.choice_grid_list_empty"
+msgstr ""
+
+msgid "react.settings.choice_grid_no"
+msgstr ""
+
+msgid "react.settings.choice_grid_no_matches"
+msgstr ""
+
+msgid "react.settings.choice_grid_open"
+msgstr ""
+
+msgid "react.settings.choice_grid_save"
+msgstr ""
+
+msgid "react.settings.choice_grid_save_failed"
+msgstr ""
+
+msgid "react.settings.choice_grid_saved"
+msgstr ""
+
+msgid "react.settings.choice_grid_search"
+msgstr ""
+
+msgid "react.settings.choice_grid_unsaved"
+msgstr ""
+
+msgid "react.settings.choice_grid_yes"
+msgstr ""
+
+msgid "react.settings.choice_grid_open_item"
+msgstr ""

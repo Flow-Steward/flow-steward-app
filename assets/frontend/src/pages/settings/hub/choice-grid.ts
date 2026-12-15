@@ -1,0 +1,509 @@
+import { firstStringFromUnknownValue, isTruthy } from "@/lib/utils/unknown-values";
+import { normalizeChoiceOptions, type ChoiceOption } from "@/pages/settings/hub/choice-options";
+import { isSameOriginApiPath, reportMapping } from "@/pages/settings/hub/resource-report";
+
+/**
+ * The `choice_grid` declaration and the grids a module serves for it (ADR 0082,
+ * section 6). The declaration holds the paths and the actions that call them; the
+ * module's answer holds what the grid shows: columns, rows (optionally a tree),
+ * cells, their choices and which cells and actions are offered. The server
+ * validates the declaration at registration; paths are checked again here before
+ * they reach a request, and every value filled into a path is percent-encoded.
+ */
+
+export type ChoiceGridFieldType = "reference" | "select" | "text";
+
+export type ChoiceGridField = {
+  key: string;
+  label: string;
+  options: ChoiceOption[];
+  optionsPath: string;
+  required: boolean;
+  search: boolean;
+  type: ChoiceGridFieldType;
+};
+
+export type ChoiceGridPlacement = "column" | "grid" | "item" | "list" | "row";
+
+export type ChoiceGridAction = {
+  confirm: string;
+  fields: ChoiceGridField[];
+  key: string;
+  label: string;
+  method: "DELETE" | "POST";
+  modeGated: boolean;
+  opensItem: boolean;
+  path: string;
+  placement: ChoiceGridPlacement;
+  successText: string;
+};
+
+export type ChoiceGridDeclaration = {
+  actions: ChoiceGridAction[];
+  childrenPath: string;
+  dataPath: string;
+  description: string;
+  key: string;
+  list: { emptyText: string; listPath: string } | null;
+  savePath: string;
+  title: string;
+};
+
+export type ChoiceGridSurface = {
+  description: string;
+  grids: ChoiceGridDeclaration[];
+  kind: "choice_grid";
+  mode: { description: string; label: string } | null;
+};
+
+/** Texts of an action the module's answer gives (its language, its field options). */
+export type ChoiceGridActionText = {
+  confirm: string;
+  fields: Record<string, { label: string; options: ChoiceOption[] | null }>;
+  label: string;
+  successText: string;
+};
+
+export type ChoiceGridColumn = {
+  actions: string[];
+  description: string;
+  editable: boolean;
+  id: string;
+  label: string;
+  modeGated: boolean;
+};
+
+export type ChoiceGridRow = ChoiceGridColumn & {
+  expanded: boolean;
+  hasChildren: boolean;
+  parent: string;
+};
+
+export type ChoiceGridCellKind = "check" | "choice" | "mark" | "text";
+
+export type ChoiceGridCell = {
+  editable: boolean;
+  /** Shown greyed while the cell's value equals `inheritedWhen`. */
+  inherited: string;
+  inheritedWhen: boolean | string;
+  kind: ChoiceGridCellKind;
+  modeGated: boolean;
+  /** The name of the choice set (in `choices`) a `choice` cell offers. */
+  options: string;
+  value: boolean | string;
+};
+
+/** The page's description and mode texts as a module answers them. */
+export type ChoiceGridPageTexts = { description: string; modeDescription: string; modeLabel: string };
+
+export type ChoiceGridData = {
+  actionTexts: Record<string, ChoiceGridActionText>;
+  actions: string[];
+  cells: Map<string, ChoiceGridCell>;
+  choices: Record<string, ChoiceOption[]>;
+  columns: ChoiceGridColumn[];
+  description: string;
+  emptyText: string;
+  /** Page texts in the reader's language; empty ones keep the declared text. */
+  page: ChoiceGridPageTexts;
+  revision: string;
+  rowHeader: string;
+  rows: ChoiceGridRow[];
+  searchPlaceholder: string;
+  title: string;
+};
+
+export type ChoiceGridItem = { actions: string[]; description: string; id: string; label: string };
+
+export type ChoiceGridList = {
+  actionTexts: Record<string, ChoiceGridActionText>;
+  actions: string[];
+  description: string;
+  emptyText: string;
+  itemHeader: string;
+  items: ChoiceGridItem[];
+  /** Page texts in the reader's language; empty ones keep the declared text. */
+  page: ChoiceGridPageTexts;
+  title: string;
+};
+
+const KEY = /^[a-z][a-z0-9_]{0,63}$/;
+const TOKEN = /\{([A-Za-z_]\w*)\}/g;
+const PLACEMENTS = new Set<ChoiceGridPlacement>(["column", "grid", "item", "list", "row"]);
+const FIELD_TYPES = new Set<ChoiceGridFieldType>(["reference", "select", "text"]);
+const CELL_KINDS = new Set<ChoiceGridCellKind>(["check", "choice", "mark", "text"]);
+const PLACEMENT_TOKENS: Record<ChoiceGridPlacement, string[]> = {
+  column: ["column", "item"],
+  grid: ["item"],
+  item: ["item"],
+  list: [],
+  row: ["item", "row"],
+};
+/** Bounds of one answer: more than this is cut, never drawn. */
+const MAX_COLUMNS = 100;
+const MAX_ROWS = 5000;
+
+function text(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function list(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function keys(value: unknown): string[] {
+  return list(value).map(text).filter((key) => KEY.test(key));
+}
+
+/** A declared path, if it is same-origin and carries only `allowed` tokens as whole segments. */
+export function checkedPath(value: unknown, allowed: readonly string[]): string {
+  const path = text(value);
+  if (!isSameOriginApiPath(path) || /[?#]/.test(path)) return "";
+  const segments = path.split("/");
+  const tokens = [...path.matchAll(TOKEN)].map((match) => match[1]);
+  if (tokens.some((token) => !allowed.includes(token) || !segments.includes(`{${token}}`))) return "";
+  if (new Set(tokens).size !== tokens.length) return "";
+  return path.replaceAll(TOKEN, "").includes("{") || path.replaceAll(TOKEN, "").includes("}") ? "" : path;
+}
+
+/** Fill a path's tokens; null when one has no value, so nothing is called. */
+export function resolveGridPath(path: string, values: Readonly<Record<string, string>>): string | null {
+  let missing = false;
+  const resolved = path.replaceAll(TOKEN, (_whole, token: string) => {
+    const value = values[token] ?? "";
+    if (!value) missing = true;
+    return encodeURIComponent(value);
+  });
+  return missing ? null : resolved;
+}
+
+function normalizeField(value: unknown): ChoiceGridField | null {
+  const record = reportMapping(value);
+  if (!record) return null;
+  const key = text(record.key);
+  const type = (text(record.type) || "text") as ChoiceGridFieldType;
+  if (!KEY.test(key) || !FIELD_TYPES.has(type)) return null;
+  const optionsPath = type === "reference" ? checkedPath(record.options_path, []) : "";
+  if (type === "reference" && !optionsPath) return null;
+  return {
+    key,
+    label: text(record.label) || key,
+    options: type === "select" ? normalizeChoiceOptions(record.options) : [],
+    optionsPath,
+    required: record.required === true,
+    search: type === "reference" && record.search === true,
+    type,
+  };
+}
+
+function normalizeAction(value: unknown, hasList: boolean): ChoiceGridAction | null {
+  const record = reportMapping(value);
+  if (!record) return null;
+  const key = text(record.key);
+  const placement = (text(record.placement) || "grid") as ChoiceGridPlacement;
+  const method = (text(record.method) || "POST").toUpperCase();
+  if (!KEY.test(key) || !PLACEMENTS.has(placement) || (method !== "POST" && method !== "DELETE")) return null;
+  if ((placement === "item" || placement === "list") && !hasList) return null;
+  const allowed = PLACEMENT_TOKENS[placement].filter((token) => token !== "item" || hasList);
+  const path = checkedPath(record.path, allowed);
+  if (!path) return null;
+  return {
+    confirm: text(record.confirm),
+    fields: method === "POST" ? list(record.fields).map(normalizeField).filter(isTruthy) : [],
+    key,
+    label: text(record.label) || key,
+    method,
+    modeGated: record.mode_gated === true,
+    opensItem: placement === "list" && record.opens_item === true,
+    path,
+    placement,
+    successText: text(record.success_text),
+  };
+}
+
+function normalizeGrid(value: unknown): ChoiceGridDeclaration | null {
+  const record = reportMapping(value);
+  if (!record) return null;
+  const key = text(record.key);
+  const listing = reportMapping(record.list);
+  const tokens = listing ? ["item"] : [];
+  const dataPath = checkedPath(record.data_path, tokens);
+  if (!KEY.test(key) || !dataPath) return null;
+  const listPath = listing ? checkedPath(listing.list_path, []) : "";
+  if (listing && !listPath) return null;
+  const optional = (name: string) => (record[name] === undefined || record[name] === null ? "" : checkedPath(record[name], tokens));
+  return {
+    actions: list(record.actions).map((item) => normalizeAction(item, Boolean(listing))).filter(isTruthy),
+    childrenPath: optional("children_path"),
+    dataPath,
+    description: text(record.description),
+    key,
+    list: listing ? { emptyText: text(listing.empty_text), listPath } : null,
+    savePath: optional("save_path"),
+    title: text(record.title) || key,
+  };
+}
+
+export function normalizeChoiceGridSurface(value: unknown): ChoiceGridSurface | undefined {
+  const record = reportMapping(value);
+  if (record?.kind !== "choice_grid") return undefined;
+  const grids = list(record.grids).map(normalizeGrid).filter(isTruthy);
+  if (!grids.length) return undefined;
+  const mode = reportMapping(record.mode);
+  return {
+    description: text(record.description),
+    grids,
+    kind: "choice_grid",
+    mode: mode && text(mode.label) ? { description: text(mode.description), label: text(mode.label) } : null,
+  };
+}
+
+function normalizeActionTexts(value: unknown): Record<string, ChoiceGridActionText> {
+  const record = reportMapping(value) ?? {};
+  const result: Record<string, ChoiceGridActionText> = {};
+  for (const [key, raw] of Object.entries(record)) {
+    const entry = reportMapping(raw);
+    if (!KEY.test(key) || !entry) continue;
+    const fields: ChoiceGridActionText["fields"] = {};
+    for (const [fieldKey, fieldRaw] of Object.entries(reportMapping(entry.fields) ?? {})) {
+      const field = reportMapping(fieldRaw);
+      if (!KEY.test(fieldKey) || !field) continue;
+      fields[fieldKey] = {
+        label: text(field.label),
+        options: Array.isArray(field.options) ? normalizeChoiceOptions(field.options) : null,
+      };
+    }
+    result[key] = { confirm: text(entry.confirm), fields, label: text(entry.label), successText: text(entry.success_text) };
+  }
+  return result;
+}
+
+function normalizeColumn(value: unknown): ChoiceGridColumn | null {
+  const record = reportMapping(value);
+  const id = firstStringFromUnknownValue([record?.id, ""]).trim();
+  if (!record || !id) return null;
+  return {
+    actions: keys(record.actions),
+    description: text(record.description),
+    editable: record.editable !== false,
+    id,
+    label: text(record.label) || id,
+    modeGated: record.mode_gated === true,
+  };
+}
+
+function normalizeRow(value: unknown): ChoiceGridRow | null {
+  const column = normalizeColumn(value);
+  const record = reportMapping(value);
+  if (!column || !record) return null;
+  return {
+    ...column,
+    expanded: record.expanded === true,
+    hasChildren: record.has_children === true,
+    parent: firstStringFromUnknownValue([record.parent, ""]).trim(),
+  };
+}
+
+export function cellKey(row: string, column: string): string {
+  return JSON.stringify([row, column]);
+}
+
+function normalizeCells(value: unknown): Map<string, ChoiceGridCell> {
+  const cells = new Map<string, ChoiceGridCell>();
+  for (const raw of list(value)) {
+    const record = reportMapping(raw);
+    if (!record) continue;
+    const row = firstStringFromUnknownValue([record.row, ""]).trim();
+    const column = firstStringFromUnknownValue([record.column, ""]).trim();
+    const kind = text(record.kind) as ChoiceGridCellKind;
+    if (!row || !column || !CELL_KINDS.has(kind)) continue;
+    const scalar = (item: unknown): boolean | string => (typeof item === "boolean" ? item : firstStringFromUnknownValue([item, ""]).trim());
+    const checkKind = kind === "check" || kind === "mark";
+    cells.set(cellKey(row, column), {
+      editable: (kind === "check" || kind === "choice") && record.editable === true,
+      inherited: text(record.inherited),
+      inheritedWhen: record.inherited_when === undefined ? (checkKind ? false : "") : scalar(record.inherited_when),
+      kind,
+      modeGated: record.mode_gated === true,
+      options: text(record.options),
+      value: checkKind ? record.value === true : scalar(record.value),
+    });
+  }
+  return cells;
+}
+
+function normalizeChoices(value: unknown): Record<string, ChoiceOption[]> {
+  const result: Record<string, ChoiceOption[]> = {};
+  for (const [name, options] of Object.entries(reportMapping(value) ?? {})) {
+    result[name] = normalizeChoiceOptions(options);
+  }
+  return result;
+}
+
+function pageTexts(record: Record<string, unknown>): ChoiceGridPageTexts {
+  return {
+    description: text(record.page_description),
+    modeDescription: text(record.mode_description),
+    modeLabel: text(record.mode_label),
+  };
+}
+
+function uniqueById<T extends { id: string }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  return items.filter((item) => (seen.has(item.id) ? false : (seen.add(item.id), true)));
+}
+
+export function normalizeGridData(payload: unknown): ChoiceGridData {
+  const record = reportMapping(payload) ?? {};
+  return {
+    actionTexts: normalizeActionTexts(record.action_texts),
+    actions: keys(record.actions),
+    cells: normalizeCells(record.cells),
+    choices: normalizeChoices(record.choices),
+    columns: uniqueById(list(record.columns).map(normalizeColumn).filter(isTruthy)).slice(0, MAX_COLUMNS),
+    description: text(record.description),
+    emptyText: text(record.empty_text),
+    page: pageTexts(record),
+    revision: firstStringFromUnknownValue([record.revision, ""]).trim(),
+    rowHeader: text(record.row_header),
+    rows: uniqueById(list(record.rows).map(normalizeRow).filter(isTruthy)).slice(0, MAX_ROWS),
+    searchPlaceholder: text(record.search_placeholder),
+    title: text(record.title),
+  };
+}
+
+/** Rows (with their cells and choices) loaded below a row, added to what is shown. */
+export function mergeGridData(base: ChoiceGridData, payload: unknown): ChoiceGridData {
+  const extra = normalizeGridData(payload);
+  const cells = new Map(base.cells);
+  extra.cells.forEach((cell, key) => cells.set(key, cell));
+  return {
+    ...base,
+    cells,
+    choices: { ...extra.choices, ...base.choices },
+    rows: uniqueById([...base.rows, ...extra.rows]).slice(0, MAX_ROWS),
+  };
+}
+
+export function normalizeGridList(payload: unknown): ChoiceGridList {
+  const record = reportMapping(payload) ?? {};
+  const items = uniqueById(
+    list(record.items)
+      .map((raw) => {
+        const item = reportMapping(raw);
+        const id = firstStringFromUnknownValue([item?.id, ""]).trim();
+        if (!item || !id) return null;
+        return { actions: keys(item.actions), description: text(item.description), id, label: text(item.label) || id };
+      })
+      .filter(isTruthy),
+  );
+  return {
+    actionTexts: normalizeActionTexts(record.action_texts),
+    actions: keys(record.actions),
+    description: text(record.description),
+    emptyText: text(record.empty_text),
+    itemHeader: text(record.item_header),
+    items,
+    page: pageTexts(record),
+    title: text(record.title),
+  };
+}
+
+/** Whether a cell may change now: the cell, its row and column allow it, and the mode when gated. */
+export function cellEditable(cell: ChoiceGridCell, row: ChoiceGridRow, column: ChoiceGridColumn, modeOn: boolean): boolean {
+  if (!cell.editable || !row.editable || !column.editable) return false;
+  return !(cell.modeGated || row.modeGated || column.modeGated) || modeOn;
+}
+
+export type VisibleRow = { depth: number; row: ChoiceGridRow };
+
+/**
+ * The rows to draw, in the module's order under their parents. A row whose parent
+ * is collapsed is hidden; with a search, the matching rows and their ancestors are
+ * shown, expanded. A parent that is not among the rows makes a row a top row.
+ */
+export function visibleRows(rows: readonly ChoiceGridRow[], expanded: ReadonlySet<string>, search: string): VisibleRow[] {
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  // A missing parent, or a row whose own ancestry leads back to it, makes it a top row.
+  const inLoop = (row: ChoiceGridRow): boolean => {
+    const seen = new Set<string>();
+    let current = row.parent;
+    while (current && byId.has(current) && !seen.has(current)) {
+      if (current === row.id) return true;
+      seen.add(current);
+      current = byId.get(current)?.parent ?? "";
+    }
+    return false;
+  };
+  const parentOf = (row: ChoiceGridRow): string => (row.parent && byId.has(row.parent) && !inLoop(row) ? row.parent : "");
+  const children = new Map<string, ChoiceGridRow[]>();
+  for (const row of rows) {
+    const parent = parentOf(row);
+    children.set(parent, [...(children.get(parent) ?? []), row]);
+  }
+  const needle = search.trim().toLowerCase();
+  let shown: Set<string> | null = null;
+  if (needle) {
+    shown = new Set<string>();
+    for (const row of rows) {
+      if (!`${row.label} ${row.description}`.toLowerCase().includes(needle)) continue;
+      let current: ChoiceGridRow | undefined = row;
+      while (current && !shown.has(current.id)) {
+        shown.add(current.id);
+        current = current.parent ? byId.get(current.parent) : undefined;
+      }
+    }
+  }
+  const result: VisibleRow[] = [];
+  const visited = new Set<string>();
+  const walk = (parent: string, depth: number) => {
+    for (const row of children.get(parent) ?? []) {
+      if (visited.has(row.id)) continue;
+      visited.add(row.id);
+      if (shown && !shown.has(row.id)) continue;
+      result.push({ depth, row });
+      if (shown || expanded.has(row.id)) walk(row.id, depth + 1);
+    }
+  };
+  walk("", 0);
+  return result;
+}
+
+/** Whether a row has child rows loaded, or says it has some to load. */
+export function rowHasChildren(rows: readonly ChoiceGridRow[], row: ChoiceGridRow): boolean {
+  return row.hasChildren || rows.some((candidate) => candidate.parent === row.id && candidate.id !== row.id);
+}
+
+/** The declared action of `placement` behind each offered key, in the offered order. */
+export function offeredActions(
+  declared: readonly ChoiceGridAction[],
+  offered: readonly string[],
+  placement: ChoiceGridPlacement,
+  modeOn: boolean,
+): ChoiceGridAction[] {
+  return offered
+    .map((key) => declared.find((action) => action.key === key && action.placement === placement))
+    .filter(isTruthy)
+    .filter((action) => !action.modeGated || modeOn);
+}
+
+/** An action with the module's texts for it (label, confirm, field labels and options). */
+export function withActionTexts(action: ChoiceGridAction, texts: Readonly<Record<string, ChoiceGridActionText>>): ChoiceGridAction {
+  const own = texts[action.key];
+  if (!own) return action;
+  return {
+    ...action,
+    confirm: own.confirm || action.confirm,
+    fields: action.fields.map((field) => {
+      const fieldText = own.fields[field.key];
+      if (!fieldText) return field;
+      return {
+        ...field,
+        label: fieldText.label || field.label,
+        options: field.type === "select" && fieldText.options ? fieldText.options : field.options,
+      };
+    }),
+    label: own.label || action.label,
+    successText: own.successText || action.successText,
+  };
+}

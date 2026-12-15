@@ -316,7 +316,7 @@ function normalizeSettingsPages(payload: unknown): SettingsPageRecord[] {
 }
 
 /** Control-surface kinds drawn by a renderer in this bundle (ADR 0082, section 6). */
-const HOST_RENDERER_KINDS = new Set(["resource_admin", "resource_report", "status_document"]);
+const HOST_RENDERER_KINDS = new Set(["resource_admin", "resource_report", "status_document", "choice_grid"]);
 
 function normalizeRegisteredPages(payload: unknown): RegisteredPageRecord[] {
   if (!Array.isArray(payload)) {

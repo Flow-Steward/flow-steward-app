@@ -1,10 +1,10 @@
 """Control-surface validation and localization for registered UI pages.
 
 A page may declare a ``control_surface`` that the Core frontend bundle renders
-itself (``resource_admin``, ``resource_report`` and ``status_document``). This
-module validates those declarations at registration time, keeps every resource
-on a same-origin API path under the registrant's prefix, and translates the
-surface's labels through the UI catalogue when a page is resolved.
+itself (``resource_admin``, ``resource_report``, ``status_document`` and
+``choice_grid``). This module validates those declarations at registration time,
+keeps every resource on a same-origin API path under the registrant's prefix, and
+translates the surface's labels through the UI catalogue when a page is resolved.
 """
 
 from __future__ import annotations
@@ -13,12 +13,15 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from core.application.reports.ui_page_choice_grid import choice_grid_surface, localized_choice_grid
 from core.application.settings.ui_i18n import translate_ui_text
 
 # Control-surface kinds rendered by a renderer that ships in the Core frontend
 # bundle (ADR 0082, section 6). A page declaring one of these kinds needs no
 # Vite-compiled ``component_key``.
-HOST_RENDERER_KINDS = frozenset({"resource_admin", "resource_report", "status_document"})
+HOST_RENDERER_KINDS = frozenset(
+    {"resource_admin", "resource_report", "status_document", "choice_grid"}
+)
 
 _RESOURCE_ADMIN_FIELD_TYPES = frozenset(
     {
@@ -920,6 +923,8 @@ def _localized_surface(surface: Any, locale: str) -> Any:
         return _localized_status_document(surface, locale)
     if surface.get("kind") == "resource_admin":
         return _localized_resource_admin(surface, locale)
+    if surface.get("kind") == "choice_grid":
+        return localized_choice_grid(surface, locale)
     if surface.get("kind") != "resource_report":
         return surface
 
@@ -981,6 +986,8 @@ def _normalize_control_surface(
         return _resource_report_surface(surface, api_prefix=api_prefix)
     if kind == "status_document":
         return _status_document_surface(surface, api_prefix=api_prefix)
+    if kind == "choice_grid":
+        return choice_grid_surface(surface, api_prefix=api_prefix, api_path=_same_origin_api_path)
     raw_resources = surface.get("resources")
     if isinstance(raw_resources, (str, bytes, Mapping)) or not isinstance(raw_resources, Iterable):
         raw_resources = []

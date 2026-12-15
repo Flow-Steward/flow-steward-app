@@ -49,6 +49,8 @@ import { RegisteredPageUnavailable, ResourceReportPanel } from "@/pages/settings
 import { choiceOptionsFromPayload } from "@/pages/settings/hub/choice-options";
 import { normalizeStatusDocumentSurface, type StatusDocumentSurface } from "@/pages/settings/hub/status-document";
 import { StatusDocumentPanel } from "@/pages/settings/hub/status-document-panel";
+import { normalizeChoiceGridSurface, type ChoiceGridSurface } from "@/pages/settings/hub/choice-grid";
+import { ChoiceGridPanel } from "@/pages/settings/hub/choice-grid-panel";
 import {
   type FormValues,
   type OptionsByPath,
@@ -86,6 +88,8 @@ type SettingsTab = {
   reportSurface?: ResourceReportSurface;
   /** A `status_document` surface; drawn by StatusDocumentPanel. */
   statusSurface?: StatusDocumentSurface;
+  /** A `choice_grid` surface; drawn by ChoiceGridPanel. */
+  gridSurface?: ChoiceGridSurface;
   /** The Settings hub group a module page declares (`settings_group`). */
   group?: string;
   pageKey: string;
@@ -148,6 +152,7 @@ function normalizeTabs(
       controlSurface: normalizeControlSurface(record.control_surface),
       reportSurface: normalizeResourceReportSurface(record.control_surface),
       statusSurface: normalizeStatusDocumentSurface(record.control_surface),
+      gridSurface: normalizeChoiceGridSurface(record.control_surface),
       group: firstStringFromUnknownValue([record.settings_group, ""]).trim(),
       pageKey: normalizePageKey(firstStringFromUnknownValue([record.page_key, ""])),
       path: firstStringFromUnknownValue([record.path, ""]).trim() || "/settings",
@@ -156,7 +161,7 @@ function normalizeTabs(
     }))
     .filter((record) => Boolean(record.pageKey) && Boolean(record.title))
     .sort((left, right) => left.sortOrder - right.sortOrder || left.pageKey.localeCompare(right.pageKey))
-    .map(({ controlSurface, reportSurface, statusSurface, group, pageKey, path, title }) => ({ controlSurface, reportSurface, statusSurface, group, pageKey, path, title }));
+    .map(({ controlSurface, reportSurface, statusSurface, gridSurface, group, pageKey, path, title }) => ({ controlSurface, reportSurface, statusSurface, gridSurface, group, pageKey, path, title }));
   return tabs.length || !administers ? tabs : getFallbackSettingsTabs(t);
 }
 
@@ -696,6 +701,7 @@ export function RegisteredSettingsResourceAdminPage({
   const surface = normalizeControlSurface(page.control_surface);
   const reportSurface = normalizeResourceReportSurface(page.control_surface);
   const statusSurface = normalizeStatusDocumentSurface(page.control_surface);
+  const gridSurface = normalizeChoiceGridSurface(page.control_surface);
   const tab = {
     controlSurface: surface,
     reportSurface,
@@ -705,6 +711,9 @@ export function RegisteredSettingsResourceAdminPage({
     title,
   };
 
+  if (gridSurface) {
+    return <ChoiceGridPanel surface={gridSurface} title={title} />;
+  }
   if (reportSurface) {
     return <ResourceReportPanel surface={reportSurface} title={title} />;
   }
@@ -766,6 +775,9 @@ export function SettingsHubPage() {
       case "secret_storage":
         return <SettingsSecretStoragePage />;
       default:
+        if (tab.gridSurface) {
+          return <ChoiceGridPanel surface={tab.gridSurface} title={tab.title} />;
+        }
         if (tab.reportSurface) {
           return <ResourceReportPanel surface={tab.reportSurface} title={tab.title} />;
         }

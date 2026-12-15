@@ -663,6 +663,31 @@ describe("shared design-system adapters", () => {
     expect(input).toHaveFocus();
   });
 
+  it("reopens a single Combobox on click after a pick, and a new pick replaces the value", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    render(<SingleComboboxHarness />);
+    const input = screen.getByRole("combobox", { name: "Timezone" });
+    await user.click(input);
+    await user.click(screen.getByRole("option", { name: "HubSpot" }));
+    await waitFor(() => expect(input).toHaveValue("HubSpot"));
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(input).toHaveFocus();
+
+    // The field keeps focus after the pick: a click on it must open the whole list.
+    await user.click(input);
+    const listbox = screen.getByRole("listbox", { name: "Timezone options" });
+    expect(within(listbox).getAllByRole("option").map((option) => option.textContent)).toEqual(["Salesforce", "Spreadsheet", "HubSpot"]);
+    await user.click(within(listbox).getByRole("option", { name: "Spreadsheet" }));
+    await waitFor(() => expect(input).toHaveValue("Spreadsheet"));
+
+    // After Escape the list opens again on a click, too.
+    await user.click(input);
+    await user.keyboard("{Escape}");
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    await user.click(input);
+    expect(input).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("closes a dialog with Escape and returns focus to its trigger", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     render(<DialogHarness />);

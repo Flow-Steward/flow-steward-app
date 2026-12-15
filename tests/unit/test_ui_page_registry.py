@@ -1774,3 +1774,225 @@ def test_resolved_settings_pages_carry_their_settings_group() -> None:
     assert groups["model_providers"] == "ai"
     assert groups["retention"] == "workflows"
     assert groups["secret_storage"] == "data_secrets"
+
+
+# --- choice_grid: grids of choices a module describes and serves ----------------------
+
+_GRID_BASE = "/api/modules/acme.ledger/grid"
+
+
+def _grid_surface(**overrides) -> dict:
+    surface = {
+        "kind": "choice_grid",
+        "description": "Who may do what.",
+        "mode": {"label": "Edit mode"},
+        "grids": [
+            {
+                "key": "matrix",
+                "title": "Matrix",
+                "data_path": f"{_GRID_BASE}/matrix",
+                "save_path": f"{_GRID_BASE}/matrix",
+                "actions": [
+                    {
+                        "key": "add_column",
+                        "label": "New column",
+                        "placement": "grid",
+                        "path": f"{_GRID_BASE}/columns",
+                        "mode_gated": True,
+                        "fields": [
+                            {"key": "name", "label": "Name", "required": True},
+                            {
+                                "key": "start",
+                                "label": "Start from",
+                                "type": "select",
+                                "options": [{"value": "a", "label": "A"}],
+                            },
+                        ],
+                    },
+                    {
+                        "key": "remove",
+                        "label": "Delete",
+                        "placement": "column",
+                        "method": "DELETE",
+                        "path": f"{_GRID_BASE}/columns/{{column}}",
+                        "confirm": "Delete this column?",
+                    },
+                ],
+            },
+            {
+                "key": "entries",
+                "title": "Entries",
+                "list": {"list_path": f"{_GRID_BASE}/entries", "empty_text": "None yet."},
+                "data_path": f"{_GRID_BASE}/entries/{{item}}",
+                "save_path": f"{_GRID_BASE}/entries/{{item}}",
+                "children_path": f"{_GRID_BASE}/entries/{{item}}/children",
+                "actions": [
+                    {
+                        "key": "add_entry",
+                        "label": "Add",
+                        "placement": "list",
+                        "path": f"{_GRID_BASE}/entries",
+                        "opens_item": True,
+                        "fields": [
+                            {
+                                "key": "member",
+                                "label": "Member",
+                                "type": "reference",
+                                "options_path": f"{_GRID_BASE}/candidates",
+                                "search": True,
+                                "required": True,
+                            }
+                        ],
+                    },
+                    {
+                        "key": "restore",
+                        "label": "Restore",
+                        "placement": "item",
+                        "path": f"{_GRID_BASE}/entries/{{item}}/restore",
+                        "confirm": "Restore?",
+                    },
+                    {
+                        "key": "clear_row",
+                        "label": "Clear",
+                        "placement": "row",
+                        "path": f"{_GRID_BASE}/entries/{{item}}/rows/{{row}}/clear",
+                    },
+                ],
+            },
+        ],
+    }
+    surface.update(overrides)
+    return surface
+
+
+def _register_grid(registries: dict, surface: dict) -> dict:
+    with page_registration_scope(module_id=_MODULE):
+        return register_page(
+            registries,
+            key="ledger_grid",
+            path="/settings/ledger-grid",
+            settings_tab=True,
+            control_surface=surface,
+        )
+
+
+def _grid(**overrides) -> dict:
+    surface = _grid_surface()
+    surface["grids"][0].update(overrides)
+    return surface
+
+
+def _grid_action(**overrides) -> dict:
+    surface = _grid_surface()
+    surface["grids"][0]["actions"][1].update(overrides)
+    return surface
+
+
+def test_choice_grid_kind_is_accepted_without_a_component() -> None:
+    registries = _empty_registries()
+
+    record = _register_grid(registries, _grid_surface())
+
+    surface = record["control_surface"]
+    assert record["component_key"] == ""
+    assert surface["kind"] == "choice_grid"
+    assert surface["mode"] == {"label": "Edit mode"}
+    matrix, entries = surface["grids"]
+    assert matrix["data_path"] == f"{_GRID_BASE}/matrix"
+    assert "list" not in matrix
+    assert [action["key"] for action in matrix["actions"]] == ["add_column", "remove"]
+    assert matrix["actions"][0]["fields"][0] == {
+        "key": "name",
+        "type": "text",
+        "label": "Name",
+        "required": True,
+    }
+    assert matrix["actions"][0]["fields"][1]["options"] == [{"value": "a", "label": "A"}]
+    assert matrix["actions"][1]["method"] == "DELETE"
+    assert entries["list"] == {"list_path": f"{_GRID_BASE}/entries", "empty_text": "None yet."}
+    assert entries["actions"][0]["opens_item"] is True
+    assert entries["actions"][0]["fields"][0]["options_path"] == f"{_GRID_BASE}/candidates"
+    assert entries["actions"][0]["fields"][0]["search"] is True
+    assert "ledger_grid" in registries["registered_pages"]
+    assert "ledger_grid" in registries["settings_pages"]
+
+
+@pytest.mark.parametrize(
+    "surface",
+    [
+        _grid_surface(grids=[]),
+        _grid_surface(grids="matrix"),
+        _grid_surface(grids=[_grid_surface()["grids"][0]] * 2),
+        _grid_surface(grids=[{**_grid_surface()["grids"][0], "key": f"g{i}"} for i in range(5)]),
+        _grid_surface(mode={"label": ""}),
+        _grid_surface(mode={"label": "Edit", "toggle_path": f"{_GRID_BASE}/mode"}),
+        _grid_surface(columns=[]),
+        _grid(key="Bad Key"),
+        _grid(title=""),
+        _grid(title="x" * 121),
+        _grid(data_path="/api/records/matrix"),
+        _grid(data_path="/api/modules/acme.ledgerx/matrix"),
+        _grid(data_path="//evil.example/api/modules/acme.ledger/matrix"),
+        _grid(data_path=f"{_GRID_BASE}/matrix?all=1"),
+        _grid(data_path=f"{_GRID_BASE}/{{item}}"),
+        _grid(save_path=f"{_GRID_BASE}/../matrix"),
+        _grid(children_path=f"{_GRID_BASE}/{{row}}"),
+        _grid(cells=[]),
+        _grid(list={"list_path": f"{_GRID_BASE}/entries"}),
+        _grid(
+            actions=[{"key": f"a{i}", "label": "A", "path": f"{_GRID_BASE}/a"} for i in range(17)]
+        ),
+        _grid_action(key="Delete"),
+        _grid_action(label=""),
+        _grid_action(placement="cell"),
+        _grid_action(placement="item"),
+        _grid_action(method="PUT"),
+        _grid_action(path=f"{_GRID_BASE}/columns"),
+        _grid_action(path=f"{_GRID_BASE}/columns/x{{column}}"),
+        _grid_action(path=f"{_GRID_BASE}/columns/{{column}}/{{column}}"),
+        _grid_action(path=f"{_GRID_BASE}/rows/{{row}}"),
+        _grid_action(path="https://evil.example/api/modules/acme.ledger/c/{column}"),
+        _grid_action(mode_gated="yes"),
+        _grid_action(opens_item=True),
+        _grid_action(fields=[{"key": "name", "label": "Name"}]),
+        _grid_action(method="POST", fields=[]),
+        _grid_action(method="POST", fields=[{"key": "x", "label": "X", "type": "html"}]),
+        _grid_action(method="POST", fields=[{"key": "x", "label": "X", "type": "reference"}]),
+        _grid_action(
+            method="POST",
+            fields=[
+                {
+                    "key": "x",
+                    "label": "X",
+                    "type": "reference",
+                    "options_path": "/api/modules/other/options",
+                }
+            ],
+        ),
+        _grid_action(method="POST", fields=[{"key": "x", "label": "X", "options": ["a"]}]),
+        _grid_action(
+            method="POST", fields=[{"key": "x", "label": "X"}, {"key": "x", "label": "Y"}]
+        ),
+        _grid_action(redirect="/elsewhere"),
+    ],
+)
+def test_invalid_choice_grid_surface_is_refused(surface: dict) -> None:
+    registries = _empty_registries()
+
+    with pytest.raises(ValueError):
+        _register_grid(registries, surface)
+
+    assert "ledger_grid" not in registries["registered_pages"]
+    assert "ledger_grid" not in registries["settings_pages"]
+
+
+def test_a_list_grid_needs_its_item_token_and_item_actions_need_a_list() -> None:
+    surface = _grid_surface()
+    surface["grids"][1]["data_path"] = f"{_GRID_BASE}/entries"
+    with pytest.raises(ValueError):
+        _register_grid(_empty_registries(), surface)
+
+    surface = _grid_surface()
+    surface["grids"][1]["actions"][1]["path"] = f"{_GRID_BASE}/entries/restore"
+    with pytest.raises(ValueError):
+        _register_grid(_empty_registries(), surface)
