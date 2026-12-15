@@ -25,7 +25,7 @@ function review(extra: Partial<JobReview> & { gateExtra?: Partial<ReviewGate> } 
 }
 
 it("keeps the decision buttons when the review says nothing about who decides", () => {
-  render(<OperatorReviewPanel onApprovedNext={vi.fn()} review={review()} />);
+  render(<OperatorReviewPanel onApprovedNext={vi.fn()} original={null} submitted={null} review={review()} />);
   expect(screen.getByTestId("review-approve")).toBeInTheDocument();
   expect(screen.getByTestId("review-reject")).toBeInTheDocument();
   expect(screen.queryByTestId("review-waiting-for")).not.toBeInTheDocument();
@@ -35,6 +35,8 @@ it("hides the decision buttons and names the approvers when the step is assigned
   render(
     <OperatorReviewPanel
       onApprovedNext={vi.fn()}
+      original={null}
+      submitted={null}
       review={review({ gateExtra: { payload: { can_decide: false, approvers: [{ username: "ann", display_name: "Ann Example" }] } } })}
     />,
   );

@@ -63,11 +63,10 @@ describe("SettingsGeneralPage", () => {
   });
 
   it("shows Core auth modes without an unregistered external sign-in flow", async () => {
-    mockedFetchGeneralSettingsOverview.mockResolvedValueOnce({
-      app_bootstrap: { auth: { local_auth_enabled: true, external_auth_enabled: true } },
-      auth_session: { auth_source: "local" },
-      model_providers: [{ provider_id: "openai", display_name: "OpenAI" }],
-    });
+    mockedUseAuth.mockReturnValue({
+      session: { local_auth_enabled: true, external_auth_enabled: true, bootstrap_required: false },
+    } as ReturnType<typeof useAuth>);
+    mockedFetchModelProviders.mockResolvedValueOnce([{ provider_id: "openai", display_name: "OpenAI" }]);
 
     renderPage();
 
