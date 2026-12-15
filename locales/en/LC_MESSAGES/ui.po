@@ -33339,3 +33339,59 @@ msgstr "Mark all as read"
 
 msgid "react.shared.mark_notification_as_read"
 msgstr "Mark as read"
+msgid "react.settings.choice_grid_actions_of"
+msgstr "Actions for {name}"
+
+msgid "react.settings.choice_grid_back"
+msgstr "Back to the list"
+
+msgid "react.settings.choice_grid_cell_label"
+msgstr "{row}, {column}"
+
+msgid "react.settings.choice_grid_children_failed"
+msgstr "The rows under {name} could not be loaded."
+
+msgid "react.settings.choice_grid_collapse"
+msgstr "Collapse {name}"
+
+msgid "react.settings.choice_grid_discard"
+msgstr "Discard changes"
+
+msgid "react.settings.choice_grid_empty"
+msgstr "Nothing to show yet."
+
+msgid "react.settings.choice_grid_expand"
+msgstr "Expand {name}"
+
+msgid "react.settings.choice_grid_list_empty"
+msgstr "The list is empty."
+
+msgid "react.settings.choice_grid_no"
+msgstr "No"
+
+msgid "react.settings.choice_grid_no_matches"
+msgstr "No rows match your search."
+
+msgid "react.settings.choice_grid_open"
+msgstr "Open"
+
+msgid "react.settings.choice_grid_save"
+msgstr "Save changes"
+
+msgid "react.settings.choice_grid_save_failed"
+msgstr "The changes were not saved."
+
+msgid "react.settings.choice_grid_saved"
+msgstr "Changes saved."
+
+msgid "react.settings.choice_grid_search"
+msgstr "Search rows"
+
+msgid "react.settings.choice_grid_unsaved"
+msgstr "{count} unsaved changes"
+
+msgid "react.settings.choice_grid_yes"
+msgstr "Yes"
+
+msgid "react.settings.choice_grid_open_item"
+msgstr "Open {name}"

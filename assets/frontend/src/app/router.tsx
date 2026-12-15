@@ -135,7 +135,7 @@ const WorkflowsBuilderPageLazy = lazy(async () => {
 });
 
 // Host renderer for module pages declared without a compiled component (ADR 0082).
-const HOST_RENDERED_SURFACE_KINDS = new Set(["resource_admin", "resource_report", "status_document"]);
+const HOST_RENDERED_SURFACE_KINDS = new Set(["resource_admin", "resource_report", "status_document", "choice_grid"]);
 const RegisteredSettingsResourceAdminPageLazy = lazy(async () => {
   const module = await holdForLoader(import("@/pages/settings/hub"));
   return { default: module.RegisteredSettingsResourceAdminPage };

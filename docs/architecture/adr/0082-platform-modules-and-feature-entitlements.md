@@ -370,6 +370,25 @@ with PUT, after which the status is read again. Both paths are called verbatim
 and lie in the module's API tree; the page's `required_permission`, including
 `installation_admin`, decides who sees it, and the module checks the write again.
 
+The fourth kind is `choice_grid`: one to four grids whose content the module
+serves. The declaration holds only paths and actions; each grid's `data_path`
+(GET) answers `columns`, `rows` (a row may name a `parent`, forming a collapsible
+tree; `children_path?parent=<row id>` loads more rows on demand), `cells`
+(`check`, `choice` with options from the answer's `choices`, read-only `mark` or
+`text`, and an optional greyed `inherited` text shown while the value equals
+`inherited_when`), the `editable` and `mode_gated` flags of cells, rows and
+columns, and which declared actions each column, row or the grid offers, with
+their texts in the reader's language. An optional page `mode` is a toggle that
+makes `mode_gated` cells and actions available. Changed cells are sent together
+to `save_path` with PUT as `{"revision", "changes": [{"row", "column",
+"value"}]}`; a refusal shows the module's message and the grid is read again. A
+grid with a `list` (`list_path`) is a list of items, each opening its own grid;
+its paths then carry an `{item}` token. Actions (`grid`, `column`, `row`, `item`,
+`list`) POST their `fields` (`text`, `select`, or `reference` loading
+`options_path`, searchable with `?q=`) or DELETE; each path carries only the
+`{column}`, `{row}` or `{item}` tokens its placement allows, each as a whole
+segment, and every path lies in the module's API tree.
+
 Core registers its own pages, loads the modules and then seals the page
 registries; a registration after that point is refused. A page key or path that
 belongs to Core or to another module cannot be replaced. A resource path of a

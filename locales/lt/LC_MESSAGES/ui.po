@@ -33765,3 +33765,59 @@ msgstr "Pažymėti visus kaip perskaitytus"
 
 msgid "react.shared.mark_notification_as_read"
 msgstr "Pažymėti kaip perskaitytą"
+msgid "react.settings.choice_grid_actions_of"
+msgstr "{name} veiksmai"
+
+msgid "react.settings.choice_grid_back"
+msgstr "Atgal į sąrašą"
+
+msgid "react.settings.choice_grid_cell_label"
+msgstr "{row}, {column}"
+
+msgid "react.settings.choice_grid_children_failed"
+msgstr "Nepavyko įkelti eilučių po {name}."
+
+msgid "react.settings.choice_grid_collapse"
+msgstr "Suskleisti: {name}"
+
+msgid "react.settings.choice_grid_discard"
+msgstr "Atmesti pakeitimus"
+
+msgid "react.settings.choice_grid_empty"
+msgstr "Kol kas nėra ką rodyti."
+
+msgid "react.settings.choice_grid_expand"
+msgstr "Išskleisti: {name}"
+
+msgid "react.settings.choice_grid_list_empty"
+msgstr "Sąrašas tuščias."
+
+msgid "react.settings.choice_grid_no"
+msgstr "Ne"
+
+msgid "react.settings.choice_grid_no_matches"
+msgstr "Paieškos neatitinka nė viena eilutė."
+
+msgid "react.settings.choice_grid_open"
+msgstr "Atidaryti"
+
+msgid "react.settings.choice_grid_save"
+msgstr "Išsaugoti pakeitimus"
+
+msgid "react.settings.choice_grid_save_failed"
+msgstr "Pakeitimai neišsaugoti."
+
+msgid "react.settings.choice_grid_saved"
+msgstr "Pakeitimai išsaugoti."
+
+msgid "react.settings.choice_grid_search"
+msgstr "Ieškoti eilučių"
+
+msgid "react.settings.choice_grid_unsaved"
+msgstr "Neišsaugotų pakeitimų: {count}"
+
+msgid "react.settings.choice_grid_yes"
+msgstr "Taip"
+
+msgid "react.settings.choice_grid_open_item"
+msgstr "Atidaryti: {name}"

@@ -1,0 +1,819 @@
+import { useI18n } from "@/lib/i18n/useI18n";
+import { ArrowLeft, Check, ChevronDown, ChevronRight } from "lucide-react";
+import { useCallback, useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+
+import { BlankCell, DsAlert, DsCard, DsCheckbox, DsDialog, DsSelect } from "@/components/shared/design-system";
+import { DsLoader } from "@/components/shared/ds-loader";
+import { useLoaderDelay } from "@/components/shared/use-loader-delay";
+import { Button } from "@/components/ui/button";
+import { fetchJson } from "@/lib/http/client";
+import { ignoreAsyncResult } from "@/lib/utils/async";
+import { choiceLabel, type ChoiceOption } from "@/pages/settings/hub/choice-options";
+import {
+  cellEditable,
+  cellKey,
+  mergeGridData,
+  normalizeGridData,
+  normalizeGridList,
+  offeredActions,
+  resolveGridPath,
+  rowHasChildren,
+  visibleRows,
+  withActionTexts,
+  type ChoiceGridAction,
+  type ChoiceGridActionText,
+  type ChoiceGridCell,
+  type ChoiceGridColumn,
+  type ChoiceGridData,
+  type ChoiceGridDeclaration,
+  type ChoiceGridItem,
+  type ChoiceGridList,
+  type ChoiceGridPageTexts,
+  type ChoiceGridRow,
+  type ChoiceGridSurface,
+} from "@/pages/settings/hub/choice-grid";
+import { ChoiceGridActionDialog } from "@/pages/settings/hub/choice-grid-action-dialog";
+import { isFeatureNotEntitled } from "@/pages/settings/hub/resource-report";
+import { RegisteredPageUnavailable } from "@/pages/settings/hub/resource-report-panel";
+
+/**
+ * Host renderer for `control_surface.kind = "choice_grid"` (ADR 0082, section 6):
+ * grids whose columns, rows and cells the module serves. Cells are ticks,
+ * single choices, read-only marks or text; rows may form a tree. Changed cells are
+ * kept until Save sends them to the module, which decides; a refusal shows the
+ * module's message and the grid is read again. Actions the module offers on the
+ * grid, a column, a row or an item call the declared paths.
+ */
+
+type Message = { text: string; tone: "danger" | "success" };
+
+type PendingAction = {
+  action: ChoiceGridAction;
+  subject: string;
+  target: string;
+};
+
+type ActionScope = { column?: string; item?: string; row?: string };
+
+function errorText(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
+/** Runs actions for one grid or list: confirmations, input dialogs and requests. */
+function useGridActions({
+  onDone,
+  setMessage,
+}: Readonly<{
+  onDone: (action: ChoiceGridAction, payload: unknown) => void;
+  setMessage: (message: Message | null) => void;
+}>) {
+  const { t } = useI18n();
+  const [confirming, setConfirming] = useState<PendingAction | null>(null);
+  const [asking, setAsking] = useState<PendingAction | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function run(pending: PendingAction) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const payload = await fetchJson<unknown>(pending.target, {
+        method: pending.action.method,
+        ...(pending.action.method === "POST" ? { body: JSON.stringify({}) } : {}),
+      });
+      setMessage({ text: pending.action.successText || t("react.settings.row_action_done", "Done."), tone: "success" });
+      onDone(pending.action, payload);
+    } catch (error) {
+      setMessage({ text: errorText(error, t("react.settings.row_action_failed", "The action failed.")), tone: "danger" });
+      onDone(pending.action, null);
+    } finally {
+      setBusy(false);
+      setConfirming(null);
+    }
+  }
+
+  function request(action: ChoiceGridAction, scope: ActionScope, subject: string) {
+    const target = resolveGridPath(action.path, { column: scope.column ?? "", item: scope.item ?? "", row: scope.row ?? "" });
+    if (target === null) return;
+    const pending = { action, subject, target };
+    if (action.fields.length) {
+      setMessage(null);
+      setAsking(pending);
+    } else if (action.confirm) {
+      setConfirming(pending);
+    } else {
+      ignoreAsyncResult(run(pending));
+    }
+  }
+
+  const dialogs = (
+    <>
+      <DsDialog
+        busy={busy}
+        closeLabel={t("react.settings.close_action_confirmation", "Close confirmation")}
+        description={confirming?.action.confirm ?? ""}
+        eyebrow={t("shell.nav.settings", "Settings")}
+        footer={
+          <>
+            <button className="fs-button" disabled={busy} onClick={() => setConfirming(null)} type="button">
+              {t("common.cancel", "Cancel")}
+            </button>
+            <Button
+              busy={busy}
+              onClick={() => {
+                if (confirming) ignoreAsyncResult(run(confirming));
+              }}
+              type="button"
+              variant={confirming?.action.method === "DELETE" ? "danger" : "primary"}
+            >
+              {confirming?.action.label ?? ""}
+            </Button>
+          </>
+        }
+        onClose={() => setConfirming(null)}
+        open={Boolean(confirming)}
+        title={confirming ? `${confirming.action.label}: ${confirming.subject}` : ""}
+        variant="confirm"
+      />
+      <ChoiceGridActionDialog
+        action={asking?.action ?? null}
+        onClose={() => setAsking(null)}
+        onDone={(payload) => {
+          const action = asking?.action;
+          setAsking(null);
+          if (!action) return;
+          setMessage({ text: action.successText || t("react.settings.row_action_done", "Done."), tone: "success" });
+          onDone(action, payload);
+        }}
+        subject={asking?.subject ?? ""}
+        target={asking?.target ?? ""}
+      />
+    </>
+  );
+  return { busy, dialogs, request };
+}
+
+function ActionButtons({
+  actions,
+  disabled,
+  label,
+  onAction,
+}: Readonly<{
+  actions: ChoiceGridAction[];
+  disabled: boolean;
+  /** Names the group for assistive technology. */
+  label: string;
+  onAction: (action: ChoiceGridAction) => void;
+}>) {
+  if (!actions.length) return null;
+  return (
+    <span aria-label={label} className="fs-footer-actions" role="group">
+      {actions.map((action) => (
+        <button
+          className={action.method === "DELETE" ? "fs-button ghost-danger" : "fs-button ghost"}
+          disabled={disabled}
+          key={action.key}
+          onClick={() => onAction(action)}
+          type="button"
+        >
+          {action.label}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+function GridCellView({
+  cell,
+  column,
+  editable,
+  onChange,
+  options,
+  row,
+  value,
+}: Readonly<{
+  cell: ChoiceGridCell | undefined;
+  column: ChoiceGridColumn;
+  editable: boolean;
+  onChange: (value: boolean | string) => void;
+  options: ChoiceOption[];
+  row: ChoiceGridRow;
+  value: boolean | string;
+}>) {
+  const { t } = useI18n();
+  if (!cell) return <BlankCell />;
+  const name = t("react.settings.choice_grid_cell_label", "{row}, {column}", { row: row.label, column: column.label });
+  const inherited = cell.inherited && value === cell.inheritedWhen ? <span className="fs-ink-secondary fs-choice-grid-inherited">{cell.inherited}</span> : null;
+  if (cell.kind === "check" && editable) {
+    return (
+      <span className="fs-choice-grid-cell">
+        <DsCheckbox checked={value === true} onChange={onChange}>
+          <span className="sr-only">{name}</span>
+        </DsCheckbox>
+        {inherited}
+      </span>
+    );
+  }
+  if (cell.kind === "check" || cell.kind === "mark") {
+    return (
+      <span className="fs-choice-grid-cell">
+        {value === true ? (
+          <span role="img" aria-label={`${name}: ${t("react.settings.choice_grid_yes", "Yes")}`}>
+            <Check aria-hidden="true" className="fs-choice-grid-mark" />
+          </span>
+        ) : (
+          <span className="sr-only">{`${name}: ${t("react.settings.choice_grid_no", "No")}`}</span>
+        )}
+        {inherited}
+      </span>
+    );
+  }
+  if (cell.kind === "choice" && editable) {
+    return (
+      <span className="fs-choice-grid-cell">
+        <DsSelect ariaLabel={name} onChange={onChange} options={options} value={typeof value === "string" ? value : ""} />
+        {inherited}
+      </span>
+    );
+  }
+  const shown = cell.kind === "choice" ? choiceLabel(options, String(value)) : String(value);
+  return (
+    <span className="fs-choice-grid-cell">
+      {inherited ? null : <span>{shown}</span>}
+      {inherited}
+    </span>
+  );
+}
+
+function GridTable({
+  changes,
+  data,
+  declaration,
+  disabled,
+  expanded,
+  loadingChildren,
+  modeOn,
+  onAction,
+  onChange,
+  onToggle,
+  search,
+  title,
+}: Readonly<{
+  changes: ReadonlyMap<string, boolean | string>;
+  data: ChoiceGridData;
+  declaration: ChoiceGridDeclaration;
+  disabled: boolean;
+  expanded: ReadonlySet<string>;
+  loadingChildren: ReadonlySet<string>;
+  modeOn: boolean;
+  onAction: (action: ChoiceGridAction, scope: ActionScope, subject: string) => void;
+  onChange: (row: ChoiceGridRow, column: ChoiceGridColumn, value: boolean | string) => void;
+  onToggle: (row: ChoiceGridRow) => void;
+  search: string;
+  title: string;
+}>) {
+  const { t } = useI18n();
+  const rows = visibleRows(data.rows, expanded, search);
+  const actionsOf = (offered: string[], placement: "column" | "row") =>
+    offeredActions(declaration.actions, offered, placement, modeOn).map((action) => withActionTexts(action, data.actionTexts));
+  if (!rows.length) {
+    return (
+      <div className="fs-table-state">
+        <strong>
+          {search.trim()
+            ? t("react.settings.choice_grid_no_matches", "No rows match your search.")
+            : data.emptyText || t("react.settings.choice_grid_empty", "Nothing to show yet.")}
+        </strong>
+      </div>
+    );
+  }
+  return (
+    <div className="fs-table-scroll">
+      <table aria-label={title} className="fs-table fs-choice-grid">
+        <thead>
+          <tr>
+            <th scope="col">{data.rowHeader}</th>
+            {data.columns.map((column) => (
+              <th key={column.id} scope="col">
+                <span className="fs-choice-grid-heading">
+                  <span title={column.description || undefined}>{column.label}</span>
+                  {column.description ? <span className="sr-only">{column.description}</span> : null}
+                  <ActionButtons
+                    actions={actionsOf(column.actions, "column")}
+                    disabled={disabled}
+                    label={t("react.settings.choice_grid_actions_of", "Actions for {name}", { name: column.label })}
+                    onAction={(action) => onAction(action, { column: column.id }, column.label)}
+                  />
+                </span>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ depth, row }) => {
+            const parent = rowHasChildren(data.rows, row);
+            const open = expanded.has(row.id) || Boolean(search.trim());
+            return (
+              <tr aria-level={depth + 1} key={row.id}>
+                <th className="fs-choice-grid-row" scope="row" style={{ "--fs-choice-grid-depth": depth } as CSSProperties}>
+                  <span className="fs-choice-grid-heading">
+                    {parent ? (
+                      <button
+                        aria-expanded={open}
+                        aria-label={
+                          open
+                            ? t("react.settings.choice_grid_collapse", "Collapse {name}", { name: row.label })
+                            : t("react.settings.choice_grid_expand", "Expand {name}", { name: row.label })
+                        }
+                        className="fs-icon-button"
+                        disabled={Boolean(search.trim()) || loadingChildren.has(row.id)}
+                        onClick={() => onToggle(row)}
+                        type="button"
+                      >
+                        {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+                      </button>
+                    ) : null}
+                    <span className="fs-user-copy">
+                      <strong>{row.label}</strong>
+                      {row.description ? <span>{row.description}</span> : null}
+                    </span>
+                    {loadingChildren.has(row.id) ? <DsLoader variant="orbit-inline" /> : null}
+                    <ActionButtons
+                      actions={actionsOf(row.actions, "row")}
+                      disabled={disabled}
+                      label={t("react.settings.choice_grid_actions_of", "Actions for {name}", { name: row.label })}
+                      onAction={(action) => onAction(action, { row: row.id }, row.label)}
+                    />
+                  </span>
+                </th>
+                {data.columns.map((column) => {
+                  const key = cellKey(row.id, column.id);
+                  const cell = data.cells.get(key);
+                  const value = changes.has(key) ? (changes.get(key) as boolean | string) : cell?.value ?? "";
+                  return (
+                    <td key={column.id}>
+                      <GridCellView
+                        cell={cell}
+                        column={column}
+                        editable={Boolean(cell) && !disabled && cellEditable(cell as ChoiceGridCell, row, column, modeOn)}
+                        onChange={(next) => onChange(row, column, next)}
+                        options={cell ? data.choices[cell.options] ?? [] : []}
+                        row={row}
+                        value={value}
+                      />
+                    </td>
+                  );
+                })}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** One grid: loads its data, keeps the changed cells until Save, runs its actions. */
+function GridSection({
+  declaration,
+  header,
+  item,
+  modeOn,
+  onPageTexts,
+}: Readonly<{
+  declaration: ChoiceGridDeclaration;
+  /** Shown above the grid of an open item (its name and a way back). */
+  header?: ReactNode;
+  item?: ChoiceGridItem;
+  modeOn: boolean;
+  onPageTexts: (texts: ChoiceGridPageTexts) => void;
+}>) {
+  const { t } = useI18n();
+  const searchId = useId();
+  const [data, setData] = useState<ChoiceGridData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [unavailable, setUnavailable] = useState<string | null>(null);
+  const [message, setMessage] = useState<Message | null>(null);
+  const [changes, setChanges] = useState<Map<string, boolean | string>>(new Map());
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [loadingChildren, setLoadingChildren] = useState<Set<string>>(new Set());
+  const [search, setSearch] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [reloads, setReloads] = useState(0);
+  const tokens = useMemo(() => ({ item: item?.id ?? "" }), [item?.id]);
+  const dataPath = resolveGridPath(declaration.dataPath, tokens);
+
+  const load = useCallback(
+    async (isCurrent: () => boolean) => {
+      if (!dataPath) return;
+      setLoading(true);
+      setLoadError("");
+      try {
+        const next = normalizeGridData(await fetchJson<unknown>(dataPath));
+        if (!isCurrent()) return;
+        setData(next);
+        setChanges(new Map());
+        setExpanded(new Set(next.rows.filter((row) => row.expanded).map((row) => row.id)));
+        setUnavailable(null);
+        onPageTexts(next.page);
+      } catch (error) {
+        if (!isCurrent()) return;
+        if (isFeatureNotEntitled(error)) {
+          setUnavailable(error instanceof Error ? error.message : "");
+        } else {
+          setLoadError(errorText(error, t("react.settings.failed_to_load_this_settings_area", "Failed to load this settings area.")));
+        }
+      } finally {
+        if (isCurrent()) setLoading(false);
+      }
+    },
+    [dataPath, onPageTexts, t],
+  );
+
+  useEffect(() => {
+    let current = true;
+    ignoreAsyncResult(load(() => current));
+    return () => {
+      current = false;
+    };
+  }, [load, reloads]);
+
+  const reload = () => setReloads((value) => value + 1);
+  const actions = useGridActions({
+    onDone: () => reload(),
+    setMessage,
+  });
+  const loaderShown = useLoaderDelay(loading && !data);
+  const dirty = changes.size > 0;
+  const busy = saving || actions.busy || loading;
+
+  async function loadChildren(row: ChoiceGridRow) {
+    const base = declaration.childrenPath ? resolveGridPath(declaration.childrenPath, tokens) : null;
+    if (!base || !data || data.rows.some((candidate) => candidate.parent === row.id)) return;
+    setLoadingChildren((current) => new Set(current).add(row.id));
+    try {
+      const payload = await fetchJson<unknown>(`${base}?parent=${encodeURIComponent(row.id)}`);
+      setData((current) => (current ? mergeGridData(current, payload) : current));
+    } catch (error) {
+      setMessage({ text: errorText(error, t("react.settings.choice_grid_children_failed", "The rows under {name} could not be loaded.", { name: row.label })), tone: "danger" });
+    } finally {
+      setLoadingChildren((current) => {
+        const next = new Set(current);
+        next.delete(row.id);
+        return next;
+      });
+    }
+  }
+
+  function toggle(row: ChoiceGridRow) {
+    const opening = !expanded.has(row.id);
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (opening) next.add(row.id);
+      else next.delete(row.id);
+      return next;
+    });
+    if (opening) ignoreAsyncResult(loadChildren(row));
+  }
+
+  function change(row: ChoiceGridRow, column: ChoiceGridColumn, value: boolean | string) {
+    const key = cellKey(row.id, column.id);
+    const original = data?.cells.get(key)?.value;
+    setMessage(null);
+    setChanges((current) => {
+      const next = new Map(current);
+      if (value === original) next.delete(key);
+      else next.set(key, value);
+      return next;
+    });
+  }
+
+  async function save() {
+    const target = declaration.savePath ? resolveGridPath(declaration.savePath, tokens) : null;
+    if (!target || !dirty || saving) return;
+    const body = {
+      revision: data?.revision ?? "",
+      changes: [...changes.entries()].map(([key, value]) => {
+        const [row, column] = JSON.parse(key) as [string, string];
+        return { row, column, value };
+      }),
+    };
+    setSaving(true);
+    setMessage(null);
+    try {
+      await fetchJson<unknown>(target, { method: "PUT", body: JSON.stringify(body) });
+      setMessage({ text: t("react.settings.choice_grid_saved", "Changes saved."), tone: "success" });
+    } catch (error) {
+      setMessage({ text: errorText(error, t("react.settings.choice_grid_save_failed", "The changes were not saved.")), tone: "danger" });
+    } finally {
+      setSaving(false);
+      reload();
+    }
+  }
+
+  if (unavailable !== null) {
+    return <RegisteredPageUnavailable description={unavailable} />;
+  }
+
+  const title = data?.title || declaration.title;
+  const description = data?.description || declaration.description;
+  const gridActions = data
+    ? offeredActions(declaration.actions, data.actions, "grid", modeOn).map((action) => withActionTexts(action, data.actionTexts))
+    : [];
+  let body: ReactNode = null;
+  if (loaderShown) {
+    body = <div className="fs-table-state"><DsLoader variant="wide-block" /></div>;
+  } else if (data) {
+    body = (
+      <GridTable
+        changes={changes}
+        data={data}
+        declaration={declaration}
+        disabled={busy}
+        expanded={expanded}
+        loadingChildren={loadingChildren}
+        modeOn={modeOn}
+        onAction={(action, scope, subject) => actions.request(action, { ...scope, item: item?.id }, subject)}
+        onChange={change}
+        onToggle={toggle}
+        search={search}
+        title={title}
+      />
+    );
+  }
+  return (
+    <section aria-label={title} className="fs-panel-group">
+      {header}
+      <div className="fs-panel-heading">
+        <div>
+          <h2 className="fs-panel-title">{title}</h2>
+          {description ? <p>{description}</p> : null}
+        </div>
+        <ActionButtons
+          actions={gridActions}
+          disabled={busy || dirty}
+          label={t("react.settings.choice_grid_actions_of", "Actions for {name}", { name: title })}
+          onAction={(action) => actions.request(action, { item: item?.id }, title)}
+        />
+      </div>
+      {data && data.rows.length > 0 ? (
+        <div className="fs-field">
+          <label className="sr-only" htmlFor={searchId}>{t("react.settings.choice_grid_search", "Search rows")}</label>
+          <input
+            className="fs-input"
+            id={searchId}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={data.searchPlaceholder || t("react.settings.choice_grid_search", "Search rows")}
+            type="search"
+            value={search}
+          />
+        </div>
+      ) : null}
+      {loadError ? <DsAlert title={loadError} tone="warning" /> : null}
+      {message ? <DsAlert title={message.text} tone={message.tone} /> : null}
+      <article className="fs-card fs-table-card">{body}</article>
+      {dirty ? (
+        <div className="fs-footer-actions" role="status">
+          <span className="fs-ink-secondary">{t("react.settings.choice_grid_unsaved", "{count} unsaved changes", { count: changes.size })}</span>
+          <button className="fs-button" disabled={saving} onClick={() => setChanges(new Map())} type="button">
+            {t("react.settings.choice_grid_discard", "Discard changes")}
+          </button>
+          <Button busy={saving} busyLabel={t("react.settings.saving", "Saving…")} onClick={() => ignoreAsyncResult(save())} type="button" variant="primary">
+            {t("react.settings.choice_grid_save", "Save changes")}
+          </Button>
+        </div>
+      ) : null}
+      {actions.dialogs}
+    </section>
+  );
+}
+
+/** A grid behind a list of items: the list, an add action, and each item's own grid. */
+function GridListSection({
+  declaration,
+  modeOn,
+  onPageTexts,
+}: Readonly<{
+  declaration: ChoiceGridDeclaration;
+  modeOn: boolean;
+  onPageTexts: (texts: ChoiceGridPageTexts) => void;
+}>) {
+  const { t } = useI18n();
+  const listPath = declaration.list?.listPath ?? "";
+  const [listing, setListing] = useState<ChoiceGridList | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [unavailable, setUnavailable] = useState<string | null>(null);
+  const [message, setMessage] = useState<Message | null>(null);
+  const [openItem, setOpenItem] = useState<ChoiceGridItem | null>(null);
+  const [reloads, setReloads] = useState(0);
+
+  const load = useCallback(
+    async (isCurrent: () => boolean) => {
+      setLoading(true);
+      setLoadError("");
+      try {
+        const next = normalizeGridList(await fetchJson<unknown>(listPath));
+        if (!isCurrent()) return;
+        setListing(next);
+        setUnavailable(null);
+        onPageTexts(next.page);
+      } catch (error) {
+        if (!isCurrent()) return;
+        if (isFeatureNotEntitled(error)) {
+          setUnavailable(error instanceof Error ? error.message : "");
+        } else {
+          setLoadError(errorText(error, t("react.settings.failed_to_load_this_settings_area", "Failed to load this settings area.")));
+        }
+      } finally {
+        if (isCurrent()) setLoading(false);
+      }
+    },
+    [listPath, onPageTexts, t],
+  );
+
+  useEffect(() => {
+    let current = true;
+    ignoreAsyncResult(load(() => current));
+    return () => {
+      current = false;
+    };
+  }, [load, reloads]);
+
+  const reload = () => setReloads((value) => value + 1);
+  const texts: Record<string, ChoiceGridActionText> = listing?.actionTexts ?? {};
+  const actions = useGridActions({
+    onDone: (action, payload) => {
+      reload();
+      if (action.placement === "item") setOpenItem(null);
+      const id = payload && typeof payload === "object" ? String((payload as Record<string, unknown>).id ?? "").trim() : "";
+      if (action.opensItem && id) {
+        const label = String((payload as Record<string, unknown>).label ?? "").trim() || id;
+        setOpenItem({ actions: [], description: "", id, label });
+      }
+    },
+    setMessage,
+  });
+  const loaderShown = useLoaderDelay(loading && !listing);
+
+  if (unavailable !== null) {
+    return <RegisteredPageUnavailable description={unavailable} />;
+  }
+
+  const itemActions = (item: ChoiceGridItem) =>
+    offeredActions(declaration.actions, item.actions, "item", modeOn).map((action) => withActionTexts(action, texts));
+
+  if (openItem) {
+    const current = listing?.items.find((candidate) => candidate.id === openItem.id) ?? openItem;
+    return (
+      <GridSection
+        declaration={declaration}
+        header={
+          <>
+            {message ? <DsAlert title={message.text} tone={message.tone} /> : null}
+            <div className="fs-panel-heading">
+              <button className="fs-button ghost" onClick={() => setOpenItem(null)} type="button">
+                <ArrowLeft aria-hidden="true" />
+                {t("react.settings.choice_grid_back", "Back to the list")}
+              </button>
+              <ActionButtons
+                actions={itemActions(current)}
+                disabled={actions.busy}
+                label={t("react.settings.choice_grid_actions_of", "Actions for {name}", { name: current.label })}
+                onAction={(action) => actions.request(action, { item: current.id }, current.label)}
+              />
+            </div>
+            <h3 className="fs-panel-title">{current.label}</h3>
+            {current.description ? <p className="fs-ink-secondary">{current.description}</p> : null}
+            {actions.dialogs}
+          </>
+        }
+        item={current}
+        key={current.id}
+        modeOn={modeOn}
+        onPageTexts={onPageTexts}
+      />
+    );
+  }
+
+  const title = listing?.title || declaration.title;
+  const listActions = listing
+    ? offeredActions(declaration.actions, listing.actions, "list", modeOn).map((action) => withActionTexts(action, texts))
+    : [];
+  let body: ReactNode = null;
+  if (loaderShown) {
+    body = <div className="fs-table-state"><DsLoader variant="wide-block" /></div>;
+  } else if (listing && !listing.items.length) {
+    body = (
+      <div className="fs-table-state">
+        <strong>{listing.emptyText || declaration.list?.emptyText || t("react.settings.choice_grid_list_empty", "The list is empty.")}</strong>
+      </div>
+    );
+  } else if (listing) {
+    body = (
+      <div className="fs-table-scroll">
+        <table aria-label={title} className="fs-table">
+          <thead>
+            <tr>
+              <th scope="col">{listing.itemHeader}</th>
+              <th aria-label={t("monitoring.table.actions", "Actions")} scope="col" />
+            </tr>
+          </thead>
+          <tbody>
+            {listing.items.map((item) => (
+              <tr key={item.id}>
+                <th scope="row">
+                  <span className="fs-user-copy">
+                    <strong>{item.label}</strong>
+                    {item.description ? <span>{item.description}</span> : null}
+                  </span>
+                </th>
+                <td>
+                  <span className="fs-footer-actions">
+                    <button
+                      aria-label={t("react.settings.choice_grid_open_item", "Open {name}", { name: item.label })}
+                      className="fs-button ghost"
+                      disabled={actions.busy}
+                      onClick={() => setOpenItem(item)}
+                      type="button"
+                    >
+                      {t("react.settings.choice_grid_open", "Open")}
+                    </button>
+                    <ActionButtons
+                      actions={itemActions(item)}
+                      disabled={actions.busy}
+                      label={t("react.settings.choice_grid_actions_of", "Actions for {name}", { name: item.label })}
+                      onAction={(action) => actions.request(action, { item: item.id }, item.label)}
+                    />
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+  return (
+    <section aria-label={title} className="fs-panel-group">
+      <div className="fs-panel-heading">
+        <div>
+          <h2 className="fs-panel-title">{title}</h2>
+          {listing?.description || declaration.description ? <p>{listing?.description || declaration.description}</p> : null}
+        </div>
+        <ActionButtons
+          actions={listActions}
+          disabled={actions.busy || loading}
+          label={t("react.settings.choice_grid_actions_of", "Actions for {name}", { name: title })}
+          onAction={(action) => actions.request(action, {}, title)}
+        />
+      </div>
+      {loadError ? <DsAlert title={loadError} tone="warning" /> : null}
+      {message ? <DsAlert title={message.text} tone={message.tone} /> : null}
+      <article className="fs-card fs-table-card">{body}</article>
+      {actions.dialogs}
+    </section>
+  );
+}
+
+export function ChoiceGridPanel({
+  surface,
+  title,
+}: Readonly<{
+  surface: ChoiceGridSurface;
+  title: string;
+}>) {
+  const [modeOn, setModeOn] = useState(false);
+  const [texts, setTexts] = useState<ChoiceGridPageTexts>({ description: "", modeDescription: "", modeLabel: "" });
+  // The module answers the page texts in the reader's language with each grid.
+  const rememberTexts = useCallback((next: ChoiceGridPageTexts) => {
+    setTexts((current) => ({
+      description: next.description || current.description,
+      modeDescription: next.modeDescription || current.modeDescription,
+      modeLabel: next.modeLabel || current.modeLabel,
+    }));
+  }, []);
+  const mode = surface.mode;
+  const description = texts.description || surface.description;
+  return (
+    <>
+      <DsCard description={description || undefined} title={title}>
+        {mode ? (
+          <div className="fs-panel-heading">
+            <span className="fs-ink-secondary">{texts.modeDescription || mode.description}</span>
+            <button aria-pressed={modeOn} className={modeOn ? "fs-button primary" : "fs-button"} onClick={() => setModeOn((value) => !value)} type="button">
+              {texts.modeLabel || mode.label}
+            </button>
+          </div>
+        ) : null}
+      </DsCard>
+      {surface.grids.map((grid) =>
+        grid.list ? (
+          <GridListSection declaration={grid} key={grid.key} modeOn={modeOn} onPageTexts={rememberTexts} />
+        ) : (
+          <GridSection declaration={grid} key={grid.key} modeOn={modeOn} onPageTexts={rememberTexts} />
+        ),
+      )}
+    </>
+  );
+}

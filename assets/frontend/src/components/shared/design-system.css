@@ -2514,3 +2514,10 @@ body[data-bulk-action-bar="2"] .fs-shell-main {
 .fs-form-row-with-actions { display: flex; align-items: flex-end; gap: var(--fs-page-header-action-gap); min-width: 0; }
 .fs-form-row-with-actions > .fs-form-grid { flex: 1 1 auto; min-width: 0; }
 .fs-form-inline-actions { display: flex; flex: none; align-items: center; gap: var(--fs-page-header-action-gap); height: var(--fs-input-height); }
+
+/* choice_grid host renderer: grids of choices a module describes (ADR 0082). */
+.fs-choice-grid-heading { display: inline-flex; align-items: center; gap: var(--fs-space-2); flex-wrap: wrap; }
+.fs-choice-grid-row { padding-inline-start: calc(var(--fs-space-3) + var(--fs-choice-grid-depth, 0) * var(--fs-space-5)); }
+.fs-choice-grid-cell { display: inline-flex; align-items: center; gap: var(--fs-space-2); }
+.fs-choice-grid-inherited { font-size: 13px; }
+.fs-choice-grid-mark { width: var(--fs-space-4); height: var(--fs-space-4); color: var(--fs-text-secondary); }
