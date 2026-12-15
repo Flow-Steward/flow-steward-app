@@ -34,6 +34,7 @@ _AUTHORING_ISSUE_KEYS = frozenset(
     {"code", "path", "message", "severity", "blocking", "repair_guidance"}
 )
 _AUTHORING_CODE_RE = re.compile(r"^[a-z][a-z0-9_.]{0,99}$")
+_PROJECT_ID_RE = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
 _NAME_CONFLICT_CODE = "registry_name_conflict"
 _NAME_CONFLICT_DETAIL_KEYS = (
     "code",
@@ -109,28 +110,66 @@ def _payload_data(payload: object) -> object:
     return payload
 
 
-def _project_id_from_name(client: AppApiClient, *, bearer: str, project_name: str) -> str:
-    payload = _payload_data(
-        client.request(
-            "GET",
-            "/api/projects",
-            bearer=bearer,
-            params={"page": 1, "per_page": 200, "search": project_name},
+class _ProjectNameAmbiguous(AppApiError):
+    """A project name more than one project the caller may see answers to."""
+
+    def __init__(self, project_name: str, rows: list[dict[str, Any]]) -> None:
+        message = (
+            f"Project name '{project_name}' is ambiguous: {len(rows)} projects you can "
+            "access have this name. None was chosen and nothing was run or changed. "
+            "Ask the user which project they mean, then repeat the call with that "
+            "match's project_id as project_name."
         )
-    )
-    if isinstance(payload, dict):
-        rows = payload.get("projects") or payload.get("items") or []
-    else:
-        rows = payload
-    for row in rows if isinstance(rows, list) else []:
-        if not isinstance(row, dict):
-            continue
-        if str(row.get("name") or "") != str(project_name or ""):
-            continue
-        project_id = str(row.get("id") or "").strip()
-        if project_id:
-            return project_id
-    raise AppApiError(404, {"error": "Project was not found or is not available"})
+        matches = [
+            {
+                "project_id": str(row["id"]),
+                "workspace_id": str(row.get("workspace_id") or ""),
+                "workspace_name": str(row.get("workspace_name") or ""),
+            }
+            for row in rows
+        ]
+        detail = {"code": "project_name_ambiguous", "message": message, "matches": matches}
+        super().__init__(409, {"detail": detail})
+
+
+def _project_id_from_name(client: AppApiClient, *, bearer: str, project_name: str) -> str:
+    """The project a ``project_name`` argument selects: an ID, or one exact name.
+
+    A project ID in its canonical form is always an ID, so a project named like
+    another one's ID cannot take its calls; the API route checks access to it.
+
+    A name is unique within a workspace only and the caller names no workspace,
+    so every page of the caller's projects is read before one is trusted.
+    """
+    if _PROJECT_ID_RE.fullmatch(project_name):
+        return project_name.lower()
+    matches: dict[str, dict[str, Any]] = {}
+    page = total_pages = 1
+    while page <= total_pages:
+        payload = _payload_data(
+            client.request(
+                "GET",
+                "/api/projects",
+                bearer=bearer,
+                params={"page": page, "per_page": 200, "search": project_name},
+            )
+        )
+        rows: object = payload
+        if isinstance(payload, dict):
+            rows = payload.get("projects") or payload.get("items") or []
+            if page == 1:
+                total_pages = int(payload.get("total_pages") or 1)
+        for row in rows if isinstance(rows, list) else []:
+            if not isinstance(row, dict) or str(row.get("name") or "") != project_name:
+                continue
+            if project_id := str(row.get("id") or "").strip():
+                matches[project_id] = row
+        page += 1
+    if len(matches) > 1:
+        raise _ProjectNameAmbiguous(project_name, list(matches.values()))
+    if not matches:
+        raise AppApiError(404, {"error": "Project was not found or is not available"})
+    return next(iter(matches))
 
 
 def _delegation_parts(
@@ -547,12 +586,14 @@ def api_tool_envelope(tool: str, data: object, correlation_id: str) -> dict[str,
 
 def api_tool_error(tool: str, exc: AppApiError) -> ToolError:
     """The tool error for an application API refusal, in the shared envelope."""
+    # The adapter's own refusal carries only safe fields, so no tool filters it.
+    ambiguous_project = isinstance(exc, _ProjectNameAmbiguous)
     error = (
         _authoring_error(exc.payload, exc.status_code)
-        if tool in _AUTHORING_TOOLS
+        if tool in _AUTHORING_TOOLS and not ambiguous_project
         else _route_error(exc.payload, exc.status_code)
     )
-    if tool == "workflow_import":
+    if tool == "workflow_import" and not ambiguous_project:
         # Only the fixed resolution fields leave the import preflight context.
         error.pop("details", None)
         blocking = _blocking_dependencies(exc.payload)
