@@ -127,6 +127,10 @@ ROUTE_PERMISSION_RULES: tuple[RoutePermissionRule, ...] = (
     _rule(frozenset({"POST"}), r"/api/users/me/detect-timezone", "account.self"),
     # ADR 0085: every role moves between its companies, a viewer included.
     _rule(frozenset({"POST"}), r"/api/auth/switch-account", "account.self"),
+    # A person's own in-app notifications of the account they work in now; the service
+    # answers only the caller's own rows. Every role reads and marks them read.
+    _rule(_READ, r"/api/notifications/mine", None),
+    _rule(frozenset({"POST"}), rf"/api/notifications/(?:read-all|{_SEG}/read)", "account.self"),
     # --- users, accounts, installation settings -----------------------------------------
     _rule(
         _ANY,

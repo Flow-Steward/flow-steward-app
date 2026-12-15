@@ -256,6 +256,7 @@
     "core/application/extensions/install_availability_service.py",
     "core/application/extensions/install_browser_authority.py",
     "core/application/extensions/install_release_models.py",
+    "core/application/extensions/install_request_notifications.py",
     "core/application/extensions/install_requests.py",
     "core/application/extensions/installed_icon.py",
     "core/application/extensions/installer_projection_refresh.py",
@@ -660,6 +661,7 @@
     "core/application/notifications/repository.py",
     "core/application/notifications/route_connections.py",
     "core/application/notifications/sensitive_payload.py",
+    "core/application/notifications/user_notifications.py",
     "core/application/observability/job_trace_context.py",
     "core/application/observability/llm_usage.py",
     "core/application/observability/model_call_telemetry.py",
@@ -1391,6 +1393,7 @@
     "core/entrypoints/api/system_monitoring.py",
     "core/entrypoints/api/tabular_feed.py",
     "core/entrypoints/api/trash.py",
+    "core/entrypoints/api/user_notifications.py",
     "core/entrypoints/api/workflow_authoring.py",
     "core/entrypoints/api/workflow_entrypoints.py",
     "core/entrypoints/api/workflow_entrypoints_common.py",
@@ -2221,6 +2224,10 @@
     },
     {
       "path": "db/migrations/20261214130000_default_workspace_per_account.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261215120000_user_notifications.sql",
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {

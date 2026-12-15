@@ -8,6 +8,9 @@ from typing import TYPE_CHECKING, Any
 from fastapi import FastAPI, Request
 
 from core.application.extensions.install_requests import build_install_request_service
+from core.application.notifications.user_notifications import (
+    build_user_notification_service,
+)
 from core.application.settings.ui_i18n import build_client_i18n_payload
 from core.entrypoints.api.app_bootstrap import create_api_app_bootstrap_router
 from core.entrypoints.api.auth_users_preferences import session_date_time_format
@@ -43,6 +46,7 @@ from core.entrypoints.api.system_maintenance import create_system_maintenance_ro
 from core.entrypoints.api.system_monitoring import create_api_system_monitoring_router
 from core.entrypoints.api.tabular_feed import create_api_tabular_feed_router
 from core.entrypoints.api.trash import create_api_trash_router
+from core.entrypoints.api.user_notifications import create_user_notifications_router
 from core.entrypoints.api.workflow_authoring import create_workflow_authoring_router
 from core.entrypoints.api.workflow_operator import create_workflow_operator_router
 
@@ -382,6 +386,18 @@ def register_api_routes(
         create_extension_install_requests_router(
             install_request_service=lambda: build_install_request_service(
                 get_logger=get_logger, get_install_store=get_extension_install_store
+            ),
+            request_scope=request_scope,
+            service_error_response=service_error_response,
+            api_error_response=api_error_response,
+        )
+    )
+
+    # A person's own in-app notifications of the account they work in now.
+    app.include_router(
+        create_user_notifications_router(
+            user_notification_service=lambda: build_user_notification_service(
+                get_logger=get_logger
             ),
             request_scope=request_scope,
             service_error_response=service_error_response,

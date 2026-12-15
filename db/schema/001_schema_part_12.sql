@@ -1866,3 +1866,25 @@ CREATE INDEX IF NOT EXISTS idx_registry_agents_agent_id ON public.registry_agent
 CREATE INDEX IF NOT EXISTS idx_registry_skills_skill_id ON public.registry_skills USING btree (skill_id);
 CREATE INDEX IF NOT EXISTS idx_registry_tools_tool_id ON public.registry_tools USING btree (tool_id);
 -- End of block: migration 20261214120000_registry_ids_per_account.sql.
+
+-- Personal in-app notifications: one message to one person about one company.
+-- Migration 20261215120000_user_notifications.sql makes the same change.
+CREATE TABLE IF NOT EXISTS public.user_notifications (
+    id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+    user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+    account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+    kind text NOT NULL,
+    title text NOT NULL,
+    body text DEFAULT ''::text NOT NULL,
+    link text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    read_at timestamp with time zone,
+    CONSTRAINT user_notifications_kind_check CHECK (kind <> '' AND length(kind) <= 100),
+    CONSTRAINT user_notifications_title_check CHECK (title <> '' AND length(title) <= 300),
+    CONSTRAINT user_notifications_body_check CHECK (length(body) <= 2000),
+    CONSTRAINT user_notifications_link_check CHECK (link IS NULL OR length(link) <= 2000)
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_notifications_owner
+    ON public.user_notifications USING btree (user_id, account_id, read_at, created_at DESC);
+-- End of block: migration 20261215120000_user_notifications.sql.

@@ -5,6 +5,10 @@ from __future__ import annotations
 from typing import Any
 
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
+from core.application.notifications.user_notifications import (
+    READ_RETENTION_DAYS,
+    RETENTION_DAYS,
+)
 from core.application.tooling.ops.retention_cleanup_common import (
     psycopg_runtime,
     system_settings_store,
@@ -895,3 +899,20 @@ def _delete_or_count_inbound_oauth(cur, *, cache: dict[str, bool], dry_run: bool
             continue
         total += _delete_or_count(cur, table=table, where_sql=where_sql, params=(), dry_run=dry_run)
     return total
+
+
+def _delete_or_count_user_notifications(cur, *, cache: dict[str, bool], dry_run: bool) -> int:
+    """Personal notifications: read ones after 90 days, every one after 365 days."""
+    table = "user_notifications"
+    if not _table_exists(cur, cache, table):
+        return 0
+    return _delete_or_count(
+        cur,
+        table=table,
+        where_sql=(
+            "created_at < NOW() - (%s * INTERVAL '1 day') "
+            "OR (read_at IS NOT NULL AND created_at < NOW() - (%s * INTERVAL '1 day'))"
+        ),
+        params=(RETENTION_DAYS, READ_RETENTION_DAYS),
+        dry_run=dry_run,
+    )

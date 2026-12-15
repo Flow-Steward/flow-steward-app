@@ -89,6 +89,7 @@ REQUIRED_RUNTIME_TABLES: tuple[str, ...] = (
     "account_invitations",
     "extension_install_requests",
     "account_owner_transfers",
+    "user_notifications",
     "fs_runtime_status_current",
     "fs_runtime_status_history",
     "fs_tabular_snapshot_heads",

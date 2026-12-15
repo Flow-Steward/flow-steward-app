@@ -260,6 +260,7 @@
     "core/application/notifications/repository.py",
     "core/application/notifications/route_connections.py",
     "core/application/notifications/sensitive_payload.py",
+    "core/application/notifications/user_notifications.py",
     "core/application/observability/job_trace_context.py",
     "core/application/observability/llm_usage.py",
     "core/application/observability/workflow_telemetry.py",
@@ -919,6 +920,10 @@
     },
     {
       "path": "db/migrations/20261214130000_default_workspace_per_account.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261215120000_user_notifications.sql",
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {
