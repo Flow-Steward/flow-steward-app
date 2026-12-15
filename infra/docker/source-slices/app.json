@@ -37,6 +37,7 @@
     "core/application/auth/account_admin_setup.py",
     "core/application/auth/account_lifecycle.py",
     "core/application/auth/account_limit.py",
+    "core/application/auth/account_limit_enforcement.py",
     "core/application/auth/account_memberships.py",
     "core/application/auth/account_owner.py",
     "core/application/auth/agent_access_presets.py",
