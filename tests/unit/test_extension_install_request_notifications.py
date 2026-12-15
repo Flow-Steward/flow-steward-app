@@ -1,4 +1,6 @@
-"""The asking company is told when its extension install request is decided (ADR 0084).
+"""Administrators are told about extension install requests (ADR 0084).
+
+A new request tells the installation administrators, in the installation account.
 
 Approving or declining emails the active administrators of the account that asked and
 leaves each of them an in-app notification, and nobody else; a decline carries the
@@ -21,6 +23,7 @@ from core.application.extensions.account_enablement import (
 from core.application.extensions.install import ExtensionInstallStore
 from core.application.extensions.install_request_notifications import (
     AccountAdmin,
+    InstallRequestCreatedNotifier,
     InstallRequestDecisionNotifier,
 )
 from core.application.extensions.install_requests import (
@@ -28,6 +31,7 @@ from core.application.extensions.install_requests import (
     InMemoryExtensionInstallRequestStore,
 )
 from core.application.extensions.system_email import render_system_email
+from core.application.management.errors import ServiceConflictError
 from core.application.management.scope import ScopeContext
 from core.application.notifications.in_app import (
     InMemoryUserNotificationStore,
@@ -48,6 +52,9 @@ ADMINS = {
         AccountAdmin(email="bob@a.example", display_name="Bob", user_id=BOB),
     ],
     ACCOUNT_B: [AccountAdmin(email="cid@b.example", display_name="Cid", user_id=CID)],
+    INSTALLATION_ACCOUNT_ID: [
+        AccountAdmin(email="owner@fs.example", display_name="Owner", user_id=INSTALLER)
+    ],
 }
 
 
@@ -101,7 +108,17 @@ class _Mailer:
         ]
 
 
-def _world(notify: Any) -> dict[str, Any]:
+def _created_notifier(mailer: _Mailer) -> InstallRequestCreatedNotifier:
+    return InstallRequestCreatedNotifier(
+        list_admins=mailer.list_admins,
+        send_email=mailer.send,
+        email_available=lambda: mailer.available,
+        requests_url=lambda: "https://fs.example/extensions",
+        write_in_app=lambda **values: notify(mailer.in_app, **values),
+    )
+
+
+def _world(notify: Any, notify_request: Any = None) -> dict[str, Any]:
     installs = ExtensionInstallStore()
     installs.account_enablements = InMemoryExtensionAccountEnablementStore()
     requests = InMemoryExtensionInstallRequestStore()
@@ -114,6 +131,7 @@ def _world(notify: Any) -> dict[str, Any]:
         ),
         catalog_name={EXTENSION: "CRM sync"}.get,
         notify_decision=notify,
+        notify_request=notify_request,
     )
     return {"installs": installs, "service": service}
 
@@ -351,3 +369,81 @@ def test_a_failing_in_app_write_keeps_the_decision_and_the_email(decision) -> No
 
     assert decided["status"] == ("approved" if decision == "approve" else "declined")
     assert [mail["recipient"] for mail in mailer.sent] == ["ana@a.example", "bob@a.example"]
+
+
+# --- a new request tells the installation administrators -------------------------------
+
+
+def test_a_new_request_tells_the_installation_administrators_only() -> None:
+    mailer = _Mailer()
+    world = _world(None, _created_notifier(mailer))
+
+    world["service"].create(EXTENSION, note="please", scope=_scope(ACCOUNT_A))
+
+    assert mailer.admin_lookups == [INSTALLATION_ACCOUNT_ID]
+    (row,) = mailer.in_app_rows()
+    user_id, account_id, kind, title, body, link = row
+    assert (user_id, account_id, kind, body, link) == (
+        INSTALLER,
+        INSTALLATION_ACCOUNT_ID,
+        "extension_install_requested",
+        "Note: please",
+        "/extensions",
+    )
+    assert "asks to install CRM sync." in title
+    (mail,) = mailer.sent
+    assert mail["recipient"] == "owner@fs.example"
+    assert (mail["extension"], mail["note"], mail["requests_url"]) == (
+        "CRM sync",
+        "please",
+        "https://fs.example/extensions",
+    )
+
+
+def test_a_repeated_request_tells_nobody_again() -> None:
+    mailer = _Mailer()
+    world = _world(None, _created_notifier(mailer))
+    world["service"].create(EXTENSION, scope=_scope(ACCOUNT_A))
+
+    with pytest.raises(ServiceConflictError):
+        world["service"].create(EXTENSION, scope=_scope(ACCOUNT_A))
+
+    assert len(mailer.in_app_rows()) == 1
+
+
+def test_without_system_email_the_new_request_is_still_in_the_bell() -> None:
+    mailer = _Mailer(available=False)
+    world = _world(None, _created_notifier(mailer))
+
+    world["service"].create(EXTENSION, scope=_scope(ACCOUNT_A))
+
+    assert len(mailer.in_app_rows()) == 1
+    assert mailer.sent == []
+
+
+def test_a_failing_new_request_notice_does_not_fail_the_request() -> None:
+    def broken(**_values: Any) -> None:
+        raise RuntimeError("down")
+
+    world = _world(None, broken)
+
+    request = world["service"].create(EXTENSION, scope=_scope(ACCOUNT_A))
+
+    assert request["status"] == "pending"
+
+
+def test_the_request_email_names_the_company_and_the_note() -> None:
+    subject, body = render_system_email(
+        "extension_install_requested_with_note",
+        locale="en",
+        display_name="Owner",
+        company="company D",
+        requester="Ana",
+        extension="CRM sync",
+        requests_url="https://fs.example/extensions",
+        note="please",
+    )
+
+    assert subject == "company D asks to install CRM sync"
+    assert "Ana of company D asks to install CRM sync." in body
+    assert "Note: please" in body

@@ -454,6 +454,7 @@ class ExtensionInstallRequestService:
         catalog_name: Callable[[str], str | None],
         get_audit_logger: Callable[[], Any] | None = None,
         notify_decision: Callable[..., Any] | None = None,
+        notify_request: Callable[..., Any] | None = None,
     ) -> None:
         self._get_store = get_store
         self._get_install_store = get_install_store
@@ -461,6 +462,7 @@ class ExtensionInstallRequestService:
         self._catalog_name = catalog_name
         self._get_audit_logger = get_audit_logger
         self._notify_decision = notify_decision
+        self._notify_request = notify_request
 
     # --- who may do what --------------------------------------------------------------
 
@@ -525,6 +527,25 @@ class ExtensionInstallRequestService:
                 type(exc).__name__,
             )
 
+    def _notify_new(self, row: ExtensionInstallRequest) -> None:
+        """Tell the installation administrators; a failure leaves the request."""
+        if self._notify_request is None:
+            return
+        try:
+            self._notify_request(
+                company=row.account_name or row.account_id,
+                requester=row.requested_by_name,
+                extension_id=row.extension_id,
+                extension_name=self._display_name(row),
+                note=row.note,
+            )
+        except Exception as exc:
+            logger.warning(
+                "A new extension install request could not be told to the installation "
+                "administrators: %s",
+                type(exc).__name__,
+            )
+
     def _installation_install(self, extension_id: str) -> Any:
         return self._get_install_store().get(
             extension_id=extension_id, account_id=INSTALLATION_ACCOUNT_ID
@@ -578,6 +599,7 @@ class ExtensionInstallRequestService:
                 message, payload={"error": message, "code": ALREADY_REQUESTED_CODE}
             )
         self._audit("created", resolved, row)
+        self._notify_new(row)
         return row.view()
 
     def cancel(self, request_id: Any, *, scope: ScopeContext | None) -> dict[str, Any]:
@@ -699,6 +721,7 @@ def build_install_request_service(
     )
     from core.application.extensions.install_request_notifications import (
         build_decision_notifier,
+        build_request_notifier,
     )
 
     def _enablements() -> Any:
@@ -715,6 +738,7 @@ def build_install_request_service(
         catalog_name=catalog_name,
         get_audit_logger=get_logger,
         notify_decision=build_decision_notifier(get_logger),
+        notify_request=build_request_notifier(get_logger),
     )
 
 

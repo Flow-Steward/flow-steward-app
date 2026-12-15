@@ -1,14 +1,16 @@
-"""Telling a company that its extension install request was decided (ADR 0084).
+"""Telling administrators about extension install requests (ADR 0084).
 
-When the installation administrator approves or declines a request, every active
-administrator of the account that asked gets the outcome as an in-app notification
-and by system email: an approval names the extension that is now available, with a
-link to its page; a decline carries the reason when one was given. No other account
-is told.
+When a company asks for an extension, every active administrator of the installation
+account (the only people who may install it) is told: in-app, in the installation
+account, with a link to the requests, and by system email. When the installation
+administrator approves or declines it, every active administrator of the account that
+asked gets the outcome the same way: an approval names the extension that is now
+available, with a link to its page; a decline carries the reason when one was given.
+No other account is told.
 
 The in-app notification is written whether or not system email is configured.
 Without a confirmed system email sender no email is sent. A failure to tell anyone is
-logged and never undoes or fails the decision.
+logged and never undoes or fails the request or the decision.
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ EXTENSION_PAGE_PATH = "/extensions/{extension_id}"
 #: In-app notification kinds of a decided request.
 APPROVED_KIND = "extension_install_request_approved"
 DECLINED_KIND = "extension_install_request_declined"
+REQUESTED_KIND = "extension_install_requested"
 
 _ADMINS_SQL = f"""
     SELECT u.username, u.display_name, u.locale, u.id
@@ -129,18 +132,79 @@ def in_app_decision_message(
 
 
 @dataclass
-class InstallRequestDecisionNotifier:
-    """Tell the asking account's administrators about one decided request.
+class _AdminNotifier:
+    """Tell the administrators of one account: in-app and, when it can be sent, by email.
 
     ``write_in_app`` leaves the in-app notification (``notify``'s keyword arguments);
-    without it only email is sent.
+    without it only email is sent. A failure to tell anyone is logged and returned in
+    the summary, never raised.
     """
 
     list_admins: Callable[[str], list[AccountAdmin]]
-    send_email: Callable[..., Mapping[str, Any]] = _default_send
     email_available: Callable[[], bool] = _default_email_available
-    extension_url: Callable[[str], str] = extension_page_url
     write_in_app: Callable[..., int] | None = None
+
+    def _deliver(
+        self,
+        account_id: str,
+        *,
+        in_app: Mapping[str, Any],
+        send_one: Callable[[AccountAdmin], Mapping[str, Any]],
+        what: str,
+    ) -> dict[str, int]:
+        summary = {"recipients": 0, "sent": 0, "failed": 0, "in_app": 0}
+        email_available = self.email_available()
+        if not email_available and self.write_in_app is None:
+            return summary
+        admins = self.list_admins(account_id)
+        summary["recipients"] = len(admins)
+        if not admins:
+            return summary
+        summary["in_app"] = self._write_in_app(admins, account_id, in_app, what)
+        if not email_available:
+            return summary
+        for admin in admins:
+            try:
+                result = send_one(admin)
+            except Exception as exc:
+                logger.warning("%s email failed: %s", what, type(exc).__name__)
+                summary["failed"] += 1
+                continue
+            if result.get("ok"):
+                summary["sent"] += 1
+            else:
+                logger.warning(
+                    "%s email was not sent: %s", what, _text(result.get("reason")) or "unknown"
+                )
+                summary["failed"] += 1
+        return summary
+
+    def _write_in_app(
+        self,
+        admins: list[AccountAdmin],
+        account_id: str,
+        message: Mapping[str, Any],
+        what: str,
+    ) -> int:
+        """The in-app rows written; a failure is logged and leaves the email."""
+        if self.write_in_app is None:
+            return 0
+        user_ids = [admin.user_id for admin in admins if admin.user_id]
+        if not user_ids:
+            return 0
+        try:
+            return int(self.write_in_app(user_ids=user_ids, account_id=account_id, **message) or 0)
+        except Exception as exc:
+            logger.warning("%s in-app notification failed: %s", what, type(exc).__name__)
+            return 0
+
+
+@dataclass
+class InstallRequestDecisionNotifier(_AdminNotifier):
+    """Tell the asking account's administrators about one decided request."""
+
+    send_email: Callable[..., Mapping[str, Any]] = _default_send
+    extension_url: Callable[[str], str] = extension_page_url
 
     def __call__(
         self,
@@ -151,99 +215,122 @@ class InstallRequestDecisionNotifier:
         approved: bool,
         reason: str = "",
     ) -> dict[str, int]:
-        summary = {"recipients": 0, "sent": 0, "failed": 0, "in_app": 0}
-        email_available = self.email_available()
-        if not email_available and self.write_in_app is None:
-            return summary
-        admins = self.list_admins(account_id)
-        summary["recipients"] = len(admins)
-        if not admins:
-            return summary
-        summary["in_app"] = self._write_in_app(
-            admins,
-            account_id=account_id,
-            extension_id=extension_id,
-            extension_name=extension_name,
-            approved=approved,
-            reason=reason,
-        )
-        if not email_available:
-            return summary
-        url = self.extension_url(extension_id) if approved else ""
         name = _text(extension_name) or _text(extension_id)
-        for admin in admins:
-            try:
-                result = self.send_email(
-                    recipient=admin.email,
-                    approved=approved,
-                    extension=name,
-                    extension_url=url,
-                    reason=_text(reason),
-                    display_name=admin.display_name or admin.email,
-                    locale=admin.locale,
-                )
-            except Exception as exc:
-                logger.warning(
-                    "Extension install request outcome email failed: %s", type(exc).__name__
-                )
-                summary["failed"] += 1
-                continue
-            if result.get("ok"):
-                summary["sent"] += 1
-            else:
-                logger.warning(
-                    "Extension install request outcome email was not sent: %s",
-                    _text(result.get("reason")) or "unknown",
-                )
-                summary["failed"] += 1
-        return summary
 
-    def _write_in_app(
+        def send_one(admin: AccountAdmin) -> Mapping[str, Any]:
+            return self.send_email(
+                recipient=admin.email,
+                approved=approved,
+                extension=name,
+                extension_url=self.extension_url(extension_id) if approved else "",
+                reason=_text(reason),
+                display_name=admin.display_name or admin.email,
+                locale=admin.locale,
+            )
+
+        return self._deliver(
+            account_id,
+            in_app=in_app_decision_message(
+                extension_id=extension_id,
+                extension_name=extension_name,
+                approved=approved,
+                reason=reason,
+            ),
+            send_one=send_one,
+            what="Extension install request outcome",
+        )
+
+
+#: Where the installation administrator answers install requests.
+REQUESTS_PAGE_PATH = "/extensions"
+
+
+def _default_send_requested(**kwargs: Any) -> Mapping[str, Any]:
+    from core.application.extensions.system_email import send_extension_install_requested_email
+
+    return send_extension_install_requested_email(**kwargs)
+
+
+def requests_page_url() -> str:
+    """The install requests page at the installation's public address, or the bare path."""
+    from core.application.auth.inbound_oauth_policy import current_oauth_environment
+    from core.infrastructure.public_identity import public_origin
+
+    origin = public_origin(current_oauth_environment().as_identity_mapping())
+    return f"{origin.rstrip('/')}{REQUESTS_PAGE_PATH}" if origin else REQUESTS_PAGE_PATH
+
+
+def in_app_request_message(
+    *, company: str, extension_id: str, extension_name: str, note: str = ""
+) -> dict[str, Any]:
+    """The in-app notification of one new request: kind, title, body and link."""
+    name = _text(extension_name) or _text(extension_id)
+    who = _text(company) or "A company"
+    return {
+        "kind": REQUESTED_KIND,
+        "title": f"{who} asks to install {name}.",
+        "body": f"Note: {_text(note)}" if _text(note) else "",
+        "link": REQUESTS_PAGE_PATH,
+    }
+
+
+@dataclass
+class InstallRequestCreatedNotifier(_AdminNotifier):
+    """Tell the installation administrators that a company asks for an extension.
+
+    They are the administrators of the installation account, the only people who may
+    install it; the message is theirs in that account.
+    """
+
+    send_email: Callable[..., Mapping[str, Any]] = _default_send_requested
+    requests_url: Callable[[], str] = requests_page_url
+
+    def __call__(
         self,
-        admins: list[AccountAdmin],
         *,
-        account_id: str,
+        company: str,
+        requester: str,
         extension_id: str,
         extension_name: str,
-        approved: bool,
-        reason: str,
-    ) -> int:
-        """The in-app rows written; a failure is logged and leaves the email."""
-        if self.write_in_app is None:
-            return 0
-        user_ids = [admin.user_id for admin in admins if admin.user_id]
-        if not user_ids:
-            return 0
-        try:
-            return int(
-                self.write_in_app(
-                    user_ids=user_ids,
-                    account_id=account_id,
-                    **in_app_decision_message(
-                        extension_id=extension_id,
-                        extension_name=extension_name,
-                        approved=approved,
-                        reason=reason,
-                    ),
-                )
-                or 0
+        note: str = "",
+    ) -> dict[str, int]:
+        from core.application.auth.installation_admin import INSTALLATION_ACCOUNT_ID
+
+        name = _text(extension_name) or _text(extension_id)
+
+        def send_one(admin: AccountAdmin) -> Mapping[str, Any]:
+            return self.send_email(
+                recipient=admin.email,
+                company=_text(company),
+                requester=_text(requester) or _text(company),
+                extension=name,
+                requests_url=self.requests_url(),
+                note=_text(note),
+                display_name=admin.display_name or admin.email,
+                locale=admin.locale,
             )
-        except Exception as exc:
-            logger.warning(
-                "Extension install request in-app notification failed: %s", type(exc).__name__
-            )
-            return 0
+
+        return self._deliver(
+            INSTALLATION_ACCOUNT_ID,
+            in_app=in_app_request_message(
+                company=company, extension_id=extension_id, extension_name=extension_name, note=note
+            ),
+            send_one=send_one,
+            what="Extension install request",
+        )
 
 
-def build_decision_notifier(get_logger: Callable[[], Any]) -> InstallRequestDecisionNotifier:
-    """The notifier on the platform database, as the API composes it."""
-
+def _platform_admins(get_logger: Callable[[], Any]) -> Callable[[str], list[AccountAdmin]]:
     def _admins(account_id: str) -> list[AccountAdmin]:
         conn = getattr(get_logger(), "conn", None)
         if conn is None:
             return []
         return account_admins(conn, account_id)
 
+    return _admins
+
+
+def _platform_in_app(get_logger: Callable[[], Any]) -> Callable[..., int]:
     def _in_app(**values: Any) -> int:
         from core.application.notifications.in_app import notify
 
@@ -252,18 +339,37 @@ def build_decision_notifier(get_logger: Callable[[], Any]) -> InstallRequestDeci
             return 0
         return notify(conn, **values)
 
-    return InstallRequestDecisionNotifier(list_admins=_admins, write_in_app=_in_app)
+    return _in_app
+
+
+def build_decision_notifier(get_logger: Callable[[], Any]) -> InstallRequestDecisionNotifier:
+    """The decision notifier on the platform database, as the API composes it."""
+    return InstallRequestDecisionNotifier(
+        list_admins=_platform_admins(get_logger), write_in_app=_platform_in_app(get_logger)
+    )
+
+
+def build_request_notifier(get_logger: Callable[[], Any]) -> InstallRequestCreatedNotifier:
+    """The new-request notifier on the platform database, as the API composes it."""
+    return InstallRequestCreatedNotifier(
+        list_admins=_platform_admins(get_logger), write_in_app=_platform_in_app(get_logger)
+    )
 
 
 __all__ = [
     "APPROVED_KIND",
     "DECLINED_KIND",
     "EXTENSION_PAGE_PATH",
+    "REQUESTED_KIND",
+    "REQUESTS_PAGE_PATH",
     "AccountAdmin",
+    "InstallRequestCreatedNotifier",
     "InstallRequestDecisionNotifier",
     "account_admins",
     "build_decision_notifier",
+    "build_request_notifier",
     "extension_page_path",
     "extension_page_url",
     "in_app_decision_message",
+    "in_app_request_message",
 ]
