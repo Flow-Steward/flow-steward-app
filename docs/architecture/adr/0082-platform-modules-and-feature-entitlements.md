@@ -405,7 +405,8 @@ while a choice cell of the answer holds the column's id); `save_confirm_when`
 section holds the value, or (`{"field", "values"}`) while a field holds one of the
 values. A section may be drawn as a `layout: "checklist"` (one line per row
 group: its label once, then the ticks of the section's first column, each
-labelled with its row), be `collapsible` (folded under its title while
+labelled with its row; a tick that cannot change keeps full contrast and one that
+differs from what was loaded is marked), be `collapsible` (folded under its title while
 `collapsed`) and carry the answer's mode toggle on its own heading
 (`mode_toggle: true`). A field's `effects` may set the cells of a section (each
 effect cell then names its `section`). A row may name `open_item` (with

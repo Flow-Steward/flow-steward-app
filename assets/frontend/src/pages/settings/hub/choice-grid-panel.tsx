@@ -594,7 +594,11 @@ function GridChecklist({
               const value = changes.has(key) ? changes.get(key) : cell.value;
               const editable = !disabled && cellEditable(cell, row, column, modeOn);
               return (
-                <span className="fs-choice-grid-checklist-tick" key={row.id} title={row.description || undefined}>
+                <span
+                  className={`fs-choice-grid-checklist-tick${editable ? "" : " is-readonly"}${changes.has(key) ? " is-changed" : ""}`}
+                  key={row.id}
+                  title={row.description || undefined}
+                >
                   <DsCheckbox checked={value === true} disabled={!editable} onChange={(next) => onChange(row, column, next)}>
                     {row.label}
                   </DsCheckbox>

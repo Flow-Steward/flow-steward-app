@@ -2538,6 +2538,12 @@ body[data-bulk-action-bar="2"] .fs-shell-main {
 .fs-choice-grid-checklist-line { display: grid; grid-template-columns: minmax(8rem, 12rem) 1fr; gap: var(--fs-space-3); align-items: baseline; }
 .fs-choice-grid-checklist-group { color: var(--fs-text-secondary); font-size: 12px; font-weight: var(--fs-type-weight-medium); letter-spacing: 0.04em; text-transform: uppercase; }
 .fs-choice-grid-checklist-ticks { display: flex; flex-wrap: wrap; gap: var(--fs-space-1) var(--fs-space-4); }
+/* A tick shown, not changed, keeps full contrast: its state must read at a glance. */
+.fs-choice-grid-checklist-tick.is-readonly .fs-checkbox-label { color: var(--fs-text-primary); cursor: default; }
+.fs-choice-grid-checklist-tick.is-readonly .fs-checkbox-label input:disabled + .fs-checkbox-mark { border-color: var(--fs-checkbox-border-rest); background: var(--fs-checkbox-bg); opacity: 1; }
+.fs-choice-grid-checklist-tick.is-readonly .fs-checkbox-label input:disabled:checked + .fs-checkbox-mark { border-color: var(--fs-checkbox-border-selected); background: var(--fs-checkbox-bg-selected); color: var(--fs-checkbox-mark); }
+/* A tick that differs from what was loaded (a choice set it, or a click) stands out. */
+.fs-choice-grid-checklist-tick.is-changed .fs-checkbox-label > span:last-child { font-weight: var(--fs-type-weight-medium); text-decoration: underline dotted; text-underline-offset: 3px; }
 /* A collapsible section: its title is the button that folds it. */
 .fs-choice-grid-fold { display: inline-flex; align-items: center; gap: var(--fs-space-1); padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
 .fs-choice-grid-fold svg { width: var(--fs-space-4); height: var(--fs-space-4); }

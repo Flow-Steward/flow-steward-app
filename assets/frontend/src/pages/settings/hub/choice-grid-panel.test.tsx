@@ -815,6 +815,31 @@ describe("choice_grid checklists, folded sections and linked items", () => {
     await waitFor(() => expect(screen.getByText("Message sent.")).toBeInTheDocument());
   });
 
+
+  it("switches the ticks at once when the choice changes, before any mode, and back again", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    serve({ [`GET ${BASE}/people`]: FILTERED_PEOPLE, [`GET ${BASE}/people/u1`]: checklistCard() });
+    renderSurface(SECTION_SURFACE);
+    await waitFor(() => expect(screen.getByRole("rowheader", { name: "Ann" })).toBeInTheDocument());
+    await user.click(screen.getByRole("rowheader", { name: "Ann" }));
+    const things = await screen.findByRole("group", { name: "Things" });
+    const see = () => within(things).getByRole<HTMLInputElement>("checkbox", { name: "See" });
+    const change = () => within(things).getByRole<HTMLInputElement>("checkbox", { name: "Change" });
+    expect([see().checked, change().checked]).toEqual([true, false]);
+
+    await user.click(screen.getByRole("combobox", { name: "Level" }));
+    await user.click(screen.getByRole("option", { name: "Nothing" }));
+    await waitFor(() => expect([see().checked, change().checked]).toEqual([false, false]));
+
+    await user.click(screen.getByRole("combobox", { name: "Level" }));
+    await user.click(screen.getByRole("option", { name: "High" }));
+    await waitFor(() => expect([see().checked, change().checked]).toEqual([true, true]));
+
+    await user.click(screen.getByRole("combobox", { name: "Level" }));
+    await user.click(screen.getByRole("option", { name: "Low" }));
+    await waitFor(() => expect([see().checked, change().checked]).toEqual([true, false]));
+    expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+  });
   it("folds a collapsible section, asks while a field holds the value and opens a row's linked item", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     serve({
