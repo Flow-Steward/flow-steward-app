@@ -114,6 +114,21 @@ _MESSAGES: dict[str, dict[str, tuple[str, str]]] = {
             "Your request for {extension} was declined",
             "Hi {display_name},\n\nYour request for {extension} was declined.\n\nReason: {reason}",
         ),
+        "extension_install_requested": (
+            "{company} asks to install {extension}",
+            "Hi {display_name},\n\n"
+            "{requester} of {company} asks to install {extension}.\n\n"
+            "Install it or decline the request in Flow Steward:\n"
+            "{requests_url}",
+        ),
+        "extension_install_requested_with_note": (
+            "{company} asks to install {extension}",
+            "Hi {display_name},\n\n"
+            "{requester} of {company} asks to install {extension}.\n\n"
+            "Note: {note}\n\n"
+            "Install it or decline the request in Flow Steward:\n"
+            "{requests_url}",
+        ),
     },
     "lt": {
         "password_reset": (
@@ -201,6 +216,21 @@ _MESSAGES: dict[str, dict[str, tuple[str, str]]] = {
             "Sveiki, {display_name},\n\n"
             "Jūsų prašymas dėl plėtinio {extension} atmestas.\n\n"
             "Priežastis: {reason}",
+        ),
+        "extension_install_requested": (
+            "{company} prašo įdiegti {extension}",
+            "Sveiki, {display_name},\n\n"
+            "{requester} iš {company} prašo įdiegti {extension}.\n\n"
+            "Įdiekite arba atmeskite prašymą Flow Steward:\n"
+            "{requests_url}",
+        ),
+        "extension_install_requested_with_note": (
+            "{company} prašo įdiegti {extension}",
+            "Sveiki, {display_name},\n\n"
+            "{requester} iš {company} prašo įdiegti {extension}.\n\n"
+            "Pastaba: {note}\n\n"
+            "Įdiekite arba atmeskite prašymą Flow Steward:\n"
+            "{requests_url}",
         ),
     },
 }
@@ -624,6 +654,34 @@ def send_extension_install_request_decided_email(
     )
 
 
+def send_extension_install_requested_email(
+    *,
+    recipient: str,
+    company: str,
+    requester: str,
+    extension: str,
+    requests_url: str = "",
+    note: str = "",
+    display_name: str = "",
+    locale: str = "",
+    bl: Any = None,
+) -> dict[str, Any]:
+    """Tell an installation administrator that a company asks for an extension (ADR 0084)."""
+    kind = "extension_install_requested_with_note" if _text(note) else "extension_install_requested"
+    return _send(
+        kind,
+        recipient=recipient,
+        locale=locale,
+        bl=bl,
+        display_name=display_name,
+        company=company,
+        requester=requester,
+        extension=extension,
+        requests_url=requests_url,
+        note=note,
+    )
+
+
 __all__ = [
     "find_email_connection",
     "render_system_email",
@@ -633,6 +691,7 @@ __all__ = [
     "send_email_address_in_use_email",
     "send_email_change_verification_email",
     "send_extension_install_request_decided_email",
+    "send_extension_install_requested_email",
     "send_password_reset_email",
     "send_signup_notification_email",
     "system_email_available",
