@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from typing import Any
 
 import pytest
 from starlette.requests import Request
@@ -1715,6 +1716,7 @@ def _run_disabled_middleware(
     user_active: bool = True,
     account_active: bool = True,
     public_paths: frozenset[str] = frozenset({"/login"}),
+    account_within_limit_fn: Any = None,
 ) -> tuple[Response, list[str]]:
     reached: list[str] = []
 
@@ -1768,6 +1770,7 @@ def _run_disabled_middleware(
             path_bootstrap="/bootstrap",
             path_login="/login",
             load_role_permissions_fn=lambda _bl: SYSTEM_ROLE_PERMISSIONS,
+            account_within_limit_fn=account_within_limit_fn,
         )
     )
     return response, reached
@@ -1826,6 +1829,71 @@ def test_the_sign_in_page_opens_for_a_disabled_session_without_another_redirect(
         accept=_BROWSER_ACCEPT,
         user_active=user_active,
         account_active=account_active,
+    )
+
+    assert response.status_code == 200
+    assert reached == ["/login"]
+
+
+# --- an active company over the account limit (ADR 0082 §13) -------------------------
+
+
+def test_an_active_company_over_the_account_limit_opening_a_page_goes_to_sign_in() -> None:
+    checked: list[str] = []
+
+    def over_limit(_bl: Any, account_id: str) -> bool:
+        checked.append(account_id)
+        return False
+
+    response, reached = _run_disabled_middleware(
+        path="/settings", accept=_BROWSER_ACCEPT, account_within_limit_fn=over_limit
+    )
+
+    assert response.status_code == 302
+    assert response.headers["location"] == "/login?flash=account_disabled"
+    assert reached == []
+    assert checked == ["acct-a"]
+
+
+@pytest.mark.parametrize(
+    ("path", "accept"),
+    [("/api/projects", "application/json"), ("/api/projects", _BROWSER_ACCEPT)],
+)
+def test_an_active_company_over_the_account_limit_is_refused_like_a_disabled_one(
+    path: str, accept: str
+) -> None:
+    response, reached = _run_disabled_middleware(
+        path=path, accept=accept, account_within_limit_fn=lambda _bl, _account: False
+    )
+
+    assert response.status_code == 403
+    assert json.loads(response.body) == {"error": "Account is disabled"}
+    assert reached == []
+
+
+def test_a_company_within_the_limit_or_an_unknown_answer_keeps_working() -> None:
+    def failing(_bl: Any, _account: str) -> bool:
+        raise RuntimeError("limit unavailable")
+
+    within, reached_within = _run_disabled_middleware(
+        path="/api/projects",
+        accept="application/json",
+        account_within_limit_fn=lambda _bl, _account: True,
+    )
+    unknown, reached_unknown = _run_disabled_middleware(
+        path="/api/projects", accept="application/json", account_within_limit_fn=failing
+    )
+
+    assert within.status_code == 200 and reached_within == ["/api/projects"]
+    # A failing limit check never locks the company out.
+    assert unknown.status_code == 200 and reached_unknown == ["/api/projects"]
+
+
+def test_the_sign_in_page_opens_for_a_company_over_the_account_limit() -> None:
+    response, reached = _run_disabled_middleware(
+        path="/login",
+        accept=_BROWSER_ACCEPT,
+        account_within_limit_fn=lambda _bl, _account: False,
     )
 
     assert response.status_code == 200

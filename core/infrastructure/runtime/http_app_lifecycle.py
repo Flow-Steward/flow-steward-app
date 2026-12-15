@@ -163,6 +163,9 @@ class _LifecycleRuntimeBindings:
     contributed_route_rules: Callable[[], tuple[Any, ...]]
     csrf_request_valid: Callable[[Request], bool]
     start_runtime_reporting: Callable[[], Any] | None = None
+    #: ``(store, account_id) -> bool``: whether an active account still has a place
+    #: under the account limit (ADR 0082 §13); ``None`` checks nothing.
+    account_within_limit: Callable[[Any, str], bool] | None = None
 
 
 def _configure_lifecycle_runtime(
@@ -834,6 +837,7 @@ async def _local_auth_middleware(request: Request, call_next):
         path_login=PATH_LOGIN,
         load_scope_limit_fn=_auth_http_runtime.read_stored_scope_limit,
         installation_admin_fn=_is_installation_admin,
+        account_within_limit_fn=getattr(bindings, "account_within_limit", None),
     )
     return await handler(request, call_next)
 

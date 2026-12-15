@@ -331,6 +331,9 @@ def main() -> None:
         artifact_plane=artifact_plane,
     )
 
+    from core.application.auth.account_limit_enforcement import (
+        ACCOUNT_LIMIT_SCAN_INTERVAL_SECONDS,
+    )
     from core.application.auth.agent_connection_reminders import REMINDER_SCAN_INTERVAL_SECONDS
     from core.application.jobs.workflow_timer_dispatcher import (
         WORKFLOW_TIMER_SCAN_INTERVAL_SECONDS,
@@ -344,6 +347,7 @@ def main() -> None:
             "workflow_timer": WORKFLOW_TIMER_SCAN_INTERVAL_SECONDS,
             "workflow_child": WORKFLOW_TIMER_SCAN_INTERVAL_SECONDS,
             "agent_expiry_reminders": REMINDER_SCAN_INTERVAL_SECONDS,
+            "account_limit": ACCOUNT_LIMIT_SCAN_INTERVAL_SECONDS,
         },
     )
     module_jobs = _CONTROL_MODULE_JOBS
@@ -455,6 +459,7 @@ def _build_control_scan_fns(*, stores, cfg, artifact_plane):
         ),
         "retention": _run_retention_pass,
         "agent_expiry_reminders": lambda: _run_agent_expiry_reminders(stores["connection"]),
+        "account_limit": lambda: _run_account_limit_pass(stores["identity"]),
     }
 
 
@@ -462,6 +467,20 @@ def _run_agent_expiry_reminders(bl) -> dict[str, int]:
     from core.application.auth.agent_connection_reminders import run_agent_expiry_reminders
 
     return run_agent_expiry_reminders(bl)
+
+
+def _run_account_limit_pass(bl) -> dict[str, int]:
+    """Disable the accounts a lowered ``accounts`` limit leaves no place for (ADR 0082 §13).
+
+    Runs at start and then periodically, so a limit the entitlement source lowered
+    is enforced however the change arrived. Without a defined limit nothing changes.
+    """
+    from core.application.auth.account_limit_enforcement import disable_accounts_over_limit
+
+    disabled = disable_accounts_over_limit(
+        bl, _CONTROL_ENTITLEMENT_SERVICE, trigger="periodic_check"
+    )
+    return {"disabled_accounts": len(disabled)}
 
 
 def _run_retention_pass() -> dict[str, int]:

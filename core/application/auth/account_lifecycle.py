@@ -233,6 +233,9 @@ class AccountsPort:
     ``account_enable``, ``account_admin_create``); ``created_by`` or ``actor`` names
     who made it. A module does not write a second one.
 
+    ``disable_accounts_over_limit`` enforces a limit the entitlement source lowered
+    (ADR 0082 section 13).
+
     Refusals: :class:`~core.application.auth.account_limit.AccountLimitError`
     (``status_code`` 409 or 503, ``payload()`` for the body); ``LookupError``
     (:class:`AccountNotFoundError`) for an unknown account; ``ValueError`` for an
@@ -410,6 +413,28 @@ class AccountsPort:
         if not account:
             raise AccountNotFoundError(f"Account {normalized!r} was not found")
         return dict(account)
+
+    def disable_accounts_over_limit(self, *, caller: Any) -> list[dict[str, Any]]:
+        """Disable the active accounts a lowered ``accounts`` limit leaves no place for.
+
+        For the module whose entitlement source just changed (a new grant stored), so
+        the change is enforced at once instead of at the control role's next pass.
+        The installation account and the oldest other active accounts keep their
+        places; each disabled account is audited with the actor ``system``
+        (:mod:`core.application.auth.account_limit_enforcement`). Only a limit the
+        source defines counts: without one nothing is disabled. Returns the
+        disabled accounts.
+        """
+        from core.application.auth.account_limit_enforcement import (
+            disable_accounts_over_limit,
+        )
+
+        self._require_installation_admin(caller)
+        return disable_accounts_over_limit(
+            self._store_or_fail(),
+            self._entitlement_service(),
+            trigger="entitlement_change",
+        )
 
     def create_account_admin(
         self,

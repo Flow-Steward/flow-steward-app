@@ -170,6 +170,41 @@ class PlatformLoggerAccountsMixin:
             return False
         return _coerce_bool(_as_dict(row).get("is_active"), False)
 
+    def count_older_active_accounts(
+        self, account_id: str, *, excluded_account_id: str = ""
+    ) -> int | None:
+        """How many active accounts other than ``excluded_account_id`` were created
+        before ``account_id`` (the account id breaks a tie of creation times).
+
+        ``None`` when ``account_id`` is not an active account. The order is the one
+        the ``accounts`` limit keeps places in (``accounts_over_limit``).
+        """
+        normalized_account_id = str(account_id or "").strip()
+        if not normalized_account_id or not self._table_exists("accounts"):
+            return None
+        where_sql, params = self._account_lookup_filter(normalized_account_id)
+        column = self._accounts_identity_column()
+        with self.conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur:
+            cur.execute(
+                f"""
+                SELECT is_active,
+                       (SELECT count(*)
+                          FROM accounts o
+                         WHERE o.is_active
+                           AND o.{column}::text <> %s
+                           AND (o.created_at, o.{column}) < (a.created_at, a.{column})
+                       ) AS older
+                FROM accounts a
+                WHERE {where_sql}
+                LIMIT 1
+                """,
+                (str(excluded_account_id or "").strip(), *params),
+            )
+            row = cur.fetchone()
+        if not row or not _coerce_bool(_as_dict(row).get("is_active"), False):
+            return None
+        return int(_as_dict(row).get("older") or 0)
+
     def create_account(
         self,
         *,
