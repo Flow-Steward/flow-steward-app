@@ -33824,3 +33824,12 @@ msgstr "Atidaryti: {name}"
 
 msgid "react.settings.choice_grid_close"
 msgstr "Uždaryti"
+
+msgid "react.settings.choice_grid_list_search"
+msgstr "Ieškoti"
+
+msgid "react.settings.choice_grid_list_no_matches"
+msgstr "Pagal paiešką nieko nerasta."
+
+msgid "react.settings.choice_grid_list_count"
+msgstr "Rodoma {shown} iš {total}"

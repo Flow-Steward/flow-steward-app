@@ -33398,3 +33398,12 @@ msgstr "Open {name}"
 
 msgid "react.settings.choice_grid_close"
 msgstr "Close"
+
+msgid "react.settings.choice_grid_list_search"
+msgstr "Search"
+
+msgid "react.settings.choice_grid_list_no_matches"
+msgstr "Nothing matches your search."
+
+msgid "react.settings.choice_grid_list_count"
+msgstr "Showing {shown} of {total}"

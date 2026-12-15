@@ -673,6 +673,52 @@ class ScopedRolesPort(_PlaceRolesMixin):
                 },
             )
 
+    def members(self, account_id: str, /) -> list[dict[str, Any]]:
+        """Every active member of the account, administrators included.
+
+        Each item is ``{"user_id", "username", "display_name", "account_role",
+        "is_admin", "limited"}``: ``account_role`` is the key of the role held on the
+        person's membership of this account (ADR 0085; ``""`` when it has none),
+        ``is_admin`` whether that membership makes them an administrator, and
+        ``limited`` whether they have a limit row in this account. Only people with a
+        membership of the account are listed; nothing of another account is read.
+        """
+        account = _account(account_id)
+        with self._connection() as conn, conn.cursor() as cur:
+            cur.execute(
+                f"""SELECT u.id::text AS user_id,
+                           COALESCE(u.username, '') AS username,
+                           COALESCE(u.display_name, '') AS display_name,
+                           COALESCE((SELECT mr.key
+                                       FROM public.user_account_memberships AS mm
+                                       JOIN public.roles AS mr ON mr.id = mm.role_id
+                                      WHERE mm.user_id = u.id
+                                        AND CAST(mm.account_id AS TEXT) = %s
+                                      LIMIT 1), '') AS account_role,
+                           {ACCOUNT_ADMIN_PREDICATE} AS is_admin,
+                           EXISTS (SELECT 1 FROM public.scoped_role_users AS s
+                                    WHERE s.user_id = u.id
+                                      AND CAST(s.account_id AS TEXT) = %s) AS limited
+                      FROM public.users u
+                     WHERE {_ACCOUNT_MEMBER_PREDICATE}
+                       AND u.is_active
+                       AND u.deleted_at IS NULL
+                     ORDER BY lower(COALESCE(NULLIF(u.display_name, ''), u.username)), u.id""",  # nosec B608 - constant predicates.
+                (account, account, account, account),
+            )
+            rows = _rows(cur)
+        return [
+            {
+                "user_id": _text(row.get("user_id")),
+                "username": _text(row.get("username")),
+                "display_name": _text(row.get("display_name")),
+                "account_role": _text(row.get("account_role")),
+                "is_admin": bool(row.get("is_admin")),
+                "limited": bool(row.get("limited")),
+            }
+            for row in rows
+        ]
+
     def candidates(self, account_id: str, /) -> list[dict[str, str]]:
         """What a module may offer: non-admin people and the account's places.
 

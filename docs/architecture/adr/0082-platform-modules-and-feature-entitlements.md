@@ -393,7 +393,19 @@ choosing an option sets), its own `mode` toggle (`mode_gated` cells and fields o
 that grid alone), `notices` (optionally `mode_gated` or conditional), further Save
 buttons (`save_options`, sent as `option`), a `save_confirm` question and
 `searchable: false`. Save then sends `{"revision", "changes", "fields", "mode",
-"option"}` (only the keys the answer uses), and the module decides. Actions
+"option"}` (only the keys the answer uses), and the module decides. A grid's
+answer may draw up to four `sections` instead of its own cells, each a table with
+its own `key`, `title`, `columns`, `rows` and `cells`, saved together by one Save
+(a change then names its `section`); a row may carry a `group` label drawn once,
+in a leading column; a column may carry a `mode_label` (a toggle on that column
+making its `mode_gated` cells and the fields naming it in `column_mode`
+available; Save then sends `column_modes`) and `shown_if_chosen` (drawn only
+while a choice cell of the answer holds the column's id); `save_confirm_when`
+(`{"section", "value"}`) asks the question only while every choice cell of that
+section holds the value. A list answer may offer `searchable: true` and
+`filters` (`{"id", "label", "options"}`, matched against each item's
+`filter_values`); a row of the list opens its item on click unless the item says
+`openable: false`. Actions
 (`grid`, `column`, `row`, `item`, `list`) POST their `fields` (`text`, `select`,
 `radio`, `multi_select` sent as a list, or `reference` loading `options_path`,
 searchable with `?q=`; a field may be shown only `visible_when` an earlier field

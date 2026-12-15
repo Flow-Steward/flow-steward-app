@@ -308,6 +308,33 @@ def test_candidates_are_non_admin_people_and_projects_of_the_account(db) -> None
     assert {item["project_id"] for item in found if item["kind"] == "project"} == set(a.projects)
 
 
+def test_members_are_every_person_of_the_account_with_their_account_role(db) -> None:
+    conn, a, b, port = db
+    port.replace_user_grants(a.id, a.viewer, [], created_by="alice")
+    port.replace_user_grants(b.id, b.operator, [], created_by="bob")
+
+    found = {item["user_id"]: item for item in port.members(a.id)}
+
+    assert set(found) == {a.operator, a.viewer, a.admin}
+    assert {user: item["account_role"] for user, item in found.items()} == {
+        a.operator: "operator",
+        a.viewer: "viewer",
+        a.admin: "admin",
+    }
+    assert [user for user, item in found.items() if item["is_admin"]] == [a.admin]
+    assert [user for user, item in found.items() if item["limited"]] == [a.viewer]
+    assert found[a.viewer]["username"] == _username(conn, a.viewer)
+    assert {b.operator, b.viewer, b.admin}.isdisjoint(found)
+
+
+def test_members_skip_inactive_and_deleted_people(db) -> None:
+    conn, a, _, port = db
+    conn.execute("UPDATE users SET is_active = false WHERE id = %s", (a.viewer,))
+    conn.execute("UPDATE users SET deleted_at = now() WHERE id = %s", (a.operator,))
+
+    assert [item["user_id"] for item in port.members(a.id)] == [a.admin]
+
+
 def test_list_limited_users_includes_a_person_with_no_project(db) -> None:
     _, a, b, port = db
     port.replace_user_grants(a.id, a.viewer, [], created_by="alice")

@@ -1,27 +1,42 @@
 import { useI18n } from "@/lib/i18n/useI18n";
 import { ArrowLeft, Check, ChevronDown, ChevronRight, X } from "lucide-react";
-import { useCallback, useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from "react";
 
-import { BlankCell, DsAlert, DsCard, DsCheckbox, DsDialog, DsSelect } from "@/components/shared/design-system";
+import { AdvancedTableFilters, BlankCell, DsAlert, DsCard, DsCheckbox, DsDialog, DsSelect, type DsFilterField } from "@/components/shared/design-system";
 import { DsLoader } from "@/components/shared/ds-loader";
 import { useLoaderDelay } from "@/components/shared/use-loader-delay";
 import { Button } from "@/components/ui/button";
+import { DsSearchInput } from "@/components/ui/search-input";
 import { fetchJson } from "@/lib/http/client";
 import { ignoreAsyncResult } from "@/lib/utils/async";
 import { choiceLabel, type ChoiceOption } from "@/pages/settings/hub/choice-options";
 import {
   cellEditable,
   cellKey,
+  chosenValues,
   conditionHolds,
   fieldEffect,
   fieldValueEmpty,
   fieldValueText,
+  groupSpans,
+  matchingItems,
   mergeGridData,
   normalizeGridData,
   normalizeGridList,
   offeredActions,
   resolveGridPath,
   rowHasChildren,
+  sectionAllHold,
   visibleRows,
   withActionTexts,
   type ChoiceGridAction,
@@ -96,14 +111,34 @@ function effectChanges(data: ChoiceGridData, values: Readonly<Record<string, Cho
   return next;
 }
 
+/** Whether a field is shown: its mode (the grid's, or its column's) is on and its condition holds. */
+function fieldShown(
+  field: ChoiceGridFormField,
+  modeOn: boolean,
+  columnModes: ReadonlySet<string>,
+  values: Readonly<Record<string, ChoiceGridFieldValue>>,
+): boolean {
+  if (field.modeGated && !modeOn) return false;
+  if (field.columnMode && !columnModes.has(field.columnMode)) return false;
+  return conditionHolds(field.visibleWhen, values);
+}
+
+/** The row, column and section a change key names. */
+function changeTarget(key: string): { column: string; row: string; section: string } {
+  const [row, column, section] = JSON.parse(key) as [string, string, string?];
+  return { column, row, section: section ?? "" };
+}
+
 function GridFields({
   disabled,
   fields,
   idPrefix,
+  columnModes,
   modeOn,
   onChange,
   values,
 }: Readonly<{
+  columnModes: ReadonlySet<string>;
   disabled: boolean;
   fields: readonly ChoiceGridFormField[];
   idPrefix: string;
@@ -111,7 +146,7 @@ function GridFields({
   onChange: (field: ChoiceGridFormField, value: ChoiceGridFieldValue) => void;
   values: Readonly<Record<string, ChoiceGridFieldValue>>;
 }>) {
-  const shown = fields.filter((field) => (!field.modeGated || modeOn) && conditionHolds(field.visibleWhen, values));
+  const shown = fields.filter((field) => fieldShown(field, modeOn, columnModes, values));
   if (!shown.length) return null;
   return (
     <div className="fs-choice-grid-fields">
@@ -321,8 +356,21 @@ function GridCellView({
   );
 }
 
+/** One table of an answer: its own columns, rows and cells (the answer's own, or a section's). */
+type GridTableSource = {
+  cells: ReadonlyMap<string, ChoiceGridCell>;
+  columns: ChoiceGridColumn[];
+  emptyText: string;
+  groupHeader: string;
+  key: string;
+  rowHeader: string;
+  rows: ChoiceGridRow[];
+};
+
 function GridTable({
   changes,
+  chosen,
+  columnModes,
   data,
   declaration,
   disabled,
@@ -331,11 +379,16 @@ function GridTable({
   modeOn,
   onAction,
   onChange,
+  onColumnMode,
   onToggle,
   search,
+  source,
   title,
 }: Readonly<{
   changes: ReadonlyMap<string, boolean | string>;
+  /** The values the answer's choice cells hold now; a `shown_if_chosen` column needs its id among them. */
+  chosen: ReadonlySet<string>;
+  columnModes: ReadonlySet<string>;
   data: ChoiceGridData;
   declaration: ChoiceGridDeclaration;
   disabled: boolean;
@@ -344,12 +397,18 @@ function GridTable({
   modeOn: boolean;
   onAction: (action: ChoiceGridAction, scope: ActionScope, subject: string) => void;
   onChange: (row: ChoiceGridRow, column: ChoiceGridColumn, value: boolean | string) => void;
+  onColumnMode: (column: ChoiceGridColumn) => void;
   onToggle: (row: ChoiceGridRow) => void;
   search: string;
+  source: GridTableSource;
   title: string;
 }>) {
   const { t } = useI18n();
-  const rows = visibleRows(data.rows, expanded, search);
+  // A section's rows are drawn flat, in the module's order; the answer's own may form a tree.
+  const rows = source.key ? source.rows.map((row) => ({ depth: 0, row })) : visibleRows(source.rows, expanded, search);
+  const columns = source.columns.filter((column) => !column.shownIfChosen || chosen.has(column.id) || columnModes.has(column.id));
+  const grouped = source.rows.some((row) => row.group);
+  const spans = new Map(groupSpans(rows.map(({ row }) => row)).map(({ row, span }) => [row.id, span]));
   const actionsOf = (offered: string[], placement: "column" | "row") =>
     offeredActions(declaration.actions, offered, placement, modeOn).map((action) => withActionTexts(action, data.actionTexts));
   if (!rows.length) {
@@ -358,39 +417,60 @@ function GridTable({
         <strong>
           {search.trim()
             ? t("react.settings.choice_grid_no_matches", "No rows match your search.")
-            : data.emptyText || t("react.settings.choice_grid_empty", "Nothing to show yet.")}
+            : source.emptyText || t("react.settings.choice_grid_empty", "Nothing to show yet.")}
         </strong>
       </div>
     );
   }
   return (
     <div className="fs-table-scroll">
-      <table aria-label={title} className="fs-table fs-choice-grid">
+      <table aria-label={title} className={grouped ? "fs-table fs-choice-grid fs-choice-grid-grouped" : "fs-table fs-choice-grid"}>
         <thead>
           <tr>
-            <th scope="col">{data.rowHeader}</th>
-            {data.columns.map((column) => (
-              <th key={column.id} scope="col">
-                <span className="fs-choice-grid-heading">
-                  <span title={column.description || undefined}>{column.label}</span>
-                  {column.description ? <span className="sr-only">{column.description}</span> : null}
-                  <ActionButtons
-                    actions={actionsOf(column.actions, "column")}
-                    disabled={disabled}
-                    label={t("react.settings.choice_grid_actions_of", "Actions for {name}", { name: column.label })}
-                    onAction={(action) => onAction(action, { column: column.id }, column.label)}
-                  />
-                </span>
-              </th>
-            ))}
+            {grouped ? <th scope="col">{source.groupHeader}</th> : null}
+            <th scope="col">{source.rowHeader}</th>
+            {columns.map((column) => {
+              const columnModeOn = columnModes.has(column.id);
+              return (
+                <th key={column.id} scope="col">
+                  <span className="fs-choice-grid-heading">
+                    <span title={column.description || undefined}>{column.label}</span>
+                    {column.description ? <span className="sr-only">{column.description}</span> : null}
+                    {column.modeLabel ? (
+                      <button
+                        aria-pressed={columnModeOn}
+                        className={columnModeOn ? "fs-button sm primary" : "fs-button sm ghost"}
+                        disabled={disabled}
+                        onClick={() => onColumnMode(column)}
+                        type="button"
+                      >
+                        {column.modeLabel}
+                        <span className="sr-only">{`: ${column.label}`}</span>
+                      </button>
+                    ) : null}
+                    <ActionButtons
+                      actions={actionsOf(column.actions, "column")}
+                      disabled={disabled}
+                      label={t("react.settings.choice_grid_actions_of", "Actions for {name}", { name: column.label })}
+                      onAction={(action) => onAction(action, { column: column.id }, column.label)}
+                    />
+                  </span>
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ depth, row }) => {
-            const parent = rowHasChildren(data.rows, row);
+          {rows.map(({ depth, row }, index) => {
+            const parent = !source.key && rowHasChildren(source.rows, row);
             const open = expanded.has(row.id) || Boolean(search.trim());
+            const span = spans.get(row.id) ?? 1;
+            const groupEnds = index + 1 >= rows.length || rows[index + 1].row.group !== row.group;
             return (
-              <tr aria-level={depth + 1} key={row.id}>
+              <tr aria-level={source.key ? undefined : depth + 1} className={grouped && !groupEnds ? "fs-choice-grid-group-open" : undefined} key={row.id}>
+                {grouped ? (
+                  <td className="fs-choice-grid-group">{span > 0 ? row.group : null}</td>
+                ) : null}
                 <th className="fs-choice-grid-row" scope="row" style={{ "--fs-choice-grid-depth": depth } as CSSProperties}>
                   <span className="fs-choice-grid-heading">
                     {parent ? (
@@ -410,7 +490,7 @@ function GridTable({
                       </button>
                     ) : null}
                     <span className="fs-user-copy">
-                      <strong>{row.label}</strong>
+                      {grouped ? <span className="fs-choice-grid-row-label">{row.label}</span> : <strong>{row.label}</strong>}
                       {row.description ? <span>{row.description}</span> : null}
                     </span>
                     {loadingChildren.has(row.id) ? <DsLoader variant="orbit-inline" /> : null}
@@ -422,16 +502,16 @@ function GridTable({
                     />
                   </span>
                 </th>
-                {data.columns.map((column) => {
-                  const key = cellKey(row.id, column.id);
-                  const cell = data.cells.get(key);
+                {columns.map((column) => {
+                  const key = cellKey(row.id, column.id, source.key);
+                  const cell = source.cells.get(key);
                   const value = changes.has(key) ? (changes.get(key) as boolean | string) : cell?.value ?? "";
                   return (
                     <td key={column.id}>
                       <GridCellView
                         cell={cell}
                         column={column}
-                        editable={Boolean(cell) && !disabled && cellEditable(cell as ChoiceGridCell, row, column, modeOn)}
+                        editable={Boolean(cell) && !disabled && cellEditable(cell as ChoiceGridCell, row, column, modeOn || columnModes.has(column.id))}
                         onChange={(next) => onChange(row, column, next)}
                         options={cell ? data.choices[cell.options] ?? [] : []}
                         row={row}
@@ -483,6 +563,7 @@ function GridSection({
   const [fieldValues, setFieldValues] = useState<Record<string, ChoiceGridFieldValue>>({});
   const [gridMode, setGridMode] = useState(false);
   const [confirmingSave, setConfirmingSave] = useState<{ option: string } | null>(null);
+  const [columnModes, setColumnModes] = useState<Set<string>>(new Set());
   const tokens = useMemo(() => ({ item: item?.id ?? "" }), [item?.id]);
   const dataPath = resolveGridPath(declaration.dataPath, tokens);
 
@@ -498,6 +579,7 @@ function GridSection({
         setChanges(new Map());
         setFieldValues(initialFieldValues(next.fields));
         setGridMode(false);
+        setColumnModes(new Set());
         setExpanded(new Set(next.rows.filter((row) => row.expanded).map((row) => row.id)));
         setUnavailable(null);
         onPageTexts(next.page);
@@ -533,7 +615,7 @@ function GridSection({
   });
   const loaderShown = useLoaderDelay(loading && !data);
   const effectiveMode = modeOn || gridMode;
-  const shownFields = (data?.fields ?? []).filter((field) => (!field.modeGated || effectiveMode) && conditionHolds(field.visibleWhen, fieldValues));
+  const shownFields = (data?.fields ?? []).filter((field) => fieldShown(field, effectiveMode, columnModes, fieldValues));
   const changedFields = shownFields.filter((field) => field.editable && !sameValue(fieldValues[field.key], field.value)).length;
   const dirty = changes.size > 0 || changedFields > 0;
   const busy = saving || actions.busy || loading;
@@ -560,10 +642,31 @@ function GridSection({
     setGridMode((value) => !value);
   }
 
+  function toggleColumnMode(column: ChoiceGridColumn) {
+    if (!data) return;
+    if (columnModes.has(column.id)) {
+      // Leaving a column's mode drops what only it allowed: its edited cells and its fields.
+      setChanges((current) => new Map([...current].filter(([key]) => changeTarget(key).column !== column.id)));
+      setFieldValues((current) => {
+        const values = { ...current };
+        for (const field of data.fields) if (field.columnMode === column.id) values[field.key] = field.value;
+        return values;
+      });
+    }
+    setMessage(null);
+    setColumnModes((current) => {
+      const next = new Set(current);
+      if (next.has(column.id)) next.delete(column.id);
+      else next.add(column.id);
+      return next;
+    });
+  }
+
   function discard() {
     setChanges(new Map());
     setFieldValues(initialFieldValues(data?.fields ?? []));
     setGridMode(false);
+    setColumnModes(new Set());
   }
 
   async function loadChildren(row: ChoiceGridRow) {
@@ -595,9 +698,10 @@ function GridSection({
     if (opening) ignoreAsyncResult(loadChildren(row));
   }
 
-  function change(row: ChoiceGridRow, column: ChoiceGridColumn, value: boolean | string) {
-    const key = cellKey(row.id, column.id);
-    const original = data?.cells.get(key)?.value;
+  function change(section: string, row: ChoiceGridRow, column: ChoiceGridColumn, value: boolean | string) {
+    const key = cellKey(row.id, column.id, section);
+    const cells = section ? data?.sections.find((candidate) => candidate.key === section)?.cells : data?.cells;
+    const original = cells?.get(key)?.value;
     setMessage(null);
     setChanges((current) => {
       const next = new Map(current);
@@ -613,7 +717,8 @@ function GridSection({
       setMessage({ text: t("react.settings.row_action_field_required", "Fill in {field}.", { field: missing.label }), tone: "danger" });
       return;
     }
-    if (data?.saveConfirm) setConfirmingSave({ option });
+    const asks = data?.saveConfirm && (!data.saveConfirmWhen || sectionAllHold(data, data.saveConfirmWhen, changes));
+    if (asks) setConfirmingSave({ option });
     else ignoreAsyncResult(save(option));
   }
 
@@ -624,10 +729,12 @@ function GridSection({
     const body: Record<string, unknown> = {
       revision: data?.revision ?? "",
       changes: [...changes.entries()].map(([key, value]) => {
-        const [row, column] = JSON.parse(key) as [string, string];
-        return { row, column, value };
+        const { column, row, section } = changeTarget(key);
+        return section ? { section, row, column, value } : { row, column, value };
       }),
     };
+    const sources = [data?.columns ?? [], ...(data?.sections ?? []).map((section) => section.columns)];
+    if (sources.some((columns) => columns.some((column) => column.modeLabel))) body.column_modes = [...columnModes];
     if (data?.fields.length) {
       body.fields = Object.fromEntries(shownFields.map((field) => [field.key, fieldValues[field.key] ?? field.value]));
     }
@@ -657,13 +764,30 @@ function GridSection({
   const gridActions = data
     ? offeredActions(declaration.actions, data.actions, "grid", modeOn).map((action) => withActionTexts(action, data.actionTexts))
     : [];
-  let body: ReactNode = null;
-  if (loaderShown) {
-    body = <div className="fs-table-state"><DsLoader variant="wide-block" /></div>;
-  } else if (data) {
-    body = (
+  const chosen = data ? chosenValues(data, changes) : new Set<string>();
+  const sectioned = Boolean(data?.sections.length);
+  // Fields of a column's mode are drawn under the table holding that column.
+  const columnFields = (columns: readonly ChoiceGridColumn[]) => {
+    const ids = new Set(columns.map((column) => column.id));
+    const fields = (data?.fields ?? []).filter((field) => field.columnMode && ids.has(field.columnMode));
+    return fields.length && data ? (
+      <GridFields
+        columnModes={columnModes}
+        disabled={busy}
+        fields={fields}
+        idPrefix={`${searchId}-${fields[0].columnMode}`}
+        modeOn={effectiveMode}
+        onChange={changeField}
+        values={fieldValues}
+      />
+    ) : null;
+  };
+  const table = (source: GridTableSource, label: string) =>
+    data ? (
       <GridTable
         changes={changes}
+        chosen={chosen}
+        columnModes={columnModes}
         data={data}
         declaration={declaration}
         disabled={busy}
@@ -671,11 +795,38 @@ function GridSection({
         loadingChildren={loadingChildren}
         modeOn={effectiveMode}
         onAction={(action, scope, subject) => actions.request(action, { ...scope, item: item?.id }, subject)}
-        onChange={change}
+        onChange={(row, column, value) => change(source.key, row, column, value)}
+        onColumnMode={toggleColumnMode}
         onToggle={toggle}
-        search={search}
-        title={title}
+        search={source.key ? "" : search}
+        source={source}
+        title={label}
       />
+    ) : null;
+  let body: ReactNode = null;
+  if (loaderShown) {
+    body = <article className="fs-card fs-table-card"><div className="fs-table-state"><DsLoader variant="wide-block" /></div></article>;
+  } else if (data && sectioned) {
+    body = data.sections.map((section) => (
+      <div className="fs-choice-grid-section" key={section.key}>
+        {section.title || section.description ? (
+          <div className="fs-choice-grid-section-heading">
+            {section.title ? <h3 className="fs-panel-title">{section.title}</h3> : null}
+            {section.description ? <p className="fs-ink-secondary">{section.description}</p> : null}
+          </div>
+        ) : null}
+        <article className="fs-card fs-table-card">{table(section, section.title || title)}</article>
+        {columnFields(section.columns)}
+      </div>
+    ));
+  } else if (data) {
+    body = (
+      <>
+        <article className="fs-card fs-table-card">
+          {table({ cells: data.cells, columns: data.columns, emptyText: data.emptyText, groupHeader: "", key: "", rowHeader: data.rowHeader, rows: data.rows }, title)}
+        </article>
+        {columnFields(data.columns)}
+      </>
     );
   }
   return (
@@ -708,12 +859,20 @@ function GridSection({
         </span>
       </div>
       {data ? (
-        <GridFields disabled={busy} fields={data.fields} idPrefix={searchId} modeOn={effectiveMode} onChange={changeField} values={fieldValues} />
+        <GridFields
+          columnModes={columnModes}
+          disabled={busy}
+          fields={data.fields.filter((field) => !field.columnMode)}
+          idPrefix={searchId}
+          modeOn={effectiveMode}
+          onChange={changeField}
+          values={fieldValues}
+        />
       ) : null}
       {notices.map((notice) => (
         <DsAlert key={notice.text} title={notice.text} tone={notice.tone === "warning" ? "warning" : "neutral"} />
       ))}
-      {data && data.searchable && data.rows.length > 0 ? (
+      {data && !sectioned && data.searchable && data.rows.length > 0 ? (
         <div className="fs-field">
           <label className="sr-only" htmlFor={searchId}>{t("react.settings.choice_grid_search", "Search rows")}</label>
           <input
@@ -728,7 +887,7 @@ function GridSection({
       ) : null}
       {loadError ? <DsAlert title={loadError} tone="warning" /> : null}
       {message ? <DsAlert title={message.text} tone={message.tone} /> : null}
-      <article className="fs-card fs-table-card">{body}</article>
+      {body}
       {dirty ? (
         <div className="fs-footer-actions" role="status">
           <span className="fs-ink-secondary">{t("react.settings.choice_grid_unsaved", "{count} unsaved changes", { count: changes.size + changedFields })}</span>
@@ -789,6 +948,9 @@ function GridListSection({
   const [message, setMessage] = useState<Message | null>(null);
   const [openItem, setOpenItem] = useState<ChoiceGridItem | null>(null);
   const [reloads, setReloads] = useState(0);
+  const [search, setSearch] = useState("");
+  const [filterValues, setFilterValues] = useState<Record<string, string>>({});
+  const searchId = useId();
 
   const load = useCallback(
     async (isCurrent: () => boolean) => {
@@ -831,7 +993,7 @@ function GridListSection({
       const id = payload && typeof payload === "object" ? String((payload as Record<string, unknown>).id ?? "").trim() : "";
       if (action.opensItem && id) {
         const label = String((payload as Record<string, unknown>).label ?? "").trim() || id;
-        setOpenItem({ actions: [], description: "", id, label, values: {} });
+        setOpenItem({ actions: [], description: "", filterValues: {}, id, label, openable: true, values: {} });
       }
     },
     setMessage,
@@ -890,6 +1052,7 @@ function GridListSection({
   }
 
   const title = listing?.title || declaration.title;
+  const shownItems = listing ? matchingItems(listing.items, search, filterValues) : [];
   const listActions = listing
     ? offeredActions(declaration.actions, listing.actions, "list", modeOn).map((action) => withActionTexts(action, texts))
     : [];
@@ -902,7 +1065,14 @@ function GridListSection({
         <strong>{listing.emptyText || declaration.list?.emptyText || t("react.settings.choice_grid_list_empty", "The list is empty.")}</strong>
       </div>
     );
+  } else if (listing && !shownItems.length) {
+    body = (
+      <div className="fs-table-state">
+        <strong>{t("react.settings.choice_grid_list_no_matches", "Nothing matches your search.")}</strong>
+      </div>
+    );
   } else if (listing) {
+    const hasActions = listing.items.some((item) => itemActions(item).length > 0);
     body = (
       <div className="fs-table-scroll">
         <table aria-label={title} className="fs-table">
@@ -912,47 +1082,86 @@ function GridListSection({
               {listing.columns.map((column) => (
                 <th key={column.id} scope="col">{column.label}</th>
               ))}
-              <th aria-label={t("monitoring.table.actions", "Actions")} scope="col" />
+              {hasActions ? <th aria-label={t("monitoring.table.actions", "Actions")} scope="col" /> : null}
             </tr>
           </thead>
           <tbody>
-            {listing.items.map((item) => (
-              <tr aria-current={openItem?.id === item.id ? "true" : undefined} key={item.id}>
-                <th scope="row">
-                  <span className="fs-user-copy">
-                    <strong>{item.label}</strong>
-                    {item.description ? <span>{item.description}</span> : null}
-                  </span>
-                </th>
-                {listing.columns.map((column) => (
-                  <td key={column.id}>{item.values[column.id] ?? ""}</td>
-                ))}
-                <td>
-                  <span className="fs-footer-actions">
-                    <button
-                      aria-label={t("react.settings.choice_grid_open_item", "Open {name}", { name: item.label })}
-                      className="fs-button ghost"
-                      disabled={actions.busy}
-                      onClick={() => setOpenItem(item)}
-                      type="button"
-                    >
-                      {t("react.settings.choice_grid_open", "Open")}
-                    </button>
-                    <ActionButtons
-                      actions={itemActions(item)}
-                      disabled={actions.busy}
-                      label={t("react.settings.choice_grid_actions_of", "Actions for {name}", { name: item.label })}
-                      onAction={(action) => actions.request(action, { item: item.id }, item.label)}
-                    />
-                  </span>
-                </td>
-              </tr>
-            ))}
+            {shownItems.map((item) => {
+              const open = () => {
+                if (!actions.busy) setOpenItem(item);
+              };
+              return (
+                <tr
+                  aria-current={openItem?.id === item.id ? "true" : undefined}
+                  className={openItem?.id === item.id ? "is-selected" : undefined}
+                  data-clickable={item.openable ? true : undefined}
+                  key={item.id}
+                  {...(item.openable
+                    ? {
+                        onClick: (event: ReactMouseEvent<HTMLTableRowElement>) => {
+                          if ((event.target as Element).closest("a, button")) return;
+                          open();
+                        },
+                        onKeyDown: (event: ReactKeyboardEvent<HTMLTableRowElement>) => {
+                          if (event.key === "Enter" && event.target === event.currentTarget) open();
+                        },
+                        tabIndex: 0,
+                      }
+                    : {})}
+                >
+                  <th scope="row">
+                    <span className="fs-user-copy">
+                      <strong>{item.label}</strong>
+                      {item.description ? <span>{item.description}</span> : null}
+                    </span>
+                  </th>
+                  {listing.columns.map((column) => (
+                    <td key={column.id}>{item.values[column.id] ?? ""}</td>
+                  ))}
+                  {hasActions ? (
+                    <td className="fs-table-action-cell">
+                      <ActionButtons
+                        actions={itemActions(item)}
+                        disabled={actions.busy}
+                        label={t("react.settings.choice_grid_actions_of", "Actions for {name}", { name: item.label })}
+                        onAction={(action) => actions.request(action, { item: item.id }, item.label)}
+                      />
+                    </td>
+                  ) : null}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
     );
   }
+  const filterFields: DsFilterField[] = (listing?.filters ?? []).map((filter) => ({ key: filter.id, label: filter.label, options: filter.options }));
+  const toolbar =
+    listing && listing.items.length > 0 && (listing.searchable || filterFields.length) ? (
+      <div className="fs-table-toolbar">
+        {filterFields.length ? (
+          <AdvancedTableFilters
+            fields={filterFields}
+            onChange={(key, value) => setFilterValues((current) => ({ ...current, [key]: value }))}
+            onClear={() => setFilterValues({})}
+            values={filterValues}
+          />
+        ) : null}
+        {listing.searchable ? (
+          <DsSearchInput
+            aria-label={listing.searchPlaceholder || t("react.settings.choice_grid_list_search", "Search")}
+            id={searchId}
+            onValueChange={setSearch}
+            placeholder={listing.searchPlaceholder || t("react.settings.choice_grid_list_search", "Search")}
+            value={search}
+          />
+        ) : null}
+        <span aria-live="polite" className="fs-ink-secondary">
+          {t("react.settings.choice_grid_list_count", "Showing {shown} of {total}", { shown: String(shownItems.length), total: String(listing.items.length) })}
+        </span>
+      </div>
+    ) : null;
   return (
     <section aria-label={title} className="fs-panel-group">
       <div className="fs-panel-heading">
@@ -969,7 +1178,10 @@ function GridListSection({
       </div>
       {loadError ? <DsAlert title={loadError} tone="warning" /> : null}
       {message ? <DsAlert title={message.text} tone={message.tone} /> : null}
-      <article className="fs-card fs-table-card">{body}</article>
+      <article className="fs-card fs-table-card">
+        {toolbar}
+        {body}
+      </article>
       {actions.dialogs}
       {detail}
     </section>

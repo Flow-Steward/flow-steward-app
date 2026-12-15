@@ -40,6 +40,8 @@ export type ChoiceGridEffect = {
 
 /** A field of an answered grid, shown above its cells and sent with Save. */
 export type ChoiceGridFormField = ChoiceGridField & {
+  /** Shown (and sent) only while this column's own mode is on. */
+  columnMode: string;
   editable: boolean;
   effects: Record<string, ChoiceGridEffect>;
   modeGated: boolean;
@@ -100,13 +102,35 @@ export type ChoiceGridColumn = {
   id: string;
   label: string;
   modeGated: boolean;
+  /** A toggle on the column that makes its mode-gated cells and fields available. */
+  modeLabel: string;
+  /** Shown only while a choice cell of the answer holds the column's id (or its mode is on). */
+  shownIfChosen: boolean;
 };
 
-export type ChoiceGridRow = ChoiceGridColumn & {
+export type ChoiceGridRow = Omit<ChoiceGridColumn, "modeLabel" | "shownIfChosen"> & {
   expanded: boolean;
+  /** A label shared by consecutive rows, drawn once in a leading column. */
+  group: string;
   hasChildren: boolean;
   parent: string;
 };
+
+/** A further table of the same answer, saved with the others by one Save. */
+export type ChoiceGridSection = {
+  cells: Map<string, ChoiceGridCell>;
+  columns: ChoiceGridColumn[];
+  description: string;
+  emptyText: string;
+  groupHeader: string;
+  key: string;
+  rowHeader: string;
+  rows: ChoiceGridRow[];
+  title: string;
+};
+
+/** Save asks its question only while every choice cell of `section` holds `value`. */
+export type ChoiceGridConfirmCondition = { section: string; value: string };
 
 export type ChoiceGridCellKind = "check" | "choice" | "mark" | "text";
 
@@ -140,6 +164,10 @@ export type ChoiceGridData = {
   notices: ChoiceGridNotice[];
   /** Asked before Save sends the changes. */
   saveConfirm: string;
+  /** When set, the question is asked only while this holds. */
+  saveConfirmWhen: ChoiceGridConfirmCondition | null;
+  /** Tables drawn instead of the answer's own columns, rows and cells. */
+  sections: ChoiceGridSection[];
   saveOptions: ChoiceGridSaveOption[];
   searchable: boolean;
   /** Page texts in the reader's language; empty ones keep the declared text. */
@@ -154,8 +182,12 @@ export type ChoiceGridData = {
 export type ChoiceGridItem = {
   actions: string[];
   description: string;
+  /** Values the list's filters match, by filter id. */
+  filterValues: Record<string, string>;
   id: string;
   label: string;
+  /** Whether choosing the item opens its grid. */
+  openable: boolean;
   /** Texts of the list's further columns, by column id. */
   values: Record<string, string>;
 };
@@ -167,10 +199,14 @@ export type ChoiceGridList = {
   columns: { id: string; label: string }[];
   description: string;
   emptyText: string;
+  /** Choices above the list that keep only the items holding the chosen value. */
+  filters: { id: string; label: string; options: ChoiceOption[] }[];
   itemHeader: string;
   items: ChoiceGridItem[];
   /** Page texts in the reader's language; empty ones keep the declared text. */
   page: ChoiceGridPageTexts;
+  searchable: boolean;
+  searchPlaceholder: string;
   title: string;
 };
 
@@ -191,6 +227,8 @@ const PLACEMENT_TOKENS: Record<ChoiceGridPlacement, string[]> = {
 /** Bounds of one answer: more than this is cut, never drawn. */
 const MAX_COLUMNS = 100;
 const MAX_ROWS = 5000;
+const MAX_SECTIONS = 4;
+const MAX_FILTERS = 8;
 
 function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -303,6 +341,7 @@ function normalizeFormFields(value: unknown): ChoiceGridFormField[] {
     const record = reportMapping(raws[index]) ?? {};
     result.push({
       ...field,
+      columnMode: firstStringFromUnknownValue([record.column_mode, ""]).trim(),
       editable: record.editable !== false,
       effects: normalizeEffects(record.effects, types),
       modeGated: record.mode_gated === true,
@@ -433,6 +472,8 @@ function normalizeColumn(value: unknown): ChoiceGridColumn | null {
     id,
     label: text(record.label) || id,
     modeGated: record.mode_gated === true,
+    modeLabel: text(record.mode_label),
+    shownIfChosen: record.shown_if_chosen === true,
   };
 }
 
@@ -441,15 +482,57 @@ function normalizeRow(value: unknown): ChoiceGridRow | null {
   const record = reportMapping(value);
   if (!column || !record) return null;
   return {
-    ...column,
+    actions: column.actions,
+    description: column.description,
+    editable: column.editable,
+    id: column.id,
+    label: column.label,
+    modeGated: column.modeGated,
     expanded: record.expanded === true,
+    group: text(record.group),
     hasChildren: record.has_children === true,
     parent: firstStringFromUnknownValue([record.parent, ""]).trim(),
   };
 }
 
-export function cellKey(row: string, column: string): string {
-  return JSON.stringify([row, column]);
+/** The key of a cell; a cell of a section also names the section. */
+export function cellKey(row: string, column: string, section = ""): string {
+  return section ? JSON.stringify([row, column, section]) : JSON.stringify([row, column]);
+}
+
+function normalizeSections(value: unknown): ChoiceGridSection[] {
+  return uniqueByKey(
+    list(value)
+      .map((raw) => {
+        const record = reportMapping(raw);
+        const key = text(record?.key);
+        if (!record || !KEY.test(key)) return null;
+        const cells = new Map<string, ChoiceGridCell>();
+        normalizeCells(record.cells).forEach((cell, plain) => {
+          const [row, column] = JSON.parse(plain) as [string, string];
+          cells.set(cellKey(row, column, key), cell);
+        });
+        return {
+          cells,
+          columns: uniqueById(list(record.columns).map(normalizeColumn).filter(isTruthy)).slice(0, MAX_COLUMNS),
+          description: text(record.description),
+          emptyText: text(record.empty_text),
+          groupHeader: text(record.group_header),
+          key,
+          rowHeader: text(record.row_header),
+          rows: uniqueById(list(record.rows).map(normalizeRow).filter(isTruthy)).slice(0, MAX_ROWS),
+          title: text(record.title),
+        } satisfies ChoiceGridSection;
+      })
+      .filter(isTruthy),
+  ).slice(0, MAX_SECTIONS);
+}
+
+function normalizeConfirmCondition(value: unknown): ChoiceGridConfirmCondition | null {
+  const record = reportMapping(value);
+  const section = text(record?.section);
+  if (!record || !KEY.test(section)) return null;
+  return { section, value: firstStringFromUnknownValue([record.value, ""]).trim() };
 }
 
 function normalizeCells(value: unknown): Map<string, ChoiceGridCell> {
@@ -497,6 +580,11 @@ function uniqueById<T extends { id: string }>(items: T[]): T[] {
   return items.filter((item) => (seen.has(item.id) ? false : (seen.add(item.id), true)));
 }
 
+function uniqueByKey<T extends { key: string }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  return items.filter((item) => (seen.has(item.key) ? false : (seen.add(item.key), true)));
+}
+
 export function normalizeGridData(payload: unknown): ChoiceGridData {
   const record = reportMapping(payload) ?? {};
   const mode = reportMapping(record.mode);
@@ -512,7 +600,9 @@ export function normalizeGridData(payload: unknown): ChoiceGridData {
     mode: mode && text(mode.label) ? { description: text(mode.description), label: text(mode.label) } : null,
     notices: normalizeNotices(record.notices),
     saveConfirm: text(record.save_confirm),
+    saveConfirmWhen: normalizeConfirmCondition(record.save_confirm_when),
     saveOptions: normalizeSaveOptions(record.save_options),
+    sections: normalizeSections(record.sections),
     searchable: record.searchable !== false,
     page: pageTexts(record),
     revision: firstStringFromUnknownValue([record.revision, ""]).trim(),
@@ -546,7 +636,17 @@ export function normalizeGridList(payload: unknown): ChoiceGridList {
         if (!item || !id) return null;
         const values: Record<string, string> = {};
         for (const [column, raw] of Object.entries(reportMapping(item.values) ?? {})) values[column] = firstStringFromUnknownValue([raw, ""]).trim();
-        return { actions: keys(item.actions), description: text(item.description), id, label: text(item.label) || id, values };
+        const filterValues: Record<string, string> = {};
+        for (const [filter, raw] of Object.entries(reportMapping(item.filter_values) ?? {})) filterValues[filter] = firstStringFromUnknownValue([raw, ""]).trim();
+        return {
+          actions: keys(item.actions),
+          description: text(item.description),
+          filterValues,
+          id,
+          label: text(item.label) || id,
+          openable: item.openable !== false,
+          values,
+        };
       })
       .filter(isTruthy),
   );
@@ -559,15 +659,28 @@ export function normalizeGridList(payload: unknown): ChoiceGridList {
       })
       .filter(isTruthy),
   ).slice(0, MAX_COLUMNS);
+  const filters = uniqueById(
+    list(record.filters)
+      .map((raw) => {
+        const filter = reportMapping(raw);
+        const id = text(filter?.id);
+        const options = normalizeChoiceOptions(filter?.options);
+        return filter && KEY.test(id) && options.length ? { id, label: text(filter.label) || id, options } : null;
+      })
+      .filter(isTruthy),
+  ).slice(0, MAX_FILTERS);
   return {
     actionTexts: normalizeActionTexts(record.action_texts),
     actions: keys(record.actions),
     columns,
     description: text(record.description),
     emptyText: text(record.empty_text),
+    filters,
     itemHeader: text(record.item_header),
     items,
     page: pageTexts(record),
+    searchable: record.searchable === true,
+    searchPlaceholder: text(record.search_placeholder),
     title: text(record.title),
   };
 }
@@ -686,4 +799,53 @@ export function fieldValueEmpty(value: ChoiceGridFieldValue | undefined): boolea
 export function fieldValueText(field: ChoiceGridField, value: ChoiceGridFieldValue): string {
   if (Array.isArray(value)) return value.map((item) => choiceLabel(field.options, item)).join(", ");
   return field.type === "text" ? value : choiceLabel(field.options, value);
+}
+
+/** The items a search and the chosen filter values keep, in the module's order. */
+export function matchingItems(items: readonly ChoiceGridItem[], search: string, filters: Readonly<Record<string, string>>): ChoiceGridItem[] {
+  const needle = search.trim().toLowerCase();
+  return items.filter((item) => {
+    for (const [filter, value] of Object.entries(filters)) {
+      if (value && item.filterValues[filter] !== value) return false;
+    }
+    if (!needle) return true;
+    return [item.label, item.description, ...Object.values(item.values)].join(" ").toLowerCase().includes(needle);
+  });
+}
+
+/** Rows paired with the number of rows their group label spans (0 when it continues one above). */
+export function groupSpans(rows: readonly ChoiceGridRow[]): { row: ChoiceGridRow; span: number }[] {
+  return rows.map((row, index) => {
+    if (index > 0 && rows[index - 1].group === row.group) return { row, span: 0 };
+    let span = 1;
+    while (index + span < rows.length && rows[index + span].group === row.group) span += 1;
+    return { row, span };
+  });
+}
+
+/** The values the choice cells of the answer hold now (sections included), with unsaved changes. */
+export function chosenValues(data: ChoiceGridData, changes: ReadonlyMap<string, boolean | string>): Set<string> {
+  const values = new Set<string>();
+  const add = (cells: ReadonlyMap<string, ChoiceGridCell>) =>
+    cells.forEach((cell, key) => {
+      if (cell.kind !== "choice") return;
+      const value = changes.has(key) ? changes.get(key) : cell.value;
+      if (typeof value === "string" && value) values.add(value);
+    });
+  add(data.cells);
+  data.sections.forEach((section) => add(section.cells));
+  return values;
+}
+
+/** Whether every choice cell of a section holds `value` now. */
+export function sectionAllHold(data: ChoiceGridData, condition: ChoiceGridConfirmCondition, changes: ReadonlyMap<string, boolean | string>): boolean {
+  const section = data.sections.find((candidate) => candidate.key === condition.section);
+  if (!section) return false;
+  let all = true;
+  section.cells.forEach((cell, key) => {
+    if (cell.kind !== "choice") return;
+    const value = changes.has(key) ? changes.get(key) : cell.value;
+    if ((typeof value === "string" ? value : "") !== condition.value) all = false;
+  });
+  return all;
 }

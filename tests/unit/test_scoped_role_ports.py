@@ -158,6 +158,8 @@ def test_a_caller_without_an_account_is_refused(account: Any) -> None:
     with pytest.raises(LookupError):
         port.candidates(account)
     with pytest.raises(LookupError):
+        port.members(account)
+    with pytest.raises(LookupError):
         port.replace_user_grants(account, USER, [], created_by="alice")
     assert opened == []
 

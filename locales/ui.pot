@@ -32342,3 +32342,12 @@ msgstr ""
 
 msgid "react.settings.choice_grid_close"
 msgstr ""
+
+msgid "react.settings.choice_grid_list_search"
+msgstr ""
+
+msgid "react.settings.choice_grid_list_no_matches"
+msgstr ""
+
+msgid "react.settings.choice_grid_list_count"
+msgstr ""

@@ -2523,3 +2523,13 @@ body[data-bulk-action-bar="2"] .fs-shell-main {
 .fs-choice-grid-mark { width: var(--fs-space-4); height: var(--fs-space-4); color: var(--fs-text-secondary); }
 .fs-choice-grid-radios { display: flex; flex-wrap: wrap; gap: var(--fs-space-4); }
 .fs-choice-grid-fields { display: grid; gap: var(--fs-space-3); }
+.fs-choice-grid-section { display: grid; gap: var(--fs-space-2); }
+.fs-choice-grid-section-heading { display: grid; gap: var(--fs-space-1); }
+.fs-choice-grid-section-heading p { margin: 0; }
+/* A grouped table: the group label sits once, in the first column of its first
+   row, and the rows of one group share no divider in that column. */
+.fs-choice-grid-grouped td.fs-choice-grid-group { color: var(--fs-text-primary); font-weight: var(--fs-type-weight-medium); vertical-align: top; }
+.fs-choice-grid-grouped tr.fs-choice-grid-group-open > td.fs-choice-grid-group { border-bottom-color: transparent; }
+.fs-choice-grid-grouped th,
+.fs-choice-grid-grouped td { padding-block: var(--fs-space-1); }
+.fs-choice-grid-row-label { color: var(--fs-text-primary); font-weight: var(--fs-type-weight-regular); }

@@ -261,7 +261,7 @@ describe("choice_grid list and detail", () => {
     renderSurface(LIST_SURFACE);
 
     await waitFor(() => expect(screen.getByRole("rowheader", { name: "Ann" })).toBeInTheDocument());
-    await user.click(screen.getByRole("button", { name: "Open Ann" }));
+    await user.click(screen.getByRole("rowheader", { name: "Ann" }));
     await waitFor(() => expect(screen.getByText("Low (from Everything)")).toBeInTheDocument());
     expect(screen.getByRole("heading", { name: "Ann" })).toBeInTheDocument();
 
@@ -442,7 +442,7 @@ describe("choice_grid inline list, answered fields and grid mode", () => {
 
     await waitFor(() => expect(screen.getByRole("cell", { name: "Low *" })).toBeInTheDocument());
     expect(screen.getByRole("columnheader", { name: "Scope" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Open Ann" }));
+    await user.click(screen.getByRole("rowheader", { name: "Ann" }));
 
     await waitFor(() => expect(screen.getByRole("heading", { name: "Ann" })).toBeInTheDocument());
     expect(screen.getByRole("columnheader", { name: "Person" })).toBeInTheDocument();
@@ -459,8 +459,8 @@ describe("choice_grid inline list, answered fields and grid mode", () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     serve({ [`GET ${BASE}/people`]: INLINE_PEOPLE, [`GET ${BASE}/people/u1`]: inlineDetail(), [`PUT ${BASE}/people/u1`]: { ok: true } });
     renderSurface(INLINE_SURFACE);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Open Ann" })).toBeEnabled());
-    await user.click(screen.getByRole("button", { name: "Open Ann" }));
+    await waitFor(() => expect(screen.getByRole("rowheader", { name: "Ann" })).toBeInTheDocument());
+    await user.click(screen.getByRole("rowheader", { name: "Ann" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Customize" })).toBeInTheDocument());
 
     await user.click(screen.getByRole("combobox", { name: "Level" }));
@@ -499,8 +499,8 @@ describe("choice_grid inline list, answered fields and grid mode", () => {
       [`PUT ${BASE}/people/u1`]: { ok: true },
     });
     renderSurface(INLINE_SURFACE);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Open Ann" })).toBeEnabled());
-    await user.click(screen.getByRole("button", { name: "Open Ann" }));
+    await waitFor(() => expect(screen.getByRole("rowheader", { name: "Ann" })).toBeInTheDocument());
+    await user.click(screen.getByRole("rowheader", { name: "Ann" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Customize" })).toBeInTheDocument());
 
     await user.click(screen.getByRole("button", { name: "Customize" }));
@@ -540,5 +540,163 @@ describe("choice_grid inline list, answered fields and grid mode", () => {
     await user.click(within(dialog).getByRole("button", { name: "Add person" }));
 
     await waitFor(() => expect(bodyOf("POST", `${BASE}/people`)).toEqual({ level: "high", scope: "some", groups: ["g2"] }));
+  });
+});
+
+const SECTION_SURFACE = {
+  kind: "choice_grid",
+  grids: [
+    {
+      key: "people",
+      title: "People",
+      list: { list_path: `${BASE}/people`, open_inline: true },
+      data_path: `${BASE}/people/{item}`,
+      save_path: `${BASE}/people/{item}`,
+    },
+  ],
+};
+
+const FILTERED_PEOPLE = {
+  item_header: "Person",
+  searchable: true,
+  search_placeholder: "Search people",
+  columns: [{ id: "kind", label: "Kind" }],
+  filters: [{ id: "kind", label: "Kind", options: [{ value: "a", label: "Alpha" }, { value: "b", label: "Beta" }] }],
+  items: [
+    { id: "u1", label: "Ann", values: { kind: "Alpha" }, filter_values: { kind: "a" } },
+    { id: "u2", label: "Bob", values: { kind: "Beta" }, filter_values: { kind: "b" } },
+    { id: "u3", label: "Cid", description: "Cannot be opened.", values: { kind: "Beta" }, filter_values: { kind: "b" }, openable: false },
+  ],
+};
+
+function sectioned(extra: Record<string, unknown> = {}) {
+  return {
+    revision: "s1",
+    sections: [
+      {
+        key: "sites",
+        title: "Sites",
+        row_header: "Site",
+        columns: [{ id: "level", label: "Level" }],
+        rows: [{ id: "all", label: "Everything" }, { id: "p1", label: "North" }],
+        cells: [
+          { row: "all", column: "level", kind: "choice", value: "low", options: "levels", editable: true },
+          { row: "p1", column: "level", kind: "choice", value: "none", options: "levels", editable: true },
+        ],
+      },
+      {
+        key: "detail",
+        title: "What the levels hold",
+        row_header: "Entry",
+        group_header: "Area",
+        columns: [
+          { id: "low", label: "Low", shown_if_chosen: true, mode_label: "Change" },
+          { id: "high", label: "High", shown_if_chosen: true, mode_label: "Change" },
+        ],
+        rows: [
+          { id: "a.read", label: "Read things", group: "Things" },
+          { id: "a.write", label: "Write things", group: "Things" },
+          { id: "b.send", label: "Send", group: "Messages" },
+        ],
+        cells: ["low", "high"].flatMap((column) =>
+          ["a.read", "a.write", "b.send"].map((row) => ({ row, column, kind: "check", value: column === "high" || row === "a.read", editable: true, mode_gated: true })),
+        ),
+      },
+    ],
+    choices: { levels: [{ value: "none", label: "None" }, { value: "low", label: "Low" }, { value: "high", label: "High" }] },
+    fields: [
+      { key: "name_low", label: "New name", type: "text", required: true, column_mode: "low", value: "" },
+      { key: "name_high", label: "New name", type: "text", required: true, column_mode: "high", value: "" },
+    ],
+    save_confirm: "Nothing left. Save?",
+    save_confirm_when: { section: "sites", value: "none" },
+    ...extra,
+  };
+}
+
+describe("choice_grid list filters and sections", () => {
+  beforeEach(() => {
+    mockedFetchJson.mockReset();
+  });
+
+  it("searches and filters the list and opens an item by its row, never one that is not openable", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    serve({ [`GET ${BASE}/people`]: FILTERED_PEOPLE, [`GET ${BASE}/people/u2`]: sectioned() });
+    renderSurface(SECTION_SURFACE);
+
+    await waitFor(() => expect(screen.getByRole("rowheader", { name: "Ann" })).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: /^Open/ })).not.toBeInTheDocument();
+    await user.type(screen.getByRole("searchbox", { name: "Search people" }), "bo");
+    expect(screen.queryByRole("rowheader", { name: "Ann" })).not.toBeInTheDocument();
+    expect(screen.getByText("Showing 1 of 3")).toBeInTheDocument();
+    await user.clear(screen.getByRole("searchbox", { name: "Search people" }));
+    await user.type(screen.getByRole("searchbox", { name: "Search people" }), "zzz");
+    expect(screen.getByText("Nothing matches your search.")).toBeInTheDocument();
+    await user.clear(screen.getByRole("searchbox", { name: "Search people" }));
+
+    await user.click(screen.getByRole("rowheader", { name: /Cid/ }));
+    expect(requests("GET", `${BASE}/people/u3`)).toBe(0);
+    expect(screen.getByText("Cannot be opened.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("rowheader", { name: "Bob" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Bob" })).toBeInTheDocument());
+    expect(screen.getByRole("row", { name: /Bob/ })).toHaveAttribute("aria-current", "true");
+  });
+
+  it("draws sections, groups, chosen columns and a column's mode, and saves them with one Save", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    serve({ [`GET ${BASE}/people`]: FILTERED_PEOPLE, [`GET ${BASE}/people/u1`]: sectioned(), [`PUT ${BASE}/people/u1`]: { ok: true } });
+    renderSurface(SECTION_SURFACE);
+    await waitFor(() => expect(screen.getByRole("rowheader", { name: "Ann" })).toBeInTheDocument());
+    await user.click(screen.getByRole("rowheader", { name: "Ann" }));
+
+    const detail = await screen.findByRole("table", { name: "What the levels hold" });
+    expect(within(detail).getByRole("columnheader", { name: "Area" })).toBeInTheDocument();
+    expect(within(detail).getAllByText("Things")).toHaveLength(1);
+    expect(within(detail).getByRole("columnheader", { name: /Low/ })).toBeInTheDocument();
+    expect(within(detail).queryByRole("columnheader", { name: /High/ })).not.toBeInTheDocument();
+    expect(within(detail).queryByRole("checkbox")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("combobox", { name: "North, Level" }));
+    await user.click(screen.getByRole("option", { name: "High" }));
+    expect(within(detail).getByRole("columnheader", { name: /High/ })).toBeInTheDocument();
+
+    await user.click(within(detail).getByRole("button", { name: "Change: Low" }));
+    expect(within(detail).getByRole("button", { name: "Change: Low" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(within(detail).getByRole("checkbox", { name: "Write things, Low" }));
+    expect(within(detail).queryByRole("checkbox", { name: "Write things, High" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(screen.getByText("Fill in New name.")).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/^New name/), "Mid");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() =>
+      expect(bodyOf("PUT", `${BASE}/people/u1`)).toEqual({
+        revision: "s1",
+        changes: [
+          { section: "sites", row: "p1", column: "level", value: "high" },
+          { section: "detail", row: "a.write", column: "low", value: true },
+        ],
+        fields: { name_low: "Mid" },
+        column_modes: ["low"],
+      }),
+    );
+  });
+
+  it("asks before saving only while every choice of the named section holds the value", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    serve({ [`GET ${BASE}/people`]: FILTERED_PEOPLE, [`GET ${BASE}/people/u1`]: sectioned(), [`PUT ${BASE}/people/u1`]: { ok: true } });
+    renderSurface(SECTION_SURFACE);
+    await waitFor(() => expect(screen.getByRole("rowheader", { name: "Ann" })).toBeInTheDocument());
+    await user.click(screen.getByRole("rowheader", { name: "Ann" }));
+    await screen.findByRole("table", { name: "Sites" });
+
+    await user.click(screen.getByRole("combobox", { name: "Everything, Level" }));
+    await user.click(screen.getByRole("option", { name: "None" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Nothing left. Save?");
+    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(requests("PUT", `${BASE}/people/u1`)).toBe(1));
   });
 });
