@@ -16,7 +16,7 @@ from core.infrastructure.db.schema_contract_catalog import REQUIRED_RUNTIME_TABL
 from core.infrastructure.db.schema_state import split_sql_statements
 
 ROOT = Path(__file__).resolve().parents[2]
-MIGRATION = "20261126200000_secret_backends.sql"
+MIGRATION = "20261205000700_secret_backends.sql"
 SLICES = ROOT / "infra" / "docker" / "source-slices"
 
 _IDEMPOTENT_PREFIXES = ("CREATE TABLE IF NOT EXISTS ", "CREATE INDEX IF NOT EXISTS ")

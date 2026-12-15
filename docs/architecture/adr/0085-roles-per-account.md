@@ -106,7 +106,7 @@ places of that account.
 
 ## Migration
 
-`db/migrations/20261127170000_roles_per_account.sql`, the same change as the
+`db/migrations/20261205001200_roles_per_account.sql`, the same change as the
 baseline block at the end of `db/schema/001_schema_part_12.sql`:
 
 1. `user_account_memberships.role_id uuid REFERENCES roles(id)`, nullable.
@@ -208,7 +208,7 @@ and sessions beyond the accounts they manage. The owner chose these defaults.
   next invitation deletes its expired pending ones.
 - Candidate searches and invitations are rate-limited (shared store since P4 of the
   re-review below); over a limit the API answers 429 with `Retry-After`.
-- Migration `db/migrations/20261127190000_account_invitations.sql`, the same block at
+- Migration `db/migrations/20261205001300_account_invitations.sql`, the same block at
   the end of `db/schema/001_schema_part_12.sql`; the table and its pending key are
   part of the runtime schema contract. Verified with psql on PostgreSQL 17: fresh,
   re-run, and upgrade from the 0.9.23 baseline give the same table.
@@ -410,7 +410,7 @@ has a role (the switch route checks that).
 
 ### Schema
 
-Migration `20261127190000_account_invitations.sql` was edited in place (unreleased):
+Migration `20261205001300_account_invitations.sql` was edited in place (unreleased):
 `token_hash` with its unique key and length check; the lookup index by address
 (`idx_account_invitations_pending_email`) is gone. Its checksum and the baseline
 fingerprint are recomputed; `account_invitations_token_hash_key` joins the runtime
@@ -578,7 +578,7 @@ changes nothing and is answered with the refusal.
 
 ### Schema
 
-Migration `db/migrations/20261127220000_account_owner.sql`, the same block at the end of
+Migration `db/migrations/20261205001500_account_owner.sql`, the same block at the end of
 `db/schema/001_schema_part_12.sql`: the column and its index, the backfill, the trigger
 function `accounts_first_admin_becomes_owner` and its trigger, the transfers table, its
 pending key (`account_owner_transfers_pending_key`, part of the runtime schema contract

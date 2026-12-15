@@ -21,7 +21,7 @@ from core.infrastructure.db.schema_contract_catalog import (
 from core.infrastructure.db.schema_state import canonical_schema_fingerprint, split_sql_statements
 
 ROOT = Path(__file__).resolve().parents[2]
-MIGRATION = "20261127170000_roles_per_account.sql"
+MIGRATION = "20261205001200_roles_per_account.sql"
 SLICES = ROOT / "infra" / "docker" / "source-slices"
 
 

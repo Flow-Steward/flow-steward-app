@@ -1420,87 +1420,87 @@
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {
-      "path": "db/migrations/20261125120000_approval_assignees_journal.sql",
-      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
-    },
-    {
-      "path": "db/migrations/20261126120000_scoped_role_users.sql",
-      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
-    },
-    {
-      "path": "db/migrations/20261126150000_external_sign_in.sql",
-      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
-    },
-    {
-      "path": "db/migrations/20261126170000_registry_account_ownership.sql",
-      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
-    },
-    {
-      "path": "db/migrations/20261126180000_workflow_account_identity.sql",
-      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
-    },
-    {
-      "path": "db/migrations/20261126190000_registry_same_account_refs.sql",
-      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
-    },
-    {
-      "path": "db/migrations/20261126200000_secret_backends.sql",
-      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
-    },
-    {
-      "path": "db/migrations/20261126210000_multilevel_scoped_roles.sql",
-      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
-    },
-    {
-      "path": "db/migrations/20261127090000_account_scoped_registry_ops.sql",
-      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
-    },
-    {
-      "path": "db/migrations/20261127130000_extensions_per_account.sql",
-      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
-    },
-    {
-      "path": "db/migrations/20261127150000_account_scoped_block_keys.sql",
-      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
-    },
-    {
-      "path": "db/migrations/20261127170000_roles_per_account.sql",
-      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
-    },
-    {
-      "path": "db/migrations/20261127190000_account_invitations.sql",
-      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
-    },
-    {
-      "path": "db/migrations/20261127210000_extension_install_requests.sql",
-      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
-    },
-    {
-      "path": "db/migrations/20261127220000_account_owner.sql",
-      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
-    },
-    {
-      "path": "db/migrations/20261128100000_workflow_launch_admissions.sql",
-      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
-    },
-    {
-      "path": "db/migrations/20261128110000_account_storage_quota.sql",
-      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
-    },
-    {
-      "path": "db/migrations/20261128120000_generated_result_cleanup.sql",
-      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
-    },
-    {
-      "path": "db/migrations/20261201120000_workflow_launch_admission_retries.sql",
-      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
-    },
-    {
       "path": "db/migrations/20261203120000_jobs_queue_delivery_count_columns.sql",
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {
       "path": "db/migrations/20261204180000_jobs_resume_claim_and_attention_order.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261205000100_approval_assignees_journal.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261205000200_scoped_role_users.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261205000300_external_sign_in.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261205000400_registry_account_ownership.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261205000500_workflow_account_identity.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261205000600_registry_same_account_refs.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261205000700_secret_backends.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261205000800_multilevel_scoped_roles.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261205000900_account_scoped_registry_ops.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261205001000_extensions_per_account.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261205001100_account_scoped_block_keys.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261205001200_roles_per_account.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261205001300_account_invitations.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261205001400_extension_install_requests.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261205001500_account_owner.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261205001600_workflow_launch_admissions.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261205001700_account_storage_quota.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261205001800_generated_result_cleanup.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261205001900_workflow_launch_admission_retries.sql",
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {

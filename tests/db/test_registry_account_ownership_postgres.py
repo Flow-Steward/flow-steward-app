@@ -22,7 +22,7 @@ from core.application.registry.db_store import RegistryDBStore
 from core.infrastructure.db import psycopg_runtime
 
 ROOT = Path(__file__).resolve().parents[2]
-MIGRATION = ROOT / "db/migrations/20261126170000_registry_account_ownership.sql"
+MIGRATION = ROOT / "db/migrations/20261205000400_registry_account_ownership.sql"
 FIELD = "acme.invoice_lines"
 CONTRACT = "acme.invoice_lines.v1"
 

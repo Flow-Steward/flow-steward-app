@@ -37,7 +37,7 @@ from core.infrastructure.db import psycopg_runtime
 from core.infrastructure.db.logger_policy_projects_mixin import PlatformLoggerPolicyProjectsMixin
 
 ROOT = Path(__file__).resolve().parents[2]
-MIGRATION = ROOT / "db/migrations/20261126180000_workflow_account_identity.sql"
+MIGRATION = ROOT / "db/migrations/20261205000500_workflow_account_identity.sql"
 TENANT_ID = "00000000-0000-0000-0000-000000000001"
 KEY = "acme.invoice_review"
 

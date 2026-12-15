@@ -19,7 +19,7 @@ from core.infrastructure.db.schema_contract_catalog import (
 from core.infrastructure.db.schema_state import split_sql_statements
 
 ROOT = Path(__file__).resolve().parents[2]
-MIGRATION = "20261126150000_external_sign_in.sql"
+MIGRATION = "20261205000300_external_sign_in.sql"
 SLICES = ROOT / "infra" / "docker" / "source-slices"
 
 _IDEMPOTENT_PREFIXES = (

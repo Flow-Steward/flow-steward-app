@@ -20,9 +20,9 @@ from core.application.auth.scoped_assignments import ScopeLimit, load_scope_limi
 from core.application.auth.scoped_role_ports import ScopedRolesPort
 
 ROOT = Path(__file__).resolve().parents[2]
-MIGRATION = ROOT / "db/migrations/20261126120000_scoped_role_users.sql"
+MIGRATION = ROOT / "db/migrations/20261205000200_scoped_role_users.sql"
 #: Keys the limit per account (ADR 0085); it follows the table's creation.
-PER_ACCOUNT_MIGRATION = ROOT / "db/migrations/20261127170000_roles_per_account.sql"
+PER_ACCOUNT_MIGRATION = ROOT / "db/migrations/20261205001200_roles_per_account.sql"
 TENANT_ID = "00000000-0000-0000-0000-000000000001"
 
 

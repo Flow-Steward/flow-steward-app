@@ -922,7 +922,7 @@ def _journal_ddl(relative: str) -> str:
     "relative",
     [
         "db/schema/001_schema_part_12.sql",
-        "db/migrations/20261125120000_approval_assignees_journal.sql",
+        "db/migrations/20261205000100_approval_assignees_journal.sql",
     ],
 )
 def test_the_journal_table_outlives_its_account_and_accepts_every_actor_kind(

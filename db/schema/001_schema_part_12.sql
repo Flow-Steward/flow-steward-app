@@ -258,7 +258,7 @@ CREATE TABLE public.catalog_secret_approvals (
 );
 
 -- A workflow consumer names a workflow of its own account (ADR 0020, step C4b).
--- Migration 20261126180000_workflow_account_identity.sql makes the same change.
+-- Migration 20261205000500_workflow_account_identity.sql makes the same change.
 ALTER TABLE ONLY public.catalog_secret_bindings
     ADD CONSTRAINT catalog_secret_bindings_workflow_id_fkey FOREIGN KEY (account_id, workflow_id)
     REFERENCES public.registry_workflows(account_id, workflow_id) ON DELETE CASCADE;
@@ -609,7 +609,7 @@ ALTER TABLE ONLY public.user_roles
         REFERENCES public.projects(id) ON DELETE CASCADE;
 -- A workflow-scoped assignment names a workflow of its project's account; the trigger
 -- below fills workflow_account_id (ADR 0020, step C4b; migration
--- 20261126180000_workflow_account_identity.sql makes the same change).
+-- 20261205000500_workflow_account_identity.sql makes the same change).
 ALTER TABLE ONLY public.user_roles
     ADD CONSTRAINT user_roles_workflow_id_fkey FOREIGN KEY (workflow_account_id, workflow_id)
     REFERENCES public.registry_workflows(account_id, workflow_id) ON DELETE CASCADE;
@@ -748,7 +748,7 @@ ALTER TABLE ONLY public.jobs
 -- check reads it; only a platform module writes it. No rows for a step means anyone
 -- with approvals.decide decides, as before. Rows keep applying after the feature's
 -- entitlement ends (ADR 0082 section 4). Removing a user removes their assignment.
--- Migration 20261125120000_approval_assignees_journal.sql adds the same tables.
+-- Migration 20261205000100_approval_assignees_journal.sql adds the same tables.
 CREATE TABLE public.approval_step_approvers (
     workflow_id text NOT NULL,
     step_id text NOT NULL,
@@ -803,7 +803,7 @@ CREATE INDEX idx_approval_decision_journal_account_workflow
 -- The marker is durable: deleting the last listed project removes the scoped
 -- user_roles rows by cascade but keeps the person limited. Only a platform module
 -- writes it; rows keep applying after the feature's entitlement ends.
--- Migration 20261126120000_scoped_role_users.sql makes the same change.
+-- Migration 20261205000200_scoped_role_users.sql makes the same change.
 CREATE TABLE public.scoped_role_users (
     user_id uuid PRIMARY KEY REFERENCES public.users(id) ON DELETE CASCADE,
     account_id uuid NOT NULL,
@@ -814,7 +814,7 @@ CREATE TABLE public.scoped_role_users (
 CREATE INDEX idx_user_roles_project
     ON public.user_roles USING btree (project_id)
     WHERE (project_id IS NOT NULL);
--- End of block: migration 20261126120000_scoped_role_users.sql.
+-- End of block: migration 20261205000200_scoped_role_users.sql.
 
 -- External sign-in (ADR 0083). Core implements no sign-in protocol; platform
 -- modules register sign-in methods. An external identity is keyed by issuer and
@@ -826,7 +826,7 @@ CREATE INDEX idx_user_roles_project
 -- whether it was issued locally or by external sign-in: the local password and
 -- authenticator rules apply only to sessions with auth_method 'local'. Unlinking an
 -- identity deletes the sessions it issued.
--- Migration 20261126150000_external_sign_in.sql makes the same change.
+-- Migration 20261205000300_external_sign_in.sql makes the same change.
 CREATE TABLE public.external_identities (
     id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
     account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
@@ -877,12 +877,12 @@ ALTER TABLE ONLY public.auth_sessions
 CREATE INDEX idx_auth_sessions_external_identity
     ON public.auth_sessions USING btree (external_identity_id)
     WHERE (external_identity_id IS NOT NULL);
--- End of block: migration 20261126150000_external_sign_in.sql.
+-- End of block: migration 20261205000300_external_sign_in.sql.
 
 -- A step names agents, skills and published blocks of its own account or platform
 -- ones (no account); a hook binding and its revisions belong to one project of one
 -- account (ADR 0020, step C4c). Migration
--- 20261126190000_registry_same_account_refs.sql makes the same change.
+-- 20261205000600_registry_same_account_refs.sql makes the same change.
 CREATE FUNCTION public.registry_workflow_steps_same_account() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
@@ -935,7 +935,7 @@ ALTER TABLE ONLY public.registry_workflow_hook_bindings
 ALTER TABLE ONLY public.registry_workflow_hook_binding_revisions
     ADD CONSTRAINT registry_workflow_hook_binding_revisions_scope_fkey FOREIGN KEY (binding_id, account_id, project_id)
     REFERENCES public.registry_workflow_hook_bindings(id, account_id, project_id) ON DELETE CASCADE;
--- End of block: migration 20261126190000_registry_same_account_refs.sql.
+-- End of block: migration 20261205000600_registry_same_account_refs.sql.
 
 -- Secret backends (ADR 0066 amendment 2026-11-26). A platform module may
 -- keep stored-secret values in an external store. A configuration names the
@@ -944,7 +944,7 @@ ALTER TABLE ONLY public.registry_workflow_hook_binding_revisions
 -- account-qualified secret_refs reference to the configuration that keeps its value
 -- and the backend's own locator; a reference without one is read locally. A remote
 -- value has no secret_refs row and moving it back never deletes it remotely.
--- Migration 20261126200000_secret_backends.sql makes the same change.
+-- Migration 20261205000700_secret_backends.sql makes the same change.
 CREATE TABLE public.secret_backend_configs (
     id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
     account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
@@ -975,14 +975,14 @@ CREATE TABLE public.secret_backend_locators (
 
 CREATE INDEX idx_secret_backend_locators_config
     ON public.secret_backend_locators USING btree (backend_config_id);
--- End of block: migration 20261126200000_secret_backends.sql.
+-- End of block: migration 20261205000700_secret_backends.sql.
 
 -- Scoped role limits on workspaces, projects and workflows (ADR 0076 section 8a).
 -- A limited person's grants are user_roles rows with workspace_id (a whole
 -- workspace, its future projects included), project_id (one project) or
 -- project_id + workflow_id (chosen workflows of a project). Deleting a workspace
 -- or a workflow removes its rows by cascade: both foreign keys get an index.
--- Migration 20261126210000_multilevel_scoped_roles.sql makes the same change.
+-- Migration 20261205000800_multilevel_scoped_roles.sql makes the same change.
 CREATE INDEX idx_user_roles_workspace
     ON public.user_roles USING btree (workspace_id)
     WHERE (workspace_id IS NOT NULL);
@@ -990,21 +990,21 @@ CREATE INDEX idx_user_roles_workspace
 CREATE INDEX idx_user_roles_workflow
     ON public.user_roles USING btree (workflow_account_id, workflow_id)
     WHERE (workflow_id IS NOT NULL);
--- End of block: migration 20261126210000_multilevel_scoped_roles.sql.
+-- End of block: migration 20261205000800_multilevel_scoped_roles.sql.
 
 -- A workflow, a field and a data contract have a key that is unique only within an
 -- account, so every history entry of one names its account (ADR 0020, C5).
--- Migration 20261127090000_account_scoped_registry_ops.sql makes the same change.
+-- Migration 20261205000900_account_scoped_registry_ops.sql makes the same change.
 ALTER TABLE ONLY public.registry_changelog
     ADD CONSTRAINT registry_changelog_account_keyed_owner_check CHECK (((entity_type <> ALL (ARRAY['workflow'::text, 'field'::text, 'data_contract'::text])) OR (account_id IS NOT NULL)));
--- End of block: migration 20261127090000_account_scoped_registry_ops.sql.
+-- End of block: migration 20261205000900_account_scoped_registry_ops.sql.
 
 -- Extensions per account (ADR 0020, step C6). An extension's code is installed once
 -- per installation: one extension_installs row, in the installation account. Any
 -- other account uses that install only after its own administrator enabled it there;
 -- the row also keeps that account's non-secret settings. Disabling keeps the row and
 -- its settings; uninstalling the code removes every account's row.
--- Migration 20261127130000_extensions_per_account.sql makes the same change.
+-- Migration 20261205001000_extensions_per_account.sql makes the same change.
 CREATE UNIQUE INDEX ux_extension_installs_install_extension
     ON public.extension_installs USING btree (install_id, extension_id);
 
@@ -1027,13 +1027,13 @@ CREATE TABLE public.extension_account_enablements (
 CREATE INDEX idx_extension_account_enablements_install
     ON public.extension_account_enablements USING btree (install_id, account_id)
     WHERE (state = 'enabled'::text);
--- End of block: migration 20261127130000_extensions_per_account.sql.
+-- End of block: migration 20261205001000_extensions_per_account.sql.
 
 -- Published block keys per account (ADR 0020): (owner_key, block_key) is the key, so
 -- two accounts may each publish a block with the same key; a platform block (no
 -- account) keeps a key no account block uses. Inputs, outputs and runtime
 -- dependencies name the block by (block_owner, block_key). Migration
--- 20261127150000_account_scoped_block_keys.sql makes the same change.
+-- 20261205001100_account_scoped_block_keys.sql makes the same change.
 ALTER TABLE ONLY public.registry_published_block_contracts
     ADD COLUMN IF NOT EXISTS owner_key text GENERATED ALWAYS AS (COALESCE((account_id)::text, ''::text)) STORED;
 
@@ -1186,11 +1186,11 @@ BEGIN
     RETURN NEW;
 END;
 $$;
--- End of block: migration 20261127150000_account_scoped_block_keys.sql.
+-- End of block: migration 20261205001100_account_scoped_block_keys.sql.
 
 -- Roles per account (ADR 0085): the membership carries the person's role in that
 -- account, user_roles keeps scoped rows only, and a scope limit is per account.
--- Migration 20261127170000_roles_per_account.sql makes the same change.
+-- Migration 20261205001200_roles_per_account.sql makes the same change.
 ALTER TABLE ONLY public.user_account_memberships
     ADD COLUMN IF NOT EXISTS role_id uuid;
 
@@ -1273,13 +1273,13 @@ ALTER TABLE ONLY public.scoped_role_users
     DROP CONSTRAINT IF EXISTS scoped_role_users_pkey;
 ALTER TABLE ONLY public.scoped_role_users
     ADD CONSTRAINT scoped_role_users_pkey PRIMARY KEY (user_id, account_id);
--- End of block: migration 20261127170000_roles_per_account.sql.
+-- End of block: migration 20261205001200_roles_per_account.sql.
 
 -- Invitations to join an account (ADR 0085, consent): a person outside the accounts
 -- an administrator manages becomes a member only when they accept with the single-use
 -- link of the invitation (token_hash is its SHA-256). invited_email is the address as
 -- typed, for the administrators' list; user_id is the person who answered it.
--- Migration 20261127190000_account_invitations.sql makes the same change.
+-- Migration 20261205001300_account_invitations.sql makes the same change.
 CREATE TABLE IF NOT EXISTS public.account_invitations (
     id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
     account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
@@ -1305,7 +1305,7 @@ CREATE TABLE IF NOT EXISTS public.account_invitations (
 CREATE UNIQUE INDEX IF NOT EXISTS account_invitations_pending_key
     ON public.account_invitations USING btree (account_id, lower(invited_email))
     WHERE status = 'pending';
--- End of block: migration 20261127190000_account_invitations.sql.
+-- End of block: migration 20261205001300_account_invitations.sql.
 
 -- Requests to install an extension (ADR 0084, "Requesting an extension"): an account
 -- administrator of a company account asks the installation administrator to install
@@ -1313,7 +1313,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS account_invitations_pending_key
 -- the catalog id; extension_name is the catalog name when the request was made, for
 -- the installation administrator's list. One pending request per account and
 -- extension; approved, declined and cancelled requests are kept as the record.
--- Migration 20261127210000_extension_install_requests.sql makes the same change.
+-- Migration 20261205001400_extension_install_requests.sql makes the same change.
 CREATE TABLE IF NOT EXISTS public.extension_install_requests (
     id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
     account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
@@ -1345,14 +1345,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS extension_install_requests_pending_key
 
 CREATE INDEX IF NOT EXISTS idx_extension_install_requests_account
     ON public.extension_install_requests USING btree (account_id, created_at);
--- End of block: migration 20261127210000_extension_install_requests.sql.
+-- End of block: migration 20261205001400_extension_install_requests.sql.
 
 -- The company owner (ADR 0085, "Company owner"): one person per account, a member with
 -- the admin role there, who keeps the ultimate rights. The first active administrator
 -- of an account becomes its owner (the trigger); an existing account got its earliest
 -- active administrator membership. Offers to transfer ownership wait for the
 -- recipient's answer in account_owner_transfers.
--- Migration 20261127220000_account_owner.sql makes the same change.
+-- Migration 20261205001500_account_owner.sql makes the same change.
 ALTER TABLE ONLY public.accounts
     ADD COLUMN IF NOT EXISTS owner_user_id uuid REFERENCES public.users(id) ON DELETE SET NULL;
 
@@ -1424,7 +1424,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS account_owner_transfers_pending_key
 CREATE INDEX IF NOT EXISTS idx_account_owner_transfers_recipient
     ON public.account_owner_transfers USING btree (to_user_id)
     WHERE status = 'pending';
--- End of block: migration 20261127220000_account_owner.sql.
+-- End of block: migration 20261205001500_account_owner.sql.
 
 -- Admission facts survive job deletion for the duration of the rate window.
 CREATE TABLE public.workflow_launch_admissions (

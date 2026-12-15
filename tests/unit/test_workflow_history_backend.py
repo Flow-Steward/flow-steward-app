@@ -243,7 +243,7 @@ def test_revision_number_names_the_same_entry_after_saves_toggle_and_cleanup(aud
 
 def _insert_legacy_entry(conn, workflow_id: str, snapshot: dict) -> str:
     # A legacy entry as it exists after the C5 backfill
-    # (20261127090000_account_scoped_registry_ops): it carries the account its
+    # (20261205000900_account_scoped_registry_ops): it carries the account its
     # snapshot names, else the installation account; it still has no revision.
     return str(
         conn.execute(

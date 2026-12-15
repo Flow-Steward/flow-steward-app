@@ -277,7 +277,7 @@ workflow grants). Guards: `require_workspace_access`, `require_project_permissio
 project's workflow list and the operator sections apply the workflow-only rule.
 The bootstrap sends `workspace_permissions`, `workflow_permissions` and
 `project_workflow_ids` beside `project_permissions`, each `null` without a limit.
-Migration `20261126210000_multilevel_scoped_roles.sql` indexes the workspace and
+Migration `20261205000800_multilevel_scoped_roles.sql` indexes the workspace and
 workflow foreign keys of `user_roles`. A workflow grant uses the account-qualified
 workflow identity of ADR 0020 step C4b: the trigger fills `workflow_account_id`
 from the project, every read joins `registry_workflows` on

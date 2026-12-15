@@ -35,7 +35,7 @@ from core.application.registry.workflow_lookup import get_workflow_row
 from core.infrastructure.db import psycopg_runtime
 
 ROOT = Path(__file__).resolve().parents[2]
-MIGRATION = ROOT / "db/migrations/20261126190000_registry_same_account_refs.sql"
+MIGRATION = ROOT / "db/migrations/20261205000600_registry_same_account_refs.sql"
 TENANT_ID = "00000000-0000-0000-0000-000000000001"
 
 

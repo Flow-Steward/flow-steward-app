@@ -39,7 +39,7 @@ from core.application.registry.workflow_account import (
 from core.infrastructure.db import psycopg_runtime
 
 ROOT = Path(__file__).resolve().parents[2]
-MIGRATION = ROOT / "db/migrations/20261127090000_account_scoped_registry_ops.sql"
+MIGRATION = ROOT / "db/migrations/20261205000900_account_scoped_registry_ops.sql"
 TENANT_ID = "00000000-0000-0000-0000-000000000001"
 
 

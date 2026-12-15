@@ -252,7 +252,7 @@ it in the product instead of outside it.
   request, cancellation, approval and decline goes to the action audit trail
   (`extension_install_request_*`, audit category `extensions`).
 - **Upgrade and rollback.** The table arrives with
-  `20261127210000_extension_install_requests.sql` (and the same block at the end of
+  `20261205001400_extension_install_requests.sql` (and the same block at the end of
   `db/schema/001_schema_part_12.sql`). Rolling back drops the table and its ledger
   row; the requests are lost, installs and enablements are not touched.
 
@@ -433,14 +433,14 @@ than section 5 states:
 
 **Upgrade.** The changes arrive as SQL migrations applied by `flow-steward
 database upgrade` (and the same change in `db/schema/` for a fresh installation):
-`20261126150000_external_sign_in.sql`,
-`20261126170000_registry_account_ownership.sql`,
-`20261126180000_workflow_account_identity.sql`,
-`20261126190000_registry_same_account_refs.sql`,
-`20261126200000_secret_backends.sql`,
-`20261126210000_multilevel_scoped_roles.sql`,
-`20261127090000_account_scoped_registry_ops.sql` and
-`20261127130000_extensions_per_account.sql`. Every existing row is given to the
+`20261205000300_external_sign_in.sql`,
+`20261205000400_registry_account_ownership.sql`,
+`20261205000500_workflow_account_identity.sql`,
+`20261205000600_registry_same_account_refs.sql`,
+`20261205000700_secret_backends.sql`,
+`20261205000800_multilevel_scoped_roles.sql`,
+`20261205000900_account_scoped_registry_ops.sql` and
+`20261205001000_extensions_per_account.sql`. Every existing row is given to the
 installation account, or to the account that already owns its parent. A row that
 already crosses accounts cannot be carried over without guessing: the migration
 stops before any change and names the table; the administrator moves or removes

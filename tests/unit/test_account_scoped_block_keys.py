@@ -20,7 +20,7 @@ from core.application.tooling.db import migration_runner, upgrade_db
 from core.infrastructure.db.schema_state import canonical_schema_fingerprint, split_sql_statements
 
 ROOT = Path(__file__).resolve().parents[2]
-MIGRATION = "20261127150000_account_scoped_block_keys.sql"
+MIGRATION = "20261205001100_account_scoped_block_keys.sql"
 SLICES = ROOT / "infra" / "docker" / "source-slices"
 ACCOUNT_A = "11111111-1111-1111-1111-111111111111"
 ACCOUNT_B = "22222222-2222-2222-2222-222222222222"

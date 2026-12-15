@@ -17,7 +17,7 @@ from core.application.tooling.db import migration_runner, upgrade_db
 from core.infrastructure.db.schema_state import split_sql_statements
 
 ROOT = Path(__file__).resolve().parents[2]
-MIGRATION = "20261126170000_registry_account_ownership.sql"
+MIGRATION = "20261205000400_registry_account_ownership.sql"
 SLICES = ROOT / "infra" / "docker" / "source-slices"
 DEFAULT_ACCOUNT = "'00000000-0000-0000-0000-000000000002'::uuid"
 

@@ -52,7 +52,7 @@ TABLES = (
 )
 RELEASE_FIXTURES = ROOT / "tests" / "fixtures" / "release-handoff"
 DEMO_ROLE_CHECKSUM = "8ed14adec5c568a5718ac399750324092f962f5bee2e06625b6280d389c4d574"
-WORKFLOW_IDENTITY = "20261126180000_workflow_account_identity.sql"
+WORKFLOW_IDENTITY = "20261205000500_workflow_account_identity.sql"
 BOOTSTRAP_TEMP_KEY = "migration_bootstrap_workflow_id_key"
 
 
@@ -273,7 +273,7 @@ def test_an_upgraded_0920_database_matches_a_fresh_install_and_keeps_the_highest
     assert {key: roles[key] for key in SYSTEM_ROLE_DESCRIPTIONS} == _expected_system_roles()
     assert roles["auditor"] == (False, "", set())
     # The highest system role stays. ADR 0076 keeps one system role per user; the
-    # later roles-per-account migration (ADR 0085, 20261127170000) moves that role
+    # later roles-per-account migration (ADR 0085, 20261205001200) moves that role
     # onto the person's installation-account membership and removes every global
     # user_roles row, a role outside the ladder included.
     assert _user_roles(upgraded) == {}

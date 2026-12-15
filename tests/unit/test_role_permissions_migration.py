@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 MIGRATION = "20261120090000_role_permissions.sql"
 #: The later migration that makes the account-qualified workflow identity part of the
 #: same baseline block (ADR 0020, step C4b).
-WORKFLOW_IDENTITY_MIGRATION = "20261126180000_workflow_account_identity.sql"
+WORKFLOW_IDENTITY_MIGRATION = "20261205000500_workflow_account_identity.sql"
 
 #: Statement prefixes that are a no-op when the object already exists.
 _IDEMPOTENT_PREFIXES = (

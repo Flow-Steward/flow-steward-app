@@ -23,7 +23,7 @@ from core.application.auth.scoped_assignments import (
 from core.application.auth.scoped_role_ports import ScopedRolesPort
 
 ROOT = Path(__file__).resolve().parents[2]
-MIGRATION = ROOT / "db/migrations/20261126210000_multilevel_scoped_roles.sql"
+MIGRATION = ROOT / "db/migrations/20261205000800_multilevel_scoped_roles.sql"
 TENANT_ID = "00000000-0000-0000-0000-000000000001"
 
 

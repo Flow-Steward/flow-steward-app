@@ -17,7 +17,7 @@ from core.application.tooling.db import migration_runner, upgrade_db
 from core.infrastructure.db.schema_state import split_sql_statements
 
 ROOT = Path(__file__).resolve().parents[2]
-MIGRATION = "20261126210000_multilevel_scoped_roles.sql"
+MIGRATION = "20261205000800_multilevel_scoped_roles.sql"
 SLICES = ROOT / "infra" / "docker" / "source-slices"
 
 

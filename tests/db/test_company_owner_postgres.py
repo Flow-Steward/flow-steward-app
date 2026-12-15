@@ -57,7 +57,7 @@ NEW_PASSWORD = "Fred-Wants-In-2026!"  # pragma: allowlist secret - a test value
 #: A password the policy refuses: the owner rule answers first.
 WEAK_PASSWORD = "short"  # pragma: allowlist secret - a test value
 MIGRATION = (
-    Path(__file__).resolve().parents[2] / "db" / "migrations" / "20261127220000_account_owner.sql"
+    Path(__file__).resolve().parents[2] / "db" / "migrations" / "20261205001500_account_owner.sql"
 )
 
 

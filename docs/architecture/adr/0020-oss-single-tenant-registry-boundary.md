@@ -112,7 +112,7 @@ account-scoped projection work.
 
 ### Step C4a — fields and data contracts (2026-11-26)
 
-Migration `db/migrations/20261126170000_registry_account_ownership.sql` (and
+Migration `db/migrations/20261205000400_registry_account_ownership.sql` (and
 the same change in `db/schema/`):
 
 - `registry_fields.account_id` and `registry_data_contracts.account_id` are
@@ -169,7 +169,7 @@ second account has written to these catalogs, the reverse change loses nothing.
 
 ### Step C4b — workflow identity (2026-11-26)
 
-Migration `db/migrations/20261126180000_workflow_account_identity.sql` (and the
+Migration `db/migrations/20261205000500_workflow_account_identity.sql` (and the
 same change in `db/schema/`):
 
 - `registry_workflows.account_id` is `uuid NOT NULL` (default: the default
@@ -283,7 +283,7 @@ every account; workflows are never platform objects. Another account's object is
 reported exactly like a missing one ("not found"), so a reference never tells an
 account what another account owns.
 
-Migration `db/migrations/20261126190000_registry_same_account_refs.sql` (and the
+Migration `db/migrations/20261205000600_registry_same_account_refs.sql` (and the
 same change in `db/schema/001_schema_part_12.sql`):
 
 - Trigger `trg_registry_workflow_steps_same_account` (function
@@ -364,7 +364,7 @@ change. The application changes need no data change to roll back.
 
 ### Step C5 — account-scoped registry operations (2026-11-27)
 
-Migration `db/migrations/20261127090000_account_scoped_registry_ops.sql` (and the
+Migration `db/migrations/20261205000900_account_scoped_registry_ops.sql` (and the
 same check in `db/schema/001_schema_part_12.sql`):
 
 - Every history entry (`registry_changelog`) of a workflow, a field or a data
@@ -553,7 +553,7 @@ Rules:
 
 Implementation:
 
-- Migration `db/migrations/20261127130000_extensions_per_account.sql` (and the same
+- Migration `db/migrations/20261205001000_extensions_per_account.sql` (and the same
   block at the end of `db/schema/001_schema_part_12.sql`): table
   `extension_account_enablements` (primary key `(account_id, extension_id)`, state
   `enabled`/`disabled`, `settings_jsonb` object), its foreign key `(install_id,
@@ -615,7 +615,7 @@ account can see: its own block or a platform block
 caller's (or the bound) account: its own block, else the platform block; another
 account's block is never returned. The projection derives each account's blocks
 whatever keys other accounts use; only a platform block keeps its key. Migration
-`20261127150000_account_scoped_block_keys.sql` makes the same change, links older
+`20261205001100_account_scoped_block_keys.sql` makes the same change, links older
 child rows to the one block their key named, and unlinks (sets `block_key` to NULL
 on) a runtime dependency that named another account's block; it deletes no row and
 was checked on PostgreSQL 17 fresh, run again, and upgraded from the 0.9.23

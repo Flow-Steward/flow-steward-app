@@ -20,7 +20,7 @@ from core.application.auth.external_sign_in_ports import ExternalSignInPort
 from core.application.auth.local_credentials import local_session_credential_filter
 
 ROOT = Path(__file__).resolve().parents[2]
-MIGRATION = ROOT / "db/migrations/20261126150000_external_sign_in.sql"
+MIGRATION = ROOT / "db/migrations/20261205000300_external_sign_in.sql"
 TENANT_ID = "00000000-0000-0000-0000-000000000001"
 
 

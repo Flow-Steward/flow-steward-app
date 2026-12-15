@@ -17,7 +17,7 @@ from core.application.tooling.db import migration_runner, upgrade_db
 from core.infrastructure.db.schema_state import split_sql_statements
 
 ROOT = Path(__file__).resolve().parents[2]
-MIGRATION = "20261126190000_registry_same_account_refs.sql"
+MIGRATION = "20261205000600_registry_same_account_refs.sql"
 SLICES = ROOT / "infra" / "docker" / "source-slices"
 
 
@@ -110,7 +110,7 @@ def test_the_migration_makes_the_change_of_the_baseline() -> None:
     }
     # The baseline redefines the step trigger function later (CREATE OR REPLACE) for
     # account-scoped block keys; that redefinition is the change of the later
-    # 20261127150000_account_scoped_block_keys migration, not of this one.
+    # 20261205001100_account_scoped_block_keys migration, not of this one.
     block = [
         statement
         for statement in baseline

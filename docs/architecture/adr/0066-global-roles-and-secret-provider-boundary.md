@@ -310,7 +310,7 @@ with a failed module like the other Core global registries. A module must regist
 in every role that reads values: app, worker and control.
 
 **Tables** (Core schema, empty without a module; migration
-`20261126200000_secret_backends.sql`): `secret_backend_configs` (per account:
+`20261205000700_secret_backends.sql`): `secret_backend_configs` (per account:
 backend kind, name, non-secret settings, enabled) and `secret_backend_locators`
 (account + `ref_key` → configuration, kind, backend locator; the composite foreign
 key keeps a locator on a configuration of the same account and kind). A remote

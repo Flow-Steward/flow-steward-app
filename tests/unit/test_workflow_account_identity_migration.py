@@ -17,7 +17,7 @@ from core.application.tooling.db import migration_runner, upgrade_db
 from core.infrastructure.db.schema_state import split_sql_statements
 
 ROOT = Path(__file__).resolve().parents[2]
-MIGRATION = "20261126180000_workflow_account_identity.sql"
+MIGRATION = "20261205000500_workflow_account_identity.sql"
 SLICES = ROOT / "infra" / "docker" / "source-slices"
 DEFAULT_ACCOUNT = "'00000000-0000-0000-0000-000000000002'::uuid"
 COMPOSITE = "REFERENCES public.registry_workflows(account_id, workflow_id)"

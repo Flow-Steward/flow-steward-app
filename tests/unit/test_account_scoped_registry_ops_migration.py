@@ -17,7 +17,7 @@ from core.application.tooling.db import migration_runner, upgrade_db
 from core.infrastructure.db.schema_state import canonical_schema_fingerprint, split_sql_statements
 
 ROOT = Path(__file__).resolve().parents[2]
-MIGRATION = "20261127090000_account_scoped_registry_ops.sql"
+MIGRATION = "20261205000900_account_scoped_registry_ops.sql"
 SLICES = ROOT / "infra" / "docker" / "source-slices"
 CHECK = "registry_changelog_account_keyed_owner_check"
 

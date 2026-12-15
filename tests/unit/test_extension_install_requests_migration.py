@@ -18,7 +18,7 @@ from core.infrastructure.db.schema_contract_catalog import (
 from core.infrastructure.db.schema_state import canonical_schema_fingerprint, split_sql_statements
 
 ROOT = Path(__file__).resolve().parents[2]
-MIGRATION = "20261127210000_extension_install_requests.sql"
+MIGRATION = "20261205001400_extension_install_requests.sql"
 SLICES = ROOT / "infra" / "docker" / "source-slices"
 
 
