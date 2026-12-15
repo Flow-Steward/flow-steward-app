@@ -33336,3 +33336,6 @@ msgstr "This company has no workspace yet. A project lives in a workspace."
 
 msgid "react.shared.mark_all_notifications_as_read"
 msgstr "Mark all as read"
+
+msgid "react.shared.mark_notification_as_read"
+msgstr "Mark as read"

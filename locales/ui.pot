@@ -32281,3 +32281,6 @@ msgstr ""
 
 msgid "react.shared.mark_all_notifications_as_read"
 msgstr ""
+
+msgid "react.shared.mark_notification_as_read"
+msgstr ""

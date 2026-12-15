@@ -33762,3 +33762,6 @@ msgstr "Ši įmonė dar neturi darbo srities. Projektas kuriamas darbo srityje."
 
 msgid "react.shared.mark_all_notifications_as_read"
 msgstr "Pažymėti visus kaip perskaitytus"
+
+msgid "react.shared.mark_notification_as_read"
+msgstr "Pažymėti kaip perskaitytą"

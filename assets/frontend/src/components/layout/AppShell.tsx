@@ -693,6 +693,7 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
         ignoreAsyncResult(personalNotifications.markRead(notification.id));
       }}
       onMarkAllPersonalRead={() => ignoreAsyncResult(personalNotifications.markAllRead())}
+      onMarkPersonalRead={(notification) => ignoreAsyncResult(personalNotifications.markRead(notification.id))}
       onOpenApprovalJob={openApprovalJob}
       onOpenSearch={openGlobalSearchSurface}
       onRetryApprovals={() => ignoreAsyncResult(refreshAwaitingApprovals())}

@@ -2,7 +2,7 @@ import { useI18n } from "@/lib/i18n/useI18n";
 
 import { Fragment } from "react";
 
-import { Bell, ChevronRight, Menu, PanelLeft } from "lucide-react";
+import { Bell, Check, ChevronRight, Menu, PanelLeft } from "lucide-react";
 import { Link, NavLink } from "react-router";
 
 import type { ShellBreadcrumb } from "@/components/layout/app-shell-breadcrumbs";
@@ -40,6 +40,8 @@ export type AppShellHeaderProps = {
   personalUnread?: number;
   onOpenPersonalNotification?: (notification: PersonalNotification) => void;
   onMarkAllPersonalRead?: () => void;
+  /** Mark one personal notification read without opening it. */
+  onMarkPersonalRead?: (notification: PersonalNotification) => void;
   onOpenApprovalJob: (job: AwaitingApprovalJob) => void;
   onOpenSearch: () => void;
   onRetryApprovals: () => void;
@@ -68,6 +70,7 @@ export function AppShellHeader({
   personalUnread = personalNotifications.length,
   onOpenPersonalNotification,
   onMarkAllPersonalRead,
+  onMarkPersonalRead,
   onOpenApprovalJob,
   onOpenSearch,
   onRetryApprovals,
@@ -190,14 +193,20 @@ export function AppShellHeader({
                 ? t("react.shared.no_notifications_are_waiting", "No notifications are waiting.")
                 : t("react.shared.no_approvals_are_waiting", "No approvals are waiting.")}</p>
             ) : null}
-            {personalUnread > 0 && onMarkAllPersonalRead ? (
-              <button
-                data-testid="personal-notifications-mark-all"
-                onClick={onMarkAllPersonalRead}
-                type="button"
-              >
-                <span>{t("react.shared.mark_all_notifications_as_read", "Mark all as read")}</span>
-              </button>
+            {personalNotifications.length > 0 ? (
+              <div className="fs-app-header__notification-head">
+                <span>{t("settings.tab.notifications", "Notifications")}</span>
+                {personalUnread > 0 && onMarkAllPersonalRead ? (
+                  <button
+                    className="fs-app-header__notification-mark-all"
+                    data-testid="personal-notifications-mark-all"
+                    onClick={onMarkAllPersonalRead}
+                    type="button"
+                  >
+                    {t("react.shared.mark_all_notifications_as_read", "Mark all as read")}
+                  </button>
+                ) : null}
+              </div>
             ) : null}
             {personalNotifications.map((notification) => {
               const content = (
@@ -214,24 +223,28 @@ export function AppShellHeader({
                 </>
               );
               const open = () => onOpenPersonalNotification?.(notification);
-              return notification.link ? (
-                <Link
-                  data-testid="personal-notification"
-                  key={`personal:${notification.id}`}
-                  onClick={open}
-                  to={notification.link}
-                >
+              const entry = notification.link ? (
+                <Link data-testid="personal-notification" onClick={open} to={notification.link}>
                   {content}
                 </Link>
               ) : (
-                <button
-                  data-testid="personal-notification"
-                  key={`personal:${notification.id}`}
-                  onClick={open}
-                  type="button"
-                >
+                <button data-testid="personal-notification" onClick={open} type="button">
                   {content}
                 </button>
+              );
+              return (
+                <div className="fs-app-header__notification" key={`personal:${notification.id}`}>
+                  {entry}
+                  {onMarkPersonalRead ? (
+                    <IconButton
+                      className="fs-app-header__notification-read"
+                      data-testid="personal-notification-mark-read"
+                      icon={Check}
+                      label={t("react.shared.mark_notification_as_read", "Mark as read")}
+                      onClick={() => onMarkPersonalRead(notification)}
+                    />
+                  ) : null}
+                </div>
               );
             })}
             {notices.map((notice) => (

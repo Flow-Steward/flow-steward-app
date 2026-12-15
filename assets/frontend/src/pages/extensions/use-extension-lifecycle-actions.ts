@@ -41,6 +41,7 @@ import {
 
 import type { ExtensionBusyAction, useExtensionsHubState } from "./use-extensions-hub-state";
 import { isHttpError } from "@/lib/http/errors";
+import { catalogEntryInstalled } from "./install-requests";
 
 /** The refreshed plan a 409 "impact changed" carries, if this error is one. */
 function stalePlanFromError(error: unknown): ExtensionUninstallPlan | null {
@@ -383,6 +384,29 @@ export function useExtensionLifecycleActions(hubState: ReturnType<typeof useExte
   }
 
   /**
+   * Whether the server finished this install although its answer never arrived
+   * (the connection was lost) or came back as a conflict (it was installed
+   * meanwhile): the fresh listing shows the entry installed at this version.
+   */
+  async function installedDespiteError(entry: ExtensionCatalogEntry, error: unknown): Promise<boolean> {
+    const lostAnswer = !isHttpError(error);
+    const conflict = isHttpError(error) && error.status === 409;
+    if (!lostAnswer && !conflict) return false;
+    try {
+      const listing = await queryClient.fetchQuery({
+        queryKey: EXTENSION_CATALOG_QUERY_KEY,
+        queryFn: () => fetchExtensionCatalog(),
+        staleTime: 0,
+      });
+      const current = listing.items.find((item) => item.extension_id === entry.extension_id);
+      return catalogEntryInstalled(current) && current?.display_state !== "update_available"
+        && (current?.installed_version || current?.version) === entry.version;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * Install one catalog entry, or update an older install to it, routing a
    * `412` into the same browser-authority approval modal the file-upload
    * install uses. An update is the same call: the server sends a newer
@@ -431,6 +455,19 @@ export function useExtensionLifecycleActions(hubState: ReturnType<typeof useExte
         await submit();
       } catch (error) {
         const approval = browserAuthorityApprovalFromError(error);
+        if (!approval && await installedDespiteError(entry, error)) {
+          // The install committed; only its answer was lost. Carry on as installed,
+          // so an install request is approved and its company told (ADR 0084).
+          await refreshAfterInstalledSetChanged();
+          setCatalogInstall(
+            extensionId,
+            updating
+              ? { phase: "idle", status: `Updated to ${entry.version}.`, outcome: "updated" }
+              : { phase: "idle", status: "Installed.", outcome: "installed" },
+          );
+          onInstalled?.();
+          return;
+        }
         if (!approval) {
           const superseded = catalogErrorCode(error) === CATALOG_RELEASE_CHANGED
             ? await supersededState(entry)
