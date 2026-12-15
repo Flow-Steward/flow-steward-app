@@ -1624,6 +1624,59 @@ describe("AppShell", () => {
     expect(screen.queryByRole("dialog", { name: "Notifications" })).not.toBeInTheDocument();
   });
 
+  it("shows the person's own notifications, marks one read on open and marks all read", async () => {
+    mockAuthenticatedSession({ switchAccount: vi.fn(async () => undefined) });
+    const fallbackFetch = globalThis.fetch;
+    let unread = [
+      { id: "n1", kind: "extension_install_request_approved", title: "CRM sync is now available in your company.", body: "", link: "/extensions/acme.crm-sync", created_at: new Date(Date.now() - 5 * 60_000).toISOString(), read_at: null },
+      { id: "n2", kind: "extension_install_request_declined", title: "Your request for Mailer was declined.", body: "Reason: Not this year", link: "//example.com", created_at: new Date().toISOString(), read_at: null },
+    ];
+    const posted: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = stringFromUnknownValue(input);
+      if (url.startsWith("/api/notifications/mine")) {
+        return Response.json({ items: unread, unread_count: unread.length });
+      }
+      if (url === "/api/notifications/n1/read" && init?.method === "POST") {
+        posted.push(url);
+        unread = unread.filter(({ id }) => id !== "n1");
+        return Response.json({ id: "n1", read_at: new Date().toISOString() });
+      }
+      if (url === "/api/notifications/read-all" && init?.method === "POST") {
+        posted.push(url);
+        unread = [];
+        return Response.json({ updated: 1 });
+      }
+      return fallbackFetch(input, init);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await renderShell();
+
+    await waitFor(() => expect(screen.getByTestId("approval-badge")).toHaveTextContent(/^2$/));
+    const request = fetchMock.mock.calls.find(([input]) => stringFromUnknownValue(input).startsWith("/api/notifications/mine"));
+    expect(stringFromUnknownValue(request?.[0])).toBe("/api/notifications/mine?unread_only=true&limit=20");
+    expect(new Headers(request?.[1]?.headers).get("x-fs-expected-account")).toBe("acct-primary");
+    fireEvent.click(screen.getByRole("button", { name: /Open notifications/ }));
+    const dropdown = screen.getByRole("dialog", { name: "Notifications" });
+    expect(within(dropdown).getAllByTestId("personal-notification")).toHaveLength(2);
+    // An unsafe link is dropped: the notification still shows, as a button.
+    const declined = within(dropdown).getByRole("button", { name: /Your request for Mailer was declined\./ });
+    expect(within(declined).getByText("Reason: Not this year")).toBeVisible();
+    const link = within(dropdown).getByRole("link", { name: /CRM sync is now available in your company\./ });
+    expect(link).toHaveAttribute("href", "/extensions/acme.crm-sync");
+    expect(within(link).getByText(/5 minutes ago/)).toBeVisible();
+
+    fireEvent.click(link);
+    expect(screen.queryByRole("dialog", { name: "Notifications" })).not.toBeInTheDocument();
+    await waitFor(() => expect(posted).toEqual(["/api/notifications/n1/read"]));
+    await waitFor(() => expect(screen.getByTestId("approval-badge")).toHaveTextContent(/^1$/));
+
+    fireEvent.click(screen.getByRole("button", { name: /Open notifications/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }));
+    await waitFor(() => expect(posted).toEqual(["/api/notifications/n1/read", "/api/notifications/read-all"]));
+    await waitFor(() => expect(screen.queryByTestId("approval-badge")).not.toBeInTheDocument());
+  });
+
   it("never shows a notice response from the previous account", async () => {
     const path = "/api/modules/notice-fixture/inbox";
     const sessionOverrides = { settings_pages: [

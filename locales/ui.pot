@@ -32227,3 +32227,6 @@ msgstr ""
 
 msgid "react.projects.no_workspaces_yet"
 msgstr ""
+
+msgid "react.shared.mark_all_notifications_as_read"
+msgstr ""

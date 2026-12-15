@@ -13,7 +13,7 @@ export type ShellNotice = {
   href: string;
 };
 
-function isInternalHref(href: string): boolean {
+export function isInternalHref(href: string): boolean {
   if (href !== href.trim() || /[\\#]/.test(href)) return false;
   const queryStart = href.indexOf("?");
   const path = queryStart < 0 ? href : href.slice(0, queryStart);

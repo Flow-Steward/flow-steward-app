@@ -20,6 +20,8 @@ import { useLoaderDelay } from "@/components/shared/use-loader-delay";
 import { IconButton } from "@/components/ui/icon-button";
 
 import type { ShellNotice } from "@/components/layout/use-notice-feeds";
+import type { PersonalNotification } from "@/components/layout/use-personal-notifications";
+import { formatRelativeTime } from "@/lib/time/relative-time";
 
 export type AppShellHeaderProps = {
   approvalError: string;
@@ -33,6 +35,11 @@ export type AppShellHeaderProps = {
   noticeTotal?: number;
   noticeOverflowLinks?: readonly { href: string; label: string }[];
   onOpenNotice?: () => void;
+  /** The person's own unread notifications; their count adds to the badge. */
+  personalNotifications?: readonly PersonalNotification[];
+  personalUnread?: number;
+  onOpenPersonalNotification?: (notification: PersonalNotification) => void;
+  onMarkAllPersonalRead?: () => void;
   onOpenApprovalJob: (job: AwaitingApprovalJob) => void;
   onOpenSearch: () => void;
   onRetryApprovals: () => void;
@@ -57,6 +64,10 @@ export function AppShellHeader({
   noticeTotal = notices.length,
   noticeOverflowLinks = [],
   onOpenNotice,
+  personalNotifications = [],
+  personalUnread = personalNotifications.length,
+  onOpenPersonalNotification,
+  onMarkAllPersonalRead,
   onOpenApprovalJob,
   onOpenSearch,
   onRetryApprovals,
@@ -67,10 +78,11 @@ export function AppShellHeader({
   pendingApprovals,
   railExpanded,
 }: Readonly<AppShellHeaderProps>) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const approvalLoaderShown = useLoaderDelay(approvalLoading);
-  const notificationCount = pendingApprovals + noticeTotal;
-  const bellLabel = hasNoticeFeeds
+  const notificationCount = pendingApprovals + noticeTotal + personalUnread;
+  const showsNotifications = hasNoticeFeeds || personalNotifications.length > 0;
+  const bellLabel = showsNotifications
     ? notificationCount > 0
       ? t("react.shared.open_notifications_count", "Open notifications, {count} waiting", { count: String(notificationCount) })
       : t("react.shared.open_notifications", "Open notifications")
@@ -157,7 +169,7 @@ export function AppShellHeader({
         ) : null}
         {approvalsOpen ? (
           <dialog
-            aria-label={hasNoticeFeeds ? t("settings.tab.notifications", "Notifications") : t("react.shared.approvals", "Approvals")}
+            aria-label={showsNotifications ? t("settings.tab.notifications", "Notifications") : t("react.shared.approvals", "Approvals")}
             className="fs-app-header__approval-menu"
             open
           >
@@ -174,10 +186,54 @@ export function AppShellHeader({
             !approvalLoaderShown &&
             !approvalError &&
             notificationCount === 0 ? (
-              <p>{hasNoticeFeeds
+              <p>{showsNotifications
                 ? t("react.shared.no_notifications_are_waiting", "No notifications are waiting.")
                 : t("react.shared.no_approvals_are_waiting", "No approvals are waiting.")}</p>
             ) : null}
+            {personalUnread > 0 && onMarkAllPersonalRead ? (
+              <button
+                data-testid="personal-notifications-mark-all"
+                onClick={onMarkAllPersonalRead}
+                type="button"
+              >
+                <span>{t("react.shared.mark_all_notifications_as_read", "Mark all as read")}</span>
+              </button>
+            ) : null}
+            {personalNotifications.map((notification) => {
+              const content = (
+                <>
+                  <span>{notification.title}</span>
+                  {notification.body ? <span>{notification.body}</span> : null}
+                  {notification.createdAt ? (
+                    <span>
+                      <time dateTime={notification.createdAt}>
+                        {formatRelativeTime(notification.createdAt, locale)}
+                      </time>
+                    </span>
+                  ) : null}
+                </>
+              );
+              const open = () => onOpenPersonalNotification?.(notification);
+              return notification.link ? (
+                <Link
+                  data-testid="personal-notification"
+                  key={`personal:${notification.id}`}
+                  onClick={open}
+                  to={notification.link}
+                >
+                  {content}
+                </Link>
+              ) : (
+                <button
+                  data-testid="personal-notification"
+                  key={`personal:${notification.id}`}
+                  onClick={open}
+                  type="button"
+                >
+                  {content}
+                </button>
+              );
+            })}
             {notices.map((notice) => (
               <Link key={notice.key} to={notice.href} onClick={onOpenNotice}>
                 <span>{notice.title}</span>

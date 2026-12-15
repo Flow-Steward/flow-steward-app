@@ -40,6 +40,7 @@ import {
 import { breadcrumbsForPath } from "@/components/layout/app-shell-breadcrumbs";
 import { AppShellHeader } from "@/components/layout/app-shell-header";
 import { useNoticeFeeds } from "@/components/layout/use-notice-feeds";
+import { usePersonalNotifications } from "@/components/layout/use-personal-notifications";
 import { ShellLayout } from "@/components/layout/app-shell-layout";
 import { MaintenanceBanner } from "@/components/layout/maintenance-banner";
 import { CoreUpdateBanner } from "@/components/layout/core-update-banner";
@@ -287,6 +288,7 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
   });
   const currentAccountId = firstStringFromUnknownValue([auth.session?.user?.account_id, auth.session?.account_memberships?.[0]?.account_id, ""]).trim();
   const notices = useNoticeFeeds(changingAccount ? null : auth.session);
+  const personalNotifications = usePersonalNotifications(changingAccount ? null : auth.session);
   const accountOptions = useMemo(
     () =>
       normalizeAccountMemberships(auth.session?.user?.account_memberships)
@@ -684,6 +686,13 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
       noticeTotal={notices.total}
       noticeOverflowLinks={notices.overflowLinks}
       onOpenNotice={() => setApprovalsOpen(false)}
+      personalNotifications={personalNotifications.items}
+      personalUnread={personalNotifications.unread}
+      onOpenPersonalNotification={(notification) => {
+        if (notification.link) setApprovalsOpen(false);
+        ignoreAsyncResult(personalNotifications.markRead(notification.id));
+      }}
+      onMarkAllPersonalRead={() => ignoreAsyncResult(personalNotifications.markAllRead())}
       onOpenApprovalJob={openApprovalJob}
       onOpenSearch={openGlobalSearchSurface}
       onRetryApprovals={() => ignoreAsyncResult(refreshAwaitingApprovals())}
