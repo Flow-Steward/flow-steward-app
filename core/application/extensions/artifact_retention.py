@@ -7,6 +7,7 @@ import time
 from collections.abc import Iterator
 from typing import Any
 
+from core.application.extensions.artifact_plane_storage_bodies import ArtifactBodyStorageMixin
 from core.application.extensions.artifact_plane_values import (
     _replay_owner_manifest,
     _valid_dataset_object_key,
@@ -49,7 +50,7 @@ def _normalize_retention(value: str) -> str:
     return retention
 
 
-class ArtifactRetentionMixin:
+class ArtifactRetentionMixin(ArtifactBodyStorageMixin):
     _storage: ObjectStorageAdapter
     _datasets: dict[str, dict[str, Any]]
     _artifacts: dict[str, dict[str, Any]]
@@ -116,6 +117,17 @@ class ArtifactRetentionMixin:
             except Exception:
                 return False
 
+        def _release_verified(row: dict[str, Any], key: str) -> bool:
+            # A preparing writer may still materialize the body. Keep its capacity
+            # held until that writer or a maintenance inventory resolves it.
+            if row.get("persistence_status") == "preparing":
+                return True
+            try:
+                self.release_storage_body(row, object_key=key)
+                return True
+            except Exception:
+                return False
+
         for metadata_key in _sidecar_keys("artifacts/_metadata/"):
             artifact_id = metadata_key.removeprefix("artifacts/_metadata/").removesuffix(".json")
             row = _load_sidecar(metadata_key)
@@ -146,7 +158,7 @@ class ArtifactRetentionMixin:
             if not all(_delete_verified(key) for key in cleanup_keys):
                 stats["cleanup_failed"] += 1
                 continue
-            if not _delete_verified(metadata_key):
+            if not _release_verified(row, object_key) or not _delete_verified(metadata_key):
                 stats["cleanup_failed"] += 1
                 continue
             self._artifacts.pop(artifact_id, None)
@@ -171,7 +183,7 @@ class ArtifactRetentionMixin:
             if dry_run:
                 stats["datasets_expired"] += 1
                 continue
-            deletion_ok = _delete_verified(object_key)
+            deletion_ok = _delete_verified(object_key) and _release_verified(row, object_key)
             try:
                 for representation_key in iter_storage_keys(
                     self._storage,
@@ -190,7 +202,10 @@ class ArtifactRetentionMixin:
             if not deletion_ok:
                 stats["cleanup_failed"] += 1
                 continue
-            if not _delete_verified(metadata_key):
+            representation_body = f"datasets/{dataset_id}/representations/rows.ndjson"
+            if not _release_verified(row, representation_body) or not _delete_verified(
+                metadata_key
+            ):
                 stats["cleanup_failed"] += 1
                 continue
             self._datasets.pop(dataset_id, None)

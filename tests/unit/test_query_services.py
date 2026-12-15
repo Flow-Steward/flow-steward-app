@@ -1877,16 +1877,18 @@ class TestQueryServices:
             "wf-2",
         ]
 
-    def test_project_query_service_hides_global_workflow_bindings_from_foreign_account(self):
-        foreign_account_id = "11111111-1111-1111-1111-111111111111"
+    def test_project_query_service_lists_secondary_account_bindings_with_token_scope(self):
+        account_id = "11111111-1111-1111-1111-111111111111"
+        foreign_account_id = "22222222-2222-2222-2222-222222222222"
         bl = MagicMock()
-        bl.get_project.return_value = {
-            "account_id": foreign_account_id,
-            "id": 7,
-            "name": "Dormant tenant project",
+        projects = {
+            "7": {"account_id": account_id, "id": 7, "name": "Tenant project"},
+            "8": {"account_id": foreign_account_id, "id": 8, "name": "Tenant project"},
         }
+        bl.get_project.side_effect = lambda project_id: projects[str(project_id)]
         bl.get_project_workflows.return_value = [
-            {"workflow_id": "global-workflow", "enabled": True, "is_default": True}
+            {"workflow_id": "allowed", "enabled": True, "is_default": True},
+            {"workflow_id": "other", "enabled": True},
         ]
         service = ProjectQueryService(
             get_logger=lambda: bl,
@@ -1895,19 +1897,23 @@ class TestQueryServices:
             get_ready_queue_depth=lambda: 0,
         )
 
-        payload = service.get_workflow_bindings(
-            7,
-            scope=ScopeContext(
-                account_id=foreign_account_id,
-                actor_id="foreign-admin",
-                principal_type="admin",
-            ),
-        ).dump()
+        scope = ScopeContext(
+            account_id=account_id,
+            actor_id="operator",
+            auth_source="pat",
+            allowed_project_ids=frozenset({"7"}),
+            allowed_workflow_ids=frozenset({"allowed"}),
+        )
+        payload = service.get_workflow_bindings(7, scope=scope).dump()
+        with pytest.raises(ServiceForbiddenError):
+            service.get_workflow_bindings(8, scope=scope)
 
-        assert payload["operator_default_workflow_id"] == ""
-        assert payload["workflow_ids"] == []
-        assert payload["project_workflows"] == []
-        bl.get_project_workflows.assert_not_called()
+        assert payload["operator_default_workflow_id"] == "allowed"
+        assert payload["workflow_ids"] == ["allowed"]
+        assert [row["workflow_id"] for row in payload["project_workflows"]] == ["allowed"]
+        bl.get_project_workflows.assert_called_once_with(
+            "7", enabled_only=False, include_deleted=False
+        )
 
     def test_project_query_service_get_policy_returns_stable_payload(self):
         bl = MagicMock()
@@ -2538,10 +2544,12 @@ class TestQueryServices:
 
     def test_approval_query_service_identifies_job_without_active_gate(self):
         bl = MagicMock()
+        # A job outside any project is authorized by its own company.
         bl.get_job.return_value = {
             "id": 42,
             "status": "completed",
             "project_id": None,
+            "account_id": DEFAULT_ACCOUNT_ID,
         }
         service = ApprovalQueryService(
             get_logger=lambda: bl,
@@ -3500,7 +3508,13 @@ class TestEventQueryEndpoints:
             response = client.get("/api/extensions/capabilities/archive-lifecycle")
 
         assert response.status_code == 200
-        assert response.json() == payload.dump.return_value
+        body = response.json()
+        # The caller's right to install, update and remove (ADR 0020, C6) is added
+        # to the service's availability, which is returned unchanged.
+        assert isinstance(body.pop("can_manage_installs"), bool)
+        # A company account's administrator may ask for an install instead (ADR 0084).
+        assert isinstance(body.pop("can_request_installs"), bool)
+        assert body == payload.dump.return_value
         mock_service.archive_lifecycle_availability.assert_called_once_with()
 
     def test_api_extension_install_checks_capability_before_reading_upload(self, client):
@@ -4291,6 +4305,7 @@ class TestEventQueryEndpoints:
         mock_service = MagicMock()
         mock_service.bulk_delete_project_jobs.return_value = payload
         session_user = {
+            "account_id": DEFAULT_ACCOUNT_ID,
             "id": 18,
             "username": "admin@example.com",
             "display_name": "Admin",
@@ -4344,6 +4359,7 @@ class TestEventQueryEndpoints:
         mock_service = MagicMock()
         mock_service.bulk_delete_project_jobs.side_effect = RuntimeError("bulk delete boom")
         session_user = {
+            "account_id": DEFAULT_ACCOUNT_ID,
             "id": 18,
             "username": "admin@example.com",
             "display_name": "Admin",
@@ -5957,7 +5973,9 @@ class TestUIProjection:
 
         assert user_role_from_auth(None) == "viewer"
         assert user_role_from_auth("broken") == "viewer"
-        assert user_role_from_auth({"roles": ["admin"]}) == "admin"
+        assert (
+            user_role_from_auth({"account_id": DEFAULT_ACCOUNT_ID, "roles": ["admin"]}) == "admin"
+        )
         assert user_role_from_auth({"roles": ["operator"]}) == "operator"
         assert user_role_from_auth({"roles": ["viewer"]}) == "viewer"
         assert user_role_from_auth({"roles": []}) == "viewer"

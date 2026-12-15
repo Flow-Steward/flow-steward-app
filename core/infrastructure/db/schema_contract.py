@@ -250,6 +250,47 @@ def expected_runtime_migrations(*, root: Path | None = None) -> dict[str, str]:
     }
 
 
+ROLE_PERMISSIONS_MIGRATION = "20261120090000_role_permissions.sql"
+RELEASED_ROLE_PERMISSIONS_CHECKSUM = (
+    "bfb99044c641e048ad249fb4c4b67c830019aea5f7334e7a7bd373fb07cd6d39"
+)
+
+
+def workflow_roles_have_account_key(cur: Any) -> bool:
+    """Verify the validated account-qualified workflow FK by native column identity."""
+    cur.execute(
+        """SELECT EXISTS (
+            SELECT 1
+              FROM pg_catalog.pg_constraint AS c
+             WHERE c.conrelid = pg_catalog.to_regclass('public.user_roles')
+               AND c.confrelid = pg_catalog.to_regclass('public.registry_workflows')
+               AND c.conname = 'user_roles_workflow_id_fkey'
+               AND c.contype = 'f'
+               AND c.convalidated
+               AND c.confdeltype = 'c'
+               AND c.confupdtype = 'a'
+               AND c.confmatchtype = 's'
+               AND NOT c.condeferrable
+               AND ARRAY(
+                    SELECT a.attname::text
+                      FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, position)
+                      JOIN pg_catalog.pg_attribute AS a
+                        ON a.attrelid = c.conrelid AND a.attnum = k.attnum
+                     ORDER BY k.position
+               ) = ARRAY['workflow_account_id', 'workflow_id']
+               AND ARRAY(
+                    SELECT a.attname::text
+                      FROM unnest(c.confkey) WITH ORDINALITY AS k(attnum, position)
+                      JOIN pg_catalog.pg_attribute AS a
+                        ON a.attrelid = c.confrelid AND a.attnum = k.attnum
+                     ORDER BY k.position
+               ) = ARRAY['account_id', 'workflow_id']
+        ) AS matches"""
+    )
+    row = cur.fetchone()
+    return row is not None and _row_values(row, ("matches",))[0] is True
+
+
 def _row_values(row: object, names: tuple[str, ...]) -> tuple[Any, ...]:
     if isinstance(row, Mapping):
         return tuple(row[name] for name in names)
@@ -282,16 +323,16 @@ def _enforce_migration_history(bl, *, component: str) -> None:
             _row_values(row, ("migration_id", "checksum")) for row in rows
         )
     }
-    if actual == expected:
-        _enforce_upgrade_phases(bl, component=component)
-        return
     missing = sorted(set(expected).difference(actual))
     unknown = sorted(set(actual).difference(expected))
     drifted = sorted(
         migration_id
         for migration_id in set(expected).intersection(actual)
-        if expected[migration_id] != actual[migration_id]
+        if actual[migration_id] != expected[migration_id]
     )
+    if not (missing or unknown or drifted):
+        _enforce_upgrade_phases(bl, component=component)
+        return
     raise RuntimeSchemaContractViolation(
         f"{component} schema contract check failed: migration history mismatch "
         f"(missing={missing}, drifted={drifted}, unknown={unknown}). "

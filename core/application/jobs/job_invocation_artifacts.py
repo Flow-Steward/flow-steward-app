@@ -291,6 +291,7 @@ def _create_encrypted_artifact(
         filename=filename,
         content_type="application/vnd.flow-steward.encrypted+json",
         retention_class=retention_class,
+        quota_exempt=True,
         body=ciphertext,
     )
     return _artifact_pointer(

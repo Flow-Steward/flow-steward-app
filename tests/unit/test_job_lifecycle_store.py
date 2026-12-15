@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import uuid
 
+import pytest
+
 from core.application.auth.config import DEFAULT_ACCOUNT_ID, DEFAULT_TENANT_ID, DEFAULT_WORKSPACE_ID
 from core.application.jobs.dispatch_outbox_repository import DispatchOutboxRepository
 from core.application.jobs.job_submission_repository import JobSubmissionRepository
+from core.infrastructure.config.account_scope import MissingAccountScopeError
 from tests.support.platform_test_store import PlatformTestStore as PlatformLogger
 
 
@@ -91,17 +94,37 @@ def test_create_job_copies_scope_from_project_row() -> None:
     )
 
 
-def test_create_job_uses_default_scope_only_when_project_scope_missing() -> None:
+@pytest.mark.parametrize(
+    "project_row",
+    [{}, {"tenant_id": DEFAULT_TENANT_ID, "account_id": "", "workspace_id": DEFAULT_WORKSPACE_ID}],
+)
+def test_create_job_refuses_a_project_without_account_instead_of_the_default(
+    project_row: dict,
+) -> None:
     logger = _make_logger()
     logger.conn.fetchone_results = [
-        {},
+        project_row,
         ("00000000-0000-0000-0000-000000000124",),
     ]
 
-    logger.create_job(project_id="00000000-0000-0000-0000-000000000078", task_id="task-2")
+    with pytest.raises(MissingAccountScopeError):
+        logger.create_job(project_id="00000000-0000-0000-0000-000000000078", task_id="task-2")
+
+    assert not any("INSERT INTO jobs" in sql for sql, _params in logger.conn.calls)
+
+
+def test_create_job_keeps_a_secondary_project_account() -> None:
+    logger = _make_logger()
+    secondary_account = "22222222-2222-2222-2222-222222222222"
+    logger.conn.fetchone_results = [
+        {"tenant_id": None, "account_id": secondary_account, "workspace_id": None},
+        ("00000000-0000-0000-0000-000000000127",),
+    ]
+
+    logger.create_job(project_id="00000000-0000-0000-0000-000000000079", task_id="task-3")
 
     _sql, insert_params = logger.conn.calls[-1]
-    assert insert_params[:3] == (DEFAULT_TENANT_ID, DEFAULT_ACCOUNT_ID, DEFAULT_WORKSPACE_ID)
+    assert insert_params[:3] == (DEFAULT_TENANT_ID, secondary_account, DEFAULT_WORKSPACE_ID)
 
 
 def test_create_job_serializes_uuid_values_in_meta_snapshot() -> None:
@@ -487,13 +510,20 @@ def test_recover_in_progress_job_fences_expected_worker() -> None:
 
 def test_finish_job_updates_terminal_state_and_runtime_callbacks() -> None:
     logger = _make_logger()
-    logger.conn.fetchone_results = [{"meta": {}}]
+    account_id = str(uuid.uuid4())
+    project_id = str(uuid.uuid4())
+    logger.conn.fetchone_results = [
+        (account_id, project_id, None, "example.workflow", None, None, None),
+        {"meta": {}},
+    ]
     logger._table_exists = lambda table_name: table_name == "domain_event_outbox"  # type: ignore[method-assign]
     logger._column_exists = lambda table_name, column_name: bool(  # type: ignore[method-assign]
         table_name == "domain_event_outbox"
         and column_name
         in {
             "account_id",
+            "project_id",
+            "workflow_id",
             "job_id",
             "severity",
             "summary",
@@ -513,8 +543,63 @@ def test_finish_job_updates_terminal_state_and_runtime_callbacks() -> None:
     )
     assert "job.terminal.memory_curation_requested" in outbox_params
     assert "job-terminal-memory:9" in outbox_params
+    assert account_id in outbox_params
+    assert project_id in outbox_params
+    assert "example.workflow" in outbox_params
     assert any(
         params == (None, "boom", 9)
         for _sql, params in logger.conn.calls
         if isinstance(params, tuple)
     )
+
+
+def test_submission_checks_account_pending_limit_before_inserting_job() -> None:
+    from core.application.jobs.workflow_launch_admission import WorkflowLaunchLimitedError
+
+    logger = _make_logger()
+    project_id = "00000000-0000-0000-0000-000000000078"
+    logger.conn.fetchone_results = [(DEFAULT_ACCOUNT_ID,), (1,)]
+    checked_limits = []
+
+    def resolve_limit(account_id, key):
+        checked_limits.append((account_id, key))
+        return 1 if key == "pending_runs" else None
+
+    with pytest.raises(WorkflowLaunchLimitedError) as failure:
+        JobSubmissionRepository(logger, logger.conn).create(
+            encrypted_envelope="encrypted-envelope",
+            outbox_status="pending",
+            account_launch_limit=resolve_limit,
+            project_id=project_id,
+            task_id="at-queue-capacity",
+        )
+
+    assert failure.value.status_code == 429
+    assert failure.value.payload["code"] == "tenant_queue_full"
+    assert checked_limits == [
+        (DEFAULT_ACCOUNT_ID, "pending_runs"),
+        (DEFAULT_ACCOUNT_ID, "launches_per_minute"),
+    ]
+    executed_sql = "\n".join(sql for sql, _params in logger.conn.calls)
+    assert "pg_advisory_xact_lock" in executed_sql
+    assert "INSERT INTO jobs" not in executed_sql
+
+
+def test_submission_checks_launch_rate_without_a_pending_limit() -> None:
+    from core.application.jobs.workflow_launch_admission import WorkflowLaunchLimitedError
+
+    logger = _make_logger()
+    logger.conn.fetchone_results = [(DEFAULT_ACCOUNT_ID,), (19,)]
+
+    with pytest.raises(WorkflowLaunchLimitedError) as failure:
+        JobSubmissionRepository(logger, logger.conn).create(
+            encrypted_envelope="encrypted-envelope",
+            outbox_status="pending",
+            account_launch_limit=lambda _account, key: 3 if key == "launches_per_minute" else None,
+            project_id="00000000-0000-0000-0000-000000000078",
+            task_id="at-launch-rate",
+        )
+
+    assert failure.value.payload["code"] == "tenant_launch_rate_limited"
+    assert failure.value.payload["retry_after"] == 19
+    assert all("INSERT INTO jobs" not in sql for sql, _ in logger.conn.calls)

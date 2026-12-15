@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -124,16 +125,18 @@ def _table_exists(cur: Any, name: str) -> bool:
     return bool(row and row[0])
 
 
-def _source_issues(conn: Any, root: Path) -> list[dict[str, Any]]:
+def source_migration_issues(conn: Any, *, root: Path | None = None) -> list[dict[str, Any]]:
+    """Read-only validation of the baseline, ordered migration ledger and data phases."""
     from core.application.tooling.db.upgrade_db import pre_release_migrations
 
+    root = Path(root) if root is not None else _ROOT
     issues: list[dict[str, Any]] = []
     with conn.cursor() as cur:
         if not _table_exists(cur, "platform_schema_migrations"):
             return issues
         if _table_exists(cur, "platform_schema_state"):
             cur.execute(
-                "SELECT schema_fingerprint FROM platform_schema_state ORDER BY updated_at DESC LIMIT 1"
+                "SELECT schema_fingerprint FROM public.platform_schema_state WHERE schema_key = 'canonical'"
             )
             row = cur.fetchone()
             recorded = str(row[0] if row else "").strip()
@@ -317,8 +320,44 @@ def _ledger(conn: Any) -> bool:
         return _table_exists(cur, "platform_schema_migrations")
 
 
+def _module_issues(
+    conn: Any, module_sources: Iterable[Any]
+) -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
+    """Blocking issues and pending ids of prepared platform modules (ADR 0082)."""
+    try:
+        report = migration_runner.inspect_module_migrations(conn, module_sources)
+    except migration_runner.MigrationError as error:
+        return [_issue("module_migration_invalid", f"Platform module migrations: {error}")], {}
+    issues: list[dict[str, Any]] = []
+    for module_id, entry in sorted(report.items()):
+        if entry["drifted"]:
+            issues.append(
+                _issue(
+                    "module_migration_drift",
+                    f"Applied migrations of platform module {module_id} differ from its files.",
+                    module_id=module_id,
+                    migrations=entry["drifted"][:_LISTED],
+                )
+            )
+        if entry["unknown"]:
+            issues.append(
+                _issue(
+                    "module_downgrade",
+                    f"A newer version of platform module {module_id} upgraded this database; "
+                    "prepare that version again or restore the backup taken before it.",
+                    module_id=module_id,
+                    migrations=entry["unknown"][:_LISTED],
+                )
+            )
+    return issues, {module_id: entry["pending"] for module_id, entry in sorted(report.items())}
+
+
 def preflight(
-    conn: Any, *, allow_unlabeled_sessions: bool = False, root: Path | None = None
+    conn: Any,
+    *,
+    allow_unlabeled_sessions: bool = False,
+    root: Path | None = None,
+    module_sources: Iterable[Any] = (),
 ) -> dict[str, Any]:
     repo_root = Path(root) if root is not None else _ROOT
     artifact_issues = _artifact_issues(repo_root)
@@ -329,7 +368,7 @@ def preflight(
             "pending_migrations": [],
             "pending_phases": [],
         }
-    blocking = _source_issues(conn, repo_root)
+    blocking = source_migration_issues(conn, root=repo_root)
     session_blocking, warnings = _session_issues(
         conn, allow_unlabeled_sessions=allow_unlabeled_sessions
     )
@@ -337,7 +376,10 @@ def preflight(
     move_blocking, move_warnings = _catalog_move_issues(conn)
     blocking.extend(move_blocking)
     warnings.extend(move_warnings)
-    return {
+    sources = tuple(module_sources)
+    module_blocking, module_pending = _module_issues(conn, sources) if sources else ([], {})
+    blocking.extend(module_blocking)
+    report = {
         "blocking": blocking,
         "warnings": warnings,
         "pending_migrations": migration_runner.pending_migration_ids(conn, root=repo_root)
@@ -349,6 +391,9 @@ def preflight(
             if phase.phase_id not in upgrade_phases.recorded_phases(conn)
         ],
     }
+    if sources:
+        report["pending_module_migrations"] = module_pending
+    return report
 
 
-__all__ = ["ledger_gaps", "preflight", "validate_release_artifacts"]
+__all__ = ["ledger_gaps", "preflight", "source_migration_issues", "validate_release_artifacts"]

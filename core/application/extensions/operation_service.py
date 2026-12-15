@@ -24,6 +24,7 @@ from core.application.management.errors import (
 from core.application.management.guards import require_project_access
 from core.application.management.scope import ScopeContext, normalize_scope, scope_audit_fields
 
+from .direct_artifact_input import ArtifactInputAuthorizer
 from .lifecycle_ports import ERR_EXTENSION_NOT_FOUND
 from .operation_audit import _log_action_invocation
 from .operation_context import ExtensionOperationHandlerMode as ExtensionOperationHandlerMode
@@ -123,7 +124,7 @@ class ExtensionOperationService:
         *,
         get_logger: Callable[[], Any],
         get_operation_store: Callable[[], Any],
-        resolve_extension_runtime_record: Callable[[str], tuple[dict[str, Any] | None, Any]],
+        resolve_extension_runtime_record: Callable[..., tuple[dict[str, Any] | None, Any]],
         extension_operation_handler_mode: ExtensionOperationHandlerMode,
         extension_operation_failure_status: Callable[[dict[str, Any] | None], int],
         get_project_by_id: Callable[[str], Any] | None = None,
@@ -131,6 +132,7 @@ class ExtensionOperationService:
         command_dispatch_service_factory: ExtensionCommandDispatchServiceFactory | None = None,
         artifact_plane: Any | None = None,
         get_artifact_plane: Callable[[], Any] | None = None,
+        authorize_artifact_input: ArtifactInputAuthorizer | None = None,
     ) -> None:
         self._get_logger: Callable[[], Any] = get_logger
         #: The store operations persist through. Separate from the lifecycle
@@ -140,9 +142,11 @@ class ExtensionOperationService:
         #: `project_connection_storage_unavailable` in production.
         self._get_operation_store: Callable[[], Any] = get_operation_store
         self._get_project_by_id = get_project_by_id
-        self._resolve_extension_runtime_record: Callable[
-            [str], tuple[dict[str, Any] | None, Any]
-        ] = resolve_extension_runtime_record
+        #: Called as ``(extension_id, *, account_id)``: the record of the
+        #: caller's account, never the default account's.
+        self._resolve_extension_runtime_record: Callable[..., tuple[dict[str, Any] | None, Any]] = (
+            resolve_extension_runtime_record
+        )
         self._extension_operation_handler_mode: ExtensionOperationHandlerMode = (
             extension_operation_handler_mode
         )
@@ -156,6 +160,7 @@ class ExtensionOperationService:
         #: service never builds storage (the local backend creates its root
         #: directory) for commands that never touch an artifact.
         self._get_artifact_plane = get_artifact_plane
+        self._authorize_artifact_input = authorize_artifact_input
 
     @staticmethod
     def _assert_operation_within_extension_scope(
@@ -188,7 +193,9 @@ class ExtensionOperationService:
         idempotency_key: str = "",
     ) -> _ActionExecutionContext:
         resolved_scope = normalize_scope(scope)
-        extension, bl = self._resolve_extension_runtime_record(extension_id)
+        extension, bl = self._resolve_extension_runtime_record(
+            extension_id, account_id=resolved_scope.account_id
+        )
         if not extension:
             raise ServiceNotFoundError(ERR_EXTENSION_NOT_FOUND)
         self._assert_operation_within_extension_scope(
@@ -764,7 +771,15 @@ class ExtensionOperationService:
         )
         if not context.suppressed_test_mode and _action_requests_grants(context.body):
             # Before any external effect is claimed, so the caller sees why.
-            self._require_artifact_plane()
+            plane = self._require_artifact_plane()
+            from core.application.extensions import runtime_grants
+
+            runtime_grants.authorize_direct_artifact_inputs(
+                plane,
+                list(getattr(context.body, "artifact_inputs", None) or []),
+                scope=context.resolved_scope,
+                authorize=self._authorize_artifact_input,
+            )
         hydrated_secrets, secret_budget_exceeded = _hydrated_action_secret_values(context)
         if secret_budget_exceeded:
             invocation = _secret_exposure_invocation(

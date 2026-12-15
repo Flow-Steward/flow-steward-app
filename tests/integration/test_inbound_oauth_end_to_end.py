@@ -292,7 +292,9 @@ def test_scripted_public_client_full_chain(stack) -> None:
     listed = _mcp(mcp, "tools/list", access)
     assert listed.status_code == 200, listed.text
     names = {tool["name"] for tool in listed.json()["result"]["tools"]}
-    assert {"project_list", "job_list", "workflow_trigger"} <= names
+    assert {"project_list", "job_list"} <= names
+    # The grant can run workflows, but the fixture project has no enabled link.
+    assert "workflow_trigger" not in names
     assert "agent_create" not in names
     projects = _mcp(mcp, "tools/call", access, {"name": "project_list", "arguments": {}})
     assert projects.status_code == 200, projects.text

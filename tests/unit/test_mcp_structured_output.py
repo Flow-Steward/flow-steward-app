@@ -21,6 +21,7 @@ from mcp import Client
 
 from core.entrypoints.mcp import server_api_tool, server_maintenance
 from core.entrypoints.mcp.server import mcp
+from core.entrypoints.mcp.server_tool_scopes import MCP_TOOL_SCOPES, required_permission_for_tool
 
 _ENVELOPE_FIELDS = {"ok", "tool", "data", "meta"}
 
@@ -44,7 +45,14 @@ def _admin_caller(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(server_api_tool, "_caller_bearer", lambda: "caller-token")
     monkeypatch.setattr(
         "mcp.server.auth.middleware.auth_context.get_access_token",
-        lambda: SimpleNamespace(scopes=["admin:all"], token="caller-token"),
+        # An account-bound admin holds every tool permission; without a forwarding
+        # credential discovery keeps target-bound tools for such a caller.
+        lambda: SimpleNamespace(
+            scopes=["admin:all"],
+            token="caller-token",
+            account_id="acc-1",
+            permissions=frozenset(map(required_permission_for_tool, MCP_TOOL_SCOPES)),
+        ),
     )
 
 

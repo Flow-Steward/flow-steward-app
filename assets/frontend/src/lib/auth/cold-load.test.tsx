@@ -15,7 +15,10 @@ import { fetchJson } from "@/lib/http/client";
 import { HttpError } from "@/lib/http/errors";
 import { createQueryClient } from "@/lib/query/client";
 
-vi.mock("@/lib/http/client", () => ({ fetchJson: vi.fn() }));
+vi.mock(import("@/lib/http/client"), async (importOriginal) => ({
+  ...await importOriginal(),
+  fetchJson: vi.fn(),
+}));
 
 const mockedFetch = vi.mocked(fetchJson);
 const JOB_PATH = "/jobs/job-1";

@@ -3,7 +3,7 @@ import { useI18n } from "@/lib/i18n/useI18n";
 import { Fragment } from "react";
 
 import { Bell, ChevronRight, Menu, PanelLeft } from "lucide-react";
-import { NavLink } from "react-router";
+import { Link, NavLink } from "react-router";
 
 import type { ShellBreadcrumb } from "@/components/layout/app-shell-breadcrumbs";
 import {
@@ -15,8 +15,13 @@ import {
 import { SHELL_NAVIGATION_ID } from "@/components/layout/app-shell-layout";
 import { AppShellSearchTrigger } from "@/components/layout/app-shell-search-trigger";
 import { DsLoader } from "@/components/shared/ds-loader";
+import { approvalAssignment, approvalWaitingForText } from "@/lib/auth/approval-assignment";
 import { useLoaderDelay } from "@/components/shared/use-loader-delay";
 import { IconButton } from "@/components/ui/icon-button";
+
+import type { ShellNotice } from "@/components/layout/use-notice-feeds";
+import type { PersonalNotification } from "@/components/layout/use-personal-notifications";
+import { formatRelativeTime } from "@/lib/time/relative-time";
 
 export type AppShellHeaderProps = {
   approvalError: string;
@@ -25,6 +30,16 @@ export type AppShellHeaderProps = {
   approvalLoading: boolean;
   approvalsOpen: boolean;
   breadcrumbs: ShellBreadcrumb[];
+  hasNoticeFeeds?: boolean;
+  notices?: readonly ShellNotice[];
+  noticeTotal?: number;
+  noticeOverflowLinks?: readonly { href: string; label: string }[];
+  onOpenNotice?: () => void;
+  /** The person's own unread notifications; their count adds to the badge. */
+  personalNotifications?: readonly PersonalNotification[];
+  personalUnread?: number;
+  onOpenPersonalNotification?: (notification: PersonalNotification) => void;
+  onMarkAllPersonalRead?: () => void;
   onOpenApprovalJob: (job: AwaitingApprovalJob) => void;
   onOpenSearch: () => void;
   onRetryApprovals: () => void;
@@ -44,6 +59,15 @@ export function AppShellHeader({
   approvalLoading,
   approvalsOpen,
   breadcrumbs,
+  hasNoticeFeeds = false,
+  notices = [],
+  noticeTotal = notices.length,
+  noticeOverflowLinks = [],
+  onOpenNotice,
+  personalNotifications = [],
+  personalUnread = personalNotifications.length,
+  onOpenPersonalNotification,
+  onMarkAllPersonalRead,
   onOpenApprovalJob,
   onOpenSearch,
   onRetryApprovals,
@@ -54,8 +78,17 @@ export function AppShellHeader({
   pendingApprovals,
   railExpanded,
 }: Readonly<AppShellHeaderProps>) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const approvalLoaderShown = useLoaderDelay(approvalLoading);
+  const notificationCount = pendingApprovals + noticeTotal + personalUnread;
+  const showsNotifications = hasNoticeFeeds || personalNotifications.length > 0;
+  const bellLabel = showsNotifications
+    ? notificationCount > 0
+      ? t("react.shared.open_notifications_count", "Open notifications, {count} waiting", { count: String(notificationCount) })
+      : t("react.shared.open_notifications", "Open notifications")
+    : pendingApprovals > 0
+      ? t("react.shared.open_approvals_value1_waiting", "Open approvals, {value1} waiting", { value1: String(pendingApprovals) })
+      : t("react.shared.open_approvals", "Open approvals");
   return (
     <header className="fs-app-header">
       <div data-testid="header-order-trigger">
@@ -122,25 +155,21 @@ export function AppShellHeader({
           aria-expanded={approvalsOpen}
           data-testid="approval-bell"
           icon={Bell}
-          label={
-            pendingApprovals > 0
-              ? t("react.shared.open_approvals_value1_waiting", "Open approvals, {value1} waiting", { value1: String(pendingApprovals) })
-              : t("react.shared.open_approvals", "Open approvals")
-          }
+          label={bellLabel}
           onClick={onToggleApprovals}
         />
-        {pendingApprovals > 0 ? (
+        {notificationCount > 0 ? (
           <span
             aria-hidden="true"
             className="fs-app-header__approval-count"
             data-testid="approval-badge"
           >
-            {pendingApprovals}
+            {notificationCount}
           </span>
         ) : null}
         {approvalsOpen ? (
           <dialog
-            aria-label={t("react.shared.approvals", "Approvals")}
+            aria-label={showsNotifications ? t("settings.tab.notifications", "Notifications") : t("react.shared.approvals", "Approvals")}
             className="fs-app-header__approval-menu"
             open
           >
@@ -156,22 +185,89 @@ export function AppShellHeader({
             !approvalLoading &&
             !approvalLoaderShown &&
             !approvalError &&
-            approvalJobs.length === 0 ? (
-              <p>{t("react.shared.no_approvals_are_waiting", "No approvals are waiting.")}</p>
+            notificationCount === 0 ? (
+              <p>{showsNotifications
+                ? t("react.shared.no_notifications_are_waiting", "No notifications are waiting.")
+                : t("react.shared.no_approvals_are_waiting", "No approvals are waiting.")}</p>
             ) : null}
-            {approvalJobs.map((job) => (
+            {personalUnread > 0 && onMarkAllPersonalRead ? (
               <button
-                data-testid="approval-job-link"
-                key={approvalJobId(job)}
-                onClick={() => onOpenApprovalJob(job)}
+                data-testid="personal-notifications-mark-all"
+                onClick={onMarkAllPersonalRead}
                 type="button"
               >
-                <span>{approvalJobTitle(job, t)}</span>
-                {approvalJobSubtitle(job, t) ? (
-                  <span>{approvalJobSubtitle(job, t)}</span>
-                ) : null}
+                <span>{t("react.shared.mark_all_notifications_as_read", "Mark all as read")}</span>
               </button>
+            ) : null}
+            {personalNotifications.map((notification) => {
+              const content = (
+                <>
+                  <span>{notification.title}</span>
+                  {notification.body ? <span>{notification.body}</span> : null}
+                  {notification.createdAt ? (
+                    <span>
+                      <time dateTime={notification.createdAt}>
+                        {formatRelativeTime(notification.createdAt, locale)}
+                      </time>
+                    </span>
+                  ) : null}
+                </>
+              );
+              const open = () => onOpenPersonalNotification?.(notification);
+              return notification.link ? (
+                <Link
+                  data-testid="personal-notification"
+                  key={`personal:${notification.id}`}
+                  onClick={open}
+                  to={notification.link}
+                >
+                  {content}
+                </Link>
+              ) : (
+                <button
+                  data-testid="personal-notification"
+                  key={`personal:${notification.id}`}
+                  onClick={open}
+                  type="button"
+                >
+                  {content}
+                </button>
+              );
+            })}
+            {notices.map((notice) => (
+              <Link key={notice.key} to={notice.href} onClick={onOpenNotice}>
+                <span>{notice.title}</span>
+                {notice.description ? <span>{notice.description}</span> : null}
+              </Link>
             ))}
+            {noticeOverflowLinks.map(({ href, label }) => (
+              <Link key={href} to={href} onClick={onOpenNotice}>
+                <span>{t("shell.search.view_all", "View all")}</span>
+                <span>{label}</span>
+              </Link>
+            ))}
+            {approvalJobs.map((job) => {
+              // A step assigned to other people opens for reading; the row says who decides it.
+              const assignment = approvalAssignment(job);
+              return (
+                <button
+                  data-testid="approval-job-link"
+                  key={approvalJobId(job)}
+                  onClick={() => onOpenApprovalJob(job)}
+                  type="button"
+                >
+                  <span>{approvalJobTitle(job, t)}</span>
+                  {approvalJobSubtitle(job, t) ? (
+                    <span>{approvalJobSubtitle(job, t)}</span>
+                  ) : null}
+                  {assignment.canDecide ? null : (
+                    <span data-testid="approval-job-waiting-for">
+                      {approvalWaitingForText(assignment.approvers, t)}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </dialog>
         ) : null}
       </div>

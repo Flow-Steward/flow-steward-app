@@ -67,6 +67,40 @@ describe("SettingsRetentionPage", () => {
     });
   });
 
+  it("shows provider-managed values as read only", async () => {
+    mockedFetch.mockResolvedValueOnce({
+      available: true,
+      managed: true,
+      settings: {
+        action_logs_days: 7,
+        job_logs_days: 8,
+        trash_days: 9,
+        terminal_job_checkpoints_days: 30,
+        revisions_keep: 5,
+      },
+    });
+    renderPage();
+
+    const actionLogs = await screen.findByLabelText("Action logs (days)");
+    await waitFor(() => expect(actionLogs).toHaveValue(7));
+    expect(actionLogs).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("Trash (days)")).toHaveValue(9);
+    expect(screen.getByLabelText("Trash (days)")).toHaveAttribute("readonly");
+    expect(screen.getByText("Cleanup windows and revision limits are managed centrally for this account.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save retention settings" })).not.toBeInTheDocument();
+    fireEvent.submit(screen.getByRole("form", { name: "Retention policy" }));
+    expect(mockedSave).not.toHaveBeenCalled();
+  });
+
+  it("shows an unavailable managed policy without presenting local defaults", async () => {
+    mockedFetch.mockResolvedValueOnce({ available: false, managed: true, settings: {} });
+    renderPage();
+
+    await waitFor(() => expect(screen.getByText("Retention policy is unavailable")).toBeInTheDocument());
+    expect(screen.queryByLabelText("Action logs (days)")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save retention settings" })).not.toBeInTheDocument();
+  });
+
   it("refuses a revision count of zero", async () => {
     renderPage();
 

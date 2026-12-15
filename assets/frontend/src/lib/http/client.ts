@@ -2,6 +2,14 @@ import { HttpError } from "@/lib/http/errors";
 import { isApiEnvelope } from "@/lib/http/types";
 import { stringFromUnknownValue } from "@/lib/utils/unknown-values";
 
+export const EXPECTED_SESSION_ACCOUNT_HEADER = "x-fs-expected-account";
+export const SESSION_ACCOUNT_CONFLICT_EVENT = "fs:session-account-conflict";
+let expectedSessionAccount = "";
+
+export function setExpectedSessionAccount(accountId: string): void {
+  expectedSessionAccount = accountId;
+}
+
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 function readCsrfToken() {
@@ -59,11 +67,39 @@ export function buildHttpHeaders(init: RequestInit = {}): Headers {
   return headers;
 }
 
+function sessionHeaders(input: RequestInfo | URL, init: RequestInit): Headers {
+  const headers = buildHttpHeaders(init);
+  if (globalThis.window === undefined || !expectedSessionAccount) return headers;
+
+  const request = input instanceof Request ? input : null;
+  const method = (init.method || request?.method || "GET").toUpperCase();
+  if (!UNSAFE_METHODS.has(method) || init.credentials === "omit" || headers.has("Authorization")) return headers;
+
+  const url = new URL(request?.url || String(input), window.location.href);
+  if (
+    url.origin === window.location.origin &&
+    !["/api/auth/logout", "/api/auth/switch-account"].includes(url.pathname)
+  ) {
+    headers.set(EXPECTED_SESSION_ACCOUNT_HEADER, expectedSessionAccount);
+  }
+  return headers;
+}
+
+function notifySessionAccountConflict(response: Response, payload: unknown): void {
+  if (
+    response.status === 409 &&
+    typeof payload === "object" && payload !== null &&
+    "code" in payload && payload.code === "session_account_changed"
+  ) {
+    globalThis.window?.dispatchEvent(new Event(SESSION_ACCOUNT_CONFLICT_EVENT));
+  }
+}
+
 export async function fetchJson<T>(
   input: RequestInfo | URL,
   init: RequestInit = {},
 ): Promise<T> {
-  const headers = buildHttpHeaders(init);
+  const headers = sessionHeaders(input, init);
   const response = await fetch(input, {
     ...init,
     credentials: init.credentials || "same-origin",
@@ -71,6 +107,7 @@ export async function fetchJson<T>(
   });
 
   const payload = await parseResponseBody(response);
+  notifySessionAccountConflict(response, payload);
 
   if (isApiEnvelope(payload)) {
     if (!payload.ok) {
@@ -98,18 +135,20 @@ export async function fetchJson<T>(
 
 /** A text body as it is, with the same credentials and errors as `fetchJson`. */
 export async function fetchText(input: RequestInfo | URL, init: RequestInit = {}): Promise<string> {
-  const headers = buildHttpHeaders({ ...init, headers: { Accept: "text/plain", ...init.headers } });
+  const headers = sessionHeaders(input, { ...init, headers: { Accept: "text/plain", ...init.headers } });
   const response = await fetch(input, {
     ...init,
     credentials: init.credentials || "same-origin",
     headers,
   });
   if (!response.ok) {
+    const payload = await parseResponseBody(response);
+    notifySessionAccountConflict(response, payload);
     throw new HttpError({
       headers: response.headers,
       status: response.status,
       url: response.url || stringFromUnknownValue(input),
-      payload: await parseResponseBody(response),
+      payload,
     });
   }
   return await response.text();
@@ -117,18 +156,20 @@ export async function fetchText(input: RequestInfo | URL, init: RequestInit = {}
 
 /** A file's bytes for a previewer the page runs itself, read with the session. */
 export async function fetchArrayBuffer(input: RequestInfo | URL, init: RequestInit = {}): Promise<ArrayBuffer> {
-  const headers = buildHttpHeaders({ ...init, headers: { Accept: "application/octet-stream", ...init.headers } });
+  const headers = sessionHeaders(input, { ...init, headers: { Accept: "application/octet-stream", ...init.headers } });
   const response = await fetch(input, {
     ...init,
     credentials: init.credentials || "same-origin",
     headers,
   });
   if (!response.ok) {
+    const payload = await parseResponseBody(response);
+    notifySessionAccountConflict(response, payload);
     throw new HttpError({
       headers: response.headers,
       status: response.status,
       url: response.url || stringFromUnknownValue(input),
-      payload: await parseResponseBody(response),
+      payload,
     });
   }
   return await response.arrayBuffer();

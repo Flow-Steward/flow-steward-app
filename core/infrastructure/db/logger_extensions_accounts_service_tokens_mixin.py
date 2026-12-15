@@ -19,6 +19,21 @@ from core.infrastructure.db.logger_extensions_accounts_common import (
 )
 
 _MESSAGE_AND_ACCOUNT_ID_S = "AND account_id = %s"
+
+
+# A username not belonging to a person (for example "system") is never marked.
+# Both credential listings use the same fixed alias for the account-owned row.
+_SQL_CREATED_BY_HAS_LEFT = """(
+    EXISTS (SELECT 1 FROM users AS cu WHERE cu.username = credential.created_by)
+    AND NOT EXISTS (
+        SELECT 1 FROM users AS cu
+          JOIN user_account_memberships AS cm ON cm.user_id = cu.id
+         WHERE cu.username = credential.created_by
+           AND cu.is_active AND cu.deleted_at IS NULL
+           AND cm.account_id = credential.account_id)
+) AS created_by_has_left"""
+
+
 _MESSAGE_SERVICE_ACCOUNT_KEY_IS_REQUIRED = (  # pragma: allowlist secret - validation text
     "service_account_key is required"
 )
@@ -92,9 +107,10 @@ class PlatformLoggerServiceTokensMixin:
                     allowed_workflow_ids_jsonb,
                     is_active,
                     created_by,
+                    {_SQL_CREATED_BY_HAS_LEFT},
                     created_at,
                     updated_at
-                FROM service_accounts
+                FROM service_accounts AS credential
                 {where_sql}
                 ORDER BY account_id, service_account_key
                 """,
@@ -299,25 +315,26 @@ class PlatformLoggerServiceTokensMixin:
             cur.execute(
                 f"""
                 SELECT
-                    mt.id,
-                    mt.service_account_id,
-                    mt.account_id,
-                    mt.label,
-                    mt.scopes_jsonb,
-                    mt.allowed_project_ids_jsonb,
-                    mt.allowed_workflow_ids_jsonb,
-                    mt.expires_at,
-                    mt.last_used_at,
-                    mt.revoked,
-                    mt.created_by,
-                    mt.created_at,
-                    mt.updated_at
-                FROM machine_tokens mt
-                JOIN service_accounts sa ON sa.id = mt.service_account_id
+                    credential.id,
+                    credential.service_account_id,
+                    credential.account_id,
+                    credential.label,
+                    credential.scopes_jsonb,
+                    credential.allowed_project_ids_jsonb,
+                    credential.allowed_workflow_ids_jsonb,
+                    credential.expires_at,
+                    credential.last_used_at,
+                    credential.revoked,
+                    credential.created_by,
+                    {_SQL_CREATED_BY_HAS_LEFT},
+                    credential.created_at,
+                    credential.updated_at
+                FROM machine_tokens AS credential
+                JOIN service_accounts sa ON sa.id = credential.service_account_id
                 WHERE sa.service_account_key = %s
-                  AND (%s OR mt.revoked = false)
+                  AND (%s OR credential.revoked = false)
                   {account_clause}
-                ORDER BY mt.created_at DESC, mt.id DESC
+                ORDER BY credential.created_at DESC, credential.id DESC
                 """,
                 tuple(params),
             )

@@ -8,19 +8,31 @@
     "core/__init__.py",
     "core/application/__init__.py",
     "core/application/auth/__init__.py",
+    "core/application/auth/account_admin_setup.py",
+    "core/application/auth/account_lifecycle.py",
+    "core/application/auth/account_limit.py",
+    "core/application/auth/account_limit_enforcement.py",
     "core/application/auth/account_memberships.py",
+    "core/application/auth/account_owner.py",
     "core/application/auth/agent_access_presets.py",
     "core/application/auth/agent_connection_catalog.py",
     "core/application/auth/agent_connection_reminders.py",
     "core/application/auth/agent_connection_repository.py",
+    "core/application/auth/approver_release.py",
     "core/application/auth/audit.py",
     "core/application/auth/bootstrap_tokens.py",
     "core/application/auth/config.py",
     "core/application/auth/csrf.py",
+    "core/application/auth/effective_permissions.py",
+    "core/application/auth/email.py",
     "core/application/auth/enforce.py",
+    "core/application/auth/external_session_revocation.py",
+    "core/application/auth/external_sign_in_repository.py",
     "core/application/auth/first_admin.py",
     "core/application/auth/first_admin_repository.py",
     "core/application/auth/inbound_oauth_policy.py",
+    "core/application/auth/installation_admin.py",
+    "core/application/auth/invitation_policies.py",
     "core/application/auth/local_credentials.py",
     "core/application/auth/mcp_connector_oauth.py",
     "core/application/auth/mcp_connector_oauth_policy.py",
@@ -28,6 +40,7 @@
     "core/application/auth/mcp_connector_oauth_repository.py",
     "core/application/auth/mcp_connector_oauth_rpc.py",
     "core/application/auth/mcp_connector_oauth_tokens.py",
+    "core/application/auth/membership_roles.py",
     "core/application/auth/mfa_codes.py",
     "core/application/auth/mfa_repository.py",
     "core/application/auth/mfa_service.py",
@@ -36,22 +49,43 @@
     "core/application/auth/oauth_client_tokens.py",
     "core/application/auth/oauth_client_values.py",
     "core/application/auth/password.py",
+    "core/application/auth/password_history.py",
     "core/application/auth/password_policy.py",
+    "core/application/auth/pat_issuance_policy.py",
     "core/application/auth/permissions.py",
     "core/application/auth/principal.py",
     "core/application/auth/rate_limit.py",
     "core/application/auth/resolve.py",
+    "core/application/auth/role_assignments.py",
     "core/application/auth/scope_contracts.py",
+    "core/application/auth/scoped_assignments.py",
+    "core/application/auth/scoped_role_ports.py",
     "core/application/auth/secrets.py",
     "core/application/auth/serve_auth_runtime.py",
+    "core/application/auth/user_admin/__init__.py",
+    "core/application/auth/user_admin/account_invitations.py",
+    "core/application/auth/user_admin/account_members.py",
+    "core/application/auth/user_admin/account_ownership.py",
+    "core/application/auth/user_admin/command_service.py",
+    "core/application/auth/user_admin/contracts.py",
+    "core/application/auth/user_admin/member_lookup_throttle.py",
+    "core/application/auth/user_admin/notifications.py",
+    "core/application/auth/user_admin/policies.py",
+    "core/application/auth/user_admin/projection.py",
+    "core/application/auth/user_admin/query_service.py",
+    "core/application/auth/user_admin/repository.py",
+    "core/application/auth/user_lifecycle_events.py",
+    "core/application/auth/user_lifecycle_lock.py",
     "core/application/canonical_json.py",
     "core/application/datasets/__init__.py",
     "core/application/datasets/saved_query_binding.py",
     "core/application/datasets/saved_query_errors.py",
     "core/application/datasets/structured_query_contract.py",
     "core/application/extensions/__init__.py",
+    "core/application/extensions/account_enablement.py",
     "core/application/extensions/artifact_dataset_operations.py",
     "core/application/extensions/artifact_dataset_plane_v2.py",
+    "core/application/extensions/artifact_plane_storage_bodies.py",
     "core/application/extensions/artifact_plane_values.py",
     "core/application/extensions/artifact_presentation.py",
     "core/application/extensions/artifact_retention.py",
@@ -70,6 +104,7 @@
     "core/application/extensions/data_migration_plan.py",
     "core/application/extensions/default_icon.py",
     "core/application/extensions/delivery_coordinator.py",
+    "core/application/extensions/direct_artifact_input.py",
     "core/application/extensions/display_labels.py",
     "core/application/extensions/event_email.py",
     "core/application/extensions/extension_catalog.py",
@@ -151,6 +186,7 @@
     "core/application/jobs/artifact_cleanup_runtime.py",
     "core/application/jobs/dispatch_outbox_repository.py",
     "core/application/jobs/execution_contracts.py",
+    "core/application/jobs/generated_result_cleanup.py",
     "core/application/jobs/invoke_child_cancellation.py",
     "core/application/jobs/invoke_child_link_repository.py",
     "core/application/jobs/job_artifact_access.py",
@@ -178,6 +214,7 @@
     "core/application/jobs/workflow_event_wait_repository.py",
     "core/application/jobs/workflow_identity.py",
     "core/application/jobs/workflow_knowledge_sync_requests.py",
+    "core/application/jobs/workflow_launch_admission.py",
     "core/application/jobs/workflow_pause_persistence.py",
     "core/application/jobs/workflow_resume_finalization_repository.py",
     "core/application/jobs/workflow_resume_repository.py",
@@ -195,6 +232,7 @@
     "core/application/lifecycle/routing_policy.py",
     "core/application/lifecycle/runtime_installation_context.py",
     "core/application/management/__init__.py",
+    "core/application/management/approval_journal.py",
     "core/application/management/command_models.py",
     "core/application/management/command_models_api_envelopes.py",
     "core/application/management/command_models_api_inputs.py",
@@ -244,6 +282,7 @@
     "core/application/notifications/repository.py",
     "core/application/notifications/route_connections.py",
     "core/application/notifications/sensitive_payload.py",
+    "core/application/notifications/user_notifications.py",
     "core/application/observability/job_trace_context.py",
     "core/application/observability/llm_usage.py",
     "core/application/observability/workflow_telemetry.py",
@@ -278,6 +317,7 @@
     "core/application/orchestration/task_envelope.py",
     "core/application/orchestration/tools/__init__.py",
     "core/application/orchestration/tools/base.py",
+    "core/application/orchestration/tools/extension_tool_record.py",
     "core/application/orchestration/tools/fallback_tool.py",
     "core/application/orchestration/tools/mcp_rate_limit.py",
     "core/application/orchestration/tools/mcp_tools.py",
@@ -291,6 +331,7 @@
     "core/application/projects/connection_config_repository.py",
     "core/application/projects/connection_repository.py",
     "core/application/registry/__init__.py",
+    "core/application/registry/account_references.py",
     "core/application/registry/active_workflow_dependencies.py",
     "core/application/registry/agent_manifest.py",
     "core/application/registry/agent_registry.py",
@@ -301,11 +342,13 @@
     "core/application/registry/builtin_standard_tools.py",
     "core/application/registry/builtin_step_kind_profiles.py",
     "core/application/registry/catalog_categories.py",
+    "core/application/registry/catalog_owner.py",
     "core/application/registry/contract_item_validation.py",
     "core/application/registry/data_connection_binding.py",
     "core/application/registry/data_connection_catalog.py",
     "core/application/registry/db_store.py",
     "core/application/registry/db_store_agent_contract_mixin.py",
+    "core/application/registry/db_store_agent_relationships_mixin.py",
     "core/application/registry/db_store_agents_mixin.py",
     "core/application/registry/db_store_blocks_mixin.py",
     "core/application/registry/db_store_common.py",
@@ -315,6 +358,7 @@
     "core/application/registry/db_store_datasets_mixin.py",
     "core/application/registry/db_store_guardrails_mixin.py",
     "core/application/registry/db_store_projected_skills_mixin.py",
+    "core/application/registry/db_store_restore_payloads_mixin.py",
     "core/application/registry/db_store_revisions_mixin.py",
     "core/application/registry/db_store_skills_mixin.py",
     "core/application/registry/db_store_tools_mixin.py",
@@ -334,6 +378,7 @@
     "core/application/registry/prompt_contracts.py",
     "core/application/registry/public_contract_projection.py",
     "core/application/registry/public_contract_projection_helpers.py",
+    "core/application/registry/public_contract_projection_sync.py",
     "core/application/registry/published_block_selection.py",
     "core/application/registry/registry_manager.py",
     "core/application/registry/saved_query_contract.py",
@@ -345,6 +390,7 @@
     "core/application/registry/step_skill_resolution.py",
     "core/application/registry/tool_manifest.py",
     "core/application/registry/tool_registry.py",
+    "core/application/registry/workflow_account.py",
     "core/application/registry/workflow_contract.py",
     "core/application/registry/workflow_contract_service.py",
     "core/application/registry/workflow_contract_shape.py",
@@ -356,6 +402,7 @@
     "core/application/registry/workflow_registry.py",
     "core/application/registry/workflow_returned_files.py",
     "core/application/registry/workflow_secret_defaults.py",
+    "core/application/registry/workflow_step_row_values.py",
     "core/application/reports/__init__.py",
     "core/application/reports/activity_repository.py",
     "core/application/secrets/__init__.py",
@@ -369,18 +416,23 @@
     "core/application/security/__init__.py",
     "core/application/security/credential_redaction.py",
     "core/application/settings/__init__.py",
-    "core/application/settings/llm_capability_verifier.py",
+    "core/application/settings/account_storage_quota.py",
+    "core/application/settings/artifact_storage_quota.py",
+    "core/application/settings/llm_error_categories.py",
     "core/application/settings/llm_provider_catalog_refs.py",
     "core/application/settings/llm_provider_extension_repository.py",
     "core/application/settings/llm_provider_extension_service.py",
     "core/application/settings/llm_provider_model_repository.py",
     "core/application/settings/llm_provider_repository_rows.py",
     "core/application/settings/llm_verification_policy.py",
+    "core/application/settings/platform_contracts.py",
+    "core/application/settings/retention_policy.py",
     "core/application/settings/ui_i18n.py",
     "core/application/tooling/__init__.py",
     "core/application/tooling/db/__init__.py",
     "core/application/tooling/db/bootstrap_seed.py",
     "core/application/tooling/ops/__init__.py",
+    "core/application/tooling/ops/managed_job_retention.py",
     "core/application/tooling/ops/retention_cleanup.py",
     "core/application/tooling/ops/retention_cleanup_common.py",
     "core/application/tooling/ops/retention_repository.py",
@@ -456,6 +508,7 @@
     "core/entrypoints/cli/control_process.py",
     "core/infrastructure/__init__.py",
     "core/infrastructure/config/__init__.py",
+    "core/infrastructure/config/account_scope.py",
     "core/infrastructure/config/connection_strings.py",
     "core/infrastructure/config/env_registry.py",
     "core/infrastructure/config/extension_dependencies.py",
@@ -531,6 +584,7 @@
     "core/infrastructure/db/logger_scheduled_providers_mixin.py",
     "core/infrastructure/db/logger_trace_mixin.py",
     "core/infrastructure/db/mcp_connector_oauth_store.py",
+    "core/infrastructure/db/membership_role_reader.py",
     "core/infrastructure/db/model_provider_store.py",
     "core/infrastructure/db/oauth_refresh_lock.py",
     "core/infrastructure/db/platform_logger.py",
@@ -564,11 +618,13 @@
     "core/infrastructure/db/schema_contract_catalog.py",
     "core/infrastructure/db/schema_state.py",
     "core/infrastructure/db/schema_store.py",
+    "core/infrastructure/db/secret_backend_store.py",
     "core/infrastructure/db/secret_storage_store.py",
     "core/infrastructure/db/step_replay_store.py",
     "core/infrastructure/db/system_settings_store.py",
     "core/infrastructure/db/worker/__init__.py",
     "core/infrastructure/db/worker/job_execution_repository.py",
+    "core/infrastructure/extension_runtime/artifact_plane_storage_quota.py",
     "core/infrastructure/extension_runtime/atomic_publish.py",
     "core/infrastructure/extension_runtime/boundary.py",
     "core/infrastructure/extension_runtime/browser_permissions.py",
@@ -630,6 +686,15 @@
     "core/infrastructure/observability/process_metrics_runtime.py",
     "core/infrastructure/observability/runtime_logging.py",
     "core/infrastructure/observability/sentry.py",
+    "core/infrastructure/platform_modules/__init__.py",
+    "core/infrastructure/platform_modules/dependencies.py",
+    "core/infrastructure/platform_modules/errors.py",
+    "core/infrastructure/platform_modules/loader.py",
+    "core/infrastructure/platform_modules/module_jobs.py",
+    "core/infrastructure/platform_modules/module_names.py",
+    "core/infrastructure/platform_modules/module_settings.py",
+    "core/infrastructure/platform_modules/registration_rollback.py",
+    "core/infrastructure/platform_modules/role_status.py",
     "core/infrastructure/public_identity.py",
     "core/infrastructure/runtime/__init__.py",
     "core/infrastructure/runtime/app_factory.py",
@@ -673,9 +738,11 @@
     "core/infrastructure/security/engine.py",
     "core/infrastructure/security/event_logger.py",
     "core/infrastructure/security/external_effect_replay_codec.py",
+    "core/infrastructure/security/forwarded_trust.py",
     "core/infrastructure/security/hmac_signatures.py",
     "core/infrastructure/security/integration.py",
     "core/infrastructure/security/models.py",
+    "core/infrastructure/security/module_secret_codec.py",
     "core/infrastructure/security/path_containment.py",
     "core/infrastructure/security/policy.py",
     "core/infrastructure/security/policy_loader.py",
@@ -685,6 +752,8 @@
     "core/infrastructure/security/scanners/injection.py",
     "core/infrastructure/security/scanners/pii.py",
     "core/infrastructure/security/scanners/secrets.py",
+    "core/infrastructure/security/secret_backend_policy.py",
+    "core/infrastructure/security/secret_backends.py",
     "core/infrastructure/security/secret_codec.py",
     "core/infrastructure/security/secret_detection.py",
     "core/infrastructure/security/secret_reference.py",
@@ -784,11 +853,107 @@
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {
+      "path": "db/migrations/20261125120000_approval_assignees_journal.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261126120000_scoped_role_users.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261126150000_external_sign_in.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261126170000_registry_account_ownership.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261126180000_workflow_account_identity.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261126190000_registry_same_account_refs.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261126200000_secret_backends.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261126210000_multilevel_scoped_roles.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261127090000_account_scoped_registry_ops.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261127130000_extensions_per_account.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261127150000_account_scoped_block_keys.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261127170000_roles_per_account.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261127190000_account_invitations.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261127210000_extension_install_requests.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261127220000_account_owner.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261128100000_workflow_launch_admissions.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261128110000_account_storage_quota.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261128120000_generated_result_cleanup.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261201120000_workflow_launch_admission_retries.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
       "path": "db/migrations/20261203120000_jobs_queue_delivery_count_columns.sql",
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {
       "path": "db/migrations/20261204180000_jobs_resume_claim_and_attention_order.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261214100000_platform_standard_tools.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261214110000_registry_owner_keys.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261214120000_registry_ids_per_account.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261214130000_default_workspace_per_account.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261215120000_user_notifications.sql",
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {

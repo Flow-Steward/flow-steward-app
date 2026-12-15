@@ -469,7 +469,17 @@ def _registry_tool_implementation(tool: dict[str, Any]) -> dict[str, Any]:
     return implementation if isinstance(implementation, dict) else {}
 
 
-def _projected_tools_for_connector(connector_id: str) -> list[dict[str, Any]]:
+def _projected_tools_for_connector(
+    connector_id: str, *, account_id: str | None = None
+) -> list[dict[str, Any]]:
+    """The live tools a connector projected, of the connector's account only.
+
+    The account is the one named, else the bound one (ADR 0084, section 11):
+    another account's connector may use the same id.
+    """
+    from core.application.registry.catalog_owner import acting_account, row_owner_key
+
+    owner = acting_account(account_id)
     registry_manager = _maybe_registry_manager()
     db_store = getattr(registry_manager, "db_store", None) if registry_manager is not None else None
     if db_store is None or not hasattr(db_store, "list_tools"):
@@ -478,6 +488,8 @@ def _projected_tools_for_connector(connector_id: str) -> list[dict[str, Any]]:
     tools = db_store.list_tools(enabled_only=False, include_trashed=False)
     projected: list[dict[str, Any]] = []
     for tool in tools:
+        if owner and isinstance(tool, dict) and row_owner_key(tool) not in {owner, ""}:
+            continue
         implementation = _registry_tool_implementation(tool)
         if (
             str(implementation.get("type") or implementation.get("kind") or "").strip() != "mcp"
@@ -520,13 +532,19 @@ def _annotate_discovered_tool_lifecycle(
         if db_store is not None and hasattr(db_store, "list_tools")
         else []
     )
+    connector_id = str(connector_row.get("connector_id") or "").strip()
+    account_id = str(connector_row.get("account_id") or "").strip()
+    from core.application.registry.catalog_owner import row_owner_key
+
+    # The connector account's own rows (and platform rows): another account's
+    # tool may use the same id (ADR 0084, section 11).
     rows_by_id = {
         str(tool.get("tool_id") or "").strip(): tool
         for tool in all_tools
-        if isinstance(tool, dict) and str(tool.get("tool_id") or "").strip()
+        if isinstance(tool, dict)
+        and str(tool.get("tool_id") or "").strip()
+        and (not account_id or row_owner_key(tool) in {account_id, ""})
     }
-    connector_id = str(connector_row.get("connector_id") or "").strip()
-    account_id = str(connector_row.get("account_id") or "").strip()
     result: list[dict[str, Any]] = []
     for discovered in discovered_tools:
         payload = dict(discovered)
@@ -640,7 +658,8 @@ def _sanitize_connector_row_for_view(
         include_deleted_actor=include_deleted_actor,
     )
     payload["projected_tools"] = _projected_tools_for_connector(
-        str(payload.get("connector_id") or "").strip()
+        str(payload.get("connector_id") or "").strip(),
+        account_id=payload["account_id"] or None,
     )
     oauth_metadata = _normalize_json_object(
         payload.get("oauth_metadata_jsonb") or payload.get("oauth_metadata")

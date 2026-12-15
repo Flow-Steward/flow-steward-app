@@ -9,6 +9,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
+from core.application.auth.config import DEFAULT_ACCOUNT_ID
 from core.application.jobs.workflow_definition_snapshot_repository import (
     WorkflowRevisionChangedError,
 )
@@ -35,14 +36,24 @@ from core.application.management.command_services_common import (
 )
 from core.application.management.guards import (
     require_account_access,
-    require_default_workflow_catalog_account,
+    require_project_permission,
+    require_workflow_permission,
+    workflow_in_scope_limit,
 )
+from core.application.registry.workflow_account import workflow_account_scope
 from core.application.workflows.workflow_start_runtime import (
+    SCHEDULED_RUN_REQUESTED_BY_KEY,
+    run_started_by,
     workflow_run_summary,
     workflow_run_summary_metadata,
 )
 from core.application.workflows.workflow_trigger_guards import workflow_trigger_transaction
 
+#: Starting a run; a person limited to chosen projects needs it in the run's project.
+_RUN_PERMISSION = "workflows.run"
+#: Changing, pausing, deleting or starting a schedule (the route's permission), checked
+#: in the schedule's own workflow for a person limited to chosen places (ADR 0076 §8b).
+_SCHEDULE_PERMISSION = "projects.write"
 _CRON_UNAVAILABLE = "Cron scheduling is unavailable"
 _SCHEDULE_ACCOUNT_REQUIRED = "Project account context is required for scheduled jobs."
 #: A schedule's name titles the jobs it starts (see workflow_run_title).
@@ -71,6 +82,22 @@ def submitted_by(scope: ScopeContext) -> dict[str, str]:
         "id": str(scope.actor_id or "").strip(),
         "kind": "service_account" if principal_type == "service_account" else "person",
     }
+
+
+def require_schedule_workflow_permission(
+    scope: ScopeContext, project: dict[str, Any], scheduled_job: dict[str, Any]
+) -> None:
+    """The schedule's own workflow decides whether a limited person may act on it.
+
+    A schedule of a workflow out of their reach (a workflow-only project that does not
+    grant it, a token allowlist without it, or no workflow at all in such a project) is
+    not revealed; otherwise the permission is the one held in that workflow, which takes
+    precedence over the project and the workspace (ADR 0076 section 8b).
+    """
+    workflow_id = str((scheduled_job or {}).get("workflow_id") or "").strip() or None
+    if not workflow_in_scope_limit(scope, project.get("id"), workflow_id):
+        raise ServiceNotFoundError(SCHEDULED_JOB_NOT_FOUND_MESSAGE)
+    require_workflow_permission(scope, project, workflow_id, _SCHEDULE_PERMISSION)
 
 
 class ProjectCommandServiceRunRequestsMixin:
@@ -102,9 +129,9 @@ class ProjectCommandServiceRunRequestsMixin:
         command = BuilderWorkflowRunInput.model_validate(command)
         workflow_id = str(workflow_id or "").strip()
         resolved = self._scope(scope, project_id=command.project_id, workflow_id=workflow_id)
-        require_default_workflow_catalog_account(resolved)
         bl = self._logger()
         project = self._require_project_in_scope(bl, command.project_id, resolved)
+        require_project_permission(resolved, project, _RUN_PERMISSION, workflow_id=workflow_id)
         require_workflow_access(resolved, workflow_id)
         config = self._project_run_config(bl, command.project_id, project=project)
         if not any(
@@ -120,12 +147,20 @@ class ProjectCommandServiceRunRequestsMixin:
         registry = RegistryManager.instance()
         from core.application.registry.workflow_lookup import get_workflow_row
 
-        workflow = get_workflow_row(registry.db_store, workflow_id) if registry.db_store else None
+        workflow = (
+            get_workflow_row(registry.db_store, workflow_id, account_id=resolved.account_id)
+            if registry.db_store
+            else None
+        )
         if not isinstance(workflow, dict):
             raise ServiceNotFoundError("Workflow not found")
         # The editor also reads deployment-global system definitions with no
         # account owner; ordinary launch does not grant mutation authority.
-        if workflow.get("account_id") or workflow.get("scope_kind") != "system":
+        if (
+            resolved.account_id != DEFAULT_ACCOUNT_ID
+            or workflow.get("account_id")
+            or workflow.get("scope_kind") != "system"
+        ):
             require_account_access(resolved, workflow)
         if workflow.get("project_id"):
             self._require_project_in_scope(bl, workflow["project_id"], resolved)
@@ -167,35 +202,37 @@ class ProjectCommandServiceRunRequestsMixin:
             if idempotency_key
             else uuid.uuid4().hex
         )
-        return self.enqueue_manual_task(
-            ProjectTaskEnqueueInput(
-                project_id=command.project_id,
-                workflow_id=workflow_id,
-                task_id=f"workflow-run-{correlation}",
-                task_summary=command.summary,
-                job_meta={
-                    "expected_workflow_revision": command.expected_revision,
-                    "submitted_by": submitted_by(resolved),
-                },
-                task_source="manual_ui",
-                entry_path="manual_ui",
-                test_mode=False,
-                inputs=command.inputs,
-                files=[
-                    ProjectTaskFileInput(
-                        input_name=row.input_name,
-                        filename=row.filename,
-                        mime_type=row.mime_type,
-                        content=row.decoded_content(),
-                    )
-                    for row in command.files
-                ],
-                idempotency_key=idempotency_key,
-            ),
-            allow_implicit_project=False,
-            trusted_internal=True,
-            scope=resolved,
+        enqueue_input = ProjectTaskEnqueueInput(
+            project_id=command.project_id,
+            workflow_id=workflow_id,
+            task_id=f"workflow-run-{correlation}",
+            task_summary=command.summary,
+            job_meta={
+                "expected_workflow_revision": command.expected_revision,
+                "submitted_by": submitted_by(resolved),
+            },
+            task_source="manual_ui",
+            entry_path="manual_ui",
+            test_mode=False,
+            inputs=command.inputs,
+            files=[
+                ProjectTaskFileInput(
+                    input_name=row.input_name,
+                    filename=row.filename,
+                    mime_type=row.mime_type,
+                    content=row.decoded_content(),
+                )
+                for row in command.files
+            ],
+            idempotency_key=idempotency_key,
         )
+        with workflow_account_scope(resolved.account_id):
+            return self.enqueue_manual_task(
+                enqueue_input,
+                allow_implicit_project=False,
+                trusted_internal=True,
+                scope=resolved,
+            )
 
     def start_mcp_workflow_run(
         self,
@@ -208,6 +245,12 @@ class ProjectCommandServiceRunRequestsMixin:
         resolved = self._scope(
             scope, project_id=command.project_id, workflow_id=command.workflow_id
         )
+        # The account is checked when the run is admitted; a limited person is refused
+        # here, before any read, in a project where their role does not run workflows.
+        if resolved.project_permissions is not None:
+            require_project_permission(
+                resolved, command.project_id, _RUN_PERMISSION, workflow_id=command.workflow_id
+            )
         self._require_operator_publication(resolved, command.project_id, command.workflow_id)
         # The queue correlation must remain stable on an idempotent retry; a
         # random task id would change the existing admission fingerprint.
@@ -227,36 +270,38 @@ class ProjectCommandServiceRunRequestsMixin:
             if idempotency_key
             else uuid.uuid4().hex
         )
-        return self.enqueue_manual_task(
-            ProjectTaskEnqueueInput(
-                project_id=command.project_id,
-                workflow_id=command.workflow_id,
-                task_id=f"workflow-run-{correlation}",
-                task_summary=workflow_run_summary(command.workflow_id),
-                job_meta={
-                    **workflow_run_summary_metadata(command.workflow_id),
-                    "submitted_by": submitted_by(resolved),
-                },
-                task_source="mcp_workflow",
-                entry_path="mcp",
-                inputs=command.inputs,
-                files=[
-                    ProjectTaskFileInput(
-                        input_name=row.input_name,
-                        filename=row.filename,
-                        mime_type=row.mime_type,
-                        content=row.decoded_content(),
-                    )
-                    for row in command.files
-                ],
-                client_context=command.client_context,
-                test_mode=command.test_mode,
-                idempotency_key=idempotency_key,
-            ),
-            allow_implicit_project=False,
-            trusted_internal=True,
-            scope=resolved,
+        enqueue_input = ProjectTaskEnqueueInput(
+            project_id=command.project_id,
+            workflow_id=command.workflow_id,
+            task_id=f"workflow-run-{correlation}",
+            task_summary=workflow_run_summary(command.workflow_id),
+            job_meta={
+                **workflow_run_summary_metadata(command.workflow_id),
+                "submitted_by": submitted_by(resolved),
+            },
+            task_source="mcp_workflow",
+            entry_path="mcp",
+            inputs=command.inputs,
+            files=[
+                ProjectTaskFileInput(
+                    input_name=row.input_name,
+                    filename=row.filename,
+                    mime_type=row.mime_type,
+                    content=row.decoded_content(),
+                )
+                for row in command.files
+            ],
+            client_context=command.client_context,
+            test_mode=command.test_mode,
+            idempotency_key=idempotency_key,
         )
+        with workflow_account_scope(resolved.account_id):
+            return self.enqueue_manual_task(
+                enqueue_input,
+                allow_implicit_project=False,
+                trusted_internal=True,
+                scope=resolved,
+            )
 
     def _require_operator_publication(
         self, resolved: ScopeContext, project_id: str, workflow_id: str
@@ -281,7 +326,11 @@ class ProjectCommandServiceRunRequestsMixin:
         from core.application.registry.workflow_lookup import get_workflow_row
 
         db = RegistryManager.instance().db_store
-        workflow = get_workflow_row(db, workflow_id) if db is not None else None
+        workflow = (
+            get_workflow_row(db, workflow_id, account_id=resolved.account_id)
+            if db is not None
+            else None
+        )
         if not isinstance(workflow, dict) or workflow.get("deleted_at"):
             raise ServiceNotFoundError("Workflow not found")
         require_operator_can_run(
@@ -394,7 +443,9 @@ class ProjectCommandServiceRunRequestsMixin:
                 "Scheduled job requires a linked explicit workflow override."
             )
 
-        require_workflow_access(resolved, selected_workflow_id)
+        require_schedule_workflow_permission(
+            resolved, project, {"workflow_id": selected_workflow_id}
+        )
 
         workflow_inputs = dict(command.inputs) if isinstance(command.inputs, dict) else {}
         admission, workflow_inputs = self._scheduled_job_admission(
@@ -464,6 +515,7 @@ class ProjectCommandServiceRunRequestsMixin:
             or str(current.get("account_id") or "") != account_id
         ):
             raise ServiceNotFoundError(SCHEDULED_JOB_NOT_FOUND_MESSAGE)
+        require_schedule_workflow_permission(resolved, project, current)
         if str(command.workflow_id).strip() != str(current.get("workflow_id") or "").strip():
             raise ServiceValidationError("Schedule editing cannot change the owning workflow.")
         values = {
@@ -560,6 +612,7 @@ class ProjectCommandServiceRunRequestsMixin:
             str(scheduled_job_id),
             account_id=account_id or None,
         )
+        require_schedule_workflow_permission(resolved, project, scheduled_job)
 
         raw_enabled = command.enabled
         if raw_enabled is None or str(raw_enabled).strip() == "":
@@ -659,6 +712,11 @@ class ProjectCommandServiceRunRequestsMixin:
         if not hasattr(bl, "delete_scheduled_job"):
             raise ServiceUnavailableError(ERR_SCHEDULED_JOBS_SCHEMA_UNAVAILABLE)
         account_id = str(project.get("account_id") or resolved.account_id or "").strip()
+        if resolved.project_permissions is not None or resolved.allowed_workflow_ids:
+            scheduled_job = self._scheduled_job(
+                bl, str(project_id), str(scheduled_job_id), account_id=account_id or None
+            )
+            require_schedule_workflow_permission(resolved, project, scheduled_job)
         try:
             deleted = bool(
                 bl.delete_scheduled_job(
@@ -695,9 +753,8 @@ class ProjectCommandServiceRunRequestsMixin:
             str(scheduled_job_id),
             account_id=account_id or None,
         )
+        require_schedule_workflow_permission(resolved, project, scheduled_job)
         scheduled_workflow_id = str((scheduled_job or {}).get("workflow_id") or "").strip()
-        if scheduled_workflow_id:
-            require_workflow_access(resolved, scheduled_workflow_id)
         self._assert_can_start_workflow(
             workflow_id=scheduled_workflow_id,
             account_id=account_id,
@@ -722,6 +779,10 @@ class ProjectCommandServiceRunRequestsMixin:
         if not updated:
             raise ServiceNotFoundError(SCHEDULED_JOB_NOT_FOUND_MESSAGE)
         scheduled_job = {**scheduled_job, **admission}
+        started_by = run_started_by(resolved)
+        if started_by is not None:
+            # "Run now" is started by the person or service account who asked for it.
+            scheduled_job[SCHEDULED_RUN_REQUESTED_BY_KEY] = started_by
         if self._run_scheduled_job_once is None:
             raise ServiceUnavailableError("Scheduled job execution is unavailable")
         result = self._run_scheduled_job_once(

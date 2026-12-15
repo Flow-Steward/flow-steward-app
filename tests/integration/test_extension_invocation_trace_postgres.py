@@ -50,10 +50,27 @@ def test_canonical_extension_invocation_trace_is_structured_and_job_scoped(
             assert constraints["extension_invocation_logs_job_id_fkey"] == (
                 "FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE"
             )
-            assert constraints["extension_invocation_logs_workflow_id_fkey"] == (
-                "FOREIGN KEY (workflow_id) REFERENCES registry_workflows(workflow_id) "
-                "ON DELETE SET NULL"
+            cur.execute(
+                """
+                SELECT c.conkey = ARRAY[local_account.attnum, local_workflow.attnum],
+                       c.confkey = ARRAY[owner_account.attnum, owner_workflow.attnum],
+                       c.confdeltype = 'n',
+                       c.confdelsetcols = ARRAY[local_workflow.attnum]
+                FROM pg_constraint c
+                JOIN pg_attribute local_account
+                  ON local_account.attrelid = c.conrelid AND local_account.attname = 'account_id'
+                JOIN pg_attribute local_workflow
+                  ON local_workflow.attrelid = c.conrelid AND local_workflow.attname = 'workflow_id'
+                JOIN pg_attribute owner_account
+                  ON owner_account.attrelid = c.confrelid AND owner_account.attname = 'account_id'
+                JOIN pg_attribute owner_workflow
+                  ON owner_workflow.attrelid = c.confrelid AND owner_workflow.attname = 'workflow_id'
+                WHERE c.conrelid = 'public.extension_invocation_logs'::regclass
+                  AND c.confrelid = 'public.registry_workflows'::regclass
+                  AND c.conname = 'extension_invocation_logs_workflow_id_fkey'
+                """
             )
+            assert cur.fetchone() == (True, True, True, True)
             for column in ("workflow_id", "group_id", "step_id"):
                 assert f"extension_invocation_logs_{column}_nonblank_check" in constraints
 
@@ -188,10 +205,13 @@ def test_canonical_extension_invocation_trace_is_structured_and_job_scoped(
         assert [span["name"] for span in extension_spans] == ["action:current"]
 
         with store.conn.cursor() as cur:
-            cur.execute("DELETE FROM registry_workflows WHERE workflow_id = %s", (workflow_id,))
+            cur.execute(
+                "DELETE FROM registry_workflows WHERE account_id = %s AND workflow_id = %s",
+                (DEFAULT_ACCOUNT_ID, workflow_id),
+            )
             cur.execute(
                 """
-                SELECT workflow_id, group_id, step_id
+                SELECT account_id::text, workflow_id, group_id, step_id
                 FROM extension_invocation_logs
                 WHERE bundle_id = %s
                 ORDER BY invocation_type
@@ -199,8 +219,8 @@ def test_canonical_extension_invocation_trace_is_structured_and_job_scoped(
                 (bundle_id,),
             )
             assert cur.fetchall() == [
-                (None, "group-a", "step-a"),
-                (None, "group-b", "step-b"),
+                (DEFAULT_ACCOUNT_ID, None, "group-a", "step-a"),
+                (DEFAULT_ACCOUNT_ID, None, "group-b", "step-b"),
             ]
 
             cur.execute("DELETE FROM jobs WHERE id = %s", (job_a,))

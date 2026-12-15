@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import pytest
 
+from core.application.jobs.workflow_wait_events import wait_notification_payload_from_result
 from core.application.orchestration.run_definition import clear_run_definition_cache
-from tests._successive_approval_graph import ApprovalGraphRun
+from core.application.workflows.workflow_definition_validation import validate_workflow_definition
+from tests._successive_approval_graph import ApprovalGraphRun, approval_rework_definition
 
 
 @pytest.fixture(autouse=True)
@@ -201,3 +203,45 @@ def test_terminal_checkpoint_precedes_new_gate_classification(monkeypatch, statu
     assert outcome.terminal
     assert not outcome.retryable
     assert "approval" not in outcome.result
+
+
+@pytest.mark.parametrize("reject_step", ["a1", "a2"], ids=["accountant", "cfo"])
+def test_rejected_approval_reenters_workflow_with_a_fresh_wait(reject_step: str) -> None:
+    definition = approval_rework_definition()
+    assert validate_workflow_definition(definition) == []
+    run = ApprovalGraphRun(loop=False, source="webhook", definition=definition)
+    run.start()
+    first = run.approval()
+    if reject_step == "a2":
+        outcome = run.resume(first["approval_id"])
+        assert outcome.status == "awaiting_approval"
+
+    rejected = run.approval()
+    assert rejected["step_id"] == reject_step
+    feedback = f"Return {reject_step} for review"
+    outcome = run.resume(rejected["approval_id"], approved=False, comment=feedback)
+    assert outcome.status == "awaiting_approval"
+    assert not outcome.terminal
+
+    current = run.approval()
+    assert current["step_id"] == "a1"
+    for field in ("approval_id", "step_execution_id", "wait_id"):
+        assert current[field] not in {first[field], rejected[field]}
+    assert outcome.result["approval"] == current
+    notice = wait_notification_payload_from_result(outcome.status, outcome.result)
+    assert {notice[field] for field in ("approval_id", "step_execution_id", "wait_id")} == {
+        current[field] for field in ("approval_id", "step_execution_id", "wait_id")
+    }
+    messages = run.snapshot().values["agent_messages"]
+    decisions = [
+        entry
+        for entry in messages
+        if entry.get("from_agent") == "human_approval_gate"
+        and entry.get("step_execution_id") == rejected["step_execution_id"]
+    ]
+    assert len(decisions) == 1
+    assert feedback in str(decisions[0])
+
+    assert run.resume(current["approval_id"]).status == "awaiting_approval"
+    assert run.approval()["step_id"] == "a2"
+    assert run.resume(run.approval()["approval_id"]).status == "completed"

@@ -30,6 +30,9 @@ def _job_report_json(payload: dict[str, Any]) -> bytes:
     )
 
 
+_FILE_CACHE_CONTROL = "private, no-store"
+
+
 def _artifact_download_headers(download: Any, size_bytes: int) -> dict[str, str]:
     """Attachment headers for a streamed artifact, from validated metadata only.
 
@@ -48,6 +51,7 @@ def _artifact_download_headers(download: Any, size_bytes: int) -> dict[str, str]
         "Content-Disposition": f"attachment; filename*=UTF-8''{encoded_filename}",
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Cache-Control": _FILE_CACHE_CONTROL,
     }
     if size_bytes > 0:
         headers["Content-Length"] = str(size_bytes)
@@ -116,7 +120,7 @@ def _text_preview_response(body: bytes, filename: str) -> Response:
         media_type="text/plain; charset=utf-8",
         headers={
             "Content-Disposition": f"inline; filename*=UTF-8''{quote(filename, safe='')}",
-            "Cache-Control": "private, max-age=300",
+            "Cache-Control": _FILE_CACHE_CONTROL,
             "Content-Security-Policy": "sandbox; default-src 'none'",
             "X-Content-Type-Options": "nosniff",
         },
@@ -134,7 +138,7 @@ def _document_preview_response(body: bytes, filename: str) -> Response:
         media_type="application/octet-stream",
         headers={
             "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename, safe='')}",
-            "Cache-Control": "private, max-age=300",
+            "Cache-Control": _FILE_CACHE_CONTROL,
             "Content-Security-Policy": "sandbox; default-src 'none'",
             "X-Content-Type-Options": "nosniff",
         },
@@ -452,7 +456,7 @@ def register_job_detail_routes(router: APIRouter, dependencies: JobDetailRouteDe
         return Response(
             content=content,
             media_type=media_type,
-            headers={"Content-Disposition": disposition},
+            headers={"Content-Disposition": disposition, "Cache-Control": _FILE_CACHE_CONTROL},
         )
 
     @router.get("/api/jobs/{job_id}/artifacts/{artifact_id}")
@@ -490,7 +494,11 @@ def register_job_detail_routes(router: APIRouter, dependencies: JobDetailRouteDe
             return service_error_response(e)
         except Exception as e:
             return api_error_response(e)
-        return RedirectResponse(url=signed_url, status_code=307)
+        return RedirectResponse(
+            url=signed_url,
+            status_code=307,
+            headers={"Cache-Control": _FILE_CACHE_CONTROL},
+        )
 
     @router.get("/api/jobs/{job_id}/artifacts/{artifact_id}/preview")
     async def api_job_artifact_preview(request: Request, job_id: str, artifact_id: str):
@@ -543,7 +551,7 @@ def register_job_detail_routes(router: APIRouter, dependencies: JobDetailRouteDe
         encoded_filename = quote(download.filename, safe="")
         headers = {
             "Content-Disposition": f"inline; filename*=UTF-8''{encoded_filename}",
-            "Cache-Control": "private, max-age=300",
+            "Cache-Control": _FILE_CACHE_CONTROL,
         }
         if content_type.startswith("image/"):
             # An image opened on its own gets no script and no origin. A PDF

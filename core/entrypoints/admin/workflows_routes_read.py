@@ -8,7 +8,12 @@ from core.entrypoints.admin.workflows_projection import *  # NOSONAR
 from core.entrypoints.admin.workflows_scope import *  # NOSONAR
 from core.entrypoints.admin.workflows_connector_catalog import *  # NOSONAR
 from core.entrypoints.admin.workflows_models import *  # NOSONAR
-from core.application.management.errors import ServiceNotFoundError
+from core.application.management.errors import ServiceNotFoundError, ServiceScopeNotFoundError
+from core.application.management.guards import (
+    require_unqualified_workflow_diagnostics,
+    workflow_export_child_authorizer,
+    workflow_has_place_limit,
+)
 from core.application.management.query_models_workflow_editor import AgentFileFormatsView
 from core.application.workflows.execution_graph import EXECUTION_GRAPH_SETTING
 from core.application.workflows.workflow_action_contract import (
@@ -36,7 +41,7 @@ def get_workflow(workflow_id: str, request: Request):
     """Get a single workflow with its steps, groups and execution graph."""
     _request_scope(request)
     db = _get_db()
-    wf, _scope = _resolve_active_workflow_scope_target(db, request, workflow_id)
+    wf, _scope = _resolve_registry_workflow_read_target(db, request, workflow_id)
     if not wf:
         raise HTTPException(status_code=404, detail=f"Workflow '{workflow_id}' not found")
     wf = _get_workflow_portability_service(db).redact_protected_workflow(dict(wf))
@@ -61,7 +66,7 @@ def get_workflow_export_policy(workflow_id: str, request: Request):
     """Return backend-owned workflow export, clone, and source visibility policy."""
     _request_scope(request)
     db = _get_db()
-    workflow, _scope = _resolve_active_workflow_scope_target(db, request, workflow_id)
+    workflow, _scope = _resolve_registry_workflow_read_target(db, request, workflow_id)
     if not workflow:
         raise HTTPException(status_code=404, detail=f"Workflow '{workflow_id}' not found")
     return _with_viewer_extension_permission(
@@ -94,9 +99,16 @@ def export_workflow_yaml(
     ``reference_only`` leaves out the agent, skill, data contract and guardrail
     definitions and names them only.
     """
-    _request_scope(request)
+    scope = _request_scope(request)
     db = _get_db()
-    workflow, scope = _resolve_workflow_scope_target(db, request, workflow_id)
+    child_allowed = workflow_export_child_authorizer(
+        scope, lambda: _project_store_for_admin_import(db)
+    )
+    if workflow_has_place_limit(scope) and (
+        child_allowed is None or not child_allowed(workflow_id)
+    ):
+        raise HTTPException(status_code=404, detail=f"Workflow '{workflow_id}' not found")
+    workflow, _scope = _resolve_workflow_scope_target(db, request, workflow_id)
     if workflow is None:
         raise HTTPException(status_code=404, detail=f"Workflow '{workflow_id}' not found")
     # AC17-R60 names an extension dependency by its portable `extension_id`, but it
@@ -111,6 +123,7 @@ def export_workflow_yaml(
             reference_only=reference_only,
             allowed_project_ids=frozenset(getattr(scope, "allowed_project_ids", None) or ()),
             allowed_workspace_ids=frozenset(getattr(scope, "allowed_workspace_ids", None) or ()),
+            child_allowed=child_allowed,
         )
     except WorkflowPortabilityError as exc:
         _raise_portability_http_error(exc)
@@ -138,7 +151,7 @@ def get_workflow_dag(workflow_id: str, request: Request):
     """Return the workflow's steps and real groups with its execution-graph edges."""
     _request_scope(request)
     db = _get_db()
-    wf, _scope = _resolve_active_workflow_scope_target(db, request, workflow_id)
+    wf, _scope = _resolve_registry_workflow_read_target(db, request, workflow_id)
     if not wf:
         raise HTTPException(status_code=404, detail=f"Workflow '{workflow_id}' not found")
     portability = _get_workflow_portability_service(db)
@@ -188,7 +201,7 @@ def get_workflow_canvas_graph(workflow_id: str, request: Request):
     """Return a step-level workflow canvas graph for the production builder."""
     scope = _request_scope(request)
     db = _get_db()
-    wf, _scope = _resolve_active_workflow_scope_target(db, request, workflow_id)
+    wf, _scope = _resolve_registry_workflow_read_target(db, request, workflow_id)
     if not wf:
         raise HTTPException(status_code=404, detail=f"Workflow '{workflow_id}' not found")
     portability = _get_workflow_portability_service(db)
@@ -247,7 +260,7 @@ def get_workflow_contract(workflow_id: str, request: Request):
     """
     _request_scope(request)
     db = _get_db()
-    wf, _scope = _resolve_active_workflow_scope_target(db, request, workflow_id)
+    wf, _scope = _resolve_registry_workflow_read_target(db, request, workflow_id)
     if not wf:
         raise HTTPException(status_code=404, detail=f"Workflow '{workflow_id}' not found")
     try:
@@ -290,6 +303,13 @@ def _operator_editor_view(workflow: dict, interface: Any) -> dict[str, Any]:
     return {**view.model_dump(mode="json"), "compatibility": compatibility_tables()}
 
 
+def _require_unqualified_workflow_diagnostics(request: Request) -> None:
+    try:
+        require_unqualified_workflow_diagnostics(_request_scope(request))
+    except ServiceScopeNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 @router.get(
     "/{workflow_id}/contract-validation",
     responses={
@@ -303,7 +323,7 @@ def _operator_editor_view(workflow: dict, interface: Any) -> dict[str, Any]:
 )
 def get_workflow_contract_validation(workflow_id: str, request: Request):
     """Validate workflow readiness for enable/test/invoke operations."""
-    _request_scope(request)
+    _require_unqualified_workflow_diagnostics(request)
     db = _get_db()
     workflow, scope = _resolve_workflow_scope_target(db, request, workflow_id)
     if workflow is None:
@@ -333,7 +353,7 @@ def validate_workflow(workflow_id: str, request: Request):
     Alias for contract-validation that returns the issues array directly so
     UI and E2E tests can consume a stable ``[{type, message, ...}]`` shape.
     """
-    _request_scope(request)
+    _require_unqualified_workflow_diagnostics(request)
     db = _get_db()
     workflow, scope = _resolve_workflow_scope_target(db, request, workflow_id)
     if workflow is None:
@@ -363,7 +383,7 @@ def get_workflow_suggestions(workflow_id: str, request: Request):
     Derives suggestions from the contract-validation result.  Each suggestion
     describes an action that would resolve a detected issue.
     """
-    _request_scope(request)
+    _require_unqualified_workflow_diagnostics(request)
     db = _get_db()
     workflow, scope = _resolve_workflow_scope_target(db, request, workflow_id)
     if workflow is None:
@@ -407,11 +427,14 @@ def list_callable_workflows(
     scope = _request_scope(request)
     db = _get_db()
     # Definitions included: the files a child returns are its steps' settings.
-    rows = db.list_workflows(include_definitions=True) or []
+    visible_ids = _registry_workflow_read_ids(db, scope)
+    rows = _list_registry_workflow_rows(db, visible_ids, include_definitions=True) or []
     excluded = str(exclude_workflow_id or "").strip()
     service = WorkflowInterfaceService()
     workflows: list[dict[str, Any]] = []
     for row in rows:
+        if visible_ids is not None and row.get("workflow_id") not in visible_ids:
+            continue
         item = _callable_workflow_row(row, scope, excluded, enabled_only, service)
         if item is not None:
             workflows.append(item)

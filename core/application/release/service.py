@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Literal, Protocol, Self, cast
-
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from typing import TYPE_CHECKING, Any, Literal
 
 from core.application.lifecycle.errors import LifecycleError
 from core.application.maintenance.contracts import MaintenanceStatusResult
@@ -18,6 +16,12 @@ from core.application.release.installed_origin import (
     InstalledReleaseOriginPort,
     SourceInstallationOrigin,
 )
+from core.application.release.platform_modules import (
+    ModuleActivator,
+    NoModuleActivator,
+    highest_staged_modules,
+    select_staged_modules,
+)
 from core.application.release.selector import (
     _INSTALLED_CONTEXT_MISMATCH_REMEDIATION,
     _TARGET_CONTEXT_MISMATCH_CAUSE,
@@ -26,6 +30,24 @@ from core.application.release.selector import (
     ReleaseDiscoveryPort,
     ReleaseResolverPort,
     ReleaseStatePort,
+)
+from core.application.release.service_models import (
+    _SUPPORTED_RELEASE_PLATFORMS,
+    DeploymentProfile,
+    PreparedReleaseUpgrade,
+    ReleaseActivatorPort,
+    ReleaseCheckRequest,
+    ReleaseInfoRequest,
+    ReleaseInstallRequest,
+    ReleaseMaintenancePort,
+    ReleaseModulesApplyRequest,
+    ReleaseModulesListRequest,
+    ReleaseModulesResult,
+    ReleasePlatform,
+    ReleaseResult,
+    ReleaseTransitionBinding,
+    ReleaseUpgradeRequest,
+    release_platform_for_machine,
 )
 from core.application.release.upgrade_review import (
     MAINTENANCE_DISABLE_COMMAND as _MAINTENANCE_DISABLE_COMMAND,
@@ -39,169 +61,6 @@ _MAINTENANCE_ENABLE_COMMAND = "flow-steward maintenance enable --confirm"
 _BACKUP_CREATE_COMMAND = "flow-steward backup create"
 _DATABASE_PREFLIGHT_COMMAND = "flow-steward database preflight"
 _DATABASE_UPGRADE_COMMAND = "flow-steward database upgrade --maintenance-confirmed --confirm"
-_LINUX_AMD64 = "linux/amd64"
-_LINUX_ARM64 = "linux/arm64"
-_SUPPORTED_RELEASE_PLATFORMS = frozenset({_LINUX_AMD64, _LINUX_ARM64})
-DeploymentProfile = Literal["compact", "scalable"]
-ReleasePlatform = Literal["linux/amd64", "linux/arm64"]
-
-
-class _ClosedModel(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-
-class ReleaseInfoRequest(_ClosedModel):
-    """Read-only installed-release request."""
-
-
-class ReleaseCheckRequest(_ClosedModel):
-    """Read-only stable GitHub Release check request."""
-
-
-class ReleaseInstallRequest(_ClosedModel):
-    """Select the exact official identity required by an installer invocation."""
-
-    discover_latest: bool
-
-
-def release_platform_for_machine(machine: str) -> ReleasePlatform:
-    """Normalize the supported host architectures once for all release consumers."""
-    architecture = str(machine or "").strip().lower()
-    if architecture in {"x86_64", "amd64"}:
-        return cast(ReleasePlatform, _LINUX_AMD64)
-    if architecture in {"aarch64", "arm64"}:
-        return cast(ReleasePlatform, _LINUX_ARM64)
-    raise LifecycleError.stable_failure(
-        code="unsupported_release_architecture",
-        cause=f"Official releases do not support host architecture {architecture or 'unknown'}.",
-        remediation="Run Flow Steward on a Linux amd64 or arm64 host.",
-        step="release_platform",
-    )
-
-
-class ReleaseUpgradeRequest(_ClosedModel):
-    """Closed public inputs for a forward-only official release activation."""
-
-    target_version: str = ""
-    dry_run: bool = False
-    skip_db_backup: bool = False
-    timeout_seconds: int = Field(default=1800, ge=1, le=3600)
-
-    @model_validator(mode="after")
-    def validate_target_version(self) -> Self:
-        if self.target_version:
-            ReleaseVersion.parse(self.target_version)
-        return self
-
-
-class ReleaseTransitionBinding(_ClosedModel):
-    """Immutable source origin and exact official target approved by review."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    installed_origin: SourceInstallationOrigin
-    configuration_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-    release_repository: str
-    deployment_profile: DeploymentProfile
-    platform: ReleasePlatform
-    target_release: ReleaseIdentity
-
-    @model_validator(mode="after")
-    def validate_consistency(self) -> Self:
-        origin = self.installed_origin
-        if (
-            self.configuration_sha256 != origin.configuration_sha256
-            or self.release_repository != origin.release_repository
-            or self.deployment_profile != origin.deployment_profile
-            or self.platform != origin.platform
-            or self.target_release.profile != self.deployment_profile
-            or self.target_release.platform != self.platform
-        ):
-            raise ValueError("source transition binding fields must describe one exact context")
-        return self
-
-
-class PreparedReleaseUpgrade(_ClosedModel):
-    """Exact, immutable release selection approved by the operator review."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    installed_release: ReleaseIdentity | None
-    target_release: ReleaseIdentity
-    transition_binding: ReleaseTransitionBinding | None = None
-    release_source: str
-    deployment_profile: DeploymentProfile
-    platform: ReleasePlatform
-    dry_run: bool = False
-    skip_db_backup: bool = False
-    timeout_seconds: int = Field(
-        default=ReleaseUpgradeRequest.model_fields["timeout_seconds"].default, ge=1, le=3600
-    )
-
-    @model_validator(mode="after")
-    def validate_origin_binding(self) -> Self:
-        if (self.installed_release is None) == (self.transition_binding is None):
-            raise ValueError(
-                "prepared release upgrade must bind one official or source installed origin"
-            )
-        if self.transition_binding is not None:
-            binding = self.transition_binding
-            if (
-                binding.target_release != self.target_release
-                or binding.deployment_profile != self.deployment_profile
-                or binding.platform != self.platform
-            ):
-                raise ValueError("prepared source transition does not match its exact target")
-        return self
-
-
-class ReleaseResult(_ClosedModel):
-    """Secret-free result shared by info, check, and upgrade."""
-
-    status: Literal[
-        "installed",
-        "current",
-        "upgrade_available",
-        "transition_available",
-        "check_unavailable",
-        "upgrade_pending",
-        "planned",
-        "already_current",
-        "upgraded",
-        "migration_required",
-    ]
-    active_environment: Literal["development", "production"] | None = None
-    installed_origin: Literal["official", "source"] | None = None
-    source_commit_sha: str = ""
-    deployment_profile: DeploymentProfile | None = None
-    platform: ReleasePlatform | None = None
-    current_version: str = ""
-    current_release: ReleaseIdentity | None = None
-    target_version: str = ""
-    target_release: ReleaseIdentity | None = None
-    release_source: str = ""
-    detail: str = ""
-    remediation: str = ""
-    dry_run: bool = False
-    preflight: dict[str, object] = Field(default_factory=dict)
-    operation_id: str | None = None
-    log_path: str | None = None
-    maintenance_status: MaintenanceStatusResult | None = None
-    next_steps: tuple[str, ...] = ()
-
-
-class ReleaseMaintenancePort(Protocol):
-    def status(self) -> MaintenanceStatusResult: ...
-
-
-class ReleaseActivatorPort(Protocol):
-    def activate(
-        self,
-        release: ReleaseIdentity,
-        *,
-        timeout_seconds: int,
-        **operation_sinks: object,
-    ) -> ReleaseResult: ...
 
 
 class ReleaseService:
@@ -262,6 +121,92 @@ class ReleaseService:
             ),
             step="clone_prerequisite",
         )
+
+    def modules_list(self, request: ReleaseModulesListRequest) -> ReleaseModulesResult:
+        """ADR 0082 §5: the active set and every staged artifact; changes nothing."""
+        del request
+        modules = self._module_activator()
+        if not modules.supports_activation:
+            return ReleaseModulesResult(
+                deployment_profile=self.profile,
+                detail=str(getattr(modules, "unavailable_reason", "") or "").strip()
+                or "This deployment cannot activate platform modules.",
+            )
+        active = modules.installed_set()
+        staged = modules.staged_modules()
+        highest = highest_staged_modules(staged) if staged else ()
+        return ReleaseModulesResult(
+            deployment_profile=self.profile,
+            activation_supported=True,
+            active_modules=active,
+            staged_modules=staged,
+            next_steps=(
+                ("flow-steward release modules-apply --confirm",)
+                if highest and highest != active
+                else ()
+            ),
+        )
+
+    def module_upgrade_request(self, request: ReleaseModulesApplyRequest) -> ReleaseUpgradeRequest:
+        """Translate a module change into the journaled upgrade of the installed release.
+
+        The target release is the installed one, so the workflow runs its module-only
+        path: maintenance, backup, stop the roles, write the list, database upgrade,
+        start the roles, health check, reopen (ADR 0082 §5.6).
+        """
+        origin = self._load_origin()
+        if origin.kind != "official":
+            raise LifecycleError.stable_failure(
+                code="release_modules_source_installation",
+                cause=(
+                    "A platform-module change keeps the installed official release; this "
+                    "installation was built from source and has none."
+                ),
+                remediation=(
+                    "Move this installation to an official release with flow-steward "
+                    "release upgrade first, then change its platform modules."
+                ),
+                step="release_policy",
+            )
+        installed = origin.release.version
+        if request.restore_previous:
+            return ReleaseUpgradeRequest(target_version=installed, restore_previous_modules=True)
+        modules = self._module_activator()
+        if not modules.supports_activation:
+            reason = str(getattr(modules, "unavailable_reason", "") or "").strip()
+            raise LifecycleError.stable_failure(
+                code="release_modules_unsupported",
+                cause=" ".join(
+                    part
+                    for part in ("This deployment cannot activate platform modules.", reason)
+                    if part
+                ),
+                remediation="Run this command where the deployment's runtime directory is managed.",
+                step="release_policy",
+            )
+        staged = modules.staged_modules()
+        selection = tuple(item.strip() for item in request.modules.split(",") if item.strip())
+        target = (
+            select_staged_modules(staged, selection)
+            if selection
+            else highest_staged_modules(staged)
+        )
+        if not target:
+            raise LifecycleError.stable_failure(
+                code="release_modules_none_staged",
+                cause="No platform module is staged on this deployment.",
+                remediation=(
+                    "Let the deployment manager stage the platform modules, then run "
+                    "flow-steward release modules-list."
+                ),
+                step="release_policy",
+            )
+        return ReleaseUpgradeRequest(target_version=installed, target_modules=target)
+
+    def _module_activator(self) -> ModuleActivator:
+        if self.workflow is None:
+            return NoModuleActivator(reason="This CLI has no journaled release-upgrade workflow.")
+        return self.workflow.modules
 
     def info(self, request: ReleaseInfoRequest) -> ReleaseResult:
         del request
@@ -415,6 +360,8 @@ class ReleaseService:
                 dry_run=request.dry_run,
                 skip_db_backup=request.skip_db_backup,
                 timeout_seconds=request.timeout_seconds,
+                target_modules=request.target_modules,
+                restore_previous_modules=request.restore_previous_modules,
             )
         installed, target, source = self._select_upgrade(request)
         return PreparedReleaseUpgrade(
@@ -426,6 +373,8 @@ class ReleaseService:
             dry_run=request.dry_run,
             skip_db_backup=request.skip_db_backup,
             timeout_seconds=request.timeout_seconds,
+            target_modules=request.target_modules,
+            restore_previous_modules=request.restore_previous_modules,
         )
 
     def review_upgrade(self, prepared: PreparedReleaseUpgrade) -> dict[str, object]:
@@ -634,6 +583,8 @@ class ReleaseService:
             dry_run=request.dry_run,
             skip_db_backup=request.skip_db_backup,
             timeout_seconds=request.timeout_seconds,
+            target_modules=request.target_modules,
+            restore_previous_modules=request.restore_previous_modules,
         )
 
     def _load_transition_handoff(self) -> object | None:

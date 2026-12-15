@@ -6,8 +6,8 @@ import contextlib
 import hashlib
 import json
 import tempfile
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -183,6 +183,7 @@ def materialize_dataset_representation(
     *,
     content_type: str,
     max_size_bytes: int,
+    write_guard: Callable[[str, int], AbstractContextManager[None]] | None = None,
 ) -> dict[str, Any]:
     """Create or reuse a bounded immutable representation of a canonical dataset."""
     dataset_id = str(dataset_meta.get("dataset_id") or "").strip()
@@ -224,10 +225,11 @@ def materialize_dataset_representation(
     if cached is not None:
         return cached
 
-    with contextlib.suppress(Exception):
-        storage.delete(body_key)
-    with contextlib.suppress(Exception):
-        storage.delete(metadata_key)
+    if write_guard is None:
+        with contextlib.suppress(Exception):
+            storage.delete(body_key)
+        with contextlib.suppress(Exception):
+            storage.delete(metadata_key)
 
     try:
         with (
@@ -261,38 +263,49 @@ def materialize_dataset_representation(
             representation_size = bounded_output.size_bytes
             if Path(output.name).stat().st_size != representation_size:
                 raise RuntimeError("dataset representation size verification failed")
-            stored = _put_file_to_storage(
-                storage,
-                body_key,
-                output.name,
-                content_type=NDJSON_CONTENT_TYPE,
-                max_size_bytes=max_size,
+            guard = (
+                write_guard(body_key, representation_size)
+                if write_guard is not None
+                else contextlib.nullcontext()
             )
-            representation = {
-                **dataset_meta,
-                "object_key": body_key,
-                "filename": "rows.ndjson",
-                "content_type": NDJSON_CONTENT_TYPE,
-                "encoding": "ndjson",
-                "format": "ndjson",
-                "size_bytes": int(stored.get("size_bytes") or representation_size),
-                "sha256": str(stored.get("sha256") or "").strip() or _sha256_file(output.name),
-                "source_sha256": source_sha256,
-            }
-            source_schema = dataset_meta.get("schema")
-            if isinstance(source_schema, dict) and isinstance(source_schema.get("columns"), list):
-                representation["schema"] = {"columns": list(source_schema["columns"])}
-        storage.put(
-            metadata_key,
-            json.dumps(representation, ensure_ascii=False, separators=(",", ":")).encode("utf-8"),
-            content_type="application/json",
-        )
+            with guard:
+                stored = _put_file_to_storage(
+                    storage,
+                    body_key,
+                    output.name,
+                    content_type=NDJSON_CONTENT_TYPE,
+                    max_size_bytes=max_size,
+                )
+                representation = {
+                    **dataset_meta,
+                    "object_key": body_key,
+                    "filename": "rows.ndjson",
+                    "content_type": NDJSON_CONTENT_TYPE,
+                    "encoding": "ndjson",
+                    "format": "ndjson",
+                    "size_bytes": int(stored.get("size_bytes") or representation_size),
+                    "sha256": str(stored.get("sha256") or "").strip() or _sha256_file(output.name),
+                    "source_sha256": source_sha256,
+                }
+                source_schema = dataset_meta.get("schema")
+                if isinstance(source_schema, dict) and isinstance(
+                    source_schema.get("columns"), list
+                ):
+                    representation["schema"] = {"columns": list(source_schema["columns"])}
+                storage.put(
+                    metadata_key,
+                    json.dumps(representation, ensure_ascii=False, separators=(",", ":")).encode(
+                        "utf-8"
+                    ),
+                    content_type="application/json",
+                )
         return representation
     except Exception:
-        with contextlib.suppress(Exception):
-            storage.delete(body_key)
-        with contextlib.suppress(Exception):
-            storage.delete(metadata_key)
+        if write_guard is None:
+            with contextlib.suppress(Exception):
+                storage.delete(body_key)
+            with contextlib.suppress(Exception):
+                storage.delete(metadata_key)
         raise
 
 

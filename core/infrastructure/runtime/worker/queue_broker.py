@@ -63,6 +63,8 @@ _DEFAULT_RABBITMQ_HEARTBEAT_SECONDS = 0
 _EXCHANGE = ""  # default exchange (direct routing via queue name)
 
 _READY_QUEUE = "platform.projects.ready"
+_DEFERRED_READY_QUEUE = f"{_READY_QUEUE}.deferred"
+_DEFERRED_READY_DELAY_MS = 250
 
 
 def _rabbitmq_heartbeat_seconds() -> int:
@@ -209,6 +211,26 @@ def _publish_ready_hint(
                 enqueued_at=enqueued_at,
             )
         ).encode(),
+        mandatory=True,
+        properties=_ready_message_properties(),
+    )
+
+
+def _publish_deferred_ready_hint(channel: Any, body: bytes) -> None:
+    """Let the broker delay the ready hint while workers handle other projects."""
+    channel.queue_declare(
+        queue=_DEFERRED_READY_QUEUE,
+        durable=True,
+        arguments={
+            "x-message-ttl": _DEFERRED_READY_DELAY_MS,
+            "x-dead-letter-exchange": _EXCHANGE,
+            "x-dead-letter-routing-key": _READY_QUEUE,
+        },
+    )
+    channel.basic_publish(
+        exchange=_EXCHANGE,
+        routing_key=_DEFERRED_READY_QUEUE,
+        body=body,
         mandatory=True,
         properties=_ready_message_properties(),
     )

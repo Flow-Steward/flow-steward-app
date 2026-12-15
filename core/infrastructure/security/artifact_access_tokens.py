@@ -69,6 +69,7 @@ def issue_artifact_access_token(
     method: str,
     now: datetime | None = None,
     ttl_seconds: int = _DEFAULT_TTL_SECONDS,
+    max_size_bytes: int | None = None,
 ) -> str:
     """Return a token for exactly this object, kind and method, or "" with no key."""
     key = _signing_key()
@@ -85,6 +86,10 @@ def issue_artifact_access_token(
     }
     if not claims["object_id"] or not claims["kind"] or not claims["method"]:
         raise ArtifactAccessTokenError("An artifact access token needs an object, kind and method")
+    if claims["method"] == "PUT" and max_size_bytes is not None:
+        if type(max_size_bytes) is not int or max_size_bytes <= 0:
+            raise ArtifactAccessTokenError("Upload size limit must be a positive integer")
+        claims["max_size_bytes"] = max_size_bytes
     payload = json.dumps(claims, sort_keys=True, separators=(",", ":")).encode("utf-8")
     signature = hmac.new(key, payload, hashlib.sha256).digest()
     return f"{_b64url(payload)}.{_b64url(signature)}"

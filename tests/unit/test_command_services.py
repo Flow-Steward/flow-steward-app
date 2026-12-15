@@ -870,7 +870,13 @@ class TestApprovalCommandService:
         )
 
     def test_canonical_decision_records_marker_in_its_pinned_transaction(self):
-        marker_transaction = object()
+        # The pinned transaction also answers the approver lookup: no step of the
+        # workflow is restricted, so the decision goes ahead.
+        cursor = MagicMock()
+        cursor.fetchall.return_value = []
+        cursor.fetchone.return_value = None
+        marker_transaction = MagicMock()
+        marker_transaction.cursor.return_value.__enter__.return_value = cursor
         bl = SimpleNamespace(conn=MagicMock())
         service = ApprovalCommandService(
             resume_shutdown_in_progress=lambda: False,
@@ -916,9 +922,12 @@ class TestApprovalCommandService:
         )
         service._record_in_progress_marker = MagicMock()
 
+        # The pinned transaction answers the approver lookup with no restricted step.
+        transaction = MagicMock()
+        transaction.cursor.return_value.__enter__.return_value.fetchall.return_value = []
         resume_row = service._persist_canonical_decision(
             bl=bl,
-            transaction_conn=object(),
+            transaction_conn=transaction,
             row={
                 "id": "job-atomic",
                 "project_id": "project-1",
@@ -3828,7 +3837,12 @@ class TestJobCommandService:
         assert enqueue_task.call_args.kwargs["project_name"] == "alpha"
         assert enqueue_task.call_args.kwargs["project_config"] == {"project_name": "alpha"}
         assert enqueue_task.call_args.kwargs["extra_state"] == {"workflow_id": "wf-1"}
-        assert enqueue_task.call_args.kwargs["meta"] == {"source_job_id": 15}
+        # Marked as a rerun of job 15: launch admission counts it as a job restart
+        # against the account launch limits.
+        assert enqueue_task.call_args.kwargs["meta"] == {
+            "source_job_id": 15,
+            "rerun_from_job_id": "15",
+        }
         assert enqueue_task.call_args.kwargs["replay_snapshot"] == replay_snapshot
         assert enqueue_task.call_args.kwargs["test_mode"] is True
         build_rerun_workflow_selection.assert_called_once_with(
@@ -4914,7 +4928,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -4999,7 +5013,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -5048,7 +5062,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -5082,7 +5096,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -5125,7 +5139,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -5178,7 +5192,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda _extension_id: (None, None),
+            resolve_extension_runtime_record=lambda _extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *_args, **_kwargs: "extension",
             extension_operation_failure_status=lambda _invocation: 502,
@@ -5209,7 +5223,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -5258,7 +5272,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -5302,7 +5316,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -5343,7 +5357,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -5379,7 +5393,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -5430,7 +5444,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -5488,7 +5502,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -5577,7 +5591,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -5619,7 +5633,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -5664,7 +5678,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -5715,7 +5729,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: MagicMock(),
             get_operation_store=lambda: MagicMock(),
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -5779,7 +5793,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -5876,7 +5890,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -5977,7 +5991,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -6084,7 +6098,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -6217,7 +6231,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -6320,7 +6334,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -6389,7 +6403,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -6518,7 +6532,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -6599,7 +6613,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -6653,7 +6667,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -6697,7 +6711,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -6743,7 +6757,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -6788,7 +6802,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -6981,7 +6995,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda _: (None, None),
+            resolve_extension_runtime_record=lambda _, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda _: 502,
@@ -7104,7 +7118,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -7227,7 +7241,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -7323,7 +7337,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -7374,7 +7388,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -7423,7 +7437,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -7494,7 +7508,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -7599,7 +7613,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -7725,7 +7739,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -7820,7 +7834,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -7884,7 +7898,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -7971,7 +7985,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -8125,7 +8139,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -8222,7 +8236,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -8343,7 +8357,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -8468,7 +8482,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -8539,7 +8553,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -8656,7 +8670,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -8704,7 +8718,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -8731,7 +8745,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (extension, bl),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (extension, bl),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "platform",
             extension_operation_failure_status=lambda invocation: 502,
@@ -8769,7 +8783,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (extension, bl),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (extension, bl),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "platform",
             extension_operation_failure_status=lambda invocation: 502,
@@ -8842,7 +8856,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (extension, bl),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (extension, bl),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 400,
@@ -8918,7 +8932,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (extension, bl),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (extension, bl),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "platform",
             extension_operation_failure_status=lambda invocation: 502,
@@ -8956,7 +8970,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (extension, bl),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (extension, bl),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "platform",
             extension_operation_failure_status=lambda invocation: 502,
@@ -8995,7 +9009,10 @@ class TestExtensionCommandServices:
             get_logger=lambda: identity_store,
             get_operation_store=lambda: identity_store,
             get_project_by_id=project_getter,
-            resolve_extension_runtime_record=lambda extension_id: (extension, identity_store),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (
+                extension,
+                identity_store,
+            ),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "platform",
             extension_operation_failure_status=lambda invocation: 502,
@@ -9083,7 +9100,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (extension, bl),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (extension, bl),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -9195,7 +9212,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (extension, bl),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (extension, bl),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -9283,7 +9300,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (extension, bl),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (extension, bl),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -9398,7 +9415,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (extension, bl),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (extension, bl),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -9466,7 +9483,7 @@ class TestExtensionCommandServices:
         return ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (extension, bl),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (extension, bl),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -9753,11 +9770,12 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (extension, bl),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (extension, bl),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
             artifact_plane=plane,
+            authorize_artifact_input=MagicMock(),
         )
         body = ExtensionActionRequest(
             input={"object_key": "in.csv"},
@@ -9812,7 +9830,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (extension, bl),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (extension, bl),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -9860,7 +9878,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (extension, bl),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (extension, bl),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -9900,7 +9918,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -9922,7 +9940,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -9955,7 +9973,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -9997,7 +10015,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (None, None),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (None, None),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "extension",
             extension_operation_failure_status=lambda invocation: 502,
@@ -10035,7 +10053,7 @@ class TestExtensionCommandServices:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda extension_id: (extension, bl),
+            resolve_extension_runtime_record=lambda extension_id, **_kwargs: (extension, bl),
             extension_identifier=lambda payload: str((payload or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *args, **kwargs: "platform",
             extension_operation_failure_status=lambda invocation: 502,
@@ -10170,6 +10188,15 @@ class TestExtensionCommandServices:
             create_artifact=MagicMock(),
         )
 
+    @staticmethod
+    def _artifact_tool_service(bl, plane):
+        # These tests exercise grant preparation after source access is authorized.
+        return ToolExecutionService(
+            get_logger=lambda: bl,
+            artifact_plane=plane,
+            authorize_artifact_input=MagicMock(),
+        )
+
     def test_invoke_extension_denies_foreign_read_artifact(self):
         # FS-DEEP-CAND-023: caller-supplied READ artifact id owned by another
         # account must be rejected before a presigned URL is minted.
@@ -10187,7 +10214,7 @@ class TestExtensionCommandServices:
                 }
             }
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         _raises_input_10225_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_inputs=["art_foreign"]
@@ -10214,7 +10241,7 @@ class TestExtensionCommandServices:
                 }
             }
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         _raises_input_10252_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_outputs=["art_foreign"]
@@ -10241,7 +10268,7 @@ class TestExtensionCommandServices:
                 }
             }
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         _raises_input_10279_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_outputs=["art_finalized"]
@@ -10271,7 +10298,7 @@ class TestExtensionCommandServices:
         plane.artifact_upload_stat = MagicMock(
             return_value={"key": "artifacts/art_pending/blob", "size_bytes": 8}
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         _raises_input_10312_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_outputs=["art_pending"]
@@ -10292,7 +10319,7 @@ class TestExtensionCommandServices:
             "required_scopes": ["extension:invoke"],
         }
         plane = self._artifact_plane_with({})
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         _raises_input_10336_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_inputs=["art_missing"]
@@ -10336,7 +10363,7 @@ class TestExtensionCommandServices:
                 "sha256": hashlib.sha256(b"owned").hexdigest(),
             }
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         with patch(
             "core.infrastructure.extension_runtime.extension_runtime.run_extension_invocation",
@@ -10398,7 +10425,7 @@ class TestExtensionCommandServices:
                 }
             }
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         _raises_input_10442_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_inputs=["art_same"], artifact_outputs=["art_same"]
@@ -10433,7 +10460,7 @@ class TestExtensionCommandServices:
             "enabled": True,
             "required_scopes": ["extension:invoke"],
         }
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         _raises_input_10483_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_inputs=[handle.artifact_id]
@@ -10490,7 +10517,7 @@ class TestExtensionCommandServices:
             "enabled": True,
             "required_scopes": ["extension:invoke"],
         }
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         # What the subprocess was handed is the whole question here, so whatever the
         # stubbed invocation returns afterwards is not this test's business.
@@ -10543,7 +10570,7 @@ class TestExtensionCommandServices:
                 return_value="file:///tmp/artifacts/art_file/blob?method=GET"
             ),
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         _raises_input_10525_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_inputs=["art_file"]
@@ -10578,7 +10605,7 @@ class TestExtensionCommandServices:
             "enabled": True,
             "required_scopes": ["extension:invoke"],
         }
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         _raises_input_10563_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_inputs=[handle.artifact_id]
@@ -10612,7 +10639,7 @@ class TestExtensionCommandServices:
                 return_value="inmemory://artifacts/art_memory/blob?method=GET"
             ),
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         _raises_input_10600_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_inputs=["art_memory"]
@@ -10740,7 +10767,7 @@ class TestExtensionCommandServices:
         extension["enabled"] = True
         extension["required_scopes"] = ["extension:invoke"]
         bl.get_extension.return_value = extension
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         payload = service.invoke_extension(
             "acme.artifact-bridge",
@@ -10818,7 +10845,7 @@ class TestExtensionCommandServices:
         extension["enabled"] = True
         extension["required_scopes"] = ["extension:invoke"]
         bl.get_extension.return_value = extension
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         payload = service.invoke_extension(
             "acme.dataset-bridge",
@@ -10879,7 +10906,7 @@ class TestExtensionCommandServices:
         extension["enabled"] = True
         extension["required_scopes"] = ["extension:invoke"]
         bl.get_extension.return_value = extension
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         _raises_input_10876_1 = ExtensionInvokeRequest(
             request={"action": "bridge"},
@@ -10947,7 +10974,7 @@ class TestExtensionCommandServices:
         extension["enabled"] = True
         extension["required_scopes"] = ["extension:invoke"]
         bl.get_extension.return_value = extension
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         _raises_input_10948_1 = ExtensionInvokeRequest(
             request={"action": "bridge"},
@@ -11004,7 +11031,7 @@ class TestExtensionCommandServices:
                 }
             }
         )
-        service = ToolExecutionService(get_logger=lambda: bl, artifact_plane=plane)
+        service = self._artifact_tool_service(bl, plane)
 
         _raises_input_11011_1 = ExtensionInvokeRequest(
             request={"action": "run"}, artifact_inputs=["art_p9"]
@@ -12673,29 +12700,108 @@ class TestProjectCommandService:
         with pytest.raises(ServiceForbiddenError, match="Admin role required"):
             service.update_project_workflows(7, _raises_input_12912_1, scope=_raises_input_12912_2)
 
-    def test_update_project_workflows_rejects_foreign_account_global_catalog_access(self):
-        foreign_account_id = "11111111-1111-1111-1111-111111111111"
+    def test_update_project_workflows_links_a_second_accounts_own_workflow(self):
+        # Every account links its own workflows (ADR 0084): an administrator of a
+        # second account is not refused, and the choices and lookups are read in
+        # that account, never the installation account.
+        from core.application.registry.workflow_account import bound_workflow_account
+
+        second_account_id = "11111111-1111-1111-1111-111111111111"
         bl = MagicMock()
         bl.get_project.return_value = {
             "id": 7,
-            "name": "dormant tenant project",
-            "account_id": foreign_account_id,
+            "name": "second account project",
+            "account_id": second_account_id,
         }
-        list_workflow_choices = MagicMock(return_value=[{"workflow_id": "global-workflow"}])
+        bound_during_lookup: list[str | None] = []
+
+        def _get_workflow(workflow_id):
+            bound_during_lookup.append(bound_workflow_account())
+            return {"workflow_id": workflow_id, "account_id": second_account_id}
+
+        bl.get_workflow.side_effect = _get_workflow
+        list_workflow_choices = MagicMock(return_value=[{"workflow_id": "own-workflow"}])
         service = ProjectCommandService(
             get_logger=lambda: bl,
-            resolve_workflow_selection=lambda *args, **kwargs: ("global-workflow", "explicit"),
+            resolve_workflow_selection=lambda *args, **kwargs: ("own-workflow", "explicit"),
             list_workflow_choices=list_workflow_choices,
         )
 
-        _raises_input_12937_1 = ProjectWorkflowBindingsInput(
-            workflow_ids=["global-workflow"], operator_default_workflow_id="global-workflow"
+        service.update_project_workflows(
+            7,
+            ProjectWorkflowBindingsInput(
+                workflow_ids=["own-workflow"], operator_default_workflow_id="own-workflow"
+            ),
+            scope=ScopeContext(
+                account_id=second_account_id, actor_id="second-admin", principal_type="admin"
+            ),
         )
-        _raises_input_12937_2 = ScopeContext(
-            account_id=foreign_account_id, actor_id="foreign-admin", principal_type="admin"
+
+        assert {
+            entry.kwargs.get("account_id") for entry in list_workflow_choices.call_args_list
+        } == {second_account_id}
+        assert bound_during_lookup and set(bound_during_lookup) == {second_account_id}
+        assert bl.save_project_workflows.call_args.args[1] == ["own-workflow"]
+
+    def test_update_project_workflows_refuses_another_accounts_workflow(self):
+        # The second account's choices do not hold the other account's workflow,
+        # so linking it is an unknown id, exactly like a missing one.
+        second_account_id = "11111111-1111-1111-1111-111111111111"
+        bl = MagicMock()
+        bl.get_project.return_value = {
+            "id": 7,
+            "name": "second account project",
+            "account_id": second_account_id,
+        }
+        service = ProjectCommandService(
+            get_logger=lambda: bl,
+            resolve_workflow_selection=lambda *args, **kwargs: ("own-workflow", "explicit"),
+            list_workflow_choices=lambda **kwargs: (
+                [{"workflow_id": "own-workflow"}]
+                if kwargs.get("account_id") == second_account_id
+                else [{"workflow_id": "installation-workflow"}]
+            ),
         )
-        with pytest.raises(ServiceForbiddenError, match="default account"):
-            service.update_project_workflows(7, _raises_input_12937_1, scope=_raises_input_12937_2)
+
+        with pytest.raises(ServiceValidationError, match="Unknown workflow_id"):
+            service.update_project_workflows(
+                7,
+                ProjectWorkflowBindingsInput(
+                    workflow_ids=["installation-workflow"], operator_default_workflow_id=None
+                ),
+                scope=ScopeContext(
+                    account_id=second_account_id, actor_id="second-admin", principal_type="admin"
+                ),
+            )
+
+        bl.save_project_workflows.assert_not_called()
+
+    def test_update_project_workflows_refuses_another_accounts_project(self):
+        bl = MagicMock()
+        bl.get_project.return_value = {
+            "id": 7,
+            "name": "installation project",
+            "account_id": DEFAULT_ACCOUNT_ID,
+        }
+        list_workflow_choices = MagicMock(return_value=[{"workflow_id": "wf-1"}])
+        service = ProjectCommandService(
+            get_logger=lambda: bl,
+            resolve_workflow_selection=lambda *args, **kwargs: ("wf-1", "explicit"),
+            list_workflow_choices=list_workflow_choices,
+        )
+
+        with pytest.raises((ServiceForbiddenError, ServiceNotFoundError)):
+            service.update_project_workflows(
+                7,
+                ProjectWorkflowBindingsInput(
+                    workflow_ids=["wf-1"], operator_default_workflow_id=None
+                ),
+                scope=ScopeContext(
+                    account_id="11111111-1111-1111-1111-111111111111",
+                    actor_id="second-admin",
+                    principal_type="admin",
+                ),
+            )
 
         list_workflow_choices.assert_not_called()
         bl.save_project_workflows.assert_not_called()
@@ -16365,7 +16471,7 @@ class TestExtensionAuditContextThreading:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda eid: (extension, bl),
+            resolve_extension_runtime_record=lambda eid, **_kwargs: (extension, bl),
             extension_identifier=lambda p: str((p or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *a, **kw: "extension",
             extension_operation_failure_status=lambda inv: 502,
@@ -16403,7 +16509,7 @@ class TestExtensionAuditContextThreading:
         return ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda eid: (extension, bl),
+            resolve_extension_runtime_record=lambda eid, **_kwargs: (extension, bl),
             extension_identifier=lambda p: str((p or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *a, **kw: "extension",
             extension_operation_failure_status=lambda inv: 502,
@@ -16473,7 +16579,7 @@ class TestExtensionAuditContextThreading:
         service = ExtensionBindingService(
             get_logger=lambda: bl,
             get_operation_store=lambda: bl,
-            resolve_extension_runtime_record=lambda eid: (extension, bl),
+            resolve_extension_runtime_record=lambda eid, **_kwargs: (extension, bl),
             extension_identifier=lambda p: str((p or {}).get("extension_key") or ""),
             extension_operation_handler_mode=lambda *a, **kw: "extension",
             extension_operation_failure_status=lambda inv: 502,
@@ -17219,7 +17325,7 @@ class TestModelProviderCommandService:
                 return_value={"verification_generation": "gen-1"},
             ),
             patch(
-                "core.application.auth.secrets.decrypt_secret",
+                "core.infrastructure.security.secret_codec.decrypt_secret",
                 side_effect=ValueError("malformed ciphertext"),
             ),
             patch(
@@ -17272,7 +17378,7 @@ class TestModelProviderCommandService:
                 return_value={"verification_generation": "gen-1"},
             ),
             patch(
-                "core.application.auth.secrets.decrypt_secret",
+                "core.infrastructure.security.secret_codec.decrypt_secret",
                 side_effect=KeyboardInterrupt,
             ),
             patch(
@@ -17399,7 +17505,9 @@ class TestModelProviderCommandService:
                 "core.application.management.command_services_model_provider.model_provider_store.claim_model_provider_verification",
                 return_value={"verification_generation": "gen-1"},
             ),
-            patch("core.application.auth.secrets.decrypt_secret", return_value="api-key-a"),
+            patch(
+                "core.infrastructure.security.secret_codec.decrypt_secret", return_value="api-key-a"
+            ),
             patch(
                 "core.application.management.command_services_model_provider.model_provider_store.set_model_provider_verification",
                 return_value=True,

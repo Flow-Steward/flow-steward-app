@@ -133,15 +133,19 @@ def _upsert_rows(
     rows: list[dict[str, Any]],
     columns: list[str],
     conflict_columns: list[str],
+    update_existing: bool = True,
 ) -> int:
     if not rows:
         return 0
     placeholders = ", ".join(["%s"] * len(columns))
-    update_columns = [column for column in columns if column not in conflict_columns]
-    update_sql = ", ".join(f"{column} = EXCLUDED.{column}" for column in update_columns)
+    conflict_action = "DO NOTHING"
+    if update_existing:
+        update_columns = [column for column in columns if column not in conflict_columns]
+        update_sql = ", ".join(f"{column} = EXCLUDED.{column}" for column in update_columns)
+        conflict_action = f"DO UPDATE SET {update_sql}"
     sql = (
         f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({placeholders}) "
-        f"ON CONFLICT ({', '.join(conflict_columns)}) DO UPDATE SET {update_sql}"
+        f"ON CONFLICT ({', '.join(conflict_columns)}) {conflict_action}"
     )
     values = [
         tuple(_json_value((row or {}).get(column)) for column in columns) for row in (rows or [])
@@ -152,7 +156,7 @@ def _upsert_rows(
     return len(values)
 
 
-def apply_lookup_seed(*, dsn: str | None = None) -> dict[str, int]:
+def apply_lookup_seed(*, dsn: str | None = None, preserve_existing: bool = False) -> dict[str, int]:
     resolved_dsn = str(dsn or _resolve_sql_dsn()).strip()
     if not resolved_dsn:
         raise RuntimeError("No Postgres DSN configured for lookup seed")
@@ -168,6 +172,7 @@ def apply_lookup_seed(*, dsn: str | None = None) -> dict[str, int]:
                 rows=list(payload.get("accounts") or []),
                 columns=["id", "tenant_id", "account_key", "display_name", "is_active"],
                 conflict_columns=["id"],
+                update_existing=not preserve_existing,
             ),
             "workspaces": _upsert_rows(
                 conn,
@@ -183,6 +188,7 @@ def apply_lookup_seed(*, dsn: str | None = None) -> dict[str, int]:
                     "status",
                 ],
                 conflict_columns=["id"],
+                update_existing=not preserve_existing,
             ),
             "roles": _upsert_rows(
                 conn,
@@ -190,6 +196,7 @@ def apply_lookup_seed(*, dsn: str | None = None) -> dict[str, int]:
                 rows=list(payload.get("roles") or []),
                 columns=["key", "label", "is_system", "description"],
                 conflict_columns=["key"],
+                update_existing=not preserve_existing,
             ),
             "provider_types": _upsert_rows(
                 conn,
@@ -197,6 +204,7 @@ def apply_lookup_seed(*, dsn: str | None = None) -> dict[str, int]:
                 rows=list(payload.get("provider_types") or []),
                 columns=["key", "label", "description", "enabled"],
                 conflict_columns=["key"],
+                update_existing=not preserve_existing,
             ),
         }
     finally:
@@ -216,17 +224,27 @@ def apply_registry_seed(*, dsn: str | None = None, author: str = "system") -> di
     resolved_dsn = str(dsn or _resolve_sql_dsn()).strip()
     if not resolved_dsn:
         raise RuntimeError("No Postgres DSN configured for registry seed")
+    # The canonical seed is the installation account's catalog: a documented
+    # bootstrap path that names its account instead of relying on a fallback
+    # (ADR 0020, C5).
+    from core.application.registry.workflow_account import installation_account_scope
+
+    with installation_account_scope():
+        return _apply_registry_seed(resolved_dsn, author=author)
+
+
+def _apply_registry_seed(resolved_dsn: str, *, author: str) -> dict[str, int]:
 
     payload = _load_seed(REGISTRY_SEED_PATH)
     store = RegistryDBStore(resolved_dsn)
     counts: dict[str, int] = {}
 
     for row in payload.get("data_contracts") or []:
-        store.save_data_contract(dict(row or {}), author=author)
+        store.save_data_contract(dict(row or {}), author=author, account_id=DEFAULT_ACCOUNT_ID)
     counts["data_contracts"] = len(payload.get("data_contracts") or [])
 
     for row in payload.get("fields") or []:
-        store.save_field(dict(row or {}), author=author)
+        store.save_field(dict(row or {}), author=author, account_id=DEFAULT_ACCOUNT_ID)
     counts["fields"] = len(payload.get("fields") or [])
 
     for row in payload.get("tools") or []:
@@ -350,14 +368,14 @@ def ensure_canonical_guardrails_seeded(
 
 
 def apply_bootstrap_seed(
-    *, dsn: str | None = None, author: str = "system"
+    *, dsn: str | None = None, author: str = "system", preserve_existing_lookup: bool = False
 ) -> dict[str, dict[str, Any]]:
     resolved_dsn = str(dsn or _resolve_sql_dsn()).strip()
     if not resolved_dsn:
         raise RuntimeError("No Postgres DSN configured for bootstrap seed")
 
     summary: dict[str, dict[str, Any]] = {
-        "lookup": apply_lookup_seed(dsn=resolved_dsn),
+        "lookup": apply_lookup_seed(dsn=resolved_dsn, preserve_existing=preserve_existing_lookup),
         "registry": apply_registry_seed(dsn=resolved_dsn, author=author),
     }
     conn = psycopg_runtime.connect(resolved_dsn)
@@ -381,8 +399,15 @@ def apply_bootstrap_seed(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Apply canonical database seed data.")
     parser.add_argument("--author", default="system")
+    parser.add_argument(
+        "--preserve-existing-lookup",
+        action="store_true",
+        help="Insert missing lookup defaults without replacing installed values.",
+    )
     args = parser.parse_args(argv)
-    summary = apply_bootstrap_seed(author=args.author)
+    summary = apply_bootstrap_seed(
+        author=args.author, preserve_existing_lookup=args.preserve_existing_lookup
+    )
     print(json.dumps(summary, indent=2, ensure_ascii=True))
     return 0
 

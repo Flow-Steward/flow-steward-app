@@ -32,11 +32,11 @@ class _WorkflowHistoryReader:
         assert workflow_id == WORKFLOW_ID
         return deepcopy(self.current)
 
-    def get_entity_revision(self, *, entity_type, entity_id, revision):
+    def get_entity_revision(self, *, entity_type, entity_id, revision, account_id=None):
         assert (entity_type, entity_id, revision) == ("workflow", WORKFLOW_ID, 1)
         return deepcopy(self.entry)
 
-    def get_entity_history(self, *, entity_type, entity_id, limit):
+    def get_entity_history(self, *, entity_type, entity_id, limit, account_id=None):
         assert (entity_type, entity_id) == ("workflow", WORKFLOW_ID)
         assert limit > 0
         return [deepcopy(self.entry)] if self.entry is not None else []
@@ -149,7 +149,9 @@ def test_active_lifecycle_revision_requires_current_workflow_authority(bind_read
     with pytest.raises(HTTPException) as raised:
         routes.get_workflow_revision(WORKFLOW_ID, 1, request)
 
-    assert raised.value.status_code == 403
+    # A workflow outside the caller's allowlist is hidden as not found; a workflow of
+    # another company is refused.
+    assert raised.value.status_code == (404 if boundary == "workflow-allowlist" else 403)
 
 
 def test_active_matching_workflow_returns_selected_lifecycle_revision(bind_reader):

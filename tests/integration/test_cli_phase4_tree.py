@@ -13,7 +13,7 @@ from core.entrypoints.cli.platform.service_registry import (
 PHASE4_LEAVES: dict[str, tuple[str, ...]] = {
     "stack": ("status", "start", "stop", "restart", "rebuild", "logs"),
     "environment": ("show", "switch"),
-    "release": ("info", "check", "upgrade"),
+    "release": ("info", "check", "upgrade", "modules-list", "modules-apply"),
     "backup": ("create", "list", "verify"),
     "config": ("show", "validate", "set", "apply"),
 }

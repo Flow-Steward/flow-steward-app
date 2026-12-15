@@ -2,11 +2,19 @@
 # mypy: ignore-errors
 from __future__ import annotations
 
-from core.application.orchestration.agent_message_projection import (
-    public_replay_outcome,
-)
+from core.application.jobs.workflow_identity import resolve_job_workflow_id
+from core.application.jobs.workflow_launch_admission import AccountLaunchLimit
 
+from .approval_assignees import require_step_approver
+from .approval_journal_recording import record_override
 from .command_services_common import *  # NOSONAR
+from .command_services_job_replay_mixin import JobCommandServiceReplayMixin
+from .guards import (
+    PROJECT_ROLE_REFUSAL_MESSAGE,
+    require_project_permission,
+    require_workflow_access,
+    workflow_in_scope_limit,
+)
 from .job_operator_actions import journal_acknowledge, journal_cancel, require_restartable
 
 
@@ -20,15 +28,52 @@ def _cursor_execution_for_step(runtime_state: dict[str, Any], step_id: str | Non
     return str(cursor.get("step_execution_id") or "").strip()
 
 
-def _job_group_for_step(job: dict[str, Any], step_id: Any) -> str | None:
-    """The job's recorded group, kept only while the job is still on *step_id*."""
-    step = str(step_id or "").strip()
-    if step and str(job.get("current_step_id") or "").strip() == step:
-        return str(job.get("current_group_id") or "").strip() or None
+def _current_approval_gate_step(job: dict[str, Any], runtime_state: dict[str, Any]) -> str:
+    """The step of the approval gate the job waits on now, or ``""`` when it waits on none.
+
+    Only a job in ``awaiting_approval`` has a gate; its step is the run cursor's
+    step (where the gate paused the run), else the job row's current step.
+    """
+    if str(job.get("status") or "").strip() != "awaiting_approval":
+        return ""
+    cursor = runtime_state.get("run_cursor") if isinstance(runtime_state, dict) else None
+    if isinstance(cursor, dict):
+        step = str(cursor.get("step_id") or "").strip()
+        if step:
+            return step
+    return str(job.get("current_step_id") or "").strip()
+
+
+def _original_started_by(job: dict[str, Any]) -> dict[str, Any] | None:
+    """The ``submitted_by`` of the run a restart repeats, when it names one."""
+    from .approval_repository import decode_job_meta
+
+    started_by = decode_job_meta(job.get("meta")).get("submitted_by")
+    if isinstance(started_by, dict) and str(started_by.get("id") or "").strip():
+        return dict(started_by)
     return None
 
 
-class JobCommandService:
+def _run_permission_refusal(
+    scope: ScopeContext, project: dict[str, Any], job: dict[str, Any], permission: str
+) -> str | None:
+    """Why a limited person may not act on this run of ``project``; ``None`` when they may.
+
+    ``not_found`` for a run of a workflow out of their reach (it is not revealed),
+    ``forbidden`` when their role in the run's workflow lacks ``permission``.
+    """
+    workflow_id = resolve_job_workflow_id(job) or None
+    if not workflow_in_scope_limit(scope, project.get("id"), workflow_id):
+        return "not_found"
+    try:
+        require_workflow_access(scope, workflow_id or "")
+        require_project_permission(scope, project, permission, workflow_id=workflow_id)
+    except ServiceForbiddenError as exc:
+        return "forbidden" if str(exc) == PROJECT_ROLE_REFUSAL_MESSAGE else "not_found"
+    return None
+
+
+class JobCommandService(JobCommandServiceReplayMixin):
     _TERMINAL_STATUSES: ClassVar[set[str]] = set(_JOB_DELETE_TERMINAL_STATUSES)
 
     def __init__(
@@ -65,11 +110,13 @@ class JobCommandService:
         build_replay_diff_excerpt: Callable[[str, str], str] | None = None,
         retryable_interrupted_step_status: str = "retryable_interrupted_step",
         get_project_run_config: Callable[[str], dict[str, Any] | None] | None = None,
+        account_launch_limit: AccountLaunchLimit | None = None,
     ):
         self._get_logger = get_logger
         self._build_rerun_workflow_selection = build_rerun_workflow_selection
         self._load_replay_snapshot = load_replay_snapshot
         self._enqueue_task = enqueue_task
+        self._account_launch_limit = account_launch_limit
         self._get_thread_state_values = get_thread_state_values or (lambda thread_id: {})
         self._runtime_step_scope_id = runtime_step_scope_id or (lambda runtime_state: "")
         self._latest_runtime_message_id = latest_runtime_message_id or (
@@ -178,11 +225,21 @@ class JobCommandService:
             raise ServiceNotFoundError(ERR_JOB_NOT_FOUND)
         return job
 
-    def _require_job_in_scope(self, bl: Any, job_id: str, scope: ScopeContext) -> dict[str, Any]:
+    def _require_job_in_scope(
+        self, bl: Any, job_id: str, scope: ScopeContext, *, permission: str | None = None
+    ) -> dict[str, Any]:
+        """The job, when ``scope`` may reach it; with ``permission``, may also act on it.
+
+        A person limited to chosen projects (ADR 0076 section 8) must hold
+        ``permission`` in the job's project; a job without a live project is out of
+        their reach.
+        """
         job = self._require_job(bl, job_id)
         project_id = str(job.get("project_id") or "").strip()
         if not project_id:
             require_account_access(scope, job)
+            if permission is not None:
+                require_project_permission(scope, None, permission)
             return job
         project = bl.get_project(project_id)
         if not project:
@@ -194,8 +251,19 @@ class JobCommandService:
             # account instead, the same rule already applied to jobs that never
             # had a project; a caller from another account is still refused.
             require_account_access(scope, job)
+            if permission is not None:
+                require_project_permission(scope, None, permission)
             return job
-        require_project_access(scope, project)
+        job_workflow_id = resolve_job_workflow_id(job) or None
+        if permission is None:
+            require_project_access(scope, project)
+            if not workflow_in_scope_limit(scope, project_id, job_workflow_id):
+                raise ServiceForbiddenError(ACCESS_DENIED_MESSAGE)
+        else:
+            # The job's workflow decides: a workflow grant, then the project's.
+            require_project_permission(scope, project, permission, workflow_id=job_workflow_id)
+            if not workflow_in_scope_limit(scope, project_id, job_workflow_id):
+                raise ServiceForbiddenError(ACCESS_DENIED_MESSAGE)
         job_account_id = str(job.get("account_id") or "").strip()
         project_account_id = str(project.get("account_id") or "").strip()
         if job_account_id and project_account_id and job_account_id != project_account_id:
@@ -269,7 +337,8 @@ class JobCommandService:
     ) -> JobLifecycleResultView:
         bl = self._logger()
         resolved = _service_scope(scope)
-        self._require_job_in_scope(bl, str(job_id), resolved) if hasattr(bl, "get_job") else None
+        if hasattr(bl, "get_job"):
+            self._require_job_in_scope(bl, str(job_id), resolved, permission="jobs.write")
         actor = str(command.actor or "system").strip() or "system"
         try:
             ok = bl.acknowledge_job(str(job_id), actor)
@@ -289,7 +358,8 @@ class JobCommandService:
     ) -> JobLifecycleResultView:
         bl = self._logger()
         resolved = _service_scope(scope)
-        self._require_job_in_scope(bl, str(job_id), resolved) if hasattr(bl, "get_job") else None
+        if hasattr(bl, "get_job"):
+            self._require_job_in_scope(bl, str(job_id), resolved, permission="jobs.write")
         try:
             ok = bl.unacknowledge_job(str(job_id))
         except Exception as exc:
@@ -309,7 +379,7 @@ class JobCommandService:
     ) -> JobLifecycleResultView:
         bl = self._logger()
         resolved = _service_scope(scope, project_id=None)
-        job = self._require_job_in_scope(bl, str(job_id), resolved)
+        job = self._require_job_in_scope(bl, str(job_id), resolved, permission="jobs.write")
         job_status = str(job.get("status") or "").strip().lower()
         if job_status in self._TERMINAL_STATUSES:
             raise ServiceConflictError(f"Job is already {job.get('status')}")
@@ -381,7 +451,7 @@ class JobCommandService:
     ) -> JobLifecycleResultView:
         bl = self._logger()
         resolved = _service_scope(scope, project_id=None)
-        job = self._require_job_in_scope(bl, str(job_id), resolved)
+        job = self._require_job_in_scope(bl, str(job_id), resolved, permission="jobs.write")
         require_restartable(job_id, job)
         if self._build_rerun_workflow_selection is None or self._enqueue_task is None:
             raise ServiceUnavailableError("Job restart is not available")
@@ -397,6 +467,13 @@ class JobCommandService:
             job,
             replay_snapshot=replay_snapshot,
         )
+        # The restart is started by whoever restarted it; an internal restart keeps
+        # the original run's starter.
+        rerun_meta = dict(rerun_meta or {})
+        rerun_meta["rerun_from_job_id"] = str(job_id)
+        started_by = run_started_by(resolved) or _original_started_by(job)
+        if started_by is not None:
+            rerun_meta["submitted_by"] = started_by
 
         try:
             new_job_id = self._enqueue_task(
@@ -412,7 +489,7 @@ class JobCommandService:
                 test_mode=bool(replay_snapshot.get("test_mode")),
                 replay_snapshot=replay_snapshot,
             )
-        except ServiceForbiddenError:  # an extension action's run restarts with its caller
+        except ServiceError:
             raise
         except Exception as exc:
             logger.warning("restart_job(%s) failed: %s", job_id, exc)
@@ -435,7 +512,7 @@ class JobCommandService:
         """Soft-delete (trash) a job.  Logs and observability data are preserved."""
         bl = self._logger()
         resolved = _service_scope(scope, project_id=None)
-        job = self._require_job_in_scope(bl, str(job_id), resolved)
+        job = self._require_job_in_scope(bl, str(job_id), resolved, permission="jobs.manage")
         conflict_message = _job_delete_conflict_message(
             str(job_id),
             job,
@@ -468,7 +545,14 @@ class JobCommandService:
         bl = self._logger()
         resolved = _service_scope(scope, project_id=command.project_id)
         project = self._require_project(bl, str(command.project_id))
-        require_project_access(resolved, project)
+        # A person limited to chosen places may hold ``jobs.manage`` only in some
+        # workflows of the project (ADR 0076 section 8b): the project is checked for
+        # reach here and each run against its own workflow below.
+        per_run_permission = resolved.project_permissions is not None
+        if per_run_permission:
+            require_project_access(resolved, project)
+        else:
+            require_project_permission(resolved, project, "jobs.manage")
         if str(command.confirm or "").strip() != "DELETE":
             raise ServiceValidationError("Confirmation must be exactly DELETE")
 
@@ -486,6 +570,11 @@ class JobCommandService:
             if str(job.get("project_id") or "").strip() != str(command.project_id):
                 skipped.append({"job_id": job_id, "reason": "wrong_project"})
                 continue
+            if per_run_permission:
+                refusal = _run_permission_refusal(resolved, project, job, "jobs.manage")
+                if refusal is not None:
+                    skipped.append({"job_id": job_id, "reason": refusal})
+                    continue
             blocker = _job_delete_blocker(job, allow_quiescing=True)
             if blocker is not None:
                 blocker_type, status_label = blocker
@@ -523,7 +612,7 @@ class JobCommandService:
     ) -> JobDecisionOverrideResultView:
         bl = self._logger()
         resolved = _service_scope(scope)
-        job = self._require_job_in_scope(bl, str(job_id), resolved)
+        job = self._require_job_in_scope(bl, str(job_id), resolved, permission="approvals.decide")
         if not hasattr(bl, "create_job_decision_override"):
             raise ServiceUnavailableError("Decision override storage is unavailable")
 
@@ -563,6 +652,35 @@ class JobCommandService:
                 f"{normalized_domain} decision overrides are no longer supported"
             )
 
+        # An override of an Approval step's outcome is a decision on that step: a
+        # step with assigned approvers accepts it only from one of them. The step is
+        # looked up under every workflow id the job is known by, so naming another
+        # workflow in the request cannot step around the restriction. Without a
+        # connection the assignments cannot be read, so an override naming a step
+        # is refused rather than let through unchecked.
+        override_conn = getattr(bl, "conn", None)
+        if override_conn is None and effective_step_id:
+            raise ServiceUnavailableError(
+                "The approvers of this step cannot be checked; the override was not applied"
+            )
+        require_step_approver(
+            override_conn,
+            resolved,
+            workflow_ids=[
+                str(item or "").strip()
+                for item in (
+                    effective_workflow_id,
+                    job.get("selected_workflow"),
+                    job.get("selected_workflow_key"),
+                    job.get("workflow_id"),
+                    runtime_state.get("workflow_id"),
+                )
+            ],
+            step_id=str(effective_step_id or ""),
+            project_id=job.get("project_id"),
+            account_id=job.get("account_id"),
+        )
+
         effective_original_value = command.original_value
         if self._is_empty_original_value(effective_original_value):
             if self._derive_override_original_value is None:
@@ -601,6 +719,23 @@ class JobCommandService:
 
         serialized_override = self._serialize_decision_override_row(dict(row))
 
+        gate_step = _current_approval_gate_step(job, runtime_state)
+        if gate_step and effective_step_id == gate_step:
+            # An override of the approval gate the job waits on is a decision on it:
+            # one journal row, action "override". An override of any other step
+            # (an earlier step, another workflow's step) is not an approval decision
+            # and writes no journal row.
+            record_override(
+                override_conn,
+                job=job,
+                scope=resolved,
+                workflow_id=effective_workflow_id,
+                step_id=effective_step_id,
+                original_value=serialized_override.get("original_value"),
+                override_value=serialized_override.get("override_value"),
+                reason=command.reason,
+            )
+
         try:
             if hasattr(bl, "log_event"):
                 bl.log_event(
@@ -628,371 +763,6 @@ class JobCommandService:
             pass
 
         return JobDecisionOverrideResultView(job_id=str(job_id), override=serialized_override)
-
-    def execute_step_replay(
-        self,
-        job_id: str,
-        command: JobStepReplayExecutionInput,
-        *,
-        scope: ScopeContext | None = None,
-    ) -> JobStepReplayExecutionResultView:
-        bl = self._logger()
-        resolved = _service_scope(scope, project_id=None)
-        job = self._require_job_in_scope(bl, str(job_id), resolved)
-        message_row = self._replay_message_row(
-            bl,
-            job_id=str(job_id),
-            message_id=str(command.message_id or "").strip(),
-            correlation_id=str(command.correlation_id or "").strip(),
-        )
-
-        if self._collect_replay_step_trace is None:
-            raise ServiceUnavailableError("Replay trace collection is not available")
-
-        replay_trace = self._collect_replay_step_trace(bl, str(job_id), dict(message_row))
-        capture = self._extract_replay_prompt_capture(replay_trace)
-        replay_mode = str(command.replay_mode or "step_reexecute").strip().lower()
-        if replay_mode not in {"step_reexecute", "prompt_reinvoke"}:
-            raise ServiceValidationError(f"Unsupported replay_mode '{command.replay_mode}'")
-
-        system_prompt = str(capture.get("system_prompt") or "")
-        user_prompt = str(capture.get("user_prompt") or "")
-        message = replay_trace.get("message")
-        message = message if isinstance(message, dict) else {}
-        original_outcome = self._derive_original_replay_outcome(replay_trace)
-        meta = self._to_json_obj(job.get("meta"))
-        if not isinstance(meta, dict):
-            meta = {}
-        policy_snapshot = meta.get("project_policy_snapshot")
-        if not isinstance(policy_snapshot, dict):
-            policy_snapshot = {}
-        project_config_snapshot = meta.get("project_config_snapshot")
-        if not isinstance(project_config_snapshot, dict):
-            project_config_snapshot = {}
-        prompt_version = str(capture.get("prompt_version") or "").strip()
-        requested_by = str(command.requested_by or "operator").strip() or "operator"
-
-        if replay_mode == "prompt_reinvoke" and (
-            not system_prompt.strip() or not user_prompt.strip()
-        ):
-            failed_row = None
-            if hasattr(bl, "create_job_step_replay"):
-                try:
-                    failed_row = bl.create_job_step_replay(
-                        str(job_id),
-                        message_id=self._normalize_optional_id(message.get("id")),
-                        correlation_id=str(message.get("correlation_id") or "").strip() or None,
-                        requested_by=requested_by,
-                        replay_mode=replay_mode,
-                        status="failed",
-                        prompt_version=prompt_version or None,
-                        policy_snapshot=policy_snapshot,
-                        captured_input={
-                            "replay_mode": replay_mode,
-                            "system_prompt": system_prompt,
-                            "user_prompt": user_prompt,
-                            "prompt_version": prompt_version or None,
-                            "agent_id": message.get("from_agent"),
-                            "provider": capture.get("provider"),
-                            "model_used": capture.get("model_used"),
-                            "skill": capture.get("skill"),
-                            "step_id": capture.get("step_id") or message.get("step_id"),
-                            "step_execution_id": message.get("step_execution_id"),
-                        },
-                        original_outcome=original_outcome,
-                    )
-                except Exception:
-                    failed_row = None
-            raise ServiceValidationError(
-                "Captured prompt_request payload is missing system/user prompt text",
-                payload={
-                    "error": "Captured prompt_request payload is missing system/user prompt text",
-                    "replay": self._serialize_job_step_replay_row(failed_row)
-                    if isinstance(failed_row, dict)
-                    else None,
-                },
-            )
-
-        replay_row = None
-        replay_id = ""
-        captured_input = {
-            "replay_mode": replay_mode,
-            "agent_id": message.get("from_agent"),
-            "skill": capture.get("skill") or message.get("skill"),
-            "step_id": capture.get("step_id") or message.get("step_id"),
-            "step_execution_id": message.get("step_execution_id"),
-            "prompt_version": prompt_version or None,
-            "provider": capture.get("provider"),
-            "model_used": capture.get("model_used"),
-        }
-        if replay_mode == "prompt_reinvoke":
-            captured_input["system_prompt"] = system_prompt
-            captured_input["user_prompt"] = user_prompt
-
-        if hasattr(bl, "create_job_step_replay"):
-            try:
-                replay_row = bl.create_job_step_replay(
-                    str(job_id),
-                    message_id=self._normalize_optional_id(message.get("id")),
-                    correlation_id=str(message.get("correlation_id") or "").strip() or None,
-                    requested_by=requested_by,
-                    replay_mode=replay_mode,
-                    status="running",
-                    prompt_version=prompt_version or None,
-                    policy_snapshot=policy_snapshot,
-                    captured_input=captured_input,
-                    original_outcome=original_outcome,
-                )
-                replay_id = str((replay_row or {}).get("id") or "").strip()
-            except Exception as exc:
-                logger.warning("execute_step_replay(%s): create replay row failed: %s", job_id, exc)
-
-        try:
-            project_id = str(job.get("project_id") or "").strip()
-            project_config = dict(project_config_snapshot)
-            if not project_config and project_id:
-                project_config = self._project_run_config(bl, project_id)
-            if replay_mode == "step_reexecute":
-                if self._invoke_step_reexecute_runtime is None:
-                    raise ServiceUnavailableError("Step replay execution is not available")
-                replay_outcome = self._invoke_step_reexecute_runtime(
-                    bl=bl,
-                    job=job,
-                    message=message,
-                    trace_payload=replay_trace,
-                    project_config=project_config if isinstance(project_config, dict) else {},
-                    policy_snapshot=policy_snapshot,
-                    prompt_version=prompt_version,
-                    provider=str(capture.get("provider") or "").strip(),
-                    model=str(capture.get("model_used") or "").strip(),
-                )
-            else:
-                if self._invoke_step_replay_llm is None:
-                    raise ServiceUnavailableError("Prompt replay execution is not available")
-                replay_outcome = self._invoke_step_replay_llm(
-                    project_config=project_config if isinstance(project_config, dict) else {},
-                    agent_name=str(message.get("from_agent") or "").strip(),
-                    provider=str(capture.get("provider") or "").strip(),
-                    model=str(capture.get("model_used") or "").strip(),
-                    system_prompt=system_prompt,
-                    user_prompt=user_prompt,
-                    prompt_version=prompt_version,
-                    policy_snapshot=policy_snapshot,
-                )
-            diff_excerpt = self._build_replay_diff_excerpt(
-                str(original_outcome.get("response_text") or ""),
-                str(replay_outcome.get("response_text") or ""),
-            )
-            updated_row = replay_row
-            if replay_id and hasattr(bl, "update_job_step_replay"):
-                updated_row = bl.update_job_step_replay(
-                    replay_id,
-                    status="succeeded",
-                    replay_outcome=replay_outcome,
-                    original_outcome=original_outcome,
-                    diff_excerpt=diff_excerpt,
-                    error_message=None,
-                )
-            return JobStepReplayExecutionResultView(
-                job_id=str(job_id),
-                message_id=str(message.get("id") or "").strip(),
-                replay_id=replay_id or None,
-                original_outcome=public_replay_outcome(original_outcome),
-                replay_outcome=public_replay_outcome(replay_outcome),
-                diff_excerpt=diff_excerpt,
-                replay=self._serialize_job_step_replay_row(updated_row)
-                if isinstance(updated_row, dict)
-                else None,
-            )
-        except Exception as exc:
-            error_text = str(exc)
-            updated_row = replay_row
-            if replay_id and hasattr(bl, "update_job_step_replay"):
-                with contextlib.suppress(Exception):
-                    updated_row = bl.update_job_step_replay(
-                        replay_id,
-                        status="failed",
-                        replay_outcome={},
-                        original_outcome=original_outcome,
-                        diff_excerpt=None,
-                        error_message=error_text,
-                    )
-            status_code = 400 if isinstance(exc, ValueError) else getattr(exc, "status_code", 500)
-            raise ServiceError(
-                f"Replay execution failed: {error_text}",
-                status_code=int(status_code or 500),
-                payload={
-                    "error": f"Replay execution failed: {error_text}",
-                    "job_id": str(job_id),
-                    "message_id": str(message.get("id") or "").strip(),
-                    "replay_id": replay_id or None,
-                    "replay": self._serialize_job_step_replay_row(updated_row)
-                    if isinstance(updated_row, dict)
-                    else None,
-                },
-            ) from exc
-
-    def retry_interrupted_step(
-        self,
-        job_id: str,
-        command: JobRetryInterruptedStepInput,
-        *,
-        scope: ScopeContext | None = None,
-    ) -> JobLifecycleResultView:
-        bl = self._logger()
-        resolved = _service_scope(scope, project_id=None)
-        job = self._require_job_in_scope(bl, str(job_id), resolved)
-
-        meta = self._to_json_obj(job.get("meta"))
-        if not isinstance(meta, dict):
-            meta = {}
-        snapshot = self._sanitize_retryable_interrupted_step_snapshot(
-            self._to_json_obj(meta.get("retryable_interrupted_step"))
-        )
-        if not snapshot:
-            raise ServiceConflictError(
-                "No retryable interrupted-step snapshot is available for this job"
-            )
-
-        if str(job.get("status") or "").strip().lower() not in {
-            self._retryable_interrupted_step_status,
-            "orphaned",
-            "stuck",
-            "failed",
-        }:
-            raise ServiceConflictError(
-                f"Job status '{job.get('status')}' is not eligible for interrupted-step retry"
-            )
-
-        project_id = str(job.get("project_id") or "").strip()
-        if not project_id:
-            raise ServiceValidationError("Job has no project_id")
-
-        thread_id = str(job.get("thread_id") or "").strip()
-        if not thread_id:
-            raise ServiceConflictError("Job has no thread_id checkpoint key")
-
-        run_cfg = self._project_run_config(bl, project_id)
-        project_config = dict(run_cfg) if isinstance(run_cfg, dict) else {}
-        project_name = str(
-            project_config.get("project_name") or self._resolve_job_project_name(bl, job) or ""
-        ).strip()
-        if not project_name:
-            project_name = str(job.get("project_name") or f"project-{project_id}").strip()
-
-        if self._build_rerun_workflow_selection is None or self._enqueue_task_in_queue is None:
-            raise ServiceUnavailableError("Interrupted-step retry is not available")
-
-        replay_snapshot = self._verified_replay_snapshot(job, project_id=project_id)
-        extra_state, _ = self._build_rerun_workflow_selection(
-            job,
-            replay_snapshot=replay_snapshot,
-        )
-        if not isinstance(extra_state, dict):
-            extra_state = {}
-        extra_state["retry_interrupted_step"] = True
-        extra_state["retry_interrupted_agent"] = str(snapshot.get("agent_id") or "")
-        extra_state["retry_interrupted_skill"] = str(snapshot.get("skill") or "")
-        extra_state["retry_interrupted_step_id"] = str(snapshot.get("step_id") or "")
-        extra_state["retry_interrupted_step_execution_id"] = str(
-            snapshot.get("step_execution_id") or ""
-        )
-
-        queue_name = f"platform.project.{project_id}"
-        original_meta = dict(meta)
-        updated_meta = dict(meta)
-        updated_meta.pop("retryable_interrupted_step", None)
-        updated_meta["last_retry_step_request"] = {
-            "requested_at": datetime.now(UTC).isoformat(),
-            "requested_by": str(command.requested_by or "operator").strip() or "operator",
-            "agent_id": snapshot.get("agent_id"),
-            "skill": snapshot.get("skill"),
-            "step_id": snapshot.get("step_id"),
-            "step_execution_id": snapshot.get("step_execution_id"),
-        }
-
-        try:
-            bl.update_job(
-                str(job_id),
-                status="pending",
-                queue_name=queue_name,
-                queued_at="NOW()",
-                worker_id="",
-                meta=updated_meta,
-            )
-            if hasattr(bl, "update_job_runtime"):
-                bl.update_job_runtime(
-                    str(job_id),
-                    current_step_id=str(snapshot.get("step_id") or ""),
-                    current_group_id=_job_group_for_step(job, snapshot.get("step_id")),
-                    current_agent=str(snapshot.get("agent_id") or ""),
-                    heartbeat_now=True,
-                    clear_last_error=True,
-                    last_error=None,
-                )
-
-            self._enqueue_task_in_queue(
-                project_id=project_id,
-                job_id=str(job_id),
-                task_id=str(job.get("task_id") or f"retry-step-{job_id}"),
-                task_summary=str(job.get("task_summary") or "Retry interrupted step"),
-                task_source=str(job.get("task_source") or "manual"),
-                project_name=project_name,
-                project_config=project_config,
-                thread_id=thread_id,
-                mode=job.get("mode"),
-                extra_state=extra_state,
-            )
-        except Exception as exc:
-            try:
-                rollback_meta = dict(original_meta)
-                rollback_meta["retryable_interrupted_step"] = snapshot
-                bl.update_job(
-                    str(job_id),
-                    status=self._retryable_interrupted_step_status,
-                    worker_id="",
-                    meta=rollback_meta,
-                )
-                if hasattr(bl, "update_job_runtime"):
-                    bl.update_job_runtime(
-                        str(job_id),
-                        heartbeat_now=True,
-                        last_error=f"Retry step enqueue failed: {str(exc)[:3000]}",
-                    )
-            except Exception:
-                pass
-            raise ServiceError(
-                f"Retry step enqueue failed: {exc}",
-                payload={
-                    "error": f"Retry step enqueue failed: {exc}",
-                    "job_id": str(job_id),
-                    "status": self._retryable_interrupted_step_status,
-                },
-            ) from exc
-
-        if self._append_runtime_journal is not None:
-            self._append_runtime_journal(
-                bl,
-                str(job_id),
-                event="manual_retry_step",
-                reason="Interrupted step re-queued by operator",
-                detail={
-                    "requested_by": str(command.requested_by or "operator").strip() or "operator",
-                    "queue_name": queue_name,
-                    "thread_id": thread_id,
-                    "agent_id": snapshot.get("agent_id"),
-                    "skill": snapshot.get("skill"),
-                    "step_id": snapshot.get("step_id"),
-                    "step_execution_id": snapshot.get("step_execution_id"),
-                },
-            )
-        return JobLifecycleResultView(
-            job_id=str(job_id),
-            status="pending",
-            thread_id=thread_id,
-            queue_name=queue_name,
-            enqueued=True,
-        )
 
 
 __all__ = [name for name in globals() if not name.startswith("__")]

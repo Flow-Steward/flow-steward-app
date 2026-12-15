@@ -77,12 +77,26 @@ def test_fs_cli_service_mounts_only_required_runtime_paths(compose_path: Path) -
     assert isinstance(volumes, list)
     joined = "\n".join(str(item) for item in volumes)
 
-    assert (
+    if compose_path.name == "docker-compose.prod.yaml":
+        state_mounts = [
+            "${FS_CANDIDATE_STATE_DIR:?candidate state directory is required}:"
+            "/run/flow-steward-candidate-state:rw",
+            "${FS_CANDIDATE_PROD_ENV:?candidate production env is required}:/app/.env.prod:rw",
+        ]
+    else:
+        state_mounts = [
+            "${FS_INSTALLER_STATE_DIR:-../../.flow-steward}:/run/flow-steward-install-state:rw",
+            "${FS_INSTALLER_STATE_DIR:-../../.flow-steward}:"
+            "${FS_INSTALLER_STATE_DIR:-${FS_DOCKER_HOST_PROJECT_ROOT:-/run/flow-steward-host-project}"
+            "/.flow-steward}:rw",
+        ]
+    assert volumes == [
+        *state_mounts,
         "${FS_DOCKER_HOST_PROJECT_ROOT:-../../}:"
-        "${FS_DOCKER_HOST_PROJECT_ROOT:-/run/flow-steward-host-project}:rw"
-    ) in volumes
-    assert "/var/run/docker.sock:/var/run/docker.sock" in volumes
-    assert len(volumes) == (5 if compose_path.name == "docker-compose.prod.yaml" else 3)
+        "${FS_DOCKER_HOST_PROJECT_ROOT:-/run/flow-steward-host-project}:rw",
+        "/var/run/docker.sock:/var/run/docker.sock",
+        "${FS_INSTALLER_STATE_DIR:-../../.flow-steward}/runtime:/run/flow-steward-runtime:rw",
+    ]
     assert ":/app/extensions" not in joined
     assert ":/app/logs" not in joined
     assert ":/app/backups" not in joined

@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
-import { sessionPermissions } from "@/lib/auth/permissions";
+import { sessionWorkflowPermissions } from "@/lib/auth/project-permissions";
 import { useAuth } from "@/lib/auth/useAuth";
 import { useRememberProject } from "@/lib/utils/use-remember-project";
 import { queryKeys } from "@/lib/query/keys";
@@ -27,6 +27,7 @@ import {
 import {
   approvalGateWithThreadFallback,
   resolveReviewWorkspace,
+  withApprovalDecisionAuthority,
 } from "@/pages/jobs/detail/job-detail-review-panels";
 import {
   approvalForApprovalGate,
@@ -36,6 +37,7 @@ import {
 import {
   buildCanonicalJobDetailView,
   detailLifecycleApproval,
+  detailSelectedWorkflowId,
   finiteNumberOrNull,
   jobUsageTotals,
   projectIdFromPayload,
@@ -75,16 +77,22 @@ export function useJobDetailController(jobIdOverride = "", detailQueryEnabled = 
   const [jobActionMessage, setJobActionMessage] = useState("");
   const [jobActionError, setJobActionError] = useState("");
 
-  const canMutate = canMutateJob(sessionPermissions(auth.session));
-
   const detailQuery = useJobDetailQuery(jobId, detailQueryEnabled);
   const detail = detailForApprovalGate(
-    detailQuery.data,
+    detailQuery.data ?? undefined,
     streamState.approvalGate,
     currentJobId,
   );
   const detailEntity = objectOrEmpty(detail);
   const runtimeEntity = objectOrEmpty(detailEntity.runtime);
+  // ADR 0076 §8b: a limited person acts on a job as its workflow's place allows.
+  const canMutate = canMutateJob(
+    sessionWorkflowPermissions(
+      auth.session,
+      projectIdFromPayload(detail),
+      detailSelectedWorkflowId(detailEntity, runtimeEntity),
+    ),
+  );
   const canonicalDetail = buildCanonicalJobDetailView({
     detail,
     detailEntity,
@@ -133,7 +141,7 @@ export function useJobDetailController(jobIdOverride = "", detailQueryEnabled = 
   useJobDetailRealtime({
     approval: approvalQuery.data?.approval,
     currentJobId,
-    jobId,
+    jobId: detailQuery.data === null ? "" : jobId,
     setError: setJobActionError,
     setStreamState,
     streamState,
@@ -160,7 +168,7 @@ export function useJobDetailController(jobIdOverride = "", detailQueryEnabled = 
     streamState.approvalGate,
     currentJobId,
   );
-  const approvalGate = approvalGateWithThreadFallback(
+  const displayGate = approvalGateWithThreadFallback(
     approvalPayload,
     firstReadableText(canonicalDetail.job.thread_id, detailEntity.thread_id),
     [
@@ -169,6 +177,7 @@ export function useJobDetailController(jobIdOverride = "", detailQueryEnabled = 
       objectOrEmpty(detailEntity.workflow_run).approval,
     ],
   );
+  const approvalGate = withApprovalDecisionAuthority(displayGate, approvalQuery.data?.approval, currentJobId);
   // A submitted decision is refreshing only while its own gate is still active.
   // The embedded controller survives new runs, including late mutation responses.
   const submittedApproval = approvalMutation.variables;

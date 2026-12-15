@@ -153,6 +153,7 @@ def build_execution_steps(
         normalized_messages,
         project_id=str(normalized_job.get("project_id") or "").strip(),
         job_id=str(normalized_job.get("id") or "").strip(),
+        account_id=str(normalized_job.get("account_id") or "").strip(),
         resolve_artifact=resolve_artifact,
     )
     workflow_run_steps = _build_workflow_run_steps(

@@ -153,6 +153,82 @@ def test_a_password_reset_is_delivered_through_the_chosen_connection(
     assert sent[0]["payload_sensitive"] is True
 
 
+def test_module_mail_uses_only_read_only_confirmed_sender_status(monkeypatch) -> None:
+    store = object()
+    seen = []
+    monkeypatch.setattr(system_email, "_platform_store", lambda: store)
+    monkeypatch.setattr(
+        system_email_sender, "read_setting", lambda received: seen.append(received) or (False, None)
+    )
+    monkeypatch.setattr(
+        system_email_sender,
+        "ensure_upgrade_pin",
+        lambda _store: pytest.fail("availability must not write"),
+    )
+
+    assert system_email.module_system_email_available() is False
+    assert seen == [store]
+
+
+def test_module_mail_combines_confirmed_sender_and_caller_admission(
+    monkeypatch, chosen_sender
+) -> None:
+    monkeypatch.setattr(
+        system_email_sender, "sender_status", lambda _store, **kwargs: chosen_sender
+    )
+    monkeypatch.setattr(system_email_sender, "admission_check", lambda *_args: "")
+    calls = []
+
+    def deliver(_store, **kwargs):
+        calls.append(kwargs)
+        return {"status": "failed", "error_text": kwargs["admission_check"]()}
+
+    monkeypatch.setattr(notification_delivery, "deliver_direct_notification", deliver)
+    result = system_email.send_module_system_email(
+        recipient="member@example.test",
+        subject="Account notice",
+        message="Private text",
+        admission_check=lambda: False,
+        store_factory=object,
+    )
+
+    assert result == {"ok": False, "reason": "delivery_not_admitted", "provider": "acme.mail"}
+    assert calls[0]["recipient_sensitive"] is True
+    assert calls[0]["payload_sensitive"] is True
+    assert calls[0]["event_type"] == "system.module_notice"
+
+
+def test_recipient_sensitive_direct_delivery_exposes_address_only_in_runtime_route(
+    monkeypatch,
+) -> None:
+    from core.application.notifications import sensitive_payload
+
+    captured = {}
+    monkeypatch.setattr(
+        notification_delivery,
+        "_deliver_via_extension",
+        lambda **kwargs: captured.update(kwargs) or {},
+    )
+    recipient = "member@example.test"
+    notification_delivery.deliver_direct_notification(
+        object(),
+        connection=_connection("mail", "acme.mail"),
+        extension_key="acme.mail",
+        event_type="system.module_notice",
+        recipients=[recipient],
+        subject="Notice",
+        message="Private text",
+        payload_sensitive=True,
+        recipient_sensitive=True,
+    )
+    event = captured["event"]
+    route = captured["route"]
+    assert route["route_config"]["to"] == [recipient]
+    assert recipient not in str(sensitive_payload.redact_event(event))
+    assert recipient not in str(sensitive_payload.redact_route(route, event))
+    assert recipient not in sensitive_payload.scrub("Rejected " + recipient, event)
+
+
 def test_a_failed_delivery_is_reported_without_raising(monkeypatch, chosen_sender) -> None:
     monkeypatch.setattr(
         notification_delivery,
@@ -385,7 +461,7 @@ class _ReactionStore:
     def __init__(self, rules: list[dict]) -> None:
         self.rules = rules
 
-    def list_workflow_reactions(self, workflow_id, enabled_only=True):
+    def list_workflow_reactions(self, workflow_id, enabled_only=True, account_id=None):
         return [rule for rule in self.rules if rule["workflow_id"] == workflow_id]
 
     def get_job(self, job_id):
@@ -491,3 +567,41 @@ def test_a_reaction_failure_never_reaches_the_job() -> None:
 
     assert results
     assert results[0]["status"] == "failed"
+
+
+def test_an_invitation_names_the_inviter_company_role_and_link_on_one_subject_line() -> None:
+    subject, body = system_email.render_system_email(
+        "account_invitation",
+        locale="en",
+        inviter="Bob\nBcc: x@evil.test",
+        company="Northwind",
+        role="operator",
+        invitation_url="https://fs.example/invitations/tok",
+        expires_in_days=14,
+    )
+
+    assert subject == "Bob Bcc: x@evil.test invited you to Northwind"
+    assert "\n" not in subject
+    assert "invited you to Northwind as operator." in body
+    assert "https://fs.example/invitations/tok" in body
+    assert "14 days" in body
+    lt_subject, _lt_body = system_email.render_system_email(
+        "account_invitation",
+        locale="lt",
+        inviter="Bob",
+        company="Northwind",
+        role="viewer",
+        invitation_url="u",
+        expires_in_days=14,
+    )
+    assert lt_subject == "Bob pakvietė jus į Northwind"
+
+
+def test_the_address_in_use_notice_names_the_address_and_carries_no_link() -> None:
+    subject, body = system_email.render_system_email(
+        "email_address_in_use", locale="en", email="taken@example.com"
+    )
+
+    assert subject == "Your email address was entered for another sign-in"
+    assert "taken@example.com" in body
+    assert "http" not in body

@@ -12,6 +12,7 @@ authoring surface simply showed none.
 from __future__ import annotations
 
 from contextlib import contextmanager
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -409,7 +410,9 @@ def test_workflow_stats_route_uses_the_job_stats_store() -> None:
             return_value=_StatsStore(),
         ),
     ):
-        result = workflows_routes_history.get_workflow_stats("weekly_digest", object())
+        result = workflows_routes_history.get_workflow_stats(
+            "weekly_digest", SimpleNamespace(state=SimpleNamespace())
+        )
 
     assert result == {
         "workflow_id": "weekly_digest",
@@ -438,7 +441,9 @@ def test_workflow_stats_route_fails_closed_when_job_store_is_unavailable() -> No
         ),
         pytest.raises(workflows_routes_history.HTTPException) as exc_info,
     ):
-        workflows_routes_history.get_workflow_stats("weekly_digest", object())
+        workflows_routes_history.get_workflow_stats(
+            "weekly_digest", SimpleNamespace(state=SimpleNamespace())
+        )
 
     assert exc_info.value.status_code == 503
     assert exc_info.value.detail == "Workflow statistics store is unavailable"

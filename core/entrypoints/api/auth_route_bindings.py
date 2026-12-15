@@ -2,13 +2,27 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from functools import partial
+from typing import Any
+
 from fastapi import FastAPI
 
+from core.application.settings.account_storage_quota import initialize_managed_account_storage
 from core.entrypoints.api.auth_mfa import create_auth_mfa_router
 from core.entrypoints.api.auth_passwords import create_auth_passwords_router
 from core.entrypoints.api.auth_sessions import create_auth_sessions_router
 from core.entrypoints.api.auth_tokens_accounts import create_auth_tokens_accounts_router
 from core.entrypoints.api.auth_users import create_auth_users_router
+from core.infrastructure.config.runtime_env import runtime_env
+
+
+def _app_entitlement_service(app: FastAPI) -> Any:
+    """The app's entitlement service (ADR 0082), or ``None`` when it has none."""
+    container = getattr(app.state, "runtime_container", None)
+    registries = getattr(container, "registries", None)
+    contracts = registries.get("platform_contracts") if isinstance(registries, Mapping) else None
+    return contracts.get("entitlement_service") if isinstance(contracts, Mapping) else None
 
 
 def register_auth_routes(
@@ -84,6 +98,8 @@ def register_auth_routes(
     err_too_many_password_reset_requests,
     err_too_many_login_attempts,
     first_admin_service_factory,
+    installation_wide_methods=None,
+    get_discovery_project_store=None,
 ):
     _ = (
         request_scope,
@@ -116,6 +132,7 @@ def register_auth_routes(
         err_invalid_json_body=err_invalid_json_body,
         auth_csrf_cookie_name=auth_csrf_cookie_name,
         csrf_request_valid=csrf_request_valid,
+        get_discovery_project_store=get_discovery_project_store,
     )
     app.include_router(auth_users_router)
 
@@ -141,6 +158,11 @@ def register_auth_routes(
         err_admin_role_required=err_admin_role_required,
         err_service_account_key_required=err_service_account_key_required,
         err_machine_token_tables_not_available=err_machine_token_tables_not_available,
+        entitlement_service=lambda: _app_entitlement_service(app),
+        on_account_created=partial(
+            initialize_managed_account_storage,
+            required_source=runtime_env.get("FS_REQUIRED_ENTITLEMENT_SOURCE", ""),
+        ),
     )
     app.include_router(auth_tokens_accounts_router)
 
@@ -233,6 +255,7 @@ def register_auth_routes(
         auth_cookie_name=auth_cookie_name,
         auth_csrf_cookie_name=auth_csrf_cookie_name,
         first_admin_service_factory=first_admin_service_factory,
+        installation_wide_methods=installation_wide_methods,
     )
     app.include_router(auth_sessions_router)
 

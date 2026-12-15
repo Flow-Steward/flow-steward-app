@@ -1297,11 +1297,11 @@ def test_prod_compose_has_no_development_mail_or_frontend_services():
 
 def test_root_flow_steward_launcher_stays_on_new_cli_platform():
     """The first-release root launcher must never regress to old parser entrypoints."""
-    files = [
-        ROOT / "flow-steward",
-        ROOT / "core" / "entrypoints" / "cli" / "scripts" / "flow_steward_launcher.sh",
-    ]
-    source = "\n".join(path.read_text(encoding="utf-8") for path in files)
+    launcher = (ROOT / "flow-steward").read_text(encoding="utf-8")
+    implementation = (
+        ROOT / "core" / "entrypoints" / "cli" / "scripts" / "flow_steward_launcher.sh"
+    ).read_text(encoding="utf-8")
+    source = "\n".join((launcher, implementation))
 
     for forbidden in (
         "core.entrypoints.cli.main",
@@ -1312,7 +1312,17 @@ def test_root_flow_steward_launcher_stays_on_new_cli_platform():
     ):
         assert forbidden not in source
 
-    assert re.search(r"(?m)^\s*(?:source|\.)\s+", source) is None
+    source_commands = r"(?m)^[ \t]*(?:source|\.)[ \t]+[^\n]+"
+    assert [line.strip() for line in re.findall(source_commands, launcher)] == [
+        '. "$managed_release_path"'
+    ]
+    assert re.search(source_commands, implementation) is None
+    assert re.findall(r"(?m)^[ \t]*(?:export |readonly )?ROOT_DIR=.*$", launcher) == [
+        'ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)'
+    ]
+    assert re.findall(r"(?m)^[ \t]*(?:export |readonly )?managed_release_path=.*$", launcher) == [
+        'managed_release_path="$ROOT_DIR/core/entrypoints/cli/scripts/managed_release_path.sh"'
+    ]
     assert re.search(r"python\s+-m\s+core\.entrypoints\.cli(?:\s|$)", source) is None
 
 

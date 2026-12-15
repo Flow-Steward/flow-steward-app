@@ -10,6 +10,10 @@ from core.application.registry.db_store_workflows_mixin import (
     RegistryDBStoreWorkflowsMixin,
 )
 
+# These tests call the registry store outside a request or a job; they act for
+# the installation account (ADR 0020, C5).
+pytestmark = pytest.mark.usefixtures("installation_account")
+
 
 class _Cursor:
     def __init__(self, *, mutation_rowcount: int = 1, toggle_row: dict | None = None) -> None:
@@ -85,12 +89,13 @@ class _WorkflowStore(RegistryDBStoreWorkflowsMixin):
 def test_toggle_bumps_revision_in_the_same_successful_update() -> None:
     store = _WorkflowStore({"enabled": True})
 
-    assert store.toggle_workflow("wf-demo") is True
+    assert store.toggle_workflow("wf-demo", account_id="account-1") is True
 
+    # The toggle writes only the named account's workflow (ADR 0084, C4b).
     assert store.cursor.executions == [
         (
-            "UPDATE registry_workflows SET enabled = NOT enabled, revision = revision + 1 WHERE workflow_id = %s RETURNING enabled",
-            ("wf-demo",),
+            "UPDATE registry_workflows SET enabled = NOT enabled, revision = revision + 1 WHERE account_id = %s AND workflow_id = %s RETURNING enabled",
+            ("account-1", "wf-demo"),
         )
     ]
 

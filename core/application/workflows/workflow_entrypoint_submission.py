@@ -9,7 +9,12 @@ from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Any
 
+from core.application.jobs.workflow_launch_admission import WorkflowLaunchLimitedError
 from core.application.management.errors import safe_operator_exception
+from core.application.settings.account_storage_quota import (
+    StorageQuotaExceededError,
+    StorageQuotaInventoryRequiredError,
+)
 from core.application.workflows.workflow_entrypoint_idempotency_service import (
     WorkflowEntrypointIdempotencyService,
 )
@@ -120,6 +125,7 @@ class WorkflowEntrypointSubmissionOutcome:
     replay_job_id: str = ""
     deduplicated: bool = False
     recoverable_job_id: str = ""
+    retry_after: int | None = None
     file_count: int = 0
     request_fingerprint: str = ""
 
@@ -356,6 +362,17 @@ class WorkflowEntrypointSubmissionUseCase:
         lifecycle = self._artifact_lifecycle_factory(request_fingerprint, ownership.owned_keys)
         try:
             return lifecycle, lifecycle.persist(staged_files) if staged_files else []
+        except (StorageQuotaExceededError, StorageQuotaInventoryRequiredError) as exc:
+            code = exc.payload["code"]
+            self._fail_owned_keys(ownership, code)
+            return self._failure(
+                failure_kind="payload_too_large"
+                if isinstance(exc, StorageQuotaExceededError)
+                else "unavailable",
+                code=code,
+                error=exc.message,
+                request_fingerprint=request_fingerprint,
+            )
         except Exception as exc:
             self._fail_owned_keys(ownership, "artifact_persistence_failed")
             return self._failure(
@@ -384,6 +401,7 @@ class WorkflowEntrypointSubmissionUseCase:
         staged_files: list[Any],
         request_context: dict[str, Any],
         entry_label: str = "",
+        entrypoint_id: str = "",
     ) -> WorkflowEntrypointSubmissionOutcome:
         prepared = self._prepare_submission(
             entry_key=entry_key,
@@ -433,6 +451,17 @@ class WorkflowEntrypointSubmissionUseCase:
                 idempotency_identities=ownership.identities,
                 primary_idempotency_identity=ownership.primary_identity,
                 entry_label=entry_label,
+                entrypoint_id=entrypoint_id,
+            )
+        except WorkflowLaunchLimitedError as exc:
+            lifecycle.rollback(file_refs)
+            self._fail_owned_keys(ownership, str(exc.payload["code"]))
+            return self._failure(
+                failure_kind="rate_limited",
+                code=str(exc.payload["code"]),
+                error=exc.message,
+                retry_after=exc.payload.get("retry_after"),
+                request_fingerprint=prepared.request_fingerprint,
             )
         except Exception as exc:
             from core.application.jobs.task_enqueue_runtime import QueueTransportUnavailableError

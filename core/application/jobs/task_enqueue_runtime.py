@@ -137,6 +137,7 @@ def _enqueue_job_unadmitted(
     artifact_plane=None,
     replay_snapshot: dict[str, Any] | None = None,
     job_created_hook=None,
+    account_launch_limit=None,
 ) -> int:
     """Create a pending job row, publish it, and perform non-fatal side effects.
 
@@ -172,6 +173,11 @@ def _enqueue_job_unadmitted(
 
         job_id = JobSubmissionRepository(bl, transaction_conn).create(
             encrypted_envelope=dispatch_outbox_ciphertext,
+            **(
+                {"account_launch_limit": account_launch_limit}
+                if account_launch_limit is not None
+                else {}
+            ),
             outbox_status="preparing" if needs_preparation else "pending",
             preparation_owner_token=preparation_owner_token or None,
             preparation_lease_seconds=preparation_lease_seconds,
@@ -384,7 +390,10 @@ def _enqueue_job_unadmitted(
 
 def enqueue_job(**kwargs) -> int:
     """Enqueue a job after the one public-submission lifecycle boundary."""
-    from core.application.workflows.workflow_start_runtime import safe_workflow_job_metadata
+    from core.application.workflows.workflow_start_runtime import (
+        safe_workflow_job_metadata,
+        stamp_run_started_by,
+    )
 
     task_source = str(kwargs.get("task_source") or "")
     raw_meta = kwargs.get("meta")
@@ -425,9 +434,13 @@ def enqueue_job(**kwargs) -> int:
         meta = pinned
         kwargs = {**kwargs, "meta": meta}
     titled = _stamp_run_title(meta, extra_state, workflow_id=workflow_id, account_id=account_id)
-    if meta is not None or titled:
-        meta = titled
-        kwargs = {**kwargs, "meta": meta}
+    # Every job names who or what started it: the caller's actor, else its source.
+    meta = stamp_run_started_by(
+        titled,
+        task_source=task_source,
+        extra_state=extra_state if isinstance(extra_state, dict) else None,
+    )
+    kwargs = {**kwargs, "meta": meta}
     with admit_public_submission(task_source=task_source, meta=meta):
         return _enqueue_job_unadmitted(**kwargs)
 
@@ -471,6 +484,7 @@ def enqueue_task(
     artifact_plane=None,
     replay_snapshot: dict[str, Any] | None = None,
     job_created_hook=None,
+    account_launch_limit=None,
 ) -> int:
     dsn = config.get("fs_observability_dsn", "") or config.get("fs_db_dsn", "")
     if not dsn:
@@ -504,6 +518,7 @@ def enqueue_task(
         notification_dispatch_fn=dispatch_project_notification_event,
         notification_account_id=project_account_id_fn(bl, project_id),
         job_created_hook=job_created_hook,
+        account_launch_limit=account_launch_limit,
     )
 
 

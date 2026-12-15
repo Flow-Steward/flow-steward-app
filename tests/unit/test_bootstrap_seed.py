@@ -85,7 +85,9 @@ def test_apply_bootstrap_seed_records_canonical_schema_state(monkeypatch) -> Non
     monkeypatch.setattr(
         bootstrap_seed,
         "apply_lookup_seed",
-        lambda *, dsn: seeded.append(("lookup", dsn, "")) or {"accounts": 1},
+        lambda *, dsn, preserve_existing: (
+            seeded.append(("lookup", dsn, str(preserve_existing))) or {"accounts": 1}
+        ),
     )
     monkeypatch.setattr(
         bootstrap_seed,
@@ -112,7 +114,7 @@ def test_apply_bootstrap_seed_records_canonical_schema_state(monkeypatch) -> Non
     )
 
     assert seeded == [
-        ("lookup", "postgresql://canonical", ""),
+        ("lookup", "postgresql://canonical", "False"),
         ("registry", "postgresql://canonical", "installer"),
     ]
     assert recorded == [
@@ -132,18 +134,24 @@ def test_apply_bootstrap_seed_records_canonical_schema_state(monkeypatch) -> Non
     }
 
 
-def test_bootstrap_seed_main_forwards_the_installer_author(monkeypatch, capsys) -> None:
-    captured: list[dict[str, str | None]] = []
+@pytest.mark.parametrize("preserve_existing", [False, True], ids=["fresh", "preserve-installed"])
+def test_bootstrap_seed_main_forwards_the_installer_author(
+    monkeypatch, capsys, preserve_existing: bool
+) -> None:
+    captured: list[dict[str, str | bool]] = []
     monkeypatch.setattr(
         bootstrap_seed,
         "apply_bootstrap_seed",
         lambda **kwargs: captured.append(kwargs) or {"lookup": {"accounts": 1}},
     )
 
-    result = bootstrap_seed.main(["--author=installer"])
+    args = ["--author=installer"]
+    if preserve_existing:
+        args.append("--preserve-existing-lookup")
+    result = bootstrap_seed.main(args)
 
     assert result == 0
-    assert captured == [{"author": "installer"}]
+    assert captured == [{"author": "installer", "preserve_existing_lookup": preserve_existing}]
     assert '"accounts": 1' in capsys.readouterr().out
 
 

@@ -53,6 +53,8 @@ def _build_app_scoped_service_factories(
     get_project_store=None,
     get_event_store=None,
     get_trace_store=None,
+    enqueue_task=None,
+    account_launch_limit_factory=None,
 ):
     return _serve_service_wiring.build_service_factories(
         config=CONFIG,
@@ -115,7 +117,8 @@ def _build_app_scoped_service_factories(
             artifact_plane=_artifact_plane,
             **kwargs,
         ),
-        enqueue_task=lambda **kwargs: _enqueue_task(**kwargs),
+        enqueue_task=enqueue_task or (lambda **kwargs: _enqueue_task(**kwargs)),
+        account_launch_limit_factory=account_launch_limit_factory,
         get_thread_state_values=lambda thread_id: _get_thread_state_values(thread_id),
         append_runtime_journal=lambda *args, **kwargs: _append_runtime_journal(*args, **kwargs),
         enqueue_task_in_queue=lambda **kwargs: _enqueue_task_in_queue(**kwargs),
@@ -126,7 +129,16 @@ def _build_app_scoped_service_factories(
         query_service_runtime_module=_query_service_runtime,
         step_replay_runtime_module=_step_replay_runtime,
         retryable_interrupted_step_status=_RETRYABLE_INTERRUPTED_STEP_STATUS,
-        run_scheduled_job_once=lambda *args, **kwargs: _run_scheduled_job_once(*args, **kwargs),
+        run_scheduled_job_once=lambda *args, **kwargs: _run_scheduled_job_once(
+            *args,
+            **kwargs,
+            **(
+                {"account_launch_limit": limits}
+                if account_launch_limit_factory is not None
+                and (limits := account_launch_limit_factory()) is not None
+                else {}
+            ),
+        ),
         workflow_availability_assert=lambda **kwargs: _assert_can_start_workflow(**kwargs),
         write_project_profile_to_kb=lambda profile: _write_project_profile_to_kb(profile),
         workflow_helpers_module=_serve_workflow_helpers_runtime,

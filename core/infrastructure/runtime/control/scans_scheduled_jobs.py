@@ -12,7 +12,7 @@ import os
 import socket
 import uuid
 from datetime import UTC, datetime
-from functools import lru_cache
+from functools import lru_cache, partial
 from typing import Any
 
 from core.application.jobs import task_enqueue_runtime as _task_enqueue_runtime
@@ -21,8 +21,13 @@ from core.application.jobs.scheduled_job_concurrency import (
     resolve_scheduled_job_concurrency_key,
 )
 from core.application.jobs.scheduled_job_outcomes import update_scheduled_job_outcome
+from core.application.jobs.workflow_launch_admission import WorkflowLaunchLimitedError
 from core.application.orchestration.input_sanitization import sanitize_external_input
 from core.application.workflows.workflow_start_runtime import (
+    SCHEDULED_RUN_REQUESTED_BY_KEY,
+    STARTED_BY_META_KEY,
+    automated_run_started_by,
+    run_account_scope,
     workflow_run_summary,
     workflow_run_summary_metadata,
 )
@@ -244,6 +249,7 @@ def _enqueue_scheduled_job(
     extra_state: dict | None = None,
     meta: dict | None = None,
     replay_snapshot: dict[str, Any] | None = None,
+    account_launch_limit=None,
 ) -> dict[str, Any]:
     from core.application.notifications.dispatch import dispatch_project_notification_event
     from core.infrastructure.runtime.worker.queue_publisher import enqueue_task
@@ -275,10 +281,25 @@ def _enqueue_scheduled_job(
         notification_account_id=account_id,
         artifact_plane=_job_invocation_artifact_plane(),
         replay_snapshot=replay_snapshot,
+        account_launch_limit=account_launch_limit,
     )
 
 
-def _run_scheduled_job_once(
+def _run_scheduled_job_once(bl, scheduled_job: dict, cfg: ControlConfig, **kwargs: Any) -> dict:
+    """Run one schedule in its own account.
+
+    Every schedule carries its account (``scheduled_jobs.account_id`` is NOT NULL);
+    the workflow, its interface, defaults and secrets are resolved in that account
+    only, never in the default account (ADR 0020, C4c).
+    """
+    account_id = str((scheduled_job or {}).get("account_id") or "").strip()
+    if not account_id:
+        return _run_scheduled_job_once_in_account(bl, scheduled_job, cfg, **kwargs)
+    with run_account_scope(account_id):
+        return _run_scheduled_job_once_in_account(bl, scheduled_job, cfg, **kwargs)
+
+
+def _run_scheduled_job_once_in_account(
     bl,
     scheduled_job: dict,
     cfg: ControlConfig,
@@ -293,6 +314,7 @@ def _run_scheduled_job_once(
     _scheduled_job_next_run_at_fn=None,
     _get_project_run_config_fn=None,
     _materialize_scheduled_job_launch_fn=None,
+    account_launch_limit=None,
 ) -> dict:
     _ = cfg
     as_utc_datetime_fn = _as_utc_datetime_fn or _as_utc_datetime
@@ -301,6 +323,10 @@ def _run_scheduled_job_once(
     )
     scheduled_job_next_run_at_fn = _scheduled_job_next_run_at_fn or _scheduled_job_next_run_at
     enqueue_scheduled_job_fn = _enqueue_scheduled_job_fn or _enqueue_scheduled_job
+    if account_launch_limit is not None:
+        enqueue_scheduled_job_fn = partial(
+            enqueue_scheduled_job_fn, account_launch_limit=account_launch_limit
+        )
     get_project_run_config_fn = getattr(bl, "get_project_run_config", None)
     if not callable(get_project_run_config_fn):
         get_project_run_config_fn = _get_project_run_config_fn
@@ -515,6 +541,13 @@ def _run_scheduled_job_once(
     if schedule_name:
         # The schedule's name titles its runs (meta.run_title, see workflow_run_title).
         meta["run_label"] = schedule_name
+    requested_by = scheduled_job.get(SCHEDULED_RUN_REQUESTED_BY_KEY)
+    # A "run now" names who asked for it; a due run names its schedule at enqueue.
+    meta[STARTED_BY_META_KEY] = (
+        dict(requested_by)
+        if isinstance(requested_by, dict) and str(requested_by.get("id") or "").strip()
+        else automated_run_started_by(meta, task_source="schedule")
+    )
 
     extra_state["inputs"] = workflow_inputs
 
@@ -595,6 +628,21 @@ def _run_scheduled_job_once(
             workflow_secret_ref_fingerprints=secret_ref_snapshot,
             job_meta=safe_meta,
         )
+    except WorkflowLaunchLimitedError as exc:
+        if run_type == "manual":
+            raise
+        reason = str(exc.payload["code"])
+        record_scheduled_job_outcome_fn(
+            bl,
+            scheduled_job=scheduled_job,
+            run_type=run_type,
+            status="skipped",
+            reason=reason,
+            scheduled_for=scheduled_for_utc,
+            next_run_at=next_run_at,
+            detail=exc.payload,
+        )
+        return {"status": "skipped", "reason": reason, "next_run_at": next_run_at}
     except Exception as exc:
         logger.exception(
             "scheduled job enqueue failed: scheduled_job_id=%s project_id=%s workflow_id=%s",

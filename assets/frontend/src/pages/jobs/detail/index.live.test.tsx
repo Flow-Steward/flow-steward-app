@@ -38,7 +38,7 @@ describe("JobsDetailPage live updates", () => {
     mockedFetchJobApprovalHistory.mockImplementation(actual.fetchJobApprovalHistory);
     vi.mocked(submitApprovalDecision).mockImplementation(actual.submitApprovalDecision);
     let gate: JobApi.JobApprovalPayload | undefined = {
-      job_id: "42", thread_id: "thread-42", approval_id: "gate-note",
+      job_id: "42", thread_id: "thread-42", approval_id: "gate-note", can_decide: true,
       payload: { approval_id: "gate-note", thread_id: "thread-42", message: "Review the recorded output",
         allowed_actions: ["approve", "reject"],
         review_workspace: { kind: "document_review", comment_required_on_reject: true } },
@@ -128,7 +128,7 @@ describe("JobsDetailPage live updates", () => {
   it.each(["completed", "awaiting_timer", "second_gate"])("clears the decision notice when the submitted gate advances to %s", async (nextState) => {
     primeApi(jobPayload({ status: "awaiting_approval", thread_id: "thread-42" }));
     mockedFetchJobApproval.mockResolvedValue({
-      job_id: "42", thread_id: "thread-42", approval_id: "gate-first",
+      job_id: "42", thread_id: "thread-42", approval_id: "gate-first", can_decide: true,
       payload: { approval_id: "gate-first", thread_id: "thread-42", allowed_actions: ["approve", "reject"] },
     });
     vi.mocked(submitApprovalDecision).mockResolvedValue({ status: "in_progress" } as never);
@@ -139,20 +139,41 @@ describe("JobsDetailPage live updates", () => {
     act(() => { mockJobStream.latestOptions?.onMessage?.({ type: "status", data: { status: "awaiting_approval" } }); });
     expect(screen.getByText("Decision submitted. Refreshing job state…")).toBeInTheDocument();
     mockedFetchJobDetail.mockImplementation(() => new Promise(() => undefined));
-    mockedFetchJobApproval.mockImplementation(() => new Promise(() => undefined));
+    // The caller's own read of the next gate says who may decide it; it stays in
+    // flight until the test releases it.
+    let releaseSecondGate!: () => void;
+    const secondGateRead = new Promise<void>((resolve) => { releaseSecondGate = resolve; });
+    if (nextState === "second_gate") {
+      mockedFetchJobApproval.mockImplementation(async () => {
+        await secondGateRead;
+        return {
+          job_id: "42", thread_id: "thread-42", approval_id: "gate-second", can_decide: true,
+          payload: { approval_id: "gate-second", thread_id: "thread-42", allowed_actions: ["approve", "reject"] },
+        };
+      });
+    } else {
+      mockedFetchJobApproval.mockImplementation(() => new Promise(() => undefined));
+    }
     act(() => {
       mockJobStream.latestOptions?.onMessage?.(nextState === "second_gate"
         ? { type: "approval", data: { approval_id: "gate-second", thread_id: "thread-42", allowed_actions: ["approve", "reject"] } }
         : { type: "status", data: { status: nextState, current_step_id: nextState === "completed" ? "accepted" : "wait_next" } });
     });
     await waitFor(() => expect(screen.queryByText("Decision submitted. Refreshing job state…")).not.toBeInTheDocument());
-    if (nextState === "second_gate") expect(screen.getByTestId("approval-approve-button")).toBeEnabled();
+    if (nextState === "second_gate") {
+      expect(screen.queryByTestId("approval-approve-button")).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.getByText("Loading approval workspace…")).toBeInTheDocument());
+      expect(screen.queryByText("Approval decisions are temporarily unavailable. Refresh the gate before deciding.")).not.toBeInTheDocument();
+      act(() => { releaseSecondGate(); });
+      await waitFor(() => expect(screen.getByTestId("approval-approve-button")).toBeEnabled());
+      expect(screen.queryByText("Approval decisions are temporarily unavailable. Refresh the gate before deciding.")).not.toBeInTheDocument();
+    }
   });
 
   it.each(["before", "after"])("does not carry a decision notice into another embedded job when submission resolves %s switching", async (resolutionOrder) => {
     primeApi(jobPayload({ status: "awaiting_approval", thread_id: "thread-42" }));
     mockedFetchJobApproval.mockResolvedValue({
-      job_id: "42", thread_id: "thread-42", approval_id: "gate-first",
+      job_id: "42", thread_id: "thread-42", approval_id: "gate-first", can_decide: true,
       payload: { approval_id: "gate-first", thread_id: "thread-42", allowed_actions: ["approve", "reject"] },
     });
     let finishSubmission!: () => void;
@@ -170,7 +191,7 @@ describe("JobsDetailPage live updates", () => {
     }
     mockedFetchJobDetail.mockResolvedValue(jobPayload({ id: "43", status: "awaiting_approval", thread_id: "thread-43" }) as never);
     mockedFetchJobApproval.mockResolvedValue({
-      job_id: "43", thread_id: "thread-43", approval_id: "gate-new-run",
+      job_id: "43", thread_id: "thread-43", approval_id: "gate-new-run", can_decide: true,
       payload: { approval_id: "gate-new-run", thread_id: "thread-43", allowed_actions: ["approve", "reject"] },
     });
     view.rerender(page("43"));
@@ -186,7 +207,7 @@ describe("JobsDetailPage live updates", () => {
     if (responseKind === "empty") mockedFetchJobApproval.mockResolvedValueOnce(undefined);
     else mockedFetchJobApproval.mockRejectedValueOnce(new Error("Approval projection is not ready"));
     mockedFetchJobApproval.mockResolvedValue({
-      job_id: "42", thread_id: "thread-polled", approval_id: "gate-polled",
+      job_id: "42", thread_id: "thread-polled", approval_id: "gate-polled", can_decide: true,
       payload: {
         thread_id: "thread-polled", approval_id: "gate-polled",
         allowed_actions: ["approve", "reject"],
@@ -227,7 +248,7 @@ describe("JobsDetailPage live updates", () => {
       fetchStatus: "idle",
     }));
     mockedFetchJobApproval.mockResolvedValue({
-      job_id: "42", thread_id: "thread-current", approval_id: "gate-current",
+      job_id: "42", thread_id: "thread-current", approval_id: "gate-current", can_decide: true,
       payload: {
         thread_id: "thread-current", approval_id: "gate-current",
         allowed_actions: ["approve", "reject"],
@@ -1040,4 +1061,30 @@ it("keeps the selected Pause occurrence when an older history page is prepended"
   expect(within(stillOpen).getByText("30s")).toBeInTheDocument();
   expect(within(stillOpen).queryByText("33ms")).not.toBeInTheDocument();
   expect(within(waterfall).getAllByRole("button", { name: /^Pause(?=\s|In progress\b|Completed\b)/ }).map((button) => button.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
+});
+
+
+it("only shows the generic decision controls for the authorized current gate", async () => {
+  primeApi(jobPayload({ status: "awaiting_approval", thread_id: "thread-42" }));
+  mockedFetchJobApproval.mockResolvedValue({
+    job_id: "42", thread_id: "thread-42", approval_id: "approved-view",
+    can_decide: true, payload: { message: "First review" },
+  });
+  renderPage();
+  await waitFor(() => expect(screen.getByTestId("approval-approve-button")).toBeEnabled());
+
+  mockedFetchJobApproval.mockResolvedValue({
+    job_id: "42", thread_id: "thread-42", approval_id: "assigned-elsewhere",
+    can_decide: false, approvers: [{ display_name: "Accountant" }],
+    payload: { message: "Second review" },
+  });
+  act(() => {
+    mockJobStream.latestOptions?.onMessage?.({
+      type: "approval",
+      data: { approval_id: "assigned-elsewhere", thread_id: "thread-42", can_decide: true },
+    });
+  });
+  expect(screen.queryByTestId("approval-approve-button")).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByText("Waiting for Accountant to decide.")).toBeInTheDocument());
+  expect(screen.queryByTestId("approval-reject-button")).not.toBeInTheDocument();
 });

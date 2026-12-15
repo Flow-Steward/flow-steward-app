@@ -1,5 +1,9 @@
+import { roleLabel, scopedAdminLabel } from "@/lib/auth/account-role-labels";
 import { DsSearchInput } from "@/components/ui/search-input";
 import { useFilterSearchParams } from "@/lib/filters/use-filter-search-params";
+import { useLocation } from "react-router";
+import { userDirectoryViews, type UserDirectoryView } from "@/lib/auth/module-settings-metadata";
+import { directoryFocusUserId, fetchUserDirectoryView } from "./directory-views";
 import {
   ROLE_OPTIONS,
   isUserAuthenticatorAction,
@@ -10,6 +14,11 @@ import {
   type EditorState,
 } from "./user-form-model";
 import { UserEditorDialog, TemporaryPasswordDialog, ConfirmUserActionDialog } from "./user-dialogs";
+import { AddExistingPersonDialog } from "./add-existing-person-dialog";
+import { PendingInvitations } from "./pending-invitations";
+import { OwnerTransferNotice, TransferOwnershipDialog } from "./owner-transfer";
+import { useAccountOwner } from "./owner-transfer-api";
+import { OneTimeTokenSecret } from "@/pages/settings/shared/one-time-token-secret";
 import { useI18n } from "@/lib/i18n/useI18n";
 import {
   useState,
@@ -17,7 +26,7 @@ import {
   type SetStateAction,
 } from "react";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { PASSWORD_MIN_LENGTH, passwordRequirements } from "@/lib/auth/password-policy";
 import { hasCapability } from "@/lib/auth/capabilities";
@@ -28,6 +37,8 @@ import {
   deleteUser,
   fetchUsersCollection,
   forceResetUser,
+  removeAccountMember,
+  SENT_INVITATIONS_QUERY_KEY,
   setTemporaryUserPassword,
   unlockUser,
   updateUser,
@@ -54,8 +65,9 @@ import {
 } from "./user-editor-helpers";
 
 
+type UserFilterUpdate = Partial<UserFilters> & { userView?: string };
 type UserFilterUpdater = (
-  next: Partial<UserFilters>,
+  next: UserFilterUpdate,
   resetPage?: boolean,
 ) => void;
 
@@ -101,32 +113,50 @@ function UsersFeedback({
 }
 
 function UserInventoryRow({
+  adminRoleLabel,
   authUserId,
   busyUserId,
+  focused,
   onConfirmAction,
   onEdit,
   onImmediateAction,
   onPassword,
+  onTransfer,
+  owner,
   rowMenu,
   setRowMenu,
   user,
+  viewStatusLabel,
 }: Readonly<{
+  adminRoleLabel?: string;
   authUserId?: string;
   busyUserId: string;
+  focused: boolean;
   onConfirmAction: (kind: ConfirmActionKind, user: UserRecord) => void;
   onEdit: (user: UserRecord) => void;
   onImmediateAction: (kind: "unlock" | "activate", user: UserRecord) => void;
   onPassword: (user: UserRecord) => void;
+  onTransfer: (user: UserRecord) => void;
+  /** The company owner (ADR 0085): who it is, and whether the signed-in person is. */
+  owner: { userId: string; viewerIsOwner: boolean };
   rowMenu: UserRecord | null;
   setRowMenu: Dispatch<SetStateAction<UserRecord | null>>;
   user: UserRecord;
+  viewStatusLabel?: string;
 }>) {
   const { t } = useI18n();
-  const statusLabel = userStatusLabel(user, busyUserId, t);
+  const statusLabel = viewStatusLabel && busyUserId !== user.id
+    ? viewStatusLabel
+    : userStatusLabel(user, busyUserId, t);
   const requirementAction = user.authenticator_required ? "unrequire" : "require";
-  const canManageAuthenticator = Boolean(authUserId && user.id !== authUserId && !user.deleted_at);
+  const isOwner = Boolean(owner.userId) && user.id === owner.userId;
+  // Nobody but the owner changes the owner's role, name or sign-in, and nobody removes,
+  // deactivates or deletes the owner (ADR 0085): no action is offered on their row.
+  const protectedOwner = isOwner && user.id !== authUserId;
+  const canManageAuthenticator = Boolean(authUserId && user.id !== authUserId && !user.deleted_at) && !isOwner;
+  const canReceiveOwnership = owner.viewerIsOwner && !isOwner && user.is_active && user.roles.includes("admin");
   return (
-    <tr>
+    <tr aria-current={focused || undefined}>
       <td>
         <span className="fs-user-cell">
           <span className="fs-avatar">{initials(userLabel(user))}</span>
@@ -137,21 +167,27 @@ function UserInventoryRow({
         </span>
       </td>
       <td>
-        <span className={`fs-badge ${user.is_active ? "green" : ""}`}>
+        <span className={`fs-badge ${user.is_active && !viewStatusLabel ? "green" : ""}`}>
           {statusLabel}
         </span>
       </td>
       <td>
         <span className="fs-badge-row">
-          {user.roles.map((role) => (
+          {user.roles.length ? user.roles.map((role) => (
             <span className="fs-badge" key={role}>
-              {role}
+              {roleLabel(role, t, adminRoleLabel)}
             </span>
-          ))}
+          )) : (
+            <span className="fs-badge">{t("react.settings.no_role_here", "No role here")}</span>
+          )}
+          {isOwner ? (
+            <span className="fs-badge green" data-testid="user-owner-badge">{t("react.settings.owner", "Owner")}</span>
+          ) : null}
         </span>
       </td>
       <td>{user.must_change_password ? t("react.settings.change_required", "Change required") : t("monitoring.table.current", "Current")}</td>
       <td className="fs-table-action-cell">
+        {protectedOwner ? null : (
         <RowActionMenu
           label={t("react.settings.actions_for_value1", "Actions for {value1}", { value1: String(userLabel(user)) })}
           onOpenChange={(open) => setRowMenu(open ? user : null)}
@@ -161,6 +197,10 @@ function UserInventoryRow({
             <span className="fs-row-menu-label">{t("settings.access.keys.columns.access", "Access")}</span>
             <button onClick={() => onEdit(user)} role="menuitem" type="button">
               {t("react.settings.edit_access", "Edit access")} </button>
+            {canReceiveOwnership ? (
+              <button onClick={() => onTransfer(user)} role="menuitem" type="button">
+                {t("react.settings.transfer_ownership", "Transfer ownership")} </button>
+            ) : null}
           </div>
           <div className="fs-row-menu-separator" />
           <div className="fs-row-menu-group">
@@ -194,36 +234,50 @@ function UserInventoryRow({
               </>
             ) : null}
           </div>
-          <div className="fs-row-menu-separator" />
-          <div className="fs-row-menu-group">
-            <span className="fs-row-menu-label">{t("react.settings.user_status", "User status")}</span>
-            {user.is_active ? (
-              <button
-                className="danger"
-                onClick={() => onConfirmAction("deactivate", user)}
-                role="menuitem"
-                type="button"
-              >
-                {t("react.settings.deactivate_user", "Deactivate user")} </button>
-            ) : (
-              <button
-                onClick={() => onImmediateAction("activate", user)}
-                role="menuitem"
-                type="button"
-              >
-                {t("react.settings.activate_user", "Activate user")} </button>
-            )}
-            {user.id !== authUserId ? (
-              <button
-                className="danger"
-                onClick={() => onConfirmAction("delete", user)}
-                role="menuitem"
-                type="button"
-              >
-                {t("react.settings.delete_user", "Delete user")} </button>
-            ) : null}
-          </div>
+          {isOwner ? null : (
+            <>
+              <div className="fs-row-menu-separator" />
+              <div className="fs-row-menu-group">
+                <span className="fs-row-menu-label">{t("react.settings.user_status", "User status")}</span>
+                {user.is_active ? (
+                  <button
+                    className="danger"
+                    onClick={() => onConfirmAction("deactivate", user)}
+                    role="menuitem"
+                    type="button"
+                  >
+                    {t("react.settings.deactivate_user", "Deactivate user")} </button>
+                ) : (
+                  <button
+                    onClick={() => onImmediateAction("activate", user)}
+                    role="menuitem"
+                    type="button"
+                  >
+                    {t("react.settings.activate_user", "Activate user")} </button>
+                )}
+                {user.id !== authUserId ? (
+                  <button
+                    className="danger"
+                    onClick={() => onConfirmAction("remove", user)}
+                    role="menuitem"
+                    type="button"
+                  >
+                    {t("react.settings.remove_from_this_company", "Remove from this company")} </button>
+                ) : null}
+                {user.id !== authUserId ? (
+                  <button
+                    className="danger"
+                    onClick={() => onConfirmAction("delete", user)}
+                    role="menuitem"
+                    type="button"
+                  >
+                    {t("react.settings.delete_user", "Delete user")} </button>
+                ) : null}
+              </div>
+            </>
+          )}
         </RowActionMenu>
+        )}
       </td>
     </tr>
   );
@@ -235,12 +289,14 @@ function UserTableState({
   isLoading,
   onRetry,
   userCount,
+  viewRequested,
 }: Readonly<{
   filters: UserFilters;
   isError: boolean;
   isLoading: boolean;
   onRetry: () => void;
   userCount: number;
+  viewRequested: boolean;
 }>) {
   const { t } = useI18n();
   const loaderShown = useLoaderDelay(isLoading);
@@ -263,7 +319,7 @@ function UserTableState({
   if (userCount) {
     return null;
   }
-  const filtered = Boolean(filters.search || filters.role || filters.status);
+  const filtered = Boolean(viewRequested || filters.search || filters.role || filters.status);
   return (
     <div className="fs-table-state">
       <strong>{filtered ? t("react.settings.no_users_match_these_filters", "No users match these filters") : t("react.settings.no_users_yet", "No users yet")}</strong>
@@ -277,9 +333,12 @@ function UserTableState({
 }
 
 function UsersInventory({
+  adminRoleLabel,
   authUserId,
   busyUserId,
+  directoryViews,
   filters,
+  focusedUserId,
   isError,
   isFetching,
   isLoading,
@@ -287,16 +346,23 @@ function UsersInventory({
   onEdit,
   onImmediateAction,
   onPassword,
+  onTransfer,
+  owner,
   onRetry,
   rowMenu,
+  selectedView,
   setRowMenu,
   total,
   updateFilters,
   users,
+  viewRequested,
 }: Readonly<{
+  adminRoleLabel?: string;
   authUserId?: string;
   busyUserId: string;
+  directoryViews: readonly UserDirectoryView[];
   filters: UserFilters;
+  focusedUserId: string | null;
   isError: boolean;
   isFetching: boolean;
   isLoading: boolean;
@@ -304,26 +370,30 @@ function UsersInventory({
   onEdit: (user: UserRecord) => void;
   onImmediateAction: (kind: "unlock" | "activate", user: UserRecord) => void;
   onPassword: (user: UserRecord) => void;
+  onTransfer: (user: UserRecord) => void;
+  owner: { userId: string; viewerIsOwner: boolean };
   onRetry: () => void;
   rowMenu: UserRecord | null;
   setRowMenu: Dispatch<SetStateAction<UserRecord | null>>;
+  selectedView?: UserDirectoryView;
   total: number;
   updateFilters: UserFilterUpdater;
   users: UserRecord[];
+  viewRequested: boolean;
 }>) {
   const { t } = useI18n();
   return (
     <article className="fs-card fs-table-card">
       <div className="fs-table-toolbar">
         <AdvancedTableFilters
-          disabled={isLoading || isError}
+          disabled={isLoading || (isError && !viewRequested)}
           fields={[
             {
               key: "role",
               label: t("react.settings.role", "Role"),
               options: ROLE_OPTIONS.map((role) => ({
                 value: role,
-                label: role[0]?.toUpperCase() + role.slice(1),
+                label: roleLabel(role, t, adminRoleLabel),
               })),
             },
             {
@@ -332,19 +402,23 @@ function UsersInventory({
               options: [
                 { value: "active", label: t("account_settings.status.active", "Active") },
                 { value: "inactive", label: t("users.filter.inactive", "Inactive") },
+                ...directoryViews.map((view) => ({ value: `view:${view.key}`, label: view.label })),
               ],
             },
           ]}
-          onChange={(key, value) =>
-            updateFilters(
-              key === "role"
-                ? { role: value }
-                : { status: value as UserFilters["status"] },
-              true,
-            )
-          }
-          onClear={() => updateFilters({ role: "", status: "" }, true)}
-          values={{ role: filters.role, status: filters.status }}
+          onChange={(key, value) => {
+            if (key === "role") {
+              updateFilters({ role: value }, true);
+              return;
+            }
+            const view = directoryViews.find(({ key: viewKey }) => value === `view:${viewKey}`);
+            updateFilters({
+              status: value === "active" || value === "inactive" ? value : "",
+              userView: view?.key ?? "",
+            }, true);
+          }}
+          onClear={() => updateFilters({ role: "", status: "", userView: "" }, true)}
+          values={{ role: filters.role, status: selectedView ? `view:${selectedView.key}` : filters.status }}
         />
         <DsSearchInput
           aria-label={t("react.settings.search_users", "Search users")}
@@ -369,34 +443,49 @@ function UsersInventory({
         >
           <thead>
             <tr>
-              <th>{t("trash.type.user", "User")}</th><th>{t("account_settings.card.status", "Status")}</th><th>{t("react.settings.role", "Role")}</th>
+              <th>{t("trash.type.user", "User")}</th><th>{t("account_settings.card.status", "Status")}</th><th>{t("react.settings.role_here", "Role here")}</th>
               <th>{t("auth.common.password", "Password")}</th><th aria-label={t("monitoring.table.actions", "Actions")} />
             </tr>
           </thead>
           <tbody>
             {users.map((user) => (
               <UserInventoryRow
+                adminRoleLabel={adminRoleLabel}
                 authUserId={authUserId}
                 busyUserId={busyUserId}
+                focused={user.id === focusedUserId}
                 key={user.id}
                 onConfirmAction={onConfirmAction}
                 onEdit={onEdit}
                 onImmediateAction={onImmediateAction}
                 onPassword={onPassword}
+                onTransfer={onTransfer}
+                owner={owner}
                 rowMenu={rowMenu}
                 setRowMenu={setRowMenu}
                 user={user}
+                viewStatusLabel={selectedView?.label}
               />
             ))}
           </tbody>
         </table>
-        <UserTableState
-          filters={filters}
-          isError={isError}
-          isLoading={isLoading}
-          onRetry={onRetry}
-          userCount={users.length}
-        />
+        {viewRequested && !selectedView ? (
+          <div className="fs-table-state">
+            <strong>{t("react.settings.this_user_view_is_unavailable", "This user view is unavailable")}</strong>
+            <button className="fs-button" onClick={() => updateFilters({ userView: "", search: "", role: "", status: "" }, true)} type="button">
+              {t("react.settings.return_to_users", "Return to users")}
+            </button>
+          </div>
+        ) : (
+          <UserTableState
+            filters={filters}
+            isError={isError}
+            isLoading={isLoading}
+            onRetry={onRetry}
+            userCount={users.length}
+            viewRequested={viewRequested}
+          />
+        )}
       </div>
       <Pagination
         onPageChange={(page) => updateFilters({ page })}
@@ -413,25 +502,55 @@ export function SettingsUsersPage() {
   const { t } = useI18n();
   const auth = useAuth();
   const queryClient = useQueryClient();
-  const [params, setParams] = useFilterSearchParams("users", ["search", "role", "status"]);
+  const viewRequested = new URLSearchParams(useLocation().search).has("user_view");
+  const [params, setParams] = useFilterSearchParams("users", ["search", "role", "status"], !viewRequested);
   // Users & access needs users.manage (ADR 0076), the permission of /api/auth/users.
   const isAdmin = hasCapability(sessionPermissions(auth.session), "manage_users");
+  // The company owner (ADR 0085): badge, protected actions and transfer offers.
+  const ownerQuery = useAccountOwner(isAdmin);
+  const accountId = auth.session?.user?.account_id ?? "";
+  const adminRoleLabel = scopedAdminLabel(auth.session?.account_admin_labels, accountId, t);
+  const userId = auth.session?.user?.id;
+  const directoryViews = isAdmin && auth.session?.authenticated && accountId && userId
+    ? userDirectoryViews(auth.session.settings_pages)
+    : [];
+  const selectedView = directoryViews.find(({ key }) => key === params.get("user_view"));
+  const focusUserId = params.get("focus_user");
+  const directoryFocus = directoryFocusUserId(focusUserId);
+  const owner = { userId: ownerQuery.data?.owner_user_id || "", viewerIsOwner: Boolean(ownerQuery.data?.is_owner) };
   const filters: UserFilters = {
     search: params.get("search") || "",
     role: params.get("role") || "",
-    status: params.get("status") === "active" || params.get("status") === "inactive" ? params.get("status") as "active" | "inactive" : "",
+    status: !viewRequested && (params.get("status") === "active" || params.get("status") === "inactive") ? params.get("status") as "active" | "inactive" : "",
     page: Math.max(1, Number(params.get("page") || 1)),
     perPage: [5, 10, 20, 50].includes(Number(params.get("per_page"))) ? Number(params.get("per_page")) : 5,
   };
-  function updateFilters(next: Partial<UserFilters>, resetPage = false) {
+  function updateFilters(next: UserFilterUpdate, resetPage = false) {
     const merged = { ...filters, ...next, ...(resetPage ? { page: 1 } : {}) };
     const updated = new URLSearchParams(params);
     const entries: Array<[string, string | number]> = [["search", merged.search], ["role", merged.role], ["status", merged.status], ["page", merged.page], ["per_page", merged.perPage]];
     entries.forEach(([key, value]) => { if (value === "" || (key === "page" && value === 1) || (key === "per_page" && value === 5)) updated.delete(key); else updated.set(key, String(value)); });
+    if (next.userView === "") updated.delete("user_view");
+    else if (next.userView) updated.set("user_view", next.userView);
+    if (next.search !== undefined || next.role !== undefined || next.status !== undefined || next.userView !== undefined) {
+      updated.delete("focus_user");
+    }
     setParams(updated, { replace: true });
   }
 
-  const usersQuery = useQuery({ queryKey: ["settings", "users", filters], queryFn: () => fetchUsersCollection(filters), enabled: isAdmin, placeholderData: (previous) => previous });
+  const inventoryQuery = useQuery({
+    queryKey: ["settings", "users", filters],
+    queryFn: () => fetchUsersCollection(filters),
+    enabled: isAdmin && !viewRequested,
+    placeholderData: (previous) => previous,
+  });
+  const directoryQuery = useQuery({
+    queryKey: ["settings", "users", "directory-view", accountId, userId, selectedView?.key, selectedView?.sourcePath, directoryFocus, filters],
+    queryFn: selectedView ? ({ signal }) => fetchUserDirectoryView(selectedView, filters, accountId, directoryFocus, signal) : skipToken,
+    gcTime: 0,
+    retry: false,
+  });
+  const usersQuery = viewRequested ? directoryQuery : inventoryQuery;
 
   const [rowMenu, setRowMenu] = useState<UserRecord | null>(null);
   const [editorMode, setEditorMode] = useState<"closed" | "add" | "edit">("closed");
@@ -445,6 +564,10 @@ export function SettingsUsersPage() {
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
   const [feedback, setFeedback] = useState<{ tone: "success" | "danger"; message: string } | null>(null);
   const [busyUserId, setBusyUserId] = useState("");
+  const [addingExisting, setAddingExisting] = useState(false);
+  // ADR 0085: without system email, the link of a new invitation is shown here once.
+  const [invitationLink, setInvitationLink] = useState("");
+  const [transferUser, setTransferUser] = useState<UserRecord | null>(null);
 
   function openAdd() { setEditorMode("add"); setEditingUser(null); setEditor({ ...EMPTY_EDITOR }); setEditorError(""); setFeedback(null); }
   function openEdit(user: UserRecord) { setEditorMode("edit"); setEditingUser(user); setEditor(editorForUser(user)); setEditorError(""); setFeedback(null); setRowMenu(null); }
@@ -461,8 +584,10 @@ export function SettingsUsersPage() {
     }
     setSaving(true); setEditorError("");
     try {
-      const message = await persistUserEditor(editorMode, editor, editingUser, t);
+      const { message, invitationLink: link } = await persistUserEditor(editorMode, editor, editingUser, t);
       setFeedback({ tone: "success", message });
+      setInvitationLink(link);
+      if (link) ignoreAsyncResult(queryClient.invalidateQueries({ queryKey: SENT_INVITATIONS_QUERY_KEY }));
       setEditorMode("closed"); setEditingUser(null); await refreshUsers();
     } catch (error) { setEditorError(error instanceof Error ? error.message : t("react.settings.the_user_update_was_not_saved", "The user update was not saved.")); }
     finally { setSaving(false); }
@@ -484,7 +609,12 @@ export function SettingsUsersPage() {
   async function runImmediateAction(kind: "unlock" | "activate", user: UserRecord) {
     setBusyUserId(user.id); setRowMenu(null); setFeedback(null);
     try {
-      if (kind === "unlock") await unlockUser(user.id); else await updateUser(user.id, { is_active: true });
+      if (kind === "unlock") {
+        await unlockUser(user.id);
+      } else {
+        await updateUser(user.id, { is_active: true });
+        ignoreAsyncResult(queryClient.invalidateQueries({ queryKey: ["shell", "module-notices"] }));
+      }
       setFeedback({ tone: "success", message: kind === "unlock" ? t("react.settings.sign_in_lockout_cleared_for_value1", "Sign-in lockout cleared for {value1}.", { value1: String(userLabel(user)) }) : t("react.settings.value1_was_activated", "{value1} was activated.", { value1: String(userLabel(user)) }) });
       await refreshUsers();
     } catch (error) { setFeedback({ tone: "danger", message: error instanceof Error ? error.message : t("react.settings.the_action_could_not_be_completed", "The action could not be completed.") }); }
@@ -516,6 +646,9 @@ export function SettingsUsersPage() {
       } else if (kind === "reset-password") {
         await forceResetUser(user.id);
         message = t("react.settings.value1_must_reset_their_password_other_sessions_were_revoked", "{value1} must reset their password. Other sessions were revoked.", { value1 });
+      } else if (kind === "remove") {
+        await removeAccountMember(user.id);
+        message = t("react.settings.value1_was_removed_from_this_company", "{value1} was removed from this company.", { value1 });
       } else if (kind === "delete") {
         await deleteUser(user.id);
         message = t("react.settings.value1_was_deleted", "{value1} was deleted.", { value1 });
@@ -539,8 +672,8 @@ export function SettingsUsersPage() {
     return <UsersAccessDenied />;
   }
 
-  const users = usersQuery.data?.users || [];
-  const total = usersQuery.data?.total || 0;
+  const users = viewRequested && usersQuery.isError ? [] : usersQuery.data?.users ?? [];
+  const total = viewRequested && usersQuery.isError ? 0 : usersQuery.data?.total ?? 0;
   const openPassword = (user: UserRecord) => {
     setPasswordUser(user);
     setRowMenu(null);
@@ -561,17 +694,37 @@ export function SettingsUsersPage() {
     <PageContainer className="fs-page-sections" width="wide">
       <DsPageHeader
         action={
-          <button className="fs-button primary" onClick={openAdd} type="button">
-            {t("react.settings.add_user", "Add user")} </button>
+          <>
+            <button className="fs-button" onClick={() => { setAddingExisting(true); setFeedback(null); }} type="button">
+              {t("react.settings.add_an_existing_person", "Add an existing person")} </button>
+            <button className="fs-button primary" onClick={openAdd} type="button">
+              {t("react.settings.add_user", "Add user")} </button>
+          </>
         }
         description={t("react.settings.manage_who_can_access_flow_steward_their_roles_and_how_they_sign_in", "Manage who can access Flow Steward, their roles and how they sign in.")}
         title={t("react.settings.users_access", "Users & access")}
       />
       <UsersFeedback feedback={feedback} />
+      <OwnerTransferNotice
+        onDone={(message) => setFeedback({ tone: "success", message })}
+        onError={(message) => setFeedback({ tone: "danger", message })}
+      />
+      <OneTimeTokenSecret
+        copiedMessage={t("react.settings.invitation_link_copied", "Invitation link copied.")}
+        copyLabel={t("react.settings.copy_invitation_link", "Copy invitation link")}
+        label={t("react.settings.invitation_link", "Invitation link")}
+        notice={t("react.settings.invitation_link_shown_once", "Email is not set up, so send this link to the person yourself. It is shown only now and works once.")}
+        onHide={() => setInvitationLink("")}
+        secret={invitationLink}
+        title={t("react.settings.invitation_link", "Invitation link")}
+      />
       <UsersInventory
+        adminRoleLabel={adminRoleLabel}
         authUserId={auth.session?.user?.id}
         busyUserId={busyUserId}
+        directoryViews={directoryViews}
         filters={filters}
+        focusedUserId={usersQuery.isPlaceholderData ? null : viewRequested ? directoryFocus : focusUserId}
         isError={usersQuery.isError}
         isFetching={usersQuery.isFetching}
         isLoading={usersQuery.isLoading}
@@ -581,14 +734,31 @@ export function SettingsUsersPage() {
           ignoreAsyncResult(runImmediateAction(kind, user))
         }
         onPassword={openPassword}
+        onTransfer={(user) => { setTransferUser(user); setRowMenu(null); setFeedback(null); }}
+        owner={owner}
         onRetry={() => ignoreAsyncResult(usersQuery.refetch())}
         rowMenu={rowMenu}
+        selectedView={selectedView}
         setRowMenu={setRowMenu}
         total={total}
         updateFilters={updateFilters}
         users={users}
+        viewRequested={viewRequested}
+      />
+      <TransferOwnershipDialog
+        onClose={() => setTransferUser(null)}
+        onOffered={(message) => { setTransferUser(null); setFeedback({ tone: "success", message }); }}
+        user={transferUser}
+      />
+      <PendingInvitations
+        adminRoleLabel={adminRoleLabel}
+        onCancelled={(invitation) =>
+          setFeedback({ tone: "success", message: t("react.settings.invitation_to_value1_was_cancelled", "The invitation to {value1} was cancelled.", { value1: invitation.email }) })
+        }
+        onError={(message) => setFeedback({ tone: "danger", message })}
       />
       <UserEditorDialog
+        adminRoleLabel={adminRoleLabel}
         authUserId={auth.session?.user?.id}
         editingUser={editingUser}
         editor={editor}
@@ -608,6 +778,22 @@ export function SettingsUsersPage() {
         setTemporaryRequireChange={setTemporaryRequireChange}
         temporaryPassword={temporaryPassword}
         temporaryRequireChange={temporaryRequireChange}
+      />
+      <AddExistingPersonDialog
+        adminRoleLabel={adminRoleLabel}
+        onAdded={(person) => {
+          setAddingExisting(false);
+          setFeedback({ tone: "success", message: t("react.settings.value1_was_added_to_this_company", "{value1} was added to this company.", { value1: person.display_name || person.email }) });
+          ignoreAsyncResult(refreshUsers());
+        }}
+        onClose={() => setAddingExisting(false)}
+        onInvited={(message, link) => {
+          setAddingExisting(false);
+          setFeedback({ tone: "success", message });
+          setInvitationLink(link);
+          ignoreAsyncResult(queryClient.invalidateQueries({ queryKey: SENT_INVITATIONS_QUERY_KEY }));
+        }}
+        open={addingExisting}
       />
       <ConfirmUserActionDialog
         confirmAction={confirmAction}

@@ -156,6 +156,7 @@ export function useJobDetailRealtime({
   useJobStream(jobId, {
     enabled: Boolean(jobId) && !streamState.done,
     onMessage: (payload) => {
+      if (queryClient.getQueryData(queryKeys.jobDetail(jobId)) === null) return;
       setStreamState((previous) => ({
         ...previous,
         streamEvents: [payload, ...previous.streamEvents].slice(0, 60),

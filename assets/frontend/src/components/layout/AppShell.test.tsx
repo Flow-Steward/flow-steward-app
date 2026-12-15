@@ -417,7 +417,7 @@ describe("AppShell", () => {
       expectUninterrupted();
       await act(async () => { globalThis.dispatchEvent(new Event("focus")); });
       expectUninterrupted();
-      await finishPolls(200, "draining", [{ job_id: 1001, job_type: "workflow", status: "awaiting_approval", selected_workflow: "weekly_report", project_name: "Demo project" }]);
+      await finishPolls(200, "draining", [{ job_id: 1001, job_type: "workflow", status: "awaiting_approval", selected_workflow: "weekly_report", project_name: "Demo project", can_decide: true }]);
       expect(screen.getByText("Maintenance Mode is starting")).toBeInTheDocument();
       expect(screen.getByTestId("approval-badge")).toHaveTextContent("1");
       expectUninterrupted();
@@ -437,7 +437,32 @@ describe("AppShell", () => {
     }
   });
 
-  it("keeps the personal menu without tenant controls even with historical multiple memberships", async () => {
+  it.each([false, true])("shows the active company and scoped role in the opted-in menu (switcher: %s)", async (multiple) => {
+    mockAuthenticatedSession({
+      switchAccount: vi.fn(async () => undefined),
+      sessionOverrides: { account_admin_labels: {
+        installation: "Installation administrator",
+        account: "Company administrator",
+        installation_account_id: "acct-primary",
+      } },
+      userMemberships: [
+        { account_id: "acct-primary", account_name: "Primary Account", role: "admin", is_active: true },
+        ...(multiple ? [{ account_id: "acct-ops", account_name: "Ops Account", role: "admin", is_active: true }] : []),
+      ],
+    });
+    await renderShell("/projects");
+    fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
+    const menu = within(screen.getByRole("menu", { name: "Account menu" }));
+    expect(menu.getAllByText("Primary Account")).toHaveLength(multiple ? 2 : 1);
+    expect(menu.getAllByText("Global Admin")).toHaveLength(multiple ? 2 : 1);
+    if (multiple) {
+      expect(within(menu.getByRole("menuitemradio", { name: "Ops Account" })).getByText("Tenant Admin")).toBeVisible();
+    } else {
+      expect(menu.queryByRole("group", { name: "Accounts" })).not.toBeInTheDocument();
+    }
+  });
+
+  it("lets a person in several active accounts switch the session's account", async () => {
     const switchAccount = vi.fn(async () => undefined);
     mockAuthenticatedSession({
       switchAccount,
@@ -455,24 +480,106 @@ describe("AppShell", () => {
           role: "admin",
           is_active: true,
         },
+        {
+          account_id: "acct-closed",
+          account_name: "Closed Account",
+          role: "admin",
+          is_active: false,
+        },
+      ],
+    });
+
+    await renderShell("/projects");
+
+    fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
+
+    const accounts = screen.getByRole("group", { name: "Accounts" });
+    expect(within(accounts).getByRole("menuitemradio", { name: "Primary Account" })).toBeChecked();
+    expect(within(accounts).getByRole("menuitemradio", { name: "Ops Account" })).not.toBeChecked();
+    // A disabled account cannot be switched into, so it is not offered.
+    expect(screen.queryByText("Closed Account")).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Account profile" })).toHaveAttribute("href", "/settings/account");
+    expect(screen.getByRole("menuitem", { name: "Log out" })).toBeVisible();
+
+    // The current account is already active: choosing it again does nothing.
+    fireEvent.click(within(accounts).getByRole("menuitemradio", { name: "Primary Account" }));
+    expect(switchAccount).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Ops Account" }));
+    await waitFor(() => expect(switchAccount).toHaveBeenCalledWith("acct-ops"));
+    expect(switchAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers no account switch when only one membership is still active", async () => {
+    const switchAccount = vi.fn(async () => undefined);
+    mockAuthenticatedSession({
+      switchAccount,
+      userMemberships: [
+        {
+          account_id: "acct-primary",
+          account_name: "Primary Account",
+          role: "owner",
+          is_active: true,
+          is_default: true,
+        },
+        {
+          account_id: "acct-closed",
+          account_name: "Closed Account",
+          role: "admin",
+          is_active: false,
+        },
       ],
     });
 
     await renderShell();
-
     fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
 
-    expect(screen.queryByText("Account context")).not.toBeInTheDocument();
-    expect(screen.queryByText("Primary Account")).not.toBeInTheDocument();
-    expect(screen.queryByText("Ops Account")).not.toBeInTheDocument();
-    expect(screen.queryByText("acct-primary")).not.toBeInTheDocument();
-    expect(screen.queryByText("acct-ops")).not.toBeInTheDocument();
-
     expect(screen.queryByRole("group", { name: "Accounts" })).not.toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Account profile" })).toHaveAttribute("href", "/settings/account");
-    expect(screen.getByRole("menuitem", { name: "Log out" })).toBeVisible();
-    expect(screen.getByRole("menuitemradio", { name: "Dark theme" })).toBeVisible();
+    expect(screen.queryByText("Closed Account")).not.toBeInTheDocument();
     expect(switchAccount).not.toHaveBeenCalled();
+  });
+
+  it("shows the person's role in each account and hides accounts without a role", async () => {
+    const switchAccount = vi.fn(async () => undefined);
+    mockAuthenticatedSession({
+      switchAccount,
+      userMemberships: [
+        { account_id: "acct-primary", account_name: "Primary Account", role: "admin", is_active: true, is_default: true },
+        { account_id: "acct-ops", account_name: "Ops Account", role: "viewer", is_active: true },
+        { account_id: "acct-none", account_name: "Roleless Account", role: "", is_active: true },
+      ],
+    });
+
+    await renderShell("/projects");
+    fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
+
+    const accounts = screen.getByRole("group", { name: "Accounts" });
+    expect(within(within(accounts).getByRole("menuitemradio", { name: "Primary Account" })).getByText("Admin")).toBeVisible();
+    expect(within(within(accounts).getByRole("menuitemradio", { name: "Ops Account" })).getByText("Viewer")).toBeVisible();
+    // ADR 0085: no role there means nothing to do there, so it is not offered.
+    expect(screen.queryByText("Roleless Account")).not.toBeInTheDocument();
+  });
+
+  it("reloads the session when a switch is refused", async () => {
+    const switchAccount = vi.fn(async () => {
+      throw new Error("You have no role in this company. Ask its administrator.");
+    });
+    mockAuthenticatedSession({
+      switchAccount,
+      userMemberships: [
+        { account_id: "acct-primary", account_name: "Primary Account", role: "admin", is_active: true, is_default: true },
+        { account_id: "acct-ops", account_name: "Ops Account", role: "viewer", is_active: true },
+      ],
+    });
+
+    await renderShell("/projects");
+    fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Ops Account" }));
+
+    await waitFor(() => expect(switchAccount).toHaveBeenCalledWith("acct-ops"));
+    const auth = mockedUseAuth.mock.results.at(-1)?.value as { refresh: ReturnType<typeof vi.fn> };
+    await waitFor(() => expect(auth.refresh).toHaveBeenCalled());
   });
 
   it("does not expose the default tenant in the personal menu", async () => {
@@ -550,11 +657,17 @@ describe("AppShell", () => {
     expect(requestedUrls.some((url) => url.startsWith("/api/workspaces"))).toBe(false);
   });
 
-  it.each(["admin", "operator", "viewer"])("checks and announces extension updates only for an administrator (%s)", async (role) => {
+  it.each([
+    { role: "admin", installationAdmin: true },
+    { role: "admin", installationAdmin: false },
+    { role: "operator", installationAdmin: false },
+    { role: "viewer", installationAdmin: false },
+  ])("checks update notices in the authorized context ($role, installation admin: $installationAdmin)", async ({ role, installationAdmin }) => {
     mockAuthenticatedSession({
       switchAccount: vi.fn(async () => undefined),
       sessionOverrides: {
         roles: [role],
+        installation_admin: installationAdmin,
         user: { id: "7", account_id: "acct-primary", roles: [role], permissions: permissionsForRoles([role]) },
       },
     });
@@ -583,10 +696,14 @@ describe("AppShell", () => {
     if (role === "admin") {
       await waitFor(() => expect(screen.getByRole("link", { name: "Extensions, 2 updates available" })).toBeVisible());
       expect(screen.getByRole("link", { name: "Extensions, 2 updates available" })).toHaveAttribute("href", "/extensions");
-      await waitFor(() => expect(screen.getByText("Flow Steward 0.9.18 is available")).toBeVisible());
     } else {
       expect(screen.queryByRole("link", { name: /Extensions/ })).not.toBeInTheDocument();
       expect(vi.mocked(globalThis.fetch).mock.calls.some(([input]) => String(input).startsWith("/api/extensions/catalog/updates"))).toBe(false);
+    }
+    if (installationAdmin) {
+      await waitFor(() => expect(screen.getByText("Flow Steward 0.9.18 is available")).toBeVisible());
+    } else {
+      expect(screen.queryByText("Flow Steward 0.9.18 is available")).not.toBeInTheDocument();
       expect(vi.mocked(globalThis.fetch).mock.calls.some(([input]) => String(input).startsWith("/api/system/core-updates"))).toBe(false);
     }
   });
@@ -612,7 +729,7 @@ describe("AppShell", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       if (stringFromUnknownValue(input).startsWith("/api/jobs/awaiting-approval")) {
         return new Response(JSON.stringify(approvalsAvailable
-          ? { jobs: [{ id: "42", display_summary: "Review deployment" }] }
+          ? { jobs: [{ id: "42", display_summary: "Review deployment", can_decide: true }] }
           : { detail: "Approval queue unavailable" }), {
           status: approvalsAvailable ? 200 : 503,
           headers: { "content-type": "application/json" },
@@ -633,6 +750,7 @@ describe("AppShell", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry approvals" }));
 
     await waitFor(() => expect(screen.getByRole("button", { name: "Review deployment" })).toBeInTheDocument());
+    expect(screen.getByTestId("approval-badge")).toHaveTextContent("1");
     expect(screen.queryByText("Approval queue unavailable")).not.toBeInTheDocument();
   });
 
@@ -1206,16 +1324,21 @@ describe("AppShell", () => {
     expect(screen.queryByText("Stale admin workspace")).not.toBeInTheDocument();
   });
 
-  it("renders injected sidebar sections beyond system navigation", async () => {
+  it.each(["admin", "operator", "viewer"])("renders authorized module links for %s", async (role) => {
     mockAuthenticatedSession({
       switchAccount: vi.fn(async () => undefined),
       sessionOverrides: {
+        roles: [role],
+        user: { id: "7", account_id: "acct-primary", roles: [role], permissions: permissionsForRoles([role]) },
         shell_navigation: {
+          system: [
+            { page_key: "module_fixture", path: "/modules/fixture", nav_label: "Module Fixture" },
+          ],
           private_tools: [
             {
               page_key: "private_fixture",
               path: "/private/fixture",
-              nav_label: "Private Fixture",
+              nav_label: "private_fixture",
               nav_icon: "extension",
             },
           ],
@@ -1231,6 +1354,10 @@ describe("AppShell", () => {
       "href",
       "/private/fixture",
     );
+    expect(screen.getByRole("link", { name: "Module Fixture" })).toHaveAttribute("href", "/modules/fixture");
+    if (role !== "admin") {
+      expect(screen.queryByRole("link", { name: "Monitoring" })).not.toBeInTheDocument();
+    }
   });
 
   it("does not render locale switching options in the user menu", async () => {
@@ -1396,6 +1523,7 @@ describe("AppShell", () => {
         selected_workflow: "weekly_report",
         status: "awaiting_approval",
         task_summary: "Review generated plan",
+        can_decide: true,
       },
     ];
     act(() => {
@@ -1418,6 +1546,215 @@ describe("AppShell", () => {
     expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(
       "Job details",
     );
+  });
+
+  it("combines approvals and authorized feeds, rejects unsafe links, and opens a valid notice in the shell", async () => {
+    const feedPath = "/api/modules/notice-fixture/inbox";
+    const failingFeed = "/api/modules/unavailable/inbox";
+    const source = { page_key: "fixture", title: "Fixture", path: "/settings/fixture", notification_feed_path: feedPath };
+    mockAuthenticatedSession({
+      switchAccount: vi.fn(async () => undefined),
+      sessionOverrides: { settings_pages: [
+        source,
+        { ...source, page_key: "duplicate" },
+        { ...source, page_key: "unavailable", notification_feed_path: failingFeed },
+      ] },
+    });
+    const fallbackFetch = globalThis.fetch;
+    const href = "/settings/users?search=sam%2Bwork%40example.com&status=inactive&focus_user=u1";
+    const unsafe = [
+      "//example.com", "javascript:alert(1)", "/%2fexample.com", "/%252fexample.com",
+      "/settings/../users", "/settings/%2e%2e/users", "/api/private", "/API",
+      "/settings//users", "/settings%5cusers", "/settings/users?search=%0A",
+      "/settings/users?search=%", "https://example.com",
+    ];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = stringFromUnknownValue(input);
+      if (url === failingFeed) return Response.json({}, { status: 503 });
+      if (url === feedPath) return Response.json({ items: [
+        { id: "valid", title: "<b>Review a person</b>", description: "A module notice", href },
+        { id: "valid", title: "Duplicate", href },
+        ...unsafe.map((url, index) => ({ id: `bad-${index}`, title: "Unsafe link", href: url })),
+      ], total: 30 });
+      if (url === "/api/jobs/awaiting-approval") return Response.json({
+        jobs: [{ id: 1, task_summary: "Workflow approval", can_decide: true }],
+      });
+      return fallbackFetch(input, init);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await renderShell();
+    await waitFor(() => expect(screen.getByTestId("approval-badge")).toHaveTextContent("2"));
+    fireEvent.click(screen.getByRole("button", { name: /Open notifications/ }));
+    const dropdown = screen.getByRole("dialog", { name: "Notifications" });
+    expect(within(dropdown).getByRole("button", { name: /Workflow approval/ })).toBeVisible();
+    expect(within(dropdown).queryByText("Unsafe link")).not.toBeInTheDocument();
+    expect(within(dropdown).queryByText("Duplicate")).not.toBeInTheDocument();
+    expect(within(dropdown).queryByText("No approvals are waiting.")).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.filter(([url]) => url === feedPath)).toHaveLength(1);
+    const link = within(dropdown).getByRole("link", { name: /<b>Review a person<\/b>/ });
+    expect(link).toHaveAttribute("href", href);
+    fireEvent.click(link);
+    expect(dropdown).not.toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent("Users");
+  });
+
+  it("uses a truncated feed's total and links to its authorized directory view", async () => {
+    const path = "/api/modules/notice-fixture/inbox";
+    mockAuthenticatedSession({
+      switchAccount: vi.fn(async () => undefined),
+      sessionOverrides: { settings_pages: [
+        { page_key: "fixture_directory", title: "Fixture", path: "/settings/fixture", notification_feed_path: path, user_directory_filter_label: "Needs review" },
+      ] },
+    });
+    const fallbackFetch = globalThis.fetch;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (input !== path) return fallbackFetch(input, init);
+      return Response.json({ items: [{ id: "one", title: "First notice", href: "/settings" }], total: 51 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await renderShell();
+
+    await waitFor(() => expect(screen.getByTestId("approval-badge")).toHaveTextContent(/^51$/));
+    const request = fetchMock.mock.calls.find(([input]) => input === path);
+    expect(new Headers(request?.[1]?.headers).get("x-fs-expected-account")).toBe("acct-primary");
+    fireEvent.click(screen.getByRole("button", { name: /Open notifications/ }));
+    const more = screen.getByRole("link", { name: /View all/ });
+    expect(more).toHaveAttribute("href", "/settings/users?user_view=fixture_directory");
+    fireEvent.click(more);
+    expect(screen.queryByRole("dialog", { name: "Notifications" })).not.toBeInTheDocument();
+  });
+
+  it("shows the person's own notifications, marks one read on open and marks all read", async () => {
+    mockAuthenticatedSession({ switchAccount: vi.fn(async () => undefined) });
+    const fallbackFetch = globalThis.fetch;
+    let unread = [
+      { id: "n1", kind: "extension_install_request_approved", title: "CRM sync is now available in your company.", body: "", link: "/extensions/acme.crm-sync", created_at: new Date(Date.now() - 5 * 60_000).toISOString(), read_at: null },
+      { id: "n2", kind: "extension_install_request_declined", title: "Your request for Mailer was declined.", body: "Reason: Not this year", link: "//example.com", created_at: new Date().toISOString(), read_at: null },
+    ];
+    const posted: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = stringFromUnknownValue(input);
+      if (url.startsWith("/api/notifications/mine")) {
+        return Response.json({ items: unread, unread_count: unread.length });
+      }
+      if (url === "/api/notifications/n1/read" && init?.method === "POST") {
+        posted.push(url);
+        unread = unread.filter(({ id }) => id !== "n1");
+        return Response.json({ id: "n1", read_at: new Date().toISOString() });
+      }
+      if (url === "/api/notifications/read-all" && init?.method === "POST") {
+        posted.push(url);
+        unread = [];
+        return Response.json({ updated: 1 });
+      }
+      return fallbackFetch(input, init);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await renderShell();
+
+    await waitFor(() => expect(screen.getByTestId("approval-badge")).toHaveTextContent(/^2$/));
+    const request = fetchMock.mock.calls.find(([input]) => stringFromUnknownValue(input).startsWith("/api/notifications/mine"));
+    expect(stringFromUnknownValue(request?.[0])).toBe("/api/notifications/mine?unread_only=true&limit=20");
+    expect(new Headers(request?.[1]?.headers).get("x-fs-expected-account")).toBe("acct-primary");
+    fireEvent.click(screen.getByRole("button", { name: /Open notifications/ }));
+    const dropdown = screen.getByRole("dialog", { name: "Notifications" });
+    expect(within(dropdown).getAllByTestId("personal-notification")).toHaveLength(2);
+    // An unsafe link is dropped: the notification still shows, as a button.
+    const declined = within(dropdown).getByRole("button", { name: /Your request for Mailer was declined\./ });
+    expect(within(declined).getByText("Reason: Not this year")).toBeVisible();
+    const link = within(dropdown).getByRole("link", { name: /CRM sync is now available in your company\./ });
+    expect(link).toHaveAttribute("href", "/extensions/acme.crm-sync");
+    expect(within(link).getByText(/5 minutes ago/)).toBeVisible();
+
+    fireEvent.click(link);
+    expect(screen.queryByRole("dialog", { name: "Notifications" })).not.toBeInTheDocument();
+    await waitFor(() => expect(posted).toEqual(["/api/notifications/n1/read"]));
+    await waitFor(() => expect(screen.getByTestId("approval-badge")).toHaveTextContent(/^1$/));
+
+    fireEvent.click(screen.getByRole("button", { name: /Open notifications/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }));
+    await waitFor(() => expect(posted).toEqual(["/api/notifications/n1/read", "/api/notifications/read-all"]));
+    await waitFor(() => expect(screen.queryByTestId("approval-badge")).not.toBeInTheDocument());
+  });
+
+  it("never shows a notice response from the previous account", async () => {
+    const path = "/api/modules/notice-fixture/inbox";
+    const sessionOverrides = { settings_pages: [
+      { page_key: "fixture", title: "Fixture", path: "/settings/fixture", notification_feed_path: path },
+    ] };
+    mockAuthenticatedSession({ switchAccount: vi.fn(async () => undefined), sessionOverrides });
+    const previous = createDeferred<Response>();
+    const next = createDeferred<Response>();
+    const fallbackFetch = globalThis.fetch;
+    let requests = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (input !== path) return fallbackFetch(input, init);
+      requests += 1;
+      if (requests === 1) return previous.promise;
+      if (requests === 2) return next.promise;
+      return Response.json({}, { status: 403 });
+    }));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const shell = () => createElement(QueryClientProvider, { client: queryClient },
+      createElement(MemoryRouter, null, createElement(AppShell, null, "content")));
+    const { rerender } = render(shell());
+    await waitFor(() => expect(requests).toBe(1));
+    fireEvent.click(screen.getByRole("button", { name: /Open notifications/ }));
+
+    const auth = mockedUseAuth();
+    const session = auth.session;
+    if (!session?.user) throw new Error("Expected a signed-in fixture");
+    mockedUseAuth.mockReturnValue({
+      ...auth,
+      session: { ...session, user: { ...session.user, account_id: "acct-ops" } },
+    });
+    rerender(shell());
+    await waitFor(() => expect(requests).toBe(2));
+
+    await act(async () => {
+      previous.resolve(Response.json({ items: [{ id: "old", title: "Previous account notice", href: "/settings" }], total: 1 }));
+      await previous.promise;
+    });
+    expect(screen.queryByText("Previous account notice")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("approval-badge")).not.toBeInTheDocument();
+    await act(async () => {
+      next.resolve(Response.json({ items: [{ id: "new", title: "Current account notice", href: "/settings" }], total: 1 }));
+      await next.promise;
+    });
+    await waitFor(() => expect(screen.getByTestId("approval-badge")).toHaveTextContent("1"));
+    if (!screen.queryByRole("dialog", { name: "Notifications" })) {
+      fireEvent.click(screen.getByRole("button", { name: /Open notifications/ }));
+    }
+    expect(screen.getByRole("link", { name: "Current account notice" })).toBeVisible();
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ["shell", "module-notices"] });
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("link", { name: "Current account notice" })).not.toBeInTheDocument();
+      expect(screen.queryByTestId("approval-badge")).not.toBeInTheDocument();
+    });
+  });
+
+  it("shows only actionable assigned and unassigned decisions in the personal inbox", async () => {
+    mockAuthenticatedSession({ switchAccount: vi.fn(async () => undefined) });
+    const fallbackFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (stringFromUnknownValue(input) !== "/api/jobs/awaiting-approval") return fallbackFetch(input, init);
+      return Response.json({ jobs: [
+        { id: 1, task_summary: "Assigned to me", can_decide: true, approvers: [{ display_name: "Owner" }] },
+        { id: 2, task_summary: "Assigned to another person", can_decide: false, approvers: [{ display_name: "Reviewer" }] },
+        { id: 3, task_summary: "Unassigned and eligible", can_decide: true, approvers: [] },
+        { id: 4, task_summary: "Unassigned and ineligible", can_decide: false, approvers: [] },
+        { id: 5, task_summary: "Decision eligibility unavailable" },
+      ] });
+    }));
+    await renderShell();
+    await waitFor(() => expect(screen.getByTestId("approval-badge")).toHaveTextContent("2"));
+    fireEvent.click(screen.getByRole("button", { name: /Open approvals/ }));
+    const inbox = within(screen.getByRole("dialog", { name: "Approvals" }));
+    expect(inbox.getAllByTestId("approval-job-link")).toHaveLength(2);
+    expect(inbox.getByRole("button", { name: /Assigned to me/ })).toBeVisible();
+    expect(inbox.getByRole("button", { name: /Unassigned and eligible/ })).toBeVisible();
   });
 
   it("normalizes a stale stored workspace selection to the only active workspace", async () => {

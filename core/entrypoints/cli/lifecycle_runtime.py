@@ -6,13 +6,12 @@ import hashlib
 import json
 import math
 import platform as host_platform
-import sys
 import time
 from collections.abc import Callable, Mapping
 from functools import cached_property
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from core.application.auth.secrets import decrypt_secret
 from core.application.clone.contracts import CloneDataClass
@@ -47,8 +46,11 @@ from core.application.release.service import (
 )
 from core.application.tooling.ops.deployment_doctor import run_doctor
 from core.application.tooling.ops.deployment_doctor_common import DoctorOptions
+from core.entrypoints.cli.lifecycle_readiness_checks import (
+    _app_health_checks,
+    _launcher_host_diagnostics,
+)
 from core.entrypoints.cli.maintenance_adapters import (
-    _is_persisted_stuck_jobs_only,
     _MaintenanceActiveWorkAdapter,
     _MaintenanceHealthAdapter,
     _MaintenanceUnfinishedOperationsAdapter,
@@ -84,6 +86,9 @@ from core.infrastructure.release.github import GitHubJSONFetcher
 from core.infrastructure.release.github_credentials import GitHubReleaseCredentialLoader
 from core.infrastructure.release.installed_origin import InstalledReleaseOriginReader
 
+if TYPE_CHECKING:
+    from core.application.release.platform_modules import ModuleActivator
+
 _IMAGE_ROOT = Path(__file__).resolve().parents[3]
 _REPO_ROOT = Path(str(_runtime_env.get("FS_DOCKER_HOST_PROJECT_ROOT") or _IMAGE_ROOT)).resolve()
 _LINT_SCRIPT_PATH = _REPO_ROOT / "core/entrypoints/cli/scripts/lint.sh"
@@ -91,8 +96,6 @@ _FLOW_STEWARD_STATE_NAME = ".flow-steward"
 
 
 _RUNTIME_MAINTENANCE_ROOT = Path("/run/flow-steward-runtime")
-_HOST_DIAGNOSTIC_FIELDS = frozenset({"id", "category", "title", "status", "detail", "remediation"})
-_MAX_HOST_DIAGNOSTICS_BYTES = 64 * 1024
 _PROBE_BODY_EXCERPT = 200
 
 
@@ -153,56 +156,6 @@ def _candidate_health_payload(
     if timeout_seconds is not None:
         return _runtime_health_payload("fs-app", 8099, timeout_seconds=timeout_seconds)
     return _maintenance_health_payload()
-
-
-def _app_health_checks(
-    payload: Mapping[str, Any],
-    *,
-    allow_lifecycle_mutation: bool,
-) -> list[dict[str, str]]:
-    raw_checks = payload.get("checks")
-    if not isinstance(raw_checks, Mapping):
-        return [
-            {
-                "id": "api_ready",
-                "category": "core",
-                "title": "Application readiness",
-                "status": "fail",
-                "detail": "App readiness response did not contain checks.",
-                "remediation": "Inspect the application readiness endpoint.",
-            }
-        ]
-    checks: list[dict[str, str]] = []
-    for check_id, value in raw_checks.items():
-        if allow_lifecycle_mutation and check_id == "lifecycle_recovery":
-            continue
-        if allow_lifecycle_mutation and _is_persisted_stuck_jobs_only(check_id, value):
-            continue
-        if not isinstance(value, Mapping):
-            checks.append(
-                {
-                    "id": str(check_id),
-                    "category": "core",
-                    "status": "fail",
-                    "detail": "App readiness check returned an invalid result.",
-                }
-            )
-            continue
-        raw_status = str(value.get("status") or "").strip().lower()
-        status = "pass" if value.get("ok") is True else "fail"
-        if raw_status in {"pass", "warn", "fail"}:
-            status = raw_status
-        checks.append(
-            {
-                "id": str(value.get("id") or check_id),
-                "category": str(value.get("category") or "core"),
-                "title": str(value.get("title") or check_id),
-                "status": status,
-                "detail": str(value.get("detail") or value.get("error") or ""),
-                "remediation": str(value.get("remediation") or ""),
-            }
-        )
-    return checks
 
 
 def _app_runtime_readiness_payload(
@@ -346,58 +299,6 @@ def _docker_host_project_root() -> Path:
     if not candidate.is_absolute():
         raise RuntimeError("FS_DOCKER_HOST_PROJECT_ROOT must be an absolute path")
     return candidate.resolve()
-
-
-def _launcher_host_diagnostics() -> tuple[dict[str, object], ...] | None:
-    arguments = tuple(sys.argv[1:])
-    if arguments.count("doctor") != 1 or any(
-        argument
-        not in {
-            "doctor",
-            "--json",
-            "--plain",
-            "--no-color",
-            "--verbose",
-            "--non-interactive",
-        }
-        for argument in arguments
-    ):
-        return None
-    if sys.stdin.isatty():
-        return None
-    payload = sys.stdin.read(_MAX_HOST_DIAGNOSTICS_BYTES + 1)
-    if not payload:
-        return None
-    try:
-        if len(payload.encode("utf-8")) > _MAX_HOST_DIAGNOSTICS_BYTES:
-            raise ValueError("host diagnostic payload is too large")
-        decoded = json.loads(payload)
-        if not isinstance(decoded, list) or not 1 <= len(decoded) <= 32:
-            raise ValueError("host diagnostic payload must be a bounded list")
-        findings: list[dict[str, object]] = []
-        for finding in decoded:
-            if not isinstance(finding, dict) or set(finding) != _HOST_DIAGNOSTIC_FIELDS:
-                raise ValueError("host diagnostic finding fields are invalid")
-            if finding["status"] not in {"pass", "warn", "fail"}:
-                raise ValueError("host diagnostic status is invalid")
-            if any(
-                not isinstance(finding[field], str) or len(finding[field]) > 4096
-                for field in _HOST_DIAGNOSTIC_FIELDS
-            ):
-                raise ValueError("host diagnostic values are invalid")
-            findings.append(dict(finding))
-        return tuple(findings)
-    except ValueError:
-        return (
-            {
-                "id": "host_diagnostics",
-                "category": "core",
-                "title": "Host diagnostics",
-                "status": "fail",
-                "detail": "Launcher host diagnostics could not be transferred safely.",
-                "remediation": "Rerun ./flow-steward doctor from the installation host.",
-            },
-        )
 
 
 def _stack_readiness_probe(configuration_service: ConfigurationService) -> StackReadinessProbe:
@@ -668,6 +569,18 @@ class LifecycleCLIRuntime:
             lifecycle_state=self._lifecycle_state(),
             docker_host_project_root=_docker_host_project_root(),
         )
+        from core.entrypoints.cli.module_settings_source import module_settings_source
+
+        # ADR 0082: the host CLI of a Compact installation reads the module set through
+        # the runtime image, as `_platform_module_activator` does; a console inside the
+        # runtime container (no state root) and Scalable read it themselves.
+        service.module_settings = module_settings_source(
+            service,
+            docker=lambda: self.docker_lifecycle_gateway,
+            compact_from_host=bool(
+                str(_runtime_env.get("FS_CONFIGURATION_STATE_ROOT") or "").strip()
+            ),
+        )
         readiness_probe = _stack_readiness_probe(service)
         readiness = CoreReadinessService(probe=readiness_probe)
         self.__dict__.setdefault("core_readiness_service", readiness)
@@ -798,6 +711,7 @@ class LifecycleCLIRuntime:
                     step="release_policy",
                 )
 
+        from core.application.release.platform_modules import LazyModuleActivator
         from core.application.release.upgrade_workflow import ReleaseUpgradeWorkflow
         from core.infrastructure.release.upgrade_gateway import (
             CheckoutWriterQuiesce,
@@ -841,8 +755,87 @@ class LifecycleCLIRuntime:
                     if active is not None and active.environment == "development"
                     else None
                 ),
+                # ADR 0082 §5: built on first use, so composing the release service
+                # never probes platform modules for commands that do not change them.
+                modules=LazyModuleActivator(lambda: self._platform_module_activator(profile)),
             ),
         )
+
+    def _platform_module_activator(self, profile: str) -> ModuleActivator:
+        """ADR 0082 §5: the activator for this profile, built on first use.
+
+        * Compact: the runtime directory lives in the ``compact-runtime`` data volume,
+          which this process cannot enter; ``CompactModuleActivator`` runs the module
+          store in a disposable container of the installed runtime image.
+        * Scalable: this process mounts the runtime directory read-write and runs the
+          store itself. Where that directory cannot even be inspected (a development
+          checkout run on the host, a mount this user may not enter), every probe
+          answers "not available here" and the no-op activator says why.
+        """
+        from core.application.release.platform_modules import NoModuleActivator
+        from core.infrastructure.platform_modules.loader import platform_modules_root
+        from core.infrastructure.release.platform_module_activator import (
+            CompactModuleActivator,
+            ComposeRoleRestarter,
+            FilesystemModuleActivator,
+            RoleModuleStatusReader,
+        )
+
+        restarter = ComposeRoleRestarter(
+            target_provider=self._installed_compose_target,
+            restart=self.docker_lifecycle_gateway.restart,
+            stop=self.docker_lifecycle_gateway.stop,
+        )
+
+        def read_service_status(service: str) -> dict[str, object]:
+            return self.docker_lifecycle_gateway.platform_module_load_status(
+                self._installed_compose_target(),
+                service,
+                environment=_installed_runtime_environment(),
+            )
+
+        # What the restarted roles skipped: a module that failed to load fails the
+        # module change, as a role that did not start used to (ADR 0082 §5 item 7).
+        load_status = RoleModuleStatusReader(
+            read_service=read_service_status, services=restarter.module_roles
+        )
+        if profile == "compact":
+            if not str(_runtime_env.get("FS_CONFIGURATION_STATE_ROOT") or "").strip():
+                # A provider console inside the runtime container: it cannot stop the
+                # container it runs in, so it cannot take the roles down for the switch.
+                return NoModuleActivator(
+                    reason=(
+                        "On Compact, platform modules are changed by the host management "
+                        "CLI (./flow-steward), not from inside the runtime container."
+                    )
+                )
+            gateway = self.docker_lifecycle_gateway
+
+            def run_command(arguments: tuple[str, ...]) -> dict[str, object]:
+                return gateway.platform_module_command(
+                    self._installed_compose_target(),
+                    arguments,
+                    environment=_installed_runtime_environment(),
+                )
+
+            return CompactModuleActivator(
+                run_command=run_command,
+                restarter=restarter,
+                target_provider=self._installed_compose_target,
+                load_status=load_status,
+            )
+        root = platform_modules_root()
+        try:
+            present = root.parent.is_dir()
+        except OSError as exc:
+            return NoModuleActivator(
+                reason=f"The runtime directory {root.parent} cannot be inspected here: {exc}."
+            )
+        if not present:
+            return NoModuleActivator(
+                reason=f"The runtime directory {root.parent} does not exist in this process."
+            )
+        return FilesystemModuleActivator(root, restarter=restarter, load_status=load_status)
 
     @cached_property
     def maintenance_service(self) -> MaintenanceServicePort:

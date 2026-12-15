@@ -9,7 +9,7 @@ function record(value: unknown): Record<string, unknown> { return value && typeo
 /** Exact selected-run identity verification shared by compact and embedded observers.
  * Optional aliases may be absent; every populated recognized alias must agree.
  */
-export function verifiesJobDetailOwner(detail: JobDetail | undefined, jobId: string, owner: JobDetailOwnerScope): detail is JobDetail {
+export function verifiesJobDetailOwner(detail: JobDetail | null | undefined, jobId: string, owner: JobDetailOwnerScope): detail is JobDetail {
   if (!detail || !jobId) return false;
   const data = record(detail);
   const job = record(data.job);

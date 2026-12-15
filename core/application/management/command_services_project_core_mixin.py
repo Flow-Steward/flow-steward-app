@@ -107,7 +107,12 @@ class ProjectCommandServiceCoreMixin:
             return set()
         normalized_account_id = str(account_id or DEFAULT_ACCOUNT_ID).strip() or DEFAULT_ACCOUNT_ID
         try:
-            rows = runtime_store.list_projections(
+            from core.application.registry.projected_artifact_rows import (
+                list_projections_reaching_account,
+            )
+
+            rows = list_projections_reaching_account(
+                runtime_store,
                 account_id=normalized_account_id,
                 artifact_kind="workflow",
                 only_active=True,

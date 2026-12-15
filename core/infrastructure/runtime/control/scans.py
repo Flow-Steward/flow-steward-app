@@ -14,6 +14,7 @@ import re
 import socket
 import subprocess
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any
 
 from core.application.orchestration import interrupted_step_runtime as _interrupted_step_runtime
@@ -810,6 +811,7 @@ def _enqueue_scheduled_job(
     extra_state: dict | None = None,
     meta: dict | None = None,
     replay_snapshot: dict[str, Any] | None = None,
+    account_launch_limit=None,
 ) -> dict[str, Any]:
     return _scheduled_enqueue_scheduled_job(
         bl,
@@ -830,6 +832,7 @@ def _enqueue_scheduled_job(
         extra_state=extra_state,
         meta=meta,
         replay_snapshot=replay_snapshot,
+        account_launch_limit=account_launch_limit,
     )
 
 
@@ -842,6 +845,7 @@ def _run_scheduled_job_once(
     scheduled_for: datetime | None = None,
     advance_schedule: bool = True,
     now_utc: datetime | None = None,
+    account_launch_limit=None,
 ) -> dict:
     return _scheduled_run_scheduled_job_once(
         bl,
@@ -852,18 +856,26 @@ def _run_scheduled_job_once(
         advance_schedule=advance_schedule,
         now_utc=now_utc,
         _as_utc_datetime_fn=_as_utc_datetime,
-        _enqueue_scheduled_job_fn=_enqueue_scheduled_job,
+        _enqueue_scheduled_job_fn=(
+            partial(_enqueue_scheduled_job, account_launch_limit=account_launch_limit)
+            if account_launch_limit is not None
+            else _enqueue_scheduled_job
+        ),
         _record_scheduled_job_outcome_fn=_record_scheduled_job_outcome,
         _scheduled_job_next_run_at_fn=_scheduled_job_next_run_at,
     )
 
 
-def scheduled_jobs_scan(bl, cfg: ControlConfig) -> dict:
+def scheduled_jobs_scan(bl, cfg: ControlConfig, *, account_launch_limit=None) -> dict:
     return _scheduled_jobs_scan_impl(
         bl,
         cfg,
         _as_utc_datetime_fn=_as_utc_datetime,
-        _run_scheduled_job_once_fn=_run_scheduled_job_once,
+        _run_scheduled_job_once_fn=(
+            partial(_run_scheduled_job_once, account_launch_limit=account_launch_limit)
+            if account_launch_limit is not None
+            else _run_scheduled_job_once
+        ),
         _scheduled_job_next_run_at_fn=_scheduled_job_next_run_at,
         _record_scheduled_job_outcome_fn=_record_scheduled_job_outcome,
     )

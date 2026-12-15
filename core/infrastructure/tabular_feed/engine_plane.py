@@ -476,13 +476,6 @@ def _create_dataset_from_df(
             raise OverflowError("too_many_rows")
         preview_frame = persisted.head(PREVIEW_LIMIT).collect(engine="streaming")
         _plane_obj, storage = _plane()
-        stat = _put_file_to_storage(
-            storage,
-            object_key,
-            path,
-            content_type=PARQUET_CONTENT_TYPE,
-            max_size_bytes=_limit_env("FS_FEED_MAX_BYTES", DEFAULT_MAX_FEED_BYTES),
-        )
         now = time.time()
         retention = _text(retention_class, "run_window")
         expires_at = None
@@ -502,8 +495,8 @@ def _create_dataset_from_df(
             "encoding": "parquet",
             "schema": schema or _df_schema(persisted),
             "row_count": row_count,
-            "size_bytes": int(stat.get("size_bytes") or Path(path).stat().st_size),
-            "sha256": _text(stat.get("sha256")) or _sha256_file(path),
+            "size_bytes": Path(path).stat().st_size,
+            "sha256": "",
             "retention_class": retention,
             "expires_at": expires_at,
             "created_at": now,
@@ -512,11 +505,23 @@ def _create_dataset_from_df(
             "format": "parquet",
             **(source_metadata or {}),
         }
-        storage.put(
-            f"datasets/{dataset_id}/meta.json",
-            json.dumps(meta, ensure_ascii=False, separators=(",", ":")).encode("utf-8"),
-            content_type=APPLICATION_JSON_VALUE,
-        )
+        metadata_key = f"datasets/{dataset_id}/meta.json"
+        with _plane_obj.protect_storage_body_write(
+            meta, size_bytes=meta["size_bytes"], metadata_key=metadata_key
+        ):
+            stat = _put_file_to_storage(
+                storage,
+                object_key,
+                path,
+                content_type=PARQUET_CONTENT_TYPE,
+                max_size_bytes=_limit_env("FS_FEED_MAX_BYTES", DEFAULT_MAX_FEED_BYTES),
+            )
+            meta["sha256"] = _text(stat.get("sha256")) or _sha256_file(path)
+            storage.put(
+                metadata_key,
+                json.dumps(meta, ensure_ascii=False, separators=(",", ":")).encode("utf-8"),
+                content_type=APPLICATION_JSON_VALUE,
+            )
         datasets_cache = getattr(_plane_obj, "_datasets", None)
         if isinstance(datasets_cache, dict):
             datasets_cache[dataset_id] = dict(meta)
@@ -573,6 +578,10 @@ def _create_artifact_from_file(
 ) -> tuple[str, dict[str, Any]]:
     plane, _storage = _plane()
 
+    file_size = Path(path).stat().st_size
+    if file_size > _limit_env("FS_FEED_MAX_BYTES", DEFAULT_MAX_FEED_BYTES):
+        raise ValueError("Artifact exceeds maximum feed size")
+
     def _chunks():
         with open(path, "rb") as stream:
             while chunk := stream.read(STORAGE_CHUNK_SIZE):
@@ -586,7 +595,7 @@ def _create_artifact_from_file(
         content_type=content_type,
         retention_class=retention_class,
         chunks=_chunks(),
-        max_size_bytes=_limit_env("FS_FEED_MAX_BYTES", DEFAULT_MAX_FEED_BYTES),
+        max_size_bytes=max(1, file_size),
     )
     return handle.artifact_id, meta
 

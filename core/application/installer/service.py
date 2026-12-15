@@ -45,59 +45,14 @@ from core.application.installer.readiness_wait import (
     warning_text,
 )
 from core.application.installer.spec import INSTALLER_SPEC
+from core.application.installer.step_plan import (
+    _STEP_LABELS,
+    _STEP_METHODS,
+    _UPDATE_METHODS,
+    _UPDATE_STEPS,
+)
 from core.application.readiness import CoreReadinessService, ReadinessArea
 from core.application.release.contracts import ReleaseIdentity
-
-_STEP_METHODS: tuple[tuple[str, str, str], ...] = (
-    ("preflight", "Docker and host preflight", "preflight"),
-    ("configuration", "Save installation configuration", "ensure_configuration"),
-    ("secrets", "Generate durable internal secrets", "ensure_secrets"),
-    ("tls", "Prepare TLS certificate", "ensure_tls"),
-    ("prepare", "Prepare core images", "prepare_core"),
-    ("start", "Start core services", "start_core"),
-    ("schema", "Verify schema readiness", "verify_schema"),
-    ("worker_identity", "Provision worker machine identity", "ensure_worker_identity"),
-    ("runtime", "Start application runtime", "start_runtime"),
-    ("health", "Verify core health", "verify_health"),
-    ("cli_runtime", "Start reusable CLI runtime", "ensure_cli_runtime"),
-    ("storage", "Verify selected file storage", "verify_storage"),
-    ("public_route", "Verify public route", "verify_public_route"),
-    ("bootstrap", "Verify first-admin bootstrap", "verify_bootstrap"),
-    ("manifest", "Capture initial preservation manifest", "capture_initial_manifest"),
-)
-
-# AC17-R141: what an update of a completed installation runs, in the install loop's
-# order. Not the loop itself, for three reasons each of which the loop would get wrong
-# on a system that is already in use:
-#   - configuration, secrets and TLS already hold and are the installation's own;
-#   - the initial preservation manifest describes the first install, not this one;
-#   - verify_bootstrap in the loop requires a pending first-administrator bootstrap and
-#     raises when there is none, which on an installation in use is always.
-# The storage, public-route and bootstrap checks after the runtime starts are run the
-# way the "already installed" path runs them, below.
-_UPDATE_STEPS: tuple[str, ...] = (
-    "preflight",
-    "prepare",
-    # AC17-R160: before `start` recreates the core services on the release's images --
-    # Postgres among them, which answered 502 for seconds -- ask whether this release
-    # can run on the database at all. An update carrying a migration stops here now,
-    # with nothing restarted.
-    "migrations",
-    "start",
-    "schema",
-    "worker_identity",
-    "runtime",
-    "health",
-    "cli_runtime",
-)
-_STEP_LABELS = {step_id: (label, method) for step_id, label, method in _STEP_METHODS}
-_STEP_LABELS["migrations"] = (
-    "Check the release's migrations against the database",
-    "precheck_migrations",
-)
-# The one step an update runs differently: the fresh-install preflight treats every
-# bound port as someone else's, and a running installation always holds its own.
-_UPDATE_METHODS = {"preflight": "update_preflight"}
 
 
 class InstallerService:
@@ -148,6 +103,35 @@ class InstallerService:
             log.close()
             raise
 
+    def _check_module_settings(
+        self, installed: InstallConfig | None, changes: dict[str, str]
+    ) -> None:
+        """Refuse ``--setting FS_MODULE_*=...`` that no active platform module declares."""
+        from core.application.lifecycle.module_settings import module_setting_names
+        from core.application.lifecycle.operator_settings import OperatorSettingError
+
+        requested = module_setting_names(changes)
+        if not requested:
+            return
+        try:
+            if installed is None:
+                raise OperatorSettingError(
+                    f"{', '.join(sorted(requested))}: platform-module settings exist only "
+                    "while an installed platform module declares them; install first."
+                )
+            self.gateway.check_module_settings(installed, requested)
+        except OperatorSettingError as exc:
+            raise InstallerFailure(
+                code="installer_setting_invalid",
+                cause=str(exc),
+                remediation=(
+                    "./install.sh --setting accepts a FS_MODULE_* name only while an active "
+                    "platform module declares it; run ./flow-steward config show for them."
+                ),
+                exit_code=3,
+                step="preflight",
+            ) from exc
+
     def _install_locked(
         self,
         requested_config: InstallConfig,
@@ -158,6 +142,12 @@ class InstallerService:
             checked_operator_settings(requested_config.operator_settings)
         evidence = self.gateway.inspect()
         classification = classify_installation(evidence)
+        if (
+            "operator_settings" in explicit_fields
+            and classification.kind is not InstallationKind.INSTALLED
+        ):
+            # No platform module is active before the installation exists.
+            self._check_module_settings(None, requested_config.operator_settings)
         operation_id = uuid4().hex
 
         try:
@@ -262,6 +252,7 @@ class InstallerService:
                     self.last_config = config
                 settings_change = ""
                 if "operator_settings" in explicit_fields:
+                    self._check_module_settings(config, requested_config.operator_settings)
                     applied = applied_operator_settings(config, requested_config.operator_settings)
                     if applied is not None:
                         candidate, environment = applied

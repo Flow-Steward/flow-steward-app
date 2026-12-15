@@ -46,8 +46,11 @@ export type AccountMembership = {
   accountId: string;
   accountName: string;
   role: string;
+  /** The server sent the membership's role and it is empty: no role there (ADR 0085). */
+  withoutRole: boolean;
   isActive: boolean;
   isDefault: boolean;
+  isOwner?: boolean;
 };
 
 export type WorkspaceOption = {
@@ -116,6 +119,7 @@ export type AwaitingApprovalJob = {
   status?: string | null;
   status_label?: string | null;
   step_label?: string | null;
+  can_decide?: boolean | null;
   /** The top of its Invoke chain and that job's workflow: what a section shows (ADR 0075). */
   root_job_id?: string | null;
   root_workflow?: string | null;
@@ -309,12 +313,17 @@ function iconForNavigation(item: ShellNavigationItem): LucideIcon {
   return FileCode2;
 }
 
+export function shellNavigationLabel(key: string, ...labels: unknown[]): string {
+  const label = firstStringFromUnknownValue(labels).trim();
+  return !label || label === key ? shellHumanizeLabel(key) : label;
+}
+
 export function normalizeNavigationEntries(items: ShellNavigationItem[]): NavEntry[] {
   return items
     .map((item) => {
       const to = firstStringFromUnknownValue([item.path, ""]).trim();
       const key = firstStringFromUnknownValue([item.page_key, ""]).trim();
-      const label = firstStringFromUnknownValue([item.nav_label, item.title, key, ""]).trim();
+      const label = shellNavigationLabel(key, item.nav_label, item.title);
       if (!to || !to.startsWith("/") || !key || !label) {
         return null;
       }
@@ -359,12 +368,15 @@ export function normalizeAccountMemberships(value: unknown): AccountMembership[]
       return;
     }
     seen.add(accountId);
+    const role = firstStringFromUnknownValue([record.role, record.membership_role, ""]).trim();
     rows.push({
       accountId,
       accountName: firstStringFromUnknownValue([record.account_name, record.display_name, record.name, accountId]).trim(),
-      role: firstStringFromUnknownValue([record.role, record.membership_role, ""]).trim(),
+      role,
+      withoutRole: ("role" in record || "membership_role" in record) && !role,
       isActive: record.is_active !== false,
       isDefault: Boolean(record.is_default),
+      ...(record.is_owner === true ? { isOwner: true } : {}),
     });
   });
   return rows;

@@ -2,13 +2,37 @@
 # mypy: ignore-errors
 from typing import Any
 
+from core.application.auth.project_scope_limit import (
+    limit_principal_projects,
+    stored_scope_limit,
+)
 from core.application.extensions.artifact_presentation import ArtifactPresentationResolver
+from core.application.management.approval_assignees import (
+    APPROVAL_NOT_ASSIGNED_CODE,
+    StepApproverRequiredError,
+    without_personal_identity,
+)
 from core.application.management.command_models import ApprovalDecisionInput
 from core.application.management.errors import ServiceConflictError
+from core.application.settings.platform_module_views import ACCOUNT_ADMIN_LABELS_KEY
 from core.application.workflows.workflow_secret_default_service import (
     WorkflowSecretDefaultService,
 )
 from core.entrypoints.api.first_admin_runtime import build_first_admin_service
+from core.entrypoints.api.route_registration_app_state import (
+    _app_account_launch_limits,
+    _app_container,
+    _app_edition,
+    _app_external_auth_enabled,
+    _app_external_sign_in,
+    _app_feature_endpoints,
+    _app_local_auth_enabled,
+    _app_platform_contract,
+    _app_registered_pages,
+    _app_registered_settings_pages,
+    _app_registries,
+    _app_shell_navigation,
+)
 from core.entrypoints.api.runtime_wiring import *  # noqa: F403,F401  # NOSONAR
 from core.infrastructure.runtime import http_app_reactions_extensions as _reactions_runtime
 from core.infrastructure.runtime.http_app_events_resume import (
@@ -22,6 +46,7 @@ from core.infrastructure.runtime.http_app_indexing_workflows import (
     _list_workflow_choices,
     _normalize_cron_expr,
     _parse_cron_expression,
+    _ProjectStoreWithExtensionList,
     _request_model_selection_context,
 )
 from core.infrastructure.runtime.http_app_reactions_extensions import (  # noqa: F401
@@ -67,25 +92,6 @@ def _composed_service(current_app: FastAPI, name: str):
     return service_factories[name]()
 
 
-class _ProjectStoreWithExtensionList:
-    """The project store, plus the installed-extension list that lives on the identity store.
-
-    A workflow's provider triggers belong to the project store, while the trigger
-    types an extension declares are read from the extension list. Without the
-    list the catalog holds only the built-in webhook and every provider trigger
-    is "not found".
-    """
-
-    def __init__(self, project_store: Any, identity_store: Any) -> None:
-        self._project_store = project_store
-        self._identity_store = identity_store
-
-    def __getattr__(self, name: str) -> Any:
-        if name == "list_extensions":
-            return self._identity_store.list_extensions
-        return getattr(self._project_store, name)
-
-
 def _workflow_trigger_store(current_app: FastAPI) -> Any:
     project_store = _composed_service(current_app, "project_store")
     if hasattr(project_store, "list_extensions"):
@@ -111,127 +117,18 @@ def _register_internal_admin_surfaces(current_app: FastAPI) -> None:
     logger.info("Admin API routes mounted (/api/agents, /api/tools, /api/workflows, ...)")
 
 
-def _app_container(current_app: FastAPI):
-    return getattr(current_app.state, "runtime_container", None)
-
-
-def _app_registries(current_app: FastAPI) -> dict:
-    registries = getattr(_app_container(current_app), "registries", None)
-    return registries if isinstance(registries, dict) else {}
-
-
-def _app_edition(current_app: FastAPI) -> str:
-    metadata = getattr(_app_container(current_app), "metadata", None)
-    if not isinstance(metadata, dict):
-        return "community"
-    return str(metadata.get("edition") or "community").strip() or "community"
-
-
-def _app_platform_contract(current_app: FastAPI, contract_key: str):
-    contracts = _app_registries(current_app).get("platform_contracts")
-    if not isinstance(contracts, dict):
-        return None
-    return contracts.get(str(contract_key or ""))
-
-
-def _app_local_auth_enabled(current_app: FastAPI) -> bool:
-    override = getattr(current_app.state, "local_auth_enabled_override", None)
-    if callable(override):
-        return bool(override())
-    metadata = getattr(_app_container(current_app), "metadata", None)
-    default_enabled = (
-        bool(metadata.get("local_auth_default_enabled", True))
-        if isinstance(metadata, dict)
-        else True
-    )
-    return _env_flag("FS_LOCAL_AUTH_ENABLED", default_enabled)
-
-
-def _app_external_auth_enabled(current_app: FastAPI) -> bool:
-    override = getattr(current_app.state, "external_auth_enabled_override", None)
-    if callable(override):
-        return bool(override())
-    resolvers = _app_registries(current_app).get("external_auth_enabled")
-    if callable(resolvers):
-        resolvers = (resolvers,)
-    for resolver in resolvers or ():
-        if not callable(resolver):
-            continue
-        try:
-            if resolver():
-                return True
-        except Exception:
-            logger.debug("External auth enabled resolver failed", exc_info=True)
-    return False
-
-
-def _resolve_request_principal(current_app: FastAPI, request, bl):
-    resolvers = _app_registries(current_app).get("request_principal_resolvers")
-    if not isinstance(resolvers, (list, tuple)):
-        return None
-    container = _app_container(current_app)
-    for resolver in resolvers:
-        if not callable(resolver):
-            continue
-        try:
-            payload = resolver(request=request, bl=bl, container=container)
-        except TypeError:
-            payload = resolver(request, bl)
-        except Exception:
-            logger.debug("External principal resolver failed", exc_info=True)
-            continue
-        if isinstance(payload, dict):
-            return payload
-    return None
-
-
-def _app_registered_settings_pages(current_app: FastAPI, *, auth_user=None, locale=None):
-    registries = _app_registries(current_app)
-    return _ui_page_registry.resolve_registered_settings_pages(
-        registries,
-        edition=_app_edition(current_app),
-        auth_user=auth_user,
-        locale=locale,
-        include_core=True,
-        authorization_service=_app_platform_contract(current_app, "authorization_service"),
-        entitlement_service=_app_platform_contract(current_app, "entitlement_service"),
-    )
-
-
-def _app_registered_pages(current_app: FastAPI, *, auth_user=None, locale=None):
-    registries = _app_registries(current_app)
-    return _ui_page_registry.resolve_registered_pages(
-        registries,
-        edition=_app_edition(current_app),
-        auth_user=auth_user,
-        locale=locale,
-        authorization_service=_app_platform_contract(current_app, "authorization_service"),
-        entitlement_service=_app_platform_contract(current_app, "entitlement_service"),
-    )
-
-
-def _app_shell_navigation(current_app: FastAPI, *, auth_user=None, locale=None):
-    registries = _app_registries(current_app)
-    return _ui_page_registry.resolve_registered_navigation_sections(
-        registries,
-        edition=_app_edition(current_app),
-        auth_user=auth_user,
-        locale=locale,
-        authorization_service=_app_platform_contract(current_app, "authorization_service"),
-        entitlement_service=_app_platform_contract(current_app, "entitlement_service"),
-    )
-
-
-def _app_external_sign_in(current_app: FastAPI) -> dict:
-    payload = _app_registries(current_app).get("external_sign_in")
-    return dict(payload) if isinstance(payload, Mapping) else {}
+def _enqueue_task_for_app(current_app: FastAPI, **kwargs: Any):
+    limits = _app_account_launch_limits(current_app)
+    if limits is not None:
+        kwargs["account_launch_limit"] = limits
+    return _enqueue_task(**kwargs)
 
 
 def _initialize_shared_route_dependencies(current_app: FastAPI) -> None:
     _route_deps.init(
         get_logger_only=lambda: _composed_service(current_app, "ui_store"),
         get_platform_logger=_get_platform_logger,
-        enqueue_task=_enqueue_task,
+        enqueue_task=lambda **kwargs: _enqueue_task_for_app(current_app, **kwargs),
         get_ready_queue_depth=_get_ready_queue_depth,
         get_queue_depth=_get_queue_depth,
         get_checkpointer=_get_checkpointer,
@@ -278,7 +175,8 @@ def _resume_approval_reaction(
     try:
         accepted = approval_command_service().resume_task(
             thread_id=thread_id,
-            scope=scope,
+            # A reaction never decides as a person (assigned approvers, ADR 0082).
+            scope=without_personal_identity(scope),
             decision=ApprovalDecisionInput(
                 approved=approved,
                 action=action,
@@ -287,6 +185,8 @@ def _resume_approval_reaction(
             ),
             idempotency_key=idempotency_key,
         )
+    except StepApproverRequiredError:
+        return {"status": "ignored", "reason": APPROVAL_NOT_ASSIGNED_CODE}
     except ServiceConflictError as exc:
         code = str((exc.payload or {}).get("code") or "").strip()
         from core.application.management.approval_outcome import (
@@ -390,7 +290,7 @@ def _register_api_route_bindings(current_app: FastAPI) -> None:
             project_id=str(job.get("project_id") or ""),
             job_id=str(job.get("id") or ""),
         ),
-        enqueue_task=lambda **kwargs: _enqueue_task(**kwargs),
+        enqueue_task=lambda **kwargs: _enqueue_task_for_app(current_app, **kwargs),
         require_authenticated_user=lambda request, required_roles=None: _require_authenticated_user(
             request,
             required_roles=required_roles,
@@ -433,6 +333,10 @@ def _register_api_route_bindings(current_app: FastAPI) -> None:
             current_app, auth_user=auth_user, locale=locale
         ),
         external_sign_in_resolver=lambda: _app_external_sign_in(current_app),
+        feature_endpoints_resolver=lambda: _app_feature_endpoints(current_app),
+        account_admin_labels_resolver=lambda: (
+            getattr(_app_container(current_app), "metadata", None) or {}
+        ).get(ACCOUNT_ADMIN_LABELS_KEY),
         project_create_input_cls=ProjectCreateInput,
         project_update_input_cls=ProjectUpdateInput,
         service_error_cls=ServiceError,
@@ -462,6 +366,7 @@ def _register_auth_route_bindings(current_app: FastAPI) -> None:
         local_auth_enabled=lambda: _app_local_auth_enabled(current_app),
         external_auth_enabled=lambda: _app_external_auth_enabled(current_app),
         get_logger_only=lambda: _composed_service(current_app, "identity_store"),
+        get_discovery_project_store=lambda: _composed_service(current_app, "project_store"),
         auth_tables_available=lambda bl: _auth_tables_available(bl),
         auth_pat_tables_available=lambda bl: _auth_pat_tables_available(bl),
         auth_account_tables_available=lambda bl: _auth_account_tables_available(bl),
@@ -568,6 +473,50 @@ def _register_auth_route_bindings(current_app: FastAPI) -> None:
             seed_default_roles=lambda logger: _seed_default_roles(logger),
             password_hash=lambda raw: _password_hash(raw),
         ),
+        installation_wide_methods=lambda: _installation_wide_methods(current_app),
+    )
+
+
+def _installation_wide_methods(current_app: FastAPI) -> list[str]:
+    """The sign-in method kinds modules declared installation-wide (ADR 0083)."""
+    port = getattr(_app_container(current_app), "external_sign_in", None)
+    methods = getattr(port, "sign_in_methods", ()) if port is not None else ()
+    return [
+        str(method.kind)
+        for method in methods
+        if getattr(method, "installation_wide", False) is True
+    ]
+
+
+def _register_external_sign_in_routes(current_app: FastAPI) -> None:
+    from core.application.auth.serve_auth_runtime import (
+        auth_session_issue_guard_response,
+        public_base_url,
+    )
+    from core.entrypoints.api.external_sign_in_routes import create_external_sign_in_router
+    from core.infrastructure.runtime.entrypoint_db_adapters import database_transaction
+
+    current_app.include_router(
+        create_external_sign_in_router(
+            get_logger_only=lambda: _composed_service(current_app, "identity_store"),
+            connection_for=database_transaction,
+            external_sign_in_port=lambda: getattr(
+                _app_container(current_app), "external_sign_in", None
+            ),
+            entitlement_service=lambda: _app_platform_contract(current_app, "entitlement_service"),
+            session_issue_guard=auth_session_issue_guard_response,
+            request_scope=lambda request, **kwargs: _request_scope(request, **kwargs),
+            service_error_response=lambda exc, request=None: _service_error_response(exc, request),
+            api_error_response=lambda exc, request=None: _api_error_response(exc, request=request),
+            log_auth_audit_event=lambda bl, **kwargs: _log_auth_audit_event(bl, **kwargs),
+            public_base_url=public_base_url,
+            auth_cookie_secure=lambda: _auth_cookie_secure(),
+            auth_cookie_name=_AUTH_COOKIE_NAME,
+            auth_csrf_cookie_name=_AUTH_CSRF_COOKIE_NAME,
+            auth_session_ttl_hours=_AUTH_SESSION_TTL_HOURS,
+            offer_sign_in=bool(_app_external_sign_in(current_app)),
+            request_client_ip=lambda request: _request_client_ip(request),
+        )
     )
 
 
@@ -673,6 +622,9 @@ def _register_ui_route_bindings(current_app: FastAPI) -> None:
             resolved_principal_type=ResolvedPrincipal,
             err_authentication_required=ERR_AUTHENTICATION_REQUIRED,
             sleep_fn=asyncio.sleep,
+            limit_principal_projects_fn=lambda user, bl: limit_principal_projects(
+                user, bl, stored_scope_limit
+            ),
         ),
         serialize_log_row=lambda row, job_id: _serialize_log_row(row, job_id),
         serialize_event_row=lambda row: _serialize_event_row(row),
@@ -738,6 +690,7 @@ def _register_ui_route_bindings(current_app: FastAPI) -> None:
         resolve_model_selection_context=lambda request=None: _request_model_selection_context(
             request
         ),
+        entitlement_service=lambda: _app_platform_contract(current_app, "entitlement_service"),
     )
 
 
@@ -894,7 +847,7 @@ def _register_job_and_webhook_routes(current_app: FastAPI) -> None:
         get_logger_only=lambda: _composed_service(current_app, "project_store"),
         get_trigger_store=lambda: _workflow_trigger_store(current_app),
         request_scope=lambda request, **kwargs: _request_scope(request, **kwargs),
-        enqueue_task=lambda **kwargs: _enqueue_task(**kwargs),
+        enqueue_task=lambda **kwargs: _enqueue_task_for_app(current_app, **kwargs),
         redeliver_task=lambda **kwargs: _task_enqueue_runtime.redeliver_pre_execution_job(
             enqueue_task_fn=_enqueue_task_in_queue,
             logger=logger,

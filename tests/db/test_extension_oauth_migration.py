@@ -1870,8 +1870,6 @@ def test_release_upgrade_also_moves_a_setup_stranded_on_an_earlier_release(db_co
 
 
 def test_bound_workflow_steps_are_found_by_either_binding_and_only_in_the_account(db_conn) -> None:
-    from core.application.extensions.oauth_repository import ExtensionOAuthRepository as Repo
-
     with db_conn.cursor() as cur:
         cur.execute(
             """INSERT INTO registry_workflows (workflow_key, display_name, account_id)
@@ -1880,21 +1878,22 @@ def test_bound_workflow_steps_are_found_by_either_binding_and_only_in_the_accoun
         )
         cur.execute(
             """INSERT INTO registry_workflow_groups
-                   (workflow_id, group_id, kind, display_name, sort_order, loop, body_jsonb)
-               VALUES ('wf_bound_steps', 'export', 'loop', 'Export', 0,
-                       '{"over": "state.products"}'::jsonb,
+                   (account_id, workflow_id, group_id, display_name, sort_order, body_jsonb)
+               VALUES (%s, 'wf_bound_steps', 'export', 'Export', 0,
                        '{"kind": "sequence", "entry": {"kind": "step", "id": "override_only"}}'::jsonb)
-               RETURNING id"""
+               RETURNING id""",
+            (ACCOUNT_A,),
         )
         export_group_id = cur.fetchone()[0]
         # A root step has no group; the grouped step reports its group's name.
         cur.executemany(
             """INSERT INTO registry_workflow_steps
-                   (owner_workflow_id, group_id, step_kind, step_id, display_name, sort_order,
-                    connection_binding_jsonb, override)
-               VALUES (%s, %s, 'connector', %s, %s, %s, %s::jsonb, %s::jsonb)""",
+                   (account_id, owner_workflow_id, group_id, step_kind, step_id, display_name,
+                    sort_order, connection_binding_jsonb, override)
+               VALUES (%s, %s, %s, 'connector', %s, %s, %s, %s::jsonb, %s::jsonb)""",
             (
                 (
+                    ACCOUNT_A,
                     "wf_bound_steps",
                     None,
                     "top_level",
@@ -1904,6 +1903,7 @@ def test_bound_workflow_steps_are_found_by_either_binding_and_only_in_the_accoun
                     "{}",
                 ),
                 (
+                    ACCOUNT_A,
                     "wf_bound_steps",
                     export_group_id,
                     "override_only",
@@ -1913,6 +1913,7 @@ def test_bound_workflow_steps_are_found_by_either_binding_and_only_in_the_accoun
                     '{"connector": {"connection_binding": {"connection_id": "conn_bound"}}}',
                 ),
                 (
+                    ACCOUNT_A,
                     "wf_bound_steps",
                     None,
                     "other_connection",
@@ -1922,6 +1923,7 @@ def test_bound_workflow_steps_are_found_by_either_binding_and_only_in_the_accoun
                     "{}",
                 ),
                 (
+                    ACCOUNT_B,
                     "wf_foreign_steps",
                     None,
                     "foreign",
@@ -1933,7 +1935,7 @@ def test_bound_workflow_steps_are_found_by_either_binding_and_only_in_the_accoun
             ),
         )
 
-    rows = Repo(db_conn).list_workflow_steps_bound_to_connections(
+    rows = ExtensionOAuthRepository(db_conn).list_workflow_steps_bound_to_connections(
         account_id=ACCOUNT_A, connection_ids=["conn_bound"]
     )
 

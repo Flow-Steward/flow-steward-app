@@ -1,13 +1,24 @@
 # mypy: ignore-errors
 import logging
 from collections.abc import Callable
+from datetime import datetime
+from functools import partial
 from typing import Any
 
 from fastapi import FastAPI
 
+from core.application.auth.installation_admin import is_installation_admin
+from core.application.auth.route_permissions import ModuleRoutePermissionRegistry
 from core.application.extensions.artifact_presentation import ArtifactPresentationResolver
+from core.application.jobs.account_execution_limit import account_execution_limit_for
+from core.entrypoints.admin.deps import require_entitlement
 from core.entrypoints.api import route_registration as api_routes
+from core.entrypoints.api.platform_module_loading import (
+    MODULE_SERVICE_ERROR_TYPES,
+    load_platform_modules,
+)
 from core.entrypoints.api.public_openapi_policy import PUBLIC_OPENAPI_POLICY
+from core.infrastructure.config.runtime_env import runtime_env as _runtime_env
 from core.infrastructure.extension_runtime.extension_runtime_helpers import (
     get_extension_query_provider,
     list_extension_runtime_records,
@@ -113,6 +124,17 @@ def _is_self_service_auth_write_route(current_app: FastAPI, path: str) -> bool:
     return _optional_route_allowed(current_app, path, "self_service_auth_write_paths")
 
 
+def _module_route_rules(current_app: FastAPI) -> tuple[Any, ...]:
+    """Route permission rules platform modules registered (ADR 0082, section 2)."""
+    container = _runtime_container(current_app)
+    registries = getattr(container, "registries", None)
+    if not isinstance(registries, dict):
+        return ()
+    registry = registries.get("module_route_permissions")
+    rules = getattr(registry, "rules", None)
+    return tuple(rules()) if callable(rules) else ()
+
+
 def _build_event_command_service_factory(current_app: FastAPI):
     return runtime._command_service_runtime.build_event_command_service_factory(
         config=runtime.CONFIG,
@@ -125,7 +147,7 @@ def _build_event_command_service_factory(current_app: FastAPI):
         to_json_obj=runtime._to_json_obj,
         serialize_domain_event_datetime=runtime._serialize_domain_event_datetime,
         sanitize_external_input=runtime.sanitize_external_input,
-        enqueue_task=runtime._enqueue_task,
+        enqueue_task=lambda **kwargs: api_routes._enqueue_task_for_app(current_app, **kwargs),
         resolve_workflow_selection=lambda requested, _source="", project_workflows=None: (
             runtime._resolve_workflow_selection(requested, project_workflows)
         ),
@@ -172,6 +194,8 @@ def _build_composed_service_factories(
         get_project_store=get_project_store,
         get_event_store=get_event_store,
         get_trace_store=get_observability_store,
+        enqueue_task=lambda **kwargs: api_routes._enqueue_task_for_app(current_app, **kwargs),
+        account_launch_limit_factory=lambda: api_routes._app_account_launch_limits(current_app),
     )
     event_command_service = _build_event_command_service_factory(current_app)
     event_query_service = runtime._query_service_runtime.build_event_query_service_factory(
@@ -254,6 +278,16 @@ def _build_composed_service_factories(
             **workflow_resume_command_ports(),
         )
     )
+    from core.application.extensions.direct_artifact_input import authorize_direct_artifact_input
+
+    def authorize_artifact_input(artifact_id, metadata, scope):
+        authorize_direct_artifact_input(
+            artifact_id,
+            metadata,
+            scope,
+            get_job_artifact_download=job_query_service().get_job_artifact_download,
+        )
+
     extension_binding_service = runtime._command_service_runtime.build_extension_binding_service_factory(
         # Lifecycle keeps the identity store. Operations — the path the
         # interface actually exercises — get the store that can persist
@@ -265,9 +299,12 @@ def _build_composed_service_factories(
         # Direct actions mint and read artifacts through the same plane as
         # workflow connector steps; without it their grant fields were dropped.
         get_artifact_plane=lambda: runtime._artifact_plane,
+        authorize_artifact_input=authorize_artifact_input,
         get_project_by_id=lambda project_id: get_project_store().get_project(project_id),
-        resolve_extension_runtime_record=lambda extension_id: resolve_extension_runtime_record(
-            extension_id, get_logger_only=get_integration_store
+        resolve_extension_runtime_record=lambda extension_id, *, account_id=None: (
+            resolve_extension_runtime_record(
+                extension_id, get_logger_only=get_integration_store, account_id=account_id
+            )
         ),
         extension_identifier=lambda *args, **kwargs: api_routes._extension_identifier(
             *args, **kwargs
@@ -320,9 +357,19 @@ def _build_composed_service_factories(
             )
         ),
     )
+
+    def get_account_execution_limit():
+        container = _runtime_container(current_app)
+        factory = container.service_factories.get("entitlement_service") if container else None
+        return account_execution_limit_for(
+            factory() if factory else None,
+            required_source=_runtime_env.get("FS_REQUIRED_ENTITLEMENT_SOURCE", ""),
+        )
+
     external_agent_command_service = (
         runtime._command_service_runtime.build_external_agent_command_service_factory(
             get_logger=get_job_store,
+            get_account_execution_limit=get_account_execution_limit,
         )
     )
     return {
@@ -345,6 +392,7 @@ def _build_composed_service_factories(
                 # already uses.
                 get_extension_store=get_integration_store,
                 artifact_plane=runtime._artifact_plane,
+                authorize_artifact_input=authorize_artifact_input,
                 event_command_service_factory=event_command_service,
             )
         ),
@@ -404,13 +452,19 @@ def create_app(
             is_self_service_auth_write_route=lambda path: _is_self_service_auth_write_route(
                 current_app, path
             ),
+            contributed_route_rules=lambda: _module_route_rules(current_app),
             csrf_request_valid=lambda request: api_routes._csrf_request_valid(request),
             start_runtime_reporting=lambda: start_optional_process_reporting(
                 runtime_values=dict(runtime_env), service_type=runtime_service_type
             ),
+            account_within_limit=lambda bl, account_id: _account_within_limit(
+                current_app, bl, account_id
+            ),
         ),
     )
-    runtime._register_core_exception_handlers(current_app)
+    runtime._register_core_exception_handlers(
+        current_app, service_error_types=MODULE_SERVICE_ERROR_TYPES
+    )
     if runtime.CONFIG.get("extension_installer_proxy_enabled", False):
         from core.application.extensions.installer_projection_refresh import (
             InstallerProjectionSync,
@@ -434,10 +488,13 @@ def create_app(
     runtime._register_core_http_middleware(current_app)
 
     operator_roles = set(runtime._AUTH_WRITE_ROLES) - set(runtime._AUTH_ADMIN_ROLES)
+    # Pages declaring "installation_admin" follow Core's installation-administrator
+    # rule (ADR 0082 §3b, §9), not the plain admin role.
     platform_contracts = runtime._platform_contracts.build_platform_contracts(
         admin_roles=runtime._AUTH_ADMIN_ROLES,
         operator_roles=operator_roles or {"operator"},
         viewer_roles={"viewer"},
+        installation_admin_predicate=is_installation_admin,
     )
     default_legacy_db_factory = runtime._get_connection_store
 
@@ -450,6 +507,7 @@ def create_app(
             "request_scope": runtime._request_scope,
             "request_principal": runtime._request_principal,
             "request_auth_user_payload": runtime._request_auth_user_payload,
+            "require_entitlement": require_entitlement,
             "api_error_response": runtime._api_error_response,
             "service_error_response": runtime._service_error_response,
             "public_base_url": runtime._public_base_url,
@@ -515,6 +573,7 @@ def create_app(
             "request_principal_resolvers": [],
             "extension_query_provider_factory": get_extension_query_provider,
             "platform_contracts": platform_contracts,
+            "module_route_permissions": ModuleRoutePermissionRegistry(),
         },
         metadata={
             "edition": "community",
@@ -523,6 +582,7 @@ def create_app(
         },
     )
     runtime._ui_page_registry.register_core_settings_pages(container.registries)
+    _attach_module_ports(container)
     from core.entrypoints.api.runtime_port_manifest import RUNTIME_SERVICE_PORT_CONTRACTS
     from core.infrastructure.runtime.app_factory import validate_runtime_service_ports
 
@@ -553,13 +613,79 @@ def create_app(
         )
     api_routes._register_core_routes(current_app)
 
-    optional_private_modules_loaded = runtime._load_optional_private_modules(
-        current_app,
-        container,
-        logger=runtime.logger,
+    from core.infrastructure.platform_modules.loader import (
+        PLATFORM_MODULE_FAILURES_KEY,
+        activate_prepared_platform_modules,
+        describe_platform_modules,
+        mark_failed_modules_degraded,
     )
+
+    # A module that fails its activation checks is skipped and listed as failed; the
+    # app starts without it (ADR 0082 §5).
+    activation_failures: list[dict[str, str]] = []
+    platform_modules = activate_prepared_platform_modules(
+        "app", failures=activation_failures, logger=runtime.logger
+    )
+    mark_failed_modules_degraded(activation_failures, container, app=current_app)
+    platform_modules_loaded = [
+        {"id": module.module_id, "version": module.version} for module in platform_modules
+    ]
+    container.metadata["platform_modules_loaded"] = platform_modules_loaded
+    current_app.state.platform_modules_loaded = platform_modules_loaded
+    optional_private_modules_loaded = load_platform_modules(
+        current_app, container, platform_modules, logger=runtime.logger
+    )
+    # A module that failed to load was skipped and rolled back; it is listed as
+    # failed, with its error, and never as loaded.
+    platform_module_failures = [
+        *activation_failures,
+        *list(container.metadata.get(PLATFORM_MODULE_FAILURES_KEY) or []),
+    ]
+    container.metadata[PLATFORM_MODULE_FAILURES_KEY] = platform_module_failures
+    failed_ids = {failure["id"] for failure in platform_module_failures}
+    platform_modules = tuple(
+        module for module in platform_modules if module.module_id not in failed_ids
+    )
+    platform_modules_loaded[:] = [
+        record for record in platform_modules_loaded if record["id"] not in failed_ids
+    ]
+    current_app.state.platform_module_failures = platform_module_failures
+    if platform_modules or platform_module_failures:
+        from core.infrastructure.platform_modules.role_status import (
+            module_status_records,
+            write_role_module_status,
+        )
+
+        # Read by the release workflow after a module change (ADR 0082 §5).
+        write_role_module_status(
+            "app",
+            loaded=module_status_records(platform_modules),
+            failures=platform_module_failures,
+        )
+    # Core pages and every module's pages are in; any later registration is refused.
+    runtime._ui_page_registry.seal_page_registries(container.registries)
+    container.feature_endpoints.seal()
+    container.secret_backends.seal()
+    # The one entitlement source, if any, is registered; nothing may add another.
+    seal_entitlement_sources = getattr(platform_contracts["entitlement_service"], "seal", None)
+    if callable(seal_entitlement_sources):
+        seal_entitlement_sources()
+    from core.application.settings.artifact_storage_quota import configure_artifact_storage_quota
+
+    configure_artifact_storage_quota(
+        platform_contracts["entitlement_service"], dsn=str(runtime.CONFIG.get("fs_db_dsn") or "")
+    )
+    current_app.state.platform_module_registrations = container.metadata[
+        "platform_module_registrations"
+    ]
+    if platform_modules:
+        runtime.logger.info(
+            "Platform modules active for role app: %s",
+            describe_platform_modules(platform_modules),
+        )
     container.metadata["optional_private_modules_loaded"] = list(optional_private_modules_loaded)
     current_app.state.optional_private_modules_loaded = list(optional_private_modules_loaded)
+    api_routes._register_external_sign_in_routes(current_app)
     api_routes._register_registered_frontend_shell_routes(current_app)
     runtime._register_curated_openapi_routes(
         current_app,
@@ -570,6 +696,88 @@ def create_app(
     instrument_fastapi(current_app)
 
     return current_app
+
+
+def _attach_module_ports(container: Any) -> None:
+    """Set the ADR 0082 ports platform modules read from the container before they load."""
+    from core.application.auth.account_lifecycle import AccountsPort
+    from core.application.auth.external_sign_in_ports import ExternalSignInPort
+    from core.application.auth.scoped_role_ports import ScopedRolesPort
+    from core.application.jobs.generated_result_cleanup import (
+        GeneratedResultCleanupPreview,
+        preview_generated_result_cleanup,
+    )
+    from core.application.lifecycle.runtime_installation_context import (
+        projected_installation_id,
+    )
+    from core.application.management.approval_ports import (
+        ApprovalAssignmentsPort,
+        ApprovalJournalPort,
+    )
+    from core.application.management.errors import ServiceUnavailableError
+    from core.application.settings.account_storage_quota import initialize_managed_account_storage
+    from core.application.settings.feature_endpoints import FeatureEndpointRegistry
+    from core.infrastructure.config.runtime_env import runtime_env
+    from core.infrastructure.runtime.entrypoint_db_adapters import database_transaction
+    from core.infrastructure.security.secret_backends import SecretBackendPort
+
+    def connection():
+        return database_transaction(runtime._get_job_store().conn)
+
+    def generated_result_cleanup(
+        *,
+        account_id: str,
+        retention_days: int,
+        now: datetime,
+        not_before: datetime | None = None,
+    ) -> GeneratedResultCleanupPreview:
+        plane = runtime._artifact_plane
+        if plane is None:
+            raise ServiceUnavailableError("Artifact storage is unavailable")
+        return preview_generated_result_cleanup(
+            runtime._get_job_store(),
+            account_id=account_id,
+            retention_days=retention_days,
+            now=now,
+            not_before=not_before,
+            resolve_artifact=plane.get_persisted_artifact,
+            artifact_plane=plane,
+        )
+
+    container.installation_id = projected_installation_id(dict(runtime_env))
+    container.feature_endpoints = FeatureEndpointRegistry()
+    container.approval_assignments = ApprovalAssignmentsPort(connection)
+    container.approval_journal = ApprovalJournalPort(connection)
+    container.scoped_roles = ScopedRolesPort(connection)
+    factories = container.service_factories
+    factories["generated_result_cleanup"] = lambda: generated_result_cleanup
+    container.external_sign_in = ExternalSignInPort(
+        connection, entitlement_service=lambda: factories["entitlement_service"]()
+    )
+    container.secret_backends = SecretBackendPort()
+    container.accounts = AccountsPort(
+        store=lambda: factories["identity_store"](),
+        entitlement_service=lambda: factories["entitlement_service"](),
+        on_account_created=partial(
+            initialize_managed_account_storage,
+            required_source=runtime_env.get("FS_REQUIRED_ENTITLEMENT_SOURCE", ""),
+        ),
+        public_base_url=lambda: runtime._public_base_url(),
+        # A new administrator chooses their password on the password reset page.
+        password_setup_enabled=lambda: bool(
+            runtime._local_auth_enabled() and runtime._password_reset_enabled()
+        ),
+    )
+
+
+def _account_within_limit(current_app: FastAPI, bl: Any, account_id: str) -> bool:
+    """Whether a request's active account still has a place under the account limit
+    (ADR 0082 §13); an unknown limit keeps it working."""
+    from core.application.auth.account_limit_enforcement import account_within_limit
+
+    container = _runtime_container(current_app)
+    factory = container.service_factories.get("entitlement_service") if container else None
+    return account_within_limit(bl, factory() if callable(factory) else None, account_id)
 
 
 def _auth_users_route_endpoint(path: str, method: str):

@@ -40,11 +40,12 @@ from .errors import (
     ServiceValidationError,
 )
 from .guards import (
-    is_default_workflow_catalog_account,
     require_account_access,
     require_event_access,
     require_project_access,
     require_workflow_access,
+    rows_in_workflow_scope_limit,
+    workflow_in_scope_limit,
 )
 from .query_models import (
     ApprovalGateView,
@@ -274,7 +275,6 @@ __all__ = [
     "event_status_meta",
     "event_type_meta",
     "humanize_observability_token",
-    "is_default_workflow_catalog_account",
     "json",
     "load_queue_delivery_counts",
     "log_host_extension_invocation",
@@ -286,7 +286,9 @@ __all__ = [
     "require_project_access",
     "require_account_access",
     "require_workflow_access",
+    "rows_in_workflow_scope_limit",
     "scope_audit_fields",
+    "workflow_in_scope_limit",
     "serialize_scoped_reaction_rows",
     "uuid",
 ]

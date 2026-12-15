@@ -7,6 +7,7 @@ from functools import partial
 import psycopg
 import pytest
 
+from core.application.registry.workflow_account import workflow_account_scope
 from core.infrastructure.db.db_pool import transaction_connection
 from tests.integration import test_workflow_trigger_lifecycle_postgres as _trigger_lifecycle
 from tests.integration.test_workflow_trigger_lifecycle_postgres import (
@@ -69,7 +70,9 @@ def test_restore_explicit_rotation_and_enable_restore_only_one_trigger(trigger_o
         project_id=owner.project,
         expected_input_names=set(),
     )
-    _, fresh = service.update(bl=owner.store, command=command)
+    # The command is invoked directly, outside the authenticated authoring router.
+    with workflow_account_scope(owner.scope.account_id):
+        _, fresh = service.update(bl=owner.store, command=command)
     assert fresh
     current = load_workflow_entrypoint(owner.store, owner.key)
     assert current["enabled"] is False
@@ -80,7 +83,8 @@ def test_restore_explicit_rotation_and_enable_restore_only_one_trigger(trigger_o
         request={"enabled": True, "project_id": owner.project},
         expected_input_names=set(),
     )
-    service.update(bl=owner.store, command=command)
+    with workflow_account_scope(owner.scope.account_id):
+        service.update(bl=owner.store, command=command)
     assert (
         owner.store.get_project_secret(project_id=owner.project, secret_key=current["secret_ref"])
         == fresh
@@ -285,13 +289,19 @@ def test_stale_route_preloaded_webhook_command_cannot_change_or_resurrect_owner(
             (owner.key,),
         )
     before = _state(owner)
-    with pytest.raises(WorkflowWebhookCreationError) as stale:
+    with (
+        workflow_account_scope(owner.scope.account_id),
+        pytest.raises(WorkflowWebhookCreationError) as stale,
+    ):
         service.update(bl=owner.store, command=command)
     assert stale.value.status_code == 409
     assert _state(owner) == before
     _delete(owner, "trash")
     before = _state(owner)
-    with pytest.raises(WorkflowWebhookCreationError) as deleted:
+    with (
+        workflow_account_scope(owner.scope.account_id),
+        pytest.raises(WorkflowWebhookCreationError) as deleted,
+    ):
         service.update(bl=owner.store, command=command)
     assert deleted.value.status_code == 404
     assert _state(owner) == before

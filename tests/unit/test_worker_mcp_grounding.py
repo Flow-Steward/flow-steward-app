@@ -104,6 +104,7 @@ def test_scalable_worker_retries_transient_auth_rejection_before_queue_start(mon
     assert callable(kwargs["process_extension_response_envelope"])
     assert kwargs["maintenance_active"] is worker_process.public_submission_pause_active
     assert kwargs["curate_terminal_job"] is worker_process.curate_completed_job_to_memory
+    assert kwargs["resolve_job_workflow_id"] is worker_process.resolve_job_workflow_id
 
 
 def test_compact_worker_retries_transient_auth_rejection_during_startup(monkeypatch) -> None:
@@ -211,7 +212,7 @@ def test_worker_polling_rejects_unsupported_human_decision_action_before_state_m
         def get_job(self, _job_id):
             return {"meta": {"selected_workflow_id": "workflow-1"}}
 
-        def list_workflow_reactions(self, _workflow_id, *, enabled_only):
+        def list_workflow_reactions(self, _workflow_id, *, enabled_only, account_id=None):
             assert enabled_only is True
             return [
                 {
@@ -258,7 +259,7 @@ def test_worker_polling_ignores_unsupported_rules_that_do_not_match_event(
         def get_job(self, _job_id):
             return {"meta": {"selected_workflow_id": "workflow-1"}}
 
-        def list_workflow_reactions(self, _workflow_id, *, enabled_only):
+        def list_workflow_reactions(self, _workflow_id, *, enabled_only, account_id=None):
             assert enabled_only is True
             return [
                 {

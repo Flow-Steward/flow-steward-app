@@ -15,10 +15,89 @@ from core.application.management.errors import ServiceNotFoundError
 from core.application.management.scope import ScopeContext
 from core.application.management.workflow_operator_service import WorkflowOperatorService
 from core.application.registry.registry_manager import RegistryManager
+from core.application.registry.workflow_account import (
+    bound_workflow_account,
+    workflow_account_scope,
+)
 from core.application.workflows.workflow_availability_service import WorkflowAvailabilityService
 from core.entrypoints.api.workflow_operator import create_workflow_operator_router
 from core.entrypoints.cli.platform.click_adapter import build_click_app
 from core.entrypoints.cli.platform.service_registry import ServiceRegistry
+
+
+@pytest.mark.parametrize("use_mapping", [False, True])
+def test_project_workflow_reads_use_the_scoped_account_for_a_shared_workflow_id(
+    monkeypatch, use_mapping
+):
+    accounts = ("account-a", "account-b")
+    workflow_id = "same-id"
+    rows = {
+        account: {"workflow_id": workflow_id, "account_id": account, "display_name": account}
+        for account in accounts
+    }
+
+    def get_workflow(selected):
+        return rows.get(bound_workflow_account()) if selected == workflow_id else None
+
+    def validate(_db, _workflow_id):
+        return {"valid": bound_workflow_account() == accounts[0], "errors": [], "warnings": []}
+
+    monkeypatch.setattr(
+        "core.application.registry.contract_validation.validate_workflow_readiness", validate
+    )
+    db = SimpleNamespace(get_workflow=get_workflow)
+    query = SimpleNamespace(
+        get_workflow_bindings=lambda project_id, scope: SimpleNamespace(
+            project_workflows=[{"workflow_id": workflow_id, "enabled": True}]
+        )
+    )
+    checked_accounts = []
+
+    def availability_for(_workflow_id, *, account_id):
+        checked_accounts.append(account_id)
+        if account_id not in rows:
+            return {
+                "availability_status": "missing",
+                "availability_reason_code": "workflow_not_found",
+            }
+        return {"availability_status": "available"}
+
+    availability = SimpleNamespace(get_workflow_availability=availability_for)
+    service = WorkflowOperatorService(
+        get_logger=lambda: db,
+        project_query_service=lambda: query,
+        registry_db_provider=lambda: db,
+        registry_manager_provider=lambda: SimpleNamespace(workflows=None),
+        workflow_availability_service=availability,
+    )
+    scope = ScopeContext(
+        account_id=accounts[0],
+        auth_source="pat",
+        allowed_workflow_ids=frozenset({workflow_id}),
+    )
+    if use_mapping:
+        scope = scope.model_dump()
+
+    with workflow_account_scope(accounts[1]):
+        catalog = service.list_project_workflows("project-a", include_validation=True, scope=scope)
+        assert catalog.workflows[0].validation["valid"] is True
+        assert (
+            service.project_workflow_validate("project-a", workflow_id, scope=scope).validation[
+                "valid"
+            ]
+            is True
+        )
+        assert (
+            service.project_workflow_contract("project-a", workflow_id, scope=scope).display_name
+            == accounts[0]
+        )
+        with pytest.raises(ServiceNotFoundError):
+            service.project_workflow_validate("project-a", "other-workflow", scope=scope)
+        del rows[accounts[0]]
+        stale = service.list_project_workflows("project-a", include_validation=True, scope=scope)
+        assert stale.workflows[0].availability_status == "missing"
+        assert checked_accounts == [accounts[0], accounts[0]]
+        assert bound_workflow_account() == accounts[1]
 
 
 @pytest.mark.parametrize("include_validation", [False, True])

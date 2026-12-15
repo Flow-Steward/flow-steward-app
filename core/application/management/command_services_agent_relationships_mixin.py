@@ -58,6 +58,7 @@ class AgentRelationshipCommandsMixin:
     _db: Any
     _reload_registry: Any
     _require_agent: Any
+    _require_writable_agent: Any
     _relationship_validator: Any
     _skill_compatibility_validator: Any
 
@@ -74,7 +75,7 @@ class AgentRelationshipCommandsMixin:
         scope: ScopeContext,
     ) -> list[dict[str, Any]]:
         db = self._db()
-        self._require_agent(db, agent_id, scope)
+        self._require_writable_agent(db, agent_id, scope)
         try:
             db.add_agent_skill(
                 agent_id,
@@ -107,7 +108,7 @@ class AgentRelationshipCommandsMixin:
         self, agent_id: str, skill_id: str, *, scope: ScopeContext
     ) -> list[dict[str, Any]]:
         db = self._db()
-        self._require_agent(db, agent_id, scope)
+        self._require_writable_agent(db, agent_id, scope)
         try:
             db.remove_agent_skill(agent_id, skill_id, validate_agent=self._relationship_validator)
         except AgentRelationshipReadinessError as exc:
@@ -137,7 +138,7 @@ class AgentRelationshipCommandsMixin:
         self, agent_id: str, ordered_ids: list[str], *, scope: ScopeContext
     ) -> list[dict[str, Any]]:
         db = self._db()
-        self._require_agent(db, agent_id, scope)
+        self._require_writable_agent(db, agent_id, scope)
         db.reorder_agent_skills(agent_id, ordered_ids)
         self._reload_registry()
         db.materialize_agent_contract(agent_id)
@@ -147,7 +148,7 @@ class AgentRelationshipCommandsMixin:
         self, agent_id: str, skill_id: str, skill_prompt: str, *, scope: ScopeContext
     ) -> AgentMutationResultView:
         db = self._db()
-        self._require_agent(db, agent_id, scope)
+        self._require_writable_agent(db, agent_id, scope)
         db.update_skill_prompt(agent_id, skill_id, skill_prompt)
         self._reload_registry()
         return AgentMutationResultView(status="updated", agent_id=agent_id)
@@ -168,7 +169,7 @@ class AgentRelationshipCommandsMixin:
     ) -> Any:
         """Atomically replace the exact skill/tool snapshot with CAS protection."""
         db = self._db()
-        self._require_agent(db, agent_id, scope)
+        self._require_writable_agent(db, agent_id, scope)
         reject_standard_tool_actions_for_agent(tool_ids)
         try:
             result = db.replace_agent_relationships(
@@ -202,7 +203,7 @@ class AgentRelationshipCommandsMixin:
         self, agent_id: str, tool_id: str | None, *, scope: ScopeContext
     ) -> list[dict[str, Any]]:
         db = self._db()
-        self._require_agent(db, agent_id, scope)
+        self._require_writable_agent(db, agent_id, scope)
         requested_tool_id = tool_id
         tool_id = str(tool_id or "").strip()
         reject_standard_tool_actions_for_agent([tool_id])
@@ -245,7 +246,7 @@ class AgentRelationshipCommandsMixin:
         self, agent_id: str, tool_id: str, *, scope: ScopeContext
     ) -> list[dict[str, Any]]:
         db = self._db()
-        self._require_agent(db, agent_id, scope)
+        self._require_writable_agent(db, agent_id, scope)
         db.remove_agent_tool(agent_id, tool_id)
         self._reload_registry()
         db.materialize_agent_contract(agent_id)
@@ -265,7 +266,7 @@ class AgentRelationshipCommandsMixin:
     ) -> list[dict[str, Any]]:
         """Replace inputs or outputs; with one primary skill they belong to that skill."""
         db = self._db()
-        agent = self._require_agent(db, agent_id, scope)
+        agent = self._require_writable_agent(db, agent_id, scope)
         skill_id = primary_skill_id(agent)
         _, issues = validate_contract_items(
             items,
@@ -295,7 +296,7 @@ class AgentRelationshipCommandsMixin:
     ) -> list[dict[str, Any]]:
         """Replace the agent's own inputs or outputs; skills and tools are not touched."""
         db = self._db()
-        self._require_agent(db, agent_id, scope)
+        self._require_writable_agent(db, agent_id, scope)
         saved, issues = save_agent_own_io(db, agent_id, kind, items)
         if issues:
             raise contract_items_error(

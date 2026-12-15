@@ -8,11 +8,16 @@ from typing import Any
 
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
 from core.application.registry.registry_manager import RegistryManager
+from core.application.registry.workflow_account import (
+    account_scope_if_named,
+    bound_workflow_account,
+)
 from core.application.registry.workflow_contract_service import WorkflowInterfaceService
 from core.application.workflows import workflow_entrypoint_repository
 from core.application.workflows.workflow_availability_service import WorkflowAvailabilityService
 
 from .errors import ServiceNotFoundError, ServiceScopeNotFoundError, ServiceUnavailableError
+from .guards import workflow_in_scope_limit
 from .query_models import (
     ProjectWorkflowCatalogView,
     ProjectWorkflowEntrypointsView,
@@ -23,6 +28,7 @@ from .query_models import (
     WorkflowValidationIssueView,
     WorkflowValidationResultView,
 )
+from .scope import normalize_scope
 from .workflow_operator_authoring import WorkflowOperatorAuthoringMixin
 from .workflow_operator_connection_slots import WorkflowOperatorConnectionSlotsMixin
 from .workflow_operator_hooks import WorkflowOperatorHooksMixin
@@ -216,6 +222,9 @@ class WorkflowOperatorService(
         return self._workflow_availability_service
 
     def _workflow_account_id(self, workflow_id: str) -> str:
+        account_id = bound_workflow_account()
+        if account_id is not None:
+            return account_id
         workflow = self._registry_db().get_workflow(workflow_id)
         if not isinstance(workflow, dict):
             return DEFAULT_ACCOUNT_ID
@@ -477,6 +486,7 @@ class WorkflowOperatorService(
         include_validation: bool = False,
         scope: Any = None,
     ) -> ProjectWorkflowCatalogView:
+        scope = normalize_scope(scope) if scope is not None else None
         bindings = self._project_query().get_workflow_bindings(project_id, scope=scope)
         workflows: list[WorkflowCatalogItemView] = []
         for row in bindings.project_workflows or []:
@@ -502,9 +512,10 @@ class WorkflowOperatorService(
             if include_validation:
                 try:
                     # A disabled draft is validated as it stands, as workflow_validate does.
-                    _workflow, validation = self._workflow_validation_payload(
-                        workflow_id, require_available=not _is_disabled_draft(row)
-                    )
+                    with account_scope_if_named(scope.account_id if scope is not None else None):
+                        _workflow, validation = self._workflow_validation_payload(
+                            workflow_id, require_available=not _is_disabled_draft(row)
+                        )
                 except _WorkflowUnavailableError as exc:
                     item.enabled = False
                     item.availability_status = exc.availability_status
@@ -570,6 +581,9 @@ class WorkflowOperatorService(
                 workflow_scope_restricted and workflow_id not in linked_workflow_ids
             ):
                 continue
+            # A project reached only through workflow grants shows only their entrypoints.
+            if scope is not None and not workflow_in_scope_limit(scope, project_id, workflow_id):
+                continue
             allowed_methods = ["POST"]
             mapping = row.get("input_mapping_jsonb")
             mapping = mapping if isinstance(mapping, dict) else {}
@@ -626,12 +640,12 @@ class WorkflowOperatorService(
         *,
         scope: Any = None,
     ) -> WorkflowValidationResultView:
-        return self.workflow_validate(
-            self._require_project_workflow(
-                project_id, workflow_id, scope=scope, allow_disabled=True
-            ),
-            require_available=False,
+        scope = normalize_scope(scope) if scope is not None else None
+        workflow_id = self._require_project_workflow(
+            project_id, workflow_id, scope=scope, allow_disabled=True
         )
+        with account_scope_if_named(scope.account_id if scope is not None else None):
+            return self.workflow_validate(workflow_id, require_available=False)
 
     def project_workflow_contract(
         self,
@@ -640,12 +654,12 @@ class WorkflowOperatorService(
         *,
         scope: Any = None,
     ) -> WorkflowContractResultView:
-        return self.workflow_contract(
-            self._require_project_workflow(
-                project_id, workflow_id, scope=scope, allow_disabled=True
-            ),
-            require_available=False,
+        scope = normalize_scope(scope) if scope is not None else None
+        workflow_id = self._require_project_workflow(
+            project_id, workflow_id, scope=scope, allow_disabled=True
         )
+        with account_scope_if_named(scope.account_id if scope is not None else None):
+            return self.workflow_contract(workflow_id, require_available=False)
 
     def project_workflow_suggestions(
         self,
@@ -654,9 +668,9 @@ class WorkflowOperatorService(
         *,
         scope: Any = None,
     ) -> WorkflowSuggestionsResultView:
-        return self.workflow_suggestions(
-            self._require_project_workflow(
-                project_id, workflow_id, scope=scope, allow_disabled=True
-            ),
-            require_available=False,
+        scope = normalize_scope(scope) if scope is not None else None
+        workflow_id = self._require_project_workflow(
+            project_id, workflow_id, scope=scope, allow_disabled=True
         )
+        with account_scope_if_named(scope.account_id if scope is not None else None):
+            return self.workflow_suggestions(workflow_id, require_available=False)

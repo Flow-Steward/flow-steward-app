@@ -35,9 +35,17 @@ class _RuntimeHandler(BaseHTTPRequestHandler):
         )
         from core.application.extensions.host_contract import envelope_contract_error
 
-        # A runtime refuses an envelope of a foreign host contract before it
-        # executes anything.
-        contract_error = envelope_contract_error(payload) if self.command == "POST" else ""
+        contract_error = ""
+        if self.command == "POST":
+            if path == "/handshake":
+                declarations = payload or {}
+                if (
+                    declarations.get("contract_version") != "extension_host_v2"
+                    or declarations.get("execution_scope_fields") != SCOPE_FIELDS
+                ):
+                    contract_error = "Handshake did not declare the exact runtime contract"
+            else:
+                contract_error = envelope_contract_error(payload)
         if contract_error:
             status, response = (
                 400,
@@ -216,6 +224,7 @@ def test_remote_handshake_negotiates_the_host_contract(remote_runtime_server):
     request = remote_runtime_server["handler"].requests[-1]
     assert request["path"] == "/handshake"
     assert request["payload"]["contract_version"] == "extension_host_v2"
+    assert request["payload"]["execution_scope_fields"] == SCOPE_FIELDS
 
 
 @pytest.mark.parametrize(

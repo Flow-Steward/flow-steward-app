@@ -19,6 +19,14 @@ database both converge by applying any unapplied ``db/migrations/`` files.
 
 There is no per-migration Python file and no ``applied_by`` column: the upgrade
 command has no authenticated user context.
+
+Platform modules (ADR 0082) ship their own SQL migrations in
+``<module dir>/db/migrations/*.sql``. The same runner applies them, but each module
+runs in its own schema (``mod_<id>``), is recorded in the separate ledger
+``public.platform_module_migrations`` and never in the Core ledger, and every file
+first passes :func:`module_migration_violations`. That check and the catalog
+fingerprint taken around each file are guard rails, not an isolation boundary; see
+:func:`module_migration_violations` for what they do and do not cover.
 """
 
 from __future__ import annotations
@@ -26,12 +34,88 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import logging
-import re
-from datetime import UTC, datetime
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from core.infrastructure.db.schema_state import split_sql_statements
+from core.application.tooling.db.canonical_role_bootstrap import (
+    ROLE_BOOTSTRAP_STATE as _ROLE_BOOTSTRAP_STATE,
+)
+from core.application.tooling.db.canonical_role_bootstrap import (
+    apply_role_permissions_to_canonical_bootstrap as _apply_role_permissions_to_canonical_bootstrap,
+)
+from core.application.tooling.db.canonical_role_bootstrap import (
+    canonical_role_bootstrap_pending as canonical_role_bootstrap_pending,
+)
+from core.application.tooling.db.canonical_role_bootstrap import (
+    prepare_canonical_role_bootstrap as _prepare_canonical_role_bootstrap,
+)
+from core.application.tooling.db.migration_errors import (
+    CanonicalMigrationHistoryMissingError as CanonicalMigrationHistoryMissingError,
+)
+from core.application.tooling.db.migration_errors import (
+    EmptyMigrationError as EmptyMigrationError,
+)
+from core.application.tooling.db.migration_errors import (
+    InvalidMigrationFilenameError as InvalidMigrationFilenameError,
+)
+from core.application.tooling.db.migration_errors import (
+    MigrationChecksumError as MigrationChecksumError,
+)
+from core.application.tooling.db.migration_errors import MigrationError as MigrationError
+from core.application.tooling.db.migration_errors import (
+    MigrationInProgressError as MigrationInProgressError,
+)
+from core.application.tooling.db.migration_errors import (
+    MigrationTransactionControlError as MigrationTransactionControlError,
+)
+from core.application.tooling.db.migration_errors import (
+    ModuleMigrationDowngradeError as ModuleMigrationDowngradeError,
+)
+from core.application.tooling.db.migration_errors import (
+    ModuleMigrationError as ModuleMigrationError,
+)
+from core.application.tooling.db.migration_errors import (
+    ModuleMigrationGuardError as ModuleMigrationGuardError,
+)
+from core.application.tooling.db.migration_errors import (
+    ModuleSchemaMissingError as ModuleSchemaMissingError,
+)
+from core.application.tooling.db.migration_errors import (
+    ModuleSchemaOwnershipError as ModuleSchemaOwnershipError,
+)
+from core.application.tooling.db.migration_text import (
+    find_explicit_transaction_control,
+    generate_migration_filename,
+    is_valid_migration_filename,
+    migration_has_executable_sql,
+    parse_transactional,
+    render_migration_template,
+)
+from core.application.tooling.db.migration_text import (
+    migration_timestamp as migration_timestamp,
+)
+from core.application.tooling.db.migration_text import (
+    slugify_migration_name as slugify_migration_name,
+)
+from core.application.tooling.db.module_migration_guard import (
+    _CATALOG_SEARCH_PATH,
+    _MODULE_SEARCH_PATH_TEMPLATE,
+    MODULE_SCHEMA_PREFIX,
+    _existing_schemas,
+    _module_catalog_fingerprint,
+    module_migration_violations,
+)
+from core.infrastructure.db.schema_contract import (
+    RELEASED_ROLE_PERMISSIONS_CHECKSUM,
+    ROLE_PERMISSIONS_MIGRATION,
+)
+from core.infrastructure.db.schema_state import (
+    canonical_schema_fingerprint as canonical_schema_fingerprint,
+)
+from core.infrastructure.extension_runtime.package_identity import is_canonical_extension_id
 
 logger = logging.getLogger(__name__)
 
@@ -40,63 +124,20 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 MIGRATIONS_DIR_RELATIVE = "db/migrations"
 MIGRATIONS_GLOB = "db/migrations/*.sql"
 SCHEMA_MIGRATIONS_TABLE = "public.platform_schema_migrations"
+MODULE_MIGRATIONS_TABLE = "public.platform_module_migrations"
+
+#: ``COMMENT ON SCHEMA`` text the runner writes when it creates a module schema;
+#: the module id follows the prefix. A schema without this exact comment is not
+#: the module's, whatever its name.
+MODULE_SCHEMA_OWNER_PREFIX = "flow-steward-module:"
+#: PostgreSQL truncates identifiers longer than NAMEDATALEN - 1 bytes.
+POSTGRES_IDENTIFIER_MAX_BYTES = 63
 
 # Session-level advisory lock key for the migration run ("FMIG"). Distinct from
 # the workflow-knowledge schema lock (0x5746574B).
 MIGRATION_ADVISORY_LOCK_KEY = 0x464D4947
 NON_TRANSACTIONAL_IN_PROGRESS_PREFIX = "in_progress:"
 MIGRATION_RECONCILIATION_COMMAND = "./flow-steward database status --json"
-
-# YYYYMMDDHHMMSS_slug.sql where slug is lowercase alphanumeric words joined by
-# single underscores.
-_FILENAME_RE = re.compile(r"^(?P<timestamp>\d{14})_(?P<slug>[a-z0-9]+(?:_[a-z0-9]+)*)\.sql$")
-
-# A standalone transaction-control marker line: "-- transaction: true|false".
-# Documentation lines that embed the marker inside another comment (for example
-# "--   -- transaction: false  use for ...") deliberately do not match because of
-# the extra prefix/trailing text.
-_TXN_MARKER_RE = re.compile(
-    r"^[ \t]*--[ \t]*transaction:[ \t]*(true|false)[ \t]*$",
-    re.IGNORECASE | re.MULTILINE,
-)
-
-# Dollar-quote opener: $$ or $tag$.
-_DOLLAR_TAG_RE = re.compile(r"\$(?:[A-Za-z_](?a:\w)*)?\$")
-
-# A top-level statement that opens/closes/marks a transaction. Migration files
-# must not contain explicit transaction control — the runner owns transactions
-# so the body and the platform_schema_migrations insert stay atomic. This is
-# only matched against top-level statement starts (dollar-quoted PL/pgSQL bodies
-# and CASE...END remain one statement and are not flagged).
-_TXN_CONTROL_START_RE = re.compile(
-    r"^(begin|start[ \t]+transaction|commit|end([ \t]+transaction)?|rollback|abort"
-    r"|savepoint|release([ \t]+savepoint)?)\b",
-    re.IGNORECASE,
-)
-
-
-class MigrationError(RuntimeError):
-    """Base class for migration runner failures."""
-
-
-class InvalidMigrationFilenameError(MigrationError, ValueError):
-    """A migration filename does not match ``YYYYMMDDHHMMSS_slug.sql``."""
-
-
-class EmptyMigrationError(MigrationError):
-    """A migration file has no executable SQL (empty or template-only)."""
-
-
-class MigrationChecksumError(MigrationError):
-    """An already-applied migration's on-disk checksum no longer matches."""
-
-
-class MigrationTransactionControlError(MigrationError):
-    """A migration file contains explicit transaction-control statements."""
-
-
-class MigrationInProgressError(MigrationError):
-    """A non-transactional migration has an unknown durable outcome."""
 
 
 def _raise_if_in_progress(migration_id: str, recorded_checksum: str) -> None:
@@ -116,63 +157,6 @@ def migrations_dir(root: Path | None = None) -> Path:
     return _resolve_root(root) / "db" / "migrations"
 
 
-# ---------------------------------------------------------------------------
-# Filename generation and validation
-# ---------------------------------------------------------------------------
-
-
-def slugify_migration_name(name: str) -> str:
-    """Normalize a free-text migration name into a filename slug."""
-    slug = re.sub(r"[^a-z0-9]+", "_", str(name or "").strip().lower()).strip("_")
-    if not slug:
-        raise ValueError("Migration name must contain at least one alphanumeric character")
-    return slug
-
-
-def migration_timestamp(now: datetime | None = None) -> str:
-    moment = now or datetime.now(UTC)
-    return moment.strftime("%Y%m%d%H%M%S")
-
-
-def generate_migration_filename(name: str, *, now: datetime | None = None) -> str:
-    """Build a ``YYYYMMDDHHMMSS_slug.sql`` filename for ``name``."""
-    return f"{migration_timestamp(now)}_{slugify_migration_name(name)}.sql"
-
-
-def is_valid_migration_filename(filename: str) -> bool:
-    return bool(_FILENAME_RE.match(str(filename or "")))
-
-
-def render_migration_template(name: str) -> str:
-    """Render the SQL-only template body for a new migration file.
-
-    The template is SQL-only, carries a clear header, defaults to
-    ``-- transaction: true`` and documents ``-- transaction: false``. It never
-    includes ``BEGIN``/``COMMIT`` — the runner owns transaction control.
-    """
-    slug = slugify_migration_name(name)
-    return (
-        f"-- Migration: {slug}\n"
-        "-- Flow Steward post-1.0 SQL migration.\n"
-        "--\n"
-        "-- Write SQL statements only. Do NOT add explicit transaction-control\n"
-        "-- statements; the runner manages transactions and records this migration\n"
-        "-- in public.platform_schema_migrations after it succeeds.\n"
-        "--\n"
-        "-- Transaction control:\n"
-        "--   -- transaction: true   (default) the runner wraps this file in a\n"
-        "--                          single transaction together with the tracking\n"
-        "--                          insert; any failure rolls the whole migration back.\n"
-        "--   -- transaction: false  use for statements that cannot run inside a\n"
-        "--                          transaction block, e.g. CREATE INDEX CONCURRENTLY.\n"
-        "--                          The runner records durable in-progress state first;\n"
-        "--                          interrupted outcomes require manual reconciliation.\n"
-        "-- transaction: true\n"
-        "\n"
-        "-- Replace this comment with your migration SQL.\n"
-    )
-
-
 def create_migration_file(
     name: str,
     *,
@@ -190,131 +174,6 @@ def create_migration_file(
     return path
 
 
-# ---------------------------------------------------------------------------
-# Content inspection: transaction marker, executable-SQL detection, checksum
-# ---------------------------------------------------------------------------
-
-
-def parse_transactional(sql: str) -> bool:
-    """Return whether a migration should run inside a transaction.
-
-    Defaults to ``True`` when no marker is present. ``-- transaction: false``
-    opts out (for operations such as ``CREATE INDEX CONCURRENTLY``). If multiple
-    markers appear, the last one wins.
-    """
-    matches = _TXN_MARKER_RE.findall(str(sql or ""))
-    if not matches:
-        return True
-    return matches[-1].strip().lower() != "false"
-
-
-def _strip_sql_comments(sql: str) -> str:
-    """Remove SQL line/block comments, preserving string and dollar-quoted text."""
-    out: list[str] = []
-    i = 0
-    n = len(sql)
-    in_single = in_double = in_line = in_block = False
-    dollar_tag: str | None = None
-    while i < n:
-        ch = sql[i]
-        nxt = sql[i + 1] if i + 1 < n else ""
-        if in_line:
-            if ch == "\n":
-                in_line = False
-                out.append(ch)
-            i += 1
-            continue
-        if in_block:
-            if ch == "*" and nxt == "/":
-                i += 2
-                in_block = False
-                continue
-            i += 1
-            continue
-        if dollar_tag is not None:
-            if ch == "$" and sql.startswith(dollar_tag, i):
-                out.append(dollar_tag)
-                i += len(dollar_tag)
-                dollar_tag = None
-                continue
-            out.append(ch)
-            i += 1
-            continue
-        if in_single:
-            out.append(ch)
-            if ch == "'":
-                if nxt == "'":
-                    out.append(nxt)
-                    i += 2
-                    continue
-                in_single = False
-            i += 1
-            continue
-        if in_double:
-            out.append(ch)
-            if ch == '"':
-                if nxt == '"':
-                    out.append(nxt)
-                    i += 2
-                    continue
-                in_double = False
-            i += 1
-            continue
-        if ch == "-" and nxt == "-":
-            in_line = True
-            i += 2
-            continue
-        if ch == "/" and nxt == "*":
-            in_block = True
-            i += 2
-            continue
-        if ch == "'":
-            in_single = True
-            out.append(ch)
-            i += 1
-            continue
-        if ch == '"':
-            in_double = True
-            out.append(ch)
-            i += 1
-            continue
-        if ch == "$":
-            match = _DOLLAR_TAG_RE.match(sql, i)
-            if match:
-                dollar_tag = match.group(0)
-                out.append(dollar_tag)
-                i += len(dollar_tag)
-                continue
-            out.append(ch)
-            i += 1
-            continue
-        out.append(ch)
-        i += 1
-    return "".join(out)
-
-
-def migration_has_executable_sql(sql: str) -> bool:
-    """Return True if the migration contains SQL beyond comments/whitespace."""
-    stripped = _strip_sql_comments(str(sql or ""))
-    return bool(stripped.replace(";", "").strip())
-
-
-def find_explicit_transaction_control(sql: str) -> list[str]:
-    """Return offending top-level transaction-control statements, if any.
-
-    The runner owns transactions; a migration that opens/commits its own
-    transaction would break the atomicity of the body plus the tracking insert.
-    Statement splitting is dollar-quote aware, so ``BEGIN``/``COMMIT`` inside a
-    PL/pgSQL function body or ``DO`` block is not flagged.
-    """
-    offenders: list[str] = []
-    for statement in split_sql_statements(str(sql or "")):
-        normalized = _strip_sql_comments(statement).strip()
-        if normalized and _TXN_CONTROL_START_RE.match(normalized):
-            offenders.append(normalized[:40])
-    return offenders
-
-
 def migration_checksum(content: str) -> str:
     return hashlib.sha256(str(content or "").encode("utf-8")).hexdigest()
 
@@ -326,7 +185,10 @@ def migration_checksum(content: str) -> str:
 
 def discover_migration_files(root: Path | None = None) -> list[Path]:
     """Return validated migration files sorted lexicographically by filename."""
-    directory = migrations_dir(root)
+    return _discover_sql_files(migrations_dir(root), location="db/migrations/")
+
+
+def _discover_sql_files(directory: Path, *, location: str) -> list[Path]:
     if not directory.is_dir():
         return []
     files: list[Path] = []
@@ -334,7 +196,7 @@ def discover_migration_files(root: Path | None = None) -> list[Path]:
         if not is_valid_migration_filename(path.name):
             raise InvalidMigrationFilenameError(
                 f"Invalid migration filename: {path.name}. "
-                "Expected YYYYMMDDHHMMSS_slug.sql under db/migrations/."
+                f"Expected YYYYMMDDHHMMSS_slug.sql under {location}."
             )
         files.append(path)
     return sorted(files, key=lambda candidate: candidate.name)
@@ -471,13 +333,31 @@ def _finalize_migration(conn, migration_id: str, checksum: str) -> None:
 MIGRATION_SEARCH_PATH = "public, pg_catalog"
 
 
-def _apply_transactional(conn, migration_id: str, content: str, checksum: str) -> None:
+def _apply_transactional(
+    conn,
+    migration_id: str,
+    content: str,
+    checksum: str,
+    *,
+    canonical_bootstrap: bool = False,
+) -> None:
     previous_autocommit = bool(getattr(conn, "autocommit", False))
     _set_autocommit(conn, False)
     try:
         with conn.cursor() as cur:
             cur.execute(f"SET LOCAL search_path TO {MIGRATION_SEARCH_PATH}")
-            cur.execute(content)
+            if (
+                canonical_bootstrap
+                and migration_id == ROLE_PERMISSIONS_MIGRATION
+                and checksum == RELEASED_ROLE_PERMISSIONS_CHECKSUM
+            ):
+                _apply_role_permissions_to_canonical_bootstrap(cur, content)
+                cur.execute(
+                    "DELETE FROM public.platform_schema_state WHERE schema_key = %s",
+                    (_ROLE_BOOTSTRAP_STATE,),
+                )
+            else:
+                cur.execute(content)
         _record_migration(conn, migration_id, checksum)
         conn.commit()
     except Exception:
@@ -522,15 +402,48 @@ def _release_advisory_lock(conn) -> None:
         cur.execute("SELECT pg_advisory_unlock(%s)", (MIGRATION_ADVISORY_LOCK_KEY,))
 
 
+def _apply_core_file(
+    conn, migration_id: str, content: str, checksum: str, *, canonical_bootstrap: bool
+) -> None:
+    if parse_transactional(content):
+        _apply_transactional(
+            conn, migration_id, content, checksum, canonical_bootstrap=canonical_bootstrap
+        )
+    else:
+        _apply_non_transactional(conn, migration_id, content, checksum)
+
+
 def _apply_discovered_migrations(
     conn,
     *,
     root: Path | None = None,
+    canonical_bootstrap: bool = False,
 ) -> dict[str, Any]:
-    files = discover_migration_files(root)
+    applied = fetch_applied_migrations(conn)
+    return _apply_migration_files(
+        conn,
+        discover_migration_files(root),
+        applied,
+        apply_file=lambda db, name, content, checksum: _apply_core_file(
+            db, name, content, checksum, canonical_bootstrap=canonical_bootstrap
+        ),
+    )
+
+
+def _apply_migration_files(
+    conn,
+    files: list[Path],
+    already_applied: dict[str, str],
+    *,
+    apply_file: Callable[[Any, str, str, str], None],
+) -> dict[str, Any]:
+    """Apply ``files`` not yet in ``already_applied``; the ledger is ``apply_file``'s.
+
+    Shared by Core and platform-module migrations: the same checksum-drift,
+    empty-file and transaction-control rules hold for both.
+    """
     applied_ids: list[str] = []
     skipped_ids: list[str] = []
-    already_applied = fetch_applied_migrations(conn)
     for path in files:
         migration_id = path.name
         content = path.read_text(encoding="utf-8")
@@ -560,10 +473,7 @@ def _apply_discovered_migrations(
                 "SAVEPOINT and use the -- transaction: true|false marker "
                 "instead."
             )
-        if parse_transactional(content):
-            _apply_transactional(conn, migration_id, content, checksum)
-        else:
-            _apply_non_transactional(conn, migration_id, content, checksum)
+        apply_file(conn, migration_id, content, checksum)
         applied_ids.append(migration_id)
         logger.info("Applied SQL migration %s", migration_id)
 
@@ -579,8 +489,24 @@ def apply_pending_migrations(
     *,
     root: Path | None = None,
     acquire_lock: bool = True,
+    canonical_bootstrap: bool = False,
 ) -> dict[str, Any]:
     """Apply unapplied migrations, optionally reusing a caller-owned lock."""
+
+    def work() -> dict[str, Any]:
+        role_bootstrap = canonical_bootstrap and _prepare_canonical_role_bootstrap(conn, root=root)
+        ensure_migrations_table(conn)
+        return _apply_discovered_migrations(conn, root=root, canonical_bootstrap=role_bootstrap)
+
+    return _run_under_migration_lock(conn, acquire_lock=acquire_lock, work=work)
+
+
+def _run_under_migration_lock(
+    conn,
+    *,
+    acquire_lock: bool,
+    work: Callable[[], dict[str, Any]],
+) -> dict[str, Any]:
     caller_autocommit = bool(getattr(conn, "autocommit", False))
     lock_acquired = False
     succeeded = False
@@ -588,8 +514,7 @@ def apply_pending_migrations(
         if acquire_lock:
             _acquire_advisory_lock(conn)
             lock_acquired = True
-        ensure_migrations_table(conn)
-        result = _apply_discovered_migrations(conn, root=root)
+        result = work()
         succeeded = True
         return result
     finally:
@@ -605,7 +530,438 @@ def apply_pending_migrations(
                 _set_autocommit(conn, caller_autocommit)
 
 
-def run_pending_migrations(*, dsn: str | None = None, root: Path | None = None) -> dict[str, Any]:
+# ---------------------------------------------------------------------------
+# Platform-module migrations (ADR 0082)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ModuleMigrationSource:
+    """One prepared platform module whose ``db/migrations`` the host applies."""
+
+    module_id: str
+    module_version: str
+    migrations_dir: Path
+
+
+def module_schema_name(module_id: str) -> str:
+    """Return the deterministic schema of a platform module: ``mod_`` + mapped id.
+
+    The id must be a canonical package id (ADR 0013): lowercase labels of
+    ``[a-z0-9-]`` separated by ``.``, no label starting or ending with ``-``.
+    ``.`` maps to ``_`` and ``-`` to ``__``. The mapping is injective: ids carry
+    no ``_``, and ``-`` is never next to ``.``, so a run of underscores of odd
+    length is one ``.`` and a run of length 2k is k hyphens. ``a.b-c`` and
+    ``a.b.c`` therefore never share a schema. PostgreSQL would silently truncate
+    a name longer than 63 bytes, so one is refused.
+    """
+    raw = str(module_id or "")
+    if raw != raw.strip() or not is_canonical_extension_id(raw):
+        raise ModuleMigrationError(
+            f"Platform module id {module_id!r} is not a canonical lowercase dot-separated "
+            "package id (ADR 0013), for example 'acme.example' or 'com.acme.example-module'."
+        )
+    schema = MODULE_SCHEMA_PREFIX + raw.replace("-", "__").replace(".", "_")
+    if len(schema.encode("utf-8")) > POSTGRES_IDENTIFIER_MAX_BYTES:
+        raise ModuleMigrationError(
+            f"Platform module id {module_id!r} gives the schema name {schema!r}, longer than "
+            f"PostgreSQL's {POSTGRES_IDENTIFIER_MAX_BYTES}-byte identifier limit."
+        )
+    return schema
+
+
+def module_schema_owner_marker(module_id: str) -> str:
+    """The ``COMMENT ON SCHEMA`` text that marks a schema as ``module_id``'s."""
+    return f"{MODULE_SCHEMA_OWNER_PREFIX}{module_id}"
+
+
+def ensure_module_migrations_table(conn) -> None:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS public.platform_module_migrations (
+                module_id text NOT NULL,
+                migration_id text NOT NULL,
+                checksum text NOT NULL,
+                module_version text NOT NULL,
+                applied_at timestamptz NOT NULL DEFAULT now(),
+                PRIMARY KEY (module_id, migration_id)
+            )
+            """
+        )
+
+
+def fetch_applied_module_migrations(conn) -> dict[str, dict[str, str]]:
+    """Return ``{module_id: {migration_id: checksum}}`` without creating the ledger."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT to_regclass('public.platform_module_migrations')")
+        relation = cur.fetchone()
+        if not relation or relation[0] is None:
+            return {}
+        cur.execute(
+            "SELECT module_id, migration_id, checksum FROM public.platform_module_migrations"
+        )
+        rows = cur.fetchall() or []
+    applied: dict[str, dict[str, str]] = {}
+    for row in rows:
+        if isinstance(row, dict):
+            module_id, migration_id, checksum = (
+                row["module_id"],
+                row["migration_id"],
+                row["checksum"],
+            )
+        else:
+            module_id, migration_id, checksum = row[0], row[1], row[2]
+        applied.setdefault(str(module_id), {})[str(migration_id)] = str(checksum)
+    return applied
+
+
+def _record_module_migration(
+    conn,
+    *,
+    module_id: str,
+    module_version: str,
+    migration_id: str,
+    checksum: str,
+) -> None:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO public.platform_module_migrations
+                (module_id, migration_id, checksum, module_version)
+            VALUES (%s, %s, %s, %s)
+            """,
+            (module_id, migration_id, checksum, module_version),
+        )
+
+
+def _check_module_schema_owner(
+    source: ModuleMigrationSource, schema: str, existing: Mapping[str, str | None]
+) -> None:
+    """Refuse a module whose schema exists without the runner's mark for that module.
+
+    The runner writes ``COMMENT ON SCHEMA <schema> IS 'flow-steward-module:<id>'``
+    in the transaction that creates the schema, and module migrations may not
+    touch schema comments. A schema of that name without the exact mark was
+    created by someone else: an operator, a module under an earlier name mapping,
+    or a module whose ledger rows were removed. Taking it over could hand one
+    module another module's tables, so the run stops and an operator decides.
+    """
+    if schema not in existing:
+        return
+    marker = existing[schema]
+    if marker == module_schema_owner_marker(source.module_id):
+        return
+    owner = "no owner mark" if marker is None else f"the comment {marker!r}"
+    raise ModuleSchemaOwnershipError(
+        f"Platform module {source.module_id} maps to the schema {schema}, which already "
+        f"exists with {owner} instead of {module_schema_owner_marker(source.module_id)!r}. "
+        "The runner did not create it for this module, so it will not adopt it. Rename or "
+        "drop that schema after checking whose data it holds, or set the comment by hand "
+        "if it really is this module's."
+    )
+
+
+def _create_module_schema(conn, schema: str, module_id: str) -> None:
+    # ``schema`` comes from module_schema_name() ([a-z0-9_] only) and
+    # ``module_id`` is a canonical id ([a-z0-9.-] only), so both are inlined
+    # safely; COMMENT takes no bind parameters. One transaction, so a schema
+    # never exists without its owner mark.
+    previous_autocommit = bool(getattr(conn, "autocommit", False))
+    _set_autocommit(conn, False)
+    try:
+        with conn.cursor() as cur:
+            cur.execute(f"CREATE SCHEMA {schema}")
+            cur.execute(f"COMMENT ON SCHEMA {schema} IS '{module_schema_owner_marker(module_id)}'")
+        conn.commit()
+    except Exception:
+        with contextlib.suppress(Exception):
+            conn.rollback()
+        raise
+    finally:
+        _set_autocommit(conn, previous_autocommit)
+
+
+def _coerce_module_source(value: Any) -> ModuleMigrationSource:
+    if isinstance(value, ModuleMigrationSource):
+        return value
+    if isinstance(value, tuple) and len(value) == 3:
+        module_id, module_version, directory = value
+        return ModuleMigrationSource(str(module_id), str(module_version), Path(directory))
+    raise ModuleMigrationError(
+        "A platform module migration source is a ModuleMigrationSource or a "
+        f"(module_id, module_version, migrations_dir) tuple, got {type(value).__name__}."
+    )
+
+
+def _validated_module_sources(
+    modules: Iterable[Any],
+) -> list[tuple[ModuleMigrationSource, str]]:
+    validated: list[tuple[ModuleMigrationSource, str]] = []
+    seen_schemas: dict[str, str] = {}
+    for value in modules:
+        source = _coerce_module_source(value)
+        schema = module_schema_name(source.module_id)
+        if not str(source.module_version or "").strip():
+            raise ModuleMigrationError(f"Platform module {source.module_id} has no version.")
+        previous = seen_schemas.get(schema)
+        if previous is not None:
+            # The mapping is injective, so only the same id prepared twice gets here.
+            raise ModuleMigrationError(
+                f"Platform modules {previous} and {source.module_id} map to the same "
+                f"schema {schema}; only one of them can be prepared."
+            )
+        seen_schemas[schema] = source.module_id
+        validated.append((source, schema))
+    return validated
+
+
+def _module_files(source: ModuleMigrationSource) -> list[Path]:
+    directory = Path(source.migrations_dir)
+    return _discover_sql_files(directory, location=str(directory))
+
+
+def inspect_module_migrations(conn, modules: Iterable[Any]) -> dict[str, dict[str, list[str]]]:
+    """Classify each prepared module's migrations without changing anything.
+
+    Returns ``{module_id: {"pending": [...], "drifted": [...], "unknown": [...]}}``.
+    ``unknown`` rows mean the module was rolled back over a newer schema; the
+    upgrade refuses that module. Without the ledger every shipped file is pending.
+    With no prepared module the database is not queried at all.
+    """
+    sources = _validated_module_sources(modules)
+    if not sources:
+        return {}
+    applied = fetch_applied_module_migrations(conn)
+    report: dict[str, dict[str, list[str]]] = {}
+    for source, _schema in sources:
+        files = _module_files(source)
+        recorded = applied.get(source.module_id, {})
+        pending: list[str] = []
+        drifted: list[str] = []
+        for path in files:
+            checksum = recorded.get(path.name)
+            if checksum is None:
+                pending.append(path.name)
+            elif checksum != migration_checksum(path.read_text(encoding="utf-8")):
+                drifted.append(path.name)
+        report[source.module_id] = {
+            "pending": pending,
+            "drifted": drifted,
+            "unknown": sorted(set(recorded) - {path.name for path in files}),
+        }
+    return report
+
+
+def module_migrations_need_upgrade(report: dict[str, dict[str, list[str]]]) -> bool:
+    """Whether an :func:`inspect_module_migrations` report needs the database step."""
+    return any(entry.get(key) for entry in report.values() for key in entry)
+
+
+@dataclass(frozen=True)
+class _ModulePlan:
+    source: ModuleMigrationSource
+    schema: str
+    files: tuple[Path, ...]
+    applied: dict[str, str]
+    schema_exists: bool
+
+
+def _guard_module_file(plan: _ModulePlan, migration_id: str, content: str, foreign) -> None:
+    violations = module_migration_violations(
+        content, schema_name=plan.schema, foreign_schemas=foreign
+    )
+    if violations:
+        raise ModuleMigrationGuardError(
+            f"Platform module {plan.source.module_id} migration {migration_id} was refused "
+            f"before execution: {'; '.join(violations)}. Module migrations are plain DDL "
+            "and DML on the module's own schema; procedural, dynamic and session-changing "
+            "SQL is not accepted."
+        )
+
+
+def _plan_module(
+    source: ModuleMigrationSource,
+    schema: str,
+    applied: dict[str, str],
+    existing: Mapping[str, str | None],
+) -> _ModulePlan:
+    _check_module_schema_owner(source, schema, existing)
+    files = _module_files(source)
+    unknown = sorted(set(applied) - {path.name for path in files})
+    if unknown:
+        raise ModuleMigrationDowngradeError(
+            f"Platform module {source.module_id} {source.module_version} does not carry "
+            f"migrations its ledger records as applied: {unknown}. A newer version of the "
+            "module upgraded this database; prepare that version again or restore the "
+            "backup taken before it."
+        )
+    if applied and schema not in existing:
+        legacy = MODULE_SCHEMA_PREFIX + source.module_id.replace(".", "_").replace("-", "_")
+        raise ModuleSchemaMissingError(
+            f"Platform module {source.module_id}: the ledger records {len(applied)} applied "
+            f"migration(s), but the schema {schema} does not exist. Either the schema was "
+            "dropped (restore it from a backup, or delete this module's rows from "
+            "public.platform_module_migrations to start the module empty), or it was "
+            f"created under the earlier name mapping (look for {legacy}) and has to be "
+            f"renamed to {schema} and marked with COMMENT ON SCHEMA {schema} IS "
+            f"'{module_schema_owner_marker(source.module_id)}'. No module was migrated."
+        )
+    plan = _ModulePlan(source, schema, tuple(files), dict(applied), schema in existing)
+    foreign = frozenset(existing)
+    for path in files:
+        if path.name not in applied:
+            _guard_module_file(plan, path.name, path.read_text(encoding="utf-8"), foreign)
+    return plan
+
+
+def _apply_module_file(
+    conn,
+    plan: _ModulePlan,
+    migration_id: str,
+    content: str,
+    checksum: str,
+) -> None:
+    previous_autocommit = bool(getattr(conn, "autocommit", False))
+    _set_autocommit(conn, False)
+    try:
+        with conn.cursor() as cur:
+            cur.execute(f"SET LOCAL search_path TO {_CATALOG_SEARCH_PATH}")
+            before = _module_catalog_fingerprint(cur, plan.schema)
+            # The static guard lexes plain '...' literals with backslash taken
+            # literally; make that true for this transaction. The guard refuses
+            # any file that changes the setting back.
+            cur.execute("SET LOCAL standard_conforming_strings TO on")
+            module_path = _MODULE_SEARCH_PATH_TEMPLATE.format(schema=plan.schema)
+            cur.execute(f"SET LOCAL search_path TO {module_path}")
+            cur.execute(content)
+            cur.execute(f"SET LOCAL search_path TO {_CATALOG_SEARCH_PATH}")
+        _record_module_migration(
+            conn,
+            module_id=plan.source.module_id,
+            module_version=plan.source.module_version,
+            migration_id=migration_id,
+            checksum=checksum,
+        )
+        # Order matters. Deferred constraint triggers fire at COMMIT, after any
+        # check taken before it, so they are forced to fire now; and the ledger
+        # insert itself can fire triggers. The "after" fingerprint is therefore
+        # the last statement before COMMIT, once nothing else is left to run.
+        with conn.cursor() as cur:
+            cur.execute("SET CONSTRAINTS ALL IMMEDIATE")
+            after = _module_catalog_fingerprint(cur, plan.schema)
+        if after.public != before.public:
+            raise ModuleMigrationGuardError(
+                f"Platform module {plan.source.module_id} migration {migration_id} changed "
+                "the public schema's catalog and was rolled back."
+            )
+        if after.other_modules != before.other_modules:
+            raise ModuleMigrationGuardError(
+                f"Platform module {plan.source.module_id} migration {migration_id} changed "
+                "another module's schema (or a module schema's name or owner mark) and was "
+                "rolled back."
+            )
+        conn.commit()
+    except Exception:
+        with contextlib.suppress(Exception):
+            conn.rollback()
+        raise
+    finally:
+        _set_autocommit(conn, previous_autocommit)
+
+
+def _apply_module_plan(conn, plan: _ModulePlan, foreign: frozenset[str]) -> dict[str, Any]:
+    if plan.files and not plan.schema_exists:
+        _create_module_schema(conn, plan.schema, plan.source.module_id)
+
+    def apply_file(file_conn, migration_id: str, content: str, checksum: str) -> None:
+        # Checked again on the exact text that runs.
+        _guard_module_file(plan, migration_id, content, foreign)
+        _apply_module_file(file_conn, plan, migration_id, content, checksum)
+
+    result = _apply_migration_files(conn, list(plan.files), plan.applied, apply_file=apply_file)
+    return {
+        "module_id": plan.source.module_id,
+        "module_version": plan.source.module_version,
+        "schema": plan.schema,
+        **result,
+    }
+
+
+def apply_platform_module_migrations(
+    conn,
+    modules: Iterable[Any],
+    *,
+    acquire_lock: bool = True,
+) -> dict[str, Any]:
+    """Apply the migrations of every prepared platform module, in the given order.
+
+    Each file runs in one transaction under ``SET LOCAL search_path TO <schema>,
+    pg_catalog, pg_temp`` and ``standard_conforming_strings = on`` and is recorded in
+    ``public.platform_module_migrations``, never in the Core ledger. An upgrade
+    from the previous module version is the files that version did not have; an
+    applied file whose content changed is an error.
+
+    Before any file runs, every module is checked: a module whose schema exists
+    without the runner's owner mark for it, a module whose ledger records files it
+    no longer ships (a downgrade), a module whose ledger records applied files but
+    whose schema is missing, and any pending file the static guard refuses
+    stop the whole run. Around each file the runner compares content fingerprints
+    of the ``public`` catalog and of every other module schema; a difference rolls
+    the file back. These detect structural changes only; see
+    :func:`module_migration_violations` for what is not covered.
+
+    Ledger rows of a module that is no longer prepared are reported under
+    ``orphaned_modules`` and never block: removing a module keeps its schema,
+    its owner mark and its data. With no module prepared, the ledger is read but
+    never created.
+    """
+    sources = _validated_module_sources(modules)
+
+    def work() -> dict[str, Any]:
+        if sources:
+            ensure_module_migrations_table(conn)
+        applied = fetch_applied_module_migrations(conn)
+        existing = _existing_schemas(conn) if sources else {}
+        foreign = frozenset(existing)
+        plans = [
+            _plan_module(source, schema, applied.get(source.module_id, {}), existing)
+            for source, schema in sources
+        ]
+        results = [_apply_module_plan(conn, plan, foreign) for plan in plans]
+        prepared = {source.module_id for source, _schema in sources}
+        orphaned = [
+            {"module_id": module_id, "migrations": sorted(rows)}
+            for module_id, rows in sorted(applied.items())
+            if module_id not in prepared
+        ]
+        if orphaned:
+            logger.warning(
+                "Module migration ledger has rows for modules that are not prepared: %s",
+                [entry["module_id"] for entry in orphaned],
+            )
+        return {"modules": results, "orphaned_modules": orphaned}
+
+    return _run_under_migration_lock(conn, acquire_lock=acquire_lock, work=work)
+
+
+def apply_module_migrations(
+    conn,
+    *,
+    module_id: str,
+    module_version: str,
+    migrations_dir: Path,
+    acquire_lock: bool = True,
+) -> dict[str, Any]:
+    """Apply one platform module's unapplied migrations; see the function above."""
+    source = ModuleMigrationSource(module_id, module_version, Path(migrations_dir))
+    result = apply_platform_module_migrations(conn, [source], acquire_lock=acquire_lock)
+    return result["modules"][0]
+
+
+def run_pending_migrations(
+    *, dsn: str | None = None, root: Path | None = None, canonical_bootstrap: bool = False
+) -> dict[str, Any]:
     """Connect using the resolved DSN and apply pending ``db/migrations/`` files."""
     from core.application.tooling.db import init_db
     from core.infrastructure.db import psycopg_runtime
@@ -615,7 +971,7 @@ def run_pending_migrations(*, dsn: str | None = None, root: Path | None = None) 
         raise RuntimeError("No Postgres DSN configured for SQL migrations")
     conn = psycopg_runtime.connect(resolved_dsn)
     try:
-        return apply_pending_migrations(conn, root=root)
+        return apply_pending_migrations(conn, root=root, canonical_bootstrap=canonical_bootstrap)
     finally:
         with contextlib.suppress(Exception):
             conn.close()

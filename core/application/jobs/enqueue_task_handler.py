@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Callable
-from functools import lru_cache
+from functools import lru_cache, partial
 from typing import Any
 
 from core.application.extensions.artifact_dataset_plane_v2 import ArtifactDatasetPlane
@@ -49,7 +49,10 @@ def publish_task(**kwargs) -> None:
 
 
 def create_enqueue_task_handler(
-    *, get_logger: Callable[[], Any], log_prefix: str = "platform.worker.enqueue"
+    *,
+    get_logger: Callable[[], Any],
+    log_prefix: str = "platform.worker.enqueue",
+    account_launch_limit=None,
 ) -> Callable[..., Any]:
     """``enqueue_task(task_id=..., test_mode=...)`` that creates the job row, then publishes it.
 
@@ -57,7 +60,7 @@ def create_enqueue_task_handler(
     event that starts a workflow (a provider trigger, a reaction) creates the job row
     first and publishes it second, the same as the API process does.
     """
-    return build_enqueue_task_handler(
+    handler = build_enqueue_task_handler(
         get_config=lambda: core_config.CONFIG,
         create_logger_fn=lambda _dsn: get_logger(),
         enqueue_task_fn=lambda **kwargs: publish_task(**kwargs),
@@ -67,6 +70,11 @@ def create_enqueue_task_handler(
         log_prefix=log_prefix,
         artifact_plane=job_invocation_artifact_plane,
     )
+
+    if account_launch_limit is None:
+        return handler
+
+    return partial(handler, account_launch_limit=account_launch_limit)
 
 
 __all__ = [

@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from uuid import uuid4
 
 from core.application.auth.config import DEFAULT_TENANT_ID
 from core.application.management.scope import ScopeContext
@@ -21,61 +22,68 @@ def test_operational_report_sql_filters_workflow_and_all_scope_dimensions(pg_con
     job_store._column_exists = lambda *_: False
     reporting_store = PlatformReportingStore.__new__(PlatformReportingStore)
     reporting_store.conn = db
+    account, foreign_account = str(uuid4()), str(uuid4())
     try:
         stamp = datetime(2026, 4, 1, 12, tzinfo=UTC)
         with pg_conn.cursor() as cur:
             cur.execute(
-                "CREATE TEMP TABLE projects (id text, name text, account_id text, tenant_id text, workspace_id text, deleted_at timestamptz)"
+                "CREATE TEMP TABLE projects (id text, name text, account_id uuid, tenant_id text, workspace_id text, deleted_at timestamptz)"
             )
             cur.execute(
-                "CREATE TEMP TABLE jobs (id text, project_id text, selected_workflow text, tenant_id text, account_id text, workspace_id text, status text, started_at timestamptz, finished_at timestamptz, deleted_at timestamptz)"
+                "CREATE TEMP TABLE jobs (id text, project_id text, selected_workflow text, tenant_id text, account_id uuid, workspace_id text, status text, started_at timestamptz, finished_at timestamptz, deleted_at timestamptz)"
             )
             cur.execute(
-                "CREATE TEMP TABLE dashboard_job_facts (job_id text, project_id text, account_id text, started_at timestamptz, finished_at timestamptz, result text, duration_seconds float, agent text)"
+                "CREATE TEMP TABLE dashboard_job_facts (job_id text, project_id text, account_id uuid, started_at timestamptz, finished_at timestamptz, result text, duration_seconds float, agent text)"
+            )
+            # The same workflow key can belong to several accounts.
+            cur.execute("CREATE TEMP TABLE registry_workflows (account_id uuid, workflow_id text)")
+            cur.execute(
+                "INSERT INTO registry_workflows VALUES (%s, 'release'), (%s, 'release')",
+                (account, foreign_account),
             )
             # The rollup covers the whole window: every fact below is read from it.
             cur.execute(
-                "CREATE TEMP TABLE dashboard_rollup_state (account_id text, facts_covered_until timestamptz)"
+                "CREATE TEMP TABLE dashboard_rollup_state (account_id uuid, facts_covered_until timestamptz)"
             )
             cur.execute(
-                "INSERT INTO dashboard_rollup_state VALUES ('account', %s)",
-                (datetime(2026, 4, 3, tzinfo=UTC),),
+                "INSERT INTO dashboard_rollup_state VALUES (%s, %s)",
+                (account, datetime(2026, 4, 3, tzinfo=UTC)),
             )
-            for project, tenant, account, workspace in [
-                ("p", DEFAULT_TENANT_ID, "account", "w"),
-                ("foreign-p", DEFAULT_TENANT_ID, "account", "w"),
-                ("foreign-t", "other", "account", "w"),
-                ("foreign-a", DEFAULT_TENANT_ID, "other", "w"),
-                ("foreign-w", DEFAULT_TENANT_ID, "account", "other"),
+            for project, tenant, owner, workspace in [
+                ("p", DEFAULT_TENANT_ID, account, "w"),
+                ("foreign-p", DEFAULT_TENANT_ID, account, "w"),
+                ("foreign-t", "other", account, "w"),
+                ("foreign-a", DEFAULT_TENANT_ID, foreign_account, "w"),
+                ("foreign-w", DEFAULT_TENANT_ID, account, "other"),
             ]:
                 cur.execute(
                     "INSERT INTO projects VALUES (%s,%s,%s,%s,%s,NULL)",
-                    (project, project, account, tenant, workspace),
+                    (project, project, owner, tenant, workspace),
                 )
                 for workflow in ("release", "other"):
                     job = project + workflow
                     cur.execute(
                         "INSERT INTO jobs VALUES (%s,%s,%s,%s,%s,%s,'completed',NULL,%s,NULL)",
-                        (job, project, workflow, tenant, account, workspace, stamp),
+                        (job, project, workflow, tenant, owner, workspace, stamp),
                     )
                     cur.execute(
                         "INSERT INTO dashboard_job_facts VALUES (%s,%s,%s,NULL,%s,'completed',5,'worker')",
-                        (job, project, account, stamp),
+                        (job, project, owner, stamp),
                     )
-            for job, tenant, account in [
-                ("inconsistent-tenant", "other", "account"),
-                ("inconsistent-account", DEFAULT_TENANT_ID, "other"),
+            for job, tenant, owner in [
+                ("inconsistent-tenant", "other", account),
+                ("inconsistent-account", DEFAULT_TENANT_ID, foreign_account),
             ]:
                 cur.execute(
                     "INSERT INTO jobs VALUES (%s,'p','release',%s,%s,'w','completed',NULL,%s,NULL)",
-                    (job, tenant, account, stamp),
+                    (job, tenant, owner, stamp),
                 )
                 cur.execute(
-                    "INSERT INTO dashboard_job_facts VALUES (%s,'p','account',NULL,%s,'completed',5,'worker')",
-                    (job, stamp),
+                    "INSERT INTO dashboard_job_facts VALUES (%s,'p',%s,NULL,%s,'completed',5,'worker')",
+                    (job, account, stamp),
                 )
         scope = ScopeContext(
-            account_id="account",
+            account_id=account,
             tenant_id=DEFAULT_TENANT_ID,
             allowed_project_ids=frozenset({"p"}),
             allowed_workspace_ids=frozenset({"w"}),
@@ -111,7 +119,7 @@ def test_operational_report_sql_filters_workflow_and_all_scope_dimensions(pg_con
         default_result = service.report_generate(
             "activity_daily",
             {"start_date": "2026-04-01", "end_date": "2026-04-01"},
-            scope=ScopeContext(account_id="account", tenant_id=DEFAULT_TENANT_ID),
+            scope=ScopeContext(account_id=account, tenant_id=DEFAULT_TENANT_ID),
             persist=False,
         )
         assert default_result["payload"]["kpis"]["total_jobs"] == 6

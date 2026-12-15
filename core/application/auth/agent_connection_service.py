@@ -73,6 +73,7 @@ from core.application.auth.inbound_oauth_policy import (
     public_https_blocker,
 )
 from core.application.auth.principal import (
+    PatIssuanceForbiddenError,
     TokenAuthorityError,
     enforce_token_scope_within_caller_authority,
 )
@@ -427,6 +428,7 @@ class AgentConnectionService:
         preset_id: str | None = None,
         project_ids: list[str] | None = None,
         expiry_days: int | None = None,
+        issuer_session_id: str = "",
     ) -> dict[str, Any]:
         """Create at most one personal token for this attempt.
 
@@ -486,15 +488,19 @@ class AgentConnectionService:
             if not claim.claimed:
                 raise AgentConnectionError("attempt_in_progress", 409)
             self._check_authority(conn, user, account_id, scopes, projects)
-            token = self.bl.create_pat(
-                user_id=user_id,
-                account_id=account_id,
-                label=f"{connection_repo.AGENT_TOKEN_LABEL_PREFIX}{client.label}",
-                scopes=scopes,
-                allowed_project_ids=projects,
-                allowed_workflow_ids=[],
-                expires_in_days=days,
-            )
+            try:
+                token = self.bl.create_pat(
+                    user_id=user_id,
+                    account_id=account_id,
+                    label=f"{connection_repo.AGENT_TOKEN_LABEL_PREFIX}{client.label}",
+                    scopes=scopes,
+                    allowed_project_ids=projects,
+                    allowed_workflow_ids=[],
+                    expires_in_days=days,
+                    issuer_session_id=issuer_session_id,
+                )
+            except PatIssuanceForbiddenError as exc:
+                raise AgentConnectionError("membership_not_available", 403, str(exc)) from exc
             view = _token_view(token)
             idempotency.accept(
                 claim=claim,

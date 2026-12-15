@@ -307,11 +307,25 @@ class CLIRuntime(LifecycleCLIRuntime):
 
     @cached_property
     def extension_binding_service(self) -> ExtensionBindingService:
+        from core.application.extensions.direct_artifact_input import (
+            authorize_direct_artifact_input,
+        )
         from core.application.extensions.query_service import create_extension_query_service
         from core.application.management.command_service_runtime import (
             create_extension_binding_service,
         )
         from core.infrastructure.extension_runtime import extension_runtime_helpers
+
+        def authorize_artifact_input(
+            artifact_id: str, metadata: dict[str, Any], scope: Any
+        ) -> None:
+            # The same job-download policy the API applies to direct actions.
+            authorize_direct_artifact_input(
+                artifact_id,
+                metadata,
+                scope,
+                get_job_artifact_download=self.job_query_service.get_job_artifact_download,
+            )
 
         return create_extension_binding_service(
             # Lifecycle keeps the identity store; operations get the store that
@@ -320,6 +334,7 @@ class CLIRuntime(LifecycleCLIRuntime):
             get_logger=self.get_identity_store,
             get_operation_store=self.get_integration_store,
             get_artifact_plane=lambda: self.artifact_plane,
+            authorize_artifact_input=authorize_artifact_input,
             get_project_by_id=lambda project_id: self.get_project_store().get_project(project_id),
             resolve_extension_runtime_record=self._resolve_extension_runtime_record,
             extension_identifier=extension_runtime_helpers.extension_identifier,

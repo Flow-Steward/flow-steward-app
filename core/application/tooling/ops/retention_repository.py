@@ -5,11 +5,15 @@ from __future__ import annotations
 from typing import Any
 
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
-from core.infrastructure.db.checkpoint_history import prune_threads_to_latest
+from core.application.notifications.user_notifications import (
+    READ_RETENTION_DAYS,
+    RETENTION_DAYS,
+)
 from core.application.tooling.ops.retention_cleanup_common import (
     psycopg_runtime,
     system_settings_store,
 )
+from core.infrastructure.db.checkpoint_history import prune_threads_to_latest
 
 _TERMINAL_JOB_STATUSES = [
     "completed",
@@ -36,16 +40,25 @@ _TRASH_ENTITY_TABLES: tuple[tuple[str, str], ...] = (
 )
 
 
-_TRASH_GLOBAL_ONLY_TABLES = frozenset(
-    {
-        "registry_workflows",
-        "registry_guardrails",
-        "registry_skills",
-        "registry_tools",
-        "registry_agents",
-        "registry_data_contracts",
-    }
-)
+_TRASH_GLOBAL_ONLY_TABLES = frozenset({"registry_guardrails"})
+
+# Agents, skills and tools are keyed by (owner_key, id) (ADR 0084, section 11):
+# each account's run purges its own expired rows, and the installation account's
+# run also purges platform rows (empty owner key). Another account's row with the
+# same id is never listed or removed.
+_TRASH_OWNER_KEYED_TABLES = frozenset({"registry_skills", "registry_tools", "registry_agents"})
+
+
+def _trash_owner_keys(account_id: str) -> list[str]:
+    owner = system_settings_store.normalize_account_id(account_id)
+    return [owner, ""] if owner == DEFAULT_ACCOUNT_ID else [owner]
+
+
+# Tables whose trash id is unique only within the owning account (ADR 0020, C4a
+# for data contracts, C4c for workflows): expired rows are listed and purged per
+# account, so purging one account's workflow never removes another account's
+# trashed workflow with the same id.
+_TRASH_ACCOUNT_KEYED_TABLES = frozenset({"registry_data_contracts", "registry_workflows"})
 
 
 # Rows that are not content revisions: lifecycle markers, and the dataset
@@ -367,6 +380,30 @@ def _list_trashed_entity_ids(
             )
         else:
             return []
+    elif table in _TRASH_ACCOUNT_KEYED_TABLES:
+        cur.execute(
+            f"""
+            SELECT {id_col}
+            FROM {table}
+            WHERE account_id = %s
+              AND deleted_at IS NOT NULL
+              AND deleted_at < NOW() - (%s * INTERVAL '1 day')
+            ORDER BY deleted_at ASC
+            """,
+            (resolved_account_id, days),
+        )
+    elif table in _TRASH_OWNER_KEYED_TABLES:
+        cur.execute(
+            f"""
+            SELECT {id_col}
+            FROM {table}
+            WHERE owner_key = ANY(%s)
+              AND deleted_at IS NOT NULL
+              AND deleted_at < NOW() - (%s * INTERVAL '1 day')
+            ORDER BY deleted_at ASC
+            """,
+            (_trash_owner_keys(resolved_account_id), days),
+        )
     elif table in _TRASH_GLOBAL_ONLY_TABLES:
         if resolved_account_id != DEFAULT_ACCOUNT_ID:
             return []
@@ -466,7 +503,23 @@ def _list_terminal_job_ids(
     return [row[0] for row in (cur.fetchall() or []) if row and row[0] is not None]
 
 
-def _delete_trashed_row(cur, *, table: str, id_col: str, entity_id: Any) -> int:
+def _delete_trashed_row(
+    cur, *, table: str, id_col: str, entity_id: Any, account_id: str = ""
+) -> int:
+    if table in _TRASH_ACCOUNT_KEYED_TABLES:
+        cur.execute(
+            f"DELETE FROM {table} WHERE {id_col} = %s AND account_id = %s "
+            "AND deleted_at IS NOT NULL",
+            (entity_id, system_settings_store.normalize_account_id(account_id)),
+        )
+        return int(cur.rowcount or 0)
+    if table in _TRASH_OWNER_KEYED_TABLES:
+        cur.execute(
+            f"DELETE FROM {table} WHERE {id_col} = %s AND owner_key = ANY(%s) "
+            "AND deleted_at IS NOT NULL",
+            (entity_id, _trash_owner_keys(account_id)),
+        )
+        return int(cur.rowcount or 0)
     cur.execute(
         f"DELETE FROM {table} WHERE {id_col} = %s AND deleted_at IS NOT NULL",
         (entity_id,),
@@ -846,3 +899,20 @@ def _delete_or_count_inbound_oauth(cur, *, cache: dict[str, bool], dry_run: bool
             continue
         total += _delete_or_count(cur, table=table, where_sql=where_sql, params=(), dry_run=dry_run)
     return total
+
+
+def _delete_or_count_user_notifications(cur, *, cache: dict[str, bool], dry_run: bool) -> int:
+    """Personal notifications: read ones after 90 days, every one after 365 days."""
+    table = "user_notifications"
+    if not _table_exists(cur, cache, table):
+        return 0
+    return _delete_or_count(
+        cur,
+        table=table,
+        where_sql=(
+            "created_at < NOW() - (%s * INTERVAL '1 day') "
+            "OR (read_at IS NOT NULL AND created_at < NOW() - (%s * INTERVAL '1 day'))"
+        ),
+        params=(RETENTION_DAYS, READ_RETENTION_DAYS),
+        dry_run=dry_run,
+    )

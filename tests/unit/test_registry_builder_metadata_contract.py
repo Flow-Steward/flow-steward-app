@@ -14,6 +14,10 @@ from core.application.registry.db_store import RegistryDBStore
 from core.application.registry.skill_manifest import SkillManifest
 from core.application.registry.workflow_manifest import WorkflowManifest
 
+# These tests call the registry store outside a request or a job; they act for
+# the installation account (ADR 0020, C5).
+pytestmark = pytest.mark.usefixtures("installation_account")
+
 
 @pytest.mark.parametrize(
     "manifest_type, id_key",
@@ -71,6 +75,10 @@ def test_registry_saves_ignore_alternate_serialized_metadata(
             if isinstance(params, dict) and "builder_metadata_jsonb" in params:
                 writes.append(deepcopy(params))
 
+        def fetchall(self):
+            # No row uses the id yet: the save creates one.
+            return []
+
     @contextmanager
     def transaction():
         yield Cursor()
@@ -88,7 +96,7 @@ def test_registry_saves_ignore_alternate_serialized_metadata(
     getattr(db, f"save_{entity_type}")(payload)
 
     if entity_type == "skill":
-        db.get_skill.assert_called_once_with("current")
+        db.get_skill.assert_called_once_with("current", account_id=None)
     assert len(writes) == 1
     assert json.loads(writes[0]["builder_metadata_jsonb"])["purpose"] == expected_purpose
 
@@ -102,7 +110,7 @@ def test_skill_metadata_save_keeps_projected_anchor_read_only():
     with pytest.raises(ValueError, match="Install-owned projected skills are read-only"):
         db.save_skill({"skill_id": skill_id, "builder_metadata_jsonb": {"purpose": "Changed"}})
 
-    db.get_skill.assert_called_once_with(skill_id)
+    db.get_skill.assert_called_once_with(skill_id, account_id=None)
     db._transaction.assert_not_called()
 
 

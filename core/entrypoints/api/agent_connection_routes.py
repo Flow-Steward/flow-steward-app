@@ -103,6 +103,7 @@ def create_agent_connection_router(
                     preset_id=body.preset,
                     project_ids=list(body.project_ids),
                     expiry_days=body.expiry_days,
+                    issuer_session_id=getattr(request.state, "credential_session_id", ""),
                 )
             )
         except AgentConnectionError as error:

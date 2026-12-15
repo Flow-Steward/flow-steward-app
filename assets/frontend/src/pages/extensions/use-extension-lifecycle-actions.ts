@@ -3,12 +3,14 @@ import {
   type ExtensionRecord,
   type ExtensionUninstallPlan,
   setExtensionEnabled,
+  setExtensionAccountEnabled,
   installExtensionFromFile,
   fetchExtensionUninstallPlan,
   confirmExtensionUninstall,
   checkExtensionHealth,
   fetchExtension,
 } from "@/pages/extensions/api";
+import { isAccountEnablementRow } from "@/pages/extensions/account-enablement";
 import { extensionInstallWarnings } from "@/pages/extensions/extension-install-warnings";
 import { stringFrom } from "@/pages/extensions/extension-manifest-utils";
 import { invalidateModelRoutingQueries } from "@/lib/utils/model-provider-state";
@@ -148,7 +150,9 @@ export function useExtensionLifecycleActions(hubState: ReturnType<typeof useExte
       await withBusy(extensionKey, async () => {
         setToggleErrorById((current) => ({ ...current, [extensionKey]: "" }));
         setStatusById((current) => ({ ...current, [extensionKey]: "Updating active state..." }));
-        if (approvedImpactHash) {
+        if (isAccountEnablementRow(extension)) {
+          await setExtensionAccountEnabled(extensionKey, nextActive);
+        } else if (approvedImpactHash) {
           await setExtensionEnabled(extensionKey, nextActive, approvedImpactHash);
         } else {
           await setExtensionEnabled(extensionKey, nextActive);
@@ -389,7 +393,9 @@ export function useExtensionLifecycleActions(hubState: ReturnType<typeof useExte
    * a failure. It reports `Installed.` or `Updated to X.` on exactly one path:
    * a request that came back without raising.
    */
-  function installCatalogExtension(entry: ExtensionCatalogEntry, secretUpdateRepository?: string) {
+  // `onInstalled` runs once the install succeeded: an install request is approved
+  // only then, so a failed install leaves it pending (ADR 0084).
+  function installCatalogExtension(entry: ExtensionCatalogEntry, secretUpdateRepository?: string, onInstalled?: () => void) {
     const extensionId = entry.extension_id;
     const updating = entry.display_state === "update_available";
     const cancelledText = updating
@@ -417,6 +423,7 @@ export function useExtensionLifecycleActions(hubState: ReturnType<typeof useExte
           ? { phase: "idle", status: `Updated to ${entry.version}.`, outcome: "updated" }
           : { phase: "idle", status: "Installed.", outcome: "installed" },
       );
+      onInstalled?.();
     };
 
     const start = async () => {

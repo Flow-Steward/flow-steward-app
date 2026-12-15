@@ -7,6 +7,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
+from core.application.settings.platform_contracts import CoreEntitlementService
 from core.application.tooling.ops import retention_cleanup, retention_repository
 
 
@@ -704,3 +705,158 @@ def test_scheduled_retention_runs_with_every_accounts_own_settings(monkeypatch):
     assert cfg.revisions_keep_override is None
     assert cfg.trash_days_override is None
     assert cfg.retention_defaults["revisions_keep"] == 5
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+@pytest.mark.parametrize("source_state", ["healthy", "degraded", "missing-required-source"])
+def test_scheduled_retention_preserves_storage_managed_jobs(
+    monkeypatch, dry_run: bool, source_state: str
+) -> None:
+    conn = _Conn()
+    monkeypatch.setattr(
+        retention_cleanup, "_connect_psycopg_runtime", lambda _dsn: nullcontext(conn)
+    )
+    monkeypatch.setattr(retention_cleanup, "resolve_observability_dsn", lambda _dsn: "dsn://test")
+    monkeypatch.setattr(
+        retention_cleanup,
+        "_load_db_retention_settings",
+        lambda *_a, **_k: {
+            "action_logs_days": 30,
+            "job_logs_days": 30,
+            "trash_days": 30,
+            "terminal_job_checkpoints_days": 30,
+            "revisions_keep": 5,
+        },
+    )
+    cfg = retention_cleanup.resolve_retention_config(
+        "dsn://test",
+        MagicMock(
+            dry_run=dry_run,
+            jobs_days=None,
+            job_logs_days=None,
+            action_logs_days=None,
+            events_days=None,
+            retry_queue_days=None,
+            trash_days=None,
+            terminal_job_checkpoints_days=None,
+            revisions_keep=None,
+        ),
+    )
+    monkeypatch.setattr(retention_cleanup, "resolve_retention_config", lambda *_a: cfg)
+    monkeypatch.setattr(
+        retention_cleanup.system_settings_store,
+        "get_retention_settings",
+        lambda *, defaults, **_kwargs: defaults,
+    )
+    monkeypatch.setattr(
+        retention_cleanup,
+        "_list_account_ids",
+        lambda *_a, **_k: [
+            "inventory-ready",
+            "capped-pending",
+            "source-failed",
+            "unmanaged",
+        ],
+    )
+    monkeypatch.setattr(retention_cleanup, "_table_exists", lambda *_a: True)
+
+    def inventory_rows():
+        assert "account_storage_inventory" in conn.cursor_obj.last_sql
+        return [("inventory-ready",)]
+
+    monkeypatch.setattr(conn.cursor_obj, "fetchall", inventory_rows)
+
+    class Source:
+        def features_for(self, account_id):
+            return []
+
+        def limits_for(self, account_id):
+            if account_id == "source-failed":
+                raise RuntimeError("limit source unavailable")
+            return {"storage_bytes": 0} if account_id == "capped-pending" else {}
+
+    entitlements = CoreEntitlementService()
+    entitlements.register_entitlement_source(Source())
+    if source_state == "degraded":
+        entitlements.mark_loading_degraded("unavailable limits")
+    required_source = "storage-policy" if source_state == "missing-required-source" else ""
+    monkeypatch.setattr(
+        retention_cleanup, "_runtime_env", {"FS_REQUIRED_ENTITLEMENT_SOURCE": required_source}
+    )
+
+    terminal_candidates = MagicMock(
+        side_effect=lambda _cur, *, account_id, **_kwargs: [f"{account_id}:old-receipt"]
+    )
+    entities = {
+        "jobs": ["trashed-awaiting-approval"],
+        "registry_workflows": ["trashed-workflow"],
+    }
+    trash_candidates = MagicMock(
+        side_effect=lambda _cur, *, table, account_id, **_kwargs: [
+            f"{account_id}:{entity}" for entity in entities.get(table, [])
+        ]
+    )
+    terminal_delete = MagicMock(return_value=1)
+    trash_job_delete = MagicMock(return_value=1)
+    trash_other_delete = MagicMock(return_value=1)
+    log_retention = MagicMock(return_value=1)
+    for name, fake in {
+        "_list_terminal_job_ids": terminal_candidates,
+        "_list_trashed_entity_ids": trash_candidates,
+        "_delete_terminal_job_with_artifacts": terminal_delete,
+        "_delete_trashed_job_with_artifacts": trash_job_delete,
+        "_delete_trashed_row": trash_other_delete,
+        "_delete_or_count_agent_messages": log_retention,
+        "_delete_or_count_action_log": log_retention,
+        "_delete_or_count_terminal_job_checkpoints": MagicMock(return_value=0),
+        "_compact_or_count_terminal_job_checkpoint_history": MagicMock(return_value=0),
+        "_delete_or_count_registry_changelog": MagicMock(return_value=0),
+        "_delete_or_count_project_settings_revisions": MagicMock(return_value=0),
+        "_delete_or_count": MagicMock(return_value=0),
+        "_delete_or_count_idempotency_tombstones": MagicMock(return_value=0),
+        "_delete_or_count_inbound_oauth": MagicMock(return_value=0),
+        "_purge_approval_journal": MagicMock(return_value=0),
+        "_delete_or_count_unreferenced_definition_snapshots": MagicMock(return_value=0),
+        "resolve_artifact_storage_adapter_from_env": MagicMock(),
+        "sweep_expired_artifact_storage": MagicMock(return_value={}),
+    }.items():
+        monkeypatch.setattr(retention_cleanup, name, fake)
+    monkeypatch.setattr(conn, "commit", MagicMock(), raising=False)
+    monkeypatch.setattr(conn, "rollback", MagicMock(), raising=False)
+
+    stats = retention_cleanup.run_scheduled_retention(entitlement_service=entitlements)
+
+    eligible_accounts = (
+        ["inventory-ready", "capped-pending", "unmanaged"] if source_state == "healthy" else []
+    )
+    legacy_accounts = ["unmanaged"] if source_state == "healthy" else []
+    assert [
+        call.kwargs["account_id"] for call in terminal_candidates.call_args_list
+    ] == legacy_accounts
+    assert [
+        call.kwargs["account_id"]
+        for call in trash_candidates.call_args_list
+        if call.kwargs["table"] == "jobs"
+    ] == legacy_accounts
+    assert [
+        call.kwargs["account_id"]
+        for call in trash_candidates.call_args_list
+        if call.kwargs["table"] == "registry_workflows"
+    ] == eligible_accounts
+    assert [call.kwargs["account_id"] for call in log_retention.call_args_list] == [
+        account_id for account_id in eligible_accounts for _ in range(2)
+    ]
+    assert stats["jobs"] == len(legacy_accounts)
+    assert stats["trash"] == len(eligible_accounts) + len(legacy_accounts)
+    assert stats["agent_messages"] == stats["action_log"] == len(eligible_accounts)
+    if dry_run or not legacy_accounts:
+        terminal_delete.assert_not_called()
+        trash_job_delete.assert_not_called()
+    else:
+        assert [call.kwargs["job_id"] for call in terminal_delete.call_args_list] == [
+            "unmanaged:old-receipt",
+        ]
+        assert [call.kwargs["job_id"] for call in trash_job_delete.call_args_list] == [
+            "unmanaged:trashed-awaiting-approval",
+        ]
+    assert trash_other_delete.call_count == (0 if dry_run else len(eligible_accounts))

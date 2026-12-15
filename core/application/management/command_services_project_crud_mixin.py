@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 from .command_services_common import *  # NOSONAR
+from .guards import require_workspace_access
+
+#: What adding a project to a workspace needs where a person's access is limited.
+_PROJECT_WRITE_PERMISSION = "projects.write"
 
 
 class ProjectCommandServiceCrudMixin:
@@ -39,6 +43,8 @@ class ProjectCommandServiceCrudMixin:
             tenant_id=resolved.tenant_id,
             allowed_workspace_ids=resolved.allowed_workspace_ids,
         )
+        # ADR 0076 section 8a: a project is added where the person may add projects.
+        require_workspace_access(resolved, command.workspace_id, _PROJECT_WRITE_PERMISSION)
         selected_workflow_ids = self._selected_workflow_ids_for_create(
             command,
             account_id=resolved.account_id,
@@ -168,6 +174,12 @@ class ProjectCommandServiceCrudMixin:
             tenant_id=resolved.tenant_id,
             allowed_workspace_ids=resolved.allowed_workspace_ids,
         )
+        if (
+            str(existing_project.get("workspace_id") or "").strip()
+            != str(command.workspace_id or "").strip()
+        ):
+            # Moving the project needs the right to add projects to the target workspace.
+            require_workspace_access(resolved, command.workspace_id, _PROJECT_WRITE_PERMISSION)
         previous_data_connection_ids = (
             self._data_connection_ids(bl.list_project_data_connections(str(project_id)))
             if hasattr(bl, "list_project_data_connections")
@@ -269,6 +281,9 @@ class ProjectCommandServiceCrudMixin:
             tenant_id=resolved.tenant_id,
             allowed_workspace_ids=resolved.allowed_workspace_ids,
         )
+        if str(project.get("workspace_id") or "").strip() != normalized_workspace_id:
+            # Moving the project needs the right to add projects to the target workspace.
+            require_workspace_access(resolved, normalized_workspace_id, _PROJECT_WRITE_PERMISSION)
         if str(project.get("workspace_id") or "").strip() == normalized_workspace_id:
             return ProjectMutationResultView(
                 status="moved",
@@ -567,7 +582,6 @@ class ProjectCommandServiceCrudMixin:
             scope, project_id=project_id, workflow_id=command.operator_default_workflow_id
         )
         _require_role(resolved, "admin")
-        require_default_workflow_catalog_account(resolved)
         bl = self._logger()
         self._require_project_in_scope(bl, str(project_id), resolved)
         # An omitted operator default means "leave it alone". Passing it straight
@@ -578,9 +592,16 @@ class ProjectCommandServiceCrudMixin:
         if preserve_default:
             requested_default = self._current_operator_default_workflow_id(bl, str(project_id))
         try:
+            from core.application.registry.workflow_account import workflow_account_scope
             from core.infrastructure.db.db_pool import transaction_connection
 
-            with transaction_connection(bl) as transaction_conn:
+            # Every account links its own workflows (ADR 0084): the choices, the
+            # lookups and the extension anchors are read in the project's account,
+            # and the database refuses a link to another account's workflow.
+            with (
+                workflow_account_scope(resolved.account_id),
+                transaction_connection(bl) as transaction_conn,
+            ):
                 self._persist_authoritative_project_workflow_bindings(
                     bl=bl,
                     project_id=str(project_id),

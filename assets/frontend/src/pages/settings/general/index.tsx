@@ -41,7 +41,7 @@ export function SettingsGeneralPage() {
           {[
             [t("react.settings.local_password_auth", "Local password auth"), session?.local_auth_enabled],
             [t("react.settings.external_auth", "External auth"), session?.external_auth_enabled],
-            [t("react.settings.external_sign_in", "External sign-in"), Boolean(session?.external_sign_in?.providers_path)],
+            ...(session?.external_sign_in?.providers_path ? [[t("react.settings.external_sign_in", "External sign-in"), true]] : []),
             [t("react.settings.bootstrap_required", "Bootstrap required"), session?.bootstrap_required],
           ].map(([label, enabled]) => (
             <div className="fs-detail-row" key={String(label)}>

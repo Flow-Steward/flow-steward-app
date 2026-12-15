@@ -31,6 +31,7 @@ PROJECT_POLICY_TOOL_MODES = {"registry_only", "restricted", "permissive"}
 KEEP_HOOK_STORAGE_LINKS_SQL = (
     " AND NOT EXISTS (SELECT 1 FROM registry_workflows hook_rw"
     " WHERE hook_rw.workflow_id = project_workflows.workflow_id"
+    " AND hook_rw.account_id = project_workflows.account_id"
     " AND hook_rw.settings ? 'hook_storage')"
 )
 
@@ -560,7 +561,8 @@ class PlatformLoggerPolicyProjectsMixin:
                     rw.deleted_at AS workflow_deleted_at,
                     COALESCE(rw.settings ? 'hook_storage', false) AS hook_storage
                 FROM project_workflows pw
-                JOIN registry_workflows rw ON rw.workflow_id = pw.workflow_id
+                JOIN registry_workflows rw
+                  ON rw.workflow_id = pw.workflow_id AND rw.account_id = pw.account_id
                 WHERE pw.project_id = %s
                 {where_current}
                 ORDER BY pw.is_default DESC, pw.priority DESC, pw.workflow_id
@@ -569,7 +571,9 @@ class PlatformLoggerPolicyProjectsMixin:
             )
             return cur.fetchall()
 
-    def list_active_project_workflow_bindings(self, *, account_id: str) -> list[dict]:
+    def list_active_project_workflow_bindings(
+        self, *, account_id: str, workflow_id: str | None = None
+    ) -> list[dict]:
         """Every active project-workflow binding of an account, with its project (ADR 0075).
 
         The operator menu is built from these: one row per live binding of a live
@@ -588,16 +592,63 @@ class PlatformLoggerPolicyProjectsMixin:
                     p.workspace_id::text AS workspace_id,
                     pw.workflow_id
                 FROM project_workflows pw
-                JOIN projects p ON p.id = pw.project_id
-                JOIN registry_workflows rw ON rw.workflow_id = pw.workflow_id
+                JOIN projects p ON p.id = pw.project_id AND p.account_id = pw.account_id
+                JOIN workspaces w ON w.id = p.workspace_id AND w.account_id = p.account_id
+                JOIN registry_workflows rw
+                  ON rw.workflow_id = pw.workflow_id AND rw.account_id = pw.account_id
                 WHERE p.account_id = %s
+                  AND (%s::text IS NULL OR pw.workflow_id = %s)
                   AND pw.enabled = true
                   AND pw.deleted_at IS NULL
                   AND p.deleted_at IS NULL
+                  AND w.deleted_at IS NULL
                   AND rw.deleted_at IS NULL
                 ORDER BY p.name, pw.project_id, pw.workflow_id
                 """,
-                (str(account_id),),
+                (str(account_id), workflow_id, workflow_id),
+            )
+            return [dict(row) for row in cur.fetchall()]
+
+    def list_mcp_discovery_targets(
+        self,
+        *,
+        account_id: str,
+        project_ids: list[str],
+        workspace_ids: list[str],
+        workflow_ids: list[str],
+    ) -> list[dict]:
+        """Project and non-deleted linked-workflow keys for one authenticated account."""
+        with self.conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur:
+            cur.execute(
+                """
+                SELECT p.id::text AS project_id, pw.workflow_id, pw.enabled
+                FROM projects p
+                LEFT JOIN workspaces ws
+                  ON ws.id = p.workspace_id AND ws.account_id = p.account_id
+                 AND ws.deleted_at IS NULL
+                LEFT JOIN (
+                    project_workflows pw
+                    JOIN registry_workflows rw
+                      ON rw.workflow_id = pw.workflow_id AND rw.account_id = pw.account_id
+                     AND rw.deleted_at IS NULL
+                ) ON pw.project_id = p.id AND pw.account_id = p.account_id
+                 AND pw.deleted_at IS NULL
+                 AND (%s::text[] IS NULL OR pw.workflow_id = ANY(%s::text[]))
+                WHERE p.account_id = %s AND p.deleted_at IS NULL
+                  AND (p.workspace_id IS NULL OR ws.id IS NOT NULL)
+                  AND (%s::uuid[] IS NULL OR p.id = ANY(%s::uuid[]))
+                  AND (%s::uuid[] IS NULL OR p.workspace_id IS NULL
+                       OR p.workspace_id = ANY(%s::uuid[]))
+                """,
+                (
+                    workflow_ids or None,
+                    workflow_ids or None,
+                    account_id,
+                    project_ids or None,
+                    project_ids or None,
+                    workspace_ids or None,
+                    workspace_ids or None,
+                ),
             )
             return [dict(row) for row in cur.fetchall()]
 

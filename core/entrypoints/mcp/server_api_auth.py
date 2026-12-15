@@ -49,6 +49,13 @@ def _expires_at_epoch(value: object) -> int | None:
         return None
 
 
+class AppApiAccessToken(AccessToken):
+    """The verified SDK token and its app permissions for the current request."""
+
+    permissions: frozenset[str] | None = None
+    account_id: str = ""
+
+
 class AppApiTokenVerifier:
     """Verify one inbound bearer through ``fs-app`` without local DB access."""
 
@@ -69,7 +76,46 @@ class AppApiTokenVerifier:
         self._resource_server_url = str(resource_server_url or "").strip()
         self._issuer_url = str(issuer_url or "").strip()
 
-    async def verify_token(self, token: str) -> AccessToken | None:
+    async def discovery_target_permissions(
+        self, token: str, account_id: str
+    ) -> dict[str, frozenset[str]] | None:
+        """Request the app's optional discovery projection only for tools/list."""
+        if not account_id:
+            return None
+        try:
+            async with httpx.AsyncClient(
+                base_url=self._base_url,
+                timeout=self._timeout,
+                transport=self._transport,
+            ) as client:
+                response = await client.get(
+                    "/api/auth/introspect",
+                    params={"mcp_target_permissions": "1"},
+                    headers={"Authorization": f"Bearer {token}", **mcp_forward_headers()},
+                )
+            if response.status_code != 200:
+                return None
+            payload = response.json()
+        except (httpx.HTTPError, ValueError):
+            return None
+        if not isinstance(payload, dict) or payload.get("active") is not True:
+            return None
+        principal = payload.get("principal")
+        if not isinstance(principal, dict) or principal.get("account_id") != account_id:
+            # A session may have switched companies since the SDK verified it.
+            return None
+        permissions = payload.get("mcp_target_permissions")
+        if not isinstance(permissions, dict):
+            return None
+        result: dict[str, frozenset[str]] = {}
+        for kind in ("project", "workflow", "launch"):
+            keys = permissions.get(kind)
+            if not isinstance(keys, list) or not all(isinstance(key, str) for key in keys):
+                return None
+            result[kind] = frozenset(keys)
+        return result
+
+    async def verify_token(self, token: str) -> AppApiAccessToken | None:
         normalized = str(token or "").strip()
         if not normalized:
             return None
@@ -109,16 +155,25 @@ class AppApiTokenVerifier:
             identity = str(principal.get("username") or principal.get("id") or "unknown").strip()
             client_id = f"user:{identity}"
 
+        keys = principal.get("permissions")
+        permissions = (
+            frozenset(key.strip() for key in keys if isinstance(key, str) and key.strip())
+            if isinstance(keys, list)
+            else None
+        )
         expires_at = _expires_at_epoch(principal.get("expires_at"))
+        account_id = str(principal.get("account_id") or "").strip()
         if str(principal.get("auth_source") or "").strip().lower() == _OAUTH_AUTH_SOURCE:
             resource = str(principal.get("resource") or "").strip()
             if not resource:
                 # An OAuth token is bound to a resource; without one it is refused.
                 return None
-            return AccessToken(
+            return AppApiAccessToken(
                 token=normalized,
                 client_id=client_id,
                 scopes=scopes,
+                permissions=permissions,
+                account_id=account_id,
                 expires_at=expires_at,
                 resource=resource,
                 subject=str(principal.get("id") or "").strip() or None,
@@ -130,10 +185,12 @@ class AppApiTokenVerifier:
             )
         # A PAT, machine token or session is valid at its own installation's MCP
         # endpoint: the verifier vouches for it, so the SDK resource check passes.
-        return AccessToken(
+        return AppApiAccessToken(
             token=normalized,
             client_id=client_id,
             scopes=scopes,
+            permissions=permissions,
+            account_id=account_id,
             expires_at=expires_at,
             resource=self._resource_server_url or None,
         )

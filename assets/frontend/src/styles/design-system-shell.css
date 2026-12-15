@@ -499,6 +499,7 @@
 .fs-app-sidebar__account-panel {
   top: auto;
   bottom: 0;
+  width: 280px;
 }
 
 .fs-app-sidebar__workspace-trigger,
@@ -575,6 +576,7 @@
 }
 
 .fs-app-sidebar__workspace-meta,
+.fs-app-sidebar__account-menu-meta,
 .fs-app-sidebar__account-meta {
   display: grid;
   min-width: 0;
@@ -587,6 +589,7 @@
   line-height: 1.2;
 }
 
+.fs-app-sidebar__account-menu-meta,
 .fs-app-sidebar__account-meta {
   font-size: 13px;
   line-height: 1.25;
@@ -607,6 +610,13 @@
 
 .fs-app-sidebar__account-trigger .fs-app-sidebar__account-name {
   font-weight: 500;
+}
+
+.fs-app-sidebar__account-menu-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fs-space-050);
+  margin-top: var(--fs-space-025);
 }
 
 .fs-shell-menu__identity .fs-app-sidebar__account-name {
@@ -732,6 +742,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.fs-app-sidebar__account-option .fs-shell-menu__item-label {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .fs-shell-menu__item-shortcut {
@@ -1062,7 +1077,7 @@
   font-size: var(--fs-command-font-size);
 }
 
-.fs-app-header__approval-menu button {
+.fs-app-header__approval-menu :is(button, a) {
   display: grid;
   gap: 2px;
   width: 100%;
@@ -1072,18 +1087,19 @@
   color: inherit;
   background: transparent;
   text-align: left;
+  text-decoration: none;
 }
 
-.fs-app-header__approval-menu button:hover {
+.fs-app-header__approval-menu :is(button, a):hover {
   background: var(--fs-dropdown-item-hover-bg);
 }
 
-.fs-app-header__approval-menu button:focus-visible {
+.fs-app-header__approval-menu :is(button, a):focus-visible {
   outline: 0;
   box-shadow: var(--fs-focus-ring);
 }
 
-.fs-app-header__approval-menu button span + span {
+.fs-app-header__approval-menu :is(button, a) span + span {
   color: var(--fs-command-muted-text);
   font-size: 11px;
 }

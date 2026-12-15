@@ -25,6 +25,7 @@ from core.application.management.scope import ScopeContext
 from core.application.orchestration import http_request_step_runtime as runtime
 from core.application.orchestration.state import build_initial_orchestrator_state
 from core.application.registry.db_store import RegistryDBStore
+from core.application.registry.workflow_account import workflow_account_scope
 from core.application.registry.workflow_secret_defaults import secret_default_ref_owner_prefix
 from core.application.secrets.approval_gate import SecretConfigurationUnapproved
 from core.application.secrets.service import SecretCatalogService
@@ -106,7 +107,8 @@ class Stand(SimpleNamespace):
                 "steps": [step or _http_step(), {"step_id": "done", "step_kind": "stop_success"}],
                 "groups": [],
                 "for_each": [],
-            }
+            },
+            account_id=ACCOUNT,
         )
         self.store.add_project_workflow_binding(self.project_id, workflow_id)
 
@@ -1052,7 +1054,9 @@ def test_a_bound_input_is_configured_in_the_public_contract(stand) -> None:
     stand.save("wf_contract")
     _secret, key = _catalog_input(stand, "wf_contract")
     service = WorkflowInterfaceService()
-    raw = service.interface_from_definition(stand.registry.get_workflow("wf_contract"))
+    raw = service.interface_from_definition(
+        stand.registry.get_workflow("wf_contract", account_id=ACCOUNT)
+    )
     bound = catalog_bound_interface(raw, workflow_id="wf_contract", account_id=ACCOUNT)
     [plain] = service.public_contract_payload(raw)["expected_inputs"]
     [shown] = service.public_contract_payload(bound)["expected_inputs"]
@@ -1060,7 +1064,8 @@ def test_a_bound_input_is_configured_in_the_public_contract(stand) -> None:
     # The contract says a value is configured; it never carries the reference.
     assert key not in json.dumps(service.public_contract_payload(bound))
     # The launch interface, through the same real registry store, agrees.
-    launched = service.interface_for_workflow_id("wf_contract")
+    with workflow_account_scope(ACCOUNT):
+        launched = service.interface_for_workflow_id("wf_contract")
     assert service.public_contract_payload(launched)["expected_inputs"][0]["default_configured"]
     status = stand.service.unbind_workflow_input(
         "wf_contract", _human(), project_id=stand.project_id, field="api_key"
@@ -1080,7 +1085,9 @@ def test_the_operator_contract_of_a_projected_manifest_shows_the_binding(stand) 
 
     stand.save("wf_manifest")
     _secret, key = _catalog_input(stand, "wf_manifest")
-    manifest = WorkflowManifest.from_db_row(stand.registry.get_workflow("wf_manifest"))
+    manifest = WorkflowManifest.from_db_row(
+        stand.registry.get_workflow("wf_manifest", account_id=ACCOUNT)
+    )
     assert not hasattr(manifest, "account_id")
     service = WorkflowOperatorService(
         get_logger=lambda: None,

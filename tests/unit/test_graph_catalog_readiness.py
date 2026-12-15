@@ -116,6 +116,7 @@ def test_the_one_shot_cli_keeps_the_aggregate(monkeypatch) -> None:
         compact, "_runtime_health_payload", lambda *_: (_ for _ in ()).throw(AssertionError)
     )
     monkeypatch.setenv("FS_COMPACT_HEALTH_URL", "http://compact-runtime:8080/health/ready")
+    monkeypatch.setenv("FS_CONFIGURATION_STATE_ROOT", "/run/flow-steward-install-state")
 
     checks = compact._readiness_payload()["checks"]
 

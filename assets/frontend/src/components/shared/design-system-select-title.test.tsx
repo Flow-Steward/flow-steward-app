@@ -20,3 +20,19 @@ it("gives combobox options their whole label on hover", async () => {
   await user.click(screen.getByRole("combobox", { name: "Action" }));
   expect(within(screen.getByRole("option", { name: longLabel })).getByTitle(longLabel)).toHaveTextContent(longLabel);
 });
+
+it("finds and distinguishes people with the same display name by username", async () => {
+  const user = userEvent.setup();
+  const onChange = vi.fn();
+  render(<SingleCombobox ariaLabel="Person" onChange={onChange} options={[
+    { value: "1", label: "Anna Green", description: "anna.sales" },
+    { value: "2", label: "Anna Green", description: "anna.support" },
+  ]} value="" />);
+
+  await user.click(screen.getByRole("combobox", { name: "Person" }));
+  expect(screen.getByRole("option", { name: /Anna Green.*anna.sales/ })).toBeVisible();
+  await user.type(screen.getByRole("combobox", { name: "Person" }), "anna.support");
+  expect(screen.queryByRole("option", { name: /anna.sales/ })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("option", { name: /Anna Green.*anna.support/ }));
+  expect(onChange).toHaveBeenCalledWith("2");
+});

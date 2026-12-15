@@ -64,11 +64,34 @@ def _runtime_store(db_store: Any) -> Any | None:
         return None
 
 
+def list_projections_reaching_account(
+    runtime_store: Any,
+    *,
+    account_id: str,
+    artifact_kind: str = "",
+    only_active: bool = True,
+) -> list[Any]:
+    """The projections an account reaches: its own installs' and those of an
+    installation install it enabled for itself (ADR 0084, section 10).
+
+    A store without per-account enablements answers with the account's own only.
+    """
+    kwargs: dict[str, Any] = {"account_id": account_id, "only_active": only_active}
+    if artifact_kind:
+        kwargs["artifact_kind"] = artifact_kind
+    try:
+        return list(runtime_store.list_projections(include_enabled=True, **kwargs) or [])
+    except TypeError:
+        return list(runtime_store.list_projections(**kwargs) or [])
+
+
 def _active_projections(
     runtime_store: Any, *, account_id: str = DEFAULT_ACCOUNT_ID
 ) -> list[dict[str, Any]]:
     try:
-        projections = runtime_store.list_projections(account_id=account_id, only_active=True)
+        projections = list_projections_reaching_account(
+            runtime_store, account_id=account_id, only_active=True
+        )
     except Exception as exc:
         logger.debug("Projected artifact lookup failed: %s", exc)
         return []
@@ -85,6 +108,11 @@ def _durable_projection_install_id(row: dict[str, Any]) -> str:
     direct = str(row.get("source_install_id") or "").strip()
     if direct:
         return direct
+    # An account's anchor of an installation install it enabled (ADR 0084, section 10).
+    if str(row.get("derived_from_kind") or "").strip() == "extension_install":
+        derived = str(row.get("derived_from_ref") or "").strip()
+        if derived:
+            return derived
     metadata = row.get("metadata_jsonb")
     metadata = metadata if isinstance(metadata, dict) else {}
     bridge = metadata.get("projection_bridge")
@@ -168,6 +196,7 @@ def projected_artifact_rows(
     id_key: str,
     *,
     account_id: str = DEFAULT_ACCOUNT_ID,
+    visible_ids: frozenset[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Return active projections in the shape expected by the registry manifests.
 
@@ -181,6 +210,10 @@ def projected_artifact_rows(
     it made the workflow vanish from the list and its page answer 404, with
     nothing anywhere saying why.
     """
+    if visible_ids is not None and not any(
+        artifact_id.startswith("extension.") for artifact_id in visible_ids
+    ):
+        return []
     runtime_store = _runtime_store(db_store)
     if runtime_store is None:
         return []
@@ -205,6 +238,10 @@ def projected_artifact_rows(
         if not install_id or not local_id:
             continue
 
+        bridge_id = projection_bridge_id(install_id, local_id)
+        if visible_ids is not None and bridge_id not in visible_ids:
+            continue
+
         availability = resolve_projection_dependency_availability(
             snapshot,
             active_extension_ids=active_extension_ids,
@@ -215,7 +252,7 @@ def projected_artifact_rows(
         if blocked and artifact_kind != "workflow":
             continue
         references = _install_reference_maps(all_rows, install_id)
-        snapshot[id_key] = projection_bridge_id(install_id, local_id)
+        snapshot[id_key] = bridge_id
         snapshot["account_id"] = normalized_account_id
         snapshot["source_install_id"] = install_id
         if artifact_kind in {"dataset", "saved_query"}:
@@ -443,6 +480,7 @@ def projection_aware_catalog_rows(
     *,
     account_id: str = DEFAULT_ACCOUNT_ID,
     enabled_only: bool = False,
+    visible_ids: frozenset[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Merge host-owned rows with active install-scoped projection rows."""
     projected_rows = projected_artifact_rows(
@@ -450,6 +488,7 @@ def projection_aware_catalog_rows(
         artifact_kind,
         id_key,
         account_id=account_id,
+        visible_ids=visible_ids,
     )
     active_projection_ids = {
         str(row.get(id_key) or "").strip()
@@ -462,7 +501,7 @@ def projection_aware_catalog_rows(
         artifact_id = str(row.get(id_key) or "").strip()
         if _durable_projection_install_id(row) and artifact_id not in active_projection_ids:
             continue
-        if artifact_id:
+        if artifact_id and (visible_ids is None or artifact_id in visible_ids):
             rows_by_id[artifact_id] = row
     for row in projected_rows:
         artifact_id = str(row.get(id_key) or "").strip()

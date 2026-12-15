@@ -123,7 +123,14 @@ def test_dependency_impact_includes_all_statuses_and_filters_account() -> None:
     )
     for workflow in workflows:
         workflow.setdefault("account_id", "acc_alpha")
-    db.list_workflows = lambda **_kwargs: workflows
+
+    def list_workflows(*, enabled_only: bool, include_definitions: bool, account_id: str):
+        assert enabled_only is False
+        assert include_definitions is True
+        assert account_id == "acc_alpha"
+        return workflows
+
+    db.list_workflows = list_workflows
 
     assert workflow_dependency_impacts(
         db,

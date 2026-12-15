@@ -1,10 +1,21 @@
-import type { QueryClient } from "@tanstack/react-query";
+import { hashKey, type QueryClient } from "@tanstack/react-query";
 
+import type { AuthSession } from "@/lib/auth/AuthProvider";
 import { HttpError } from "@/lib/http/errors";
 import { queryKeys } from "@/lib/query/keys";
 
 export const AUTH_SESSION_RETRIES = 2;
 export const AUTH_SESSION_RETRY_DELAY_MS = 400;
+
+/** Identity and effective grants that determine which previously loaded records may still be shown. */
+export function sessionAccessKey(session: AuthSession | null | undefined): string {
+  const user = session?.user;
+  return hashKey([
+    user?.id, user?.account_id, user?.roles, user?.permissions, user?.project_permissions,
+    user?.workspace_permissions, user?.workflow_permissions, user?.project_workflow_ids,
+    session?.roles, session?.permissions, session?.installation_admin,
+  ]);
+}
 
 /**
  * Whether a failed session read could succeed on a retry. A signed-out answer
@@ -23,6 +34,18 @@ function isAuthSessionQuery(queryKey: readonly unknown[]): boolean {
     queryKey[0] === queryKeys.authSession[0] &&
     queryKey[1] === queryKeys.authSession[1]
   );
+}
+
+/**
+ * Forget every cached answer except the session itself. Used when the session
+ * moves to another account: what the old account's queries returned must not
+ * show in the new one.
+ */
+export async function dropAccountScopedQueries(queryClient: QueryClient): Promise<void> {
+  const isAccountQuery = (query: { queryKey: readonly unknown[] }) =>
+    !isAuthSessionQuery(query.queryKey);
+  await queryClient.cancelQueries({ predicate: isAccountQuery });
+  queryClient.removeQueries({ predicate: isAccountQuery });
 }
 
 /** The browser database of workflow builder edit sessions (local copies and Undo histories). */
@@ -66,9 +89,17 @@ function purgeEditSessions(data: UserBrowserData): void {
   }
 }
 
+function localUserStorage(): Storage | null {
+  try {
+    return globalThis.window?.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function purgeAuthenticatedClientState(
   queryClient: QueryClient,
-  storage: Pick<Storage, "clear"> | null,
+  storage: Pick<Storage, "clear"> | null = localUserStorage(),
   userBrowserData: UserBrowserData = defaultUserBrowserData(),
 ): Promise<void> {
   const isUserQuery = (query: { queryKey: readonly unknown[] }) =>

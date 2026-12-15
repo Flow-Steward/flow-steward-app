@@ -1,12 +1,15 @@
 import { createElement } from "react";
 import type { ReactNode } from "react";
-import { act, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Link, MemoryRouter, Route, Routes } from "react-router";
 
 import type { AuthSession } from "@/lib/auth/AuthProvider";
+import type * as AuthGuards from "@/lib/auth/guards";
 import { useAuth } from "@/lib/auth/useAuth";
 import { AppRouter, HomeGate } from "@/app/router";
 import { I18nContext, fallbackContext } from "@/lib/i18n/context";
+import { queryKeys } from "@/lib/query/keys";
 import { sessionUser, type SystemRole } from "@/test/role-permissions";
 
 vi.mock("@/lib/auth/useAuth", () => ({
@@ -19,6 +22,8 @@ vi.mock("@/lib/auth/guards", async () => {
     RequireAuth: ({ children }: { children: ReactNode }) => React.createElement(React.Fragment, null, children),
     RequireAdmin: ({ children }: { children: ReactNode }) => React.createElement(React.Fragment, null, children),
     RequireCapability: ({ children }: { children: ReactNode }) => React.createElement(React.Fragment, null, children),
+    // The real gate: a module settings page opens by its own declared permission.
+    RequireSettingsPage: (await vi.importActual<typeof AuthGuards>("@/lib/auth/guards")).RequireSettingsPage,
   };
 });
 
@@ -26,14 +31,22 @@ vi.mock("@/components/layout/AppShell", async () => {
   const React = await import("react");
   const { Outlet } = await import("react-router");
   return {
-    AppShell: () => React.createElement(Outlet),
+    AppShell: () => <>
+      <Link to="/private/second-fixture">Second fixture</Link>
+      <Outlet />
+    </>,
   };
 });
 
 vi.mock("@/app/extensions", async () => {
   const React = await import("react");
-  const RegisteredFixturePage = ({ page }: Readonly<{ page: { label: string } }>) =>
-    React.createElement("div", null, `Registered page: ${page.label}`);
+  const RegisteredFixturePage = ({ page }: Readonly<{ page: { label: string } }>) => {
+    const [draft, setDraft] = React.useState("");
+    return <>
+      <div>Registered page: {page.label}</div>
+      <input aria-label="Draft" onChange={(event) => setDraft(event.target.value)} value={draft} />
+    </>;
+  };
   return {
     registeredPageComponents: {
       "private.fixture": RegisteredFixturePage,
@@ -53,6 +66,9 @@ vi.mock("@/pages/operator/section-page", () => ({
 
 vi.mock("@/pages/settings/hub", () => ({
   SettingsHubPage: () => <div>Settings hub</div>,
+  RegisteredSettingsResourceAdminPage: ({ page }: Readonly<{ page: { title: string } }>) => (
+    <div>Resource admin: {page.title}</div>
+  ),
 }));
 
 const mockedUseAuth = vi.mocked(useAuth);
@@ -172,7 +188,7 @@ describe("AppRouter", () => {
         logout: vi.fn(async () => undefined),
         refresh: vi.fn(async () => undefined),
         switchAccount: vi.fn(async () => undefined),
-        session: createSession({ authenticated: true }),
+        session: createSession({ authenticated: true, user: sessionUser("admin") }),
         status: "authenticated",
       });
 
@@ -204,6 +220,26 @@ describe("AppRouter", () => {
     },
   );
 
+  it("shows the empty Sections landing immediately when the account has no published sections", () => {
+    globalThis.history.pushState({}, "", "/sections");
+    mockedUseAuth.mockReturnValue({
+      error: null,
+      isAuthenticated: true,
+      logout: vi.fn(async () => undefined),
+      refresh: vi.fn(async () => undefined),
+      switchAccount: vi.fn(async () => undefined),
+      session: createSession({ authenticated: true, user: sessionUser("operator") }),
+      status: "authenticated",
+    });
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(queryKeys.operatorSections, []);
+
+    render(<QueryClientProvider client={queryClient}><AppRouter /></QueryClientProvider>);
+
+    expect(screen.getByText("No sections yet")).toBeVisible();
+    expect(screen.getByText(/No workflow is published for you yet/)).toBeVisible();
+  });
+
   it("renders settings hub control surfaces registered without a dedicated component", async () => {
     globalThis.history.pushState({}, "", "/settings/custom-module");
     mockedUseAuth.mockReturnValue({
@@ -214,6 +250,7 @@ describe("AppRouter", () => {
       switchAccount: vi.fn(async () => undefined),
       session: createSession({
         authenticated: true,
+        user: sessionUser("admin"),
         settings_pages: [{
           page_key: "custom_module",
           title: "Custom Module",
@@ -364,6 +401,32 @@ describe("AppRouter", () => {
     expect(screen.getByText("Registered page: Private Fixture")).toBeInTheDocument();
   });
 
+  it("resets a draft when another module page uses the same registered component", async () => {
+    globalThis.history.pushState({}, "", "/private/fixture");
+    mockedUseAuth.mockReturnValue({
+      error: null,
+      isAuthenticated: true,
+      logout: vi.fn(async () => undefined),
+      refresh: vi.fn(async () => undefined),
+      switchAccount: vi.fn(async () => undefined),
+      session: createSession({
+        authenticated: true,
+        registered_pages: [
+          { key: "first", page_key: "first", label: "First Fixture", title: "First Fixture", path: "/private/fixture", component_key: "private.fixture" },
+          { key: "second", page_key: "second", label: "Second Fixture", title: "Second Fixture", path: "/private/second-fixture", component_key: "private.fixture" },
+        ],
+      }),
+      status: "authenticated",
+    });
+
+    render(createElement(AppRouter));
+    fireEvent.change(screen.getByRole("textbox", { name: "Draft" }), { target: { value: "Unsaved change" } });
+    fireEvent.click(screen.getByRole("link", { name: "Second fixture" }));
+
+    await waitFor(() => expect(screen.getByText("Registered page: Second Fixture")).toBeVisible());
+    expect(screen.getByRole("textbox", { name: "Draft" })).toHaveValue("");
+  });
+
   it("prefers registered pages over the settings hub catch-all", () => {
     globalThis.history.pushState({}, "", "/settings/fixture");
     mockedUseAuth.mockReturnValue({
@@ -374,6 +437,7 @@ describe("AppRouter", () => {
       switchAccount: vi.fn(async () => undefined),
       session: createSession({
         authenticated: true,
+        user: sessionUser("admin"),
         registered_pages: [
           {
             key: "private_fixture",
@@ -400,5 +464,183 @@ describe("AppRouter", () => {
 
     expect(screen.getByText("Registered page: Private Fixture")).toBeInTheDocument();
     expect(screen.queryByText("Settings hub")).not.toBeInTheDocument();
+  });
+
+  describe("host-rendered registered pages", () => {
+    const resourceAdminSurface = {
+      kind: "resource_admin",
+      resources: [{
+        key: "records",
+        title: "Records",
+        list_path: "/api/modules/fixture/records",
+        id_field: "id",
+        fields: [{ key: "name", label: "Name", type: "text" }],
+      }],
+    };
+
+    function renderAt(path: string, overrides: Partial<AuthSession>) {
+      globalThis.history.pushState({}, "", path);
+      mockedUseAuth.mockReturnValue({
+        error: null,
+        isAuthenticated: true,
+        logout: vi.fn(async () => undefined),
+        refresh: vi.fn(async () => undefined),
+        switchAccount: vi.fn(async () => undefined),
+        session: createSession({ authenticated: true, user: sessionUser("admin"), ...overrides }),
+        status: "authenticated",
+      });
+      render(createElement(AppRouter));
+    }
+
+    it("renders a keyless resource_admin page outside settings with the host renderer", async () => {
+      renderAt("/modules/records", {
+        registered_pages: [{
+          key: "module_records",
+          page_key: "module_records",
+          label: "Module Records",
+          title: "Module Records",
+          path: "/modules/records",
+          control_surface: resourceAdminSurface,
+        }],
+      });
+
+      await waitFor(() => expect(screen.getByText("Resource admin: Module Records")).toBeInTheDocument());
+      expect(screen.queryByRole("heading", { name: "This page is not available." })).not.toBeInTheDocument();
+    });
+
+    it("renders a keyless resource_report page with the host renderer", async () => {
+      renderAt("/modules/journal", {
+        registered_pages: [{
+          key: "module_journal",
+          page_key: "module_journal",
+          label: "Module Journal",
+          title: "Module Journal",
+          path: "/modules/journal",
+          control_surface: {
+            kind: "resource_report",
+            list_path: "/api/modules/fixture/journal",
+            columns: [{ key: "action", label: "Action", type: "text" }],
+          },
+        }],
+      });
+
+      await waitFor(() => expect(screen.getByText("Resource admin: Module Journal")).toBeInTheDocument());
+      expect(screen.queryByRole("heading", { name: "This page is not available." })).not.toBeInTheDocument();
+    });
+
+    it("keeps the placeholder for a keyless page with an unknown surface kind", () => {
+      renderAt("/modules/dashboard", {
+        registered_pages: [{
+          key: "module_dashboard",
+          page_key: "module_dashboard",
+          label: "Module Dashboard",
+          title: "Module Dashboard",
+          path: "/modules/dashboard",
+          control_surface: { kind: "dashboard" },
+        }],
+      });
+
+      expect(screen.getByRole("heading", { name: "This page is not available." })).toBeInTheDocument();
+      expect(screen.getByText("The registered screen is not included in this frontend build.")).toBeInTheDocument();
+      expect(screen.queryByText("Resource admin: Module Dashboard")).not.toBeInTheDocument();
+    });
+
+    it("prefers a compiled component over the host renderer", () => {
+      renderAt("/modules/records", {
+        registered_pages: [{
+          key: "module_records",
+          page_key: "module_records",
+          label: "Module Records",
+          title: "Module Records",
+          path: "/modules/records",
+          component_key: "private.fixture",
+          control_surface: resourceAdminSurface,
+        }],
+      });
+
+      expect(screen.getByText("Registered page: Module Records")).toBeInTheDocument();
+      expect(screen.queryByText("Resource admin: Module Records")).not.toBeInTheDocument();
+    });
+
+    it("keeps a keyless resource_admin settings tab inside the settings hub", async () => {
+      renderAt("/settings/module-records", {
+        registered_pages: [{
+          key: "module_records",
+          page_key: "module_records",
+          label: "Module Records",
+          title: "Module Records",
+          path: "/settings/module-records",
+          control_surface: resourceAdminSurface,
+        }],
+        settings_pages: [{
+          page_key: "module_records",
+          title: "Module Records",
+          path: "/settings/module-records",
+          settings_tab: true,
+          control_surface: resourceAdminSurface,
+        }],
+      });
+
+      await waitFor(() => expect(screen.getByText("Settings hub")).toBeInTheDocument());
+      expect(screen.queryByText("Resource admin: Module Records")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("module settings pages and their declared permission", () => {
+    const reportSurface = {
+      kind: "resource_report",
+      list_path: "/api/modules/fixture/journal",
+      columns: [{ key: "action", label: "Action", type: "text" }],
+    };
+
+    function modulePage(pageKey: string, path: string, requiredPermission: string) {
+      return {
+        page_key: pageKey,
+        title: pageKey,
+        path,
+        settings_tab: true,
+        required_permission: requiredPermission,
+        control_surface: reportSurface,
+      };
+    }
+
+    function renderAs(role: SystemRole, path: string, settingsPages: AuthSession["settings_pages"]) {
+      globalThis.history.pushState({}, "", path);
+      mockedUseAuth.mockReturnValue({
+        error: null,
+        isAuthenticated: true,
+        logout: vi.fn(async () => undefined),
+        refresh: vi.fn(async () => undefined),
+        switchAccount: vi.fn(async () => undefined),
+        session: createSession({ authenticated: true, roles: [role], user: sessionUser(role), settings_pages: settingsPages }),
+        status: "authenticated",
+      });
+      render(createElement(AppRouter));
+    }
+
+    it("lets an operator open a viewer-level module page the bootstrap lists", async () => {
+      renderAs("operator", "/settings/journal", [modulePage("journal", "/settings/journal", "viewer")]);
+
+      await waitFor(() => expect(screen.getByText("Settings hub")).toBeInTheDocument());
+      expect(screen.queryByRole("heading", { name: "Access denied" })).not.toBeInTheDocument();
+    });
+
+    it("refuses an operator an admin-level module page", () => {
+      renderAs("operator", "/settings/admin-records", [modulePage("admin_records", "/settings/admin-records", "admin")]);
+      expect(screen.getByRole("heading", { name: "Access denied" })).toBeInTheDocument();
+      expect(screen.queryByText("Settings hub")).not.toBeInTheDocument();
+    });
+
+    it("refuses an operator a module page the bootstrap does not list", () => {
+      renderAs("operator", "/settings/journal", []);
+      expect(screen.getByRole("heading", { name: "Access denied" })).toBeInTheDocument();
+    });
+
+    it("keeps every settings page open to an administrator", async () => {
+      renderAs("admin", "/settings/admin-records", [modulePage("admin_records", "/settings/admin-records", "admin")]);
+
+      await waitFor(() => expect(screen.getByText("Settings hub")).toBeInTheDocument());
+      expect(screen.queryByRole("heading", { name: "Access denied" })).not.toBeInTheDocument();
+    });
   });
 });

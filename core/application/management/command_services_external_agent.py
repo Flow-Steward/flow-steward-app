@@ -2,6 +2,8 @@
 # mypy: ignore-errors
 from __future__ import annotations
 
+from core.application.jobs.account_execution_limit import AccountExecutionLimit
+
 from .command_services_common import *  # NOSONAR
 
 # FS-DEEP-CAND-004: An `agent:claim` service account is a low-privilege remote
@@ -33,9 +35,28 @@ class ExternalAgentCommandService:
         *,
         get_logger: Callable[[], Any],
         terminal_persistence_factory: Callable[[Any], Any] | None = None,
+        account_execution_limit: AccountExecutionLimit | None = None,
     ):
         self._get_logger = get_logger
+        self._account_execution_limit = account_execution_limit
         self._terminal_persistence_factory = terminal_persistence_factory
+
+    def _execution_limit_options(
+        self, *, heartbeat: bool = False
+    ) -> dict[str, AccountExecutionLimit]:
+        account_execution_limit = self._account_execution_limit
+        if account_execution_limit is None:
+            return {}
+        if not heartbeat:
+            return {"account_execution_limit": account_execution_limit}
+
+        def allow_unlimited_only(account_id: str) -> int | None:
+            return None if account_execution_limit(account_id) is None else 0
+
+        return {"account_execution_limit": allow_unlimited_only}
+
+    def _lease_renewal_options(self) -> dict[str, bool]:
+        return {"serialize_account": True} if self._account_execution_limit is not None else {}
 
     def _terminal_persistence(self, bl: Any) -> Any:
         if self._terminal_persistence_factory is not None:
@@ -132,6 +153,7 @@ class ExternalAgentCommandService:
                 lease_token=command.lease_token,
                 drain_status="external_active" if command.active_job_id else "external_idle",
                 active_job_id=command.active_job_id,
+                **self._lease_renewal_options(),
             )
         else:
             # FS-DEEP-CAND-005: Acquiring a *new* project execution lease (no
@@ -152,6 +174,7 @@ class ExternalAgentCommandService:
                 ttl_seconds=45,
                 drain_status="external_idle",
                 active_job_id=command.active_job_id,
+                **self._execution_limit_options(heartbeat=True),
             )
         if not isinstance(lease, dict):
             raise ServiceConflictError("Project is currently leased by another worker")
@@ -199,6 +222,7 @@ class ExternalAgentCommandService:
             ttl_seconds=45,
             drain_status="external_claim",
             active_job_id=None,
+            **self._execution_limit_options(),
         )
         if not isinstance(lease, dict):
             raise ServiceConflictError("Project is currently leased by another worker")
@@ -243,6 +267,7 @@ class ExternalAgentCommandService:
                 lease_token=str(lease.get("lease_token") or ""),
                 drain_status="external_claimed",
                 active_job_id=str(claimed_job.get("id") or "").strip() or None,
+                **self._lease_renewal_options(),
             )
         if hasattr(bl, "update_job_runtime"):
             bl.update_job_runtime(
@@ -545,6 +570,7 @@ class ExternalAgentCommandService:
                 lease_token=command.lease_token,
                 drain_status="external_active",
                 active_job_id=command.job_id,
+                **self._lease_renewal_options(),
             )
 
         return ExternalAgentReportResponseV1(

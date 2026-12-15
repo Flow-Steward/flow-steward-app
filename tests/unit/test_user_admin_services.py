@@ -23,6 +23,14 @@ from core.application.auth.user_admin import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _no_company_owners(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The scripted cursors here answer no owner query (ADR 0085, "Company owner")."""
+    from core.application.auth import account_owner
+
+    monkeypatch.setattr(account_owner, "owned_account_ids", lambda *_args, **_kwargs: [])
+
+
 def _clear_user_login_failures(_username: str, *, bl: Any = None) -> None:
     _ = bl
 
@@ -208,6 +216,7 @@ class _DeleteCursor:
         self.target_admin = target_admin
         self.rowcount = 0
         self.current: dict[str, Any] | None = None
+        self.rows: list[dict[str, Any]] = []
         self.queries: list[str] = []
 
     def __enter__(self):
@@ -220,15 +229,23 @@ class _DeleteCursor:
         normalized = " ".join(sql.split())
         self.queries.append(normalized)
         self.current = None
+        self.rows = []
         self.rowcount = 0
         if "SELECT u.id::text AS id, u.is_active" in normalized:
-            self.current = {"id": "u_target", "is_active": True, "is_admin": self.target_admin}
+            self.current = {"id": "u_target", "is_active": True}
         elif "SELECT COUNT(*) AS total FROM users WHERE deleted_at IS NULL" in normalized:
             self.current = {"total": self.total_users}
-        elif "u.is_active = true" in normalized and "COUNT(*) AS total" in normalized:
-            self.current = {"total": self.active_admins}
+        elif "r.key AS role FROM user_account_memberships" in normalized:
+            # The target's role per account (ADR 0085).
+            self.rows = [{"account_id": "acc-1", "role": "admin"}] if self.target_admin else []
+        elif "COUNT(*) AS total" in normalized and "AND ar.key = 'admin'" in normalized:
+            # The other active administrators of the account.
+            self.current = {"total": self.active_admins - 1}
         elif "UPDATE auth_sessions" in normalized:
             self.rowcount = 2
+
+    def fetchall(self):
+        return list(self.rows)
 
     def fetchone(self):
         return self.current
@@ -277,7 +294,7 @@ def test_delete_repository_rejects_last_active_admin() -> None:
 
     logger = _DeleteLogger(_DeleteCursor(total_users=2, active_admins=1, target_admin=True))
 
-    with pytest.raises(ServiceConflictError, match="last active administrator"):
+    with pytest.raises(ServiceConflictError, match="last active administrator of an account"):
         delete_auth_user(logger, user_id="u_target", deleted_by="admin@example.com")
 
     assert logger.rollbacks == 1
@@ -301,6 +318,8 @@ def test_delete_repository_soft_deletes_and_revokes_auth_material() -> None:
     assert "UPDATE auth_sessions" in sql
     assert "UPDATE personal_access_tokens" in sql
     assert "UPDATE users SET is_active = false, deleted_at = now()" in sql
+    # Soft deletion never fires the row's ON DELETE CASCADE: the assignments go here.
+    assert "DELETE FROM approval_step_approvers WHERE user_id::text = %s" in sql
 
 
 def test_user_update_input_rejects_blank_display_name() -> None:
@@ -362,6 +381,8 @@ def test_user_query_service_delegates_list_persistence_to_repository(
             "role": "",
             "active_filter": None,
             "managed_account_ids": None,
+            "role_account_id": None,
+            "member_account_id": None,
         }
     ]
 
@@ -453,6 +474,34 @@ def test_user_creation_logs_redacted_notification_failures_without_failing_creat
     assert "private-recipient@example.com" not in caplog.text
     assert "smtp-password" not in caplog.text
     assert "private-delivery-detail" not in caplog.text
+
+
+@pytest.mark.parametrize("is_active", [True, False, None])
+def test_update_user_audit_records_explicit_active_state(is_active: bool | None) -> None:
+    audits: list[dict[str, Any]] = []
+    service = UserAdminCommandService(
+        get_logger=lambda: object(),
+        auth_tables_available_fn=lambda _logger: True,
+        get_user_by_id_fn=lambda *_args: {
+            "id": "u_repo",
+            "username": "repo@example.com",
+            "roles": ["viewer"],
+        },
+        log_auth_audit_event_fn=lambda _bl, **kwargs: audits.append(dict(kwargs)),
+        auth_login_clear_user_failures_fn=_clear_user_login_failures,
+        repository=_RecordingUserAdminRepository(),
+    )
+
+    service.update_user(
+        UserUpdateInput(user_id="u_repo", display_name="Example", is_active=is_active)
+    )
+
+    detail = audits[0]["detail"]
+    assert detail["changed_is_active"] is (is_active is not None)
+    if is_active is None:
+        assert "is_active" not in detail
+    else:
+        assert detail["is_active"] is is_active
 
 
 def test_set_password_delegates_persistence_and_preserves_audit_semantics() -> None:
@@ -552,6 +601,113 @@ def test_admin_repository_rejects_reused_password_before_any_user_mutation(
     assert all(not query.startswith(("UPDATE", "INSERT", "DELETE")) for query in sql)
 
 
+_RELEASED_STEP = {
+    "account_id": "acc-b",
+    "workflow_id": "wf-invoices",
+    "step_id": "review",
+    "handed_to_admins": ["admin-b"],
+}
+
+
+def test_update_reports_released_steps_and_counts_each_revoked_session_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A removed membership ends that account's sessions; the rest end once, too."""
+    from core.application.auth.user_admin import repository
+
+    # session id -> [account, revoked]
+    sessions = {"s-a": ["acc-a", False], "s-b1": ["acc-b", False], "s-b2": ["acc-b", False]}
+
+    class _Cursor:
+        rowcount = 0
+
+        def __enter__(self) -> _Cursor:
+            return self
+
+        def __exit__(self, *_exc: object) -> bool:
+            return False
+
+        def execute(self, sql: str, _params: Any = ()) -> None:
+            self.rowcount = 0
+            if " ".join(sql.split()).startswith(
+                "UPDATE auth_sessions SET revoked = true, updated_at = now() WHERE user_id = %s"
+            ):
+                active = [key for key, (_account, revoked) in sessions.items() if not revoked]
+                for key in active:
+                    sessions[key][1] = True
+                self.rowcount = len(active)
+
+        def fetchone(self) -> Any:
+            return None
+
+        def fetchall(self) -> list[Any]:
+            return []
+
+    cursor = _Cursor()
+    conn = MagicMock(conn=None, transaction=None, autocommit=True)
+    conn.cursor.return_value = cursor
+
+    def cleanup(_cur: Any, _user: str, account: str) -> tuple[int, list[dict[str, Any]]]:
+        ended = [
+            key for key, (owner, revoked) in sessions.items() if owner == account and not revoked
+        ]
+        for key in ended:
+            sessions[key][1] = True
+        return len(ended), [dict(_RELEASED_STEP)]
+
+    def sync(_bl: Any, *, user_id: str, on_membership_removed: Any, **_kwargs: Any) -> list[str]:
+        on_membership_removed(cursor, user_id, "acc-b")
+        return ["acc-a"]
+
+    monkeypatch.setattr(repository, "cleanup_removed_membership", cleanup)
+    monkeypatch.setattr(repository, "sync_user_account_memberships", sync)
+    released: list[list[dict[str, Any]]] = []
+
+    revoked = repository.update_auth_user(
+        MagicMock(conn=conn, _table_exists=lambda _name: False),
+        user_id="u_target",
+        existing_user={"username": "target@example.com", "account_id": "acc-a"},
+        display_name=None,
+        is_active=None,
+        password=None,
+        must_change_password=None,
+        roles=None,
+        requested_account_ids=["acc-a"],
+        primary_account_id="acc-a",
+        revoke_sessions=True,
+        on_approval_steps_released=released.append,
+    )
+
+    assert revoked == 3
+    assert all(revoked_flag for _account, revoked_flag in sessions.values())
+    assert released == [[_RELEASED_STEP]]
+
+
+def test_update_user_audits_the_approval_steps_a_removed_membership_released() -> None:
+    class _ReleasingRepository(_RecordingUserAdminRepository):
+        def update_auth_user(self, _bl: Any, **kwargs: Any) -> int:
+            kwargs["on_approval_steps_released"]([dict(_RELEASED_STEP)])
+            return super().update_auth_user(_bl, **kwargs)
+
+    audits: list[dict[str, Any]] = []
+    service = UserAdminCommandService(
+        get_logger=lambda: object(),
+        auth_tables_available_fn=lambda _logger: True,
+        get_user_by_id_fn=lambda *_args: {
+            "id": "u_repo",
+            "username": "repo@example.com",
+            "roles": ["viewer"],
+        },
+        log_auth_audit_event_fn=lambda _bl, **kwargs: audits.append(dict(kwargs)),
+        auth_login_clear_user_failures_fn=_clear_user_login_failures,
+        repository=_ReleasingRepository(),
+    )
+
+    service.update_user(UserUpdateInput(user_id="u_repo", display_name="Example"))
+
+    assert audits[0]["detail"]["released_approval_steps"] == [_RELEASED_STEP]
+
+
 def test_force_password_reset_delegates_persistence_to_repository() -> None:
     repository = _RecordingUserAdminRepository()
     user = {
@@ -571,7 +727,7 @@ def test_force_password_reset_delegates_persistence_to_repository() -> None:
     result = service.force_password_reset(UserSelectorInput(user_id="u_repo"))
 
     assert result.revoked_sessions == 4
-    assert repository.force_reset_calls == [{"user_id": "u_repo"}]
+    assert repository.force_reset_calls == [{"user_id": "u_repo", "actor_user_id": None}]
 
 
 def test_unlock_clears_shared_login_rate_limit_state() -> None:
@@ -656,7 +812,27 @@ def test_user_query_service_uses_canonical_projection_and_membership_scope(
     assert "u.account_id AS account_id" in sql
     assert "u.account_id = ANY(%s)" in sql
     assert "FROM user_account_memberships uam_scope" in sql
-    assert logger.cursor_obj.calls[0][1] == (["acc.prod"], ["acc.prod"])
+    # The first two parameters leave out people waiting for an invitation.
+    assert logger.cursor_obj.calls[0][1][2:] == (["acc.prod"], ["acc.prod"])
+
+
+def test_user_query_service_lists_only_members_of_the_named_account(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ADR 0085: the users page lists the people of the acting account."""
+    import core.application.auth.user_admin.query_service as services
+
+    logger = _UserListLogger()
+    monkeypatch.setattr(services, "auth_tables_available", lambda _logger: True)
+    monkeypatch.setattr(services, "get_user_membership_map", lambda *_args, **_kwargs: {})
+
+    UserAdminQueryService(get_logger=lambda: logger).list_users(
+        managed_account_ids=["acc.prod"], role_account_id="acc.prod", member_account_id="acc.prod"
+    )
+
+    count_sql, count_params = logger.cursor_obj.calls[0]
+    assert "uam_member.account_id::text = %s" in count_sql
+    assert count_params[2:] == (["acc.prod"], ["acc.prod"], "acc.prod")
 
 
 def test_user_command_service_uses_fixed_canonical_repository_contract() -> None:

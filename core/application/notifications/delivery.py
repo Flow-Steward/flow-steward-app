@@ -657,6 +657,10 @@ def _deliver_via_extension(
         }
 
     def invoke_delivery(request_payload: dict[str, Any]) -> dict[str, Any]:
+        if event.get(sensitive_payload.SENSITIVE_RECIPIENTS):
+            provider_event = dict(event)
+            provider_event.pop(sensitive_payload.SENSITIVE_RECIPIENTS)
+            request_payload = {**request_payload, "event": provider_event}
         invocation = run_extension_invocation(
             extension,
             request_payload=request_payload,
@@ -676,7 +680,9 @@ def _deliver_via_extension(
         from core.application.extensions.response_envelope import process_project_state_updates
 
         process_project_state_updates(
-            invocation,
+            sensitive_payload.scrub(invocation, event)
+            if event.get(sensitive_payload.SENSITIVE_RECIPIENTS)
+            else invocation,
             extension=extension,
             extension_id=extension_id,
             db=bl,
@@ -702,7 +708,11 @@ def _deliver_via_extension(
         return running_effect
 
     def report_delivery_persistence_error(phase: str, exc: Exception) -> None:
-        logger.warning("failed to persist %s delivery host mutations: %s", phase, exc)
+        logger.warning(
+            "failed to persist %s delivery host mutations: %s",
+            phase,
+            sensitive_payload.scrub(str(exc), event),
+        )
 
     invocation = coordinate_extension_delivery(
         extension=extension,
@@ -721,6 +731,8 @@ def _deliver_via_extension(
         report_persistence_error=report_delivery_persistence_error,
     )
     invocation = _normalize_notification_delivery_invocation(invocation)
+    if event.get(sensitive_payload.SENSITIVE_RECIPIENTS):
+        invocation = sensitive_payload.scrub(invocation, event)
     if external_effect_id:
         try:
             from core.application.extensions.external_effects import (
@@ -884,6 +896,7 @@ def deliver_direct_notification(
     prepared_target: PreparedDeliveryTarget | None = None,
     admission_check: Callable[[], str] | None = None,
     payload_sensitive: bool = False,
+    recipient_sensitive: bool = False,
 ) -> dict:
     """Send one message through a notification extension's connection, outside any route.
 
@@ -912,8 +925,11 @@ def deliver_direct_notification(
         aggregate_id=project_id or None,
         event_id=event_id,
     )
-    if payload_sensitive:
+    normalized_recipients = [_as_str(item) for item in recipients if _as_str(item)]
+    if payload_sensitive or recipient_sensitive:
         event[sensitive_payload.SENSITIVE_FLAG] = True
+    if recipient_sensitive:
+        event[sensitive_payload.SENSITIVE_RECIPIENTS] = normalized_recipients
     route = {
         "route_id": None,
         "route_key": f"direct:{_as_str(event_type)}",
@@ -923,7 +939,7 @@ def deliver_direct_notification(
         "enabled": True,
         "route_config": {
             "connection_id": _as_str(connection.get("connection_id")),
-            "to": [_as_str(item) for item in recipients if _as_str(item)],
+            "to": normalized_recipients,
             "subject": _as_str(subject),
         },
     }

@@ -29,6 +29,10 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
+from core.application.jobs.generated_result_cleanup import (
+    FILE_FROM_BASE64_RESULT,
+    GENERATED_RESULT_SOURCE,
+)
 from core.application.orchestration.step_templating import _render_value, _resolve_path
 from core.infrastructure.config.workflow_file_limits import base64_file_max_bytes
 
@@ -232,7 +236,10 @@ def execute_file_from_base64_step(config: dict[str, Any], state: dict[str, Any])
         return _failure("storage_unavailable", "File storage is not available")
     try:
         handle, meta = plane.create_artifact(
-            owner_scope=_owner_scope_from_state(state),
+            owner_scope={
+                **_owner_scope_from_state(state),
+                GENERATED_RESULT_SOURCE: FILE_FROM_BASE64_RESULT,
+            },
             run_id=str(state.get("run_id") or state.get("job_id") or STEP_RUN_FALLBACK),
             step_id=str(state.get("step_id") or STEP_RUN_FALLBACK),
             filename=filename,

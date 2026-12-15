@@ -1118,6 +1118,43 @@ class TestReadyQueueConsumer:
         mock_channel.basic_nack.assert_called_once_with(delivery_tag="ready-1", requeue=True)
         mock_channel.basic_ack.assert_not_called()
 
+    def test_capped_ready_hint_is_deferred_without_waiting_inside_the_consumer(self):
+        from core.infrastructure.runtime.worker.queue import consume_ready_projects
+
+        consumer = MagicMock()
+        publisher = MagicMock()
+        conn = MagicMock()
+        conn.channel.side_effect = [consumer, publisher]
+        method = MagicMock(delivery_tag="ready-1")
+        lease_store = MagicMock()
+        lease_store.acquire.return_value = None
+        lease_store.project_exists.return_value = True
+        lease_store.project_uses_account_execution_limit.return_value = True
+
+        def deliver_hint(**kwargs):
+            on_ready = consumer.basic_consume.call_args.kwargs["on_message_callback"]
+            on_ready(consumer, method, None, json.dumps({"project_id": 17}).encode())
+            raise KeyboardInterrupt
+
+        conn.process_data_events.side_effect = deliver_hint
+        queue_module = "core.infrastructure.runtime.worker.queue"
+        with (
+            patch(f"{queue_module}._connect", return_value=conn),
+            patch(f"{queue_module}._ProjectLeaseStore", return_value=lease_store),
+            patch(f"{queue_module}.time.sleep") as sleep,
+        ):
+            consume_ready_projects(
+                callback=lambda _msg: None, account_execution_limit=lambda _account: 1
+            )
+
+        sleep.assert_not_called()
+        publisher.confirm_delivery.assert_called_once()
+        assert publisher.basic_publish.call_args.kwargs["routing_key"] == (
+            "platform.projects.ready.deferred"
+        )
+        consumer.basic_ack.assert_called_once_with(delivery_tag="ready-1")
+        consumer.basic_nack.assert_not_called()
+
     def test_consume_ready_projects_republishes_ready_event_when_backlog_remains(self):
         try:
             from core.infrastructure.runtime.worker.queue import consume_ready_projects

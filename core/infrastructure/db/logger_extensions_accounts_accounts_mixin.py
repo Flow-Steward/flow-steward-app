@@ -3,9 +3,12 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from core.infrastructure.db import psycopg_runtime as psycopg_runtime
+from core.infrastructure.db.db_pool import transaction_connection
 from core.infrastructure.db.logger_extensions_accounts_common import (
     ACCOUNT_ID_IS_REQUIRED_MESSAGE,
     SQL_AND,
@@ -14,8 +17,52 @@ from core.infrastructure.db.logger_extensions_accounts_common import (
     _default_account_id,
 )
 
+#: Advisory lock key that serializes account creation and activation.
+ACCOUNT_LIFECYCLE_LOCK_KEY = "flow-steward:account-lifecycle"
+
 
 class PlatformLoggerAccountsMixin:
+    @contextmanager
+    def account_lifecycle_transaction(self) -> Iterator[Any]:
+        """One transaction holding the account lifecycle lock until it ends.
+
+        Account calls made on this store inside the block run on the pinned
+        connection, so counting the active accounts and inserting or enabling one
+        is one decision: a concurrent create or enable waits for the commit.
+        """
+        with transaction_connection(self) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT pg_advisory_xact_lock(hashtext(%s))",
+                    (ACCOUNT_LIFECYCLE_LOCK_KEY,),
+                )
+            yield conn
+
+    def count_users_by_account(self) -> dict[str, int]:
+        """``account_id -> number of people`` who are members of it (deleted ones excluded)."""
+        if self._table_exists("user_account_memberships"):
+            sql = """
+                SELECT CAST(m.account_id AS TEXT) AS account_id, COUNT(DISTINCT m.user_id) AS users
+                  FROM user_account_memberships m
+                  JOIN users u ON u.id = m.user_id
+                 WHERE u.deleted_at IS NULL
+                 GROUP BY m.account_id
+            """
+        else:
+            sql = """
+                SELECT CAST(account_id AS TEXT) AS account_id, COUNT(*) AS users
+                  FROM users
+                 WHERE deleted_at IS NULL
+                 GROUP BY account_id
+            """
+        with self.conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur:
+            cur.execute(sql)
+            rows = cur.fetchall() or []
+        return {
+            str(_as_dict(row).get("account_id") or ""): int(_as_dict(row).get("users") or 0)
+            for row in rows
+        }
+
     def list_accounts(
         self,
         *,
@@ -35,12 +82,14 @@ class PlatformLoggerAccountsMixin:
             ]
         where: list[str] = []
         params: list[Any] = []
+        has_account_key = self._column_exists("accounts", "account_key")
+        account_key_projection = ", account_key" if has_account_key else ""
         if not bool(include_inactive):
             where.append("is_active = true")
         normalized_search = str(search or "").strip()
         if normalized_search:
             account_expr = self._accounts_identity_expr()
-            if self._column_exists("accounts", "account_key"):
+            if has_account_key:
                 where.append(
                     f"({account_expr}::text ILIKE %s OR COALESCE(account_key, '') ILIKE %s "
                     "OR COALESCE(display_name, '') ILIKE %s)"
@@ -58,7 +107,7 @@ class PlatformLoggerAccountsMixin:
         with self.conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur:
             cur.execute(
                 f"""
-                SELECT {account_expr}::text AS account_id, display_name, is_active, created_at, updated_at
+                SELECT {account_expr}::text AS account_id, display_name, is_active, created_at, updated_at{account_key_projection}
                 FROM accounts
                 {where_sql}
                 ORDER BY {account_expr}
@@ -121,6 +170,41 @@ class PlatformLoggerAccountsMixin:
             return False
         return _coerce_bool(_as_dict(row).get("is_active"), False)
 
+    def count_older_active_accounts(
+        self, account_id: str, *, excluded_account_id: str = ""
+    ) -> int | None:
+        """How many active accounts other than ``excluded_account_id`` were created
+        before ``account_id`` (the account id breaks a tie of creation times).
+
+        ``None`` when ``account_id`` is not an active account. The order is the one
+        the ``accounts`` limit keeps places in (``accounts_over_limit``).
+        """
+        normalized_account_id = str(account_id or "").strip()
+        if not normalized_account_id or not self._table_exists("accounts"):
+            return None
+        where_sql, params = self._account_lookup_filter(normalized_account_id)
+        column = self._accounts_identity_column()
+        with self.conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur:
+            cur.execute(
+                f"""
+                SELECT is_active,
+                       (SELECT count(*)
+                          FROM accounts o
+                         WHERE o.is_active
+                           AND o.{column}::text <> %s
+                           AND (o.created_at, o.{column}) < (a.created_at, a.{column})
+                       ) AS older
+                FROM accounts a
+                WHERE {where_sql}
+                LIMIT 1
+                """,
+                (str(excluded_account_id or "").strip(), *params),
+            )
+            row = cur.fetchone()
+        if not row or not _coerce_bool(_as_dict(row).get("is_active"), False):
+            return None
+        return int(_as_dict(row).get("older") or 0)
+
     def create_account(
         self,
         *,
@@ -181,6 +265,22 @@ class PlatformLoggerAccountsMixin:
             row = cur.fetchone()
             if not row:
                 raise ValueError(f"Account '{normalized_account_id}' already exists")
+            if account_column == "id" and self._table_exists("workspaces"):
+                # A new company starts with one workspace, as the installation's own
+                # account does: a project always lives in a workspace.
+                cur.execute(
+                    """
+                    INSERT INTO workspaces (
+                        tenant_id, account_id, workspace_key, display_name,
+                        description, status, metadata_jsonb
+                    )
+                    SELECT a.tenant_id, a.id, 'default', 'Default workspace', '', 'active', '{}'::jsonb
+                    FROM accounts a
+                    WHERE a.id = %s::uuid
+                    ON CONFLICT DO NOTHING
+                    """,
+                    (str(row["account_id"]),),
+                )
         return self._normalize_account_row(dict(row))
 
     def update_account(

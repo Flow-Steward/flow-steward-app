@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
@@ -127,9 +128,12 @@ def list_user_account_memberships(bl: Any, user_id: Any) -> list[dict[str, Any]]
                 uam.account_id,
                 COALESCE(a.display_name, '') AS display_name,
                 COALESCE(a.is_active, true) AS is_active,
-                COALESCE(uam.is_default, false) AS is_default
+                COALESCE(uam.is_default, false) AS is_default,
+                COALESCE(r.key, '') AS role,
+                COALESCE(a.owner_user_id = uam.user_id, false) AS is_owner
             FROM user_account_memberships uam
             JOIN accounts a ON {account_expr} = uam.account_id
+            LEFT JOIN roles r ON r.id = uam.role_id
             WHERE uam.user_id = %s
             ORDER BY uam.is_default DESC, uam.account_id
             """,
@@ -139,14 +143,20 @@ def list_user_account_memberships(bl: Any, user_id: Any) -> list[dict[str, Any]]
     normalized_rows: list[dict[str, Any]] = []
     for row in rows:
         payload = dict(row or {})
-        normalized_rows.append(
-            {
-                "account_id": str(payload.get("account_id") or "").strip(),
-                "display_name": str(payload.get("display_name") or "").strip(),
-                "is_active": bool(payload.get("is_active", True)),
-                "is_default": bool(payload.get("is_default", False)),
-            }
-        )
+        membership = {
+            "account_id": str(payload.get("account_id") or "").strip(),
+            "display_name": str(payload.get("display_name") or "").strip(),
+            "is_active": bool(payload.get("is_active", True)),
+            "is_default": bool(payload.get("is_default", False)),
+        }
+        # The role of the membership (ADR 0085); "" is no role there. A row without
+        # the column says nothing about roles and carries no "role" key.
+        if "role" in payload:
+            membership["role"] = str(payload.get("role") or "").strip()
+        # Whether the person owns that company (ADR 0085, "Company owner").
+        if "is_owner" in payload:
+            membership["is_owner"] = bool(payload.get("is_owner"))
+        normalized_rows.append(membership)
     return normalized_rows
 
 
@@ -168,9 +178,12 @@ def get_user_membership_map(
                 uam.account_id,
                 COALESCE(a.display_name, '') AS display_name,
                 COALESCE(a.is_active, true) AS is_active,
-                COALESCE(uam.is_default, false) AS is_default
+                COALESCE(uam.is_default, false) AS is_default,
+                COALESCE(r.key, '') AS role,
+                COALESCE(a.owner_user_id = uam.user_id, false) AS is_owner
             FROM user_account_memberships uam
             JOIN accounts a ON {account_expr} = uam.account_id
+            LEFT JOIN roles r ON r.id = uam.role_id
             WHERE uam.user_id = ANY(%s)
             ORDER BY uam.user_id, uam.is_default DESC, uam.account_id
             """,
@@ -180,14 +193,17 @@ def get_user_membership_map(
     mapping: dict[str, list[dict[str, Any]]] = {user_id: [] for user_id in normalized_user_ids}
     for row in rows:
         payload = dict(row or {})
-        mapping.setdefault(str(payload.get("user_id") or "").strip(), []).append(
-            {
-                "account_id": str(payload.get("account_id") or "").strip(),
-                "display_name": str(payload.get("display_name") or "").strip(),
-                "is_active": bool(payload.get("is_active", True)),
-                "is_default": bool(payload.get("is_default", False)),
-            }
-        )
+        membership = {
+            "account_id": str(payload.get("account_id") or "").strip(),
+            "display_name": str(payload.get("display_name") or "").strip(),
+            "is_active": bool(payload.get("is_active", True)),
+            "is_default": bool(payload.get("is_default", False)),
+            "role": str(payload.get("role") or "").strip(),
+        }
+        # Whether the person owns that company (ADR 0085, "Company owner").
+        if "is_owner" in payload:
+            membership["is_owner"] = bool(payload.get("is_owner"))
+        mapping.setdefault(str(payload.get("user_id") or "").strip(), []).append(membership)
     return mapping
 
 
@@ -241,13 +257,39 @@ def resolve_login_account_memberships(
     return [dict(item or {}) for item in memberships if isinstance(item, dict)]
 
 
+def memberships_with_role(
+    memberships: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], bool]:
+    """The memberships a sign-in may land in, and whether sign-in must be refused.
+
+    A membership without a role grants nothing (ADR 0085): a sign-in lands only in
+    an account where the person has a role, and is refused when there is none. A
+    payload that does not carry roles at all (storage before roles per account) is
+    returned as it is.
+    """
+    if not any("role" in item for item in memberships):
+        return list(memberships), False
+    usable = [item for item in memberships if str(item.get("role") or "").strip()]
+    return usable, bool(memberships) and not usable
+
+
 def sync_user_account_memberships(
     bl: Any,
     *,
     user_id: Any,
     account_ids: list[str] | tuple[str, ...] | set[str] | None,
     primary_account_id: str | None = None,
+    new_membership_role: str | None = "viewer",
+    on_membership_removed: Callable[[Any, str, str], None] | None = None,
 ) -> list[str]:
+    """Make the person's memberships exactly ``account_ids`` (plus the primary one).
+
+    A membership that is added gets ``new_membership_role`` (ADR 0085: the role is
+    held per account; ``None`` adds it without a role, which grants nothing). A
+    membership that stays keeps its role; one that goes takes its role with it.
+    When supplied, removal cleanup runs with the cursor for each deleted membership.
+    """
+    normalized_user_id = str(user_id or "").strip()
     normalized_primary = str(primary_account_id or "").strip()
     normalized_accounts = normalize_membership_account_ids(
         account_ids,
@@ -263,22 +305,33 @@ def sync_user_account_memberships(
 
     with bl.conn.cursor() as cur:
         cur.execute(
-            "DELETE FROM user_account_memberships WHERE user_id = %s AND NOT (account_id = ANY(%s))",
-            (str(user_id or "").strip(), normalized_accounts),
+            """DELETE FROM user_account_memberships
+                WHERE user_id = %s AND NOT (account_id = ANY(%s::uuid[]))
+                RETURNING account_id::text AS account_id""",
+            (normalized_user_id, normalized_accounts),
         )
+        if on_membership_removed is not None:
+            for row in cur.fetchall():
+                removed = row["account_id"] if isinstance(row, Mapping) else row[0]
+                on_membership_removed(cur, normalized_user_id, removed)
         cur.execute(
             "UPDATE user_account_memberships SET is_default = false WHERE user_id = %s",
-            (str(user_id or "").strip(),),
+            (normalized_user_id,),
         )
         for account_id in normalized_accounts:
             cur.execute(
                 """
-                INSERT INTO user_account_memberships (user_id, account_id, is_default)
-                VALUES (%s, %s, %s)
+                INSERT INTO user_account_memberships (user_id, account_id, is_default, role_id)
+                VALUES (%s, %s, %s, (SELECT id FROM roles WHERE key = %s))
                 ON CONFLICT (user_id, account_id) DO UPDATE
                 SET is_default = EXCLUDED.is_default,
                     updated_at = now()
                 """,
-                (str(user_id or "").strip(), account_id, account_id == active_primary),
+                (
+                    normalized_user_id,
+                    account_id,
+                    account_id == active_primary,
+                    str(new_membership_role or "").strip().lower() or None,
+                ),
             )
     return normalized_accounts

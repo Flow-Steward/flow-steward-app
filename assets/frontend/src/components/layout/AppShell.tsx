@@ -26,7 +26,6 @@ import { useLocation, useNavigate } from "react-router";
 import { useAuth } from "@/lib/auth/useAuth";
 import { hasCapability } from "@/lib/auth/capabilities";
 import { sessionPermissions } from "@/lib/auth/permissions";
-import { useIsAdmin } from "@/lib/auth/use-is-admin";
 import { fetchJson } from "@/lib/http/client";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { useEventStream } from "@/lib/realtime/useEventStream";
@@ -40,6 +39,8 @@ import {
 } from "@/lib/utils/workspace-selection";
 import { breadcrumbsForPath } from "@/components/layout/app-shell-breadcrumbs";
 import { AppShellHeader } from "@/components/layout/app-shell-header";
+import { useNoticeFeeds } from "@/components/layout/use-notice-feeds";
+import { usePersonalNotifications } from "@/components/layout/use-personal-notifications";
 import { ShellLayout } from "@/components/layout/app-shell-layout";
 import { MaintenanceBanner } from "@/components/layout/maintenance-banner";
 import { CoreUpdateBanner } from "@/components/layout/core-update-banner";
@@ -63,6 +64,7 @@ import {
   approvalJobPath,
   dedupeEntries,
   defaultSearchRoute,
+  normalizeAccountMemberships,
   normalizeNavigationEntries,
   normalizeThemeMode,
   normalizeWorkspaceOptions,
@@ -70,6 +72,7 @@ import {
   readStoredThemeMode,
   requestAwaitingApprovalJobs,
   shellHumanizeLabel,
+  shellNavigationLabel,
   shouldRefreshApprovalsFromEvent,
   type AwaitingApprovalJob,
   type GlobalSearchItem,
@@ -86,9 +89,9 @@ import {
 
 export function AppShell({ children }: Readonly<PropsWithChildren>) {
   const auth = useAuth();
-  // The workspace registry (/api/workspaces) is admin-only; skip the fetch for
-  // non-admins so denied navigation doesn't emit a 403 on every page load.
-  const canListWorkspaces = useIsAdmin();
+  // Anyone signed in may read the workspace list (/api/workspaces); the server lists
+  // only the workspaces the person reaches, so the switcher always has a real name.
+  const canListWorkspaces = Boolean(auth.session?.user);
   const { t } = useI18n();
   const location = useLocation();
   const navigate = useNavigate();
@@ -99,6 +102,7 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
   const [approvalLoaded, setApprovalLoaded] = useState(false);
   const [approvalError, setApprovalError] = useState("");
   const [approvalsOpen, setApprovalsOpen] = useState(false);
+  const [changingAccount, setChangingAccount] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
   // Choosing a page in the mobile drawer takes you there and closes the drawer.
@@ -283,6 +287,17 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
     staleTime: 60_000,
   });
   const currentAccountId = firstStringFromUnknownValue([auth.session?.user?.account_id, auth.session?.account_memberships?.[0]?.account_id, ""]).trim();
+  const notices = useNoticeFeeds(changingAccount ? null : auth.session);
+  const personalNotifications = usePersonalNotifications(changingAccount ? null : auth.session);
+  const accountOptions = useMemo(
+    () =>
+      normalizeAccountMemberships(auth.session?.user?.account_memberships)
+        // ADR 0085: an account where the person has no role grants nothing, so it is
+        // not offered; the current account stays listed whatever its role.
+        .filter((membership) => membership.isActive && (!membership.withoutRole || membership.accountId === currentAccountId))
+        .map((membership) => ({ id: membership.accountId, displayName: membership.accountName, role: membership.role || undefined, isOwner: membership.isOwner })),
+    [auth.session?.user?.account_memberships, currentAccountId],
+  );
   const canReadApprovals = Boolean(
     auth.session?.authenticated || auth.session?.user,
   );
@@ -297,7 +312,7 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
     setApprovalError("");
     try {
       const jobs = await requestAwaitingApprovalJobs();
-      setApprovalJobs(jobs);
+      setApprovalJobs(jobs.filter((job) => job.can_decide === true));
       setApprovalLoaded(true);
     } catch (error) {
       setApprovalError(
@@ -548,9 +563,15 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
               singleLabel: t("react.operator.menu", "Sections"),
             }),
             ...(operatorSettingsSection ? [operatorSettingsSection] : []),
+            ...(injectedSystem.length ? [{
+              key: "system",
+              label: t("shell.nav.system", "System"),
+              items: dedupeEntries(injectedSystem),
+            }] : []),
+            ...injectedSections,
           ]
         : adminSidebarSections,
-    [sectionsView, sectionNavigationQuery.data, t, operatorSettingsSection, adminSidebarSections],
+    [sectionsView, sectionNavigationQuery.data, t, operatorSettingsSection, injectedSystem, injectedSections, adminSidebarSections],
   );
   const routeLabels = useMemo(
     () => {
@@ -561,23 +582,14 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
         (page) =>
           [
             page.path,
-            firstStringFromUnknownValue([
-              page.title,
-              page.nav_label,
-              page.page_key,
-            ]),
+            shellNavigationLabel(page.page_key, page.title, page.nav_label),
           ] as const,
       );
       const registeredRouteLabels = (auth.session?.registered_pages ?? []).map(
         (page) =>
           [
             page.path,
-            firstStringFromUnknownValue([
-              page.title,
-              page.label,
-              page.nav_label,
-              page.page_key,
-            ]),
+            shellNavigationLabel(page.page_key, page.title, page.label, page.nav_label),
           ] as const,
       );
       return new Map([
@@ -600,6 +612,25 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
     if (!jobId) return;
     setApprovalsOpen(false);
     ignoreAsyncResult(navigate(approvalJobPath(job, sectionsView ? sectionNavigationQuery.data : undefined)));
+  }
+
+  async function handleAccountChange(accountId: string) {
+    // The server moves the session; the bootstrap and every account-scoped
+    // cache are reloaded, and the person lands on the new account's home.
+    setChangingAccount(true);
+    setApprovalsOpen(false);
+    try {
+      await auth.switchAccount(accountId);
+    } catch (error) {
+      // Refused (no role there any more, say): reload the session so the menu shows
+      // the accounts the person can switch into now.
+      await auth.refresh();
+      throw error;
+    } finally {
+      setChangingAccount(false);
+    }
+    ignoreAsyncResult(loadWorkspaces());
+    ignoreAsyncResult(navigate("/", { replace: true }));
   }
 
   async function handleLogout() {
@@ -629,8 +660,7 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
     setSelectedWorkspaceId((current) => (current === nextWorkspaceId ? current : nextWorkspaceId));
   }
 
-  // The workspace registry is admin-only, so a non-admin gets no selectable option set and
-  // the active workspace applies as non-removable request context instead.
+  // The active workspace applies as non-removable request context.
   const searchWorkspaceOptions = useMemo(
     () =>
       workspaceOptions.map((workspace) => ({
@@ -651,6 +681,18 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
       approvalLoading={approvalLoading}
       approvalsOpen={approvalsOpen}
       breadcrumbs={breadcrumbs}
+      hasNoticeFeeds={notices.hasFeeds}
+      notices={notices.items}
+      noticeTotal={notices.total}
+      noticeOverflowLinks={notices.overflowLinks}
+      onOpenNotice={() => setApprovalsOpen(false)}
+      personalNotifications={personalNotifications.items}
+      personalUnread={personalNotifications.unread}
+      onOpenPersonalNotification={(notification) => {
+        if (notification.link) setApprovalsOpen(false);
+        ignoreAsyncResult(personalNotifications.markRead(notification.id));
+      }}
+      onMarkAllPersonalRead={() => ignoreAsyncResult(personalNotifications.markAllRead())}
       onOpenApprovalJob={openApprovalJob}
       onOpenSearch={openGlobalSearchSurface}
       onRetryApprovals={() => ignoreAsyncResult(refreshAwaitingApprovals())}
@@ -674,8 +716,12 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
   ) : null;
   const sidebar = (
     <AppShellSidebar
+      accountOptions={accountOptions}
+      accountAdminLabels={auth.session?.account_admin_labels}
       canManageUsers={hasCapability(permissions, "manage_users")}
+      currentAccountId={currentAccountId}
       loggingOut={loggingOut}
+      onAccountChange={(accountId) => ignoreAsyncResult(handleAccountChange(accountId))}
       onExpandRail={expandRail}
       onLogout={handleLogout}
       onRetryWorkspaces={() => ignoreAsyncResult(loadWorkspaces())}
@@ -698,7 +744,7 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
     <div className="app-shell-root" data-shell-theme={themeMode}>
       <ShellLayout
         header={header}
-        maintenance={<><MaintenanceBanner />{isAdmin ? <CoreUpdateBanner /> : null}<AgentExpiryBanner /></>}
+        maintenance={<><MaintenanceBanner /><CoreUpdateBanner installationAdmin={auth.session?.installation_admin === true} /><AgentExpiryBanner /></>}
         closeMobileNavLabel={t("react.shared.close_menu", "Close menu")}
         mobileNavOpen={mobileNavOpen}
         onCloseMobileNav={closeMobileNav}

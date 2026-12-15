@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Mapping
 from typing import Any, Literal
 
+from core.application.auth.installation_admin import is_installation_admin
 from core.application.management.command_models import SkillMutationResultView
 from core.application.management.errors import (
     ServiceConflictError,
@@ -22,6 +23,7 @@ from core.application.registry.contract_validation_entities import validate_skil
 from core.application.registry.db_store_common import (
     RegistryCreateConflictError,
     RestoreValidationError,
+    platform_catalog_owner,
 )
 from core.application.registry.identifier_keys import unique_text_key
 from core.application.registry.projected_artifact_rows import (
@@ -36,6 +38,7 @@ from .command_services_agent_rules import (
     require_create_account_scope,
     require_disable_allowed,
     require_row_in_account_scope,
+    require_row_writable,
 )
 from .registry_name_conflicts import (
     effective_display_name,
@@ -100,6 +103,14 @@ class SkillCommandService:
             raise ServiceNotFoundError(_skill_not_found(skill_id))
         return require_row_in_account_scope(skill, scope, detail=_skill_not_found(skill_id))
 
+    @classmethod
+    def _require_writable_skill(cls, db: Any, skill_id: str, scope: ScopeContext) -> dict[str, Any]:
+        """A skill the caller may change: visible, and a platform skill only from
+        the installation account."""
+        skill = cls._require_skill(db, skill_id, scope)
+        require_row_writable(skill, scope)
+        return skill
+
     @staticmethod
     def _check_enabled_transition(
         db: Any, skill_id: str, *, current_enabled: bool, target_enabled: bool
@@ -118,17 +129,21 @@ class SkillCommandService:
 
     @staticmethod
     def _validate_expected_io(db: Any, skill_id: str, data: Mapping[str, Any]) -> None:
+        # A skill names data contracts of its own account (ADR 0020, C4a).
+        contract_owner = platform_catalog_owner(data.get("account_id"))
         _, input_issues = validate_contract_items(
             data.get("expected_inputs") or [],
             path_prefix=SKILL_EXPECTED_INPUTS_VALUE,
             default_required=False,
             db=db,
+            account_id=contract_owner,
         )
         _, output_issues = validate_contract_items(
             data.get("expected_outputs") or [],
             path_prefix=SKILL_EXPECTED_OUTPUTS_VALUE,
             default_required=True,
             db=db,
+            account_id=contract_owner,
         )
         if input_issues or output_issues:
             raise contract_items_error(
@@ -140,11 +155,18 @@ class SkillCommandService:
 
     @staticmethod
     def _taken_skill_ids(db: Any) -> list[str]:
-        """Every stored account-level skill id, Trash included, for a suggested free id."""
+        """Every stored account-level skill id, Trash included, for a suggested free id.
+
+        Ids are taken per account (ADR 0084, section 11): the bound account's own
+        and platform rows count; another account's row with the same id does not.
+        """
+        from core.application.registry.catalog_owner import acting_account, row_owner_key
+
+        acting = acting_account()
         return [
             str(row.get("skill_id") or "")
             for row in db.list_skills(include_trashed=True) or []
-            if isinstance(row, Mapping)
+            if isinstance(row, Mapping) and (not acting or row_owner_key(row) in {acting, ""})
         ]
 
     @staticmethod
@@ -307,6 +329,7 @@ class SkillCommandService:
         existing = db.get_skill(skill_id)
         if existing:
             require_row_in_account_scope(existing, scope, detail=_skill_not_found(skill_id))
+            require_row_writable(existing, scope)
         data = dict(payload)
         data["skill_id"] = skill_id
         require_create_account_scope(data, scope)
@@ -335,7 +358,7 @@ class SkillCommandService:
     ) -> SkillMutationResultView:
         """Merge only the provided, non-null fields into the existing skill."""
         db = self._db()
-        existing = self._require_skill(db, skill_id, scope)
+        existing = self._require_writable_skill(db, skill_id, scope)
         updates = dict(updates)
         if not updates:
             return SkillMutationResultView(
@@ -366,7 +389,7 @@ class SkillCommandService:
         enabling additionally requires a valid readiness result.
         """
         db = self._db()
-        current = self._require_skill(db, skill_id, scope)
+        current = self._require_writable_skill(db, skill_id, scope)
         current_enabled = bool(current.get("enabled", False))
         target_enabled = not current_enabled
         self._check_enabled_transition(
@@ -390,6 +413,7 @@ class SkillCommandService:
         existing = db.get_skill(skill_id)
         if existing:
             require_row_in_account_scope(existing, scope, detail=_skill_not_found(skill_id))
+            require_row_writable(existing, scope)
         dependency_lister = getattr(db, "get_skill_dependents", None)
         dependency_rows = (
             dependency_lister(skill_id, limit=_DEPENDENT_IDS_LIMIT + 1)
@@ -478,13 +502,15 @@ class SkillCommandService:
         self, skill_id: str, entry_id: str | int, *, scope: ScopeContext
     ) -> SkillMutationResultView:
         db = self._db()
-        self._require_skill(db, skill_id, scope)
+        self._require_writable_skill(db, skill_id, scope)
         try:
             outcome = db.restore_entity_revision(
                 entity_type="skill",
                 entity_id=skill_id,
                 entry_id=str(entry_id),
                 author="admin_restore",
+                account_id=scope.account_id,
+                installation_admin=is_installation_admin(scope),
                 validate_restored=lambda _entity_type, _entity_id, _restored: (
                     self._get_skill_validation(db, skill_id)
                 ),
@@ -529,7 +555,7 @@ class SkillCommandService:
     ) -> list[dict[str, Any]]:
         """Replace the skill's inputs or outputs and rematerialize the agents using it."""
         db = self._db()
-        self._require_skill(db, skill_id, scope)
+        skill = self._require_writable_skill(db, skill_id, scope)
         _, issues = validate_contract_items(
             items,
             path_prefix=(
@@ -537,6 +563,7 @@ class SkillCommandService:
             ),
             default_required=kind == "outputs",
             db=db,
+            account_id=platform_catalog_owner(skill.get("account_id")),
         )
         if issues:
             raise contract_items_error(

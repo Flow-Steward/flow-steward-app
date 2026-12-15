@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from core.application.jobs.workflow_identity import resolve_job_workflow_id
 from core.application.jobs.workflow_knowledge_sync_requests import (
     WORKFLOW_KNOWLEDGE_SYNC_REQUESTED_EVENT_TYPE,
 )
@@ -157,6 +158,7 @@ def test_terminal_curation_rolls_back_lost_claim_before_second_worker_reclaims(
                 event_store=worker_a,
                 memory_store=worker_a,
                 curate_terminal_job=_curate_then_fail,
+                resolve_job_workflow_id=resolve_job_workflow_id,
                 worker_id="worker-a",
             )
         )
@@ -175,6 +177,7 @@ def test_terminal_curation_rolls_back_lost_claim_before_second_worker_reclaims(
                 event_store=worker_b,
                 memory_store=worker_b,
                 curate_terminal_job=curate_completed_job_to_memory,
+                resolve_job_workflow_id=resolve_job_workflow_id,
                 worker_id="worker-b",
             )
             == 1

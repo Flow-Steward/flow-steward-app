@@ -13,6 +13,7 @@ from core.entrypoints.admin.workflows_routes_write import (
     _raise_workflow_revision_conflict,
 )
 from core.entrypoints.admin.workflows_definition_router import _change_reference_access
+from core.application.management.guards import workflow_has_place_limit
 from core.application.registry.changelog_projection import redact_changelog_diff
 from core.application.registry.db_store_common import LIFECYCLE_CHANGELOG_ACTIONS
 from core.application.registry.db_store_revisions_mixin import WorkflowHistoryComparisonError
@@ -39,6 +40,10 @@ from core.application.workflows.workflow_definition_service import (
 def get_workflow_stats(workflow_id: str, request: Request):
     """Aggregate job statistics for a workflow."""
     db = _get_db()
+    # Metrics are aggregated across the whole account, including other projects.
+    if workflow_has_place_limit(_request_scope(request)):
+        raise HTTPException(status_code=404, detail="Workflow not found.")
+    _require_registry_workflow_read(db, request, workflow_id)
     wf, scope = _resolve_workflow_scope_target(db, request, workflow_id)
     if not wf:
         raise HTTPException(status_code=404, detail=f"Workflow '{workflow_id}' not found")
@@ -75,8 +80,14 @@ def get_workflow_history(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ):
     db = _get_db()
-    _resolve_workflow_scope_target(db, request, workflow_id)
-    entries = db.get_entity_history(entity_type="workflow", entity_id=workflow_id, limit=limit)
+    _require_registry_workflow_read(db, request, workflow_id)
+    _workflow, scope = _resolve_workflow_scope_target(db, request, workflow_id)
+    entries = db.get_entity_history(
+        entity_type="workflow",
+        entity_id=workflow_id,
+        limit=limit,
+        account_id=scope.account_id,
+    )
     return _get_workflow_portability_service(db).redact_workflow_history(
         entries,
         workflow_id=workflow_id,
@@ -96,7 +107,13 @@ def get_workflow_history(
 )
 def get_workflow_revision(workflow_id: str, revision: int, request: Request):
     db = _get_db()
-    entry = db.get_entity_revision(entity_type="workflow", entity_id=workflow_id, revision=revision)
+    _require_registry_workflow_read(db, request, workflow_id)
+    entry = db.get_entity_revision(
+        entity_type="workflow",
+        entity_id=workflow_id,
+        revision=revision,
+        account_id=_request_scope(request).account_id,
+    )
     if not entry:
         raise HTTPException(
             status_code=404, detail=f"Revision {revision} not found for workflow '{workflow_id}'"
@@ -132,8 +149,9 @@ def get_workflow_diff(
     to_entry_id: Annotated[str | None, Query()] = None,
 ):
     db = _get_db()
+    _require_registry_workflow_read(db, request, workflow_id)
     try:
-        _resolve_workflow_scope_target(
+        _workflow, scope = _resolve_workflow_scope_target(
             db,
             request,
             workflow_id,
@@ -153,6 +171,7 @@ def get_workflow_diff(
                     entity_id=workflow_id,
                     from_entry_id=from_entry_id,
                     to_entry_id=to_entry_id,
+                    account_id=scope.account_id,
                 )
             )
         )
@@ -215,7 +234,12 @@ def restore_workflow_history_entry(
             workflow_id, entry_id=entry_id, expected_revision=expected_revision
         )
         guarded_revision = _workflow_revision_guard(expected_revision, workflow)
-        entry = db.get_changelog_entry(entry_id, entity_type="workflow", entity_id=workflow_id)
+        entry = db.get_changelog_entry(
+            entry_id,
+            entity_type="workflow",
+            entity_id=workflow_id,
+            account_id=scope.account_id,
+        )
         if not entry:
             raise HTTPException(
                 status_code=404,

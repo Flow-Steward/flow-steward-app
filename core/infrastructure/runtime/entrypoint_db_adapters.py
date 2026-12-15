@@ -54,6 +54,22 @@ def create_connection_store(dsn: str) -> PlatformConnectionStore:
     return PlatformConnectionStore(dsn)
 
 
+def module_db_factory(dsn: str) -> Callable[[], PlatformConnectionStore | None]:
+    """The ``db`` factory a background role hands its platform modules (ADR 0082).
+
+    The same kind of object the app role's ``service_factories["db"]`` returns, a
+    connection store whose ``cursor()`` borrows from the shared pool for ``dsn``.
+    It is created on first call, after the role started, and the factory answers
+    ``None`` when the role has no database configured.
+    """
+    resolved = str(dsn or "").strip()
+
+    def factory() -> PlatformConnectionStore | None:
+        return PlatformConnectionStore(resolved) if resolved else None
+
+    return factory
+
+
 def create_identity_store(dsn: str) -> PlatformIdentityStore:
     return PlatformIdentityStore(dsn)
 
@@ -151,6 +167,8 @@ def create_control_stores(dsn: str) -> dict[str, PlatformStorePort]:
     stores: dict[str, PlatformStorePort] = {
         "connection": PlatformConnectionStore(dsn),
         "events": PlatformReactionStore(dsn),
+        # The account limit pass disables accounts a lowered limit leaves no place for.
+        "identity": PlatformIdentityStore(dsn),
         "observability": PlatformObservabilityStore(dsn),
         "projects": PlatformProjectStore(dsn),
         "scheduler": PlatformControlScheduleStore(dsn),
@@ -158,6 +176,12 @@ def create_control_stores(dsn: str) -> dict[str, PlatformStorePort]:
     }
     contracts = {
         "events": ("claim_pending_domain_event_outbox",),
+        "identity": (
+            "account_lifecycle_transaction",
+            "list_accounts",
+            "set_account_active",
+            "log_action",
+        ),
         "observability": ("refresh_dashboard_rollups",),
         "projects": (
             "list_active_project_ids",

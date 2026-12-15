@@ -38,6 +38,7 @@ from .binding_context import (
 )
 from .binding_projection_service import ExtensionBindingProjectionService
 from .catalog_secret_update import CatalogSecretUpdate
+from .direct_artifact_input import ArtifactInputAuthorizer
 from .direct_effect_recovery import DirectEffectRecoveryService
 from .direct_effect_recovery_models import (
     DirectEffectDecisionRequest,
@@ -45,6 +46,7 @@ from .direct_effect_recovery_models import (
     DirectEffectListView,
 )
 from .extension_state_service import ExtensionStateService
+from .lifecycle_ports import require_installation_extension_scope
 from .managed_release_service import ManagedReleaseService
 from .operation_service import ExtensionOperationHandlerMode, ExtensionOperationService
 from .operation_support import (
@@ -65,7 +67,7 @@ class ExtensionBindingService:
         *,
         get_logger: Callable[[], Any],
         get_operation_store: Callable[[], Any],
-        resolve_extension_runtime_record: Callable[[str], tuple[dict[str, Any] | None, Any]],
+        resolve_extension_runtime_record: Callable[..., tuple[dict[str, Any] | None, Any]],
         extension_identifier: Callable[[dict[str, Any] | None], str],
         extension_operation_handler_mode: ExtensionOperationHandlerMode,
         extension_operation_failure_status: Callable[[dict[str, Any] | None], int],
@@ -77,6 +79,7 @@ class ExtensionBindingService:
         extension_query_service_factory: ExtensionQueryServiceFactory | None = None,
         artifact_plane: Any | None = None,
         get_artifact_plane: Callable[[], Any] | None = None,
+        authorize_artifact_input: ArtifactInputAuthorizer | None = None,
         archive_lifecycle_capability: ExtensionArchiveLifecycleCapability | None = None,
     ) -> None:
         self._get_logger = get_logger
@@ -174,6 +177,7 @@ class ExtensionBindingService:
             command_dispatch_service_factory=command_dispatch_service_factory,
             artifact_plane=artifact_plane,
             get_artifact_plane=get_artifact_plane,
+            authorize_artifact_input=authorize_artifact_input,
         )
         self._direct_effect_recovery = DirectEffectRecoveryService(
             get_operation_store=get_operation_store,
@@ -190,6 +194,8 @@ class ExtensionBindingService:
         scope: ScopeContext | None = None,
         _bl: Any | None = None,
     ) -> ExtensionScanResultView:
+        # The managed extensions root is installation-wide.
+        require_installation_extension_scope(scope)
         result = self._state_service.scan_extensions(root=root, scope=scope, _bl=_bl)
         refresh_browser_permissions_for_lifecycle(
             bl=_bl if _bl is not None else self._get_logger(),

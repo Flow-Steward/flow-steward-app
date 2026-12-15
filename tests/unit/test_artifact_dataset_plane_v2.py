@@ -884,7 +884,7 @@ def test_finalize_artifact_upload_uses_default_cap_before_body_read(
     tmp_path,
     monkeypatch,
 ) -> None:
-    from core.application.extensions import artifact_dataset_plane_v2 as plane_module
+    from core.application.extensions import artifact_plane_storage_bodies as plane_module
 
     monkeypatch.setattr(
         plane_module,
@@ -2676,3 +2676,152 @@ def test_local_storage_preserves_setgid_on_directories_it_touches(tmp_path) -> N
     adapter.put("artifacts/nested/deep.json", b"{}", content_type="application/json")
 
     assert os.stat(root).st_mode & stat.S_ISGID, "setgid was stripped from the storage root"
+
+
+def test_storage_quota_denies_stream_before_side_effect_or_consumption() -> None:
+    storage = InMemoryObjectStorage()
+
+    class DenyingQuota:
+        def reserve(self, owner_scope, object_key, size_bytes):
+            assert owner_scope == {"account_id": "tenant-a"}
+            assert object_key == "artifacts/art_quota/attachment.txt"
+            assert size_bytes == 16
+            raise RuntimeError("quota_denied")
+
+    def chunks():
+        pytest.fail("a denied upload must not consume the body")
+        yield b""
+
+    plane = ArtifactDatasetPlane(storage=storage, storage_quota=DenyingQuota())
+    with pytest.raises(RuntimeError, match="quota_denied"):
+        plane.create_artifact_from_stream(
+            artifact_id="art_quota",
+            owner_scope={"account_id": "tenant-a"},
+            run_id="run_a",
+            step_id="upload_a",
+            filename="attachment.txt",
+            content_type="text/plain",
+            chunks=chunks(),
+            max_size_bytes=16,
+        )
+
+    assert plane.get_artifact("art_quota") is None
+    assert storage.stat("artifacts/art_quota/attachment.txt") is None
+
+
+def test_storage_quota_prevents_direct_put_presigning(monkeypatch) -> None:
+    from core.application.extensions import runtime_grants
+
+    storage = InMemoryObjectStorage()
+    monkeypatch.setattr(storage, "presign", MagicMock(side_effect=AssertionError("direct PUT")))
+    quota = SimpleNamespace(requires_mediated_upload=lambda owner_scope: True)
+    plane = ArtifactDatasetPlane(storage=storage, storage_quota=quota)
+    handle, _ = plane.create_artifact(
+        owner_scope={"account_id": "tenant-a"},
+        run_id="run_a",
+        step_id="upload_a",
+        filename="attachment.txt",
+        content_type="text/plain",
+    )
+    mediated = runtime_grants.GrantTarget(url="https://app.example.test/mediated")
+    monkeypatch.setattr(runtime_grants, "_platform_served_target", lambda *args, **kw: mediated)
+
+    assert (
+        runtime_grants.grant_target(plane, handle.artifact_id, kind="artifact", method="PUT")
+        == mediated
+    )
+    assert plane.artifact_presigned_url(handle.artifact_id, method="PUT") == ""
+
+
+def test_artifact_quota_optional_unlimited_and_required_source_failure() -> None:
+    from core.application.management.errors import ServiceUnavailableError
+    from core.application.settings.artifact_storage_quota import ArtifactStorageQuota
+
+    policy = ArtifactStorageQuota(required_source="tenant_policy")
+    owner = {"account_id": "tenant-a"}
+    with pytest.raises(ServiceUnavailableError, match="policy is unavailable"):
+        policy.requires_mediated_upload(owner)
+
+    limits = MagicMock(return_value=None)
+    policy.entitlements = SimpleNamespace(source_owner="tenant_policy", limit=limits)
+    assert not policy.requires_mediated_upload(owner)
+    assert policy.reserve(owner, "artifacts/art_quota/attachment.txt", 16) is None
+    limits.assert_called_with("tenant-a", "storage_bytes", on_source_failure=-1)
+
+    limits.return_value = 0
+    assert policy.requires_mediated_upload(owner)
+    limits.return_value = -1
+    with pytest.raises(ServiceUnavailableError, match="policy is unavailable"):
+        policy.requires_mediated_upload(owner)
+
+
+@pytest.mark.parametrize(
+    ("required", "source", "owner", "error"),
+    [
+        ("1", "", None, "FS_REQUIRED_ENTITLEMENT_SOURCE"),
+        ("1", "test.entitlements", None, "did not register"),
+        ("0", "test.entitlements", "wrong.entitlements", "did not register"),
+        ("1", "test.entitlements", "test.entitlements", None),
+        ("0", "", None, None),
+    ],
+)
+def test_managed_storage_requires_entitlement_source_on_startup(
+    monkeypatch, required, source, owner, error
+) -> None:
+    from core.application.settings import artifact_storage_quota as quota_runtime
+
+    monkeypatch.setenv("FS_ENTITLEMENTS_REQUIRED", required)
+    monkeypatch.setenv("FS_REQUIRED_ENTITLEMENT_SOURCE", source)
+    monkeypatch.setattr(
+        quota_runtime, "runtime_artifact_storage_quota", quota_runtime.ArtifactStorageQuota()
+    )
+    service = SimpleNamespace(source_owner=owner)
+    if error:
+        with pytest.raises(RuntimeError, match=error):
+            quota_runtime.configure_artifact_storage_quota(service, dsn="runtime-dsn")
+    else:
+        quota_runtime.configure_artifact_storage_quota(service, dsn="runtime-dsn")
+        assert quota_runtime.runtime_artifact_storage_quota.dsn == "runtime-dsn"
+
+
+def test_storage_factory_binds_the_runtime_quota_to_the_dataset_plane_only(monkeypatch) -> None:
+    from core.application.settings import artifact_storage_quota as quota_runtime
+
+    runtime_quota = quota_runtime.ArtifactStorageQuota()
+    monkeypatch.setattr(quota_runtime, "runtime_artifact_storage_quota", runtime_quota)
+    adapter = InMemoryObjectStorage()
+    environ = {"ARTIFACT_STORAGE_BACKEND": "memory"}
+
+    plane = build_artifact_storage(
+        create_storage_adapter=lambda _config: adapter,
+        artifact_plane_factory=ArtifactDatasetPlane,
+        environ=environ,
+    )
+    assert plane._storage_quota is runtime_quota
+    assert plane._storage is adapter
+    assert (
+        build_artifact_storage(
+            create_storage_adapter=lambda _config: adapter,
+            artifact_plane_factory=lambda *, storage: storage,
+            environ=environ,
+        )
+        is adapter
+    )
+
+
+def test_release_clears_ledger_without_reading_current_plan(monkeypatch) -> None:
+    from contextlib import nullcontext
+
+    from core.application.settings.artifact_storage_quota import ArtifactStorageQuota
+
+    policy = ArtifactStorageQuota(required_source="tenant_policy")
+    policy.dsn = "runtime-dsn"
+    policy.entitlements = SimpleNamespace(
+        source_owner="tenant_policy",
+        limit=MagicMock(side_effect=RuntimeError("Current plan temporarily unavailable")),
+    )
+    release = MagicMock()
+    monkeypatch.setattr(policy, "ledger", lambda: nullcontext(SimpleNamespace(release=release)))
+    policy.release({"account_id": "9710a0e9-069d-4949-b2d0-59801f181afb"}, "artifacts/removed")
+    release.assert_called_once_with("9710a0e9-069d-4949-b2d0-59801f181afb", "artifacts/removed")
+    policy.entitlements.limit.assert_not_called()

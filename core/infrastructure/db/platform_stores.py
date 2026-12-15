@@ -11,6 +11,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import ClassVar
 
+from core.application.auth.pat_issuance_policy import PatIssuancePolicyMixin
 from core.application.notifications.repository import NotificationRepositoryMixin
 from core.application.projects.connection_repository import ProjectConnectionRepositoryMixin
 from core.infrastructure.db.logger_dashboard_rollups_mixin import LoggerDashboardRollupsMixin
@@ -167,6 +168,7 @@ class PlatformIdentityStore(
     PlatformLoggerActionAuditMixin,
     PlatformLoggerCommandAuditMixin,
     PlatformLoggerExtensionsAccountsMixin,
+    PatIssuancePolicyMixin,
     PlatformLoggerProviderIntegrationsMixin,
 ):
     """Accounts, credentials, extension installs, and extension runtime records.
@@ -196,6 +198,7 @@ class PlatformIntegrationStore(
     ProjectConnectionRepositoryMixin,
     NotificationRepositoryMixin,
     PlatformLoggerExtensionsAccountsMixin,
+    PatIssuancePolicyMixin,
     PlatformLoggerLifecycleProjectsMixin,
 ):
     """Provider, connector, extension, and owning-project persistence."""
@@ -211,6 +214,7 @@ class PlatformInboundPollingStore(
     ProjectConnectionRepositoryMixin,
     NotificationRepositoryMixin,
     PlatformLoggerExtensionsAccountsMixin,
+    PatIssuancePolicyMixin,
     PlatformLoggerEventsDispatchMixin,
     PlatformLoggerLifecycleProjectsMixin,
 ):
@@ -245,6 +249,7 @@ class PlatformProviderWebhookStore(
     ProjectConnectionRepositoryMixin,
     NotificationRepositoryMixin,
     PlatformLoggerExtensionsAccountsMixin,
+    PatIssuancePolicyMixin,
     PlatformLoggerEventsDispatchMixin,
     PlatformLoggerLifecycleProjectsMixin,
 ):
@@ -271,6 +276,7 @@ class PlatformLifecycleStore(
     PlatformLoggerScheduledLocksMixin,
     PlatformLoggerScheduledProvidersMixin,
     PlatformLoggerExtensionsAccountsMixin,
+    PatIssuancePolicyMixin,
     PlatformLoggerPolicyProjectsMixin,
     PlatformLoggerLifecycleProjectsMixin,
     LoggerDashboardRollupsMixin,
@@ -300,6 +306,7 @@ class PlatformObservabilityStore(
     PlatformLoggerActivityMixin,
     PlatformLoggerDecisionsMixin,
     PlatformLoggerExtensionsAccountsMixin,
+    PatIssuancePolicyMixin,
     PlatformLoggerEventsDispatchMixin,
     LoggerDashboardRollupsMixin,
     PlatformLoggerTraceMixin,

@@ -117,7 +117,7 @@ def test_operations_receive_the_operation_store_not_the_lifecycle_one() -> None:
     service = create_extension_binding_service(
         get_logger=lambda: lifecycle_store,
         get_operation_store=lambda: operation_store,
-        resolve_extension_runtime_record=lambda _extension_id: (None, None),
+        resolve_extension_runtime_record=lambda _extension_id, **_kwargs: (None, None),
         extension_identifier=lambda _extension: "",
         extension_operation_handler_mode=lambda *_a, **_k: "extension",
         extension_operation_failure_status=lambda _extension: 500,
@@ -154,15 +154,3 @@ def test_the_api_composition_gives_operations_the_integration_store() -> None:
     # The runtime record carries the store an operation persists through.
     assert "get_logger_only=get_integration_store" in binding
     assert "get_logger_only=get_identity_store" not in binding
-
-
-def test_the_split_http_runtime_composition_gives_operations_the_integration_store() -> None:
-    source = (ROOT / "core/infrastructure/runtime/http_app_request_helpers.py").read_text(
-        encoding="utf-8"
-    )
-    binding = source.split("build_extension_binding_service_factory(", 1)[1].split(
-        "extension_identifier=", 1
-    )[0]
-
-    assert "get_operation_store=lambda: _get_integration_store()" in binding
-    assert "get_logger=lambda: _get_identity_store()" in binding

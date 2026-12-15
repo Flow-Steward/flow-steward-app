@@ -28,6 +28,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from core.application.jobs.workflow_launch_admission import WorkflowLaunchLimitedError
+from core.application.registry.workflow_account import account_scope_if_named, workflow_owner
 from core.infrastructure.db.db_pool import (
     register_transaction_after_commit,
     transaction_after_commit_supported,
@@ -41,6 +43,7 @@ MAX_DISPATCH_ATTEMPTS = 10
 #: The sweep leaves a record alone this long after it was written or last tried.
 SWEEP_MIN_AGE_SECONDS = 30
 SWEEP_BATCH_SIZE = 100
+_MAX_LAUNCH_DEFER_SECONDS = 600
 
 #: Test-only fault injection: name -> callable run at that point.
 FAULT_POINTS: dict[str, Callable[[], None]] = {}
@@ -197,6 +200,8 @@ _RECORD_COLUMNS = (
     "source_id",
     "trigger_display_name",
     "trigger_type_id",
+    "account_id",
+    "quota_deferral_expired",
 )
 
 
@@ -207,13 +212,16 @@ def _load_record(bl: Any, delivery_key: str) -> dict[str, Any]:
             SELECT d.delivery_key, d.project_id::text, d.provider_key, d.workflow_id,
                    d.trigger_id, d.connection_id, d.config_generation, d.status,
                    d.job_id::text, d.attempts, i.event_type, i.payload, i.source_id,
-                   t.display_name, t.trigger_type_id
+                   t.display_name, t.trigger_type_id, i.account_id::text,
+                   (d.reason IN ('tenant_queue_full', 'tenant_launch_rate_limited')
+                    AND d.created_at <= statement_timestamp()
+                        - (%s * INTERVAL '1 second')) AS quota_deferral_expired
               FROM provider_event_dispatches d
               JOIN provider_event_inbox i ON i.event_row_id = d.event_row_id
               LEFT JOIN workflow_provider_triggers t ON t.trigger_id::text = d.trigger_id
              WHERE d.delivery_key = %s
             """,
-            (delivery_key,),
+            (_MAX_LAUNCH_DEFER_SECONDS, delivery_key),
         )
         row = cur.fetchone()
     if not row:
@@ -248,6 +256,41 @@ def _record_attempt_failure(bl: Any, delivery_key: str, reason: str) -> None:
             """,
             (reason[:2000], MAX_DISPATCH_ATTEMPTS, delivery_key),
         )
+
+
+def _defer_dispatch_for_launch_limit(bl: Any, delivery_key: str, reason: str) -> str:
+    """Keep the original delivery pending within the sweep's age/attempt bounds."""
+    with bl.conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE provider_event_dispatches
+               SET attempts = attempts + 1,
+                   reason = CASE WHEN attempts + 1 >= %s
+                                      OR created_at <= statement_timestamp()
+                                          - (%s * INTERVAL '1 second')
+                                 THEN 'skipped_by_launch_limit' ELSE %s END,
+                   status = CASE WHEN attempts + 1 >= %s
+                                      OR created_at <= statement_timestamp()
+                                          - (%s * INTERVAL '1 second')
+                                 THEN 'failed' ELSE 'pending' END,
+                   updated_at = statement_timestamp()
+             WHERE delivery_key = %s AND status = 'pending'
+            RETURNING status
+            """,
+            (
+                MAX_DISPATCH_ATTEMPTS,
+                _MAX_LAUNCH_DEFER_SECONDS,
+                reason,
+                MAX_DISPATCH_ATTEMPTS,
+                _MAX_LAUNCH_DEFER_SECONDS,
+                delivery_key,
+            ),
+        )
+        row = cur.fetchone()
+    if not row:
+        return "deduplicated"
+    status = row["status"] if isinstance(row, dict) else row[0]
+    return "skipped" if status == "failed" else "deferred"
 
 
 def accept_dispatch_in_job_transaction(conn: Any, job_id: str, *, record: dict[str, Any]) -> None:
@@ -289,9 +332,9 @@ def accept_dispatch_in_job_transaction(conn: Any, job_id: str, *, record: dict[s
             if int(generation) != int(record.get("config_generation") or 0):
                 raise DispatchRejected("config_generation_changed")
         cur.execute(
-            "SELECT 1 FROM registry_workflows WHERE workflow_id = %s AND deleted_at IS NULL "
-            "FOR SHARE",
-            (_text(record.get("workflow_id")),),
+            "SELECT 1 FROM registry_workflows WHERE workflow_id = %s AND account_id = %s "
+            "AND deleted_at IS NULL FOR SHARE",
+            (_text(record.get("workflow_id")), workflow_owner(record.get("account_id"))),
         )
         if cur.fetchone() is None:
             raise DispatchRejected("trigger_inactive")
@@ -361,6 +404,24 @@ def dispatch_provider_event(
     enqueue_task_fn: Any,
 ) -> dict[str, Any]:
     """Start the workflow of one pending dispatch record, at most once."""
+    record = _load_record(bl, delivery_key)
+    if not record:
+        return {"delivery_key": delivery_key, "status": "missing"}
+    # No request or job is bound here (worker poll, sweep, public webhook): the
+    # event's own account names every registry read of this start (ADR 0020, C5).
+    with account_scope_if_named(record.get("account_id")):
+        return _dispatch_loaded_record(
+            bl, record, delivery_key=delivery_key, enqueue_task_fn=enqueue_task_fn
+        )
+
+
+def _dispatch_loaded_record(
+    bl: Any,
+    record: dict[str, Any],
+    *,
+    delivery_key: str,
+    enqueue_task_fn: Any,
+) -> dict[str, Any]:
     # Imported here: the registry/launch stack is heavy and this module is also
     # imported by the poll transaction, which only records.
     from core.application.registry.workflow_contract_service import WorkflowInterfaceService
@@ -372,9 +433,6 @@ def dispatch_provider_event(
     )
     from core.application.workflows.workflow_start_runtime import enqueue_workflow_start
 
-    record = _load_record(bl, delivery_key)
-    if not record:
-        return {"delivery_key": delivery_key, "status": "missing"}
     workflow_id = _text(record.get("workflow_id"))
     trigger_id = _text(record.get("trigger_id"))
     outcome: dict[str, Any] = {
@@ -388,6 +446,9 @@ def dispatch_provider_event(
             "status": "deduplicated" if record.get("status") == "accepted" else "skipped",
             "job_id": _text(record.get("job_id")),
         }
+    if record.get("quota_deferral_expired"):
+        _mark_failed(bl, delivery_key, "skipped_by_launch_limit")
+        return {**outcome, "status": "skipped", "reason": "skipped_by_launch_limit"}
     provider_key = _text(record.get("provider_key"))
     project_id = _text(record.get("project_id"))
     event_type = _text(record.get("event_type"))
@@ -468,6 +529,14 @@ def dispatch_provider_event(
             return {**outcome, "status": "skipped", "reason": exc.reason}
         current = _load_record(bl, delivery_key)
         return {**outcome, "status": "deduplicated", "job_id": _text(current.get("job_id"))}
+    except WorkflowLaunchLimitedError as exc:
+        reason = str(exc.payload["code"])
+        status = _defer_dispatch_for_launch_limit(bl, delivery_key, reason)
+        return {
+            **outcome,
+            "status": status,
+            "reason": "skipped_by_launch_limit" if status == "skipped" else reason,
+        }
     except Exception as exc:
         _record_attempt_failure(bl, delivery_key, f"enqueue_failed: {exc}")
         logger.warning("Provider event %s did not start its workflow: %s", delivery_key, exc)

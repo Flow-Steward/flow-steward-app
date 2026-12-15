@@ -1,7 +1,7 @@
 /* eslint-disable testing-library/no-node-access, testing-library/no-container -- review fields are addressed by their data-field frame. */
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router";
 
 import { useHasCapability } from "@/lib/auth/capabilities";
 import { fetchArrayBuffer, fetchJson } from "@/lib/http/client";
@@ -443,6 +443,30 @@ describe("OperatorJobPage review", () => {
     expect(screen.getByTestId("review-original")).toBeInTheDocument();
   });
 
+  it("shows no decision buttons while the gate is loading, nor after it says another person decides", async () => {
+    let resolveReview!: (value: JobReview) => void;
+    const pendingReview = new Promise<JobReview>((resolve) => {
+      resolveReview = resolve;
+    });
+    const served = mockedFetchJson.getMockImplementation();
+    mockedFetchJson.mockImplementation((input, init) =>
+      new URL(String(input), "https://example.test").pathname === "/api/v2/jobs/j3/review"
+        ? (pendingReview as never)
+        : served!(input, init),
+    );
+    renderPage();
+    await waitFor(() => expect(mockedFetchJson.mock.calls.some(([input]) => String(input).startsWith("/api/v2/jobs/j3/review"))).toBe(true));
+    expect(screen.queryByTestId("review-approve")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("review-reject")).not.toBeInTheDocument();
+    const assigned = review("j3");
+    assigned.gate = { ...assigned.gate!, can_decide: false, approvers: [{ username: "ann", display_name: "Ann Example" }] };
+    resolveReview(assigned);
+    await screen.findByTestId("operator-review");
+    expect(screen.queryByTestId("review-approve")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("review-reject")).not.toBeInTheDocument();
+    expect(screen.getByTestId("review-waiting-for")).toHaveTextContent("Waiting for Ann Example to decide.");
+  });
+
   it("tells someone without access to the deep review only that it waits", async () => {
     reviews.j3 = review("j3", "none", { review_job_id: null, gate: null });
     renderPage();
@@ -471,8 +495,32 @@ describe("OperatorJobPage review", () => {
     expect(around?.searchParams.has("page")).toBe(false);
   });
 
+  it("removes the original when the same job address is opened in another section", async () => {
+    const read = mockedFetchJson.getMockImplementation();
+    mockedFetchJson.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), "https://example.test");
+      if (url.pathname.endsWith("/wf.other/section")) return SECTION as never;
+      if (url.pathname.endsWith("/review") && url.searchParams.get("workflow_id") === "wf.other") {
+        throw new HttpError({ status: 404, url: String(input), payload: {} });
+      }
+      return read!(input, init);
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+    const other = "/projects/p1/workflows/wf.other/work/jobs/j3";
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/projects/p1/workflows/wf.contracts/work/jobs/j3"]}>
+      <Link to={other}>Other section</Link>
+      <Routes><Route path="/projects/:projectId/workflows/:workflowId/work/jobs/:jobId" element={<OperatorJobPage />} /></Routes>
+    </MemoryRouter></QueryClientProvider>);
+
+    await waitFor(() => expect(screen.getByRole("img", { name: "page-1.png" })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("link", { name: "Other section" }));
+    expect(screen.queryByRole("img", { name: "page-1.png" })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("This section is not available.")).toBeInTheDocument());
+    expect(screen.queryByTestId("operator-review")).not.toBeInTheDocument();
+  });
+
   it("loads the next job's review ahead", async () => {
-    renderPage();
+    const view = renderPage();
     await screen.findByTestId("operator-review");
 
     await waitFor(() =>
@@ -482,6 +530,8 @@ describe("OperatorJobPage review", () => {
     const reads = mockedFetchJson.mock.calls.map(([input]) => new URL(String(input), "https://example.test")).filter((url) => url.pathname.endsWith("/review"));
     expect(reads.every((url) => url.searchParams.get("project_id") === "p1" && url.searchParams.get("workflow_id") === "wf.contracts")).toBe(true);
     await waitFor(() => expect(document.head.querySelector('link[rel="prefetch"][href="/api/jobs/j4-child/artifacts/art-1/preview"]')).not.toBeNull());
+    view.unmount();
+    expect(document.head.querySelector('link[rel="prefetch"][href="/api/jobs/j4-child/artifacts/art-1/preview"]')).toBeNull();
   });
 });
 

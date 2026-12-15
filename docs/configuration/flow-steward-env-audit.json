@@ -1134,6 +1134,25 @@
     "variable_name": "CONTROL_PLANE_INSTANCE_ID"
   },
   {
+    "canonical_name": "CORE_ROOT",
+    "code_read_locations": [
+      "core/entrypoints/cli/scripts/start_server.sh"
+    ],
+    "conditional_groups": [],
+    "default_example_value": "",
+    "documented_sources": [],
+    "environments": [
+      "production",
+      "local_development"
+    ],
+    "notes": "used but undocumented in .env.example surfaces",
+    "owning_subsystem": "runtime",
+    "required": false,
+    "retired_alias_names": [],
+    "secret": false,
+    "variable_name": "CORE_ROOT"
+  },
+  {
     "canonical_name": "COV_FAIL_UNDER",
     "code_read_locations": [
       "core/entrypoints/cli/scripts/coverage_rebaseline.sh"
@@ -2999,6 +3018,7 @@
       "core/application/tooling/quality/reuse_smoke.py",
       "tests/_disposable_db.py",
       "tests/_xdist_isolation.py",
+      "tests/integration/test_account_execution_lease_postgres.py",
       "tests/integration/test_rs5_003_external_effect_rework.py",
       "tests/integration/test_rs5_010_workspace_connections.py",
       "tests/integration/test_scheduled_job_overlap_postgres.py",
@@ -5140,6 +5160,7 @@
       "tests/e2e/conftest.py",
       "tests/e2e/retry_step_helpers.py",
       "tests/e2e/test_job_timeout_enforcement.py",
+      "tests/integration/test_account_execution_lease_postgres.py",
       "tests/integration/test_extension_callback_replay_postgres.py",
       "tests/integration/test_rs5_005_worker_identity.py",
       "tests/integration/test_scheduled_job_overlap_postgres.py",
@@ -5470,6 +5491,7 @@
       "core/application/extensions/url_safety.py",
       "core/entrypoints/cli/compact_container_cli.py",
       "core/entrypoints/cli/doctor.py",
+      "core/entrypoints/cli/ops/platform_modules.py",
       "core/infrastructure/monitoring/docker_containers.py",
       "core/infrastructure/runtime/app_lifecycle_runtime.py",
       "core/infrastructure/runtime_containers.py",
@@ -5787,6 +5809,30 @@
     "retired_alias_names": [],
     "secret": false,
     "variable_name": "FS_EMBEDDED_IMAGE_ROLE"
+  },
+  {
+    "canonical_name": "FS_ENTITLEMENTS_REQUIRED",
+    "code_read_locations": [
+      "core/application/settings/artifact_storage_quota.py",
+      "infra/docker/docker-compose.compact.yaml",
+      "infra/docker/docker-compose.prod.yaml",
+      "infra/docker/docker-compose.yaml"
+    ],
+    "conditional_groups": [
+      "core_runtime"
+    ],
+    "default_example_value": "",
+    "documented_sources": [],
+    "environments": [
+      "production",
+      "local_development"
+    ],
+    "notes": "Requires a designated entitlement source at startup in the app, worker, and control roles. Set FS_REQUIRED_ENTITLEMENT_SOURCE to the owning platform module ID.; used but undocumented in .env.example surfaces",
+    "owning_subsystem": "runtime",
+    "required": false,
+    "retired_alias_names": [],
+    "secret": false,
+    "variable_name": "FS_ENTITLEMENTS_REQUIRED"
   },
   {
     "canonical_name": "FS_ENV_FILE",
@@ -6593,6 +6639,44 @@
     "variable_name": "FS_FILE_STORAGE"
   },
   {
+    "canonical_name": "FS_FORWARDED_TRUST_MODE",
+    "code_read_locations": [],
+    "conditional_groups": [
+      "core_runtime"
+    ],
+    "default_example_value": "",
+    "documented_sources": [],
+    "environments": [
+      "production",
+      "local_development"
+    ],
+    "notes": "Which proxy may name the client address (bundled_proxy, proxy_network, host_gateway, operator); set by the ingress Compose overlays, ADR 0029 amendment 2026-11-27. Unset keeps the unmanaged trust; on Compact it means operator.; registry-managed metadata only",
+    "owning_subsystem": "runtime",
+    "required": false,
+    "retired_alias_names": [],
+    "secret": false,
+    "variable_name": "FS_FORWARDED_TRUST_MODE"
+  },
+  {
+    "canonical_name": "FS_FORWARDED_TRUST_PEER",
+    "code_read_locations": [],
+    "conditional_groups": [
+      "core_runtime"
+    ],
+    "default_example_value": "",
+    "documented_sources": [],
+    "environments": [
+      "production",
+      "local_development"
+    ],
+    "notes": "Name resolved for FS_FORWARDED_TRUST_MODE: the bundled proxy's service name, or the runtime's own alias on the proxy network; set by the ingress Compose overlays.; registry-managed metadata only",
+    "owning_subsystem": "runtime",
+    "required": false,
+    "retired_alias_names": [],
+    "secret": false,
+    "variable_name": "FS_FORWARDED_TRUST_PEER"
+  },
+  {
     "canonical_name": "FS_FRONTEND_BUILD_IMAGE",
     "code_read_locations": [],
     "conditional_groups": [
@@ -7177,7 +7261,7 @@
   {
     "canonical_name": "FS_LOCAL_AUTH_ENABLED",
     "code_read_locations": [
-      "core/entrypoints/api/route_registration.py",
+      "core/entrypoints/api/route_registration_app_state.py",
       "core/infrastructure/runtime/http_app_auth_runtime.py",
       "infra/docker/docker-compose.prod.yaml",
       "infra/docker/docker-compose.yaml"
@@ -7618,6 +7702,7 @@
     "canonical_name": "FS_MCP_FORWARD_SECRET",
     "code_read_locations": [
       "core/application/auth/inbound_oauth_policy.py",
+      "core/entrypoints/api/auth_users_introspection.py",
       "core/entrypoints/mcp/server_api_auth.py",
       "infra/docker/docker-compose.prod.yaml",
       "infra/docker/docker-compose.yaml"
@@ -8764,6 +8849,71 @@
     "variable_name": "FS_PIP_AUDIT_REQUIREMENTS_SEMGREP"
   },
   {
+    "canonical_name": "FS_PLATFORM_MODULES_ROOT",
+    "code_read_locations": [
+      "core/infrastructure/platform_modules/loader.py"
+    ],
+    "conditional_groups": [
+      "core_runtime"
+    ],
+    "default_example_value": "",
+    "documented_sources": [],
+    "environments": [
+      "production",
+      "local_development"
+    ],
+    "notes": "Overrides the directory of prepared platform modules (ADR 0082). Unset uses /run/flow-steward-runtime/platform-modules, which every runtime role reads; Compact child processes do not receive this override.; used but undocumented in .env.example surfaces",
+    "owning_subsystem": "runtime",
+    "required": false,
+    "retired_alias_names": [],
+    "secret": false,
+    "variable_name": "FS_PLATFORM_MODULES_ROOT"
+  },
+  {
+    "canonical_name": "FS_PLATFORM_MODULE_SETTINGS",
+    "code_read_locations": [
+      "infra/docker/docker-compose.compact.yaml",
+      "infra/docker/docker-compose.prod.yaml",
+      "infra/docker/docker-compose.yaml"
+    ],
+    "conditional_groups": [
+      "core_runtime"
+    ],
+    "default_example_value": "",
+    "documented_sources": [],
+    "environments": [
+      "production",
+      "local_development"
+    ],
+    "notes": "Rendered by flow-steward config apply and ./install.sh --setting from the FS_MODULE_* settings the operator set (ADR 0082): base64: followed by the base64 of a JSON object of name to value. The app, worker and control roles publish the names their active platform modules declare. Never edit it by hand; set a module setting with flow-steward config set FS_MODULE_NAME=VALUE.; used but undocumented in .env.example surfaces",
+    "owning_subsystem": "runtime",
+    "required": false,
+    "retired_alias_names": [],
+    "secret": false,
+    "variable_name": "FS_PLATFORM_MODULE_SETTINGS"
+  },
+  {
+    "canonical_name": "FS_PLATFORM_MODULE_STATUS_DIR",
+    "code_read_locations": [
+      "core/infrastructure/platform_modules/role_status.py"
+    ],
+    "conditional_groups": [
+      "core_runtime"
+    ],
+    "default_example_value": "",
+    "documented_sources": [],
+    "environments": [
+      "production",
+      "local_development"
+    ],
+    "notes": "Overrides the directory where each runtime role reports the platform modules it loaded (ADR 0082). Unset uses the container's own /dev/shm, fresh at every container start.; used but undocumented in .env.example surfaces",
+    "owning_subsystem": "runtime",
+    "required": false,
+    "retired_alias_names": [],
+    "secret": false,
+    "variable_name": "FS_PLATFORM_MODULE_STATUS_DIR"
+  },
+  {
     "canonical_name": "FS_PROCESS_METRICS_HOST",
     "code_read_locations": [
       "core/infrastructure/config/runtime_config.py",
@@ -9793,6 +9943,38 @@
     "variable_name": "FS_REMOTE_RUNTIME_RESPONSE_MAX_BYTES"
   },
   {
+    "canonical_name": "FS_REQUIRED_ENTITLEMENT_SOURCE",
+    "code_read_locations": [
+      "core/application/settings/artifact_storage_quota.py",
+      "core/application/tooling/ops/retention_cleanup.py",
+      "core/entrypoints/admin/settings_retention.py",
+      "core/entrypoints/api/app_factory.py",
+      "core/entrypoints/api/auth_route_bindings.py",
+      "core/entrypoints/api/route_registration_app_state.py",
+      "core/entrypoints/cli/control_process.py",
+      "core/entrypoints/cli/worker_process.py",
+      "core/infrastructure/runtime/worker/worker.py",
+      "infra/docker/docker-compose.compact.yaml",
+      "infra/docker/docker-compose.prod.yaml",
+      "infra/docker/docker-compose.yaml"
+    ],
+    "conditional_groups": [
+      "core_runtime"
+    ],
+    "default_example_value": "",
+    "documented_sources": [],
+    "environments": [
+      "production",
+      "local_development"
+    ],
+    "notes": "Platform module ID that must register the entitlement source before the app, worker, and control roles start. Required when FS_ENTITLEMENTS_REQUIRED is enabled. With a required owner, unknown accounts and unresolved concurrent_runs limits cannot acquire a new execution lease.; used but undocumented in .env.example surfaces",
+    "owning_subsystem": "runtime",
+    "required": false,
+    "retired_alias_names": [],
+    "secret": false,
+    "variable_name": "FS_REQUIRED_ENTITLEMENT_SOURCE"
+  },
+  {
     "canonical_name": "FS_RESTORE_PARITY_DSN",
     "code_read_locations": [
       "core/application/tooling/db/restore_parity_check.py"
@@ -10436,6 +10618,48 @@
     "variable_name": "FS_SCRIPTS_DIR"
   },
   {
+    "canonical_name": "FS_SECRET_BACKEND_POLICY",
+    "code_read_locations": [
+      "core/infrastructure/security/secret_backend_policy.py"
+    ],
+    "conditional_groups": [
+      "core_security_auth"
+    ],
+    "default_example_value": "",
+    "documented_sources": [],
+    "environments": [
+      "production",
+      "local_development"
+    ],
+    "notes": "Operator allowlist, as JSON, of the secret storage configurations each account may use (ADR 0066 amendment 2026-11-27). Unset leaves the installation account unrestricted and gives other accounts no external secret storage; an unreadable policy refuses every external configuration.; used but undocumented in .env.example surfaces",
+    "owning_subsystem": "runtime",
+    "required": false,
+    "retired_alias_names": [],
+    "secret": false,
+    "variable_name": "FS_SECRET_BACKEND_POLICY"
+  },
+  {
+    "canonical_name": "FS_SECRET_BACKEND_POLICY_FILE",
+    "code_read_locations": [
+      "core/infrastructure/security/secret_backend_policy.py"
+    ],
+    "conditional_groups": [
+      "core_security_auth"
+    ],
+    "default_example_value": "",
+    "documented_sources": [],
+    "environments": [
+      "production",
+      "local_development"
+    ],
+    "notes": "Path to a file holding the FS_SECRET_BACKEND_POLICY JSON; FS_SECRET_BACKEND_POLICY wins when both are set.; used but undocumented in .env.example surfaces",
+    "owning_subsystem": "runtime",
+    "required": false,
+    "retired_alias_names": [],
+    "secret": false,
+    "variable_name": "FS_SECRET_BACKEND_POLICY_FILE"
+  },
+  {
     "canonical_name": "FS_SECRET_KEY",
     "code_read_locations": [
       "core/application/auth/oauth_client.py",
@@ -10468,6 +10692,48 @@
     "retired_alias_names": [],
     "secret": true,
     "variable_name": "FS_SECRET_KEY"
+  },
+  {
+    "canonical_name": "FS_SECRET_STORAGE_PROBE_MAX_ATTEMPTS",
+    "code_read_locations": [
+      "core/application/secrets/backend_service.py"
+    ],
+    "conditional_groups": [
+      "core_security_auth"
+    ],
+    "default_example_value": "",
+    "documented_sources": [],
+    "environments": [
+      "production",
+      "local_development"
+    ],
+    "notes": "How many secret storage adopt or check probes one account may make within FS_SECRET_STORAGE_PROBE_WINDOW_SECONDS (ADR 0066 amendment 2026-11-27).; used but undocumented in .env.example surfaces",
+    "owning_subsystem": "runtime",
+    "required": false,
+    "retired_alias_names": [],
+    "secret": false,
+    "variable_name": "FS_SECRET_STORAGE_PROBE_MAX_ATTEMPTS"
+  },
+  {
+    "canonical_name": "FS_SECRET_STORAGE_PROBE_WINDOW_SECONDS",
+    "code_read_locations": [
+      "core/application/secrets/backend_service.py"
+    ],
+    "conditional_groups": [
+      "core_security_auth"
+    ],
+    "default_example_value": "",
+    "documented_sources": [],
+    "environments": [
+      "production",
+      "local_development"
+    ],
+    "notes": "Window, in seconds, of the per-account secret storage probe limit.; used but undocumented in .env.example surfaces",
+    "owning_subsystem": "runtime",
+    "required": false,
+    "retired_alias_names": [],
+    "secret": false,
+    "variable_name": "FS_SECRET_STORAGE_PROBE_WINDOW_SECONDS"
   },
   {
     "canonical_name": "FS_SECURITY_POSTURE_ENABLED",
@@ -15899,6 +16165,25 @@
     "retired_alias_names": [],
     "secret": false,
     "variable_name": "PYTHON"
+  },
+  {
+    "canonical_name": "PYTHONPATH",
+    "code_read_locations": [
+      "core/entrypoints/cli/scripts/start_server.sh"
+    ],
+    "conditional_groups": [],
+    "default_example_value": "",
+    "documented_sources": [],
+    "environments": [
+      "production",
+      "local_development"
+    ],
+    "notes": "used but undocumented in .env.example surfaces",
+    "owning_subsystem": "runtime",
+    "required": false,
+    "retired_alias_names": [],
+    "secret": false,
+    "variable_name": "PYTHONPATH"
   },
   {
     "canonical_name": "PYTHONPYCACHEPREFIX",

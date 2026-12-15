@@ -80,8 +80,10 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/entrypoints/cli/lifecycle_click_app.py \
     core/entrypoints/cli/bootstrap_recovery.py \
     core/entrypoints/cli/lifecycle_lock_probe.py \
+    core/entrypoints/cli/lifecycle_readiness_checks.py \
     core/entrypoints/cli/lifecycle_runtime.py \
     core/entrypoints/cli/maintenance_adapters.py \
+    core/entrypoints/cli/module_settings_source.py \
     core/entrypoints/cli/clone_composition.py \
     core/entrypoints/cli/compact_platform_runtime.py \
     core/entrypoints/cli/doctor.py \
@@ -134,14 +136,24 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs core/application/extensions/identity.py c
 COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/application/extensions/artifact_dataset_plane_v2.py \
     core/application/extensions/artifact_dataset_operations.py \
+    core/application/extensions/artifact_plane_storage_bodies.py \
     core/application/extensions/artifact_plane_values.py \
+    core/application/extensions/artifact_presentation.py \
     core/application/extensions/artifact_retention.py \
+    core/application/extensions/artifact_storage.py \
     core/application/extensions/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs core/application/installer/ core/application/installer/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs core/application/doctor/ core/application/doctor/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs \
+    core/application/jobs/generated_result_cleanup.py \
+    core/application/jobs/job_artifact_access.py \
+    core/application/jobs/job_invocation_artifacts.py \
+    core/application/jobs/public_approval_serializer.py \
+    core/application/jobs/public_secret_redaction.py \
     core/application/jobs/schema_metadata.py \
+    core/application/jobs/workflow_identity.py \
     core/application/jobs/workflow_run_models.py \
+    core/application/jobs/workflow_run_projection.py \
     core/application/jobs/workflow_wait_contract.py \
     core/application/jobs/artifact_cleanup_runtime.py \
     core/application/jobs/artifact_cleanup_recovery.py \
@@ -155,10 +167,12 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs core/application/management/command_model
 COPY --chmod=u=rwX,go=rX --chown=fs:fs core/application/management/project_policy_validation.py core/application/management/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/application/registry/__init__.py \
+    core/application/registry/account_references.py \
     core/application/registry/builder_metadata.py \
     core/application/registry/catalog_categories.py \
     core/application/registry/identifier_keys.py \
     core/application/registry/tool_manifest.py \
+    core/application/registry/workflow_account.py \
     core/application/registry/workflow_contract.py \
     core/application/registry/workflow_contract_shape.py \
     core/application/registry/
@@ -195,17 +209,22 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/application/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/application/auth/account_memberships.py \
+    core/application/auth/account_owner.py \
     core/application/auth/audit.py \
     core/application/auth/local_credentials.py \
+    core/application/auth/membership_roles.py \
     core/application/auth/password.py \
     core/application/auth/password_policy.py \
+    core/application/auth/pat_issuance_policy.py \
     core/application/auth/principal.py \
     core/application/auth/resolve.py \
     core/application/auth/scope_contracts.py \
+    core/application/auth/user_lifecycle_lock.py \
     core/application/auth/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/application/extensions/release_membership_lock.py \
     core/application/extensions/projected_dataset_bridge.py \
+    core/application/extensions/semver.py \
     core/application/extensions/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/application/jobs/job_lifecycle_repository.py \
@@ -215,6 +234,11 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs \
 COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/application/management/scope.py \
     core/application/management/
+COPY --chmod=u=rwX,go=rX --chown=fs:fs \
+    core/application/settings/__init__.py \
+    core/application/settings/platform_contracts.py \
+    core/application/settings/retention_policy.py \
+    core/application/settings/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/application/observability/job_trace_context.py \
     core/application/observability/llm_usage.py \
@@ -240,8 +264,10 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/application/registry/agent_relationship_errors.py \
     core/application/registry/builtin_mcp_tools.py \
     core/application/registry/builtin_standard_tools.py \
+    core/application/registry/catalog_owner.py \
     core/application/registry/db_store.py \
     core/application/registry/db_store_agent_contract_mixin.py \
+    core/application/registry/db_store_agent_relationships_mixin.py \
     core/application/registry/db_store_agents_mixin.py \
     core/application/registry/db_store_blocks_mixin.py \
     core/application/registry/db_store_common.py \
@@ -251,6 +277,7 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/application/registry/db_store_datasets_mixin.py \
     core/application/registry/db_store_guardrails_mixin.py \
     core/application/registry/db_store_projected_skills_mixin.py \
+    core/application/registry/db_store_restore_payloads_mixin.py \
     core/application/registry/db_store_revisions_mixin.py \
     core/application/registry/db_store_tools_mixin.py \
     core/application/registry/db_store_skills_mixin.py \
@@ -260,6 +287,7 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/application/registry/step_skill_resolution.py \
     core/application/registry/workflow_definition_rows.py \
     core/application/registry/workflow_lookup.py \
+    core/application/registry/workflow_step_row_values.py \
     core/application/registry/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/application/reports/activity_repository.py \
@@ -317,6 +345,7 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/infrastructure/db/logger_scheduled_providers_common.py \
     core/infrastructure/db/logger_scheduled_providers_mixin.py \
     core/infrastructure/db/logger_trace_mixin.py \
+    core/infrastructure/db/membership_role_reader.py \
     core/infrastructure/db/platform_logger.py \
     core/infrastructure/db/platform_logger_action_audit_mixin.py \
     core/infrastructure/db/platform_logger_activity_mixin.py \
@@ -338,6 +367,7 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/infrastructure/db/step_replay_store.py \
     core/infrastructure/db/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs \
+    core/infrastructure/security/forwarded_trust.py \
     core/infrastructure/security/path_containment.py \
     core/infrastructure/security/prompt_safety.py \
     core/infrastructure/security/secret_reference.py \
@@ -347,9 +377,10 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs core/application/projects/connection_repo
 COPY --chmod=u=rwX,go=rX --chown=fs:fs core/application/notifications/repository.py core/application/notifications/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs core/application/workflows/workflow_reaction_scope_repository.py core/application/workflows/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs core/infrastructure/db/psycopg_runtime/ core/infrastructure/db/psycopg_runtime/
-COPY --chmod=u=rwX,go=rX --chown=fs:fs core/infrastructure/extension_runtime/package_identity.py core/infrastructure/extension_runtime/object_storage.py core/infrastructure/extension_runtime/
+COPY --chmod=u=rwX,go=rX --chown=fs:fs core/infrastructure/extension_runtime/package_identity.py core/infrastructure/extension_runtime/object_storage.py core/infrastructure/extension_runtime/artifact_plane_storage_quota.py core/infrastructure/extension_runtime/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs core/infrastructure/installer/ core/infrastructure/installer/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs core/infrastructure/lifecycle/ core/infrastructure/lifecycle/
+COPY --chmod=u=rwX,go=rX --chown=fs:fs core/infrastructure/platform_modules/ core/infrastructure/platform_modules/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs core/infrastructure/release/ core/infrastructure/release/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs db/schema/ db/schema/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs db/migrations/ db/migrations/

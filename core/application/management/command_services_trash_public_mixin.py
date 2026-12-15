@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 from .command_services_common import *  # NOSONAR
+from .command_services_trash_dependency_guards_mixin import (
+    TrashLifecycleServiceDependencyGuardsMixin,
+)
 
 _MESSAGE_ACCESS_DENIED = "Access denied"
 
 
-class TrashLifecycleServicePublicMixin:
+class TrashLifecycleServicePublicMixin(TrashLifecycleServiceDependencyGuardsMixin):
     """Unified trash / restore / hard-delete for approved entity types."""
 
     def __init__(
@@ -20,6 +23,8 @@ class TrashLifecycleServicePublicMixin:
         begin_project_executor_quiescence: Callable[[str], bool] | None = None,
         end_project_executor_quiescence: Callable[[str], Any] | None = None,
         workflow_secret_default_service: Any | None = None,
+        get_account_storage_limit: Callable[[str], int | None] | None = None,
+        get_split_account_storage_state: Callable[[str], tuple[bool, bool]] | None = None,
     ):
         self._logger = get_logger
         self._audit_store = get_audit_store or get_logger
@@ -29,6 +34,8 @@ class TrashLifecycleServicePublicMixin:
         self._begin_project_executor_quiescence = begin_project_executor_quiescence
         self._end_project_executor_quiescence = end_project_executor_quiescence
         self._workflow_secret_default_service = workflow_secret_default_service
+        self._get_account_storage_limit = get_account_storage_limit
+        self._get_split_account_storage_state = get_split_account_storage_state
 
     @staticmethod
     def _reload_workflow_registry() -> None:
@@ -81,7 +88,7 @@ class TrashLifecycleServicePublicMixin:
         entity_type: str,
         entity_id: str,
         scope: ScopeContext,
-    ) -> None:
+    ) -> str | None:
         if entity_type in {"project", "workspace"}:
             self._require_lifecycle_root_in_scope(
                 bl,
@@ -89,7 +96,7 @@ class TrashLifecycleServicePublicMixin:
                 entity_id=str(entity_id),
                 scope=scope,
             )
-            return
+            return None
 
         table = str(cfg.get("table") or "").strip()
         id_col = str(cfg.get("id_col") or "").strip()
@@ -114,12 +121,14 @@ class TrashLifecycleServicePublicMixin:
                 table,
                 SQL_WHERE_PREFIX,
                 id_col,
-                " = %s LIMIT 1",
+                " = %s",
+                _trash_key_sql(cfg),
+                " LIMIT 1",
             ]
         )
         with bl.conn.cursor() as cur:
             try:
-                cur.execute(query, (entity_id,))
+                cur.execute(query, _trash_key_params(cfg, entity_id, scope.account_id))
             except Exception as exc:
                 if _is_invalid_uuid_lookup_error(exc):
                     raise ServiceNotFoundError(f"{entity_type} not found or not trashed") from exc
@@ -133,7 +142,7 @@ class TrashLifecycleServicePublicMixin:
         elif isinstance(row, (tuple, list)) and description and len(description) == len(row):
             payload = {description[idx]: row[idx] for idx in range(len(row))}
         else:
-            return
+            return None
 
         account_id = str(payload.get("account_id") or "").strip()
         tenant_id = str(payload.get("tenant_id") or "").strip()
@@ -146,7 +155,7 @@ class TrashLifecycleServicePublicMixin:
             scope_account_id = str(scope.account_id or DEFAULT_ACCOUNT_ID).strip()
             if not deployment_global or scope_account_id != DEFAULT_ACCOUNT_ID:
                 raise ServiceForbiddenError(_MESSAGE_ACCESS_DENIED)
-            return
+            return None
         if account_id and account_id != str(scope.account_id or "").strip():
             raise ServiceForbiddenError(_MESSAGE_ACCESS_DENIED)
         if tenant_id and tenant_id != str(scope.tenant_id or "").strip():
@@ -164,6 +173,7 @@ class TrashLifecycleServicePublicMixin:
             )
             if not workspace:
                 raise ServiceForbiddenError(_MESSAGE_ACCESS_DENIED)
+        return project_id or None
 
     def plan(
         self,
@@ -340,6 +350,19 @@ class TrashLifecycleServicePublicMixin:
                 )
                 or "Lifecycle selection has unresolved direct dependencies."
             )
+        if action_type == "hard_delete" and entity_type in {"project", "workspace"}:
+            project_ids = [
+                str(node["entity_id"])
+                for node in self._collect_project_root_nodes(plan_root)
+                if node.get("node_id") in effective_selected
+            ]
+            if entity_type == "workspace" and plan_root.get("node_id") in effective_selected:
+                project_ids = [
+                    str(project["id"])
+                    for project in self._list_workspace_projects_including_trashed(bl, entity_id)
+                    if project.get("id")
+                ]
+            self._require_projects_without_managed_jobs(bl, scope.account_id, project_ids)
         return self._execute_lifecycle_selection(
             bl,
             action_type=action_type,
@@ -389,8 +412,9 @@ class TrashLifecycleServicePublicMixin:
         if entity_type == "registry_tool":
             with bl.conn.cursor() as cur:
                 cur.execute(
-                    "SELECT implementation FROM registry_tools WHERE tool_id = %s AND deleted_at IS NULL",
-                    (str(entity_id),),
+                    "SELECT implementation FROM registry_tools"
+                    " WHERE owner_key = %s AND tool_id = %s AND deleted_at IS NULL",
+                    (str(resolved.account_id or ""), str(entity_id)),
                 )
                 raw = cur.fetchone()
             implementation = {}
@@ -427,6 +451,7 @@ class TrashLifecycleServicePublicMixin:
                 bl,
                 str(entity_id),
                 action="trashing",
+                owner_key=str(resolved.account_id or ""),
             )
         if entity_type == "registry_workflow":
             from core.application.workflows.workflow_trigger_lifecycle import retire_workflow
@@ -446,6 +471,7 @@ class TrashLifecycleServicePublicMixin:
                             entity_id=str(entity_id),
                             action="trash",
                             author=resolved.actor_name,
+                            owner_account_id=str(resolved.account_id or ""),
                             snapshot={
                                 **locked_snapshot,
                                 "lifecycle_action": "trash",
@@ -499,13 +525,15 @@ class TrashLifecycleServicePublicMixin:
                             table,
                             " SET deleted_at = NOW(), deleted_by = %s WHERE ",
                             id_col,
-                            " = %s AND deleted_at IS NULL RETURNING ",
+                            " = %s",
+                            _trash_key_sql(cfg),
+                            " AND deleted_at IS NULL RETURNING ",
                             id_col,
                         ]
                     )
                     cur.execute(
                         trash_query,
-                        (deleted_by, entity_id),
+                        (deleted_by, *_trash_key_params(cfg, entity_id, resolved.account_id)),
                     )
                 else:
                     trash_query = "".join(
@@ -514,13 +542,15 @@ class TrashLifecycleServicePublicMixin:
                             table,
                             " SET deleted_at = NOW() WHERE ",
                             id_col,
-                            " = %s AND deleted_at IS NULL RETURNING ",
+                            " = %s",
+                            _trash_key_sql(cfg),
+                            " AND deleted_at IS NULL RETURNING ",
                             id_col,
                         ]
                     )
                     cur.execute(
                         trash_query,
-                        (entity_id,),
+                        _trash_key_params(cfg, entity_id, resolved.account_id),
                     )
             except Exception as exc:
                 if _is_invalid_uuid_lookup_error(exc):
@@ -572,8 +602,9 @@ class TrashLifecycleServicePublicMixin:
 
             with bl.conn.cursor() as cur:
                 cur.execute(
-                    "SELECT implementation, deleted_at FROM registry_tools WHERE tool_id = %s",
-                    (str(entity_id),),
+                    "SELECT implementation, deleted_at FROM registry_tools"
+                    " WHERE owner_key = %s AND tool_id = %s",
+                    (str(resolved.account_id or ""), str(entity_id)),
                 )
                 raw = cur.fetchone()
             implementation = {}
@@ -623,7 +654,9 @@ class TrashLifecycleServicePublicMixin:
                 set_clause,
                 SQL_WHERE_PREFIX,
                 id_col,
-                " = %s AND deleted_at IS NOT NULL RETURNING ",
+                " = %s",
+                _trash_key_sql(cfg),
+                " AND deleted_at IS NOT NULL RETURNING ",
                 id_col,
             ]
         )
@@ -631,7 +664,7 @@ class TrashLifecycleServicePublicMixin:
             try:
                 cur.execute(
                     restore_query,
-                    (entity_id,),
+                    _trash_key_params(cfg, entity_id, resolved.account_id),
                 )
             except Exception as exc:
                 if _is_invalid_uuid_lookup_error(exc):
@@ -662,7 +695,7 @@ class TrashLifecycleServicePublicMixin:
         resolved = _service_scope(scope)
         _require_role(resolved, "admin")
         try:
-            self._require_direct_entity_in_scope(
+            authorized_project_id = self._require_direct_entity_in_scope(
                 bl,
                 cfg=cfg,
                 entity_type=str(entity_type or "").strip(),
@@ -686,8 +719,9 @@ class TrashLifecycleServicePublicMixin:
 
             with bl.conn.cursor() as cur:
                 cur.execute(
-                    "SELECT implementation, deleted_at FROM registry_tools WHERE tool_id = %s",
-                    (str(entity_id),),
+                    "SELECT implementation, deleted_at FROM registry_tools"
+                    " WHERE owner_key = %s AND tool_id = %s",
+                    (str(resolved.account_id or ""), str(entity_id)),
                 )
                 raw = cur.fetchone()
             implementation = {}
@@ -731,7 +765,9 @@ class TrashLifecycleServicePublicMixin:
                 table,
                 SQL_WHERE_PREFIX,
                 id_col,
-                " = %s AND deleted_at IS NOT NULL",
+                " = %s",
+                _trash_key_sql(cfg),
+                " AND deleted_at IS NOT NULL",
             ]
         )
 
@@ -740,7 +776,7 @@ class TrashLifecycleServicePublicMixin:
             try:
                 cur.execute(
                     select_query,
-                    (entity_id,),
+                    _trash_key_params(cfg, entity_id, resolved.account_id),
                 )
             except Exception as exc:
                 if _is_invalid_uuid_lookup_error(exc):
@@ -757,6 +793,7 @@ class TrashLifecycleServicePublicMixin:
                 bl,
                 str(entity_id),
                 action="hard deleting",
+                owner_key=str(resolved.account_id or ""),
             )
 
         if entity_type == "registry_workflow":
@@ -771,7 +808,9 @@ class TrashLifecycleServicePublicMixin:
             )
 
         if entity_type == "registry_agent":
-            self._purge_agent_published_blocks(bl, str(entity_id))
+            self._purge_agent_published_blocks(
+                bl, str(entity_id), account_id=str(resolved.account_id or "")
+            )
 
         delete_query = "".join(
             [
@@ -779,10 +818,19 @@ class TrashLifecycleServicePublicMixin:
                 table,
                 SQL_WHERE_PREFIX,
                 id_col,
-                " = %s AND deleted_at IS NOT NULL",
+                " = %s",
+                _trash_key_sql(cfg),
+                " AND deleted_at IS NOT NULL",
             ]
         )
-        if entity_type == "job" and callable(getattr(bl, "delete_job", None)):
+        if entity_type == "job" and self._uses_managed_job_purge(bl, resolved.account_id):
+            self._purge_managed_trash_job(
+                bl,
+                account_id=resolved.account_id,
+                project_id=authorized_project_id,
+                job_id=str(entity_id),
+            )
+        elif entity_type == "job" and callable(getattr(bl, "delete_job", None)):
             job = bl.get_job(str(entity_id)) if callable(getattr(bl, "get_job", None)) else None
             conflict_message = _job_delete_conflict_message(
                 str(entity_id),
@@ -808,7 +856,9 @@ class TrashLifecycleServicePublicMixin:
         elif entity_type == "registry_workflow":
             from core.infrastructure.db.db_pool import transaction_connection
 
-            sample_workflow = self._workflow_with_sample_files(conn, str(entity_id))
+            sample_workflow = self._workflow_with_sample_files(
+                conn, str(entity_id), str(resolved.account_id or "")
+            )
             with transaction_connection(conn) as transaction:
                 self._purge_workflow_secrets(
                     workflow_id=str(entity_id),
@@ -819,7 +869,7 @@ class TrashLifecycleServicePublicMixin:
                     try:
                         cur.execute(
                             delete_query,
-                            (entity_id,),
+                            _trash_key_params(cfg, entity_id, resolved.account_id),
                         )
                     except Exception as exc:
                         if _is_foreign_key_violation(exc):
@@ -838,7 +888,7 @@ class TrashLifecycleServicePublicMixin:
                 try:
                     cur.execute(
                         delete_query,
-                        (entity_id,),
+                        _trash_key_params(cfg, entity_id, resolved.account_id),
                     )
                 except Exception as exc:
                     if _is_foreign_key_violation(exc):
@@ -855,121 +905,6 @@ class TrashLifecycleServicePublicMixin:
             status="hard_deleted",
         )
         return HardDeleteResultView(entity_type=entity_type, entity_id=entity_id)
-
-    @staticmethod
-    def _purge_agent_published_blocks(bl: Any, agent_id: str) -> None:
-        """Remove the published-block contracts an agent owns, before it is purged.
-
-        A published block is derived from its agent, but hard-deleting the agent
-        left the block behind. The orphan then counted as a dependent of the
-        agent's skill forever, so that skill could never be trashed or deleted
-        through any surface. Removing the derived rows with their owner stops new
-        orphans from being created; the dependency query separately ignores
-        orphans that already exist.
-        """
-        normalized = str(agent_id or "").strip()
-        if not normalized:
-            return
-        with bl.conn.cursor() as cur:
-            cur.execute(
-                """
-                DELETE FROM registry_published_block_contracts
-                 WHERE source_kind = 'agent'
-                   AND split_part(source_ref, '::', 1) = %s
-                """,
-                (normalized,),
-            )
-
-    @staticmethod
-    def _require_skill_without_dependents(
-        bl: Any,
-        skill_id: str,
-        *,
-        action: str,
-    ) -> None:
-        with bl.conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT dependency_kind, dependency_id
-                FROM (
-                    SELECT 'agent'::text AS dependency_kind,
-                           a.agent_id::text AS dependency_id
-                    FROM registry_agent_skills relation
-                    JOIN registry_agents a ON a.agent_id = relation.agent_id
-                    WHERE relation.skill_id = %s
-
-                    UNION
-
-                    SELECT 'workflow_step'::text AS dependency_kind,
-                           CONCAT(s.owner_workflow_id, '/', s.step_id)::text
-                               AS dependency_id
-                    FROM registry_workflow_steps s
-                    WHERE s.skill_id = %s
-
-                    UNION
-
-                    -- Only blocks whose owning agent still exists may hold a
-                    -- skill. The agent branch above drops deleted agents through
-                    -- its JOIN; without the matching guard here, an agent's
-                    -- published-block contract outlived the agent's hard delete
-                    -- and blocked its skill permanently, through every product
-                    -- surface, with no way for an operator to clear it.
-                    SELECT 'published_block'::text AS dependency_kind,
-                           block_key::text AS dependency_id
-                    FROM registry_published_block_contracts blocks
-                    WHERE source_kind = 'agent'
-                      AND split_part(source_ref, '::', 2) = %s
-                      AND EXISTS (
-                          SELECT 1
-                          FROM registry_agents owner
-                          WHERE owner.agent_id = split_part(blocks.source_ref, '::', 1)
-                      )
-                ) dependencies
-                ORDER BY dependency_kind, dependency_id
-                LIMIT 26
-                """,
-                (skill_id, skill_id, skill_id),
-            )
-            rows = cur.fetchall() or []
-        dependent_ids: list[str] = []
-        for row in rows[:25]:
-            if isinstance(row, Mapping):
-                kind = str(row.get("dependency_kind") or "agent").strip() or "agent"
-                identity = str(row.get("dependency_id") or "").strip()
-            else:
-                values = list(row or [])
-                kind = str(values[0] if len(values) > 1 else "agent").strip() or "agent"
-                raw_identity = values[0] if values else ""
-                if len(values) > 1:
-                    raw_identity = values[1]
-                identity = str(raw_identity).strip()
-            if identity:
-                dependent_ids.append(f"{kind}:{identity}")
-        if dependent_ids:
-            truncated = len(rows) > 25
-            operator_action = (
-                f"Remove or replace every listed dependency before {action} the skill."
-            )
-            raise ServiceConflictError(
-                f"Skill '{skill_id}' still has dependent registry objects: "
-                f"{', '.join(dependent_ids)}. {operator_action}",
-                payload={
-                    "error": "registry_dependency_conflict",
-                    "entity_type": "registry_skill",
-                    "entity_id": skill_id,
-                    "dependent_ids": dependent_ids,
-                    "action": operator_action,
-                    **({"dependent_ids_truncated": True} if truncated else {}),
-                },
-            )
-
-    @staticmethod
-    def _require_skill_without_enabled_agent_dependents(bl: Any, skill_id: str) -> None:
-        TrashLifecycleServicePublicMixin._require_skill_without_dependents(
-            bl,
-            skill_id,
-            action="hard deleting",
-        )
 
 
 __all__ = [name for name in globals() if not name.startswith("__")]

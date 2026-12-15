@@ -66,6 +66,7 @@
     "core/entrypoints/cli/lifecycle_runtime.py|_runtime_health_payload|request": {"count": 1, "owner": "no_retry_control_exchange"},
     "core/infrastructure/runtime/compact/health.py|_role_protocol_ready|request": {"count": 1, "owner": "no_retry_control_exchange"},
     "core/infrastructure/runtime/monitoring/role_probes.py|probe_http_role|urlopen": {"count": 1, "owner": "no_retry_control_exchange"},
+    "core/entrypoints/mcp/server_api_auth.py|discovery_target_permissions|get": {"count": 1, "owner": "no_retry_control_exchange"},
     "core/entrypoints/mcp/server_api_auth.py|verify_token|get": {"count": 1, "owner": "no_retry_control_exchange"},
     "core/entrypoints/mcp/server_api_client.py|request_async|request": {"count": 1, "owner": "no_retry_control_exchange"},
     "core/entrypoints/mcp/server_api_client.py|request|request": {"count": 1, "owner": "no_retry_control_exchange"},

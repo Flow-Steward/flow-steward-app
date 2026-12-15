@@ -256,7 +256,8 @@ class TestTrashLifecycleService:
             for call in cur.execute.call_args_list
             if "DELETE FROM registry_workflows" in call.args[0]
         )
-        assert delete_call.args[1] == ("wf_sync",)
+        # A workflow id is unique only per account: the purge names the caller's.
+        assert delete_call.args[1] == ("wf_sync", DEFAULT_ACCOUNT_ID)
 
     def test_direct_workflow_hard_delete_rolls_back_when_conditional_delete_loses_race(self):
         from contextlib import contextmanager
@@ -458,7 +459,13 @@ class TestTrashLifecycleService:
     @pytest.mark.parametrize(
         ("entity_type", "entity_id", "ownership_columns", "scope_row"),
         [
-            ("registry_data_contract", "contract-1", set(), ("contract-1",)),
+            # A contract is owned by an account (ADR 0020, C4a/C5).
+            (
+                "registry_data_contract",
+                "contract-1",
+                {"account_id"},
+                ("contract-1", DEFAULT_ACCOUNT_ID),
+            ),
             (
                 "registry_guardrail",
                 "00000000-0000-0000-0000-000000000029",
@@ -492,7 +499,13 @@ class TestTrashLifecycleService:
     @pytest.mark.parametrize(
         ("entity_type", "entity_id", "ownership_columns", "scope_row"),
         [
-            ("registry_data_contract", "contract-1", set(), ("contract-1",)),
+            # A contract is owned by an account (ADR 0020, C4a/C5).
+            (
+                "registry_data_contract",
+                "contract-1",
+                {"account_id"},
+                ("contract-1", DEFAULT_ACCOUNT_ID),
+            ),
             (
                 "registry_guardrail",
                 "00000000-0000-0000-0000-000000000029",
@@ -531,7 +544,13 @@ class TestTrashLifecycleService:
     @pytest.mark.parametrize(
         ("entity_type", "entity_id", "ownership_columns", "scope_row"),
         [
-            ("registry_data_contract", "contract-1", set(), ("contract-1",)),
+            # A contract is owned by an account (ADR 0020, C4a/C5).
+            (
+                "registry_data_contract",
+                "contract-1",
+                {"account_id"},
+                ("contract-1", DEFAULT_ACCOUNT_ID),
+            ),
             (
                 "registry_guardrail",
                 "00000000-0000-0000-0000-000000000029",
@@ -1097,12 +1116,15 @@ class TestTrashLifecycleService:
             ]
             assert changelog_writes, f"{method} wrote no changelog row"
             params = changelog_writes[0][1]
-            # (entity_type, entity_id, action, snapshot, author)
-            assert len(params) == 5
+            # (entity_type, entity_id, action, snapshot, author, account_id): a skill
+            # id is unique only within its account (ADR 0084, section 11), so the
+            # marker names the account whose row moved.
+            assert len(params) == 6
             assert "actor_id" not in changelog_writes[0][0]
             assert params[0] == "skill"
             assert params[1] == "skill-1"
             assert params[2] == action
+            assert params[5] == _scope("admin").account_id
 
     @pytest.mark.parametrize("field", ["account_id", "actor_id", "actor_type"])
     @pytest.mark.parametrize("value", [None, " "])
@@ -1176,7 +1198,7 @@ class TestTrashLifecycleService:
 
         assert {"trash", "restore", "hard_delete"} <= set(LIFECYCLE_CHANGELOG_ACTIONS)
         with pytest.raises(ValueError, match="lifecycle transition"):
-            store.restore_entity_revision("skill", "skill-1", entry_id="7")
+            store.restore_entity_revision("skill", "skill-1", entry_id="7", account_id="account-a")
 
     def test_workspace_delete_plan_enumerates_connections_without_store_lister_methods(self):
         """RS5-010 regression.
@@ -2338,7 +2360,100 @@ class TestTrashLifecycleService:
 
         assert result.status == "hard_deleted"
         bl.delete_job.assert_called_once_with("7", allow_active=False)
-        assert cur.execute.call_count == 2
+        assert cur.execute.call_count == 3
+
+    def test_hard_delete_managed_job_uses_authorized_scope_and_preserves_audit(self):
+        bl = _mock_logger()
+        cur = bl.conn.cursor.return_value.__enter__.return_value
+        cur.fetchone.side_effect = [(1,), (True, False)]
+        service = TrashLifecycleService(
+            get_logger=lambda: bl, get_account_storage_limit=lambda _account_id: 4096
+        )
+        service._require_direct_entity_in_scope = MagicMock(return_value="project-7")
+        service._artifact_storage = MagicMock()
+        with patch(
+            "core.application.tooling.ops.managed_job_retention.purge_managed_job",
+            return_value=True,
+        ) as purge:
+            result = service.hard_delete("job", 7, scope=_scope("admin"))
+
+        assert result.status == "hard_deleted"
+        assert purge.call_args.kwargs["project_id"] == "project-7"
+        assert purge.call_args.kwargs["account_id"] == DEFAULT_ACCOUNT_ID
+        assert purge.call_args.kwargs["job_id"] == "7"
+        assert purge.call_args.kwargs["days"] is None
+        assert purge.call_args.kwargs["trash"] is True
+        assert bl.log_action.call_args.kwargs["status"] == "hard_deleted"
+        bl.delete_job.assert_not_called()
+
+    @pytest.mark.parametrize(("limit", "inventory"), [(4096, False), (None, True)])
+    def test_hard_delete_job_refuses_unreconciled_inventory_or_policy(self, limit, inventory):
+        bl = _mock_logger()
+        cur = bl.conn.cursor.return_value.__enter__.return_value
+        cur.fetchone.side_effect = [(1,), (inventory, False)]
+        service = TrashLifecycleService(
+            get_logger=lambda: bl, get_account_storage_limit=lambda _account_id: limit
+        )
+        service._require_direct_entity_in_scope = MagicMock(return_value="project-7")
+
+        with pytest.raises(ServiceConflictError):
+            service.hard_delete("job", 7, scope=_scope("admin"))
+
+        bl.delete_job.assert_not_called()
+        bl.log_action.assert_not_called()
+
+    def test_split_job_store_uses_primary_ledger_when_storage_limit_is_removed(self):
+        bl = _mock_logger()
+        cur = bl.conn.cursor.return_value.__enter__.return_value
+        cur.fetchone.return_value = (1,)
+        read_primary_storage = MagicMock(return_value=(False, True))
+        service = TrashLifecycleService(
+            get_logger=lambda: bl,
+            get_account_storage_limit=lambda _account_id: None,
+            get_split_account_storage_state=read_primary_storage,
+        )
+        service._require_direct_entity_in_scope = MagicMock(return_value="project-7")
+
+        with pytest.raises(ServiceConflictError, match="same database"):
+            service.hard_delete("job", 7, scope=_scope("admin"))
+
+        read_primary_storage.assert_called_once_with(DEFAULT_ACCOUNT_ID)
+        assert cur.execute.call_count == 1
+        bl.delete_job.assert_not_called()
+
+    def test_managed_project_plan_blocks_before_executing_children(self):
+        bl = _mock_logger()
+        cur = bl.conn.cursor.return_value.__enter__.return_value
+        cur.fetchone.side_effect = [(1,), (True, True)]
+        service = TrashLifecycleService(
+            get_logger=lambda: bl, get_account_storage_limit=lambda _account_id: 4096
+        )
+        service._require_lifecycle_root_in_scope = MagicMock()
+        service._build_lifecycle_plan = MagicMock(
+            return_value={
+                "tree": {
+                    "node_id": "project:project-7",
+                    "entity_type": "project",
+                    "entity_id": "project-7",
+                    "selectable": True,
+                }
+            }
+        )
+        service._collect_direct_dependency_conflicts = MagicMock(return_value=[])
+        service._execute_lifecycle_selection = MagicMock()
+
+        with pytest.raises(ServiceConflictError, match="delete managed jobs individually"):
+            service._validate_and_execute_lifecycle_plan(
+                bl,
+                entity_type="project",
+                entity_id="project-7",
+                action_type="hard_delete",
+                selection={"selected_node_ids": ["project:project-7"]},
+                scope=_scope("admin"),
+            )
+
+        service._execute_lifecycle_selection.assert_not_called()
+        bl.delete_job.assert_not_called()
 
     def test_hard_delete_job_purges_artifact_storage_from_meta(self):
         from core.application.extensions.artifact_dataset_plane_v2 import ArtifactDatasetPlane
@@ -3065,16 +3180,27 @@ class TestAgentPublishedBlockOrphans:
         bl = _PlanStore(_PlanConn())
         service = TrashLifecycleService(get_logger=lambda: bl)
 
-        service._purge_agent_published_blocks(bl, "agent-1")
+        service._purge_agent_published_blocks(bl, "agent-1", account_id="account-1")
 
         statements = [sql for sql, _params in bl.conn.executed]
         assert any("DELETE FROM registry_published_block_contracts" in sql for sql in statements), (
             "agent hard delete leaves its derived published blocks behind"
         )
         params = next(p for sql, p in bl.conn.executed if "published_block_contracts" in sql)
-        assert params == ("agent-1",)
+        # Only the blocks of the agent's own account: another account's agent may
+        # use the same id (ADR 0084, section 11).
+        assert params == ("agent-1", "account-1")
 
     def test_purge_is_a_no_op_without_an_agent_id(self):
         bl = _PlanStore(_PlanConn())
-        TrashLifecycleService(get_logger=lambda: bl)._purge_agent_published_blocks(bl, "  ")
+        TrashLifecycleService(get_logger=lambda: bl)._purge_agent_published_blocks(
+            bl, "  ", account_id="account-1"
+        )
+        assert bl.conn.executed == []
+
+    def test_purge_is_a_no_op_without_an_account(self):
+        bl = _PlanStore(_PlanConn())
+        TrashLifecycleService(get_logger=lambda: bl)._purge_agent_published_blocks(
+            bl, "agent-1", account_id=""
+        )
         assert bl.conn.executed == []

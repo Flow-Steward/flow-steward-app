@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 from core.application.extensions.binding_service import ExtensionBindingService
+from core.application.jobs.account_execution_limit import AccountExecutionLimit
 from core.application.management.command_services import (
     ApprovalCommandService,
     CommandDispatchService,
@@ -172,6 +173,7 @@ def create_job_command_service(
     build_replay_diff_excerpt,
     retryable_interrupted_step_status,
     get_project_run_config=None,
+    account_launch_limit_factory=None,
 ) -> JobCommandService:
     return JobCommandService(
         get_logger=get_logger,
@@ -201,6 +203,9 @@ def create_job_command_service(
         build_replay_diff_excerpt=build_replay_diff_excerpt,
         retryable_interrupted_step_status=retryable_interrupted_step_status,
         get_project_run_config=get_project_run_config,
+        account_launch_limit=(
+            account_launch_limit_factory() if account_launch_limit_factory is not None else None
+        ),
     )
 
 
@@ -227,6 +232,7 @@ def create_job_command_service_from_runtime(
     validate_explicit_workflow_override=None,
     invoke_step_replay_llm=None,
     get_project_run_config=None,
+    account_launch_limit_factory=None,
 ) -> JobCommandService:
     return create_job_command_service(
         get_logger=get_logger,
@@ -264,6 +270,7 @@ def create_job_command_service_from_runtime(
         build_replay_diff_excerpt=step_replay_runtime_module.build_replay_diff_excerpt,
         retryable_interrupted_step_status=retryable_interrupted_step_status,
         get_project_run_config=get_project_run_config,
+        account_launch_limit_factory=account_launch_limit_factory,
     )
 
 
@@ -348,8 +355,17 @@ def build_event_command_service_factory(**kwargs) -> Callable[[], EventCommandSe
     return _factory
 
 
-def create_external_agent_command_service(*, get_logger) -> ExternalAgentCommandService:
-    return ExternalAgentCommandService(get_logger=get_logger)
+def create_external_agent_command_service(
+    *,
+    get_logger,
+    get_account_execution_limit: Callable[[], AccountExecutionLimit | None] | None = None,
+) -> ExternalAgentCommandService:
+    return ExternalAgentCommandService(
+        get_logger=get_logger,
+        account_execution_limit=(
+            get_account_execution_limit() if get_account_execution_limit is not None else None
+        ),
+    )
 
 
 def build_external_agent_command_service_factory(
@@ -376,6 +392,7 @@ def create_extension_binding_service(
     extension_query_service_factory=None,
     get_operation_store=None,
     get_artifact_plane=None,
+    authorize_artifact_input=None,
 ) -> ExtensionBindingService:
     return ExtensionBindingService(
         get_logger=get_logger,
@@ -391,6 +408,7 @@ def create_extension_binding_service(
         get_extension_runtime_store=get_extension_runtime_store,
         extension_query_service_factory=extension_query_service_factory,
         get_artifact_plane=get_artifact_plane,
+        authorize_artifact_input=authorize_artifact_input,
     )
 
 
@@ -407,12 +425,14 @@ def create_tool_execution_service(
     artifact_plane=None,
     event_command_service_factory=None,
     get_extension_store=None,
+    authorize_artifact_input=None,
 ) -> ToolExecutionService:
     return ToolExecutionService(
         get_logger=get_logger,
         artifact_plane=artifact_plane,
         event_command_service_factory=event_command_service_factory,
         get_extension_store=get_extension_store,
+        authorize_artifact_input=authorize_artifact_input,
     )
 
 
@@ -433,6 +453,8 @@ def create_trash_lifecycle_service(
     begin_project_executor_quiescence=None,
     end_project_executor_quiescence=None,
     workflow_secret_default_service=None,
+    get_account_storage_limit=None,
+    get_split_account_storage_state=None,
 ) -> TrashLifecycleService:
     return TrashLifecycleService(
         get_logger=get_logger,
@@ -443,6 +465,8 @@ def create_trash_lifecycle_service(
         begin_project_executor_quiescence=begin_project_executor_quiescence,
         end_project_executor_quiescence=end_project_executor_quiescence,
         workflow_secret_default_service=workflow_secret_default_service,
+        get_account_storage_limit=get_account_storage_limit,
+        get_split_account_storage_state=get_split_account_storage_state,
     )
 
 

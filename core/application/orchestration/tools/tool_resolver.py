@@ -29,6 +29,11 @@ from core.application.orchestration.agents.common_tool_runtime import (
     MCP_CANONICAL_TOOL_ID_METADATA_KEY,
     MCP_PROJECTED_TOOL_METADATA_KEY,
 )
+from core.application.orchestration.tools.extension_tool_record import (
+    _observability_dsn_env_candidate,
+    _resolve_extension_record,
+    _resolve_observability_dsn_with_preimport_env,
+)
 from core.application.orchestration.tools.fallback_tool import FallbackTool as _FallbackTool
 from core.application.orchestration.tools.tool_manifest_contracts import (
     _assert_mcp_connector_row_account,
@@ -65,90 +70,11 @@ _BUILTIN_MCP_CONNECTORS: dict[str, dict[str, str]] = {
 _INTERNAL_TOOL_MODULE_FALLBACKS: dict[str, str] = {}
 
 
-_OBSERVABILITY_DSN_ENV_NAMES = (
-    "FS_OBSERVABILITY_DSN",
-    "FS_DB_DSN",
-    "DATABASE_URL",
-    "POSTGRES_DSN",
-)
-
-
-def _observability_dsn_env_candidate() -> str:
-    for name in _OBSERVABILITY_DSN_ENV_NAMES:
-        value = _runtime_env.get(name, "").strip()
-        if value:
-            return value
-    return ""
-
-
-def _resolve_observability_dsn_with_preimport_env(
-    resolve_observability_dsn,
-    preimport_dsn: str,
-) -> str:
-    return (
-        resolve_observability_dsn(preimport_dsn) if preimport_dsn else resolve_observability_dsn()
-    )
-
-
 #: Model providers accept a tool name of `^[a-zA-Z0-9_-]+$` and reject anything
 #: else outright, before the agent takes a single action.
 #: Providers bound a function name; keep aliases comfortably inside it.
 #: A name that already looks like a derived alias — `<something>_<8 hex>` — must
 #: not be handed through unchanged, or it can be the alias of a different id.
-
-
-def _resolve_extension_record(
-    manifest,
-    *,
-    runtime_context: dict[str, Any] | None = None,
-) -> tuple[dict[str, Any], Any]:
-    implementation_payload = manifest.implementation.to_dict()
-    extension_key = str(
-        implementation_payload.get("extension_key")
-        or implementation_payload.get("extension_id")
-        or (getattr(manifest, "config", {}) or {}).get("extension_key")
-        or ""
-    ).strip()
-    if not extension_key:
-        raise RuntimeError(f"Tool '{manifest.tool_id}' is missing implementation.extension_key")
-
-    preimport_dsn = _observability_dsn_env_candidate()
-    from core.infrastructure.db.platform_logger_common import resolve_observability_dsn
-    from core.infrastructure.db.platform_stores import PlatformIdentityStore
-    from core.infrastructure.extension_runtime.extension_runtime import (
-        normalize_extension_row_for_runtime,
-    )
-
-    normalized_runtime_context = runtime_context if isinstance(runtime_context, dict) else {}
-    candidate_logger = normalized_runtime_context.get("logger")
-    bl = candidate_logger if hasattr(candidate_logger, "get_extension") else None
-    if bl is None:
-        dsn = _resolve_observability_dsn_with_preimport_env(
-            resolve_observability_dsn,
-            preimport_dsn,
-        )
-        if not dsn:
-            raise RuntimeError(f"Tool '{manifest.tool_id}' cannot resolve observability DSN")
-        bl = PlatformIdentityStore.get_shared_instance(dsn)
-    # FS-DEEP-CAND-060: resolve the tool-provider extension within the caller's
-    # account scope. Without account_id the store returns the first matching
-    # extension_key across all accounts, letting a scoped caller execute another
-    # account's extension. Pass the caller account so cross-account keys are
-    # invisible (get_extension returns None -> "not found").
-    caller_account_id = str(normalized_runtime_context.get("account_id") or "").strip()
-    if hasattr(bl, "get_extension"):
-        if caller_account_id:
-            extension = bl.get_extension(extension_key, account_id=caller_account_id)
-        else:
-            extension = bl.get_extension(extension_key)
-    else:
-        extension = None
-    if not extension:
-        raise RuntimeError(f"Tool '{manifest.tool_id}' extension '{extension_key}' not found")
-    normalized = normalize_extension_row_for_runtime(extension)
-    if not bool(normalized.get("enabled")):
-        raise RuntimeError(f"Tool '{manifest.tool_id}' extension '{extension_key}' is disabled")
-    return normalized, bl
 
 
 def _invoke_tool_callable(tool_callable: Any, arguments: dict[str, Any]) -> Any:
@@ -844,11 +770,15 @@ class ToolResolver:
     """Resolves typed tool manifests to LangChain-compatible tool callables."""
 
     def __init__(self):
-        self._cache: dict[str, list[Any]] = {}
-        self._manifests: dict[str, Any] = {}
+        from core.application.registry.catalog_owner import OwnerKeyedManifests
+
+        # Keyed by (owner_key, tool_id) (ADR 0084, section 11): a tool id resolves
+        # in the account bound to the run, never to another account's tool.
+        self._cache = OwnerKeyedManifests()
+        self._manifests = OwnerKeyedManifests()
         self._errors: list[str] = []
 
-    def register_from_manifest(self, manifest) -> None:
+    def register_from_manifest(self, manifest, *, owner_key: str = "") -> None:
         tool_id = manifest.tool_id
         impl = manifest.implementation
 
@@ -896,8 +826,8 @@ class ToolResolver:
 
             tools = build_manifest_dispatch_tools(manifest)
             if tools:
-                self._cache[tool_id] = tools
-                self._manifests[tool_id] = manifest
+                self._cache.put(owner_key, tool_id, tools)
+                self._manifests.put(owner_key, tool_id, manifest)
                 logger.info(
                     "ToolResolver: registered '%s' → %d callable(s): %s",
                     tool_id,
@@ -932,7 +862,7 @@ class ToolResolver:
                 )
                 continue
             else:
-                callables = self._cache.get(tool_id, [])
+                callables = self._cache.get(tool_id) or []
             if not callables:
                 logger.debug("ToolResolver: tool_id '%s' has no registered callables", tool_id)
                 continue
@@ -975,7 +905,7 @@ class ToolResolver:
     def list_registered(self) -> dict[str, list[str]]:
         return {
             tool_id: [getattr(tool, "name", "?") for tool in tools]
-            for tool_id, tools in self._cache.items()
+            for (_owner, tool_id), tools in self._cache.items()
         }
 
     @staticmethod

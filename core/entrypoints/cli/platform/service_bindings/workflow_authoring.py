@@ -136,7 +136,9 @@ async def workflows_export(runtime: RuntimeServices, value: object, **_kwargs: o
             workflow_id=command.workflow_id,
             include_children=command.include_children,
             reference_only=command.reference_only,
-            scope=_target_scope(command),
+            # The trusted local command selects one project; the service checks
+            # the requested workflow and every exported child in that project.
+            scope=cli_operator_scope(project_id=command.project_id),
         )
     )
 

@@ -23,6 +23,7 @@ from .errors import (
     ServiceUnavailableError,
     ServiceValidationError,
 )
+from .guards import workflow_export_child_authorizer
 
 _CONNECTION_ACTIONS = frozenset({"map_existing", "use_existing"})
 
@@ -215,16 +216,20 @@ class WorkflowOperatorAuthoringMixin:
         from core.application.workflows.workflow_portability import WorkflowPortabilityError
 
         workflow_id, row = self._scoped_workflow_row(project_id, workflow_id, scope=scope)
+        export_project_id = _text(project_id)
         account_id = _text(row.get("account_id")) or _text(getattr(scope, "account_id", ""))
         try:
             bundle_yaml = self._portability(account_id=account_id).export_yaml(
                 workflow_id,
                 include_children=include_children,
-                project_id=_text(project_id),
+                project_id=export_project_id,
                 reference_only=reference_only,
                 allowed_project_ids=frozenset(getattr(scope, "allowed_project_ids", None) or ()),
                 allowed_workspace_ids=frozenset(
                     getattr(scope, "allowed_workspace_ids", None) or ()
+                ),
+                child_allowed=workflow_export_child_authorizer(
+                    scope, self._get_project_store, project_id=export_project_id
                 ),
             )
         except WorkflowPortabilityError as exc:
@@ -396,15 +401,15 @@ class WorkflowOperatorAuthoringMixin:
         from core.application.extensions.service_support import (
             get_default_extension_install_store,
         )
-        from core.application.management.guards import require_default_workflow_catalog_account
         from core.application.workflows.workflow_portability import WorkflowPortabilityError
         from core.application.workflows.workflow_template_catalog_create import (
             resolve_portable_extensions,
         )
 
         self._require_authoring_admin(scope, "Importing a workflow")
-        require_default_workflow_catalog_account(scope)
         project_id = _text(project_id)
+        # Every account imports into its own catalog (ADR 0084): the drafts are owned
+        # by the caller's account and dependencies resolve there.
         # The project must exist and be visible; its bindings are the visibility check.
         self._project_query().get_workflow_bindings(project_id, scope=scope)
         chosen = [dict(row) for row in resolutions or [] if isinstance(row, dict)]

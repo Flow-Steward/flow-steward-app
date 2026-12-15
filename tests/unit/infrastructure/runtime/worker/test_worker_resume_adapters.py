@@ -293,7 +293,10 @@ def test_resume_notify_sends_the_approval_wait_identity_to_routes_and_reactions(
         "_run_lifecycle_reactions",
         lambda _store, **event: reacted.append(event),
     )
-    adapter = WorkerWorkflowResumeTerminalAdapter(bl=MagicMock(), worker_id=lambda: "w")
+    event_store = object()
+    adapter = WorkerWorkflowResumeTerminalAdapter(
+        bl=MagicMock(), event_store_provider=lambda: event_store, worker_id=lambda: "w"
+    )
     approval = {
         "approval_id": "gate-2",
         "wait_id": "recovery:req-1",
@@ -304,6 +307,7 @@ def test_resume_notify_sends_the_approval_wait_identity_to_routes_and_reactions(
     adapter.notify(_resume_context("awaiting_approval", {"approval": approval}))
 
     assert routed[0]["event_type"] == "job.awaiting_approval"
+    assert routed[0]["event_store"] is event_store
     assert reacted[0]["payload"]["wait_id"] == "recovery:req-1"
     assert reacted[0]["payload"]["approval_id"] == "gate-2"
     assert reacted[0]["payload"]["reason"] == "recovery"

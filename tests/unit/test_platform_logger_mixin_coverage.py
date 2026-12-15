@@ -1213,13 +1213,22 @@ def test_event_delivery_attempts_batch_lookup_groups_by_dispatch_id() -> None:
 
 
 def test_extension_accounts_machine_tokens_and_pat_paths() -> None:
+    installed_tables = {
+        "accounts",
+        "auth_sessions",
+        "machine_tokens",
+        "personal_access_tokens",
+        "service_accounts",
+        "user_account_memberships",
+    }
     logger, conn = _make_logger(
-        table_exists=lambda name: (
-            name in {"accounts", "service_accounts", "machine_tokens", "personal_access_tokens"}
-        ),
+        table_exists=installed_tables.__contains__,
         column_exists=lambda _table, _column: True,
     )
 
+    pat_user_id = "00000000-0000-0000-0000-000000000007"
+    pat_account_id = "00000000-0000-0000-0000-000000000008"
+    pat_issuer_session_id = "00000000-0000-0000-0000-000000000009"
     now = datetime.now(UTC)
     conn.fetchall_results = [
         [{"account_id": "acc_default", "display_name": "Default", "is_active": True}],
@@ -1280,7 +1289,7 @@ def test_extension_accounts_machine_tokens_and_pat_paths() -> None:
                 "updated_at": now,
             }
         ],
-        [{"key": "admin"}, {"key": "operator"}],
+        [{"key": "viewer"}],
     ]
     conn.fetchone_results = [
         {"is_active": True},
@@ -1410,6 +1419,9 @@ def test_extension_accounts_machine_tokens_and_pat_paths() -> None:
             "is_active": True,
         },
         {"is_active": True},
+        {"?column?": 1},  # Active membership required by PAT issuance.
+        {"key": "viewer"},  # The role in the issuing account.
+        {"?column?": 1},  # The issuing session is current.
         {
             "id": 41,
             "label": "pat-a",
@@ -1418,24 +1430,26 @@ def test_extension_accounts_machine_tokens_and_pat_paths() -> None:
             "allowed_workflow_ids_jsonb": ["wf.default"],
             "expires_at": now + timedelta(days=3),
             "created_at": now,
-            "account_id": "acc_default",
+            "account_id": pat_account_id,
         },
         (2,),
         {
             "pat_id": 41,
-            "user_id": 7,
-            "pat_account_id": "acc_default",
+            "user_id": pat_user_id,
+            "pat_account_id": pat_account_id,
             "pat_label": "pat-a",
             "pat_scopes_jsonb": ["read"],
             "pat_allowed_project_ids_jsonb": [5],
             "pat_allowed_workflow_ids_jsonb": ["wf.default"],
             "expires_at": now + timedelta(days=2),
             "revoked": False,
-            "user_id_check": 7,
+            "user_id_check": pat_user_id,
             "username": "alice",
             "display_name": "Alice",
             "is_active": True,
         },
+        (True,),  # Active PAT account on resolution.
+        (1,),  # Current PAT owner membership on resolution.
         {"id": 41, "label": "pat-a", "revoked": True},
         {
             "id": 1,
@@ -1547,36 +1561,60 @@ def test_extension_accounts_machine_tokens_and_pat_paths() -> None:
     assert "expires_at" in resolved_machine
 
     project_uuid = "00000000-0000-0000-0000-000000000105"
+    pat_call_start = len(conn.calls)
     pat = logger.create_pat(
-        user_id=7,
+        user_id=pat_user_id,
         label="pat-a",
         scopes=["read"],
         allowed_project_ids=[project_uuid],
         allowed_workflow_ids=["wf.default"],
         expires_in_days=3,
-        account_id="acc_default",
+        account_id=pat_account_id,
+        issuer_session_id=pat_issuer_session_id,
     )
+    pat_calls = conn.calls[pat_call_start:]
+    assert len(pat_calls) == 5
+    for (sql, _), expected_sql in zip(
+        pat_calls,
+        (
+            "pg_advisory_xact_lock",
+            "FROM user_account_memberships AS m",
+            "FROM public.user_account_memberships AS m",
+            "FROM auth_sessions",
+            "INSERT INTO personal_access_tokens",
+        ),
+        strict=True,
+    ):
+        assert expected_sql in sql
+    assert pat_calls[1][1] == pat_calls[2][1] == (pat_user_id, pat_account_id)
+    assert pat_calls[3][1] == (pat_issuer_session_id, pat_user_id, pat_account_id)
     assert pat["raw_token"].startswith("fs_pat_")
     assert pat["allowed_project_ids"] == [project_uuid]
 
-    listed = logger.list_user_pats(7)
+    listed = logger.list_user_pats(pat_user_id)
     assert listed
     assert listed[0]["label"] == "pat-a"
-    paginated = logger.list_user_pats_paginated(7, include_revoked=True, limit=1, offset=0)
+    paginated = logger.list_user_pats_paginated(
+        pat_user_id, include_revoked=True, limit=1, offset=0
+    )
     assert paginated
     assert paginated[0]["label"] == "pat-b"
-    assert logger.count_user_pats(7, include_revoked=True) == 2
+    assert logger.count_user_pats(pat_user_id, include_revoked=True) == 2
 
     resolved_pat = logger.resolve_pat(pat["raw_token"])
     assert resolved_pat
     assert resolved_pat["principal_type"] == "user"
+    assert resolved_pat["account_id"] == pat_account_id
+    assert resolved_pat["roles"] == ["viewer"]
     assert "expires_at" in resolved_pat
-    revoked_pat = logger.revoke_pat(41, 7)
+    revoked_pat = logger.revoke_pat(41, pat_user_id)
     assert revoked_pat
     assert revoked_pat["revoked"] is True
     deleted_service = logger.delete_service_account("svc_ops", account_id="acc_default")
     assert deleted_service
     assert deleted_service["service_account_key"] == "svc_ops"
+    assert not conn.fetchone_results
+    assert not conn.fetchall_results
 
 
 def test_machine_token_label_only_update_preserves_token_authority() -> None:

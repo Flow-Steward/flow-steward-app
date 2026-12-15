@@ -4,14 +4,14 @@ and runs the LangGraph graph for each task.
 
 Usage:
   # Generic worker — consumes ready signals and dynamically leases projects (recommended)
-  python -m core.infrastructure.runtime.worker.worker
+  python -m core.entrypoints.cli.worker_process
 
   # Dedicated worker for a single project (optional/debug)
-  python -m core.infrastructure.runtime.worker.worker --project-id 1
+  python -m core.entrypoints.cli.worker_process --project-id 1
 
   # Multiple dedicated workers (run these as separate containers or processes):
-  python -m core.infrastructure.runtime.worker.worker --project-id 1  &
-  python -m core.infrastructure.runtime.worker.worker --project-id 2  &
+  python -m core.entrypoints.cli.worker_process --project-id 1  &
+  python -m core.entrypoints.cli.worker_process --project-id 2  &
 
 Design:
   - Project queues hold real jobs for each project.
@@ -27,8 +27,8 @@ Recovery:
   - If the worker crashes mid-task, lease heartbeat stops and another worker can
     take over after lease expiry; failed message deliveries are requeued.
   - The worker reconnects to RabbitMQ automatically on disconnect.
-  - LangGraph checkpointing means interrupted approval-gated tasks can be
-    resumed later via /api/approvals/{thread_id} — they do NOT go through the queue again.
+  - Approval-gated workflows release the worker while they wait.
+    A durable resume returns through the project's worker queue.
 """
 
 from __future__ import annotations
@@ -38,6 +38,7 @@ import logging
 import signal
 import threading
 from collections.abc import Callable, Collection
+from typing import TYPE_CHECKING
 
 from core.infrastructure.config.runtime_env import runtime_env as _runtime_env
 from core.infrastructure.runtime.monitoring.heartbeat_runtime import (
@@ -45,11 +46,15 @@ from core.infrastructure.runtime.monitoring.heartbeat_runtime import (
     MonitoringRuntimeHandle,
 )
 from core.infrastructure.runtime.worker.queue import consume_all_projects, consume_project_queue
+from core.infrastructure.runtime.worker.queue_lease_store import AccountExecutionLimit
+
+if TYPE_CHECKING:
+    from core.infrastructure.platform_modules.module_jobs import ModuleJobScheduler
 
 from . import worker_schema_compat as _schema_compat_runtime
 from . import worker_task_execution as _task_execution_runtime
 from .consumer_observer import ConsumerStateSink, create_observation_sink, run_observation_heartbeat
-from .terminal_curation import start_terminal_curation_loop
+from .terminal_curation import JobWorkflowIdResolver, start_terminal_curation_loop
 from .worker_bootstrap import (
     _get_all_project_ids,
     _repair_canonical_guardrails_for_worker,
@@ -176,15 +181,25 @@ def main(
     process_extension_response_envelope: Callable[..., object] | None = None,
     sweep_provider_event_dispatches: Callable[[], object] | None = None,
     background_poll_ports: BackgroundPollPorts | None = None,
+    module_jobs: ModuleJobScheduler | None = None,
     maintenance_active: Callable[[], bool] = _maintenance_inactive,
     curate_terminal_job: Callable[..., list[str]] | None = None,
+    resolve_job_workflow_id: JobWorkflowIdResolver | None = None,
     job_terminal_statuses: Collection[str] = (),
+    account_execution_limit: AccountExecutionLimit | None = None,
     start_runtime_reporting: Callable[
         [str, ConsumerStateSink | None],
         tuple[ConsumerStateSink | None, MonitoringRuntimeHandle | None],
     ]
     | None = None,
 ):
+    if (
+        account_execution_limit is None
+        and _runtime_env.get("FS_REQUIRED_ENTITLEMENT_SOURCE", "").strip()
+    ):
+        raise RuntimeError(
+            "An entitlement source is required. Start core.entrypoints.cli.worker_process."
+        )
     _shutdown_requested.clear()
     signal.signal(signal.SIGTERM, _sigterm_handler)
     parser = argparse.ArgumentParser(description="Flow Steward Task Queue Worker")
@@ -290,9 +305,15 @@ def main(
     terminal_curation_handle = start_terminal_curation_loop(
         curate_terminal_job=curate_terminal_job,
         worker_id=wid,
+        resolve_job_workflow_id=resolve_job_workflow_id,
     )
     workflow_knowledge_sync_handle = start_workflow_knowledge_sync_loop(worker_id=wid)
 
+    limit_options = (
+        {"account_execution_limit": account_execution_limit}
+        if account_execution_limit is not None
+        else {}
+    )
     try:
         if args.project_id is not None:
             logger.info("[%s] Dedicated worker for project_id=%s", wid, args.project_id)
@@ -305,8 +326,11 @@ def main(
                 stop_event=_shutdown_requested,
                 maintenance_active=maintenance_active,
                 terminal_statuses=job_terminal_statuses,
+                **limit_options,
             )
         else:
+            if module_jobs is not None:
+                module_jobs.start(_shutdown_requested)
             logger.info("[%s] Starting ready-queue scheduling for all projects", wid)
             consume_all_projects(
                 project_ids=[],
@@ -318,8 +342,11 @@ def main(
                 observation_sink=observation_sink,
                 maintenance_active=maintenance_active,
                 terminal_statuses=job_terminal_statuses,
+                **limit_options,
             )
     finally:
+        if module_jobs is not None and args.project_id is None:
+            module_jobs.stop()
         if observation_heartbeat_handle is not None:
             stop_event, thread = observation_heartbeat_handle
             stop_event.set()

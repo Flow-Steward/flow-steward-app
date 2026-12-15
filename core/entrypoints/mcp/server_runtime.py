@@ -98,7 +98,12 @@ mcp = MCPServer(
     middleware=[
         McpCallerIdentityMiddleware(auth_enabled=MCP_AUTH_ENABLED),
         McpMaintenanceMiddleware(),
-        McpToolDiscoveryMiddleware(auth_enabled=MCP_AUTH_ENABLED),
+        McpToolDiscoveryMiddleware(
+            auth_enabled=MCP_AUTH_ENABLED,
+            load_target_permissions=(
+                token_verifier.discovery_target_permissions if token_verifier is not None else None
+            ),
+        ),
     ],
     token_verifier=token_verifier,
     auth=auth_settings,

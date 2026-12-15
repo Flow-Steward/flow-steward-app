@@ -6,6 +6,7 @@ from collections.abc import Iterable, Iterator
 from typing import Any
 
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
+from core.application.registry.workflow_account import workflow_owner
 
 _TOKEN_CONNECTOR = "connector."
 
@@ -126,8 +127,12 @@ def enabled_workflow_dependencies(
     *,
     agent_ids: Iterable[str] = (),
     tool_id: str = "",
+    account_id: str | None = None,
 ) -> list[str]:
     """Return enabled workflows using agents or a direct connector tool.
+
+    The workflows are those of *account_id*, or of the bound account when none is
+    named (ADR 0084, C4b).
 
     Skills deliberately have no direct workflow edge. Callers resolve the
     agents using a skill and pass those agent ids here. Tools may use the same
@@ -137,7 +142,8 @@ def enabled_workflow_dependencies(
     target_agents = {str(agent_id or "").strip() for agent_id in agent_ids}
     target_agents.discard("")
     dependencies: set[str] = set()
-    workflows = db.list_workflows(enabled_only=True, include_definitions=True)
+    account = {"account_id": account_id} if str(account_id or "").strip() else {}
+    workflows = db.list_workflows(enabled_only=True, include_definitions=True, **account)
     for workflow in workflows or []:
         if not isinstance(workflow, dict):
             continue
@@ -172,7 +178,7 @@ def workflow_dependency_impacts(
     started after the connector is removed.
     """
 
-    normalized_account_id = str(account_id or DEFAULT_ACCOUNT_ID).strip() or DEFAULT_ACCOUNT_ID
+    normalized_account_id = workflow_owner(account_id)
     normalized_connector_id = str(connector_id or "").strip()
     agents_by_tool = {
         str(tool_id or "").strip(): {
@@ -183,7 +189,12 @@ def workflow_dependency_impacts(
     }
     tool_ids = sorted(agents_by_tool)
     impacts: list[dict[str, Any]] = []
-    for workflow in db.list_workflows(enabled_only=False, include_definitions=True) or []:
+    workflows = db.list_workflows(
+        enabled_only=False,
+        include_definitions=True,
+        account_id=normalized_account_id,
+    )
+    for workflow in workflows or []:
         if not isinstance(workflow, dict):
             continue
         owner_account_id = (

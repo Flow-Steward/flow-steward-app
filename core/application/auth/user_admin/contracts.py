@@ -92,8 +92,10 @@ class UserActiveUpdateInput(_ExistingUserInput):
 
 
 class UserRolesUpdateInput(_ExistingUserInput):
-    #: The user's one system role (ADR 0076 §7).
+    #: The user's one system role (ADR 0076 §7) in ``role_account_id``.
     role: str
+    #: The account whose membership role changes (ADR 0085); empty: the home account.
+    role_account_id: str | None = None
 
     @field_validator("role")
     @classmethod
@@ -106,8 +108,13 @@ class UserUpdateInput(_ExistingUserInput):
     password: str | None = None
     is_active: bool | None = None
     must_change_password: bool | None = None
-    #: The user's one system role (ADR 0076 §7); ``None`` keeps it.
+    #: The user's one system role (ADR 0076 §7) in ``role_account_id``; ``None`` keeps it.
     role: str | None = None
+    #: The account whose membership role ``role`` sets (ADR 0085); empty: the user's
+    #: home account.
+    role_account_id: str | None = None
+    #: The person making the change; a person never changes their own role.
+    actor_user_id: str | None = None
     account_id: str | None = None
     account_ids: list[str] | None = None
 
@@ -125,6 +132,31 @@ class UserUpdateInput(_ExistingUserInput):
         if not normalized:
             raise ValueError("display_name is required")
         return normalized
+
+
+class UserOwnerReassignInput(_ExistingUserInput):
+    """Installation recovery: make the person the owner of a company (ADR 0085)."""
+
+    #: The company (account id) that gets a new owner.
+    account_id: str
+    #: Why the owner is reassigned; recorded in the auth audit.
+    reason: str
+
+    @field_validator("account_id", "reason")
+    @classmethod
+    def validate_required_text(cls, value: str) -> str:
+        normalized = str(value or "").strip()
+        if not normalized:
+            raise ValueError("a value is required")
+        return normalized
+
+
+class AccountOwnerReassignResultView(ViewModel):
+    status: str = "reassigned"
+    account_id: str
+    owner_user_id: str
+    previous_owner_id: str = ""
+    promoted_to_admin: bool = False
 
 
 class UserAuditContext(ViewModel):

@@ -408,9 +408,13 @@ class _FakeRegistryDbStore:
         return list(self.tool_agents.get(tool_id, []))
 
     def list_workflows(
-        self, *, enabled_only: bool = False, include_definitions: bool = False
+        self,
+        *,
+        enabled_only: bool = False,
+        include_definitions: bool = False,
+        account_id: str | None = None,
     ) -> list[dict[str, Any]]:
-        _ = include_definitions
+        _ = include_definitions, account_id
         rows = [dict(row) for row in self.workflows]
         if enabled_only:
             rows = [row for row in rows if row.get("enabled", True)]
@@ -5779,7 +5783,7 @@ class TestMcpConnectorCommandService:
         assert after_purge["lifecycle_state"] == "available_to_add"
         assert after_purge["can_publish"] is True
 
-    def test_discovery_conceals_cross_account_projected_tombstone_owner(self):
+    def test_discovery_ignores_cross_account_projected_tombstone(self):
         registry_manager = _FakeRegistryManager()
         registry_manager.db_store.rows["fs.catalog.read"] = {
             "tool_id": "fs.catalog.read",
@@ -5814,8 +5818,9 @@ class TestMcpConnectorCommandService:
                 "discovered_tools_jsonb"
             ][0]
 
-        assert discovered["lifecycle_state"] == "id_conflict"
-        assert discovered["can_publish"] is False
+        # Tool ids are per account (ADR 0084, section 11): another account's
+        # tombstone with the same id neither blocks nor shows here.
+        assert discovered["lifecycle_state"] == "available_to_add"
         assert "deleted_by" not in discovered
         assert "foreign-admin" not in json.dumps(discovered)
 

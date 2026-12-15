@@ -328,6 +328,7 @@ def test_callback_cannot_restore_tokens_after_concurrent_lifecycle_change(
         return_value=registry_manager,
     )
     manager_patch.start()
+    started_threads: list[threading.Thread] = []
     try:
         setup.execute(
             "INSERT INTO public.accounts (id, tenant_id, account_key, display_name) VALUES (%s,%s,%s,'MCP race')",
@@ -442,6 +443,7 @@ def test_callback_cannot_restore_tokens_after_concurrent_lifecycle_change(
 
         thread = threading.Thread(target=_run_callback)
         thread.start()
+        started_threads.append(thread)
         assert exchange_started.wait(timeout=10)
 
         def _run_mutation() -> None:
@@ -492,9 +494,11 @@ def test_callback_cannot_restore_tokens_after_concurrent_lifecycle_change(
 
         mutation_thread = threading.Thread(target=_run_mutation)
         mutation_thread.start()
-        assert not mutation_done.wait(timeout=0.25), (
-            "lifecycle mutation must wait for callback lock"
-        )
+        started_threads.append(mutation_thread)
+        if mutation_done.wait(timeout=0.25):
+            if mutation_errors:
+                raise mutation_errors[0]
+            pytest.fail("lifecycle mutation must wait for callback lock")
         release_exchange.set()
         thread.join(timeout=10)
         mutation_thread.join(timeout=10)
@@ -519,7 +523,12 @@ def test_callback_cannot_restore_tokens_after_concurrent_lifecycle_change(
         assert (projected[0] is not None) is (concurrent_action == "trash")
     finally:
         release_exchange.set()
+        for worker in started_threads:
+            worker.join(timeout=10)
         manager_patch.stop()
+        assert all(not worker.is_alive() for worker in started_threads), (
+            "worker threads must exit before their connections can be cleaned up"
+        )
         callback.rollback()
         replacement.rollback()
         setup.rollback()

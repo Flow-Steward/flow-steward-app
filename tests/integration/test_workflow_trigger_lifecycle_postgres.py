@@ -13,6 +13,7 @@ from core.application.auth.config import DEFAULT_ACCOUNT_ID
 from core.application.management.command_services_trash import TrashLifecycleService
 from core.application.management.scope import ScopeContext
 from core.application.registry.db_store import RegistryDBStore
+from core.application.registry.workflow_account import workflow_account_scope
 from core.application.workflows.workflow_entrypoint_repository import load_workflow_entrypoint
 from core.application.workflows.workflow_provider_trigger_repository import (
     list_enabled_provider_triggers_for_provider,
@@ -110,7 +111,7 @@ def trigger_owner(disposable_db, monkeypatch):
 
 def _delete(owner, path):
     if path == "registry":
-        owner.registry.delete_workflow(owner.workflow)
+        owner.registry.delete_workflow(owner.workflow, account_id=owner.scope.account_id)
     else:
         owner.service.trash("registry_workflow", owner.workflow, scope=owner.scope)
 
@@ -402,7 +403,11 @@ def test_trashed_exact_webhook_cleanup_keeps_other_rows(trigger_owner):
 
     o = trigger_owner
     _delete(o, "registry")
-    assert create_workflow_webhook_mutation_service().delete(bl=o.store, entry_key=o.key) is True
+    with workflow_account_scope(o.scope.account_id):
+        deleted = create_workflow_webhook_mutation_service().delete(
+            bl=o.store, entry_key=o.key, workflow_id=o.workflow, project_id=o.project
+        )
+    assert deleted is True
     with psycopg.connect(o.dsn) as observer:
         assert observer.execute(
             "SELECT count(*) FROM workflow_entrypoints WHERE entry_key=%s", (o.key,)
@@ -784,7 +789,7 @@ def test_delete_history_captures_editor_commit_before_workflow_lock(
     from core.application.workflows import workflow_trigger_lifecycle as lifecycle
 
     owner = trigger_owner
-    old = owner.registry.get_workflow(owner.workflow)
+    old = owner.registry.get_workflow(owner.workflow, account_id=owner.scope.account_id)
     assert old["revision"] == 1
     assert old["steps"] == []
     original_lock = lifecycle.lock_workflow_owner
@@ -903,7 +908,7 @@ def test_concurrent_registry_delete_loser_preserves_actual_admin_404(trigger_own
     original_lock = lifecycle.lock_workflow_owner
     ordering = []
     reloads = []
-    initial = owner.registry.get_workflow(owner.workflow)
+    initial = owner.registry.get_workflow(owner.workflow, account_id=owner.scope.account_id)
     monkeypatch.setattr(routes, "_get_db", lambda: owner.registry)
     monkeypatch.setattr(routes, "_resolve_workflow_scope_target", lambda *_: (initial, owner.scope))
     monkeypatch.setattr(routes, "_assert_workflow_mutation_allowed", lambda *_: None)
@@ -926,7 +931,7 @@ def test_concurrent_registry_delete_loser_preserves_actual_admin_404(trigger_own
     def winner_then_lock(cursor, workflow_id, **kwargs):
         with monkeypatch.context() as patch:
             patch.setattr(lifecycle, "lock_workflow_owner", original_lock)
-            winner.delete_workflow(owner.workflow)
+            winner.delete_workflow(owner.workflow, account_id=owner.scope.account_id)
         ordering.append("winner committed")
         return original_lock(cursor, workflow_id, **kwargs)
 

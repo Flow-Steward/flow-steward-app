@@ -47,6 +47,7 @@ export function SettingsRetentionPage() {
   const settings = objectOrEmpty(payload.settings);
   const defaults = objectOrEmpty(payload.defaults);
   const available = payload.available !== false;
+  const managed = payload.managed === true;
 
   const defaultActionLogs = readPositiveInt(defaults.action_logs_days, 30);
   const defaultJobLogs = readPositiveInt(defaults.job_logs_days, 30);
@@ -83,6 +84,7 @@ export function SettingsRetentionPage() {
 
   async function handleSubmit(event: React.SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (managed || retentionQuery.isLoading || retentionQuery.isError) return;
     setMessage("");
     setSaveSucceeded(false);
     const actionLogs = readPositiveInt(actionLogsDays, 0);
@@ -120,6 +122,10 @@ export function SettingsRetentionPage() {
 
   const messageTone = saveSucceeded ? "success" : "danger";
 
+  if (managed && !available) {
+    return <DsAlert title={t("settings.retention.managed_unavailable", "Retention policy is unavailable")} tone="warning" />;
+  }
+
   return (
     <>
       {!available ? (
@@ -134,13 +140,15 @@ export function SettingsRetentionPage() {
       ) : null}
 
       <DsCard
-        description={t("react.settings.configure_cleanup_windows_for_action_logs_job_logs_and_soft_deleted_items_and_how_many_revisions_each_item_kee", "Configure cleanup windows for action logs, job logs, and soft-deleted items, and how many revisions each item keeps. Environment defaults: action logs {value1}d, job logs {value2}d, trash {value3}d, terminal job checkpoints {value4}d, revisions kept per item {value5}.", { value1: String(defaultActionLogs), value2: String(defaultJobLogs), value3: String(defaultTrash), value4: String(defaultTerminalJobCheckpoints), value5: String(defaultRevisionsKeep) })}
-        footer={
+        description={managed
+          ? t("settings.retention.managed_description", "Cleanup windows and revision limits are managed centrally for this account.")
+          : t("react.settings.configure_cleanup_windows_for_action_logs_job_logs_and_soft_deleted_items_and_how_many_revisions_each_item_kee", "Configure cleanup windows for action logs, job logs, and soft-deleted items, and how many revisions each item keeps. Environment defaults: action logs {value1}d, job logs {value2}d, trash {value3}d, terminal job checkpoints {value4}d, revisions kept per item {value5}.", { value1: String(defaultActionLogs), value2: String(defaultJobLogs), value3: String(defaultTrash), value4: String(defaultTerminalJobCheckpoints), value5: String(defaultRevisionsKeep) })}
+        footer={!managed && (
           <div className="fs-footer-actions">
             <Button
               busy={saving}
               busyLabel={t("react.settings.saving", "Saving…")}
-              disabled={retentionQuery.isLoading}
+              disabled={retentionQuery.isLoading || retentionQuery.isError}
               form="retention-settings-form"
               type="submit"
               variant="primary"
@@ -148,10 +156,11 @@ export function SettingsRetentionPage() {
               {t("react.settings.save_retention_settings", "Save retention settings")}
             </Button>
           </div>
-        }
+        )}
         title={t("react.settings.retention_policy", "Retention policy")}
       >
         <form
+          aria-label={t("react.settings.retention_policy", "Retention policy")}
           className="fs-form-grid"
           id="retention-settings-form"
           noValidate
@@ -165,6 +174,7 @@ export function SettingsRetentionPage() {
                 id="retention-action"
                 min="1"
                 onChange={(event) => setActionLogsDays(event.target.value)}
+                readOnly={managed}
                 step="1"
                 type="number"
                 value={actionLogsDays}
@@ -174,14 +184,19 @@ export function SettingsRetentionPage() {
               <label className="fs-field-label" htmlFor="retention-jobs">
                 {t("react.settings.job_logs_days", "Job logs (days)")} </label>
               <input
+                aria-describedby="retention-jobs-hint"
                 className="fs-input"
                 id="retention-jobs"
                 min="1"
                 onChange={(event) => setJobLogsDays(event.target.value)}
+                readOnly={managed}
                 step="1"
                 type="number"
                 value={jobLogsDays}
               />
+              <p className="fs-field-helper" id="retention-jobs-hint">
+                {t("settings.retention.job_logs.purge_hint", "When job logs expire, completed runs and their generated files can be permanently deleted.")}
+              </p>
             </div>
             <div className="fs-field">
               <label className="fs-field-label" htmlFor="retention-trash">
@@ -191,6 +206,7 @@ export function SettingsRetentionPage() {
                 id="retention-trash"
                 min="1"
                 onChange={(event) => setTrashDays(event.target.value)}
+                readOnly={managed}
                 step="1"
                 type="number"
                 value={trashDays}
@@ -204,6 +220,7 @@ export function SettingsRetentionPage() {
                 id="retention-terminal-checkpoints"
                 min="1"
                 onChange={(event) => setTerminalJobCheckpointsDays(event.target.value)}
+                readOnly={managed}
                 step="1"
                 type="number"
                 value={terminalJobCheckpointsDays}
@@ -219,6 +236,7 @@ export function SettingsRetentionPage() {
                 max="100"
                 min="1"
                 onChange={(event) => setRevisionsKeep(event.target.value)}
+                readOnly={managed}
                 step="1"
                 type="number"
                 value={revisionsKeep}

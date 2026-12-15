@@ -328,13 +328,22 @@ def _get_project_dataset_catalog_store():
 
 
 def _trash_lifecycle_service(*, workflow_secret_default_service):
+    from core.application.settings.artifact_storage_quota import runtime_artifact_storage_quota
     from core.infrastructure.runtime.worker.queue_broker import delete_project_queues
 
     project_store = _get_project_store()
+    primary_dsn = str(CONFIG.get("fs_db_dsn") or "").strip()
+    jobs_dsn = str(CONFIG.get("fs_observability_dsn") or primary_dsn).strip()
 
     return _command_service_runtime.create_trash_lifecycle_service(
         get_logger=lambda: project_store,
         get_audit_store=_get_identity_store,
+        get_account_storage_limit=runtime_artifact_storage_quota.account_limit_for_purge,
+        get_split_account_storage_state=(
+            runtime_artifact_storage_quota.account_state_for_purge
+            if jobs_dsn != primary_dsn
+            else None
+        ),
         artifact_plane=_artifact_plane,
         get_project_dataset_catalog=_get_project_dataset_catalog_store,
         delete_project_queues=delete_project_queues,

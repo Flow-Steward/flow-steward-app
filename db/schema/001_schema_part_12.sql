@@ -206,7 +206,7 @@ CREATE TABLE public.catalog_secret_bindings (
     secret_id uuid NOT NULL,
     consumer_kind text NOT NULL,
     project_connection_id text REFERENCES public.project_connections(connection_id) ON DELETE CASCADE,
-    workflow_id text REFERENCES public.registry_workflows(workflow_id) ON DELETE CASCADE,
+    workflow_id text,
     consumer_project_id uuid REFERENCES public.projects(id) ON DELETE CASCADE,
     data_connection_id text REFERENCES public.workspace_data_connections(connection_id) ON DELETE CASCADE,
     mcp_connector_id text REFERENCES public.mcp_connectors(connector_id) ON DELETE CASCADE,
@@ -230,7 +230,7 @@ CREATE TABLE public.catalog_secret_bindings (
           OR (consumer_kind = 'mcp_connector' AND mcp_connector_id IS NOT NULL)
           OR (consumer_kind = 'llm_provider' AND llm_provider_install_id IS NOT NULL))),
     CONSTRAINT catalog_secret_bindings_connection_field_key UNIQUE (project_connection_id, field_name),
-    CONSTRAINT catalog_secret_bindings_workflow_field_key UNIQUE (workflow_id, field_name),
+    CONSTRAINT catalog_secret_bindings_workflow_field_key UNIQUE (account_id, workflow_id, field_name),
     CONSTRAINT catalog_secret_bindings_data_connection_field_key UNIQUE (data_connection_id, field_name),
     CONSTRAINT catalog_secret_bindings_mcp_connector_field_key UNIQUE (mcp_connector_id, field_name),
     CONSTRAINT catalog_secret_bindings_llm_provider_field_key UNIQUE (llm_provider_install_id, field_name)
@@ -242,7 +242,7 @@ CREATE TABLE public.catalog_secret_approvals (
     consumer_kind text NOT NULL
         CHECK (consumer_kind = ANY (ARRAY['project_connection'::text, 'workflow'::text])),
     project_connection_id text REFERENCES public.project_connections(connection_id) ON DELETE CASCADE,
-    workflow_id text REFERENCES public.registry_workflows(workflow_id) ON DELETE CASCADE,
+    workflow_id text,
     fingerprint text NOT NULL CHECK (fingerprint ~ '^sha256:[0-9a-f]{64}$'),
     projection_jsonb jsonb NOT NULL CHECK (jsonb_typeof(projection_jsonb) = 'object'),
     approved_by text NOT NULL CHECK (char_length(btrim(approved_by)) > 0),
@@ -254,8 +254,17 @@ CREATE TABLE public.catalog_secret_approvals (
         OR (consumer_kind = 'workflow' AND workflow_id IS NOT NULL
             AND project_connection_id IS NULL)),
     CONSTRAINT catalog_secret_approvals_connection_key UNIQUE (project_connection_id),
-    CONSTRAINT catalog_secret_approvals_workflow_key UNIQUE (workflow_id)
+    CONSTRAINT catalog_secret_approvals_workflow_key UNIQUE (account_id, workflow_id)
 );
+
+-- A workflow consumer names a workflow of its own account (ADR 0020, step C4b).
+-- Migration 20261126180000_workflow_account_identity.sql makes the same change.
+ALTER TABLE ONLY public.catalog_secret_bindings
+    ADD CONSTRAINT catalog_secret_bindings_workflow_id_fkey FOREIGN KEY (account_id, workflow_id)
+    REFERENCES public.registry_workflows(account_id, workflow_id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.catalog_secret_approvals
+    ADD CONSTRAINT catalog_secret_approvals_workflow_id_fkey FOREIGN KEY (account_id, workflow_id)
+    REFERENCES public.registry_workflows(account_id, workflow_id) ON DELETE CASCADE;
 
 CREATE TABLE public.platform_upgrade_phases (
     phase_id text PRIMARY KEY CHECK (phase_id ~ '^[a-z][a-z0-9_]{2,127}$'),
@@ -598,9 +607,15 @@ ALTER TABLE ONLY public.user_roles
 ALTER TABLE ONLY public.user_roles
     ADD CONSTRAINT user_roles_project_id_fkey FOREIGN KEY (project_id)
         REFERENCES public.projects(id) ON DELETE CASCADE;
+-- A workflow-scoped assignment names a workflow of its project's account; the trigger
+-- below fills workflow_account_id (ADR 0020, step C4b; migration
+-- 20261126180000_workflow_account_identity.sql makes the same change).
 ALTER TABLE ONLY public.user_roles
-    ADD CONSTRAINT user_roles_workflow_id_fkey FOREIGN KEY (workflow_id)
-        REFERENCES public.registry_workflows(workflow_id) ON DELETE CASCADE;
+    ADD CONSTRAINT user_roles_workflow_id_fkey FOREIGN KEY (workflow_account_id, workflow_id)
+    REFERENCES public.registry_workflows(account_id, workflow_id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.user_roles
+    ADD CONSTRAINT user_roles_workflow_account_check
+    CHECK (((workflow_id IS NULL) OR (workflow_account_id IS NOT NULL)));
 ALTER TABLE ONLY public.user_roles
     ADD CONSTRAINT user_roles_role_is_system_fkey FOREIGN KEY (role_id, role_is_system)
         REFERENCES public.roles(id, is_system) ON UPDATE CASCADE ON DELETE CASCADE;
@@ -622,9 +637,49 @@ CREATE TRIGGER trg_user_roles_role_is_system
     BEFORE INSERT OR UPDATE OF role_id ON public.user_roles
     FOR EACH ROW EXECUTE FUNCTION public.user_roles_copy_role_is_system();
 
+CREATE FUNCTION public.user_roles_copy_workflow_account() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF NEW.workflow_id IS NULL THEN
+        NEW.workflow_account_id := NULL;
+    ELSE
+        SELECT p.account_id INTO NEW.workflow_account_id
+          FROM public.projects AS p WHERE p.id = NEW.project_id;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_user_roles_workflow_account
+    BEFORE INSERT OR UPDATE OF project_id, workflow_id, workflow_account_id ON public.user_roles
+    FOR EACH ROW EXECUTE FUNCTION public.user_roles_copy_workflow_account();
+
+-- A project binding takes its project's account when the writer names none, and
+-- names a workflow of that account (ADR 0020, step C4b).
+CREATE FUNCTION public.project_workflows_copy_account() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF NEW.account_id IS NULL THEN
+        SELECT p.account_id INTO NEW.account_id FROM public.projects AS p WHERE p.id = NEW.project_id;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_project_workflows_account
+    BEFORE INSERT OR UPDATE OF project_id, account_id ON public.project_workflows
+    FOR EACH ROW EXECUTE FUNCTION public.project_workflows_copy_account();
+
+ALTER TABLE ONLY public.project_workflows
+    ADD CONSTRAINT project_workflows_project_account_fkey FOREIGN KEY (project_id, account_id)
+    REFERENCES public.projects(id, account_id) ON DELETE CASCADE;
+
 CREATE UNIQUE INDEX ux_user_roles_one_system_role_per_scope
     ON public.user_roles (user_id, workspace_id, project_id, workflow_id) NULLS NOT DISTINCT
     WHERE role_is_system;
+-- End of block: migration 20261120090000_role_permissions.sql.
 
 -- When the owner was reminded that an AI agent connection is about to stop working
 -- (ADR 0076 §5): one email per personal agent token or OAuth grant, seven days before
@@ -689,3 +744,1201 @@ ALTER TABLE ONLY public.jobs
         GENERATED ALWAYS AS (public.job_workflow_resume_claim_fields(meta -> 'workflow_resume')) STORED,
     ADD COLUMN meta_queue_delivery_dead_lettered_at text
         GENERATED ALWAYS AS ((meta -> 'queue_delivery') ->> 'dead_lettered_at') STORED;
+-- Approvers assigned to an Approval step (ADR 0082 section 3a). Core's approval
+-- check reads it; only a platform module writes it. No rows for a step means anyone
+-- with approvals.decide decides, as before. Rows keep applying after the feature's
+-- entitlement ends (ADR 0082 section 4). Removing a user removes their assignment.
+-- Migration 20261125120000_approval_assignees_journal.sql adds the same tables.
+CREATE TABLE public.approval_step_approvers (
+    workflow_id text NOT NULL,
+    step_id text NOT NULL,
+    user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_by text DEFAULT ''::text NOT NULL,
+    account_id uuid DEFAULT '00000000-0000-0000-0000-000000000002'::uuid NOT NULL,
+    CONSTRAINT approval_step_approvers_pkey PRIMARY KEY (account_id, workflow_id, step_id, user_id)
+);
+
+CREATE INDEX idx_approval_step_approvers_user
+    ON public.approval_step_approvers USING btree (user_id);
+
+-- One append-only row per applied approval decision. It has no foreign key to the
+-- job or the account: by default its rows are purged with their job, an account
+-- entitled to a longer journal retention keeps them past the job, and rows outlive
+-- the deletion of their account. Core never updates a row. decided_by_kind
+-- 'automation' is a reaction, dispatched command or other caller with no person.
+CREATE TABLE public.approval_decision_journal (
+    id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+    account_id uuid NOT NULL,
+    job_id uuid NOT NULL,
+    workflow_id text,
+    workflow_name text,
+    project_id text,
+    step_id text,
+    step_label text,
+    started_by text,
+    started_by_display_name text,
+    started_at timestamp with time zone,
+    decided_by text NOT NULL,
+    decided_by_display_name text,
+    decided_by_user_id uuid,
+    decided_by_kind text NOT NULL
+        CHECK (decided_by_kind = ANY (ARRAY['user'::text, 'service_account'::text, 'external'::text, 'automation'::text])),
+    external_actor jsonb,
+    action text NOT NULL,
+    comment text,
+    reviewed_values jsonb DEFAULT '{}'::jsonb NOT NULL,
+    changed_values jsonb DEFAULT '{}'::jsonb NOT NULL,
+    decided_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE INDEX idx_approval_decision_journal_account_decided
+    ON public.approval_decision_journal USING btree (account_id, decided_at DESC);
+CREATE INDEX idx_approval_decision_journal_account_workflow
+    ON public.approval_decision_journal USING btree (account_id, workflow_id);
+
+-- Project-scoped role limits (ADR 0076 section 8, ADR 0082). A row marks a person
+-- whose access is limited to the projects that have a project-scoped user_roles
+-- row; in each, the effective role is the lower of the global and the scoped role.
+-- The marker is durable: deleting the last listed project removes the scoped
+-- user_roles rows by cascade but keeps the person limited. Only a platform module
+-- writes it; rows keep applying after the feature's entitlement ends.
+-- Migration 20261126120000_scoped_role_users.sql makes the same change.
+CREATE TABLE public.scoped_role_users (
+    user_id uuid PRIMARY KEY REFERENCES public.users(id) ON DELETE CASCADE,
+    account_id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    created_by text DEFAULT ''::text NOT NULL
+);
+
+CREATE INDEX idx_user_roles_project
+    ON public.user_roles USING btree (project_id)
+    WHERE (project_id IS NOT NULL);
+-- End of block: migration 20261126120000_scoped_role_users.sql.
+
+-- External sign-in (ADR 0083). Core implements no sign-in protocol; platform
+-- modules register sign-in methods. An external identity is keyed by issuer and
+-- subject within the account it was linked in (one account can never block another
+-- account's link), never by an email address, records the sign-in method that
+-- verified it and names the one user it signs in. A
+-- sign-in attempt of any redirecting method is a single-use state row bound to the
+-- browser that started it, with the method's own data encrypted. A session records
+-- whether it was issued locally or by external sign-in: the local password and
+-- authenticator rules apply only to sessions with auth_method 'local'. Unlinking an
+-- identity deletes the sessions it issued.
+-- Migration 20261126150000_external_sign_in.sql makes the same change.
+CREATE TABLE public.external_identities (
+    id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+    account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+    method text NOT NULL,
+    option_key text DEFAULT ''::text NOT NULL,
+    issuer text NOT NULL,
+    subject text NOT NULL,
+    user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_by text DEFAULT ''::text NOT NULL,
+    last_login_at timestamp with time zone,
+    CONSTRAINT external_identities_account_issuer_subject_key
+        UNIQUE (account_id, issuer, subject)
+);
+
+CREATE INDEX idx_external_identities_user
+    ON public.external_identities USING btree (user_id);
+
+CREATE INDEX idx_external_identities_account
+    ON public.external_identities USING btree (account_id);
+
+CREATE TABLE public.external_sign_in_states (
+    state_hash text PRIMARY KEY,
+    method text NOT NULL,
+    option_key text NOT NULL,
+    browser_binding_hash text NOT NULL,
+    method_data_encrypted text DEFAULT ''::text NOT NULL,
+    redirect_uri text NOT NULL,
+    return_path text DEFAULT '/'::text NOT NULL,
+    link_user_id uuid REFERENCES public.users(id) ON DELETE CASCADE,
+    expires_at timestamp with time zone NOT NULL,
+    consumed_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE INDEX idx_external_sign_in_states_expires
+    ON public.external_sign_in_states USING btree (expires_at);
+
+ALTER TABLE ONLY public.auth_sessions
+    ADD COLUMN auth_method text DEFAULT 'local'::text NOT NULL
+        CONSTRAINT auth_sessions_auth_method_check
+        CHECK (auth_method = ANY (ARRAY['local'::text, 'external'::text]));
+
+ALTER TABLE ONLY public.auth_sessions
+    ADD COLUMN external_identity_id uuid
+        REFERENCES public.external_identities(id) ON DELETE CASCADE;
+
+CREATE INDEX idx_auth_sessions_external_identity
+    ON public.auth_sessions USING btree (external_identity_id)
+    WHERE (external_identity_id IS NOT NULL);
+-- End of block: migration 20261126150000_external_sign_in.sql.
+
+-- A step names agents, skills and published blocks of its own account or platform
+-- ones (no account); a hook binding and its revisions belong to one project of one
+-- account (ADR 0020, step C4c). Migration
+-- 20261126190000_registry_same_account_refs.sql makes the same change.
+CREATE FUNCTION public.registry_workflow_steps_same_account() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    block text;
+BEGIN
+    IF COALESCE(NEW.agent_id, '') <> '' AND EXISTS (
+        SELECT 1 FROM public.registry_agents AS a
+         WHERE a.agent_id = NEW.agent_id
+           AND a.account_id IS NOT NULL AND a.account_id <> NEW.account_id
+    ) THEN
+        RAISE EXCEPTION 'step % names an agent of another account', NEW.step_id
+            USING ERRCODE = 'foreign_key_violation';
+    END IF;
+    IF COALESCE(NEW.skill_id, '') <> '' AND EXISTS (
+        SELECT 1 FROM public.registry_skills AS s
+         WHERE s.skill_id = NEW.skill_id
+           AND s.account_id IS NOT NULL AND s.account_id <> NEW.account_id
+    ) THEN
+        RAISE EXCEPTION 'step % names a skill of another account', NEW.step_id
+            USING ERRCODE = 'foreign_key_violation';
+    END IF;
+    FOREACH block IN ARRAY ARRAY[
+        NEW.block_key,
+        NEW.override ->> 'published_block_key',
+        NEW.override ->> 'block_key'
+    ] LOOP
+        IF COALESCE(block, '') <> '' AND EXISTS (
+            SELECT 1 FROM public.registry_published_block_contracts AS b
+             WHERE b.block_key = block
+               AND b.account_id IS NOT NULL AND b.account_id <> NEW.account_id
+        ) THEN
+            RAISE EXCEPTION 'step % names a published block of another account', NEW.step_id
+                USING ERRCODE = 'foreign_key_violation';
+        END IF;
+    END LOOP;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER trg_registry_workflow_steps_same_account
+    BEFORE INSERT OR UPDATE OF account_id, agent_id, skill_id, block_key, override
+    ON public.registry_workflow_steps
+    FOR EACH ROW EXECUTE FUNCTION public.registry_workflow_steps_same_account();
+
+ALTER TABLE ONLY public.registry_workflow_hook_bindings
+    ADD CONSTRAINT registry_workflow_hook_bindings_project_account_fkey FOREIGN KEY (project_id, account_id)
+    REFERENCES public.projects(id, account_id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.registry_workflow_hook_bindings
+    ADD CONSTRAINT registry_workflow_hook_bindings_id_scope_key UNIQUE (id, account_id, project_id);
+ALTER TABLE ONLY public.registry_workflow_hook_binding_revisions
+    ADD CONSTRAINT registry_workflow_hook_binding_revisions_scope_fkey FOREIGN KEY (binding_id, account_id, project_id)
+    REFERENCES public.registry_workflow_hook_bindings(id, account_id, project_id) ON DELETE CASCADE;
+-- End of block: migration 20261126190000_registry_same_account_refs.sql.
+
+-- Secret backends (ADR 0066 amendment 2026-11-26). A platform module may
+-- keep stored-secret values in an external store. A configuration names the
+-- backend kind a module registered and its non-secret settings for one account;
+-- the backend's credentials never come from this database. A locator maps an
+-- account-qualified secret_refs reference to the configuration that keeps its value
+-- and the backend's own locator; a reference without one is read locally. A remote
+-- value has no secret_refs row and moving it back never deletes it remotely.
+-- Migration 20261126200000_secret_backends.sql makes the same change.
+CREATE TABLE public.secret_backend_configs (
+    id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+    account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+    backend_kind text NOT NULL CHECK (backend_kind ~ '^[a-z][a-z0-9_.-]{0,63}$' AND backend_kind <> 'local'),
+    name text NOT NULL CHECK (char_length(btrim(name)) BETWEEN 1 AND 200),
+    non_secret_config jsonb DEFAULT '{}'::jsonb NOT NULL CHECK (jsonb_typeof(non_secret_config) = 'object'),
+    enabled boolean DEFAULT true NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_by text DEFAULT ''::text NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_by text DEFAULT ''::text NOT NULL,
+    CONSTRAINT secret_backend_configs_account_name_key UNIQUE (account_id, name),
+    CONSTRAINT secret_backend_configs_id_account_kind_key UNIQUE (id, account_id, backend_kind)
+);
+
+CREATE TABLE public.secret_backend_locators (
+    account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+    ref_key text NOT NULL CHECK (char_length(ref_key) BETWEEN 1 AND 512),
+    backend_config_id uuid NOT NULL,
+    backend_kind text NOT NULL,
+    locator jsonb NOT NULL CHECK (jsonb_typeof(locator) = 'object'),
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_by text DEFAULT ''::text NOT NULL,
+    CONSTRAINT secret_backend_locators_pkey PRIMARY KEY (account_id, ref_key),
+    CONSTRAINT secret_backend_locators_config_fkey FOREIGN KEY (backend_config_id, account_id, backend_kind)
+        REFERENCES public.secret_backend_configs(id, account_id, backend_kind)
+);
+
+CREATE INDEX idx_secret_backend_locators_config
+    ON public.secret_backend_locators USING btree (backend_config_id);
+-- End of block: migration 20261126200000_secret_backends.sql.
+
+-- Scoped role limits on workspaces, projects and workflows (ADR 0076 section 8a).
+-- A limited person's grants are user_roles rows with workspace_id (a whole
+-- workspace, its future projects included), project_id (one project) or
+-- project_id + workflow_id (chosen workflows of a project). Deleting a workspace
+-- or a workflow removes its rows by cascade: both foreign keys get an index.
+-- Migration 20261126210000_multilevel_scoped_roles.sql makes the same change.
+CREATE INDEX idx_user_roles_workspace
+    ON public.user_roles USING btree (workspace_id)
+    WHERE (workspace_id IS NOT NULL);
+
+CREATE INDEX idx_user_roles_workflow
+    ON public.user_roles USING btree (workflow_account_id, workflow_id)
+    WHERE (workflow_id IS NOT NULL);
+-- End of block: migration 20261126210000_multilevel_scoped_roles.sql.
+
+-- A workflow, a field and a data contract have a key that is unique only within an
+-- account, so every history entry of one names its account (ADR 0020, C5).
+-- Migration 20261127090000_account_scoped_registry_ops.sql makes the same change.
+ALTER TABLE ONLY public.registry_changelog
+    ADD CONSTRAINT registry_changelog_account_keyed_owner_check CHECK (((entity_type <> ALL (ARRAY['workflow'::text, 'field'::text, 'data_contract'::text])) OR (account_id IS NOT NULL)));
+-- End of block: migration 20261127090000_account_scoped_registry_ops.sql.
+
+-- Extensions per account (ADR 0020, step C6). An extension's code is installed once
+-- per installation: one extension_installs row, in the installation account. Any
+-- other account uses that install only after its own administrator enabled it there;
+-- the row also keeps that account's non-secret settings. Disabling keeps the row and
+-- its settings; uninstalling the code removes every account's row.
+-- Migration 20261127130000_extensions_per_account.sql makes the same change.
+CREATE UNIQUE INDEX ux_extension_installs_install_extension
+    ON public.extension_installs USING btree (install_id, extension_id);
+
+CREATE TABLE public.extension_account_enablements (
+    account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+    extension_id text NOT NULL,
+    install_id text NOT NULL,
+    state text DEFAULT 'enabled'::text NOT NULL CHECK (state IN ('enabled', 'disabled')),
+    settings_jsonb jsonb DEFAULT '{}'::jsonb NOT NULL CHECK (jsonb_typeof(settings_jsonb) = 'object'),
+    enabled_at timestamp with time zone,
+    enabled_by text DEFAULT ''::text NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_by text DEFAULT ''::text NOT NULL,
+    CONSTRAINT extension_account_enablements_pkey PRIMARY KEY (account_id, extension_id),
+    CONSTRAINT extension_account_enablements_install_fkey FOREIGN KEY (install_id, extension_id)
+        REFERENCES public.extension_installs(install_id, extension_id)
+        ON UPDATE CASCADE ON DELETE CASCADE
+);
+
+CREATE INDEX idx_extension_account_enablements_install
+    ON public.extension_account_enablements USING btree (install_id, account_id)
+    WHERE (state = 'enabled'::text);
+-- End of block: migration 20261127130000_extensions_per_account.sql.
+
+-- Published block keys per account (ADR 0020): (owner_key, block_key) is the key, so
+-- two accounts may each publish a block with the same key; a platform block (no
+-- account) keeps a key no account block uses. Inputs, outputs and runtime
+-- dependencies name the block by (block_owner, block_key). Migration
+-- 20261127150000_account_scoped_block_keys.sql makes the same change.
+ALTER TABLE ONLY public.registry_published_block_contracts
+    ADD COLUMN IF NOT EXISTS owner_key text GENERATED ALWAYS AS (COALESCE((account_id)::text, ''::text)) STORED;
+
+ALTER TABLE ONLY public.registry_published_block_inputs
+    ADD COLUMN IF NOT EXISTS block_owner text DEFAULT ''::text NOT NULL;
+
+ALTER TABLE ONLY public.registry_published_block_outputs
+    ADD COLUMN IF NOT EXISTS block_owner text DEFAULT ''::text NOT NULL;
+
+ALTER TABLE ONLY public.workflow_runtime_dependencies
+    ADD COLUMN IF NOT EXISTS block_owner text;
+
+UPDATE public.registry_published_block_inputs AS i
+   SET block_owner = b.owner_key
+  FROM public.registry_published_block_contracts AS b
+ WHERE b.block_key = i.block_key
+   AND NOT EXISTS (
+       SELECT 1 FROM public.registry_published_block_contracts AS own
+        WHERE own.block_key = i.block_key AND own.owner_key = i.block_owner);
+
+UPDATE public.registry_published_block_outputs AS o
+   SET block_owner = b.owner_key
+  FROM public.registry_published_block_contracts AS b
+ WHERE b.block_key = o.block_key
+   AND NOT EXISTS (
+       SELECT 1 FROM public.registry_published_block_contracts AS own
+        WHERE own.block_key = o.block_key AND own.owner_key = o.block_owner);
+
+UPDATE public.workflow_runtime_dependencies AS d
+   SET block_owner = b.owner_key
+  FROM public.registry_published_block_contracts AS b
+ WHERE d.block_key IS NOT NULL
+   AND d.block_owner IS NULL
+   AND b.block_key = d.block_key
+   AND (b.account_id IS NULL OR b.account_id = d.account_id);
+
+UPDATE public.workflow_runtime_dependencies
+   SET block_key = NULL
+ WHERE block_key IS NOT NULL
+   AND block_owner IS NULL;
+
+ALTER TABLE ONLY public.registry_published_block_inputs
+    DROP CONSTRAINT IF EXISTS registry_published_block_inputs_block_key_fkey;
+ALTER TABLE ONLY public.registry_published_block_inputs
+    DROP CONSTRAINT IF EXISTS registry_published_block_inputs_block_fkey;
+ALTER TABLE ONLY public.registry_published_block_outputs
+    DROP CONSTRAINT IF EXISTS registry_published_block_outputs_block_key_fkey;
+ALTER TABLE ONLY public.registry_published_block_outputs
+    DROP CONSTRAINT IF EXISTS registry_published_block_outputs_block_fkey;
+ALTER TABLE ONLY public.workflow_runtime_dependencies
+    DROP CONSTRAINT IF EXISTS workflow_runtime_dependencies_block_key_fkey;
+ALTER TABLE ONLY public.workflow_runtime_dependencies
+    DROP CONSTRAINT IF EXISTS workflow_runtime_dependencies_block_fkey;
+ALTER TABLE ONLY public.registry_published_block_inputs
+    DROP CONSTRAINT IF EXISTS registry_published_block_inputs_block_key_field_id_key;
+ALTER TABLE ONLY public.registry_published_block_inputs
+    DROP CONSTRAINT IF EXISTS registry_published_block_inputs_block_field_key;
+ALTER TABLE ONLY public.registry_published_block_outputs
+    DROP CONSTRAINT IF EXISTS registry_published_block_outputs_block_key_field_id_key;
+ALTER TABLE ONLY public.registry_published_block_outputs
+    DROP CONSTRAINT IF EXISTS registry_published_block_outputs_block_field_key;
+ALTER TABLE ONLY public.registry_published_block_contracts
+    DROP CONSTRAINT IF EXISTS registry_published_block_contracts_pkey;
+
+ALTER TABLE ONLY public.registry_published_block_contracts
+    ADD CONSTRAINT registry_published_block_contracts_pkey PRIMARY KEY (owner_key, block_key);
+ALTER TABLE ONLY public.registry_published_block_inputs
+    ADD CONSTRAINT registry_published_block_inputs_block_field_key UNIQUE (block_owner, block_key, field_id);
+ALTER TABLE ONLY public.registry_published_block_outputs
+    ADD CONSTRAINT registry_published_block_outputs_block_field_key UNIQUE (block_owner, block_key, field_id);
+ALTER TABLE ONLY public.registry_published_block_inputs
+    ADD CONSTRAINT registry_published_block_inputs_block_fkey FOREIGN KEY (block_owner, block_key) REFERENCES public.registry_published_block_contracts(owner_key, block_key) ON UPDATE CASCADE ON DELETE CASCADE;
+ALTER TABLE ONLY public.registry_published_block_outputs
+    ADD CONSTRAINT registry_published_block_outputs_block_fkey FOREIGN KEY (block_owner, block_key) REFERENCES public.registry_published_block_contracts(owner_key, block_key) ON UPDATE CASCADE ON DELETE CASCADE;
+ALTER TABLE ONLY public.workflow_runtime_dependencies
+    ADD CONSTRAINT workflow_runtime_dependencies_block_fkey FOREIGN KEY (block_owner, block_key) REFERENCES public.registry_published_block_contracts(owner_key, block_key) ON UPDATE CASCADE ON DELETE CASCADE;
+ALTER TABLE ONLY public.workflow_runtime_dependencies
+    DROP CONSTRAINT IF EXISTS workflow_runtime_dependencies_block_owner_check;
+ALTER TABLE ONLY public.workflow_runtime_dependencies
+    ADD CONSTRAINT workflow_runtime_dependencies_block_owner_check CHECK (((block_key IS NULL) OR (block_owner IS NOT NULL)));
+
+CREATE OR REPLACE FUNCTION public.registry_published_block_key_scope() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    -- Writers of one key queue on a transaction lock, so the second one checks
+    -- after the first committed (READ COMMITTED: each statement sees the commits
+    -- before it) and two concurrent writers cannot both pass.
+    PERFORM pg_advisory_xact_lock(
+        hashtextextended('flow-steward:published-block-key:' || NEW.block_key, 0));
+    IF EXISTS (
+        SELECT 1 FROM public.registry_published_block_contracts AS b
+         WHERE b.block_key = NEW.block_key AND b.account_id IS NULL
+    ) AND EXISTS (
+        SELECT 1 FROM public.registry_published_block_contracts AS b
+         WHERE b.block_key = NEW.block_key AND b.account_id IS NOT NULL
+    ) THEN
+        RAISE EXCEPTION 'published block key % is used by a platform block and an account block', NEW.block_key
+            USING ERRCODE = 'unique_violation';
+    END IF;
+    RETURN NULL;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_registry_published_block_key_scope ON public.registry_published_block_contracts;
+CREATE TRIGGER trg_registry_published_block_key_scope
+    AFTER INSERT OR UPDATE OF account_id, block_key
+    ON public.registry_published_block_contracts
+    FOR EACH ROW EXECUTE FUNCTION public.registry_published_block_key_scope();
+
+CREATE OR REPLACE FUNCTION public.registry_workflow_steps_same_account() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    block text;
+BEGIN
+    IF COALESCE(NEW.agent_id, '') <> '' AND EXISTS (
+        SELECT 1 FROM public.registry_agents AS a
+         WHERE a.agent_id = NEW.agent_id
+           AND a.account_id IS NOT NULL AND a.account_id <> NEW.account_id
+    ) THEN
+        RAISE EXCEPTION 'step % names an agent of another account', NEW.step_id
+            USING ERRCODE = 'foreign_key_violation';
+    END IF;
+    IF COALESCE(NEW.skill_id, '') <> '' AND EXISTS (
+        SELECT 1 FROM public.registry_skills AS s
+         WHERE s.skill_id = NEW.skill_id
+           AND s.account_id IS NOT NULL AND s.account_id <> NEW.account_id
+    ) THEN
+        RAISE EXCEPTION 'step % names a skill of another account', NEW.step_id
+            USING ERRCODE = 'foreign_key_violation';
+    END IF;
+    FOREACH block IN ARRAY ARRAY[
+        NEW.block_key,
+        NEW.override ->> 'published_block_key',
+        NEW.override ->> 'block_key'
+    ] LOOP
+        IF COALESCE(block, '') <> '' AND EXISTS (
+            SELECT 1 FROM public.registry_published_block_contracts AS b
+             WHERE b.block_key = block
+        ) AND NOT EXISTS (
+            SELECT 1 FROM public.registry_published_block_contracts AS b
+             WHERE b.block_key = block
+               AND (b.account_id IS NULL OR b.account_id = NEW.account_id)
+        ) THEN
+            RAISE EXCEPTION 'step % names a published block of another account', NEW.step_id
+                USING ERRCODE = 'foreign_key_violation';
+        END IF;
+    END LOOP;
+    RETURN NEW;
+END;
+$$;
+-- End of block: migration 20261127150000_account_scoped_block_keys.sql.
+
+-- Roles per account (ADR 0085): the membership carries the person's role in that
+-- account, user_roles keeps scoped rows only, and a scope limit is per account.
+-- Migration 20261127170000_roles_per_account.sql makes the same change.
+ALTER TABLE ONLY public.user_account_memberships
+    ADD COLUMN IF NOT EXISTS role_id uuid;
+
+ALTER TABLE ONLY public.user_account_memberships
+    DROP CONSTRAINT IF EXISTS user_account_memberships_role_id_fkey;
+ALTER TABLE ONLY public.user_account_memberships
+    ADD CONSTRAINT user_account_memberships_role_id_fkey FOREIGN KEY (role_id)
+        REFERENCES public.roles(id) ON DELETE SET NULL;
+
+CREATE INDEX IF NOT EXISTS idx_user_account_memberships_role
+    ON public.user_account_memberships USING btree (account_id, role_id);
+
+INSERT INTO public.user_account_memberships (user_id, account_id, is_default)
+SELECT
+       u.id,
+       u.account_id,
+       NOT EXISTS (
+           SELECT 1 FROM public.user_account_memberships AS d
+            WHERE d.user_id = u.id AND d.is_default)
+  FROM public.users AS u
+  INNER JOIN public.accounts AS a ON u.account_id = a.id
+ WHERE u.deleted_at IS NULL
+   AND NOT EXISTS (
+       SELECT 1 FROM public.user_account_memberships AS m
+        WHERE m.user_id = u.id AND m.account_id = u.account_id)
+ON CONFLICT (user_id, account_id) DO NOTHING;
+
+UPDATE public.user_account_memberships AS m
+   SET role_id = best.role_id
+  FROM (
+      SELECT DISTINCT ON (ur.user_id)
+             ur.user_id,
+             ur.role_id
+        FROM public.user_roles AS ur
+        INNER JOIN public.roles AS r ON ur.role_id = r.id
+       WHERE ur.workspace_id IS NULL
+         AND ur.project_id IS NULL
+         AND ur.workflow_id IS NULL
+         AND r.key IN ('admin', 'operator', 'viewer')
+       ORDER BY ur.user_id,
+                CASE r.key WHEN 'admin' THEN 3 WHEN 'operator' THEN 2 ELSE 1 END DESC
+  ) AS best
+ WHERE best.user_id = m.user_id
+   AND m.role_id IS NULL;
+
+DO $$
+DECLARE
+    without_role bigint;
+    other_global bigint;
+BEGIN
+    SELECT count(*) INTO without_role
+      FROM public.user_account_memberships AS m
+      JOIN public.users AS u ON u.id = m.user_id
+     WHERE m.role_id IS NULL
+       AND u.deleted_at IS NULL;
+    SELECT count(*) INTO other_global
+      FROM public.user_roles AS ur
+      JOIN public.roles AS r ON r.id = ur.role_id
+     WHERE ur.workspace_id IS NULL
+       AND ur.project_id IS NULL
+       AND ur.workflow_id IS NULL
+       AND r.key NOT IN ('admin', 'operator', 'viewer');
+    RAISE NOTICE 'roles_per_account: % membership(s) of live people have no role (no access); % global row(s) of other roles removed',
+        without_role, other_global;
+END;
+$$;
+
+DELETE FROM public.user_roles AS ur
+ WHERE ur.workspace_id IS NULL
+   AND ur.project_id IS NULL
+   AND ur.workflow_id IS NULL;
+
+ALTER TABLE ONLY public.user_roles
+    DROP CONSTRAINT IF EXISTS user_roles_scoped_only_check;
+ALTER TABLE ONLY public.user_roles
+    ADD CONSTRAINT user_roles_scoped_only_check
+        CHECK (((workspace_id IS NOT NULL) OR (project_id IS NOT NULL) OR (workflow_id IS NOT NULL)));
+
+ALTER TABLE ONLY public.scoped_role_users
+    DROP CONSTRAINT IF EXISTS scoped_role_users_pkey;
+ALTER TABLE ONLY public.scoped_role_users
+    ADD CONSTRAINT scoped_role_users_pkey PRIMARY KEY (user_id, account_id);
+-- End of block: migration 20261127170000_roles_per_account.sql.
+
+-- Invitations to join an account (ADR 0085, consent): a person outside the accounts
+-- an administrator manages becomes a member only when they accept with the single-use
+-- link of the invitation (token_hash is its SHA-256). invited_email is the address as
+-- typed, for the administrators' list; user_id is the person who answered it.
+-- Migration 20261127190000_account_invitations.sql makes the same change.
+CREATE TABLE IF NOT EXISTS public.account_invitations (
+    id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+    account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+    invited_email text NOT NULL,
+    user_id uuid REFERENCES public.users(id) ON DELETE SET NULL,
+    role text NOT NULL,
+    invited_by uuid REFERENCES public.users(id) ON DELETE SET NULL,
+    token_hash text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    CONSTRAINT account_invitations_token_hash_key UNIQUE (token_hash),
+    CONSTRAINT account_invitations_email_check
+        CHECK (invited_email <> '' AND length(invited_email) <= 320),
+    CONSTRAINT account_invitations_token_hash_check CHECK (length(token_hash) = 64),
+    CONSTRAINT account_invitations_role_check
+        CHECK (role IN ('admin', 'operator', 'viewer')),
+    CONSTRAINT account_invitations_status_check
+        CHECK (status IN ('pending', 'accepted', 'declined', 'cancelled')),
+    CONSTRAINT account_invitations_lifetime_check CHECK (expires_at > created_at)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS account_invitations_pending_key
+    ON public.account_invitations USING btree (account_id, lower(invited_email))
+    WHERE status = 'pending';
+-- End of block: migration 20261127190000_account_invitations.sql.
+
+-- Requests to install an extension (ADR 0084, "Requesting an extension"): an account
+-- administrator of a company account asks the installation administrator to install
+-- one catalog extension; installing it enables it for that account. extension_id is
+-- the catalog id; extension_name is the catalog name when the request was made, for
+-- the installation administrator's list. One pending request per account and
+-- extension; approved, declined and cancelled requests are kept as the record.
+-- Migration 20261127210000_extension_install_requests.sql makes the same change.
+CREATE TABLE IF NOT EXISTS public.extension_install_requests (
+    id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+    account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+    extension_id text NOT NULL,
+    extension_name text DEFAULT ''::text NOT NULL,
+    requested_by uuid REFERENCES public.users(id) ON DELETE SET NULL,
+    note text DEFAULT ''::text NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    decided_by uuid REFERENCES public.users(id) ON DELETE SET NULL,
+    decided_at timestamp with time zone,
+    decline_reason text DEFAULT ''::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT extension_install_requests_extension_id_check
+        CHECK (extension_id <> '' AND length(extension_id) <= 200),
+    CONSTRAINT extension_install_requests_extension_name_check
+        CHECK (length(extension_name) <= 200),
+    CONSTRAINT extension_install_requests_note_check CHECK (length(note) <= 500),
+    CONSTRAINT extension_install_requests_decline_reason_check
+        CHECK (length(decline_reason) <= 500),
+    CONSTRAINT extension_install_requests_status_check
+        CHECK (status IN ('pending', 'approved', 'declined', 'cancelled')),
+    CONSTRAINT extension_install_requests_decided_check
+        CHECK ((status = 'pending') = (decided_at IS NULL))
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS extension_install_requests_pending_key
+    ON public.extension_install_requests USING btree (account_id, extension_id)
+    WHERE status = 'pending';
+
+CREATE INDEX IF NOT EXISTS idx_extension_install_requests_account
+    ON public.extension_install_requests USING btree (account_id, created_at);
+-- End of block: migration 20261127210000_extension_install_requests.sql.
+
+-- The company owner (ADR 0085, "Company owner"): one person per account, a member with
+-- the admin role there, who keeps the ultimate rights. The first active administrator
+-- of an account becomes its owner (the trigger); an existing account got its earliest
+-- active administrator membership. Offers to transfer ownership wait for the
+-- recipient's answer in account_owner_transfers.
+-- Migration 20261127220000_account_owner.sql makes the same change.
+ALTER TABLE ONLY public.accounts
+    ADD COLUMN IF NOT EXISTS owner_user_id uuid REFERENCES public.users(id) ON DELETE SET NULL;
+
+CREATE INDEX IF NOT EXISTS idx_accounts_owner_user
+    ON public.accounts USING btree (owner_user_id)
+    WHERE owner_user_id IS NOT NULL;
+
+UPDATE public.accounts AS a
+   SET owner_user_id = first_admin.user_id
+  FROM (
+      SELECT DISTINCT ON (m.account_id)
+             m.account_id,
+             m.user_id
+        FROM public.user_account_memberships AS m
+        INNER JOIN public.roles AS r ON m.role_id = r.id
+        INNER JOIN public.users AS u ON m.user_id = u.id
+       WHERE r.key = 'admin' AND u.is_active AND u.deleted_at IS NULL
+       ORDER BY m.account_id, m.created_at, u.created_at, u.id
+  ) AS first_admin
+ WHERE a.id = first_admin.account_id AND a.owner_user_id IS NULL;
+
+CREATE OR REPLACE FUNCTION public.accounts_first_admin_becomes_owner() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF NEW.role_id IS NOT NULL AND EXISTS (
+        SELECT 1
+          FROM public.roles AS r
+          JOIN public.users AS u ON u.id = NEW.user_id
+         WHERE r.id = NEW.role_id
+           AND r.key = 'admin'
+           AND u.is_active
+           AND u.deleted_at IS NULL
+    ) THEN
+        UPDATE public.accounts
+           SET owner_user_id = NEW.user_id
+         WHERE id = NEW.account_id AND owner_user_id IS NULL;
+    END IF;
+    RETURN NULL;
+END;
+$$;
+DROP TRIGGER IF EXISTS trg_user_account_memberships_first_admin_owner
+    ON public.user_account_memberships;
+CREATE TRIGGER trg_user_account_memberships_first_admin_owner
+    AFTER INSERT OR UPDATE OF role_id ON public.user_account_memberships
+    FOR EACH ROW EXECUTE FUNCTION public.accounts_first_admin_becomes_owner();
+
+CREATE TABLE IF NOT EXISTS public.account_owner_transfers (
+    id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+    account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+    from_user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+    to_user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+    status text DEFAULT 'pending'::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    decided_at timestamp with time zone,
+    CONSTRAINT account_owner_transfers_people_check CHECK (from_user_id <> to_user_id),
+    CONSTRAINT account_owner_transfers_status_check
+        CHECK (status IN ('pending', 'accepted', 'declined', 'cancelled')),
+    CONSTRAINT account_owner_transfers_decided_check
+        CHECK ((status = 'pending') = (decided_at IS NULL)),
+    CONSTRAINT account_owner_transfers_lifetime_check CHECK (expires_at > created_at)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS account_owner_transfers_pending_key
+    ON public.account_owner_transfers USING btree (account_id)
+    WHERE status = 'pending';
+
+CREATE INDEX IF NOT EXISTS idx_account_owner_transfers_recipient
+    ON public.account_owner_transfers USING btree (to_user_id)
+    WHERE status = 'pending';
+-- End of block: migration 20261127220000_account_owner.sql.
+
+-- Admission facts survive job deletion for the duration of the rate window.
+CREATE TABLE public.workflow_launch_admissions (
+    id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+    job_id uuid NOT NULL,
+    account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+    accepted_at timestamp with time zone NOT NULL
+);
+
+CREATE INDEX idx_workflow_launch_admissions_account_time
+    ON public.workflow_launch_admissions (account_id, accepted_at DESC);
+
+CREATE INDEX idx_jobs_account_pending_launches
+    ON public.jobs (account_id, task_source)
+    WHERE status IN ('pending', 'queued')
+        AND NULLIF(worker_id, '') IS NULL
+        AND deleted_at IS NULL;
+
+-- Account-scoped storage quota accounting and deployment inventory readiness.
+CREATE TABLE IF NOT EXISTS public.account_storage_inventory (
+    account_id uuid PRIMARY KEY REFERENCES public.accounts(id) ON DELETE CASCADE,
+    reconciled_at timestamp with time zone NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.account_storage_objects (
+    account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+    storage_key text NOT NULL,
+    size_bytes bigint NOT NULL CHECK (size_bytes >= 0),
+    state text NOT NULL CHECK (state IN ('reserved', 'committed', 'closed')),
+    PRIMARY KEY (account_id, storage_key),
+    UNIQUE (storage_key),
+    CHECK (octet_length(storage_key) BETWEEN 1 AND 1024)
+);
+
+CREATE INDEX IF NOT EXISTS idx_account_storage_objects_active
+    ON public.account_storage_objects (account_id, state) INCLUDE (size_bytes)
+    WHERE state IN ('reserved', 'committed');
+
+CREATE TABLE public.generated_result_cleanup_intents (
+    account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+    artifact_id text NOT NULL,
+    job_id uuid NOT NULL,
+    project_id uuid NOT NULL,
+    object_key text NOT NULL,
+    sha256 text NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$'),
+    size_bytes bigint NOT NULL CHECK (size_bytes >= 0),
+    confirmation text NOT NULL CHECK (confirmation ~ '^[0-9a-f]{64}$'),
+    requested_at timestamp with time zone NOT NULL DEFAULT now(),
+    completed_at timestamp with time zone,
+    PRIMARY KEY (account_id, artifact_id)
+);
+
+-- Agents, skills and tools keyed by owner (ADR 0084, section 11), step one: owner_key
+-- joins the key, rows that name an agent, skill or tool name its owner, an id is a
+-- platform id or an account id, and one statement never reaches one id in two accounts.
+-- Migration 20261214110000_registry_owner_keys.sql makes the same change.
+-- 1. Owner keys.
+ALTER TABLE ONLY public.registry_agents
+    ADD COLUMN IF NOT EXISTS owner_key text GENERATED ALWAYS AS (COALESCE((account_id)::text, ''::text)) STORED;
+ALTER TABLE ONLY public.registry_skills
+    ADD COLUMN IF NOT EXISTS owner_key text GENERATED ALWAYS AS (COALESCE((account_id)::text, ''::text)) STORED;
+ALTER TABLE ONLY public.registry_tools
+    ADD COLUMN IF NOT EXISTS owner_key text GENERATED ALWAYS AS (COALESCE((account_id)::text, ''::text)) STORED;
+
+-- 2. Owner columns on the rows that name an agent, skill or tool.
+ALTER TABLE ONLY public.registry_agent_inputs ADD COLUMN IF NOT EXISTS agent_owner text DEFAULT ''::text NOT NULL;
+ALTER TABLE ONLY public.registry_agent_outputs ADD COLUMN IF NOT EXISTS agent_owner text DEFAULT ''::text NOT NULL;
+ALTER TABLE ONLY public.registry_agent_skills ADD COLUMN IF NOT EXISTS agent_owner text DEFAULT ''::text NOT NULL;
+ALTER TABLE ONLY public.registry_agent_skills ADD COLUMN IF NOT EXISTS skill_owner text DEFAULT ''::text NOT NULL;
+ALTER TABLE ONLY public.registry_agent_tools ADD COLUMN IF NOT EXISTS agent_owner text DEFAULT ''::text NOT NULL;
+ALTER TABLE ONLY public.registry_agent_tools ADD COLUMN IF NOT EXISTS tool_owner text DEFAULT ''::text NOT NULL;
+ALTER TABLE ONLY public.registry_skill_inputs ADD COLUMN IF NOT EXISTS skill_owner text DEFAULT ''::text NOT NULL;
+ALTER TABLE ONLY public.registry_skill_outputs ADD COLUMN IF NOT EXISTS skill_owner text DEFAULT ''::text NOT NULL;
+ALTER TABLE ONLY public.registry_guardrail_agents ADD COLUMN IF NOT EXISTS agent_owner text DEFAULT ''::text NOT NULL;
+
+-- Older rows take the owner of the one row their id names (ids are still unique).
+UPDATE public.registry_agent_inputs AS c SET agent_owner = p.owner_key
+  FROM public.registry_agents AS p
+ WHERE p.agent_id = c.agent_id AND c.agent_owner IS DISTINCT FROM p.owner_key
+   AND NOT EXISTS (SELECT 1 FROM public.registry_agents AS own
+                    WHERE own.agent_id = c.agent_id AND own.owner_key = c.agent_owner);
+UPDATE public.registry_agent_outputs AS c SET agent_owner = p.owner_key
+  FROM public.registry_agents AS p
+ WHERE p.agent_id = c.agent_id AND c.agent_owner IS DISTINCT FROM p.owner_key
+   AND NOT EXISTS (SELECT 1 FROM public.registry_agents AS own
+                    WHERE own.agent_id = c.agent_id AND own.owner_key = c.agent_owner);
+UPDATE public.registry_agent_skills AS c SET agent_owner = p.owner_key
+  FROM public.registry_agents AS p
+ WHERE p.agent_id = c.agent_id AND c.agent_owner IS DISTINCT FROM p.owner_key
+   AND NOT EXISTS (SELECT 1 FROM public.registry_agents AS own
+                    WHERE own.agent_id = c.agent_id AND own.owner_key = c.agent_owner);
+UPDATE public.registry_agent_skills AS c SET skill_owner = p.owner_key
+  FROM public.registry_skills AS p
+ WHERE p.skill_id = c.skill_id AND c.skill_owner IS DISTINCT FROM p.owner_key
+   AND NOT EXISTS (SELECT 1 FROM public.registry_skills AS own
+                    WHERE own.skill_id = c.skill_id AND own.owner_key = c.skill_owner);
+UPDATE public.registry_agent_tools AS c SET agent_owner = p.owner_key
+  FROM public.registry_agents AS p
+ WHERE p.agent_id = c.agent_id AND c.agent_owner IS DISTINCT FROM p.owner_key
+   AND NOT EXISTS (SELECT 1 FROM public.registry_agents AS own
+                    WHERE own.agent_id = c.agent_id AND own.owner_key = c.agent_owner);
+UPDATE public.registry_agent_tools AS c SET tool_owner = p.owner_key
+  FROM public.registry_tools AS p
+ WHERE p.tool_id = c.tool_id AND c.tool_owner IS DISTINCT FROM p.owner_key
+   AND NOT EXISTS (SELECT 1 FROM public.registry_tools AS own
+                    WHERE own.tool_id = c.tool_id AND own.owner_key = c.tool_owner);
+UPDATE public.registry_skill_inputs AS c SET skill_owner = p.owner_key
+  FROM public.registry_skills AS p
+ WHERE p.skill_id = c.skill_id AND c.skill_owner IS DISTINCT FROM p.owner_key
+   AND NOT EXISTS (SELECT 1 FROM public.registry_skills AS own
+                    WHERE own.skill_id = c.skill_id AND own.owner_key = c.skill_owner);
+UPDATE public.registry_skill_outputs AS c SET skill_owner = p.owner_key
+  FROM public.registry_skills AS p
+ WHERE p.skill_id = c.skill_id AND c.skill_owner IS DISTINCT FROM p.owner_key
+   AND NOT EXISTS (SELECT 1 FROM public.registry_skills AS own
+                    WHERE own.skill_id = c.skill_id AND own.owner_key = c.skill_owner);
+UPDATE public.registry_guardrail_agents AS c SET agent_owner = p.owner_key
+  FROM public.registry_agents AS p
+ WHERE p.agent_id = c.agent_id AND c.agent_owner IS DISTINCT FROM p.owner_key
+   AND NOT EXISTS (SELECT 1 FROM public.registry_agents AS own
+                    WHERE own.agent_id = c.agent_id AND own.owner_key = c.agent_owner);
+
+-- Foreign keys and keys that name an id alone.
+ALTER TABLE ONLY public.registry_agent_inputs DROP CONSTRAINT IF EXISTS registry_agent_inputs_agent_id_fkey;
+ALTER TABLE ONLY public.registry_agent_inputs DROP CONSTRAINT IF EXISTS registry_agent_inputs_agent_fkey;
+ALTER TABLE ONLY public.registry_agent_outputs DROP CONSTRAINT IF EXISTS registry_agent_outputs_agent_id_fkey;
+ALTER TABLE ONLY public.registry_agent_outputs DROP CONSTRAINT IF EXISTS registry_agent_outputs_agent_fkey;
+ALTER TABLE ONLY public.registry_agent_skills DROP CONSTRAINT IF EXISTS registry_agent_skills_agent_id_fkey;
+ALTER TABLE ONLY public.registry_agent_skills DROP CONSTRAINT IF EXISTS registry_agent_skills_agent_fkey;
+ALTER TABLE ONLY public.registry_agent_skills DROP CONSTRAINT IF EXISTS registry_agent_skills_skill_id_fkey;
+ALTER TABLE ONLY public.registry_agent_skills DROP CONSTRAINT IF EXISTS registry_agent_skills_skill_fkey;
+ALTER TABLE ONLY public.registry_agent_tools DROP CONSTRAINT IF EXISTS registry_agent_tools_agent_id_fkey;
+ALTER TABLE ONLY public.registry_agent_tools DROP CONSTRAINT IF EXISTS registry_agent_tools_agent_fkey;
+ALTER TABLE ONLY public.registry_agent_tools DROP CONSTRAINT IF EXISTS registry_agent_tools_tool_id_fkey;
+ALTER TABLE ONLY public.registry_agent_tools DROP CONSTRAINT IF EXISTS registry_agent_tools_tool_fkey;
+ALTER TABLE ONLY public.registry_skill_inputs DROP CONSTRAINT IF EXISTS registry_skill_inputs_skill_id_fkey;
+ALTER TABLE ONLY public.registry_skill_inputs DROP CONSTRAINT IF EXISTS registry_skill_inputs_skill_fkey;
+ALTER TABLE ONLY public.registry_skill_outputs DROP CONSTRAINT IF EXISTS registry_skill_outputs_skill_id_fkey;
+ALTER TABLE ONLY public.registry_skill_outputs DROP CONSTRAINT IF EXISTS registry_skill_outputs_skill_fkey;
+ALTER TABLE ONLY public.registry_guardrail_agents DROP CONSTRAINT IF EXISTS registry_guardrail_agents_agent_id_fkey;
+ALTER TABLE ONLY public.registry_guardrail_agents DROP CONSTRAINT IF EXISTS registry_guardrail_agents_agent_fkey;
+ALTER TABLE ONLY public.registry_workflow_steps DROP CONSTRAINT IF EXISTS registry_workflow_steps_skill_id_fkey;
+ALTER TABLE ONLY public.registry_agent_skills DROP CONSTRAINT IF EXISTS registry_agent_skills_pkey;
+ALTER TABLE ONLY public.registry_agent_tools DROP CONSTRAINT IF EXISTS registry_agent_tools_pkey;
+ALTER TABLE ONLY public.registry_guardrail_agents DROP CONSTRAINT IF EXISTS registry_guardrail_agents_pkey;
+ALTER TABLE ONLY public.registry_agents DROP CONSTRAINT IF EXISTS registry_agents_pkey;
+ALTER TABLE ONLY public.registry_skills DROP CONSTRAINT IF EXISTS registry_skills_pkey;
+ALTER TABLE ONLY public.registry_tools DROP CONSTRAINT IF EXISTS registry_tools_pkey;
+
+ALTER TABLE ONLY public.registry_agents
+    ADD CONSTRAINT registry_agents_pkey PRIMARY KEY (owner_key, agent_id);
+ALTER TABLE ONLY public.registry_skills
+    ADD CONSTRAINT registry_skills_pkey PRIMARY KEY (owner_key, skill_id);
+ALTER TABLE ONLY public.registry_tools
+    ADD CONSTRAINT registry_tools_pkey PRIMARY KEY (owner_key, tool_id);
+-- Still unique across the installation in this step; the next migration drops these.
+ALTER TABLE ONLY public.registry_agents DROP CONSTRAINT IF EXISTS registry_agents_agent_id_key;
+ALTER TABLE ONLY public.registry_agents
+    ADD CONSTRAINT registry_agents_agent_id_key UNIQUE (agent_id);
+ALTER TABLE ONLY public.registry_skills DROP CONSTRAINT IF EXISTS registry_skills_skill_id_key;
+ALTER TABLE ONLY public.registry_skills
+    ADD CONSTRAINT registry_skills_skill_id_key UNIQUE (skill_id);
+ALTER TABLE ONLY public.registry_tools DROP CONSTRAINT IF EXISTS registry_tools_tool_id_key;
+ALTER TABLE ONLY public.registry_tools
+    ADD CONSTRAINT registry_tools_tool_id_key UNIQUE (tool_id);
+
+ALTER TABLE ONLY public.registry_agent_skills
+    ADD CONSTRAINT registry_agent_skills_pkey PRIMARY KEY (agent_owner, agent_id, skill_id);
+ALTER TABLE ONLY public.registry_agent_tools
+    ADD CONSTRAINT registry_agent_tools_pkey PRIMARY KEY (agent_owner, agent_id, tool_id);
+ALTER TABLE ONLY public.registry_guardrail_agents
+    ADD CONSTRAINT registry_guardrail_agents_pkey PRIMARY KEY (guardrail_id, agent_owner, agent_id);
+
+ALTER TABLE ONLY public.registry_agent_inputs
+    ADD CONSTRAINT registry_agent_inputs_agent_fkey FOREIGN KEY (agent_owner, agent_id) REFERENCES public.registry_agents(owner_key, agent_id) ON UPDATE CASCADE ON DELETE CASCADE;
+ALTER TABLE ONLY public.registry_agent_outputs
+    ADD CONSTRAINT registry_agent_outputs_agent_fkey FOREIGN KEY (agent_owner, agent_id) REFERENCES public.registry_agents(owner_key, agent_id) ON UPDATE CASCADE ON DELETE CASCADE;
+ALTER TABLE ONLY public.registry_agent_skills
+    ADD CONSTRAINT registry_agent_skills_agent_fkey FOREIGN KEY (agent_owner, agent_id) REFERENCES public.registry_agents(owner_key, agent_id) ON UPDATE CASCADE ON DELETE CASCADE;
+ALTER TABLE ONLY public.registry_agent_skills
+    ADD CONSTRAINT registry_agent_skills_skill_fkey FOREIGN KEY (skill_owner, skill_id) REFERENCES public.registry_skills(owner_key, skill_id) ON UPDATE CASCADE ON DELETE CASCADE;
+ALTER TABLE ONLY public.registry_agent_tools
+    ADD CONSTRAINT registry_agent_tools_agent_fkey FOREIGN KEY (agent_owner, agent_id) REFERENCES public.registry_agents(owner_key, agent_id) ON UPDATE CASCADE ON DELETE CASCADE;
+ALTER TABLE ONLY public.registry_agent_tools
+    ADD CONSTRAINT registry_agent_tools_tool_fkey FOREIGN KEY (tool_owner, tool_id) REFERENCES public.registry_tools(owner_key, tool_id) ON UPDATE CASCADE ON DELETE CASCADE;
+ALTER TABLE ONLY public.registry_skill_inputs
+    ADD CONSTRAINT registry_skill_inputs_skill_fkey FOREIGN KEY (skill_owner, skill_id) REFERENCES public.registry_skills(owner_key, skill_id) ON UPDATE CASCADE ON DELETE CASCADE;
+ALTER TABLE ONLY public.registry_skill_outputs
+    ADD CONSTRAINT registry_skill_outputs_skill_fkey FOREIGN KEY (skill_owner, skill_id) REFERENCES public.registry_skills(owner_key, skill_id) ON UPDATE CASCADE ON DELETE CASCADE;
+ALTER TABLE ONLY public.registry_guardrail_agents
+    ADD CONSTRAINT registry_guardrail_agents_agent_fkey FOREIGN KEY (agent_owner, agent_id) REFERENCES public.registry_agents(owner_key, agent_id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+CREATE INDEX IF NOT EXISTS idx_agent_caps_skill_owner ON public.registry_agent_skills USING btree (skill_owner, skill_id);
+CREATE INDEX IF NOT EXISTS idx_agent_tools_tool_owner ON public.registry_agent_tools USING btree (tool_owner, tool_id);
+
+-- 3. An id is a platform id or an account id, never both.
+CREATE OR REPLACE FUNCTION public.registry_catalog_id_scope() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    id_column text := TG_ARGV[0];
+    object_id text := to_jsonb(NEW) ->> id_column;
+    platform_rows boolean;
+    account_rows boolean;
+BEGIN
+    -- Writers of one id queue on a transaction lock, so the second one checks
+    -- after the first committed and two concurrent writers cannot both pass.
+    PERFORM pg_advisory_xact_lock(
+        hashtextextended('flow-steward:' || TG_TABLE_NAME || ':' || object_id, 0));
+    EXECUTE format(
+        'SELECT EXISTS (SELECT 1 FROM public.%I WHERE %I = $1 AND account_id IS NULL),
+                EXISTS (SELECT 1 FROM public.%I WHERE %I = $1 AND account_id IS NOT NULL)',
+        TG_TABLE_NAME, id_column, TG_TABLE_NAME, id_column)
+      INTO platform_rows, account_rows
+     USING object_id;
+    IF platform_rows AND account_rows THEN
+        RAISE EXCEPTION '% % is used by a platform object and an account object', TG_TABLE_NAME, object_id
+            USING ERRCODE = 'unique_violation';
+    END IF;
+    RETURN NULL;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_registry_agents_id_scope ON public.registry_agents;
+CREATE TRIGGER trg_registry_agents_id_scope
+    AFTER INSERT OR UPDATE OF account_id, agent_id ON public.registry_agents
+    FOR EACH ROW EXECUTE FUNCTION public.registry_catalog_id_scope('agent_id');
+DROP TRIGGER IF EXISTS trg_registry_skills_id_scope ON public.registry_skills;
+CREATE TRIGGER trg_registry_skills_id_scope
+    AFTER INSERT OR UPDATE OF account_id, skill_id ON public.registry_skills
+    FOR EACH ROW EXECUTE FUNCTION public.registry_catalog_id_scope('skill_id');
+DROP TRIGGER IF EXISTS trg_registry_tools_id_scope ON public.registry_tools;
+CREATE TRIGGER trg_registry_tools_id_scope
+    AFTER INSERT OR UPDATE OF account_id, tool_id ON public.registry_tools
+    FOR EACH ROW EXECUTE FUNCTION public.registry_catalog_id_scope('tool_id');
+
+-- 4. A step names an agent or skill its account can see: its own or a platform one.
+--    A skill must exist (it replaces the foreign key on skill_id); an agent and a
+--    published block may be missing, as before.
+CREATE OR REPLACE FUNCTION public.registry_workflow_steps_same_account() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    block text;
+BEGIN
+    IF COALESCE(NEW.agent_id, '') <> '' AND EXISTS (
+        SELECT 1 FROM public.registry_agents AS a WHERE a.agent_id = NEW.agent_id
+    ) AND NOT EXISTS (
+        SELECT 1 FROM public.registry_agents AS a
+         WHERE a.agent_id = NEW.agent_id
+           AND (a.account_id IS NULL OR a.account_id = NEW.account_id)
+    ) THEN
+        RAISE EXCEPTION 'step % names an agent of another account', NEW.step_id
+            USING ERRCODE = 'foreign_key_violation';
+    END IF;
+    IF NEW.skill_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM public.registry_skills AS s
+         WHERE s.skill_id = NEW.skill_id
+           AND (s.account_id IS NULL OR s.account_id = NEW.account_id)
+    ) THEN
+        IF EXISTS (SELECT 1 FROM public.registry_skills AS s WHERE s.skill_id = NEW.skill_id) THEN
+            RAISE EXCEPTION 'step % names a skill of another account', NEW.step_id
+                USING ERRCODE = 'foreign_key_violation';
+        END IF;
+        RAISE EXCEPTION 'insert or update on table "registry_workflow_steps" violates foreign key constraint "registry_workflow_steps_skill_id_fkey"'
+            USING ERRCODE = 'foreign_key_violation',
+                  DETAIL = format('Key (skill_id)=(%s) is not present in table "registry_skills".', NEW.skill_id);
+    END IF;
+    FOREACH block IN ARRAY ARRAY[
+        NEW.block_key,
+        NEW.override ->> 'published_block_key',
+        NEW.override ->> 'block_key'
+    ] LOOP
+        IF COALESCE(block, '') <> '' AND EXISTS (
+            SELECT 1 FROM public.registry_published_block_contracts AS b
+             WHERE b.block_key = block
+        ) AND NOT EXISTS (
+            SELECT 1 FROM public.registry_published_block_contracts AS b
+             WHERE b.block_key = block
+               AND (b.account_id IS NULL OR b.account_id = NEW.account_id)
+        ) THEN
+            RAISE EXCEPTION 'step % names a published block of another account', NEW.step_id
+                USING ERRCODE = 'foreign_key_violation';
+        END IF;
+    END LOOP;
+    RETURN NEW;
+END;
+$$;
+
+-- A skill a step names cannot be removed (it replaces ON DELETE RESTRICT): a
+-- platform skill by the steps of any account, an account's skill by its own steps.
+CREATE OR REPLACE FUNCTION public.registry_skills_restrict_steps() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM public.registry_workflow_steps AS st
+         WHERE st.skill_id = OLD.skill_id
+           AND (OLD.account_id IS NULL OR st.account_id = OLD.account_id)
+    ) THEN
+        RAISE EXCEPTION 'update or delete on table "registry_skills" violates foreign key constraint "registry_workflow_steps_skill_id_fkey" on table "registry_workflow_steps"'
+            USING ERRCODE = 'foreign_key_violation',
+                  DETAIL = format('Key (skill_id)=(%s) is still referenced from table "registry_workflow_steps".', OLD.skill_id);
+    END IF;
+    RETURN OLD;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_registry_skills_restrict_steps ON public.registry_skills;
+CREATE TRIGGER trg_registry_skills_restrict_steps
+    BEFORE DELETE ON public.registry_skills
+    FOR EACH ROW EXECUTE FUNCTION public.registry_skills_restrict_steps();
+
+-- 5. A row that names an agent, skill or tool without its owner takes the owner of
+--    the one row its id names: a platform row, else the only row with that id. When
+--    several accounts use the id the owner is left empty, the composite foreign key
+--    refuses the row, and the writer must name the owner.
+CREATE OR REPLACE FUNCTION public.registry_fill_catalog_owner() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    parent_table text := TG_ARGV[0];
+    id_column text := TG_ARGV[1];
+    owner_column text := TG_ARGV[2];
+    object_id text := to_jsonb(NEW) ->> id_column;
+    current_owner text := COALESCE(to_jsonb(NEW) ->> owner_column, '');
+    owners text[];
+BEGIN
+    IF object_id IS NULL OR current_owner <> '' THEN
+        RETURN NEW;
+    END IF;
+    EXECUTE format('SELECT array_agg(owner_key) FROM public.%I WHERE %I = $1', parent_table, id_column)
+       INTO owners
+      USING object_id;
+    IF owners IS NULL OR '' = ANY (owners) OR cardinality(owners) <> 1 THEN
+        RETURN NEW;
+    END IF;
+    NEW := jsonb_populate_record(NEW, jsonb_build_object(owner_column, owners[1]));
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_registry_agent_inputs_owner ON public.registry_agent_inputs;
+CREATE TRIGGER trg_registry_agent_inputs_owner BEFORE INSERT OR UPDATE OF agent_id, agent_owner
+    ON public.registry_agent_inputs FOR EACH ROW
+    EXECUTE FUNCTION public.registry_fill_catalog_owner('registry_agents', 'agent_id', 'agent_owner');
+DROP TRIGGER IF EXISTS trg_registry_agent_outputs_owner ON public.registry_agent_outputs;
+CREATE TRIGGER trg_registry_agent_outputs_owner BEFORE INSERT OR UPDATE OF agent_id, agent_owner
+    ON public.registry_agent_outputs FOR EACH ROW
+    EXECUTE FUNCTION public.registry_fill_catalog_owner('registry_agents', 'agent_id', 'agent_owner');
+DROP TRIGGER IF EXISTS trg_registry_agent_skills_agent_owner ON public.registry_agent_skills;
+CREATE TRIGGER trg_registry_agent_skills_agent_owner BEFORE INSERT OR UPDATE OF agent_id, agent_owner
+    ON public.registry_agent_skills FOR EACH ROW
+    EXECUTE FUNCTION public.registry_fill_catalog_owner('registry_agents', 'agent_id', 'agent_owner');
+DROP TRIGGER IF EXISTS trg_registry_agent_skills_skill_owner ON public.registry_agent_skills;
+CREATE TRIGGER trg_registry_agent_skills_skill_owner BEFORE INSERT OR UPDATE OF skill_id, skill_owner
+    ON public.registry_agent_skills FOR EACH ROW
+    EXECUTE FUNCTION public.registry_fill_catalog_owner('registry_skills', 'skill_id', 'skill_owner');
+DROP TRIGGER IF EXISTS trg_registry_agent_tools_agent_owner ON public.registry_agent_tools;
+CREATE TRIGGER trg_registry_agent_tools_agent_owner BEFORE INSERT OR UPDATE OF agent_id, agent_owner
+    ON public.registry_agent_tools FOR EACH ROW
+    EXECUTE FUNCTION public.registry_fill_catalog_owner('registry_agents', 'agent_id', 'agent_owner');
+DROP TRIGGER IF EXISTS trg_registry_agent_tools_tool_owner ON public.registry_agent_tools;
+CREATE TRIGGER trg_registry_agent_tools_tool_owner BEFORE INSERT OR UPDATE OF tool_id, tool_owner
+    ON public.registry_agent_tools FOR EACH ROW
+    EXECUTE FUNCTION public.registry_fill_catalog_owner('registry_tools', 'tool_id', 'tool_owner');
+DROP TRIGGER IF EXISTS trg_registry_skill_inputs_owner ON public.registry_skill_inputs;
+CREATE TRIGGER trg_registry_skill_inputs_owner BEFORE INSERT OR UPDATE OF skill_id, skill_owner
+    ON public.registry_skill_inputs FOR EACH ROW
+    EXECUTE FUNCTION public.registry_fill_catalog_owner('registry_skills', 'skill_id', 'skill_owner');
+DROP TRIGGER IF EXISTS trg_registry_skill_outputs_owner ON public.registry_skill_outputs;
+CREATE TRIGGER trg_registry_skill_outputs_owner BEFORE INSERT OR UPDATE OF skill_id, skill_owner
+    ON public.registry_skill_outputs FOR EACH ROW
+    EXECUTE FUNCTION public.registry_fill_catalog_owner('registry_skills', 'skill_id', 'skill_owner');
+DROP TRIGGER IF EXISTS trg_registry_guardrail_agents_owner ON public.registry_guardrail_agents;
+CREATE TRIGGER trg_registry_guardrail_agents_owner BEFORE INSERT OR UPDATE OF agent_id, agent_owner
+    ON public.registry_guardrail_agents FOR EACH ROW
+    EXECUTE FUNCTION public.registry_fill_catalog_owner('registry_agents', 'agent_id', 'agent_owner');
+
+-- 6. One statement never changes or removes the rows of one id in two accounts. A
+--    writer that names an id without its owner therefore fails instead of reaching
+--    another account's row once ids are per account.
+CREATE OR REPLACE FUNCTION public.registry_single_owner_per_id() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    id_column text := TG_ARGV[0];
+    owner_column text := TG_ARGV[1];
+    crossing boolean;
+BEGIN
+    EXECUTE format(
+        'SELECT EXISTS (SELECT 1 FROM changed_rows GROUP BY %I HAVING count(DISTINCT %I) > 1)',
+        id_column, owner_column)
+       INTO crossing;
+    IF crossing THEN
+        RAISE EXCEPTION 'one statement on % reached the rows of one % in several accounts', TG_TABLE_NAME, id_column
+            USING ERRCODE = 'cardinality_violation';
+    END IF;
+    RETURN NULL;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_registry_agents_single_owner_upd ON public.registry_agents;
+CREATE TRIGGER trg_registry_agents_single_owner_upd AFTER UPDATE ON public.registry_agents
+    REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT
+    EXECUTE FUNCTION public.registry_single_owner_per_id('agent_id', 'owner_key');
+DROP TRIGGER IF EXISTS trg_registry_agents_single_owner_del ON public.registry_agents;
+CREATE TRIGGER trg_registry_agents_single_owner_del AFTER DELETE ON public.registry_agents
+    REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT
+    EXECUTE FUNCTION public.registry_single_owner_per_id('agent_id', 'owner_key');
+DROP TRIGGER IF EXISTS trg_registry_skills_single_owner_upd ON public.registry_skills;
+CREATE TRIGGER trg_registry_skills_single_owner_upd AFTER UPDATE ON public.registry_skills
+    REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT
+    EXECUTE FUNCTION public.registry_single_owner_per_id('skill_id', 'owner_key');
+DROP TRIGGER IF EXISTS trg_registry_skills_single_owner_del ON public.registry_skills;
+CREATE TRIGGER trg_registry_skills_single_owner_del AFTER DELETE ON public.registry_skills
+    REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT
+    EXECUTE FUNCTION public.registry_single_owner_per_id('skill_id', 'owner_key');
+DROP TRIGGER IF EXISTS trg_registry_tools_single_owner_upd ON public.registry_tools;
+CREATE TRIGGER trg_registry_tools_single_owner_upd AFTER UPDATE ON public.registry_tools
+    REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT
+    EXECUTE FUNCTION public.registry_single_owner_per_id('tool_id', 'owner_key');
+DROP TRIGGER IF EXISTS trg_registry_tools_single_owner_del ON public.registry_tools;
+CREATE TRIGGER trg_registry_tools_single_owner_del AFTER DELETE ON public.registry_tools
+    REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT
+    EXECUTE FUNCTION public.registry_single_owner_per_id('tool_id', 'owner_key');
+DROP TRIGGER IF EXISTS trg_registry_agent_inputs_single_owner_upd ON public.registry_agent_inputs;
+CREATE TRIGGER trg_registry_agent_inputs_single_owner_upd AFTER UPDATE ON public.registry_agent_inputs
+    REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT
+    EXECUTE FUNCTION public.registry_single_owner_per_id('agent_id', 'agent_owner');
+DROP TRIGGER IF EXISTS trg_registry_agent_inputs_single_owner_del ON public.registry_agent_inputs;
+CREATE TRIGGER trg_registry_agent_inputs_single_owner_del AFTER DELETE ON public.registry_agent_inputs
+    REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT
+    EXECUTE FUNCTION public.registry_single_owner_per_id('agent_id', 'agent_owner');
+DROP TRIGGER IF EXISTS trg_registry_agent_outputs_single_owner_upd ON public.registry_agent_outputs;
+CREATE TRIGGER trg_registry_agent_outputs_single_owner_upd AFTER UPDATE ON public.registry_agent_outputs
+    REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT
+    EXECUTE FUNCTION public.registry_single_owner_per_id('agent_id', 'agent_owner');
+DROP TRIGGER IF EXISTS trg_registry_agent_outputs_single_owner_del ON public.registry_agent_outputs;
+CREATE TRIGGER trg_registry_agent_outputs_single_owner_del AFTER DELETE ON public.registry_agent_outputs
+    REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT
+    EXECUTE FUNCTION public.registry_single_owner_per_id('agent_id', 'agent_owner');
+DROP TRIGGER IF EXISTS trg_registry_agent_skills_single_owner_upd ON public.registry_agent_skills;
+CREATE TRIGGER trg_registry_agent_skills_single_owner_upd AFTER UPDATE ON public.registry_agent_skills
+    REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT
+    EXECUTE FUNCTION public.registry_single_owner_per_id('agent_id', 'agent_owner');
+DROP TRIGGER IF EXISTS trg_registry_agent_skills_single_owner_del ON public.registry_agent_skills;
+CREATE TRIGGER trg_registry_agent_skills_single_owner_del AFTER DELETE ON public.registry_agent_skills
+    REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT
+    EXECUTE FUNCTION public.registry_single_owner_per_id('agent_id', 'agent_owner');
+DROP TRIGGER IF EXISTS trg_registry_agent_tools_single_owner_upd ON public.registry_agent_tools;
+CREATE TRIGGER trg_registry_agent_tools_single_owner_upd AFTER UPDATE ON public.registry_agent_tools
+    REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT
+    EXECUTE FUNCTION public.registry_single_owner_per_id('agent_id', 'agent_owner');
+DROP TRIGGER IF EXISTS trg_registry_agent_tools_single_owner_del ON public.registry_agent_tools;
+CREATE TRIGGER trg_registry_agent_tools_single_owner_del AFTER DELETE ON public.registry_agent_tools
+    REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT
+    EXECUTE FUNCTION public.registry_single_owner_per_id('agent_id', 'agent_owner');
+DROP TRIGGER IF EXISTS trg_registry_skill_inputs_single_owner_upd ON public.registry_skill_inputs;
+CREATE TRIGGER trg_registry_skill_inputs_single_owner_upd AFTER UPDATE ON public.registry_skill_inputs
+    REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT
+    EXECUTE FUNCTION public.registry_single_owner_per_id('skill_id', 'skill_owner');
+DROP TRIGGER IF EXISTS trg_registry_skill_inputs_single_owner_del ON public.registry_skill_inputs;
+CREATE TRIGGER trg_registry_skill_inputs_single_owner_del AFTER DELETE ON public.registry_skill_inputs
+    REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT
+    EXECUTE FUNCTION public.registry_single_owner_per_id('skill_id', 'skill_owner');
+DROP TRIGGER IF EXISTS trg_registry_skill_outputs_single_owner_upd ON public.registry_skill_outputs;
+CREATE TRIGGER trg_registry_skill_outputs_single_owner_upd AFTER UPDATE ON public.registry_skill_outputs
+    REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT
+    EXECUTE FUNCTION public.registry_single_owner_per_id('skill_id', 'skill_owner');
+DROP TRIGGER IF EXISTS trg_registry_skill_outputs_single_owner_del ON public.registry_skill_outputs;
+CREATE TRIGGER trg_registry_skill_outputs_single_owner_del AFTER DELETE ON public.registry_skill_outputs
+    REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT
+    EXECUTE FUNCTION public.registry_single_owner_per_id('skill_id', 'skill_owner');
+DROP TRIGGER IF EXISTS trg_registry_guardrail_agents_single_owner_upd ON public.registry_guardrail_agents;
+CREATE TRIGGER trg_registry_guardrail_agents_single_owner_upd AFTER UPDATE ON public.registry_guardrail_agents
+    REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT
+    EXECUTE FUNCTION public.registry_single_owner_per_id('agent_id', 'agent_owner');
+DROP TRIGGER IF EXISTS trg_registry_guardrail_agents_single_owner_del ON public.registry_guardrail_agents;
+CREATE TRIGGER trg_registry_guardrail_agents_single_owner_del AFTER DELETE ON public.registry_guardrail_agents
+    REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT
+    EXECUTE FUNCTION public.registry_single_owner_per_id('agent_id', 'agent_owner');
+-- End of block: migration 20261214110000_registry_owner_keys.sql.
+
+-- Agents, skills and tools keyed by owner (ADR 0084, section 11), step two: the id
+-- is no longer unique across the installation, so two accounts may use the same id.
+-- Migration 20261214120000_registry_ids_per_account.sql makes the same change.
+ALTER TABLE ONLY public.registry_agents DROP CONSTRAINT IF EXISTS registry_agents_agent_id_key;
+ALTER TABLE ONLY public.registry_skills DROP CONSTRAINT IF EXISTS registry_skills_skill_id_key;
+ALTER TABLE ONLY public.registry_tools DROP CONSTRAINT IF EXISTS registry_tools_tool_id_key;
+
+CREATE INDEX IF NOT EXISTS idx_registry_agents_agent_id ON public.registry_agents USING btree (agent_id);
+CREATE INDEX IF NOT EXISTS idx_registry_skills_skill_id ON public.registry_skills USING btree (skill_id);
+CREATE INDEX IF NOT EXISTS idx_registry_tools_tool_id ON public.registry_tools USING btree (tool_id);
+-- End of block: migration 20261214120000_registry_ids_per_account.sql.
+
+-- Personal in-app notifications: one message to one person about one company.
+-- Migration 20261215120000_user_notifications.sql makes the same change.
+CREATE TABLE IF NOT EXISTS public.user_notifications (
+    id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+    user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+    account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+    kind text NOT NULL,
+    title text NOT NULL,
+    body text DEFAULT ''::text NOT NULL,
+    link text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    read_at timestamp with time zone,
+    CONSTRAINT user_notifications_kind_check CHECK (kind <> '' AND length(kind) <= 100),
+    CONSTRAINT user_notifications_title_check CHECK (title <> '' AND length(title) <= 300),
+    CONSTRAINT user_notifications_body_check CHECK (length(body) <= 2000),
+    CONSTRAINT user_notifications_link_check CHECK (link IS NULL OR length(link) <= 2000)
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_notifications_owner
+    ON public.user_notifications USING btree (user_id, account_id, read_at, created_at DESC);
+-- End of block: migration 20261215120000_user_notifications.sql.

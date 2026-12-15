@@ -77,6 +77,17 @@ class CatalogSecretUpdate:
     expected_release_id: str | None = None
     expected_descriptor_sha256: str | None = None
 
+    def require_expected_install(self, install: Any | None) -> None:
+        if (
+            install is None
+            or getattr(install, "install_id", None) != self.install_id
+            or (
+                self.expected_release_id is not None
+                and install.release_id != self.expected_release_id
+            )
+        ):
+            raise ServiceConflictError("Extension installation changed during the catalog update")
+
     def require_expected_release(self, release: dict[str, Any]) -> None:
         if self.expected_release_id is not None and (
             self.expected_release_id != release["release_id"]

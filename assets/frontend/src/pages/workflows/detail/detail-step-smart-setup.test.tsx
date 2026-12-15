@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { AuthContext, type AuthContextValue } from "@/lib/auth/context";
 import { I18nContext, fallbackContext } from "@/lib/i18n/context";
 
 import { inspectWorkflowTabularFeed } from "@/pages/workflows/shared/api";
@@ -1507,6 +1508,31 @@ it.each([
   expect(editableOverrideForRawStep({ step_kind: "set_variable", override })).toEqual(override);
 });
 
+
+it("authors a basic Approval without mounting a built-in approver editor", () => {
+  const replaceStepKindConfigField = vi.fn();
+  const session = {
+    feature_flags: new Proxy({}, { get: () => true }),
+    feature_endpoints: new Proxy({}, { get: () => "/api/modules/acme.reference/settings" }),
+  };
+
+  render(
+    <AuthContext.Provider value={{ session } as AuthContextValue}>
+      <WorkflowStepKindSmartSetup ctx={{
+        stepKindDraft: "approval",
+        stepKindConfig: {},
+        renderWorkflowVariableInput: renderVariableInput,
+        replaceStepKindConfigField,
+      }} />
+    </AuthContext.Provider>,
+  );
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Message" }), {
+    target: { value: "Review the invoice" },
+  });
+  expect(replaceStepKindConfigField).toHaveBeenCalledWith("approval", "message", "Review the invoice");
+  expect(screen.queryByText("Approvers")).not.toBeInTheDocument();
+});
 
 it("edits Approval reviewer outputs as ordered picker rows without rewriting custom neighbours", () => {
   function Harness() {

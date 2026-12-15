@@ -16,6 +16,68 @@
 
 .fs-settings-tabs { min-width: 0; }
 
+/* The Settings hub: grouped navigation beside the content. Below md the list
+   gives way to one select above the content, as the shell's own sidebar gives
+   way to its drawer. Items take the shell sidebar's tokens. */
+.fs-settings-layout {
+  display: grid;
+  grid-template-columns: 16rem minmax(0, 1fr);
+  align-items: start;
+  gap: var(--fs-dashboard-section-gap);
+  min-width: 0;
+}
+
+.fs-settings-content { min-width: 0; }
+
+.fs-settings-nav__group { display: grid; }
+
+.fs-settings-nav__group + .fs-settings-nav__group { margin-top: var(--fs-sidebar-content-gap); }
+
+.fs-settings-nav__group-label {
+  display: flex;
+  align-items: center;
+  min-height: var(--fs-sidebar-group-label-height);
+  margin: 0;
+  padding: 0 8px;
+  color: var(--fs-sidebar-text-tertiary);
+  font-size: var(--fs-sidebar-group-label-size);
+  font-weight: var(--fs-type-weight-medium);
+  letter-spacing: var(--fs-type-micro-tracking);
+  text-transform: uppercase;
+}
+
+.fs-settings-nav__list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+
+.fs-settings-nav__item {
+  display: flex;
+  align-items: center;
+  min-height: var(--fs-sidebar-nav-item-height);
+  padding: 6px 8px;
+  border-radius: var(--fs-sidebar-item-radius);
+  color: var(--fs-sidebar-text-secondary);
+  font-size: var(--fs-sidebar-menu-text-size);
+  line-height: 1.3;
+  text-decoration: none;
+}
+
+.fs-settings-nav__item:hover { background: var(--fs-sidebar-item-hover-bg); }
+
+.fs-settings-nav__item[aria-current="page"] {
+  color: var(--fs-sidebar-active-text);
+  background: var(--fs-sidebar-active-bg);
+  font-weight: var(--fs-type-weight-medium);
+}
+
+.fs-settings-nav__item:focus-visible { outline: 0; box-shadow: var(--fs-focus-ring); }
+
+.fs-settings-nav-select { display: none; }
+
+@media (width < theme(--breakpoint-md)) {
+  .fs-settings-layout { grid-template-columns: minmax(0, 1fr); }
+  .fs-settings-nav { display: none; }
+  .fs-settings-nav-select { display: block; }
+}
+
 /* Vertical rhythm for a page, no width of any kind. `.fs-settings` bundles
    rhythm together with a 1240px ceiling; a page adopting the published
    container takes its rhythm from here and its width from the container.
@@ -308,6 +370,45 @@
   line-height: 1;
   white-space: nowrap;
 }
+/* A pill with a description: the whole pill is a button that takes focus, the
+   label followed by a small info glyph in the pill's own ink, slightly muted. */
+.fs-badge.fs-badge-described {
+  gap: var(--fs-space-050);
+  margin: 0;
+  font: inherit;
+  font-family: var(--fs-badge-font);
+  font-size: var(--fs-badge-font-size-sm);
+  font-weight: var(--fs-badge-font-weight);
+  line-height: 1;
+  cursor: default;
+}
+.fs-badge-described svg { flex: none; width: 12px; height: 12px; opacity: 0.7; }
+.fs-badge-described:focus-visible { outline: 0; box-shadow: var(--fs-focus-ring); }
+/* A field's help as a small info icon beside its label (resource_admin forms): the
+   icon takes focus and shows the help in a viewport tooltip on hover and focus. */
+/* The icon box is one text line high and starts at the top, so the icon sits
+   centred on the label's first line 4px after its text: a checkbox label is a
+   32px hit box with its 20px text line at the top, so centring on the row would
+   put the icon below the text. */
+.fs-field-label-row { display: flex; align-items: flex-start; gap: var(--fs-space-050); min-width: 0; }
+.fs-field-hint {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: calc(var(--fs-field-label-size) * var(--fs-field-label-line-height));
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--fs-text-tertiary);
+  cursor: default;
+}
+.fs-field-label-row.checkbox > .fs-field-hint { height: var(--fs-space-250); }
+.fs-field-hint svg { display: block; width: 14px; height: 14px; }
+.fs-field-hint:hover { color: var(--fs-text-secondary); }
+.fs-field-hint:focus-visible { outline: 0; box-shadow: var(--fs-focus-ring); }
 .fs-badge.green { border-color: var(--fs-badge-green-border); background: var(--fs-badge-green-bg); color: var(--fs-badge-green-text); }
 
 /* The theme publishes five badge families; only green had a rule, so every
@@ -440,6 +541,13 @@
 .fs-input-shell,
 .fs-combo-field,
 .fs-multi-field { display: flex; align-items: center; gap: var(--fs-input-gap); padding: 0 var(--fs-input-padding-x); }
+/* Chosen values wrap onto more lines: the field grows instead of hiding values. */
+.fs-multi-field { height: auto; min-height: var(--fs-input-height); padding-block: var(--fs-space-050); }
+/* The clear-all control sits inside the field like a chip's remove mark, not as a framed button. */
+.fs-multi-field > .fs-icon-button { width: var(--fs-select-utility-size); height: var(--fs-select-utility-size); min-width: 0; flex: none; border: 0; border-radius: var(--fs-select-utility-radius); background: transparent; color: var(--fs-text-tertiary); padding: 0; }
+.fs-multi-field > .fs-icon-button:hover,
+.fs-multi-field > .fs-icon-button:focus-visible { background: var(--fs-bg-surface-muted); color: var(--fs-text-primary); outline: 0; }
+.fs-multi-field > .fs-icon-button svg { width: var(--fs-select-utility-icon-size); height: var(--fs-select-utility-icon-size); }
 
 .fs-input-shell input,
 .fs-combo-field input,
@@ -1021,6 +1129,7 @@ code.fs-code-value { font-family: var(--ff-code); font-size: var(--fs-type-code-
   box-shadow: var(--fs-table-sticky-shadow);
 }
 .fs-management-table { min-width: 780px; }
+.fs-management-table tr[aria-current="true"] > td { background: var(--fs-action-primary-wash); }
 
 /* Embedded variant: the same semantic table inside a dialog or panel rather
    than a full page. It keeps the row, header and hover contract and only drops
@@ -1265,7 +1374,7 @@ body:has(.fs-dialog-layer) :is(.fs-filter-menu, .fs-filter-tooltip) { z-index: v
   text-transform: uppercase;
 }
 
-.fs-multi-summary { display: inline-flex; align-items: center; gap: var(--fs-combobox-summary-gap); min-width: 0; flex: 1 1 auto; overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: none; }
+.fs-multi-summary { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--fs-combobox-summary-gap); min-width: 0; flex: 1 1 auto; }
 .fs-multi-summary::-webkit-scrollbar { display: none; }
 .fs-multi-chip { display: inline-flex; align-items: center; gap: var(--fs-space-050); height: var(--fs-combobox-chip-height); flex: 0 0 auto; border: 1px solid var(--fs-status-success-border); border-radius: var(--fs-combobox-chip-radius); background: var(--fs-action-primary-wash); color: var(--fs-text-brand); padding: var(--fs-combobox-chip-padding-removable); font-size: 12px; font-weight: var(--fs-type-weight-medium); white-space: nowrap; }
 .fs-multi-chip-label { white-space: nowrap; }
@@ -1283,6 +1392,27 @@ body:has(.fs-dialog-layer) :is(.fs-filter-menu, .fs-filter-tooltip) { z-index: v
   padding-inline: 0;
 }
 .fs-multi-search { width: var(--fs-combobox-leading-icon-size); height: var(--fs-combobox-leading-icon-size); flex: none; fill: none; stroke: var(--fs-text-tertiary); stroke-width: var(--fs-combobox-leading-icon-stroke); }
+
+/* Selected list: chosen items as one bordered list under their field, a row
+   each (the files of a file field, the values of a list-layout MultiCombobox).
+   A row is icon, text, then its actions; a consumer with more columns sets its
+   own grid-template-columns. */
+.fs-selected-list { display: grid; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--fs-border-subtle); border-radius: var(--fs-radius-container); list-style: none; }
+.fs-selected-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: var(--fs-space-100); min-width: 0; min-height: 48px; padding: var(--fs-space-050) var(--fs-space-075) var(--fs-space-050) var(--fs-space-150); border-bottom: 1px solid var(--fs-border-subtle); }
+.fs-selected-row:last-child { border-bottom: 0; }
+.fs-selected-row-icon { width: 16px; height: 16px; color: var(--fs-text-tertiary); }
+.fs-selected-row-text { display: grid; min-width: 0; }
+
+.fs-selected-row-label,
+.fs-selected-row-description { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fs-selected-row-description { color: var(--fs-text-tertiary); font-size: var(--fs-type-caption-size); }
+
+/* The borderless remove X of a chip, in the row's quiet colour. */
+.fs-selected-row .fs-multi-chip-remove { color: var(--fs-text-tertiary); }
+.fs-selected-row .fs-multi-chip-remove:disabled { cursor: not-allowed; opacity: 0.6; }
+
+/* List layout: the search field, then the chosen values under it. */
+.fs-multi[data-selection-layout="list"] { display: grid; gap: var(--fs-space-100); min-width: 0; }
 .fs-multi-menu-layer { position: fixed; z-index: var(--fs-z-modal-popup); inset: 0 auto auto 0; }
 
 .fs-scope-grid,
@@ -2370,3 +2500,17 @@ body[data-bulk-action-bar="2"] .fs-shell-main {
 }
 .fs-icon-button[data-size="medium"] svg { width: var(--fs-icon-button-icon-size-md); height: var(--fs-icon-button-icon-size-md); }
 .fs-icon-button[data-size="small"] svg { width: var(--fs-icon-button-icon-size-sm); height: var(--fs-icon-button-icon-size-sm); }
+
+/* A checkbox beside a text field sits on the field's input line, not its label line. */
+.fs-form-grid > .fs-field-checkbox { display: flex; flex-direction: column; justify-content: flex-end; align-self: stretch; }
+.fs-form-grid > .fs-field-checkbox > .fs-field-label-row.checkbox { height: var(--fs-input-height); align-items: center; }
+/* On that line the mark, its text and the hint centre together (no top-aligned hit box). */
+.fs-form-grid > .fs-field-checkbox .fs-checkbox-label { align-items: center; min-height: 0; }
+.fs-form-grid > .fs-field-checkbox .fs-checkbox-label > .fs-checkbox-mark { margin-top: 0; }
+.fs-form-grid > .fs-field-checkbox .fs-field-hint { align-self: center; }
+/* Record actions right after the checkbox's hint, with a small gap. */
+.fs-field-trailing { display: inline-flex; flex: none; align-items: center; gap: var(--fs-space-100); margin-left: var(--fs-space-150); }
+/* Record actions of an edited record sit on the fields' input line, at its end. */
+.fs-form-row-with-actions { display: flex; align-items: flex-end; gap: var(--fs-page-header-action-gap); min-width: 0; }
+.fs-form-row-with-actions > .fs-form-grid { flex: 1 1 auto; min-width: 0; }
+.fs-form-inline-actions { display: flex; flex: none; align-items: center; gap: var(--fs-page-header-action-gap); height: var(--fs-input-height); }

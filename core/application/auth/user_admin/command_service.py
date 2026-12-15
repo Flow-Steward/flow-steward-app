@@ -7,10 +7,16 @@ from typing import Any, Protocol, TypeAlias
 
 from core.application.auth import mfa_repository
 from core.application.auth.account_memberships import normalize_membership_account_ids
+from core.application.auth.account_owner import require_owner_consent, require_owner_kept
 from core.application.auth.audit import log_auth_audit_event
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
 from core.application.auth.email import normalize_email_address
 from core.application.auth.enforce import normalize_requested_roles
+from core.application.auth.external_sign_in_repository import (
+    is_awaiting_invitation,
+    is_unusable_password,
+)
+from core.application.auth.installation_admin import INSTALLATION_ACCOUNT_ID
 from core.application.auth.local_credentials import (
     authenticator_policy_available,
     authenticator_storage_available,
@@ -28,6 +34,7 @@ from core.application.auth.resolve import (
 )
 from core.application.auth.user_admin import repository as user_admin_repository
 from core.application.auth.user_admin.contracts import (
+    AccountOwnerReassignResultView,
     PublicUserView,
     UserActiveUpdateInput,
     UserAuditContext,
@@ -37,6 +44,7 @@ from core.application.auth.user_admin.contracts import (
     UserDeleteInput,
     UserDeleteResultView,
     UserMutationResultView,
+    UserOwnerReassignInput,
     UserPasswordUpdateInput,
     UserRolesUpdateInput,
     UserSelectorInput,
@@ -125,9 +133,16 @@ class UserAdminCommandRepository(Protocol):
         requested_account_ids: list[str] | None,
         primary_account_id: str | None,
         revoke_sessions: bool,
+        on_scope_limit_lifted: Callable[[], None] | None = None,
+        actor: str = "",
+        role_account_id: str | None = None,
+        actor_user_id: str | None = None,
+        on_approval_steps_released: Callable[[list[dict[str, Any]]], None] | None = None,
     ) -> int: ...
 
-    def force_password_reset(self, bl: Any, *, user_id: Any) -> int: ...
+    def force_password_reset(
+        self, bl: Any, *, user_id: Any, actor_user_id: str | None = None
+    ) -> int: ...
 
     def delete_auth_user(
         self,
@@ -136,6 +151,84 @@ class UserAdminCommandRepository(Protocol):
         user_id: Any,
         deleted_by: str,
     ) -> int: ...
+
+
+#: Refusal of an administrator setting the password of a person who signs in only
+#: externally (ADR 0083 amendment of 2026-11-27).
+EXTERNAL_ONLY_PASSWORD_MESSAGE = (
+    "This person signs in only with an external sign-in. They can set a password "
+    "themselves with Forgot password."
+)
+EXTERNAL_ONLY_INSTALLATION_ROLE_MESSAGE = (
+    "This person signed in only to answer an invitation to another company and gets no role here."
+)
+
+
+def _require_update_access(
+    user: dict[str, Any],
+    command: UserUpdateInput,
+    role_account_id: str | None,
+    allowed_account_ids: list[str] | None,
+) -> None:
+    """Who may make the change (ADR 0085).
+
+    A person never changes their own role. A change of the role alone needs the
+    account whose role changes to be one the administrator manages, even when the
+    person also belongs to other accounts; every other change needs every account of
+    the person to be managed by the administrator.
+    """
+    if command.role is not None:
+        actor_user_id = str(command.actor_user_id or "").strip().casefold()
+        if actor_user_id and actor_user_id == str(user.get("id") or "").strip().casefold():
+            raise ServiceForbiddenError("You cannot change your own role")
+    role_only = command.role is not None and all(
+        value is None
+        for value in (
+            command.display_name,
+            command.password,
+            command.is_active,
+            command.must_change_password,
+            command.account_ids,
+            command.account_id,
+        )
+    )
+    if role_only and allowed_account_ids is not None:
+        account = role_account_id or str(user.get("account_id") or "").strip()
+        require_account_access([account], allowed_account_ids)
+        members_of = {str(item or "").strip() for item in user.get("account_ids") or []}
+        if account not in members_of:
+            # Not a member of the administrator's account: out of reach, as before.
+            raise ServiceForbiddenError("account access denied")
+        return
+    require_user_access(user, allowed_account_ids)
+    if role_account_id is not None:
+        require_account_access([role_account_id], allowed_account_ids)
+
+
+def _owner_rules_first(
+    bl: Any,
+    *,
+    user_id: str,
+    actor_user_id: str | None = None,
+    consent: bool = False,
+    kept: bool = False,
+    account_ids: list[str] | None = None,
+) -> None:
+    """Refuse a change to a company owner before anything about the request is checked.
+
+    A person who may not touch the owner (ADR 0085, "Company owner") is told so whatever
+    they sent: no password-policy or input hint first. The repository checks the same
+    rules again in the transaction that writes.
+    """
+    conn = getattr(bl, "conn", None)
+    cursor = getattr(conn, "cursor", None)
+    if not callable(cursor):
+        return
+    with cursor() as cur:
+        if consent:
+            require_owner_consent(cur, user_id=user_id, actor_user_id=actor_user_id or "")
+        if kept:
+            require_owner_kept(cur, user_id=user_id, account_ids=account_ids)
 
 
 class UserAdminCommandService:
@@ -303,6 +396,7 @@ class UserAdminCommandService:
         if not actor_user_id or actor_user_id.casefold() == user_id.casefold():
             raise ServiceForbiddenError("An administrator must manage another user's authenticator")
         bl = self._logger()
+        _owner_rules_first(bl, user_id=user_id, actor_user_id=actor_user_id, consent=True)
         if not (authenticator_storage_available(bl) and authenticator_policy_available(bl)):
             raise ServiceUnavailableError("Authenticator storage is unavailable")
 
@@ -314,6 +408,8 @@ class UserAdminCommandService:
             username, primary_account_id, required, reset_pending = target
             membership_ids = mfa_repository.admin_target_membership_ids(cur, user_id)
             require_account_access([primary_account_id, *membership_ids], allowed_account_ids)
+            # Only a company owner changes their own authenticator (ADR 0085).
+            require_owner_consent(cur, user_id=user_id, actor_user_id=actor_user_id)
 
             if action == "reset":
                 mfa_repository.delete_factor(cur, user_id)
@@ -352,14 +448,18 @@ class UserAdminCommandService:
         *,
         allowed_account_ids: list[str] | None = None,
         audit_context: UserAuditContext | None = None,
+        actor_user_id: str | None = None,
     ) -> UserMutationResultView:
+        """Require a new password; a company owner's only by the owner (ADR 0085)."""
         bl = self._logger()
         user = self._resolve(bl, user_id=command.user_id, email=command.email)
         require_user_access(user, allowed_account_ids)
+        _owner_rules_first(bl, user_id=str(user["id"]), actor_user_id=actor_user_id, consent=True)
 
         revoked_sessions = self._repository.force_password_reset(
             bl,
             user_id=str(user["id"]),
+            actor_user_id=actor_user_id,
         )
 
         username = str(user.get("username") or "")
@@ -386,10 +486,13 @@ class UserAdminCommandService:
         *,
         allowed_account_ids: list[str] | None = None,
         audit_context: UserAuditContext | None = None,
+        actor_user_id: str | None = None,
     ) -> UserMutationResultView:
+        """Clear the sign-in lockout; a company owner's only by the owner (ADR 0085)."""
         bl = self._logger()
         user = self._resolve(bl, user_id=command.user_id, email=command.email)
         require_user_access(user, allowed_account_ids)
+        _owner_rules_first(bl, user_id=str(user["id"]), actor_user_id=actor_user_id, consent=True)
         username = str(user.get("username") or "")
         context = resolve_audit_context(command.actor, audit_context)
         self._clear_login_failures(username, bl=bl)
@@ -423,6 +526,7 @@ class UserAdminCommandService:
         user_id = str(user["id"])
         if user_id == command.actor_user_id:
             raise ServiceConflictError("You cannot delete your own user account")
+        _owner_rules_first(bl, user_id=user_id, kept=True)
 
         context = resolve_audit_context(command.actor, audit_context)
         revoked_sessions = self._repository.delete_auth_user(
@@ -445,6 +549,33 @@ class UserAdminCommandService:
             username=username,
             revoked_sessions=revoked_sessions,
         )
+
+    def reassign_owner(
+        self,
+        command: UserOwnerReassignInput,
+        *,
+        audit_context: UserAuditContext | None = None,
+    ) -> AccountOwnerReassignResultView:
+        """Give a company a new owner: the installation's recovery (ADR 0085).
+
+        The command line runs as the installation operator; the API route checks the
+        installation administrator itself. The person must be an active member of the
+        company; the reason is recorded in the auth audit.
+        """
+        from core.application.auth.user_admin.account_ownership import AccountOwnershipService
+
+        bl = self._logger()
+        user = self._resolve(bl, user_id=command.user_id, email=command.email)
+        context = resolve_audit_context(command.actor, audit_context)
+        result = AccountOwnershipService(
+            get_logger=lambda: bl, audit=self._log_auth_audit_event
+        ).reassign(
+            account_id=command.account_id,
+            to_user_id=str(user["id"]),
+            reason=command.reason,
+            actor=context.actor,
+        )
+        return AccountOwnerReassignResultView.model_validate(result)
 
     def set_active(
         self,
@@ -473,6 +604,7 @@ class UserAdminCommandService:
                 user_id=command.user_id,
                 email=command.email,
                 role=command.role,
+                role_account_id=command.role_account_id,
                 actor=command.actor,
             ),
             audit_context=audit_context,
@@ -505,7 +637,51 @@ class UserAdminCommandService:
     ) -> UserMutationResultView:
         bl = self._logger()
         user = self._resolve(bl, user_id=command.user_id, email=command.email)
-        require_user_access(user, allowed_account_ids)
+        role_account_id = str(command.role_account_id or "").strip() or None
+        _require_update_access(user, command, role_account_id, allowed_account_ids)
+        actor_user_id = str(command.actor_user_id or "").strip() or None
+        _owner_rules_first(
+            bl,
+            user_id=str(user["id"]),
+            actor_user_id=actor_user_id,
+            consent=any(
+                value is not None
+                for value in (
+                    command.display_name,
+                    command.password,
+                    command.must_change_password,
+                    command.account_ids,
+                    command.account_id,
+                )
+            ),
+        )
+        if command.is_active is False or command.role is not None:
+            _owner_rules_first(
+                bl,
+                user_id=str(user["id"]),
+                kept=True,
+                account_ids=(
+                    None
+                    if command.is_active is False
+                    else [role_account_id or str(user.get("account_id") or "").strip()]
+                ),
+            )
+        if command.password is not None and is_unusable_password(user.get("password_hash")):
+            # A person who signs in only externally has no local password. Setting one
+            # would let whoever sets it in as that person, in every account they
+            # belong to; they set one themselves with Forgot password.
+            raise ServiceForbiddenError(EXTERNAL_ONLY_PASSWORD_MESSAGE)
+        if (
+            command.role is not None
+            and is_awaiting_invitation(user.get("password_hash"))
+            and (role_account_id or str(user.get("account_id") or "").strip())
+            == str(INSTALLATION_ACCOUNT_ID)
+        ):
+            # A person created only to answer an invitation waits in the installation
+            # account without a role; accepting moves them into their company. Other
+            # people who sign in externally (a company sign-in provisions them there
+            # too) keep every role change, lowering and removing included.
+            raise ServiceForbiddenError(EXTERNAL_ONLY_INSTALLATION_ROLE_MESSAGE)
         if all(
             value is None
             for value in (
@@ -550,6 +726,8 @@ class UserAdminCommandService:
 
         if roles is not None:
             self._seed_default_roles(bl)
+        lifted_scope_limit: list[bool] = []
+        released_approval_steps: list[dict[str, Any]] = []
         revoked_sessions = self._repository.update_auth_user(
             bl,
             user_id=str(user["id"]),
@@ -563,6 +741,11 @@ class UserAdminCommandService:
             requested_account_ids=requested_account_ids,
             primary_account_id=primary_account_id,
             revoke_sessions=revoke_sessions,
+            on_scope_limit_lifted=lambda: lifted_scope_limit.append(True),
+            actor=resolve_audit_context(command.actor, audit_context).actor,
+            role_account_id=role_account_id,
+            actor_user_id=str(command.actor_user_id or "").strip() or None,
+            on_approval_steps_released=released_approval_steps.extend,
         )
 
         username = str(user.get("username") or "")
@@ -582,11 +765,19 @@ class UserAdminCommandService:
                 "changed_display_name": command.display_name is not None,
                 "changed_password": command.password is not None,
                 "changed_roles": command.role is not None,
+                "role_account_id": role_account_id or str(user.get("account_id") or "").strip(),
                 "changed_is_active": command.is_active is not None,
                 "changed_must_change_password": command.must_change_password is not None,
                 "changed_accounts": command.account_ids is not None
                 or command.account_id is not None,
             }
+            if command.is_active is not None:
+                detail["is_active"] = command.is_active
+        if lifted_scope_limit:
+            detail["lifted_project_scope_limit"] = True
+        if released_approval_steps:
+            # As a member removal records them (ADR 0085): the steps the person left.
+            detail["released_approval_steps"] = released_approval_steps
         self._log_auth_audit_event(
             bl,
             action=audit_action,

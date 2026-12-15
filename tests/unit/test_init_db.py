@@ -115,7 +115,10 @@ def test_apply_clean_bootstrap_validates_layout_before_seeding(tmp_path: Path, m
 
     captured: dict[str, str] = {}
 
-    def _fake_apply_bootstrap_seed(*, dsn: str | None = None, author: str = "system"):
+    def _fake_apply_bootstrap_seed(
+        *, dsn: str | None = None, author: str = "system", preserve_existing_lookup: bool = False
+    ):
+        assert not preserve_existing_lookup
         captured["dsn"] = str(dsn)
         captured["author"] = author
         return {"lookup": {"accounts": 1}, "registry": {"agents": 2}}
@@ -417,8 +420,8 @@ def test_initialize_database_runs_clean_bootstrap_sequence(monkeypatch) -> None:
     monkeypatch.setattr(
         init_db.migration_runner,
         "run_pending_migrations",
-        lambda *, dsn=None, root=None: (
-            calls.append("pending-migrations")
+        lambda *, dsn=None, root=None, canonical_bootstrap=False: (
+            calls.append(("pending-migrations", canonical_bootstrap))
             or {"total": 1, "applied": ["0002.sql"], "skipped": []}
         ),
     )
@@ -448,7 +451,7 @@ def test_initialize_database_runs_clean_bootstrap_sequence(monkeypatch) -> None:
     assert calls == [
         "validate",
         "platform",
-        "pending-migrations",
+        ("pending-migrations", True),
         "upgrade-phases",
         "seed",
         "cleanup",

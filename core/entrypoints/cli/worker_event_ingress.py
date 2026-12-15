@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from core.application.auth.config import DEFAULT_ACCOUNT_ID
 from core.application.jobs.enqueue_task_handler import create_enqueue_task_handler
 from core.application.management.command_service_runtime import create_event_command_service
 from core.application.orchestration.agents.common import sanitize_external_input
@@ -36,6 +35,7 @@ def _event_command_service_factory(
     *,
     bl: Any,
     approval_command_service_factory: Callable[[], Any],
+    account_launch_limit=None,
 ) -> Callable[[], Any]:
     ports = worker_event_ingress_ports()
 
@@ -60,18 +60,13 @@ def _event_command_service_factory(
                 if hasattr(bl, "get_project_run_config")
                 else {}
             ),
-            resolve_domain_event_by_ref=lambda store, event_ref, **kwargs: (
-                domain_event_runtime.resolve_domain_event_by_ref(
-                    store,
-                    event_ref,
-                    default_account_id=DEFAULT_ACCOUNT_ID,
-                    **kwargs,
-                )
-            ),
+            resolve_domain_event_by_ref=domain_event_runtime.resolve_domain_event_by_ref,
             to_json_obj=_to_json_obj,
             serialize_domain_event_datetime=domain_event_runtime.serialize_domain_event_datetime,
             sanitize_external_input=sanitize_external_input,
-            enqueue_task=create_enqueue_task_handler(get_logger=lambda: bl),
+            enqueue_task=create_enqueue_task_handler(
+                get_logger=lambda: bl, account_launch_limit=account_launch_limit
+            ),
             workflow_exists=workflow_exists,
             evaluate_workflow_reactions=evaluate_reactions,
             reaction_action_result_executed=reaction_runtime.reaction_action_result_executed,
@@ -86,6 +81,7 @@ def build_worker_inbound_poll_response_processor(
     *,
     process_extension_response_envelope: Callable[..., Any],
     approval_command_service_builder: Callable[..., Any],
+    account_launch_limit=None,
 ) -> Callable[..., Any]:
     """Inject worker event and approval services into the shared envelope handler."""
 
@@ -106,6 +102,7 @@ def build_worker_inbound_poll_response_processor(
         kwargs["event_command_service_factory"] = _event_command_service_factory(
             bl=bl,
             approval_command_service_factory=approval_factory,
+            account_launch_limit=account_launch_limit,
         )
         return process_extension_response_envelope(*args, **kwargs)
 
@@ -130,7 +127,7 @@ def build_background_poll_ports() -> Any:
     )
 
 
-def build_provider_event_dispatch_sweep() -> Callable[[], Any] | None:
+def build_provider_event_dispatch_sweep(*, account_launch_limit=None) -> Callable[[], Any] | None:
     """The worker's periodic sweep of pending provider-event dispatch records."""
     from core.application.workflows.provider_event_delivery import (
         build_provider_event_dispatch_sweep as build_sweep,
@@ -138,7 +135,9 @@ def build_provider_event_dispatch_sweep() -> Callable[[], Any] | None:
 
     return build_sweep(
         str(CONFIG.get("fs_observability_dsn") or CONFIG.get("fs_db_dsn") or ""),
-        enqueue_task_factory=lambda bl: create_enqueue_task_handler(get_logger=lambda: bl),
+        enqueue_task_factory=lambda bl: create_enqueue_task_handler(
+            get_logger=lambda: bl, account_launch_limit=account_launch_limit
+        ),
     )
 
 

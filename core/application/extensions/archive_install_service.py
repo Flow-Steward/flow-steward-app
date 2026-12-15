@@ -254,12 +254,6 @@ class ExtensionArchiveInstallService:
                     approved_browser_authority_impact_hash=(approved_browser_authority_impact_hash),
                     catalog_secret_update=catalog_secret_update,
                 )
-            target_dir = self._managed_release.managed_simple_extension_root(bundle.extension_id)
-            if target_dir.exists():
-                raise ServiceValidationError(
-                    f"Extension '{bundle.extension_id}' is already present; "
-                    "uninstall it before reinstalling"
-                )
             return self._new_install.install_simple_extension_bundle(
                 bl=bl,
                 install_store=install_store,

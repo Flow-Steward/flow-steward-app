@@ -1,6 +1,7 @@
 # mypy: ignore-errors
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from core.infrastructure.db import (
@@ -265,6 +266,7 @@ class PlatformLoggerActivityMixin:
         ttl_seconds: int = 45,
         drain_status: str = "acquired",
         active_job_id: str | None = None,
+        account_execution_limit: Callable[[str], int | None] | None = None,
     ) -> dict | None:
         return project_execution_store.acquire_project_execution_lease(
             conn=self.conn,
@@ -276,6 +278,7 @@ class PlatformLoggerActivityMixin:
             ttl_seconds=ttl_seconds,
             drain_status=drain_status,
             active_job_id=active_job_id,
+            account_execution_limit=account_execution_limit,
         )
 
     def heartbeat_project_execution_lease(
@@ -287,6 +290,7 @@ class PlatformLoggerActivityMixin:
         ttl_seconds: int = 45,
         drain_status: str = "draining",
         active_job_id: str | None = None,
+        serialize_account: bool = False,
     ) -> dict | None:
         return project_execution_store.heartbeat_project_execution_lease(
             conn=self.conn,
@@ -298,6 +302,7 @@ class PlatformLoggerActivityMixin:
             ttl_seconds=ttl_seconds,
             drain_status=drain_status,
             active_job_id=active_job_id,
+            serialize_account=serialize_account,
         )
 
     def release_project_execution_lease(

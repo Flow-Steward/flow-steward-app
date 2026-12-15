@@ -100,12 +100,15 @@ def test_frontend_shell_serves_index_and_assets(tmp_path: Path) -> None:
     client = _build_client(dist_root)
 
     shell = client.get("/app/dashboard")
+    company_login_shell = client.get("/app/login/company/acme")
     root_shell = client.get("/")
     public_shell = client.get("/dashboard")
     workflow_shell = client.get("/registry/workflows/demo")
     asset = client.get("/app/assets/main.js")
 
     assert shell.status_code == 200
+    assert company_login_shell.status_code == 200
+    assert "<div id='root'></div>" in company_login_shell.text
     assert root_shell.status_code == 200
     assert public_shell.status_code == 200
     assert workflow_shell.status_code == 200
@@ -141,6 +144,8 @@ def test_built_frontend_shell_favicon_serves_svg_instead_of_html(path: str) -> N
         "/bootstrap",
         "/forgot-password",
         "/reset-password",
+        # ADR 0085: the page of an invitation link.
+        "/invitations/AbC-dEf_123",
         "/dashboard",
         "/jobs",
         "/jobs/42",

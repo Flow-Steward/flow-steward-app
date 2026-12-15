@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from copy import deepcopy
+from functools import lru_cache
 from typing import Any
 
 from core.application.registry.catalog_categories import known_catalog_category
@@ -710,6 +711,12 @@ def _presentation(source: dict[str, Any]) -> dict[str, str]:
         "label_key": str(source.get("label_key") or ""),
         "description_key": str(source.get("description_key") or ""),
     }
+
+
+@lru_cache(maxsize=1)
+def builtin_standard_tool_ids() -> frozenset[str]:
+    """The ids of the shipped Standard Tools; they are platform objects."""
+    return frozenset(builtin_standard_tool_manifests())
 
 
 def standard_tool_presentation(tool_id: str) -> dict[str, Any]:

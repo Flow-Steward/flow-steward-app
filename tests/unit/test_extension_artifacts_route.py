@@ -59,11 +59,7 @@ def _url(object_id: str = "art_1", kind: str = "artifact") -> str:
 
 
 def _headers(method: str = "GET", object_id: str = "art_1", kind: str = "artifact") -> dict:
-    return {
-        HEADER_NAME: issue_artifact_access_token(
-            object_id=object_id, kind=kind, method=method
-        )
-    }
+    return {HEADER_NAME: issue_artifact_access_token(object_id=object_id, kind=kind, method=method)}
 
 
 def test_a_valid_read_token_gets_the_body() -> None:
@@ -248,3 +244,15 @@ def test_an_upload_at_the_limit_is_accepted(monkeypatch: pytest.MonkeyPatch) -> 
 
     assert response.status_code == 204
     assert plane.writes == [("art_1", b"y" * 1_000)]
+
+
+def test_signed_upload_limit_refuses_large_body_before_storage() -> None:
+    plane = _Plane()
+    token = issue_artifact_access_token(
+        object_id="art_1", kind="artifact", method="PUT", max_size_bytes=len(_BODY) - 1
+    )
+
+    response = _client(plane).put(_url(), content=_BODY, headers={HEADER_NAME: token})
+
+    assert response.status_code == 413
+    assert plane.writes == []

@@ -1,9 +1,7 @@
 import { useI18n } from "@/lib/i18n/useI18n";
 import { fallbackContext, type I18nContextValue } from "@/lib/i18n/context";
 import {
-  type Dispatch,
   type ReactNode,
-  type SetStateAction,
   type SyntheticEvent,
   useCallback,
   useEffect,
@@ -11,18 +9,20 @@ import {
   useState,
 } from "react";
 
-import { Link, useLocation, useNavigate } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import type { RegisteredPageRecord, SettingsPageRecord } from "@/lib/auth/AuthProvider";
+import { hasCapability } from "@/lib/auth/capabilities";
+import { sessionPermissions } from "@/lib/auth/permissions";
+import { pageOpensWithoutAdministration } from "@/lib/auth/settings-page-access";
 import { useAuth } from "@/lib/auth/useAuth";
+import { useUserTimezone } from "@/lib/time/user-timezone";
 import { fetchJson } from "@/lib/http/client";
 import {
   DsAlert,
   DsCard,
-  DsCheckbox,
   DsDialog,
   DsPageHeader,
-  DsSelect,
   DsTable,
   PageContainer,
   type DsTableColumn,
@@ -38,64 +38,62 @@ import { SettingsRetentionPage } from "@/pages/settings/retention";
 import { SettingsSecurityPage } from "@/pages/settings/security";
 import { SettingsServiceAccountsPage } from "@/pages/settings/service-accounts";
 import { SettingsUsersPage } from "@/pages/settings/users";
-import { firstStringFromUnknownValue, isTruthy, stringFromUnknownValue } from "@/lib/utils/unknown-values";
+import { firstStringFromUnknownValue, isTruthy } from "@/lib/utils/unknown-values";
 import { ignoreAsyncResult } from "@/lib/utils/async";
-import { trimRepeatedEdges, trimRepeatedEnd } from "@/lib/utils/string-normalization";
-import { replaceDelimitedTokens } from "@/lib/utils/template-tokens";
-
-function resourceSaveLabel(editing: boolean, t: I18nContextValue["t"] = fallbackContext.t): string {
-  return editing ? t("registry.common.save", "Save") : t("projects.modal.create", "Create");
-}
+import {
+  isFeatureNotEntitled,
+  normalizeResourceReportSurface,
+  type ResourceReportSurface,
+} from "@/pages/settings/hub/resource-report";
+import { RegisteredPageUnavailable, ResourceReportPanel } from "@/pages/settings/hub/resource-report-panel";
+import { choiceOptionsFromPayload } from "@/pages/settings/hub/choice-options";
+import { normalizeStatusDocumentSurface, type StatusDocumentSurface } from "@/pages/settings/hub/status-document";
+import { StatusDocumentPanel } from "@/pages/settings/hub/status-document-panel";
+import {
+  type FormValues,
+  type OptionsByPath,
+  defaultFormValues,
+  fieldConditionHolds,
+  isChoiceField,
+  payloadFromValues,
+  valuesFromRecord,
+} from "@/pages/settings/hub/resource-admin-fields";
+import { ResourceForm } from "@/pages/settings/hub/resource-admin-form";
+import {
+  type AdminRecord,
+  type ControlSurfaceResource,
+  type ResourceCollectionResponse,
+  type RowAction,
+  type SettingsControlSurface,
+  isUsableRecordId,
+  missingReference,
+  normalizeControlSurface,
+  recordLabel,
+  recordSummary,
+  recordsFromPayload,
+  resolveItemPath,
+  resolveRowActionPath,
+  rowActionsFor,
+} from "@/pages/settings/hub/resource-admin-surface";
+import { RowActionDialog } from "@/pages/settings/hub/row-action-dialog";
+import { SettingsSecretStoragePage } from "@/pages/settings/secret-storage";
+import { groupSettingsTabs } from "@/pages/settings/hub/settings-nav";
+import { SettingsNavigation } from "@/pages/settings/hub/settings-nav-view";
 
 type SettingsTab = {
   controlSurface?: SettingsControlSurface;
+  /** A read-only `resource_report` surface; drawn by ResourceReportPanel. */
+  reportSurface?: ResourceReportSurface;
+  /** A `status_document` surface; drawn by StatusDocumentPanel. */
+  statusSurface?: StatusDocumentSurface;
+  /** The Settings hub group a module page declares (`settings_group`). */
+  group?: string;
   pageKey: string;
   path: string;
   title: string;
 };
 
-type ControlSurfaceField = {
-  createOnly: boolean;
-  defaultValue: string | boolean | number;
-  key: string;
-  label: string;
-  omitBlankOnUpdate: boolean;
-  options: string[];
-  placeholder: string;
-  required: boolean;
-  type: "checkbox" | "csv" | "json" | "number" | "select" | "textarea" | "text";
-};
-
-type ControlSurfaceResource = {
-  collectionKey: string;
-  description: string;
-  displayField: string;
-  emptyLabel?: string;
-  fields: ControlSurfaceField[];
-  idField: string;
-  itemPath: string;
-  key: string;
-  listPath: string;
-  recordKey: string;
-  summaryFields: string[];
-  title: string;
-};
-
-type SettingsControlSurface = {
-  description: string;
-  kind: string;
-  resources: ControlSurfaceResource[];
-};
-
-type AdminRecord = Record<string, unknown>;
-
-type ResourceCollectionResponse = Record<string, unknown>;
-
-type FormValues = Record<string, string | boolean>;
-
 type SaveResponse = Record<string, unknown>;
-
-
 
 function getFallbackSettingsTabs(t: I18nContextValue["t"] = fallbackContext.t): SettingsTab[] {
   return [
@@ -116,6 +114,7 @@ const SETTINGS_PAGE_KEY_TO_PATH: Record<string, string> = {
   notifications: "/settings/notifications",
   providers: "/settings/providers",
   retention: "/settings/retention",
+  secret_storage: "/settings/secret-storage",
   security: "/settings/security",
   service_accounts: "/settings/service-accounts",
   users: "/settings/users",
@@ -128,104 +127,28 @@ function normalizePageKey(value: string): string {
     .replaceAll("-", "_");
 }
 
-function stringList(value: unknown): string[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  return value.map((item) => firstStringFromUnknownValue([item, ""]).trim()).filter(isTruthy);
-}
-
-function normalizeField(value: unknown): ControlSurfaceField | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return null;
-  }
-  const record = value as Record<string, unknown>;
-  const key = firstStringFromUnknownValue([record.key, ""]).trim();
-  const label = firstStringFromUnknownValue([record.label, key]).trim();
-  if (!key || !label) {
-    return null;
-  }
-  const rawType = firstStringFromUnknownValue([record.type, "text"]).trim();
-  const type = ["checkbox", "csv", "json", "number", "select", "textarea"].includes(rawType)
-    ? (rawType as ControlSurfaceField["type"])
-    : "text";
-  const defaultValue =
-    typeof record.default === "boolean" || typeof record.default === "number"
-      ? record.default
-      : firstStringFromUnknownValue([record.default, ""]);
-  return {
-    createOnly: Boolean(record.create_only),
-    defaultValue,
-    key,
-    label,
-    omitBlankOnUpdate: Boolean(record.omit_blank_on_update),
-    options: stringList(record.options),
-    placeholder: firstStringFromUnknownValue([record.placeholder, ""]).trim(),
-    required: Boolean(record.required),
-    type,
-  };
-}
-
-function normalizeResource(value: unknown): ControlSurfaceResource | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return null;
-  }
-  const record = value as Record<string, unknown>;
-  const key = firstStringFromUnknownValue([record.key, ""]).trim();
-  const title = firstStringFromUnknownValue([record.title, key]).trim();
-  const listPath = firstStringFromUnknownValue([record.list_path, ""]).trim();
-  const idField = firstStringFromUnknownValue([record.id_field, ""]).trim();
-  const fields = Array.isArray(record.fields)
-    ? record.fields.map(normalizeField).filter(isTruthy)
-    : [];
-  if (!key || !title || !listPath.startsWith("/") || !idField || fields.length === 0) {
-    return null;
-  }
-  return {
-    collectionKey: firstStringFromUnknownValue([record.collection_key, "items"]).trim() || "items",
-    description: firstStringFromUnknownValue([record.description, ""]).trim(),
-    displayField: firstStringFromUnknownValue([record.display_field, idField]).trim() || idField,
-    emptyLabel: typeof record.empty_label === "string" ? record.empty_label : undefined,
-    fields,
-    idField,
-    itemPath: firstStringFromUnknownValue([record.item_path, ""]).trim(),
-    key,
-    listPath,
-    recordKey: firstStringFromUnknownValue([record.record_key, "item"]).trim() || "item",
-    summaryFields: stringList(record.summary_fields),
-    title,
-  };
-}
-
-function normalizeControlSurface(value: unknown): SettingsControlSurface | undefined {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return undefined;
-  }
-  const record = value as Record<string, unknown>;
-  const kind = firstStringFromUnknownValue([record.kind, ""]).trim();
-  const resources = Array.isArray(record.resources)
-    ? record.resources
-        .map(normalizeResource)
-        .filter(isTruthy)
-    : [];
-  if (!kind || resources.length === 0) {
-    return undefined;
-  }
-  return {
-    description: firstStringFromUnknownValue([record.description, ""]).trim(),
-    kind,
-    resources,
-  };
-}
-
-function normalizeTabs(records: SettingsPageRecord[], t: I18nContextValue["t"] = fallbackContext.t): SettingsTab[] {
+/**
+ * The hub's tabs from the bootstrap. Someone who does not administer the platform
+ * sees only the module pages they may open, and never the built-in fallback tabs.
+ */
+function normalizeTabs(
+  records: SettingsPageRecord[],
+  t: I18nContextValue["t"] = fallbackContext.t,
+  administers = true,
+): SettingsTab[] {
   const tabs = records
     .filter((record) => {
       const pageKey = normalizePageKey(firstStringFromUnknownValue([record.page_key, ""]));
+      if (!administers && (SETTINGS_PAGE_KEY_TO_PATH[pageKey] || !pageOpensWithoutAdministration(record))) {
+        return false;
+      }
       return record.settings_tab && pageKey !== "extensions";
     })
     .map((record) => ({
       controlSurface: normalizeControlSurface(record.control_surface),
+      reportSurface: normalizeResourceReportSurface(record.control_surface),
+      statusSurface: normalizeStatusDocumentSurface(record.control_surface),
+      group: firstStringFromUnknownValue([record.settings_group, ""]).trim(),
       pageKey: normalizePageKey(firstStringFromUnknownValue([record.page_key, ""])),
       path: firstStringFromUnknownValue([record.path, ""]).trim() || "/settings",
       title: firstStringFromUnknownValue([record.title, record.page_key, ""]).trim(),
@@ -233,8 +156,8 @@ function normalizeTabs(records: SettingsPageRecord[], t: I18nContextValue["t"] =
     }))
     .filter((record) => Boolean(record.pageKey) && Boolean(record.title))
     .sort((left, right) => left.sortOrder - right.sortOrder || left.pageKey.localeCompare(right.pageKey))
-    .map(({ controlSurface, pageKey, path, title }) => ({ controlSurface, pageKey, path, title }));
-  return tabs.length ? tabs : getFallbackSettingsTabs(t);
+    .map(({ controlSurface, reportSurface, statusSurface, group, pageKey, path, title }) => ({ controlSurface, reportSurface, statusSurface, group, pageKey, path, title }));
+  return tabs.length || !administers ? tabs : getFallbackSettingsTabs(t);
 }
 
 function tabPath(tab: SettingsTab): string {
@@ -265,291 +188,19 @@ function RegisteredTabFallback({ tab }: Readonly<{ tab: SettingsTab }>) {
   );
 }
 
-function recordsFromPayload(payload: ResourceCollectionResponse, resource: ControlSurfaceResource): AdminRecord[] {
-  const rows = payload[resource.collectionKey];
-  if (!Array.isArray(rows)) {
-    return [];
-  }
-  return rows
-    .filter((row): row is AdminRecord => Boolean(row) && typeof row === "object" && !Array.isArray(row))
-    .filter((row) => Boolean(firstStringFromUnknownValue([row[resource.idField], ""]).trim()));
-}
-
-function recordLabel(record: AdminRecord, resource: ControlSurfaceResource): string {
-  return (
-    firstStringFromUnknownValue([record[resource.displayField], ""]).trim()
-    || firstStringFromUnknownValue([record[resource.idField], ""]).trim()
-    || "record"
-  );
-}
-
-function recordSummary(record: AdminRecord, resource: ControlSurfaceResource): string {
-  return resource.summaryFields
-    .map((field) => {
-      const value = record[field];
-      if (Array.isArray(value)) {
-        return value.join(", ");
-      }
-      if (typeof value === "boolean") {
-        return value ? "enabled" : "disabled";
-      }
-      return stringFromUnknownValue(value ?? "").trim();
-    })
-    .filter(isTruthy)
-    .join(" - ");
-}
-
-function stableControlToken(value: unknown): string {
-  const token = firstStringFromUnknownValue([value, ""])
-    .trim()
-    .toLowerCase()
-    .replaceAll(/[^a-z0-9_-]+/g, "-");
-  return trimRepeatedEdges(token, "-");
-}
-
-function fieldControlId(resource: ControlSurfaceResource, field: ControlSurfaceField, editingId: string) {
-  return [
-    "settings",
-    stableControlToken(resource.key),
-    stableControlToken(field.key),
-    stableControlToken(editingId || "new"),
-  ]
-    .filter(isTruthy)
-    .join("-");
-}
-
-function resolveItemPath(resource: ControlSurfaceResource, id: string): string {
-  const encodedId = encodeURIComponent(id);
-  if (resource.itemPath) {
-    return resource.itemPath.includes("{")
-      ? replaceDelimitedTokens(resource.itemPath, "{", "}", () => encodedId)
-      : `${trimRepeatedEnd(resource.itemPath, "/")}/${encodedId}`;
-  }
-  return `${trimRepeatedEnd(resource.listPath, "/")}/${encodedId}`;
-}
-
-function defaultFormValues(resource: ControlSurfaceResource): FormValues {
-  return Object.fromEntries(
-    resource.fields.map((field) => [
-      field.key,
-      field.type === "checkbox" ? Boolean(field.defaultValue) : firstStringFromUnknownValue([field.defaultValue, ""]),
-    ]),
-  );
-}
-
-function valuesFromRecord(resource: ControlSurfaceResource, record: AdminRecord): FormValues {
-  return Object.fromEntries(
-    resource.fields.map((field) => {
-      const value = record[field.key];
-      if (field.type === "checkbox") {
-        return [field.key, Boolean(value)];
-      }
-      if (field.type === "csv") {
-        return [field.key, Array.isArray(value) ? value.join(", ") : stringFromUnknownValue(value ?? "")];
-      }
-      if (field.type === "json") {
-        return [field.key, field.omitBlankOnUpdate ? "" : JSON.stringify(value ?? {}, null, 2)];
-      }
-      return [field.key, stringFromUnknownValue(value ?? field.defaultValue ?? "")];
-    }),
-  );
-}
-
-function payloadFromValues(
-  resource: ControlSurfaceResource,
-  values: FormValues,
-  options: { editing: boolean },
-  t: I18nContextValue["t"],
-): Record<string, unknown> {
-  const payload: Record<string, unknown> = {};
-  for (const field of resource.fields) {
-    const value = values[field.key];
-    const textValue = typeof value === "string" ? value.trim() : "";
-    if (options.editing && field.createOnly) {
-      continue;
-    }
-    if (options.editing && field.omitBlankOnUpdate && textValue === "") {
-      continue;
-    }
-    payload[field.key] = normalizedResourceFieldValue(
-      field,
-      value,
-      textValue,
-      options.editing,
-      t,
-    );
-  }
-  return payload;
-}
-
-function normalizedResourceFieldValue(
-  field: ControlSurfaceField,
-  value: string | boolean,
-  textValue: string,
-  editing: boolean,
-  t: I18nContextValue["t"],
-): unknown {
-  if (
-    field.required &&
-    !editing &&
-    field.type !== "checkbox" &&
-    textValue === ""
-  ) {
-    throw new Error(t("react.settings.resource_field_required", "{field} is required.", { field: field.label }));
-  }
-  if (field.type === "checkbox") {
-    return Boolean(value);
-  }
-  if (field.type === "csv") {
-    const items = textValue
-      .split(",")
-      .map((item) => item.trim())
-      .filter(isTruthy);
-    if (field.required && items.length === 0) {
-      throw new Error(t("react.settings.resource_field_required", "{field} is required.", { field: field.label }));
-    }
-    return items;
-  }
-  if (field.type === "number") {
-    return textValue ? Number(textValue) : 0;
-  }
-  if (field.type === "json") {
-    return textValue ? JSON.parse(textValue) : {};
-  }
-  return textValue;
-}
-
-function ResourceFieldControl({
-  controlId,
-  editingId,
-  field,
-  setFieldValue,
-  value,
-}: Readonly<{
-  controlId: string;
-  editingId: string;
-  field: ControlSurfaceField;
-  setFieldValue: (value: string | boolean) => void;
-  value: string | boolean;
-}>) {
-  if (field.type === "select") {
-    return (
-      <DsSelect
-        ariaLabel={field.label}
-        id={controlId}
-        onChange={setFieldValue}
-        options={field.options.map((option) => ({ value: option, label: option }))}
-        required={field.required}
-        value={firstStringFromUnknownValue([value, ""])}
-      />
-    );
-  }
-  if (field.type === "textarea" || field.type === "json") {
-    return (
-      <textarea
-        className={field.type === "json" ? "fs-textarea fs-code-value" : "fs-textarea"}
-        id={controlId}
-        name={field.key}
-        onChange={(event) => setFieldValue(event.target.value)}
-        placeholder={field.placeholder}
-        required={field.required && !editingId}
-        value={firstStringFromUnknownValue([value, ""])}
-      />
-    );
-  }
-  return (
-    <input
-      className="fs-input"
-      id={controlId}
-      name={field.key}
-      onChange={(event) => setFieldValue(event.target.value)}
-      placeholder={field.placeholder}
-      required={field.required}
-      type={field.type === "number" ? "number" : "text"}
-      value={firstStringFromUnknownValue([value, ""])}
-    />
-  );
-}
-
-function ResourceForm({
-  editingId,
-  formValues,
-  onCancel,
-  onSubmit,
-  resource,
-  saving,
-  setFormValues,
-}: Readonly<{
-  editingId: string;
-  formValues: FormValues;
-  onCancel: () => void;
-  onSubmit: (event: SyntheticEvent<HTMLFormElement>) => void;
-  resource: ControlSurfaceResource;
-  saving: boolean;
-  setFormValues: Dispatch<SetStateAction<FormValues>>;
-}>) {
-  const { t } = useI18n();
-  const visibleFields = resource.fields.filter(
-    (field) => !(editingId && field.createOnly),
-  );
-  return (
-    <form
-      className="fs-surface-radius fs-surface-inset border border-subtle fs-panel-group p-4"
-      noValidate
-      onSubmit={onSubmit}
-    >
-      <div className="fs-form-grid">
-        {visibleFields.map((field) => {
-          const controlId = fieldControlId(resource, field, editingId);
-          const setFieldValue = (value: string | boolean) =>
-            setFormValues((current) => ({ ...current, [field.key]: value }));
-          if (field.type === "checkbox") {
-            // The checkbox carries its own label, the published control anatomy.
-            return (
-              <div className="fs-field" key={field.key}>
-                <DsCheckbox checked={Boolean(formValues[field.key])} name={field.key} onChange={setFieldValue}>
-                  {field.label}
-                </DsCheckbox>
-              </div>
-            );
-          }
-          return (
-            <div className="fs-field" key={field.key}>
-              <label className={field.required ? "fs-field-label fs-required-label" : "fs-field-label"} htmlFor={controlId}>
-                {field.label}
-                {field.required ? <span aria-hidden="true" className="fs-required">*</span> : null}
-              </label>
-              <ResourceFieldControl
-                controlId={controlId}
-                editingId={editingId}
-                field={field}
-                setFieldValue={setFieldValue}
-                value={formValues[field.key]}
-              />
-            </div>
-          );
-        })}
-      </div>
-      <div className="fs-footer-actions">
-        <Button busy={saving} busyLabel={t("react.settings.saving", "Saving…")} type="submit" variant="primary">
-          {resourceSaveLabel(Boolean(editingId), t)}
-        </Button>
-        <button className="fs-button" onClick={onCancel} type="button">
-          {t("common.cancel", "Cancel")} </button>
-      </div>
-    </form>
-  );
-}
-
 function resourceRecordColumns({
-  onDelete, onEdit, resource, saving, t,
+  onDelete, onEdit, onRowAction, optionsByPath, resource, saving, t, timezone,
 }: Readonly<{
   onDelete: (record: AdminRecord) => void;
   onEdit: (record: AdminRecord) => void;
+  onRowAction: (record: AdminRecord, action: RowAction) => void;
+  optionsByPath: OptionsByPath;
   resource: ControlSurfaceResource;
   saving: boolean;
   t: I18nContextValue["t"];
+  timezone: string;
 }>): Array<DsTableColumn<AdminRecord>> {
+  const summary = (record: AdminRecord) => recordSummary(record, resource, optionsByPath, timezone, t);
   return [
     {
       key: "record",
@@ -557,7 +208,7 @@ function resourceRecordColumns({
       cell: (record) => (
         <span className="fs-user-copy">
           <strong>{recordLabel(record, resource)}</strong>
-          <span>{firstStringFromUnknownValue([record[resource.idField], ""]).trim()}</span>
+          {resource.showId ? <span>{firstStringFromUnknownValue([record[resource.idField], ""]).trim()}</span> : null}
         </span>
       ),
     },
@@ -565,8 +216,8 @@ function resourceRecordColumns({
       key: "summary",
       header: t("jobs.columns.summary", "Summary"),
       truncate: "28rem",
-      tooltip: (record) => recordSummary(record, resource) || undefined,
-      cell: (record) => recordSummary(record, resource) || null,
+      tooltip: (record) => summary(record) || undefined,
+      cell: (record) => summary(record) || null,
     },
     {
       key: "actions",
@@ -574,10 +225,19 @@ function resourceRecordColumns({
       ariaLabel: t("monitoring.table.actions", "Actions"),
       cell: (record) => (
         <span className="fs-footer-actions">
-          <button className="fs-button ghost" disabled={saving} onClick={() => onEdit(record)} type="button">
-            {t("projects.grid.action.edit", "Edit")} </button>
-          <button className="fs-button ghost-danger" disabled={saving} onClick={() => onDelete(record)} type="button">
-            {t("projects.grid.action.delete", "Delete")} </button>
+          {rowActionsFor(resource.rowActions, "row", record).map((action) => (
+            <button className="fs-button ghost" disabled={saving} key={action.key} onClick={() => onRowAction(record, action)} type="button">
+              {action.label}
+            </button>
+          ))}
+          {resource.allowEdit ? (
+            <button className="fs-button ghost" disabled={saving} onClick={() => onEdit(record)} type="button">
+              {t("projects.grid.action.edit", "Edit")} </button>
+          ) : null}
+          {resource.allowDelete ? (
+            <button className="fs-button ghost-danger" disabled={saving} onClick={() => onDelete(record)} type="button">
+              {t("projects.grid.action.delete", "Delete")} </button>
+          ) : null}
         </span>
       ),
     },
@@ -588,6 +248,8 @@ function ResourceRecords({
   loading,
   onDelete,
   onEdit,
+  onRowAction,
+  optionsByPath,
   records,
   resource,
   saving,
@@ -595,12 +257,15 @@ function ResourceRecords({
   loading: boolean;
   onDelete: (record: AdminRecord) => void;
   onEdit: (record: AdminRecord) => void;
+  onRowAction: (record: AdminRecord, action: RowAction) => void;
+  optionsByPath: OptionsByPath;
   records: AdminRecord[];
   resource: ControlSurfaceResource;
   saving: boolean;
 }>) {
   const { t } = useI18n();
-  const columns = resourceRecordColumns({ onDelete, onEdit, resource, saving, t });
+  const timezone = useUserTimezone();
+  const columns = resourceRecordColumns({ onDelete, onEdit, onRowAction, optionsByPath, resource, saving, t, timezone });
   const loaderShown = useLoaderDelay(loading && !records.length);
   let tableState: ReactNode = null;
   if (loaderShown) {
@@ -629,32 +294,55 @@ function ResourceRecords({
 function ResourceAdminPanel({
   loading,
   onReload,
+  optionsByPath = {},
   records,
   resource,
 }: Readonly<{
   loading: boolean;
   onReload: () => Promise<void>;
+  optionsByPath?: OptionsByPath;
   records: AdminRecord[];
   resource: ControlSurfaceResource;
 }>) {
   const { t } = useI18n();
   const [editingId, setEditingId] = useState("");
+  // The saved record being edited: its edit_form actions act on what is stored,
+  // not on the form's unsaved values.
+  const [editingRecord, setEditingRecord] = useState<AdminRecord | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [formValues, setFormValues] = useState<FormValues>(() => defaultFormValues(resource));
   const [message, setMessage] = useState<{ text: string; tone: "success" | "danger" } | null>(null);
   const [saving, setSaving] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<AdminRecord | null>(null);
+  const [pendingAction, setPendingAction] = useState<{ action: RowAction; record: AdminRecord } | null>(null);
+  const [inputAction, setInputAction] = useState<{ action: RowAction; record: AdminRecord; target: string } | null>(null);
+  const choicesUnavailable = resource.fields.some((field) =>
+    isChoiceField(field) && field.optionsPath && !field.searchOptions &&
+    !(editingId && field.createOnly) &&
+    fieldConditionHolds(field, formValues, resource.fields, optionsByPath) &&
+    (loading || !Object.hasOwn(optionsByPath, field.optionsPath)),
+  );
 
   function beginCreate() {
     setEditingId("");
+    setEditingRecord(null);
     setFormValues(defaultFormValues(resource));
     setMessage(null);
     setFormOpen(true);
   }
 
+  function recordIdUnusable() {
+    setMessage({ text: t("react.settings.record_id_is_missing", "Record ID is missing."), tone: "danger" });
+  }
+
   function beginEdit(record: AdminRecord) {
     const id = firstStringFromUnknownValue([record[resource.idField], ""]).trim();
+    if (!isUsableRecordId(id)) {
+      recordIdUnusable();
+      return;
+    }
     setEditingId(id);
+    setEditingRecord(record);
     setFormValues(valuesFromRecord(resource, record));
     setMessage(null);
     setFormOpen(true);
@@ -662,17 +350,24 @@ function ResourceAdminPanel({
 
   async function saveResource(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (choicesUnavailable || saving) return;
     setMessage(null);
+    const editing = Boolean(editingId);
+    const target = editing ? resolveItemPath(resource, editingId) : resource.listPath;
+    if (target === null) {
+      recordIdUnusable();
+      return;
+    }
     setSaving(true);
     try {
-      const editing = Boolean(editingId);
-      const payload = payloadFromValues(resource, formValues, { editing }, t);
-      await fetchJson<SaveResponse>(editing ? resolveItemPath(resource, editingId) : resource.listPath, {
+      const payload = payloadFromValues(resource, formValues, { editing, optionsByPath }, t);
+      await fetchJson<SaveResponse>(target, {
         method: editing ? "PUT" : "POST",
         body: JSON.stringify(payload),
       });
       setMessage({ text: editing ? t("react.settings.record_updated", "Record updated.") : t("react.settings.record_created", "Record created."), tone: "success" });
       setEditingId("");
+      setEditingRecord(null);
       setFormValues(defaultFormValues(resource));
       setFormOpen(false);
       await onReload();
@@ -685,8 +380,8 @@ function ResourceAdminPanel({
 
   function requestDelete(record: AdminRecord) {
     const id = firstStringFromUnknownValue([record[resource.idField], ""]).trim();
-    if (!id) {
-      setMessage({ text: t("react.settings.record_id_is_missing", "Record ID is missing."), tone: "danger" });
+    if (!isUsableRecordId(id)) {
+      recordIdUnusable();
       return;
     }
     setPendingDelete(record);
@@ -696,10 +391,16 @@ function ResourceAdminPanel({
     const record = pendingDelete;
     if (!record) return;
     const id = firstStringFromUnknownValue([record[resource.idField], ""]).trim();
+    const target = resolveItemPath(resource, id);
+    if (target === null) {
+      setPendingDelete(null);
+      recordIdUnusable();
+      return;
+    }
     setMessage(null);
     setSaving(true);
     try {
-      await fetchJson<SaveResponse>(resolveItemPath(resource, id), { method: "DELETE" });
+      await fetchJson<SaveResponse>(target, { method: "DELETE" });
       setMessage({ text: t("react.settings.record_deleted", "Record deleted."), tone: "success" });
       await onReload();
     } catch (error) {
@@ -710,12 +411,71 @@ function ResourceAdminPanel({
     }
   }
 
+  function requestRowAction(record: AdminRecord, action: RowAction) {
+    const id = firstStringFromUnknownValue([record[resource.idField], ""]).trim();
+    if (!isUsableRecordId(id)) {
+      recordIdUnusable();
+      return;
+    }
+    if (action.fields.length) {
+      const target = resolveRowActionPath(action, id);
+      if (target === null) {
+        recordIdUnusable();
+        return;
+      }
+      setMessage(null);
+      setInputAction({ action, record, target });
+      return;
+    }
+    if (action.confirm) {
+      setPendingAction({ action, record });
+      return;
+    }
+    ignoreAsyncResult(runRowAction(record, action));
+  }
+
+  function finishInputAction(text: string) {
+    if (text) {
+      setInputAction(null);
+      setMessage({ text, tone: "success" });
+    }
+    ignoreAsyncResult(onReload());
+  }
+
+  async function runRowAction(record: AdminRecord, action: RowAction) {
+    const id = firstStringFromUnknownValue([record[resource.idField], ""]).trim();
+    const target = resolveRowActionPath(action, id);
+    if (target === null) {
+      setPendingAction(null);
+      recordIdUnusable();
+      return;
+    }
+    setMessage(null);
+    setSaving(true);
+    try {
+      await fetchJson<SaveResponse>(target, { method: "POST", body: JSON.stringify({}) });
+      setMessage({ text: action.successText || t("react.settings.row_action_done", "Done."), tone: "success" });
+      await onReload();
+    } catch (error) {
+      setMessage({ text: error instanceof Error ? error.message : t("react.settings.row_action_failed", "The action failed."), tone: "danger" });
+    } finally {
+      setSaving(false);
+      setPendingAction(null);
+    }
+  }
+
   function cancelForm() {
     setFormOpen(false);
     setEditingId("");
+    setEditingRecord(null);
     setFormValues(defaultFormValues(resource));
   }
 
+  // A required reference with nothing to choose blocks creating a record: the
+  // records it points to must exist first.
+  const blockedBy = resource.allowCreate ? missingReference(resource, optionsByPath) : null;
+  // Actions of an existing record shown in its edit form, never in the Add form.
+  const formActions = editingId && editingRecord ? rowActionsFor(resource.rowActions, "edit_form", editingRecord) : [];
   return (
     <div className="fs-panel-group">
       <div className="fs-panel-heading">
@@ -723,16 +483,36 @@ function ResourceAdminPanel({
           <h2 className="fs-panel-title">{resource.title}</h2>
           {resource.description ? <p>{resource.description}</p> : null}
         </div>
-        <button className="fs-button primary" disabled={saving} onClick={beginCreate} type="button">
-          {t("registry.agent_detail.common.add", "Add")} </button>
+        {resource.allowCreate ? (
+          <button className="fs-button primary" disabled={saving || Boolean(blockedBy)} onClick={beginCreate} type="button">
+            {t("registry.agent_detail.common.add", "Add")}
+          </button>
+        ) : null}
       </div>
+      {blockedBy ? (
+        <DsAlert
+          title={
+            blockedBy.emptyOptionsLabel ||
+            t("react.settings.reference_options_missing", "Nothing to choose for {field} yet.", { field: blockedBy.label })
+          }
+          tone="neutral"
+        />
+      ) : null}
       {message ? <DsAlert title={message.text} tone={message.tone} /> : null}
-      {formOpen ? (
+      {formOpen && !(blockedBy && !editingId) ? (
         <ResourceForm
+          blockedMessage={choicesUnavailable ? (loading
+            ? t("react.settings.loading_record_choices", "Loading field choices…")
+            : t("react.settings.record_choices_failed", "Field choices could not be loaded. Select Refresh and try again.")) : undefined}
+          actions={formActions}
           editingId={editingId}
           formValues={formValues}
+          onAction={(action) => {
+            if (editingRecord) requestRowAction(editingRecord, action);
+          }}
           onCancel={cancelForm}
           onSubmit={(event) => ignoreAsyncResult(saveResource(event))}
+          optionsByPath={optionsByPath}
           resource={resource}
           saving={saving}
           setFormValues={setFormValues}
@@ -742,6 +522,8 @@ function ResourceAdminPanel({
         loading={loading}
         onDelete={requestDelete}
         onEdit={beginEdit}
+        onRowAction={requestRowAction}
+        optionsByPath={optionsByPath}
         records={records}
         resource={resource}
         saving={saving}
@@ -771,6 +553,38 @@ function ResourceAdminPanel({
         title={t("react.settings.delete_value1_record", "Delete {value1} record", { value1: String(resource.title.toLowerCase()) })}
         variant="confirm"
       />
+      <DsDialog
+        busy={saving}
+        closeLabel={t("react.settings.close_action_confirmation", "Close confirmation")}
+        description={pendingAction?.action.confirm ?? ""}
+        eyebrow={t("shell.nav.settings", "Settings")}
+        footer={
+          <>
+            <button className="fs-button" disabled={saving} onClick={() => setPendingAction(null)} type="button">
+              {t("common.cancel", "Cancel")} </button>
+            <Button
+              busy={saving}
+              onClick={() => {
+                if (pendingAction) ignoreAsyncResult(runRowAction(pendingAction.record, pendingAction.action));
+              }}
+              type="button"
+            >
+              {pendingAction?.action.label ?? ""}
+            </Button>
+          </>
+        }
+        onClose={() => setPendingAction(null)}
+        open={Boolean(pendingAction)}
+        title={pendingAction ? `${pendingAction.action.label}: ${recordLabel(pendingAction.record, resource)}` : ""}
+        variant="confirm"
+      />
+      <RowActionDialog
+        action={inputAction?.action ?? null}
+        onClose={() => setInputAction(null)}
+        onDone={finishInputAction}
+        recordName={inputAction ? recordLabel(inputAction.record, resource) : ""}
+        target={inputAction?.target ?? ""}
+      />
     </div>
   );
 }
@@ -784,12 +598,33 @@ function RegisteredResourceAdminSurface({
 }>) {
   const { t } = useI18n();
   const [recordsByResource, setRecordsByResource] = useState<Record<string, AdminRecord[]>>({});
+  const [optionsByPath, setOptionsByPath] = useState<OptionsByPath>({});
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+  const [unavailable, setUnavailable] = useState<string | null>(null);
 
   const loadSurface = useCallback(async () => {
     setLoading(true);
     setMessage("");
+    setUnavailable(null);
+    // The choices of reference fields are records too: they load with the lists,
+    // so a provider added above is offered by the rules below at once.
+    const optionPaths = [
+      ...new Set(surface.resources.flatMap((resource) => resource.fields
+        .filter((field) => !field.searchOptions)
+        .map((field) => field.optionsPath)
+        .filter(isTruthy))),
+    ];
+    const optionsRequest = Promise.all(
+      optionPaths.map(async (path) => {
+        try {
+          return [path, choiceOptionsFromPayload(await fetchJson<unknown>(path))] as const;
+        } catch {
+          // An absent entry distinguishes a failed lookup from a valid empty result.
+          return null;
+        }
+      }),
+    );
     try {
       const entries = await Promise.all(
         surface.resources.map(async (resource) => {
@@ -798,9 +633,15 @@ function RegisteredResourceAdminSurface({
         }),
       );
       setRecordsByResource(Object.fromEntries(entries));
+      setOptionsByPath(Object.fromEntries((await optionsRequest).filter(isTruthy)));
     } catch (error) {
       setRecordsByResource({});
-      setMessage(error instanceof Error ? error.message : t("react.settings.failed_to_load_this_settings_area", "Failed to load this settings area."));
+      setOptionsByPath({});
+      if (isFeatureNotEntitled(error)) {
+        setUnavailable(error instanceof Error ? error.message : "");
+      } else {
+        setMessage(error instanceof Error ? error.message : t("react.settings.failed_to_load_this_settings_area", "Failed to load this settings area."));
+      }
     } finally {
       setLoading(false);
     }
@@ -814,6 +655,10 @@ function RegisteredResourceAdminSurface({
     (total, resource) => total + (recordsByResource[resource.key] || []).length,
     0,
   );
+
+  if (unavailable !== null) {
+    return <RegisteredPageUnavailable description={unavailable} />;
+  }
 
   return (
     <>
@@ -830,6 +675,7 @@ function RegisteredResourceAdminSurface({
           key={resource.key}
           loading={loading}
           onReload={loadSurface}
+          optionsByPath={optionsByPath}
           records={recordsByResource[resource.key] || []}
           resource={resource}
         />
@@ -848,13 +694,23 @@ export function RegisteredSettingsResourceAdminPage({
   const title = firstStringFromUnknownValue([page.title, page.label, pageKey, t("monitoring.settings", "Settings")]).trim();
   const path = firstStringFromUnknownValue([page.path, ""]).trim();
   const surface = normalizeControlSurface(page.control_surface);
+  const reportSurface = normalizeResourceReportSurface(page.control_surface);
+  const statusSurface = normalizeStatusDocumentSurface(page.control_surface);
   const tab = {
     controlSurface: surface,
+    reportSurface,
+    statusSurface,
     pageKey,
     path,
     title,
   };
 
+  if (reportSurface) {
+    return <ResourceReportPanel surface={reportSurface} title={title} />;
+  }
+  if (statusSurface) {
+    return <StatusDocumentPanel surface={statusSurface} title={title} />;
+  }
   if (surface?.kind === "resource_admin") {
     return <RegisteredResourceAdminSurface surface={surface} tab={tab} />;
   }
@@ -865,32 +721,27 @@ export function SettingsHubPage() {
   const { t } = useI18n();
   const auth = useAuth();
   const location = useLocation();
-  const navigate = useNavigate();
-  const tabs = useMemo(() => normalizeTabs(auth.session?.settings_pages || [], t), [auth.session?.settings_pages, t]);
-  const pathTab = useMemo(() => {
-    const matchedTab = tabs.find((tab) => tabPath(tab) === location.pathname);
-    if (matchedTab) {
-      return matchedTab.pageKey;
-    }
-    return "";
-  }, [location.pathname, tabs]);
-  const activeTab = useMemo(() => {
-    const requested = normalizePageKey(pathTab || tabs[0]?.pageKey || "general");
-    if (tabs.some((tab) => tab.pageKey === requested)) {
-      return requested;
-    }
-    return tabs[0]?.pageKey || "general";
-  }, [pathTab, tabs]);
-  const activeTabRecord = useMemo(
-    () => tabs.find((tab) => tab.pageKey === activeTab) || tabs[0],
-    [activeTab, tabs],
+  const permissions = sessionPermissions(auth.session);
+  const administers = hasCapability(permissions, "administer_platform");
+  // The same rule as the profile menu's Users & access link.
+  const canManageUsers = hasCapability(permissions, "manage_users");
+  const tabs = useMemo(
+    () => normalizeTabs(auth.session?.settings_pages || [], t, administers),
+    [auth.session?.settings_pages, t, administers],
   );
-
-  function switchTab(nextTab: string) {
-    const normalizedTab = normalizePageKey(nextTab);
-    const tab = tabs.find((candidate) => candidate.pageKey === normalizedTab);
-    ignoreAsyncResult(navigate(tabPath(tab || { pageKey: normalizedTab, path: "", title: normalizedTab })));
-  }
+  const groups = useMemo(
+    () => groupSettingsTabs(tabs, t, canManageUsers ? t("react.shared.users", "Users") : undefined),
+    [tabs, t, canManageUsers],
+  );
+  // The hub opens on the first page of its navigation.
+  const orderedTabs = useMemo(
+    () => groups.flatMap((group) => group.items).map((item) => item.tab).filter(isTruthy),
+    [groups],
+  );
+  const activeTabRecord = useMemo(
+    () => orderedTabs.find((tab) => tabPath(tab) === location.pathname) || orderedTabs[0],
+    [location.pathname, orderedTabs],
+  );
 
   function renderTabContent(tab: SettingsTab) {
     const pageKey = normalizePageKey(tab.pageKey);
@@ -912,7 +763,15 @@ export function SettingsHubPage() {
         return <SettingsSecurityPage embedded />;
       case "email":
         return <SettingsEmailPage />;
+      case "secret_storage":
+        return <SettingsSecretStoragePage />;
       default:
+        if (tab.reportSurface) {
+          return <ResourceReportPanel surface={tab.reportSurface} title={tab.title} />;
+        }
+        if (tab.statusSurface) {
+          return <StatusDocumentPanel surface={tab.statusSurface} title={tab.title} />;
+        }
         if (tab.controlSurface?.kind === "resource_admin") {
           return <RegisteredResourceAdminSurface surface={tab.controlSurface} tab={tab} />;
         }
@@ -920,80 +779,36 @@ export function SettingsHubPage() {
     }
   }
 
-  // The row scrolls rather than truncating, so a tab past the right edge would
-  // be selected but out of sight. Bring it into view whenever it changes.
-  useEffect(() => {
-    const selected = document.getElementById(`settings-tab-${activeTab}`);
-    if (typeof selected?.scrollIntoView === "function") {
-      selected.scrollIntoView({ block: "nearest", inline: "nearest" });
-    }
-  }, [activeTab]);
-
-  function focusTab(index: number) {
-    const next = tabs[(index + tabs.length) % tabs.length];
-    if (!next) return;
-    switchTab(next.pageKey);
-    queueMicrotask(() => document.getElementById(`settings-tab-${next.pageKey}`)?.focus());
-  }
-
   return (
-    <PageContainer className="fs-page-sections" width="wide">
+    <PageContainer className="fs-page-sections" width="fluid">
       <DsPageHeader
         description={t("react.settings.platform_configuration_one_area_per_tab", "Platform configuration, one area per tab.")}
         action={
-          <Link className="fs-button" to="/registry">
-            {t("react.settings.registry_dashboard", "Registry dashboard")} </Link>
+          administers ? (
+            <Link className="fs-button" to="/registry">
+              {t("react.settings.registry_dashboard", "Registry dashboard")} </Link>
+          ) : undefined
         }
         eyebrow={t("shell.nav.settings", "Settings")}
         title={t("react.settings.settings_hub", "Settings hub")}
       />
-      <section aria-label={t("monitoring.settings", "Settings")} className="fs-settings-tabs">
-        {/* `#settings-tabs [data-tab=…]` is what tests/ui addresses. */}
-        <div className="fs-tabs-scroll" id="settings-tabs">
-          <div aria-label={t("react.settings.settings_areas", "Settings areas")} className="fs-tabs-list" role="tablist">
-            {tabs.map((tab, index) => {
-              const selected = tab.pageKey === activeTab;
-              return (
-                <button
-                  aria-controls={`${tab.pageKey}-content`}
-                  aria-selected={selected}
-                  className="fs-tab"
-                  data-tab={tab.pageKey}
-                  id={`settings-tab-${tab.pageKey}`}
-                  key={tab.pageKey}
-                  onClick={() => switchTab(tab.pageKey)}
-                  onKeyDown={(event) => {
-                    const moves: Record<string, number> = {
-                      ArrowRight: index + 1,
-                      ArrowLeft: index - 1,
-                      Home: 0,
-                      End: tabs.length - 1,
-                    };
-                    if (!(event.key in moves)) return;
-                    event.preventDefault();
-                    focusTab(moves[event.key] ?? index);
-                  }}
-                  role="tab"
-                  tabIndex={selected ? 0 : -1}
-                  type="button"
-                >
-                  {tab.title}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+      <div className="fs-settings-layout">
+        <SettingsNavigation
+          activeKey={activeTabRecord?.pageKey ?? ""}
+          groups={groups}
+          pathOf={(item) => (item.tab ? tabPath(item.tab) : item.path)}
+        />
         {activeTabRecord ? (
-          <div
+          <section
             aria-labelledby={`settings-tab-${activeTabRecord.pageKey}`}
-            className="fs-tabs-panel"
+            className="fs-settings-content"
             id={`${activeTabRecord.pageKey}-content`}
-            role="tabpanel"
+            key={activeTabRecord.pageKey}
           >
             <div className="fs-panel-stack">{renderTabContent(activeTabRecord)}</div>
-          </div>
+          </section>
         ) : null}
-      </section>
+      </div>
     </PageContainer>
   );
 }

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from core.application.workflows.execution_graph import EXECUTION_GRAPH_SETTING
@@ -215,7 +216,12 @@ class WorkflowPortabilityDefinitionsMixin:
             )
         return dependencies
 
-    def _dependency_snapshot(self, item: dict[str, Any]) -> dict[str, Any]:
+    def _dependency_snapshot(
+        self,
+        item: dict[str, Any],
+        *,
+        child_lookup: Callable[[str], dict[str, Any] | None] | None = None,
+    ) -> dict[str, Any]:
         dependency_type = item["dependency_type"]
         ref = item["ref"]
         key_by_type = {
@@ -236,7 +242,13 @@ class WorkflowPortabilityDefinitionsMixin:
         metadata = _as_dict(item.get("metadata"))
         if metadata:
             payload["metadata"] = _redact_sensitive(metadata)
-        row = self._existing_row_for_dependency(dependency_type, ref)
+        row = (
+            child_lookup(ref)
+            if dependency_type == "child_workflow" and child_lookup is not None
+            else self._existing_row_for_dependency(dependency_type, ref)
+        )
+        if dependency_type == "child_workflow" and child_lookup is not None and row is None:
+            payload.pop("display_name")
         if row:
             for key in ("display_name", "description", "version", "enabled", "status"):
                 if key in row and row[key] not in (None, "", [], {}):

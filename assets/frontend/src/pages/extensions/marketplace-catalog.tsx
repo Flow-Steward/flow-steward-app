@@ -27,6 +27,7 @@ import {
   type ExtensionCatalogInstallState,
 } from "@/pages/extensions/catalog-api";
 import { errorMessage } from "@/pages/extensions/hub-support";
+import type { InstallRequestActions } from "@/pages/extensions/install-requests";
 import {
   InstallAnnouncements,
   MarketplaceCard,
@@ -97,6 +98,7 @@ export function ExtensionMarketplaceCatalog({
   installBlockedReason,
   installStateById,
   onInstall,
+  requests,
 }: Readonly<{
   /** Whether the Marketplace tab is the one on screen. */
   active: boolean;
@@ -113,6 +115,8 @@ export function ExtensionMarketplaceCatalog({
    */
   installStateById: Readonly<Record<string, ExtensionCatalogInstallState>>;
   onInstall: (entry: ExtensionCatalogEntry) => void;
+  /** A company account's administrator asks instead of installing (ADR 0084). */
+  requests?: InstallRequestActions;
 }>) {
   const { t, locale } = useI18n();
   const countLabel = (count: number) => count === 1
@@ -264,7 +268,7 @@ export function ExtensionMarketplaceCatalog({
     installationVersion: versionQuery.data ?? "",
     activeCapabilities: filters.capability,
     onOpen: openEntry,
-    install: { canAdminister, installBlockedReason, stateById: installStateById, onInstall },
+    install: { canAdminister, installBlockedReason, stateById: installStateById, onInstall, request: requests },
   };
 
   const retryButton = (
@@ -279,7 +283,10 @@ export function ExtensionMarketplaceCatalog({
         icon={<Package aria-hidden="true" className="fs-catalog-state-icon" />}
         title={t("react.extensions.the_extension_catalog_isn_t_set_up_on_this_server", "The extension catalog isn't set up on this server.")}
       >
-        {t("react.extensions.extensions_can_still_be_installed_from_a_file_with_install_extension_from_file_at_the_top_of_this_page", "Extensions can still be installed from a file with Install extension from file, at the top of this page.")}</CatalogStateBlock>
+        {/* The file install button exists only for whoever may install code. */}
+        {canAdminister
+          ? t("react.extensions.extensions_can_still_be_installed_from_a_file_with_install_extension_from_file_at_the_top_of_this_page", "Extensions can still be installed from a file with Install extension from file, at the top of this page.")
+          : null}</CatalogStateBlock>
     );
   }
   if (catalogQuery.isError || availability?.available === false) {
@@ -309,6 +316,7 @@ export function ExtensionMarketplaceCatalog({
           installBlockedReason={installBlockedReason}
           onBack={backToResults}
           onInstall={onInstall}
+          requests={requests}
         />
       </div>
     );

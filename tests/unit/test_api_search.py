@@ -302,3 +302,7 @@ def test_global_search_categories_cover_every_user_visible_catalog_entity() -> N
         "data_connections",
         ("data_connections",),
     )
+    assert global_search_category_groups("model_providers") == (
+        "model_providers",
+        ("model_providers",),
+    )

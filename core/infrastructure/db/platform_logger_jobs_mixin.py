@@ -5,6 +5,7 @@ from typing import Any
 
 from core.application.jobs.job_lifecycle_repository import JobLifecycleRepository
 from core.application.jobs.query_scope import job_scope_conditions
+from core.application.jobs.workflow_identity import resolve_job_workflow_id
 from core.application.reports.activity_repository import list_activity_facts
 from core.infrastructure.db.job_scope_contract import JobQueryScope
 from core.infrastructure.db.platform_logger_common import (
@@ -171,7 +172,7 @@ class PlatformLoggerJobsMixin:
         self, job_id, status="completed", final_report=None, error=None, root_run_id=None
     ):
         """Mark a job as finished with final status, report, duration, and trace metadata."""
-        self._job_lifecycle_repository().finish(
+        job = self._job_lifecycle_repository().finish(
             logger=logger,
             merge_job_meta_func=self.merge_job_meta,
             update_job_runtime_func=self.update_job_runtime,
@@ -190,12 +191,17 @@ class PlatformLoggerJobsMixin:
             "max_iterations",
             "max-iterations",
         }:
+            if not job or not job.get("account_id") or not job.get("project_id"):
+                return
             event_id = f"job-terminal-memory:{job_id}"
             self.enqueue_domain_event(
                 event_type=TERMINAL_MEMORY_CURATION_EVENT_TYPE,
                 event_id=event_id,
                 aggregate_type="job",
                 aggregate_id=str(job_id),
+                account_id=str(job["account_id"]),
+                project_id=job["project_id"],
+                workflow_id=resolve_job_workflow_id(job) or None,
                 job_id=job_id,
                 severity="error" if normalized_status == "failed" else "info",
                 summary="Terminal job memory curation requested",

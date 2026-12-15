@@ -6,10 +6,14 @@ import logging
 import os
 import socket
 import uuid
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from typing import Any
 
 from core.infrastructure.config.runtime_env import runtime_env as _runtime_env
+
+#: The per-account running-job cap the worker admits leases under. Core resolves it
+#: from its entitlement policy at the composition root; this adapter only applies it.
+AccountExecutionLimit = Callable[[str], int | None]
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +58,7 @@ class ProjectLeaseStore:
         worker_id: str,
         lease_ttl_seconds: int = DEFAULT_LEASE_TTL_SECONDS,
         terminal_statuses: Collection[str] = (),
+        account_execution_limit: AccountExecutionLimit | None = None,
     ) -> None:
         self.worker_id = str(worker_id or "").strip() or lease_worker_id("")
         self.lease_ttl_seconds = max(15, int(lease_ttl_seconds or DEFAULT_LEASE_TTL_SECONDS))
@@ -61,6 +66,7 @@ class ProjectLeaseStore:
             str(status or "").strip().lower() for status in terminal_statuses if str(status).strip()
         )
         self._logger = None
+        self._account_execution_limit = account_execution_limit
 
     def _get_logger(self):
         if self._logger is not None:
@@ -83,6 +89,11 @@ class ProjectLeaseStore:
         logger_obj = self._get_logger()
         if not logger_obj or not hasattr(logger_obj, "acquire_project_execution_lease"):
             return None
+        options = (
+            {"account_execution_limit": self._account_execution_limit}
+            if self._account_execution_limit is not None
+            else {}
+        )
         return logger_obj.acquire_project_execution_lease(
             project_id=normalize_entity_id(project_id),
             worker_instance_id=self.worker_id,
@@ -90,7 +101,18 @@ class ProjectLeaseStore:
             ttl_seconds=self.lease_ttl_seconds,
             drain_status="acquired",
             active_job_id=None,
+            **options,
         )
+
+    def project_uses_account_execution_limit(self, project_id: Any) -> bool:
+        if self._account_execution_limit is None:
+            return False
+        logger_obj = self._get_logger()
+        if not logger_obj or not hasattr(logger_obj, "get_project"):
+            return False
+        project = logger_obj.get_project(normalize_entity_id(project_id))
+        account_id = str(project.get("account_id") or "") if project else ""
+        return bool(account_id and self._account_execution_limit(account_id) is not None)
 
     def project_exists(self, project_id: Any) -> bool:
         logger_obj = self._get_logger()
@@ -143,6 +165,7 @@ class ProjectLeaseStore:
         logger_obj = self._get_logger()
         if not logger_obj or not hasattr(logger_obj, "heartbeat_project_execution_lease"):
             return None
+        options = {"serialize_account": True} if lease.get("account_execution_capped") else {}
         return logger_obj.heartbeat_project_execution_lease(
             project_id=normalize_entity_id(lease.get("project_id")),
             worker_instance_id=self.worker_id,
@@ -150,6 +173,7 @@ class ProjectLeaseStore:
             ttl_seconds=self.lease_ttl_seconds,
             drain_status=drain_status,
             active_job_id=active_job_id,
+            **options,
         )
 
     def active_job_is_terminal(self, job_id: Any) -> bool:

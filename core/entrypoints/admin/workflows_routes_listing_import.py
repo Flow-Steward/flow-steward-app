@@ -8,6 +8,7 @@ from typing import Literal
 from core.application.extensions.extension_catalog_install import install_option_rows
 from core.application.extensions.service_support import get_default_extension_install_store
 from core.application.management.errors import ServiceUnavailableError
+from core.application.management.guards import workflow_has_place_limit
 from core.application.workflows.workflow_action_contract import (
     is_installed_action_implementation,
 )
@@ -64,6 +65,9 @@ def list_workflows(
     """List all workflows; ``view=summary`` leaves out each definition body."""
     scope = _request_scope(request)
     db = _get_db()
+    visible_ids = _registry_workflow_read_ids(db, scope)
+    if visible_ids is not None and not visible_ids:
+        return []
     portability = _get_workflow_portability_service(db)
     catalog_rows = projection_aware_catalog_rows(
         db,
@@ -72,18 +76,21 @@ def list_workflows(
         # A hook's storage workflow is a place inside another workflow (R2-11).
         [
             row
-            for row in db.list_workflows(enabled_only=enabled_only) or []
+            for row in _list_registry_workflow_rows(db, visible_ids, enabled_only=enabled_only)
+            or []
             if not is_hook_storage(row)
         ],
         account_id=scope.account_id,
         enabled_only=enabled_only,
+        visible_ids=visible_ids,
     )
     # An installed action implementation is never a workflow a person browses (ADR 0065).
     catalog_rows = [row for row in catalog_rows if not is_installed_action_implementation(row)]
     if search:
+        search_scope = {"workflow_ids": visible_ids} if visible_ids is not None else {}
         matching_ids = {
             workflow_id
-            for row in (db.search_entities(search, entity_type="workflow") or [])
+            for row in (db.search_entities(search, entity_type="workflow", **search_scope) or [])
             if isinstance(row, dict)
             and (workflow_id := _normalize_text(row.get("workflow_id") or row.get("entity_id")))
         }
@@ -104,7 +111,9 @@ def list_workflows(
                 item,
                 account_id=scope.account_id,
             )
-        if _workflow_visible_to_scope(scope, item):
+        if (
+            visible_ids is None or item.get("workflow_id") in visible_ids
+        ) and _workflow_visible_to_scope(scope, item):
             visible_rows.append(item)
     associations = portability.list_catalog_extension_associations(
         visible_rows, account_id=scope.account_id
@@ -223,6 +232,14 @@ def workflow_import_dependency_options(
     scope = _request_scope(request)
     db = _get_db()
     normalized_project_id = _enforce_project_scope(db, scope, project_id)
+    if normalized_project_id and scope.project_id and normalized_project_id != scope.project_id:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    candidates_scope = (
+        normalize_scope(scope, project_id=normalized_project_id)
+        if normalized_project_id and workflow_has_place_limit(scope)
+        else scope
+    )
+    visible_ids = _registry_workflow_read_ids(db, candidates_scope)
     connection_rows = _list_project_connections_for_catalog(
         db,
         project_id=normalized_project_id,
@@ -233,6 +250,7 @@ def workflow_import_dependency_options(
         account_id=scope.account_id,
         project_connection_rows=connection_rows,
         extension_install_rows=_extension_install_rows(db, scope.account_id),
+        visible_workflow_ids=visible_ids,
     )
 
 
@@ -265,7 +283,6 @@ def _extension_install_rows(db, account_id: str) -> list[dict] | None:
 def apply_workflow_import(body: WorkflowImportRequest, request: Request):
     """Apply a preflighted workflow YAML bundle as disabled draft workflow(s)."""
     scope = _request_scope(request)
-    require_default_registry_account(scope)
     if body.target_workflow_id:
         _enforce_workflow_scope(scope, body.target_workflow_id)
     _enforce_import_resolution_scope(_get_db(), scope, body.resolutions)

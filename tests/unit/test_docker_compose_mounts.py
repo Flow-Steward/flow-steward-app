@@ -526,6 +526,37 @@ def test_control_plane_receives_dispatch_encryption_key() -> None:
         assert env.get("ENCRYPTION_KEY") == value
 
 
+def test_worker_owns_the_read_only_extension_bundle_mount() -> None:
+    for compose_file in ("docker-compose.yaml", "docker-compose.prod.yaml"):
+        worker = _service_config("fs-worker", compose_file=compose_file)
+        control = _service_config("control-plane", compose_file=compose_file)
+        assert any(":/app/extensions:ro" in str(mount) for mount in worker["volumes"])
+        assert not any(":/app/extensions" in str(mount) for mount in control["volumes"])
+        assert (
+            worker["depends_on"]["extension-dependencies"]["condition"]
+            == "service_completed_successfully"
+        )
+        assert "extension-dependencies" not in control["depends_on"]
+
+    overlay_path = "scalable/data-compact_volume.yaml"
+    worker = _service_config("fs-worker", compose_file=overlay_path)
+    control = _service_config("control-plane", compose_file=overlay_path)
+    mount = next(mount for mount in worker["volumes"] if mount["target"] == "/app/extensions")
+    assert mount["read_only"] is True
+    assert mount["volume"]["subpath"] == "extensions"
+    assert all(mount["target"] != "/app/extensions" for mount in control["volumes"])
+
+
+def test_scalable_system_email_source_slices_have_exact_import_closure() -> None:
+    from infra.docker.materialize_source_slice import load_manifest, static_python_paths
+
+    for role in ("control", "worker"):
+        manifest = load_manifest(ROOT / f"infra/docker/source-slices/{role}.json")
+        declared = set(manifest.static_paths)
+        assert "core/application/auth/email.py" in declared
+        assert declared == static_python_paths(source_root=ROOT, entrypoints=manifest.entrypoints)
+
+
 def test_runtime_services_do_not_depend_on_memory_postgres_extensions() -> None:
     expected = {
         "docker-compose.yaml": (

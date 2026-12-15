@@ -7,10 +7,12 @@ from typing import Any, Literal
 
 WorkflowEntrypointFailureKind = Literal[
     "invalid_request",
+    "payload_too_large",
     "not_found",
     "conflict",
     "gone",
     "unavailable",
+    "rate_limited",
     "internal",
 ]
 

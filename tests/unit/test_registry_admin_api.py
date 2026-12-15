@@ -30,6 +30,10 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 from tests._workflow_definitions import edge, linear_graph, linear_workflow, node
 from tests.unit._psycopg_runtime_stub import install_psycopg_runtime_stub
 
+# These tests call the registry store outside a request or a job; they act for
+# the installation account (ADR 0020, C5).
+pytestmark = pytest.mark.usefixtures("installation_account")
+
 install_psycopg_runtime_stub()
 
 PROJECT_ROOT = Path(__file__).parent.parent.parent
@@ -85,6 +89,79 @@ def _post_changes(client, workflow_id: str, operations: list, *, expected_revisi
         f"/api/workflows/{workflow_id}/changes",
         json={"expected_revision": expected_revision, "operations": operations},
     )
+
+
+def test_definition_changes_use_the_authenticated_workflow_account(monkeypatch):
+    from core.application.registry.workflow_account import workflow_owner
+    from core.entrypoints.admin import workflows as workflow_routes
+    from core.entrypoints.admin import workflows_definition_router as definition_routes
+    from core.entrypoints.admin import workflows_projection as projection_routes
+
+    account_id = str(uuid.uuid4())
+    workflow_id = "wf_secondary_authoring"
+    workflow = linear_workflow(
+        {
+            "step_id": "set_status",
+            "step_kind": "set_variable",
+            "display_name": "Before",
+            "override": {"set_variable": {"target": "state.flag", "value": "ready"}},
+        },
+        workflow_id=workflow_id,
+        enabled=False,
+    )
+    workflow.update(account_id=account_id, revision=1)
+    db = _definition_db(workflow)
+    owner_reads = []
+    readiness_candidates = []
+
+    def get_workflow(target_id, **_kwargs):
+        owner = workflow_owner()
+        owner_reads.append(owner)
+        return workflow if owner == account_id and target_id == workflow_id else None
+
+    def save_workflow(payload, **_kwargs):
+        assert workflow_owner() == account_id
+        assert payload["account_id"] == account_id
+        workflow.update(payload, revision=2)
+        return 2
+
+    def validate_readiness(store, target_id):
+        readiness_candidates.append(store.get_workflow(target_id))
+        return dict(_VALID_READINESS)
+
+    db.get_workflow.side_effect = get_workflow
+    db.save_workflow.side_effect = save_workflow
+    with db._transaction() as cursor:
+        cursor.fetchone.side_effect = lambda: {"revision": workflow["revision"]}
+    monkeypatch.setattr(definition_routes, "_get_db", lambda: db)
+    monkeypatch.setattr(definition_routes, "_get_registry", MagicMock())
+    monkeypatch.setattr(projection_routes, "validate_workflow_readiness", validate_readiness)
+
+    app = FastAPI()
+    app.include_router(workflow_routes.router)
+
+    @app.middleware("http")
+    async def bind_principal(request, call_next):
+        request.state.scope_context = normalize_scope(account_id=account_id, principal_type="admin")
+        return await call_next(request)
+
+    operation = {
+        "op": "update_step_config",
+        "step_id": "set_status",
+        "patch": {"display_name": "Saved in this account"},
+    }
+    with TestClient(app) as client:
+        saved = _post_changes(client, workflow_id, [operation])
+        stale = _post_changes(client, workflow_id, [operation])
+
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["revision"] == 2
+    assert saved.json()["workflow"]["steps"][0]["display_name"] == "Saved in this account"
+    assert readiness_candidates[0]["steps"][0]["display_name"] == "Saved in this account"
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["detail"]["revision"] == 2
+    assert owner_reads and set(owner_reads) == {account_id}
+    db.save_workflow.assert_called_once()
 
 
 def _issue_codes(response) -> list[str]:
@@ -177,7 +254,8 @@ def test_enabled_repair_is_refused_while_candidate_has_blocking_readiness_issues
     )
     db = _definition_db(workflow)
 
-    def readiness(store, workflow_id):
+    def readiness(store, workflow_id, *, account_id):
+        assert account_id == DEFAULT_ACCOUNT_ID
         candidate = store.get_workflow(workflow_id)
         assert candidate["steps"][0]["display_name"] == "After"
         return worse if after == "introduced" else broken
@@ -1260,8 +1338,11 @@ class TestAgentCRUD:
         import core.entrypoints.admin.agents as agent_routes
         from core.application.settings import model_catalog
 
+        # The caller's own agent: a platform agent is changed only from the
+        # installation account (ADR 0084, section 9).
         existing = {
             "agent_id": "composer",
+            "account_id": "acc-extension",
             "display_name": "Developer",
             "category": "developer-tools",
             "enabled": False,
@@ -3339,7 +3420,8 @@ def _catalog_write_store():
                     "source_hints_json": json.loads(parameters["source_hints_json"]),
                 }
             elif statement.lstrip().startswith("SELECT") and "registry_data_contracts" in statement:
-                self.row = contracts.get(parameters[0])
+                # The contract is read within the field's account: (account_id, contract_id).
+                self.row = contracts.get(parameters[-1])
             else:
                 raise AssertionError(f"Unexpected catalog SQL: {statement}")
 
@@ -3356,7 +3438,7 @@ def _catalog_write_store():
         key in (contracts if table == "registry_data_contracts" else fields)
     )
     store.get_data_contract = lambda key, **_kwargs: contracts.get(key)
-    store.get_field = lambda key: fields.get(key)
+    store.get_field = lambda key, **_kwargs: fields.get(key)
     store._log_change_cur = MagicMock()
     return store, contracts, fields
 
@@ -5522,6 +5604,7 @@ class TestWorkflowCRUD:
             [],
             account_id="acc_team",
             enabled_only=False,
+            visible_ids=None,
         )
 
     def test_list_workflows_hides_inactive_durable_projection_anchor(self, registry_client):
@@ -8850,7 +8933,7 @@ class TestWorkflowCRUD:
             "path": "workflow.steps.compose_sections.boundary_contract.entry",
         }
 
-        def readiness(store, workflow_id):
+        def readiness(store, workflow_id, **_scope):
             candidate = store.get_workflow(workflow_id)
             added = next(
                 step for step in candidate["steps"] if step["step_id"] == "compose_sections"
@@ -9140,7 +9223,7 @@ class TestWorkflowCRUD:
             "path": "workflow.steps.compose_sections.boundary_contract.entry",
         }
 
-        def readiness(store, workflow_id):
+        def readiness(store, workflow_id, **_scope):
             candidate = store.get_workflow(workflow_id)
             edited = next(
                 step for step in candidate["steps"] if step["step_id"] == "compose_sections"
@@ -10949,6 +11032,7 @@ class TestWorkflowCRUD:
             entity_type="workflow",
             entity_id="wf_demo",
             revision=7,
+            account_id=DEFAULT_ACCOUNT_ID,
         )
 
     def test_protected_workflow_history_redacts_internal_snapshot(self, registry_client):
@@ -11190,6 +11274,7 @@ class TestWorkflowCRUD:
             entity_id="wf_demo",
             from_entry_id="4",
             to_entry_id="7",
+            account_id=DEFAULT_ACCOUNT_ID,
         )
 
     def test_protected_workflow_diff_is_blocked(self, registry_client):
@@ -12554,7 +12639,11 @@ def _scoped_agents_client(monkeypatch, scope_context):
 
     @app.middleware("http")
     async def _inject_scope(request, call_next):
-        request.state.auth_user = {"username": "admin", "roles": ["admin"]}
+        request.state.auth_user = {
+            "account_id": DEFAULT_ACCOUNT_ID,
+            "username": "admin",
+            "roles": ["admin"],
+        }
         request.state.scope_context = scope_context
         return await call_next(request)
 
@@ -12572,7 +12661,11 @@ def _scoped_skills_client(monkeypatch, scope_context):
 
     @app.middleware("http")
     async def _inject_scope(request, call_next):
-        request.state.auth_user = {"username": "admin", "roles": ["admin"]}
+        request.state.auth_user = {
+            "account_id": DEFAULT_ACCOUNT_ID,
+            "username": "admin",
+            "roles": ["admin"],
+        }
         request.state.scope_context = scope_context
         return await call_next(request)
 
@@ -12748,11 +12841,19 @@ class TestRegistryAccountScope:
         assert "acctB_skill" not in db.deleted
 
     def test_delete_skill_records_request_actor(self, monkeypatch):
-        scope = normalize_scope(account_id="account-A", actor_id="alice@example.com")
+        # A platform skill is deleted only from the installation account (ADR 0084, 9).
+        scope = normalize_scope(account_id=DEFAULT_ACCOUNT_ID, actor_id="alice@example.com")
         client, db = _scoped_skills_client(monkeypatch, scope)
         resp = client.delete("/api/skills/global_skill")
         assert resp.status_code == 200
         assert db.deleted_authors["global_skill"] == "alice@example.com"
+
+    def test_a_company_account_cannot_delete_a_platform_skill(self, monkeypatch):
+        scope = normalize_scope(account_id="account-A", actor_id="alice@example.com")
+        client, db = _scoped_skills_client(monkeypatch, scope)
+        resp = client.delete("/api/skills/global_skill")
+        assert resp.status_code == 403
+        assert "global_skill" not in db.deleted_authors
 
 
 def test_delete_workflow_records_request_actor(monkeypatch):
@@ -13000,7 +13101,11 @@ def _scoped_guardrails_client(monkeypatch, scope_context):
 
     @app.middleware("http")
     async def _inject(request, call_next):
-        request.state.auth_user = {"username": "admin", "roles": ["admin"]}
+        request.state.auth_user = {
+            "account_id": DEFAULT_ACCOUNT_ID,
+            "username": "admin",
+            "roles": ["admin"],
+        }
         request.state.scope_context = scope_context
         return await call_next(request)
 

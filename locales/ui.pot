@@ -462,6 +462,9 @@ msgstr ""
 msgid "common.cancel"
 msgstr ""
 
+msgid "common.clear"
+msgstr ""
+
 msgid "common.close"
 msgstr ""
 
@@ -3363,6 +3366,9 @@ msgstr ""
 msgid "react.auth.access_denied_detail"
 msgstr ""
 
+msgid "react.auth.account_disabled"
+msgstr ""
+
 msgid "react.auth.account_selection_is_temporarily_unavailable"
 msgstr ""
 
@@ -3430,6 +3436,18 @@ msgid "react.auth.choose_another_account_or_contact_your_workspace_administrator
 msgstr ""
 
 msgid "react.auth.choose_the_workspace_account_you_want_to_enter"
+msgstr ""
+
+msgid "react.auth.company_identifier"
+msgstr ""
+
+msgid "react.auth.company_identifier_help"
+msgstr ""
+
+msgid "react.auth.company_sign_in"
+msgstr ""
+
+msgid "react.auth.company_sign_in_not_found"
 msgstr ""
 
 msgid "react.auth.confirm_password"
@@ -3694,6 +3712,9 @@ msgid "react.auth.use_at_least_10_characters"
 msgstr ""
 
 msgid "react.auth.use_at_least_count_characters"
+msgstr ""
+
+msgid "react.auth.user_disabled"
 msgstr ""
 
 msgid "react.auth.verifying_reset_link"
@@ -3975,6 +3996,9 @@ msgstr ""
 msgid "react.extensions.callback_setup_is_managed_by_project_managers"
 msgstr ""
 
+msgid "react.extensions.cancel_install_request"
+msgstr ""
+
 msgid "react.extensions.cancel_replacement"
 msgstr ""
 
@@ -3991,6 +4015,9 @@ msgid "react.extensions.catalog_extension_count_one"
 msgstr ""
 
 msgid "react.extensions.change_the_filter_or_install_an_extension_from_a_zip_file"
+msgstr ""
+
+msgid "react.extensions.change_the_filter_to_see_other_extensions"
 msgstr ""
 
 msgid "react.extensions.check_again"
@@ -4263,6 +4290,9 @@ msgstr ""
 msgid "react.extensions.display_extension_visible_count"
 msgstr ""
 
+msgid "react.extensions.display_extension_visible_count_plain"
+msgstr ""
+
 msgid "react.extensions.display_extensions_hub"
 msgstr ""
 
@@ -4425,7 +4455,13 @@ msgstr ""
 msgid "react.extensions.enable_before_checking_connection"
 msgstr ""
 
+msgid "react.extensions.enable_for_this_company"
+msgstr ""
+
 msgid "react.extensions.enable_this_extension_to_configure_its_project_scoped_ui"
+msgstr ""
+
+msgid "react.extensions.enabled_for_this_company_note"
 msgstr ""
 
 msgid "react.extensions.extension_action_failed"
@@ -4519,6 +4555,87 @@ msgid "react.extensions.install_extension_from_file_accepts_only_zip_archives"
 msgstr ""
 
 msgid "react.extensions.install_or_update_with"
+msgstr ""
+
+msgid "react.extensions.install_request_ask_consequence"
+msgstr ""
+
+msgid "react.extensions.install_request_ask_title"
+msgstr ""
+
+msgid "react.extensions.install_request_asked_by"
+msgstr ""
+
+msgid "react.extensions.install_request_asked_on"
+msgstr ""
+
+msgid "react.extensions.install_request_company"
+msgstr ""
+
+msgid "react.extensions.install_request_decline"
+msgstr ""
+
+msgid "react.extensions.install_request_decline_confirm"
+msgstr ""
+
+msgid "react.extensions.install_request_decline_consequence"
+msgstr ""
+
+msgid "react.extensions.install_request_decline_title"
+msgstr ""
+
+msgid "react.extensions.install_request_declined"
+msgstr ""
+
+msgid "react.extensions.install_request_declined_reason"
+msgstr ""
+
+msgid "react.extensions.install_request_declining"
+msgstr ""
+
+msgid "react.extensions.install_request_enable_note"
+msgstr ""
+
+msgid "react.extensions.install_request_failed"
+msgstr ""
+
+msgid "react.extensions.install_request_not_approved"
+msgstr ""
+
+msgid "react.extensions.install_request_not_cancelled"
+msgstr ""
+
+msgid "react.extensions.install_request_not_enabled"
+msgstr ""
+
+msgid "react.extensions.install_request_not_installable"
+msgstr ""
+
+msgid "react.extensions.install_request_note"
+msgstr ""
+
+msgid "react.extensions.install_request_note_label"
+msgstr ""
+
+msgid "react.extensions.install_request_pending_note"
+msgstr ""
+
+msgid "react.extensions.install_request_reason_label"
+msgstr ""
+
+msgid "react.extensions.install_request_send"
+msgstr ""
+
+msgid "react.extensions.install_request_sending"
+msgstr ""
+
+msgid "react.extensions.installation_requested"
+msgstr ""
+
+msgid "react.extensions.installation_requests"
+msgstr ""
+
+msgid "react.extensions.installation_requests_description"
 msgstr ""
 
 msgid "react.extensions.installed"
@@ -4741,6 +4858,12 @@ msgid "react.extensions.no_active_extensions"
 msgstr ""
 
 msgid "react.extensions.no_extensions_in_this_view"
+msgstr ""
+
+msgid "react.extensions.no_extensions_installed_ask_installation_administrator"
+msgstr ""
+
+msgid "react.extensions.no_extensions_installed_yet"
 msgstr ""
 
 msgid "react.extensions.no_extensions_match"
@@ -5170,6 +5293,9 @@ msgid "react.extensions.repair_and_save_this_connection_s_configuration_in_setup
 msgstr ""
 
 msgid "react.extensions.replace"
+msgstr ""
+
+msgid "react.extensions.request_installation"
 msgstr ""
 
 msgid "react.extensions.required_field"
@@ -6342,6 +6468,9 @@ msgstr ""
 msgid "react.monitoring.checks_behind_the_readiness_endpoint"
 msgstr ""
 
+msgid "react.monitoring.checks_to_review"
+msgstr ""
+
 msgid "react.monitoring.clean_orphan_data"
 msgstr ""
 
@@ -6979,6 +7108,9 @@ msgid "react.monitoring.state_not_observed"
 msgstr ""
 
 msgid "react.monitoring.state_not_ready"
+msgstr ""
+
+msgid "react.monitoring.state_platform_modules"
 msgstr ""
 
 msgid "react.monitoring.state_process"
@@ -12084,6 +12216,9 @@ msgstr ""
 msgid "react.settings.failed_to_verify_provider"
 msgstr ""
 
+msgid "react.settings.field_help"
+msgstr ""
+
 msgid "react.settings.filter_providers"
 msgstr ""
 
@@ -12091,6 +12226,27 @@ msgid "react.settings.findings"
 msgstr ""
 
 msgid "react.settings.google_official"
+msgstr ""
+
+msgid "react.settings.group.ai"
+msgstr ""
+
+msgid "react.settings.group.data_secrets"
+msgstr ""
+
+msgid "react.settings.group.general"
+msgstr ""
+
+msgid "react.settings.group.installation"
+msgstr ""
+
+msgid "react.settings.group.other"
+msgstr ""
+
+msgid "react.settings.group.people_access"
+msgstr ""
+
+msgid "react.settings.group.workflows"
 msgstr ""
 
 msgid "react.settings.i_ve_saved_it"
@@ -12516,6 +12672,54 @@ msgstr ""
 msgid "react.settings.record_created"
 msgstr ""
 
+msgid "react.settings.advanced_settings"
+msgstr ""
+
+msgid "react.settings.choose_option"
+msgstr ""
+
+msgid "react.settings.choose_options"
+msgstr ""
+
+msgid "react.settings.reference_options_missing"
+msgstr ""
+
+msgid "react.settings.reference_search_failed"
+msgstr ""
+
+msgid "react.settings.row_action_copy_link"
+msgstr ""
+
+msgid "react.settings.row_action_field_required"
+msgstr ""
+
+msgid "react.settings.row_action_link"
+msgstr ""
+
+msgid "react.settings.row_action_link_copied"
+msgstr ""
+
+msgid "react.settings.row_action_link_shown_once"
+msgstr ""
+
+msgid "react.settings.secret_keep_blank"
+msgstr ""
+
+msgid "react.settings.summary_disabled"
+msgstr ""
+
+msgid "react.settings.summary_enabled"
+msgstr ""
+
+msgid "react.settings.row_action_done"
+msgstr ""
+
+msgid "react.settings.row_action_failed"
+msgstr ""
+
+msgid "react.settings.close_action_confirmation"
+msgstr ""
+
 msgid "react.settings.record_deleted"
 msgstr ""
 
@@ -12526,6 +12730,9 @@ msgid "react.settings.record_updated"
 msgstr ""
 
 msgid "react.settings.records_count"
+msgstr ""
+
+msgid "react.settings.records_count_one"
 msgstr ""
 
 msgid "react.settings.registry_dashboard"
@@ -12601,6 +12808,9 @@ msgid "react.settings.revoked"
 msgstr ""
 
 msgid "react.settings.revoked_lowercase"
+msgstr ""
+
+msgid "react.settings.created_by_person_who_left"
 msgstr ""
 
 msgid "react.settings.revoking"
@@ -12691,6 +12901,9 @@ msgid "react.settings.scopes_none_no_access"
 msgstr ""
 
 msgid "react.settings.score"
+msgstr ""
+
+msgid "react.settings.searching_options"
 msgstr ""
 
 msgid "react.settings.search_projects"
@@ -12913,6 +13126,36 @@ msgid "react.settings.sign_in_lockout_cleared_for_value1"
 msgstr ""
 
 msgid "react.settings.snapshot"
+msgstr ""
+
+msgid "react.settings.status_document_choose_file"
+msgstr ""
+
+msgid "react.settings.status_document_document"
+msgstr ""
+
+msgid "react.settings.status_document_empty"
+msgstr ""
+
+msgid "react.settings.status_document_no_status"
+msgstr ""
+
+msgid "react.settings.status_document_read_failed"
+msgstr ""
+
+msgid "react.settings.status_document_saved"
+msgstr ""
+
+msgid "react.settings.status_document_too_large"
+msgstr ""
+
+msgid "react.settings.status_document_upload"
+msgstr ""
+
+msgid "react.settings.status_document_upload_failed"
+msgstr ""
+
+msgid "react.settings.status_document_uploading"
 msgstr ""
 
 msgid "react.settings.store_this_value_in_a_secure_credential_manager"
@@ -13237,6 +13480,9 @@ msgid "react.shared.account_menu"
 msgstr ""
 
 msgid "react.shared.account_profile"
+msgstr ""
+
+msgid "react.shared.accounts"
 msgstr ""
 
 msgid "react.shared.active_child_projects"
@@ -13728,6 +13974,9 @@ msgstr ""
 msgid "react.shared.no_approvals_are_waiting"
 msgstr ""
 
+msgid "react.shared.no_notifications_are_waiting"
+msgstr ""
+
 msgid "react.shared.no_identifier_found"
 msgstr ""
 
@@ -13735,6 +13984,9 @@ msgid "react.shared.no_matching_results"
 msgstr ""
 
 msgid "react.shared.no_matching_values"
+msgstr ""
+
+msgid "react.shared.narrow_options_search"
 msgstr ""
 
 msgid "react.shared.no_options_available"
@@ -13765,6 +14017,12 @@ msgid "react.shared.open_approvals"
 msgstr ""
 
 msgid "react.shared.open_approvals_value1_waiting"
+msgstr ""
+
+msgid "react.shared.open_notifications"
+msgstr ""
+
+msgid "react.shared.open_notifications_count"
 msgstr ""
 
 msgid "react.shared.opening"
@@ -14011,6 +14269,9 @@ msgid "react.shared.toggled_successfully"
 msgstr ""
 
 msgid "react.shared.try_a_shorter_query_another_category_or_remove_a_filter"
+msgstr ""
+
+msgid "react.shared.type_to_narrow_results"
 msgstr ""
 
 msgid "react.shared.uninstall_extension"
@@ -25387,10 +25648,19 @@ msgstr ""
 msgid "settings.retention.job_logs.help"
 msgstr ""
 
+msgid "settings.retention.job_logs.purge_hint"
+msgstr ""
+
 msgid "settings.retention.job_logs.title"
 msgstr ""
 
 msgid "settings.retention.load_failed"
+msgstr ""
+
+msgid "settings.retention.managed_description"
+msgstr ""
+
+msgid "settings.retention.managed_unavailable"
 msgstr ""
 
 msgid "settings.retention.policy_scope"
@@ -31565,4 +31835,449 @@ msgid "react.permissions.settings_manage"
 msgstr ""
 
 msgid "react.permissions.platform_manage"
+msgstr ""
+
+msgid "react.approvals.not_assigned"
+msgstr ""
+
+msgid "react.approvals.waiting_for_approvers"
+msgstr ""
+
+msgid "react.approvals.waiting_for_assigned_approvers"
+msgstr ""
+
+msgid "react.workflows.approval_waiting_for_assigned"
+msgstr ""
+
+msgid "react.auth.project_action_not_allowed"
+msgstr ""
+
+msgid "react.settings.secret_storage.name"
+msgstr ""
+
+msgid "react.settings.secret_storage.name_help"
+msgstr ""
+
+msgid "react.settings.secret_storage.kind"
+msgstr ""
+
+msgid "react.settings.secret_storage.turned_on"
+msgstr ""
+
+msgid "react.settings.secret_storage.turned_on_help"
+msgstr ""
+
+msgid "react.settings.secret_storage.health_unknown"
+msgstr ""
+
+msgid "react.settings.secret_storage.health_ok"
+msgstr ""
+
+msgid "react.settings.secret_storage.health_off"
+msgstr ""
+
+msgid "react.settings.secret_storage.health_not_installed"
+msgstr ""
+
+msgid "react.settings.secret_storage.health_failed"
+msgstr ""
+
+msgid "react.settings.secret_storage.updated"
+msgstr ""
+
+msgid "react.settings.secret_storage.created"
+msgstr ""
+
+msgid "react.settings.secret_storage.edit_title"
+msgstr ""
+
+msgid "react.settings.secret_storage.add"
+msgstr ""
+
+msgid "react.settings.secret_storage.not_saved"
+msgstr ""
+
+msgid "react.settings.secret_storage.description"
+msgstr ""
+
+msgid "react.settings.secret_storage.loading"
+msgstr ""
+
+msgid "react.settings.secret_storage.load_failed"
+msgstr ""
+
+msgid "react.settings.secret_storage.add_on_only"
+msgstr ""
+
+msgid "react.settings.secret_storage.title"
+msgstr ""
+
+msgid "react.settings.secret_storage.state"
+msgstr ""
+
+msgid "react.settings.secret_storage.on"
+msgstr ""
+
+msgid "react.settings.secret_storage.off"
+msgstr ""
+
+msgid "react.settings.secret_storage.connection"
+msgstr ""
+
+msgid "react.settings.secret_storage.checking"
+msgstr ""
+
+msgid "react.settings.secret_storage.check"
+msgstr ""
+
+msgid "react.settings.secret_storage.count"
+msgstr ""
+
+msgid "react.settings.secret_storage.not_entitled"
+msgstr ""
+
+msgid "react.settings.secret_storage.empty"
+msgstr ""
+
+msgid "react.registry.secrets.storage.move_local"
+msgstr ""
+
+msgid "react.registry.secrets.storage.move_to"
+msgstr ""
+
+msgid "react.registry.secrets.storage.kept_in"
+msgstr ""
+
+msgid "react.registry.secrets.storage.kept_external"
+msgstr ""
+
+msgid "react.registry.secrets.storage.moved"
+msgstr ""
+
+msgid "react.registry.secrets.storage.moved_local"
+msgstr ""
+
+msgid "react.registry.secrets.storage.adopt_from"
+msgstr ""
+
+msgid "react.registry.secrets.storage.adopt_title"
+msgstr ""
+
+msgid "react.registry.secrets.storage.move_description"
+msgstr ""
+
+msgid "react.registry.secrets.storage.moving"
+msgstr ""
+
+msgid "react.registry.secrets.storage.move"
+msgstr ""
+
+msgid "react.registry.secrets.storage.move_title"
+msgstr ""
+
+msgid "react.registry.secrets.storage.not_moved"
+msgstr ""
+
+msgid "react.registry.secrets.storage.name_in"
+msgstr ""
+
+msgid "react.registry.secrets.storage.target_exists"
+msgstr ""
+
+msgid "react.registry.secrets.storage.replace_existing"
+msgstr ""
+
+msgid "react.registry.secrets.storage.replace_warning_title"
+msgstr ""
+
+msgid "react.registry.secrets.storage.replace_warning"
+msgstr ""
+
+msgid "react.registry.secrets.storage.external"
+msgstr ""
+
+msgid "react.registry.secrets.storage.move_local_description"
+msgstr ""
+
+msgid "react.registry.secrets.storage.move_back"
+msgstr ""
+
+msgid "react.registry.secrets.storage.move_local_title"
+msgstr ""
+
+msgid "react.registry.secrets.storage.adopt_description"
+msgstr ""
+
+msgid "react.registry.secrets.storage.adopt"
+msgstr ""
+
+msgid "react.registry.secrets.storage.storage"
+msgstr ""
+
+msgid "react.registry.secrets.storage.name_helper"
+msgstr ""
+
+msgid "react.settings.role_here"
+msgstr ""
+
+msgid "react.settings.no_role_here"
+msgstr ""
+
+msgid "react.settings.remove_from_this_company"
+msgstr ""
+
+msgid "react.settings.owner"
+msgstr ""
+
+msgid "react.settings.transfer_ownership"
+msgstr ""
+
+msgid "react.settings.transfer_ownership_to_value1"
+msgstr ""
+
+msgid "react.settings.transfer_ownership_description"
+msgstr ""
+
+msgid "react.settings.ownership_offered_to_value1_message"
+msgstr ""
+
+msgid "react.settings.ownership_transfer_failed"
+msgstr ""
+
+msgid "react.settings.value1_offers_you_ownership"
+msgstr ""
+
+msgid "react.settings.ownership_offer_description"
+msgstr ""
+
+msgid "react.settings.accept_ownership"
+msgstr ""
+
+msgid "react.settings.decline"
+msgstr ""
+
+msgid "react.settings.ownership_offered_to_value1"
+msgstr ""
+
+msgid "react.settings.ownership_offer_waits"
+msgstr ""
+
+msgid "react.settings.cancel_the_transfer"
+msgstr ""
+
+msgid "react.settings.ownership_transfer_cancelled"
+msgstr ""
+
+msgid "react.settings.you_are_now_the_owner"
+msgstr ""
+
+msgid "react.settings.ownership_transfer_declined"
+msgstr ""
+
+msgid "react.settings.value1_was_removed_from_this_company"
+msgstr ""
+
+msgid "react.settings.remove_value1_from_this_company"
+msgstr ""
+
+msgid "react.settings.value1_keeps_their_other_companies"
+msgstr ""
+
+msgid "react.settings.the_role_applies_in_this_company_only"
+msgstr ""
+
+msgid "react.settings.add_an_existing_person"
+msgstr ""
+
+msgid "react.settings.value1_was_added_to_this_company"
+msgstr ""
+
+msgid "react.settings.close_add_existing_person_dialog"
+msgstr ""
+
+msgid "react.settings.add_or_invite_person_description"
+msgstr ""
+
+msgid "react.settings.add_to_this_company"
+msgstr ""
+
+msgid "react.settings.person"
+msgstr ""
+
+msgid "react.settings.find_a_person"
+msgstr ""
+
+msgid "react.settings.name_or_email"
+msgstr ""
+
+msgid "react.settings.no_one_found_type_full_email_to_invite"
+msgstr ""
+
+msgid "react.settings.matching_people"
+msgstr ""
+
+msgid "react.settings.role_in_this_company"
+msgstr ""
+
+msgid "react.settings.choose_a_person"
+msgstr ""
+
+msgid "react.settings.the_person_could_not_be_added"
+msgstr ""
+
+msgid "react.settings.invite_by_email_helper"
+msgstr ""
+
+msgid "react.settings.send_invitation"
+msgstr ""
+
+msgid "react.settings.if_this_person_exists_they_will_get_an_invitation"
+msgstr ""
+
+
+
+
+
+msgid "react.settings.pending_invitations"
+msgstr ""
+
+msgid "react.settings.pending_invitations_description"
+msgstr ""
+
+msgid "react.settings.invited_by"
+msgstr ""
+
+msgid "react.settings.cancel_the_invitation_to_value1"
+msgstr ""
+
+msgid "react.settings.the_invitation_could_not_be_cancelled"
+msgstr ""
+
+msgid "react.settings.invitation_to_value1_was_cancelled"
+msgstr ""
+
+msgid "react.invitations.eyebrow"
+msgstr ""
+
+msgid "react.invitations.title"
+msgstr ""
+
+msgid "react.invitations.description"
+msgstr ""
+
+msgid "react.invitations.details_title"
+msgstr ""
+
+msgid "react.invitations.company"
+msgstr ""
+
+msgid "react.invitations.role"
+msgstr ""
+
+msgid "react.invitations.invited_by"
+msgstr ""
+
+msgid "react.invitations.valid_until"
+msgstr ""
+
+msgid "react.invitations.accept"
+msgstr ""
+
+msgid "react.invitations.decline"
+msgstr ""
+
+msgid "react.invitations.loading"
+msgstr ""
+
+msgid "react.invitations.continue"
+msgstr ""
+
+msgid "react.invitations.declined_title"
+msgstr ""
+
+msgid "react.invitations.sign_in_again"
+msgstr ""
+
+msgid "react.invitations.declined_description"
+msgstr ""
+
+msgid "react.invitations.changed_title"
+msgstr ""
+
+msgid "react.invitations.changed_copy"
+msgstr ""
+
+msgid "react.invitations.invalid_title"
+msgstr ""
+
+msgid "react.invitations.invalid_copy"
+msgstr ""
+
+msgid "react.invitations.failed_title"
+msgstr ""
+
+msgid "react.invitations.failed_copy"
+msgstr ""
+
+msgid "react.settings.invitation_link"
+msgstr ""
+
+msgid "react.settings.copy_invitation_link"
+msgstr ""
+
+msgid "react.settings.invitation_link_copied"
+msgstr ""
+
+msgid "react.settings.invitation_link_shown_once"
+msgstr ""
+
+msgid "react.settings.this_user_view_is_unavailable"
+msgstr ""
+
+msgid "react.settings.return_to_users"
+msgstr ""
+
+msgid "react.settings.role_installation_admin"
+msgstr ""
+
+msgid "react.settings.role_company_admin"
+msgstr ""
+
+msgid "react.jobs.approval_decisions_temporarily_unavailable"
+msgstr ""
+
+msgid "react.settings.loading_record_choices"
+msgstr ""
+
+msgid "react.settings.record_choices_failed"
+msgstr ""
+
+msgid "react.auth.company_sign_in_try_general"
+msgstr ""
+
+msgid "react.auth.company_sign_in_unavailable"
+msgstr ""
+
+msgid "react.auth.external_approval_required"
+msgstr ""
+
+msgid "react.auth.external_attempt_expired"
+msgstr ""
+
+msgid "react.auth.external_link_needs_recent_password"
+msgstr ""
+
+msgid "react.auth.external_sign_in_failed"
+msgstr ""
+
+msgid "react.auth.invitation_joined"
+msgstr ""
+
+msgid "react.projects.create_a_workspace"
+msgstr ""
+
+msgid "react.projects.no_workspaces_yet"
+msgstr ""
+
+msgid "react.shared.mark_all_notifications_as_read"
 msgstr ""

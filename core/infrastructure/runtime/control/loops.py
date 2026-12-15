@@ -273,6 +273,25 @@ def start_control_threads(
         t.start()
         started["agent_expiry_reminders"] = (t, stop)
 
+    if "account_limit" in scan_fns:
+        # ADR 0082 §13: a lowered account limit disables the accounts over it, at
+        # start and then periodically, however the limit changed.
+        stop = threading.Event()
+        t = threading.Thread(
+            target=_run_generic_loop,
+            args=(
+                stop,
+                intervals.get("account_limit", config.retention_interval),
+                scan_fns["account_limit"],
+                "account-limit",
+                maintenance_active,
+            ),
+            name="control-account-limit",
+            daemon=True,
+        )
+        t.start()
+        started["account_limit"] = (t, stop)
+
     if config.watchdog_enabled and "watchdog" in scan_fns:
         stop = threading.Event()
         t = threading.Thread(

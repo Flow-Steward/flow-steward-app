@@ -413,6 +413,25 @@ def test_restart_of_a_finished_run_enqueues_a_new_run(status):
     enqueue_task.assert_called_once()
 
 
+def test_restart_preserves_launch_limit_response():
+    from core.application.jobs.workflow_launch_admission import (
+        WorkflowLaunchLimitedError,
+    )
+
+    service, enqueue_task = _restart_service("completed")
+    enqueue_task.side_effect = WorkflowLaunchLimitedError(
+        "tenant_launch_rate_limited",
+        "Workflow launch rate limit reached.",
+        retry_after=12,
+    )
+
+    response = _jobs_control_client(service).post("/api/jobs/15/restart")
+
+    assert response.status_code == 429
+    assert response.json()["code"] == "tenant_launch_rate_limited"
+    assert response.json()["retry_after"] == 12
+
+
 def test_restart_route_answers_a_live_run_with_a_conflict():
     service, _enqueue = _restart_service("awaiting_child")
 
@@ -486,7 +505,11 @@ def test_cancel_and_acknowledge_record_the_signed_in_user_not_a_placeholder():
 
     @client.app.middleware("http")
     async def _signed_in(request, call_next):
-        request.state.auth_user = {"username": "admin@example.test", "roles": ["admin"]}
+        request.state.auth_user = {
+            "account_id": DEFAULT_ACCOUNT_ID,
+            "username": "admin@example.test",
+            "roles": ["admin"],
+        }
         return await call_next(request)
 
     client.post("/api/jobs/7/cancel", json={"comment": "Stop it"})

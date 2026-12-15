@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from core.application.extensions import runtime_grants
+from core.application.extensions.direct_artifact_input import ArtifactInputAuthorizer
 
 from .command_services_common import *  # NOSONAR
 
@@ -152,6 +153,7 @@ class ToolExecutionService:
         artifact_plane: Any | None = None,
         event_command_service_factory: Callable[[], Any] | None = None,
         get_extension_store: Callable[[], Any] | None = None,
+        authorize_artifact_input: ArtifactInputAuthorizer | None = None,
     ):
         self._get_logger = get_logger
         self._get_registry_manager = get_registry_manager
@@ -164,6 +166,7 @@ class ToolExecutionService:
         # get_logger, because execute_tool passes that same object into the tool
         # runtime as its logger and must keep the store it was given.
         self._get_extension_store = get_extension_store
+        self._authorize_artifact_input = authorize_artifact_input
 
     def _registry_manager(self):
         if self._get_registry_manager is not None:
@@ -284,6 +287,13 @@ class ToolExecutionService:
         produced_artifacts: list[dict[str, Any]] = []
         produced_datasets: list[dict[str, Any]] = []
         if self._artifact_plane is not None:
+            artifact_inputs = list(getattr(body, "artifact_inputs", None) or [])
+            runtime_grants.authorize_direct_artifact_inputs(
+                self._artifact_plane,
+                artifact_inputs,
+                scope=resolved_scope,
+                authorize=self._authorize_artifact_input,
+            )
             prepared_grants = runtime_grants.prepare_extension_grants(
                 plane=self._artifact_plane,
                 scope=resolved_scope,
@@ -291,7 +301,7 @@ class ToolExecutionService:
                 extension_id=extension_id,
                 installed_extension=extension,
                 operation_id=direct_operation_id,
-                artifact_inputs=list(getattr(body, "artifact_inputs", None) or []),
+                artifact_inputs=artifact_inputs,
                 artifact_outputs=list(getattr(body, "artifact_outputs", None) or []),
                 artifact_output_specs=list(getattr(body, "artifact_output_specs", None) or []),
                 dataset_inputs=list(getattr(body, "dataset_inputs", None) or []),

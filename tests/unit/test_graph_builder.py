@@ -25,6 +25,20 @@ import pytest
 from tests._db_env import dsn_unreachable_reason, resolve_test_db_dsn
 from tests._workflow_definitions import linear_graph
 
+
+@pytest.fixture(scope="class", autouse=True)
+def _installation_account_for_the_class():
+    """These tests read and write the registry outside a request or a job; they act
+    for the installation account (ADR 0084, C3). Class-scoped, so the class-scoped
+    catalog, registry and graph fixtures run inside the binding too (a
+    function-scoped binding starts only after them).
+    """
+    from core.application.registry.workflow_account import installation_account_scope
+
+    with installation_account_scope() as account_id:
+        yield account_id
+
+
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 FIXED_NODES = {

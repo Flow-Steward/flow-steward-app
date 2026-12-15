@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import sys
+from collections.abc import Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -354,20 +355,29 @@ class _FakeExternalAgentLogger:
         job = self.jobs.get(int(job_id))
         return copy.deepcopy(job) if isinstance(job, dict) else None
 
-    def get_jobs(self, project_id: int, *, limit: int = 25, offset: int = 0) -> list[dict]:
-        rows = [
-            copy.deepcopy(job)
+    def _project_jobs(self, project_id: int, workflow_ids: Sequence[str] | None) -> list[dict]:
+        return [
+            job
             for job in sorted(self.jobs.values(), key=lambda item: int(item.get("id") or 0))
             if int(job.get("project_id") or 0) == int(project_id)
+            and (workflow_ids is None or job.get("selected_workflow") in workflow_ids)
         ]
+
+    def get_jobs(
+        self,
+        project_id: int,
+        *,
+        limit: int = 25,
+        offset: int = 0,
+        workflow_ids: Sequence[str] | None = None,
+    ) -> list[dict]:
+        rows = self._project_jobs(project_id, workflow_ids)
         start = max(0, int(offset or 0))
         stop = start + max(1, int(limit or 25))
-        return rows[start:stop]
+        return copy.deepcopy(rows[start:stop])
 
-    def count_jobs(self, project_id: int) -> int:
-        return len(
-            [1 for job in self.jobs.values() if int(job.get("project_id") or 0) == int(project_id)]
-        )
+    def count_jobs(self, project_id: int, *, workflow_ids: Sequence[str] | None = None) -> int:
+        return len(self._project_jobs(project_id, workflow_ids))
 
     def get_pending_jobs(self, project_id: int) -> list[dict]:
         return [

@@ -6,18 +6,13 @@ import {
   type FocusEvent,
   type RefObject,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import {
-  AlertCircle,
-  AlertTriangle,
-  Check,
-  ChevronDown,
-  Info,
-} from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   useForm,
@@ -25,12 +20,14 @@ import {
   type UseFormRegisterReturn,
   type UseFormReturn,
 } from "react-hook-form";
-import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
 
+import { normalizeAccountMemberships } from "@/components/layout/app-shell-helpers";
 import { DsLoader } from "@/components/shared/ds-loader";
 import { useLoaderDelay } from "@/components/shared/use-loader-delay";
 import { PASSWORD_MIN_LENGTH, passwordRequirements } from "@/lib/auth/password-policy";
 import { useAuth } from "@/lib/auth/useAuth";
+import { invitationTokenFromPath } from "@/lib/auth/account-invitations";
 import { fetchJson } from "@/lib/http/client";
 import { HttpError } from "@/lib/http/errors";
 import { ignoreAsyncResult } from "@/lib/utils/async";
@@ -38,6 +35,26 @@ import { firstStringFromUnknownValue } from "@/lib/utils/unknown-values";
 import { z } from "@/lib/validation/zod";
 import { normalizeFlashMessage } from "@/pages/auth/login/flash";
 import type { AuthenticatorEnrollment } from "@/pages/auth/login/authenticator-enrollment";
+import { Notice } from "@/pages/auth/login/auth-notice";
+import { ExternalProviderSection } from "@/pages/auth/login/external-provider-section";
+import {
+  externalSignInOptionsPath,
+  normalizeNextPath,
+  readExternalSignInOptions,
+  type ExternalSignInOptionsPayload,
+  type ExternalSignInState,
+} from "@/pages/auth/login/external-sign-in-options";
+import {
+  accountSelectionFromLoginError,
+  loginErrorNotice,
+  newPasswordErrorFromLoginError,
+  passwordChangeFromLoginError,
+  payloadRecord,
+  readAuthenticatorEnrollment,
+  type AccountOption,
+  type AuthNotice,
+  type PasswordChange,
+} from "@/pages/auth/login/login-errors";
 import { LoginMfaField } from "@/pages/auth/login/verification-code-field";
 import { PasswordVisibilityToggle } from "@/pages/auth/password-visibility-toggle";
 import { ConfirmPasswordField, NewPasswordField } from "@/pages/auth/reset-password";
@@ -50,7 +67,6 @@ import {
   AUTH_FEEDBACK_MOTION,
   AUTH_FEEDBACK_TRANSITION,
   AUTH_LAYOUT_TRANSITION,
-  AUTH_NOTICE_MOTION,
 } from "@/pages/auth/public-auth-motion-config";
 
 import "@/pages/auth/login/public-auth-sign-in.css";
@@ -71,12 +87,6 @@ function getLoginschema(t: I18nContextValue["t"] = fallbackContext.t) {
 
 type LoginFormValues = z.infer<ReturnType<typeof getLoginschema>>;
 
-type AccountOption = {
-  account_id: string;
-  account_name?: string;
-  display_name?: string;
-};
-
 type LoginResponse = {
   password_expires_in_days?: number;
   recovery_codes?: string[];
@@ -88,191 +98,6 @@ type LoginResponse = {
 type LoginCompletion = { showPasswordLengthNotice: boolean; passwordExpiresInDays?: number };
 type Recovery = { codes: string[]; completion: LoginCompletion };
 
-type ExternalSignInProvider = {
-  provider_key: string;
-  display_name?: string;
-  login_path?: string;
-};
-
-type ExternalSignInState = {
-  providers: ExternalSignInProvider[];
-  requestedPath: string;
-  status: "idle" | "loading" | "ready" | "unavailable";
-};
-
-type PasswordChange = { minLength: number; expired: boolean };
-
-type AuthNotice = {
-  copy: string;
-  title: string;
-  tone: "danger" | "info" | "neutral" | "warning";
-};
-
-function isSafeLocalPath(path: string) {
-  return path.startsWith("/") && !path.startsWith("//") && !path.includes("\\");
-}
-
-function appendNextParam(path: string, nextPath: string) {
-  const separator = path.includes("?") ? "&" : "?";
-  return `${path}${separator}next=${encodeURIComponent(nextPath)}`;
-}
-
-/**
- * Where a successful sign-in goes: a safe explicit `next`, else the index, whose
- * HomeGate sends each role to its own landing (admins to the Dashboard,
- * operators and viewers to their sections, ADR 0075).
- */
-function normalizeNextPath(raw: string | null) {
-  return raw && isSafeLocalPath(raw) ? raw : "/";
-}
-
-function payloadRecord(error: HttpError) {
-  if (!error.payload || typeof error.payload !== "object" || Array.isArray(error.payload)) {
-    return {} as Record<string, unknown>;
-  }
-  return error.payload as Record<string, unknown>;
-}
-
-function readAuthenticatorEnrollment(value: unknown): AuthenticatorEnrollment | null {
-  if (!value || typeof value !== "object") return null;
-  const { token, secret, uri } = value as Record<string, unknown>;
-  return typeof token === "string" && typeof secret === "string" && typeof uri === "string" && uri.startsWith("otpauth://") // pragma: allowlist secret -- type checks of an enrollment payload, not a credential
-    ? { token, secret, uri }
-    : null;
-}
-
-function loginErrorNotice(error: unknown, t: I18nContextValue["t"] = fallbackContext.t): AuthNotice {
-  if (!(error instanceof HttpError)) {
-    return {
-      copy: t("react.auth.check_your_connection_and_try_again", "Check your connection and try again."),
-      title: t("react.auth.we_couldn_t_reach_flow_steward", "We couldn’t reach Flow Steward."),
-      tone: "danger",
-    };
-  }
-
-  const payload = payloadRecord(error);
-  const message = error.message.toLowerCase();
-
-  if (error.status === 401) {
-    return {
-      copy: t("react.auth.check_your_email_and_password_then_try_again", "Check your email and password, then try again."),
-      title: t("react.auth.we_couldn_t_sign_you_in", "We couldn’t sign you in."),
-      tone: "danger",
-    };
-  }
-
-  if (error.status === 429) {
-    const retryAfterSeconds = Number(payload.retry_after_seconds || error.retryAfterSeconds);
-    const retryCopy = Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0
-      ? t("react.auth.try_again_in_value1_seconds", "Try again in {value1} seconds.", { value1: String(Math.ceil(retryAfterSeconds)) })
-      : t("react.auth.wait_a_moment_before_trying_again", "Wait a moment before trying again.");
-    return {
-      copy: retryCopy,
-      title: t("react.auth.too_many_sign_in_attempts", "Too many sign-in attempts."),
-      tone: "warning",
-    };
-  }
-
-  if (error.status === 403 && message.includes("selected account is disabled")) {
-    return {
-      copy: t("react.auth.choose_another_account_or_contact_your_workspace_administrator", "Choose another account or contact your workspace administrator."),
-      title: t("react.auth.this_account_is_disabled", "This account is disabled."),
-      tone: "danger",
-    };
-  }
-
-  if (error.status === 403 && message.includes("selected account is not available")) {
-    return {
-      copy: t("react.auth.choose_an_account_linked_to_this_sign_in_and_try_again", "Choose an account linked to this sign-in and try again."),
-      title: t("react.auth.that_account_is_unavailable", "That account is unavailable."),
-      tone: "danger",
-    };
-  }
-
-  if (error.status === 400 && message.includes("local auth is disabled")) {
-    return {
-      copy: t("react.auth.use_a_configured_external_provider_to_continue", "Use a configured external provider to continue."),
-      title: t("react.auth.password_sign_in_is_unavailable", "Password sign-in is unavailable."),
-      tone: "neutral",
-    };
-  }
-
-  if (error.status >= 500) {
-    return {
-      copy: t("react.auth.your_details_are_still_here_try_again_in_a_moment", "Your details are still here. Try again in a moment."),
-      title: t("react.auth.sign_in_is_temporarily_unavailable", "Sign-in is temporarily unavailable."),
-      tone: "danger",
-    };
-  }
-
-  return {
-    copy: error.message || t("react.auth.try_again_in_a_moment", "Try again in a moment."),
-    title: t("react.auth.we_couldn_t_complete_sign_in", "We couldn’t complete sign-in."),
-    tone: "danger",
-  };
-}
-
-function accountSelectionFromLoginError(error: unknown): {
-  required: boolean;
-  options: AccountOption[];
-} {
-  if (!(error instanceof HttpError) || error.status !== 409) {
-    return { required: false, options: [] };
-  }
-  const payload = payloadRecord(error);
-  if (!payload.requires_account_selection) return { required: false, options: [] };
-  const candidates = Array.isArray(payload.account_options) ? payload.account_options : [];
-  const options = candidates.filter((option): option is AccountOption => (
-    Boolean(option)
-    && typeof option === "object"
-    && typeof (option as AccountOption).account_id === "string"
-    && Boolean((option as AccountOption).account_id)
-  ));
-  return { required: true, options };
-}
-
-function passwordChangeFromLoginError(error: unknown): PasswordChange | null {
-  if (!(error instanceof HttpError) || error.status !== 403) return null;
-  const payload = payloadRecord(error);
-  if (!payload.password_change_required) return null;
-  const minLength = Number(payload.password_min_length);
-  return {
-    minLength: Number.isFinite(minLength) && minLength > 0 ? minLength : PASSWORD_MIN_LENGTH,
-    expired: payload.password_expired === true,
-  };
-}
-
-function newPasswordErrorFromLoginError(error: unknown): string {
-  if (!(error instanceof HttpError) || error.status !== 400) return "";
-  return payloadRecord(error).field === "new_password" ? error.message : "";
-}
-
-function Notice({ notice, role = "alert" }: Readonly<{ notice: AuthNotice; role?: "alert" | "status" }>) {
-  let Icon = Info;
-  if (notice.tone === "danger") {
-    Icon = AlertCircle;
-  } else if (notice.tone === "warning") {
-    Icon = AlertTriangle;
-  }
-
-  return (
-    <motion.div
-      {...AUTH_NOTICE_MOTION}
-      className="fs-public-auth__alert"
-      data-tone={notice.tone}
-      role={role}
-    >
-      <span aria-hidden="true" className="fs-public-auth__alert-icon">
-        <Icon data-icon size={16} strokeWidth={2} />
-      </span>
-      <div>
-        <strong>{notice.title}</strong>
-        <p>{notice.copy}</p>
-      </div>
-    </motion.div>
-  );
-}
-
 function placeCaretAfterAutofilledPassword(event: FocusEvent<HTMLInputElement>) {
   const input = event.currentTarget;
   window.requestAnimationFrame(() => {
@@ -281,42 +106,6 @@ function placeCaretAfterAutofilledPassword(event: FocusEvent<HTMLInputElement>) 
     const end = input.value.length;
     input.setSelectionRange(end, end);
   });
-}
-
-function ExternalProviderSection({
-  localAuthEnabled,
-  nextPath,
-  providers,
-  status,
-  visible,
-}: Readonly<{
-  localAuthEnabled: boolean;
-  nextPath: string;
-  providers: ExternalSignInProvider[];
-  status: ExternalSignInState["status"];
-  visible: boolean;
-}>) {
-  const { t } = useI18n();
-  const loaderShown = useLoaderDelay(status === "loading");
-  if (!visible) return null;
-  return (
-    <section aria-labelledby="public-auth-provider-title" className="fs-public-auth__provider-section">
-      <h3 id="public-auth-provider-title">{t("react.auth.continue_with_external_sign_in", "Continue with external sign-in")}</h3>
-      {status === "loading" && loaderShown ? <div className="fs-public-auth__provider-loading"><DsLoader label={t("react.auth.loading_sign_in_providers", "Loading sign-in providers…")} variant="orbit-inline" /></div> : null}
-      {status === "ready" ? (
-        <div className="fs-public-auth__provider-list">
-          {providers.map((provider) => (
-            <MotionButton {...AUTH_BUTTON_MOTION} asChild className="fs-public-auth__button fs-public-auth__provider-button" key={provider.provider_key} size="lg" variant="secondary">
-              <a href={appendNextParam(provider.login_path || "", nextPath)}>{t("react.auth.continue_with", "Continue with")} {provider.display_name}</a>
-            </MotionButton>
-          ))}
-        </div>
-      ) : null}
-      {status === "unavailable" ? (
-        <Notice notice={{ copy: localAuthEnabled ? t("react.auth.you_can_still_use_your_email_and_password", "You can still use your email and password.") : t("react.auth.contact_your_workspace_administrator_or_try_again_later", "Contact your workspace administrator or try again later."), title: t("react.auth.no_external_providers_are_available", "No external providers are available."), tone: "neutral" }} role="status" />
-      ) : null}
-    </section>
-  );
 }
 
 function LoginEmailField({ form, onCredentialsChanged }: Readonly<{ form: UseFormReturn<LoginFormValues>; onCredentialsChanged: () => void }>) {
@@ -507,7 +296,9 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const rawNextPath = searchParams.get("next");
-  const nextPath = normalizeNextPath(rawNextPath);
+  const { accountKey } = useParams();
+  const companyOnly = accountKey !== undefined;
+  const nextPath = normalizeNextPath(rawNextPath, companyOnly);
   const [accountOptions, setAccountOptions] = useState<AccountOption[]>([]);
   const [notice, setNotice] = useState<AuthNotice | null>(null);
   const [passwordChange, setPasswordChange] = useState<PasswordChange | null>(null);
@@ -518,13 +309,31 @@ export function LoginPage() {
   const [flashDismissed, setFlashDismissed] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [externalSignIn, setExternalSignIn] = useState<ExternalSignInState>({
+    account: "",
+    accountHintSupported: false,
     providers: [],
     requestedPath: "",
     status: "idle",
   });
+  const [companyHint, setCompanyAccount] = useState("");
+  const companyAccount = accountKey ?? companyHint;
+  // ADR 0083 amendment: after an installation-wide external sign-in, a person with a
+  // role in several companies chooses one here, as after a password sign-in; the
+  // session starts in their default company and can switch later too.
+  const chooseAccountRequested = searchParams.get("choose_account") === "1";
+  const [accountChosen, setAccountChosen] = useState(false);
+  const [choosingAccount, setChoosingAccount] = useState(false);
+  const sessionAccountId = firstStringFromUnknownValue([auth.session?.user?.account_id, ""]).trim();
+  const sessionAccountOptions = useMemo<AccountOption[]>(
+    () => normalizeAccountMemberships(auth.session?.user?.account_memberships)
+      .filter((membership) => membership.isActive && !membership.withoutRole)
+      .map((membership) => ({ account_id: membership.accountId, account_name: membership.accountName })),
+    [auth.session?.user?.account_memberships],
+  );
+  const chooserShown = auth.isAuthenticated && chooseAccountRequested && !accountChosen && sessionAccountOptions.length > 1;
   const accountSelectRef = useRef<HTMLSelectElement | null>(null);
-  const flashMessage = flashDismissed ? "" : normalizeFlashMessage(searchParams.get("flash"));
-  const localAuthEnabled = auth.session ? auth.session.local_auth_enabled : true;
+  const flashMessage = flashDismissed ? "" : normalizeFlashMessage(searchParams.get("flash"), t);
+  const localAuthEnabled = !companyOnly && (auth.session ? auth.session.local_auth_enabled : true);
   const externalSignInProvidersPath = firstStringFromUnknownValue([
     auth.session?.external_sign_in?.providers_path,
     "",
@@ -532,6 +341,9 @@ export function LoginPage() {
   const shouldLoadExternalSignIn = Boolean(externalSignInProvidersPath)
     && !auth.isAuthenticated
     && !auth.session?.bootstrap_required;
+  const optionsPath = externalSignInProvidersPath
+    ? externalSignInOptionsPath(externalSignInProvidersPath, companyAccount, companyOnly)
+    : "";
 
   const form = useForm<LoginFormValues>({
     defaultValues: {
@@ -556,36 +368,28 @@ export function LoginPage() {
       };
     }
 
-    fetchJson<ExternalSignInProvider[]>(externalSignInProvidersPath)
-      .then((providers) => {
+    fetchJson<ExternalSignInOptionsPayload>(
+      optionsPath,
+    )
+      .then((payload) => {
         if (!active) return;
-        const validProviders = (Array.isArray(providers) ? providers : [])
-          .map((provider) => ({
-            provider_key: firstStringFromUnknownValue([provider?.provider_key, ""]).trim(),
-            display_name: firstStringFromUnknownValue([
-              provider?.display_name,
-              provider?.provider_key,
-              "",
-            ]).trim(),
-            login_path: firstStringFromUnknownValue([provider?.login_path, ""]).trim(),
-          }))
-          .filter((provider) => (
-            provider.provider_key
-            && provider.display_name
-            && provider.login_path
-            && isSafeLocalPath(provider.login_path)
-          ));
+        const { accountHintSupported, companyName, providers } = readExternalSignInOptions(payload);
         setExternalSignIn({
-          providers: validProviders,
-          requestedPath: externalSignInProvidersPath,
-          status: validProviders.length > 0 ? "ready" : "unavailable",
+          account: companyAccount,
+          accountHintSupported,
+          companyName,
+          providers,
+          requestedPath: optionsPath,
+          status: providers.length > 0 || (!companyOnly && accountHintSupported) ? "ready" : "unavailable",
         });
       })
       .catch(() => {
         if (active) {
           setExternalSignIn({
+            account: companyAccount,
+            accountHintSupported: false,
             providers: [],
-            requestedPath: externalSignInProvidersPath,
+            requestedPath: optionsPath,
             status: "unavailable",
           });
         }
@@ -594,9 +398,13 @@ export function LoginPage() {
     return () => {
       active = false;
     };
-  }, [externalSignInProvidersPath, shouldLoadExternalSignIn]);
+  }, [companyAccount, companyOnly, optionsPath, shouldLoadExternalSignIn]);
 
-  if (auth.isAuthenticated && !recovery && !form.formState.isSubmitting) {
+  useEffect(() => {
+    if (chooserShown && !form.getValues("accountId")) form.setValue("accountId", sessionAccountId);
+  }, [chooserShown, form, sessionAccountId]);
+
+  if (auth.isAuthenticated && !recovery && !form.formState.isSubmitting && !chooserShown) {
     return <Navigate replace to={nextPath} />;
   }
 
@@ -628,6 +436,26 @@ export function LoginPage() {
   async function finishLogin(state: LoginCompletion) {
     await auth.refresh();
     await navigate(nextPath, { replace: true, state });
+  }
+
+  async function chooseSignedInAccount() {
+    const accountId = form.getValues("accountId");
+    if (!accountId) {
+      form.setError("accountId", { message: t("react.auth.choose_an_account_to_continue", "Choose an account to continue."), type: "required" });
+      accountSelectRef.current?.focus();
+      return;
+    }
+    setChoosingAccount(true);
+    setNotice(null);
+    try {
+      if (accountId !== sessionAccountId) await auth.switchAccount(accountId);
+      setAccountChosen(true);
+      await navigate(nextPath, { replace: true });
+    } catch (error) {
+      setNotice(loginErrorNotice(error, t));
+    } finally {
+      setChoosingAccount(false);
+    }
   }
 
   async function continueFromRecovery() {
@@ -710,6 +538,9 @@ export function LoginPage() {
           new_password: passwordChange ? values.newPassword : undefined,
           mfa_code: mfaRequired ? mfaCode : undefined,
           authenticator_enrollment_token: enrollment?.token,
+          // ADR 0085: signing in to answer an invitation link. A person with a role
+          // nowhere yet may then sign in, to answer that invitation only.
+          invitation_token: invitationTokenFromPath(nextPath) || undefined,
         }),
       });
       const activePassword = passwordChange ? values.newPassword : values.password;
@@ -810,7 +641,8 @@ export function LoginPage() {
     : null);
   const providersVisible = shouldLoadExternalSignIn;
   const externalSignInStatus = providersVisible
-    && externalSignIn.requestedPath !== externalSignInProvidersPath
+    && (externalSignIn.requestedPath !== optionsPath
+      || externalSignIn.account !== companyAccount)
     ? "loading"
     : externalSignIn.status;
   const showPasswordDivider = providersVisible && localAuthEnabled;
@@ -848,6 +680,15 @@ export function LoginPage() {
                   </ul>
                   <LoginSubmitArea activeNotice={activeNotice} label={t("react.settings.authenticator_continue_setup", "Continue")} submitting={continuing} />
                 </form>
+              ) : chooserShown ? (
+                <form className="fs-public-auth__form" onSubmit={(event) => { event.preventDefault(); ignoreAsyncResult(chooseSignedInAccount()); }}>
+                  <header className="fs-public-auth__sign-in-header">
+                    <h2 id="public-auth-sign-in-title">{t("react.auth.choose_an_account_2", "Choose an account.")}</h2>
+                    <p>{t("react.auth.select_the_workspace_account_you_want_to_enter", "Select the workspace account you want to enter.")}</p>
+                  </header>
+                  <LoginAccountField accountOptions={sessionAccountOptions} accountRegistration={accountRegistration} accountSelectRef={accountSelectRef} form={form} />
+                  <LoginSubmitArea activeNotice={activeNotice} label={t("react.settings.authenticator_continue_setup", "Continue")} submitting={choosingAccount} />
+                </form>
               ) : <>
                 <header className="fs-public-auth__sign-in-header">
                   <h2 id="public-auth-sign-in-title">
@@ -859,12 +700,18 @@ export function LoginPage() {
                   </h2>
                   {passwordChange?.expired ? <p>{t("react.auth.password_expired", "Your password has expired. Choose a new password to sign in.")}</p> : null}
                   {passwordChange && !passwordChange.expired ? <p>{t("react.auth.your_administrator_set_a_temporary_password_replace_it_with_your_own_to_continue", "Your administrator set a temporary password. Replace it with your own to continue.")}</p> : null}
+                  {companyOnly && externalSignInStatus === "ready" && externalSignIn.companyName ? <p>{externalSignIn.companyName}</p> : null}
                   {!passwordChange && !mfaRequired ? <p>{t("react.auth.welcome_back_enter_your_details_to_continue", "Welcome back — enter your details to continue.")}</p> : null}
                 </header>
 
+                {companyOnly && activeNotice ? <Notice notice={activeNotice} /> : null}
+
                 <ExternalProviderSection
+                  account={externalSignIn.account}
+                  accountHintSupported={!companyOnly && externalSignIn.accountHintSupported}
                   localAuthEnabled={localAuthEnabled}
                   nextPath={nextPath}
+                  onCompanySubmit={setCompanyAccount}
                   providers={externalSignIn.providers}
                   status={externalSignInStatus}
                   visible={providersVisible}
@@ -892,11 +739,22 @@ export function LoginPage() {
                   rememberMe={rememberMe}
                   setPasswordVisible={setPasswordVisible}
                 />
-                <PasswordUnavailableNotice
-                  externalUnavailable={externalSignInStatus === "unavailable"}
-                  localAuthEnabled={localAuthEnabled}
-                  providersVisible={providersVisible}
-                />
+                {companyOnly && !providersVisible ? (
+                  <Notice notice={{
+                    copy: t("react.auth.company_sign_in_try_general", "Use the general sign-in page or contact your workspace administrator."),
+                    title: t("react.auth.company_sign_in_unavailable", "Company sign-in is unavailable."),
+                    tone: "neutral",
+                  }} role="status" />
+                ) : null}
+                {companyOnly ? (
+                  <Link className="fs-public-auth__quiet-link" to={`/login?next=${encodeURIComponent(nextPath)}`}>{t("react.auth.back_to_sign_in", "Back to sign in")}</Link>
+                ) : (
+                  <PasswordUnavailableNotice
+                    externalUnavailable={externalSignInStatus === "unavailable"}
+                    localAuthEnabled={localAuthEnabled}
+                    providersVisible={providersVisible}
+                  />
+                )}
               </>}
             </AuthContentPresence>
           </motion.div>

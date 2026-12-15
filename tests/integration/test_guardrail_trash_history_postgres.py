@@ -168,6 +168,7 @@ def test_guardrail_delete_projects_as_lifecycle_without_mutating_full_snapshot(
         "update",
         predelete,
         "guardrail-content-author",
+        owner_account_id=fixture.scope.account_id,
     )
 
     assert fixture.registry.delete_guardrail(
@@ -210,11 +211,13 @@ def test_guardrail_delete_projects_as_lifecycle_without_mutating_full_snapshot(
         entity_type="guardrail",
         entity_id=fixture.id,
         limit=10,
+        account_id=fixture.scope.account_id,
     )
     projected_history = fixture.registry.get_entity_history(
         entity_type="guardrail",
         entity_id=fixture.id,
         limit=10,
+        account_id=fixture.scope.account_id,
     )
     assert [(row["action"], row["revision_kind"]) for row in changelog] == [
         ("delete", "lifecycle"),
@@ -225,14 +228,6 @@ def test_guardrail_delete_projects_as_lifecycle_without_mutating_full_snapshot(
         ("update", "content"),
     ]
     delete_entry, content_entry = projected_history
-    account_history = fixture.registry.get_entity_history(
-        "guardrail",
-        fixture.id,
-        account_id=fixture.scope.account_id,
-    )
-    assert [(row["action"], row["revision_kind"]) for row in account_history] == [
-        ("delete", "lifecycle")
-    ]
     assert (
         fixture.registry.get_entity_revision(
             "guardrail",
@@ -240,7 +235,7 @@ def test_guardrail_delete_projects_as_lifecycle_without_mutating_full_snapshot(
             revision=1,
             account_id=fixture.scope.account_id,
         )
-        == account_history[0]
+        == delete_entry
     )
     assert (
         fixture.registry.get_changelog_entry(
@@ -249,7 +244,7 @@ def test_guardrail_delete_projects_as_lifecycle_without_mutating_full_snapshot(
             entity_id=fixture.id,
             account_id=fixture.scope.account_id,
         )
-        == account_history[0]
+        == delete_entry
     )
 
     for older, newer in (
@@ -262,6 +257,7 @@ def test_guardrail_delete_projects_as_lifecycle_without_mutating_full_snapshot(
             fixture.id,
             from_entry_id=str(older["id"]),
             to_entry_id=str(newer["id"]),
+            account_id=fixture.scope.account_id,
         )
         assert lifecycle_diff["from_entry_id"] == str(older["id"])
         assert lifecycle_diff["to_entry_id"] == str(newer["id"])
@@ -289,7 +285,9 @@ def test_foreign_guardrail_restore_does_not_write_history(owned_guardrail_lifecy
         deleted_by="guardrail-lifecycle-owner",
         scope=fixture.scope,
     )
-    history_before = fixture.registry.get_changelog("guardrail", fixture.id)
+    history_before = fixture.registry.get_changelog(
+        "guardrail", fixture.id, account_id=fixture.scope.account_id
+    )
     tombstone = fixture.registry.get_guardrail(
         fixture.id, include_trashed=True, account_id=fixture.scope.account_id
     )
@@ -305,7 +303,10 @@ def test_foreign_guardrail_restore_does_not_write_history(owned_guardrail_lifecy
     with pytest.raises(ServiceForbiddenError):
         fixture.service.restore("registry_guardrail", fixture.id, scope=foreign_scope)
 
-    assert fixture.registry.get_changelog("guardrail", fixture.id) == history_before
+    assert (
+        fixture.registry.get_changelog("guardrail", fixture.id, account_id=fixture.scope.account_id)
+        == history_before
+    )
     assert (
         fixture.registry.get_guardrail(
             fixture.id, include_trashed=True, account_id=fixture.scope.account_id

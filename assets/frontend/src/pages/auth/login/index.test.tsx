@@ -91,6 +91,7 @@ function renderLogin({
         <PasswordLengthNotice />
         <Routes>
           <Route element={<LoginPage />} path="/login" />
+          <Route element={<LoginPage />} path="/app/login/company/:accountKey" />
           <Route element={<div>Home destination</div>} path="/" />
           <Route element={<div>Dashboard destination</div>} path="/dashboard" />
           <Route element={<div>Security destination</div>} path="/settings/security" />
@@ -123,6 +124,46 @@ describe("LoginPage", () => {
   beforeEach(() => {
     mockedUseAuth.mockReset();
     mockedFetchJson.mockReset();
+  });
+
+  it("lets a person signed in externally with roles in two companies choose one", async () => {
+    const user = {
+      id: "u-1",
+      email: "pat@example.com",
+      username: "pat@example.com",
+      display_name: "Pat",
+      roles: ["operator"],
+      account_id: "acct-a",
+      account_ids: ["acct-a", "acct-b"],
+      account_memberships: [
+        { account_id: "acct-a", account_name: "Alpha", role: "operator", is_active: true, is_default: true },
+        { account_id: "acct-b", account_name: "Beta", role: "admin", is_active: true },
+        { account_id: "acct-c", account_name: "Gamma", role: "", is_active: true },
+      ],
+    };
+    renderLogin({
+      authenticated: true,
+      route: "/login?choose_account=1&next=%2Fdashboard",
+      sessionOverrides: { auth_source: "external", user },
+    });
+    const auth = mockedUseAuth.mock.results[0].value as ReturnType<typeof useAuth>;
+
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Choose an account." })).toBeInTheDocument());
+    const select = screen.getByLabelText("Account") as HTMLSelectElement;
+    // Only companies with a role; the default one is preselected.
+    expect(Array.from(select.options).map((option) => option.textContent)).toEqual(["Choose an account", "Alpha", "Beta"]);
+    await waitFor(() => expect(select.value).toBe("acct-a"));
+
+    fireEvent.change(select, { target: { value: "acct-b" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    await waitFor(() => expect(auth.switchAccount).toHaveBeenCalledWith("acct-b"));
+    await waitFor(() => expect(screen.getByText("Dashboard destination")).toBeInTheDocument());
+  });
+
+  it("goes straight on when the chooser is asked for but there is one company", async () => {
+    renderLogin({ authenticated: true, route: "/login?choose_account=1&next=%2Fdashboard" });
+    await waitFor(() => expect(screen.getByText("Dashboard destination")).toBeInTheDocument());
   });
 
   it("renders the accepted Flow Steward sign-in pattern and local form", () => {
@@ -297,6 +338,111 @@ describe("LoginPage", () => {
     await waitFor(() => expect(screen.getByRole("link", { name: "Continue with Microsoft" })).toBeInTheDocument());
     expect(screen.queryByLabelText(/^Email address$/i)).not.toBeInTheDocument();
     expect(screen.getByText("Password sign-in is unavailable.")).toBeInTheDocument();
+  });
+
+  it("asks for the company before listing a company's sign-in options", async () => {
+    const user = userEvent.setup();
+    mockedFetchJson
+      .mockResolvedValueOnce({ options: [], account_hint_supported: true })
+      .mockResolvedValueOnce({
+        options: [{ provider_key: "acme-ticket:main", display_name: "Acme ID", login_path: "/api/auth/external/start?method=acme-ticket&key=main" }],
+        account_hint_supported: true,
+      });
+    renderLogin({
+      route: "/login?next=/settings/security",
+      sessionOverrides: {
+        external_sign_in: { providers_path: "/api/auth/external/options" },
+      },
+    });
+
+    const company = await screen.findByLabelText("Company identifier");
+    expect(mockedFetchJson).toHaveBeenLastCalledWith("/api/auth/external/options");
+    expect(screen.queryByText("No external providers are available.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Acme ID/ })).not.toBeInTheDocument();
+
+    await user.type(company, "acme corp");
+    await user.click(screen.getByRole("button", { name: "Company sign-in" }));
+
+    await waitFor(() => expect(screen.getByRole("link", { name: "Continue with Acme ID" })).toHaveAttribute(
+      "href",
+      "/api/auth/external/start?method=acme-ticket&key=main&next=%2Fsettings%2Fsecurity",
+    ));
+    expect(mockedFetchJson).toHaveBeenLastCalledWith("/api/auth/external/options?account=acme%20corp");
+  });
+
+  it("loads a shared company link directly and keeps approval feedback visible", async () => {
+    const retry = "%2Fapp%2Flogin%2Fcompany%2Facme";
+    mockedFetchJson.mockResolvedValueOnce({
+      options: [{
+        provider_key: "acme-ticket:main",
+        display_name: "Acme ID",
+        authorization_host: "id.acme.example",
+        login_path: `/api/auth/external/start?method=acme-ticket&key=main&retry=${retry}`,
+      }],
+      company_name: "Acme Company",
+      account_hint_supported: false,
+    });
+    renderLogin({
+      route: "/app/login/company/acme?flash=approval_required&next=%2Fsettings%2Fsecurity",
+      sessionOverrides: { external_sign_in: { providers_path: "/api/auth/external/options" } },
+    });
+
+    await waitFor(() => expect(screen.getByRole("link", { name: "Continue with Acme ID (id.acme.example)" })).toHaveAttribute(
+      "href",
+      `/api/auth/external/start?method=acme-ticket&key=main&retry=${retry}&next=%2Fsettings%2Fsecurity`,
+    ));
+    expect(screen.getByText("Acme Company")).toBeInTheDocument();
+    expect(mockedFetchJson).toHaveBeenCalledExactlyOnceWith(
+      "/api/auth/external/options?account=acme&company_only=1",
+    );
+    expect(screen.getByText("Your sign-in is pending administrator approval.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to sign in" })).toHaveAttribute(
+      "href",
+      "/login?next=%2Fsettings%2Fsecurity",
+    );
+    expect(screen.queryByLabelText("Company identifier")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
+  });
+
+  it("shows a clear fallback when company sign-in is not configured", () => {
+    renderLogin({ route: "/app/login/company/acme" });
+
+    expect(screen.getByText("Company sign-in is unavailable.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to sign in" })).toHaveAttribute("href", "/login?next=%2F");
+    expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
+  });
+
+  it("says when a company has no sign-in options", async () => {
+    const user = userEvent.setup();
+    mockedFetchJson
+      .mockResolvedValueOnce({ options: [], account_hint_supported: true })
+      .mockResolvedValueOnce({ options: [], account_hint_supported: true });
+    renderLogin({
+      sessionOverrides: {
+        external_sign_in: { providers_path: "/api/auth/external/options" },
+      },
+    });
+
+    await user.type(await screen.findByLabelText("Company identifier"), "nobody");
+    await user.click(screen.getByRole("button", { name: "Company sign-in" }));
+
+    await waitFor(() => expect(screen.getByText("No sign-in options were found for this company.")).toBeInTheDocument());
+    expect(screen.getByLabelText("Company identifier")).toHaveValue("nobody");
+  });
+
+  it("lists installation-wide options without a company step", async () => {
+    mockedFetchJson.mockResolvedValueOnce({
+      options: [{ provider_key: "header:trusted", display_name: "Company network", login_path: "/api/auth/external/start?method=header&key=trusted" }],
+      account_hint_supported: false,
+    });
+    renderLogin({
+      sessionOverrides: {
+        external_sign_in: { providers_path: "/api/auth/external/options" },
+      },
+    });
+
+    await waitFor(() => expect(screen.getByRole("link", { name: "Continue with Company network" })).toBeInTheDocument());
+    expect(screen.queryByLabelText("Company identifier")).not.toBeInTheDocument();
   });
 
   it("explains an external-only deployment with no configured provider path", () => {
@@ -569,6 +715,30 @@ describe("LoginPage", () => {
     await waitFor(() => expect(screen.getByText("Security destination")).toBeInTheDocument());
   });
 
+  it("sends the token of an invitation link being opened, and only then (ADR 0085, P5)", async () => {
+    mockedFetchJson.mockResolvedValue({ user: { username: "person@example.com" } });
+    renderLogin({ route: `/login?next=${encodeURIComponent("/invitations/tok-123")}` });
+    fillCredentials();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await waitFor(() => expect(mockedFetchJson).toHaveBeenCalled());
+    const [, init] = mockedFetchJson.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(String(init.body)).invitation_token).toBe("tok-123");
+  });
+
+  it("sends no invitation token for any other destination", async () => {
+    mockedFetchJson.mockResolvedValue({ user: { username: "person@example.com" } });
+    renderLogin({ route: "/login?next=/settings/security" });
+    fillCredentials();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await waitFor(() => expect(mockedFetchJson).toHaveBeenCalled());
+    const [, init] = mockedFetchJson.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).not.toHaveProperty("invitation_token");
+  });
+
   it("rejects an unsafe next route and returns a successful sign-in to the role-based home", async () => {
     mockedFetchJson.mockResolvedValueOnce({ user: { username: "person@example.com" } });
     renderLogin({ route: "/login?next=/%5Cattacker.example" });
@@ -791,11 +961,27 @@ describe("LoginPage", () => {
     expect(screen.queryByText("Home destination")).not.toBeInTheDocument();
   });
 
+  it("explains that a joined invitation needs another sign-in", () => {
+    renderLogin({ route: "/login?flash=invitation_joined" });
+
+    expect(screen.getByText("You joined the company. Sign in again to open it.")).toBeInTheDocument();
+  });
+
   it("renders normalized flash feedback as an informational notice", () => {
-    renderLogin({ route: "/login?flash=External+sign-in+session+expired" });
+    renderLogin({ route: "/login?flash=external_attempt_expired" });
 
     expect(screen.getByText("Sign-in update")).toBeInTheDocument();
-    expect(screen.getByText("External sign-in session expired")).toBeInTheDocument();
+    expect(screen.getByText("External sign-in session expired. Try again.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["account_disabled", "Your company has been disabled. Contact your administrator."],
+    ["user_disabled", "Your account has been disabled. Contact your administrator."],
+  ])("explains a sign-in refused because of %s", (code, message) => {
+    renderLogin({ route: `/login?flash=${code}` });
+
+    expect(screen.getByText("Sign-in update")).toBeInTheDocument();
+    expect(screen.getByText(message)).toBeInTheDocument();
   });
 
   it("redirects an existing authenticated session to the safe requested route", () => {
@@ -816,14 +1002,9 @@ describe("normalizeFlashMessage", () => {
     expect(normalizeFlashMessage("   ")).toBe("");
   });
 
-  it("converts plus signs to spaces and trims", () => {
-    expect(normalizeFlashMessage("External+sign-in+session+expired")).toBe(
-      "External sign-in session expired",
-    );
-  });
-
-  it("caps message length to avoid oversized query payload rendering", () => {
-    const longMessage = "x".repeat(500);
-    expect(normalizeFlashMessage(longMessage)).toHaveLength(240);
+  it("ignores arbitrary text, oversized values and unknown codes", () => {
+    expect(normalizeFlashMessage("External+sign-in+session+expired")).toBe("");
+    expect(normalizeFlashMessage("x".repeat(500))).toBe("");
+    expect(normalizeFlashMessage("constructor")).toBe("");
   });
 });

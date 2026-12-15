@@ -21,6 +21,7 @@ import {
 import type { CanonicalJobDetailView } from "@/pages/jobs/detail/job-detail-view-model";
 import { firstStringFromUnknownValue, isTruthy, stringFromUnknownValue } from "@/lib/utils/unknown-values";
 import { ignoreAsyncResult } from "@/lib/utils/async";
+import { approvalAssignment, approvalDecisionErrorMessage, approvalWaitingForText } from "@/lib/auth/approval-assignment";
 import { ReadableDataFields } from "./readable-data-fields";
 import { archivedApprovalDestinations } from "./job-definition-graph";
 
@@ -54,6 +55,13 @@ export function approvalGateFromResponse(value: unknown): Entity {
       gate[key] = candidate;
     }
   }
+  // Who may decide (assigned approvers): the response may state it beside the payload.
+  if (typeof gate.can_decide !== "boolean" && typeof record.can_decide === "boolean") {
+    gate.can_decide = record.can_decide;
+  }
+  if (!Array.isArray(gate.approvers) && Array.isArray(record.approvers)) {
+    gate.approvers = record.approvers;
+  }
   return gate;
 }
 
@@ -84,6 +92,24 @@ export function approvalGateWithThreadFallback(
     resolved.thread_id = threadId;
   }
   return resolved;
+}
+
+export function withApprovalDecisionAuthority(
+  gate: Entity,
+  authority: JobApprovalPayload | undefined,
+  currentJobId: string,
+): Entity {
+  // Stream frames describe the gate. Only the caller's own matching response
+  // establishes who may decide, and its fields cannot follow a different gate.
+  const display = { ...gate };
+  Reflect.deleteProperty(display, "can_decide");
+  Reflect.deleteProperty(display, "approvers");
+  const gateId = firstReadableText(gate.approval_id);
+  if (!gateId || authority?.approval_id !== gateId || authority.job_id !== currentJobId ||
+      typeof authority.can_decide !== "boolean") {
+    return display;
+  }
+  return { ...display, can_decide: authority.can_decide, approvers: authority.approvers };
 }
 
 export function approvalResponseFromStream(
@@ -775,8 +801,11 @@ function StatefulReviewWorkspacePanel({
     workspace.approval_id,
     approvalGate.approval_id,
   );
+  const assignment = approvalAssignment(approvalGate, workspace);
+  const unavailableReason = decisionUnavailableReason
+    || (assignment.canDecide ? "" : approvalWaitingForText(assignment.approvers, t));
   const canDecide =
-    canMutate && !decisionUnavailableReason && !workspace.read_only;
+    canMutate && !unavailableReason && !workspace.read_only;
   const rejectRequiresComment = Boolean(
     workspace.comment_required_on_reject,
   );
@@ -801,7 +830,7 @@ function StatefulReviewWorkspacePanel({
     }
     if (!canDecide) {
       setError(
-        decisionUnavailableReason ||
+        unavailableReason ||
           t("react.jobs.viewer_mode_is_read_only_an_operator_or_admin_has_to_decide_this_gate", "Viewer mode is read-only. An operator or admin has to decide this gate."),
       );
       return;
@@ -827,11 +856,7 @@ function StatefulReviewWorkspacePanel({
     try {
       await onSubmit(threadId, result.payload);
     } catch (submitError) {
-      setError(
-        submitError instanceof Error
-          ? submitError.message
-          : t("react.jobs.approval_request_failed", "Approval request failed."),
-      );
+      setError(approvalDecisionErrorMessage(submitError, t));
     } finally {
       setPendingMode(null);
     }
@@ -858,13 +883,15 @@ function StatefulReviewWorkspacePanel({
       data-testid="job-review-workspace-body"
     >
       <ReviewWorkspaceHeader intro={intro} stage={stage} title={title} />
-      <ReviewLoadingNotice isLoading={isLoading && !threadId} />
+      <ReviewLoadingNotice isLoading={isLoading} />
       <ReviewWorkspaceContent kind={kind} workspace={workspace} />
-      <ReviewDecisionControls
+      {/* Who may decide arrives with the gate: no controls until it has loaded,
+          or a person the step is not assigned to sees them flash. */}
+      {isLoading ? null : <ReviewDecisionControls
         answer={answer}
         canDecide={canDecide}
         comment={comment}
-        decisionUnavailableReason={decisionUnavailableReason}
+        decisionUnavailableReason={unavailableReason}
         error={error}
         kind={kind}
         overrideContent={overrideContent}
@@ -877,7 +904,7 @@ function StatefulReviewWorkspacePanel({
         setOverrideContent={setOverrideContent}
         submit={submit}
         workspace={workspace}
-      />
+      />}
     </div>
   );
 }

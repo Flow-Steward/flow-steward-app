@@ -153,7 +153,14 @@ def _operation_row_from_tool_function(
     }
 
 
-def _enabled_registry_tools(db) -> list[dict[str, Any]]:
+def _enabled_registry_tools(db, *, account_id: str = "") -> list[dict[str, Any]]:
+    """Enabled tools the account sees: its own and platform tools (ADR 0084, section 11).
+
+    Without an account, those of the bound account; with neither, every tool.
+    """
+    from core.application.registry.catalog_owner import acting_account, row_owner_key
+
+    owner = acting_account(account_id)
     list_tools = getattr(db, "list_tools", None)
     if not callable(list_tools):
         return []
@@ -166,7 +173,11 @@ def _enabled_registry_tools(db) -> list[dict[str, Any]]:
         return []
 
     return [
-        tool for tool in tools if isinstance(tool, dict) and str(tool.get("tool_id") or "").strip()
+        tool
+        for tool in tools
+        if isinstance(tool, dict)
+        and str(tool.get("tool_id") or "").strip()
+        and (not owner or row_owner_key(tool) in {owner, ""})
     ]
 
 
@@ -207,7 +218,7 @@ def _registry_tool_operation_index(
     ready_ids = _registry_tool_ids_ready_for_account(db, requested_ids, account_id=account_id)
     tools = [
         tool
-        for tool in _enabled_registry_tools(db)
+        for tool in _enabled_registry_tools(db, account_id=account_id)
         if str(tool.get("tool_id") or "").strip() in ready_ids
     ]
 
@@ -243,7 +254,7 @@ def _registry_tool_connector_rows(
     """Enabled registry tools as catalog rows; built-in names follow ``locale``."""
     from core.application.settings.ui_i18n import ui_messages_for_locale
 
-    tools = _enabled_registry_tools(db)
+    tools = _enabled_registry_tools(db, account_id=account_id)
     mcp_tool_ids = {
         str(tool.get("tool_id") or "").strip()
         for tool in tools

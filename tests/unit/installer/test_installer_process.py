@@ -43,6 +43,37 @@ def _ready_process_tree_command(pid_path: Path) -> str:
     )
 
 
+def _wait_for_process_tree_before_timeout(monkeypatch: pytest.MonkeyPatch, pid_path: Path) -> None:
+    # Start the executor timeout only after the child tree has
+    # installed its signal handlers; Python startup is not the behavior under test.
+    from core.infrastructure.installer import process as process_module
+
+    real_popen = subprocess.Popen
+    real_monotonic = time.monotonic
+    start = real_monotonic()
+    shift = [0.0]
+
+    def ready_popen(*args, **kwargs):
+        child = real_popen(*args, **kwargs)
+        deadline = real_monotonic() + 10
+        while not pid_path.is_file() and real_monotonic() < deadline:
+            time.sleep(0.01)
+        if not pid_path.is_file():
+            with suppress(ProcessLookupError):
+                os.killpg(child.pid, signal.SIGKILL)
+            child.wait(timeout=5)
+            pytest.fail("child process tree did not become ready")
+        shift[0] = real_monotonic() - start
+        return child
+
+    monkeypatch.setattr(process_module.subprocess, "Popen", ready_popen)
+    monkeypatch.setattr(
+        process_module,
+        "time",
+        SimpleNamespace(monotonic=lambda: real_monotonic() - shift[0], sleep=time.sleep),
+    )
+
+
 @pytest.mark.parametrize(
     "proc_fault", ["read-denied", "iteration-denied", "malformed", "bad-group"]
 )
@@ -76,34 +107,7 @@ def test_timeout_cleanup_survives_unknown_proc_visibility(
 
     monkeypatch.setattr(Path, "read_text", read_text)
     monkeypatch.setattr(Path, "iterdir", iterdir)
-    # Start the executor's two-second timeout only after the child tree has
-    # installed its signal handlers; Python startup is not the behavior under test.
-    from core.infrastructure.installer import process as process_module
-
-    real_popen = subprocess.Popen
-    real_monotonic = time.monotonic
-    start = real_monotonic()
-    shift = [0.0]
-
-    def ready_popen(*args, **kwargs):
-        child = real_popen(*args, **kwargs)
-        deadline = real_monotonic() + 10
-        while not pid_path.is_file() and real_monotonic() < deadline:
-            time.sleep(0.01)
-        if not pid_path.is_file():
-            with suppress(ProcessLookupError):
-                os.killpg(child.pid, signal.SIGKILL)
-            child.wait(timeout=5)
-            pytest.fail("child process tree did not become ready")
-        shift[0] = real_monotonic() - start
-        return child
-
-    monkeypatch.setattr(process_module.subprocess, "Popen", ready_popen)
-    monkeypatch.setattr(
-        process_module,
-        "time",
-        SimpleNamespace(monotonic=lambda: real_monotonic() - shift[0], sleep=time.sleep),
-    )
+    _wait_for_process_tree_before_timeout(monkeypatch, pid_path)
     try:
         executor = SubprocessExecutor()
         command = [sys.executable, "-c", _ready_process_tree_command(pid_path)]
@@ -217,30 +221,28 @@ def test_sigint_stops_the_executor_process_group_within_bound(tmp_path: Path) ->
         _assert_process_stopped(pid)
 
 
-def test_timeout_stops_the_executor_process_group_without_orphans(tmp_path: Path) -> None:
+def test_timeout_stops_the_executor_process_group_without_orphans(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     pid_path = tmp_path / "timeout-process-tree.txt"
-    child = (
-        "import os, signal, subprocess, sys, time; "
-        "signal.signal(signal.SIGTERM, signal.SIG_IGN); "
-        "grandchild=subprocess.Popen([sys.executable, '-c', "
-        "'import signal,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(300)']); "
-        f"open({str(pid_path)!r}, 'w').write(f'{{os.getpid()}} {{grandchild.pid}}'); "
-        "time.sleep(300)"
-    )
+    _wait_for_process_tree_before_timeout(monkeypatch, pid_path)
 
-    _raises_callable_80_1 = SubprocessExecutor().run
-    with pytest.raises(TimeoutError, match="Process exceeded"):
-        _raises_callable_80_1([sys.executable, "-c", child], timeout_seconds=0.5)
-
-    assert pid_path.is_file()
-    pids = tuple(map(int, pid_path.read_text(encoding="utf-8").split()))
     try:
+        with pytest.raises(TimeoutError, match="Process exceeded"):
+            SubprocessExecutor().run(
+                [sys.executable, "-c", _ready_process_tree_command(pid_path)],
+                timeout_seconds=0.5,
+            )
+
+        pids = tuple(map(int, pid_path.read_text(encoding="utf-8").split()))
+        assert len(pids) == 2
         for pid in pids:
             _assert_process_stopped(pid)
     finally:
-        for pid in pids:
+        if pid_path.is_file():
+            leader = int(pid_path.read_text(encoding="utf-8").split()[0])
             with suppress(ProcessLookupError):
-                os.kill(pid, signal.SIGKILL)
+                os.killpg(leader, signal.SIGKILL)
 
 
 def test_timeout_is_enforced_when_child_flushes_partial_line_without_newline() -> None:

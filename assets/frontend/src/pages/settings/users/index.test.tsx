@@ -5,22 +5,42 @@ import { interpolate } from "@/lib/i18n/interpolate";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 
+import { AuthContext, type AuthContextValue } from "@/lib/auth/context";
 import { useAuth } from "@/lib/auth/useAuth";
 import { permissionsForRoles } from "@/test/role-permissions";
 import { SettingsUsersPage } from "@/pages/settings/users";
 import type { UserRecord } from "@/pages/settings/shared/types";
 import {
+  addAccountMember,
+  cancelAccountInvitation,
+  fetchSentAccountInvitations,
   createUser,
   deleteUser,
   fetchAccountsCollection,
   fetchUsersCollection,
+  inviteAccountMember,
+  removeAccountMember,
+  searchAccountMemberCandidates,
   unlockUser,
   updateUser,
   updateUserAuthenticator,
 } from "@/pages/settings/shared/api";
+import {
+  answerOwnershipTransfer,
+  fetchAccountOwner,
+  offerOwnershipTransfer,
+  type AccountOwnerState,
+} from "@/pages/settings/users/owner-transfer-api";
 
 vi.mock("@/lib/auth/useAuth", () => ({ useAuth: vi.fn() }));
 vi.mock("@/pages/settings/shared/api", () => ({
+  addAccountMember: vi.fn(),
+  cancelAccountInvitation: vi.fn(),
+  fetchSentAccountInvitations: vi.fn(),
+  SENT_INVITATIONS_QUERY_KEY: ["settings", "users", "invitations"],
+  inviteAccountMember: vi.fn(),
+  removeAccountMember: vi.fn(),
+  searchAccountMemberCandidates: vi.fn(),
   createUser: vi.fn(),
   deleteUser: vi.fn(),
   fetchAccountsCollection: vi.fn(),
@@ -31,6 +51,19 @@ vi.mock("@/pages/settings/shared/api", () => ({
   updateUser: vi.fn(),
   updateUserAuthenticator: vi.fn(),
 }));
+vi.mock("@/pages/settings/users/owner-transfer-api", async () => {
+  const { useQuery } = await import("@tanstack/react-query");
+  const fetchAccountOwner = vi.fn();
+  return {
+    ACCOUNT_OWNER_QUERY_KEY: ["settings", "users", "owner"],
+    answerOwnershipTransfer: vi.fn(),
+    cancelOwnershipTransfer: vi.fn(),
+    fetchAccountOwner,
+    offerOwnershipTransfer: vi.fn(),
+    useAccountOwner: (enabled: boolean) =>
+      useQuery({ queryKey: ["settings", "users", "owner"], queryFn: () => fetchAccountOwner(), enabled }),
+  };
+});
 
 const mockedUseAuth = vi.mocked(useAuth);
 const mockedCreateUser = vi.mocked(createUser);
@@ -40,6 +73,19 @@ const mockedFetchUsersCollection = vi.mocked(fetchUsersCollection);
 const mockedUnlockUser = vi.mocked(unlockUser);
 const mockedUpdateUser = vi.mocked(updateUser);
 const mockedUpdateUserAuthenticator = vi.mocked(updateUserAuthenticator);
+const mockedAddAccountMember = vi.mocked(addAccountMember);
+const mockedRemoveAccountMember = vi.mocked(removeAccountMember);
+const mockedSearchCandidates = vi.mocked(searchAccountMemberCandidates);
+const mockedInviteAccountMember = vi.mocked(inviteAccountMember);
+const mockedFetchSentInvitations = vi.mocked(fetchSentAccountInvitations);
+const mockedCancelInvitation = vi.mocked(cancelAccountInvitation);
+const mockedFetchAccountOwner = vi.mocked(fetchAccountOwner);
+const mockedOfferOwnershipTransfer = vi.mocked(offerOwnershipTransfer);
+const mockedAnswerOwnershipTransfer = vi.mocked(answerOwnershipTransfer);
+
+function ownerState(state: Partial<AccountOwnerState> = {}): AccountOwnerState {
+  return { owner_user_id: "", owner_name: "", is_owner: false, pending_transfer: null, transfer_is_for_me: false, ...state };
+}
 
 const mayaRecord = { id: "u1", email: "maya@example.com", username: "maya@example.com", display_name: "Maya Chen", roles: ["operator"], is_active: true, must_change_password: false, account_id: "acc-1", account_ids: ["acc-1"] };
 
@@ -74,9 +120,14 @@ function authValue(roles = ["admin"]) {
   };
 }
 
-function renderUsersPage(initialEntry = "/settings/users", locale: "en" | "lt" = "en") {
+function renderUsersPage(initialEntry = "/settings/users", locale: "en" | "lt" = "en", auth: AuthContextValue | null = null) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<I18nContext.Provider value={{ ...fallbackContext, locale, messages: {}, t: (key, text = "", params) => interpolate(locale === "lt" && key === "react.settings.users_count" ? "Naudotojų: {count}" : text, params) }}><QueryClientProvider client={queryClient}><MemoryRouter initialEntries={[initialEntry]}><SettingsUsersPage /></MemoryRouter></QueryClientProvider></I18nContext.Provider>);
+  const translations: Record<string, string> = locale === "lt" ? {
+    "react.settings.users_count": "Naudotojų: {count}",
+    "react.settings.role_admin": "Administratorius",
+    "react.settings.role_company_admin": "Įmonės administratorius",
+  } : {};
+  return render(<I18nContext.Provider value={{ ...fallbackContext, locale, messages: {}, t: (key, text = "", params) => interpolate(translations[key] ?? text, params) }}><QueryClientProvider client={queryClient}><MemoryRouter initialEntries={[initialEntry]}><AuthContext.Provider value={auth}><SettingsUsersPage /></AuthContext.Provider></MemoryRouter></QueryClientProvider></I18nContext.Provider>);
 }
 
 describe("SettingsUsersPage", () => {
@@ -85,7 +136,177 @@ describe("SettingsUsersPage", () => {
     mockedUseAuth.mockReturnValue(authValue());
     mockedFetchAccountsCollection.mockResolvedValue([{ id: "acc-1", name: "Flow Steward" }]);
     mockedFetchUsersCollection.mockResolvedValue(userPage());
+    mockedFetchSentInvitations.mockResolvedValue([]);
     mockedUpdateUserAuthenticator.mockReset();
+    mockedFetchAccountOwner.mockResolvedValue(ownerState());
+  });
+
+  it("filters a deep link and marks only the matching user row", async () => {
+    const email = "maya+work@example.com";
+    mockedFetchUsersCollection.mockResolvedValue(userPage([
+      { ...mayaRecord, email, is_active: false },
+      { ...mayaRecord, id: "u2", email, is_active: false, display_name: "Another Maya" },
+    ]));
+    renderUsersPage(`/settings/users?search=${encodeURIComponent(email)}&status=inactive&focus_user=u1`);
+
+    await waitFor(() => expect(screen.getByRole("row", { name: /Maya Chen/ })).toHaveAttribute("aria-current", "true"));
+    expect(screen.getByRole("row", { name: /Another Maya/ })).not.toHaveAttribute("aria-current");
+    expect(mockedFetchUsersCollection).toHaveBeenCalledWith(expect.objectContaining({ search: email, status: "inactive" }));
+  });
+
+  it("selects a module Status view and projects only its page of users", async () => {
+    const user = userEvent.setup();
+    const label = "Needs review";
+    const viewKey = "fixture_directory";
+    const path = "/api/modules/fixture/notices";
+    const originalAuth = authValue();
+    mockedUseAuth.mockReturnValue({
+      ...originalAuth,
+      session: { ...originalAuth.session, settings_pages: [
+        { page_key: viewKey, path: "/settings/fixture", title: "Fixture", notification_feed_path: path, user_directory_filter_label: label },
+      ] },
+    });
+    const first = { ...mayaRecord, id: "bc9b064f-0bf4-4eed-8655-2115bd58e300", is_active: false };
+    const next = { ...mayaRecord, id: "bc9b064f-0bf4-4eed-8655-2115bd58e301", display_name: "Maya Smith", is_active: false };
+    const unrelated = Array.from({ length: 50 }, (_, index) => ({
+      ...mayaRecord, id: `unrelated-${index}`, display_name: `Unrelated ${index}`, is_active: false,
+    }));
+    mockedFetchUsersCollection.mockImplementation(async (_filters, options) => {
+      if (!options?.userIds) return userPage(unrelated);
+      return userPage([first, next].filter(({ id }) => options.userIds?.includes(id)));
+    });
+    const originalFetch = globalThis.fetch;
+    const sourceQueries: URLSearchParams[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname !== path) return originalFetch(input, init);
+      sourceQueries.push(url.searchParams);
+      const offset = Number(url.searchParams.get("offset"));
+      return Response.json({ items: [{ user_id: offset ? next.id : first.id }], total: 6 });
+    }));
+
+    try {
+      renderUsersPage("/settings/users?search=Maya&role=operator");
+      await screen.findByText("Unrelated 0");
+      await user.click(screen.getByRole("button", { name: "Add filter" }));
+      await user.click(screen.getByRole("menuitem", { name: "Status" }));
+      await user.click(screen.getByRole("menuitem", { name: label }));
+
+      const row = await screen.findByRole("row", { name: /Maya Chen/ });
+      expect(within(row).getByText(label)).toBeVisible();
+      expect(within(row).queryByText("Inactive")).not.toBeInTheDocument();
+      expect(screen.queryByText("Unrelated 0")).not.toBeInTheDocument();
+      expect(Object.fromEntries(sourceQueries[0])).toEqual({ limit: "5", offset: "0", search: "Maya", role: "operator" });
+      expect(mockedFetchUsersCollection).toHaveBeenLastCalledWith(
+        expect.objectContaining({ page: 1, perPage: 5, role: "operator", status: "" }),
+        expect.objectContaining({ userIds: [first.id] }),
+      );
+
+      await user.click(screen.getByRole("button", { name: "Next page" }));
+      await waitFor(() => expect(screen.getByRole("row", { name: /Maya Smith/ })).toHaveTextContent(label));
+      expect(sourceQueries.at(-1)?.get("offset")).toBe("5");
+      expect(mockedFetchUsersCollection).toHaveBeenLastCalledWith(
+        expect.objectContaining({ page: 1 }),
+        expect.objectContaining({ userIds: [next.id] }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("pins a focused directory request and drops a person whose status changed during projection", async () => {
+    const id = "bc9b064f-0bf4-4eed-8655-2115bd58e300";
+    const path = "/api/modules/fixture/notices";
+    const originalAuth = authValue();
+    mockedUseAuth.mockReturnValue({
+      ...originalAuth,
+      session: { ...originalAuth.session, settings_pages: [
+        { page_key: "fixture_directory", path: "/settings/fixture", title: "Fixture", notification_feed_path: path, user_directory_filter_label: "Needs review" },
+      ] },
+    });
+    mockedFetchUsersCollection.mockResolvedValue(userPage([{ ...mayaRecord, id, is_active: true }]));
+    const originalFetch = globalThis.fetch;
+    const sourceQueries: URLSearchParams[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname !== path) return originalFetch(input, init);
+      expect(new Headers(init?.headers).get("x-fs-expected-account")).toBe("acc-1");
+      sourceQueries.push(url.searchParams);
+      return Response.json({ items: [{ user_id: id, is_active: false }], total: 1 });
+    }));
+
+    try {
+      renderUsersPage(`/settings/users?user_view=fixture_directory&search=Maya&focus_user=${id}`);
+      await waitFor(() => expect(screen.getByText("No users match these filters")).toBeVisible());
+      expect(sourceQueries[0]?.get("user_id")).toBe(id);
+      expect(mockedFetchUsersCollection).toHaveBeenLastCalledWith(
+        expect.objectContaining({ search: "Maya" }),
+        expect.objectContaining({ userIds: [id], accountId: "acc-1" }),
+      );
+      expect(screen.queryByText("Maya Chen")).not.toBeInTheDocument();
+
+      const user = userEvent.setup();
+      await user.clear(screen.getByRole("searchbox", { name: "Search users" }));
+      await waitFor(() => expect(sourceQueries.at(-1)?.get("user_id")).toBeNull());
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps an unavailable directory view empty without loading all users", async () => {
+    renderUsersPage("/settings/users?user_view=missing_directory&focus_user=u1");
+
+    await waitFor(() => expect(screen.getByText("This user view is unavailable")).toBeVisible());
+    expect(mockedFetchUsersCollection).not.toHaveBeenCalled();
+    expect(screen.queryByText("Maya Chen")).not.toBeInTheDocument();
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Return to users" }));
+    await waitFor(() => expect(screen.getByText("Maya Chen")).toBeVisible());
+  });
+
+  it("lists pending invitations with the email as typed and cancels one (ADR 0085)", async () => {
+    const user = userEvent.setup();
+    let open = [
+      { id: "inv-1", email: "Sam@Other.example", role: "operator", invited_by: "Admin", expires_at: "2026-12-11T10:00:00Z" },
+    ];
+    mockedFetchSentInvitations.mockImplementation(async () => open);
+    mockedCancelInvitation.mockImplementation(async () => {
+      open = [];
+      return { id: "inv-1", status: "cancelled" };
+    });
+    renderUsersPage();
+
+    const section = await screen.findByRole("table", { name: "Pending invitations" });
+    expect(within(section).getByText("Sam@Other.example")).toBeInTheDocument();
+    expect(within(section).getByText("Operator")).toBeInTheDocument();
+    expect(within(section).getByText("Admin")).toBeInTheDocument();
+    await user.click(within(section).getByRole("button", { name: "Cancel the invitation to Sam@Other.example" }));
+
+    await waitFor(() => expect(mockedCancelInvitation).toHaveBeenCalledWith("inv-1"));
+    await waitFor(() => expect(screen.getByText("The invitation to Sam@Other.example was cancelled.")).toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByTestId("pending-invitations")).not.toBeInTheDocument());
+  });
+
+  it("shows no pending invitations section when nothing waits", async () => {
+    renderUsersPage();
+    await screen.findByText("Maya Chen");
+    await waitFor(() => expect(mockedFetchSentInvitations).toHaveBeenCalled());
+    expect(screen.queryByTestId("pending-invitations")).not.toBeInTheDocument();
+  });
+
+  it("refreshes the pending invitations after sending one", async () => {
+    const user = userEvent.setup();
+    mockedSearchCandidates.mockResolvedValue([]);
+    mockedInviteAccountMember.mockResolvedValue({ status: "ok", message: "If this person exists, they will get an invitation" });
+    renderUsersPage();
+    await waitFor(() => expect(mockedFetchSentInvitations).toHaveBeenCalledTimes(1));
+
+    await user.click(await screen.findByRole("button", { name: "Add an existing person" }));
+    const dialog = screen.getByRole("dialog", { name: "Add an existing person" });
+    await user.type(within(dialog).getByRole("searchbox", { name: "Find a person" }), "nobody@x.example");
+    await user.click(await within(dialog).findByRole("button", { name: "Send invitation" }));
+
+    await waitFor(() => expect(mockedFetchSentInvitations).toHaveBeenCalledTimes(2));
   });
 
   it("localizes the settled user count without changing owner profile values", async () => {
@@ -102,6 +323,7 @@ describe("SettingsUsersPage", () => {
     await waitFor(() => expect(screen.getByText("Administrator access required")).toBeInTheDocument());
     expect(mockedFetchUsersCollection).not.toHaveBeenCalled();
     expect(mockedFetchAccountsCollection).not.toHaveBeenCalled();
+    expect(mockedFetchSentInvitations).not.toHaveBeenCalled();
   });
 
   it("serializes server-owned search state through the filter-complete query", async () => {
@@ -180,6 +402,30 @@ describe("SettingsUsersPage", () => {
     await waitFor(() => expect(screen.getByText("Mail warning user was added. User created, but the welcome email was not delivered. Check the email extension's connection.")).toBeInTheDocument());
   });
 
+  it("invites instead of creating when the address is taken, and shows the link once (ADR 0085, C2)", async () => {
+    const user = userEvent.setup();
+    mockedCreateUser.mockResolvedValue({
+      status: "ok",
+      message: "If this person exists, they will get an invitation",
+      delivery: "link",
+      invitation_link: "https://fs.example/invitations/tok-1",
+    });
+    renderUsersPage();
+
+    await user.click(await screen.findByRole("button", { name: "Add user" }));
+    const dialog = screen.getByRole("dialog", { name: "Add user" });
+    await user.type(within(dialog).getByPlaceholderText("e.g. Alex Morgan"), "Someone");
+    await user.type(within(dialog).getByRole("textbox", { name: "Email address" }), "taken@example.com");
+    await user.type(within(dialog).getByLabelText("Temporary password"), "temporary-pass");
+    await user.click(within(dialog).getByRole("button", { name: "Add user" }));
+
+    await waitFor(() => expect(screen.getByText("If this person exists, they will get an invitation.")).toBeInTheDocument());
+    expect(screen.queryByText("Someone was added.")).not.toBeInTheDocument();
+    expect(screen.getByText("https://fs.example/invitations/tok-1")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Hide" }));
+    expect(screen.queryByText("https://fs.example/invitations/tok-1")).not.toBeInTheDocument();
+  });
+
   it("keeps password-change policy explicit in the set-password dialog", async () => {
     const user = userEvent.setup();
     renderUsersPage();
@@ -201,14 +447,14 @@ describe("SettingsUsersPage", () => {
     await user.click(await screen.findByRole("button", { name: "Actions for Maya Chen" }));
     await user.click(screen.getByRole("menuitem", { name: "Require password reset" }));
     const resetDialog = await screen.findByRole("alertdialog", { name: "Require a password reset for Maya Chen?" });
-    expect(within(resetDialog).getByText("Maya must choose a new password at next sign-in. Other active sessions will be revoked.")).toBeVisible();
+    expect(within(resetDialog).getByText("Maya Chen must choose a new password at next sign-in. Other active sessions will be revoked.")).toBeVisible();
     expect(within(resetDialog).getByText("All other sessions will end.")).toBeVisible();
     await user.click(within(resetDialog).getByRole("button", { name: "Close password reset confirmation" }));
 
     await user.click(screen.getByRole("button", { name: "Actions for Maya Chen" }));
     await user.click(screen.getByRole("menuitem", { name: "Deactivate user" }));
     const deactivateDialog = await screen.findByRole("alertdialog", { name: "Deactivate Maya Chen?" });
-    expect(within(deactivateDialog).getByText("Maya will no longer be able to sign in. Existing roles are retained.")).toBeVisible();
+    expect(within(deactivateDialog).getByText("Maya Chen will no longer be able to sign in. Existing roles are retained.")).toBeVisible();
     expect(within(deactivateDialog).getByText("Sign-in access stops immediately.")).toBeVisible();
     expect(within(deactivateDialog).getByRole("button", { name: "Close deactivate user confirmation" })).toBeVisible();
   });
@@ -222,6 +468,7 @@ describe("SettingsUsersPage", () => {
     await user.click(screen.getByRole("menuitem", { name: "Delete user" }));
 
     const dialog = await screen.findByRole("alertdialog", { name: "Delete Maya Chen?" });
+    expect(within(dialog).getByText("Maya Chen will be removed from the user inventory. Historical workflow, job, and audit records are retained.")).toBeVisible();
     expect(within(dialog).getByText(/sessions and personal access tokens will be revoked/i)).toBeVisible();
     expect(mockedDeleteUser).not.toHaveBeenCalled();
 
@@ -347,6 +594,31 @@ describe("SettingsUsersPage", () => {
     expect(screen.queryByText(/cleared for Maya/)).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["without module metadata", false],
+    ["with stale module metadata", true],
+  ] as const)("keeps the Core user table and role editor %s", async (_label, staleMetadata) => {
+    const user = userEvent.setup();
+    const auth = authValue();
+    const session = {
+      ...auth.session,
+      // Supply metadata for any feature this Core page tries to read.
+      feature_flags: staleMetadata ? new Proxy({}, { get: () => true }) : {},
+      feature_endpoints: staleMetadata ? new Proxy({}, { get: () => "/api/modules/example" }) : {},
+    };
+    mockedUseAuth.mockReturnValue({ ...auth, session });
+    renderUsersPage(undefined, undefined, { ...auth, session });
+
+    const table = await screen.findByRole("table", { name: "Users and access" });
+    expect(within(table).getByRole("columnheader", { name: "Role here" })).toBeInTheDocument();
+    expect(within(table).queryByRole("columnheader", { name: "Project access" })).not.toBeInTheDocument();
+    await user.click(await within(table).findByRole("button", { name: "Actions for Maya Chen" }));
+    await user.click(screen.getByRole("menuitem", { name: "Edit access" }));
+    const dialog = screen.getByRole("dialog", { name: "Edit access for Maya Chen" });
+    expect(within(dialog).getByRole("button", { name: "Save changes" })).toBeInTheDocument();
+    expect(within(dialog).queryByText("Project access", { exact: true })).not.toBeInTheDocument();
+  });
+
   it("keeps edit open for a blank name and only succeeds when the returned name matches", async () => {
     const user = userEvent.setup();
     mockedUpdateUser.mockResolvedValue({
@@ -413,6 +685,33 @@ describe("SettingsUsersPage", () => {
     await waitFor(() => expect(screen.getByText("Access for Maya Chen was updated.")).toBeInTheDocument());
   });
   // ADR 0076 §7: a user holds one system role; the form offers one of three.
+  it.each([true, false])("keeps ownership independent and uses the scoped label when configured (%s)", async (optedIn) => {
+    const original = authValue();
+    mockedUseAuth.mockReturnValue({
+      ...original,
+      session: { ...original.session, account_admin_labels: optedIn ? {
+        installation: "Installation administrator", account: "Company administrator",
+        installation_account_id: "installation",
+      } : undefined },
+    });
+    const owner = { ...mayaRecord, id: "owner-1", roles: ["admin"] };
+    mockedFetchUsersCollection.mockResolvedValue(userPage([owner]));
+    mockedFetchAccountOwner.mockResolvedValue(ownerState({ owner_user_id: owner.id }));
+    const expected = optedIn ? "Įmonės administratorius" : "Administratorius";
+    renderUsersPage("/settings/users", "lt");
+
+    await waitFor(() => {
+      const row = within(screen.getByRole("row", { name: /Maya Chen/ }));
+      expect(row.getByText(expected)).toBeVisible();
+      expect(row.getByTestId("user-owner-badge")).toHaveTextContent("Owner");
+    });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Add user" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Add user" }));
+    await user.click(dialog.getByText(expected));
+    expect(dialog.getByRole("form", { name: "Add user form" })).toHaveFormValues({ "user-role": "admin" });
+  });
+
   it("offers one role out of three, each with what it can do", async () => {
     const user = userEvent.setup();
     renderUsersPage();
@@ -460,5 +759,233 @@ describe("SettingsUsersPage", () => {
 
     expect(within(dialog).getByRole("radio", { name: /Operator/ })).toBeChecked();
     expect(within(dialog).getByRole("radio", { name: /Viewer/ })).not.toBeChecked();
+  });
+  it("lists each person with their role in this company", async () => {
+    renderUsersPage();
+    const table = await screen.findByRole("table", { name: "Users and access" });
+    expect(within(table).getByRole("columnheader", { name: "Role here" })).toBeInTheDocument();
+    await waitFor(() => expect(within(table).getByText("Operator")).toBeInTheDocument());
+  });
+
+  it("says when a listed person has no role in this company", async () => {
+    mockedFetchUsersCollection.mockResolvedValue(userPage([{ ...mayaRecord, roles: [] }]));
+    renderUsersPage();
+    const table = await screen.findByRole("table", { name: "Users and access" });
+    await waitFor(() => expect(within(table).getByText("No role here")).toBeInTheDocument());
+  });
+
+  it("adds an existing person to this company with the chosen role", async () => {
+    const user = userEvent.setup();
+    mockedSearchCandidates.mockResolvedValue([{ id: "u9", email: "lina@example.com", display_name: "Lina Park" }]);
+    mockedAddAccountMember.mockResolvedValue({ user_id: "u9", account_id: "acc-1", role: "operator" });
+    renderUsersPage();
+
+    await user.click(await screen.findByRole("button", { name: "Add an existing person" }));
+    const dialog = screen.getByRole("dialog", { name: "Add an existing person" });
+    await user.type(within(dialog).getByRole("searchbox", { name: "Find a person" }), "lina");
+
+    // One match is the person: there is nothing to pick between.
+    await waitFor(() => expect(within(dialog).getByTestId("existing-person-match")).toHaveTextContent("Lina Park"));
+    expect(mockedSearchCandidates).toHaveBeenLastCalledWith("lina");
+    expect(within(dialog).queryByRole("radio", { name: /Lina Park/ })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("radio", { name: /Viewer/ })).toBeChecked();
+    await user.click(within(dialog).getByText("Operator"));
+    await user.click(within(dialog).getByRole("button", { name: "Add to this company" }));
+
+    await waitFor(() => expect(mockedAddAccountMember).toHaveBeenCalledWith("u9", "operator"));
+    await waitFor(() => expect(screen.getByText("Lina Park was added to this company.")).toBeInTheDocument());
+  });
+
+  it("adds a chosen person of the managed companies by their role only", async () => {
+    const user = userEvent.setup();
+    mockedSearchCandidates.mockResolvedValue([
+      { id: "u9", email: "lina@example.com", display_name: "Lina Park" },
+      { id: "u8", email: "lina.k@example.com", display_name: "Lina Kim" },
+    ]);
+    mockedAddAccountMember.mockResolvedValue({ user_id: "u9", account_id: "acc-1", role: "viewer" });
+    renderUsersPage();
+
+    await user.click(await screen.findByRole("button", { name: "Add an existing person" }));
+    const dialog = screen.getByRole("dialog", { name: "Add an existing person" });
+    await user.type(within(dialog).getByRole("searchbox", { name: "Find a person" }), "lina@example.com");
+    await waitFor(() => expect(within(dialog).getByRole("radio", { name: /Lina Park/ })).toBeInTheDocument());
+    await user.click(within(dialog).getByText("Lina Park"));
+    await user.click(within(dialog).getByRole("button", { name: "Add to this company" }));
+
+    await waitFor(() => expect(mockedAddAccountMember).toHaveBeenCalledWith("u9", "viewer"));
+    expect(mockedInviteAccountMember).not.toHaveBeenCalled();
+  });
+
+  it("invites a full email address nobody of the managed companies has (ADR 0085)", async () => {
+    const user = userEvent.setup();
+    mockedSearchCandidates.mockResolvedValue([]);
+    mockedInviteAccountMember.mockResolvedValue({
+      status: "ok",
+      message: "If this person exists, they will get an invitation",
+    });
+    renderUsersPage();
+
+    await user.click(await screen.findByRole("button", { name: "Add an existing person" }));
+    const dialog = screen.getByRole("dialog", { name: "Add an existing person" });
+    await user.type(within(dialog).getByRole("searchbox", { name: "Find a person" }), "sam@other.example");
+    const send = await within(dialog).findByRole("button", { name: "Send invitation" });
+    await user.click(within(dialog).getByText("Operator"));
+    await user.click(send);
+
+    await waitFor(() => expect(mockedInviteAccountMember).toHaveBeenCalledWith("sam@other.example", "operator"));
+    expect(mockedAddAccountMember).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByText("If this person exists, they will get an invitation")).toBeInTheDocument());
+  });
+
+  it("shows the invitation link once when no email could send it (ADR 0085, C1)", async () => {
+    const user = userEvent.setup();
+    mockedSearchCandidates.mockResolvedValue([]);
+    mockedInviteAccountMember.mockResolvedValue({
+      status: "ok",
+      message: "If this person exists, they will get an invitation",
+      delivery: "link",
+      invitation_link: "https://fs.example/invitations/tok-9",
+    });
+    renderUsersPage();
+
+    await user.click(await screen.findByRole("button", { name: "Add an existing person" }));
+    const dialog = screen.getByRole("dialog", { name: "Add an existing person" });
+    await user.type(within(dialog).getByRole("searchbox", { name: "Find a person" }), "sam@other.example");
+    await user.click(await within(dialog).findByRole("button", { name: "Send invitation" }));
+
+    await waitFor(() => expect(screen.getByText("https://fs.example/invitations/tok-9")).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Copy invitation link" })).toBeInTheDocument();
+    expect(screen.getByText(/It is shown only now and works once\./)).toBeInTheDocument();
+    // The pending list never carries the link: it is shown only in this answer.
+    await user.click(screen.getByRole("button", { name: "Hide" }));
+    expect(screen.queryByText("https://fs.example/invitations/tok-9")).not.toBeInTheDocument();
+  });
+
+  it("shows no link when the invitation was emailed", async () => {
+    const user = userEvent.setup();
+    mockedSearchCandidates.mockResolvedValue([]);
+    mockedInviteAccountMember.mockResolvedValue({
+      status: "ok",
+      message: "If this person exists, they will get an invitation",
+      delivery: "email",
+    });
+    renderUsersPage();
+
+    await user.click(await screen.findByRole("button", { name: "Add an existing person" }));
+    const dialog = screen.getByRole("dialog", { name: "Add an existing person" });
+    await user.type(within(dialog).getByRole("searchbox", { name: "Find a person" }), "sam@other.example");
+    await user.click(await within(dialog).findByRole("button", { name: "Send invitation" }));
+
+    await waitFor(() => expect(screen.getByText("If this person exists, they will get an invitation")).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Copy invitation link" })).not.toBeInTheDocument();
+  });
+
+  it("offers no invitation for a name that is not an email address", async () => {
+    const user = userEvent.setup();
+    mockedSearchCandidates.mockResolvedValue([]);
+    renderUsersPage();
+
+    await user.click(await screen.findByRole("button", { name: "Add an existing person" }));
+    const dialog = screen.getByRole("dialog", { name: "Add an existing person" });
+    await user.type(within(dialog).getByRole("searchbox", { name: "Find a person" }), "sam");
+    await waitFor(() => expect(within(dialog).getByText(/No one found/)).toBeInTheDocument());
+    expect(within(dialog).queryByRole("button", { name: "Send invitation" })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Add to this company" })).toBeDisabled();
+  });
+
+  it("removes a person from this company only after confirmation", async () => {
+    const user = userEvent.setup();
+    mockedRemoveAccountMember.mockResolvedValue({ user_id: "u1", account_id: "acc-1" });
+    renderUsersPage();
+
+    await user.click(await screen.findByRole("button", { name: "Actions for Maya Chen" }));
+    await user.click(screen.getByRole("menuitem", { name: "Remove from this company" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Remove Maya Chen from this company?" });
+    expect(mockedRemoveAccountMember).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Remove from this company" }));
+
+    await waitFor(() => expect(mockedRemoveAccountMember).toHaveBeenCalledWith("u1"));
+    await waitFor(() => expect(screen.getByText("Maya Chen was removed from this company.")).toBeInTheDocument());
+    expect(mockedDeleteUser).not.toHaveBeenCalled();
+  });
+
+  it("shows why a removal was refused", async () => {
+    const user = userEvent.setup();
+    mockedRemoveAccountMember.mockRejectedValue(new Error("The last active administrator of this company cannot be removed: give another person the admin role here first"));
+    renderUsersPage();
+
+    await user.click(await screen.findByRole("button", { name: "Actions for Maya Chen" }));
+    await user.click(screen.getByRole("menuitem", { name: "Remove from this company" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Remove Maya Chen from this company?" });
+    await user.click(within(dialog).getByRole("button", { name: "Remove from this company" }));
+
+    await waitFor(() => expect(screen.getByText(/last active administrator of this company/)).toBeInTheDocument());
+  });
+
+  it("does not offer to remove yourself from this company", async () => {
+    const user = userEvent.setup();
+    mockedFetchUsersCollection.mockResolvedValue(userPage([{ ...mayaRecord, id: "admin-self", display_name: "Current Admin", roles: ["admin"] }]));
+    renderUsersPage();
+
+    await user.click(await screen.findByRole("button", { name: "Actions for Current Admin" }));
+
+    expect(screen.queryByRole("menuitem", { name: "Remove from this company" })).not.toBeInTheDocument();
+  });
+
+  describe("the company owner (ADR 0085)", () => {
+    const owner = { ...mayaRecord, id: "owner-1", display_name: "Olivia Owner", email: "olivia@example.com", roles: ["admin"] };
+    const freelancer = { ...mayaRecord, id: "admin-self", display_name: "Fred Freelancer", roles: ["admin"] };
+
+    it("marks the owner and offers nobody else the actions refused for them", async () => {
+      mockedFetchAccountOwner.mockResolvedValue(ownerState({ owner_user_id: "owner-1", owner_name: "Olivia Owner" }));
+      mockedFetchUsersCollection.mockResolvedValue(userPage([owner, freelancer]));
+      renderUsersPage();
+
+      await waitFor(() => expect(within(screen.getByRole("row", { name: /Olivia Owner/ })).getByTestId("user-owner-badge")).toHaveTextContent("Owner"));
+      expect(within(screen.getByRole("row", { name: /Fred Freelancer/ })).queryByTestId("user-owner-badge")).not.toBeInTheDocument();
+      // Nothing is offered on the owner's row: no role, name, sign-in or status change.
+      expect(screen.queryByRole("button", { name: "Actions for Olivia Owner" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Actions for Fred Freelancer" })).toBeInTheDocument();
+    });
+
+    it("lets the owner offer ownership to another administrator, who must accept", async () => {
+      const user = userEvent.setup();
+      const self = { ...owner, id: "admin-self" };
+      const admin = { ...mayaRecord, id: "u2", display_name: "Fred Freelancer", roles: ["admin"] };
+      mockedFetchAccountOwner.mockResolvedValue(ownerState({ owner_user_id: "admin-self", is_owner: true }));
+      mockedFetchUsersCollection.mockResolvedValue(userPage([self, admin, mayaRecord]));
+      mockedOfferOwnershipTransfer.mockResolvedValue({ status: "pending", transfer: { id: "t1", from_user_id: "admin-self", from_name: "Olivia Owner", to_user_id: "u2", to_name: "Fred Freelancer", expires_at: null } });
+      renderUsersPage();
+
+      // Only an active administrator can receive it.
+      await user.click(await screen.findByRole("button", { name: "Actions for Maya Chen" }));
+      expect(screen.queryByRole("menuitem", { name: "Transfer ownership" })).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Actions for Fred Freelancer" }));
+      await user.click(screen.getByRole("menuitem", { name: "Transfer ownership" }));
+      const dialog = await screen.findByRole("alertdialog", { name: "Transfer ownership to Fred Freelancer?" });
+      await user.click(within(dialog).getByRole("button", { name: "Transfer ownership" }));
+
+      await waitFor(() => expect(mockedOfferOwnershipTransfer).toHaveBeenCalledWith("u2"));
+      await waitFor(() => expect(screen.getByText("Ownership was offered to Fred Freelancer. You stay the owner until they accept.")).toBeInTheDocument());
+    });
+
+    it("shows the recipient the offer and accepts it", async () => {
+      const user = userEvent.setup();
+      mockedFetchAccountOwner.mockResolvedValue(ownerState({
+        owner_user_id: "owner-1",
+        owner_name: "Olivia Owner",
+        transfer_is_for_me: true,
+        pending_transfer: { id: "t1", from_user_id: "owner-1", from_name: "Olivia Owner", to_user_id: "admin-self", to_name: "Fred Freelancer", expires_at: null },
+      }));
+      mockedAnswerOwnershipTransfer.mockResolvedValue({ status: "accepted" });
+      mockedFetchUsersCollection.mockResolvedValue(userPage([owner, freelancer]));
+      renderUsersPage();
+
+      await waitFor(() => expect(screen.getByText("Olivia Owner offers you ownership of this company")).toBeInTheDocument());
+      await user.click(within(screen.getByTestId("owner-transfer-offer")).getByRole("button", { name: "Accept ownership" }));
+
+      await waitFor(() => expect(mockedAnswerOwnershipTransfer).toHaveBeenCalledWith("t1", true));
+      await waitFor(() => expect(screen.getByText("You are now the owner of this company.")).toBeInTheDocument());
+    });
   });
 });

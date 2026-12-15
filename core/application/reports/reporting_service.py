@@ -9,6 +9,7 @@ from typing import Any
 from uuid import UUID
 
 from core.application.auth.principal import coerce_optional_project_id
+from core.application.jobs.workflow_identity import resolve_job_workflow_id
 from core.application.management.errors import (
     ACCESS_DENIED_MESSAGE,
     ServiceError,
@@ -17,13 +18,15 @@ from core.application.management.errors import (
     ServiceUnavailableError,
     ServiceValidationError,
 )
-from core.application.management.guards import require_project_access
+from core.application.management.guards import (
+    require_permission_for_optional_project,
+    require_project_access,
+    require_project_permission,
+    workflow_in_scope_limit,
+)
 from core.application.management.scope import ScopeContext, normalize_scope
 from core.application.reports.analytics_service import AnalyticsService
-from core.application.reports.dashboard_metric_values import (
-    _dashboard_format_duration,
-    _dashboard_format_percent,
-)
+from core.application.reports.report_presentation import ReportPresentationMixin
 from core.application.reports.reporting_helpers import (
     _entity_id,
     _json_obj,
@@ -94,6 +97,10 @@ _LEGACY_ACCOUNTING_REPORT_TYPES = frozenset(
 )
 
 
+#: Generating a report; a limited person needs it in the report's project.
+_REPORT_WRITE_PERMISSION = "reports.write"
+
+
 def _contains_retired_accounting_fields(value: Any) -> bool:
     if isinstance(value, dict):
         return any(
@@ -106,7 +113,20 @@ def _contains_retired_accounting_fields(value: Any) -> bool:
     return False
 
 
-class ReportingService:
+def _require_report_workflow_in_scope(
+    scope: ScopeContext, project_id: Any, workflow_id: Any, *, not_found: bool
+) -> None:
+    """A project report of a project reached only through workflow grants (ADR 0076
+    section 8b) must be cut to one granted workflow: a whole-project report would
+    count the runs of every other workflow."""
+    if workflow_in_scope_limit(scope, project_id, str(workflow_id or "").strip() or None):
+        return
+    if not_found:
+        raise ServiceNotFoundError(REPORT_NOT_FOUND_MESSAGE)
+    raise ServiceForbiddenError(ACCESS_DENIED_MESSAGE)
+
+
+class ReportingService(ReportPresentationMixin):
     def __init__(
         self,
         *,
@@ -140,139 +160,6 @@ class ReportingService:
         return self._analytics.resolve_project_filter(
             scope, bl=self._logger_or_raise(), project_id=project_id
         )
-
-    @staticmethod
-    def _chart_directive(
-        *,
-        chart_type: str,
-        title: str,
-        dataset: dict[str, Any],
-        subtitle: str = "",
-        meta: dict[str, Any] | None = None,
-        empty_state: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
-        payload = {
-            "type": "chart",
-            "chart_library": "echarts",
-            "chart_type": chart_type,
-            "title": title,
-            "dataset": dataset,
-        }
-        if subtitle:
-            payload["subtitle"] = subtitle
-        if meta:
-            payload["meta"] = meta
-        if empty_state:
-            payload["empty_state"] = empty_state
-        return payload
-
-    @staticmethod
-    def _duration_display(duration_seconds: float | None) -> str:
-        return _dashboard_format_duration(duration_seconds)
-
-    @staticmethod
-    def _percent_display(value: float | None) -> str:
-        return _dashboard_format_percent(value)
-
-    @staticmethod
-    def _status_display(value: Any) -> str:
-        normalized = str(value or "").strip().lower()
-        if not normalized:
-            return "Unknown"
-        return normalized.replace("_", " ")
-
-    @staticmethod
-    def _job_next_step(status: str) -> str:
-        normalized = str(status or "").strip().lower()
-        if normalized == "awaiting_approval":
-            return "Review the pending approval so the workflow can continue."
-        if normalized == "awaiting_timer":
-            return "No action is required: the run resumes by itself when its Wait step is due."
-        if normalized == "awaiting_child":
-            return "No action is required: the run resumes when its child workflow finishes."
-        if normalized == "awaiting_event":
-            return (
-                "No action is required: the run resumes when its event arrives or fails "
-                "when the Wait step times out."
-            )
-        if normalized in {"pending", "resume_pending", "in_progress"}:
-            return "Wait for the run to finish or open the live logs for more detail."
-        if normalized == "completed":
-            return "No action is required unless you want to inspect logs or outputs."
-        if normalized in {
-            "failed",
-            "cancelled",
-            "max_iterations",
-            "retryable_interrupted_step",
-        }:
-            return "Open diagnostics or logs to inspect the blocking step before retrying."
-        return "Open the job detail page for the latest workflow state."
-
-    @staticmethod
-    def _window_label(window: dict[str, Any]) -> str:
-        range_key = str(window.get("range_key") or "").strip().lower()
-        if range_key == "24h":
-            return "last 24h"
-        if range_key == "7d":
-            return "last 7d"
-        if range_key == "30d":
-            return "last 30d"
-        start = str(window.get("start") or "").strip()
-        end = str(window.get("end") or "").strip()
-        if start and end:
-            return f"{start[:10]} to {end[:10]}"
-        return "selected window"
-
-    @staticmethod
-    def _latest_active_day(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
-        for row in reversed(rows):
-            if _safe_int(row.get("total_jobs")) > 0:
-                return dict(row)
-        return None
-
-    @staticmethod
-    def _activity_chart_payload(
-        *,
-        scope_label: str,
-        rows: list[dict[str, Any]],
-        window: dict[str, Any],
-        project_id: str | None,
-        report_type: str,
-    ) -> dict[str, Any]:
-        chart_payload = ReportingService._chart_directive(
-            chart_type="stacked_bar",
-            title="Success vs Failure Trend",
-            subtitle=scope_label,
-            dataset={
-                "x": [str(row.get("date") or "") for row in rows],
-                "series": [
-                    {
-                        "name": "Completed",
-                        "data": [_safe_int(row.get("completed_count")) for row in rows],
-                    },
-                    {
-                        "name": "Failed",
-                        "data": [_safe_int(row.get("failed_count")) for row in rows],
-                    },
-                ],
-            },
-            meta={
-                "report_type": report_type,
-                "unit": "jobs",
-                "window": window,
-                "project_id": project_id,
-            },
-            empty_state={
-                "title": "No finished jobs",
-                "message": "No completed or failed jobs were found for the selected window.",
-            },
-        )
-        if not rows or not any(
-            _safe_int(row.get("completed_count")) or _safe_int(row.get("failed_count"))
-            for row in rows
-        ):
-            return {}
-        return chart_payload
 
     def _project_activity_snapshot(
         self,
@@ -362,20 +249,6 @@ class ReportingService:
             "payload": payload,
             "chart_payload": chart_payload,
         }
-
-    @staticmethod
-    def _project_next_step(summary: dict[str, Any], latest_day: dict[str, Any] | None) -> str:
-        failed_count = _safe_int(summary.get("failed_count"))
-        total_jobs = _safe_int(summary.get("total_jobs"))
-        if total_jobs <= 0:
-            return "No finished jobs in this window. Run a job or widen the report range."
-        if failed_count > 0:
-            return "Open recent failed jobs and approvals to inspect what is blocking this project."
-        if latest_day and _safe_int(latest_day.get("total_jobs")) > 0:
-            return (
-                "Project looks stable. Review the latest jobs if you want a run-by-run breakdown."
-            )
-        return "Project looks stable. Open the project job list for more detail."
 
     def _normalize_params(self, report_type: str, params: dict[str, Any]) -> dict[str, Any]:
         safe_params = dict(params or {})
@@ -841,6 +714,7 @@ class ReportingService:
     ) -> dict[str, Any]:
         resolved_scope = self._scope(scope)
         normalized_params = self._normalize_params(report_type, params)
+        self._require_report_permission(resolved_scope, report_type, normalized_params)
         result = self._build_report(report_type, normalized_params, scope=resolved_scope)
         created_at = datetime.now(UTC).isoformat()
         report_id = None
@@ -875,6 +749,43 @@ class ReportingService:
             "created_at": created_at,
         }
 
+    def _require_report_permission(
+        self, scope: ScopeContext, report_type: str, params: dict[str, Any]
+    ) -> None:
+        """A person limited to chosen projects generates reports where their role may.
+
+        A job report needs ``reports.write`` in the job's project, a project report in
+        that project, and a report across projects in every project the person
+        reaches (ADR 0076 section 8). Everybody else was checked by the route.
+        """
+        if scope.project_permissions is None:
+            return
+        normalized_type = str(report_type or "").strip().lower()
+        if normalized_type in {"job_summary", "job_usage_breakdown"}:
+            bl = self._logger_or_raise()
+            getter = getattr(bl, "get_job", None)
+            job = getter(str(params.get("job_id") or "")) if callable(getter) else None
+            project_id = (job or {}).get("project_id") if isinstance(job, dict) else None
+            # The run's workflow decides: a workflow grant, then the project's.
+            workflow_id = resolve_job_workflow_id(job) if isinstance(job, dict) else ""
+            require_project_permission(
+                scope,
+                str(project_id or ""),
+                _REPORT_WRITE_PERMISSION,
+                workflow_id=workflow_id or None,
+            )
+            return
+        require_permission_for_optional_project(
+            scope,
+            params.get("project_id"),
+            _REPORT_WRITE_PERMISSION,
+            workflow_id=str(params.get("workflow_id") or "").strip() or None,
+        )
+        if coerce_optional_project_id(params.get("project_id")) is not None:
+            _require_report_workflow_in_scope(
+                scope, params.get("project_id"), params.get("workflow_id"), not_found=False
+            )
+
     def _enforce_report_scope(self, scope: ScopeContext, row: dict[str, Any]) -> None:
         if str(row.get("account_id") or "").strip() != scope.account_id:
             raise ServiceNotFoundError(REPORT_NOT_FOUND_MESSAGE)
@@ -894,7 +805,17 @@ class ReportingService:
             return
         if project_id is not None:
             require_project_access(scope, {"id": project_id, "account_id": scope.account_id})
+            _require_report_workflow_in_scope(
+                scope,
+                project_id,
+                params.get("workflow_id") or _json_obj(row.get("payload_jsonb")).get("workflow_id"),
+                not_found=True,
+            )
         if report_type not in {"activity_daily", "project_summary", "project_stats"}:
+            if project_id is None and scope.allowed_project_ids:
+                # An account-wide report (core health) counts every project; a
+                # caller limited to chosen projects may not read it.
+                raise ServiceForbiddenError(ACCESS_DENIED_MESSAGE)
             return
         workspace_id = None
         if project_id is not None and (scope.allowed_workspace_ids or scope.workspace_id):

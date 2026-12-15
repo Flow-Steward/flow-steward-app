@@ -79,6 +79,7 @@ def test_normalize_retention_settings_merges_defaults_and_clamps_values() -> Non
         "trash_days": 3650,
         "terminal_job_checkpoints_days": 3650,
         "revisions_keep": 5,
+        "approval_journal_retention_days": 0,
     }
 
 
@@ -117,6 +118,7 @@ def test_get_retention_settings_returns_defaults_when_table_missing() -> None:
         "trash_days": 30,
         "terminal_job_checkpoints_days": 40,
         "revisions_keep": 5,
+        "approval_journal_retention_days": 0,
     }
 
 
@@ -237,6 +239,24 @@ def test_save_retention_settings_upserts_normalized_payload() -> None:
     assert payload["account_id"] == "acc_ops"
     assert payload["updated_at"] == updated_at
     assert payload["updated_by"] == "operator"
+
+
+def test_save_approval_journal_retention_leaves_other_settings_in_place() -> None:
+    conn = _Conn(
+        fetchone_results=[
+            {"setting_value_jsonb": {"action_logs_days": 14, "approval_journal_retention_days": 30}}
+        ]
+    )
+
+    payload = system_settings_store.save_retention_settings(
+        conn=conn, settings={"approval_journal_retention_days": 30}
+    )
+
+    sql, params = conn.cursor_obj.calls[-1]
+    assert "system_settings.setting_value_jsonb || EXCLUDED.setting_value_jsonb" in sql
+    assert json.loads(params[2]) == {"approval_journal_retention_days": 30}
+    assert payload["action_logs_days"] == 14
+    assert payload["approval_journal_retention_days"] == 30
 
 
 def test_save_retention_settings_raises_runtime_error_when_table_is_missing() -> None:
