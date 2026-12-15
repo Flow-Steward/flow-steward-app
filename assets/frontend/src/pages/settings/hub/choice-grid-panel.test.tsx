@@ -700,3 +700,151 @@ describe("choice_grid list filters and sections", () => {
     await waitFor(() => expect(requests("PUT", `${BASE}/people/u1`)).toBe(1));
   });
 });
+
+function checklistCard(extra: Record<string, unknown> = {}) {
+  return {
+    revision: "k1",
+    title: "Settings here",
+    mode: { label: "Customize" },
+    fields: [
+      {
+        key: "level",
+        label: "Level",
+        type: "select",
+        value: "low",
+        options: [
+          { value: "none", label: "Nothing" },
+          { value: "low", label: "Low" },
+          { value: "high", label: "High" },
+        ],
+        effects: {
+          none: { cells: [{ section: "ticks", row: "a.read", column: "on", value: false }] },
+          low: { cells: [{ section: "ticks", row: "a.read", column: "on", value: true }, { section: "ticks", row: "a.write", column: "on", value: false }] },
+          high: { cells: [{ section: "ticks", row: "a.read", column: "on", value: true }, { section: "ticks", row: "a.write", column: "on", value: true }] },
+        },
+      },
+      { key: "name", label: "New name", type: "text", required: true, mode_gated: true, value: "" },
+    ],
+    sections: [
+      {
+        key: "ticks",
+        title: "What it allows",
+        layout: "checklist",
+        mode_toggle: true,
+        columns: [{ id: "on", label: "Allowed" }],
+        rows: [
+          { id: "a.read", label: "See", group: "Things" },
+          { id: "a.write", label: "Change", group: "Things" },
+          { id: "b.empty", label: "Nothing here", group: "Empty" },
+        ],
+        cells: [
+          { row: "a.read", column: "on", kind: "check", value: true, editable: true, mode_gated: true },
+          { row: "a.write", column: "on", kind: "check", value: false, editable: true, mode_gated: true },
+        ],
+      },
+      {
+        key: "sites",
+        title: "Per site (optional)",
+        collapsible: true,
+        collapsed: true,
+        row_header: "Site",
+        columns: [{ id: "level", label: "Level" }],
+        rows: [{ id: "p1", label: "North" }],
+        cells: [{ row: "p1", column: "level", kind: "choice", value: "none", options: "levels", editable: true }],
+      },
+      {
+        key: "elsewhere",
+        title: "Elsewhere",
+        row_header: "Spot",
+        columns: [{ id: "level", label: "Level" }],
+        rows: [{ id: "b", label: "Branch B", open_item: "u1~b", open_label: "Details" }],
+        cells: [{ row: "b", column: "level", kind: "choice", value: "low", options: "levels", editable: true }],
+      },
+    ],
+    choices: { levels: [{ value: "none", label: "Same" }, { value: "low", label: "Low" }, { value: "high", label: "High" }] },
+    save_confirm: "Nothing anywhere. Save?",
+    save_confirm_when: { field: "level", values: ["none"] },
+    ...extra,
+  };
+}
+
+describe("choice_grid checklists, folded sections and linked items", () => {
+  beforeEach(() => {
+    mockedFetchJson.mockReset();
+  });
+
+  it("draws a checklist whose ticks a choice sets, customizes from the section and shows the save answer's notice", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    serve({
+      [`GET ${BASE}/people`]: FILTERED_PEOPLE,
+      [`GET ${BASE}/people/u1`]: checklistCard(),
+      [`PUT ${BASE}/people/u1`]: { ok: true, notice: "Message sent." },
+    });
+    renderSurface(SECTION_SURFACE);
+    await waitFor(() => expect(screen.getByRole("rowheader", { name: "Ann" })).toBeInTheDocument());
+    await user.click(screen.getByRole("rowheader", { name: "Ann" }));
+
+    const things = await screen.findByRole("group", { name: "Things" });
+    expect(screen.queryByRole("group", { name: "Empty" })).not.toBeInTheDocument();
+    expect(within(things).getByRole("checkbox", { name: "See" })).toBeChecked();
+    expect(within(things).getByRole("checkbox", { name: "See" })).toBeDisabled();
+    expect(within(things).getByRole("checkbox", { name: "Change" })).not.toBeChecked();
+
+    await user.click(screen.getByRole("combobox", { name: "Level" }));
+    await user.click(screen.getByRole("option", { name: "High" }));
+    expect(within(things).getByRole("checkbox", { name: "Change" })).toBeChecked();
+
+    expect(screen.queryByLabelText(/^New name/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Customize" }));
+    expect(within(things).getByRole("checkbox", { name: "See" })).toBeEnabled();
+    await user.click(within(things).getByRole("checkbox", { name: "See" }));
+    await user.type(screen.getByLabelText(/^New name/), "Writer");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() =>
+      expect(bodyOf("PUT", `${BASE}/people/u1`)).toEqual({
+        revision: "k1",
+        changes: [
+          { section: "ticks", row: "a.write", column: "on", value: true },
+          { section: "ticks", row: "a.read", column: "on", value: false },
+        ],
+        fields: { level: "high", name: "Writer" },
+        mode: true,
+      }),
+    );
+    await waitFor(() => expect(screen.getByText("Message sent.")).toBeInTheDocument());
+  });
+
+  it("folds a collapsible section, asks while a field holds the value and opens a row's linked item", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    serve({
+      [`GET ${BASE}/people`]: FILTERED_PEOPLE,
+      [`GET ${BASE}/people/u1`]: checklistCard(),
+      [`GET ${BASE}/people/u1~b`]: checklistCard({ title: "Settings in Branch B", sections: [] }),
+      [`PUT ${BASE}/people/u1`]: { ok: true },
+    });
+    renderSurface(SECTION_SURFACE);
+    await waitFor(() => expect(screen.getByRole("rowheader", { name: "Ann" })).toBeInTheDocument());
+    await user.click(screen.getByRole("rowheader", { name: "Ann" }));
+
+    const fold = await screen.findByRole("button", { name: "Per site (optional)" });
+    expect(fold).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("table", { name: "Per site (optional)" })).not.toBeInTheDocument();
+    await user.click(fold);
+    expect(screen.getByRole("table", { name: "Per site (optional)" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("combobox", { name: "Level" }));
+    await user.click(screen.getByRole("option", { name: "Nothing" }));
+    expect(screen.getByRole("button", { name: "Details: Branch B" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Nothing anywhere. Save?");
+    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(requests("PUT", `${BASE}/people/u1`)).toBe(1));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Details: Branch B" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "Details: Branch B" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Branch B" })).toBeInTheDocument());
+    expect(requests("GET", `${BASE}/people/u1~b`)).toBe(1);
+  });
+});

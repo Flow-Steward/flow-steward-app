@@ -2533,3 +2533,11 @@ body[data-bulk-action-bar="2"] .fs-shell-main {
 .fs-choice-grid-grouped th,
 .fs-choice-grid-grouped td { padding-block: var(--fs-space-1); }
 .fs-choice-grid-row-label { color: var(--fs-text-primary); font-weight: var(--fs-type-weight-regular); }
+/* A checklist section: one line per group, its label once, then labelled ticks. */
+.fs-choice-grid-checklist { display: grid; gap: var(--fs-space-2); }
+.fs-choice-grid-checklist-line { display: grid; grid-template-columns: minmax(8rem, 12rem) 1fr; gap: var(--fs-space-3); align-items: baseline; }
+.fs-choice-grid-checklist-group { color: var(--fs-text-secondary); font-size: 12px; font-weight: var(--fs-type-weight-medium); letter-spacing: 0.04em; text-transform: uppercase; }
+.fs-choice-grid-checklist-ticks { display: flex; flex-wrap: wrap; gap: var(--fs-space-1) var(--fs-space-4); }
+/* A collapsible section: its title is the button that folds it. */
+.fs-choice-grid-fold { display: inline-flex; align-items: center; gap: var(--fs-space-1); padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.fs-choice-grid-fold svg { width: var(--fs-space-4); height: var(--fs-space-4); }

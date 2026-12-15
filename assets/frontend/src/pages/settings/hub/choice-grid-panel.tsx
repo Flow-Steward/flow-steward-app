@@ -35,7 +35,9 @@ import {
   normalizeGridList,
   offeredActions,
   resolveGridPath,
+  rowGroups,
   rowHasChildren,
+  saveAnswerNotice,
   sectionAllHold,
   visibleRows,
   withActionTexts,
@@ -51,6 +53,7 @@ import {
   type ChoiceGridList,
   type ChoiceGridPageTexts,
   type ChoiceGridRow,
+  type ChoiceGridSection,
   type ChoiceGridSurface,
 } from "@/pages/settings/hub/choice-grid";
 import { ChoiceGridActionDialog } from "@/pages/settings/hub/choice-grid-action-dialog";
@@ -65,8 +68,17 @@ import { RegisteredPageUnavailable } from "@/pages/settings/hub/resource-report-
  * fields above its cells (a choice may set cells and other fields), its own mode
  * toggle, notices and further Save buttons. Changed cells and fields are kept
  * until Save sends them to the module, which decides; a refusal shows the
- * module's message and the grid is read again. Actions the module offers on the
+ * module's message and the grid is read again, and a save answer's `notice` is
+ * shown in place of the default confirmation. Actions the module offers on the
  * grid, a column, a row or an item call the declared paths.
+ *
+ * An answer may draw sections instead of its own cells: a section may be a
+ * `checklist` (one line of labelled ticks per row group), `collapsible` (folded
+ * under its title while `collapsed`), carry the answer's mode toggle on its
+ * heading (`mode_toggle`), and a row may open another item of the list
+ * (`open_item`, its button labelled `open_label`). A field's effects may set the
+ * cells of a section (`section` on each effect cell), and `save_confirm_when`
+ * may name a field and its values instead of a section.
  */
 
 type Message = { text: string; tone: "danger" | "success" };
@@ -102,9 +114,10 @@ function effectChanges(data: ChoiceGridData, values: Readonly<Record<string, Cho
   for (const field of data.fields) {
     const effect = fieldEffect(field, values[field.key] ?? "");
     for (const cell of effect?.cells ?? []) {
-      const key = cellKey(cell.row, cell.column);
-      if (!data.cells.has(key)) continue;
-      if (data.cells.get(key)?.value === cell.value) next.delete(key);
+      const key = cellKey(cell.row, cell.column, cell.section);
+      const cells = cell.section ? data.sections.find((section) => section.key === cell.section)?.cells : data.cells;
+      if (!cells?.has(key)) continue;
+      if (cells.get(key)?.value === cell.value) next.delete(key);
       else next.set(key, cell.value);
     }
   }
@@ -380,7 +393,9 @@ function GridTable({
   onAction,
   onChange,
   onColumnMode,
+  onOpenItem,
   onToggle,
+  openLocked,
   search,
   source,
   title,
@@ -398,7 +413,11 @@ function GridTable({
   onAction: (action: ChoiceGridAction, scope: ActionScope, subject: string) => void;
   onChange: (row: ChoiceGridRow, column: ChoiceGridColumn, value: boolean | string) => void;
   onColumnMode: (column: ChoiceGridColumn) => void;
+  /** Opens another item of the list (a row's `open_item`); absent outside a list. */
+  onOpenItem?: (row: ChoiceGridRow) => void;
   onToggle: (row: ChoiceGridRow) => void;
+  /** Unsaved changes keep the rows' `open_item` buttons disabled. */
+  openLocked: boolean;
   search: string;
   source: GridTableSource;
   title: string;
@@ -494,6 +513,12 @@ function GridTable({
                       {row.description ? <span>{row.description}</span> : null}
                     </span>
                     {loadingChildren.has(row.id) ? <DsLoader variant="orbit-inline" /> : null}
+                    {row.openItem && onOpenItem ? (
+                      <button className="fs-button sm ghost" disabled={disabled || openLocked} onClick={() => onOpenItem(row)} type="button">
+                        {row.openLabel || row.label}
+                        <span className="sr-only">{`: ${row.label}`}</span>
+                      </button>
+                    ) : null}
                     <ActionButtons
                       actions={actionsOf(row.actions, "row")}
                       disabled={disabled}
@@ -529,6 +554,60 @@ function GridTable({
   );
 }
 
+/**
+ * A section drawn as a checklist: one line per row group, its label once, then the
+ * ticks of the section's first column, each labelled with its row. A group without
+ * rows is never drawn.
+ */
+function GridChecklist({
+  changes,
+  disabled,
+  modeOn,
+  onChange,
+  section,
+}: Readonly<{
+  changes: ReadonlyMap<string, boolean | string>;
+  disabled: boolean;
+  modeOn: boolean;
+  onChange: (row: ChoiceGridRow, column: ChoiceGridColumn, value: boolean | string) => void;
+  section: ChoiceGridSection;
+}>) {
+  const { t } = useI18n();
+  const column = section.columns[0];
+  const groups = rowGroups(section.rows.filter((row) => column && section.cells.has(cellKey(row.id, column.id, section.key))));
+  if (!column || !groups.length) {
+    return (
+      <div className="fs-table-state">
+        <strong>{section.emptyText || t("react.settings.choice_grid_empty", "Nothing to show yet.")}</strong>
+      </div>
+    );
+  }
+  return (
+    <div className="fs-choice-grid-checklist">
+      {groups.map((group) => (
+        <div aria-label={group.label || section.title} className="fs-choice-grid-checklist-line" key={`${group.label}-${group.rows[0].id}`} role="group">
+          {group.label ? <span className="fs-choice-grid-checklist-group">{group.label}</span> : null}
+          <span className="fs-choice-grid-checklist-ticks">
+            {group.rows.map((row) => {
+              const key = cellKey(row.id, column.id, section.key);
+              const cell = section.cells.get(key) as ChoiceGridCell;
+              const value = changes.has(key) ? changes.get(key) : cell.value;
+              const editable = !disabled && cellEditable(cell, row, column, modeOn);
+              return (
+                <span className="fs-choice-grid-checklist-tick" key={row.id} title={row.description || undefined}>
+                  <DsCheckbox checked={value === true} disabled={!editable} onChange={(next) => onChange(row, column, next)}>
+                    {row.label}
+                  </DsCheckbox>
+                </span>
+              );
+            })}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** One grid: loads its data, keeps the changed cells until Save, runs its actions. */
 function GridSection({
   declaration,
@@ -536,6 +615,7 @@ function GridSection({
   item,
   modeOn,
   onChanged,
+  onOpenItem,
   onPageTexts,
 }: Readonly<{
   declaration: ChoiceGridDeclaration;
@@ -545,10 +625,13 @@ function GridSection({
   modeOn: boolean;
   /** Called after a save or an action, whatever its outcome (the list may show the item). */
   onChanged?: () => void;
+  /** Opens another item of the list in place of this one (a row's `open_item`). */
+  onOpenItem?: (id: string, label: string) => void;
   onPageTexts: (texts: ChoiceGridPageTexts) => void;
 }>) {
   const { t } = useI18n();
   const searchId = useId();
+  const [folded, setFolded] = useState<Set<string>>(new Set());
   const [data, setData] = useState<ChoiceGridData | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -581,6 +664,7 @@ function GridSection({
         setGridMode(false);
         setColumnModes(new Set());
         setExpanded(new Set(next.rows.filter((row) => row.expanded).map((row) => row.id)));
+        setFolded(new Set(next.sections.filter((section) => section.collapsed).map((section) => section.key)));
         setUnavailable(null);
         onPageTexts(next.page);
       } catch (error) {
@@ -717,7 +801,10 @@ function GridSection({
       setMessage({ text: t("react.settings.row_action_field_required", "Fill in {field}.", { field: missing.label }), tone: "danger" });
       return;
     }
-    const asks = data?.saveConfirm && (!data.saveConfirmWhen || sectionAllHold(data, data.saveConfirmWhen, changes));
+    const asks =
+      data?.saveConfirm &&
+      (!data.saveConfirmWhen || sectionAllHold(data, data.saveConfirmWhen, changes)) &&
+      conditionHolds(data.saveConfirmFieldWhen, fieldValues);
     if (asks) setConfirmingSave({ option });
     else ignoreAsyncResult(save(option));
   }
@@ -743,8 +830,8 @@ function GridSection({
     setSaving(true);
     setMessage(null);
     try {
-      await fetchJson<unknown>(target, { method: "PUT", body: JSON.stringify(body) });
-      setMessage({ text: t("react.settings.choice_grid_saved", "Changes saved."), tone: "success" });
+      const answer = await fetchJson<unknown>(target, { method: "PUT", body: JSON.stringify(body) });
+      setMessage({ text: saveAnswerNotice(answer) || t("react.settings.choice_grid_saved", "Changes saved."), tone: "success" });
     } catch (error) {
       setMessage({ text: errorText(error, t("react.settings.choice_grid_save_failed", "The changes were not saved.")), tone: "danger" });
     } finally {
@@ -797,28 +884,71 @@ function GridSection({
         onAction={(action, scope, subject) => actions.request(action, { ...scope, item: item?.id }, subject)}
         onChange={(row, column, value) => change(source.key, row, column, value)}
         onColumnMode={toggleColumnMode}
+        onOpenItem={onOpenItem ? (row) => onOpenItem(row.openItem, row.label) : undefined}
         onToggle={toggle}
+        openLocked={dirty}
         search={source.key ? "" : search}
         source={source}
         title={label}
       />
     ) : null;
+  // The answer's mode toggle, on the panel heading or on the section that asks for it.
+  const modeButton = data?.mode ? (
+    <button
+      aria-pressed={gridMode}
+      className={gridMode ? "fs-button sm primary" : "fs-button sm"}
+      disabled={busy}
+      onClick={toggleGridMode}
+      title={data.mode.description || undefined}
+      type="button"
+    >
+      {data.mode.label}
+    </button>
+  ) : null;
+  const modeOnSection = Boolean(data?.sections.some((section) => section.modeToggle));
+  const toggleFolded = (key: string) =>
+    setFolded((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   let body: ReactNode = null;
   if (loaderShown) {
     body = <article className="fs-card fs-table-card"><div className="fs-table-state"><DsLoader variant="wide-block" /></div></article>;
   } else if (data && sectioned) {
-    body = data.sections.map((section) => (
-      <div className="fs-choice-grid-section" key={section.key}>
-        {section.title || section.description ? (
-          <div className="fs-choice-grid-section-heading">
-            {section.title ? <h3 className="fs-panel-title">{section.title}</h3> : null}
-            {section.description ? <p className="fs-ink-secondary">{section.description}</p> : null}
-          </div>
-        ) : null}
-        <article className="fs-card fs-table-card">{table(section, section.title || title)}</article>
-        {columnFields(section.columns)}
-      </div>
-    ));
+    body = data.sections.map((section) => {
+      const isFolded = section.collapsible && folded.has(section.key);
+      const heading = section.collapsible ? (
+        <button aria-expanded={!isFolded} className="fs-choice-grid-fold" onClick={() => toggleFolded(section.key)} type="button">
+          {isFolded ? <ChevronRight aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+          <span className="fs-panel-title">{section.title || title}</span>
+        </button>
+      ) : section.title ? (
+        <h3 className="fs-panel-title">{section.title}</h3>
+      ) : null;
+      const content =
+        section.layout === "checklist" ? (
+          <GridChecklist changes={changes} disabled={busy} modeOn={effectiveMode} onChange={(row, column, value) => change(section.key, row, column, value)} section={section} />
+        ) : (
+          <article className="fs-card fs-table-card">{table(section, section.title || title)}</article>
+        );
+      return (
+        <div className="fs-choice-grid-section" key={section.key}>
+          {heading || section.description || section.modeToggle ? (
+            <div className="fs-choice-grid-section-heading">
+              <div className="fs-panel-heading">
+                {heading}
+                {section.modeToggle ? modeButton : null}
+              </div>
+              {section.description && !isFolded ? <p className="fs-ink-secondary">{section.description}</p> : null}
+            </div>
+          ) : null}
+          {isFolded ? null : content}
+          {isFolded ? null : columnFields(section.columns)}
+        </div>
+      );
+    });
   } else if (data) {
     body = (
       <>
@@ -838,7 +968,7 @@ function GridSection({
           {description ? <p>{description}</p> : null}
         </div>
         <span className="fs-footer-actions">
-          {data?.mode ? (
+          {data?.mode && !modeOnSection ? (
             <button
               aria-pressed={gridMode}
               className={gridMode ? "fs-button primary" : "fs-button"}
@@ -1045,6 +1175,7 @@ function GridListSection({
         key={current.id}
         modeOn={modeOn}
         onChanged={reload}
+        onOpenItem={(id, label) => setOpenItem({ actions: [], description: "", filterValues: {}, id, label, openable: true, values: {} })}
         onPageTexts={onPageTexts}
       />
     );

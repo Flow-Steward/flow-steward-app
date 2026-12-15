@@ -32,9 +32,9 @@ export type ChoiceGridField = {
 /** A field value: one choice or text, or several choices of a `multi_select`. */
 export type ChoiceGridFieldValue = string | string[];
 
-/** What choosing an option of a form field sets: cell values and other fields' values. */
+/** What choosing an option of a form field sets: cell values (of the answer or of a section) and other fields' values. */
 export type ChoiceGridEffect = {
-  cells: { column: string; row: string; value: boolean | string }[];
+  cells: { column: string; row: string; section: string; value: boolean | string }[];
   fields: Record<string, ChoiceGridFieldValue>;
 };
 
@@ -113,17 +113,31 @@ export type ChoiceGridRow = Omit<ChoiceGridColumn, "modeLabel" | "shownIfChosen"
   /** A label shared by consecutive rows, drawn once in a leading column. */
   group: string;
   hasChildren: boolean;
+  /** An item of the same list the row's button opens in place of the open one. */
+  openItem: string;
+  /** The label of that button. */
+  openLabel: string;
   parent: string;
 };
+
+/** How a section draws its rows: a table, or one line of labelled ticks per row group. */
+export type ChoiceGridSectionLayout = "checklist" | "table";
 
 /** A further table of the same answer, saved with the others by one Save. */
 export type ChoiceGridSection = {
   cells: Map<string, ChoiceGridCell>;
+  /** Drawn folded under its title, which opens it. */
+  collapsible: boolean;
+  /** A collapsible section starts folded. */
+  collapsed: boolean;
   columns: ChoiceGridColumn[];
   description: string;
   emptyText: string;
   groupHeader: string;
   key: string;
+  layout: ChoiceGridSectionLayout;
+  /** The answer's mode toggle is drawn on this section's heading. */
+  modeToggle: boolean;
   rowHeader: string;
   rows: ChoiceGridRow[];
   title: string;
@@ -166,6 +180,8 @@ export type ChoiceGridData = {
   saveConfirm: string;
   /** When set, the question is asked only while this holds. */
   saveConfirmWhen: ChoiceGridConfirmCondition | null;
+  /** When set, the question is asked only while a field holds one of the values. */
+  saveConfirmFieldWhen: ChoiceGridCondition | null;
   /** Tables drawn instead of the answer's own columns, rows and cells. */
   sections: ChoiceGridSection[];
   saveOptions: ChoiceGridSaveOption[];
@@ -316,7 +332,7 @@ function normalizeEffects(value: unknown, fieldTypes: ReadonlyMap<string, Choice
         const row = firstStringFromUnknownValue([cell?.row, ""]).trim();
         const column = firstStringFromUnknownValue([cell?.column, ""]).trim();
         if (!cell || !row || !column) return null;
-        return { column, row, value: typeof cell.value === "boolean" ? cell.value : firstStringFromUnknownValue([cell.value, ""]).trim() };
+        return { column, row, section: text(cell.section), value: typeof cell.value === "boolean" ? cell.value : firstStringFromUnknownValue([cell.value, ""]).trim() };
       })
       .filter(isTruthy);
     const fields: Record<string, ChoiceGridFieldValue> = {};
@@ -491,6 +507,8 @@ function normalizeRow(value: unknown): ChoiceGridRow | null {
     expanded: record.expanded === true,
     group: text(record.group),
     hasChildren: record.has_children === true,
+    openItem: firstStringFromUnknownValue([record.open_item, ""]).trim(),
+    openLabel: text(record.open_label),
     parent: firstStringFromUnknownValue([record.parent, ""]).trim(),
   };
 }
@@ -512,13 +530,18 @@ function normalizeSections(value: unknown): ChoiceGridSection[] {
           const [row, column] = JSON.parse(plain) as [string, string];
           cells.set(cellKey(row, column, key), cell);
         });
+        const collapsible = record.collapsible === true;
         return {
           cells,
+          collapsible,
+          collapsed: collapsible && record.collapsed === true,
           columns: uniqueById(list(record.columns).map(normalizeColumn).filter(isTruthy)).slice(0, MAX_COLUMNS),
           description: text(record.description),
           emptyText: text(record.empty_text),
           groupHeader: text(record.group_header),
           key,
+          layout: record.layout === "checklist" ? "checklist" : "table",
+          modeToggle: record.mode_toggle === true,
           rowHeader: text(record.row_header),
           rows: uniqueById(list(record.rows).map(normalizeRow).filter(isTruthy)).slice(0, MAX_ROWS),
           title: text(record.title),
@@ -530,6 +553,7 @@ function normalizeSections(value: unknown): ChoiceGridSection[] {
 
 function normalizeConfirmCondition(value: unknown): ChoiceGridConfirmCondition | null {
   const record = reportMapping(value);
+  if (record?.field !== undefined) return null;
   const section = text(record?.section);
   if (!record || !KEY.test(section)) return null;
   return { section, value: firstStringFromUnknownValue([record.value, ""]).trim() };
@@ -601,6 +625,7 @@ export function normalizeGridData(payload: unknown): ChoiceGridData {
     notices: normalizeNotices(record.notices),
     saveConfirm: text(record.save_confirm),
     saveConfirmWhen: normalizeConfirmCondition(record.save_confirm_when),
+    saveConfirmFieldWhen: reportMapping(record.save_confirm_when)?.field === undefined ? null : normalizeCondition(record.save_confirm_when),
     saveOptions: normalizeSaveOptions(record.save_options),
     sections: normalizeSections(record.sections),
     searchable: record.searchable !== false,
@@ -848,4 +873,20 @@ export function sectionAllHold(data: ChoiceGridData, condition: ChoiceGridConfir
     if ((typeof value === "string" ? value : "") !== condition.value) all = false;
   });
   return all;
+}
+
+/** The text a save answer asks to show instead of the default confirmation (`notice`). */
+export function saveAnswerNotice(payload: unknown): string {
+  return text(reportMapping(payload)?.notice);
+}
+
+/** A section's rows by group, in the module's order: one line of a checklist each. */
+export function rowGroups(rows: readonly ChoiceGridRow[]): { label: string; rows: ChoiceGridRow[] }[] {
+  const groups: { label: string; rows: ChoiceGridRow[] }[] = [];
+  for (const row of rows) {
+    const last = groups.at(-1);
+    if (last && last.label === row.group) last.rows.push(row);
+    else groups.push({ label: row.group, rows: [row] });
+  }
+  return groups;
 }

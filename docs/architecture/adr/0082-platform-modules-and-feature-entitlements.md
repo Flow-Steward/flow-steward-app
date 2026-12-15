@@ -402,7 +402,16 @@ making its `mode_gated` cells and the fields naming it in `column_mode`
 available; Save then sends `column_modes`) and `shown_if_chosen` (drawn only
 while a choice cell of the answer holds the column's id); `save_confirm_when`
 (`{"section", "value"}`) asks the question only while every choice cell of that
-section holds the value. A list answer may offer `searchable: true` and
+section holds the value, or (`{"field", "values"}`) while a field holds one of the
+values. A section may be drawn as a `layout: "checklist"` (one line per row
+group: its label once, then the ticks of the section's first column, each
+labelled with its row), be `collapsible` (folded under its title while
+`collapsed`) and carry the answer's mode toggle on its own heading
+(`mode_toggle: true`). A field's `effects` may set the cells of a section (each
+effect cell then names its `section`). A row may name `open_item` (with
+`open_label`): its button opens that item of the same list in place of the open
+one, disabled while there are unsaved changes. A save answer may carry `notice`,
+shown in place of the default confirmation. A list answer may offer `searchable: true` and
 `filters` (`{"id", "label", "options"}`, matched against each item's
 `filter_values`); a row of the list opens its item on click unless the item says
 `openable: false`. Actions
@@ -531,7 +540,14 @@ installation-wide resources also check it themselves: `container.accounts` (`cor
 module route's authenticated principal as the keyword `caller` and refuses anyone
 who is not an installation administrator, whatever rule guards the route. It
 offers `list_accounts` (with a `user_count` per account), `create_account`,
-`rename_account`, `enable_account` and `disable_account`. Creating or enabling
+`rename_account`, `enable_account` and `disable_account`, and, for a person who is
+not in an account, `invite_member` (Core's own invitation of ADR 0085: the person
+joins only by accepting it, and since an invitation stays open only while its
+inviter administers the account, the installation administrator must be an
+administrator there too) and `open_invitations`. The scoped roles port's
+`set_access` sets a person's account role (Viewer or Operator, never an
+administrator's) and their limit in one transaction, ending their sessions in that
+account when the role changes, as Settings → Users does. Creating or enabling
 passes the account limit below exactly as Core's own routes do, and the port
 writes the `auth` audit event itself, in the same transaction as the change,
 naming the `created_by` or `actor` the module passes. A `resource_admin`

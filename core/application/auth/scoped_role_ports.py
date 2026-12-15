@@ -18,14 +18,17 @@ not linked to the named project, or another account's role; a module answers 404
 :class:`ValueError` (an administrator, an unknown scope, a place listed twice, an
 unknown role, or a place role holding an account-level permission; a module answers
 422). The account always comes from the module's authenticated caller, never from
-the request.
+the request, or, for an installation administrator, is one of the accounts Core's
+accounts port (``container.accounts``) lists for that caller.
 
 Writes take the user-lifecycle lock that the users API takes for global roles, so a
 concurrent role change cannot make an administrator limited. Every write records an
-auth audit entry (``auth_scoped_roles_replace`` / ``auth_scoped_roles_lift``, the
-shape of :func:`core.application.auth.audit.log_auth_audit_event`) in its own
-transaction: a change is never stored without its audit entry, and an audit entry
-that cannot be written undoes the change. A person never changes their own limit
+auth audit entry (``auth_scoped_roles_replace`` / ``auth_scoped_roles_lift``, and
+``auth_account_role_set`` when :meth:`ScopedRolesPort.set_access` changes the
+person's account role; the shape of
+:func:`core.application.auth.audit.log_auth_audit_event`) in its own transaction: a
+change is never stored without its audit entry, and an audit entry that cannot be
+written undoes the change. A person never changes their own limit
 (``acting_user_id``).
 """
 
@@ -38,7 +41,13 @@ from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from typing import Any
 
-from core.application.auth.membership_roles import ACCOUNT_ADMIN_PREDICATE, is_account_admin
+from core.application.auth.membership_roles import (
+    ACCOUNT_ADMIN_PREDICATE,
+    is_account_admin,
+    membership_role_keys,
+    revoke_account_access,
+    set_membership_role,
+)
 from core.application.auth.user_lifecycle_lock import lock_user_lifecycle
 
 from . import place_role_ports as place_roles
@@ -70,6 +79,9 @@ _ACCOUNT_MEMBER_PREDICATE = (
 #: Auth audit actions of the port's writes (stored as ``auth_<action>``).
 SCOPE_LIMIT_REPLACE_AUDIT_ACTION = "scoped_roles_replace"
 SCOPE_LIMIT_LIFT_AUDIT_ACTION = "scoped_roles_lift"
+ACCOUNT_ROLE_SET_AUDIT_ACTION = "account_role_set"
+#: Why a changed account role ends what the person held there (stored on OAuth grants).
+ACCOUNT_ROLE_CHANGED_REASON = "account_role_changed"
 
 
 class ScopedRoleUserNotFoundError(LookupError):
@@ -322,6 +334,99 @@ def _delete_scoped_rows(cur: Any, user_id: str, account_id: str) -> None:
     cur.execute(
         f"DELETE FROM public.user_roles AS ur WHERE ur.user_id::text = %s AND {ACCOUNT_SCOPED_ROW_PREDICATE}",  # nosec B608 - a constant predicate.
         (user_id, account_id, account_id),
+    )
+
+
+def _limited(cur: Any, account: str, user: str) -> bool:
+    """Whether the person has a limit row in the account."""
+    cur.execute(
+        "SELECT 1 FROM public.scoped_role_users WHERE user_id::text = %s AND account_id::text = %s",
+        (user, account),
+    )
+    return bool(_rows(cur))
+
+
+def _write_limit(
+    cur: Any,
+    *,
+    account: str,
+    user: str,
+    username: str,
+    grants: list[_Grant],
+    created_by: str,
+    source: str,
+) -> None:
+    """Write the limit row, replace the scoped rows and audit it, in the caller's transaction."""
+    account_role = next((g.role for g in grants if g.scope == "account"), None)
+    cur.execute(
+        """INSERT INTO public.scoped_role_users
+               (user_id, account_id, created_by, account_role_id)
+           VALUES (%s, %s, %s,
+                   (SELECT r.id FROM public.roles r
+                     WHERE r.key = %s
+                       AND (r.account_id IS NULL OR CAST(r.account_id AS TEXT) = %s)))
+           ON CONFLICT (user_id, account_id) DO UPDATE
+              SET created_by = EXCLUDED.created_by,
+                  created_at = now(),
+                  account_role_id = EXCLUDED.account_role_id""",
+        (user, account, _text(created_by), account_role, account),
+    )
+    _delete_scoped_rows(cur, user, account)
+    for grant in grants:
+        if grant.scope == "account":
+            continue
+        workspace_id = grant.place_id if grant.scope == "workspace" else None
+        project_id = (
+            grant.place_id
+            if grant.scope == "project"
+            else grant.project_id
+            if grant.scope == "workflow"
+            else None
+        )
+        workflow_id = grant.place_id if grant.scope == "workflow" else None
+        cur.execute(
+            """INSERT INTO public.user_roles
+                   (user_id, role_id, workspace_id, project_id, workflow_id)
+               SELECT %s, r.id, %s, %s, %s FROM public.roles r WHERE r.key = %s""",
+            (user, workspace_id, project_id, workflow_id, grant.role),
+        )
+    record_scope_limit_audit(
+        cur,
+        action=SCOPE_LIMIT_REPLACE_AUDIT_ACTION,
+        actor=created_by,
+        username=username,
+        detail={
+            "user_id": user,
+            "account_id": account,
+            "grants": [grant.view() for grant in grants],
+            "source": _text(source),
+        },
+    )
+
+
+def _lift_limit(
+    cur: Any, *, account: str, user: str, username: str, created_by: str, source: str
+) -> None:
+    """Delete the limit row and scoped rows and audit it, in the caller's transaction."""
+    _delete_scoped_rows(cur, user, account)
+    cur.execute(
+        "DELETE FROM public.scoped_role_users"
+        " WHERE user_id::text = %s AND account_id::text = %s"
+        " RETURNING user_id::text AS user_id",
+        (user, account),
+    )
+    was_limited = bool(_rows(cur))
+    record_scope_limit_audit(
+        cur,
+        action=SCOPE_LIMIT_LIFT_AUDIT_ACTION,
+        actor=created_by,
+        username=username,
+        detail={
+            "user_id": user,
+            "account_id": account,
+            "was_limited": was_limited,
+            "source": _text(source),
+        },
     )
 
 
@@ -578,56 +683,20 @@ class ScopedRolesPort(_PlaceRolesMixin):
         user = _uuid(user_id, ScopedRoleUserNotFoundError, "User")
         _refuse_self_change(user, acting_user_id)
         normalised = _normalise_grants(grants, account)
-        account_role = next((g.role for g in normalised if g.scope == "account"), None)
         with self._connection() as conn, conn.cursor() as cur:
             lock_user_lifecycle(cur)
             username = _require_account_user(cur, account, user)
             if _is_admin(cur, user, account):
                 raise ScopedRoleGrantInvalidError("An administrator cannot be limited")
             _require_account_places(cur, account, normalised)
-            cur.execute(
-                """INSERT INTO public.scoped_role_users
-                       (user_id, account_id, created_by, account_role_id)
-                   VALUES (%s, %s, %s,
-                           (SELECT r.id FROM public.roles r
-                             WHERE r.key = %s
-                               AND (r.account_id IS NULL OR CAST(r.account_id AS TEXT) = %s)))
-                   ON CONFLICT (user_id, account_id) DO UPDATE
-                      SET created_by = EXCLUDED.created_by,
-                          created_at = now(),
-                          account_role_id = EXCLUDED.account_role_id""",
-                (user, account, _text(created_by), account_role, account),
-            )
-            _delete_scoped_rows(cur, user, account)
-            for grant in normalised:
-                if grant.scope == "account":
-                    continue
-                workspace_id = grant.place_id if grant.scope == "workspace" else None
-                project_id = (
-                    grant.place_id
-                    if grant.scope == "project"
-                    else grant.project_id
-                    if grant.scope == "workflow"
-                    else None
-                )
-                workflow_id = grant.place_id if grant.scope == "workflow" else None
-                cur.execute(
-                    """INSERT INTO public.user_roles
-                           (user_id, role_id, workspace_id, project_id, workflow_id)
-                       SELECT %s, r.id, %s, %s, %s FROM public.roles r WHERE r.key = %s""",
-                    (user, workspace_id, project_id, workflow_id, grant.role),
-                )
-            record_scope_limit_audit(
+            _write_limit(
                 cur,
-                action=SCOPE_LIMIT_REPLACE_AUDIT_ACTION,
-                actor=created_by,
+                account=account,
+                user=user,
                 username=username,
-                detail={
-                    "user_id": user,
-                    "account_id": account,
-                    "grants": [grant.view() for grant in normalised],
-                    "source": _text(source),
-                },
+                grants=normalised,
+                created_by=created_by,
+                source=source,
             )
 
     def lift_limit(
@@ -652,26 +721,94 @@ class ScopedRolesPort(_PlaceRolesMixin):
         with self._connection() as conn, conn.cursor() as cur:
             lock_user_lifecycle(cur)
             username = _require_account_user(cur, account, user)
-            _delete_scoped_rows(cur, user, account)
-            cur.execute(
-                "DELETE FROM public.scoped_role_users"
-                " WHERE user_id::text = %s AND account_id::text = %s"
-                " RETURNING user_id::text AS user_id",
-                (user, account),
-            )
-            was_limited = bool(_rows(cur))
-            record_scope_limit_audit(
+            _lift_limit(
                 cur,
-                action=SCOPE_LIMIT_LIFT_AUDIT_ACTION,
-                actor=created_by,
+                account=account,
+                user=user,
                 username=username,
-                detail={
-                    "user_id": user,
-                    "account_id": account,
-                    "was_limited": was_limited,
-                    "source": _text(source),
-                },
+                created_by=created_by,
+                source=source,
             )
+
+    def set_access(
+        self,
+        account_id: str,
+        user_id: str,
+        /,
+        *,
+        member_role: str,
+        grants: Iterable[Mapping[str, Any]] | None,
+        created_by: str,
+        acting_user_id: str | None = None,
+        source: str = "",
+    ) -> None:
+        """Set the person's account role and their limit in the account, in one transaction.
+
+        ``member_role`` (``operator`` or ``viewer``) becomes the role of the person's
+        membership of the account (ADR 0085), the role Settings → Users sets: what the
+        person may do across the account and the ceiling of a system role granted on a
+        place. ``grants`` is then their limit there, as :meth:`replace_user_grants`
+        takes it, or ``None`` for no limit (an existing one is lifted as
+        :meth:`lift_limit` lifts it). A changed account role ends what the person holds
+        in that account (sessions, personal access tokens and OAuth grants), as a role
+        change on Users does, and is audited as ``auth_account_role_set``; an unchanged
+        one writes nothing of its own. Refused, with nothing written, as
+        :meth:`replace_user_grants` refuses, for an administrator (whose role Users
+        changes) and for an account role other than ``operator`` or ``viewer``.
+        """
+        account = _account(account_id)
+        user = _uuid(user_id, ScopedRoleUserNotFoundError, "User")
+        _refuse_self_change(user, acting_user_id)
+        role = _text(member_role).lower()
+        if role not in SCOPED_ROLE_KEYS:
+            raise ScopedRoleGrantInvalidError("The account role must be operator or viewer")
+        normalised = None if grants is None else _normalise_grants(grants, account)
+        with self._connection() as conn, conn.cursor() as cur:
+            lock_user_lifecycle(cur)
+            username = _require_account_user(cur, account, user)
+            if _is_admin(cur, user, account):
+                raise ScopedRoleGrantInvalidError("An administrator's role is changed on Users")
+            if normalised is not None:
+                _require_account_places(cur, account, normalised)
+            previous = membership_role_keys(cur, user, account)
+            if previous != [role]:
+                revoked = revoke_account_access(
+                    cur, user_id=user, account_id=account, reason=ACCOUNT_ROLE_CHANGED_REASON
+                )
+                set_membership_role(cur, user_id=user, account_id=account, role=role)
+                record_scope_limit_audit(
+                    cur,
+                    action=ACCOUNT_ROLE_SET_AUDIT_ACTION,
+                    actor=created_by,
+                    username=username,
+                    detail={
+                        "user_id": user,
+                        "account_id": account,
+                        "role": role,
+                        "previous_role": previous[0] if previous else "",
+                        "revoked_sessions": revoked,
+                        "source": _text(source),
+                    },
+                )
+            if normalised is not None:
+                _write_limit(
+                    cur,
+                    account=account,
+                    user=user,
+                    username=username,
+                    grants=normalised,
+                    created_by=created_by,
+                    source=source,
+                )
+            elif _limited(cur, account, user):
+                _lift_limit(
+                    cur,
+                    account=account,
+                    user=user,
+                    username=username,
+                    created_by=created_by,
+                    source=source,
+                )
 
     def members(self, account_id: str, /) -> list[dict[str, Any]]:
         """Every active member of the account, administrators included.

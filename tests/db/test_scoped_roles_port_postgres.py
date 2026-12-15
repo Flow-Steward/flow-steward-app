@@ -561,3 +561,106 @@ def test_approval_journal_pages_totals_and_options_respect_resource_scope(db) ->
         "workflow_permissions": {allowed_project: {"hidden": []}},
     }
     assert journal.list_visible_entries(limited_project)["total"] == 1
+
+
+# --- the account role and the limit together (set_access) -------------------------------
+
+
+def test_set_access_sets_the_account_role_and_the_limit_in_one_write(db) -> None:
+    conn, a, _, port = db
+    first = a.projects[0]
+
+    port.set_access(
+        a.id,
+        a.viewer,
+        member_role="operator",
+        grants=[
+            {"scope": "account", "id": "", "role": "viewer"},
+            {"scope": "project", "id": first, "role": "operator"},
+        ],
+        created_by="alice",
+        source="test",
+    )
+
+    assert _global_roles(conn, a.viewer) == ["operator"]
+    assert _limit_rows(conn, a.viewer) == [(a.id, "alice")]
+    assert _project_rows(conn, a.viewer) == [(first, "operator")]
+    changed = _audit_rows(conn, "account_role_set", a.viewer)
+    assert [(agent, user) for agent, _, user, _ in changed] == [("alice", a.viewer)]
+    assert changed[0][3]["role"] == "operator"
+    assert changed[0][3]["previous_role"] == "viewer"
+    assert changed[0][3]["account_id"] == a.id
+    assert len(_audit_rows(conn, "scoped_roles_replace", a.viewer)) == 1
+
+
+def test_set_access_without_grants_lifts_the_limit_and_keeps_an_unchanged_role_quiet(db) -> None:
+    conn, a, _, port = db
+    port.replace_user_grants(
+        a.id,
+        a.operator,
+        [{"scope": "project", "id": a.projects[0], "role": "viewer"}],
+        created_by="alice",
+    )
+
+    port.set_access(a.id, a.operator, member_role="operator", grants=None, created_by="bob")
+
+    assert _global_roles(conn, a.operator) == ["operator"]
+    assert _limit_rows(conn, a.operator) == []
+    assert _project_rows(conn, a.operator) == []
+    assert _audit_rows(conn, "account_role_set", a.operator) == []
+    assert len(_audit_rows(conn, "scoped_roles_lift", a.operator)) == 1
+
+    # Nothing to lift and nothing to change: nothing is written.
+    port.set_access(a.id, a.operator, member_role="operator", grants=None, created_by="bob")
+    assert len(_audit_rows(conn, "scoped_roles_lift", a.operator)) == 1
+
+
+def test_a_changed_account_role_ends_the_sessions_held_in_that_account(db) -> None:
+    conn, a, b, port = db
+    conn.execute(
+        """INSERT INTO user_account_memberships (user_id, account_id, is_default, role_id)
+           SELECT %s, %s, false, id FROM roles WHERE key = 'operator'""",
+        (a.operator, b.id),
+    )
+    for account in (a.id, b.id):
+        conn.execute(
+            """INSERT INTO auth_sessions (user_id, session_token_hash, expires_at, account_id)
+               VALUES (%s, %s, now() + interval '1 day', %s)""",
+            (a.operator, uuid.uuid4().hex, account),
+        )
+
+    port.set_access(a.id, a.operator, member_role="viewer", grants=None, created_by="alice")
+
+    revoked = dict(
+        _rows(
+            conn,
+            "SELECT account_id::text, revoked FROM auth_sessions WHERE user_id = %s",
+            (a.operator,),
+        )
+    )
+    assert revoked == {a.id: True, b.id: False}
+    assert _audit_rows(conn, "account_role_set", a.operator)[0][3]["revoked_sessions"] == 1
+
+
+@pytest.mark.parametrize(
+    ("whose", "role", "acting"),
+    [("admin", "viewer", None), ("viewer", "admin", None), ("viewer", "viewer", "self")],
+)
+def test_set_access_refuses_an_admin_another_role_and_oneself(
+    db, whose: str, role: str, acting: str | None
+) -> None:
+    conn, a, _, port = db
+    user = getattr(a, whose)
+
+    with pytest.raises(ValueError):
+        port.set_access(
+            a.id,
+            user,
+            member_role=role,
+            grants=[],
+            created_by="alice",
+            acting_user_id=user if acting else None,
+        )
+
+    assert _limit_rows(conn, user) == []
+    assert _global_roles(conn, user) == [whose]

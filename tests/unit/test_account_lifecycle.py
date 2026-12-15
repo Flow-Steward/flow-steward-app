@@ -12,7 +12,7 @@ from __future__ import annotations
 import threading
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager, nullcontext, suppress
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
@@ -598,3 +598,132 @@ def test_managed_enrollment_requires_a_readable_storage_limit(
     )
 
     assert calls == ([(conn, OTHER_ACCOUNT)] if ready else [])
+
+
+# --- invitations to another company (ADR 0085, through the accounts port) ---------------
+
+
+class _InviteCursor:
+    def __enter__(self) -> _InviteCursor:
+        return self
+
+    def __exit__(self, *_: Any) -> None:
+        return None
+
+
+class _InviteConn:
+    def cursor(self) -> _InviteCursor:
+        return _InviteCursor()
+
+
+class _InvitingStore(_Store):
+    conn = _InviteConn()
+
+
+class _Invitations:
+    calls: ClassVar[list[dict[str, Any]]] = []
+
+    def __init__(self, *, get_logger: Any) -> None:
+        self.store = get_logger()
+
+    def invite(self, **kwargs: Any) -> dict[str, Any]:
+        _Invitations.calls.append(kwargs)
+        return {
+            "status": "ok",
+            "delivery": "link",
+            "invitation_link": "https://x.test/invitations/t",
+        }
+
+
+@pytest.fixture
+def invitations(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    from core.application.auth import membership_roles
+    from core.application.auth.user_admin import account_invitations
+
+    admins: dict[str, Any] = {"of": set()}
+    _Invitations.calls = []
+    monkeypatch.setattr(
+        membership_roles,
+        "is_account_admin",
+        lambda _cur, user_id, account_id: (str(user_id), account_id) in admins["of"],
+    )
+    monkeypatch.setattr(account_invitations, "AccountInvitationService", _Invitations)
+    monkeypatch.setattr(
+        account_invitations,
+        "sent_invitations",
+        lambda _cur, account_id: [
+            {"id": "i1", "email": "x@y.test", "role": "viewer", "account": account_id}
+        ],
+    )
+    return admins
+
+
+def test_the_port_invites_as_an_installation_admin_who_administers_the_company(
+    invitations: dict[str, Any],
+) -> None:
+    store = _InvitingStore(active=2)
+    invitations["of"].add(("1", "acme.active-1"))
+    port = AccountsPort(
+        store=lambda: store, entitlement_service=lambda: None, public_base_url=lambda: ""
+    )
+
+    answer = port.invite_member(
+        "acme.active-1",
+        email="Person@X.test",
+        role="operator",
+        actor="root-admin",
+        caller=ADMIN,
+        link_base="https://fs.test",
+        locale="lt",
+    )
+
+    assert answer["invitation_link"] == "https://x.test/invitations/t"
+    assert _Invitations.calls == [
+        {
+            "email": "Person@X.test",
+            "role": "operator",
+            "account_id": "acme.active-1",
+            "managed_account_ids": ["acme.active-1"],
+            "admin_user_id": "1",
+            "actor": "root-admin",
+            "link_base": "https://fs.test",
+            "locale": "lt",
+        }
+    ]
+
+
+def test_the_port_refuses_an_invitation_its_inviter_could_not_keep_open(
+    invitations: dict[str, Any],
+) -> None:
+    from core.application.auth.account_lifecycle import InvitationNotAllowedError
+
+    store = _InvitingStore(active=2, inactive=1)
+    port = _port(store)
+
+    with pytest.raises(InvitationNotAllowedError, match=r"Only an administrator of acme\.active-1"):
+        port.invite_member(
+            "acme.active-1", email="p@x.test", role="viewer", actor="a", caller=ADMIN
+        )
+    with pytest.raises(InstallationAdminRequiredError):
+        port.invite_member(
+            "acme.active-1", email="p@x.test", role="viewer", actor="a", caller=ACCOUNT_ADMIN
+        )
+    with pytest.raises(AccountNotFoundError):
+        port.invite_member("acme.missing", email="p@x.test", role="viewer", actor="a", caller=ADMIN)
+    with pytest.raises(ValueError, match="disabled"):
+        port.invite_member(
+            "acme.parked-0", email="p@x.test", role="viewer", actor="a", caller=ADMIN
+        )
+    assert _Invitations.calls == []
+
+
+def test_the_port_lists_a_companys_open_invitations_to_the_installation_admin(
+    invitations: dict[str, Any],
+) -> None:
+    port = _port(_InvitingStore(active=2))
+
+    assert port.open_invitations("acme.active-1", caller=ADMIN) == [
+        {"id": "i1", "email": "x@y.test", "role": "viewer", "account": "acme.active-1"}
+    ]
+    with pytest.raises(InstallationAdminRequiredError):
+        port.open_invitations("acme.active-1", caller=ACCOUNT_ADMIN)
