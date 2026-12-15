@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 from fastapi import FastAPI, Request
 
 from core.application.extensions.install_requests import build_install_request_service
-from core.application.notifications.user_notifications import (
+from core.application.notifications.in_app import (
     build_user_notification_service,
 )
 from core.application.settings.ui_i18n import build_client_i18n_payload

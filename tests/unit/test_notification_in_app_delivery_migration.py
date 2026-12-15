@@ -1,6 +1,6 @@
-"""Personal in-app notifications: the table and its migration.
+"""In-app delivery: the bell as a channel of notification_delivery_logs, and its migration.
 
-Installed databases never re-read db/schema/, so the table comes with a migration that
+Installed databases never re-read db/schema/, so the change comes with a migration that
 is a no-op on a fresh installation and is safe to run again.
 """
 
@@ -10,11 +10,14 @@ import json
 from pathlib import Path
 
 from core.application.tooling.db import migration_runner, upgrade_db
-from core.infrastructure.db.schema_contract_catalog import REQUIRED_RUNTIME_TABLES
+from core.infrastructure.db.schema_contract_catalog import (
+    REQUIRED_RUNTIME_COLUMNS,
+    REQUIRED_RUNTIME_INDEXES,
+)
 from core.infrastructure.db.schema_state import canonical_schema_fingerprint, split_sql_statements
 
 ROOT = Path(__file__).resolve().parents[2]
-MIGRATION = "20261215120000_user_notifications.sql"
+MIGRATION = "20261215120000_notification_in_app_delivery.sql"
 SLICES = ROOT / "infra" / "docker" / "source-slices"
 
 
@@ -44,8 +47,16 @@ def test_the_migration_runs_inside_the_runner_transaction() -> None:
 
 
 def test_every_statement_is_safe_to_run_again() -> None:
-    for statement in _normalized(_migration_sql()):
-        assert "IF NOT EXISTS" in statement, statement
+    statements = _normalized(_migration_sql())
+    for index, statement in enumerate(statements):
+        if "DROP NOT NULL" in statement or "IF NOT EXISTS" in statement or "IF EXISTS" in statement:
+            continue
+        # A constraint is added again only right after it is dropped if it exists.
+        assert "ADD CONSTRAINT notification_delivery_logs_target_check" in statement, statement
+        assert (
+            "DROP CONSTRAINT IF EXISTS notification_delivery_logs_target_check"
+            in (statements[index - 1])
+        )
 
 
 def test_the_migration_makes_the_change_of_the_baseline() -> None:
@@ -60,25 +71,34 @@ def test_the_migration_makes_the_change_of_the_baseline() -> None:
     assert f"-- End of block: migration {MIGRATION}." in block
 
 
-def test_a_notification_belongs_to_one_person_and_one_account() -> None:
+def test_an_in_app_delivery_names_its_person_and_account_instead_of_a_project() -> None:
     joined = "\n".join(_normalized(_migration_sql()))
 
-    assert "user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE" in joined
-    assert "account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE" in joined
-    assert "read_at timestamp with time zone" in joined
+    assert "ALTER COLUMN project_id DROP NOT NULL" in joined
     assert (
-        "CREATE INDEX IF NOT EXISTS idx_user_notifications_owner ON public.user_notifications "
-        "USING btree (user_id, account_id, read_at, created_at DESC)"
+        "ADD COLUMN IF NOT EXISTS account_id uuid REFERENCES public.accounts(id) ON DELETE CASCADE"
     ) in joined
-    # Bounded text.
-    assert "CHECK (kind <> '' AND length(kind) <= 100)" in joined
-    assert "CHECK (title <> '' AND length(title) <= 300)" in joined
-    assert "CHECK (length(body) <= 2000)" in joined
-    assert "CHECK (link IS NULL OR length(link) <= 2000)" in joined
+    assert (
+        "ADD COLUMN IF NOT EXISTS recipient_user_id uuid REFERENCES public.users(id) "
+        "ON DELETE CASCADE"
+    ) in joined
+    assert "ADD COLUMN IF NOT EXISTS read_at timestamp with time zone" in joined
+    assert (
+        "CHECK ( project_id IS NOT NULL OR (recipient_user_id IS NOT NULL AND account_id IS NOT NULL) )"
+    ) in joined
+    # The bell reads only the rows that name a recipient, never the project deliveries.
+    assert (
+        "CREATE INDEX IF NOT EXISTS idx_notification_delivery_logs_recipient "
+        "ON public.notification_delivery_logs USING btree (recipient_user_id, account_id, "
+        "created_at DESC) WHERE recipient_user_id IS NOT NULL"
+    ) in joined
+    assert "user_notifications" not in joined
 
 
-def test_the_runtime_contract_expects_the_table() -> None:
-    assert "user_notifications" in REQUIRED_RUNTIME_TABLES
+def test_the_runtime_contract_expects_the_columns_and_the_index() -> None:
+    for column in ("account_id", "recipient_user_id", "read_at"):
+        assert ("notification_delivery_logs", column) in REQUIRED_RUNTIME_COLUMNS
+    assert "idx_notification_delivery_logs_recipient" in REQUIRED_RUNTIME_INDEXES
 
 
 def test_the_migration_and_the_baseline_are_recorded() -> None:

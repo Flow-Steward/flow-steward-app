@@ -245,7 +245,7 @@ def build_decision_notifier(get_logger: Callable[[], Any]) -> InstallRequestDeci
         return account_admins(conn, account_id)
 
     def _in_app(**values: Any) -> int:
-        from core.application.notifications.user_notifications import notify
+        from core.application.notifications.in_app import notify
 
         conn = getattr(get_logger(), "conn", None)
         if conn is None:

@@ -36,12 +36,12 @@ from core.application.tooling.ops.retention_repository import (
     _delete_or_count_action_log,
     _delete_or_count_agent_messages,
     _delete_or_count_idempotency_tombstones,
+    _delete_or_count_in_app_notifications,
     _delete_or_count_inbound_oauth,
     _delete_or_count_project_settings_revisions,
     _delete_or_count_registry_changelog,
     _delete_or_count_terminal_job_checkpoints,
     _delete_or_count_unreferenced_definition_snapshots,
-    _delete_or_count_user_notifications,
     _delete_trashed_row,
     _list_account_ids,
     _list_terminal_job_ids,
@@ -636,7 +636,7 @@ def run_cleanup(dsn: str, cfg: RetentionConfig) -> dict[str, int]:
         "workflow_definition_snapshots": 0,
         "inbound_oauth": 0,
         "approval_journal": 0,
-        "user_notifications": 0,
+        "in_app_notifications": 0,
     }
 
     artifact_storage = resolve_artifact_storage_adapter_from_env(environ=_runtime_env)
@@ -736,7 +736,7 @@ def run_cleanup(dsn: str, cfg: RetentionConfig) -> dict[str, int]:
                 dry_run=cfg.dry_run,
             )
 
-            stats["user_notifications"] = _delete_or_count_user_notifications(
+            stats["in_app_notifications"] = _delete_or_count_in_app_notifications(
                 cur,
                 cache=table_exists_cache,
                 dry_run=cfg.dry_run,
@@ -914,7 +914,7 @@ def main() -> int:
     print(f"[retention] datasets_expired={stats['datasets_expired']}")
     print(f"[retention] artifact_cleanup_failed={stats['artifact_cleanup_failed']}")
     print(f"[retention] approval_journal={stats['approval_journal']}")
-    print(f"[retention] user_notifications={stats['user_notifications']}")
+    print(f"[retention] in_app_notifications={stats['in_app_notifications']}")
     return 0
 
 

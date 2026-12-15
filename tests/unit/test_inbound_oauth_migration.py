@@ -201,6 +201,6 @@ def test_database_status_reports_the_migration_as_pending_despite_a_stamped_fing
         "20261214110000_registry_owner_keys.sql",
         "20261214120000_registry_ids_per_account.sql",
         "20261214130000_default_workspace_per_account.sql",
-        "20261215120000_user_notifications.sql",
+        "20261215120000_notification_in_app_delivery.sql",
     ]
     assert status["needs_upgrade"] is True

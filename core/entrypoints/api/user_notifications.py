@@ -1,7 +1,7 @@
 """Routes for a person's own in-app notifications.
 
 Controllers only: every rule lives in
-``core.application.notifications.user_notifications``. Every signed-in person reaches
+``core.application.notifications.in_app``. Every signed-in person reaches
 them; the service answers only the caller's own notifications of the account the
 caller works in now, and another person's or another account's notification is
 missing (404).
@@ -17,7 +17,7 @@ from typing import Any
 from fastapi import APIRouter, Query, Request
 
 from core.application.management.errors import ServiceError
-from core.application.notifications.user_notifications import (
+from core.application.notifications.in_app import (
     DEFAULT_LIST_LIMIT,
     MAX_LIST_LIMIT,
     UserNotificationService,

@@ -1,4 +1,4 @@
-"""Personal in-app notifications: the producer call, the reader service and retention.
+"""In-app delivery (the bell): the producer call, the reader service and retention.
 
 ``notify`` checks its input and never raises into the producer's action. The service
 answers only the caller's own notifications of the account the caller works in now;
@@ -7,14 +7,15 @@ anything else is missing.
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
 
 from core.application.management.errors import ServiceForbiddenError, ServiceNotFoundError
 from core.application.management.scope import ScopeContext
-from core.application.notifications import user_notifications
-from core.application.notifications.user_notifications import (
+from core.application.notifications import in_app
+from core.application.notifications.in_app import (
     MAX_TITLE_CHARS,
     InMemoryUserNotificationStore,
     UserNotificationService,
@@ -162,9 +163,11 @@ def test_notify_inserts_one_statement_with_every_recipient() -> None:
 
     assert written == 2
     sql, params = executed[0]
-    assert "INSERT INTO user_notifications" in sql
-    assert "unnest" in sql
-    assert params == (ACCOUNT_A, "k", "t", "b", None, [ANN, BEN])
+    assert "INSERT INTO notification_delivery_logs" in sql
+    assert "recipient_user_id" in sql and "'delivered'" in sql and "unnest" in sql
+    assert params[:2] == (ACCOUNT_A, "k")
+    assert json.loads(params[2]) == {"title": "t", "body": "b", "link": None}
+    assert params[3] == [ANN, BEN]
 
 
 def test_a_person_reads_only_their_own_notifications_of_the_current_account(world) -> None:
@@ -232,22 +235,25 @@ def test_retention_deletes_read_after_90_days_and_everything_after_365(monkeypat
     )
 
     assert (
-        retention_repository._delete_or_count_user_notifications(object(), cache={}, dry_run=False)
+        retention_repository._delete_or_count_in_app_notifications(
+            object(), cache={}, dry_run=False
+        )
         == 3
     )
-    assert calls[0]["table"] == "user_notifications"
+    assert calls[0]["table"] == "notification_delivery_logs"
+    assert calls[0]["where_sql"].startswith("recipient_user_id IS NOT NULL AND (")
     assert "read_at IS NOT NULL" in calls[0]["where_sql"]
     assert calls[0]["params"] == (
-        user_notifications.RETENTION_DAYS,
-        user_notifications.READ_RETENTION_DAYS,
+        in_app.RETENTION_DAYS,
+        in_app.READ_RETENTION_DAYS,
     )
-    assert (user_notifications.RETENTION_DAYS, user_notifications.READ_RETENTION_DAYS) == (365, 90)
+    assert (in_app.RETENTION_DAYS, in_app.READ_RETENTION_DAYS) == (365, 90)
 
 
 def test_retention_skips_a_database_without_the_table(monkeypatch) -> None:
     monkeypatch.setattr(retention_repository, "_table_exists", lambda *_args: False)
 
     assert (
-        retention_repository._delete_or_count_user_notifications(object(), cache={}, dry_run=True)
+        retention_repository._delete_or_count_in_app_notifications(object(), cache={}, dry_run=True)
         == 0
     )

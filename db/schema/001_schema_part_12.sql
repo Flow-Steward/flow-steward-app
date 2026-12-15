@@ -1921,24 +1921,29 @@ CREATE INDEX IF NOT EXISTS idx_registry_skills_skill_id ON public.registry_skill
 CREATE INDEX IF NOT EXISTS idx_registry_tools_tool_id ON public.registry_tools USING btree (tool_id);
 -- End of block: migration 20261214120000_registry_ids_per_account.sql.
 
--- Personal in-app notifications: one message to one person about one company.
--- Migration 20261215120000_user_notifications.sql makes the same change.
-CREATE TABLE IF NOT EXISTS public.user_notifications (
-    id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
-    user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
-    account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
-    kind text NOT NULL,
-    title text NOT NULL,
-    body text DEFAULT ''::text NOT NULL,
-    link text,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    read_at timestamp with time zone,
-    CONSTRAINT user_notifications_kind_check CHECK (kind <> '' AND length(kind) <= 100),
-    CONSTRAINT user_notifications_title_check CHECK (title <> '' AND length(title) <= 300),
-    CONSTRAINT user_notifications_body_check CHECK (length(body) <= 2000),
-    CONSTRAINT user_notifications_link_check CHECK (link IS NULL OR length(link) <= 2000)
-);
+-- In-app delivery (the bell): one more channel of the notification model, recorded
+-- in notification_delivery_logs with its recipient and account and no project.
+-- Migration 20261215120000_notification_in_app_delivery.sql makes the same change.
+ALTER TABLE public.notification_delivery_logs ALTER COLUMN project_id DROP NOT NULL;
 
-CREATE INDEX IF NOT EXISTS idx_user_notifications_owner
-    ON public.user_notifications USING btree (user_id, account_id, read_at, created_at DESC);
--- End of block: migration 20261215120000_user_notifications.sql.
+ALTER TABLE public.notification_delivery_logs
+    ADD COLUMN IF NOT EXISTS account_id uuid REFERENCES public.accounts(id) ON DELETE CASCADE;
+
+ALTER TABLE public.notification_delivery_logs
+    ADD COLUMN IF NOT EXISTS recipient_user_id uuid REFERENCES public.users(id) ON DELETE CASCADE;
+
+ALTER TABLE public.notification_delivery_logs
+    ADD COLUMN IF NOT EXISTS read_at timestamp with time zone;
+
+ALTER TABLE public.notification_delivery_logs
+    DROP CONSTRAINT IF EXISTS notification_delivery_logs_target_check;
+
+ALTER TABLE public.notification_delivery_logs
+    ADD CONSTRAINT notification_delivery_logs_target_check CHECK (
+        project_id IS NOT NULL OR (recipient_user_id IS NOT NULL AND account_id IS NOT NULL)
+    );
+
+CREATE INDEX IF NOT EXISTS idx_notification_delivery_logs_recipient
+    ON public.notification_delivery_logs USING btree (recipient_user_id, account_id, created_at DESC)
+    WHERE recipient_user_id IS NOT NULL;
+-- End of block: migration 20261215120000_notification_in_app_delivery.sql.

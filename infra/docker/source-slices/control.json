@@ -279,10 +279,10 @@
     "core/application/notifications/delivery.py",
     "core/application/notifications/delivery_support.py",
     "core/application/notifications/dispatch.py",
+    "core/application/notifications/in_app.py",
     "core/application/notifications/repository.py",
     "core/application/notifications/route_connections.py",
     "core/application/notifications/sensitive_payload.py",
-    "core/application/notifications/user_notifications.py",
     "core/application/observability/job_trace_context.py",
     "core/application/observability/llm_usage.py",
     "core/application/observability/workflow_telemetry.py",
@@ -953,7 +953,7 @@
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {
-      "path": "db/migrations/20261215120000_user_notifications.sql",
+      "path": "db/migrations/20261215120000_notification_in_app_delivery.sql",
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {

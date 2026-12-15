@@ -359,6 +359,10 @@ def _canonical_runtime_index_rows() -> list[tuple[str, str]]:
             "account_owner_transfers_pending_key",
             "CREATE UNIQUE INDEX account_owner_transfers_pending_key ON public.account_owner_transfers USING btree (account_id) WHERE (status = 'pending'::text)",
         ),
+        (
+            "idx_notification_delivery_logs_recipient",
+            "CREATE INDEX idx_notification_delivery_logs_recipient ON public.notification_delivery_logs USING btree (recipient_user_id, account_id, created_at DESC) WHERE (recipient_user_id IS NOT NULL)",
+        ),
     ]
 
 

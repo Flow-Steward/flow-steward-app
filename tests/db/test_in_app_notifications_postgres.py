@@ -1,7 +1,7 @@
-"""Personal in-app notifications on the disposable audit database.
+"""In-app delivery (the bell) on the disposable audit database.
 
-Ann works in company A and company B, Ben in company A. A notification is written per
-person and company; each person reads and marks only their own notifications of the
+Ann works in company A and company B, Ben in company A. A notification is an in-app row
+of notification_delivery_logs per person and company; each person reads and marks only their own notifications of the
 company they work in now, another person's or another company's notification is
 missing, deleting the person or the company deletes their notifications, and the
 retention pass deletes read notifications after 90 days and every one after 365 days.
@@ -18,13 +18,13 @@ import pytest
 
 from core.application.management.errors import ServiceNotFoundError
 from core.application.management.scope import ScopeContext
-from core.application.notifications.user_notifications import (
+from core.application.notifications.in_app import (
     DBUserNotificationStore,
     UserNotificationService,
     notify,
 )
 from core.application.tooling.ops.retention_repository import (
-    _delete_or_count_user_notifications,
+    _delete_or_count_in_app_notifications,
 )
 from core.infrastructure.config.platform_identity import DEFAULT_TENANT_ID
 
@@ -61,7 +61,7 @@ def _scope(account_id: str, user_id: str) -> ScopeContext:
 
 def _count(conn: Any, where: str, params: tuple[Any, ...]) -> int:
     row = conn.execute(
-        f"SELECT COUNT(*) FROM user_notifications WHERE {where}",  # nosec B608 - test literal
+        f"SELECT COUNT(*) FROM notification_delivery_logs WHERE {where}",  # nosec B608 - test literal
         params,
     ).fetchone()
     return int(row[0])
@@ -99,7 +99,9 @@ def test_notify_writes_one_row_per_person(world) -> None:
     assert written == 2
     assert _count(conn, "account_id = %s", (a,)) == 2
     row = conn.execute(
-        "SELECT kind, title, body, link, read_at FROM user_notifications WHERE user_id = %s",
+        "SELECT event_type, request_jsonb ->> 'title', request_jsonb ->> 'body',"
+        " request_jsonb ->> 'link', read_at, status, project_id"
+        " FROM notification_delivery_logs WHERE recipient_user_id = %s",
         (world["ann"],),
     ).fetchone()
     assert row == (
@@ -107,6 +109,8 @@ def test_notify_writes_one_row_per_person(world) -> None:
         "CRM sync is now available in your company.",
         "",
         "/extensions/acme.crm-sync",
+        None,
+        "delivered",
         None,
     )
 
@@ -157,22 +161,27 @@ def test_deleting_the_person_or_the_company_deletes_their_notifications(world) -
     notify(conn, user_ids=[world["ann"]], account_id=b, kind="k", title="B")
 
     conn.execute("DELETE FROM users WHERE id = %s", (world["ben"],))
-    assert _count(conn, "user_id = %s", (world["ben"],)) == 0
-    assert _count(conn, "user_id = %s", (world["ann"],)) == 2
+    assert _count(conn, "recipient_user_id = %s", (world["ben"],)) == 0
+    assert _count(conn, "recipient_user_id = %s", (world["ann"],)) == 2
 
     conn.execute("DELETE FROM accounts WHERE id = %s", (b,))
     assert _count(conn, "account_id = %s", (b,)) == 0
-    assert _count(conn, "user_id = %s", (world["ann"],)) == 1
+    assert _count(conn, "recipient_user_id = %s", (world["ann"],)) == 1
 
 
-def test_the_table_bounds_its_text(world) -> None:
+def test_a_delivery_names_a_project_or_a_recipient_and_account(world) -> None:
     conn, a = world["conn"], world["a"]
-    with pytest.raises(Exception, match="user_notifications_title_check"), conn.transaction():
-        conn.execute(
-            """INSERT INTO user_notifications (user_id, account_id, kind, title)
-               VALUES (%s, %s, 'k', %s)""",
-            (world["ann"], a, "x" * 301),
-        )
+    for recipient, account in ((None, None), (world["ann"], None), (None, a)):
+        with (
+            pytest.raises(Exception, match="notification_delivery_logs_target_check"),
+            conn.transaction(),
+        ):
+            conn.execute(
+                """INSERT INTO notification_delivery_logs
+                       (recipient_user_id, account_id, event_type, status)
+                   VALUES (%s, %s, 'k', 'delivered')""",
+                (recipient, account),
+            )
 
 
 def test_retention_deletes_old_read_and_very_old_notifications(world) -> None:
@@ -186,20 +195,24 @@ def test_retention_deletes_old_read_and_very_old_notifications(world) -> None:
     }
     for title, (age, read) in ages.items():
         conn.execute(
-            """INSERT INTO user_notifications (user_id, account_id, kind, title, created_at, read_at)
-               VALUES (%s, %s, 'k', %s, now() - %s::interval,
-                       CASE WHEN %s THEN now() ELSE NULL END)""",
+            """INSERT INTO notification_delivery_logs
+                   (recipient_user_id, account_id, event_type, status, request_jsonb,
+                    created_at, read_at)
+               VALUES (%s, %s, 'k', 'delivered', jsonb_build_object('title', %s::text),
+                       now() - %s::interval, CASE WHEN %s THEN now() ELSE NULL END)""",
             (world["ann"], a, title, age, read),
         )
 
     with conn.cursor() as cur:
-        assert _delete_or_count_user_notifications(cur, cache={}, dry_run=True) == 2
-        assert _delete_or_count_user_notifications(cur, cache={}, dry_run=False) == 2
+        assert _delete_or_count_in_app_notifications(cur, cache={}, dry_run=True) == 2
+        assert _delete_or_count_in_app_notifications(cur, cache={}, dry_run=False) == 2
 
     titles = {
         row[0]
         for row in conn.execute(
-            "SELECT title FROM user_notifications WHERE account_id = %s", (a,)
+            "SELECT request_jsonb ->> 'title' FROM notification_delivery_logs"
+            " WHERE account_id = %s",
+            (a,),
         ).fetchall()
     }
     assert titles == {"fresh unread", "old unread", "recent read"}

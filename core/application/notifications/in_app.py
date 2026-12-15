@@ -1,19 +1,29 @@
-"""Personal in-app notifications: messages to one person about one company.
+"""In-app delivery: the bell, one more channel of the notification model.
 
-A producer calls :func:`notify` to leave the same message for several people of one
-account. The person reads their own messages through :class:`UserNotificationService`:
-every read and every write is filtered by both the caller's ``users.id`` and the
-account the caller works in now, so a person never sees another person's messages, nor
-their own messages of another company.
+Every notification is a delivery recorded in ``notification_delivery_logs``: a
+project's routes deliver through notification extensions, and this channel delivers
+to people in the product. An in-app delivery is a row that names its recipient
+(``recipient_user_id``) and company (``account_id``) and has no project;
+``event_type`` names what happened, ``request_jsonb`` holds the title, body and
+same-origin link shown, ``status`` is ``delivered`` and ``read_at`` is set when the
+person reads it. The partial index ``idx_notification_delivery_logs_recipient``
+holds only these rows, so the bell never reads project deliveries.
+
+A producer calls :func:`notify` to deliver the same message to several people of
+one account. A person reads their own deliveries through
+:class:`UserNotificationService`: every read and every write is filtered by both the
+caller's ``users.id`` and the account the caller works in now, so a person never
+sees another person's messages, nor their own messages of another company.
 
 :func:`notify` never raises: it is a side effect of the producer's main action. It
 checks its input, logs what it refuses or fails to write, and returns how many rows
-it wrote. The retention pass deletes read messages after
-:data:`READ_RETENTION_DAYS` and every message after :data:`RETENTION_DAYS`.
+it wrote. The retention pass deletes read in-app rows after
+:data:`READ_RETENTION_DAYS` and every in-app row after :data:`RETENTION_DAYS`.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import uuid
@@ -51,10 +61,19 @@ _BROKEN_ESCAPE_RE = re.compile(r"%(?![0-9A-Fa-f]{2})")
 _ELLIPSIS = "…"
 _NOT_FOUND = "Notification not found"
 
-_COLUMNS = "id, kind, title, body, link, created_at, read_at"
+_TABLE = "notification_delivery_logs"
+#: The bell's view of an in-app delivery row.
+_COLUMNS = (
+    "id, event_type AS kind, request_jsonb ->> 'title' AS title,"
+    " COALESCE(request_jsonb ->> 'body', '') AS body, request_jsonb ->> 'link' AS link,"
+    " created_at, read_at"
+)
+#: The rows of one person in one account; served by idx_notification_delivery_logs_recipient.
+_MINE = "recipient_user_id = %s AND account_id = %s"
 _INSERT_SQL = """
-    INSERT INTO user_notifications (user_id, account_id, kind, title, body, link)
-    SELECT recipient, %s::uuid, %s, %s, %s, %s
+    INSERT INTO notification_delivery_logs
+        (account_id, recipient_user_id, event_type, severity, status, request_jsonb)
+    SELECT %s::uuid, recipient, %s, 'info', 'delivered', %s::jsonb
       FROM unnest(%s::uuid[]) AS recipient
 """
 
@@ -218,9 +237,13 @@ def _notify(
             (
                 normalized_account,
                 normalized_kind,
-                normalized_title,
-                _bounded(body, MAX_BODY_CHARS),
-                checked_link,
+                json.dumps(
+                    {
+                        "title": normalized_title,
+                        "body": _bounded(body, MAX_BODY_CHARS),
+                        "link": checked_link,
+                    }
+                ),
                 recipients,
             ),
         )
@@ -262,7 +285,7 @@ def _row_to_notification(row: dict[str, Any]) -> UserNotification:
 
 
 class DBUserNotificationStore:
-    """PostgreSQL store of ``user_notifications`` (owned by ``db/schema``).
+    """In-app rows of ``notification_delivery_logs`` (owned by ``db/schema``).
 
     Every statement names both the person and the account.
     """
@@ -281,8 +304,8 @@ class DBUserNotificationStore:
     ) -> list[UserNotification]:
         unread = " AND read_at IS NULL" if unread_only else ""
         rows = self._rows(
-            f"SELECT {_COLUMNS} FROM user_notifications"
-            f" WHERE user_id = %s AND account_id = %s{unread}"
+            f"SELECT {_COLUMNS} FROM {_TABLE}"
+            f" WHERE {_MINE}{unread}"
             " ORDER BY created_at DESC, id DESC LIMIT %s",  # nosec B608 - constant fragments
             (user_id, account_id, limit),
         )
@@ -290,8 +313,8 @@ class DBUserNotificationStore:
 
     def unread_count(self, user_id: str, account_id: str) -> int:
         rows = self._rows(
-            "SELECT COUNT(*) AS unread FROM user_notifications"
-            " WHERE user_id = %s AND account_id = %s AND read_at IS NULL",
+            f"SELECT COUNT(*) AS unread FROM {_TABLE}"  # nosec B608 - constant fragments
+            f" WHERE {_MINE} AND read_at IS NULL",
             (user_id, account_id),
         )
         return int(rows[0]["unread"] or 0) if rows else 0
@@ -300,9 +323,9 @@ class DBUserNotificationStore:
         self, user_id: str, account_id: str, notification_id: str
     ) -> UserNotification | None:
         rows = self._rows(
-            "UPDATE user_notifications SET read_at = COALESCE(read_at, now())"
-            " WHERE id = %s AND user_id = %s AND account_id = %s"
-            f" RETURNING {_COLUMNS}",  # nosec B608 - constant column list
+            f"UPDATE {_TABLE} SET read_at = COALESCE(read_at, now())"
+            f" WHERE id = %s AND {_MINE}"
+            f" RETURNING {_COLUMNS}",  # nosec B608 - constant fragments
             (notification_id, user_id, account_id),
         )
         return _row_to_notification(rows[0]) if rows else None
@@ -310,8 +333,8 @@ class DBUserNotificationStore:
     def mark_all_read(self, user_id: str, account_id: str) -> int:
         with self._conn.cursor() as cur:
             cur.execute(
-                "UPDATE user_notifications SET read_at = now()"
-                " WHERE user_id = %s AND account_id = %s AND read_at IS NULL",
+                f"UPDATE {_TABLE} SET read_at = now()"  # nosec B608 - constant fragments
+                f" WHERE {_MINE} AND read_at IS NULL",
                 (user_id, account_id),
             )
             return int(cur.rowcount or 0)

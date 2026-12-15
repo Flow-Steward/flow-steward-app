@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
-from core.application.notifications.user_notifications import (
+from core.application.notifications.in_app import (
     READ_RETENTION_DAYS,
     RETENTION_DAYS,
 )
@@ -901,17 +901,21 @@ def _delete_or_count_inbound_oauth(cur, *, cache: dict[str, bool], dry_run: bool
     return total
 
 
-def _delete_or_count_user_notifications(cur, *, cache: dict[str, bool], dry_run: bool) -> int:
-    """Personal notifications: read ones after 90 days, every one after 365 days."""
-    table = "user_notifications"
+def _delete_or_count_in_app_notifications(cur, *, cache: dict[str, bool], dry_run: bool) -> int:
+    """In-app deliveries (the bell): read ones after 90 days, every one after 365 days.
+
+    Only rows that name a recipient; project deliveries are not touched here.
+    """
+    table = "notification_delivery_logs"
     if not _table_exists(cur, cache, table):
         return 0
     return _delete_or_count(
         cur,
         table=table,
         where_sql=(
+            "recipient_user_id IS NOT NULL AND ("
             "created_at < NOW() - (%s * INTERVAL '1 day') "
-            "OR (read_at IS NOT NULL AND created_at < NOW() - (%s * INTERVAL '1 day'))"
+            "OR (read_at IS NOT NULL AND created_at < NOW() - (%s * INTERVAL '1 day')))"
         ),
         params=(RETENTION_DAYS, READ_RETENTION_DAYS),
         dry_run=dry_run,

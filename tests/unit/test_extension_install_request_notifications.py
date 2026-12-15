@@ -29,7 +29,7 @@ from core.application.extensions.install_requests import (
 )
 from core.application.extensions.system_email import render_system_email
 from core.application.management.scope import ScopeContext
-from core.application.notifications.user_notifications import (
+from core.application.notifications.in_app import (
     InMemoryUserNotificationStore,
     notify,
 )

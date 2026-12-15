@@ -89,7 +89,6 @@ REQUIRED_RUNTIME_TABLES: tuple[str, ...] = (
     "account_invitations",
     "extension_install_requests",
     "account_owner_transfers",
-    "user_notifications",
     "fs_runtime_status_current",
     "fs_runtime_status_history",
     "fs_tabular_snapshot_heads",
@@ -276,6 +275,10 @@ REQUIRED_RUNTIME_COLUMNS: tuple[tuple[str, str], ...] = (
     ("extension_invocation_logs", "step_execution_id"),
     ("extension_invocation_logs", "step_id"),
     ("notification_delivery_logs", "external_effect_id"),
+    # In-app delivery: the bell is a channel of the notification model.
+    ("notification_delivery_logs", "account_id"),
+    ("notification_delivery_logs", "recipient_user_id"),
+    ("notification_delivery_logs", "read_at"),
     ("event_delivery_attempts", "external_effect_id"),
     ("extension_entitlements", "install_id"),
     ("extension_entitlements", "account_id"),
@@ -373,6 +376,8 @@ REQUIRED_RUNTIME_INDEXES: tuple[str, ...] = (
     "extension_install_requests_pending_key",
     # ADR 0085: one open ownership transfer per account.
     "account_owner_transfers_pending_key",
+    # In-app delivery: the bell reads only the rows that name a recipient.
+    "idx_notification_delivery_logs_recipient",
 )
 
 _REQUIRED_RUNTIME_INDEX_DEFINITIONS: dict[str, tuple[str, ...]] = {

@@ -23,7 +23,7 @@ from core.application.auth.route_permissions import (
 )
 from core.application.management.errors import ServiceError
 from core.application.management.scope import ScopeContext
-from core.application.notifications.user_notifications import (
+from core.application.notifications.in_app import (
     InMemoryUserNotificationStore,
     build_user_notification_service,
     notify,
