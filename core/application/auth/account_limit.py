@@ -22,12 +22,19 @@ The check is pure; the caller supplies the entitlement service and a function th
 counts the active accounts. Enabling a disabled account passes the same check.
 :mod:`core.application.auth.account_lifecycle` runs it and the write under one
 account lifecycle lock, so two requests cannot both take the last place.
+
+A limit lower than the active accounts (the source lowered it) is enforced with the
+limit a source **defines** (:func:`defined_account_limit`), never with the instance
+default: when no source speaks for the limit, or it cannot be read, nothing is
+disabled and nobody is refused, so an ended grant or a failing source never locks
+the installation's accounts. Which accounts stay is :func:`accounts_over_limit`:
+the installation account always, then the oldest other active accounts.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from core.application.auth.installation_admin import INSTALLATION_ACCOUNT_ID
@@ -101,6 +108,65 @@ def effective_account_limit(
     return value
 
 
+def defined_account_limit(
+    entitlement_service: Any, account_id: str = INSTALLATION_ACCOUNT_ID
+) -> int | None:
+    """The account limit a source defines, or ``None`` when it is not known.
+
+    ``None`` when no source defines the limit (the instance default applies to new
+    accounts, but is never a reason to disable one), when the service is missing,
+    and when the source fails or answers with something that is not a limit.
+    """
+    read_limit = getattr(entitlement_service, "limit", None)
+    if not callable(read_limit):
+        return None
+    try:
+        value = read_limit(
+            account_id or INSTALLATION_ACCOUNT_ID,
+            ACCOUNTS_LIMIT_NAME,
+            on_source_failure=None,
+        )
+    except TypeError:
+        # A service without the failure value cannot tell a failure from a zero.
+        return None
+    except Exception as exc:
+        _LOG.warning("reading the account limit failed (%s)", type(exc).__name__)
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
+
+
+def _creation_order(row: Mapping[str, Any]) -> tuple[Any, ...]:
+    created_at = row.get("created_at")
+    account_id = str(row.get("account_id") or "")
+    if created_at is None:
+        # Without a creation time an account counts as the newest.
+        return (1, 0, account_id)
+    return (0, created_at, account_id)
+
+
+def accounts_over_limit(
+    active_accounts: Iterable[Mapping[str, Any]], limit: int
+) -> list[dict[str, Any]]:
+    """The active accounts a ``limit`` leaves no place for, newest last.
+
+    The installation account always keeps its place (it cannot be disabled), so a
+    limit of zero keeps it as well. The other active accounts keep theirs oldest
+    first (``created_at``, then the account id); the rest are returned.
+    """
+    others = sorted(
+        (
+            dict(row)
+            for row in active_accounts
+            if str(row.get("account_id") or "") != INSTALLATION_ACCOUNT_ID
+        ),
+        key=_creation_order,
+    )
+    places = max(int(limit), 1) - 1
+    return others[places:]
+
+
 def require_account_creation_allowed(
     entitlement_service: Any,
     count_active_accounts: Callable[[], int],
@@ -141,6 +207,8 @@ __all__ = [
     "DEFAULT_ACCOUNT_LIMIT",
     "AccountLimitError",
     "account_limit_unavailable",
+    "accounts_over_limit",
+    "defined_account_limit",
     "effective_account_limit",
     "require_account_creation_allowed",
 ]

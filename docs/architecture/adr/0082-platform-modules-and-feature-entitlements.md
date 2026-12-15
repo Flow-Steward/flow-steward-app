@@ -747,6 +747,44 @@ additions give it that without new Core tables.
    another module's longer prefix (`acme.login` declaring `FS_MODULE_ACME_LOGIN_SYNC_*`
    while `acme.login-sync` is in the set).
 
+### 13. Amendment 2026-12-15: pages that need a numeric limit, a lowered account limit
+
+A page may declare `required_limit`, a mapping of numeric limit names to the least
+value that opens it (`{"accounts": 2}`). The page registry reads each limit with the
+entitlement service's `limit(<request's account>, <name>)` and shows the page only
+while every value reaches its minimum. A limit no source defines (`None`), a failing
+read and an anonymous request hide the page, so a page that manages several accounts
+is not offered while only one account is allowed. The limit is read on every
+bootstrap, so a change of the entitlement source shows without a restart. A module
+whose routes serve such a page checks the same limit on each route, as it checks
+its feature. Malformed values (not a mapping, an empty name, a negative or
+non-integer minimum) are refused at registration. A page without `required_limit`
+is unchanged.
+
+**A lowered account limit.** When the entitlement source defines an `accounts`
+limit lower than the number of active accounts, Core disables the accounts the
+limit leaves no place for (`core/application/auth/account_limit_enforcement.py`):
+the installation account always stays active, then the oldest other active accounts
+(by `created_at`, the account id breaking a tie) up to the limit; the rest are
+disabled exactly as an administrator disables one (data kept, external sign-in
+grants revoked) and never deleted. Each is audited as `auth_account_disable` with
+the actor `system`, the reason `account_limit_exceeded`, the limit and what
+triggered the pass. The pass runs in one account lifecycle transaction, when a
+module tells Core its source changed (`container.accounts.disable_accounts_over_limit(caller=)`,
+installation administrator only) and in the control role at start and every five
+minutes, so a change that arrives any other way is enforced as well. Only a limit
+the source **defines** counts (`defined_account_limit`, read with
+`on_source_failure=None`): when the source defines none (an ended grant, no source)
+or cannot be read, nothing is disabled; the instance default of one applies to new
+accounts only. A higher limit later enables nothing; the installation
+administrator enables the accounts they want. Creating and enabling keep the
+existing check, which refuses while the active accounts fill or exceed the limit.
+At request time the authentication middleware refuses an active account that has
+no place under a defined limit (enabled directly in the database, or before the
+pass ran) exactly like a disabled account: a page load goes to sign-in with the
+reason `account_disabled`, an API call gets 403. A failing check keeps the account
+working.
+
 ## Before this record is accepted
 
 A prototype must show, on one unmodified Core image:

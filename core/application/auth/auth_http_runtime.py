@@ -386,6 +386,7 @@ async def local_auth_middleware(
     contributed_route_rules_fn: Callable[[], Sequence[RoutePermissionRule]] | None = None,
     load_scope_limit_fn: Callable[[Any, str, str], Any] | None = None,
     installation_admin_fn: Callable[[Any], bool] | None = None,
+    account_within_limit_fn: Callable[[Any, str], bool] | None = None,
 ) -> Any:
     request.state.auth_user = None
     request.state.auth_principal = None
@@ -522,6 +523,24 @@ async def local_auth_middleware(
                 if public_auth_path:
                     return await call_next(request)
                 return JSONResponse({"error": "Auth account state is unavailable"}, status_code=503)
+        if callable(account_within_limit_fn) and not public_auth_path:
+            # ADR 0082 §13: an active account the account limit leaves no place for
+            # (enabled past a lowered limit) is refused like a disabled one. An
+            # unknown answer keeps the account working.
+            try:
+                within_limit = bool(
+                    await run_in_threadpool(account_within_limit_fn, bl, principal.account_id)
+                )
+            except Exception:
+                within_limit = True
+            if not within_limit:
+                return _disabled_refusal(
+                    request,
+                    path,
+                    path_login=path_login,
+                    code=ACCOUNT_DISABLED_LOGIN_CODE,
+                    error=err_account_disabled,
+                )
 
     request.state.auth_principal = principal
     request.state.auth_user = principal.model_dump()

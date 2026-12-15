@@ -167,6 +167,8 @@ def create_control_stores(dsn: str) -> dict[str, PlatformStorePort]:
     stores: dict[str, PlatformStorePort] = {
         "connection": PlatformConnectionStore(dsn),
         "events": PlatformReactionStore(dsn),
+        # The account limit pass disables accounts a lowered limit leaves no place for.
+        "identity": PlatformIdentityStore(dsn),
         "observability": PlatformObservabilityStore(dsn),
         "projects": PlatformProjectStore(dsn),
         "scheduler": PlatformControlScheduleStore(dsn),
@@ -174,6 +176,12 @@ def create_control_stores(dsn: str) -> dict[str, PlatformStorePort]:
     }
     contracts = {
         "events": ("claim_pending_domain_event_outbox",),
+        "identity": (
+            "account_lifecycle_transaction",
+            "list_accounts",
+            "set_account_active",
+            "log_action",
+        ),
         "observability": ("refresh_dashboard_rollups",),
         "projects": (
             "list_active_project_ids",

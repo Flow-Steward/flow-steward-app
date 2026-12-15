@@ -457,6 +457,9 @@ def create_app(
             start_runtime_reporting=lambda: start_optional_process_reporting(
                 runtime_values=dict(runtime_env), service_type=runtime_service_type
             ),
+            account_within_limit=lambda bl, account_id: _account_within_limit(
+                current_app, bl, account_id
+            ),
         ),
     )
     runtime._register_core_exception_handlers(
@@ -765,6 +768,16 @@ def _attach_module_ports(container: Any) -> None:
             runtime._local_auth_enabled() and runtime._password_reset_enabled()
         ),
     )
+
+
+def _account_within_limit(current_app: FastAPI, bl: Any, account_id: str) -> bool:
+    """Whether a request's active account still has a place under the account limit
+    (ADR 0082 §13); an unknown limit keeps it working."""
+    from core.application.auth.account_limit_enforcement import account_within_limit
+
+    container = _runtime_container(current_app)
+    factory = container.service_factories.get("entitlement_service") if container else None
+    return account_within_limit(bl, factory() if callable(factory) else None, account_id)
 
 
 def _auth_users_route_endpoint(path: str, method: str):

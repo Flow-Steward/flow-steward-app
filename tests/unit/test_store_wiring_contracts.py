@@ -312,6 +312,7 @@ def test_control_composition_validates_concrete_loop_bindings(monkeypatch) -> No
     assert set(stores) == {
         "connection",
         "events",
+        "identity",
         "observability",
         "projects",
         "scheduler",
