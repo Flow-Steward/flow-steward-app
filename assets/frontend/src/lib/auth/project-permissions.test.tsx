@@ -142,3 +142,29 @@ describe("workspace and workflow permissions (ADR 0076 §8b)", () => {
     expect(renderHook(() => useWorkflowLimitAllows("p-3", "wf-a", "workflows.run")).result.current).toBe(true);
   });
 });
+
+describe("place roles of the company (ADR 0076 §8c)", () => {
+  it("lets a place reach above the own role by the place-only keys only", () => {
+    const viewer: Session = {
+      user: sessionUser("viewer", {
+        project_permissions: { "p-1": ["projects.read", "workflows.manage", "users.manage"], "p-2": ["projects.read", "workflows.manage"] },
+        workspace_permissions: { "w-1": ["projects.read", "workflows.manage"] },
+        workflow_permissions: { "p-1": { "wf-1": ["workflows.run"] } },
+        place_only_permissions: ["workflows.manage", "workflows.run"],
+      }),
+    };
+    expect(sessionProjectPermissions(viewer, "p-1").has("workflows.manage")).toBe(true);
+    // A key the server never lists as place-only stays capped by the own role.
+    expect(sessionProjectPermissions(viewer, "p-1").has("users.manage")).toBe(false);
+    expect(sessionWorkspacePermissions(viewer, "w-1").has("workflows.manage")).toBe(true);
+    expect(sessionWorkflowPermissions(viewer, "p-1", "wf-1").has("workflows.run")).toBe(true);
+  });
+
+  it("caps every place to the own role without place-only keys", () => {
+    const viewer: Session = {
+      user: sessionUser("viewer", { project_permissions: { "p-1": ["projects.read", "workflows.manage"] }, place_only_permissions: [] }),
+    };
+    expect(sessionProjectPermissions(viewer, "p-1").has("workflows.manage")).toBe(false);
+    expect(sessionProjectPermissions(viewer, "p-1").has("projects.read")).toBe(true);
+  });
+});

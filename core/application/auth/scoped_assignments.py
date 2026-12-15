@@ -22,7 +22,14 @@ The limit row is durable on purpose: deleting the last granted place removes its
 unrestricted one. Limits keep applying after a feature entitlement ends. A limit
 applies only in the account it was set in.
 
-Only the roles in :data:`SCOPED_ROLE_KEYS` are read here.
+Only the system roles in :data:`SCOPED_ROLE_KEYS` and the account's own place roles
+are read here (ADR 0076 section 8c). A place role is a named set of place-level
+permissions that belongs to one account (``roles.account_id``); a grant of another
+account's place role is never read.
+
+The limit row may also name a role for the whole account (``account_role_id``): it
+covers every live workspace of the account, those created later included, below any
+grant on a workspace, project or workflow.
 """
 
 from __future__ import annotations
@@ -31,8 +38,12 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-#: Roles a scoped grant may carry.
+#: System roles a scoped grant may carry.
 SCOPED_ROLE_KEYS: frozenset[str] = frozenset({"operator", "viewer"})
+
+#: The entitlement under which a place role may reach above the person's own role in
+#: its places (ADR 0076 section 8c). Without it a place role is capped by that role.
+PLACE_ROLES_FEATURE = "scoped_roles"
 
 #: The role a person holds in a place they reach only because a grant names
 #: something inside it: a project reached only through workflow grants, or a
@@ -54,6 +65,12 @@ class ScopeLimit:
     #: ``{project id: {workflow id: roles}}`` of workflow grants.
     workflow_roles: Mapping[str, Mapping[str, frozenset[str]]] = field(default_factory=dict)
     project_workspaces: Mapping[str, str] = field(default_factory=dict)
+    #: The role of the whole account, already folded into ``workspace_roles`` of every
+    #: workspace without a grant of its own; empty when the limit names none.
+    account_roles: frozenset[str] = frozenset()
+    #: ``{place role key: permission keys}`` of the account's place roles the grants
+    #: name. A key not listed here is a system role.
+    place_role_permissions: Mapping[str, frozenset[str]] = field(default_factory=dict)
 
     @property
     def project_ids(self) -> frozenset[str]:
@@ -143,7 +160,7 @@ _GRANTS_SQL = """SELECT ur.user_id::text AS user_id,
                  LEFT JOIN public.registry_workflows rw
                    ON rw.account_id = ur.workflow_account_id AND rw.workflow_id = ur.workflow_id
                 WHERE ur.user_id = ANY(%s::uuid[])
-                  AND r.key = ANY(%s::text[])
+                  AND (r.key = ANY(%s::text[]) OR r.account_id = %s::uuid)
                   AND (
                         (ur.project_id IS NOT NULL
                          AND p.account_id = %s::uuid
@@ -170,6 +187,23 @@ class _Builder:
         self.project_roles: dict[str, set[str]] = {}
         self.workflow_roles: dict[str, dict[str, set[str]]] = {}
         self.project_workspaces: dict[str, str] = {}
+        self.account_roles: set[str] = set()
+
+    def fold_account_role(self, workspace_ids: list[str]) -> None:
+        """The whole-account role covers every workspace without a grant of its own."""
+        if not self.account_roles:
+            return
+        for workspace_id in workspace_ids:
+            self.workspace_roles.setdefault(workspace_id, set(self.account_roles))
+
+    def role_keys(self) -> set[str]:
+        keys = set(self.account_roles)
+        for roles in (*self.workspace_roles.values(), *self.project_roles.values()):
+            keys |= roles
+        for flows in self.workflow_roles.values():
+            for roles in flows.values():
+                keys |= roles
+        return keys
 
     def add(self, row: Mapping[str, Any]) -> None:
         role_key = _text(row.get("role_key"))
@@ -189,7 +223,11 @@ class _Builder:
         elif workspace_id:
             self.workspace_roles.setdefault(workspace_id, set()).add(role_key)
 
-    def build(self, workspace_projects: Mapping[str, Mapping[str, str]]) -> ScopeLimit:
+    def build(
+        self,
+        workspace_projects: Mapping[str, Mapping[str, str]],
+        place_roles: Mapping[str, frozenset[str]],
+    ) -> ScopeLimit:
         project_workspaces = dict(self.project_workspaces)
         for workspace_id in self.workspace_roles:
             project_workspaces.update(workspace_projects.get(workspace_id) or {})
@@ -198,7 +236,68 @@ class _Builder:
             workspace_roles=_freeze(self.workspace_roles),
             workflow_roles={pid: _freeze(flows) for pid, flows in self.workflow_roles.items()},
             project_workspaces=project_workspaces,
+            account_roles=frozenset(self.account_roles),
+            place_role_permissions={
+                key: place_roles[key] for key in sorted(self.role_keys()) if key in place_roles
+            },
         )
+
+
+#: The whole-account role of each limited person: a system role or the account's own
+#: place role (``%s``: the people, the system role keys, the account twice).
+_ACCOUNT_ROLE_SQL = """SELECT s.user_id::text AS user_id, r.key AS role_key
+                         FROM public.scoped_role_users s
+                         JOIN public.roles r ON r.id = s.account_role_id
+                        WHERE s.user_id::text = ANY(%s::text[])
+                          AND (r.key = ANY(%s::text[]) OR CAST(r.account_id AS TEXT) = %s)
+                          AND CAST(s.account_id AS TEXT) = %s"""
+
+#: The permission keys of the account's place roles (``%s``: the account, the keys).
+_PLACE_ROLE_PERMISSIONS_SQL = """SELECT r.key AS role_key, rp.permission_key
+                                   FROM public.roles r
+                                   JOIN public.role_permissions rp ON rp.role_id = r.id
+                                  WHERE CAST(r.account_id AS TEXT) = %s
+                                    AND r.key = ANY(%s::text[])"""
+
+
+def _read_account_roles(cur: Any, account: str, builders: Mapping[str, _Builder]) -> None:
+    cur.execute(_ACCOUNT_ROLE_SQL, (sorted(builders), sorted(SCOPED_ROLE_KEYS), account, account))
+    for row in _rows(cur):
+        builder = builders.get(_text(row.get("user_id")))
+        role_key = _text(row.get("role_key"))
+        if builder is not None and role_key:
+            builder.account_roles.add(role_key)
+    if not any(builder.account_roles for builder in builders.values()):
+        return
+    # Every live workspace now: a workspace created after the grant is covered.
+    cur.execute(
+        """SELECT id::text AS workspace_id
+             FROM public.workspaces
+            WHERE CAST(account_id AS TEXT) = %s
+              AND deleted_at IS NULL""",
+        (account,),
+    )
+    workspace_ids = sorted({_text(row.get("workspace_id")) for row in _rows(cur)} - {""})
+    for builder in builders.values():
+        builder.fold_account_role(workspace_ids)
+
+
+def _read_place_roles(
+    cur: Any, account: str, builders: Mapping[str, _Builder]
+) -> dict[str, frozenset[str]]:
+    """``{key: permission keys}`` of the account's place roles the limits name."""
+    keys = sorted(
+        {key for builder in builders.values() for key in builder.role_keys()} - SCOPED_ROLE_KEYS
+    )
+    if not keys:
+        return {}
+    grouped: dict[str, set[str]] = {key: set() for key in keys}
+    cur.execute(_PLACE_ROLE_PERMISSIONS_SQL, (account, keys))
+    for row in _rows(cur):
+        role_key = _text(row.get("role_key"))
+        if role_key in grouped:
+            grouped[role_key].add(_text(row.get("permission_key")))
+    return {key: frozenset(values - {""}) for key, values in grouped.items()}
 
 
 def _read_limits(cur: Any, account: str, user_ids: list[str]) -> dict[str, ScopeLimit]:
@@ -206,11 +305,15 @@ def _read_limits(cur: Any, account: str, user_ids: list[str]) -> dict[str, Scope
     builders = {user_id: _Builder() for user_id in user_ids}
     if not builders:
         return {}
-    cur.execute(_GRANTS_SQL, (sorted(builders), sorted(SCOPED_ROLE_KEYS), account, account))
+    cur.execute(
+        _GRANTS_SQL, (sorted(builders), sorted(SCOPED_ROLE_KEYS), account, account, account)
+    )
     for row in _rows(cur):
         builder = builders.get(_text(row.get("user_id")))
         if builder is not None:
             builder.add(row)
+    _read_account_roles(cur, account, builders)
+    place_roles = _read_place_roles(cur, account, builders)
     workspaces = sorted({ws for b in builders.values() for ws in b.workspace_roles})
     workspace_projects: dict[str, dict[str, str]] = {}
     if workspaces:
@@ -227,7 +330,10 @@ def _read_limits(cur: Any, account: str, user_ids: list[str]) -> dict[str, Scope
             project_id, workspace_id = _text(row.get("project_id")), _text(row.get("workspace_id"))
             if project_id and workspace_id:
                 workspace_projects.setdefault(workspace_id, {})[project_id] = workspace_id
-    return {user_id: builder.build(workspace_projects) for user_id, builder in builders.items()}
+    return {
+        user_id: builder.build(workspace_projects, place_roles)
+        for user_id, builder in builders.items()
+    }
 
 
 def load_scope_limit(conn: Any, *, account_id: str, user_id: str) -> ScopeLimit | None:
@@ -276,6 +382,7 @@ def load_account_scope_limits(conn: Any, *, account_id: str) -> dict[str, ScopeL
 
 __all__ = [
     "CONTAINER_ROLE",
+    "PLACE_ROLES_FEATURE",
     "SCOPED_ROLE_KEYS",
     "ScopeLimit",
     "load_account_scope_limits",

@@ -29,6 +29,7 @@ from core.application.auth.effective_permissions import (
     effective_permissions,
     load_role_permissions,
     owner_role_permissions,
+    place_role_cap,
     principal_permission_kind,
     role_permission_keys,
 )
@@ -65,6 +66,7 @@ from core.application.auth.project_scope_limit import (
     BODY_WORKFLOW_MAX_BYTES,
     LIMIT_UNAVAILABLE_MESSAGE,
     ScopedPlaces,
+    place_only_route_allowed,
     principal_places_payload,
     project_id_from_path,
     scope_limit_route_refusal,
@@ -80,6 +82,7 @@ from core.application.auth.route_permissions import (
     route_admin_only,
     route_permission,
 )
+from core.application.auth.scoped_assignments import PLACE_ROLES_FEATURE
 from core.application.registry.workflow_account import bind_workflow_account
 from core.infrastructure.config.runtime_env import runtime_env as _runtime_env
 from core.infrastructure.mcp_dev_proxy import MCP_DEV_AUTH_HEADER, mcp_dev_proxy_enabled
@@ -387,6 +390,7 @@ async def local_auth_middleware(
     load_scope_limit_fn: Callable[[Any, str, str], Any] | None = None,
     installation_admin_fn: Callable[[Any], bool] | None = None,
     account_within_limit_fn: Callable[[Any, str], bool] | None = None,
+    place_roles_enabled_fn: Callable[[Any, str], bool] | None = None,
 ) -> Any:
     request.state.auth_user = None
     request.state.auth_principal = None
@@ -683,6 +687,7 @@ async def local_auth_middleware(
                 granted=granted.permissions,
                 stored=stored,
                 load_scope_limit_fn=load_scope_limit_fn,
+                place_roles_enabled_fn=place_roles_enabled_fn,
             )
         except Exception:
             # Fail closed: a limited person must never act as an unlimited one.
@@ -712,7 +717,18 @@ async def local_auth_middleware(
                 status_code=403,
             )
         owner = owner_role_permissions(principal, role_permissions=stored)
-        if permission is not None and permission not in owner:
+        if (
+            permission is not None
+            and permission not in owner
+            # ADR 0076 §8c: a place role may hold a place-level permission above the
+            # person's own role; the request goes on only to the check of its place.
+            and not place_only_route_allowed(
+                method,
+                _decoded_scope_path(request, path),
+                permission if isinstance(permission, str) else None,
+                places,
+            )
+        ):
             operator_holds = permission in role_permission_keys(OPERATOR_ROLE, stored)
             error = err_operator_role_required if operator_holds else err_admin_role_required
             return JSONResponse({"error": error}, status_code=403)
@@ -817,6 +833,7 @@ async def _apply_scope_limit(
     granted: frozenset[str],
     stored: Mapping[str, frozenset[str]],
     load_scope_limit_fn: Callable[[Any, str, str], Any] | None,
+    place_roles_enabled_fn: Callable[[Any, str], bool] | None = None,
 ) -> ScopedPlaces | None:
     """Put a limited person's places and per-place permissions on the request.
 
@@ -838,12 +855,19 @@ async def _apply_scope_limit(
     )
     if limit is None:
         return None
+    account_id = str(principal.account_id or "")
+    cap = None
+    if getattr(limit, "place_role_permissions", None) and await run_in_threadpool(
+        _place_roles_enabled, place_roles_enabled_fn, request, account_id
+    ):
+        cap = place_role_cap(principal)
     places = scoped_places(
         granted,
         limit,
         stored,
         token_project_ids=principal_allowed_project_ids(user),
         token_workspace_ids=principal_allowed_workspace_ids(user),
+        place_role_cap=cap,
     )
     user.update(principal_places_payload(places))
     request.state.auth_principal = principal.model_copy(
@@ -855,6 +879,52 @@ async def _apply_scope_limit(
     request.state.project_permissions = places.project_permissions
     request.state.scoped_places = places
     return places
+
+
+def _place_roles_enabled(
+    place_roles_enabled_fn: Callable[[Any, str], bool] | None, request: Any, account_id: str
+) -> bool:
+    """Whether the account may let place roles reach above a person's own role (§8c).
+
+    Fails closed: without the check, without an account, or when the check fails, a
+    place role stays under the person's own role, exactly like a system role.
+    """
+    if place_roles_enabled_fn is None or not account_id:
+        return False
+    try:
+        return bool(place_roles_enabled_fn(request, account_id))
+    except Exception:
+        return False
+
+
+def _decoded_scope_path(request: Any, path: str) -> str:
+    """The decoded path the router matches (ASGI ``scope["path"]``), for the §8c lift.
+
+    When it differs from the path the route table was matched on, a ``?`` stands in
+    its place so the lift is refused.
+    """
+    scope = getattr(request, "scope", None)
+    raw = scope.get("path") if isinstance(scope, Mapping) else None
+    if not isinstance(raw, str):
+        return path
+    return raw if raw == path else "?"
+
+
+def entitled_place_roles(request: Any, account_id: str) -> bool:
+    """The production check of §8c: the account holds :data:`PLACE_ROLES_FEATURE`.
+
+    Read from the entitlement service on the app's runtime container (ADR 0082). No
+    container, no service or a failing service answers ``False``.
+    """
+    app = getattr(request, "app", None)
+    container = getattr(getattr(app, "state", None), "runtime_container", None)
+    registries = getattr(container, "registries", None)
+    contracts = registries.get("platform_contracts") if isinstance(registries, Mapping) else None
+    service = contracts.get("entitlement_service") if isinstance(contracts, Mapping) else None
+    is_entitled = getattr(service, "is_entitled", None)
+    if not callable(is_entitled):
+        return False
+    return bool(is_entitled(account_id, PLACE_ROLES_FEATURE))
 
 
 def _resolve_local_token(

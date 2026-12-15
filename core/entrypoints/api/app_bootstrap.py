@@ -146,6 +146,17 @@ def _project_workflow_ids(auth_user: Mapping[str, Any]) -> dict[str, list[str]] 
     }
 
 
+def _place_only_permissions(auth_user: Mapping[str, Any]) -> list[str] | None:
+    """Permissions a limited person holds only in some places (ADR 0076 §8c).
+
+    ``None`` without a limit. The interface lets the per-place keys reach above
+    ``permissions`` by these keys only; the server decides each place.
+    """
+    if auth_user.get("project_permissions") is None:
+        return None
+    return _keys(auth_user.get("place_only_permissions")) or []
+
+
 def _principal_type(principal: Any, auth_user: Mapping[str, Any] | None) -> str:
     value = str(getattr(principal, "principal_type", "") or "").strip().lower()
     if value:
@@ -183,6 +194,7 @@ def _user_summary(
         "workspace_permissions": _workspace_permission_keys(auth_user),
         "workflow_permissions": _workflow_permission_keys(auth_user),
         "project_workflow_ids": _project_workflow_ids(auth_user),
+        "place_only_permissions": _place_only_permissions(auth_user),
         "account_id": str(auth_user.get("account_id") or ""),
         "account_ids": list(auth_user.get("account_ids") or []),
         "account_memberships": list(auth_user.get("account_memberships") or []),

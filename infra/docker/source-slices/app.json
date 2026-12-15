@@ -94,6 +94,7 @@
     "core/application/auth/password_reset_rate_limit.py",
     "core/application/auth/pat_issuance_policy.py",
     "core/application/auth/permissions.py",
+    "core/application/auth/place_role_ports.py",
     "core/application/auth/principal.py",
     "core/application/auth/project_scope_limit.py",
     "core/application/auth/rate_limit.py",
@@ -2128,6 +2129,10 @@
     },
     {
       "path": "db/migrations/20261215120000_notification_in_app_delivery.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261215130000_place_roles.sql",
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {

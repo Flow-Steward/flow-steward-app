@@ -348,6 +348,9 @@ REQUIRED_RUNTIME_COLUMNS: tuple[tuple[str, str], ...] = (
     ("user_account_memberships", "role_id"),
     # ADR 0085, "Company owner".
     ("accounts", "owner_user_id"),
+    # ADR 0076 §8c: an account's place roles and the whole-account role of a limit.
+    ("roles", "account_id"),
+    ("scoped_role_users", "account_role_id"),
 )
 
 REQUIRED_RUNTIME_INDEXES: tuple[str, ...] = (
@@ -378,6 +381,8 @@ REQUIRED_RUNTIME_INDEXES: tuple[str, ...] = (
     "account_owner_transfers_pending_key",
     # In-app delivery: the bell reads only the rows that name a recipient.
     "idx_notification_delivery_logs_recipient",
+    # ADR 0076 §8c: a place role's name is unique within its account.
+    "ux_roles_account_label",
 )
 
 _REQUIRED_RUNTIME_INDEX_DEFINITIONS: dict[str, tuple[str, ...]] = {
@@ -403,6 +408,12 @@ _REQUIRED_RUNTIME_INDEX_DEFINITIONS: dict[str, tuple[str, ...]] = {
         "extension_install_requests",
         "(account_id, extension_id)",
         "WHERE (status = 'pending'::text)",
+    ),
+    "ux_roles_account_label": (
+        "UNIQUE INDEX",
+        "roles",
+        "(account_id, lower(label))",
+        "WHERE (account_id IS NOT NULL)",
     ),
     "external_identities_account_issuer_subject_key": (
         "UNIQUE INDEX",

@@ -42,7 +42,11 @@ def _port() -> tuple[ScopedRolesPort, list[int]]:
 @pytest.mark.parametrize(
     ("grant", "message"),
     [
-        ({"scope": "account", "id": PROJECT, "role": "viewer"}, "cannot be granted"),
+        ({"scope": "company", "id": PROJECT, "role": "viewer"}, "cannot be granted"),
+        # The whole account is the caller's own account, never another one (§8c).
+        ({"scope": "account", "id": PROJECT, "role": "viewer"}, "own account"),
+        ({"scope": "account", "role": "viewer", "project_id": PROJECT}, "own account"),
+        ({"scope": "account", "role": "viewer"}, None),
         ({"scope": "", "id": PROJECT, "role": "viewer"}, "cannot be granted"),
         ({"project_id": PROJECT, "role": "viewer"}, "cannot be granted"),
         ({"scope": "project", "id": PROJECT, "role": "viewer", "workspace_id": "x"}, "Unknown"),
@@ -50,9 +54,16 @@ def _port() -> tuple[ScopedRolesPort, list[int]]:
         ({"scope": "workspace", "id": PROJECT, "role": "viewer", "project_id": PROJECT}, "in id"),
     ],
 )
-def test_an_unknown_scope_or_field_is_refused(grant: dict[str, Any], message: str) -> None:
+def test_an_unknown_scope_or_field_is_refused(grant: dict[str, Any], message: str | None) -> None:
     port, opened = _port()
 
+    if message is None:
+        # A valid whole-account grant passes validation and reaches the database.
+        with pytest.raises(AssertionError, match="opened a connection"):
+            port.replace_user_grants(ACCOUNT, USER, [grant], created_by="alice")
+        with pytest.raises(ScopedRoleGrantInvalidError, match="more than once"):
+            port.replace_user_grants(ACCOUNT, USER, [grant, grant], created_by="alice")
+        return
     with pytest.raises(ScopedRoleGrantInvalidError, match=message):
         port.replace_user_grants(ACCOUNT, USER, [grant], created_by="alice")
     assert opened == []

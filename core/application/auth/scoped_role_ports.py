@@ -7,14 +7,18 @@ connection inside one transaction and commits on a clean exit.
 
 A limited person has a row in ``scoped_role_users`` and one scoped ``user_roles``
 row per granted place (see :mod:`core.application.auth.scoped_assignments`). A grant
-is ``{"scope": "workspace" | "project" | "workflow", "id", "role"}``; a workflow
-grant also names its ``project_id``. The port validates what a module cannot be
-trusted to know about Core's data. A refusal is raised as :class:`LookupError` (an
-unknown id, one of another account, or a workflow not linked to the named project;
-a module answers 404) or :class:`ValueError` (an administrator, an unknown scope, a
-place listed twice, or a role other than :data:`SCOPED_ROLE_KEYS`; a module answers
-422). The account always comes
-from the module's authenticated caller, never from the request.
+is ``{"scope": "account" | "workspace" | "project" | "workflow", "id", "role"}``; a
+workflow grant also names its ``project_id``, and an ``account`` grant (the whole
+company, stored on the limit row) names only the caller's account. A role is one of
+:data:`SCOPED_ROLE_KEYS` or one of the account's place roles (ADR 0076 section 8c),
+which the same port lists, saves and deletes (:mod:`.place_role_ports`). The port
+validates what a module cannot be trusted to know about Core's data. A refusal is
+raised as :class:`LookupError` (an unknown id, one of another account, a workflow
+not linked to the named project, or another account's role; a module answers 404) or
+:class:`ValueError` (an administrator, an unknown scope, a place listed twice, an
+unknown role, or a place role holding an account-level permission; a module answers
+422). The account always comes from the module's authenticated caller, never from
+the request.
 
 Writes take the user-lifecycle lock that the users API takes for global roles, so a
 concurrent role change cannot make an administrator limited. Every write records an
@@ -37,14 +41,16 @@ from typing import Any
 from core.application.auth.membership_roles import ACCOUNT_ADMIN_PREDICATE, is_account_admin
 from core.application.auth.user_lifecycle_lock import lock_user_lifecycle
 
+from . import place_role_ports as place_roles
 from .scoped_assignments import SCOPED_ROLE_KEYS
 
 ConnectionFactory = Callable[[], AbstractContextManager[Any]]
 
 #: The keys a grant may carry.
 _GRANT_KEYS = frozenset({"scope", "id", "project_id", "role"})
-#: The places a grant may name.
-GRANT_SCOPES = ("workspace", "project", "workflow")
+#: The places a grant may name. ``account`` is the whole account of the caller (ADR
+#: 0076 section 8c): every workspace without a grant of its own, later ones included.
+GRANT_SCOPES = ("account", "workspace", "project", "workflow")
 #: ``user_roles`` rows this port owns: every scoped row (workspace, project, workflow).
 SCOPED_ROW_PREDICATE = "(ur.workspace_id IS NOT NULL OR ur.project_id IS NOT NULL)"
 #: Scoped rows on places of one account (two ``%s``: the account, twice). A limit is
@@ -133,8 +139,13 @@ def _workflow_key(value: Any) -> str:
     return text
 
 
-def _normalise_grants(grants: Iterable[Any]) -> list[_Grant]:
-    """The grants; refuses unknown keys and scopes, unknown roles and duplicates."""
+def _normalise_grants(grants: Iterable[Any], account_id: str = "") -> list[_Grant]:
+    """The grants; refuses unknown keys and scopes, unknown roles and duplicates.
+
+    A role is a system role of :data:`SCOPED_ROLE_KEYS` or a place role key (ADR 0076
+    section 8c); the caller checks that a place role is one of the account's. An
+    ``account`` grant names the caller's account (``id`` empty or that account).
+    """
     result: list[_Grant] = []
     seen: set[tuple[str, str, str]] = set()
     for grant in grants or ():
@@ -149,12 +160,17 @@ def _normalise_grants(grants: Iterable[Any]) -> list[_Grant]:
                 f"Scope {scope!r} cannot be granted; use one of: " + ", ".join(GRANT_SCOPES)
             )
         role = _text(grant.get("role")).lower()
-        if role not in SCOPED_ROLE_KEYS:
+        if role not in SCOPED_ROLE_KEYS and not place_roles.is_place_role_key(role):
             raise ScopedRoleGrantInvalidError(
                 f"Role {role!r} cannot be granted for a {scope}; use one of: "
                 + ", ".join(sorted(SCOPED_ROLE_KEYS))
+                + " or a role of this account"
             )
-        if scope == "workflow":
+        if scope == "account":
+            if _text(grant.get("project_id")) or _text(grant.get("id")) not in {"", account_id}:
+                raise ScopedRoleGrantInvalidError("An account grant names only the own account")
+            item = _Grant(scope, account_id, role)
+        elif scope == "workflow":
             project_id = _uuid(grant.get("project_id"), ScopedRoleProjectNotFoundError, "Project")
             item = _Grant(scope, _workflow_key(grant.get("id")), role, project_id)
         else:
@@ -244,7 +260,13 @@ def _missing(cur: Any, sql: str, params: tuple[Any, ...], wanted: list[str], key
 
 
 def _require_account_places(cur: Any, account_id: str, grants: list[_Grant]) -> None:
-    """Every granted place is a live place of the account; a workflow is linked to its project."""
+    """Every granted place is a live place of the account; a workflow is linked to its project.
+
+    A place role named by a grant must be one of the account's (ADR 0076 section 8c).
+    """
+    place_roles.require_account_place_roles(
+        cur, account_id, [g.role for g in grants if g.role not in SCOPED_ROLE_KEYS]
+    )
     workspaces = sorted({g.place_id for g in grants if g.scope == "workspace"})
     projects = sorted(
         {g.place_id for g in grants if g.scope == "project"}
@@ -302,7 +324,86 @@ def _delete_scoped_rows(cur: Any, user_id: str, account_id: str) -> None:
     )
 
 
-class ScopedRolesPort:
+class _PlaceRolesMixin:
+    """The account's place roles (ADR 0076 section 8c), on the same port."""
+
+    _connection: ConnectionFactory
+
+    @staticmethod
+    def permission_catalogue() -> list[dict[str, Any]]:
+        """Every permission: ``{"key", "area", "description", "place_level"}``.
+
+        Only ``place_level`` permissions can be held by a place role; the others act
+        on the whole account and stay with the person's own role.
+        """
+        return place_roles.permission_catalogue()
+
+    def list_place_roles(self, account_id: str, /) -> list[dict[str, Any]]:
+        """The account's place roles with their permissions and how many hold each."""
+        account = _account(account_id)
+        with self._connection() as conn, conn.cursor() as cur:
+            return place_roles.list_place_roles(cur, account)
+
+    def save_place_role(
+        self,
+        account_id: str,
+        key: str | None,
+        /,
+        *,
+        label: str,
+        description: str = "",
+        permissions: Iterable[str],
+        created_by: str,
+        source: str = "",
+    ) -> dict[str, Any]:
+        """Create (``key`` ``None``) or change a place role; refused for account-level keys.
+
+        A change applies to everyone holding the role from their next request. The
+        audit entry is written in the same transaction.
+        """
+        account = _account(account_id)
+        with self._connection() as conn, conn.cursor() as cur:
+            lock_user_lifecycle(cur)
+            saved = place_roles.save_place_role(
+                cur,
+                account,
+                None if key is None else _text(key),
+                label=label,
+                description=description,
+                permissions=permissions,
+            )
+            record_scope_limit_audit(
+                cur,
+                action=place_roles.PLACE_ROLE_SAVE_AUDIT_ACTION,
+                actor=created_by,
+                username="",
+                detail={
+                    "account_id": account,
+                    "created": key is None,
+                    **saved,
+                    "source": _text(source),
+                },
+            )
+        return saved
+
+    def delete_place_role(
+        self, account_id: str, key: str, /, *, created_by: str, source: str = ""
+    ) -> None:
+        """Delete a place role nobody holds; one still granted is refused."""
+        account = _account(account_id)
+        with self._connection() as conn, conn.cursor() as cur:
+            lock_user_lifecycle(cur)
+            deleted = place_roles.delete_place_role(cur, account, _text(key))
+            record_scope_limit_audit(
+                cur,
+                action=place_roles.PLACE_ROLE_DELETE_AUDIT_ACTION,
+                actor=created_by,
+                username="",
+                detail={"account_id": account, **deleted, "source": _text(source)},
+            )
+
+
+class ScopedRolesPort(_PlaceRolesMixin):
     """``container.scoped_roles``: read and replace the scope limits of people."""
 
     def __init__(self, connection: ConnectionFactory) -> None:
@@ -338,7 +439,7 @@ class ScopedRolesPort:
         if project_id is not None:
             filters.append("ur.project_id::text = %s")
             params.append(_text(project_id))
-        params.append(sorted(SCOPED_ROLE_KEYS))
+        params.extend([sorted(SCOPED_ROLE_KEYS), account])
         with self._connection() as conn, conn.cursor() as cur:
             cur.execute(
                 f"""SELECT u.id::text AS user_id,
@@ -373,7 +474,7 @@ class ScopedRolesPort:
                        AND (w.id IS NOT NULL OR p.id IS NOT NULL)
                        AND (ur.workflow_id IS NULL OR rw.workflow_id IS NOT NULL)
                        AND {" AND ".join(filters)}
-                       AND r.key = ANY(%s::text[])
+                       AND (r.key = ANY(%s::text[]) OR CAST(r.account_id AS TEXT) = %s)
                      ORDER BY lower(COALESCE(NULLIF(u.display_name, ''), u.username)), u.id,
                               lower(COALESCE(w.display_name, pw.display_name, '')),
                               lower(COALESCE(p.name, '')), p.id,
@@ -381,7 +482,13 @@ class ScopedRolesPort:
                 tuple(params),
             )
             rows = _rows(cur)
-        items: list[dict[str, str]] = []
+            account_rows = (
+                [] if project_id is not None else _account_grant_rows(cur, account, user_id)
+            )
+        items: list[dict[str, str]] = [
+            {**{key: _text(row.get(key)) for key in _LIST_KEYS}, "id": account, "name": ""}
+            for row in account_rows
+        ]
         for row in rows:
             item = {key: _text(row.get(key)) for key in _LIST_KEYS}
             scope = item["scope"]
@@ -456,7 +563,8 @@ class ScopedRolesPort:
         account = _account(account_id)
         user = _uuid(user_id, ScopedRoleUserNotFoundError, "User")
         _refuse_self_change(user, acting_user_id)
-        normalised = _normalise_grants(grants)
+        normalised = _normalise_grants(grants, account)
+        account_role = next((g.role for g in normalised if g.scope == "account"), None)
         with self._connection() as conn, conn.cursor() as cur:
             lock_user_lifecycle(cur)
             username = _require_account_user(cur, account, user)
@@ -464,15 +572,22 @@ class ScopedRolesPort:
                 raise ScopedRoleGrantInvalidError("An administrator cannot be limited")
             _require_account_places(cur, account, normalised)
             cur.execute(
-                """INSERT INTO public.scoped_role_users (user_id, account_id, created_by)
-                   VALUES (%s, %s, %s)
+                """INSERT INTO public.scoped_role_users
+                       (user_id, account_id, created_by, account_role_id)
+                   VALUES (%s, %s, %s,
+                           (SELECT r.id FROM public.roles r
+                             WHERE r.key = %s
+                               AND (r.account_id IS NULL OR CAST(r.account_id AS TEXT) = %s)))
                    ON CONFLICT (user_id, account_id) DO UPDATE
                       SET created_by = EXCLUDED.created_by,
-                          created_at = now()""",
-                (user, account, _text(created_by)),
+                          created_at = now(),
+                          account_role_id = EXCLUDED.account_role_id""",
+                (user, account, _text(created_by), account_role, account),
             )
             _delete_scoped_rows(cur, user, account)
             for grant in normalised:
+                if grant.scope == "account":
+                    continue
                 workspace_id = grant.place_id if grant.scope == "workspace" else None
                 project_id = (
                     grant.place_id
@@ -641,6 +756,32 @@ class ScopedRolesPort:
                 for row in workflows
             ]
         )
+
+
+def _account_grant_rows(cur: Any, account: str, user_id: str | None) -> list[dict[str, Any]]:
+    """The whole-account grants of the account's limited people (ADR 0076 section 8c)."""
+    params: list[Any] = [account, account, sorted(SCOPED_ROLE_KEYS), account]
+    person = ""
+    if user_id is not None:
+        person = " AND u.id::text = %s"
+        params.append(_text(user_id))
+    cur.execute(
+        f"""SELECT u.id::text AS user_id,
+                   COALESCE(u.username, '') AS username,
+                   COALESCE(u.display_name, '') AS display_name,
+                   'account' AS scope,
+                   r.key AS role
+              FROM public.scoped_role_users s
+              JOIN public.users u ON u.id = s.user_id
+              JOIN public.roles r ON r.id = s.account_role_id
+             WHERE CAST(s.account_id AS TEXT) = %s
+               AND {_ACCOUNT_MEMBER_PREDICATE}
+               AND u.deleted_at IS NULL
+               AND (r.key = ANY(%s::text[]) OR CAST(r.account_id AS TEXT) = %s){person}
+             ORDER BY lower(COALESCE(NULLIF(u.display_name, ''), u.username)), u.id""",  # nosec B608 - constant fragments; values are bound.
+        tuple(params),
+    )
+    return _rows(cur)
 
 
 _LIST_KEYS = (
