@@ -118,15 +118,17 @@ def in_app_decision_message(
     """The in-app notification of one decided request: kind, title, body and link."""
     name = _text(extension_name) or _text(extension_id)
     if approved:
-        title = f"{name} is now available in your company."
+        title = f"Your request to install {name} was approved."
+        body = "The extension is ready to use."
         kind = APPROVED_KIND
     else:
         title = f"Your request for {name} was declined."
+        body = f"Reason: {_text(reason)}" if _text(reason) else ""
         kind = DECLINED_KIND
     return {
         "kind": kind,
         "title": title,
-        "body": f"Reason: {_text(reason)}" if _text(reason) else "",
+        "body": body,
         "link": extension_page_path(extension_id),
     }
 

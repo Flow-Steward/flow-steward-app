@@ -293,8 +293,8 @@ def test_approving_leaves_an_in_app_notification_for_the_asking_companys_admins_
 
     message = (
         "extension_install_request_approved",
-        "CRM sync is now available in your company.",
-        "",
+        "Your request to install CRM sync was approved.",
+        "The extension is ready to use.",
         f"/extensions/{EXTENSION}",
     )
     assert mailer.in_app_rows() == [(ANA, ACCOUNT_A, *message), (BOB, ACCOUNT_A, *message)]
