@@ -31,6 +31,7 @@ from core.application.extensions.install_requests import (
     InMemoryExtensionInstallRequestStore,
 )
 from core.application.extensions.system_email import render_system_email
+from core.application.management.errors import ServiceConflictError
 from core.application.management.scope import ScopeContext
 from core.application.notifications.in_app import (
     InMemoryUserNotificationStore,
@@ -404,7 +405,7 @@ def test_a_repeated_request_tells_nobody_again() -> None:
     world = _world(None, _created_notifier(mailer))
     world["service"].create(EXTENSION, scope=_scope(ACCOUNT_A))
 
-    with pytest.raises(Exception):
+    with pytest.raises(ServiceConflictError):
         world["service"].create(EXTENSION, scope=_scope(ACCOUNT_A))
 
     assert len(mailer.in_app_rows()) == 1
