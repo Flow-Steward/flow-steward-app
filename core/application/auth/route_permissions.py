@@ -241,6 +241,13 @@ ROUTE_PERMISSION_RULES: tuple[RoutePermissionRule, ...] = (
     _rule(frozenset({"PATCH"}), rf"/api/secrets/{_SEG}", "secrets.value.write"),
     _rule(frozenset({"PUT"}), rf"/api/secrets/{_SEG}/value", "secrets.value.write"),
     _rule(frozenset({"DELETE"}), rf"/api/secrets/{_SEG}", "secrets.delete"),
+    # A project's own stored secrets (ADR 0076 §8c).
+    _rule(_READ, rf"/api/projects/{_SEG}/secrets", "secrets.read"),
+    _rule(frozenset({"POST"}), rf"/api/projects/{_SEG}/secrets", "secrets.project.manage"),
+    _rule(
+        frozenset({"PUT"}), rf"/api/projects/{_SEG}/secrets/{_SEG}/value", "secrets.project.manage"
+    ),
+    _rule(frozenset({"DELETE"}), rf"/api/projects/{_SEG}/secrets/{_SEG}", "secrets.project.manage"),
     _rule(
         _WRITE,
         rf"/api/projects/{_SEG}/(?:workflows|connections)/{_SEG}/secret-bindings/{_SEG}",

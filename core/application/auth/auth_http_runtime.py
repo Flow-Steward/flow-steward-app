@@ -11,6 +11,11 @@ from urllib.parse import urlencode
 from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
+from core.application.auth.auth_http_place_lift import (
+    PLACE_KINDS_CHECKED_HERE,
+    container_workflow_places_guard,  # noqa: F401 - the app lifecycle reads it from here
+    lifted_place_request,
+)
 from core.application.auth.auth_http_scopes import (
     _HTTP_SAFE_METHODS,
     _is_operator_delete,
@@ -391,6 +396,7 @@ async def local_auth_middleware(
     installation_admin_fn: Callable[[Any], bool] | None = None,
     account_within_limit_fn: Callable[[Any, str], bool] | None = None,
     place_roles_enabled_fn: Callable[[Any, str], bool] | None = None,
+    place_workflow_guard_fn: Callable[..., Any] | None = None,
 ) -> Any:
     request.state.auth_user = None
     request.state.auth_principal = None
@@ -717,26 +723,37 @@ async def local_auth_middleware(
                 status_code=403,
             )
         owner = owner_role_permissions(principal, role_permissions=stored)
-        if (
-            permission is not None
-            and permission not in owner
+        lifted = None
+        if permission is not None and permission not in owner:
             # ADR 0076 §8c: a place role may hold a place-level permission above the
-            # person's own role; the request goes on only to the check of its place.
-            and not place_only_route_allowed(
+            # person's own role, on a listed route only; its place is checked next.
+            lifted = place_only_route_allowed(
                 method,
                 _decoded_scope_path(request, path),
                 permission if isinstance(permission, str) else None,
                 places,
             )
-        ):
-            operator_holds = permission in role_permission_keys(OPERATOR_ROLE, stored)
-            error = err_operator_role_required if operator_holds else err_admin_role_required
-            return JSONResponse({"error": error}, status_code=403)
+            if lifted is None:
+                operator_holds = permission in role_permission_keys(OPERATOR_ROLE, stored)
+                error = err_operator_role_required if operator_holds else err_admin_role_required
+                return JSONResponse({"error": error}, status_code=403)
+        if lifted is not None and lifted.kind in PLACE_KINDS_CHECKED_HERE:
+            return await lifted_place_request(
+                request,
+                call_next,
+                lifted,
+                places,
+                decoded_path=_decoded_scope_path(request, path),
+                account_id=str(principal.account_id or ""),
+                place_workflow_guard_fn=place_workflow_guard_fn,
+            )
         if places is not None:
             refusal = scope_limit_route_refusal(
                 method,
                 path,
-                permission if isinstance(permission, str) else None,
+                lifted.lifted_by
+                if lifted is not None
+                else (permission if isinstance(permission, str) else None),
                 places.project_permissions,
                 places.workflow_permissions,
                 places.project_workflow_ids,

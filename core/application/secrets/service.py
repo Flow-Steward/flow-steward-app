@@ -40,6 +40,7 @@ from core.application.secrets.projection import (
     projection_changes,
     projection_fingerprint,
 )
+from core.application.secrets.service_project_secrets import ProjectSecretsMixin
 from core.application.secrets.service_workflows import WorkflowSecretInputsMixin
 from core.infrastructure.security.secret_backends import invalidate_cached_secret
 
@@ -156,7 +157,7 @@ def connection_projection_for(cur: Any, connection: dict[str, Any]) -> dict[str,
     return connection_projection(connection, bindings=bindings, release=release)
 
 
-class SecretCatalogService(WorkflowSecretInputsMixin):
+class SecretCatalogService(ProjectSecretsMixin, WorkflowSecretInputsMixin):
     """Create, change, bind and approve catalog secrets for one installation."""
 
     def __init__(

@@ -120,8 +120,14 @@ class WorkflowSecretInputsMixin:
     def bind_workflow_input(
         self, workflow_id: Any, scope: ScopeContext, *, project_id: Any, field: Any, secret_id: Any
     ) -> dict[str, Any]:
-        """Choose a catalog secret for one secret input; only this operation sets a binding."""
-        require_secret_bind(scope)
+        """Choose a catalog secret for one secret input; only this operation sets a binding.
+
+        A person limited to places may choose one of their projects' own secrets for a
+        workflow linked only to their projects (ADR 0076 section 8c).
+        """
+        places = self._place_choice(scope, project_id, workflow_id)  # type: ignore[attr-defined]
+        if places is None:
+            require_secret_bind(scope)
         validated_field = _validated_field(field)
         _kind, actor = actor_identity(scope)
         with self._transaction() as (conn, cur):
@@ -131,6 +137,8 @@ class WorkflowSecretInputsMixin:
                     f"'{validated_field}' is not a secret input of this workflow"
                 )
             secret = self._secret_in_scope(cur, scope, secret_id, lock=True)
+            if places is not None:
+                self._check_place_choice(cur, scope, places, workflow_id, secret["id"])  # type: ignore[attr-defined]
             self._bind_input(cur, scope, found, workflow_id, validated_field, secret["id"], actor)
         return self.workflow_approval_status(workflow_id, scope, project_id=project_id)
 
@@ -213,10 +221,28 @@ class WorkflowSecretInputsMixin:
     def unbind_workflow_input(
         self, workflow_id: Any, scope: ScopeContext, *, project_id: Any, field: Any
     ) -> dict[str, Any]:
-        require_secret_bind(scope)
+        places = self._place_choice(scope, project_id, workflow_id)  # type: ignore[attr-defined]
+        if places is None:
+            require_secret_bind(scope)
         validated_field = _validated_field(field)
         with self._transaction() as (conn, cur):
             self._workflow_in_project(conn, cur, scope, workflow_id, project_id)
+            if places is not None:
+                # Only a choice of one of the person's projects' own secrets is removed.
+                cur.execute(
+                    """
+                    SELECT b.secret_id::text FROM catalog_secret_bindings AS b
+                     WHERE b.consumer_kind = 'workflow_input' AND b.workflow_id = %s
+                       AND b.field_name = %s AND b.account_id::text = %s
+                     FOR UPDATE OF b
+                    """,
+                    (_text(workflow_id), validated_field, scope.account_id),
+                )
+                row = cur.fetchone()
+                if row is None:
+                    raise ServiceNotFoundError("No secret is bound to this input")
+                bound = next(iter(row.values())) if isinstance(row, dict) else row[0]
+                self._check_place_choice(cur, scope, places, workflow_id, bound)  # type: ignore[attr-defined]
             cur.execute(
                 """
                 DELETE FROM catalog_secret_bindings

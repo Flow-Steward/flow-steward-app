@@ -13,6 +13,7 @@
     "core/application/auth/agent_access_presets.py",
     "core/application/auth/approver_release.py",
     "core/application/auth/audit.py",
+    "core/application/auth/auth_http_place_lift.py",
     "core/application/auth/auth_http_runtime.py",
     "core/application/auth/auth_http_scopes.py",
     "core/application/auth/bootstrap_tokens.py",
@@ -50,6 +51,7 @@
     "core/application/auth/password_reset_rate_limit.py",
     "core/application/auth/pat_issuance_policy.py",
     "core/application/auth/permissions.py",
+    "core/application/auth/place_routes.py",
     "core/application/auth/principal.py",
     "core/application/auth/project_scope_limit.py",
     "core/application/auth/rate_limit.py",
@@ -61,6 +63,7 @@
     "core/application/auth/secrets.py",
     "core/application/auth/serve_auth_runtime.py",
     "core/application/auth/user_lifecycle_lock.py",
+    "core/application/auth/workflow_places.py",
     "core/application/canonical_json.py",
     "core/application/datasets/__init__.py",
     "core/application/datasets/saved_query_binding.py",
@@ -782,6 +785,7 @@
     "core/application/secrets/repository.py",
     "core/application/secrets/run_authority.py",
     "core/application/secrets/service.py",
+    "core/application/secrets/service_project_secrets.py",
     "core/application/secrets/service_workflows.py",
     "core/application/secrets/workflow_gate.py",
     "core/application/security/__init__.py",
@@ -1525,6 +1529,10 @@
     },
     {
       "path": "db/migrations/20261215130000_place_roles.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261215140000_workflow_places_lock.sql",
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {

@@ -839,6 +839,7 @@ async def _local_auth_middleware(request: Request, call_next):
         installation_admin_fn=_is_installation_admin,
         account_within_limit_fn=getattr(bindings, "account_within_limit", None),
         place_roles_enabled_fn=_auth_http_runtime.entitled_place_roles,
+        place_workflow_guard_fn=_auth_http_runtime.container_workflow_places_guard,
     )
     return await handler(request, call_next)
 

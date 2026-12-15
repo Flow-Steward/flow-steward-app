@@ -33,8 +33,8 @@ from __future__ import annotations
 
 import json
 import uuid
-from collections.abc import Callable, Iterable, Mapping
-from contextlib import AbstractContextManager
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from typing import Any
 
@@ -43,6 +43,7 @@ from core.application.auth.user_lifecycle_lock import lock_user_lifecycle
 
 from . import place_role_ports as place_roles
 from .scoped_assignments import SCOPED_ROLE_KEYS
+from .workflow_places import workflow_within_places
 
 ConnectionFactory = Callable[[], AbstractContextManager[Any]]
 
@@ -328,6 +329,19 @@ class _PlaceRolesMixin:
     """The account's place roles (ADR 0076 section 8c), on the same port."""
 
     _connection: ConnectionFactory
+
+    @contextmanager
+    def hold_workflow_places(
+        self, account_id: str, workflow_id: str, allowed_project_ids: Iterable[str], /
+    ) -> Iterator[bool]:
+        """Hold the workflow's places lock; yield whether every place is ``allowed``.
+
+        The transaction stays open, holding the lock, until the ``with`` block ends: a
+        project linked to the workflow meanwhile waits for it (ADR 0076 section 8c).
+        """
+        account = _account(account_id)
+        with self._connection() as conn, conn.cursor() as cur:
+            yield workflow_within_places(cur, account, workflow_id, allowed_project_ids)
 
     @staticmethod
     def permission_catalogue() -> list[dict[str, Any]]:

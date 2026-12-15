@@ -54,7 +54,9 @@
     "core/application/auth/pat_issuance_policy.py",
     "core/application/auth/permissions.py",
     "core/application/auth/place_role_ports.py",
+    "core/application/auth/place_routes.py",
     "core/application/auth/principal.py",
+    "core/application/auth/project_scope_limit.py",
     "core/application/auth/rate_limit.py",
     "core/application/auth/resolve.py",
     "core/application/auth/role_assignments.py",
@@ -77,6 +79,7 @@
     "core/application/auth/user_admin/repository.py",
     "core/application/auth/user_lifecycle_events.py",
     "core/application/auth/user_lifecycle_lock.py",
+    "core/application/auth/workflow_places.py",
     "core/application/canonical_json.py",
     "core/application/datasets/__init__.py",
     "core/application/datasets/saved_query_binding.py",
@@ -959,6 +962,10 @@
     },
     {
       "path": "db/migrations/20261215130000_place_roles.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261215140000_workflow_places_lock.sql",
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {

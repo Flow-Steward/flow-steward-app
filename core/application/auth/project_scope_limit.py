@@ -41,6 +41,7 @@ from core.application.auth.permissions import (
     PLACE_LEVEL_PERMISSION_KEYS,
     highest_system_role,
 )
+from core.application.auth.place_routes import PlaceRoute, place_route
 from core.application.auth.principal import (
     principal_allowed_project_ids,
     principal_allowed_workspace_ids,
@@ -417,54 +418,27 @@ def scope_limit_route_refusal(
     return None
 
 
-#: Project-path routes a place role may lift above the person's own role (ADR 0076
-#: §8c), each with the one permission it lifts. The middleware then checks that
-#: permission in the project, or in the workflow the path or the body names. Every
-#: other route under ``/api/projects/<id>`` keeps the refusal of the person's own
-#: role: a test classifies every route of the application against this list.
-PLACE_ROLE_PROJECT_ROUTES: tuple[tuple[str, re.Pattern[str], str], ...] = tuple(
-    (method, re.compile(rf"^{pattern}$"), permission)
-    for method, pattern, permission in (
-        ("POST", rf"/api/projects/{_SEG}/workflow-preview", "workflows.run"),
-        ("POST", rf"/api/projects/{_SEG}/notifications/dispatch", "notify.dispatch"),
-        (
-            "POST",
-            rf"/api/projects/{_SEG}/extensions/{_SEG}/external-effects/{_SEG}/resolution",
-            "extensions.use",
-        ),
-    )
-)
-
-
 def place_only_route_allowed(
     method: str, path: str, permission: str | None, places: ScopedPlaces | None
-) -> bool:
-    """Whether a route the person's own role does not allow may go on to the place check.
+) -> PlaceRoute | None:
+    """The listed route a role of a place lifts for this request, or ``None``.
 
-    ADR 0076 section 8c: a place role may hold a place-level permission above the
-    person's own role, in its places only, and only on the routes listed for it: a
-    project-path route of :data:`PLACE_ROLE_PROJECT_ROUTES` (the middleware then
-    checks the project or workflow) or a write of :data:`SERVICE_CHECKED_PROJECT_WRITES`
-    whose service checks the project it acts on, each with the permission it is
-    listed with. Every other route, account-wide or under a project, keeps the
-    refusal of the person's own role. A path holding ``?`` or ``#`` once decoded is
-    never lifted.
+    ADR 0076 section 8c: a role of a place may hold a place-level permission above
+    the person's own role, in its places only, and only on a route of
+    :data:`core.application.auth.place_routes.PLACE_ROUTES` with the route's own
+    permission. The entry's ``lifted_by`` must be held in some place above the
+    person's own role; its ``kind`` says how the place is then checked (a project
+    path also needs a UUID project). Every other route keeps the refusal of the
+    person's own role. A path holding ``?`` or ``#`` once decoded is never lifted.
     """
-    if places is None or not permission or permission not in places.place_only_permissions:
-        return False
-    text = str(path or "")
-    if "?" in text or "#" in text:
-        return False
-    upper = str(method or "").upper()
-    if project_id_from_path(text) is not None and any(
-        upper == route_method and permission == route_permission and pattern.match(text)
-        for route_method, pattern, route_permission in PLACE_ROLE_PROJECT_ROUTES
-    ):
-        return True
-    return any(
-        upper == route_method and permission == route_permission and pattern.match(text)
-        for route_method, pattern, route_permission in SERVICE_CHECKED_PROJECT_WRITES
-    )
+    if places is None:
+        return None
+    route = place_route(method, path, permission)
+    if route is None or route.lifted_by not in places.place_only_permissions:
+        return None
+    if route.kind == "project" and project_id_from_path(str(path or "")) is None:
+        return None
+    return route
 
 
 def principal_places_payload(places: ScopedPlaces) -> dict[str, Any]:
@@ -537,7 +511,6 @@ __all__ = [
     "BODY_WORKFLOW_MAX_BYTES",
     "LIMIT_UNAVAILABLE_MESSAGE",
     "NO_PROJECT_ID",
-    "PLACE_ROLE_PROJECT_ROUTES",
     "PROJECT_ACTING_PERMISSIONS",
     "PROJECT_OUT_OF_REACH_MESSAGE",
     "PROJECT_ROLE_REFUSAL_MESSAGE",

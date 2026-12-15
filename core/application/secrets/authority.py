@@ -86,6 +86,38 @@ def _require(scope: Any, *, permission: str, action: str) -> None:
     raise ServiceForbiddenError(f"'{entry.token_scopes[0]}' is required to {action}")
 
 
+#: A project's own stored secrets (ADR 0076 section 8c).
+SECRET_PROJECT_MANAGE_PERMISSION = "secrets.project.manage"
+
+
+def holds_secret_permission(scope: Any, permission: str) -> bool:
+    """Whether the caller's own role (and token) holds ``permission``; never raises.
+
+    A token needs its scope, and the request's effective permissions (its owner's role
+    cut to its scopes) must hold ``permission`` too: a token scope alone never stands
+    in for a role its owner does not have.
+    """
+    try:
+        _require(scope, permission=permission, action="act")
+    except ServiceForbiddenError:
+        return False
+    granted = getattr(scope, "permissions", None)
+    return granted is None or permission in frozenset(granted)
+
+
+def require_project_secret_manage(scope: Any) -> None:
+    """A project's own stored secrets through the caller's own role (``secrets.project.manage``).
+
+    A person limited to places may hold it in a project through a role of the place
+    instead; :mod:`core.application.secrets.service_project_secrets` checks that.
+    """
+    _require(
+        scope,
+        permission=SECRET_PROJECT_MANAGE_PERMISSION,
+        action="change a project's stored secret",
+    )
+
+
 def require_secret_write(scope: Any) -> None:
     """Create a secret, replace its value or edit its metadata (``secrets.value.write``)."""
     _require(scope, permission=SECRET_VALUE_WRITE_PERMISSION, action="change a stored secret")
@@ -153,11 +185,14 @@ __all__ = [
     "SECRET_BIND_PERMISSION",
     "SECRET_BIND_SCOPE",
     "SECRET_DELETE_PERMISSION",
+    "SECRET_PROJECT_MANAGE_PERMISSION",
     "SECRET_VALUE_WRITE_PERMISSION",
     "SECRET_WRITE_SCOPE",
     "actor_identity",
+    "holds_secret_permission",
     "is_interactive_human",
     "require_approval_authority",
+    "require_project_secret_manage",
     "require_secret_bind",
     "require_secret_delete",
     "require_secret_read_metadata",

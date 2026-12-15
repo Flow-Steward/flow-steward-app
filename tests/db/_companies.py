@@ -44,6 +44,7 @@ from core.application.auth.pat_issuance_policy import PatIssuancePolicyMixin
 from core.application.auth.principal import ResolvedPrincipal
 from core.application.auth.scoped_role_ports import ScopedRolesPort
 from core.application.auth.user_admin.account_invitations import invitation_token_hash, invite
+from core.application.auth.workflow_places import workflow_within_places
 from core.application.jobs.query_scope import job_row_in_scope
 from core.application.management.errors import ServiceForbiddenError
 from core.application.management.guards import require_project_access, require_project_permission
@@ -414,6 +415,15 @@ def grant_places(world: World, account_id: str, user_id: str, grants: list[dict[
     scoped_roles_port(world).replace_user_grants(account_id, user_id, grants, created_by="test")
 
 
+@contextmanager
+def _hold_workflow_places(
+    world: World, account_id: str, workflow_id: str, allowed: frozenset[str]
+) -> Iterator[bool]:
+    """The workflow places guard on the test transaction (ADR 0076 §8c)."""
+    with world.conn.transaction(), world.conn.cursor() as cur:
+        yield workflow_within_places(cur, account_id, workflow_id, allowed)
+
+
 def _place_roles_entitled(world: World, account_id: str) -> bool:
     if world.place_roles_accounts is None:
         raise RuntimeError("the entitlement service failed")
@@ -569,9 +579,28 @@ def _add_probes(app: FastAPI, world: World) -> None:
 
     @app.put("/api/workflows/{workflow_id}")
     def _change_definition(workflow_id: str, request: Request) -> dict[str, Any]:
-        # An account-wide workflow definition: only the person's own role decides.
+        # A workflow's definition: the own role, or a place role over all its places.
         scope = _scope(request)
         return {"changed": workflow_id, "account_id": scope.account_id}
+
+    @app.post("/api/workflows")
+    async def _create_workflow(request: Request) -> Any:
+        # Like the real route: create the workflow and link it to the body's project.
+        scope = _scope(request)
+        body = await request.json()
+        project = _project_row(world, str(body.get("project_id") or ""))
+        try:
+            require_project_access(scope, project)
+        except ServiceForbiddenError as exc:
+            return _forbidden(exc)
+        save_workflow(
+            world.registry, scope.account_id, str(body["workflow_id"]), "New", author="probe"
+        )
+        world.conn.execute(
+            "INSERT INTO project_workflows (project_id, workflow_id) VALUES (%s, %s)",
+            (project["id"], str(body["workflow_id"])),
+        )
+        return {"created": body["workflow_id"]}
 
     @app.get("/api/approvals")
     def _approvals(request: Request) -> dict[str, Any]:
@@ -646,6 +675,9 @@ def build_app(world: World) -> FastAPI:
             installation_admin_fn=is_installation_admin,
             place_roles_enabled_fn=lambda _request, account_id: _place_roles_entitled(
                 world, account_id
+            ),
+            place_workflow_guard_fn=lambda _request, account_id, workflow_id, allowed: (
+                _hold_workflow_places(world, account_id, workflow_id, allowed)
             ),
         )
 

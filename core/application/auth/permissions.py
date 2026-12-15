@@ -183,7 +183,8 @@ _CATALOGUE: tuple[Permission, ...] = (
         "Author, import, change and delete workflows, their triggers and project bindings",
         exact_match=True,
         token_scopes=(_ADMIN_ALL,),
-        place_level=False,
+        # In a place only for a workflow linked solely to projects where it is held
+        # (ADR 0076 section 8c, the workflow's places); see auth/workflow_places.py.
     ),
     Permission(
         "registry.manage",
@@ -212,6 +213,13 @@ _CATALOGUE: tuple[Permission, ...] = (
         exact_match=True,
         token_scopes=(_SECRETS_BIND,),
         place_level=False,
+    ),
+    Permission(
+        "secrets.project.manage",
+        "Create, replace and delete a project's own stored secrets and choose them for the "
+        "project's own workflows, never a secret of the company or of another project",
+        exact_match=True,
+        token_scopes=(_SECRETS_WRITE,),
     ),
     Permission(
         "secrets.delete",

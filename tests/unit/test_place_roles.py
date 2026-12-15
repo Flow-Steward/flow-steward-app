@@ -75,7 +75,6 @@ WORKFLOW_OPERATOR = frozenset(
 NEVER_IN_A_PLACE = frozenset(
     {
         "users.manage",
-        "workflows.manage",
         "projects.write",
         "secrets.bind",
         "registry.manage",
@@ -94,9 +93,9 @@ def test_every_permission_is_of_exactly_one_class() -> None:
 
 
 def test_only_the_work_in_a_place_and_its_reads_are_place_level() -> None:
-    # Everything that changes something shared by several places (a workflow
-    # definition, the registry, project or workspace configuration, which stored
-    # secret is used, recovering workers) stays with the person's own role.
+    # What several places share (the registry, project or workspace configuration,
+    # company secrets, recovering workers) stays with the own role. A workflow and a
+    # project's own secrets are place level, within the workflow's places (§8c).
     assert {
         "jobs.read",
         "projects.read",
@@ -111,6 +110,8 @@ def test_only_the_work_in_a_place_and_its_reads_are_place_level() -> None:
         "reports.write",
         "notify.dispatch",
         "extensions.use",
+        "workflows.manage",
+        "secrets.project.manage",
     } == PLACE_LEVEL_PERMISSION_KEYS
     assert NEVER_IN_A_PLACE <= ACCOUNT_LEVEL_PERMISSION_KEYS
 
@@ -125,7 +126,8 @@ def test_the_catalogue_view_names_area_and_class() -> None:
         "place_level": True,
     }
     assert by_key["users.manage"]["place_level"] is False
-    assert by_key["workflows.manage"]["place_level"] is False
+    assert by_key["secrets.bind"]["place_level"] is False
+    assert by_key["workflows.manage"]["place_level"] is True
     assert set(by_key) == ALL_PERMISSION_KEYS
 
 
@@ -227,7 +229,7 @@ def test_a_personal_token_reaches_only_what_its_scopes_grant() -> None:
 def test_a_place_role_lifts_only_listed_routes_with_their_permission(
     method: str, path: str, permission: str, allowed: bool
 ) -> None:
-    assert place_only_route_allowed(method, path, permission, _places()) is allowed
+    assert bool(place_only_route_allowed(method, path, permission, _places())) is allowed
 
 
 def test_an_account_level_or_absent_permission_never_goes_on() -> None:
@@ -314,7 +316,7 @@ def test_a_place_role_holds_only_known_place_level_permissions() -> None:
         ("", ["jobs.read"], "needs a name"),
         ("x" * 81, ["jobs.read"], "at most"),
         ("Fine", ["settings.manage"], "whole account"),
-        ("Fine", ["workflows.manage"], "whole account"),
+        ("Fine", ["registry.manage"], "whole account"),
         ("Fine", ["secrets.bind"], "whole account"),
         ("Fine", ["projects.write"], "whole account"),
     ],
@@ -434,34 +436,493 @@ def test_every_source_slice_ships_the_migration_and_the_port() -> None:
         assert "core/application/auth/place_role_ports.py" in text, name
 
 
-# --- every route under a project or a workspace is classified -------------------------------
+# --- workflows of the person's places and a project's own secrets ---------------------------
 
-#: The only routes under ``/api/projects/{id}`` or ``/api/workspaces/{id}`` a place role
-#: may lift, with the permission each lifts. Every other one is own-role only. A new
-#: route a place role could lift fails this test until it is reviewed and listed.
-PLACE_SAFE_ROUTES: dict[tuple[str, str], str] = {
-    ("POST", "/api/projects/{project_id}/workflow-preview"): "workflows.run",
-    ("POST", "/api/projects/{project_id}/notifications/dispatch"): "notify.dispatch",
+WORKFLOW_ADMINISTRATOR = WORKFLOW_OPERATOR | {"workflows.manage", "secrets.project.manage"}
+
+
+def _admin_places():
+    limit = ScopeLimit(
+        project_roles={PROJECT_X: frozenset({OPERATE})},
+        workspace_roles={WORKSPACE: frozenset({"viewer"})},
+        project_workspaces={PROJECT_X: WORKSPACE, PROJECT_Y: WORKSPACE},
+        account_roles=frozenset({"viewer"}),
+        place_role_permissions={OPERATE: WORKFLOW_ADMINISTRATOR},
+    )
+    return scoped_places(
+        VIEWER_PERMISSIONS, limit, STORED, place_role_cap=PLACE_LEVEL_PERMISSION_KEYS
+    )
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "permission", "kind"),
+    [
+        ("GET", "/api/workflows/invoices", "registry.read", "workflow"),
+        ("GET", "/api/workflows/invoices/history/4", "registry.read", "workflow"),
+        ("PUT", "/api/workflows/invoices", "workflows.manage", "workflow"),
+        ("PATCH", "/api/workflows/invoices/toggle", "workflows.manage", "workflow"),
+        ("DELETE", "/api/workflows/invoices", "workflows.manage", "workflow"),
+        ("POST", "/api/workflows/invoices/changes", "workflows.manage", "workflow"),
+        ("POST", "/api/workflows/invoices/restore", "workflows.manage", "workflow"),
+        ("PUT", "/api/workflows/invoices/annotations/n1", "workflows.manage", "workflow"),
+        ("POST", "/api/workflows", "workflows.manage", "create"),
+        ("GET", "/api/workflows/meta/agent-skill-pairs", "registry.read", "catalogue"),
+        ("POST", f"/api/projects/{PROJECT_X}/secrets", "secrets.project.manage", "project"),
+        (
+            "PUT",
+            f"/api/projects/{PROJECT_X}/workflows/invoices/secret-bindings/api_key",
+            "secrets.bind",
+            "project",
+        ),
+        # Not lifted: secret defaults, cloning, test runs, other projects' links, hooks,
+        # slots, imports, the registry, the whole workflow list and the catalogue of
+        # workflows, a typed secret value, a company secret.
+        ("PUT", "/api/workflows/invoices/inputs/api_key/secret", "workflows.manage", None),
+        ("POST", "/api/workflows/invoices/clone", "workflows.manage", None),
+        ("POST", "/api/workflows/invoices/test-run", "workflows.manage", None),
+        ("POST", "/api/workflows/invoices/groups/g/convert-to-child", "workflows.manage", None),
+        ("PUT", "/api/workflows/invoices/triggers/webhooks/k", "workflows.manage", None),
+        ("GET", "/api/workflows/meta/callable-workflows", "registry.read", None),
+        ("GET", "/api/workflows/catalog", "registry.read", None),
+        ("GET", "/api/workflows", "registry.read", None),
+        ("POST", "/api/workflows/import/apply", "workflows.manage", None),
+        (
+            "PUT",
+            f"/api/projects/{PROJECT_X}/workflows/invoices/secret-bindings/api_key/value",
+            "secrets.bind",
+            None,
+        ),
+        ("PUT", f"/api/projects/{PROJECT_X}/connections/c/secret-bindings/f", "secrets.bind", None),
+        ("POST", f"/api/projects/{PROJECT_X}/workflows/w/hooks/h/bind", "workflows.manage", None),
+        (
+            "PUT",
+            f"/api/projects/{PROJECT_X}/workflows/w/connection-slots/s",
+            "workflows.manage",
+            None,
+        ),
+        ("POST", f"/api/projects/{PROJECT_X}/workflow-imports", "workflows.manage", None),
+        ("PUT", f"/api/projects/{PROJECT_X}", "projects.write", None),
+        ("POST", "/api/agents", "registry.manage", None),
+        ("GET", "/api/agents", "registry.manage", None),
+        ("POST", "/api/secrets", "secrets.value.write", None),
+        # The decoded path decides; a '?' or '#' is never lifted.
+        ("PUT", "/api/workflows/invoices?", "workflows.manage", None),
+    ],
+)
+def test_a_workflow_administrator_lifts_exactly_the_listed_routes(
+    method: str, path: str, permission: str, kind: str | None
+) -> None:
+    lifted = place_only_route_allowed(method, path, permission, _admin_places())
+
+    assert (lifted.kind if lifted else None) == kind
+
+
+def test_a_workflow_route_names_its_workflow_and_never_a_reserved_path() -> None:
+    lifted = place_only_route_allowed(
+        "PUT", "/api/workflows/invoices", "workflows.manage", _admin_places()
+    )
+    assert lifted is not None
+    assert lifted.workflow_id("/api/workflows/invoices") == "invoices"
+    for reserved in ("meta", "catalog", "import", "test-runs"):
+        assert not place_only_route_allowed(
+            "GET", f"/api/workflows/{reserved}", "registry.read", _admin_places()
+        )
+
+
+class _PlacesCursor:
+    """``project_workflows`` of one workflow, and the statements run."""
+
+    def __init__(self, places: list[str]) -> None:
+        self.places = places
+        self.statements: list[str] = []
+        self._rows: list[tuple[str]] = []
+
+    def execute(self, sql: str, params: object = None) -> None:
+        text = " ".join(sql.split())
+        self.statements.append(text)
+        self._rows = [(place,) for place in self.places] if "project_workflows" in text else []
+
+    def fetchall(self) -> list[tuple[str]]:
+        return list(self._rows)
+
+
+@pytest.mark.parametrize(
+    ("places", "allowed", "within"),
+    [
+        ([PROJECT_X], {PROJECT_X}, True),
+        ([PROJECT_X, PROJECT_Y], {PROJECT_X, PROJECT_Y}, True),
+        # Shared with a project outside the person's places.
+        ([PROJECT_X, PROJECT_Y], {PROJECT_X}, False),
+        # Linked to no project: nobody's place.
+        ([], {PROJECT_X}, False),
+        ([PROJECT_X], set(), False),
+    ],
+)
+def test_a_workflow_is_within_the_places_only_when_every_link_is(
+    places: list[str], allowed: set[str], within: bool
+) -> None:
+    from core.application.auth.workflow_places import workflow_within_places
+
+    cur = _PlacesCursor(places)
+
+    assert workflow_within_places(cur, "acc", "invoices", allowed) is within
+    if allowed:
+        # The places lock is taken before the links are read.
+        assert cur.statements[0].startswith("SELECT pg_advisory_xact_lock")
+
+
+def test_the_projects_holding_a_permission_follow_the_most_specific_grant() -> None:
+    from core.application.auth.workflow_places import projects_holding
+
+    held = projects_holding(
+        {PROJECT_X: frozenset({"workflows.manage"}), PROJECT_Y: frozenset({"jobs.read"})},
+        {PROJECT_Y: {"invoices": frozenset({"workflows.manage"})}},
+        {},
+        "invoices",
+        "workflows.manage",
+    )
+
+    assert held == {PROJECT_X, PROJECT_Y}
+    # A project reached only through another workflow's grant: out of reach.
+    assert not projects_holding(
+        {PROJECT_Y: frozenset({"workflows.manage"})},
+        {PROJECT_Y: {"other": frozenset({"workflows.manage"})}},
+        {PROJECT_Y: frozenset({"other"})},
+        "invoices",
+        "workflows.manage",
+    )
+
+
+def _run_lifted(lifted, places, *, guard=None, body: bytes = b"{}"):
+    import asyncio
+
+    from core.application.auth.auth_http_place_lift import lifted_place_request
+
+    calls: list[str] = []
+
+    async def call_next(_request):
+        calls.append("route")
+        return "ok"
+
+    async def read_body() -> bytes:
+        return body
+
+    request = SimpleNamespace(
+        headers={"content-type": "application/json", "content-length": str(len(body))},
+        body=read_body,
+    )
+    response = asyncio.run(
+        lifted_place_request(
+            request,
+            call_next,
+            lifted,
+            places,
+            decoded_path="/api/workflows/invoices",
+            account_id="acc",
+            place_workflow_guard_fn=guard,
+        )
+    )
+    return response, calls
+
+
+def test_a_lifted_workflow_change_runs_only_inside_its_places_lock() -> None:
+    from contextlib import contextmanager
+
+    lifted = place_only_route_allowed(
+        "PUT", "/api/workflows/invoices", "workflows.manage", _admin_places()
+    )
+    events: list[str] = []
+
+    def guard(answer):
+        @contextmanager
+        def hold(_request, account, workflow, allowed):
+            assert (account, workflow, set(allowed)) == ("acc", "invoices", {PROJECT_X})
+            events.append("lock")
+            yield answer
+            events.append("unlock")
+
+        return hold
+
+    response, calls = _run_lifted(lifted, _admin_places(), guard=guard(True))
+    assert response == "ok" and calls == ["route"] and events == ["lock", "unlock"]
+
+    events.clear()
+    response, calls = _run_lifted(lifted, _admin_places(), guard=guard(False))
+    assert response.status_code == 403 and calls == [] and events == ["lock", "unlock"]
+
+    # No guard, or a failing one: closed.
+    response, calls = _run_lifted(lifted, _admin_places(), guard=None)
+    assert response.status_code == 403 and calls == []
+
+    def broken(*_args):
+        raise RuntimeError("database down")
+
+    response, calls = _run_lifted(lifted, _admin_places(), guard=broken)
+    assert response.status_code == 503 and calls == []
+
+
+def test_creating_a_workflow_needs_a_project_of_the_places_in_the_body() -> None:
+    import json as _json
+
+    lifted = place_only_route_allowed("POST", "/api/workflows", "workflows.manage", _admin_places())
+
+    ok, calls = _run_lifted(
+        lifted, _admin_places(), body=_json.dumps({"project_id": PROJECT_X}).encode()
+    )
+    assert ok == "ok" and calls == ["route"]
+    for body in ({"project_id": PROJECT_Y}, {}, {"project_id": ""}):
+        refused, calls = _run_lifted(lifted, _admin_places(), body=_json.dumps(body).encode())
+        assert refused.status_code == 403 and calls == []
+
+
+def _body_text(body: bytes, headers: dict[str, str]):
+    import asyncio
+
+    from core.application.auth.auth_http_place_lift import request_body_text
+
+    async def read_body() -> bytes:
+        return body
+
+    request = SimpleNamespace(headers=headers, body=read_body)
+    return asyncio.run(request_body_text(request, "project_id"))
+
+
+@pytest.mark.parametrize(
+    ("body", "headers", "expected"),
+    [
+        (b'{"project_id": "p"}', {"content-type": "application/json"}, "p"),
+        (b'{"project_id": "p"}', {"content-type": "application/json; charset=utf-8"}, "p"),
+        # The route parses the same bytes: the last of two keys, for both.
+        (b'{"project_id": "q", "project_id": "p"}', {"content-type": "application/json"}, "p"),
+        # The route would use a value with blanks untrimmed: not taken.
+        (b'{"project_id": " p"}', {"content-type": "application/json"}, None),
+        (b'{"project_id": 7}', {"content-type": "application/json"}, None),
+        (b'["p"]', {"content-type": "application/json"}, None),
+        (b'{"project_id": "p"}', {"content-type": "text/plain; x=json"}, None),
+        (b'{"project_id": "p"}', {}, None),
+        (
+            b'{"project_id": "p"}',
+            {"content-type": "application/json", "content-encoding": "gzip"},
+            None,
+        ),
+        (b'{"project_id": "p"}', {"content-type": "application/json", "content-length": "x"}, None),
+        # Larger than the limit, declared or not.
+        (
+            b'{"project_id": "p", "pad": "' + b"x" * 1_000_001 + b'"}',
+            {"content-type": "application/json"},
+            None,
+        ),
+    ],
+)
+def test_the_body_a_lifted_create_names_its_project_in_is_read_strictly(
+    body: bytes, headers: dict[str, str], expected: str | None
+) -> None:
+    assert _body_text(body, headers) == expected
+
+
+def test_a_failing_guard_on_entry_or_exit_never_lets_a_change_through_unchecked() -> None:
+    from contextlib import contextmanager
+
+    lifted = place_only_route_allowed(
+        "PUT", "/api/workflows/invoices", "workflows.manage", _admin_places()
+    )
+
+    @contextmanager
+    def failing_on_entry(*_args):
+        raise RuntimeError("database down")
+        yield True  # pragma: no cover
+
+    response, calls = _run_lifted(lifted, _admin_places(), guard=failing_on_entry)
+    assert response.status_code == 503 and calls == []
+
+    @contextmanager
+    def failing_on_exit(*_args):
+        yield True
+        raise RuntimeError("commit failed")
+
+    # The request already ran under the lock; ending it badly is logged, not raised.
+    response, calls = _run_lifted(lifted, _admin_places(), guard=failing_on_exit)
+    assert response == "ok" and calls == ["route"]
+
+    # Only a guard answering exactly True lets the change go on.
+    @contextmanager
+    def truthy(*_args):
+        yield "yes"
+
+    response, calls = _run_lifted(lifted, _admin_places(), guard=truthy)
+    assert response.status_code == 403 and calls == []
+
+
+def test_a_workflow_id_with_blanks_is_never_checked_as_another_workflow() -> None:
+    from core.application.auth.workflow_places import workflow_within_places
+
+    cur = _PlacesCursor([PROJECT_X])
+
+    assert workflow_within_places(cur, "acc", " invoices", {PROJECT_X}) is False
+    assert cur.statements == []
+
+
+def test_the_places_lock_key_is_the_triggers_key() -> None:
+    from core.application.auth.workflow_places import lock_workflow_places
+
+    class _Cursor:
+        params: object = None
+
+        def execute(self, sql: str, params: object = None) -> None:
+            self.sql, self.params = sql, params
+
+    cur = _Cursor()
+    lock_workflow_places(cur, "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA", "invoices")
+
+    # Shared, so checks do not wait for each other; the trigger takes it exclusively.
+    assert "pg_advisory_xact_lock_shared" in cur.sql
+    assert cur.params == (
+        "flow-steward:workflow-places",
+        "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/invoices",
+    )
+
+
+def test_a_token_scope_never_stands_in_for_a_role_its_owner_lacks() -> None:
+    from core.application.secrets.authority import holds_secret_permission
+
+    token = SimpleNamespace(
+        principal_type="viewer",
+        auth_source="pat",
+        token_scopes=("secrets:bind",),
+        permissions=frozenset({"secrets.read"}),
+    )
+    person_ = SimpleNamespace(
+        principal_type="admin", auth_source="local", permissions=frozenset({"secrets.bind"})
+    )
+
+    assert holds_secret_permission(person_, "secrets.bind") is True
+    assert holds_secret_permission(token, "secrets.bind") is False
+
+
+# --- every route of the application is classified -------------------------------------------
+
+_W = "/api/workflows/{workflow_id}"
+#: Every route a role of a place may lift, with the permission that lifts it and how its
+#: place is checked. A route not listed keeps the refusal of the person's own role; a new
+#: route a place role could lift fails this test until it is reviewed and listed here.
+PLACE_SAFE_ROUTES: dict[tuple[str, str], tuple[str, str]] = {
+    # The work in a project (the middleware checks the project or workflow).
+    ("POST", "/api/projects/{project_id}/workflow-preview"): ("workflows.run", "project"),
+    ("POST", "/api/projects/{project_id}/notifications/dispatch"): ("notify.dispatch", "project"),
     (
         "POST",
         "/api/projects/{project_id}/extensions/{install_id}/external-effects/{effect_id}"
         "/resolution",
-    ): "extensions.use",
+    ): ("extensions.use", "project"),
+    # Writes whose service checks the project they act on.
+    ("POST", "/api/workflow-runs"): ("workflows.run", "service"),
+    ("POST", f"{_W}/run"): ("workflows.run", "service"),
+    ("POST", "/api/approvals/{thread_id}"): ("approvals.decide", "service"),
+    ("POST", "/api/jobs/{job_id}/decision-overrides"): ("approvals.decide", "service"),
+    **{
+        ("POST", f"/api/jobs/{{job_id}}/{action}"): ("jobs.write", "service")
+        for action in ("acknowledge", "unacknowledge", "cancel", "restart", "retry-step")
+    },
+    ("POST", "/api/reports/generate"): ("reports.write", "service"),
+    ("POST", "/api/extensions/{extension_id}/action/{action_id}"): ("extensions.use", "service"),
+    ("POST", "/api/extensions/{extension_id}/query/{query_id}"): ("extensions.use", "service"),
+    # A project's own secrets; the binding service re-checks owner and workflow places.
+    ("POST", "/api/projects/{project_id}/secrets"): ("secrets.project.manage", "project"),
+    ("PUT", "/api/projects/{project_id}/secrets/{secret_id}/value"): (
+        "secrets.project.manage",
+        "project",
+    ),
+    ("DELETE", "/api/projects/{project_id}/secrets/{secret_id}"): (
+        "secrets.project.manage",
+        "project",
+    ),
+    ("PUT", "/api/projects/{project_id}/workflows/{workflow_id}/secret-bindings/{field}"): (
+        "secrets.project.manage",
+        "project",
+    ),
+    ("DELETE", "/api/projects/{project_id}/workflows/{workflow_id}/secret-bindings/{field}"): (
+        "secrets.project.manage",
+        "project",
+    ),
+    # A workflow whose every place is the person's, under its places lock.
+    **{
+        ("GET", f"{_W}{suffix}"): ("workflows.manage", "workflow")
+        for suffix in (
+            "",
+            "/canvas-graph",
+            "/canvas-layout",
+            "/annotations",
+            "/annotations/{annotation_id}/image",
+            "/available-variables",
+            "/contract",
+            "/contract-validation",
+            "/dag",
+            "/diff",
+            "/history",
+            "/history/{revision}",
+            "/kept-test-outputs",
+            "/stats",
+            "/step-contract-preview",
+            "/steps/{step_id}/available-outputs",
+            "/steps/{step_id}/available-variables",
+            "/steps/{step_id}/input-defaults",
+            "/steps/{step_id}/io-validation",
+            "/steps/{step_id}/outputs",
+            "/suggestions",
+            "/transform-actions",
+            "/validate",
+        )
+    },
+    **{
+        (method, f"{_W}{suffix}"): ("workflows.manage", "workflow")
+        for method, suffix in (
+            ("PUT", ""),
+            ("PATCH", ""),
+            ("DELETE", ""),
+            ("PATCH", "/toggle"),
+            ("POST", "/changes"),
+            ("POST", "/edit-session/compare"),
+            ("POST", "/edit-session/apply"),
+            ("POST", "/restore"),
+            ("POST", "/validate"),
+            ("PUT", "/canvas-layout"),
+            ("PUT", "/annotations/{annotation_id}"),
+            ("DELETE", "/annotations/{annotation_id}"),
+            ("PUT", "/annotations/{annotation_id}/image"),
+            ("DELETE", "/annotations/{annotation_id}/image"),
+        )
+    },
+    # Creating a workflow linked to a project of the places, in one transaction.
+    ("POST", "/api/workflows"): ("workflows.manage", "create"),
+    # The step catalogue the editor reads; never a secret value.
+    **{
+        ("GET", f"/api/workflows/meta/{name}"): ("workflows.manage", "catalogue")
+        for name in (
+            "agent-file-formats",
+            "agent-skill-pairs",
+            "connector-catalog",
+            "extension-form-schema",
+            "extension-install-contract",
+        )
+    },
 }
 
 
 def _sample(template: str) -> str:
-    """A concrete path: the project or workspace segment a UUID, any other id ``x``."""
+    """A concrete path: a project id a UUID, any other path parameter ``x``."""
     parts = []
-    for index, part in enumerate(template.split("/")):
-        if part.startswith("{") and part.endswith("}"):
-            parts.append(PROJECT_X if index == 3 else "x")
+    for part in template.split("/"):
+        if part == "{project_id}":
+            parts.append(PROJECT_X)
+        elif part.startswith("{") and part.endswith("}"):
+            parts.append("x")
         else:
             parts.append(part)
     return "/".join(parts)
 
 
-def test_every_route_under_a_project_or_a_workspace_is_classified_for_place_roles() -> None:
+def test_every_route_of_the_application_is_classified_for_place_roles() -> None:
+    from core.application.auth.route_permissions import route_permission
     from tests.unit.test_route_permission_parity import _routes
 
     everything = scoped_places(
@@ -474,17 +935,114 @@ def test_every_route_under_a_project_or_a_workspace_is_classified_for_place_role
         STORED,
         place_role_cap=PLACE_LEVEL_PERMISSION_KEYS,
     )
-    lifted: dict[tuple[str, str], set[str]] = {}
-    seen: set[tuple[str, str]] = set()
+    lifted: dict[tuple[str, str], tuple[str, str]] = {}
     for route in _routes():
         method, template = route["method"], route["path"]
-        if not template.startswith(("/api/projects/{", "/api/v2/projects/{", "/api/workspaces/{")):
-            continue
-        seen.add((method, template))
-        for permission in sorted(PLACE_LEVEL_PERMISSION_KEYS):
-            if place_only_route_allowed(method, _sample(template), permission, everything):
-                lifted.setdefault((method, template), set()).add(permission)
+        sample = _sample(template)
+        match = route_permission(method, sample)
+        permission = match.permission if match is not None else None
+        decision = place_only_route_allowed(method, sample, permission, everything)
+        if decision is not None:
+            lifted[(method, template)] = (decision.lifted_by, decision.kind)
 
-    assert {key: {value} for key, value in PLACE_SAFE_ROUTES.items()} == lifted
-    assert set(PLACE_SAFE_ROUTES) <= seen  # no stale entry
-    assert len(seen) > 50  # non-vacuity: the real project and workspace routes
+    assert lifted == PLACE_SAFE_ROUTES
+
+
+def test_every_place_route_entry_is_a_real_route_with_its_route_table_permission() -> None:
+    from core.application.auth.place_routes import PLACE_ROUTES
+    from core.application.auth.route_permissions import route_permission
+    from tests.unit.test_route_permission_parity import _routes
+
+    routes = [(row["method"], row["path"], _sample(row["path"])) for row in _routes()]
+    unused = []
+    for entry in PLACE_ROUTES:
+        assert entry.lifted_by in PLACE_LEVEL_PERMISSION_KEYS, entry
+        assert entry.kind in {"project", "service", "workflow", "create", "catalogue"}, entry
+        # A route is lifted by its own permission, except the editor's reads of a
+        # workflow it may change and choosing a project's own secret for a workflow.
+        assert (entry.permission, entry.lifted_by, entry.kind) in {
+            (entry.lifted_by, entry.lifted_by, entry.kind),
+            ("registry.read", "workflows.manage", "workflow"),
+            ("registry.read", "workflows.manage", "catalogue"),
+            ("secrets.bind", "secrets.project.manage", "project"),
+        }, entry
+        matched = [
+            (method, template, sample)
+            for method, template, sample in routes
+            if method == entry.method and entry.pattern.match(sample)
+        ]
+        if not matched:
+            unused.append(entry.pattern.pattern)
+        for method, template, sample in matched:
+            match = route_permission(method, sample)
+            assert match is not None and match.permission == entry.permission, (
+                method,
+                template,
+                entry.permission,
+            )
+    assert unused == []
+
+
+def test_no_route_outside_the_list_is_lifted_whatever_a_place_role_holds() -> None:
+    from core.application.auth.place_routes import place_route
+    from core.application.auth.route_permissions import route_permission
+    from tests.unit.test_route_permission_parity import _routes
+
+    for route in _routes():
+        method, template = route["method"], route["path"]
+        sample = _sample(template)
+        match = route_permission(method, sample)
+        permission = match.permission if match is not None else None
+        listed = place_route(method, sample, permission)
+        assert (listed is not None) is ((method, template) in PLACE_SAFE_ROUTES), (method, template)
+        if listed is not None:
+            # The list's entry decides the permission that lifts it, never the caller.
+            assert (listed.lifted_by, listed.kind) == PLACE_SAFE_ROUTES[(method, template)]
+
+
+# --- the workflow places lock migration ------------------------------------------------------
+
+LOCK_MIGRATION = "20261215140000_workflow_places_lock.sql"
+
+
+def _lock_sql() -> str:
+    return (ROOT / "db" / "migrations" / LOCK_MIGRATION).read_text(encoding="utf-8")
+
+
+def test_the_lock_migration_is_safe_to_run_again_and_is_the_baseline() -> None:
+    sql = _lock_sql()
+    assert migration_runner.is_valid_migration_filename(LOCK_MIGRATION)
+    assert migration_runner.parse_transactional(sql) is True
+    assert migration_runner.find_explicit_transaction_control(sql) == []
+    statements = _normalized(sql)
+    assert statements[0].startswith(
+        "CREATE OR REPLACE FUNCTION public.project_workflows_lock_places"
+    )
+    assert statements[1] == (
+        "DROP TRIGGER IF EXISTS trg_project_workflows_places_lock ON public.project_workflows"
+    )
+    baseline = {
+        statement
+        for path in sorted((ROOT / "db" / "schema").glob("001_schema_part_*.sql"))
+        for statement in _normalized(path.read_text(encoding="utf-8"))
+    }
+    for statement in statements:
+        assert statement in baseline, statement
+    manifest = json.loads((ROOT / "db" / "released_migrations.json").read_text(encoding="utf-8"))
+    assert manifest["migrations"][LOCK_MIGRATION] == migration_runner.migration_checksum(sql)
+    for name in ("app.json", "compact.json", "control.json", "worker.json"):
+        payload = json.loads((SLICES / name).read_text(encoding="utf-8"))
+        paths = {str(item.get("path")) for item in payload.get("package_data_paths") or ()}
+        assert f"db/migrations/{LOCK_MIGRATION}" in paths, name
+
+
+def test_a_live_link_takes_the_same_lock_as_a_change() -> None:
+    from core.application.auth.workflow_places import WORKFLOW_PLACES_LOCK
+
+    joined = " ".join(_normalized(_lock_sql()))
+    # Only a link that becomes live locks; a deleted one only narrows.
+    assert "IF NEW.deleted_at IS NOT NULL THEN RETURN NEW" in joined
+    assert f"hashtext('{WORKFLOW_PLACES_LOCK}')" in joined
+    assert "COALESCE(NEW.account_id::text, '') || '/' || NEW.workflow_id" in joined
+    assert "ERRCODE = '55P03'" in joined
+    assert "BEFORE INSERT OR UPDATE ON public.project_workflows" in joined

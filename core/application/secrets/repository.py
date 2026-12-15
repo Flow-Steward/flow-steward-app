@@ -65,14 +65,19 @@ def insert_secret(
     description: str,
     actor: str,
     storage_ref_key: str | None = None,
+    project_id: str | None = None,
 ) -> dict[str, Any]:
+    """Insert a secret of the company, or of ``project_id`` (ADR 0076 section 8c).
+
+    The foreign key to ``projects(id, account_id)`` refuses a project of another account.
+    """
     secret_id = str(uuid.uuid4())
     cur.execute(
         """
         INSERT INTO catalog_secrets AS s (
             id, account_id, name, description, storage_ref_key,
-            created_by, metadata_updated_by, value_updated_by
-        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            created_by, metadata_updated_by, value_updated_by, project_id
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
         RETURNING s.id, s.account_id, s.name, s.description, s.storage_ref_key,
                s.created_at, s.created_by, s.metadata_updated_at, s.metadata_updated_by,
                s.value_updated_at, s.value_updated_by
@@ -86,11 +91,44 @@ def insert_secret(
             actor,
             actor,
             actor,
+            str(project_id) if project_id else None,
         ),
     )
     row = _row(cur, _SECRET_COLUMNS)
     assert row is not None
     return row
+
+
+def secret_owner_project(cur: Any, *, account_id: str, secret_id: str) -> str:
+    """The project a secret belongs to; ``""`` for a secret of the whole company."""
+    cur.execute(
+        """SELECT COALESCE(s.project_id::text, '')
+             FROM catalog_secrets AS s
+            WHERE s.id::text = %s AND s.account_id::text = %s""",
+        (str(secret_id), str(account_id)),
+    )
+    row = cur.fetchone()
+    if row is None:
+        return ""
+    value = next(iter(row.values()), "") if isinstance(row, dict) else row[0]
+    return str(value or "").strip()
+
+
+def list_project_secrets(cur: Any, *, account_id: str, project_id: str) -> list[dict[str, Any]]:
+    """The secrets a project owns, with how many places use each."""
+    cur.execute(
+        """
+        SELECT s.id, s.account_id, s.name, s.description, s.storage_ref_key,
+           s.created_at, s.created_by, s.metadata_updated_at, s.metadata_updated_by,
+           s.value_updated_at, s.value_updated_by,
+               (SELECT count(*) FROM catalog_secret_bindings AS b WHERE b.secret_id = s.id)
+          FROM catalog_secrets AS s
+         WHERE s.account_id::text = %s AND s.project_id::text = %s
+         ORDER BY lower(s.name), s.id
+        """,
+        (str(account_id), str(project_id)),
+    )
+    return _rows(cur, (*_SECRET_COLUMNS, "usage_count"))
 
 
 def get_secret(

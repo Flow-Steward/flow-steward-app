@@ -325,8 +325,8 @@ entitlement ends) stand.
 
 | Class | Permissions | Meaning |
 |---|---|---|
-| Place level | the reads `jobs.read`, `projects.read`, `workflows.read`, `reports.read`, `notify.read`, `secrets.read`, `extensions.read`, and the work in a place: `workflows.run`, `approvals.decide`, `jobs.write`, `reports.write`, `notify.dispatch`, `extensions.use` | Can be held in a workspace, a project or a workflow |
-| Account level | everything else: `account.*`, `platform.*`, `users.manage`, `settings.manage`, `extensions.manage`, `secrets.value.write`, `secrets.delete`, `secrets.approve`, and what several places share: `workflows.manage`, `registry.read`, `registry.manage`, `projects.write`, `workspaces.manage`, `jobs.manage`, `secrets.bind` | Act on the whole account, or on something several places share (a workflow definition linked to several projects, the registry, project and workspace configuration such as workflow links, policy, providers and data connections, which stored secret is used, workers) |
+| Place level | the reads `jobs.read`, `projects.read`, `workflows.read`, `reports.read`, `notify.read`, `secrets.read`, `extensions.read`, the work in a place: `workflows.run`, `approvals.decide`, `jobs.write`, `reports.write`, `notify.dispatch`, `extensions.use`, and, within a workflow's places only (below), `workflows.manage` and `secrets.project.manage` | Can be held in a workspace, a project or a workflow |
+| Account level | everything else: `account.*`, `platform.*`, `users.manage`, `settings.manage`, `extensions.manage`, `secrets.value.write`, `secrets.delete`, `secrets.approve`, and what several places share: `registry.read`, `registry.manage`, `projects.write`, `workspaces.manage`, `jobs.manage`, `secrets.bind` | Act on the whole account, or on something several places share (the registry, project and workspace configuration such as workflow links, policy, providers and data connections, which company secret is used, workers) |
 
 A grant on a place never carries an account-level permission, whatever role it
 names.
@@ -373,27 +373,96 @@ account.
 **Where it is checked.** The middleware computes per-place permissions as before
 (`scoped_places`, now with `place_role_cap`) and records `place_only_permissions`:
 place-level keys held in some place but not by the person's own role. A request whose
-permission the person's own role lacks goes on only when that permission is in
-`place_only_permissions` **and** the route is on an explicit list with that very
-permission (`place_only_route_allowed`): a project-path route of
-`PLACE_ROLE_PROJECT_ROUTES` (workflow preview, notification dispatch, resolving an
-extension's external effect; the middleware then checks the project, or the workflow
-the path or body names) or a write of `SERVICE_CHECKED_PROJECT_WRITES` whose service
-checks its project (starting a run, deciding an approval, controlling a job,
-generating a report, an extension action). A project path is not trusted as a whole:
-every other route under `/api/projects/<id>` (restoring a revision, changing the
-project, hooks, connection slots, secret bindings, imports, drafts) and every
-workspace or account-wide route keeps the refusal of the person's own role. A test
-classifies every route under `/api/projects/{id}` and `/api/workspaces/{id}` of the
-application against the list. The lift is decided on the decoded path the router
-matches (ASGI `scope["path"]`); a path holding `?` or `#` once decoded is never
-lifted. Fail closed: when the limit cannot be read, 503 as before.
+permission the person's own role lacks goes on only when the route is an entry of
+`PLACE_ROUTES` (`core/application/auth/place_routes.py`) with that very route
+permission, and the entry's `lifted_by` permission is in `place_only_permissions`
+(`place_only_route_allowed`). Nothing is trusted by prefix: each entry names one
+method, one path pattern, the route table's permission, the permission that lifts it
+and how its place is then checked (`kind`):
 
-Building or changing a workflow in a place is not offered: a workflow definition, its
-hooks, connection slots and secret inputs are shared by every project it is linked
-to, and the authoring services require an administrator. Offering it needs a rule
-that applies it only to workflows linked solely to the person's places, and is left
-open.
+- `project`: the path names the project; the middleware checks `lifted_by` in that
+  project, or in the workflow the path or body names (workflow preview, notification
+  dispatch, resolving an extension's external effect, a project's own secrets, and
+  choosing one of them for a workflow input);
+- `service`: a write whose service checks the project it acts on with `lifted_by`
+  (starting a run, deciding an approval, controlling a job, generating a report, an
+  extension action; `SERVICE_CHECKED_PROJECT_WRITES`);
+- `workflow`, `create`, `catalogue`: changing a workflow, creating one, and the step
+  catalogue the editor reads (below).
+
+Every other route, under `/api/projects/<id>` (restoring a project revision, changing
+the project, workflow links, hooks, connection slots, a typed secret value, imports,
+drafts) or account-wide, keeps the refusal of the person's own role. A unit test
+enumerates every route of the assembled application and fails when a route is lifted
+that the reviewed list in the test does not name, when an entry matches no real route,
+or when an entry's permission is not the route table's permission for the routes it
+matches. The lift is decided on the decoded path the router matches (ASGI
+`scope["path"]`); a path holding `?` or `#` once decoded is never lifted. Fail
+closed: when the limit cannot be read, 503 as before.
+
+**Workflows within places (2026-12-15).** A workflow belongs to the account; its
+*places* are the projects it is linked to (`project_workflows` rows of the account
+not deleted, disabled ones included). Through a role of a place a person may read,
+change, turn on or off, restore a revision of, and move to the trash a workflow only
+while it is linked to at least one project and they hold `workflows.manage` for it in
+**every** one of those projects (the most specific grant decides in each:
+`auth/workflow_places.py`, `projects_holding`). A workflow linked to no project, or to
+any project outside their places, stays with their own role (403 "This workflow is
+used outside your places"). Creating one needs `workflows.manage` in the project the
+JSON body names (`project_id`, read once by the middleware and replayed to the route;
+only `application/json`, at most 1 MB, no surrounding blanks); the route creates the
+workflow and links it to that project in one transaction. Not offered through a
+place: linking a workflow to projects, hooks, connection slots, triggers and webhooks,
+secret defaults of inputs, sample files, cloning, converting a group into a child
+workflow, test runs, imports, and the registry. Platform workflows are never in a
+place: a link names a workflow of the project's own account.
+
+Links can change while a request runs, so the check holds a transaction advisory lock
+on the workflow, key `(hashtext('flow-steward:workflow-places'),
+hashtext('<account>/<workflow id>'))`, taken shared by the check (checks do not wait
+for each other) on a dedicated connection and thread from before the links are read
+until the request has run. The trigger `trg_project_workflows_places_lock` takes the
+same lock exclusively whenever a link becomes live (a new link, or a deleted one
+brought back), so a new place is added only before the check or after the change
+commits; it tries for about five seconds, then the link fails closed with SQLSTATE
+`55P03`. Removing a link takes no lock: it only narrows. A guard that cannot be
+opened answers 503; only an answer of exactly "within the places" lets the request
+go on.
+
+**A project's own stored secrets (2026-12-15).** `catalog_secrets.project_id` names
+the project that owns a secret; `NULL` is a secret of the company. The new place-level
+permission `secrets.project.manage` (token scope `secrets:write`) lets a person,
+through a role of a place, create a secret of a project where they hold it, replace
+its value and delete it (`/api/projects/<id>/secrets`, `.../secrets/<id>/value`,
+`.../secrets/<id>`; `core/application/secrets/service_project_secrets.py`). A
+secret of the company or of another project answers 404 there. Deleting a used
+secret is refused, as without a plan revision in the company catalogue; a value kept
+by an external secret backend is changed by an administrator. Through a role of a
+place a value is replaced only while every use of the secret is within the person's
+places (a connection of a project where they hold the permission, or the input of a
+workflow within its places): an administrator may bind a project's secret elsewhere,
+and a new value would then reach places the person does not hold. The secret row is
+locked, so no binding is added meanwhile. A person limited to
+places holds `secrets.project.manage` only where a place gives it, whatever their own
+role holds; without a limit the own role decides. No operation returns a value.
+
+Choosing a secret for a workflow's secret input (`PUT`/`DELETE
+/api/projects/<id>/workflows/<workflow>/secret-bindings/<field>`, route permission
+`secrets.bind`) through a role of a place needs `secrets.project.manage` for that
+workflow in the request's project, and, in the write's transaction and under the
+workflow's places lock, the workflow within those places and the chosen (or removed)
+secret owned by a project where the person holds it. A limited person choosing with
+`secrets.bind` needs it from their own role and from the place; a token scope never
+stands in for a role its owner lacks. Typing a value into a secret input, company
+secrets and approving any use of a secret (`secrets.approve`) stay with the own role.
+
+The foreign key `catalog_secrets_project_account_fkey` (`(project_id, account_id)`
+to `projects(id, account_id)`) keeps the owner in the secret's own account. A trashed
+project keeps its secrets, out of reach of a role of the place until it is restored.
+Deleting the project for good sets `project_id` to `NULL` (`ON DELETE SET NULL
+(project_id)`): the secret becomes the company's, so one bound outside the project is
+never left dangling or deleted with it, and an administrator removes it, with every
+place it is used, through the company catalogue's delete plan.
 
 **Interfaces.** The bootstrap sends `place_only_permissions` (a sorted list, `null`
 without a limit); the interface lets per-place keys reach above `permissions` by
@@ -404,6 +473,10 @@ decided per place like any other request.
 
 Migration `20261215130000_place_roles.sql` adds `roles.account_id`,
 `ux_roles_account_label` and `scoped_role_users.account_role_id`.
+Migration `20261215140000_workflow_places_lock.sql` adds the function
+`project_workflows_lock_places` and its trigger, clears a `catalog_secrets.project_id`
+that names no project of the secret's account, and adds
+`catalog_secrets_project_account_fkey` and `idx_catalog_secrets_project`.
 
 ### Change to ADR 0066
 

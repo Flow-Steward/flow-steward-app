@@ -48,7 +48,7 @@ WORKFLOW_OPERATOR = [
     "notify.dispatch",
 ]
 #: Keys that act on what several places share; written into a role past the port.
-SHARED = ["workflows.manage", "projects.write", "secrets.bind", "users.manage"]
+SHARED = ["projects.write", "secrets.bind", "users.manage", "registry.manage"]
 OWN_ROLE_REFUSALS = {"Admin role required", "Operator role required"}
 
 

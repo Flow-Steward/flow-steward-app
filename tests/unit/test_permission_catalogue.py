@@ -75,7 +75,13 @@ def test_exact_match_permissions_are_granted_only_by_literal_scopes() -> None:
 
 
 def test_the_secret_permissions_follow_adr_0057() -> None:
-    for key in ("secrets.value.write", "secrets.delete", "secrets.bind", "secrets.approve"):
+    for key in (
+        "secrets.value.write",
+        "secrets.delete",
+        "secrets.bind",
+        "secrets.approve",
+        "secrets.project.manage",
+    ):
         permission = PERMISSIONS[key]
         assert permission.exact_match
         assert set(permission.token_scopes) <= EXACT_ONLY_SCOPES
@@ -230,7 +236,7 @@ def test_an_admin_token_gets_exact_permissions_only_from_literal_scopes() -> Non
         granted
     )
     with_secrets = _effective(_token("admin", scopes=["secrets:write"])).permissions
-    assert with_secrets == {"secrets.value.write", "secrets.delete"}
+    assert with_secrets == {"secrets.value.write", "secrets.delete", "secrets.project.manage"}
 
 
 @pytest.mark.parametrize("source", ["pat", "oauth", "token"])

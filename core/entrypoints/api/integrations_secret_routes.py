@@ -248,6 +248,63 @@ def register_secret_approval_routes(
         except Exception as e:
             return api_error_response(e)
 
+    # A project's own stored secrets (ADR 0076 section 8c).
+    @router.get("/api/projects/{project_id}/secrets")
+    def api_project_secrets(request: Request, project_id: str):
+        if not _valid_project_id(project_id):
+            return JSONResponse({"error": err_not_found}, status_code=404)
+        try:
+            scope = request_scope(request, project_id=project_id)
+            return {"secrets": _service().list_project_secrets(project_id, scope)}
+        except ServiceError as e:
+            return service_error_response(e)
+        except Exception as e:
+            return api_error_response(e)
+
+    @router.post("/api/projects/{project_id}/secrets")
+    async def api_project_secret_create(
+        request: Request, project_id: str, body: SecretCreateRequest
+    ):
+        if not _valid_project_id(project_id):
+            return JSONResponse({"error": err_not_found}, status_code=404)
+        try:
+            scope = request_scope(request, project_id=project_id)
+            return _service(request).create_project_secret(
+                project_id, scope, name=body.name, value=body.value, description=body.description
+            )
+        except ServiceError as e:
+            return service_error_response(e)
+        except Exception as e:
+            return api_error_response(e)
+
+    @router.put("/api/projects/{project_id}/secrets/{secret_id}/value")
+    async def api_project_secret_value(
+        request: Request, project_id: str, secret_id: str, body: SecretValueRequest
+    ):
+        if not _valid_project_id(project_id):
+            return JSONResponse({"error": err_not_found}, status_code=404)
+        try:
+            scope = request_scope(request, project_id=project_id)
+            return _service(request).replace_project_secret_value(
+                project_id, secret_id, scope, value=body.value
+            )
+        except ServiceError as e:
+            return service_error_response(e)
+        except Exception as e:
+            return api_error_response(e)
+
+    @router.delete("/api/projects/{project_id}/secrets/{secret_id}")
+    async def api_project_secret_delete(request: Request, project_id: str, secret_id: str):
+        if not _valid_project_id(project_id):
+            return JSONResponse({"error": err_not_found}, status_code=404)
+        try:
+            scope = request_scope(request, project_id=project_id)
+            return _service(request).delete_project_secret(project_id, secret_id, scope)
+        except ServiceError as e:
+            return service_error_response(e)
+        except Exception as e:
+            return api_error_response(e)
+
     @router.put("/api/projects/{project_id}/connections/{connection_id}/secret-bindings/{field}")
     async def api_connection_secret_bind(
         request: Request,

@@ -203,5 +203,6 @@ def test_database_status_reports_the_migration_as_pending_despite_a_stamped_fing
         "20261214130000_default_workspace_per_account.sql",
         "20261215120000_notification_in_app_delivery.sql",
         "20261215130000_place_roles.sql",
+        "20261215140000_workflow_places_lock.sql",
     ]
     assert status["needs_upgrade"] is True
