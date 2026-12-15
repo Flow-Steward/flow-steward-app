@@ -99,6 +99,21 @@ _MESSAGES: dict[str, dict[str, tuple[str, str]]] = {
             "Your AI agent connections: {agents_url}\n\n"
             "If you no longer use this connection, you can ignore this email.",
         ),
+        "extension_install_request_approved": (
+            "{extension} is now available in your company",
+            "Hi {display_name},\n\n"
+            "{extension} is now available in your company.\n\n"
+            "Open it in Flow Steward:\n"
+            "{extension_url}",
+        ),
+        "extension_install_request_declined": (
+            "Your request for {extension} was declined",
+            "Hi {display_name},\n\nYour request for {extension} was declined.",
+        ),
+        "extension_install_request_declined_with_reason": (
+            "Your request for {extension} was declined",
+            "Hi {display_name},\n\nYour request for {extension} was declined.\n\nReason: {reason}",
+        ),
     },
     "lt": {
         "password_reset": (
@@ -169,6 +184,23 @@ _MESSAGES: dict[str, dict[str, tuple[str, str]]] = {
             "Flow Steward dar kartą paprašys jūsų leidimo.\n\n"
             "Jūsų DI agentų ryšiai: {agents_url}\n\n"
             "Jei šio ryšio nebenaudojate, galite nepaisyti šio laiško.",
+        ),
+        "extension_install_request_approved": (
+            "Plėtinys {extension} dabar pasiekiamas jūsų įmonėje",
+            "Sveiki, {display_name},\n\n"
+            "Plėtinys {extension} dabar pasiekiamas jūsų įmonėje.\n\n"
+            "Atverkite jį Flow Steward:\n"
+            "{extension_url}",
+        ),
+        "extension_install_request_declined": (
+            "Jūsų prašymas dėl plėtinio {extension} atmestas",
+            "Sveiki, {display_name},\n\nJūsų prašymas dėl plėtinio {extension} atmestas.",
+        ),
+        "extension_install_request_declined_with_reason": (
+            "Jūsų prašymas dėl plėtinio {extension} atmestas",
+            "Sveiki, {display_name},\n\n"
+            "Jūsų prašymas dėl plėtinio {extension} atmestas.\n\n"
+            "Priežastis: {reason}",
         ),
     },
 }
@@ -558,6 +590,40 @@ def send_agent_connection_expiring_email(
     )
 
 
+def send_extension_install_request_decided_email(
+    *,
+    recipient: str,
+    approved: bool,
+    extension: str,
+    extension_url: str = "",
+    reason: str = "",
+    display_name: str = "",
+    locale: str = "",
+    bl: Any = None,
+) -> dict[str, Any]:
+    """Tell a company administrator that its extension install request was decided.
+
+    ``approved`` names the extension that is now available, with a link to its page;
+    otherwise the request was declined, with ``reason`` when one was given (ADR 0084).
+    """
+    if approved:
+        kind = "extension_install_request_approved"
+    elif _text(reason):
+        kind = "extension_install_request_declined_with_reason"
+    else:
+        kind = "extension_install_request_declined"
+    return _send(
+        kind,
+        recipient=recipient,
+        locale=locale,
+        bl=bl,
+        display_name=display_name,
+        extension=extension,
+        extension_url=extension_url,
+        reason=reason,
+    )
+
+
 __all__ = [
     "find_email_connection",
     "render_system_email",
@@ -566,6 +632,7 @@ __all__ = [
     "send_agent_connection_expiring_email",
     "send_email_address_in_use_email",
     "send_email_change_verification_email",
+    "send_extension_install_request_decided_email",
     "send_password_reset_email",
     "send_signup_notification_email",
     "system_email_available",

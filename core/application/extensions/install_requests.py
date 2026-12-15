@@ -18,6 +18,10 @@ then only checks that the extension is installed, enables it for the account thr
 :class:`ExtensionAccountEnablementService` and records the decision. A failed install
 therefore leaves the request pending.
 
+When a request is approved or declined, the administrators of the asking account are
+told by system email (``install_request_notifications``); a failure to tell them never
+undoes the decision.
+
 Every change is written to the action audit trail. Authorization fails closed: a caller
 without an account, a non-administrator, or an administrator of another account is
 refused, and another account's request is answered as missing.
@@ -449,12 +453,14 @@ class ExtensionInstallRequestService:
         get_enablement_service: Callable[[], Any],
         catalog_name: Callable[[str], str | None],
         get_audit_logger: Callable[[], Any] | None = None,
+        notify_decision: Callable[..., Any] | None = None,
     ) -> None:
         self._get_store = get_store
         self._get_install_store = get_install_store
         self._get_enablement_service = get_enablement_service
         self._catalog_name = catalog_name
         self._get_audit_logger = get_audit_logger
+        self._notify_decision = notify_decision
 
     # --- who may do what --------------------------------------------------------------
 
@@ -492,6 +498,32 @@ class ExtensionInstallRequestService:
         record_install_request_audit(
             self._get_audit_logger, action=action, actor=self._actor(scope), row=row
         )
+
+    def _display_name(self, row: ExtensionInstallRequest) -> str:
+        try:
+            name = _text(self._catalog_name(row.extension_id))
+        except Exception:  # an unreachable catalog keeps the stored name
+            name = ""
+        return name or _text(row.extension_name) or row.extension_id
+
+    def _notify(self, row: ExtensionInstallRequest) -> None:
+        """Tell the asking account's administrators; a failure leaves the decision."""
+        if self._notify_decision is None:
+            return
+        try:
+            self._notify_decision(
+                account_id=row.account_id,
+                extension_id=row.extension_id,
+                extension_name=self._display_name(row),
+                approved=row.status == APPROVED,
+                reason=row.decline_reason,
+            )
+        except Exception as exc:
+            logger.warning(
+                "Extension install request %s could not be told to its account: %s",
+                row.status,
+                type(exc).__name__,
+            )
 
     def _installation_install(self, extension_id: str) -> Any:
         return self._get_install_store().get(
@@ -603,6 +635,7 @@ class ExtensionInstallRequestService:
             self._pending(store.get(normalized_id))
             raise self._answered()
         self._audit("approved", resolved, approved)
+        self._notify(approved)
         return approved.view()
 
     def decline(
@@ -621,6 +654,7 @@ class ExtensionInstallRequestService:
         if declined is None:
             raise self._answered()
         self._audit("declined", resolved, declined)
+        self._notify(declined)
         return declined.view()
 
 
@@ -663,6 +697,9 @@ def build_install_request_service(
         ExtensionAccountEnablementService,
         default_enablement_store,
     )
+    from core.application.extensions.install_request_notifications import (
+        build_decision_notifier,
+    )
 
     def _enablements() -> Any:
         return getattr(get_install_store(), "account_enablements", None) or (
@@ -677,6 +714,7 @@ def build_install_request_service(
         ),
         catalog_name=catalog_name,
         get_audit_logger=get_logger,
+        notify_decision=build_decision_notifier(get_logger),
     )
 
 
