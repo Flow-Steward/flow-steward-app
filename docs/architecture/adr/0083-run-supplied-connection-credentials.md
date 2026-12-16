@@ -83,6 +83,8 @@ send with on its own.
   or written either. Both would otherwise pass between accounts.
 - External effects need no new scope: a step's intent key already contains its
   job, so runs of different accounts never share one.
+- An exported workflow keeps the mapping, which holds two names. A mapped text that
+  is not a declared secret input of the workflow is masked.
 - A step result records `credential_source: run` or `connection`, never a value.
 
 ### The value does not outlive the run
