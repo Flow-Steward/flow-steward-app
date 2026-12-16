@@ -529,6 +529,8 @@ function GridTable({
   const filtering = Boolean(search.trim()) || onlyChanges;
   const columns = source.columns.filter((column) => !column.shownIfChosen || chosen.has(column.id) || columnModes.has(column.id));
   const grouped = source.rows.some((row) => row.group);
+  // A tree: every row keeps the toggle's room, so labels of one level line up.
+  const tree = !source.key && source.rows.some((row) => rowHasChildren(source.rows, row));
   const spans = new Map(groupSpans(rows.map(({ row }) => row)).map(({ row, span }) => [row.id, span]));
   const actionsOf = (offered: string[], placement: "column" | "row") =>
     offeredActions(declaration.actions, offered, placement, modeOn).map((action) => withActionTexts(action, data.actionTexts));
@@ -612,7 +614,7 @@ function GridTable({
                 {grouped ? (
                   <td className="fs-choice-grid-group">{span > 0 ? row.group : null}</td>
                 ) : null}
-                <th className="fs-choice-grid-row" scope="row" style={{ "--fs-choice-grid-depth": depth } as CSSProperties}>
+                <th className="fs-choice-grid-row" data-depth={tree ? depth : undefined} scope="row" style={{ "--fs-choice-grid-depth": depth } as CSSProperties}>
                   <span className="fs-choice-grid-heading">
                     {parent ? (
                       <button
@@ -629,6 +631,8 @@ function GridTable({
                       >
                         {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
                       </button>
+                    ) : tree ? (
+                      <span aria-hidden="true" className="fs-choice-grid-toggle-space" />
                     ) : null}
                     <span className="fs-user-copy">
                       {grouped ? <span className="fs-choice-grid-row-label">{row.label}</span> : <strong>{row.label}</strong>}

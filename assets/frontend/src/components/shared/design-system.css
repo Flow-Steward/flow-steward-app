@@ -2530,6 +2530,20 @@ body[data-bulk-action-bar="2"] .fs-shell-main {
 /* choice_grid host renderer: grids of choices a module describes (ADR 0082). */
 .fs-choice-grid-heading { display: inline-flex; align-items: center; gap: var(--fs-space-2); flex-wrap: wrap; }
 .fs-choice-grid-row { padding-inline-start: calc(var(--fs-space-3) + var(--fs-choice-grid-depth, 0) * var(--fs-space-5)); }
+/* A tree: each level steps in, a thin line runs down beside the rows of a level,
+   and a top-level row opens its block with a stronger rule and a larger label. */
+.fs-table th.fs-choice-grid-row[data-depth] { padding-inline-start: calc(16px + var(--fs-choice-grid-depth, 0) * 28px); }
+.fs-table th.fs-choice-grid-row[data-depth]:not([data-depth="0"])::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(16px + (var(--fs-choice-grid-depth, 1) - 1) * 28px + 14px);
+  border-left: 1px solid var(--fs-border-default);
+}
+.fs-table tr:has(> th.fs-choice-grid-row[data-depth="0"]):not(:first-child) > * { border-top: 1px solid var(--fs-border-default); }
+.fs-table th.fs-choice-grid-row[data-depth="0"] .fs-user-copy > strong { font-size: 15px; font-weight: var(--fs-type-weight-semibold, 600); }
+.fs-choice-grid-toggle-space { display: inline-block; flex: none; width: var(--fs-icon-button-size-md, 32px); height: 1px; }
 .fs-choice-grid-cell { display: inline-flex; align-items: center; gap: var(--fs-space-2); }
 .fs-choice-grid-inherited { font-size: 13px; }
 .fs-choice-grid-mark { width: var(--fs-space-4); height: var(--fs-space-4); color: var(--fs-text-secondary); }
