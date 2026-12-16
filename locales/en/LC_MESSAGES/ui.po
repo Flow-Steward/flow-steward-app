@@ -5796,6 +5796,21 @@ msgstr "Type an answer before sending it to the orchestrator."
 msgid "react.jobs.approval_comment_required"
 msgstr "A comment is required before approving this review gate."
 
+msgid "react.jobs.approval_only_description"
+msgstr "You decide this approval. The run and its workflow are not shown to you."
+
+msgid "react.jobs.approval_only_done"
+msgstr "Decision sent."
+
+msgid "react.jobs.approval_only_eyebrow"
+msgstr "Approval"
+
+msgid "react.jobs.approval_only_failed"
+msgstr "The decision was not saved."
+
+msgid "react.jobs.approval_only_title"
+msgstr "Approval request"
+
 msgid "react.jobs.approval_request_failed"
 msgstr "Approval request failed."
 
@@ -11689,6 +11704,9 @@ msgstr "Active sessions and personal access tokens will be revoked."
 msgid "react.settings.add_a_provider_or_adjust_the_filter"
 msgstr "Add a provider or adjust the filter."
 
+msgid "react.settings.add_and_set_up_access"
+msgstr "Add and set up access →"
+
 msgid "react.settings.add_custom_rule"
 msgstr "Add custom rule"
 
@@ -11826,6 +11844,18 @@ msgstr "Changing your own administrator role can remove access to this page."
 
 msgid "react.settings.check_the_connection_and_try_again"
 msgstr "Check the connection and try again."
+
+msgid "react.settings.choice_grid_continue"
+msgstr "Continue"
+
+msgid "react.settings.choice_grid_discard_question"
+msgstr "Discard the unsaved changes?"
+
+msgid "react.settings.choice_grid_no_item"
+msgstr "Nothing was chosen to open."
+
+msgid "react.settings.choice_grid_reset"
+msgstr "Reset"
 
 msgid "react.settings.choose_the_date_the_token_expires"
 msgstr "Choose the date the token expires."
@@ -12145,8 +12175,14 @@ msgstr "Edit access for {value1}"
 msgid "react.settings.edit_provider"
 msgstr "Edit provider"
 
+msgid "react.settings.edit_user"
+msgstr "Edit user"
+
 msgid "react.settings.edit_user_form"
 msgstr "Edit user form"
+
+msgid "react.settings.edit_user_value1"
+msgstr "Edit user {value1}"
 
 msgid "react.settings.email_address"
 msgstr "Email address"
@@ -12270,6 +12306,9 @@ msgstr "Filter providers"
 
 msgid "react.settings.findings"
 msgstr "Findings"
+
+msgid "react.settings.global_admin_description"
+msgstr "Manages the whole installation: every company, its people and settings."
 
 msgid "react.settings.google_official"
 msgstr "Google (official)"
@@ -12745,6 +12784,9 @@ msgstr "Nothing to choose for {field} yet."
 
 msgid "react.settings.reference_search_failed"
 msgstr "Options could not be loaded. Change your search to try again."
+
+msgid "react.settings.role_in_company"
+msgstr "Role in {company}"
 
 msgid "react.settings.row_action_copy_link"
 msgstr "Copy link"
@@ -13369,6 +13411,9 @@ msgstr "Access for {name} was updated."
 
 msgid "react.settings.user_added_feedback"
 msgstr "{name} was added."
+
+msgid "react.settings.user_added_role_not_given"
+msgstr "The role {role} was not given: {reason}"
 
 msgid "react.settings.user_and_external_input_before_it_enters_an_agent_or_workflow"
 msgstr "User and external input before it enters an agent or workflow."

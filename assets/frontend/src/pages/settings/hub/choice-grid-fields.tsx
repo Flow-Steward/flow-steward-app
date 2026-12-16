@@ -3,7 +3,7 @@ import { useEffect, useState, type Ref } from "react";
 
 import { useQuery } from "@tanstack/react-query";
 
-import { DsRadio, DsSelect, MultiCombobox, SingleCombobox } from "@/components/shared/design-system";
+import { DsCheckbox, DsRadio, DsSelect, MultiCombobox, SingleCombobox } from "@/components/shared/design-system";
 import { fetchJson } from "@/lib/http/client";
 import { choiceOptionsFromPayload, type ChoiceOption } from "@/pages/settings/hub/choice-options";
 import type { ChoiceGridField, ChoiceGridFieldValue } from "@/pages/settings/hub/choice-grid";
@@ -90,6 +90,13 @@ export function ChoiceGridFieldControl({
   const single = Array.isArray(value) ? "" : value ?? "";
   if (field.type === "reference") {
     return <ReferenceField controlId={controlId} field={field} onChange={onChange} value={single} />;
+  }
+  if (field.type === "check") {
+    return (
+      <DsCheckbox checked={single === "true"} disabled={disabled} name={field.key} onChange={(checked) => onChange(checked ? "true" : "false")}>
+        {field.label}
+      </DsCheckbox>
+    );
   }
   if (field.type === "select") {
     return <DsSelect ariaLabel={field.label} disabled={disabled} id={controlId} onChange={onChange} options={field.options} required={field.required} value={single} />;

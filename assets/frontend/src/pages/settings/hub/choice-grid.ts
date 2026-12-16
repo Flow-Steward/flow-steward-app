@@ -11,7 +11,8 @@ import { isSameOriginApiPath, reportMapping } from "@/pages/settings/hub/resourc
  * they reach a request, and every value filled into a path is percent-encoded.
  */
 
-export type ChoiceGridFieldType = "multi_select" | "radio" | "reference" | "select" | "text";
+/** `check` is one tick, its value `"true"` or `"false"` (a field of an answer only). */
+export type ChoiceGridFieldType = "check" | "multi_select" | "radio" | "reference" | "select" | "text";
 
 /** A field is shown only while another field holds one of `values`. */
 export type ChoiceGridCondition = { field: string; values: string[] };
@@ -81,8 +82,11 @@ export type ChoiceGridDeclaration = {
   childrenPath: string;
   dataPath: string;
   description: string;
+  /** A grid without a list whose `{item}` comes from the page address (`?item=`). */
+  itemFromQuery: boolean;
   key: string;
-  list: { emptyText: string; listPath: string; openInline: boolean } | null;
+  /** `side`: the open item is drawn beside the list (master and detail). */
+  list: { emptyText: string; layout: "below" | "side"; listPath: string; openInline: boolean } | null;
   savePath: string;
   title: string;
 };
@@ -121,7 +125,11 @@ export type ChoiceGridColumn = {
   align: "center" | "start";
 };
 
+/** A short mark on a row: text, a tone, and an app path it links to (optional). */
+export type ChoiceGridBadge = { label: string; path: string; tone: "info" | "success" | "warning" };
+
 export type ChoiceGridRow = Omit<ChoiceGridColumn, "align" | "modeLabel" | "modeOnLabel" | "shownIfChosen" | "width"> & {
+  badges: ChoiceGridBadge[];
   expanded: boolean;
   /** A label shared by consecutive rows, drawn once in a leading column. */
   group: string;
@@ -172,10 +180,16 @@ export type ChoiceGridConfirmCondition = { section: string; value: string };
 export type ChoiceGridCellKind = "check" | "choice" | "mark" | "text";
 
 export type ChoiceGridCell = {
+  /** Asked before a `choice` cell takes one of these values, by value. */
+  confirm: Record<string, string>;
   editable: boolean;
   /** Shown greyed while the cell's value equals `inheritedWhen`. */
   inherited: string;
   inheritedWhen: boolean | string;
+  /** While inherited, show the value of the nearest row above whose same cell holds its own. */
+  inheritParent: boolean;
+  /** An overriding value (not `inheritedWhen`) offers a Reset back to it. */
+  resettable: boolean;
   kind: ChoiceGridCellKind;
   modeGated: boolean;
   /** What choosing a value of a `choice` cell sets, as a field's effects do (by value). */
@@ -191,6 +205,12 @@ export type ChoiceGridPageTexts = { description: string; modeDescription: string
 export type ChoiceGridData = {
   actionTexts: Record<string, ChoiceGridActionText>;
   actions: string[];
+  /** A link above the grid back to the page it was opened from (an app path). */
+  back: { label: string; path: string } | null;
+  /** The label of a toggle that keeps only the rows holding their own value or a change. */
+  changesFilterLabel: string;
+  /** How an inherited value is shown; `{value}` is its label. */
+  inheritedTemplate: string;
   cells: Map<string, ChoiceGridCell>;
   choices: Record<string, ChoiceOption[]>;
   columns: ChoiceGridColumn[];
@@ -254,7 +274,7 @@ export type ChoiceGridList = {
 const KEY = /^[a-z][a-z0-9_]{0,63}$/;
 const TOKEN = /\{([A-Za-z_]\w*)\}/g;
 const PLACEMENTS = new Set<ChoiceGridPlacement>(["column", "grid", "item", "list", "row"]);
-const FIELD_TYPES = new Set<ChoiceGridFieldType>(["multi_select", "radio", "reference", "select", "text"]);
+const FIELD_TYPES = new Set<ChoiceGridFieldType>(["check", "multi_select", "radio", "reference", "select", "text"]);
 const OPTION_FIELD_TYPES = new Set<ChoiceGridFieldType>(["multi_select", "radio", "select"]);
 const MAX_FIELDS = 16;
 const CELL_KINDS = new Set<ChoiceGridCellKind>(["check", "choice", "mark", "text"]);
@@ -342,6 +362,7 @@ function normalizeField(value: unknown): ChoiceGridField | null {
 }
 
 function fieldValue(value: unknown, type: ChoiceGridFieldType): ChoiceGridFieldValue {
+  if (type === "check") return value === true || value === "true" ? "true" : "false";
   if (type === "multi_select") return list(value).map((item) => firstStringFromUnknownValue([item, ""]).trim()).filter(Boolean);
   return firstStringFromUnknownValue([value, ""]).trim();
 }
@@ -421,7 +442,7 @@ function normalizeSaveOptions(value: unknown): ChoiceGridSaveOption[] {
     .filter(isTruthy);
 }
 
-function normalizeAction(value: unknown, hasList: boolean): ChoiceGridAction | null {
+function normalizeAction(value: unknown, hasList: boolean, itemToken = false): ChoiceGridAction | null {
   const record = reportMapping(value);
   if (!record) return null;
   const key = text(record.key);
@@ -429,7 +450,7 @@ function normalizeAction(value: unknown, hasList: boolean): ChoiceGridAction | n
   const method = (text(record.method) || "POST").toUpperCase();
   if (!KEY.test(key) || !PLACEMENTS.has(placement) || (method !== "POST" && method !== "DELETE")) return null;
   if ((placement === "item" || placement === "list") && !hasList) return null;
-  const allowed = PLACEMENT_TOKENS[placement].filter((token) => token !== "item" || hasList);
+  const allowed = PLACEMENT_TOKENS[placement].filter((token) => token !== "item" || hasList || itemToken);
   const path = checkedPath(record.path, allowed);
   if (!path) return null;
   return {
@@ -451,19 +472,23 @@ function normalizeGrid(value: unknown): ChoiceGridDeclaration | null {
   if (!record) return null;
   const key = text(record.key);
   const listing = reportMapping(record.list);
-  const tokens = listing ? ["item"] : [];
+  const itemFromQuery = !listing && record.item_from_query === true;
+  const tokens = listing || itemFromQuery ? ["item"] : [];
   const dataPath = checkedPath(record.data_path, tokens);
   if (!KEY.test(key) || !dataPath) return null;
   const listPath = listing ? checkedPath(listing.list_path, []) : "";
   if (listing && !listPath) return null;
   const optional = (name: string) => (record[name] === undefined || record[name] === null ? "" : checkedPath(record[name], tokens));
   return {
-    actions: list(record.actions).map((item) => normalizeAction(item, Boolean(listing))).filter(isTruthy),
+    actions: list(record.actions).map((item) => normalizeAction(item, Boolean(listing), itemFromQuery)).filter(isTruthy),
     childrenPath: optional("children_path"),
     dataPath,
     description: text(record.description),
+    itemFromQuery,
     key,
-    list: listing ? { emptyText: text(listing.empty_text), listPath, openInline: listing.open_inline === true } : null,
+    list: listing
+      ? { emptyText: text(listing.empty_text), layout: listing.layout === "side" ? "side" : "below", listPath, openInline: listing.open_inline === true || listing.layout === "side" }
+      : null,
     savePath: optional("save_path"),
     title: text(record.title) || key,
   };
@@ -528,12 +553,33 @@ function normalizeColumn(value: unknown): ChoiceGridColumn | null {
   };
 }
 
+/** An app path a badge may link to: same origin, inside the app, never an API. */
+export function appPath(value: unknown): string {
+  const path = text(value);
+  if (!path.startsWith("/") || path.startsWith("//") || /[\\\s?#]/.test(path) || path.startsWith("/api/")) return "";
+  return path.split("/").some((segment) => segment === "." || segment === "..") ? "" : path;
+}
+
+function normalizeBadges(value: unknown): ChoiceGridBadge[] {
+  return list(value)
+    .map((raw) => {
+      const record = reportMapping(raw);
+      const label = text(record?.label);
+      if (!record || !label) return null;
+      const tone: ChoiceGridBadge["tone"] = record.tone === "success" || record.tone === "warning" ? record.tone : "info";
+      return { label, path: appPath(record.path), tone };
+    })
+    .filter(isTruthy)
+    .slice(0, 8);
+}
+
 function normalizeRow(value: unknown): ChoiceGridRow | null {
   const column = normalizeColumn(value);
   const record = reportMapping(value);
   if (!column || !record) return null;
   return {
     actions: column.actions,
+    badges: normalizeBadges(record.badges),
     description: column.description,
     editable: column.editable,
     id: column.id,
@@ -611,11 +657,21 @@ function normalizeCells(value: unknown): Map<string, ChoiceGridCell> {
     if (!row || !column || !CELL_KINDS.has(kind)) continue;
     const scalar = (item: unknown): boolean | string => (typeof item === "boolean" ? item : firstStringFromUnknownValue([item, ""]).trim());
     const checkKind = kind === "check" || kind === "mark";
+    const confirm: Record<string, string> = {};
+    if (kind === "choice") {
+      for (const [option, question] of Object.entries(reportMapping(record.confirm) ?? {})) {
+        const asked = text(question);
+        if (option && asked) confirm[option] = asked;
+      }
+    }
     cells.set(cellKey(row, column), {
+      confirm,
       editable: (kind === "check" || kind === "choice") && record.editable === true,
       effects: kind === "choice" ? normalizeEffects(record.effects, new Map()) : {},
       inherited: text(record.inherited),
       inheritedWhen: record.inherited_when === undefined ? (checkKind ? false : "") : scalar(record.inherited_when),
+      inheritParent: kind === "choice" && record.inherit_parent === true,
+      resettable: kind === "choice" && record.resettable === true && record.inherited_when !== undefined,
       kind,
       modeGated: record.mode_gated === true,
       options: text(record.options),
@@ -654,9 +710,14 @@ function uniqueByKey<T extends { key: string }>(items: T[]): T[] {
 export function normalizeGridData(payload: unknown): ChoiceGridData {
   const record = reportMapping(payload) ?? {};
   const mode = reportMapping(record.mode);
+  const back = reportMapping(record.back);
+  const backPath = appPath(back?.path);
   return {
     actionTexts: normalizeActionTexts(record.action_texts),
     actions: keys(record.actions),
+    back: back && backPath ? { label: text(back.label) || backPath, path: backPath } : null,
+    changesFilterLabel: text(record.changes_filter_label),
+    inheritedTemplate: text(record.inherited_template),
     cells: normalizeCells(record.cells),
     choices: normalizeChoices(record.choices),
     columns: uniqueById(list(record.columns).map(normalizeColumn).filter(isTruthy)).slice(0, MAX_COLUMNS),
@@ -765,7 +826,12 @@ export type VisibleRow = { depth: number; row: ChoiceGridRow };
  * is collapsed is hidden; with a search, the matching rows and their ancestors are
  * shown, expanded. A parent that is not among the rows makes a row a top row.
  */
-export function visibleRows(rows: readonly ChoiceGridRow[], expanded: ReadonlySet<string>, search: string): VisibleRow[] {
+export function visibleRows(
+  rows: readonly ChoiceGridRow[],
+  expanded: ReadonlySet<string>,
+  search: string,
+  keep?: (row: ChoiceGridRow) => boolean,
+): VisibleRow[] {
   const byId = new Map(rows.map((row) => [row.id, row]));
   // A missing parent, or a row whose own ancestry leads back to it, makes it a top row.
   const inLoop = (row: ChoiceGridRow): boolean => {
@@ -786,10 +852,11 @@ export function visibleRows(rows: readonly ChoiceGridRow[], expanded: ReadonlySe
   }
   const needle = search.trim().toLowerCase();
   let shown: Set<string> | null = null;
-  if (needle) {
+  if (needle || keep) {
     shown = new Set<string>();
     for (const row of rows) {
-      if (!`${row.label} ${row.description}`.toLowerCase().includes(needle)) continue;
+      if (needle && !`${row.label} ${row.description}`.toLowerCase().includes(needle)) continue;
+      if (keep && !keep(row)) continue;
       let current: ChoiceGridRow | undefined = row;
       while (current && !shown.has(current.id)) {
         shown.add(current.id);
@@ -980,4 +1047,57 @@ export function expandableSections(data: ChoiceGridData): Set<string> {
   add(data.rows);
   data.sections.forEach((section) => add(section.rows));
   return keys;
+}
+
+/**
+ * The text an inherited `choice` cell shows: with `inheritParent`, the label of the
+ * nearest row above whose same cell holds its own value (unsaved changes included),
+ * in the answer's `inheritedTemplate`; else (or when no row above holds one) the
+ * cell's own `inherited` text.
+ */
+export function inheritedText(
+  data: ChoiceGridData,
+  rows: readonly ChoiceGridRow[],
+  cells: ReadonlyMap<string, ChoiceGridCell>,
+  changes: ReadonlyMap<string, boolean | string>,
+  section: string,
+  row: ChoiceGridRow,
+  column: string,
+): string {
+  const own = cells.get(cellKey(row.id, column, section));
+  if (!own) return "";
+  if (!own.inheritParent) return own.inherited;
+  const byId = new Map(rows.map((candidate) => [candidate.id, candidate]));
+  const seen = new Set<string>([row.id]);
+  let parent = byId.get(row.parent);
+  while (parent && !seen.has(parent.id)) {
+    seen.add(parent.id);
+    const key = cellKey(parent.id, column, section);
+    const cell = cells.get(key);
+    if (cell) {
+      const value = changes.has(key) ? changes.get(key) : cell.value;
+      if (value !== cell.inheritedWhen || !cell.inheritParent) {
+        const label = choiceLabel(data.choices[cell.options] ?? [], String(value ?? ""));
+        return (data.inheritedTemplate || "{value}").replace("{value}", label);
+      }
+    }
+    parent = byId.get(parent.parent);
+  }
+  return own.inherited;
+}
+
+/** Whether a row holds its own value in a resettable cell, or has an unsaved change. */
+export function rowChanged(
+  row: ChoiceGridRow,
+  cells: ReadonlyMap<string, ChoiceGridCell>,
+  changes: ReadonlyMap<string, boolean | string>,
+  section: string,
+  columns: readonly ChoiceGridColumn[],
+): boolean {
+  return columns.some((column) => {
+    const key = cellKey(row.id, column.id, section);
+    if (changes.has(key)) return true;
+    const cell = cells.get(key);
+    return Boolean(cell?.resettable) && cell?.value !== cell?.inheritedWhen;
+  });
 }

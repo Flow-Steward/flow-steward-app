@@ -2078,3 +2078,123 @@ def test_choice_fields_a_condition_and_an_inline_list_are_accepted() -> None:
 def test_invalid_choice_fields_are_refused(surface: dict) -> None:
     with pytest.raises(ValueError):
         _register_grid(_empty_registries(), surface)
+
+
+# --- choice_grid: a side list, an item from the page address, Users & access ----------
+
+
+def test_a_grid_opens_its_item_from_the_page_address_and_a_list_may_sit_beside() -> None:
+    registries = _empty_registries()
+    surface = _grid_surface()
+    surface["grids"][0].update(
+        item_from_query=True,
+        data_path=f"{_GRID_BASE}/people/{{item}}",
+        save_path=f"{_GRID_BASE}/people/{{item}}",
+    )
+    surface["grids"][0].pop("children_path", None)
+    surface["grids"][0]["actions"] = [
+        {"key": "reset", "label": "Reset", "path": f"{_GRID_BASE}/people/{{item}}/reset"}
+    ]
+    surface["grids"][1]["list"]["layout"] = "side"
+
+    record = _register_grid(registries, surface)
+
+    person, entries = record["control_surface"]["grids"]
+    assert person["item_from_query"] is True
+    assert person["data_path"] == f"{_GRID_BASE}/people/{{item}}"
+    assert person["actions"][0]["path"] == f"{_GRID_BASE}/people/{{item}}/reset"
+    assert entries["list"]["layout"] == "side"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"item_from_query": "yes"},
+        {"item_from_query": True, "list": {"list_path": f"{_GRID_BASE}/entries"}},
+    ],
+)
+def test_item_from_query_is_a_boolean_of_a_grid_without_a_list(change: dict) -> None:
+    surface = _grid_surface()
+    surface["grids"][0].update(change)
+
+    with pytest.raises(ValueError, match="item_from_query"):
+        _register_grid(_empty_registries(), surface)
+
+
+def test_a_list_layout_is_below_or_side() -> None:
+    surface = _grid_surface()
+    surface["grids"][1]["list"]["layout"] = "left"
+
+    with pytest.raises(ValueError, match="layout"):
+        _register_grid(_empty_registries(), surface)
+
+
+def _user_access_page(registries: dict, user_access: dict, **page) -> dict:
+    with page_registration_scope(module_id=_MODULE):
+        return register_settings_page(
+            registries,
+            page_key="ledger_people",
+            title="People",
+            path="/settings/ledger-people",
+            nav_section="settings_hub",
+            render_mode="react_shell",
+            required_permission=page.pop("required_permission", "manage_users"),
+            settings_tab=page.pop("settings_tab", True),
+            control_surface=_grid_surface(),
+            user_access=user_access,
+            **page,
+        )
+
+
+def test_a_module_settings_tab_extends_users_and_access() -> None:
+    registries = _empty_registries()
+
+    record = _user_access_page(
+        registries,
+        {
+            "role_options_path": f"{_GRID_BASE}/role-options",
+            "role_apply_path": f"{_GRID_BASE}/role-apply",
+            "access_page_path": "/settings/ledger-access",
+        },
+    )
+
+    assert record["user_access"] == {
+        "role_options_path": f"{_GRID_BASE}/role-options",
+        "role_apply_path": f"{_GRID_BASE}/role-apply",
+        "access_page_path": "/settings/ledger-access",
+    }
+
+
+@pytest.mark.parametrize(
+    ("user_access", "page"),
+    [
+        ({"access_page_path": "/settings/x"}, {"settings_tab": False}),
+        ({"access_page_path": "/settings/x"}, {"required_permission": "public"}),
+        ({"role_options_path": f"{_GRID_BASE}/role-options"}, {}),
+        ({"role_options_path": "/api/records/x", "role_apply_path": f"{_GRID_BASE}/a"}, {}),
+        ({"access_page_path": "https://evil.example/x"}, {}),
+        ({"access_page_path": "/settings/../x"}, {}),
+        ({"access_page_path": "/settings/x", "other": "y"}, {}),
+        ({}, {}),
+    ],
+)
+def test_users_and_access_extension_is_refused_unless_well_formed(
+    user_access: dict, page: dict
+) -> None:
+    with pytest.raises(ValueError):
+        _user_access_page(_empty_registries(), user_access, **page)
+
+
+def test_core_never_declares_a_users_and_access_extension() -> None:
+    with pytest.raises(ValueError, match="user_access"):
+        register_settings_page(
+            _empty_registries(),
+            page_key="core_people",
+            title="People",
+            path="/settings/core-people",
+            nav_section="settings_hub",
+            render_mode="react_shell",
+            required_permission="manage_users",
+            settings_tab=True,
+            user_access={"access_page_path": "/settings/x"},
+        )

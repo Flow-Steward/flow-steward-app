@@ -12,6 +12,7 @@ from .approval_assignees import (
     ApprovalAssigneeRepository,
     assignment_view,
     job_workflow_ids,
+    may_decide_step,
     step_approvers,
 )
 from .query_models import AwaitingApprovalJobsPageView
@@ -89,6 +90,45 @@ def _queue_assignments(
     return assignments
 
 
+def _approver_only_rows(bl: Any, scope: ScopeContext, rows: list[dict[str, Any]]) -> set[int]:
+    """Indexes of the out-of-reach rows whose waiting step lists the caller as approver.
+
+    An assigned approver receives the approval even where their places do not reach
+    the run (ADR 0076 section 8c, 2026-12-16). Only a signed-in person of the same
+    account; a token-scoped caller never. A failed read adds nothing.
+    """
+    from core.application.auth.principal import is_token_scoped_principal
+
+    conn = getattr(bl, "conn", None)
+    if not rows or conn is None or is_token_scoped_principal(scope):
+        return set()
+    candidates = [
+        (index, row)
+        for index, row in enumerate(rows)
+        if str(row.get("account_id") or "") == str(scope.account_id or "")
+        and str(row.get("approval_step_id") or "").strip()
+    ]
+    if not candidates:
+        return set()
+    workflow_ids = {index: _queue_row_workflow_ids(row) for index, row in candidates}
+    try:
+        grouped = ApprovalAssigneeRepository(
+            conn, account_id=getattr(scope, "account_id", None)
+        ).approver_ids_by_step({workflow for ids in workflow_ids.values() for workflow in ids})
+    except Exception as exc:
+        logger.warning("Could not read the approvers of the approvals queue: %s", exc)
+        return set()
+    found: set[int] = set()
+    for index, row in candidates:
+        step = str(row.get("approval_step_id") or "").strip()
+        listed: set[str] = set()
+        for workflow in workflow_ids[index]:
+            listed.update(grouped.get((workflow, step), ()))
+        if listed and may_decide_step(scope, listed):
+            found.add(index)
+    return found
+
+
 class JobQueryServiceQueueMixin:
     def list_awaiting_approval_jobs(
         self, *, scope: ScopeContext | None = None
@@ -107,15 +147,28 @@ class JobQueryServiceQueueMixin:
             # not. Fail loudly instead (AUDIT-038 symptom d).
             logger.warning("list_awaiting_approval_jobs failed: %s", exc)
             raise ServiceUnavailableError("Approvals queue unavailable") from exc
+        every_row = [dict(job) for job in (jobs or []) if isinstance(job, dict)]
+        reached = [job_row_in_scope(resolved, job) for job in every_row]
+        approver_only = _approver_only_rows(
+            bl,
+            resolved,
+            [job if not ok else {} for job, ok in zip(every_row, reached, strict=True)],
+        )
         raw_rows = [
-            dict(job)
-            for job in (jobs or [])
-            if isinstance(job, dict) and job_row_in_scope(resolved, job)
+            job
+            for index, (job, ok) in enumerate(zip(every_row, reached, strict=True))
+            if ok or index in approver_only
         ]
+        only_ids = {id(every_row[index]) for index in approver_only}
         rows = [self._serialize_awaiting_approval_job_row(dict(job)) for job in raw_rows]
-        for row, assignment in zip(rows, _queue_assignments(bl, resolved, raw_rows), strict=True):
+        for raw, row, assignment in zip(
+            raw_rows, rows, _queue_assignments(bl, resolved, raw_rows), strict=True
+        ):
             if assignment is not None:
                 row.update(assignment)
+            if id(raw) in only_ids:
+                # The approval itself, and nothing else of the run, is theirs.
+                row["can_decide"] = True
         roots = _review_roots(bl, [str(row.get("id") or "") for row in rows])
         for row in rows:
             root = roots.get(str(row.get("id") or ""))

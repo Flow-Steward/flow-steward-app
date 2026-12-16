@@ -410,6 +410,27 @@ account's, and no route reads it in a place. Migration
 place roles; Core never held it in a place anyway, and the place role was refused
 when saved again with it.
 
+**No access below a place that gives it (2026-12-16).** A grant whose place role
+holds no permission at all takes its place out of reach, and the nearest grant still
+decides (workflow, then project, then workspace, then the whole account): such a grant
+on a workspace or a project hides it, lists and search included, unless a more
+specific grant inside it gives access; on a workflow it hides that workflow. A project
+still covered from above with a workflow taken out is reached through its other live
+workflows only, exactly as a project reached through workflow grants (the project
+itself holds the container role); the links are read on every request, so a workflow
+linked later keeps the covering role. A whole-account grant of such a role gives
+nothing outside the places with a grant of their own. No schema change: the role is an
+ordinary place role without permissions (`grants_no_access`,
+`core/application/auth/scoped_assignments.py`). The check fails closed as before.
+
+An assigned approver of an Approval step (ADR 0082 §3a) whose place grants do not
+reach the step's workflow still receives that approval and decides it: the queue
+(`GET /api/jobs/awaiting-approval`), the gate (`GET /api/jobs/<id>/approval`) and the
+decision (`POST /api/approvals/<thread>`) admit a person listed among the approvers of
+the step the job waits on, and nothing else of the run, the workflow or the project.
+Their own role in the account must still hold `approvals.decide`, as for every
+assigned approver.
+
 Every other route, under `/api/projects/<id>` (restoring a project revision, changing
 the project, workflow links, hooks, connection slots, a typed secret value, imports,
 drafts) or account-wide, keeps the refusal of the person's own role. A unit test

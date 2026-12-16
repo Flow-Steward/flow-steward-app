@@ -767,7 +767,20 @@ def _attach_module_ports(container: Any) -> None:
         password_setup_enabled=lambda: bool(
             runtime._local_auth_enabled() and runtime._password_reset_enabled()
         ),
+        set_member_role=_set_member_role,
     )
+
+
+def _set_member_role(**kwargs: Any) -> dict[str, Any]:
+    """Change a person's role through the Users & access service of the running app."""
+    from core.entrypoints.api.app import app
+    from core.entrypoints.api.auth_users import apply_member_role
+
+    router = getattr(app.state, "auth_users_router", None)
+    service = getattr(router, "user_command_service", None)
+    if service is None:
+        raise RuntimeError("user administration is not available")
+    return apply_member_role(service, **kwargs)
 
 
 def _account_within_limit(current_app: FastAPI, bl: Any, account_id: str) -> bool:

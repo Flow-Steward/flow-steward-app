@@ -22,3 +22,55 @@ export function userDirectoryViews(pages: readonly SettingsPageRecord[]): UserDi
       : [],
   );
 }
+
+/**
+ * What a module adds to Users & access (a settings tab's `user_access`): further
+ * roles offered when a person is added (`roleOptionsPath`, given through
+ * `roleApplyPath` once Core created the person), and a page that opens a person's
+ * access (`accessPagePath?item=<user id>`). Empty paths: not offered.
+ */
+export type UserAccessExtension = {
+  accessPagePath: string;
+  roleApplyPath: string;
+  roleOptionsPath: string;
+};
+
+const APP_PATH = /^\/[a-z0-9][a-z0-9_-]*(?:\/[a-z0-9][a-z0-9_-]*)*$/;
+
+export function userAccessExtension(pages: readonly SettingsPageRecord[]): UserAccessExtension | null {
+  for (const page of pages) {
+    const raw = page.user_access;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const record = raw as Record<string, unknown>;
+    const options = isModuleSettingsApiPath(record.role_options_path) ? record.role_options_path : "";
+    const apply = isModuleSettingsApiPath(record.role_apply_path) ? record.role_apply_path : "";
+    const access = typeof record.access_page_path === "string" && APP_PATH.test(record.access_page_path) ? record.access_page_path : "";
+    const roles = Boolean(options && apply);
+    if (roles || access) return { accessPagePath: access, roleApplyPath: roles ? apply : "", roleOptionsPath: roles ? options : "" };
+  }
+  return null;
+}
+
+/** A role a module offers when a person is added; Core creates them with `baseRole` first. */
+export type UserRoleChoice = { baseRole: "operator" | "viewer"; description: string; label: string; value: string };
+
+export function normalizeUserRoleChoices(payload: unknown, reserved: readonly string[]): UserRoleChoice[] {
+  const record = payload && typeof payload === "object" && !Array.isArray(payload) ? (payload as Record<string, unknown>) : {};
+  const seen = new Set(reserved);
+  const choices: UserRoleChoice[] = [];
+  for (const raw of Array.isArray(record.options) ? record.options : []) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const item = raw as Record<string, unknown>;
+    const value = typeof item.value === "string" ? item.value.trim() : "";
+    const label = typeof item.label === "string" ? item.label.trim() : "";
+    if (!value || !label || seen.has(value)) continue;
+    seen.add(value);
+    choices.push({
+      baseRole: item.base_role === "operator" ? "operator" : "viewer",
+      description: typeof item.description === "string" ? item.description.trim() : "",
+      label,
+      value,
+    });
+  }
+  return choices.slice(0, 200);
+}

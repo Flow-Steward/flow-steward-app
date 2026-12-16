@@ -730,3 +730,52 @@ def test_the_port_lists_a_companys_open_invitations_to_the_installation_admin(
     ]
     with pytest.raises(InstallationAdminRequiredError):
         port.open_invitations("acme.active-1", caller=ACCOUNT_ADMIN)
+
+
+# --- a person's role through the port ----------------------------------------------------
+
+
+def test_set_member_role_goes_through_user_administration_for_the_installation_admin() -> None:
+    seen: list[dict[str, Any]] = []
+
+    def apply(**kwargs: Any) -> dict[str, Any]:
+        seen.append(kwargs)
+        return {"user_id": kwargs["user_id"], "role": kwargs["role"]}
+
+    port = AccountsPort(store=lambda: None, entitlement_service=lambda: None, set_member_role=apply)
+
+    answer = port.set_member_role(
+        DEFAULT_ACCOUNT_ID, " u-1 ", role="Admin", actor="module:x", caller=ADMIN
+    )
+
+    assert answer == {"user_id": "u-1", "role": "admin"}
+    assert seen == [
+        {
+            "account_id": DEFAULT_ACCOUNT_ID,
+            "user_id": "u-1",
+            "role": "admin",
+            "actor": "module:x",
+            "caller": ADMIN,
+        }
+    ]
+
+
+@pytest.mark.parametrize("caller", [ACCOUNT_ADMIN, INSTALLATION_OPERATOR, None])
+def test_set_member_role_refuses_anyone_but_the_installation_admin(caller: Any) -> None:
+    port = AccountsPort(
+        store=lambda: None,
+        entitlement_service=lambda: None,
+        set_member_role=lambda **_kw: pytest.fail("must not be called"),
+    )
+
+    with pytest.raises(PermissionError):
+        port.set_member_role(DEFAULT_ACCOUNT_ID, "u-1", role="admin", actor="x", caller=caller)
+
+
+def test_set_member_role_takes_a_system_role_only() -> None:
+    port = AccountsPort(store=lambda: None, entitlement_service=lambda: None)
+
+    with pytest.raises(ValueError):
+        port.set_member_role(DEFAULT_ACCOUNT_ID, "u-1", role="owner", actor="x", caller=ADMIN)
+    with pytest.raises(RuntimeError):
+        port.set_member_role(DEFAULT_ACCOUNT_ID, "u-1", role="viewer", actor="x", caller=ADMIN)

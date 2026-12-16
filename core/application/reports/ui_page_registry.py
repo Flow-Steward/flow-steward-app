@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Iterator, Mapping, MutableMapping
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -602,6 +603,7 @@ def register_page(
     user_directory_filter_label: str | None = None,
     user_directory_filter_labels: Mapping[str, str] | None = None,
     required_limit: Mapping[str, int] | None = None,
+    user_access: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Register one internal React shell page/navigation record.
 
@@ -698,6 +700,15 @@ def register_page(
                 )
             translations[locale] = label.strip()
         record["_user_directory_filter_labels"] = translations
+    if user_access is not None:
+        record["user_access"] = _user_access(
+            user_access,
+            source_module=source_module,
+            settings_tab=settings_tab,
+            core_page=core_page,
+            required_permission=record["required_permission"],
+            api_prefix=api_prefix,
+        )
     if scope is not None and source_module is None and _has_host_renderer(record):
         # ADR 0082, section 6: only Core and verified platform modules may use a
         # renderer that ships in the Core bundle.
@@ -747,6 +758,7 @@ def register_settings_page(
     user_directory_filter_label: str | None = None,
     user_directory_filter_labels: Mapping[str, str] | None = None,
     required_limit: Mapping[str, int] | None = None,
+    user_access: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Register one internal settings or shell-navigation page.
 
@@ -764,6 +776,10 @@ def register_settings_page(
     page (``{"accounts": 2}``): the page is visible only while the entitlement
     service's limit for the request's account reaches each value. A limit no source
     defines, or a failing read, hides the page.
+
+    ``user_access`` lets a module's settings tab extend Users & access (see
+    :func:`_user_access`): the roles offered when a person is added, how a chosen
+    one is given, and the page that opens a person's access.
     """
 
     return register_page(
@@ -790,7 +806,65 @@ def register_settings_page(
         user_directory_filter_label=user_directory_filter_label,
         user_directory_filter_labels=user_directory_filter_labels,
         required_limit=required_limit,
+        user_access=user_access,
     )
+
+
+_USER_ACCESS_KEYS = frozenset({"role_options_path", "role_apply_path", "access_page_path"})
+_APP_PATH = re.compile(r"^/[a-z0-9][a-z0-9_-]*(?:/[a-z0-9][a-z0-9_-]*)*$")
+
+
+def _user_access(
+    value: Mapping[str, str],
+    *,
+    source_module: str | None,
+    settings_tab: bool,
+    core_page: bool,
+    required_permission: str,
+    api_prefix: str,
+) -> dict[str, str]:
+    """Validate a module's extension of Users & access.
+
+    ``role_options_path`` (GET) answers ``{"options": [{"value", "label",
+    "description"?, "base_role"?}]}``: further roles the Add user dialog offers in the
+    acting account. ``role_apply_path`` (POST ``{"user_id", "role"}``) gives a person
+    one of them once Core has created them with ``base_role``. ``access_page_path`` is
+    the app path of a page that opens one person's access with ``?item=<user id>``.
+    Only an authenticated settings tab of a prepared module may declare it; both API
+    paths live under the module's own prefix and the module enforces the caller's
+    permission and account on each.
+    """
+    if (
+        not source_module
+        or not settings_tab
+        or core_page
+        or required_permission.lower() in {"", "public", "always"}
+    ):
+        raise ValueError(
+            "user_access requires an authenticated settings tab owned by a prepared module"
+        )
+    if not isinstance(value, Mapping):
+        raise ValueError("user_access must be a mapping")
+    unknown = sorted(str(key) for key in set(value) - _USER_ACCESS_KEYS)
+    if unknown:
+        raise ValueError(f"user_access has unknown keys {unknown}")
+    result: dict[str, str] = {}
+    for key in ("role_options_path", "role_apply_path"):
+        if value.get(key) is None:
+            continue
+        result[key] = _same_origin_api_path(
+            value[key], label=f"user_access {key}", allow_tokens=False, api_prefix=api_prefix
+        )
+    if bool(result.get("role_options_path")) != bool(result.get("role_apply_path")):
+        raise ValueError("user_access role_options_path and role_apply_path go together")
+    page = value.get("access_page_path")
+    if page is not None:
+        if not isinstance(page, str) or not _APP_PATH.fullmatch(page):
+            raise ValueError("user_access access_page_path must be an app path such as /settings/x")
+        result["access_page_path"] = page
+    if not result:
+        raise ValueError("user_access declares nothing")
+    return result
 
 
 def register_core_settings_pages(registries: MutableMapping[str, Any]) -> None:

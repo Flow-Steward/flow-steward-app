@@ -1,5 +1,6 @@
 import { useI18n } from "@/lib/i18n/useI18n";
-import { ArrowLeft, Check, ChevronDown, ChevronRight, Pencil, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, ChevronRight, Pencil, RotateCcw, X } from "lucide-react";
+import { Link, useInRouterContext } from "react-router";
 import {
   useCallback,
   useEffect,
@@ -33,12 +34,14 @@ import {
   fieldValueEmpty,
   fieldValueText,
   groupSpans,
+  inheritedText,
   matchingItems,
   mergeGridData,
   normalizeGridData,
   normalizeGridList,
   offeredActions,
   resolveGridPath,
+  rowChanged,
   rowGroups,
   rowHasChildren,
   saveAnswerNotice,
@@ -47,6 +50,7 @@ import {
   withActionTexts,
   type ChoiceGridAction,
   type ChoiceGridActionText,
+  type ChoiceGridBadge,
   type ChoiceGridCell,
   type ChoiceGridColumn,
   type ChoiceGridData,
@@ -173,6 +177,13 @@ function GridFields({
       {shown.map((field) => {
         const controlId = `${idPrefix}-${field.key}`;
         const value = values[field.key] ?? field.value;
+        if (field.type === "check") {
+          return (
+            <div className="fs-field" key={field.key}>
+              <ChoiceGridFieldControl controlId={controlId} disabled={disabled || !field.editable} field={field} onChange={(next) => onChange(field, next)} value={value} />
+            </div>
+          );
+        }
         return (
           <div className="fs-field" key={field.key}>
             <label className={field.required && field.editable ? "fs-field-label fs-required-label" : "fs-field-label"} htmlFor={controlId}>
@@ -314,10 +325,45 @@ function ActionButtons({
   );
 }
 
+/** A link inside the app: the router's when there is one, else a plain link. */
+function AppLink({ children, className, path }: Readonly<{ children: ReactNode; className?: string; path: string }>) {
+  const routed = useInRouterContext();
+  return routed ? (
+    <Link className={className} to={path}>
+      {children}
+    </Link>
+  ) : (
+    <a className={className} href={path}>
+      {children}
+    </a>
+  );
+}
+
+function RowBadges({ badges }: Readonly<{ badges: readonly ChoiceGridBadge[] }>) {
+  if (!badges.length) return null;
+  return (
+    <span className="fs-badge-row">
+      {badges.map((badge) => {
+        const className = `fs-badge${badge.tone === "success" ? " green" : badge.tone === "warning" ? " orange" : ""}`;
+        return badge.path ? (
+          <AppLink className={className} key={`${badge.label}-${badge.path}`} path={badge.path}>
+            {badge.label}
+          </AppLink>
+        ) : (
+          <span className={className} key={badge.label}>
+            {badge.label}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 function GridCellView({
   cell,
   column,
   editable,
+  inheritedLabel,
   onChange,
   options,
   row,
@@ -326,6 +372,8 @@ function GridCellView({
   cell: ChoiceGridCell | undefined;
   column: ChoiceGridColumn;
   editable: boolean;
+  /** What an inherited value shows (the cell's own text, or the row above's value). */
+  inheritedLabel: string;
   onChange: (value: boolean | string) => void;
   options: ChoiceOption[];
   row: ChoiceGridRow;
@@ -334,7 +382,8 @@ function GridCellView({
   const { t } = useI18n();
   if (!cell) return <BlankCell />;
   const name = t("react.settings.choice_grid_cell_label", "{row}, {column}", { row: row.label, column: column.label });
-  const inherited = cell.inherited && value === cell.inheritedWhen ? <span className="fs-ink-secondary fs-choice-grid-inherited">{cell.inherited}</span> : null;
+  const isInherited = value === cell.inheritedWhen;
+  const inherited = inheritedLabel && isInherited ? <span className="fs-ink-secondary fs-choice-grid-inherited">{inheritedLabel}</span> : null;
   if (cell.kind === "check" && editable) {
     return (
       <span className="fs-choice-grid-cell">
@@ -360,10 +409,26 @@ function GridCellView({
     );
   }
   if (cell.kind === "choice" && editable) {
+    const overridden = cell.resettable && !isInherited;
+    // An inherited value of a tree is shown in the choice itself, greyed.
+    const inChoice = cell.inheritParent && isInherited && Boolean(inheritedLabel);
     return (
-      <span className="fs-choice-grid-cell">
-        <DsSelect ariaLabel={name} onChange={onChange} options={options} value={typeof value === "string" ? value : ""} />
-        {inherited}
+      <span className={overridden ? "fs-choice-grid-cell is-overridden" : inChoice ? "fs-choice-grid-cell is-inherited" : "fs-choice-grid-cell"}>
+        <DsSelect
+          ariaLabel={name}
+          onChange={onChange}
+          options={options}
+          placeholder={inChoice ? inheritedLabel : undefined}
+          value={typeof value === "string" ? value : ""}
+        />
+        {inChoice ? null : inherited}
+        {overridden ? (
+          <button className="fs-button sm ghost" onClick={() => onChange(cell.inheritedWhen)} type="button">
+            <RotateCcw aria-hidden="true" />
+            {t("react.settings.choice_grid_reset", "Reset")}
+            <span className="sr-only">{`: ${name}`}</span>
+          </button>
+        ) : null}
       </span>
     );
   }
@@ -422,6 +487,7 @@ function GridTable({
   onOpenItem,
   onToggle,
   expandedRow,
+  onlyChanges,
   openLocked,
   search,
   source,
@@ -447,6 +513,8 @@ function GridTable({
   expandedRow: string;
   /** Expands a row (or folds it when it is the expanded one). */
   onExpand: (row: ChoiceGridRow) => void;
+  /** Keep only rows holding their own value or a change (and the rows above them). */
+  onlyChanges: boolean;
   /** Unsaved changes keep the rows' `open_item` buttons disabled. */
   openLocked: boolean;
   search: string;
@@ -455,7 +523,10 @@ function GridTable({
 }>) {
   const { t } = useI18n();
   // A section's rows are drawn flat, in the module's order; the answer's own may form a tree.
-  const rows = source.key ? source.rows.map((row) => ({ depth: 0, row })) : visibleRows(source.rows, expanded, search);
+  const rows = source.key
+    ? source.rows.map((row) => ({ depth: 0, row }))
+    : visibleRows(source.rows, expanded, search, onlyChanges ? (row) => rowChanged(row, source.cells, changes, source.key, source.columns) : undefined);
+  const filtering = Boolean(search.trim()) || onlyChanges;
   const columns = source.columns.filter((column) => !column.shownIfChosen || chosen.has(column.id) || columnModes.has(column.id));
   const grouped = source.rows.some((row) => row.group);
   const spans = new Map(groupSpans(rows.map(({ row }) => row)).map(({ row, span }) => [row.id, span]));
@@ -465,7 +536,7 @@ function GridTable({
     return (
       <div className="fs-table-state">
         <strong>
-          {search.trim()
+          {filtering
             ? t("react.settings.choice_grid_no_matches", "No rows match your search.")
             : source.emptyText || t("react.settings.choice_grid_empty", "Nothing to show yet.")}
         </strong>
@@ -513,7 +584,7 @@ function GridTable({
         <tbody>
           {rows.map(({ depth, row }, index) => {
             const parent = !source.key && rowHasChildren(source.rows, row);
-            const open = expanded.has(row.id) || Boolean(search.trim());
+            const open = expanded.has(row.id) || filtering;
             const span = spans.get(row.id) ?? 1;
             const groupEnds = index + 1 >= rows.length || rows[index + 1].row.group !== row.group;
             return (
@@ -552,7 +623,7 @@ function GridTable({
                             : t("react.settings.choice_grid_expand", "Expand {name}", { name: row.label })
                         }
                         className="fs-icon-button"
-                        disabled={Boolean(search.trim()) || loadingChildren.has(row.id)}
+                        disabled={filtering || loadingChildren.has(row.id)}
                         onClick={() => onToggle(row)}
                         type="button"
                       >
@@ -563,6 +634,7 @@ function GridTable({
                       {grouped ? <span className="fs-choice-grid-row-label">{row.label}</span> : <strong>{row.label}</strong>}
                       {row.description ? <span>{row.description}</span> : null}
                     </span>
+                    <RowBadges badges={row.badges} />
                     {row.expands.length ? <Pencil aria-hidden="true" className="fs-choice-grid-row-hint" /> : null}
                     {loadingChildren.has(row.id) ? <DsLoader variant="orbit-inline" /> : null}
                     {row.openItem && onOpenItem ? (
@@ -583,13 +655,15 @@ function GridTable({
                   const key = cellKey(row.id, column.id, source.key);
                   const cell = source.cells.get(key);
                   const value = changes.has(key) ? (changes.get(key) as boolean | string) : cell?.value ?? "";
+                  const changed = changes.has(key);
                   return (
-                    <td className={cellClass(column)} key={column.id}>
+                    <td className={[cellClass(column), changed ? "is-changed" : ""].filter(Boolean).join(" ") || undefined} key={column.id}>
                       <span className="fs-choice-grid-cell-line">
                         <GridCellView
                           cell={cell}
                           column={column}
                           editable={Boolean(cell) && !disabled && cellEditable(cell as ChoiceGridCell, row, column, modeOn || columnModes.has(column.id))}
+                          inheritedLabel={cell ? inheritedText(data, source.rows, source.cells, changes, source.key, row, column.id) : ""}
                           onChange={(next) => onChange(row, column, next)}
                           options={cell ? data.choices[cell.options] ?? [] : []}
                           row={row}
@@ -673,10 +747,13 @@ function GridSection({
   item,
   modeOn,
   onChanged,
+  onDirty,
   onOpenItem,
   onPageTexts,
 }: Readonly<{
   declaration: ChoiceGridDeclaration;
+  /** Told whether the grid holds unsaved changes (a list beside it asks before switching). */
+  onDirty?: (dirty: boolean) => void;
   /** Shown above the grid of an open item (its name and a way back). */
   header?: ReactNode;
   item?: ChoiceGridItem;
@@ -707,6 +784,15 @@ function GridSection({
   const [gridMode, setGridMode] = useState(false);
   const [confirmingSave, setConfirmingSave] = useState<{ option: string } | null>(null);
   const [columnModes, setColumnModes] = useState<Set<string>>(new Set());
+  const [onlyChanges, setOnlyChanges] = useState(false);
+  // A choice whose value asks first: the change waits here until it is confirmed.
+  const [confirmingChoice, setConfirmingChoice] = useState<{
+    column: ChoiceGridColumn;
+    question: string;
+    row: ChoiceGridRow;
+    section: string;
+    value: string;
+  } | null>(null);
   const tokens = useMemo(() => ({ item: item?.id ?? "" }), [item?.id]);
   const dataPath = resolveGridPath(declaration.dataPath, tokens);
 
@@ -770,6 +856,9 @@ function GridSection({
   // A column in its mode is a change too: only Discard or Save ends it.
   const dirty = changes.size > 0 || changedFields > 0 || columnModes.size > 0;
   const busy = saving || actions.busy || loading;
+  useEffect(() => {
+    onDirty?.(dirty);
+  }, [dirty, onDirty]);
 
   function changeField(field: ChoiceGridFormField, value: ChoiceGridFieldValue) {
     if (!data) return;
@@ -856,11 +945,16 @@ function GridSection({
     if (opening) ignoreAsyncResult(loadChildren(row));
   }
 
-  function change(section: string, row: ChoiceGridRow, column: ChoiceGridColumn, value: boolean | string) {
+  function change(section: string, row: ChoiceGridRow, column: ChoiceGridColumn, value: boolean | string, confirmed = false) {
     const key = cellKey(row.id, column.id, section);
     const cells = section ? data?.sections.find((candidate) => candidate.key === section)?.cells : data?.cells;
     const cell = cells?.get(key);
     const original = cell?.value;
+    const question = !confirmed && cell?.kind === "choice" && typeof value === "string" ? cell.confirm[value] : "";
+    if (question) {
+      setConfirmingChoice({ column, question, row, section, value: value as string });
+      return;
+    }
     setMessage(null);
     setChanges((current) => {
       const next = new Map(current);
@@ -926,6 +1020,12 @@ function GridSection({
 
   const title = data?.title || declaration.title;
   const description = data?.description || declaration.description;
+  const backLink = data?.back ? (
+    <AppLink className="fs-button ghost" path={data.back.path}>
+      <ArrowLeft aria-hidden="true" />
+      {data.back.label}
+    </AppLink>
+  ) : null;
   const notices = (data?.notices ?? []).filter(
     (notice) =>
       (!notice.modeGated || effectiveMode) && (!notice.columnMode || columnModes.has(notice.columnMode)) && conditionHolds(notice.visibleWhen, fieldValues),
@@ -968,6 +1068,7 @@ function GridSection({
         onChange={(row, column, value) => change(source.key, row, column, value)}
         onColumnMode={toggleColumnMode}
         onOpenItem={onOpenItem ? (row) => onOpenItem(row.openItem, row.label) : undefined}
+        onlyChanges={source.key ? false : onlyChanges}
         onToggle={toggle}
         expandedRow={expandedRow ? `${(JSON.parse(expandedRow) as [string, string]).join(":")}` : ""}
         onExpand={(row) => {
@@ -1077,6 +1178,7 @@ function GridSection({
   return (
     <section aria-label={title} className="fs-panel-group">
       {header}
+      {backLink ? <div className="fs-panel-heading">{backLink}</div> : null}
       <div className="fs-panel-heading">
         <div>
           <h2 className="fs-panel-title">{title}</h2>
@@ -1118,16 +1220,23 @@ function GridSection({
         <DsAlert key={notice.text} title={notice.text} tone={notice.tone === "warning" ? "warning" : "neutral"} />
       ))}
       {data && !sectioned && data.searchable && data.rows.length > 0 ? (
-        <div className="fs-field">
-          <label className="sr-only" htmlFor={searchId}>{t("react.settings.choice_grid_search", "Search rows")}</label>
-          <input
-            className="fs-input"
-            id={searchId}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder={data.searchPlaceholder || t("react.settings.choice_grid_search", "Search rows")}
-            type="search"
-            value={search}
-          />
+        <div className="fs-table-toolbar fs-choice-grid-toolbar">
+          <div className="fs-field">
+            <label className="sr-only" htmlFor={searchId}>{t("react.settings.choice_grid_search", "Search rows")}</label>
+            <input
+              className="fs-input"
+              id={searchId}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder={data.searchPlaceholder || t("react.settings.choice_grid_search", "Search rows")}
+              type="search"
+              value={search}
+            />
+          </div>
+          {data.changesFilterLabel ? (
+            <DsCheckbox checked={onlyChanges} onChange={setOnlyChanges}>
+              {data.changesFilterLabel}
+            </DsCheckbox>
+          ) : null}
         </div>
       ) : null}
       {loadError ? <DsAlert title={loadError} tone="warning" /> : null}
@@ -1169,6 +1278,33 @@ function GridSection({
         title={t("react.settings.choice_grid_save", "Save changes")}
         variant="confirm"
       />
+      <DsDialog
+        closeLabel={t("react.settings.close_action_confirmation", "Close confirmation")}
+        description={confirmingChoice?.question ?? ""}
+        eyebrow={t("shell.nav.settings", "Settings")}
+        footer={
+          <>
+            <button className="fs-button" onClick={() => setConfirmingChoice(null)} type="button">
+              {t("common.cancel", "Cancel")}
+            </button>
+            <Button
+              onClick={() => {
+                const pending = confirmingChoice;
+                setConfirmingChoice(null);
+                if (pending) change(pending.section, pending.row, pending.column, pending.value, true);
+              }}
+              type="button"
+              variant="danger"
+            >
+              {t("react.settings.choice_grid_continue", "Continue")}
+            </Button>
+          </>
+        }
+        onClose={() => setConfirmingChoice(null)}
+        open={Boolean(confirmingChoice)}
+        title={confirmingChoice ? confirmingChoice.row.label : ""}
+        variant="confirm"
+      />
       {actions.dialogs}
       <ChoiceGridLeaveGuard dirty={dirty} />
     </section>
@@ -1196,7 +1332,9 @@ function GridListSection({
   const [reloads, setReloads] = useState(0);
   const [search, setSearch] = useState("");
   const [filterValues, setFilterValues] = useState<Record<string, string>>({});
+  const [detailDirty, setDetailDirty] = useState(false);
   const searchId = useId();
+  const side = declaration.list?.layout === "side";
 
   // A load runs when its path changes or a reload is asked, never because the
   // translations were read again: that would drop the unsaved changes and modes.
@@ -1237,6 +1375,14 @@ function GridListSection({
   }, [load, reloads]);
 
   const reload = () => setReloads((value) => value + 1);
+  // Beside the list, the first item opens at once; an item that left the list closes.
+  useEffect(() => {
+    if (!side || !listing) return;
+    setOpenItem((current) => {
+      if (current && listing.items.some((candidate) => candidate.id === current.id)) return current;
+      return listing.items.find((candidate) => candidate.openable) ?? null;
+    });
+  }, [listing, side]);
   const texts: Record<string, ChoiceGridActionText> = listing?.actionTexts ?? {};
   const actions = useGridActions({
     onDone: (action, payload) => {
@@ -1270,7 +1416,7 @@ function GridListSection({
           <>
             {message && !inline ? <DsAlert title={message.text} tone={message.tone} /> : null}
             <div className="fs-panel-heading">
-              {inline ? (
+              {side ? null : inline ? (
                 <button className="fs-button ghost" onClick={() => setOpenItem(null)} type="button">
                   <X aria-hidden="true" />
                   {t("react.settings.choice_grid_close", "Close")}
@@ -1297,6 +1443,7 @@ function GridListSection({
         key={current.id}
         modeOn={modeOn}
         onChanged={reload}
+        onDirty={setDetailDirty}
         onOpenItem={(id, label) => setOpenItem({ actions: [], description: "", filterValues: {}, id, label, openable: true, values: {} })}
         onPageTexts={onPageTexts}
       />
@@ -1341,7 +1488,15 @@ function GridListSection({
           <tbody>
             {shownItems.map((item) => {
               const open = () => {
-                if (!actions.busy) setOpenItem(item);
+                if (actions.busy || openItem?.id === item.id) return;
+                if (
+                  detailDirty &&
+                  !globalThis.confirm(t("react.settings.choice_grid_discard_question", "Discard the unsaved changes?"))
+                ) {
+                  return;
+                }
+                setDetailDirty(false);
+                setOpenItem(item);
               };
               return (
                 <tr
@@ -1431,14 +1586,32 @@ function GridListSection({
       </div>
       {loadError ? <DsAlert title={loadError} tone="warning" /> : null}
       {message ? <DsAlert title={message.text} tone={message.tone} /> : null}
-      <article className="fs-card fs-table-card">
-        {toolbar}
-        {body}
-      </article>
+      {side ? (
+        <div className="fs-choice-grid-split">
+          <article className="fs-card fs-table-card fs-choice-grid-master">
+            {toolbar}
+            {body}
+          </article>
+          <div className="fs-choice-grid-detail">{detail}</div>
+        </div>
+      ) : (
+        <>
+          <article className="fs-card fs-table-card">
+            {toolbar}
+            {body}
+          </article>
+        </>
+      )}
       {actions.dialogs}
-      {detail}
+      {side ? null : detail}
     </section>
   );
+}
+
+/** The `item` parameter of the page address, for a grid that opens one item directly. */
+function queryItem(): string {
+  const search = globalThis.location?.search ?? "";
+  return (new URLSearchParams(search).get("item") ?? "").trim().slice(0, 400);
 }
 
 export function ChoiceGridPanel({
@@ -1448,6 +1621,7 @@ export function ChoiceGridPanel({
   surface: ChoiceGridSurface;
   title: string;
 }>) {
+  const { t } = useI18n();
   const [modeOn, setModeOn] = useState(false);
   const [texts, setTexts] = useState<ChoiceGridPageTexts>({ description: "", modeDescription: "", modeLabel: "" });
   // The module answers the page texts in the reader's language with each grid.
@@ -1472,13 +1646,17 @@ export function ChoiceGridPanel({
           </div>
         ) : null}
       </DsCard>
-      {surface.grids.map((grid) =>
-        grid.list ? (
-          <GridListSection declaration={grid} key={grid.key} modeOn={modeOn} onPageTexts={rememberTexts} />
-        ) : (
-          <GridSection declaration={grid} key={grid.key} modeOn={modeOn} onPageTexts={rememberTexts} />
-        ),
-      )}
+      {surface.grids.map((grid) => {
+        if (grid.list) return <GridListSection declaration={grid} key={grid.key} modeOn={modeOn} onPageTexts={rememberTexts} />;
+        if (grid.itemFromQuery) {
+          // The page opens one item named in its address (`?item=`).
+          const id = queryItem();
+          if (!id) return <DsAlert key={grid.key} title={t("react.settings.choice_grid_no_item", "Nothing was chosen to open.")} tone="warning" />;
+          const item: ChoiceGridItem = { actions: [], description: "", filterValues: {}, id, label: "", openable: true, values: {} };
+          return <GridSection declaration={grid} item={item} key={`${grid.key}:${id}`} modeOn={modeOn} onPageTexts={rememberTexts} />;
+        }
+        return <GridSection declaration={grid} key={grid.key} modeOn={modeOn} onPageTexts={rememberTexts} />;
+      })}
     </>
   );
 }

@@ -708,27 +708,87 @@ describe("SettingsUsersPage", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Add user" }));
     const dialog = within(screen.getByRole("dialog", { name: "Add user" }));
-    await user.click(dialog.getByText(expected));
-    expect(dialog.getByRole("form", { name: "Add user form" })).toHaveFormValues({ "user-role": "admin" });
+    await user.click(dialog.getByRole("combobox", { name: "Role" }));
+    expect(screen.getByRole("option", { name: new RegExp(expected) })).toBeInTheDocument();
   });
 
-  it("offers one role out of three, each with what it can do", async () => {
+  it("offers the company's roles in a dropdown, with what the chosen one does", async () => {
     const user = userEvent.setup();
     renderUsersPage();
     await user.click(await screen.findByRole("button", { name: "Add user" }));
     const dialog = screen.getByRole("dialog", { name: "Add user" });
-    const roles = within(dialog).getByRole("group", { name: /Role/ });
+    const roles = within(dialog).getByRole("combobox", { name: "Role" });
 
-    expect(within(roles).getAllByRole("radio")).toHaveLength(3);
-    expect(within(roles).getByRole("radio", { name: /Viewer/ })).toBeChecked();
-    expect(within(roles).getByRole("radio", { name: /Viewer/ })).toHaveAccessibleName(/changes nothing/);
-    expect(within(roles).getByRole("radio", { name: /Operator/ })).toHaveAccessibleName(/starts workflows, decides approvals/);
-    expect(within(roles).getByRole("radio", { name: /Admin/ })).toHaveAccessibleName(/Sets everything up/);
-    expect(within(dialog).queryByRole("checkbox", { name: /Admin|Operator|Viewer/ })).not.toBeInTheDocument();
+    expect(roles).toHaveTextContent("Viewer");
+    expect(within(dialog).getByText(/changes nothing/)).toBeInTheDocument();
+    await user.click(roles);
+    expect(screen.getAllByRole("option")).toHaveLength(3);
+    await user.click(screen.getByRole("option", { name: /Operator/ }));
+    expect(within(dialog).getByRole("combobox", { name: "Role" })).toHaveTextContent("Operator");
+    expect(within(dialog).getByText(/starts workflows, decides approvals/)).toBeInTheDocument();
+    // Global admin is a tick only for an installation administrator.
+    expect(within(dialog).queryByRole("checkbox", { name: /Global Admin/ })).not.toBeInTheDocument();
+  });
 
-    await user.click(within(roles).getByText("Operator"));
-    expect(within(roles).getByRole("radio", { name: /Operator/ })).toBeChecked();
-    expect(within(roles).getByRole("radio", { name: /Viewer/ })).not.toBeChecked();
+  it("adds a module's roles to Add user, gives the chosen one and opens the person's access", async () => {
+    const user = userEvent.setup();
+    const original = authValue();
+    mockedUseAuth.mockReturnValue({
+      ...original,
+      session: {
+        ...original.session,
+        installation_admin: true,
+        user: { ...original.session.user, account_memberships: [{ account_id: "acc-1", account_name: "Main" }] },
+        settings_pages: [
+          {
+            page_key: "roles",
+            path: "/settings/roles",
+            title: "Roles",
+            user_access: {
+              role_options_path: "/api/modules/fixture/role-options",
+              role_apply_path: "/api/modules/fixture/role-apply",
+              access_page_path: "/settings/user-access",
+            },
+          },
+        ],
+      },
+    });
+    mockedCreateUser.mockResolvedValue({ user: { id: "new-1" } } as never);
+    const applied: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/modules/fixture/role-options") {
+        return Response.json({ options: [{ value: "place_1", label: "Freelancer", description: "Runs one project", base_role: "viewer" }] });
+      }
+      if (url.pathname === "/api/modules/fixture/role-apply") {
+        applied.push(JSON.parse(String(init?.body)));
+        return Response.json({ ok: true });
+      }
+      return Response.json({});
+    }));
+    try {
+      renderUsersPage();
+      const row = await screen.findByRole("row", { name: /Maya Chen/ });
+      expect(within(row).getByRole("link", { name: /Access/ })).toHaveAttribute("href", "/settings/user-access?item=u1");
+
+      await user.click(screen.getByRole("button", { name: "Add user" }));
+      const dialog = screen.getByRole("dialog", { name: "Add user" });
+      expect(within(dialog).getByRole("checkbox", { name: /Global Admin/ })).not.toBeChecked();
+      await user.click(within(dialog).getByRole("combobox", { name: "Role in Main" }));
+      // In the installation company Administrator is Global admin, a tick of its own.
+      expect(screen.queryByRole("option", { name: /^Admin/ })).not.toBeInTheDocument();
+      await user.click(await screen.findByRole("option", { name: /Freelancer/ }));
+      expect(within(dialog).getByText("Runs one project")).toBeInTheDocument();
+      await user.type(within(dialog).getByRole("textbox", { name: /Display name/ }), "Nina");
+      await user.type(within(dialog).getByRole("textbox", { name: /Email address/ }), "nina@example.com");
+      await user.type(within(dialog).getByLabelText("Temporary password"), "a-long-enough-password-1");
+      await user.click(within(dialog).getByRole("button", { name: "Add and set up access →" }));
+
+      await waitFor(() => expect(applied).toEqual([{ user_id: "new-1", role: "place_1" }]));
+      expect(mockedCreateUser).toHaveBeenCalledWith(expect.objectContaining({ role: "viewer", email: "nina@example.com" }));
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("changes a user's role by sending the one chosen role", async () => {

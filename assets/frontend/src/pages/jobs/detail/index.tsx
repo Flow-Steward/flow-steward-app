@@ -22,6 +22,7 @@ import type { JobExecutionSnapshot } from "./api";
 import { useJobExecutionSnapshot } from "./job-execution-snapshot";
 import { executionStepKey } from "./job-detail-execution";
 import type { ReviewCommentDraft } from "./job-detail-review-panels";
+import { ApprovalOnlyPanel } from "./approval-only-panel";
 
 function jobWorkflowTitle(
   taskSummary: string,
@@ -355,6 +356,7 @@ export function JobsDetailPage({
       {!contentAllowed && !detailQuery.isLoading && !detailLoaderShown ? (
         <p className="fs-empty-copy">{t("react.jobs.failed_to_load_job_detail", "Failed to load job detail.")}</p>
       ) : null}
+      {!embedded && detailQuery.isError ? <ApprovalOnlyPanel jobId={jobId} /> : null}
 
       {contentAllowed ? <>
       {embedded ? (

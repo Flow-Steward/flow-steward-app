@@ -1,8 +1,15 @@
 import { roleLabel, scopedAdminLabel } from "@/lib/auth/account-role-labels";
 import { DsSearchInput } from "@/components/ui/search-input";
 import { useFilterSearchParams } from "@/lib/filters/use-filter-search-params";
-import { useLocation } from "react-router";
-import { userDirectoryViews, type UserDirectoryView } from "@/lib/auth/module-settings-metadata";
+import { Link, useLocation, useNavigate } from "react-router";
+import {
+  normalizeUserRoleChoices,
+  userAccessExtension,
+  userDirectoryViews,
+  type UserDirectoryView,
+} from "@/lib/auth/module-settings-metadata";
+import { normalizeAccountMemberships } from "@/components/layout/app-shell-helpers";
+import { fetchJson } from "@/lib/http/client";
 import { directoryFocusUserId, fetchUserDirectoryView } from "./directory-views";
 import {
   ROLE_OPTIONS,
@@ -112,7 +119,13 @@ function UsersFeedback({
   );
 }
 
+/** The app path of a person's access page, or "" without one. */
+function accessPageOf(path: string, userId: string): string {
+  return path ? `${path}?item=${encodeURIComponent(userId)}` : "";
+}
+
 function UserInventoryRow({
+  accessPath,
   adminRoleLabel,
   authUserId,
   busyUserId,
@@ -128,6 +141,8 @@ function UserInventoryRow({
   user,
   viewStatusLabel,
 }: Readonly<{
+  /** A module's page for the person's access (its app path), or "". */
+  accessPath: string;
   adminRoleLabel?: string;
   authUserId?: string;
   busyUserId: string;
@@ -187,6 +202,12 @@ function UserInventoryRow({
       </td>
       <td>{user.must_change_password ? t("react.settings.change_required", "Change required") : t("monitoring.table.current", "Current")}</td>
       <td className="fs-table-action-cell">
+        {accessPath && !protectedOwner ? (
+          <Link className="fs-button sm ghost" to={accessPageOf(accessPath, user.id)}>
+            {t("settings.access.keys.columns.access", "Access")}
+            <span className="sr-only">{`: ${userLabel(user)}`}</span>
+          </Link>
+        ) : null}
         {protectedOwner ? null : (
         <RowActionMenu
           label={t("react.settings.actions_for_value1", "Actions for {value1}", { value1: String(userLabel(user)) })}
@@ -196,7 +217,7 @@ function UserInventoryRow({
           <div className="fs-row-menu-group">
             <span className="fs-row-menu-label">{t("settings.access.keys.columns.access", "Access")}</span>
             <button onClick={() => onEdit(user)} role="menuitem" type="button">
-              {t("react.settings.edit_access", "Edit access")} </button>
+              {accessPath ? t("react.settings.edit_user", "Edit user") : t("react.settings.edit_access", "Edit access")} </button>
             {canReceiveOwnership ? (
               <button onClick={() => onTransfer(user)} role="menuitem" type="button">
                 {t("react.settings.transfer_ownership", "Transfer ownership")} </button>
@@ -333,6 +354,7 @@ function UserTableState({
 }
 
 function UsersInventory({
+  accessPath,
   adminRoleLabel,
   authUserId,
   busyUserId,
@@ -357,6 +379,7 @@ function UsersInventory({
   users,
   viewRequested,
 }: Readonly<{
+  accessPath: string;
   adminRoleLabel?: string;
   authUserId?: string;
   busyUserId: string;
@@ -450,6 +473,7 @@ function UsersInventory({
           <tbody>
             {users.map((user) => (
               <UserInventoryRow
+                accessPath={accessPath}
                 adminRoleLabel={adminRoleLabel}
                 authUserId={authUserId}
                 busyUserId={busyUserId}
@@ -514,6 +538,11 @@ export function SettingsUsersPage() {
   const directoryViews = isAdmin && auth.session?.authenticated && accountId && userId
     ? userDirectoryViews(auth.session.settings_pages)
     : [];
+  // A module may add roles to Add user and a page for each person's access.
+  const accessExtension = isAdmin ? userAccessExtension(auth.session?.settings_pages ?? []) : null;
+  const navigate = useNavigate();
+  const companyName = normalizeAccountMemberships(auth.session?.user?.account_memberships).find((row) => row.accountId === accountId)?.accountName ?? "";
+  const globalAdminOffered = Boolean(auth.session?.installation_admin);
   const selectedView = directoryViews.find(({ key }) => key === params.get("user_view"));
   const focusUserId = params.get("focus_user");
   const directoryFocus = directoryFocusUserId(focusUserId);
@@ -568,6 +597,14 @@ export function SettingsUsersPage() {
   // ADR 0085: without system email, the link of a new invitation is shown here once.
   const [invitationLink, setInvitationLink] = useState("");
   const [transferUser, setTransferUser] = useState<UserRecord | null>(null);
+  const roleOptionsPath = accessExtension?.roleOptionsPath ?? "";
+  const roleChoicesQuery = useQuery({
+    queryKey: ["settings", "users", "role-choices", roleOptionsPath, accountId],
+    queryFn: async ({ signal }) => normalizeUserRoleChoices(await fetchJson<unknown>(roleOptionsPath, { signal }), ["viewer", "operator", "admin"]),
+    enabled: editorMode === "add" && Boolean(roleOptionsPath),
+    retry: false,
+  });
+  const roleChoices = roleChoicesQuery.data ?? [];
 
   function openAdd() { setEditorMode("add"); setEditingUser(null); setEditor({ ...EMPTY_EDITOR }); setEditorError(""); setFeedback(null); }
   function openEdit(user: UserRecord) { setEditorMode("edit"); setEditingUser(user); setEditor(editorForUser(user)); setEditorError(""); setFeedback(null); setRowMenu(null); }
@@ -575,8 +612,8 @@ export function SettingsUsersPage() {
 
   async function refreshUsers() { await queryClient.invalidateQueries({ queryKey: ["settings", "users"] }); }
 
-  async function saveEditor(event: React.SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function saveEditor(event: React.SubmitEvent<HTMLFormElement> | null, setUpAccess = false) {
+    event?.preventDefault();
     const validationError = editorValidationError(editor, editorMode, t);
     if (validationError) {
       setEditorError(validationError);
@@ -584,11 +621,14 @@ export function SettingsUsersPage() {
     }
     setSaving(true); setEditorError("");
     try {
-      const { message, invitationLink: link } = await persistUserEditor(editorMode, editor, editingUser, t);
+      const extension = accessExtension?.roleApplyPath ? { applyPath: accessExtension.roleApplyPath, choices: roleChoices } : undefined;
+      const { message, invitationLink: link, userId: createdId } = await persistUserEditor(editorMode, editor, editingUser, t, extension);
       setFeedback({ tone: "success", message });
       setInvitationLink(link);
       if (link) ignoreAsyncResult(queryClient.invalidateQueries({ queryKey: SENT_INVITATIONS_QUERY_KEY }));
       setEditorMode("closed"); setEditingUser(null); await refreshUsers();
+      const accessPage = setUpAccess && createdId ? accessPageOf(accessExtension?.accessPagePath ?? "", createdId) : "";
+      if (accessPage) ignoreAsyncResult(navigate(accessPage));
     } catch (error) { setEditorError(error instanceof Error ? error.message : t("react.settings.the_user_update_was_not_saved", "The user update was not saved.")); }
     finally { setSaving(false); }
   }
@@ -719,6 +759,7 @@ export function SettingsUsersPage() {
         title={t("react.settings.invitation_link", "Invitation link")}
       />
       <UsersInventory
+        accessPath={accessExtension?.accessPagePath ?? ""}
         adminRoleLabel={adminRoleLabel}
         authUserId={auth.session?.user?.id}
         busyUserId={busyUserId}
@@ -760,12 +801,17 @@ export function SettingsUsersPage() {
       <UserEditorDialog
         adminRoleLabel={adminRoleLabel}
         authUserId={auth.session?.user?.id}
+        companyName={companyName}
         editingUser={editingUser}
         editor={editor}
         editorError={editorError}
         editorMode={editorMode}
+        globalAdminOffered={globalAdminOffered}
         onClose={closeEditor}
+        onSetUpAccess={accessExtension?.accessPagePath ? () => ignoreAsyncResult(saveEditor(null, true)) : undefined}
         onSubmit={(event) => ignoreAsyncResult(saveEditor(event))}
+        roleChoices={roleChoices}
+        rolesElsewhere={Boolean(accessExtension?.accessPagePath)}
         saving={saving}
         setEditor={setEditor}
       />

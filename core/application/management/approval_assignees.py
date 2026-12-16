@@ -501,12 +501,47 @@ def require_step_approver(
     return frozenset(approver_ids)
 
 
+def assigned_approver_of_step(
+    conn: Any,
+    scope: ScopeContext | None,
+    *,
+    workflow_ids: Iterable[str],
+    step_id: Any,
+    account_id: Any = None,
+) -> bool:
+    """Whether the person of ``scope`` is listed among the step's assigned approvers.
+
+    An assigned approver whose place grants do not reach the workflow still receives
+    and decides that one approval (ADR 0076 section 8c, 2026-12-16); nothing else of
+    the run is opened by this. Only a signed-in person counts: a token-scoped caller,
+    a service account or the system actor never does, and an unrestricted step (no
+    approver rows) or an unknown step is never one.
+    """
+    from core.application.auth.principal import is_token_scoped_principal
+
+    step = str(step_id or "").strip()
+    workflows = [str(item).strip() for item in workflow_ids or () if str(item or "").strip()]
+    if conn is None or scope is None or not step or not workflows:
+        return False
+    resolved = scope if isinstance(scope, ScopeContext) else normalize_scope(scope)
+    if is_token_scoped_principal(resolved):
+        return False
+    repository = ApprovalAssigneeRepository(
+        conn, account_id=_assignment_account(resolved, account_id)
+    )
+    approver_ids: set[str] = set()
+    for workflow in dict.fromkeys(workflows):
+        approver_ids.update(repository.list_approver_ids(workflow, step))
+    return bool(approver_ids) and may_decide_step(resolved, approver_ids)
+
+
 __all__ = [
     "APPROVAL_ASSIGNEES_FEATURE",
     "APPROVAL_NOT_ASSIGNED_CODE",
     "DECIDE_PERMISSION",
     "ApprovalAssigneeRepository",
     "StepApproverRequiredError",
+    "assigned_approver_of_step",
     "assignment_view",
     "job_workflow_ids",
     "may_decide_in_project",

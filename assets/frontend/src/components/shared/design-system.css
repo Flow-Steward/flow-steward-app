@@ -2570,3 +2570,12 @@ body[data-bulk-action-bar="2"] .fs-shell-main {
 .fs-choice-grid-row-hint { width: var(--fs-space-4); height: var(--fs-space-4); flex: none; color: var(--fs-text-secondary); }
 /* The bar of unsaved changes stays at the bottom of the window while there are any. */
 .fs-choice-grid-savebar { position: sticky; bottom: 0; z-index: 5; justify-content: flex-end; padding: var(--fs-space-3) var(--fs-space-4); background: var(--fs-bg-surface, Canvas); border-top: 1px solid var(--fs-border-default); box-shadow: var(--fs-shadow-default); }
+.fs-choice-grid-split { display: grid; grid-template-columns: minmax(14rem, 1fr) minmax(0, 2.4fr); gap: var(--fs-space-4); align-items: start; }
+.fs-choice-grid-master { position: sticky; top: var(--fs-space-4); }
+.fs-choice-grid-detail { display: grid; gap: var(--fs-space-3); min-width: 0; }
+@media (max-width: 960px) { .fs-choice-grid-split { grid-template-columns: 1fr; } .fs-choice-grid-master { position: static; } }
+.fs-choice-grid-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fs-space-3); }
+.fs-choice-grid-toolbar > .fs-field { flex: 1 1 18rem; margin: 0; }
+.fs-choice-grid-cell.is-overridden .fs-select-trigger, .fs-choice-grid-cell.is-overridden select { font-weight: var(--fs-type-weight-medium); }
+.fs-choice-grid td.is-changed { background: var(--fs-badge-orange-bg); }
+.fs-choice-grid-cell .fs-button svg { width: var(--fs-space-4); height: var(--fs-space-4); }

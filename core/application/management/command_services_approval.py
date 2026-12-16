@@ -4,6 +4,7 @@ import logging
 import time
 from collections.abc import Callable, Mapping
 from contextlib import suppress
+from contextvars import ContextVar
 from typing import Any
 
 from core.application.auth.principal import is_machine_principal, is_token_scoped_principal
@@ -12,7 +13,11 @@ from core.application.idempotency import (
 )
 from core.application.jobs.workflow_resume_state import WorkflowResumeRepositoryFactory
 
-from .approval_assignees import job_workflow_ids, require_step_approver
+from .approval_assignees import (
+    assigned_approver_of_step,
+    job_workflow_ids,
+    require_step_approver,
+)
 from .approval_decision_service import ApprovalDecisionService
 from .approval_journal_recording import record_decision
 from .approval_repository import (
@@ -42,6 +47,10 @@ from .scope import ScopeContext
 _DECIDE_PERMISSION = "approvals.decide"
 
 logger = logging.getLogger(__name__)
+
+#: Set while a decision is taken by an assigned approver whose places do not reach
+#: the run (ADR 0076 section 8c, 2026-12-16): the step must then list them.
+_APPROVER_ONLY: ContextVar[bool] = ContextVar("approval_decision_approver_only", default=False)
 
 
 class ApprovalCommandService:
@@ -213,16 +222,31 @@ class ApprovalCommandService:
         # used, and a gate whose step is still unknown is refused when any step of
         # the workflow is restricted.
         db_conn = _decision_connection(bl, transaction_conn)
-        require_step_approver(
-            db_conn,
-            scope,
-            workflow_ids=_row_workflow_ids(row),
-            step_id=str(payload.get("step_id") or row.get("current_step_id") or ""),
-            external_actor=decision.external_actor,
-            unknown_step_fails_closed=True,
-            project_id=row.get("project_id"),
-            account_id=row.get("account_id"),
-        )
+        if _APPROVER_ONLY.get():
+            # Only the step's own approvers decide without reaching the run: the
+            # gate's step must list the person.
+            approvers = require_step_approver(
+                db_conn,
+                scope,
+                workflow_ids=_row_workflow_ids(row),
+                step_id=str(payload.get("step_id") or row.get("current_step_id") or ""),
+                external_actor=decision.external_actor,
+                unknown_step_fails_closed=True,
+                account_id=row.get("account_id"),
+            )
+            if not approvers:
+                raise ServiceForbiddenError(ACCESS_DENIED_MESSAGE)
+        else:
+            require_step_approver(
+                db_conn,
+                scope,
+                workflow_ids=_row_workflow_ids(row),
+                step_id=str(payload.get("step_id") or row.get("current_step_id") or ""),
+                external_actor=decision.external_actor,
+                unknown_step_fails_closed=True,
+                project_id=row.get("project_id"),
+                account_id=row.get("account_id"),
+            )
         snapshot = (
             self._get_thread_state_snapshot(thread_id) if self._get_thread_state_snapshot else None
         )
@@ -357,6 +381,7 @@ class ApprovalCommandService:
             raise ServiceValidationError("approved conflicts with approve action")
 
         row = None
+        approver_only = False
         bl = self._get_logger()
         if bl and hasattr(bl, "conn"):
             with bl.conn.cursor() as cur:
@@ -368,7 +393,11 @@ class ApprovalCommandService:
                                NULLIF(j.selected_workflow_key, ''),
                                NULLIF(j.meta->>'selected_workflow_id', '')
                            ),
-                           j.id
+                           j.id,
+                           j.current_step_id,
+                           j.selected_workflow,
+                           j.selected_workflow_key,
+                           j.meta->>'selected_workflow_id'
                       FROM jobs j
                       JOIN projects p ON p.id = j.project_id
                      WHERE j.thread_id = %s
@@ -384,13 +413,21 @@ class ApprovalCommandService:
                     "workspace_id": row[2],
                 }
                 workflow_id = str(row[3] or "").strip() if len(row) > 3 else ""
-                # The run's workflow decides: a workflow grant, then the project's.
-                require_project_permission(
-                    resolved_scope, project, _DECIDE_PERMISSION, workflow_id=workflow_id or None
-                )
-                require_workflow_access(resolved_scope, workflow_id)
-                if not workflow_in_scope_limit(resolved_scope, row[0], workflow_id):
-                    raise ServiceForbiddenError(ACCESS_DENIED_MESSAGE)
+                try:
+                    # The run's workflow decides: a workflow grant, then the project's.
+                    require_project_permission(
+                        resolved_scope,
+                        project,
+                        _DECIDE_PERMISSION,
+                        workflow_id=workflow_id or None,
+                    )
+                    require_workflow_access(resolved_scope, workflow_id)
+                    if not workflow_in_scope_limit(resolved_scope, row[0], workflow_id):
+                        raise ServiceForbiddenError(ACCESS_DENIED_MESSAGE)
+                except ServiceForbiddenError:
+                    if not _assigned_approver_of_row(bl, resolved_scope, row, workflow_id):
+                        raise
+                    approver_only = True
 
         if row is None:
             raise ServiceNotFoundError("Approval job not found")
@@ -427,15 +464,19 @@ class ApprovalCommandService:
             if requires_rejection_comment and not decision.comment.strip():
                 raise ServiceValidationError("comment is required when rejecting an approval")
 
-        decision_result = self._claim_and_record_decision(
-            bl=bl,
-            thread_id=thread_id,
-            scope=resolved_scope,
-            decision=decision,
-            token_principal=token_principal,
-            idempotency_key=idempotency_key,
-            before_new_decision=self._require_resume_runtime,
-        )
+        approver_only_token = _APPROVER_ONLY.set(approver_only)
+        try:
+            decision_result = self._claim_and_record_decision(
+                bl=bl,
+                thread_id=thread_id,
+                scope=resolved_scope,
+                decision=decision,
+                token_principal=token_principal,
+                idempotency_key=idempotency_key,
+                before_new_decision=self._require_resume_runtime,
+            )
+        finally:
+            _APPROVER_ONLY.reset(approver_only_token)
         if len(decision_result) != 7:
             raise ServiceError("Approval decision persistence returned an invalid result")
         (
@@ -479,6 +520,28 @@ class ApprovalCommandService:
             status="resume_pending",
             approval_reason=_approval_reason_of(interrupt_payload),
         )
+
+
+def _assigned_approver_of_row(bl: Any, scope: ScopeContext, row: Any, workflow_id: str) -> bool:
+    """Whether the caller is an assigned approver of the step the job waits on.
+
+    ``row`` is the job row ``resume_task`` reads: project, account, workspace,
+    workflow, job, then the current step and the job's workflow ids when present.
+    """
+    values = list(row or ())
+    step_id = str(values[5] or "").strip() if len(values) > 5 else ""
+    workflow_ids = [workflow_id, *(str(item or "").strip() for item in values[6:9])]
+    try:
+        return assigned_approver_of_step(
+            getattr(bl, "conn", None),
+            scope,
+            workflow_ids=[item for item in workflow_ids if item],
+            step_id=step_id,
+            account_id=values[1] if len(values) > 1 else None,
+        )
+    except Exception as exc:
+        logger.warning("Could not read the approvers of thread job %s: %s", values[4:5], exc)
+        return False
 
 
 def _decision_connection(bl: Any, transaction_conn: Any | None) -> Any:

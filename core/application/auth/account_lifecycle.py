@@ -254,8 +254,10 @@ class AccountsPort:
         password_setup_enabled: Callable[[], bool] | None = None,
         send_setup_email: Callable[..., Mapping[str, Any]] | None = None,
         new_setup_token: Callable[[], str] | None = None,
+        set_member_role: Callable[..., Mapping[str, Any]] | None = None,
     ) -> None:
         self._store = store
+        self._set_member_role = set_member_role
         self._entitlement_service = entitlement_service
         self._on_account_created = on_account_created
         self._public_base_url = public_base_url
@@ -542,6 +544,42 @@ class AccountsPort:
             "delivery": "email" if emailed else "link",
             "setup_link": link,
         }
+
+    def set_member_role(
+        self,
+        account_id: str,
+        user_id: str,
+        /,
+        *,
+        role: str,
+        actor: str,
+        caller: Any,
+    ) -> dict[str, Any]:
+        """Give a person a system role (``viewer``, ``operator`` or ``admin``) in an account.
+
+        The change goes through Core's user administration, so every rule of Users &
+        access applies (the caller's managed accounts, nobody changes their own role,
+        the owner, the last administrator) and it is audited there. Refusals:
+        ``PermissionError``, ``LookupError`` or ``ValueError`` as that service refuses.
+        """
+        self._require_installation_admin(caller)
+        who = self._actor(actor, "actor")
+        normalized = self._account_id(account_id)
+        wanted = _text(role).lower()
+        if wanted not in {"viewer", "operator", "admin"}:
+            raise ValueError("The role must be viewer, operator or admin")
+        if self._set_member_role is None:
+            raise RuntimeError("user administration is not available")
+        return dict(
+            self._set_member_role(
+                account_id=normalized,
+                user_id=_text(user_id),
+                role=wanted,
+                actor=who,
+                caller=caller,
+            )
+            or {}
+        )
 
     def _active_account(self, store: Any, account_id: Any) -> dict[str, Any]:
         normalized = self._account_id(account_id)

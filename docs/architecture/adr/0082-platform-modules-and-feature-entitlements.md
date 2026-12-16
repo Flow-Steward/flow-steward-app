@@ -446,6 +446,33 @@ value) or DELETE; each path carries only the `{column}`, `{row}` or `{item}`
 tokens its placement allows, each as a whole segment, and every path lies in the
 module's API tree.
 
+Additions of 2026-12-16 (still generic, the module decides what they mean): a list
+may set `layout: "side"`, drawing the open item beside the list (the first item
+opens at once; switching away from unsaved changes asks first). A grid without a
+list may set `item_from_query: true`: its paths carry `{item}`, filled from the page
+address's `item` parameter, so another page can link to one item. An answer may
+carry `back` (`{"label", "path"}`, an app path: a link above the grid), a `check`
+field (one tick, sent as `"true"` or `"false"`), `changes_filter_label` (a toggle
+keeping only the rows that hold their own value in a resettable cell or have an
+unsaved change, with the rows above them) and `inherited_template` (`{value}`). A
+`choice` cell may set `inherit_parent` (while it holds `inherited_when`, the choice
+shows, greyed, the value of the nearest row above whose same cell holds its own, in
+`inherited_template`, recomputed as cells change), `resettable` (a value other than
+`inherited_when` is highlighted and offers Reset back to it) and `confirm` (by value:
+a question asked before the cell takes that value). A row may carry up to eight
+`badges` (`{"label", "tone": "info" | "success" | "warning", "path"?}`; a path is an
+app path, never an API path).
+
+A module's settings tab may declare `user_access` to extend Users & access:
+`role_options_path` (GET `{"options": [{"value", "label", "description"?,
+"base_role"?}]}`, further roles the Add user dialog offers in the acting company),
+`role_apply_path` (POST `{"user_id", "role"}`, called once Core created the person
+with `base_role`, `viewer` or `operator`) and `access_page_path` (an app path that
+opens one person with `?item=<user id>`; each row of Users & access then links to
+it, Add user offers "Add and set up access", and Edit user no longer changes the
+role). Both API paths lie in the module's API tree. Without such a module the Add
+user dialog offers Core's roles only and Edit user keeps the role.
+
 Core registers its own pages, loads the modules and then seals the page
 registries; a registration after that point is refused. A page key or path that
 belongs to Core or to another module cannot be replaced. A resource path of a
@@ -566,7 +593,12 @@ offers `list_accounts` (with a `user_count` per account), `create_account`,
 `rename_account`, `enable_account` and `disable_account`, and, for a person who is
 not in an account, `invite_member` (Core's own invitation of ADR 0085: the person
 joins only by accepting it; the installation administrator invites into any active
-company, ADR 0085's 2026-12-16 amendment) and `open_invitations`. The scoped roles port's
+company, ADR 0085's 2026-12-16 amendment) and `open_invitations`, and
+`set_member_role` (a person's system role in an account, through Core's user
+administration with every rule of Users & access: managed accounts, nobody changes
+their own role, the owner, the last administrator). The approval assignments port's
+`steps_of_person` lists the Approval steps of the account's workflows that name a
+person as approver. The scoped roles port's
 `set_access` sets a person's account role (Viewer or Operator, never an
 administrator's) and their limit in one transaction, ending their sessions in that
 account when the role changes, as Settings → Users does. Creating or enabling

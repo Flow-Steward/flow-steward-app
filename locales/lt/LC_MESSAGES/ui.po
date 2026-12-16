@@ -5899,6 +5899,21 @@ msgstr "Prieš siųsdami orkestratoriui įveskite atsakymą."
 msgid "react.jobs.approval_comment_required"
 msgstr "Prieš patvirtinant šią peržiūros užkardą būtinas komentaras."
 
+msgid "react.jobs.approval_only_description"
+msgstr "Jūs sprendžiate šį patvirtinimą. Vykdymas ir jo darbo eiga jums nerodomi."
+
+msgid "react.jobs.approval_only_done"
+msgstr "Sprendimas išsiųstas."
+
+msgid "react.jobs.approval_only_eyebrow"
+msgstr "Patvirtinimas"
+
+msgid "react.jobs.approval_only_failed"
+msgstr "Sprendimas neišsaugotas."
+
+msgid "react.jobs.approval_only_title"
+msgstr "Patvirtinimo prašymas"
+
 msgid "react.jobs.approval_request_failed"
 msgstr "Patvirtinimo užklausa nepavyko."
 
@@ -11861,6 +11876,9 @@ msgstr "Aktyvūs seansai ir asmeniniai prieigos raktai bus atšaukti."
 msgid "react.settings.add_a_provider_or_adjust_the_filter"
 msgstr "Pridėkite tiekėją arba pakeiskite filtrą."
 
+msgid "react.settings.add_and_set_up_access"
+msgstr "Pridėti ir nustatyti prieigą →"
+
 msgid "react.settings.add_custom_rule"
 msgstr "Pridėti pasirinktinę taisyklę"
 
@@ -12000,6 +12018,18 @@ msgstr ""
 
 msgid "react.settings.check_the_connection_and_try_again"
 msgstr "Patikrinkite ryšį ir bandykite dar kartą."
+
+msgid "react.settings.choice_grid_continue"
+msgstr "Tęsti"
+
+msgid "react.settings.choice_grid_discard_question"
+msgstr "Atmesti neišsaugotus pakeitimus?"
+
+msgid "react.settings.choice_grid_no_item"
+msgstr "Nepasirinkta, ką atverti."
+
+msgid "react.settings.choice_grid_reset"
+msgstr "Atstatyti"
 
 msgid "react.settings.choose_the_date_the_token_expires"
 msgstr "Pasirinkite prieigos rakto galiojimo pabaigos datą."
@@ -12335,8 +12365,14 @@ msgstr "Redaguoti naudotojo {value1} prieigą"
 msgid "react.settings.edit_provider"
 msgstr "Redaguoti tiekėją"
 
+msgid "react.settings.edit_user"
+msgstr "Redaguoti naudotoją"
+
 msgid "react.settings.edit_user_form"
 msgstr "Naudotojo redagavimo forma"
+
+msgid "react.settings.edit_user_value1"
+msgstr "Redaguoti naudotoją {value1}"
 
 msgid "react.settings.email_address"
 msgstr "El. pašto adresas"
@@ -12461,6 +12497,9 @@ msgstr "Filtruoti tiekėjus"
 
 msgid "react.settings.findings"
 msgstr "Radiniai"
+
+msgid "react.settings.global_admin_description"
+msgstr "Valdo visą diegimą: kiekvieną įmonę, jos asmenis ir nustatymus."
 
 msgid "react.settings.google_official"
 msgstr "Google (oficialus)"
@@ -12945,6 +12984,9 @@ msgstr "Laukui {field} kol kas nėra ką pasirinkti."
 
 msgid "react.settings.reference_search_failed"
 msgstr "Nepavyko įkelti parinkčių. Pakeiskite paieškos užklausą ir bandykite dar kartą."
+
+msgid "react.settings.role_in_company"
+msgstr "Vaidmuo įmonėje {company}"
 
 msgid "react.settings.row_action_copy_link"
 msgstr "Kopijuoti nuorodą"
@@ -13577,6 +13619,9 @@ msgstr "Naudotojo {name} prieiga atnaujinta."
 
 msgid "react.settings.user_added_feedback"
 msgstr "Pridėtas naudotojas: {name}."
+
+msgid "react.settings.user_added_role_not_given"
+msgstr "Vaidmuo {role} nesuteiktas: {reason}"
 
 msgid "react.settings.user_and_external_input_before_it_enters_an_agent_or_workflow"
 msgstr ""

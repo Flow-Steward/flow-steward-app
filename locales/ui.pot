@@ -5697,6 +5697,21 @@ msgstr ""
 msgid "react.jobs.approval_comment_required"
 msgstr ""
 
+msgid "react.jobs.approval_only_description"
+msgstr ""
+
+msgid "react.jobs.approval_only_done"
+msgstr ""
+
+msgid "react.jobs.approval_only_eyebrow"
+msgstr ""
+
+msgid "react.jobs.approval_only_failed"
+msgstr ""
+
+msgid "react.jobs.approval_only_title"
+msgstr ""
+
 msgid "react.jobs.approval_request_failed"
 msgstr ""
 
@@ -11658,6 +11673,9 @@ msgstr ""
 msgid "react.settings.add_a_provider_or_adjust_the_filter"
 msgstr ""
 
+msgid "react.settings.add_and_set_up_access"
+msgstr ""
+
 msgid "react.settings.add_custom_rule"
 msgstr ""
 
@@ -11794,6 +11812,18 @@ msgid "react.settings.changing_your_own_administrator_role_can_remove_access_to_
 msgstr ""
 
 msgid "react.settings.check_the_connection_and_try_again"
+msgstr ""
+
+msgid "react.settings.choice_grid_continue"
+msgstr ""
+
+msgid "react.settings.choice_grid_discard_question"
+msgstr ""
+
+msgid "react.settings.choice_grid_no_item"
+msgstr ""
+
+msgid "react.settings.choice_grid_reset"
 msgstr ""
 
 msgid "react.settings.choose_the_date_the_token_expires"
@@ -12102,7 +12132,13 @@ msgstr ""
 msgid "react.settings.edit_provider"
 msgstr ""
 
+msgid "react.settings.edit_user"
+msgstr ""
+
 msgid "react.settings.edit_user_form"
+msgstr ""
+
+msgid "react.settings.edit_user_value1"
 msgstr ""
 
 msgid "react.settings.email_address"
@@ -12223,6 +12259,9 @@ msgid "react.settings.filter_providers"
 msgstr ""
 
 msgid "react.settings.findings"
+msgstr ""
+
+msgid "react.settings.global_admin_description"
 msgstr ""
 
 msgid "react.settings.google_official"
@@ -12685,6 +12724,9 @@ msgid "react.settings.reference_options_missing"
 msgstr ""
 
 msgid "react.settings.reference_search_failed"
+msgstr ""
+
+msgid "react.settings.role_in_company"
 msgstr ""
 
 msgid "react.settings.row_action_copy_link"
@@ -13345,6 +13387,9 @@ msgid "react.settings.user_access_updated"
 msgstr ""
 
 msgid "react.settings.user_added_feedback"
+msgstr ""
+
+msgid "react.settings.user_added_role_not_given"
 msgstr ""
 
 msgid "react.settings.user_and_external_input_before_it_enters_an_agent_or_workflow"

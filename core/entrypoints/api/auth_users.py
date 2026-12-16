@@ -973,4 +973,49 @@ def create_auth_users_router(
         except Exception as exc:
             return _user_service_error(exc)
 
+    # Core's accounts port changes a person's role through this service, so the
+    # rules of Users & access apply to it too (``apply_member_role``).
+    router.user_command_service = user_command_service  # type: ignore[attr-defined]
     return router
+
+
+def apply_member_role(
+    service: UserAdminCommandService,
+    *,
+    account_id: str,
+    user_id: str,
+    role: str,
+    actor: str,
+    caller: Any,
+) -> dict[str, Any]:
+    """Set a person's system role in ``account_id`` as Users & access sets it.
+
+    The same command and checks as ``PUT /api/auth/users/{id}`` with a role: the
+    caller's managed accounts, nobody changes their own role, the owner's rules and the
+    last administrator. A refusal is raised as ``PermissionError`` (forbidden),
+    ``LookupError`` (not found) or ``ValueError`` (invalid or conflicting).
+    """
+    principal = dict(caller) if isinstance(caller, dict) else {}
+    try:
+        command = UserUpdateInput(
+            user_id=str(user_id or "").strip(),
+            role=role,
+            role_account_id=str(account_id or "").strip() or None,
+            actor_user_id=str(principal.get("id") or "").strip() or None,
+            actor=actor,
+        )
+    except ValidationError as exc:
+        raise ValueError("The role is not a role a person can hold") from exc
+    try:
+        result = service.update_user(
+            command,
+            allowed_account_ids=admin_managed_account_ids(principal),
+            audit_context=UserAuditContext(actor=actor, source="platform_module"),
+        )
+    except ServiceForbiddenError as exc:
+        raise PermissionError(str(exc) or "Forbidden") from exc
+    except ServiceNotFoundError as exc:
+        raise LookupError(str(exc) or "Not found") from exc
+    except (ServiceValidationError, ServiceConflictError) as exc:
+        raise ValueError(str(exc) or "Invalid request") from exc
+    return {"user_id": str(getattr(result.user, "id", "") or user_id), "role": role}

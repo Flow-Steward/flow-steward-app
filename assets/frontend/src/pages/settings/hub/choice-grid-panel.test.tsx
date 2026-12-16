@@ -1152,4 +1152,112 @@ describe("choice_grid field values set by a row's choice and the leave question"
     await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Leave without saving" }));
     await waitFor(() => expect(screen.getByText("Somewhere else")).toBeInTheDocument());
   });
+
+  it("draws a list beside the open item and opens the first item at once", async () => {
+    serve({
+      [`GET ${BASE}/things`]: { items: [{ id: "a", label: "Alpha" }, { id: "b", label: "Beta" }] },
+      [`GET ${BASE}/things/a`]: { title: "Alpha", columns: [{ id: "v", label: "Value" }], rows: [{ id: "r", label: "Row of A" }], cells: [] },
+    });
+    renderSurface({
+      kind: "choice_grid",
+      grids: [{ key: "things", title: "Things", list: { list_path: `${BASE}/things`, layout: "side" }, data_path: `${BASE}/things/{item}` }],
+    });
+
+    await waitFor(() => expect(screen.getByRole("rowheader", { name: "Row of A" })).toBeInTheDocument());
+    // Beside the list there is no Close: the open item is the list's selection.
+    expect(screen.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /Alpha/ })).toHaveAttribute("aria-current", "true");
+  });
+
+  it("opens the item named in the page address, links back and shows row badges", async () => {
+    globalThis.history.pushState({}, "", "/settings/acme-grid?item=u%207");
+    serve({
+      [`GET ${BASE}/access/u%207`]: {
+        title: "Ann",
+        back: { label: "Users & access", path: "/settings/users" },
+        columns: [{ id: "role", label: "Role" }],
+        rows: [{ id: "wf", label: "Invoices", badges: [{ label: "Approver: step Sign", tone: "success", path: "/registry/workflows/inv" }, { label: "Bad", path: "/api/x" }] }],
+        cells: [],
+      },
+    });
+    renderSurface({ kind: "choice_grid", grids: [{ key: "access", title: "Access", item_from_query: true, data_path: `${BASE}/access/{item}` }] });
+
+    await waitFor(() => expect(screen.getByRole("link", { name: "Users & access" })).toHaveAttribute("href", "/settings/users"));
+    expect(screen.getByRole("link", { name: "Approver: step Sign" })).toHaveAttribute("href", "/registry/workflows/inv");
+    // A badge never links to an API path.
+    expect(screen.queryByRole("link", { name: "Bad" })).not.toBeInTheDocument();
+    expect(screen.getByText("Bad")).toBeInTheDocument();
+    globalThis.history.pushState({}, "", "/");
+  });
+
+  it("shows the inherited value of the row above, resets an override and asks before a confirmed choice", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    globalThis.history.pushState({}, "", "/settings/acme-grid?item=u1");
+    serve({
+      [`GET ${BASE}/access/u1`]: {
+        revision: "r1",
+        inherited_template: "{value} (inherited)",
+        changes_filter_label: "Show only changes",
+        columns: [{ id: "role", label: "Role" }],
+        rows: [
+          { id: "company", label: "Main", expanded: true },
+          { id: "project", label: "Billing", parent: "company", expanded: true },
+          { id: "flow", label: "Invoices", parent: "project" },
+        ],
+        cells: [
+          { row: "company", column: "role", kind: "choice", options: "roles", value: "operator", editable: true },
+          { row: "project", column: "role", kind: "choice", options: "roles", value: "", editable: true, inherited_when: "", inherit_parent: true, resettable: true },
+          {
+            row: "flow",
+            column: "role",
+            kind: "choice",
+            options: "roles",
+            value: "viewer",
+            editable: true,
+            inherited_when: "",
+            inherit_parent: true,
+            resettable: true,
+            confirm: { none: "Ann is an approver here. Continue?" },
+          },
+        ],
+        choices: { roles: [{ value: "viewer", label: "Viewer" }, { value: "operator", label: "Operator" }, { value: "none", label: "No access" }] },
+      },
+      [`PUT ${BASE}/access/u1`]: { ok: true },
+    });
+    renderSurface({
+      kind: "choice_grid",
+      grids: [{ key: "access", title: "Access", item_from_query: true, data_path: `${BASE}/access/{item}`, save_path: `${BASE}/access/{item}` }],
+    });
+
+    const project = await screen.findByRole("combobox", { name: "Billing, Role" });
+    expect(project).toHaveTextContent("Operator (inherited)");
+    await user.click(screen.getByRole("combobox", { name: "Main, Role" }));
+    await user.click(screen.getByRole("option", { name: "Viewer" }));
+    expect(screen.getByRole("combobox", { name: "Billing, Role" })).toHaveTextContent("Viewer (inherited)");
+
+    // "Show only changes" keeps the changed company and the overriding workflow.
+    await user.click(screen.getByRole("checkbox", { name: "Show only changes" }));
+    expect(screen.getByRole("rowheader", { name: /Invoices/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Show only changes" }));
+
+    await user.click(screen.getByRole("combobox", { name: "Invoices, Role" }));
+    await user.click(screen.getByRole("option", { name: "No access" }));
+    const question = await screen.findByRole("alertdialog");
+    expect(question).toHaveTextContent("Ann is an approver here. Continue?");
+    await user.click(within(question).getByRole("button", { name: "Continue" }));
+    expect(screen.getByRole("combobox", { name: "Invoices, Role" })).toHaveTextContent("No access");
+
+    await user.click(screen.getByRole("button", { name: /^Reset: Invoices, Role/ }));
+    expect(screen.getByRole("combobox", { name: "Invoices, Role" })).toHaveTextContent("Viewer (inherited)");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(requests("PUT", `${BASE}/access/u1`)).toBe(1));
+    expect(bodyOf("PUT", `${BASE}/access/u1`)).toMatchObject({
+      revision: "r1",
+      changes: expect.arrayContaining([
+        { row: "company", column: "role", value: "viewer" },
+        { row: "flow", column: "role", value: "" },
+      ]),
+    });
+    globalThis.history.pushState({}, "", "/");
+  });
 });

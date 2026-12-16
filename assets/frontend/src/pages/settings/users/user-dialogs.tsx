@@ -2,7 +2,8 @@ import type { Dispatch, SetStateAction } from "react";
 import { roleLabel } from "@/lib/auth/account-role-labels";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { fallbackContext, type I18nContextValue } from "@/lib/i18n/context";
-import { DsAlert, DsCheckbox, DsDialog, DsRadio, RequiredLabel, SensitiveInput } from "@/components/shared/design-system";
+import { DsAlert, DsCheckbox, DsDialog, DsRadio, DsSelect, RequiredLabel, SensitiveInput } from "@/components/shared/design-system";
+import type { UserRoleChoice } from "@/lib/auth/module-settings-metadata";
 import { PASSWORD_MIN_LENGTH, passwordRequirements } from "@/lib/auth/password-policy";
 import { Button } from "@/components/ui/button";
 import type { UserRecord } from "@/pages/settings/shared/types";
@@ -52,6 +53,51 @@ export function UserRoleField({
           <small>{roleDescription(option, t)}</small>
         </DsRadio>
       ))}
+    </div>
+  );
+}
+
+/**
+ * The role a new person gets in the acting company: a dropdown of the system roles
+ * and the roles a module offers, with what the chosen one does in one line under it.
+ * Administrator is offered here only where it is not Global admin (the installation
+ * company offers that as its own tick, to an installation administrator).
+ */
+export function UserRoleSelect({
+  adminRoleLabel,
+  choices,
+  companyName,
+  disabled,
+  offerAdmin,
+  onChange,
+  role,
+}: Readonly<{
+  adminRoleLabel?: string;
+  choices: readonly UserRoleChoice[];
+  companyName: string;
+  disabled: boolean;
+  offerAdmin: boolean;
+  onChange: (role: string) => void;
+  role: string;
+}>) {
+  const { t } = useI18n();
+  const options = [
+    ...ROLE_OPTIONS.filter((option) => offerAdmin || option !== "admin").map((option) => ({
+      value: option,
+      label: roleLabel(option, t, adminRoleLabel),
+      description: roleDescription(option, t),
+    })),
+    ...choices.map((choice) => ({ value: choice.value, label: choice.label, description: choice.description })),
+  ];
+  const chosen = options.find((option) => option.value === role);
+  const label = companyName
+    ? t("react.settings.role_in_company", "Role in {company}", { company: companyName })
+    : t("react.settings.role", "Role");
+  return (
+    <div className="fs-field">
+      <RequiredLabel>{label}</RequiredLabel>
+      <DsSelect ariaLabel={label} disabled={disabled} id="user-role" onChange={onChange} options={options} value={chosen ? role : ""} />
+      {chosen?.description ? <span className="fs-field-helper">{chosen.description}</span> : null}
     </div>
   );
 }
@@ -144,29 +190,47 @@ function UserIdentityFields({
 export function UserEditorDialog({
   adminRoleLabel,
   authUserId,
+  companyName = "",
   editingUser,
   editor,
   editorError,
   editorMode,
+  globalAdminOffered = false,
   onClose,
+  onSetUpAccess,
   onSubmit,
+  roleChoices = [],
+  rolesElsewhere = false,
   saving,
   setEditor,
 }: Readonly<{
   adminRoleLabel?: string;
   authUserId?: string;
+  /** The acting company's name, shown in the role's label. */
+  companyName?: string;
   editingUser: UserRecord | null;
   editor: EditorState;
   editorError: string;
   editorMode: EditorMode;
+  /** An installation administrator in the installation company: Global admin is a tick. */
+  globalAdminOffered?: boolean;
   onClose: () => void;
+  /** Adds the person, then opens their access page (offered when a module has one). */
+  onSetUpAccess?: () => void;
   onSubmit: (event: React.SubmitEvent<HTMLFormElement>) => void;
+  /** Roles a module offers besides the system roles. */
+  roleChoices?: readonly UserRoleChoice[];
+  /** Roles are changed on the person's access page, not in Edit user. */
+  rolesElsewhere?: boolean;
   saving: boolean;
   setEditor: Dispatch<SetStateAction<EditorState>>;
 }>) {
   const { t } = useI18n();
   const addingUser = editorMode === "add";
   const editingUserLabel = editingUser ? userLabel(editingUser) : "user";
+  const editTitle = rolesElsewhere
+    ? t("react.settings.edit_user_value1", "Edit user {value1}", { value1: String(editingUserLabel) })
+    : t("react.settings.edit_access_for_value1", "Edit access for {value1}", { value1: String(editingUserLabel) });
   return (
     <DsDialog
       busy={saving}
@@ -193,15 +257,20 @@ export function UserEditorDialog({
             busyLabel={t("react.settings.saving", "Saving…")}
             form="user-editor"
             type="submit"
-            variant="primary"
+            variant={addingUser && onSetUpAccess ? "secondary" : "primary"}
           >
             {userEditorSubmitLabel(addingUser, t)}
           </Button>
+          {addingUser && onSetUpAccess ? (
+            <Button busy={saving} busyLabel={t("react.settings.saving", "Saving…")} onClick={onSetUpAccess} type="button" variant="primary">
+              {t("react.settings.add_and_set_up_access", "Add and set up access →")}
+            </Button>
+          ) : null}
         </>
       }
       onClose={onClose}
       open={editorMode !== "closed"}
-      title={addingUser ? t("react.settings.add_user", "Add user") : t("react.settings.edit_access_for_value1", "Edit access for {value1}", { value1: String(editingUserLabel) })}
+      title={addingUser ? t("react.settings.add_user", "Add user") : editTitle}
       variant={addingUser ? "add-user" : "edit-user"}
     >
       <form
@@ -218,6 +287,25 @@ export function UserEditorDialog({
           editor={editor}
           setEditor={setEditor}
         />
+        {addingUser ? (
+          <div className="fs-field">
+            <UserRoleSelect
+              adminRoleLabel={adminRoleLabel}
+              choices={roleChoices}
+              companyName={companyName}
+              disabled={saving || editor.globalAdmin}
+              offerAdmin={!globalAdminOffered}
+              onChange={(role) => setEditor((value) => ({ ...value, role }))}
+              role={editor.role}
+            />
+            {globalAdminOffered ? (
+              <DsCheckbox checked={editor.globalAdmin} onChange={(globalAdmin) => setEditor((value) => ({ ...value, globalAdmin }))}>
+                <strong>{t("react.settings.role_installation_admin", "Global Admin")}</strong>
+                <small>{t("react.settings.global_admin_description", "Manages the whole installation: every company, its people and settings.")}</small>
+              </DsCheckbox>
+            ) : null}
+          </div>
+        ) : rolesElsewhere ? null : (
         <fieldset className="fs-field">
           <legend className="fs-field-label fs-required-label">
             {t("react.settings.role", "Role")}<span aria-hidden="true" className="fs-required">*</span>
@@ -237,6 +325,7 @@ export function UserEditorDialog({
               {t("react.settings.changing_your_own_administrator_role_can_remove_access_to_this_page", "Changing your own administrator role can remove access to this page.")} </span>
           ) : null}
         </fieldset>
+        )}
         <fieldset className="fs-field">
           <legend className="fs-field-label">{t("react.settings.initial_controls", "Initial controls")}</legend>
           <div className="fs-control-grid">

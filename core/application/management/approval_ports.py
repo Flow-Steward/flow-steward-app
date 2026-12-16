@@ -315,6 +315,46 @@ class ApprovalAssignmentsPort:
                 workflow, step, requested, created_by=created_by
             )
 
+    def steps_of_person(self, account_id: str, user_id: str) -> list[dict[str, str]]:
+        """The Approval steps of the account's workflows that list ``user_id`` as approver.
+
+        Each item is ``{"workflow_id", "step_id", "step_name"}`` (``step_name`` is the
+        step's display name, else its id). Only the account's own live workflows are
+        read; an id that is not a user id lists nothing.
+        """
+        account = _account(account_id)
+        try:
+            user = str(uuid.UUID(_text(user_id)))
+        except ValueError:
+            return []
+        with self._connection() as conn, conn.cursor() as cur:
+            cur.execute(
+                """SELECT a.workflow_id, a.step_id,
+                          COALESCE(NULLIF(MAX(s.display_name), ''), a.step_id) AS step_name
+                     FROM public.approval_step_approvers a
+                     JOIN public.registry_workflows rw
+                       ON rw.account_id = a.account_id AND rw.workflow_id = a.workflow_id
+                     LEFT JOIN public.registry_workflow_steps s
+                       ON s.owner_workflow_id = a.workflow_id
+                      AND s.step_id = a.step_id
+                      AND s.account_id = a.account_id
+                    WHERE CAST(a.account_id AS TEXT) = %s
+                      AND a.user_id::text = %s
+                      AND rw.deleted_at IS NULL
+                    GROUP BY a.workflow_id, a.step_id
+                    ORDER BY a.workflow_id, a.step_id""",
+                (account, user),
+            )
+            rows = _rows(cur)
+        return [
+            {
+                "workflow_id": _text(row.get("workflow_id")),
+                "step_id": _text(row.get("step_id")),
+                "step_name": _text(row.get("step_name")) or _text(row.get("step_id")),
+            }
+            for row in rows
+        ]
+
     def candidates(
         self, account_id: str, *, workflow_id: str | None = None
     ) -> list[dict[str, str]]:

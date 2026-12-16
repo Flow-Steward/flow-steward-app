@@ -8,8 +8,10 @@ export type EditorState = {
   displayName: string;
   email: string;
   password: string;
-  /** One system role: a higher one already includes everything a lower one can do. */
+  /** One system role, or a role a module offers (given after the person is created). */
   role: string;
+  /** Administrator of the installation (only an installation administrator offers it). */
+  globalAdmin: boolean;
   active: boolean;
   mustChangePassword: boolean;
 };

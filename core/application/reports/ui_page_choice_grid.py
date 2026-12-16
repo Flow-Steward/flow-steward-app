@@ -13,7 +13,11 @@ mode (a toggle with the module's label) that makes the cells the module marks
 ``mode_gated`` editable.
 
 A list may set ``open_inline``: the open item's grid is then shown below the
-list instead of in its place.
+list instead of in its place; with ``layout: "side"`` it is shown beside the list.
+
+A grid without a list may set ``item_from_query``: its paths then carry the
+``{item}`` token too, filled from the page address's ``item`` parameter, so a page
+opens one item directly (another page links to it).
 
 Actions are buttons the renderer shows where the module's answer offers them by
 key: on the grid's toolbar (``grid``), on a column (``column``), on a row
@@ -64,9 +68,11 @@ _GRID_KEYS = frozenset(
         "children_path",
         "list",
         "actions",
+        "item_from_query",
     }
 )
-_LIST_KEYS = frozenset({"list_path", "empty_text", "empty_text_key", "open_inline"})
+_LIST_KEYS = frozenset({"list_path", "empty_text", "empty_text_key", "open_inline", "layout"})
+_LIST_LAYOUTS = frozenset({"below", "side"})
 _ACTION_KEYS = frozenset(
     {
         "key",
@@ -298,6 +304,7 @@ def _action(
     has_list: bool,
     api_path: ApiPath,
     api_prefix: str,
+    item_token: bool = False,
 ) -> dict[str, Any]:
     item = _mapping(value, label=f"choice_grid {grid_key} action")
     action_key = _key(item.get("key"), label=f"choice_grid {grid_key} action")
@@ -312,7 +319,7 @@ def _action(
     if method not in _METHODS:
         raise ValueError(f"{label} method must be POST or DELETE, got {method!r}")
     allowed, required = _ACTION_TOKENS[placement]
-    if not has_list:
+    if not has_list and not item_token:
         allowed = allowed - {"item"}
     action: dict[str, Any] = {
         "key": action_key,
@@ -365,7 +372,12 @@ def _grid(value: Any, *, api_path: ApiPath, api_prefix: str) -> dict[str, Any]:
     label = f"choice_grid grid {grid_key}"
     _refuse_unknown(item, _GRID_KEYS, label=label)
     has_list = item.get("list") is not None
-    tokens = frozenset({"item"}) if has_list else frozenset()
+    from_query = item.get("item_from_query", False)
+    if not isinstance(from_query, bool):
+        raise ValueError(f"{label} item_from_query must be a boolean")
+    if from_query and has_list:
+        raise ValueError(f"{label} item_from_query applies only to a grid without a list")
+    tokens = frozenset({"item"}) if has_list or from_query else frozenset()
     grid: dict[str, Any] = {
         "key": grid_key,
         "title": _text(item.get("title"), label=f"{label} title", required=True, limit=_LABEL_MAX),
@@ -374,6 +386,8 @@ def _grid(value: Any, *, api_path: ApiPath, api_prefix: str) -> dict[str, Any]:
     title_key = _text(item.get("title_key"), label=f"{label} title_key")
     if title_key:
         grid["title_key"] = title_key
+    if from_query:
+        grid["item_from_query"] = True
     for name, needed in (("data_path", True), ("save_path", False), ("children_path", False)):
         if item.get(name) is None and not needed:
             continue
@@ -401,10 +415,20 @@ def _grid(value: Any, *, api_path: ApiPath, api_prefix: str) -> dict[str, Any]:
             if not isinstance(listing["open_inline"], bool):
                 raise ValueError(f"{label} list open_inline must be a boolean")
             grid_list["open_inline"] = listing["open_inline"]
+        if "layout" in listing:
+            layout = _text(listing.get("layout"), label=f"{label} list layout")
+            if layout not in _LIST_LAYOUTS:
+                raise ValueError(f"{label} list layout must be one of {sorted(_LIST_LAYOUTS)}")
+            grid_list["layout"] = layout
         grid["list"] = grid_list
     actions = [
         _action(
-            entry, grid_key=grid_key, has_list=has_list, api_path=api_path, api_prefix=api_prefix
+            entry,
+            grid_key=grid_key,
+            has_list=has_list,
+            api_path=api_path,
+            api_prefix=api_prefix,
+            item_token=from_query,
         )
         for entry in (
             []

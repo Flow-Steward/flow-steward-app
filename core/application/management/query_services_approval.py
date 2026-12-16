@@ -12,7 +12,11 @@ from core.application.jobs.workflow_identity import resolve_job_workflow_id
 from core.application.reports.ui_projection_artifacts import project_artifact_handle_values
 from core.application.workflows.approval_review import REVIEW_PAYLOAD_KEY
 
-from .approval_assignees import job_workflow_ids, read_step_assignment
+from .approval_assignees import (
+    assigned_approver_of_step,
+    job_workflow_ids,
+    read_step_assignment,
+)
 from .approval_decision_service import ApprovalDecisionService
 from .guards import (
     ACCESS_DENIED_MESSAGE,
@@ -65,6 +69,21 @@ def _gate_assignment(
     except Exception as exc:
         logger.warning("Could not read the approvers of job %s: %s", job.get("id"), exc)
         return None
+
+
+def _approver_of_waiting_step(bl: Any, scope: ScopeContext, job: dict[str, Any]) -> bool:
+    """Whether the caller is an assigned approver of the step ``job`` waits on."""
+    try:
+        return assigned_approver_of_step(
+            getattr(bl, "conn", None),
+            scope,
+            workflow_ids=job_workflow_ids(job),
+            step_id=job.get("current_step_id"),
+            account_id=job.get("account_id"),
+        ) and str(job.get("account_id") or scope.account_id or "") == str(scope.account_id or "")
+    except Exception as exc:
+        logger.warning("Could not read the approvers of job %s: %s", job.get("id"), exc)
+        return False
 
 
 class ApprovalQueryService:
@@ -130,9 +149,17 @@ class ApprovalQueryService:
         job = self._require_job(bl, str(job_id))
         resolved = self._scope(scope, project_id=job.get("project_id"))
         project = self._project(bl, job.get("project_id"))
-        if project:
-            require_project_access(resolved, project)
-        self._require_job_workflow_access(resolved, job)
+        approver_only = False
+        try:
+            if project:
+                require_project_access(resolved, project)
+            self._require_job_workflow_access(resolved, job)
+        except ServiceForbiddenError:
+            # An assigned approver of the step the job waits on reads this gate, and
+            # only it, even where their places do not reach the run.
+            if not _approver_of_waiting_step(bl, resolved, job):
+                raise
+            approver_only = True
 
         if str(job.get("status") or "").strip() != "awaiting_approval":
             raise ServiceConflictError(
@@ -207,6 +234,26 @@ class ApprovalQueryService:
         )
         # Read before the token serializer narrows the payload: the gate's step id.
         assignment = _gate_assignment(bl, resolved, job, payload)
+        if approver_only:
+            gate_step = (
+                str((payload or {}).get("step_id") or "").strip()
+                if isinstance(payload, dict)
+                else ""
+            )
+            # A gate of another step than the one the person is listed on is not theirs.
+            if (
+                gate_step
+                and gate_step != str(job.get("current_step_id") or "").strip()
+                and not assigned_approver_of_step(
+                    getattr(bl, "conn", None),
+                    resolved,
+                    workflow_ids=job_workflow_ids(job),
+                    step_id=gate_step,
+                    account_id=job.get("account_id"),
+                )
+            ):
+                raise ServiceForbiddenError(ACCESS_DENIED_MESSAGE)
+            assignment = {**(assignment or {}), "can_decide": True}
         if _is_token_principal(resolved):
             payload = serialize_token_approval_payload(payload)
 
