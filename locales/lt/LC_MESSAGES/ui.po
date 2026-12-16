@@ -12985,6 +12985,9 @@ msgstr "Laukui {field} kol kas nėra ką pasirinkti."
 msgid "react.settings.reference_search_failed"
 msgstr "Nepavyko įkelti parinkčių. Pakeiskite paieškos užklausą ir bandykite dar kartą."
 
+msgid "react.settings.role_group_default"
+msgstr "Numatytieji vaidmenys"
+
 msgid "react.settings.role_in_company"
 msgstr "Vaidmuo įmonėje {company}"
 

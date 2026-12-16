@@ -52,7 +52,7 @@ export function userAccessExtension(pages: readonly SettingsPageRecord[]): UserA
 }
 
 /** A role a module offers when a person is added; Core creates them with `baseRole` first. */
-export type UserRoleChoice = { baseRole: "operator" | "viewer"; description: string; label: string; value: string };
+export type UserRoleChoice = { baseRole: "operator" | "viewer"; description: string; group: string; label: string; value: string };
 
 export function normalizeUserRoleChoices(payload: unknown, reserved: readonly string[]): UserRoleChoice[] {
   const record = payload && typeof payload === "object" && !Array.isArray(payload) ? (payload as Record<string, unknown>) : {};
@@ -68,6 +68,7 @@ export function normalizeUserRoleChoices(payload: unknown, reserved: readonly st
     choices.push({
       baseRole: item.base_role === "operator" ? "operator" : "viewer",
       description: typeof item.description === "string" ? item.description.trim() : "",
+      group: typeof item.group === "string" ? item.group.trim() : "",
       label,
       value,
     });

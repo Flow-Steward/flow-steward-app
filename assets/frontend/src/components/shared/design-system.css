@@ -679,6 +679,18 @@ code.fs-code-value { font-family: var(--ff-code); font-size: var(--fs-type-code-
 .fs-select-menu-searchable { display: flex; flex-direction: column; overflow: hidden; }
 .fs-search.fs-select-search { flex-shrink: 0; width: auto; margin: var(--fs-space-1); }
 .fs-select-options { display: grid; min-height: 0; overflow: auto; }
+/* A heading over a group of options; a later group starts under a thin rule. */
+.fs-select-group {
+  display: block;
+  padding: var(--fs-space-1) var(--fs-space-2) 2px;
+  color: var(--fs-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.fs-select-group:empty { padding: 0; }
+.fs-select-group.is-separated { margin-top: var(--fs-space-1); border-top: 1px solid var(--fs-border-subtle); padding-top: var(--fs-space-2); }
 
 .fs-select-option,
 .fs-combo-option,

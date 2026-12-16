@@ -7,7 +7,7 @@ import { firstStringFromUnknownValue, isTruthy } from "@/lib/utils/unknown-value
  * the renderer shows the label, never the stored value. A field that refers to
  * other records (`options_path`) loads the same shape from a same-origin API path.
  */
-export type ChoiceOption = Pick<DsOption, "description" | "label" | "value">;
+export type ChoiceOption = Pick<DsOption, "description" | "group" | "label" | "value">;
 
 function optionText(value: unknown): string {
   return firstStringFromUnknownValue([value, ""]).trim();
@@ -27,10 +27,12 @@ export function normalizeChoiceOption(value: unknown): ChoiceOption | null {
     return null;
   }
   const description = optionText(record.description);
+  const group = optionText(record.group);
   return {
     label: optionText(record.label) || optionValue,
     value: optionValue,
     ...(description ? { description } : {}),
+    ...(group ? { group } : {}),
   };
 }
 

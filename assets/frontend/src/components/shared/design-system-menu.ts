@@ -6,7 +6,8 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 
 /** `icon` is a small mark drawn before the label (an extension's logo tile). */
-export type DsOption = { value: string; label: string; description?: string; disabled?: boolean; icon?: ReactNode };
+/** `group` puts the option under a heading; options of one group are listed together. */
+export type DsOption = { value: string; label: string; description?: string; disabled?: boolean; icon?: ReactNode; group?: string };
 
 export function createActiveIndexMover(
   optionCount: number,

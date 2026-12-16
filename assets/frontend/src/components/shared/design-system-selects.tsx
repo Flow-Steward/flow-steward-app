@@ -1,6 +1,6 @@
 import { useI18n } from "@/lib/i18n/useI18n";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Plus, Search, X } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
 import { filterRangeParts, filterRangeValue } from "@/components/shared/filter-range";
@@ -316,12 +316,18 @@ export function DsSelect({
               Select spec says its option rows follow. Without it an empty menu
               opens as a bare strip. */}
           {filteredOptions.length === 0 ? <span className="fs-combo-empty">{query.trim() ? t("react.shared.no_results", "No results") : emptyLabel}</span> : null}
-          {filteredOptions.map((option, index) => (
+          {filteredOptions.map((option, index) => {
+            const group = option.group || "";
+            const startsGroup = group !== (index > 0 ? filteredOptions[index - 1].group || "" : "");
+            return (
+            <Fragment key={option.value}>
+            {startsGroup ? (
+              <span aria-hidden="true" className={`fs-select-group${index > 0 ? " is-separated" : ""}`} role="presentation">{group}</span>
+            ) : null}
             <button
               aria-selected={option.value === value}
               className="fs-select-option"
               disabled={option.disabled}
-              key={option.value}
               onClick={() => {
                 if (disabled || option.disabled) return;
                 onChange(option.value);
@@ -336,7 +342,9 @@ export function DsSelect({
             >
               <span className="fs-select-option-title" title={option.label}>{option.icon ? <span className="fs-select-option-icon">{option.icon}</span> : null}{option.label}</span><Check className="fs-select-check" aria-hidden="true" />
             </button>
-          ))}
+            </Fragment>
+            );
+          })}
           </div>
         </div>,
         document.body,

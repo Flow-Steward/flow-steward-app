@@ -81,13 +81,18 @@ export function UserRoleSelect({
   role: string;
 }>) {
   const { t } = useI18n();
+  // When the offered roles come in groups, the built-in ones head the list as the first group.
+  const builtInGroup = choices.some((choice) => choice.group) ? t("react.settings.role_group_default", "Default roles") : undefined;
+  const offered = choices.map((choice) => ({ value: choice.value, label: choice.label, description: choice.description, group: choice.group || builtInGroup }));
   const options = [
     ...ROLE_OPTIONS.filter((option) => offerAdmin || option !== "admin").map((option) => ({
       value: option,
       label: roleLabel(option, t, adminRoleLabel),
       description: roleDescription(option, t),
+      group: builtInGroup,
     })),
-    ...choices.map((choice) => ({ value: choice.value, label: choice.label, description: choice.description })),
+    ...offered.filter((option) => option.group === builtInGroup),
+    ...offered.filter((option) => option.group !== builtInGroup),
   ];
   const chosen = options.find((option) => option.value === role);
   const label = companyName
