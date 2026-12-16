@@ -789,6 +789,16 @@ account, a secret that signs every request, or a long-lived API key or token is 
 `static_secret` or `api_key` connection, where the extension requests and caches
 any token itself. None of them needs a Core change for a new provider.
 
+When no page ships a `connection_form` for a connection type, Core adds a
+**Connection** page with a standard form drawn from the type's `config_schema` and
+`secret_schema`: text, number, yes/no, choice and list-of-text settings, defaults,
+fixed (`const`) settings, and fields required only for one choice (`allOf` with
+`if`/`then`). Give every property a `title` and a `description`; they are the form's
+labels and help. Core adds no form for an OAuth type, for a type a
+`project_connection_secrets_save` action already creates, or when a required
+property has another shape, such as an object. Ship your own `connection_form` when
+you need a test button, sections or presets.
+
 Runtime handlers should read only the connection-scoped secret values they need
 from `action.target.connection.secrets`.
 
