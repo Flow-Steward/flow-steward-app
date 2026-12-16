@@ -394,7 +394,7 @@ that grid alone), `notices` (optionally `mode_gated` or conditional), further Sa
 buttons (`save_options`, sent as `option`), a `save_confirm` question and
 `searchable: false`. Save then sends `{"revision", "changes", "fields", "mode",
 "option"}` (only the keys the answer uses), and the module decides. A grid's
-answer may draw up to four `sections` instead of its own cells, each a table with
+answer may draw up to 32 `sections` instead of its own cells, each a table with
 its own `key`, `title`, `columns`, `rows` and `cells`, saved together by one Save
 (a change then names its `section`); a row may carry a `group` label drawn once,
 in a leading column; a column may carry a `mode_label` (a toggle on that column
@@ -412,7 +412,12 @@ differs from what was loaded is marked), be `collapsible` (folded under its titl
 effect cell then names its `section`). A row may name `open_item` (with
 `open_label`): its button opens that item of the same list in place of the open
 one, disabled while there are unsaved changes. A save answer may carry `notice`,
-shown in place of the default confirmation. A list answer may offer `searchable: true` and
+shown in place of the default confirmation. A `choice` cell may carry `effects` (by
+value, as a field's: choosing the value sets the cells they name at once; leaving a
+column's mode sets them again in that column). A row may name the sections it
+`expands`, with `expand_label` and `expand_hint`: its toggle shows them, one row of
+the answer at a time, and such a section is hidden while its row is not expanded;
+an answer draws up to 32 sections. A list answer may offer `searchable: true` and
 `filters` (`{"id", "label", "options"}`, matched against each item's
 `filter_values`); a row of the list opens its item on click unless the item says
 `openable: false`. Actions

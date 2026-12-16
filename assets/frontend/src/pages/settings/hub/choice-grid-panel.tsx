@@ -1,5 +1,5 @@
 import { useI18n } from "@/lib/i18n/useI18n";
-import { ArrowLeft, Check, ChevronDown, ChevronRight, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, ChevronRight, Pencil, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -21,10 +21,13 @@ import { fetchJson } from "@/lib/http/client";
 import { ignoreAsyncResult } from "@/lib/utils/async";
 import { choiceLabel, type ChoiceOption } from "@/pages/settings/hub/choice-options";
 import {
+  applyEffect,
   cellEditable,
+  changedCellEffects,
   cellKey,
   chosenValues,
   conditionHolds,
+  expandableSections,
   fieldEffect,
   fieldValueEmpty,
   fieldValueText,
@@ -78,7 +81,10 @@ import { RegisteredPageUnavailable } from "@/pages/settings/hub/resource-report-
  * heading (`mode_toggle`), and a row may open another item of the list
  * (`open_item`, its button labelled `open_label`). A field's effects may set the
  * cells of a section (`section` on each effect cell), and `save_confirm_when`
- * may name a field and its values instead of a section.
+ * may name a field and its values instead of a section. A `choice` cell may carry
+ * `effects` too (by value, as a field's), and a row may name sections it `expands`:
+ * its toggle (`expand_label`, `expand_hint`) shows them, one row at a time; such a
+ * section is hidden while its row is not expanded.
  */
 
 type Message = { text: string; tone: "danger" | "success" };
@@ -109,18 +115,9 @@ function initialFieldValues(fields: readonly ChoiceGridFormField[]): Record<stri
 }
 
 /** The cell changes the fields' current choices set, against the answered cells. */
-function effectChanges(data: ChoiceGridData, values: Readonly<Record<string, ChoiceGridFieldValue>>, base: ReadonlyMap<string, boolean | string>) {
+function effectChanges(data: ChoiceGridData, values: Readonly<Record<string, ChoiceGridFieldValue>>, base: ReadonlyMap<string, boolean | string>, columns?: ReadonlySet<string>) {
   const next = new Map(base);
-  for (const field of data.fields) {
-    const effect = fieldEffect(field, values[field.key] ?? "");
-    for (const cell of effect?.cells ?? []) {
-      const key = cellKey(cell.row, cell.column, cell.section);
-      const cells = cell.section ? data.sections.find((section) => section.key === cell.section)?.cells : data.cells;
-      if (!cells?.has(key)) continue;
-      if (cells.get(key)?.value === cell.value) next.delete(key);
-      else next.set(key, cell.value);
-    }
-  }
+  for (const field of data.fields) applyEffect(data, next, fieldEffect(field, values[field.key] ?? ""), columns);
   return next;
 }
 
@@ -393,8 +390,10 @@ function GridTable({
   onAction,
   onChange,
   onColumnMode,
+  onExpand,
   onOpenItem,
   onToggle,
+  expandedRow,
   openLocked,
   search,
   source,
@@ -416,6 +415,10 @@ function GridTable({
   /** Opens another item of the list (a row's `open_item`); absent outside a list. */
   onOpenItem?: (row: ChoiceGridRow) => void;
   onToggle: (row: ChoiceGridRow) => void;
+  /** The row expanded now (`section:row`), whose `expands` sections are shown. */
+  expandedRow: string;
+  /** Expands a row (or folds it when it is the expanded one). */
+  onExpand: (row: ChoiceGridRow) => void;
   /** Unsaved changes keep the rows' `open_item` buttons disabled. */
   openLocked: boolean;
   search: string;
@@ -513,6 +516,20 @@ function GridTable({
                       {row.description ? <span>{row.description}</span> : null}
                     </span>
                     {loadingChildren.has(row.id) ? <DsLoader variant="orbit-inline" /> : null}
+                    {row.expands.length ? (
+                      <button
+                        aria-expanded={expandedRow === `${source.key}:${row.id}`}
+                        aria-label={`${row.expandLabel || row.label}: ${row.label}`}
+                        className={expandedRow === `${source.key}:${row.id}` ? "fs-button sm primary" : "fs-button sm ghost"}
+                        disabled={disabled}
+                        onClick={() => onExpand(row)}
+                        title={row.expandHint || row.expandLabel || undefined}
+                        type="button"
+                      >
+                        <Pencil aria-hidden="true" />
+                        {row.expandLabel}
+                      </button>
+                    ) : null}
                     {row.openItem && onOpenItem ? (
                       <button className="fs-button sm ghost" disabled={disabled || openLocked} onClick={() => onOpenItem(row)} type="button">
                         {row.openLabel || row.label}
@@ -636,6 +653,8 @@ function GridSection({
   const { t } = useI18n();
   const searchId = useId();
   const [folded, setFolded] = useState<Set<string>>(new Set());
+  // The row whose `expands` sections are shown, as `[section, row]` JSON; one at a time.
+  const [expandedRow, setExpandedRow] = useState("");
   const [data, setData] = useState<ChoiceGridData | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -733,8 +752,15 @@ function GridSection({
   function toggleColumnMode(column: ChoiceGridColumn) {
     if (!data) return;
     if (columnModes.has(column.id)) {
-      // Leaving a column's mode drops what only it allowed: its edited cells and its fields.
-      setChanges((current) => new Map([...current].filter(([key]) => changeTarget(key).column !== column.id)));
+      // Leaving a column's mode drops what only it allowed: its edited cells and its
+      // fields. What the chosen values set in it (their effects) is set again.
+      setChanges((current) => {
+        const kept = new Map([...current].filter(([key]) => changeTarget(key).column !== column.id));
+        const only = new Set([column.id]);
+        const next = effectChanges(data, fieldValues, kept, only);
+        for (const effect of changedCellEffects(data, kept)) applyEffect(data, next, effect, only);
+        return next;
+      });
       setFieldValues((current) => {
         const values = { ...current };
         for (const field of data.fields) if (field.columnMode === column.id) values[field.key] = field.value;
@@ -789,12 +815,15 @@ function GridSection({
   function change(section: string, row: ChoiceGridRow, column: ChoiceGridColumn, value: boolean | string) {
     const key = cellKey(row.id, column.id, section);
     const cells = section ? data?.sections.find((candidate) => candidate.key === section)?.cells : data?.cells;
-    const original = cells?.get(key)?.value;
+    const cell = cells?.get(key);
+    const original = cell?.value;
     setMessage(null);
     setChanges((current) => {
       const next = new Map(current);
       if (value === original) next.delete(key);
       else next.set(key, value);
+      // A choice with effects sets the cells they name at once, as a field's do.
+      if (data && cell?.kind === "choice" && typeof value === "string") applyEffect(data, next, cell.effects[value]);
       return next;
     });
   }
@@ -890,6 +919,11 @@ function GridSection({
         onColumnMode={toggleColumnMode}
         onOpenItem={onOpenItem ? (row) => onOpenItem(row.openItem, row.label) : undefined}
         onToggle={toggle}
+        expandedRow={expandedRow ? `${(JSON.parse(expandedRow) as [string, string]).join(":")}` : ""}
+        onExpand={(row) => {
+          const key = JSON.stringify([source.key, row.id]);
+          setExpandedRow((current) => (current === key ? "" : key));
+        }}
         openLocked={dirty}
         search={source.key ? "" : search}
         source={source}
@@ -921,7 +955,12 @@ function GridSection({
   if (loaderShown) {
     body = <article className="fs-card fs-table-card"><div className="fs-table-state"><DsLoader variant="wide-block" /></div></article>;
   } else if (data && sectioned) {
-    body = data.sections.map((section) => {
+    const expandable = expandableSections(data);
+    const [expandedSection, expandedId] = expandedRow ? (JSON.parse(expandedRow) as [string, string]) : ["", ""];
+    const shownByRow = new Set(
+      data.sections.find((section) => section.key === expandedSection)?.rows.find((row) => row.id === expandedId)?.expands ?? [],
+    );
+    body = data.sections.filter((section) => !expandable.has(section.key) || shownByRow.has(section.key)).map((section) => {
       const isFolded = section.collapsible && folded.has(section.key);
       const heading = section.collapsible ? (
         <button aria-expanded={!isFolded} className="fs-choice-grid-fold" onClick={() => toggleFolded(section.key)} type="button">

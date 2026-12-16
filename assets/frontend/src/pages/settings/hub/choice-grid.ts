@@ -113,6 +113,11 @@ export type ChoiceGridRow = Omit<ChoiceGridColumn, "modeLabel" | "shownIfChosen"
   /** A label shared by consecutive rows, drawn once in a leading column. */
   group: string;
   hasChildren: boolean;
+  /** Sections shown only while this row is expanded (its toggle button; one row at a time). */
+  expands: string[];
+  /** The toggle's name and its hint. */
+  expandLabel: string;
+  expandHint: string;
   /** An item of the same list the row's button opens in place of the open one. */
   openItem: string;
   /** The label of that button. */
@@ -155,6 +160,8 @@ export type ChoiceGridCell = {
   inheritedWhen: boolean | string;
   kind: ChoiceGridCellKind;
   modeGated: boolean;
+  /** What choosing a value of a `choice` cell sets, as a field's effects do (by value). */
+  effects: Record<string, ChoiceGridEffect>;
   /** The name of the choice set (in `choices`) a `choice` cell offers. */
   options: string;
   value: boolean | string;
@@ -243,7 +250,7 @@ const PLACEMENT_TOKENS: Record<ChoiceGridPlacement, string[]> = {
 /** Bounds of one answer: more than this is cut, never drawn. */
 const MAX_COLUMNS = 100;
 const MAX_ROWS = 5000;
-const MAX_SECTIONS = 4;
+const MAX_SECTIONS = 32;
 const MAX_FILTERS = 8;
 
 function text(value: unknown): string {
@@ -507,6 +514,9 @@ function normalizeRow(value: unknown): ChoiceGridRow | null {
     expanded: record.expanded === true,
     group: text(record.group),
     hasChildren: record.has_children === true,
+    expands: keys(record.expands),
+    expandLabel: text(record.expand_label),
+    expandHint: text(record.expand_hint),
     openItem: firstStringFromUnknownValue([record.open_item, ""]).trim(),
     openLabel: text(record.open_label),
     parent: firstStringFromUnknownValue([record.parent, ""]).trim(),
@@ -572,6 +582,7 @@ function normalizeCells(value: unknown): Map<string, ChoiceGridCell> {
     const checkKind = kind === "check" || kind === "mark";
     cells.set(cellKey(row, column), {
       editable: (kind === "check" || kind === "choice") && record.editable === true,
+      effects: kind === "choice" ? normalizeEffects(record.effects, new Map()) : {},
       inherited: text(record.inherited),
       inheritedWhen: record.inherited_when === undefined ? (checkKind ? false : "") : scalar(record.inherited_when),
       kind,
@@ -889,4 +900,53 @@ export function rowGroups(rows: readonly ChoiceGridRow[]): { label: string; rows
     else groups.push({ label: row.group, rows: [row] });
   }
   return groups;
+}
+
+/** The answered cells an effect cell names: the answer's own, or a section's. */
+function effectTarget(data: ChoiceGridData, section: string): ReadonlyMap<string, ChoiceGridCell> | undefined {
+  return section ? data.sections.find((candidate) => candidate.key === section)?.cells : data.cells;
+}
+
+/**
+ * Apply an effect to the unsaved changes: each cell it names takes its value, kept as
+ * a change only while it differs from the answered value. `columns`, when given,
+ * limits it to the cells of those columns.
+ */
+export function applyEffect(
+  data: ChoiceGridData,
+  changes: Map<string, boolean | string>,
+  effect: ChoiceGridEffect | null | undefined,
+  columns?: ReadonlySet<string>,
+): Map<string, boolean | string> {
+  for (const cell of effect?.cells ?? []) {
+    if (columns && !columns.has(cell.column)) continue;
+    const key = cellKey(cell.row, cell.column, cell.section);
+    const cells = effectTarget(data, cell.section);
+    if (!cells?.has(key)) continue;
+    if (cells.get(key)?.value === cell.value) changes.delete(key);
+    else changes.set(key, cell.value);
+  }
+  return changes;
+}
+
+/** Every choice cell with effects whose value is changed now, with its effect. */
+export function changedCellEffects(data: ChoiceGridData, changes: ReadonlyMap<string, boolean | string>): ChoiceGridEffect[] {
+  const effects: ChoiceGridEffect[] = [];
+  const collect = (cells: ReadonlyMap<string, ChoiceGridCell>) =>
+    cells.forEach((cell, key) => {
+      const value = changes.get(key);
+      if (cell.kind === "choice" && typeof value === "string" && cell.effects[value]) effects.push(cell.effects[value]);
+    });
+  collect(data.cells);
+  data.sections.forEach((section) => collect(section.cells));
+  return effects;
+}
+
+/** The sections some row expands: each is shown only while that row is expanded. */
+export function expandableSections(data: ChoiceGridData): Set<string> {
+  const keys = new Set<string>();
+  const add = (rows: readonly ChoiceGridRow[]) => rows.forEach((row) => row.expands.forEach((key) => keys.add(key)));
+  add(data.rows);
+  data.sections.forEach((section) => add(section.rows));
+  return keys;
 }

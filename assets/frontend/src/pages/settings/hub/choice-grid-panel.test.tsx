@@ -873,3 +873,106 @@ describe("choice_grid checklists, folded sections and linked items", () => {
     expect(requests("GET", `${BASE}/people/u1~b`)).toBe(1);
   });
 });
+
+function expandingCard() {
+  const ticks = (key: string, column: string, low: boolean) => ({
+    key,
+    title: `Detail ${key}`,
+    row_header: "Entry",
+    group_header: "Area",
+    columns: [{ id: column, label: "On", mode_label: "Adjust" }],
+    rows: [
+      { id: "a.read", label: "Read things", group: "Things" },
+      { id: "a.write", label: "Write things", group: "Things" },
+    ],
+    cells: [
+      { row: "a.read", column, kind: "check", value: true, editable: true, mode_gated: true },
+      { row: "a.write", column, kind: "check", value: !low, editable: true, mode_gated: true },
+    ],
+  });
+  const effects = (section: string, column: string) => ({
+    low: { cells: [{ section, row: "a.read", column, value: true }, { section, row: "a.write", column, value: false }] },
+    high: { cells: [{ section, row: "a.read", column, value: true }, { section, row: "a.write", column, value: true }] },
+    none: { cells: [{ section, row: "a.read", column, value: false }, { section, row: "a.write", column, value: false }] },
+  });
+  return {
+    revision: "x1",
+    sections: [
+      {
+        key: "spots",
+        title: "Spots",
+        row_header: "Spot",
+        columns: [{ id: "level", label: "Level" }],
+        rows: [
+          { id: "n", label: "North", expands: ["detail_n", "extra_n"], expand_label: "Adjust", expand_hint: "Show North in detail" },
+          { id: "s", label: "South", expands: ["detail_s"], expand_label: "Adjust", expand_hint: "Show South in detail" },
+        ],
+        cells: [
+          { row: "n", column: "level", kind: "choice", value: "low", options: "levels", editable: true, effects: effects("detail_n", "on_n") },
+          { row: "s", column: "level", kind: "choice", value: "high", options: "levels", editable: true, effects: effects("detail_s", "on_s") },
+        ],
+      },
+      ticks("detail_n", "on_n", true),
+      { key: "extra_n", title: "More of North", row_header: "Part", columns: [{ id: "v", label: "Value" }], rows: [{ id: "x", label: "X" }], cells: [{ row: "x", column: "v", kind: "text", value: "1" }] },
+      ticks("detail_s", "on_s", false),
+    ],
+    choices: { levels: [{ value: "none", label: "None" }, { value: "low", label: "Low" }, { value: "high", label: "High" }] },
+    fields: [{ key: "name_n", label: "New name", type: "text", required: true, column_mode: "on_n", value: "" }],
+  };
+}
+
+describe("choice_grid choice effects and expanding rows", () => {
+  beforeEach(() => {
+    mockedFetchJson.mockReset();
+  });
+
+  it("expands one row's sections at a time and a row's choice sets their cells at once", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    serve({ [`GET ${BASE}/people`]: FILTERED_PEOPLE, [`GET ${BASE}/people/u1`]: expandingCard(), [`PUT ${BASE}/people/u1`]: { ok: true } });
+    renderSurface(SECTION_SURFACE);
+    await waitFor(() => expect(screen.getByRole("rowheader", { name: "Ann" })).toBeInTheDocument());
+    await user.click(screen.getByRole("rowheader", { name: "Ann" }));
+
+    const north = await screen.findByRole("button", { name: "Adjust: North" });
+    expect(north).toHaveAttribute("title", "Show North in detail");
+    expect(north).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("table", { name: "Detail detail_n" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "More of North" })).not.toBeInTheDocument();
+
+    await user.click(north);
+    const detail = await screen.findByRole("table", { name: "Detail detail_n" });
+    expect(screen.getByRole("table", { name: "More of North" })).toBeInTheDocument();
+    expect(within(detail).getByRole("columnheader", { name: "Area" })).toBeInTheDocument();
+    expect(within(detail).getByRole("img", { name: "Read things, On: Yes" })).toBeInTheDocument();
+    expect(within(detail).queryByRole("img", { name: "Write things, On: Yes" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("combobox", { name: "North, Level" }));
+    await user.click(screen.getByRole("option", { name: "High" }));
+    await waitFor(() => expect(within(detail).getByRole("img", { name: "Write things, On: Yes" })).toBeInTheDocument());
+
+    await user.click(within(detail).getByRole("button", { name: "Adjust: On" }));
+    await user.click(within(detail).getByRole("checkbox", { name: "Read things, On" }));
+    await user.type(screen.getByLabelText(/^New name/), "Mid");
+    await user.click(within(detail).getByRole("button", { name: "Adjust: On" }));
+    // Leaving the column's mode keeps what the row's choice set there.
+    await waitFor(() => expect(within(detail).getByRole("img", { name: "Read things, On: Yes" })).toBeInTheDocument());
+    expect(within(detail).getByRole("img", { name: "Write things, On: Yes" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Adjust: South" }));
+    await waitFor(() => expect(screen.getByRole("table", { name: "Detail detail_s" })).toBeInTheDocument());
+    expect(screen.queryByRole("table", { name: "Detail detail_n" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(bodyOf("PUT", `${BASE}/people/u1`)).toEqual({
+        revision: "x1",
+        changes: [
+          { section: "spots", row: "n", column: "level", value: "high" },
+          { section: "detail_n", row: "a.write", column: "on_n", value: true },
+        ],
+        column_modes: [],
+        fields: {},
+      }),
+    );
+  });
+});
