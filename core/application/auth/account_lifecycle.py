@@ -570,23 +570,25 @@ class AccountsPort:
 
         The invitation is Core's own (ADR 0085, ``account_invitations``): the person
         joins only by accepting its single-use link, the answer never says whether the
-        address belongs to someone, and a renewed invitation replaces the old link. It
-        speaks for the caller, and Core keeps an invitation open only while its inviter
-        is an active administrator of the account, so the caller must be one there
-        too: an installation administrator who is not is refused with
-        :class:`InvitationNotAllowedError` (a ``PermissionError``) and nothing is
-        stored. ``role`` is ``admin``, ``operator`` or ``viewer``.
+        address belongs to someone, one pending invitation per company and address
+        (a renewed one replaces the old link), and it expires. It names the caller as
+        its inviter. The installation administrator, who already creates company
+        administrators, invites into any active company without being an
+        administrator there: Core keeps an invitation open while its inviter is an
+        active administrator of the company or of the installation account (ADR 0085,
+        2026-12-16 amendment). The company's administrators see and may cancel it like
+        their own. ``role`` is ``admin``, ``operator`` or ``viewer``.
 
         The answer is the invitation service's: ``delivery`` is ``"email"`` when system
         email sent the link, else ``"link"`` with ``invitation_link`` shown once for the
         caller to deliver. ``link_base`` is the origin the link points to when no public
-        URL is configured. Refusals: ``LookupError`` for an unknown account,
+        URL is configured. Refusals: :class:`InstallationAdminRequiredError` for anyone
+        but the installation administrator, ``LookupError`` for an unknown account,
         ``ValueError`` for a disabled account, an invalid address or role; the
         invitation service's own refusals (too many invitations, storage unavailable)
         keep its ``status_code``. The audit entry ``account_member_invite`` is written
-        by the invitation service.
+        by the invitation service, naming the inviter.
         """
-        from core.application.auth.membership_roles import is_account_admin
         from core.application.auth.user_admin.account_invitations import (
             AccountInvitationService,
         )
@@ -598,14 +600,8 @@ class AccountsPort:
         account = self._active_account(store, account_id)
         target = account["account_id"]
         inviter = _text(caller.get("id")) if isinstance(caller, Mapping) else ""
-        with store.conn.cursor() as cur:
-            allowed = bool(inviter) and is_account_admin(cur, inviter, target)
-        if not allowed:
-            name = _text(account.get("display_name")) or target
-            raise InvitationNotAllowedError(
-                f"Only an administrator of {name} can invite people to it. "
-                "Become one there first, or ask one of its administrators."
-            )
+        if not inviter:
+            raise InstallationAdminRequiredError("The installation administrator has no id")
         base = _text(link_base) or _text(
             self._public_base_url() if self._public_base_url is not None else ""
         )
@@ -637,17 +633,12 @@ class AccountsPort:
             return [dict(row) for row in sent_invitations(cur, target)]
 
 
-class InvitationNotAllowedError(PermissionError):
-    """The caller may not invite to the account: they are not an administrator there."""
-
-
 __all__ = [
     "ACCOUNT_COUNT_PAGE",
     "AccountAlreadyExistsError",
     "AccountNotFoundError",
     "AccountsPort",
     "InstallationAdminRequiredError",
-    "InvitationNotAllowedError",
     "count_active_accounts",
     "create_account_within_limit",
     "disable_account",

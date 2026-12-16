@@ -15,6 +15,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from core.application.auth.installation_admin import INSTALLATION_ACCOUNT_ID
 from core.application.auth.permissions import ADMIN_ROLE, highest_system_role
 from core.infrastructure.db.membership_role_reader import (
     MEMBERSHIP_ROLE_SQL,
@@ -207,18 +208,23 @@ def revoke_account_access(cur: Any, *, user_id: str, account_id: str, reason: st
     return revoked_sessions
 
 
-#: Whether the inviter of invitation ``i`` is still an active administrator of its
-#: account (ADR 0085, C4): an invitation speaks for one.
+#: Whether invitation ``i`` still speaks for an administrator (ADR 0085, C4): its
+#: inviter is an active administrator of its account, or of the installation account
+#: (the installation administrator, who already creates company administrators, may
+#: invite into any active company; ADR 0085, 2026-12-16). Binds one ``%s``: the
+#: installation account (:data:`INVITER_IS_ADMIN_PARAMS`).
 INVITER_IS_ADMIN_PREDICATE = """EXISTS (
     SELECT 1
       FROM user_account_memberships AS im
       JOIN roles AS ir ON ir.id = im.role_id
       JOIN users AS iu ON iu.id = im.user_id
      WHERE im.user_id = i.invited_by
-       AND im.account_id = i.account_id
+       AND (im.account_id = i.account_id OR CAST(im.account_id AS TEXT) = %s)
        AND ir.key = 'admin'
        AND iu.is_active
        AND iu.deleted_at IS NULL)"""
+#: The value :data:`INVITER_IS_ADMIN_PREDICATE` binds.
+INVITER_IS_ADMIN_PARAMS: tuple[str] = (str(INSTALLATION_ACCOUNT_ID),)
 
 
 def cancel_invitations_of_former_admins(cur: Any, inviter_id: str) -> list[dict[str, str]]:
@@ -239,7 +245,7 @@ def cancel_invitations_of_former_admins(cur: Any, inviter_id: str) -> list[dict[
                AND NOT {INVITER_IS_ADMIN_PREDICATE}
          RETURNING CAST(i.id AS TEXT) AS id, CAST(i.account_id AS TEXT) AS account_id,
                    i.invited_email AS invited_email, i.role AS role""",  # nosec B608 - a constant predicate.
-        (inviter,),
+        (inviter, *INVITER_IS_ADMIN_PARAMS),
     )
     rows = cur.fetchall()
     cancelled: list[dict[str, str]] = []
@@ -286,6 +292,7 @@ def keep_one_role(roles: Iterable[str]) -> str | None:
 __all__ = [
     "ACCOUNT_ADMIN_PREDICATE",
     "DEFAULT_MEMBERSHIP_ROLE",
+    "INVITER_IS_ADMIN_PARAMS",
     "INVITER_IS_ADMIN_PREDICATE",
     "MEMBERSHIP_ROLE_SQL",
     "LastAccountAdminError",

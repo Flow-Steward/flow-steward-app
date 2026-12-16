@@ -24,7 +24,11 @@ from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 
 from core.application.auth.account_memberships import memberships_with_role
-from core.application.auth.membership_roles import account_with_role, revoke_account_access
+from core.application.auth.membership_roles import (
+    INVITER_IS_ADMIN_PARAMS,
+    account_with_role,
+    revoke_account_access,
+)
 from core.application.auth.user_admin import account_members, repository
 from core.application.auth.user_admin.projection import limit_view_to_accounts
 from core.entrypoints.api.auth_users import admin_managed_account_ids, create_auth_users_router
@@ -215,7 +219,7 @@ def test_a_directory_sync_removes_a_role_in_one_account(monkeypatch: pytest.Monk
     # ADR 0085, C4: an administrator without the role there no longer invites to it.
     assert [
         params for sql, params in cur.calls if sql.startswith("UPDATE account_invitations")
-    ] == [(USER,)]
+    ] == [(USER, *INVITER_IS_ADMIN_PARAMS)]
 
 
 def test_a_directory_sync_cannot_remove_the_last_administrator(

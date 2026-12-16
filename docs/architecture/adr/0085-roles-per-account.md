@@ -591,6 +591,37 @@ again.
 harness in `tests/db/_companies.py` gains `owner_of` and `make_owner`) and
 `tests/unit/test_account_owner.py` (the predicate, each refusal path and the routes).
 
+
+## The installation administrator invites into any company (2026-12-16)
+
+Owner decision: the installation administrator, who already creates the
+administrators of any company (ADR 0082, `AccountsPort.create_account_admin`), may
+invite a person into ANY active company and manage access there, without being an
+administrator of that company.
+
+- C4 is extended: an invitation is open while its inviter is an active, undeleted
+  administrator of the invitation's account **or of the installation account**
+  (`membership_roles.INVITER_IS_ADMIN_PREDICATE`, which now binds the installation
+  account, `INVITER_IS_ADMIN_PARAMS`). The invitation records the installation
+  administrator as its inviter (`invited_by`); when they stop being an
+  administrator of both, their pending invitations are cancelled and audited as
+  before (`cancel_invitations_of_former_admins`).
+- Such an invitation is made only through Core's accounts port,
+  `AccountsPort.invite_member(caller=)`, which refuses anyone who is not the
+  installation administrator (`InstallationAdminRequiredError`) and any disabled or
+  unknown company. It is Core's ordinary invitation: the person joins only by
+  accepting it, one pending invitation per company and address (a renewed one
+  replaces the link), it expires, it is rate-limited, the company's administrators
+  see and may cancel it, and `account_member_invite` audits it naming the inviter.
+- Nothing else changes: a company administrator still invites only into the
+  companies they administer (`managed_account_ids`), and an invitation of anyone
+  else is never open.
+- No schema change and no migration: the rule is a predicate over the existing
+  `account_invitations.invited_by` and memberships.
+- Tests: `tests/db/test_account_members_postgres.py`
+  (`test_the_installation_admin_invites_into_any_active_company`,
+  `test_an_installation_admin_who_stops_being_one_ends_their_invitations`) and
+  `tests/unit/test_account_lifecycle.py` (the port).
 ## Not in this stage
 
 - A `user_roles.account_id` column naming a scoped row's account explicitly (today

@@ -21,6 +21,7 @@ from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 
 from core.application.auth.membership_roles import (
+    INVITER_IS_ADMIN_PARAMS,
     INVITER_IS_ADMIN_PREDICATE,
     cancel_invitations_of_former_admins,
 )
@@ -223,11 +224,12 @@ def test_a_link_is_open_only_while_pending_unexpired_and_its_inviter_is_admin() 
     assert "i.token_hash = %s" in sql
     assert "i.status = 'pending'" in sql and "i.expires_at > now()" in sql
     assert "a.is_active" in sql
-    # C4: the inviter must still be an active admin of that account.
+    # C4: the inviter must still be an active admin of that account or of the
+    # installation account (2026-12-16), which the query binds.
     assert " ".join(INVITER_IS_ADMIN_PREDICATE.split()) in sql
     # The typed address is not the authority: nothing compares it with anyone.
     assert "invited_email" not in sql
-    assert params == ("h" * 64,)
+    assert params == ("h" * 64, *INVITER_IS_ADMIN_PARAMS)
     with pytest.raises(ServiceNotFoundError) as refused:
         preview(_Cursor(rows=[None]), "h" * 64)
     assert refused.value.message == INVITATION_INVALID_MESSAGE
@@ -325,7 +327,7 @@ def test_an_inviter_who_is_no_admin_any_more_has_their_invitations_cancelled() -
     sql, params = cur.executed[0]
     assert "SET status = 'cancelled'" in sql and "i.status = 'pending'" in sql
     assert "AND NOT EXISTS" in sql and "ir.key = 'admin'" in sql
-    assert params == (ADMIN["id"],)
+    assert params == (ADMIN["id"], *INVITER_IS_ADMIN_PARAMS)
     assert cancel_invitations_of_former_admins(_Cursor(), "") == []
 
 
@@ -639,7 +641,7 @@ def test_the_answer_records_who_accepted(monkeypatch: pytest.MonkeyPatch) -> Non
     )
 
     assert result["status"] == "accepted"
-    assert cursor.executed[1][1] == (invitation_token_hash(TOKEN),)
+    assert cursor.executed[1][1] == (invitation_token_hash(TOKEN), *INVITER_IS_ADMIN_PARAMS)
     assert audits[-1]["action"] == "account_invitation_accept"
     assert audits[-1]["detail"]["user_id"] == PERSON
     with pytest.raises(ServiceNotFoundError):
@@ -1053,7 +1055,7 @@ def test_a_sign_in_without_a_role_checks_the_link_by_its_hash(
     open_cursor = _Cursor(rows=[OPEN_ROW])
 
     assert _service(monkeypatch, open_cursor, []).token_is_open(token=TOKEN) is True
-    assert open_cursor.executed[0][1] == (invitation_token_hash(TOKEN),)
+    assert open_cursor.executed[0][1] == (invitation_token_hash(TOKEN), *INVITER_IS_ADMIN_PARAMS)
     assert _service(monkeypatch, _Cursor(rows=[None]), []).token_is_open(token=TOKEN) is False
     untouched = _Cursor()
     assert _service(monkeypatch, untouched, []).token_is_open(token=" ") is False

@@ -417,7 +417,13 @@ value, as a field's: choosing the value sets the cells they name at once; leavin
 column's mode sets them again in that column). A row may name the sections it
 `expands`, with `expand_label` and `expand_hint`: its toggle shows them, one row of
 the answer at a time, and such a section is hidden while its row is not expanded;
-an answer draws up to 32 sections. A list answer may offer `searchable: true` and
+an answer draws up to 32 sections. A section may set `fit_columns: true` (the row
+header and every column but the last take only the width they need) and name a
+`mode_column`: that column's mode toggle is drawn on the section's heading as an
+on/off button, and while it is on the column's description and the fields naming it
+in `column_mode` are shown above the table. A row's expand toggle is drawn in its
+last cell. A grid reads its answer again only when its path changes or after a
+save or an action, never because the translations were read again. A list answer may offer `searchable: true` and
 `filters` (`{"id", "label", "options"}`, matched against each item's
 `filter_values`); a row of the list opens its item on click unless the item says
 `openable: false`. Actions
@@ -548,9 +554,8 @@ who is not an installation administrator, whatever rule guards the route. It
 offers `list_accounts` (with a `user_count` per account), `create_account`,
 `rename_account`, `enable_account` and `disable_account`, and, for a person who is
 not in an account, `invite_member` (Core's own invitation of ADR 0085: the person
-joins only by accepting it, and since an invitation stays open only while its
-inviter administers the account, the installation administrator must be an
-administrator there too) and `open_invitations`. The scoped roles port's
+joins only by accepting it; the installation administrator invites into any active
+company, ADR 0085's 2026-12-16 amendment) and `open_invitations`. The scoped roles port's
 `set_access` sets a person's account role (Viewer or Operator, never an
 administrator's) and their limit in one transaction, ending their sessions in that
 account when the role changes, as Settings → Users does. Creating or enabling

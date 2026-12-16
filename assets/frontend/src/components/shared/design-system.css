@@ -2547,3 +2547,10 @@ body[data-bulk-action-bar="2"] .fs-shell-main {
 /* A collapsible section: its title is the button that folds it. */
 .fs-choice-grid-fold { display: inline-flex; align-items: center; gap: var(--fs-space-1); padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
 .fs-choice-grid-fold svg { width: var(--fs-space-4); height: var(--fs-space-4); }
+/* A section whose columns fit: every column but the last, and the row header, take
+   only the width they need; the last column gets the rest. */
+.fs-choice-grid th.fs-choice-grid-fit,
+.fs-choice-grid td.fs-choice-grid-fit { width: 1%; white-space: nowrap; }
+/* A cell's value and a row's toggle on one line. */
+.fs-choice-grid-cell-line { display: inline-flex; align-items: center; gap: var(--fs-space-2); flex-wrap: wrap; }
+.fs-choice-grid-mode-on svg, .fs-choice-grid-section-heading .fs-button svg { width: var(--fs-space-4); height: var(--fs-space-4); }

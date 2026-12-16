@@ -5,6 +5,7 @@ import {
   useEffect,
   useId,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -84,7 +85,9 @@ import { RegisteredPageUnavailable } from "@/pages/settings/hub/resource-report-
  * may name a field and its values instead of a section. A `choice` cell may carry
  * `effects` too (by value, as a field's), and a row may name sections it `expands`:
  * its toggle (`expand_label`, `expand_hint`) shows them, one row at a time; such a
- * section is hidden while its row is not expanded.
+ * section is hidden while its row is not expanded (the toggle sits in the row's last
+ * cell). A section may fit its columns (`fit_columns`) and draw one column's mode
+ * on its heading (`mode_column`), with that column's fields above the table.
  */
 
 type Message = { text: string; tone: "danger" | "success" };
@@ -375,6 +378,10 @@ type GridTableSource = {
   key: string;
   rowHeader: string;
   rows: ChoiceGridRow[];
+  /** Every column but the last, and the row header, take only the width they need. */
+  fitColumns: boolean;
+  /** A column whose mode toggle is drawn on the section heading, not in its header. */
+  modeColumn: string;
 };
 
 function GridTable({
@@ -450,15 +457,15 @@ function GridTable({
         <thead>
           <tr>
             {grouped ? <th scope="col">{source.groupHeader}</th> : null}
-            <th scope="col">{source.rowHeader}</th>
-            {columns.map((column) => {
+            <th className={source.fitColumns ? "fs-choice-grid-fit" : undefined} scope="col">{source.rowHeader}</th>
+            {columns.map((column, columnIndex) => {
               const columnModeOn = columnModes.has(column.id);
               return (
-                <th key={column.id} scope="col">
+                <th className={source.fitColumns && columnIndex < columns.length - 1 ? "fs-choice-grid-fit" : undefined} key={column.id} scope="col">
                   <span className="fs-choice-grid-heading">
                     <span title={column.description || undefined}>{column.label}</span>
                     {column.description ? <span className="sr-only">{column.description}</span> : null}
-                    {column.modeLabel ? (
+                    {column.modeLabel && column.id !== source.modeColumn ? (
                       <button
                         aria-pressed={columnModeOn}
                         className={columnModeOn ? "fs-button sm primary" : "fs-button sm ghost"}
@@ -493,7 +500,7 @@ function GridTable({
                 {grouped ? (
                   <td className="fs-choice-grid-group">{span > 0 ? row.group : null}</td>
                 ) : null}
-                <th className="fs-choice-grid-row" scope="row" style={{ "--fs-choice-grid-depth": depth } as CSSProperties}>
+                <th className={source.fitColumns ? "fs-choice-grid-row fs-choice-grid-fit" : "fs-choice-grid-row"} scope="row" style={{ "--fs-choice-grid-depth": depth } as CSSProperties}>
                   <span className="fs-choice-grid-heading">
                     {parent ? (
                       <button
@@ -516,20 +523,6 @@ function GridTable({
                       {row.description ? <span>{row.description}</span> : null}
                     </span>
                     {loadingChildren.has(row.id) ? <DsLoader variant="orbit-inline" /> : null}
-                    {row.expands.length ? (
-                      <button
-                        aria-expanded={expandedRow === `${source.key}:${row.id}`}
-                        aria-label={`${row.expandLabel || row.label}: ${row.label}`}
-                        className={expandedRow === `${source.key}:${row.id}` ? "fs-button sm primary" : "fs-button sm ghost"}
-                        disabled={disabled}
-                        onClick={() => onExpand(row)}
-                        title={row.expandHint || row.expandLabel || undefined}
-                        type="button"
-                      >
-                        <Pencil aria-hidden="true" />
-                        {row.expandLabel}
-                      </button>
-                    ) : null}
                     {row.openItem && onOpenItem ? (
                       <button className="fs-button sm ghost" disabled={disabled || openLocked} onClick={() => onOpenItem(row)} type="button">
                         {row.openLabel || row.label}
@@ -544,21 +537,37 @@ function GridTable({
                     />
                   </span>
                 </th>
-                {columns.map((column) => {
+                {columns.map((column, columnIndex) => {
                   const key = cellKey(row.id, column.id, source.key);
                   const cell = source.cells.get(key);
                   const value = changes.has(key) ? (changes.get(key) as boolean | string) : cell?.value ?? "";
                   return (
-                    <td key={column.id}>
-                      <GridCellView
-                        cell={cell}
-                        column={column}
-                        editable={Boolean(cell) && !disabled && cellEditable(cell as ChoiceGridCell, row, column, modeOn || columnModes.has(column.id))}
-                        onChange={(next) => onChange(row, column, next)}
-                        options={cell ? data.choices[cell.options] ?? [] : []}
-                        row={row}
-                        value={value}
-                      />
+                    <td className={source.fitColumns && columnIndex < columns.length - 1 ? "fs-choice-grid-fit" : undefined} key={column.id}>
+                      <span className="fs-choice-grid-cell-line">
+                        <GridCellView
+                          cell={cell}
+                          column={column}
+                          editable={Boolean(cell) && !disabled && cellEditable(cell as ChoiceGridCell, row, column, modeOn || columnModes.has(column.id))}
+                          onChange={(next) => onChange(row, column, next)}
+                          options={cell ? data.choices[cell.options] ?? [] : []}
+                          row={row}
+                          value={value}
+                        />
+                        {columnIndex === columns.length - 1 && row.expands.length ? (
+                          <button
+                            aria-expanded={expandedRow === `${source.key}:${row.id}`}
+                            aria-label={`${row.expandLabel || row.label}: ${row.label}`}
+                            className={expandedRow === `${source.key}:${row.id}` ? "fs-button sm primary" : "fs-button sm ghost"}
+                            disabled={disabled}
+                            onClick={() => onExpand(row)}
+                            title={row.expandHint || row.expandLabel || undefined}
+                            type="button"
+                          >
+                            <Pencil aria-hidden="true" />
+                            {row.expandLabel}
+                          </button>
+                        ) : null}
+                      </span>
                     </td>
                   );
                 })}
@@ -673,6 +682,12 @@ function GridSection({
   const tokens = useMemo(() => ({ item: item?.id ?? "" }), [item?.id]);
   const dataPath = resolveGridPath(declaration.dataPath, tokens);
 
+  // A load runs when its path changes or a reload is asked, never because the
+  // translations were read again: that would drop the unsaved changes and modes.
+  const textRef = useRef(t);
+  useEffect(() => {
+    textRef.current = t;
+  }, [t]);
   const load = useCallback(
     async (isCurrent: () => boolean) => {
       if (!dataPath) return;
@@ -695,13 +710,13 @@ function GridSection({
         if (isFeatureNotEntitled(error)) {
           setUnavailable(error instanceof Error ? error.message : "");
         } else {
-          setLoadError(errorText(error, t("react.settings.failed_to_load_this_settings_area", "Failed to load this settings area.")));
+          setLoadError(errorText(error, textRef.current("react.settings.failed_to_load_this_settings_area", "Failed to load this settings area.")));
         }
       } finally {
         if (isCurrent()) setLoading(false);
       }
     },
-    [dataPath, onPageTexts, t],
+    [dataPath, onPageTexts],
   );
 
   useEffect(() => {
@@ -976,19 +991,39 @@ function GridSection({
         ) : (
           <article className="fs-card fs-table-card">{table(section, section.title || title)}</article>
         );
+      // A column's mode drawn on the heading: a clear on/off button, its hint and
+      // fields (a name the Save needs) above the table while it is on.
+      const modeColumn = section.modeColumn ? section.columns.find((column) => column.id === section.modeColumn && column.modeLabel) : undefined;
+      const modeColumnOn = Boolean(modeColumn && columnModes.has(modeColumn.id));
+      const columnToggle = modeColumn ? (
+        <button
+          aria-pressed={modeColumnOn}
+          className={modeColumnOn ? "fs-button primary fs-choice-grid-mode-on" : "fs-button"}
+          disabled={busy}
+          onClick={() => toggleColumnMode(modeColumn)}
+          title={modeColumn.description || undefined}
+          type="button"
+        >
+          {modeColumnOn ? <Check aria-hidden="true" /> : <Pencil aria-hidden="true" />}
+          {modeColumn.modeLabel}
+        </button>
+      ) : null;
       return (
         <div className="fs-choice-grid-section" key={section.key}>
-          {heading || section.description || section.modeToggle ? (
+          {heading || section.description || section.modeToggle || columnToggle ? (
             <div className="fs-choice-grid-section-heading">
               <div className="fs-panel-heading">
                 {heading}
                 {section.modeToggle ? modeButton : null}
+                {columnToggle}
               </div>
               {section.description && !isFolded ? <p className="fs-ink-secondary">{section.description}</p> : null}
+              {modeColumnOn && modeColumn?.description ? <DsAlert title={modeColumn.description} tone="neutral" /> : null}
             </div>
           ) : null}
+          {isFolded || !modeColumnOn ? null : columnFields(section.columns)}
           {isFolded ? null : content}
-          {isFolded ? null : columnFields(section.columns)}
+          {isFolded || modeColumnOn ? null : columnFields(section.columns)}
         </div>
       );
     });
@@ -996,7 +1031,7 @@ function GridSection({
     body = (
       <>
         <article className="fs-card fs-table-card">
-          {table({ cells: data.cells, columns: data.columns, emptyText: data.emptyText, groupHeader: "", key: "", rowHeader: data.rowHeader, rows: data.rows }, title)}
+          {table({ cells: data.cells, columns: data.columns, emptyText: data.emptyText, groupHeader: "", key: "", rowHeader: data.rowHeader, rows: data.rows, fitColumns: false, modeColumn: "" }, title)}
         </article>
         {columnFields(data.columns)}
       </>
@@ -1125,6 +1160,12 @@ function GridListSection({
   const [filterValues, setFilterValues] = useState<Record<string, string>>({});
   const searchId = useId();
 
+  // A load runs when its path changes or a reload is asked, never because the
+  // translations were read again: that would drop the unsaved changes and modes.
+  const textRef = useRef(t);
+  useEffect(() => {
+    textRef.current = t;
+  }, [t]);
   const load = useCallback(
     async (isCurrent: () => boolean) => {
       setLoading(true);
@@ -1140,13 +1181,13 @@ function GridListSection({
         if (isFeatureNotEntitled(error)) {
           setUnavailable(error instanceof Error ? error.message : "");
         } else {
-          setLoadError(errorText(error, t("react.settings.failed_to_load_this_settings_area", "Failed to load this settings area.")));
+          setLoadError(errorText(error, textRef.current("react.settings.failed_to_load_this_settings_area", "Failed to load this settings area.")));
         }
       } finally {
         if (isCurrent()) setLoading(false);
       }
     },
-    [listPath, onPageTexts, t],
+    [listPath, onPageTexts],
   );
 
   useEffect(() => {

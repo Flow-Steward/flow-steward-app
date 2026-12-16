@@ -13,8 +13,10 @@ for the administrators' list.
 The administrator never learns whether an address belongs to someone: an invitation
 is stored and answered the same whether or not the person exists. A new invitation to
 the same address replaces the token (the old link stops working). An invitation stays
-valid only while its inviter is an active administrator of the account; one whose
-inviter lost that role is cancelled. Invitations are rate-limited per administrator,
+valid only while its inviter is an active administrator of the account, or of the
+installation account (the installation administrator invites into any active
+company through Core's accounts port); one whose inviter lost that role is cancelled.
+Invitations are rate-limited per administrator,
 per account and per recipient in the shared store. Expired invitations cannot be
 answered and are removed when the account sends its next invitation.
 """
@@ -35,6 +37,7 @@ from core.application.auth.invitation_policies import (
     extra_invitation_limits,
 )
 from core.application.auth.membership_roles import (
+    INVITER_IS_ADMIN_PARAMS,
     INVITER_IS_ADMIN_PREDICATE,
     cancel_invitations_of_former_admins,
 )
@@ -274,7 +277,8 @@ def _open_invitation(cur: Any, token_hash: str, *, lock: bool) -> dict[str, str]
     """The open invitation the token names, or ``None``.
 
     Open: pending, not expired, of an active account, and its inviter still an active
-    administrator there (ADR 0085, C4).
+    administrator there or of the installation account (ADR 0085, C4 and its
+    2026-12-16 amendment: the installation administrator invites into any company).
     """
     cur.execute(
         f"""
@@ -291,7 +295,7 @@ def _open_invitation(cur: Any, token_hash: str, *, lock: bool) -> dict[str, str]
            AND {INVITER_IS_ADMIN_PREDICATE}
         {"FOR UPDATE OF i" if lock else ""}
         """,  # nosec B608 - constant predicates.
-        (_text(token_hash),),
+        (_text(token_hash), *INVITER_IS_ADMIN_PARAMS),
     )
     row = cur.fetchone()
     if row is None:

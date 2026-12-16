@@ -640,12 +640,14 @@ def invitations(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     from core.application.auth import membership_roles
     from core.application.auth.user_admin import account_invitations
 
+    # The port no longer asks whether the caller administers the company (ADR 0085,
+    # 2026-12-16): a call would fail the test.
     admins: dict[str, Any] = {"of": set()}
     _Invitations.calls = []
     monkeypatch.setattr(
         membership_roles,
         "is_account_admin",
-        lambda _cur, user_id, account_id: (str(user_id), account_id) in admins["of"],
+        lambda *_: pytest.fail("not asked"),
     )
     monkeypatch.setattr(account_invitations, "AccountInvitationService", _Invitations)
     monkeypatch.setattr(
@@ -658,11 +660,10 @@ def invitations(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     return admins
 
 
-def test_the_port_invites_as_an_installation_admin_who_administers_the_company(
+def test_the_port_invites_into_any_active_company_as_the_installation_admin(
     invitations: dict[str, Any],
 ) -> None:
     store = _InvitingStore(active=2)
-    invitations["of"].add(("1", "acme.active-1"))
     port = AccountsPort(
         store=lambda: store, entitlement_service=lambda: None, public_base_url=lambda: ""
     )
@@ -692,21 +693,23 @@ def test_the_port_invites_as_an_installation_admin_who_administers_the_company(
     ]
 
 
-def test_the_port_refuses_an_invitation_its_inviter_could_not_keep_open(
+def test_the_port_refuses_anyone_but_the_installation_admin_and_closed_companies(
     invitations: dict[str, Any],
 ) -> None:
-    from core.application.auth.account_lifecycle import InvitationNotAllowedError
-
     store = _InvitingStore(active=2, inactive=1)
     port = _port(store)
 
-    with pytest.raises(InvitationNotAllowedError, match=r"Only an administrator of acme\.active-1"):
-        port.invite_member(
-            "acme.active-1", email="p@x.test", role="viewer", actor="a", caller=ADMIN
-        )
     with pytest.raises(InstallationAdminRequiredError):
         port.invite_member(
             "acme.active-1", email="p@x.test", role="viewer", actor="a", caller=ACCOUNT_ADMIN
+        )
+    with pytest.raises(InstallationAdminRequiredError):
+        port.invite_member(
+            "acme.active-1",
+            email="p@x.test",
+            role="viewer",
+            actor="a",
+            caller=INSTALLATION_OPERATOR,
         )
     with pytest.raises(AccountNotFoundError):
         port.invite_member("acme.missing", email="p@x.test", role="viewer", actor="a", caller=ADMIN)

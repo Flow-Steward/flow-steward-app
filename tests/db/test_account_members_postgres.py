@@ -411,6 +411,98 @@ def test_an_inviter_who_stops_being_admin_ends_their_invitations(world: World) -
         assert cur.fetchone()[0] == "pending"
 
 
+def _installation_admin(world: World) -> str:
+    """An administrator of the installation account, in no company of the world."""
+    from core.application.auth.installation_admin import INSTALLATION_ACCOUNT_ID
+    from tests.db.test_roles_per_account_postgres import TENANT_ID
+
+    world.conn.execute(
+        """INSERT INTO accounts (id, tenant_id, account_key, display_name, is_active)
+           VALUES (%s, %s, 'default', 'Main', true) ON CONFLICT DO NOTHING""",
+        (INSTALLATION_ACCOUNT_ID, TENANT_ID),
+    )
+    world.conn.execute(
+        "UPDATE accounts SET is_active = true WHERE id = %s", (INSTALLATION_ACCOUNT_ID,)
+    )
+    return _person(world.conn, "root", INSTALLATION_ACCOUNT_ID, {INSTALLATION_ACCOUNT_ID: "admin"})
+
+
+def test_the_installation_admin_invites_into_any_active_company(world: World) -> None:
+    """ADR 0085, 2026-12-16: valid without being an administrator of the company."""
+    root = _installation_admin(world)
+    email = _username(world, world.dave)
+    with world.conn.cursor() as cur:
+        _invite(cur, world, email, "operator", "link-root", account_id=world.b, invited_by=root)
+        # Neither Alice (a viewer of B) nor Dave (an operator there) speaks for B.
+        _invite(
+            cur,
+            world,
+            "x@x.test",
+            "viewer",
+            "link-alice-b",
+            account_id=world.b,
+            invited_by=world.alice,
+        )
+        _invite(
+            cur,
+            world,
+            "y@x.test",
+            "viewer",
+            "link-dave-b",
+            account_id=world.b,
+            invited_by=world.dave,
+        )
+        assert preview(cur, invitation_token_hash("link-root"))["role"] == "operator"
+        for token in ("link-alice-b", "link-dave-b"):
+            with pytest.raises(ServiceNotFoundError):
+                preview(cur, invitation_token_hash(token))
+        # Only on the person's consent: nothing changes before the answer.
+        cur.execute(
+            "UPDATE user_account_memberships SET role_id = NULL WHERE user_id = %s AND account_id = %s",
+            (world.dave, world.b),
+        )
+        cur.execute(
+            "DELETE FROM user_account_memberships WHERE user_id = %s AND account_id = %s",
+            (world.dave, world.b),
+        )
+        assert account_role_keys(_bl(world), world.dave, world.b) == []
+        decide(
+            cur,
+            token_hash=invitation_token_hash("link-root"),
+            user_id=world.dave,
+            accept=True,
+            expected_role="operator",
+        )
+        # It stays while the inviter administers the installation; a disabled company
+        # takes nothing.
+        assert cancel_invitations_of_former_admins(cur, root) == []
+        _invite(
+            cur, world, "z@x.test", "viewer", "link-root-off", account_id=world.a, invited_by=root
+        )
+        cur.execute("UPDATE accounts SET is_active = false WHERE id = %s", (world.a,))
+        with pytest.raises(ServiceNotFoundError):
+            preview(cur, invitation_token_hash("link-root-off"))
+    assert account_role_keys(_bl(world), world.dave, world.b) == ["operator"]
+
+
+def test_an_installation_admin_who_stops_being_one_ends_their_invitations(world: World) -> None:
+    from core.application.auth.installation_admin import INSTALLATION_ACCOUNT_ID
+
+    root = _installation_admin(world)
+    with world.conn.cursor() as cur:
+        invitation = _invite(
+            cur, world, "q@x.test", "viewer", "link-root-2", account_id=world.b, invited_by=root
+        )
+        cur.execute(
+            "UPDATE user_account_memberships SET role_id = (SELECT id FROM roles WHERE key = "
+            "'viewer') WHERE user_id = %s AND account_id = %s",
+            (root, INSTALLATION_ACCOUNT_ID),
+        )
+        with pytest.raises(ServiceNotFoundError):
+            preview(cur, invitation_token_hash("link-root-2"))
+        assert [row["id"] for row in cancel_invitations_of_former_admins(cur, root)] == [invitation]
+
+
 def test_a_person_out_of_sight_is_not_added(world: World) -> None:
     with world.conn.cursor() as cur, pytest.raises(ServiceNotFoundError):
         # Carol is in no account Bob manages: she can only be invited.

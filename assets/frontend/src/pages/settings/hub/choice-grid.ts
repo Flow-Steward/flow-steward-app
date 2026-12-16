@@ -141,6 +141,10 @@ export type ChoiceGridSection = {
   groupHeader: string;
   key: string;
   layout: ChoiceGridSectionLayout;
+  /** Every column but the last, and the row header, take only the width they need. */
+  fitColumns: boolean;
+  /** The column whose mode toggle (`mode_label`) is drawn on the section's heading, its fields and hint under it. */
+  modeColumn: string;
   /** The answer's mode toggle is drawn on this section's heading. */
   modeToggle: boolean;
   rowHeader: string;
@@ -552,6 +556,8 @@ function normalizeSections(value: unknown): ChoiceGridSection[] {
           key,
           layout: record.layout === "checklist" ? "checklist" : "table",
           modeToggle: record.mode_toggle === true,
+          fitColumns: record.fit_columns === true,
+          modeColumn: text(record.mode_column),
           rowHeader: text(record.row_header),
           rows: uniqueById(list(record.rows).map(normalizeRow).filter(isTruthy)).slice(0, MAX_ROWS),
           title: text(record.title),
