@@ -6,6 +6,7 @@ import {
   stringFrom,
 } from "@/pages/extensions/extension-manifest-utils";
 
+import { connectionFormTypes } from "./connection-form-support";
 import {
   PAGE_CONNECTION_PARAM,
   pageConnectionCandidates,
@@ -40,15 +41,6 @@ function connectionTypeLabel(manifest: unknown, types: readonly string[]): strin
       return stringFrom(row?.display_name || row?.title, type);
     })
     .join(" / ");
-}
-
-function connectionFormTypes(component: Record<string, unknown>): string[] {
-  const data = objectOrEmpty(component.data);
-  return [
-    stringFrom(data.connection_type),
-    ...Object.values(objectOrEmpty(data.connection_types))
-      .map((variant) => stringFrom(objectOrEmpty(variant).connection_type)),
-  ].filter(Boolean);
 }
 
 function setupPageFor(pages: ReadonlyArray<Record<string, unknown>>, types: readonly string[]): string {

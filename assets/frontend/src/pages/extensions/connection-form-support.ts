@@ -54,6 +54,16 @@ function connectionTypeVariants(data: Record<string, unknown>): Record<string, u
   return objectOrEmpty(data.connection_types || data.variants);
 }
 
+/** Every connection type a `connection_form` creates; empty when it names none. */
+export function connectionFormTypes(component: Record<string, unknown>): string[] {
+  const data = objectOrEmpty(component.data);
+  return [
+    stringFrom(data.connection_type || component.connection_type),
+    ...Object.entries(connectionTypeVariants(data))
+      .map(([key, variant]) => stringFrom(objectOrEmpty(variant).connection_type, key)),
+  ].filter(Boolean);
+}
+
 export function connectionSelectedType(
   component: Record<string, unknown>,
   values: Record<string, unknown>,

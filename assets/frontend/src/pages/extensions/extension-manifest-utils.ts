@@ -285,6 +285,10 @@ export function manifestPageRequiresProject(
   if (page?.project_scoped === false) {
     return false;
   }
+  // Core's own connection page: a connection always belongs to a project.
+  if (page?.requires_project === true) {
+    return true;
+  }
   if (objectOrEmpty(page?.connection).connection_type_ids) {
     return true;
   }
