@@ -14,6 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from core.application.auth.auth_http_place_lift import workflow_lifted_within_places
 from core.application.auth.auth_http_runtime import _place_roles_enabled, entitled_place_roles
 from core.application.auth.effective_permissions import place_role_cap
 from core.application.auth.permissions import (
@@ -103,7 +104,6 @@ def test_only_the_work_in_a_place_and_its_reads_are_place_level() -> None:
         "reports.read",
         "notify.read",
         "secrets.read",
-        "extensions.read",
         "workflows.run",
         "approvals.decide",
         "jobs.write",
@@ -114,6 +114,8 @@ def test_only_the_work_in_a_place_and_its_reads_are_place_level() -> None:
         "secrets.project.manage",
     } == PLACE_LEVEL_PERMISSION_KEYS
     assert NEVER_IN_A_PLACE <= ACCOUNT_LEVEL_PERMISSION_KEYS
+    # An installed extension is the account's; nothing reads it in a place.
+    assert "extensions.read" in ACCOUNT_LEVEL_PERMISSION_KEYS
 
 
 def test_the_catalogue_view_names_area_and_class() -> None:
@@ -593,7 +595,7 @@ def test_the_projects_holding_a_permission_follow_the_most_specific_grant() -> N
     )
 
 
-def _run_lifted(lifted, places, *, guard=None, body: bytes = b"{}"):
+def _run_lifted(lifted, places, *, guard=None, body: bytes = b"{}", state=None):
     import asyncio
 
     from core.application.auth.auth_http_place_lift import lifted_place_request
@@ -610,6 +612,7 @@ def _run_lifted(lifted, places, *, guard=None, body: bytes = b"{}"):
     request = SimpleNamespace(
         headers={"content-type": "application/json", "content-length": str(len(body))},
         body=read_body,
+        state=SimpleNamespace() if state is None else state,
     )
     response = asyncio.run(
         lifted_place_request(
@@ -643,12 +646,18 @@ def test_a_lifted_workflow_change_runs_only_inside_its_places_lock() -> None:
 
         return hold
 
-    response, calls = _run_lifted(lifted, _admin_places(), guard=guard(True))
+    within = SimpleNamespace()
+    response, calls = _run_lifted(lifted, _admin_places(), guard=guard(True), state=within)
     assert response == "ok" and calls == ["route"] and events == ["lock", "unlock"]
+    # The route learns the workflow was found within the places, and for which one.
+    assert workflow_lifted_within_places(SimpleNamespace(state=within), "invoices")
+    assert not workflow_lifted_within_places(SimpleNamespace(state=within), "other")
 
     events.clear()
-    response, calls = _run_lifted(lifted, _admin_places(), guard=guard(False))
+    outside = SimpleNamespace()
+    response, calls = _run_lifted(lifted, _admin_places(), guard=guard(False), state=outside)
     assert response.status_code == 403 and calls == [] and events == ["lock", "unlock"]
+    assert not workflow_lifted_within_places(SimpleNamespace(state=outside), "invoices")
 
     # No guard, or a failing one: closed.
     response, calls = _run_lifted(lifted, _admin_places(), guard=None)

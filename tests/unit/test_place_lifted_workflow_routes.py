@@ -1,0 +1,164 @@
+"""Workflow routes a role of a place lifts serve the workflow found within its places.
+
+ADR 0076 section 8c: the middleware lets a ``workflow`` entry of ``PLACE_ROUTES``
+through only after every project the workflow is linked to was found among the
+person's places for ``workflows.manage``, under the workflow's places lock, and marks
+the request (``workflow_lifted_within_places``). Routes that otherwise send a person
+limited to places to a project-qualified path (validation, contract validation,
+suggestions, canvas notes) serve that workflow then, and only that one.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from types import SimpleNamespace
+
+import pytest
+from fastapi import FastAPI
+from fastapi.responses import JSONResponse
+from fastapi.testclient import TestClient
+
+from core.application.auth.auth_http_place_lift import PLACE_WORKFLOW_STATE
+from core.application.auth.config import DEFAULT_ACCOUNT_ID
+from core.application.auth.permissions import VIEWER_PERMISSIONS
+from core.application.management.scope import ScopeContext
+from core.entrypoints.admin import workflows_routes_read
+
+PROJECT_X = "22222222-2222-4222-8222-222222222222"
+WORKFLOW = "invoices"
+
+
+def _limited() -> ScopeContext:
+    """A viewer whose place role manages the workflows of project X."""
+    return ScopeContext(
+        account_id=DEFAULT_ACCOUNT_ID,
+        actor_id="freelancer",
+        principal_type="viewer",
+        auth_source="local",
+        allowed_project_ids=frozenset({PROJECT_X}),
+        permissions=VIEWER_PERMISSIONS,
+        project_permissions={PROJECT_X: VIEWER_PERMISSIONS | {"workflows.manage"}},
+    )
+
+
+def _app(scope: ScopeContext, lifted: str | None) -> FastAPI:
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def place_lift(request, call_next):
+        request.state.scope_context = scope
+        if lifted is not None:
+            # What lifted_place_request records after the places check.
+            setattr(request.state, PLACE_WORKFLOW_STATE, lifted)
+        return await call_next(request)
+
+    return app
+
+
+@pytest.fixture
+def validated(monkeypatch) -> Iterator[list[str]]:
+    calls: list[str] = []
+    workflow = {"workflow_id": WORKFLOW, "account_id": DEFAULT_ACCOUNT_ID}
+    monkeypatch.setattr(workflows_routes_read, "_get_db", lambda: object())
+    monkeypatch.setattr(
+        workflows_routes_read,
+        "_resolve_workflow_scope_target",
+        lambda _db, request, workflow_id: (workflow, workflows_routes_read._request_scope(request)),
+    )
+
+    def payload(_db, workflow_id, **_kwargs):
+        calls.append(workflow_id)
+        return {"issues": [{"type": "warning"}], "validation": {"valid": True}}
+
+    monkeypatch.setattr(workflows_routes_read, "_workflow_validation_payload_for_admin", payload)
+    yield calls
+
+
+def _client(scope: ScopeContext, lifted: str | None) -> TestClient:
+    app = _app(scope, lifted)
+    app.add_api_route(
+        "/api/workflows/{workflow_id}/validate",
+        workflows_routes_read.validate_workflow,
+        methods=["POST"],
+    )
+    app.add_api_route(
+        "/api/workflows/{workflow_id}/contract-validation",
+        workflows_routes_read.get_workflow_contract_validation,
+        methods=["GET"],
+    )
+    return TestClient(app)
+
+
+def test_a_workflow_within_the_places_is_validated(validated: list[str]) -> None:
+    client = _client(_limited(), WORKFLOW)
+
+    response = client.post(f"/api/workflows/{WORKFLOW}/validate", json={})
+    assert response.status_code == 200, response.text
+    assert response.json() == {"workflow_id": WORKFLOW, "issues": [{"type": "warning"}]}
+    checked = client.get(f"/api/workflows/{WORKFLOW}/contract-validation")
+    assert checked.status_code == 200, checked.text
+    assert validated == [WORKFLOW, WORKFLOW]
+
+
+@pytest.mark.parametrize(
+    "lifted",
+    [None, "another-workflow", ""],
+    ids=["not-lifted", "another-workflow", "empty"],
+)
+def test_a_limited_person_without_the_lift_still_gets_404(
+    validated: list[str], lifted: str | None
+) -> None:
+    client = _client(_limited(), lifted)
+
+    for response in (
+        client.post(f"/api/workflows/{WORKFLOW}/validate", json={}),
+        client.get(f"/api/workflows/{WORKFLOW}/contract-validation"),
+    ):
+        assert response.status_code == 404
+        assert response.json() == {"detail": "Workflow not found. Use the project workflow route."}
+    assert validated == []
+
+
+def test_a_person_without_a_limit_is_unchanged(validated: list[str]) -> None:
+    unlimited = ScopeContext(account_id=DEFAULT_ACCOUNT_ID, principal_type="admin")
+
+    response = _client(unlimited, None).post(f"/api/workflows/{WORKFLOW}/validate", json={})
+
+    assert response.status_code == 200
+    assert validated == [WORKFLOW]
+
+
+def test_the_operator_diagnostic_routes_follow_the_same_rule() -> None:
+    from core.entrypoints.api.workflow_operator import create_workflow_operator_router
+
+    served: list[str] = []
+
+    class Service:
+        def workflow_validate(self, workflow_id):
+            served.append(workflow_id)
+            return SimpleNamespace(dump=lambda: {"workflow_id": workflow_id, "issues": []})
+
+        def workflow_suggestions(self, workflow_id):
+            served.append(workflow_id)
+            return SimpleNamespace(dump=lambda: {"workflow_id": workflow_id, "suggestions": []})
+
+    def build(lifted: str | None) -> TestClient:
+        app = _app(_limited(), lifted)
+        app.include_router(
+            create_workflow_operator_router(
+                workflow_operator_service=Service,
+                request_scope=lambda request, **_kwargs: request.state.scope_context,
+                service_error_response=lambda exc: JSONResponse(
+                    {"detail": str(exc)}, status_code=exc.status_code
+                ),
+                api_error_response=lambda _exc: JSONResponse({"error": "x"}, status_code=500),
+            )
+        )
+        return TestClient(app)
+
+    for suffix in ("validate", "suggestions"):
+        path = f"/api/workflows/{WORKFLOW}/{suffix}"
+        assert build(WORKFLOW).get(path).status_code == 200
+        assert build(None).get(path).status_code == 404
+        assert build("another-workflow").get(path).status_code == 404
+    assert served == [WORKFLOW, WORKFLOW]

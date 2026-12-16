@@ -325,8 +325,8 @@ entitlement ends) stand.
 
 | Class | Permissions | Meaning |
 |---|---|---|
-| Place level | the reads `jobs.read`, `projects.read`, `workflows.read`, `reports.read`, `notify.read`, `secrets.read`, `extensions.read`, the work in a place: `workflows.run`, `approvals.decide`, `jobs.write`, `reports.write`, `notify.dispatch`, `extensions.use`, and, within a workflow's places only (below), `workflows.manage` and `secrets.project.manage` | Can be held in a workspace, a project or a workflow |
-| Account level | everything else: `account.*`, `platform.*`, `users.manage`, `settings.manage`, `extensions.manage`, `secrets.value.write`, `secrets.delete`, `secrets.approve`, and what several places share: `registry.read`, `registry.manage`, `projects.write`, `workspaces.manage`, `jobs.manage`, `secrets.bind` | Act on the whole account, or on something several places share (the registry, project and workspace configuration such as workflow links, policy, providers and data connections, which company secret is used, workers) |
+| Place level | the reads `jobs.read`, `projects.read`, `workflows.read`, `reports.read`, `notify.read`, `secrets.read`, the work in a place: `workflows.run`, `approvals.decide`, `jobs.write`, `reports.write`, `notify.dispatch`, `extensions.use`, and, within a workflow's places only (below), `workflows.manage` and `secrets.project.manage` | Can be held in a workspace, a project or a workflow |
+| Account level | everything else: `account.*`, `platform.*`, `users.manage`, `settings.manage`, `extensions.read`, `extensions.manage`, `secrets.value.write`, `secrets.delete`, `secrets.approve`, and what several places share: `registry.read`, `registry.manage`, `projects.write`, `workspaces.manage`, `jobs.manage`, `secrets.bind` | Act on the whole account, or on something several places share (the registry, project and workspace configuration such as workflow links, policy, providers and data connections, which company secret is used, workers) |
 
 A grant on a place never carries an account-level permission, whatever role it
 names.
@@ -386,9 +386,26 @@ and how its place is then checked (`kind`):
   choosing one of them for a workflow input);
 - `service`: a write whose service checks the project it acts on with `lifted_by`
   (starting a run, deciding an approval, controlling a job, generating a report, an
-  extension action; `SERVICE_CHECKED_PROJECT_WRITES`);
+  extension action; `SERVICE_CHECKED_PROJECT_WRITES`). The Builder's run route
+  (`POST /api/workflows/<id>/run`) still needs a browser session; besides an
+  administrator or operator, it admits a person whose role in the run's project (or
+  workflow) holds `workflows.run`;
 - `workflow`, `create`, `catalogue`: changing a workflow, creating one, and the step
-  catalogue the editor reads (below).
+  catalogue the editor reads (below). A `workflow` request found within its places
+  is marked on the request (`workflow_lifted_within_places`), so a route that
+  otherwise sends a person limited to places to a project-qualified path (validation,
+  contract validation, suggestions, canvas notes) serves that workflow.
+
+A read without a project in its path is checked by its service in the place it
+reads: a stored report (`GET /api/reports/<id>`) needs `reports.read` in the
+report's project (in the job's project for a job report, in every reached project
+for a report across projects), as a run needs `jobs.read` there.
+
+`extensions.read` is account level (2026-12-16): an installed extension is the
+account's, and no route reads it in a place. Migration
+`20261216120000_place_roles_without_extension_details.sql` removes it from stored
+place roles; Core never held it in a place anyway, and the place role was refused
+when saved again with it.
 
 Every other route, under `/api/projects/<id>` (restoring a project revision, changing
 the project, workflow links, hooks, connection slots, a typed secret value, imports,

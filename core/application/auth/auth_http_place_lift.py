@@ -30,6 +30,9 @@ logger = logging.getLogger(__name__)
 PLACE_KINDS_CHECKED_HERE = frozenset({"workflow", "create", "catalogue"})
 #: The refusal of a lifted request whose place is not the person's.
 PLACE_NOT_HELD_MESSAGE = "Your role in this place does not allow this action"
+#: ``request.state`` attribute naming the workflow a lifted request was let through for,
+#: within its places and under its places lock (set only here, by the middleware).
+PLACE_WORKFLOW_STATE = "place_lifted_workflow_id"
 
 
 async def lifted_place_request(
@@ -80,6 +83,11 @@ async def lifted_place_request(
     try:
         if not within:
             return JSONResponse({"error": WORKFLOW_SHARED_MESSAGE}, status_code=403)
+        # The route may then serve the workflow without asking for a project in its
+        # path: its places were just checked and stay locked until it has run.
+        state = getattr(request, "state", None)
+        if state is not None:
+            setattr(state, PLACE_WORKFLOW_STATE, workflow_id)
         return await call_next(request)
     finally:
         # The lock transaction only read; ending it releases the places lock.
@@ -176,6 +184,21 @@ async def request_body_text(request: Any, key: str) -> str | None:
     return value
 
 
+def workflow_lifted_within_places(request: Any, workflow_id: str) -> bool:
+    """Whether the middleware let this request through for exactly this workflow.
+
+    True only for a request a role of a place lifted on a ``workflow`` route of
+    :data:`core.application.auth.place_routes.PLACE_ROUTES` after every project the
+    workflow is linked to was found among the person's places for the route's
+    ``lifted_by`` permission, under the places lock held until the request ends.
+    A route that otherwise needs a project-qualified path for a person limited to
+    places may serve that workflow then; every other request keeps its refusal.
+    """
+    state = getattr(request, "state", None)
+    lifted = getattr(state, PLACE_WORKFLOW_STATE, None) if state is not None else None
+    return isinstance(lifted, str) and bool(lifted) and lifted == str(workflow_id or "")
+
+
 def container_workflow_places_guard(
     request: Any, account_id: str, workflow_id: str, allowed: frozenset[str]
 ) -> Any:
@@ -192,7 +215,9 @@ def container_workflow_places_guard(
 __all__ = [
     "PLACE_KINDS_CHECKED_HERE",
     "PLACE_NOT_HELD_MESSAGE",
+    "PLACE_WORKFLOW_STATE",
     "container_workflow_places_guard",
     "lifted_place_request",
     "request_body_text",
+    "workflow_lifted_within_places",
 ]

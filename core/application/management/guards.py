@@ -129,6 +129,23 @@ def scoped_place_permissions(
     return held
 
 
+def place_holds_permission(
+    scope: ScopeContext, project_id: Any, permission: str, *, workflow_id: str | None = None
+) -> bool:
+    """Whether a person limited to places holds ``permission`` in this project (workflow).
+
+    The most specific grant decides (:func:`scoped_place_permissions`). Always ``False``
+    for a principal without a limit: their own role is checked elsewhere.
+    """
+    if scope.project_permissions is None:
+        return False
+    normalized = coerce_optional_project_id(project_id)
+    if normalized is None:
+        return False
+    held = scoped_place_permissions(scope, normalized, workflow_id)
+    return held is not None and permission in held
+
+
 def workflow_in_scope_limit(scope: ScopeContext, project_id: Any, workflow_id: Any) -> bool:
     """Whether a limited person reaches this workflow of this project; always for others.
 

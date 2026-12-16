@@ -548,6 +548,98 @@ def test_a_report_in_x_is_generated(scope) -> None:
     assert service._build_report.call_count == 2
 
 
+def _report_reader(*, reads_in_y: bool = False) -> ScopeContext:
+    """A viewer whose place role reads reports in X; Y's role does not, Z is not theirs."""
+    return ScopeContext(
+        account_id=ACCOUNT,
+        user_id=PERSON,
+        actor_id="pat",
+        principal_type="viewer",
+        auth_source="local",
+        allowed_project_ids=frozenset({PROJECT_X, PROJECT_Y}),
+        permissions=VIEWER_PERMISSIONS,
+        project_permissions={
+            PROJECT_X: VIEWER_PERMISSIONS,
+            PROJECT_Y: VIEWER_PERMISSIONS if reads_in_y else VIEWER_PERMISSIONS - {"reports.read"},
+        },
+    )
+
+
+def _stored_report(
+    monkeypatch,
+    report_type: str,
+    project_id: str | None,
+    params: dict,
+    payload: dict | None = None,
+) -> None:
+    from core.application.auth.config import DEFAULT_TENANT_ID
+    from core.application.reports import reporting_service as reporting_service_module
+
+    monkeypatch.setattr(
+        reporting_service_module.report_run_store,
+        "get_report_run",
+        lambda **_kwargs: {
+            "account_id": ACCOUNT,
+            "tenant_id": DEFAULT_TENANT_ID,
+            "project_id": project_id,
+            "report_type": report_type,
+            "params_jsonb": params,
+            "payload_jsonb": payload or {"frozen": True},
+        },
+    )
+
+
+def test_a_stored_project_report_is_read_where_the_place_reads_reports(monkeypatch) -> None:
+    _stored_report(monkeypatch, "project_summary", PROJECT_X, {"project_id": PROJECT_X})
+
+    assert _reports().report_get("r", scope=_report_reader())["payload"] == {"frozen": True}
+
+
+@pytest.mark.parametrize("project", [PROJECT_Y, PROJECT_Z])
+def test_a_stored_project_report_is_refused_where_the_place_does_not_read_reports(
+    monkeypatch, project
+) -> None:
+    _stored_report(monkeypatch, "project_summary", project, {"project_id": project})
+
+    with pytest.raises(ServiceForbiddenError):
+        _reports().report_get("r", scope=_report_reader())
+    # Without a limit the route's own-role check decides, as before.
+    assert _reports().report_get("r", scope=_unlimited())["payload"] == {"frozen": True}
+
+
+@pytest.mark.parametrize(
+    ("job_project", "allowed"), [(PROJECT_X, True), (PROJECT_Y, False), (PROJECT_Z, False)]
+)
+def test_a_stored_job_report_needs_reports_read_where_the_job_ran(
+    monkeypatch, job_project, allowed
+) -> None:
+    _stored_report(monkeypatch, "job_summary", job_project, {"job_id": "7"})
+    service = _reports(job_project)
+
+    if allowed:
+        assert service.report_get("r", scope=_report_reader())["payload"] == {"frozen": True}
+    else:
+        with pytest.raises(ServiceForbiddenError):
+            service.report_get("r", scope=_report_reader())
+
+
+def test_a_stored_report_across_projects_needs_reports_read_in_every_project(
+    monkeypatch,
+) -> None:
+    # Saved for X only, but it counts every project the person reaches.
+    _stored_report(
+        monkeypatch,
+        "activity_daily",
+        None,
+        {"start_date": "2026-12-01", "end_date": "2026-12-02"},
+        {"frozen": True, "scope": {"project_ids": [PROJECT_X]}},
+    )
+    with pytest.raises(ServiceForbiddenError):
+        _reports().report_get("r", scope=_report_reader())
+    everywhere = _reports().report_get("r", scope=_report_reader(reads_in_y=True))
+    assert everywhere["payload"]["frozen"] is True
+
+
 # --- extension actions and queries -------------------------------------------------------
 
 

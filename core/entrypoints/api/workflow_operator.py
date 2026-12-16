@@ -8,6 +8,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Path, Query, Request
 from fastapi.responses import JSONResponse
 
+from core.application.auth.auth_http_place_lift import workflow_lifted_within_places
 from core.application.management import ServiceError
 from core.application.management.guards import (
     require_unqualified_workflow_diagnostics,
@@ -241,7 +242,8 @@ def create_workflow_operator_router(
     def api_workflow_validate(request: Request, workflow_id: str):
         try:
             scope = request_scope(request, workflow_id=workflow_id)
-            require_unqualified_workflow_diagnostics(scope)
+            if not workflow_lifted_within_places(request, workflow_id):
+                require_unqualified_workflow_diagnostics(scope)
             require_workflow_access(scope, workflow_id)
             return workflow_operator_service().workflow_validate(workflow_id).dump()
         except ServiceError as exc:
@@ -255,7 +257,8 @@ def create_workflow_operator_router(
     def api_workflow_suggestions(request: Request, workflow_id: str):
         try:
             scope = request_scope(request, workflow_id=workflow_id)
-            require_unqualified_workflow_diagnostics(scope)
+            if not workflow_lifted_within_places(request, workflow_id):
+                require_unqualified_workflow_diagnostics(scope)
             require_workflow_access(scope, workflow_id)
             return workflow_operator_service().workflow_suggestions(workflow_id).dump()
         except ServiceError as exc:

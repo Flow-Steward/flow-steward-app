@@ -99,6 +99,9 @@ _LEGACY_ACCOUNTING_REPORT_TYPES = frozenset(
 
 #: Generating a report; a limited person needs it in the report's project.
 _REPORT_WRITE_PERMISSION = "reports.write"
+#: Reading a stored report; a limited person needs it in the report's project.
+_REPORT_READ_PERMISSION = "reports.read"
+_JOB_REPORT_TYPES = frozenset({"job_summary", "job_usage_breakdown"})
 
 
 def _contains_retired_accounting_fields(value: Any) -> bool:
@@ -749,6 +752,25 @@ class ReportingService(ReportPresentationMixin):
             "created_at": created_at,
         }
 
+    def _require_job_report_permission(
+        self, scope: ScopeContext, params: dict[str, Any], permission: str
+    ) -> None:
+        """A limited person needs ``permission`` where the report's job ran.
+
+        The run's workflow decides: a workflow grant, then the project's.
+        """
+        bl = self._logger_or_raise()
+        getter = getattr(bl, "get_job", None)
+        job = getter(str(params.get("job_id") or "")) if callable(getter) else None
+        project_id = (job or {}).get("project_id") if isinstance(job, dict) else None
+        workflow_id = resolve_job_workflow_id(job) if isinstance(job, dict) else ""
+        require_project_permission(
+            scope,
+            str(project_id or ""),
+            permission,
+            workflow_id=workflow_id or None,
+        )
+
     def _require_report_permission(
         self, scope: ScopeContext, report_type: str, params: dict[str, Any]
     ) -> None:
@@ -761,19 +783,8 @@ class ReportingService(ReportPresentationMixin):
         if scope.project_permissions is None:
             return
         normalized_type = str(report_type or "").strip().lower()
-        if normalized_type in {"job_summary", "job_usage_breakdown"}:
-            bl = self._logger_or_raise()
-            getter = getattr(bl, "get_job", None)
-            job = getter(str(params.get("job_id") or "")) if callable(getter) else None
-            project_id = (job or {}).get("project_id") if isinstance(job, dict) else None
-            # The run's workflow decides: a workflow grant, then the project's.
-            workflow_id = resolve_job_workflow_id(job) if isinstance(job, dict) else ""
-            require_project_permission(
-                scope,
-                str(project_id or ""),
-                _REPORT_WRITE_PERMISSION,
-                workflow_id=workflow_id or None,
-            )
+        if normalized_type in _JOB_REPORT_TYPES:
+            self._require_job_report_permission(scope, params, _REPORT_WRITE_PERMISSION)
             return
         require_permission_for_optional_project(
             scope,
@@ -798,19 +809,29 @@ class ReportingService(ReportPresentationMixin):
         if report_type not in SUPPORTED_REPORT_TYPES:
             raise ServiceNotFoundError(REPORT_NOT_FOUND_MESSAGE)
         project_id = coerce_optional_project_id(row.get("project_id"))
-        if report_type in {"job_summary", "job_usage_breakdown"}:
+        if report_type in _JOB_REPORT_TYPES:
             self._job_query_service().validate_job_diagnostic_report_access(
                 str(params.get("job_id") or ""), scope=scope
             )
+            # ADR 0076 section 8: a limited person reads a report only where their
+            # role in the place holds reports.read (the route checked the own role).
+            if scope.project_permissions is not None:
+                self._require_job_report_permission(scope, params, _REPORT_READ_PERMISSION)
             return
+        workflow_id = params.get("workflow_id") or _json_obj(row.get("payload_jsonb")).get(
+            "workflow_id"
+        )
         if project_id is not None:
             require_project_access(scope, {"id": project_id, "account_id": scope.account_id})
-            _require_report_workflow_in_scope(
-                scope,
-                project_id,
-                params.get("workflow_id") or _json_obj(row.get("payload_jsonb")).get("workflow_id"),
-                not_found=True,
-            )
+            _require_report_workflow_in_scope(scope, project_id, workflow_id, not_found=True)
+        # A project report needs reports.read in its project (in its workflow when it
+        # is cut to one); a report across projects in every project the person reaches.
+        require_permission_for_optional_project(
+            scope,
+            project_id,
+            _REPORT_READ_PERMISSION,
+            workflow_id=str(workflow_id or "").strip() or None,
+        )
         if report_type not in {"activity_daily", "project_summary", "project_stats"}:
             if project_id is None and scope.allowed_project_ids:
                 # An account-wide report (core health) counts every project; a

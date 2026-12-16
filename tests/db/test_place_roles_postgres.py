@@ -288,3 +288,54 @@ def test_a_failed_grant_read_fails_closed(world: World) -> None:
     response = _run(browser, world, world.a.project)
 
     assert response.status_code == 503
+
+
+def test_a_stored_extension_details_read_leaves_place_roles_with_the_migration(
+    world: World,
+) -> None:
+    """extensions.read is account level (ADR 0076 §8c, 2026-12-16)."""
+    from pathlib import Path
+
+    world.place_roles_accounts = {world.a.id}
+    freelancer, role = _freelancer(world)
+    # Saved before extensions.read became account level: past the port today.
+    world.conn.execute(
+        """INSERT INTO role_permissions (role_id, permission_key)
+           SELECT id, 'extensions.read' FROM roles WHERE key = %s""",
+        (role,),
+    )
+    browser = client(world, cookie=session(world, freelancer, world.a.id))
+    # Never held in the place, whatever the row says.
+    assert "extensions.read" not in _scope_of(browser).project_permissions[world.a.project]
+    port = scoped_roles_port(world)
+    stored = next(item for item in port.list_place_roles(world.a.id) if item["key"] == role)
+    with pytest.raises(PlaceRoleInvalidError, match="whole account"):
+        port.save_place_role(
+            world.a.id,
+            role,
+            label="Workflow operator",
+            permissions=stored["permissions"],
+            created_by="owner",
+        )
+
+    migration = Path(__file__).resolve().parents[2] / (
+        "db/migrations/20261216120000_place_roles_without_extension_details.sql"
+    )
+    world.conn.execute(migration.read_text(encoding="utf-8"))
+    world.conn.execute(migration.read_text(encoding="utf-8"))
+
+    stored = next(item for item in port.list_place_roles(world.a.id) if item["key"] == role)
+    assert sorted(stored["permissions"]) == sorted(WORKFLOW_OPERATOR)
+    port.save_place_role(
+        world.a.id,
+        role,
+        label="Workflow operator",
+        permissions=stored["permissions"],
+        created_by="owner",
+    )
+    # The system roles keep it: an own role still reads an extension's details.
+    kept = world.conn.execute(
+        """SELECT count(*) FROM role_permissions rp JOIN roles r ON r.id = rp.role_id
+            WHERE r.is_system AND rp.permission_key = 'extensions.read'"""
+    ).fetchone()[0]
+    assert kept >= 2

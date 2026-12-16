@@ -114,6 +114,9 @@ _CATALOGUE: tuple[Permission, ...] = (
         "extensions.read",
         "Read an installed extension's details",
         token_scopes=("registry.read",),
+        # An installed extension is the account's, not one project's: no route reads
+        # it in a place, so a grant on a place never carries it (ADR 0076 section 8c).
+        place_level=False,
     ),
     Permission(
         "platform.read",

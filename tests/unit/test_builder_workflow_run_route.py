@@ -86,11 +86,11 @@ def _auth_kwargs(user):
     }
 
 
-def _router(service):
+def _router(service, scope=None):
     return create_builder_workflow_run_router(
         project_command_service=service,
-        request_scope=lambda *_args, **_kwargs: ScopeContext(
-            account_id="account", actor_id="admin"
+        request_scope=lambda *_args, **_kwargs: (
+            scope or ScopeContext(account_id="account", actor_id="admin")
         ),
         service_error_response=lambda exc: JSONResponse(exc.payload, status_code=exc.status_code),
         api_error_response=lambda _exc: JSONResponse({"error": "failed"}, status_code=500),
@@ -98,7 +98,13 @@ def _router(service):
 
 
 def _client(
-    *, source="local", role="admin", principal_type="user", normalize=True, full_middleware=False
+    *,
+    source="local",
+    role="admin",
+    principal_type="user",
+    normalize=True,
+    full_middleware=False,
+    scope=None,
 ):
     received = []
 
@@ -127,7 +133,7 @@ def _client(
         request.state.auth_user = user
         return await call_next(request)
 
-    app.include_router(_router(Service))
+    app.include_router(_router(Service, scope))
     client = TestClient(app)
     if full_middleware:
         client.cookies.set("fs_session", "session-token")
@@ -241,4 +247,79 @@ def test_builder_route_rejects_untrusted_or_missing_authority(override):
     client, received = _client()
     response = client.post("/api/workflows/stock/run", json={**_body(), **override})
     assert response.status_code == 422
+    assert received == []
+
+
+OTHER_PROJECT_ID = "00000000-0000-0000-0000-000000000008"
+
+
+def _place_scope(project_permissions, workflow_permissions=None):
+    """A viewer limited to places (ADR 0076 section 8c), as the middleware computed."""
+    return ScopeContext(
+        account_id="account",
+        actor_id="viewer",
+        principal_type="viewer",
+        auth_source="local",
+        allowed_project_ids=frozenset(project_permissions),
+        project_permissions={
+            project: frozenset(keys) for project, keys in project_permissions.items()
+        },
+        workflow_permissions=workflow_permissions,
+    )
+
+
+@pytest.mark.parametrize("source", ["local", "external"])
+def test_a_viewer_whose_place_runs_workflows_starts_a_run_there(source):
+    scope = _place_scope({PROJECT_ID: {"workflows.read", "workflows.run"}})
+    client, received = _client(source=source, role="viewer", scope=scope)
+
+    response = client.post("/api/workflows/stock/run", json=_body())
+
+    assert response.status_code == 200
+    assert received[0][2]["scope"] is scope
+
+
+def test_a_workflow_grant_decides_for_its_workflow():
+    scope = _place_scope(
+        {PROJECT_ID: {"workflows.read"}},
+        {PROJECT_ID: {"stock": frozenset({"workflows.read", "workflows.run"})}},
+    )
+    client, received = _client(role="viewer", scope=scope)
+
+    assert client.post("/api/workflows/stock/run", json=_body()).status_code == 200
+    assert client.post("/api/workflows/other/run", json=_body()).status_code == 403
+    assert len(received) == 1
+
+
+@pytest.mark.parametrize(
+    "project_permissions",
+    [
+        # The place does not run workflows.
+        {PROJECT_ID: {"workflows.read", "jobs.read"}},
+        # It runs them in another project only.
+        {OTHER_PROJECT_ID: {"workflows.run"}},
+    ],
+    ids=["without-workflows-run", "other-project"],
+)
+def test_a_viewer_is_refused_where_no_place_runs_the_workflow(project_permissions):
+    client, received = _client(role="viewer", scope=_place_scope(project_permissions))
+
+    response = client.post("/api/workflows/stock/run", json=_body())
+
+    assert response.status_code == 403
+    assert response.json() == {"detail": "An administrator or operator browser session is required"}
+    assert received == []
+
+
+@pytest.mark.parametrize(
+    "source,header",
+    [("pat", {}), ("machine", {}), ("local", {"Authorization": "Bearer token"})],
+)
+def test_a_place_never_stands_in_for_a_browser_session(source, header):
+    scope = _place_scope({PROJECT_ID: {"workflows.run"}})
+    client, received = _client(source=source, role="viewer", scope=scope)
+
+    response = client.post("/api/workflows/stock/run", json=_body(), headers=header)
+
+    assert response.status_code == 403
     assert received == []

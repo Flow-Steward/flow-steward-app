@@ -58,7 +58,8 @@
     "20261214130000_default_workspace_per_account.sql": "47e61463bce4e53911570a941735484329bdf18eb2997982d9b76a8d2e2a057c",
     "20261215120000_notification_in_app_delivery.sql": "de9d6d5354856acdc69e1c9eeb29e46fc7df03306e3d3f03a861198afca7f997",
     "20261215130000_place_roles.sql": "f40b16f847b488b5882ff94227022c9f02b96307571af89b702a58b6b2102ab1",
-    "20261215140000_workflow_places_lock.sql": "38023c8994fd33d0b5f9e84dc854a32592576aa0181d7d6efaffbb47b79dbed4"
+    "20261215140000_workflow_places_lock.sql": "38023c8994fd33d0b5f9e84dc854a32592576aa0181d7d6efaffbb47b79dbed4",
+    "20261216120000_place_roles_without_extension_details.sql": "ea684d102e6eec049f36f65f0ff3acd7bc28bd7afd7e0c6e9dcac6954b9d78d4"
   },
   "released_baseline_fingerprints": [
     "1e11d7a421ff40ebbfd3fd910a04daad48439bee36a1f56930e331823cecfe7b",
