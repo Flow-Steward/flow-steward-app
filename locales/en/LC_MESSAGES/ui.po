@@ -5299,6 +5299,12 @@ msgstr "Revision"
 msgid "react.extensions.run"
 msgstr "Run"
 
+msgid "react.extensions.run_supplied"
+msgstr "Each run brings its own value"
+
+msgid "react.extensions.run_supplied_hint"
+msgstr "Every step that uses this connection must name the workflow input that brings it. A value saved here is not used."
+
 msgid "react.extensions.running_value0"
 msgstr "Running {value0}..."
 
@@ -14340,6 +14346,33 @@ msgstr "Run in progress"
 
 msgid "react.workflows.run_bar_live_stopped"
 msgstr "Run stopped"
+
+msgid "react.workflows.run_secret_add_input"
+msgstr "Each run brings this value. Add a secret input to the workflow first, then choose it here."
+
+msgid "react.workflows.run_secret_choose_input"
+msgstr "Choose a workflow input"
+
+msgid "react.workflows.run_secret_from_input"
+msgstr "From the run: {input}"
+
+msgid "react.workflows.run_secret_input_gone"
+msgstr "The input \"{input}\" is not a secret input of this workflow or has a stored value. Choose another one."
+
+msgid "react.workflows.run_secret_needed"
+msgstr "Each run brings this value. Choose the workflow input that carries it."
+
+msgid "react.workflows.run_secret_optional_help"
+msgstr "A run without its own value uses the one saved in the connection. Mark the input as required to prevent that."
+
+msgid "react.workflows.run_secret_required_help"
+msgstr "Every run must bring its own value."
+
+msgid "react.workflows.run_secret_saved"
+msgstr "Saved in the connection"
+
+msgid "react.workflows.run_secret_saved_help"
+msgstr "Every run uses the same account. Choose an input to let each run bring its own."
 
 msgid "react.workflows.run_title"
 msgstr "Run title"

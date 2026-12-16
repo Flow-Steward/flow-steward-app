@@ -400,6 +400,8 @@ def _interface(*, required: bool, mapped: bool = True):
             "settings": {
                 "callable": {
                     "enabled": True,
+                    "trigger_channels": ["api"],
+                    "input_mode": "fields",
                     "expected_inputs": [
                         {"name": "user_key", "type": "secret", "required": required}
                     ],

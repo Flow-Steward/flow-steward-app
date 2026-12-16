@@ -68,10 +68,20 @@ def without_secret_fields(secret_refs: Any, fields: Iterable[str]) -> dict[str, 
 
 
 def connection_secret_schema_fields(contract: Any, connection_type: str) -> frozenset[str] | None:
-    """Static credential fields a connection type declares; None when it has none to map.
+    """Static credential fields a connection type declares; None when a run cannot supply any.
 
     An OAuth type answers None: the grant lifecycle owns its tokens.
     """
+    titles = _secret_schema_titles(contract, connection_type)
+    return None if titles is None else frozenset(titles)
+
+
+def connection_secret_schema_titles(contract: Any, connection_type: str) -> dict[str, str]:
+    """The same fields with their readable names, in the declared order."""
+    return _secret_schema_titles(contract, connection_type) or {}
+
+
+def _secret_schema_titles(contract: Any, connection_type: str) -> dict[str, str] | None:
     from core.application.extensions.oauth_contract import contract_section
 
     payload = _mapping(contract)
@@ -82,8 +92,11 @@ def connection_secret_schema_fields(contract: Any, connection_type: str) -> froz
             if _text(_mapping(row.get("auth")).get("type")).lower() == "oauth2":
                 return None
             properties = _mapping(_mapping(row.get("secret_schema")).get("properties"))
-            fields = {_text(name) for name in properties} - {""}
-            return frozenset(name for name in fields if not name.startswith(_OAUTH_NAME_PREFIX))
+            return {
+                _text(name): _text(_mapping(schema).get("title")) or _text(name)
+                for name, schema in properties.items()
+                if _text(name) and not _text(name).startswith(_OAUTH_NAME_PREFIX)
+            }
     return None
 
 
@@ -206,6 +219,7 @@ __all__ = [
     "SecretInputMappingError",
     "connection_secret_input_names",
     "connection_secret_schema_fields",
+    "connection_secret_schema_titles",
     "run_supplied_fields",
     "secret_input_issues",
     "secret_input_mapping",

@@ -104,6 +104,35 @@ describe("connection save with a stored secret", () => {
     expect(() => persist({ display_name: "Main shop" })).toThrow(/required/);
   });
 
+  it("saves a connection whose required credential comes with each run", async () => {
+    await persist({ display_name: "Main shop", api_token: "typed before", "__run_supplied__:api_token": true });
+
+    expect(createProjectConnection).toHaveBeenCalledWith(
+      "p1",
+      expect.objectContaining({ secret_refs: { refs: {}, run_supplied: ["api_token"] } }),
+    );
+    expect(saveProjectConnectionSecrets).not.toHaveBeenCalled();
+  });
+
+  it("keeps that setting on an ordinary edit and clears it only when unticked", async () => {
+    const existing = { connection_id: "c1", secret_refs: { refs: {}, run_supplied: ["api_token"] } };
+    await persist({ connection_id: "c1", display_name: "Renamed" }, [existing]);
+    expect(updateProjectConnection).toHaveBeenLastCalledWith(
+      "p1",
+      "c1",
+      expect.objectContaining({ secret_refs: { refs: {}, run_supplied: ["api_token"] } }),
+    );
+
+    const unticked = { connection_id: "c1", "__run_supplied__:api_token": false };
+    expect(() => persist(unticked, [existing])).toThrow(/required/);
+    await persist({ ...unticked, api_token: "typed" }, [existing]);
+    expect(updateProjectConnection).toHaveBeenLastCalledWith(
+      "p1",
+      "c1",
+      expect.objectContaining({ secret_refs: { refs: { api_token: "api_token" }, run_supplied: [] } }),
+    );
+  });
+
   it("stops using a stored secret before a typed value is saved", async () => {
     const existing = {
       connection_id: "c1",

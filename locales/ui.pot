@@ -5214,6 +5214,12 @@ msgstr ""
 msgid "react.extensions.run"
 msgstr ""
 
+msgid "react.extensions.run_supplied"
+msgstr ""
+
+msgid "react.extensions.run_supplied_hint"
+msgstr ""
+
 msgid "react.extensions.running_value0"
 msgstr ""
 
@@ -16100,6 +16106,33 @@ msgid "react.workflows.display_apply_inline_draft"
 msgstr ""
 
 msgid "react.workflows.display_artifact_handle"
+msgstr ""
+
+msgid "react.workflows.run_secret_add_input"
+msgstr ""
+
+msgid "react.workflows.run_secret_choose_input"
+msgstr ""
+
+msgid "react.workflows.run_secret_from_input"
+msgstr ""
+
+msgid "react.workflows.run_secret_input_gone"
+msgstr ""
+
+msgid "react.workflows.run_secret_needed"
+msgstr ""
+
+msgid "react.workflows.run_secret_optional_help"
+msgstr ""
+
+msgid "react.workflows.run_secret_required_help"
+msgstr ""
+
+msgid "react.workflows.run_secret_saved"
+msgstr ""
+
+msgid "react.workflows.run_secret_saved_help"
 msgstr ""
 
 msgid "react.workflows.test_run_sample_below_minimum"
