@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { Link, MemoryRouter, RouterProvider, createMemoryRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { fetchJson } from "@/lib/http/client";
@@ -1037,13 +1037,18 @@ describe("choice_grid width shares, centered ticks and a column's mode on the se
     expect(within(detail).queryByRole("checkbox")).not.toBeInTheDocument();
     const toggle = screen.getByRole("button", { name: "Adjust" });
     expect(toggle).toHaveClass("primary");
-    expect(toggle).toHaveAttribute("aria-pressed", "false");
     expect(screen.getAllByText("Change the marks, then name them.")).toHaveLength(1);
     expect(screen.queryByLabelText(/^New name/)).not.toBeInTheDocument();
 
     await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-pressed", "true");
-    expect(toggle).toHaveTextContent("Adjusting…");
+    // On: a badge, not a button; only Discard or Save ends the mode.
+    expect(screen.queryByRole("button", { name: /Adjust/ })).not.toBeInTheDocument();
+    const badge = screen.getByText("Adjusting…");
+    await user.click(badge);
+    expect(screen.getByText("Adjusting…")).toBeInTheDocument();
+    // Being in the mode is an unsaved change: the bar shows, kept in view.
+    expect(screen.getByText("1 unsaved changes")).toBeInTheDocument();
+    expect(screen.getAllByRole("status").some((element) => element.classList.contains("fs-choice-grid-savebar"))).toBe(true);
     // The hint, besides the column's own description for assistive technology.
     expect(screen.getAllByText("Change the marks, then name them.")).toHaveLength(2);
     expect(within(detail).getAllByRole("checkbox")).toHaveLength(2);
@@ -1061,5 +1066,90 @@ describe("choice_grid width shares, centered ticks and a column's mode on the se
         fields: { name_n: "Mid" },
       }),
     );
+  });
+});
+
+describe("choice_grid field values set by a row's choice and the leave question", () => {
+  beforeEach(() => {
+    mockedFetchJson.mockReset();
+  });
+
+  function namingCard() {
+    const base = expandingCard();
+    const [spots, ...rest] = base.sections as Record<string, unknown>[];
+    const cells = (spots.cells as Record<string, unknown>[]).map((cell) =>
+      cell.row === "n"
+        ? { ...cell, effects: { ...(cell.effects as Record<string, unknown>), high: { ...((cell.effects as Record<string, Record<string, unknown>>).high), fields: { name_n: "Shared" } } } }
+        : cell,
+    );
+    return {
+      ...base,
+      sections: [{ ...spots, cells }, ...rest],
+      notices: [{ text: "Used by 3: all of them change.", tone: "warning", column_mode: "on_n", visible_when: { field: "name_n", values: ["Shared"] } }],
+    };
+  }
+
+  it("lets a row's choice set a field and shows a notice only in its column's mode", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    serve({ [`GET ${BASE}/people`]: FILTERED_PEOPLE, [`GET ${BASE}/people/u1`]: namingCard() });
+    renderSurface(SECTION_SURFACE);
+    await waitFor(() => expect(screen.getByRole("rowheader", { name: "Ann" })).toBeInTheDocument());
+    await user.click(screen.getByRole("rowheader", { name: "Ann" }));
+    const spots = await screen.findByRole("table", { name: "Spots" });
+    await user.click(within(spots).getByRole("rowheader", { name: "North" }));
+    const detail = await screen.findByRole("table", { name: "Detail detail_n" });
+
+    await user.click(screen.getByRole("combobox", { name: "North, Level" }));
+    await user.click(screen.getByRole("option", { name: "High" }));
+    expect(screen.queryByText("Used by 3: all of them change.")).not.toBeInTheDocument();
+
+    await user.click(within(detail).getByRole("button", { name: "Adjust: On" }));
+    expect(screen.getByLabelText(/^New name/)).toHaveValue("Shared");
+    expect(screen.getByText("Used by 3: all of them change.")).toBeInTheDocument();
+    await user.clear(screen.getByLabelText(/^New name/));
+    await user.type(screen.getByLabelText(/^New name/), "Other");
+    expect(screen.queryByText("Used by 3: all of them change.")).not.toBeInTheDocument();
+  });
+
+  it("asks before leaving with unsaved changes, in the app and when the tab closes", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    serve({ [`GET ${BASE}/people`]: FILTERED_PEOPLE, [`GET ${BASE}/people/u1`]: expandingCard() });
+    const page = { key: "acme_grid", page_key: "acme_grid", title: "Access", path: "/settings/acme-grid", control_surface: SECTION_SURFACE };
+    const router = createMemoryRouter(
+      [
+        {
+          path: "/settings/acme-grid",
+          element: (
+            <>
+              <Link to="/elsewhere">Elsewhere</Link>
+              <RegisteredSettingsResourceAdminPage page={page} />
+            </>
+          ),
+        },
+        { path: "/elsewhere", element: <p>Somewhere else</p> },
+      ],
+      { initialEntries: ["/settings/acme-grid"] },
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
+    await waitFor(() => expect(screen.getByRole("rowheader", { name: "Ann" })).toBeInTheDocument());
+    await user.click(screen.getByRole("rowheader", { name: "Ann" }));
+    await user.click(await screen.findByRole("combobox", { name: "North, Level" }));
+    await user.click(screen.getByRole("option", { name: "High" }));
+
+    const unload = new Event("beforeunload", { cancelable: true });
+    globalThis.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+
+    await user.click(screen.getByRole("link", { name: "Elsewhere" }));
+    const question = await screen.findByRole("alertdialog");
+    expect(question).toHaveTextContent("You have unsaved changes. Leave without saving?");
+    await user.click(within(question).getByRole("button", { name: "Stay" }));
+    expect(screen.queryByText("Somewhere else")).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "North, Level" })).toHaveTextContent("High");
+
+    await user.click(screen.getByRole("link", { name: "Elsewhere" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Leave without saving" }));
+    await waitFor(() => expect(screen.getByText("Somewhere else")).toBeInTheDocument());
   });
 });

@@ -33833,3 +33833,15 @@ msgstr "Pagal paiešką nieko nerasta."
 
 msgid "react.settings.choice_grid_list_count"
 msgstr "Rodoma {shown} iš {total}"
+
+msgid "react.settings.choice_grid_leave_title"
+msgstr "Neišsaugoti pakeitimai"
+
+msgid "react.settings.choice_grid_leave_body"
+msgstr "Turite neišsaugotų pakeitimų. Išeiti neišsaugojus?"
+
+msgid "react.settings.choice_grid_leave_stay"
+msgstr "Likti"
+
+msgid "react.settings.choice_grid_leave_confirm"
+msgstr "Išeiti neišsaugojus"

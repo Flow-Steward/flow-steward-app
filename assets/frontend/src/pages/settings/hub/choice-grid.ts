@@ -49,7 +49,14 @@ export type ChoiceGridFormField = ChoiceGridField & {
 };
 
 /** A message the answer shows above the grid. */
-export type ChoiceGridNotice = { modeGated: boolean; text: string; tone: "info" | "warning"; visibleWhen: ChoiceGridCondition | null };
+export type ChoiceGridNotice = {
+  /** Shown only while this column's own mode is on. */
+  columnMode: string;
+  modeGated: boolean;
+  text: string;
+  tone: "info" | "warning";
+  visibleWhen: ChoiceGridCondition | null;
+};
 
 /** A further Save button: the body names its key as `option`. */
 export type ChoiceGridSaveOption = { key: string; label: string; modeGated: boolean; visibleWhen: ChoiceGridCondition | null };
@@ -355,7 +362,8 @@ function normalizeEffects(value: unknown, fieldTypes: ReadonlyMap<string, Choice
       .filter(isTruthy);
     const fields: Record<string, ChoiceGridFieldValue> = {};
     for (const [key, fieldRaw] of Object.entries(reportMapping(effect.fields) ?? {})) {
-      const type = fieldTypes.get(key);
+      // A choice cell's effects name fields before the fields are read: text, or a list.
+      const type = fieldTypes.get(key) ?? (fieldTypes.size ? undefined : Array.isArray(fieldRaw) ? "multi_select" : "text");
       if (type) fields[key] = fieldValue(fieldRaw, type);
     }
     result[option] = { cells, fields };
@@ -392,6 +400,7 @@ function normalizeNotices(value: unknown): ChoiceGridNotice[] {
       const noticeText = text(record?.text);
       if (!record || !noticeText) return null;
       return {
+        columnMode: text(record.column_mode),
         modeGated: record.mode_gated === true,
         text: noticeText,
         tone: record.tone === "warning" ? "warning" : "info",

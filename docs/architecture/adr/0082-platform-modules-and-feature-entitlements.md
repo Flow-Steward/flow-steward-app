@@ -423,10 +423,18 @@ shares in percent (a column's `width`, a section's `row_header_width` and
 `group_width`) fix the table's layout, text wrapping rather than cut short; a column
 may set `align: "center"` (a tick then fills its cell). A section may name a
 `mode_column`: that column's mode toggle is drawn on the section's heading as a
-primary button, pressed and labelled `mode_on_label` while on, and while it is on
+primary button; once pressed it is a badge labelled `mode_on_label`, not a button
+(the mode ends with Discard changes or after a save, and being in it counts as an
+unsaved change), and while it is on
 the column's description and the fields naming it in `column_mode` are shown above
 the table. A grid reads its answer again only when its path changes or after a
-save or an action, never because the translations were read again. A list answer may offer `searchable: true` and
+save or an action, never because the translations were read again. A choice
+cell's `effects` may also set field values (as a field's do), and a notice may name a
+`column_mode` (shown only while that column's mode is on). A row that expands
+sections shows a small pencil. While a grid has unsaved changes its bar of
+unsaved changes stays at the bottom of the window, and leaving asks first: the
+browser's question on closing or reloading the tab, and "You have unsaved changes.
+Leave without saving?" on a move within the app (under the app's data router). A list answer may offer `searchable: true` and
 `filters` (`{"id", "label", "options"}`, matched against each item's
 `filter_values`); a row of the list opens its item on click unless the item says
 `openable: false`. Actions

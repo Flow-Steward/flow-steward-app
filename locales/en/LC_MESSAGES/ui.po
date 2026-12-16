@@ -33407,3 +33407,15 @@ msgstr "Nothing matches your search."
 
 msgid "react.settings.choice_grid_list_count"
 msgstr "Showing {shown} of {total}"
+
+msgid "react.settings.choice_grid_leave_title"
+msgstr "Unsaved changes"
+
+msgid "react.settings.choice_grid_leave_body"
+msgstr "You have unsaved changes. Leave without saving?"
+
+msgid "react.settings.choice_grid_leave_stay"
+msgstr "Stay"
+
+msgid "react.settings.choice_grid_leave_confirm"
+msgstr "Leave without saving"

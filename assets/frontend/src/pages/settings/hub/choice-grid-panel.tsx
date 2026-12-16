@@ -62,6 +62,7 @@ import {
 } from "@/pages/settings/hub/choice-grid";
 import { ChoiceGridActionDialog } from "@/pages/settings/hub/choice-grid-action-dialog";
 import { ChoiceGridFieldControl } from "@/pages/settings/hub/choice-grid-fields";
+import { ChoiceGridLeaveGuard } from "@/pages/settings/hub/choice-grid-leave-guard";
 import { isFeatureNotEntitled } from "@/pages/settings/hub/resource-report";
 import { RegisteredPageUnavailable } from "@/pages/settings/hub/resource-report-panel";
 
@@ -90,7 +91,10 @@ import { RegisteredPageUnavailable } from "@/pages/settings/hub/resource-report-
  * `group_width` of a section) fix the table's layout; a column may be centered
  * (`align: "center"`). A section may draw one column's mode on its heading
  * (`mode_column`, labelled `mode_on_label` while on), with that column's fields
- * above the table.
+ * above the table; once on it is a badge (Discard or Save ends it). A choice cell's
+ * effects may set field values, a notice may name a `column_mode`, expandable rows
+ * show a pencil, the bar of unsaved changes stays in view, and leaving with unsaved
+ * changes asks first (`ChoiceGridLeaveGuard`).
  */
 
 type Message = { text: string; tone: "danger" | "success" };
@@ -559,6 +563,7 @@ function GridTable({
                       {grouped ? <span className="fs-choice-grid-row-label">{row.label}</span> : <strong>{row.label}</strong>}
                       {row.description ? <span>{row.description}</span> : null}
                     </span>
+                    {row.expands.length ? <Pencil aria-hidden="true" className="fs-choice-grid-row-hint" /> : null}
                     {loadingChildren.has(row.id) ? <DsLoader variant="orbit-inline" /> : null}
                     {row.openItem && onOpenItem ? (
                       <button className="fs-button sm ghost" disabled={disabled || openLocked} onClick={() => onOpenItem(row)} type="button">
@@ -762,7 +767,8 @@ function GridSection({
   const effectiveMode = modeOn || gridMode;
   const shownFields = (data?.fields ?? []).filter((field) => fieldShown(field, effectiveMode, columnModes, fieldValues));
   const changedFields = shownFields.filter((field) => field.editable && !sameValue(fieldValues[field.key], field.value)).length;
-  const dirty = changes.size > 0 || changedFields > 0;
+  // A column in its mode is a change too: only Discard or Save ends it.
+  const dirty = changes.size > 0 || changedFields > 0 || columnModes.size > 0;
   const busy = saving || actions.busy || loading;
 
   function changeField(field: ChoiceGridFormField, value: ChoiceGridFieldValue) {
@@ -864,6 +870,9 @@ function GridSection({
       if (data && cell?.kind === "choice" && typeof value === "string") applyEffect(data, next, cell.effects[value]);
       return next;
     });
+    // ... and the field values they name (a name to start from, say).
+    const named = cell?.kind === "choice" && typeof value === "string" ? cell.effects[value]?.fields : undefined;
+    if (named && Object.keys(named).length) setFieldValues((current) => ({ ...current, ...named }));
   }
 
   function requestSave(option = "") {
@@ -917,7 +926,10 @@ function GridSection({
 
   const title = data?.title || declaration.title;
   const description = data?.description || declaration.description;
-  const notices = (data?.notices ?? []).filter((notice) => (!notice.modeGated || effectiveMode) && conditionHolds(notice.visibleWhen, fieldValues));
+  const notices = (data?.notices ?? []).filter(
+    (notice) =>
+      (!notice.modeGated || effectiveMode) && (!notice.columnMode || columnModes.has(notice.columnMode)) && conditionHolds(notice.visibleWhen, fieldValues),
+  );
   const saveOptions = (data?.saveOptions ?? []).filter((option) => (!option.modeGated || effectiveMode) && conditionHolds(option.visibleWhen, fieldValues));
   const gridActions = data
     ? offeredActions(declaration.actions, data.actions, "grid", modeOn).map((action) => withActionTexts(action, data.actionTexts))
@@ -1018,18 +1030,20 @@ function GridSection({
       // fields (a name the Save needs) above the table while it is on.
       const modeColumn = section.modeColumn ? section.columns.find((column) => column.id === section.modeColumn && column.modeLabel) : undefined;
       const modeColumnOn = Boolean(modeColumn && columnModes.has(modeColumn.id));
+      // Off: a button that turns the column's mode on. On: a badge, not a button —
+      // the mode ends with Discard changes or after a save, never by a stray click.
       const columnToggle = modeColumn ? (
-        <button
-          aria-pressed={modeColumnOn}
-          className={modeColumnOn ? "fs-button fs-choice-grid-mode-on" : "fs-button primary"}
-          disabled={busy}
-          onClick={() => toggleColumnMode(modeColumn)}
-          title={modeColumn.description || undefined}
-          type="button"
-        >
-          {modeColumnOn ? <Check aria-hidden="true" /> : <Pencil aria-hidden="true" />}
-          {modeColumnOn ? modeColumn.modeOnLabel || modeColumn.modeLabel : modeColumn.modeLabel}
-        </button>
+        modeColumnOn ? (
+          <span aria-live="polite" className="fs-button fs-choice-grid-mode-on" role="status" title={modeColumn.description || undefined}>
+            <Check aria-hidden="true" />
+            {modeColumn.modeOnLabel || modeColumn.modeLabel}
+          </span>
+        ) : (
+          <button className="fs-button primary" disabled={busy} onClick={() => toggleColumnMode(modeColumn)} title={modeColumn.description || undefined} type="button">
+            <Pencil aria-hidden="true" />
+            {modeColumn.modeLabel}
+          </button>
+        )
       ) : null;
       return (
         <div className="fs-choice-grid-section" key={section.key}>
@@ -1120,8 +1134,8 @@ function GridSection({
       {message ? <DsAlert title={message.text} tone={message.tone} /> : null}
       {body}
       {dirty ? (
-        <div className="fs-footer-actions" role="status">
-          <span className="fs-ink-secondary">{t("react.settings.choice_grid_unsaved", "{count} unsaved changes", { count: changes.size + changedFields })}</span>
+        <div className="fs-footer-actions fs-choice-grid-savebar" role="status">
+          <span className="fs-ink-secondary">{t("react.settings.choice_grid_unsaved", "{count} unsaved changes", { count: changes.size + changedFields + columnModes.size })}</span>
           <button className="fs-button" disabled={saving} onClick={discard} type="button">
             {t("react.settings.choice_grid_discard", "Discard changes")}
           </button>
@@ -1156,6 +1170,7 @@ function GridSection({
         variant="confirm"
       />
       {actions.dialogs}
+      <ChoiceGridLeaveGuard dirty={dirty} />
     </section>
   );
 }

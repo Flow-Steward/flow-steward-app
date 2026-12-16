@@ -32351,3 +32351,15 @@ msgstr ""
 
 msgid "react.settings.choice_grid_list_count"
 msgstr ""
+
+msgid "react.settings.choice_grid_leave_title"
+msgstr ""
+
+msgid "react.settings.choice_grid_leave_body"
+msgstr ""
+
+msgid "react.settings.choice_grid_leave_stay"
+msgstr ""
+
+msgid "react.settings.choice_grid_leave_confirm"
+msgstr ""
