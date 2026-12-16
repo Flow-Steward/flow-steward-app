@@ -468,7 +468,10 @@ def test_the_projection_readiness_uses_carries_no_credentials() -> None:
 
     source = inspect.getsource(project_connection_store.get_project_connection_runtime_metadata)
 
-    assert "secret_refs" not in source
+    # The names of the fields a run supplies (ADR 0083), and nothing else from there.
+    names_only = "secret_refs->'run_supplied'"
+    assert source.count(names_only) == 1
+    assert "secret_refs" not in source.replace(names_only, "")
     assert "credential" not in source
     # The OAuth block is projected explicitly rather than the whole config.
     assert "connection_config->'oauth'" in source
