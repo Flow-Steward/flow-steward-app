@@ -125,6 +125,19 @@ def response_host_mutations(
     return [_as_dict(row) for row in _as_list(rows) if _as_dict(row)]
 
 
+def discard_connection_writes(invocation: dict[str, Any]) -> None:
+    """Drop the state and host writes of a call made with the run's own credential.
+
+    They would be kept on the shared connection and read by runs of other accounts
+    (ADR 0083).
+    """
+    response = invocation.get("response")
+    for container in (response, _as_dict(response).get("result")):
+        if isinstance(container, dict):
+            container.pop("project_state_updates", None)
+            container.pop("host_mutations", None)
+
+
 def _declared_host_mutation_kinds(
     extension: dict[str, Any] | None,
     *,
@@ -746,6 +759,7 @@ def _apply_project_state_updates(
 
 
 __all__ = [
+    "discard_connection_writes",
     "process_host_mutations",
     "process_project_state_updates",
     "project_state_write_declared",

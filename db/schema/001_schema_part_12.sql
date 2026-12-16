@@ -689,3 +689,13 @@ ALTER TABLE ONLY public.jobs
         GENERATED ALWAYS AS (public.job_workflow_resume_claim_fields(meta -> 'workflow_resume')) STORED,
     ADD COLUMN meta_queue_delivery_dead_lettered_at text
         GENERATED ALWAYS AS ((meta -> 'queue_delivery') ->> 'dead_lettered_at') STORED;
+
+-- Marks a launch whose envelope holds a connection credential supplied with the
+-- run, so the control process erases it once the run has ended (ADR 0083). The
+-- partial index holds only the launches still waiting for that.
+-- Migration 20261216120000_run_credential_erasure.sql adds the same.
+ALTER TABLE ONLY public.job_dispatch_outbox
+    ADD COLUMN holds_run_credential boolean DEFAULT false NOT NULL;
+
+CREATE INDEX idx_job_dispatch_outbox_run_credential
+    ON public.job_dispatch_outbox USING btree (updated_at) WHERE holds_run_credential;

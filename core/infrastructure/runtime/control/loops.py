@@ -255,6 +255,24 @@ def start_control_threads(
         t.start()
         started["invoke_child_cancel"] = (t, stop)
 
+    if "run_credential_erasure" in scan_fns:
+        # ADR 0083: a credential supplied with a run does not outlive it.
+        stop = threading.Event()
+        t = threading.Thread(
+            target=_run_generic_loop,
+            args=(
+                stop,
+                config.watchdog_interval,
+                scan_fns["run_credential_erasure"],
+                "run-credential-erasure",
+                maintenance_active,
+            ),
+            name="control-run-credential-erasure",
+            daemon=True,
+        )
+        t.start()
+        started["run_credential_erasure"] = (t, stop)
+
     if "agent_expiry_reminders" in scan_fns:
         # ADR 0076 §5: remind the owner before an AI agent connection stops working.
         stop = threading.Event()
