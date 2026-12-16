@@ -5667,6 +5667,15 @@ msgstr ""
 msgid "react.jobs.current_step"
 msgstr ""
 
+msgid "react.jobs.credential_from_connection"
+msgstr ""
+
+msgid "react.jobs.credential_from_run"
+msgstr ""
+
+msgid "react.jobs.credential_used"
+msgstr ""
+
 msgid "react.jobs.decided_by"
 msgstr ""
 

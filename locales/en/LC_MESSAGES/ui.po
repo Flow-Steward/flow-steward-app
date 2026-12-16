@@ -32617,6 +32617,15 @@ msgstr "Started by"
 msgid "react.jobs.approved_by_column"
 msgstr "Approved by"
 
+msgid "react.jobs.credential_from_connection"
+msgstr "Saved in the connection"
+
+msgid "react.jobs.credential_from_run"
+msgstr "Supplied with this run"
+
+msgid "react.jobs.credential_used"
+msgstr "Credential used"
+
 msgid "react.jobs.decided_by"
 msgstr "Decided by: {actor}"
 

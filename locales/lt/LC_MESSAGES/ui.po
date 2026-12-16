@@ -33044,6 +33044,15 @@ msgstr "Paleido"
 msgid "react.jobs.approved_by_column"
 msgstr "Patvirtino"
 
+msgid "react.jobs.credential_from_connection"
+msgstr "Išsaugota ryšyje"
+
+msgid "react.jobs.credential_from_run"
+msgstr "Pateikta su šiuo vykdymu"
+
+msgid "react.jobs.credential_used"
+msgstr "Naudota prieigos reikšmė"
+
 msgid "react.jobs.decided_by"
 msgstr "Sprendimą priėmė: {actor}"
 

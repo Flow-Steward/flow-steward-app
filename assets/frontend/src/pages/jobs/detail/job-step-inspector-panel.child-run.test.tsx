@@ -44,3 +44,16 @@ it("keeps the Tool field for an MCP tool", () => {
   expect(screen.getByText("Tool", { selector: "dt" })).toBeInTheDocument();
   expect(screen.queryByText("Extension", { selector: "dt" })).not.toBeInTheDocument();
 });
+
+it.each([["run", "Supplied with this run"], ["connection", "Saved in the connection"]])("says a step used the credential from the %s", (source, text) => {
+  renderPanel({ credential_source: source });
+
+  expect(screen.getByText("Credential used", { selector: "dt" })).toBeInTheDocument();
+  expect(screen.getByText(text)).toBeInTheDocument();
+});
+
+it("says nothing about a credential where the step recorded no choice", () => {
+  renderPanel({});
+
+  expect(screen.queryByText("Credential used", { selector: "dt" })).not.toBeInTheDocument();
+});
