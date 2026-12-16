@@ -106,9 +106,15 @@ export type ChoiceGridColumn = {
   modeLabel: string;
   /** Shown only while a choice cell of the answer holds the column's id (or its mode is on). */
   shownIfChosen: boolean;
+  /** The toggle's label while the mode is on (else `modeLabel`). */
+  modeOnLabel: string;
+  /** Its share of the table's width in percent (0: automatic). */
+  width: number;
+  /** Its cells centered (a larger hit area for a tick). */
+  align: "center" | "start";
 };
 
-export type ChoiceGridRow = Omit<ChoiceGridColumn, "modeLabel" | "shownIfChosen"> & {
+export type ChoiceGridRow = Omit<ChoiceGridColumn, "align" | "modeLabel" | "modeOnLabel" | "shownIfChosen" | "width"> & {
   expanded: boolean;
   /** A label shared by consecutive rows, drawn once in a leading column. */
   group: string;
@@ -141,8 +147,9 @@ export type ChoiceGridSection = {
   groupHeader: string;
   key: string;
   layout: ChoiceGridSectionLayout;
-  /** Every column but the last, and the row header, take only the width they need. */
-  fitColumns: boolean;
+  /** The share in percent of the row header and of the group column (0: automatic). */
+  rowHeaderWidth: number;
+  groupWidth: number;
   /** The column whose mode toggle (`mode_label`) is drawn on the section's heading, its fields and hint under it. */
   modeColumn: string;
   /** The answer's mode toggle is drawn on this section's heading. */
@@ -488,6 +495,11 @@ function normalizeActionTexts(value: unknown): Record<string, ChoiceGridActionTe
   return result;
 }
 
+/** A width share in percent: a whole number from 1 to 100, else 0 (automatic). */
+function percent(value: unknown): number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 100 ? value : 0;
+}
+
 function normalizeColumn(value: unknown): ChoiceGridColumn | null {
   const record = reportMapping(value);
   const id = firstStringFromUnknownValue([record?.id, ""]).trim();
@@ -501,6 +513,9 @@ function normalizeColumn(value: unknown): ChoiceGridColumn | null {
     modeGated: record.mode_gated === true,
     modeLabel: text(record.mode_label),
     shownIfChosen: record.shown_if_chosen === true,
+    modeOnLabel: text(record.mode_on_label),
+    width: percent(record.width),
+    align: record.align === "center" ? "center" : "start",
   };
 }
 
@@ -556,7 +571,8 @@ function normalizeSections(value: unknown): ChoiceGridSection[] {
           key,
           layout: record.layout === "checklist" ? "checklist" : "table",
           modeToggle: record.mode_toggle === true,
-          fitColumns: record.fit_columns === true,
+          rowHeaderWidth: percent(record.row_header_width),
+          groupWidth: percent(record.group_width),
           modeColumn: text(record.mode_column),
           rowHeader: text(record.row_header),
           rows: uniqueById(list(record.rows).map(normalizeRow).filter(isTruthy)).slice(0, MAX_ROWS),

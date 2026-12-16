@@ -2547,10 +2547,21 @@ body[data-bulk-action-bar="2"] .fs-shell-main {
 /* A collapsible section: its title is the button that folds it. */
 .fs-choice-grid-fold { display: inline-flex; align-items: center; gap: var(--fs-space-1); padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
 .fs-choice-grid-fold svg { width: var(--fs-space-4); height: var(--fs-space-4); }
-/* A section whose columns fit: every column but the last, and the row header, take
-   only the width they need; the last column gets the rest. */
-.fs-choice-grid th.fs-choice-grid-fit,
-.fs-choice-grid td.fs-choice-grid-fit { width: 1%; white-space: nowrap; }
 /* A cell's value and a row's toggle on one line. */
 .fs-choice-grid-cell-line { display: inline-flex; align-items: center; gap: var(--fs-space-2); flex-wrap: wrap; }
 .fs-choice-grid-mode-on svg, .fs-choice-grid-section-heading .fs-button svg { width: var(--fs-space-4); height: var(--fs-space-4); }
+/* A table with width shares keeps them: text wraps, nothing is cut short. */
+.fs-choice-grid-sized { table-layout: fixed; width: 100%; }
+.fs-choice-grid-sized th,
+.fs-choice-grid-sized td { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; overflow: visible; }
+/* A centered column: a tick fills its cell, so the whole cell is the hit area. */
+.fs-choice-grid td.fs-choice-grid-center,
+.fs-choice-grid th.fs-choice-grid-center { text-align: center; }
+.fs-choice-grid td.fs-choice-grid-center .fs-choice-grid-cell-line { display: flex; justify-content: center; }
+.fs-choice-grid td.fs-choice-grid-center .fs-checkbox-label { justify-content: center; min-width: var(--fs-space-10, 2.5rem); min-height: var(--fs-space-8, 2rem); padding: var(--fs-space-2); cursor: pointer; }
+/* A row that expands sections opens on a click, like a list row (cursor and
+   selected background come from the table's own clickable and selected rows). */
+.fs-choice-grid tr.fs-choice-grid-expandable.is-selected > :first-child { box-shadow: inset 3px 0 0 var(--fs-button-primary-bg); }
+.fs-choice-grid tr.fs-choice-grid-expandable:focus-visible { outline: none; box-shadow: var(--fs-focus-ring); }
+/* A column's mode while on: pressed, outlined in the primary colour. */
+.fs-choice-grid-mode-on { border-color: var(--fs-button-primary-bg); color: var(--fs-button-primary-bg); box-shadow: inset 0 0 0 1px var(--fs-button-primary-bg); }

@@ -415,14 +415,17 @@ one, disabled while there are unsaved changes. A save answer may carry `notice`,
 shown in place of the default confirmation. A `choice` cell may carry `effects` (by
 value, as a field's: choosing the value sets the cells they name at once; leaving a
 column's mode sets them again in that column). A row may name the sections it
-`expands`, with `expand_label` and `expand_hint`: its toggle shows them, one row of
-the answer at a time, and such a section is hidden while its row is not expanded;
-an answer draws up to 32 sections. A section may set `fit_columns: true` (the row
-header and every column but the last take only the width they need) and name a
-`mode_column`: that column's mode toggle is drawn on the section's heading as an
-on/off button, and while it is on the column's description and the fields naming it
-in `column_mode` are shown above the table. A row's expand toggle is drawn in its
-last cell. A grid reads its answer again only when its path changes or after a
+`expands`, with `expand_hint` (its tooltip; `expand_label` when there is none): a
+click on the row, or Enter on it, shows them, one row of the answer at a time, the
+row marked selected; a click on the row's own controls is theirs, and such a section
+is hidden while its row is not expanded; an answer draws up to 32 sections. Width
+shares in percent (a column's `width`, a section's `row_header_width` and
+`group_width`) fix the table's layout, text wrapping rather than cut short; a column
+may set `align: "center"` (a tick then fills its cell). A section may name a
+`mode_column`: that column's mode toggle is drawn on the section's heading as a
+primary button, pressed and labelled `mode_on_label` while on, and while it is on
+the column's description and the fields naming it in `column_mode` are shown above
+the table. A grid reads its answer again only when its path changes or after a
 save or an action, never because the translations were read again. A list answer may offer `searchable: true` and
 `filters` (`{"id", "label", "options"}`, matched against each item's
 `filter_values`); a row of the list opens its item on click unless the item says

@@ -84,10 +84,13 @@ import { RegisteredPageUnavailable } from "@/pages/settings/hub/resource-report-
  * cells of a section (`section` on each effect cell), and `save_confirm_when`
  * may name a field and its values instead of a section. A `choice` cell may carry
  * `effects` too (by value, as a field's), and a row may name sections it `expands`:
- * its toggle (`expand_label`, `expand_hint`) shows them, one row at a time; such a
- * section is hidden while its row is not expanded (the toggle sits in the row's last
- * cell). A section may fit its columns (`fit_columns`) and draw one column's mode
- * on its heading (`mode_column`), with that column's fields above the table.
+ * a click on the row (or Enter on it) shows them, one row at a time, the row marked
+ * selected (`expand_hint` its tooltip); such a section is hidden while its row is not
+ * expanded. Width shares in percent (`width` of a column, `row_header_width`,
+ * `group_width` of a section) fix the table's layout; a column may be centered
+ * (`align: "center"`). A section may draw one column's mode on its heading
+ * (`mode_column`, labelled `mode_on_label` while on), with that column's fields
+ * above the table.
  */
 
 type Message = { text: string; tone: "danger" | "success" };
@@ -378,11 +381,25 @@ type GridTableSource = {
   key: string;
   rowHeader: string;
   rows: ChoiceGridRow[];
-  /** Every column but the last, and the row header, take only the width they need. */
-  fitColumns: boolean;
   /** A column whose mode toggle is drawn on the section heading, not in its header. */
   modeColumn: string;
+  /** Width shares in percent of the row header and the group column (0: automatic). */
+  rowHeaderWidth: number;
+  groupWidth: number;
 };
+
+function tableClass(grouped: boolean, sized: boolean): string {
+  return ["fs-table fs-choice-grid", grouped ? "fs-choice-grid-grouped" : "", sized ? "fs-choice-grid-sized" : ""].filter(Boolean).join(" ");
+}
+
+function cellClass(column: ChoiceGridColumn): string | undefined {
+  return column.align === "center" ? "fs-choice-grid-center" : undefined;
+}
+
+function rowClass(groupOpen: boolean, expandable: boolean, expanded: boolean): string | undefined {
+  const classes = [groupOpen ? "fs-choice-grid-group-open" : "", expandable ? "fs-choice-grid-expandable" : "", expanded ? "is-selected" : ""].filter(Boolean);
+  return classes.length ? classes.join(" ") : undefined;
+}
 
 function GridTable({
   changes,
@@ -453,15 +470,15 @@ function GridTable({
   }
   return (
     <div className="fs-table-scroll">
-      <table aria-label={title} className={grouped ? "fs-table fs-choice-grid fs-choice-grid-grouped" : "fs-table fs-choice-grid"}>
+      <table aria-label={title} className={tableClass(grouped, Boolean(source.rowHeaderWidth || source.groupWidth || columns.some((column) => column.width)))}>
         <thead>
           <tr>
-            {grouped ? <th scope="col">{source.groupHeader}</th> : null}
-            <th className={source.fitColumns ? "fs-choice-grid-fit" : undefined} scope="col">{source.rowHeader}</th>
-            {columns.map((column, columnIndex) => {
+            {grouped ? <th scope="col" style={source.groupWidth ? { width: `${source.groupWidth}%` } : undefined}>{source.groupHeader}</th> : null}
+            <th scope="col" style={source.rowHeaderWidth ? { width: `${source.rowHeaderWidth}%` } : undefined}>{source.rowHeader}</th>
+            {columns.map((column) => {
               const columnModeOn = columnModes.has(column.id);
               return (
-                <th className={source.fitColumns && columnIndex < columns.length - 1 ? "fs-choice-grid-fit" : undefined} key={column.id} scope="col">
+                <th className={cellClass(column)} key={column.id} scope="col" style={column.width ? { width: `${column.width}%` } : undefined}>
                   <span className="fs-choice-grid-heading">
                     <span title={column.description || undefined}>{column.label}</span>
                     {column.description ? <span className="sr-only">{column.description}</span> : null}
@@ -496,11 +513,31 @@ function GridTable({
             const span = spans.get(row.id) ?? 1;
             const groupEnds = index + 1 >= rows.length || rows[index + 1].row.group !== row.group;
             return (
-              <tr aria-level={source.key ? undefined : depth + 1} className={grouped && !groupEnds ? "fs-choice-grid-group-open" : undefined} key={row.id}>
+              <tr
+                aria-level={source.key ? undefined : depth + 1}
+                className={rowClass(grouped && !groupEnds, row.expands.length > 0, expandedRow === `${source.key}:${row.id}`)}
+                key={row.id}
+                {...(row.expands.length
+                  ? {
+                      "aria-expanded": expandedRow === `${source.key}:${row.id}`,
+                      "data-clickable": true,
+                      onClick: (event: ReactMouseEvent<HTMLTableRowElement>) => {
+                        // A click on the row's own controls (a choice, a button) is theirs.
+                        if (disabled || (event.target as Element).closest("a, button, input, select, textarea, [role='combobox'], [role='listbox'], [role='option']")) return;
+                        onExpand(row);
+                      },
+                      onKeyDown: (event: ReactKeyboardEvent<HTMLTableRowElement>) => {
+                        if (!disabled && event.key === "Enter" && event.target === event.currentTarget) onExpand(row);
+                      },
+                      tabIndex: 0,
+                      title: row.expandHint || row.expandLabel || undefined,
+                    }
+                  : {})}
+              >
                 {grouped ? (
                   <td className="fs-choice-grid-group">{span > 0 ? row.group : null}</td>
                 ) : null}
-                <th className={source.fitColumns ? "fs-choice-grid-row fs-choice-grid-fit" : "fs-choice-grid-row"} scope="row" style={{ "--fs-choice-grid-depth": depth } as CSSProperties}>
+                <th className="fs-choice-grid-row" scope="row" style={{ "--fs-choice-grid-depth": depth } as CSSProperties}>
                   <span className="fs-choice-grid-heading">
                     {parent ? (
                       <button
@@ -537,12 +574,12 @@ function GridTable({
                     />
                   </span>
                 </th>
-                {columns.map((column, columnIndex) => {
+                {columns.map((column) => {
                   const key = cellKey(row.id, column.id, source.key);
                   const cell = source.cells.get(key);
                   const value = changes.has(key) ? (changes.get(key) as boolean | string) : cell?.value ?? "";
                   return (
-                    <td className={source.fitColumns && columnIndex < columns.length - 1 ? "fs-choice-grid-fit" : undefined} key={column.id}>
+                    <td className={cellClass(column)} key={column.id}>
                       <span className="fs-choice-grid-cell-line">
                         <GridCellView
                           cell={cell}
@@ -553,20 +590,6 @@ function GridTable({
                           row={row}
                           value={value}
                         />
-                        {columnIndex === columns.length - 1 && row.expands.length ? (
-                          <button
-                            aria-expanded={expandedRow === `${source.key}:${row.id}`}
-                            aria-label={`${row.expandLabel || row.label}: ${row.label}`}
-                            className={expandedRow === `${source.key}:${row.id}` ? "fs-button sm primary" : "fs-button sm ghost"}
-                            disabled={disabled}
-                            onClick={() => onExpand(row)}
-                            title={row.expandHint || row.expandLabel || undefined}
-                            type="button"
-                          >
-                            <Pencil aria-hidden="true" />
-                            {row.expandLabel}
-                          </button>
-                        ) : null}
                       </span>
                     </td>
                   );
@@ -998,14 +1021,14 @@ function GridSection({
       const columnToggle = modeColumn ? (
         <button
           aria-pressed={modeColumnOn}
-          className={modeColumnOn ? "fs-button primary fs-choice-grid-mode-on" : "fs-button"}
+          className={modeColumnOn ? "fs-button fs-choice-grid-mode-on" : "fs-button primary"}
           disabled={busy}
           onClick={() => toggleColumnMode(modeColumn)}
           title={modeColumn.description || undefined}
           type="button"
         >
           {modeColumnOn ? <Check aria-hidden="true" /> : <Pencil aria-hidden="true" />}
-          {modeColumn.modeLabel}
+          {modeColumnOn ? modeColumn.modeOnLabel || modeColumn.modeLabel : modeColumn.modeLabel}
         </button>
       ) : null;
       return (
@@ -1031,7 +1054,7 @@ function GridSection({
     body = (
       <>
         <article className="fs-card fs-table-card">
-          {table({ cells: data.cells, columns: data.columns, emptyText: data.emptyText, groupHeader: "", key: "", rowHeader: data.rowHeader, rows: data.rows, fitColumns: false, modeColumn: "" }, title)}
+          {table({ cells: data.cells, columns: data.columns, emptyText: data.emptyText, groupHeader: "", key: "", rowHeader: data.rowHeader, rows: data.rows, modeColumn: "", rowHeaderWidth: 0, groupWidth: 0 }, title)}
         </article>
         {columnFields(data.columns)}
       </>

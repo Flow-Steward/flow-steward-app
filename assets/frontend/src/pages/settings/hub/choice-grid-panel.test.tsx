@@ -933,13 +933,16 @@ describe("choice_grid choice effects and expanding rows", () => {
     await waitFor(() => expect(screen.getByRole("rowheader", { name: "Ann" })).toBeInTheDocument());
     await user.click(screen.getByRole("rowheader", { name: "Ann" }));
 
-    const north = await screen.findByRole("button", { name: "Adjust: North" });
+    const spotsTable = await screen.findByRole("table", { name: "Spots" });
+    const north = within(spotsTable).getByRole("row", { name: /North/ });
     expect(north).toHaveAttribute("title", "Show North in detail");
     expect(north).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("table", { name: "Detail detail_n" })).not.toBeInTheDocument();
     expect(screen.queryByRole("table", { name: "More of North" })).not.toBeInTheDocument();
 
-    await user.click(north);
+    await user.click(within(north).getByRole("rowheader", { name: "North" }));
+    expect(north).toHaveAttribute("aria-expanded", "true");
+    expect(north).toHaveClass("is-selected");
     const detail = await screen.findByRole("table", { name: "Detail detail_n" });
     expect(screen.getByRole("table", { name: "More of North" })).toBeInTheDocument();
     expect(within(detail).getByRole("columnheader", { name: "Area" })).toBeInTheDocument();
@@ -949,6 +952,8 @@ describe("choice_grid choice effects and expanding rows", () => {
     await user.click(screen.getByRole("combobox", { name: "North, Level" }));
     await user.click(screen.getByRole("option", { name: "High" }));
     await waitFor(() => expect(within(detail).getByRole("img", { name: "Write things, On: Yes" })).toBeInTheDocument());
+    // Choosing in the row is the choice's, not a click that folds the row.
+    expect(north).toHaveAttribute("aria-expanded", "true");
 
     await user.click(within(detail).getByRole("button", { name: "Adjust: On" }));
     await user.click(within(detail).getByRole("checkbox", { name: "Read things, On" }));
@@ -958,7 +963,7 @@ describe("choice_grid choice effects and expanding rows", () => {
     await waitFor(() => expect(within(detail).getByRole("img", { name: "Read things, On: Yes" })).toBeInTheDocument());
     expect(within(detail).getByRole("img", { name: "Write things, On: Yes" })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Adjust: South" }));
+    await user.click(within(spotsTable).getByRole("rowheader", { name: "South" }));
     await waitFor(() => expect(screen.getByRole("table", { name: "Detail detail_s" })).toBeInTheDocument());
     expect(screen.queryByRole("table", { name: "Detail detail_n" })).not.toBeInTheDocument();
 
@@ -977,7 +982,7 @@ describe("choice_grid choice effects and expanding rows", () => {
   });
 });
 
-describe("choice_grid fitted columns and a column's mode on the section heading", () => {
+describe("choice_grid width shares, centered ticks and a column's mode on the section heading", () => {
   beforeEach(() => {
     mockedFetchJson.mockReset();
   });
@@ -988,14 +993,25 @@ describe("choice_grid fitted columns and a column's mode on the section heading"
     return {
       ...base,
       sections: [
-        { ...spots, fit_columns: true, columns: [{ id: "kind", label: "Kind" }, { id: "level", label: "Level" }], cells: [...(spots.cells as unknown[]), { row: "n", column: "kind", kind: "text", value: "Open" }, { row: "s", column: "kind", kind: "text", value: "Open" }] },
-        { ...detail, mode_column: "on_n", columns: [{ id: "on_n", label: "On", mode_label: "Adjust", description: "Change the marks, then name them." }] },
+        {
+          ...spots,
+          row_header_width: 40,
+          columns: [{ id: "kind", label: "Kind", width: 20 }, { id: "level", label: "Level", width: 40 }],
+          cells: [...(spots.cells as unknown[]), { row: "n", column: "kind", kind: "text", value: "Open" }, { row: "s", column: "kind", kind: "text", value: "Open" }],
+        },
+        {
+          ...detail,
+          group_width: 20,
+          row_header_width: 45,
+          mode_column: "on_n",
+          columns: [{ id: "on_n", label: "On", mode_label: "Adjust", mode_on_label: "Adjusting…", description: "Change the marks, then name them.", width: 35, align: "center" }],
+        },
         ...rest,
       ],
     };
   }
 
-  it("makes the expanded ticks editable from the heading's toggle, asks for the name and saves a changed tick", async () => {
+  it("keeps width shares, opens a row from the keyboard and edits the ticks from the heading's toggle", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     serve({ [`GET ${BASE}/people`]: FILTERED_PEOPLE, [`GET ${BASE}/people/u1`]: card(), [`PUT ${BASE}/people/u1`]: { ok: true } });
     renderSurface(SECTION_SURFACE);
@@ -1003,24 +1019,31 @@ describe("choice_grid fitted columns and a column's mode on the section heading"
     await user.click(screen.getByRole("rowheader", { name: "Ann" }));
 
     const spots = await screen.findByRole("table", { name: "Spots" });
-    expect(within(spots).getByRole("columnheader", { name: "Spot" })).toHaveClass("fs-choice-grid-fit");
-    expect(within(spots).getByRole("columnheader", { name: "Kind" })).toHaveClass("fs-choice-grid-fit");
-    expect(within(spots).getByRole("columnheader", { name: "Level" })).not.toHaveClass("fs-choice-grid-fit");
-    // The row's toggle sits in its last cell, next to its choice.
-    const lastCell = within(within(spots).getByRole("row", { name: /North/ })).getAllByRole("cell").at(-1) as HTMLElement;
-    expect(within(lastCell).getByRole("combobox", { name: "North, Level" })).toBeInTheDocument();
-    await user.click(within(lastCell).getByRole("button", { name: "Adjust: North" }));
+    expect(spots).toHaveClass("fs-choice-grid-sized");
+    expect(within(spots).getByRole("columnheader", { name: "Spot" })).toHaveStyle({ width: "40%" });
+    expect(within(spots).getByRole("columnheader", { name: "Kind" })).toHaveStyle({ width: "20%" });
+    expect(within(spots).getByRole("columnheader", { name: "Level" })).toHaveStyle({ width: "40%" });
+    expect(within(spots).queryByRole("button", { name: /Adjust/ })).not.toBeInTheDocument();
+    const north = within(spots).getByRole("row", { name: /North/ });
+    expect(north).toHaveAttribute("title", "Show North in detail");
+    north.focus();
+    await user.keyboard("{Enter}");
+    expect(north).toHaveAttribute("aria-expanded", "true");
 
     const detail = await screen.findByRole("table", { name: "Detail detail_n" });
-    expect(within(detail).queryByRole("button", { name: /Adjust/ })).not.toBeInTheDocument();
+    expect(within(detail).getByRole("columnheader", { name: "Area" })).toHaveStyle({ width: "20%" });
+    expect(within(detail).getByRole("columnheader", { name: "Entry" })).toHaveStyle({ width: "45%" });
+    expect(within(detail).getByRole("columnheader", { name: /On/ })).toHaveClass("fs-choice-grid-center");
     expect(within(detail).queryByRole("checkbox")).not.toBeInTheDocument();
     const toggle = screen.getByRole("button", { name: "Adjust" });
+    expect(toggle).toHaveClass("primary");
     expect(toggle).toHaveAttribute("aria-pressed", "false");
     expect(screen.getAllByText("Change the marks, then name them.")).toHaveLength(1);
     expect(screen.queryByLabelText(/^New name/)).not.toBeInTheDocument();
 
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(toggle).toHaveTextContent("Adjusting…");
     // The hint, besides the column's own description for assistive technology.
     expect(screen.getAllByText("Change the marks, then name them.")).toHaveLength(2);
     expect(within(detail).getAllByRole("checkbox")).toHaveLength(2);
