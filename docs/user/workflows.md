@@ -897,6 +897,23 @@ first; each project chooses its own connection.
   uninstalling the extension removes the choice. Exported workflows never carry
   connection ids.
 
+## A Credential That Comes With Each Run
+
+An extension step normally uses the credential saved in its connection. When
+runs act in different accounts, the step can take it from the run instead:
+
+1. Add a **secret** input to the workflow, without a stored value.
+2. Open the extension step. Under **Connection**, each credential field of the
+   connection now has a selector. Choose **From the run: …**.
+3. Mark the input as required if a run must never use the saved credential.
+
+A connection that only ever gets its credential this way needs no saved one:
+tick **Each run brings its own value** under the credential on the extension's
+connection form. Every step that uses the connection must then name an input.
+
+The run's credential is erased about five minutes after the run ends, so such a
+run cannot be restarted afterwards. Start a new one.
+
 ## Tabular Feed Steps
 
 `tabular_feed` is for bulk tabular workloads backed by artifact and dataset
