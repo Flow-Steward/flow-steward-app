@@ -56,7 +56,7 @@ export function ConnectionStoredSecretField({ field, fieldLabel, boundSecretId, 
   return (
     <div data-testid={`connection-secret-binding-${field}`}>
       {/* The typed-value control carries the field's label; while a stored secret is chosen the label stays. */}
-      {value || runSupplied ? <span className="fs-field-label">{fieldLabel}</span> : children}
+      {value || runSupplied ? <span className="fs-field-label block">{fieldLabel}</span> : children}
       {runSupplied ? null : <StoredSecretSelect
         fieldLabel={fieldLabel}
         helper={
