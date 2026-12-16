@@ -22,7 +22,8 @@ import {
 } from "@/pages/workflows/detail/detail-helpers";
 import { useId, useState, type ReactNode } from "react";
 import { actionInvokeConfigForOperation } from "./detail-action-invoke";
-import { bindingForConnection, ConnectionRunSecrets, SECRET_INPUTS_KEY } from "./detail-connection-run-secrets";
+import { bindingForConnection, SECRET_INPUTS_KEY } from "./detail-connection-run-binding";
+import { ConnectionRunSecrets } from "./detail-connection-run-secrets";
 import { carryConnectorInputMapping } from "./detail-connector-input-carry";
 import { HttpMapField, HttpStatusesField, HttpValueField } from "./detail-http-request-value-fields";
 import { HttpAuthSecretField } from "./detail-http-auth-secret";

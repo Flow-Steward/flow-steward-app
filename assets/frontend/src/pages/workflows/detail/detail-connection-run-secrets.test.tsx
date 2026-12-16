@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 
-import { bindingForConnection, ConnectionRunSecrets } from "./detail-connection-run-secrets";
+import { bindingForConnection } from "./detail-connection-run-binding";
+import { ConnectionRunSecrets } from "./detail-connection-run-secrets";
 import { createWorkflowInterfaceFieldDraft } from "./detail-interface";
 
 const input = (overrides: Record<string, unknown> = {}) =>
@@ -10,12 +11,14 @@ const connection = (runSupplied = false) => ({
   credential_fields: [{ name: "user_token", label: "User token", run_supplied: runSupplied }],
 });
 
+const onChange = vi.fn();
+
+beforeEach(() => onChange.mockClear());
+
 function renderPicker(props: Partial<Parameters<typeof ConnectionRunSecrets>[0]> = {}) {
-  const onChange = vi.fn();
   render(
     <ConnectionRunSecrets binding={{ connection_id: "c1" }} connection={connection()} inputs={[input()]} onChange={onChange} {...props} />,
   );
-  return onChange;
 }
 
 function choose(option: string) {
@@ -25,14 +28,14 @@ function choose(option: string) {
 
 describe("ConnectionRunSecrets", () => {
   it("maps a credential to a workflow input and back to the saved one", () => {
-    const onChange = renderPicker();
+    renderPicker();
     expect(screen.getByText(/Every run uses the same account/)).toBeInTheDocument();
     choose("From the run: User key");
     expect(onChange).toHaveBeenCalledWith({ connection_id: "c1", secret_inputs: { user_token: "user_key" } });
   });
 
   it("removes the mapping when the saved credential is chosen again", () => {
-    const onChange = renderPicker({ binding: { connection_id: "c1", secret_inputs: { user_token: "user_key" } } });
+    renderPicker({ binding: { connection_id: "c1", secret_inputs: { user_token: "user_key" } } });
     expect(screen.getByText(/uses the one saved in the connection/)).toBeInTheDocument();
     choose("Saved in the connection");
     expect(onChange).toHaveBeenCalledWith({ connection_id: "c1" });

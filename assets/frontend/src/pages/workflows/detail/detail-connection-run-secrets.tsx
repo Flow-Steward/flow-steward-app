@@ -1,39 +1,8 @@
 import { DsSelect } from "@/components/shared/design-system";
 import { useI18n } from "@/lib/i18n/useI18n";
-import { listFromUnknown, objectOrEmpty, textOrEmpty } from "@/pages/workflows/detail/detail-helpers";
+import { bindingWithRunInput, connectionCredentialFields, SECRET_INPUTS_KEY } from "@/pages/workflows/detail/detail-connection-run-binding";
+import { objectOrEmpty, textOrEmpty } from "@/pages/workflows/detail/detail-helpers";
 import type { WorkflowInterfaceFieldDraft } from "@/pages/workflows/detail/detail-interface";
-
-/** The step's map from a connection's credential field to the input that brings it (ADR 0083). */
-export const SECRET_INPUTS_KEY = "secret_inputs"; // pragma: allowlist secret - a binding key, not a value
-
-type CredentialField = { name: string; label: string; runSupplied: boolean };
-
-/** The credential fields of a connection row that a run can supply. */
-export function connectionCredentialFields(connection: unknown): CredentialField[] {
-  return listFromUnknown(objectOrEmpty(connection).credential_fields)
-    .map((row) => ({
-      name: textOrEmpty(row.name),
-      label: textOrEmpty(row.label) || textOrEmpty(row.name),
-      runSupplied: row.run_supplied === true,
-    }))
-    .filter((field) => Boolean(field.name));
-}
-
-/** The binding for another connection: only the choices that connection has a field for stay. */
-export function bindingForConnection(
-  binding: Record<string, unknown>,
-  connectionId: string,
-  connection: unknown,
-): Record<string, unknown> {
-  const { [SECRET_INPUTS_KEY]: mapped, ...rest } = binding;
-  const names = new Set(connectionCredentialFields(connection).map((field) => field.name));
-  const kept = Object.entries(objectOrEmpty(mapped)).filter(([name]) => names.has(name));
-  return {
-    ...rest,
-    connection_id: connectionId,
-    ...(kept.length ? { [SECRET_INPUTS_KEY]: Object.fromEntries(kept) } : {}),
-  };
-}
 
 type ConnectionRunSecretsProps = Readonly<{
   binding: Record<string, unknown>;
@@ -56,12 +25,6 @@ export function ConnectionRunSecrets({ binding, connection, inputs, onChange }: 
   const fields = connectionCredentialFields(connection)
     .filter((field) => secretInputs.length > 0 || field.runSupplied || Boolean(textOrEmpty(mapped[field.name])));
   if (!fields.length) return null;
-  const choose = (field: string, input: string) => {
-    const { [field]: _previous, ...others } = mapped;
-    const next = input ? { ...others, [field]: input } : others;
-    const { [SECRET_INPUTS_KEY]: _mapped, ...rest } = binding;
-    onChange(Object.keys(next).length ? { ...rest, [SECRET_INPUTS_KEY]: next } : rest);
-  };
   return (
     <div className="space-y-2" data-testid="connection-run-secrets">
       {fields.map((field) => {
@@ -78,7 +41,7 @@ export function ConnectionRunSecrets({ binding, connection, inputs, onChange }: 
               className="mt-1"
               describedBy={`connection-run-secret-${field.name}`}
               invalid={missing || needsChoice}
-              onChange={(next) => choose(field.name, next)}
+              onChange={(next) => onChange(bindingWithRunInput(binding, field.name, next))}
               value={value}
               options={[
                 { value: "", label: field.runSupplied
