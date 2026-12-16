@@ -15,13 +15,14 @@ from uuid import uuid4
 
 import pytest
 
+from core.application.auth.principal import ResolvedPrincipal
 from core.application.auth.secrets import encrypt_secret
 from core.application.jobs.task_dispatch_common import _read_dispatch_envelope
 from core.application.jobs.task_enqueue_runtime import enqueue_job
 from core.application.jobs.task_execution_request import _build_request, _with_project_scope
 from core.application.jobs.task_execution_service import TaskExecutionService
 from core.application.management.errors import ServiceForbiddenError, ServiceValidationError
-from core.application.management.scope import ScopeContext
+from core.application.management.scope import ScopeContext, scope_from_principal
 from core.application.orchestration import http_request_step_runtime as runtime
 from core.application.orchestration.state import build_initial_orchestrator_state
 from core.application.registry.db_store import RegistryDBStore
@@ -29,11 +30,13 @@ from core.application.registry.workflow_secret_defaults import secret_default_re
 from core.application.secrets.approval_gate import SecretConfigurationUnapproved
 from core.application.secrets.service import SecretCatalogService
 from core.infrastructure.db.worker.job_execution_repository import JobExecutionRepositoryAdapter
+from core.infrastructure.runtime import http_app_auth_runtime
 from core.infrastructure.security.secret_reference import SecretReference
 from core.infrastructure.security.stored_secrets import LocalStoredSecretReader
 from tests.integration.test_secret_catalog_postgres import (
     ACCOUNT,
     _connect,
+    _connection,
     _human,
     _project,
     _token,
@@ -254,9 +257,7 @@ def stand(create_database, monkeypatch):  # noqa: F811
 
 def _catalog_input(stand: Stand, workflow_id: str) -> tuple[dict, str]:
     """A bound, approved catalog secret; returns the secret and its storage key."""
-    secret = stand.service.create_secret(
-        _human(), name="Partner key", value=VALUE
-    )
+    secret = stand.service.create_secret(_human(), name="Partner key", value=VALUE)
     status = stand.service.bind_workflow_input(
         workflow_id, _human(), project_id=stand.project_id, field="api_key", secret_id=secret["id"]
     )
@@ -471,9 +472,7 @@ def test_redelivery_and_retry_of_one_job_are_checked_again_against_its_pin(stand
 
 def test_a_computed_path_keeps_its_origin_and_a_computed_host_needs_rules(stand) -> None:
     stand.save("wf_path", step=_http_step(url="https://api.partner.test/{{ state.inputs.target }}"))
-    secret = stand.service.create_secret(
-        _human(), name="Path key", value=VALUE
-    )
+    secret = stand.service.create_secret(_human(), name="Path key", value=VALUE)
     status = stand.service.bind_workflow_input(
         "wf_path", _human(), project_id=stand.project_id, field="api_key", secret_id=secret["id"]
     )
@@ -544,9 +543,7 @@ def test_a_computed_path_keeps_its_origin_and_a_computed_host_needs_rules(stand)
 
 def _catalog_input_for_computed_host(stand: Stand, workflow_id: str) -> tuple[dict, str]:
     """A bound catalog secret, approved with an explicit exact destination."""
-    secret = stand.service.create_secret(
-        _human(), name=f"{workflow_id} key", value=VALUE
-    )
+    secret = stand.service.create_secret(_human(), name=f"{workflow_id} key", value=VALUE)
     status = stand.service.bind_workflow_input(
         workflow_id, _human(), project_id=stand.project_id, field="api_key", secret_id=secret["id"]
     )
@@ -632,9 +629,7 @@ def test_a_computed_origin_never_opens_for_non_catalog_references(stand, monkeyp
 
 def test_binding_and_approval_need_their_own_authority(stand) -> None:
     stand.save("wf_scopes")
-    secret = stand.service.create_secret(
-        _human(), name="Scoped key", value=VALUE
-    )
+    secret = stand.service.create_secret(_human(), name="Scoped key", value=VALUE)
     with pytest.raises(ServiceForbiddenError):
         stand.service.bind_workflow_input(
             "wf_scopes",
@@ -1131,7 +1126,11 @@ def test_the_project_workflow_secrets_route_serves_operators_and_viewers(stand, 
     assert key not in response.text
 
 
-def _secret_routes_client(stand: Stand, scope: ScopeContext):
+def _secret_routes_client(
+    stand: Stand, scope: ScopeContext | None = None, *, principal: ResolvedPrincipal | None = None
+):
+    """The catalog routes for a given scope, or for an authenticated ``principal`` whose
+    scope the application's own request resolver builds."""
     from fastapi import APIRouter, FastAPI
     from fastapi.responses import JSONResponse
     from fastapi.testclient import TestClient
@@ -1142,34 +1141,98 @@ def _secret_routes_client(stand: Stand, scope: ScopeContext):
     def service_error_response(exc: ServiceError) -> JSONResponse:
         return JSONResponse({"error": str(exc)}, status_code=getattr(exc, "status_code", 400))
 
+    def given_scope(_request, project_id=None, **_kw) -> ScopeContext | None:
+        return scope
+
     router = APIRouter()
     register_secret_approval_routes(
         api_error_response=lambda exc: JSONResponse({"error": str(exc)}, status_code=500),
         err_not_found="not found",
         get_logger=lambda: stand.conn,
-        request_scope=lambda _request, project_id=None, **_kw: scope,
+        request_scope=given_scope if principal is None else http_app_auth_runtime._request_scope,
         router=router,
         service_error_response=service_error_response,
     )
     app = FastAPI()
     app.include_router(router)
+    if principal is not None:
+
+        @app.middleware("http")
+        async def authenticated(request, call_next):
+            # What the auth middleware leaves on an authenticated request.
+            request.state.auth_principal = principal
+            request.state.auth_user = principal.model_dump()
+            return await call_next(request)
+
     return TestClient(app)
+
+
+def _admin_token(*scopes: str) -> ResolvedPrincipal:
+    """A personal token of an admin, as authentication resolves it."""
+    return ResolvedPrincipal(
+        username="admin@example.com",
+        roles=["admin"],
+        scopes=list(scopes),
+        auth_source="pat",
+        account_id=ACCOUNT,
+    )
+
+
+def test_an_admins_token_with_the_exact_scopes_writes_and_binds_but_never_approves(stand) -> None:
+    """The scopes of the authenticated token reach the service, not a hand-built scope."""
+    principal = _admin_token("admin:all", "secrets:write", "secrets:bind")
+    client = _secret_routes_client(stand, principal=principal)
+    body = {"name": "Token key", "description": "", "value": VALUE}
+
+    created = client.post("/api/secrets", json=body)
+    assert created.status_code == 200, created.text
+    stand.save("wf_pat_bind")
+    workflow_path = f"/api/projects/{stand.project_id}/workflows/wf_pat_bind"
+    bound = client.put(
+        f"{workflow_path}/secret-bindings/api_key", json={"secret_id": created.json()["id"]}
+    )
+    assert bound.status_code == 200, bound.text
+    approval = client.post(
+        f"{workflow_path}/secret-approval",
+        json={"fingerprint": bound.json()["fingerprint"], "destinations": []},
+    )
+    assert approval.status_code == 403
+
+    # Values typed into a connection need both scopes in the service.
+    with stand.conn.cursor() as cur:
+        connection_id = _connection(cur, stand.project_id, label="Shop", refs={})
+    stand.service.save_connection_values(
+        connection_id,
+        scope_from_principal(principal.to_scope_dict(), project_id=stand.project_id),
+        values={"api_token": VALUE},
+    )
+
+    broad = _secret_routes_client(stand, principal=_admin_token("admin:all", "*:*", "secrets:*"))
+    refused = broad.post("/api/secrets", json={**body, "name": "Broad"})
+    assert refused.status_code == 403
+    assert "secrets:write" in refused.text
+    with pytest.raises(ServiceForbiddenError):
+        stand.service.save_connection_values(
+            connection_id,
+            scope_from_principal(_admin_token("admin:all", "secrets:write").to_scope_dict()),
+            values={"api_token": VALUE},
+        )
 
 
 @pytest.mark.parametrize(
     ("scope", "allowed"),
     [
-        (_human("operator"), True),
+        (_human("admin"), True),
+        # Configuration approval is the admin's (ADR 0066 amendment).
+        (_human("operator"), False),
         (_human("viewer"), False),
         # A machine never approves, whatever scopes it holds.
         (_token("secrets:bind", "secrets:write", "admin:all"), False),
     ],
 )
-def test_only_an_interactive_operator_approves_through_the_route(stand, scope, allowed) -> None:
+def test_only_an_interactive_admin_approves_through_the_route(stand, scope, allowed) -> None:
     stand.save("wf_route_approve")
-    secret = stand.service.create_secret(
-        _human(), name="Route key", value=VALUE
-    )
+    secret = stand.service.create_secret(_human(), name="Route key", value=VALUE)
     status = stand.service.bind_workflow_input(
         "wf_route_approve",
         _human(),

@@ -440,14 +440,18 @@ def list_candidates(bl: Any) -> list[dict[str, Any]]:
 
 def is_platform_admin(scope: Any) -> bool:
     """A platform administrator: the admin role, and ``admin:all`` for a token."""
-    from core.application.auth.principal import principal_type_has_minimum_role
+    from core.application.auth.principal import (
+        is_token_scoped_principal,
+        principal_type_has_minimum_role,
+    )
 
     if scope is None or not principal_type_has_minimum_role(
         _text(getattr(scope, "principal_type", "")), "admin"
     ):
         return False
-    token_scopes = frozenset(getattr(scope, "token_scopes", frozenset()) or frozenset())
-    return not token_scopes or "admin:all" in token_scopes
+    if not is_token_scoped_principal(scope):
+        return True
+    return "admin:all" in (getattr(scope, "token_scopes", None) or ())
 
 
 def _require_platform_admin(scope: Any) -> None:
