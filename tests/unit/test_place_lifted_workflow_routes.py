@@ -162,3 +162,86 @@ def test_the_operator_diagnostic_routes_follow_the_same_rule() -> None:
         assert build(None).get(path).status_code == 404
         assert build("another-workflow").get(path).status_code == 404
     assert served == [WORKFLOW, WORKFLOW]
+
+
+# --- the editor's reads (registry.read visibility) ------------------------------------------
+
+
+def _gate_request(scope: ScopeContext, lifted: str | None) -> SimpleNamespace:
+    state = SimpleNamespace(scope_context=scope)
+    if lifted is not None:
+        setattr(state, PLACE_WORKFLOW_STATE, lifted)
+    return SimpleNamespace(state=state)
+
+
+@pytest.fixture
+def no_links(monkeypatch) -> None:
+    """The workflow is linked to no project the limited person reads the registry in."""
+    from core.entrypoints.admin import workflows_scope
+
+    monkeypatch.setattr(
+        workflows_scope,
+        "_project_store_for_admin_import",
+        lambda _db: SimpleNamespace(list_active_project_workflow_bindings=lambda **_kw: []),
+    )
+
+
+def test_the_registry_read_gate_lets_the_lifted_workflow_through(no_links) -> None:
+    from fastapi import HTTPException
+
+    from core.entrypoints.admin.workflows_scope import _require_registry_workflow_read
+
+    _require_registry_workflow_read(object(), _gate_request(_limited(), WORKFLOW), WORKFLOW)
+    for lifted in (None, "another-workflow", ""):
+        with pytest.raises(HTTPException) as refused:
+            _require_registry_workflow_read(object(), _gate_request(_limited(), lifted), WORKFLOW)
+        assert refused.value.status_code == 404
+    # Without a limit nothing is filtered, as before.
+    unlimited = ScopeContext(account_id=DEFAULT_ACCOUNT_ID, principal_type="admin")
+    _require_registry_workflow_read(object(), _gate_request(unlimited, None), WORKFLOW)
+
+
+@pytest.mark.parametrize(
+    ("lifted", "status"), [(WORKFLOW, 200), (None, 404), ("another-workflow", 404)]
+)
+def test_the_workflow_history_follows_the_lift(monkeypatch, no_links, lifted, status) -> None:
+    from core.entrypoints.admin import workflows_routes_history
+
+    store = SimpleNamespace(get_entity_history=lambda **_kw: [{"revision": 1}])
+    monkeypatch.setattr(workflows_routes_history, "_get_db", lambda: store)
+    monkeypatch.setattr(
+        workflows_routes_history,
+        "_resolve_workflow_scope_target",
+        lambda _db, request, _wf: ({"workflow_id": WORKFLOW}, request.state.scope_context),
+    )
+    monkeypatch.setattr(
+        workflows_routes_history,
+        "_get_workflow_portability_service",
+        lambda *_a, **_kw: SimpleNamespace(redact_workflow_history=lambda entries, **_kw: entries),
+    )
+    app = _app(_limited(), lifted)
+    app.add_api_route(
+        "/api/workflows/{workflow_id}/history",
+        workflows_routes_history.get_workflow_history,
+        methods=["GET"],
+    )
+
+    response = TestClient(app).get(f"/api/workflows/{WORKFLOW}/history")
+
+    assert response.status_code == status, response.text
+    if status == 200:
+        assert response.json() == [{"revision": 1}]
+
+
+def test_stats_stay_closed_to_a_lifted_person(monkeypatch) -> None:
+    from core.entrypoints.admin import workflows_routes_history
+
+    monkeypatch.setattr(workflows_routes_history, "_get_db", lambda: object())
+    app = _app(_limited(), WORKFLOW)
+    app.add_api_route(
+        "/api/workflows/{workflow_id}/stats",
+        workflows_routes_history.get_workflow_stats,
+        methods=["GET"],
+    )
+
+    assert TestClient(app).get(f"/api/workflows/{WORKFLOW}/stats").status_code == 404

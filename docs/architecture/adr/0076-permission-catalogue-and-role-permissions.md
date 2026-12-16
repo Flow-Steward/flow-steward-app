@@ -394,7 +394,10 @@ and how its place is then checked (`kind`):
   catalogue the editor reads (below). A `workflow` request found within its places
   is marked on the request (`workflow_lifted_within_places`), so a route that
   otherwise sends a person limited to places to a project-qualified path (validation,
-  contract validation, suggestions, canvas notes) serves that workflow.
+  contract validation, suggestions, canvas notes), or hides a workflow they cannot read
+  the registry for (the editor's reads: the workflow, its graph, contract, history,
+  diff, variables and step reads), serves that workflow. Statistics and kept test
+  outputs, which have no project partition, stay closed to them.
 
 A read without a project in its path is checked by its service in the place it
 reads: a stored report (`GET /api/reports/<id>`) needs `reports.read` in the

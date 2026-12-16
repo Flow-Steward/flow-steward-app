@@ -6,6 +6,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from functools import partial
 
+from core.application.auth.auth_http_place_lift import workflow_lifted_within_places
 from core.application.management.guards import registry_read_workflow_ids, workflow_has_place_limit
 from core.application.management.registry_name_conflicts import workflow_row_visible
 from core.application.management.scope import ScopeContext
@@ -293,6 +294,11 @@ def _registry_workflow_read_ids(
 
 
 def _require_registry_workflow_read(db: Any, request: Request, workflow_id: str) -> None:
+    # A role of a place reads the workflow the middleware found within the person's
+    # places for workflows.manage, under its places lock (ADR 0076 section 8c); a
+    # place role never holds registry.read, so the visibility below would hide it.
+    if workflow_lifted_within_places(request, workflow_id):
+        return
     visible_ids = _registry_workflow_read_ids(db, _request_scope(request), workflow_id=workflow_id)
     if visible_ids is not None and workflow_id not in visible_ids:
         raise HTTPException(status_code=404, detail="Workflow not found.")
