@@ -413,9 +413,10 @@ def workflow_install_connections(
                 contract, str(row.get("connection_type") or "").strip()
             )
             expected = run_supplied_fields(row.get("secret_refs"))
-            item["credential_fields"] = [
-                {"name": name, "label": title, "run_supplied": name in expected}
-                for name, title in fields.items()
-            ]
+            if fields:
+                item["credential_fields"] = [
+                    {"name": name, "label": title, "run_supplied": name in expected}
+                    for name, title in fields.items()
+                ]
         projected.append(item)
     return projected

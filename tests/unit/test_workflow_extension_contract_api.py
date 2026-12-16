@@ -222,10 +222,10 @@ def test_connection_projection_names_the_credentials_a_run_can_supply() -> None:
     )
 
     field = {"name": "user_token", "label": "User token"}
-    assert {item["connection_id"]: item["credential_fields"] for item in rows} == {
+    assert {item["connection_id"]: item.get("credential_fields") for item in rows} == {
         "saved": [{**field, "run_supplied": False}],
         "per-run": [{**field, "run_supplied": True}],
-        "oauth": [],
+        "oauth": None,
     }
     assert "secret-canary" not in str(rows)
 
