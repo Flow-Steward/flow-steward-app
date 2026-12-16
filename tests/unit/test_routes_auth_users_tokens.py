@@ -1458,7 +1458,10 @@ def test_admin_all_token_cannot_mint_a_personal_token_with_secret_scopes() -> No
 def test_admin_all_token_cannot_give_secret_scopes_to_a_service_account() -> None:
     bl = _TokenBL()
     client = _client_with_state(_token_router(bl, auth_user=_admin_token_caller()))
-    account = {"service_account_key": "robot-secrets", "display_name": "Robot"}
+    account = {
+        "service_account_key": "robot-secrets",  # pragma: allowlist secret - account name
+        "display_name": "Robot",
+    }
 
     refused = client.post(
         "/api/auth/service-accounts", json={**account, "scopes": ["secrets:bind"]}
