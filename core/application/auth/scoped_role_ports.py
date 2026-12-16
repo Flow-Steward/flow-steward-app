@@ -522,7 +522,144 @@ class _PlaceRolesMixin:
             )
 
 
-class ScopedRolesPort(_PlaceRolesMixin):
+#: System roles whose stored permissions the installation administrator may change
+#: through a platform module (ADR 0076 section 2, 2026-12-17). ``admin`` holds every
+#: permission implicitly and is never changed, so nobody is locked out.
+EDITABLE_SYSTEM_ROLES = ("viewer", "operator")
+SYSTEM_ROLE_SAVE_AUDIT_ACTION = "system_role_save"
+SYSTEM_ROLE_RESET_AUDIT_ACTION = "system_role_reset"
+
+
+class SystemRoleInvalidError(ValueError):
+    """The system role or a permission key cannot be stored as asked."""
+
+
+class _SystemRolesMixin:
+    """The installation's system roles (``viewer``, ``operator``), on the same port.
+
+    Their permissions apply in every account of the installation, so only the
+    installation administrator changes them (``caller``: the module route's
+    authenticated principal; anyone else is refused with ``PermissionError``). Each
+    change is audited in its own transaction and applies from everyone's next
+    request.
+    """
+
+    _connection: ConnectionFactory
+
+    def system_role_permissions(self) -> list[dict[str, Any]]:
+        """``{"key", "permissions", "defaults", "changed"}`` of each editable system role.
+
+        ``permissions`` are the stored keys the catalogue knows; ``defaults`` the
+        product's own list; ``changed`` whether they differ.
+        """
+        from core.application.auth.effective_permissions import (
+            load_role_permissions,
+            role_permission_keys,
+        )
+        from core.application.auth.permissions import SYSTEM_ROLE_PERMISSIONS
+
+        with self._connection() as conn:
+            stored = load_role_permissions(conn)
+        result = []
+        for role in EDITABLE_SYSTEM_ROLES:
+            held = sorted(role_permission_keys(role, stored))
+            defaults = sorted(SYSTEM_ROLE_PERMISSIONS.get(role, frozenset()))
+            result.append(
+                {
+                    "key": role,
+                    "permissions": held,
+                    "defaults": defaults,
+                    "changed": held != defaults,
+                }
+            )
+        return result
+
+    def save_system_role(
+        self,
+        role: str,
+        /,
+        *,
+        permissions: Iterable[str],
+        caller: Any,
+        created_by: str,
+        source: str = "",
+    ) -> list[str]:
+        """Store the permissions of ``viewer`` or ``operator`` for the whole installation."""
+        key = self._editable_system_role(role, caller)
+        wanted = sorted({_text(item) for item in permissions or ()} - {""})
+        from core.application.auth.permissions import ALL_PERMISSION_KEYS
+
+        unknown = [item for item in wanted if item not in ALL_PERMISSION_KEYS]
+        if unknown:
+            raise SystemRoleInvalidError("Unknown permission: " + ", ".join(unknown))
+        self._write_system_role(
+            key, wanted, created_by=created_by, source=source, action=SYSTEM_ROLE_SAVE_AUDIT_ACTION
+        )
+        return wanted
+
+    def reset_system_role(
+        self, role: str, /, *, caller: Any, created_by: str, source: str = ""
+    ) -> list[str]:
+        """Put the product's own permissions back on ``viewer`` or ``operator``."""
+        from core.application.auth.permissions import SYSTEM_ROLE_PERMISSIONS
+
+        key = self._editable_system_role(role, caller)
+        defaults = sorted(SYSTEM_ROLE_PERMISSIONS.get(key, frozenset()))
+        self._write_system_role(
+            key,
+            defaults,
+            created_by=created_by,
+            source=source,
+            action=SYSTEM_ROLE_RESET_AUDIT_ACTION,
+        )
+        return defaults
+
+    @staticmethod
+    def _editable_system_role(role: str, caller: Any) -> str:
+        from core.application.auth.installation_admin import is_installation_admin
+
+        if not is_installation_admin(caller):
+            raise PermissionError(
+                "Only the installation administrator changes the permissions of system roles"
+            )
+        key = _text(role).lower()
+        if key not in EDITABLE_SYSTEM_ROLES:
+            raise SystemRoleInvalidError(
+                "Only the permissions of viewer and operator can be changed"
+            )
+        return key
+
+    def _write_system_role(
+        self, key: str, permissions: list[str], *, created_by: str, source: str, action: str
+    ) -> None:
+        with self._connection() as conn, conn.cursor() as cur:
+            lock_user_lifecycle(cur)
+            cur.execute(
+                """SELECT id::text AS id FROM public.roles
+                    WHERE key = %s AND account_id IS NULL AND is_system
+                    FOR UPDATE""",
+                (key,),
+            )
+            rows = _rows(cur)
+            if not rows:
+                raise SystemRoleInvalidError(f"System role {key!r} was not found")
+            role_id = _text(rows[0].get("id"))
+            cur.execute("DELETE FROM public.role_permissions WHERE role_id::text = %s", (role_id,))
+            for permission in permissions:
+                cur.execute(
+                    "INSERT INTO public.role_permissions (role_id, permission_key) VALUES (%s, %s)",
+                    (role_id, permission),
+                )
+            record_scope_limit_audit(
+                cur,
+                action=action,
+                actor=created_by,
+                username="",
+                detail={"role": key, "permissions": permissions, "source": _text(source)},
+            )
+
+
+class ScopedRolesPort(_SystemRolesMixin, _PlaceRolesMixin):
     """``container.scoped_roles``: read and replace the scope limits of people."""
 
     def __init__(self, connection: ConnectionFactory) -> None:
@@ -1012,5 +1149,6 @@ __all__ = [
     "ScopedRoleSelfChangeError",
     "ScopedRoleUserNotFoundError",
     "ScopedRolesPort",
+    "SystemRoleInvalidError",
     "record_scope_limit_audit",
 ]

@@ -33,6 +33,8 @@ export type UserAccessExtension = {
   accessPagePath: string;
   roleApplyPath: string;
   roleOptionsPath: string;
+  /** Each person's role as the users list shows it (`{items: {<user id>: {label, title?}}}`). */
+  roleSummaryPath: string;
 };
 
 const APP_PATH = /^\/[a-z0-9][a-z0-9_-]*(?:\/[a-z0-9][a-z0-9_-]*)*$/;
@@ -45,8 +47,11 @@ export function userAccessExtension(pages: readonly SettingsPageRecord[]): UserA
     const options = isModuleSettingsApiPath(record.role_options_path) ? record.role_options_path : "";
     const apply = isModuleSettingsApiPath(record.role_apply_path) ? record.role_apply_path : "";
     const access = typeof record.access_page_path === "string" && APP_PATH.test(record.access_page_path) ? record.access_page_path : "";
+    const summary = isModuleSettingsApiPath(record.role_summary_path) ? record.role_summary_path : "";
     const roles = Boolean(options && apply);
-    if (roles || access) return { accessPagePath: access, roleApplyPath: roles ? apply : "", roleOptionsPath: roles ? options : "" };
+    if (roles || access || summary) {
+      return { accessPagePath: access, roleApplyPath: roles ? apply : "", roleOptionsPath: roles ? options : "", roleSummaryPath: summary };
+    }
   }
   return null;
 }
@@ -74,4 +79,20 @@ export function normalizeUserRoleChoices(payload: unknown, reserved: readonly st
     });
   }
   return choices.slice(0, 200);
+}
+
+/** A person's role as a module words it for the users list. */
+export type UserRoleSummary = { label: string; title: string };
+
+export function normalizeUserRoleSummaries(payload: unknown): Record<string, UserRoleSummary> {
+  const record = payload && typeof payload === "object" && !Array.isArray(payload) ? (payload as Record<string, unknown>) : {};
+  const items = record.items && typeof record.items === "object" && !Array.isArray(record.items) ? (record.items as Record<string, unknown>) : {};
+  const result: Record<string, UserRoleSummary> = {};
+  for (const [userId, raw] of Object.entries(items)) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const entry = raw as Record<string, unknown>;
+    const label = typeof entry.label === "string" ? entry.label.trim() : "";
+    if (userId && label) result[userId] = { label, title: typeof entry.title === "string" ? entry.title.trim() : "" };
+  }
+  return result;
 }

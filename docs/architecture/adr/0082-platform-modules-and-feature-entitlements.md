@@ -463,6 +463,15 @@ a question asked before the cell takes that value). A row may carry up to eight
 `badges` (`{"label", "tone": "info" | "success" | "warning", "path"?}`; a path is an
 app path, never an API path).
 
+Additions of 2026-12-17: a list item may name a `group` (consecutive groups are
+drawn under headings that fold, remembered for the browser session) and a list
+answer a `page_size` (each group pages on its own); beside an open item the list
+has no action column (the open item's heading carries its actions) and cuts long
+names with a tooltip. An answer may carry `title_field` (a text field edited in the
+heading in place of the title), `status` (one short line under the description) and
+`page_link` (`{"label", "path"}`, an app path ending the page description). A badge
+may carry a `title` (its tooltip).
+
 A module's settings tab may declare `user_access` to extend Users & access:
 `role_options_path` (GET `{"options": [{"value", "label", "description"?,
 "base_role"?}]}`, further roles the Add user dialog offers in the acting company),
@@ -472,6 +481,8 @@ opens one person with `?item=<user id>`; each row of Users & access then links t
 it, Add user offers "Add and set up access", and Edit user no longer changes the
 role). Both API paths lie in the module's API tree. Without such a module the Add
 user dialog offers Core's roles only and Edit user keeps the role.
+`role_summary_path` (GET `{"items": {"<user id>": {"label", "title"?}}}`) words
+each person's role in the users list, its `title` shown on hover.
 
 Core registers its own pages, loads the modules and then seals the page
 registries; a registration after that point is refused. A page key or path that

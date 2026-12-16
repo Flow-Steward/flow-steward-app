@@ -126,7 +126,7 @@ export type ChoiceGridColumn = {
 };
 
 /** A short mark on a row: text, a tone, and an app path it links to (optional). */
-export type ChoiceGridBadge = { label: string; path: string; tone: "info" | "success" | "warning" };
+export type ChoiceGridBadge = { label: string; path: string; title: string; tone: "info" | "success" | "warning" };
 
 export type ChoiceGridRow = Omit<ChoiceGridColumn, "align" | "modeLabel" | "modeOnLabel" | "shownIfChosen" | "width"> & {
   badges: ChoiceGridBadge[];
@@ -200,7 +200,10 @@ export type ChoiceGridCell = {
 };
 
 /** The page's description and mode texts as a module answers them. */
-export type ChoiceGridPageTexts = { description: string; modeDescription: string; modeLabel: string };
+/** A link the page description ends with (an app path). */
+export type ChoiceGridLink = { label: string; path: string };
+
+export type ChoiceGridPageTexts = { description: string; link: ChoiceGridLink | null; modeDescription: string; modeLabel: string };
 
 export type ChoiceGridData = {
   actionTexts: Record<string, ChoiceGridActionText>;
@@ -211,6 +214,10 @@ export type ChoiceGridData = {
   changesFilterLabel: string;
   /** How an inherited value is shown; `{value}` is its label. */
   inheritedTemplate: string;
+  /** One short line under the description (what the item is, how it is used). */
+  status: string;
+  /** A text field drawn as the heading, in place of the title (an editable name). */
+  titleField: string;
   cells: Map<string, ChoiceGridCell>;
   choices: Record<string, ChoiceOption[]>;
   columns: ChoiceGridColumn[];
@@ -243,6 +250,8 @@ export type ChoiceGridData = {
 export type ChoiceGridItem = {
   actions: string[];
   description: string;
+  /** The heading the item is listed under (consecutive items of one group). */
+  group: string;
   /** Values the list's filters match, by filter id. */
   filterValues: Record<string, string>;
   id: string;
@@ -264,6 +273,8 @@ export type ChoiceGridList = {
   filters: { id: string; label: string; options: ChoiceOption[] }[];
   itemHeader: string;
   items: ChoiceGridItem[];
+  /** Items shown per page of each group (0: every item). */
+  pageSize: number;
   /** Page texts in the reader's language; empty ones keep the declared text. */
   page: ChoiceGridPageTexts;
   searchable: boolean;
@@ -567,7 +578,7 @@ function normalizeBadges(value: unknown): ChoiceGridBadge[] {
       const label = text(record?.label);
       if (!record || !label) return null;
       const tone: ChoiceGridBadge["tone"] = record.tone === "success" || record.tone === "warning" ? record.tone : "info";
-      return { label, path: appPath(record.path), tone };
+      return { label, path: appPath(record.path), title: text(record.title), tone };
     })
     .filter(isTruthy)
     .slice(0, 8);
@@ -689,9 +700,16 @@ function normalizeChoices(value: unknown): Record<string, ChoiceOption[]> {
   return result;
 }
 
+function linkOf(value: unknown): ChoiceGridLink | null {
+  const record = reportMapping(value);
+  const path = appPath(record?.path);
+  return record && path ? { label: text(record.label) || path, path } : null;
+}
+
 function pageTexts(record: Record<string, unknown>): ChoiceGridPageTexts {
   return {
     description: text(record.page_description),
+    link: linkOf(record.page_link),
     modeDescription: text(record.mode_description),
     modeLabel: text(record.mode_label),
   };
@@ -718,6 +736,8 @@ export function normalizeGridData(payload: unknown): ChoiceGridData {
     back: back && backPath ? { label: text(back.label) || backPath, path: backPath } : null,
     changesFilterLabel: text(record.changes_filter_label),
     inheritedTemplate: text(record.inherited_template),
+    status: text(record.status),
+    titleField: text(record.title_field),
     cells: normalizeCells(record.cells),
     choices: normalizeChoices(record.choices),
     columns: uniqueById(list(record.columns).map(normalizeColumn).filter(isTruthy)).slice(0, MAX_COLUMNS),
@@ -769,6 +789,7 @@ export function normalizeGridList(payload: unknown): ChoiceGridList {
         return {
           actions: keys(item.actions),
           description: text(item.description),
+          group: text(item.group),
           filterValues,
           id,
           label: text(item.label) || id,
@@ -806,6 +827,7 @@ export function normalizeGridList(payload: unknown): ChoiceGridList {
     filters,
     itemHeader: text(record.item_header),
     items,
+    pageSize: typeof record.page_size === "number" && Number.isInteger(record.page_size) && record.page_size > 0 ? Math.min(record.page_size, 200) : 0,
     page: pageTexts(record),
     searchable: record.searchable === true,
     searchPlaceholder: text(record.search_placeholder),
@@ -1100,4 +1122,15 @@ export function rowChanged(
     const cell = cells.get(key);
     return Boolean(cell?.resettable) && cell?.value !== cell?.inheritedWhen;
   });
+}
+
+/** Items in their groups, in the module's order; items without a group form one group "". */
+export function itemGroups(items: readonly ChoiceGridItem[]): { label: string; items: ChoiceGridItem[] }[] {
+  const groups: { label: string; items: ChoiceGridItem[] }[] = [];
+  for (const item of items) {
+    const found = groups.find((group) => group.label === item.group);
+    if (found) found.items.push(item);
+    else groups.push({ label: item.group, items: [item] });
+  }
+  return groups;
 }

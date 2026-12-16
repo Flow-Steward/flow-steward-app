@@ -2596,6 +2596,21 @@ body[data-bulk-action-bar="2"] .fs-shell-main {
 .fs-choice-grid-row-hint { width: var(--fs-space-4); height: var(--fs-space-4); flex: none; color: var(--fs-text-secondary); }
 /* The bar of unsaved changes stays at the bottom of the window while there are any. */
 .fs-choice-grid-savebar { position: sticky; bottom: 0; z-index: 5; justify-content: flex-end; padding: var(--fs-space-3) var(--fs-space-4); background: var(--fs-bg-surface, Canvas); border-top: 1px solid var(--fs-border-default); box-shadow: var(--fs-shadow-default); }
+.fs-choice-grid-master .fs-table-toolbar { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
+.fs-choice-grid-master .fs-table-toolbar > * { width: 100%; max-width: none; flex: 1 1 auto; }
+.fs-choice-grid-master .fs-table-toolbar input[type="search"], .fs-choice-grid-master .fs-table-toolbar .fs-search-input { width: 100%; max-width: none; }
+.fs-choice-grid-list-compact { overflow-x: hidden; }
+.fs-choice-grid-list-compact table { table-layout: fixed; width: 100%; }
+.fs-choice-grid-list-compact th, .fs-choice-grid-list-compact td { white-space: nowrap; overflow: hidden; }
+.fs-choice-grid-list-compact .fs-user-copy { display: grid; min-width: 0; }
+.fs-choice-grid-list-compact .fs-user-copy > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fs-choice-grid-list-group > th { padding-block: var(--fs-space-2); background: var(--fs-bg-subtle, transparent); }
+.fs-choice-grid-list-group .fs-choice-grid-fold { gap: var(--fs-space-2); font-weight: var(--fs-type-weight-medium); }
+.fs-choice-grid-list-pager .fs-footer-actions { justify-content: flex-end; align-items: center; }
+.fs-choice-grid-title-block { display: grid; gap: var(--fs-space-1); min-width: 0; flex: 1 1 auto; }
+.fs-choice-grid-title-block p { margin: 0; }
+.fs-choice-grid-title-input { font-size: var(--fs-type-size-lg, 1.125rem); font-weight: var(--fs-type-weight-medium); max-width: 32rem; }
+.fs-choice-grid-status { font-size: 13px; }
 .fs-choice-grid-split { display: grid; grid-template-columns: minmax(14rem, 1fr) minmax(0, 2.4fr); gap: var(--fs-space-4); align-items: start; }
 .fs-choice-grid-master { position: sticky; top: var(--fs-space-4); }
 .fs-choice-grid-detail { display: grid; gap: var(--fs-space-3); min-width: 0; }

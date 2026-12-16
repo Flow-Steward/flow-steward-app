@@ -4,9 +4,11 @@ import { useFilterSearchParams } from "@/lib/filters/use-filter-search-params";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
   normalizeUserRoleChoices,
+  normalizeUserRoleSummaries,
   userAccessExtension,
   userDirectoryViews,
   type UserDirectoryView,
+  type UserRoleSummary,
 } from "@/lib/auth/module-settings-metadata";
 import { normalizeAccountMemberships } from "@/components/layout/app-shell-helpers";
 import { fetchJson } from "@/lib/http/client";
@@ -126,6 +128,7 @@ function accessPageOf(path: string, userId: string): string {
 
 function UserInventoryRow({
   accessPath,
+  roleSummary,
   adminRoleLabel,
   authUserId,
   busyUserId,
@@ -143,6 +146,8 @@ function UserInventoryRow({
 }: Readonly<{
   /** A module's page for the person's access (its app path), or "". */
   accessPath: string;
+  /** How a module words the person's role here (with its exceptions), if it does. */
+  roleSummary?: UserRoleSummary;
   adminRoleLabel?: string;
   authUserId?: string;
   busyUserId: string;
@@ -188,7 +193,11 @@ function UserInventoryRow({
       </td>
       <td>
         <span className="fs-badge-row">
-          {user.roles.length ? user.roles.map((role) => (
+          {roleSummary && !user.roles.includes("admin") ? (
+            <span className="fs-badge" title={roleSummary.title || undefined}>
+              {roleSummary.label}
+            </span>
+          ) : user.roles.length ? user.roles.map((role) => (
             <span className="fs-badge" key={role}>
               {roleLabel(role, t, adminRoleLabel)}
             </span>
@@ -355,6 +364,7 @@ function UserTableState({
 
 function UsersInventory({
   accessPath,
+  roleSummaries,
   adminRoleLabel,
   authUserId,
   busyUserId,
@@ -380,6 +390,7 @@ function UsersInventory({
   viewRequested,
 }: Readonly<{
   accessPath: string;
+  roleSummaries: Readonly<Record<string, UserRoleSummary>>;
   adminRoleLabel?: string;
   authUserId?: string;
   busyUserId: string;
@@ -474,6 +485,7 @@ function UsersInventory({
             {users.map((user) => (
               <UserInventoryRow
                 accessPath={accessPath}
+                roleSummary={roleSummaries[user.id]}
                 adminRoleLabel={adminRoleLabel}
                 authUserId={authUserId}
                 busyUserId={busyUserId}
@@ -605,6 +617,13 @@ export function SettingsUsersPage() {
     retry: false,
   });
   const roleChoices = roleChoicesQuery.data ?? [];
+  const roleSummaryPath = accessExtension?.roleSummaryPath ?? "";
+  const roleSummaryQuery = useQuery({
+    queryKey: ["settings", "users", "role-summaries", roleSummaryPath, accountId],
+    queryFn: async ({ signal }) => normalizeUserRoleSummaries(await fetchJson<unknown>(roleSummaryPath, { signal })),
+    enabled: Boolean(roleSummaryPath),
+    retry: false,
+  });
 
   function openAdd() { setEditorMode("add"); setEditingUser(null); setEditor({ ...EMPTY_EDITOR }); setEditorError(""); setFeedback(null); }
   function openEdit(user: UserRecord) { setEditorMode("edit"); setEditingUser(user); setEditor(editorForUser(user)); setEditorError(""); setFeedback(null); setRowMenu(null); }
@@ -760,6 +779,7 @@ export function SettingsUsersPage() {
       />
       <UsersInventory
         accessPath={accessExtension?.accessPagePath ?? ""}
+        roleSummaries={roleSummaryQuery.data ?? {}}
         adminRoleLabel={adminRoleLabel}
         authUserId={auth.session?.user?.id}
         busyUserId={busyUserId}

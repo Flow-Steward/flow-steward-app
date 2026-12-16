@@ -11851,8 +11851,17 @@ msgstr "Continue"
 msgid "react.settings.choice_grid_discard_question"
 msgstr "Discard the unsaved changes?"
 
+msgid "react.settings.choice_grid_list_range"
+msgstr "{from}–{to} of {total}"
+
+msgid "react.settings.choice_grid_next_page"
+msgstr "Next page"
+
 msgid "react.settings.choice_grid_no_item"
 msgstr "Nothing was chosen to open."
+
+msgid "react.settings.choice_grid_previous_page"
+msgstr "Previous page"
 
 msgid "react.settings.choice_grid_reset"
 msgstr "Reset"

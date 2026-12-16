@@ -1260,4 +1260,49 @@ describe("choice_grid field values set by a row's choice and the leave question"
     });
     globalThis.history.pushState({}, "", "/");
   });
+
+  it("groups a side list under folding headings, pages each group and edits the name in the heading", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const many = Array.from({ length: 12 }, (_, index) => ({ id: `c${index}`, label: `Own ${index}`, group: "Own items" }));
+    serve({
+      [`GET ${BASE}/roles`]: {
+        page_size: 10,
+        page_description: "What each role can do.",
+        page_link: { label: "Users & access", path: "/settings/users" },
+        items: [{ id: "viewer", label: "Viewer", group: "Built in" }, ...many],
+      },
+      [`GET ${BASE}/roles/viewer`]: { title: "Viewer", description: "Sees things.", status: "Built in · Used by 1 person", rows: [], columns: [], cells: [] },
+      [`GET ${BASE}/roles/c0`]: {
+        title: "Own 0",
+        title_field: "name",
+        status: "Own item · Not used",
+        fields: [{ key: "name", label: "Name", type: "text", value: "Own 0", required: true }],
+        rows: [],
+        columns: [],
+        cells: [],
+      },
+    });
+    renderSurface({
+      kind: "choice_grid",
+      grids: [{ key: "roles", title: "Roles", list: { list_path: `${BASE}/roles`, layout: "side" }, data_path: `${BASE}/roles/{item}` }],
+    });
+
+    await waitFor(() => expect(screen.getByText("Built in · Used by 1 person")).toBeInTheDocument());
+    expect(screen.getByRole("link", { name: "Users & access" })).toHaveAttribute("href", "/settings/users");
+    expect(screen.getAllByText("Viewer")).toHaveLength(2);
+    expect(screen.getByRole("row", { name: /Own 9/ })).toBeInTheDocument();
+    expect(screen.queryByRole("row", { name: /Own 10/ })).not.toBeInTheDocument();
+    await user.click(screen.getAllByRole("button", { name: "Next page" })[0]);
+    expect(screen.getByRole("row", { name: /Own 11/ })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Built in/ }));
+    expect(screen.getByRole("button", { name: /Built in/ })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("row", { name: /^Viewer/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getAllByRole("button", { name: "Previous page" })[0]);
+    await user.click(screen.getByRole("row", { name: /Own 0/ }));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Own 0"));
+    expect(screen.getByText("Own item · Not used")).toBeInTheDocument();
+    globalThis.sessionStorage.clear();
+  });
 });

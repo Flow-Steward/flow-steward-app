@@ -73,6 +73,14 @@ New table `role_permissions(role_id, permission_key)`. The `roles` table gets
   reproduce today's matrix with no change in behaviour. In open source their
   permissions cannot be changed through the UI or the API: this protects admin
   from accidentally locking themselves out.
+- **Changing operator and viewer (2026-12-17).** Core's scoped roles port offers
+  `system_role_permissions`, `save_system_role` and `reset_system_role` to platform
+  modules. Only the installation administrator (the module route's principal,
+  checked by the port) may store other permissions for `operator` or `viewer`, for
+  the whole installation, or put the product's defaults back; `admin` is refused.
+  Each write is audited (`auth_system_role_save`, `auth_system_role_reset`) in its
+  own transaction and applies from everyone's next request. Core's own interface
+  offers no such change.
 - **Admin** gets every permission in the catalogue implicitly, not as a list. A
   new permission is available to admin at once, without a migration.
 - **Operator and viewer** get an explicit list. By default a new permission

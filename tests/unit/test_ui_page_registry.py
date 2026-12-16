@@ -2198,3 +2198,11 @@ def test_core_never_declares_a_users_and_access_extension() -> None:
             settings_tab=True,
             user_access={"access_page_path": "/settings/x"},
         )
+
+
+def test_users_and_access_may_take_each_persons_role_from_the_module() -> None:
+    record = _user_access_page(
+        _empty_registries(), {"role_summary_path": f"{_GRID_BASE}/role-summary"}
+    )
+
+    assert record["user_access"] == {"role_summary_path": f"{_GRID_BASE}/role-summary"}

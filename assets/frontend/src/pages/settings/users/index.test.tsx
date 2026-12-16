@@ -730,6 +730,26 @@ describe("SettingsUsersPage", () => {
     expect(within(dialog).queryByRole("checkbox", { name: /Global Admin/ })).not.toBeInTheDocument();
   });
 
+  it("shows the role a module words for each person, with its exceptions on hover", async () => {
+    const original = authValue();
+    mockedUseAuth.mockReturnValue({
+      ...original,
+      session: {
+        ...original.session,
+        settings_pages: [
+          { page_key: "roles", path: "/settings/roles", title: "Roles", user_access: { role_summary_path: "/api/modules/fixture/role-summary" } },
+        ],
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ items: { u1: { label: "Operator · 2 exceptions", title: "Finance — Viewer, Payroll — No access" } } })));
+    try {
+      renderUsersPage();
+      await waitFor(() => expect(screen.getByText("Operator · 2 exceptions")).toHaveAttribute("title", "Finance — Viewer, Payroll — No access"));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("adds a module's roles to Add user, gives the chosen one and opens the person's access", async () => {
     const user = userEvent.setup();
     const original = authValue();

@@ -1,5 +1,5 @@
 import { useI18n } from "@/lib/i18n/useI18n";
-import { ArrowLeft, Check, ChevronDown, ChevronRight, Pencil, RotateCcw, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, Pencil, RotateCcw, X } from "lucide-react";
 import { Link, useInRouterContext } from "react-router";
 import {
   useCallback,
@@ -41,6 +41,7 @@ import {
   normalizeGridList,
   offeredActions,
   resolveGridPath,
+  itemGroups,
   rowChanged,
   rowGroups,
   rowHasChildren,
@@ -58,6 +59,7 @@ import {
   type ChoiceGridFieldValue,
   type ChoiceGridFormField,
   type ChoiceGridItem,
+  type ChoiceGridLink,
   type ChoiceGridList,
   type ChoiceGridPageTexts,
   type ChoiceGridRow,
@@ -326,14 +328,14 @@ function ActionButtons({
 }
 
 /** A link inside the app: the router's when there is one, else a plain link. */
-function AppLink({ children, className, path }: Readonly<{ children: ReactNode; className?: string; path: string }>) {
+function AppLink({ children, className, path, title }: Readonly<{ children: ReactNode; className?: string; path: string; title?: string }>) {
   const routed = useInRouterContext();
   return routed ? (
-    <Link className={className} to={path}>
+    <Link className={className} title={title} to={path}>
       {children}
     </Link>
   ) : (
-    <a className={className} href={path}>
+    <a className={className} href={path} title={title}>
       {children}
     </a>
   );
@@ -346,11 +348,11 @@ function RowBadges({ badges }: Readonly<{ badges: readonly ChoiceGridBadge[] }>)
       {badges.map((badge) => {
         const className = `fs-badge${badge.tone === "success" ? " green" : badge.tone === "warning" ? " orange" : ""}`;
         return badge.path ? (
-          <AppLink className={className} key={`${badge.label}-${badge.path}`} path={badge.path}>
+          <AppLink className={className} key={`${badge.label}-${badge.path}`} path={badge.path} title={badge.title || undefined}>
             {badge.label}
           </AppLink>
         ) : (
-          <span className={className} key={badge.label}>
+          <span className={className} key={badge.label} title={badge.title || undefined}>
             {badge.label}
           </span>
         );
@@ -744,18 +746,30 @@ function GridChecklist({
   );
 }
 
+function readFolded(key: string): Set<string> {
+  try {
+    const stored: unknown = JSON.parse(globalThis.sessionStorage?.getItem(key) ?? "[]");
+    return new Set(Array.isArray(stored) ? stored.filter((item): item is string => typeof item === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
 /** One grid: loads its data, keeps the changed cells until Save, runs its actions. */
 function GridSection({
   declaration,
   header,
   item,
   modeOn,
+  headingActions,
   onChanged,
   onDirty,
   onOpenItem,
   onPageTexts,
 }: Readonly<{
   declaration: ChoiceGridDeclaration;
+  /** Buttons drawn on the grid's own heading (an open item's actions beside a list). */
+  headingActions?: ReactNode;
   /** Told whether the grid holds unsaved changes (a list beside it asks before switching). */
   onDirty?: (dirty: boolean) => void;
   /** Shown above the grid of an open item (its name and a way back). */
@@ -1024,6 +1038,8 @@ function GridSection({
 
   const title = data?.title || declaration.title;
   const description = data?.description || declaration.description;
+  // A text field the answer names as its title is edited in the heading itself.
+  const titleField = data?.fields.find((field) => field.key === data.titleField && field.type === "text" && field.editable) ?? null;
   const backLink = data?.back ? (
     <AppLink className="fs-button ghost" path={data.back.path}>
       <ArrowLeft aria-hidden="true" />
@@ -1184,11 +1200,24 @@ function GridSection({
       {header}
       {backLink ? <div className="fs-panel-heading">{backLink}</div> : null}
       <div className="fs-panel-heading">
-        <div>
-          <h2 className="fs-panel-title">{title}</h2>
+        <div className="fs-choice-grid-title-block">
+          {titleField ? (
+            <input
+              aria-label={titleField.label}
+              className="fs-input fs-choice-grid-title-input"
+              disabled={busy}
+              onChange={(event) => changeField(titleField, event.target.value)}
+              required={titleField.required}
+              value={String(fieldValues[titleField.key] ?? titleField.value)}
+            />
+          ) : (
+            <h2 className="fs-panel-title">{title}</h2>
+          )}
           {description ? <p>{description}</p> : null}
+          {data?.status ? <p className="fs-ink-secondary fs-choice-grid-status">{data.status}</p> : null}
         </div>
         <span className="fs-footer-actions">
+          {headingActions}
           {data?.mode && !modeOnSection ? (
             <button
               aria-pressed={gridMode}
@@ -1213,7 +1242,7 @@ function GridSection({
         <GridFields
           columnModes={columnModes}
           disabled={busy}
-          fields={data.fields.filter((field) => !field.columnMode)}
+          fields={data.fields.filter((field) => !field.columnMode && field.key !== titleField?.key)}
           idPrefix={searchId}
           modeOn={effectiveMode}
           onChange={changeField}
@@ -1339,6 +1368,22 @@ function GridListSection({
   const [detailDirty, setDetailDirty] = useState(false);
   const searchId = useId();
   const side = declaration.list?.layout === "side";
+  // Folded groups are kept for the browser session; each group pages on its own.
+  const foldKey = `fs-choice-grid-folded:${listPath}`;
+  const [folded, setFolded] = useState<Set<string>>(() => readFolded(foldKey));
+  const [pageOf, setPageOf] = useState<Record<string, number>>({});
+  const toggleGroup = (label: string) =>
+    setFolded((current) => {
+      const next = new Set(current);
+      if (next.has(label)) next.delete(label);
+      else next.add(label);
+      try {
+        globalThis.sessionStorage?.setItem(foldKey, JSON.stringify([...next]));
+      } catch {
+        // Storage may be unavailable; folding still works for this page.
+      }
+      return next;
+    });
 
   // A load runs when its path changes or a reload is asked, never because the
   // translations were read again: that would drop the unsaved changes and modes.
@@ -1395,7 +1440,7 @@ function GridListSection({
       const id = payload && typeof payload === "object" ? String((payload as Record<string, unknown>).id ?? "").trim() : "";
       if (action.opensItem && id) {
         const label = String((payload as Record<string, unknown>).label ?? "").trim() || id;
-        setOpenItem({ actions: [], description: "", filterValues: {}, id, label, openable: true, values: {} });
+        setOpenItem({ actions: [], description: "", filterValues: {}, group: "", id, label, openable: true, values: {} });
       }
     },
     setMessage,
@@ -1419,8 +1464,9 @@ function GridListSection({
         header={
           <>
             {message && !inline ? <DsAlert title={message.text} tone={message.tone} /> : null}
+            {side ? null : (
             <div className="fs-panel-heading">
-              {side ? null : inline ? (
+              {inline ? (
                 <button className="fs-button ghost" onClick={() => setOpenItem(null)} type="button">
                   <X aria-hidden="true" />
                   {t("react.settings.choice_grid_close", "Close")}
@@ -1438,17 +1484,28 @@ function GridListSection({
                 onAction={(action) => actions.request(action, { item: current.id }, current.label)}
               />
             </div>
-            <h3 className="fs-panel-title">{current.label}</h3>
-            {current.description ? <p className="fs-ink-secondary">{current.description}</p> : null}
+            )}
+            {side ? null : <h3 className="fs-panel-title">{current.label}</h3>}
+            {side || !current.description ? null : <p className="fs-ink-secondary">{current.description}</p>}
             {inline ? null : actions.dialogs}
           </>
+        }
+        headingActions={
+          side ? (
+            <ActionButtons
+              actions={itemActions(current)}
+              disabled={actions.busy}
+              label={t("react.settings.choice_grid_actions_of", "Actions for {name}", { name: current.label })}
+              onAction={(action) => actions.request(action, { item: current.id }, current.label)}
+            />
+          ) : undefined
         }
         item={current}
         key={current.id}
         modeOn={modeOn}
         onChanged={reload}
         onDirty={setDetailDirty}
-        onOpenItem={(id, label) => setOpenItem({ actions: [], description: "", filterValues: {}, id, label, openable: true, values: {} })}
+        onOpenItem={(id, label) => setOpenItem({ actions: [], description: "", filterValues: {}, group: "", id, label, openable: true, values: {} })}
         onPageTexts={onPageTexts}
       />
     );
@@ -1476,9 +1533,67 @@ function GridListSection({
       </div>
     );
   } else if (listing) {
-    const hasActions = listing.items.some((item) => itemActions(item).length > 0);
+    // Beside an open item the list stays narrow: no action column (the open item's
+    // heading carries its actions), one line per item, long names cut with a tooltip.
+    const hasActions = !side && listing.items.some((item) => itemActions(item).length > 0);
+    const groups = itemGroups(shownItems);
+    const grouped = groups.some((group) => group.label);
+    const renderItem = (item: ChoiceGridItem) => {
+      const open = () => {
+        if (actions.busy || openItem?.id === item.id) return;
+        if (
+          detailDirty &&
+          !globalThis.confirm(t("react.settings.choice_grid_discard_question", "Discard the unsaved changes?"))
+        ) {
+          return;
+        }
+        setDetailDirty(false);
+        setOpenItem(item);
+      };
+      return (
+        <tr
+          aria-current={openItem?.id === item.id ? "true" : undefined}
+          className={openItem?.id === item.id ? "is-selected" : undefined}
+          data-clickable={item.openable ? true : undefined}
+          key={item.id}
+          {...(item.openable
+            ? {
+                onClick: (event: ReactMouseEvent<HTMLTableRowElement>) => {
+                  if ((event.target as Element).closest("a, button")) return;
+                  open();
+                },
+                onKeyDown: (event: ReactKeyboardEvent<HTMLTableRowElement>) => {
+                  if (event.key === "Enter" && event.target === event.currentTarget) open();
+                },
+                tabIndex: 0,
+              }
+            : {})}
+        >
+          <th scope="row" title={side ? [item.label, item.description].filter(Boolean).join(" — ") : undefined}>
+            <span className="fs-user-copy">
+              <strong>{item.label}</strong>
+              {item.description ? <span>{item.description}</span> : null}
+            </span>
+          </th>
+          {listing.columns.map((column) => (
+            <td key={column.id}>{item.values[column.id] ?? ""}</td>
+          ))}
+          {hasActions ? (
+            <td className="fs-table-action-cell">
+              <ActionButtons
+                actions={itemActions(item)}
+                disabled={actions.busy}
+                label={t("react.settings.choice_grid_actions_of", "Actions for {name}", { name: item.label })}
+                onAction={(action) => actions.request(action, { item: item.id }, item.label)}
+              />
+            </td>
+          ) : null}
+        </tr>
+      );
+    };
+    const span = 1 + listing.columns.length + (hasActions ? 1 : 0);
     body = (
-      <div className="fs-table-scroll">
+      <div className={side ? "fs-table-scroll fs-choice-grid-list-compact" : "fs-table-scroll"}>
         <table aria-label={title} className="fs-table">
           <thead>
             <tr>
@@ -1489,61 +1604,62 @@ function GridListSection({
               {hasActions ? <th aria-label={t("monitoring.table.actions", "Actions")} scope="col" /> : null}
             </tr>
           </thead>
-          <tbody>
-            {shownItems.map((item) => {
-              const open = () => {
-                if (actions.busy || openItem?.id === item.id) return;
-                if (
-                  detailDirty &&
-                  !globalThis.confirm(t("react.settings.choice_grid_discard_question", "Discard the unsaved changes?"))
-                ) {
-                  return;
-                }
-                setDetailDirty(false);
-                setOpenItem(item);
-              };
-              return (
-                <tr
-                  aria-current={openItem?.id === item.id ? "true" : undefined}
-                  className={openItem?.id === item.id ? "is-selected" : undefined}
-                  data-clickable={item.openable ? true : undefined}
-                  key={item.id}
-                  {...(item.openable
-                    ? {
-                        onClick: (event: ReactMouseEvent<HTMLTableRowElement>) => {
-                          if ((event.target as Element).closest("a, button")) return;
-                          open();
-                        },
-                        onKeyDown: (event: ReactKeyboardEvent<HTMLTableRowElement>) => {
-                          if (event.key === "Enter" && event.target === event.currentTarget) open();
-                        },
-                        tabIndex: 0,
-                      }
-                    : {})}
-                >
-                  <th scope="row">
-                    <span className="fs-user-copy">
-                      <strong>{item.label}</strong>
-                      {item.description ? <span>{item.description}</span> : null}
-                    </span>
-                  </th>
-                  {listing.columns.map((column) => (
-                    <td key={column.id}>{item.values[column.id] ?? ""}</td>
-                  ))}
-                  {hasActions ? (
-                    <td className="fs-table-action-cell">
-                      <ActionButtons
-                        actions={itemActions(item)}
-                        disabled={actions.busy}
-                        label={t("react.settings.choice_grid_actions_of", "Actions for {name}", { name: item.label })}
-                        onAction={(action) => actions.request(action, { item: item.id }, item.label)}
-                      />
+          {groups.map((group) => {
+            const isFolded = grouped && folded.has(group.label);
+            const size = listing.pageSize || group.items.length || 1;
+            const pages = Math.max(1, Math.ceil(group.items.length / size));
+            const page = Math.min(pageOf[group.label] ?? 0, pages - 1);
+            const visible = group.items.slice(page * size, page * size + size);
+            return (
+              <tbody key={group.label || "items"}>
+                {grouped ? (
+                  <tr className="fs-choice-grid-list-group">
+                    <th colSpan={span} scope="rowgroup">
+                      <button aria-expanded={!isFolded} className="fs-choice-grid-fold" onClick={() => toggleGroup(group.label)} type="button">
+                        {isFolded ? <ChevronRight aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+                        <span>{group.label}</span>
+                        <span className="fs-ink-secondary">{group.items.length}</span>
+                      </button>
+                    </th>
+                  </tr>
+                ) : null}
+                {isFolded ? null : visible.map(renderItem)}
+                {!isFolded && pages > 1 ? (
+                  <tr className="fs-choice-grid-list-pager">
+                    <td colSpan={span}>
+                      <span className="fs-footer-actions">
+                        <span className="fs-ink-secondary">
+                          {t("react.settings.choice_grid_list_range", "{from}–{to} of {total}", {
+                            from: String(page * size + 1),
+                            to: String(page * size + visible.length),
+                            total: String(group.items.length),
+                          })}
+                        </span>
+                        <button
+                          aria-label={t("react.settings.choice_grid_previous_page", "Previous page")}
+                          className="fs-icon-button"
+                          disabled={page === 0}
+                          onClick={() => setPageOf((current) => ({ ...current, [group.label]: page - 1 }))}
+                          type="button"
+                        >
+                          <ChevronLeft aria-hidden="true" />
+                        </button>
+                        <button
+                          aria-label={t("react.settings.choice_grid_next_page", "Next page")}
+                          className="fs-icon-button"
+                          disabled={page >= pages - 1}
+                          onClick={() => setPageOf((current) => ({ ...current, [group.label]: page + 1 }))}
+                          type="button"
+                        >
+                          <ChevronRight aria-hidden="true" />
+                        </button>
+                      </span>
                     </td>
-                  ) : null}
-                </tr>
-              );
-            })}
-          </tbody>
+                  </tr>
+                ) : null}
+              </tbody>
+            );
+          })}
         </table>
       </div>
     );
@@ -1564,7 +1680,10 @@ function GridListSection({
           <DsSearchInput
             aria-label={listing.searchPlaceholder || t("react.settings.choice_grid_list_search", "Search")}
             id={searchId}
-            onValueChange={setSearch}
+            onValueChange={(value) => {
+              setSearch(value);
+              setPageOf({});
+            }}
             placeholder={listing.searchPlaceholder || t("react.settings.choice_grid_list_search", "Search")}
             value={search}
           />
@@ -1627,20 +1746,39 @@ export function ChoiceGridPanel({
 }>) {
   const { t } = useI18n();
   const [modeOn, setModeOn] = useState(false);
-  const [texts, setTexts] = useState<ChoiceGridPageTexts>({ description: "", modeDescription: "", modeLabel: "" });
+  const [texts, setTexts] = useState<ChoiceGridPageTexts>({ description: "", link: null, modeDescription: "", modeLabel: "" });
   // The module answers the page texts in the reader's language with each grid.
   const rememberTexts = useCallback((next: ChoiceGridPageTexts) => {
     setTexts((current) => ({
       description: next.description || current.description,
+      link: next.link ?? current.link,
       modeDescription: next.modeDescription || current.modeDescription,
       modeLabel: next.modeLabel || current.modeLabel,
     }));
   }, []);
   const mode = surface.mode;
   const description = texts.description || surface.description;
+  const link: ChoiceGridLink | null = texts.link;
   return (
     <>
-      <DsCard description={description || undefined} title={title}>
+      <DsCard
+        description={
+          description || link ? (
+            <>
+              {description}
+              {link ? (
+                <>
+                  {" "}
+                  <AppLink className="fs-link" path={link.path}>
+                    {link.label}
+                  </AppLink>
+                </>
+              ) : null}
+            </>
+          ) : undefined
+        }
+        title={title}
+      >
         {mode ? (
           <div className="fs-panel-heading">
             <span className="fs-ink-secondary">{texts.modeDescription || mode.description}</span>
@@ -1656,7 +1794,7 @@ export function ChoiceGridPanel({
           // The page opens one item named in its address (`?item=`).
           const id = queryItem();
           if (!id) return <DsAlert key={grid.key} title={t("react.settings.choice_grid_no_item", "Nothing was chosen to open.")} tone="warning" />;
-          const item: ChoiceGridItem = { actions: [], description: "", filterValues: {}, id, label: "", openable: true, values: {} };
+          const item: ChoiceGridItem = { actions: [], description: "", filterValues: {}, group: "", id, label: "", openable: true, values: {} };
           return <GridSection declaration={grid} item={item} key={`${grid.key}:${id}`} modeOn={modeOn} onPageTexts={rememberTexts} />;
         }
         return <GridSection declaration={grid} key={grid.key} modeOn={modeOn} onPageTexts={rememberTexts} />;

@@ -12025,8 +12025,17 @@ msgstr "Tęsti"
 msgid "react.settings.choice_grid_discard_question"
 msgstr "Atmesti neišsaugotus pakeitimus?"
 
+msgid "react.settings.choice_grid_list_range"
+msgstr "{from}–{to} iš {total}"
+
+msgid "react.settings.choice_grid_next_page"
+msgstr "Kitas puslapis"
+
 msgid "react.settings.choice_grid_no_item"
 msgstr "Nepasirinkta, ką atverti."
+
+msgid "react.settings.choice_grid_previous_page"
+msgstr "Ankstesnis puslapis"
 
 msgid "react.settings.choice_grid_reset"
 msgstr "Atstatyti"

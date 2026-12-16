@@ -810,7 +810,9 @@ def register_settings_page(
     )
 
 
-_USER_ACCESS_KEYS = frozenset({"role_options_path", "role_apply_path", "access_page_path"})
+_USER_ACCESS_KEYS = frozenset(
+    {"role_options_path", "role_apply_path", "access_page_path", "role_summary_path"}
+)
 _APP_PATH = re.compile(r"^/[a-z0-9][a-z0-9_-]*(?:/[a-z0-9][a-z0-9_-]*)*$")
 
 
@@ -830,6 +832,8 @@ def _user_access(
     acting account. ``role_apply_path`` (POST ``{"user_id", "role"}``) gives a person
     one of them once Core has created them with ``base_role``. ``access_page_path`` is
     the app path of a page that opens one person's access with ``?item=<user id>``.
+    ``role_summary_path`` (GET ``{"items": {"<user id>": {"label", "title"?}}}``) is
+    what the users list shows as each person's role in the acting account.
     Only an authenticated settings tab of a prepared module may declare it; both API
     paths live under the module's own prefix and the module enforces the caller's
     permission and account on each.
@@ -854,6 +858,13 @@ def _user_access(
             continue
         result[key] = _same_origin_api_path(
             value[key], label=f"user_access {key}", allow_tokens=False, api_prefix=api_prefix
+        )
+    if value.get("role_summary_path") is not None:
+        result["role_summary_path"] = _same_origin_api_path(
+            value["role_summary_path"],
+            label="user_access role_summary_path",
+            allow_tokens=False,
+            api_prefix=api_prefix,
         )
     if bool(result.get("role_options_path")) != bool(result.get("role_apply_path")):
         raise ValueError("user_access role_options_path and role_apply_path go together")
