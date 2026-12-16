@@ -914,6 +914,9 @@ connection form. Every step that uses the connection must then name an input.
 The run's credential is erased about five minutes after the run ends, so such a
 run cannot be restarted afterwards. Start a new one.
 
+On the run page, open the step to see **Credential used**: supplied with this run,
+or saved in the connection. The value itself is never shown.
+
 ## Tabular Feed Steps
 
 `tabular_feed` is for bulk tabular workloads backed by artifact and dataset
