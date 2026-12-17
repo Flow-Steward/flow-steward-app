@@ -470,7 +470,9 @@ has no action column (the open item's heading carries its actions) and cuts long
 names with a tooltip. An answer may carry `title_field` (a text field edited in the
 heading in place of the title), `status` (one short line under the description) and
 `page_link` (`{"label", "path"}`, an app path ending the page description). A badge
-may carry a `title` (its tooltip).
+may carry a `title` (its tooltip). An answer's own `mode` may carry `confirm` (and
+`confirm_title`): turning the mode on then asks first, and Cancel keeps the cells
+locked (2026-12-17).
 
 A module's settings tab may declare `user_access` to extend Users & access:
 `role_options_path` (GET `{"options": [{"value", "label", "description"?,

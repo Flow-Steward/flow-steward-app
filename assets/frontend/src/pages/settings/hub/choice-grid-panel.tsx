@@ -803,6 +803,8 @@ function GridSection({
   const [confirmingSave, setConfirmingSave] = useState<{ option: string } | null>(null);
   const [columnModes, setColumnModes] = useState<Set<string>>(new Set());
   const [onlyChanges, setOnlyChanges] = useState(false);
+  // The grid's own mode, when the answer asks before it turns on.
+  const [confirmingMode, setConfirmingMode] = useState(false);
   // A choice whose value asks first: the change waits here until it is confirmed.
   const [confirmingChoice, setConfirmingChoice] = useState<{
     column: ChoiceGridColumn;
@@ -887,8 +889,12 @@ function GridSection({
     if (effect?.cells.length) setChanges((current) => effectChanges({ ...data, fields: [field] }, values, current));
   }
 
-  function toggleGridMode() {
+  function toggleGridMode(confirmed = false) {
     if (!data) return;
+    if (!gridMode && !confirmed && data.mode?.confirm) {
+      setConfirmingMode(true);
+      return;
+    }
     if (gridMode) {
       // Leaving the mode drops what only the mode allowed: mode-gated fields and edited cells.
       const values = { ...fieldValues };
@@ -1107,7 +1113,7 @@ function GridSection({
       aria-pressed={gridMode}
       className={gridMode ? "fs-button sm primary" : "fs-button sm"}
       disabled={busy}
-      onClick={toggleGridMode}
+      onClick={() => toggleGridMode()}
       title={data.mode.description || undefined}
       type="button"
     >
@@ -1223,7 +1229,7 @@ function GridSection({
               aria-pressed={gridMode}
               className={gridMode ? "fs-button primary" : "fs-button"}
               disabled={busy}
-              onClick={toggleGridMode}
+              onClick={() => toggleGridMode()}
               title={data.mode.description || undefined}
               type="button"
             >
@@ -1309,6 +1315,32 @@ function GridSection({
         onClose={() => setConfirmingSave(null)}
         open={Boolean(confirmingSave)}
         title={t("react.settings.choice_grid_save", "Save changes")}
+        variant="confirm"
+      />
+      <DsDialog
+        closeLabel={t("react.settings.close_action_confirmation", "Close confirmation")}
+        description={data?.mode?.confirm ?? ""}
+        eyebrow={t("shell.nav.settings", "Settings")}
+        footer={
+          <>
+            <button className="fs-button" onClick={() => setConfirmingMode(false)} type="button">
+              {t("common.cancel", "Cancel")}
+            </button>
+            <Button
+              onClick={() => {
+                setConfirmingMode(false);
+                toggleGridMode(true);
+              }}
+              type="button"
+              variant="primary"
+            >
+              {t("react.settings.choice_grid_continue", "Continue")}
+            </Button>
+          </>
+        }
+        onClose={() => setConfirmingMode(false)}
+        open={confirmingMode}
+        title={data?.mode?.confirmTitle || data?.mode?.label || ""}
         variant="confirm"
       />
       <DsDialog

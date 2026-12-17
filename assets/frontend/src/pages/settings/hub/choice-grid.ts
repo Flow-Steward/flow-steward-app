@@ -225,8 +225,9 @@ export type ChoiceGridData = {
   emptyText: string;
   /** Fields above the cells; their values are sent with Save as `fields`. */
   fields: ChoiceGridFormField[];
-  /** A toggle of this grid alone that makes its mode-gated cells and fields available. */
-  mode: { description: string; label: string } | null;
+  /** A toggle of this grid alone that makes its mode-gated cells and fields available;
+   * with `confirm`, turning it on asks first (`confirm_title` the question's title). */
+  mode: { confirm: string; confirmTitle: string; description: string; label: string } | null;
   notices: ChoiceGridNotice[];
   /** Asked before Save sends the changes. */
   saveConfirm: string;
@@ -744,7 +745,7 @@ export function normalizeGridData(payload: unknown): ChoiceGridData {
     description: text(record.description),
     emptyText: text(record.empty_text),
     fields: normalizeFormFields(record.fields),
-    mode: mode && text(mode.label) ? { description: text(mode.description), label: text(mode.label) } : null,
+    mode: mode && text(mode.label) ? { confirm: text(mode.confirm), confirmTitle: text(mode.confirm_title), description: text(mode.description), label: text(mode.label) } : null,
     notices: normalizeNotices(record.notices),
     saveConfirm: text(record.save_confirm),
     saveConfirmWhen: normalizeConfirmCondition(record.save_confirm_when),

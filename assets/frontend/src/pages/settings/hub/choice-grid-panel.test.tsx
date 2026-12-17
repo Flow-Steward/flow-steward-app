@@ -1305,4 +1305,31 @@ describe("choice_grid field values set by a row's choice and the leave question"
     expect(screen.getByText("Own item · Not used")).toBeInTheDocument();
     globalThis.sessionStorage.clear();
   });
+
+  it("asks before a grid's own mode unlocks its cells", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    serve({
+      [`GET ${BASE}/matrix`]: {
+        revision: "r1",
+        title: "Shared item",
+        mode: { label: "Unlock", confirm_title: "Change a shared item?", confirm: "This changes it everywhere." },
+        columns: [{ id: "on", label: "On" }],
+        rows: [{ id: "a", label: "A" }],
+        cells: [{ row: "a", column: "on", kind: "check", value: false, editable: true, mode_gated: true }],
+      },
+    });
+    renderSurface({ kind: "choice_grid", grids: [{ key: "matrix", title: "Matrix", data_path: `${BASE}/matrix`, save_path: `${BASE}/matrix` }] });
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Unlock" })).toBeEnabled());
+    expect(screen.queryByRole("checkbox", { name: "A, On" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Unlock" }));
+    const question = await screen.findByRole("alertdialog");
+    expect(question).toHaveTextContent("This changes it everywhere.");
+    await user.click(within(question).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("checkbox", { name: "A, On" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Unlock" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "A, On" })).toBeEnabled());
+  });
 });
