@@ -1306,30 +1306,56 @@ describe("choice_grid field values set by a row's choice and the leave question"
     globalThis.sessionStorage.clear();
   });
 
-  it("asks before a grid's own mode unlocks its cells", async () => {
+  it("asks before a grid's own mode unlocks its cells, as a warning that wants the name typed", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
+    // The shape a module serves for a shared item: gated ticks, a gated notice, a mode that warns.
     serve({
       [`GET ${BASE}/matrix`]: {
         revision: "r1",
         title: "Shared item",
-        mode: { label: "Unlock", confirm_title: "Change a shared item?", confirm: "This changes it everywhere." },
-        columns: [{ id: "on", label: "On" }],
-        rows: [{ id: "a", label: "A" }],
-        cells: [{ row: "a", column: "on", kind: "check", value: false, editable: true, mode_gated: true }],
+        mode: {
+          label: "Unlock",
+          confirm_title: "Careful: shared item",
+          confirm: "This changes it everywhere.",
+          confirm_tone: "danger",
+          confirm_type_to_continue: "Shared",
+          confirm_action_label: "Change it",
+        },
+        notices: [{ text: "Applies everywhere.", tone: "warning", mode_gated: true }],
+        sections: [
+          {
+            key: "permissions",
+            columns: [{ id: "on", label: "On" }],
+            rows: [{ id: "a", label: "A" }],
+            cells: [{ row: "a", column: "on", kind: "check", value: false, editable: true, mode_gated: true }],
+          },
+        ],
       },
     });
     renderSurface({ kind: "choice_grid", grids: [{ key: "matrix", title: "Matrix", data_path: `${BASE}/matrix`, save_path: `${BASE}/matrix` }] });
 
-    await waitFor(() => expect(screen.getByRole("button", { name: "Unlock" })).toBeEnabled());
-    expect(screen.queryByRole("checkbox", { name: "A, On" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Unlock" }));
-    const question = await screen.findByRole("alertdialog");
-    expect(question).toHaveTextContent("This changes it everywhere.");
-    await user.click(within(question).getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByRole("checkbox", { name: "A, On" })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "A, On" })).toBeDisabled());
+    expect(screen.queryByText("Applies everywhere.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Unlock" })).toHaveAttribute("aria-pressed", "false");
 
     await user.click(screen.getByRole("button", { name: "Unlock" }));
-    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Continue" }));
+    const question = await screen.findByRole("alertdialog");
+    expect(question).toHaveTextContent("Careful: shared item");
+    expect(question).toHaveTextContent("This changes it everywhere.");
+    await waitFor(() => expect(within(question).getByRole("button", { name: "Cancel" })).toHaveFocus());
+    const go = within(question).getByRole("button", { name: "Change it" });
+    expect(go).toBeDisabled();
+    await user.type(within(question).getByRole("textbox", { name: "Type Shared to continue" }), "Share");
+    expect(go).toBeDisabled();
+    await user.click(within(question).getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("checkbox", { name: "A, On" })).toBeDisabled();
+    expect(screen.queryByText("Applies everywhere.")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Unlock" }));
+    const again = await screen.findByRole("alertdialog");
+    await user.type(within(again).getByRole("textbox", { name: "Type Shared to continue" }), "Shared");
+    await user.click(within(again).getByRole("button", { name: "Change it" }));
     await waitFor(() => expect(screen.getByRole("checkbox", { name: "A, On" })).toBeEnabled());
+    expect(screen.getByText("Applies everywhere.")).toBeInTheDocument();
   });
 });
