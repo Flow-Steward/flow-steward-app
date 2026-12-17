@@ -564,6 +564,9 @@ class WorkflowInterface(BaseModel):
     #: The one declared output that holds the published report (ADR 0059).
     report_output: str = ""
     settings_issues: list[WorkflowContractIssue] = Field(default_factory=list)
+    #: Inputs a step sends as its connection's credential (ADR 0083). Derived from
+    #: the steps for launch validation; not part of the published contract.
+    credential_inputs: frozenset[str] = Field(default=frozenset(), exclude=True, repr=False)
 
     @field_validator("enabled", "strict_inputs", mode="before")
     @classmethod
@@ -936,4 +939,8 @@ def interface_from_definition(definition: Any) -> WorkflowInterface:
         steps = getattr(definition, "steps", None)
     if isinstance(steps, dict):
         steps = list(steps.values())
-    return WorkflowInterface.from_settings(settings, steps=steps if steps is not None else [])
+    from core.application.workflows.run_secret_inputs import connection_secret_input_names
+
+    interface = WorkflowInterface.from_settings(settings, steps=steps if steps is not None else [])
+    interface.credential_inputs = connection_secret_input_names(steps)
+    return interface

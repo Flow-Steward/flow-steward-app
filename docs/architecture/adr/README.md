@@ -124,6 +124,7 @@ ADR takes the next unused number; never reuse a retired number.
 | [0079](0079-classify-only-inferred-workflow-selection.md) | Classify a task only when nobody chose its workflow | Accepted |
 | [0080](0080-in-browser-document-preview.md) | In-browser document preview | Proposed |
 | [0081](0081-notification-connection-capabilities-and-system-email-sender.md) | Per-connection notification capabilities, an explicit system email sender, and borrowed connection credentials | Proposed |
+| [0083](0083-run-supplied-connection-credentials.md) | A connection credential supplied with the run | Accepted (amends 0068) |
 
 ADR 0043 (RabbitMQ transport) and ADR 0044 (browser-local edit session) were
 first filed as second 0036 and 0039 documents and renumbered on 2026-10-26;

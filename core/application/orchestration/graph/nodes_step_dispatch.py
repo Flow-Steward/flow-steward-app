@@ -557,6 +557,8 @@ def execute_step_node(
             artifacts["input_payload"] = connector_result.get("input_payload")
         if not dataset_page and connector_result.get("connection_binding") is not None:
             artifacts["connection_binding"] = connector_result.get("connection_binding")
+        if connector_result.get("credential_source") is not None:
+            artifacts["credential_source"] = connector_result.get("credential_source")
         if not ok:
             artifacts["error"] = (
                 detail

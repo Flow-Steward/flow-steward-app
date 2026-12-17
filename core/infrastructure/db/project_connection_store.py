@@ -212,7 +212,9 @@ def get_project_connection_runtime_metadata(
                       oauth_provider_security_fingerprint,
                       oauth_provider_revocation_fingerprint,
                       health_status, runtime_status,
-                      COALESCE(connection_config->'oauth', '{}'::jsonb) AS oauth_metadata
+                      COALESCE(connection_config->'oauth', '{}'::jsonb) AS oauth_metadata,
+                      COALESCE(secret_refs->'run_supplied', '[]'::jsonb)
+                          AS run_supplied_secret_fields
                FROM project_connections
                WHERE connection_id = %s""",
             (connection_id,),

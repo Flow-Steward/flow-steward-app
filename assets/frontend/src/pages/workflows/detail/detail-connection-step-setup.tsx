@@ -22,6 +22,8 @@ import {
 } from "@/pages/workflows/detail/detail-helpers";
 import { useId, useState, type ReactNode } from "react";
 import { actionInvokeConfigForOperation } from "./detail-action-invoke";
+import { bindingForConnection, SECRET_INPUTS_KEY } from "./detail-connection-run-binding";
+import { ConnectionRunSecrets } from "./detail-connection-run-secrets";
 import { carryConnectorInputMapping } from "./detail-connector-input-carry";
 import { HttpMapField, HttpStatusesField, HttpValueField } from "./detail-http-request-value-fields";
 import { HttpAuthSecretField } from "./detail-http-auth-secret";
@@ -167,8 +169,10 @@ export function ConnectorStepSetup({ ctx }: Readonly<{ ctx: WorkflowStepSmartSet
       // that carries more than connection_id came from an imported definition; it is shown
       // read-only with a way to clear it.
       const customBindingEntries = Object.entries(objectOrEmpty(selectedConnectionBinding)).filter(
-        ([key]) => key !== "connection_id",
+        ([key]) => key !== "connection_id" && key !== SECRET_INPUTS_KEY,
       );
+      const connectionRow = (connectionId: string) => listFromUnknown(connectorConnectionRows)
+        .find((row) => textOrEmpty(row.connection_id) === connectionId);
       const staleOperationMessage = staleOperationNotice(extensionInstallAvailability, t);
       // One compatible connection in the project: offer it instead of making
       // the author find the select below and pick the only choice.
@@ -363,10 +367,7 @@ export function ConnectorStepSetup({ ctx }: Readonly<{ ctx: WorkflowStepSmartSet
                       "connector",
                       "connection_binding",
                       nextValue
-                        ? {
-                            ...selectedConnectionBinding,
-                            connection_id: nextValue,
-                          }
+                        ? bindingForConnection(selectedConnectionBinding, nextValue, connectionRow(nextValue))
                         : {},
                     );
                   }}
@@ -395,10 +396,11 @@ export function ConnectorStepSetup({ ctx }: Readonly<{ ctx: WorkflowStepSmartSet
                 <button
                   className="fs-button sm secondary mt-2"
                   onClick={() =>
-                    replaceStepKindConfigField("connector", "connection_binding", {
-                      ...selectedConnectionBinding,
-                      connection_id: soleConnectionOption.value,
-                    })
+                    replaceStepKindConfigField(
+                      "connector",
+                      "connection_binding",
+                      bindingForConnection(selectedConnectionBinding, soleConnectionOption.value, connectionRow(soleConnectionOption.value)),
+                    )
                   }
                   type="button"
                 >
@@ -407,6 +409,12 @@ export function ConnectorStepSetup({ ctx }: Readonly<{ ctx: WorkflowStepSmartSet
               ) : null}
             </div>
           ))}
+          <ConnectionRunSecrets
+            binding={selectedConnectionBinding}
+            connection={connectionRow(selectedConnectionId)}
+            inputs={Array.isArray(ctx.workflowInterfaceInputsDraft) ? ctx.workflowInterfaceInputsDraft : []}
+            onChange={(binding) => replaceStepKindConfigField("connector", "connection_binding", binding)}
+          />
           {renderConnectorInputMappingEditor()}
           {renderConnectorOutputMappingEditor()}
           {renderWhen(customBindingEntries.length > 0, (
@@ -426,7 +434,13 @@ export function ConnectorStepSetup({ ctx }: Readonly<{ ctx: WorkflowStepSmartSet
                   replaceStepKindConfigField(
                     "connector",
                     "connection_binding",
-                    selectedConnectionId ? { connection_id: selectedConnectionId } : {},
+                    selectedConnectionId
+                      ? bindingForConnection(
+                        { [SECRET_INPUTS_KEY]: selectedConnectionBinding[SECRET_INPUTS_KEY] },
+                        selectedConnectionId,
+                        connectionRow(selectedConnectionId),
+                      )
+                      : {},
                   )}
                 type="button"
               >

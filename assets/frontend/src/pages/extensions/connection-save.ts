@@ -7,6 +7,8 @@ import {
   objectOrEmpty,
   connectionSecretRefs,
   connectionCatalogBindings,
+  connectionRunSuppliedFields,
+  runSuppliedChoiceKey,
   manifestActionOutcome,
   storedSecretChoiceKey,
 } from "@/pages/extensions/extension-manifest-utils";
@@ -65,6 +67,8 @@ type ConnectionSavePreparation = {
   selectedId: string;
   /** Credential field → stored secret the person chose; "" stops using one. */
   storedSecretChoices: Record<string, string>;
+  /** Credential fields each run brings its own value for; the saved one is not used. */
+  runSupplied: string[];
   /** Set when the type takes its credentials from an OAuth configuration. */
   credentialsFrom: ConnectionCredentialsFrom | null;
   /** The OAuth configuration a `credentialsFrom` connection uses. */
@@ -85,6 +89,24 @@ function storedSecretChoices(
     choices[path] = stringFrom(fieldValues[key]);
   }
   return choices;
+}
+
+/** What the form says for the credential fields it shows; a field it does not show keeps its setting. */
+function runSuppliedFields(
+  fields: Record<string, unknown>[],
+  fieldValues: Record<string, unknown>,
+  secretFields: Set<string>,
+  saved: string[],
+): string[] {
+  const chosen = new Set(saved);
+  for (const field of fields) {
+    const path = manifestFieldPath(field);
+    const key = runSuppliedChoiceKey(path);
+    if (!manifestFieldIsSecret(field, secretFields) || !(key in fieldValues)) continue;
+    if (fieldValues[key]) chosen.add(path);
+    else chosen.delete(path);
+  }
+  return [...chosen].sort((left, right) => left.localeCompare(right));
 }
 
 function configuredConnectionFields(
@@ -267,14 +289,23 @@ export function prepareConnectionSave({
   const fieldByPath = new Map(fields.map((field) => [manifestFieldPath(field), field]));
   const configuredFields = configuredConnectionFields(configFields, fields, fieldByPath, secretFields);
   applyConnectionConfigValues({ config, configuredFields, data, declaredPaths, fields, fieldValues, secretFields });
-  const choices = storedSecretChoices(fields, fieldValues, secretFields);
-  const secrets = collectConnectionSecrets(fields, fieldValues, secretFields, existingRefs, choices);
+  const runSupplied = runSuppliedFields(
+    fields,
+    fieldValues,
+    secretFields,
+    connectionRunSuppliedFields(existing?.secret_refs),
+  );
+  // A field each run supplies needs no value here, and none typed earlier is stored.
+  const savedFields = fields.filter((field) => !runSupplied.includes(manifestFieldPath(field)));
+  for (const path of runSupplied) requiredSecretFields.delete(path);
+  const choices = storedSecretChoices(savedFields, fieldValues, secretFields);
+  const secrets = collectConnectionSecrets(savedFields, fieldValues, secretFields, existingRefs, choices);
   validateRequiredConnectionFields({
     choices,
     config,
     existingRefs,
     fieldByPath,
-    fields,
+    fields: savedFields,
     fieldValues,
     requiredSecretFields,
     secretFields,
@@ -293,6 +324,7 @@ export function prepareConnectionSave({
     secretFields,
     selectedId,
     storedSecretChoices: choices,
+    runSupplied,
     credentialsFrom,
     credentialsConfigurationId,
   };
@@ -506,11 +538,17 @@ function connectionSecretRefsForSave(preparation: ConnectionSavePreparation): Re
   const catalog = Object.fromEntries(
     Object.entries(preparation.storedSecretChoices).filter(([, secretId]) => Boolean(secretId)),
   );
-  return choose(
-    !preparation.existing && Object.keys(catalog).length > 0,
-    { refs: preparation.existingRefs, catalog },
-    { refs: preparation.existingRefs },
-  );
+  const expected = connectionRunSuppliedFields(preparation.existing?.secret_refs);
+  return {
+    refs: preparation.existingRefs,
+    ...choose(!preparation.existing && Object.keys(catalog).length > 0, { catalog }, {}),
+    // Sent only when it says something: an empty list clears an earlier choice.
+    ...choose(
+      preparation.runSupplied.length > 0 || expected.length > 0,
+      { run_supplied: preparation.runSupplied },
+      {},
+    ),
+  };
 }
 
 async function saveConnectionSecretsWhenPresent(

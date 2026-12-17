@@ -16,6 +16,10 @@ from core.application.extensions.composite_actions import (
 )
 from core.application.extensions.extension_contract_v2 import validate_extension_contract_v2
 from core.application.extensions.extension_locales import resolve_locale_text
+from core.application.workflows.run_secret_inputs import (
+    connection_secret_schema_titles,
+    run_supplied_fields,
+)
 
 _PUBLIC_OAUTH_LIFECYCLE_STATUSES = {
     "connected",
@@ -358,7 +362,13 @@ def workflow_install_connections(
     *,
     project_id: str,
     install_id: str,
+    contract: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
+    """The install's usable connections without their credentials.
+
+    With *contract* each row also names the credential fields a run can supply
+    (ADR 0083); names and titles only.
+    """
     list_connections = getattr(db, "list_project_connections", None)
     if not callable(list_connections):
         return []
@@ -398,5 +408,15 @@ def workflow_install_connections(
         lifecycle_status = str(oauth.get("lifecycle_status") or "").strip().lower()
         if lifecycle_status in _PUBLIC_OAUTH_LIFECYCLE_STATUSES:
             item["oauth_lifecycle_status"] = lifecycle_status
+        if contract is not None:
+            fields = connection_secret_schema_titles(
+                contract, str(row.get("connection_type") or "").strip()
+            )
+            expected = run_supplied_fields(row.get("secret_refs"))
+            if fields:
+                item["credential_fields"] = [
+                    {"name": name, "label": title, "run_supplied": name in expected}
+                    for name, title in fields.items()
+                ]
         projected.append(item)
     return projected

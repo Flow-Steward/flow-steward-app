@@ -516,6 +516,39 @@ The endpoint does not accept generic task summaries, arbitrary runtime state,
 caller-selected provenance, or multipart files. Existing configured workflow
 webhooks retain their separate file-ingress contract and upload safeguards.
 
+#### A credential that comes with the run
+
+An application can start one workflow for many of its own users, each with their
+own account at a provider. Declare a `secret` input on the workflow and, in the
+extension step, choose that input next to the connection's credential field. The
+connection keeps the address and every other setting; the run brings the
+credential:
+
+```json
+{
+  "project_id": "7d01e946-88e4-4ce0-aac6-35b36d906bd8",
+  "workflow_id": "my-records",
+  "inputs": {"query": "Daft Punk", "discogs_token": "<this user's token>"}
+}
+```
+
+- Mark the input as **required** when every user acts in their own account: a
+  launch without it is refused. With an optional input, a launch without it uses
+  the credential saved in the connection.
+- A blank value is refused. A wrong one fails at the provider; the saved
+  credential is never tried instead.
+- The step result says which one was used in `credential_source`: `run` or
+  `connection`. The value is never shown.
+- The encrypted value is erased about five minutes after the run ends. Such a run
+  cannot be restarted afterwards; start a new one with the credential.
+- Flow Steward's own schedules cannot supply a credential. Start those runs from
+  the application.
+- OAuth connections are not supported; their tokens belong to the connection.
+
+Everyone who can read the project sees all of its runs. The calling application
+decides which of its users may see which run. See
+[ADR 0083](architecture/adr/0083-run-supplied-connection-credentials.md).
+
 The job detail response contains the durable `workflow_run` projection. It
 names the run position with `current_step_id` (null while a parallel group
 runs), `current_group_id` and `active_steps` (`step_id`, `step_execution_id`,
