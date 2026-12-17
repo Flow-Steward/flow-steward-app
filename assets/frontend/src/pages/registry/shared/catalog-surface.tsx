@@ -235,11 +235,13 @@ export function RegistryCatalogSurface({
     () => contractQuery.data ? applyContractValidation(rows, contractQuery.data) : rows,
     [contractQuery.data, rows],
   );
-  const showsIdentifierField = endpoint !== "/api/guardrails";
-  const requiresIdentifier = endpoint === "/api/agents" || endpoint === "/api/tools" || endpoint === "/api/skills";
-  // Agents, tools and skills: the user names the entry and the ID is prefilled from that name.
+  // Agents and skills ask for a name only: the server makes the ID from it, as for
+  // datasets and guardrails. Tools still prefill an editable ID from the name.
+  const serverIdentifier = endpoint === "/api/agents" || endpoint === "/api/skills";
+  const showsIdentifierField = endpoint !== "/api/guardrails" && !serverIdentifier;
+  const requiresIdentifier = endpoint === "/api/tools";
   const derivesIdentifier = requiresIdentifier;
-  const requiresDisplayName = requiresIdentifier || endpoint === "/api/guardrails";
+  const requiresDisplayName = requiresIdentifier || serverIdentifier || endpoint === "/api/guardrails";
   const guardrailAgentIdSet = useMemo(() => new Set(guardrailAgentIds), [guardrailAgentIds]);
   const guardrailAgentOptions = useMemo(
     () => (Array.isArray(guardrailAgentsQuery.data) ? guardrailAgentsQuery.data : []),

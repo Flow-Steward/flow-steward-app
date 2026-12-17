@@ -13,8 +13,8 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from .command_models_registry_agents_skills import (
+    AgentCreate,
     AgentPatch,
-    AgentSave,
     InputItem,
     OutputItem,
     SkillCreate,
@@ -33,7 +33,9 @@ _LAST_WRITE_WINS = (
 )
 
 _AGENT_CREATE_RULES = [
-    "agent_id is required and must match [a-z][a-z0-9_]*.",
+    "agent_id is optional. Without it the agent_id is made from display_name (lowercase "
+    "words joined by _, starting with a letter) with _1, _2, ... while it is taken, and "
+    "returned in the result. An agent_id given must match [a-z][a-z0-9_]*.",
     "A taken agent_id (also by an object the caller cannot see, or one in Trash) is "
     "refused with 409 registry_id_conflict and nothing is changed; suggested_id is only "
     "a hint and is not reserved. Nothing is ever renamed automatically.",
@@ -61,7 +63,9 @@ _AGENT_PATCH_RULES = [
     _LAST_WRITE_WINS,
 ]
 _SKILL_CREATE_RULES = [
-    "skill_id is required. A taken skill_id (also by an object the caller cannot see, or "
+    "skill_id is optional. Without it the skill_id is made from display_name (lowercase "
+    "words joined by _, starting with a letter) with _1, _2, ... while it is taken, and "
+    "returned in the result. A taken skill_id (also by an object the caller cannot see, or "
     "one in Trash) is refused with 409 registry_id_conflict and nothing is changed; "
     "suggested_id is only a hint and is not reserved. Nothing is ever renamed automatically.",
     _NAME_CONFLICT,
@@ -114,7 +118,7 @@ def agent_authoring_schema() -> RegistryAuthoringSchemaView:
         create={
             "route": "POST /api/agents",
             "mcp_tool": "agent_create",
-            "json_schema": AgentSave.model_json_schema(),
+            "json_schema": AgentCreate.model_json_schema(),
             "rules": list(_AGENT_CREATE_RULES),
         },
         patch={

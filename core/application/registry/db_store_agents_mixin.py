@@ -204,6 +204,8 @@ class RegistryDBStoreAgentsMixin(RegistryDBStoreAgentRelationshipsMixin):
                         COALESCE(a.category, '') AS category,
                         COALESCE(a.config->>'model', '') AS model,
                         COALESCE(cap_summary.skill_names, '') AS skill_names,
+                        COALESCE(cap_summary.skill_ids, ARRAY[]::text[]) AS skill_ids,
+                        COALESCE(cap_summary.skill_labels, ARRAY[]::text[]) AS skill_labels,
                         COALESCE(cap_summary.skill_count, 0) AS skill_count,
                         COALESCE(tool_summary.tool_count, 0) AS tool_count
                         {", a.account_id" if has_account_id else ""}
@@ -224,6 +226,14 @@ class RegistryDBStoreAgentsMixin(RegistryDBStoreAgentRelationshipsMixin):
                                 ', '
                                 ORDER BY ac.sort_order, COALESCE(c.display_name, ac.skill_id)
                             ) AS skill_names,
+                            array_agg(
+                                ac.skill_id
+                                ORDER BY ac.sort_order, COALESCE(c.display_name, ac.skill_id)
+                            ) AS skill_ids,
+                            array_agg(
+                                COALESCE(c.display_name, '')
+                                ORDER BY ac.sort_order, COALESCE(c.display_name, ac.skill_id)
+                            ) AS skill_labels,
                             COUNT(*)::INT AS skill_count
                         FROM registry_agent_skills ac
                         LEFT JOIN registry_skills c

@@ -13,7 +13,6 @@ from typing import Annotated, Any
 from pydantic import (
     BaseModel,
     ConfigDict,
-    Field,
     StringConstraints,
     field_validator,
     model_validator,
@@ -73,6 +72,20 @@ AGENT_RELATIONSHIP_FIELDS = {
 }
 
 
+class AgentCreate(AgentSave):
+    """A new agent: without ``agent_id`` one is made from ``display_name``."""
+
+    agent_id: str = ""
+
+    @field_validator("agent_id")
+    @classmethod
+    def validate_agent_id(cls, v: str) -> str:
+        text = str(v or "").strip()
+        if text and not _ID_PATTERN.match(text):
+            raise ValueError("agent_id must match [a-z][a-z0-9_]* (lowercase, no spaces)")
+        return text
+
+
 class AgentPatch(BaseModel):
     """Partial update — only provided fields are changed."""
 
@@ -129,7 +142,9 @@ class SkillSave(BaseModel):
 
 
 class SkillCreate(SkillSave):
-    skill_id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] = Field(...)
+    """A new skill: without ``skill_id`` one is made from ``display_name``."""
+
+    skill_id: Annotated[str, StringConstraints(strip_whitespace=True)] = ""
 
 
 class SkillPatch(BaseModel):
@@ -165,6 +180,7 @@ class OutputItem(BaseModel):
 
 __all__ = [
     "AGENT_RELATIONSHIP_FIELDS",
+    "AgentCreate",
     "AgentPatch",
     "AgentSave",
     "InputItem",

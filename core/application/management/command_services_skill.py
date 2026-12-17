@@ -42,6 +42,7 @@ from .command_services_agent_rules import (
 )
 from .registry_name_conflicts import (
     effective_display_name,
+    free_id_from_display_name,
     id_conflict_error,
     require_free_display_name,
     require_free_id,
@@ -287,11 +288,22 @@ class SkillCommandService:
     def create_skill(
         self, payload: Mapping[str, Any], *, scope: ScopeContext
     ) -> SkillMutationResultView:
-        """Create a skill under exactly the requested id; a taken id is a conflict."""
+        """Create a skill under the requested id (a taken id is a conflict), or under one
+        made from its display name when none is requested."""
         db = self._db()
         skill_id = str(payload.get("skill_id") or "").strip()
         if not skill_id:
-            raise ServiceValidationError("skill_id is required")
+            # No id asked for: one is made from the display name, free in the account.
+            if not str(payload.get("display_name") or "").strip():
+                raise ServiceValidationError("skill_id or display_name is required")
+            skill_id = free_id_from_display_name(
+                db,
+                entity_type="skill",
+                display_name=str(payload.get("display_name") or ""),
+                scope=scope,
+                exists=lambda candidate: db.get_skill(candidate) is not None,
+                taken_ids=lambda: self._taken_skill_ids(db),
+            )
         require_free_id(
             db,
             entity_type="skill",

@@ -17,6 +17,7 @@ from core.application.auth.enforce import require_roles
 from core.application.management import AgentCommandService
 from core.application.management.command_models import AgentMutationResultView
 from core.application.management.command_models_registry_agents_skills import (
+    AgentCreate,
     AgentPatch,
     AgentSave,
 )
@@ -241,7 +242,7 @@ def get_agent_contract_validation(agent_id: str, request: Request):
 def create_agent(
     request: Request,
     body: Annotated[
-        AgentSave,
+        AgentCreate,
         Body(
             openapi_examples={
                 "createAgent": {

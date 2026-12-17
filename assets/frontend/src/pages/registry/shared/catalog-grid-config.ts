@@ -201,7 +201,6 @@ export function buildGridConfig(
       empty_state: { title: t("react.registry.no_skills_found", "No skills found"), description: t("react.registry.create_one_using_the_button_above", "Create one using the button above.") },
       columns: [
         { key: "display_name", label: t("trash.type.registry_skill", "Skill"), type: "link", link_href: `${nativeListPath}/{skill_id}` },
-        { key: "skill_id", label: "ID", type: "id", width: "180px" },
         { key: "_category", label: t("trash.columns.category", "Category"), type: "badge", width: "130px" },
         { key: "description_preview", label: t("registry.workflows.simulation.description", "Description"), type: "text", truncate: true, truncate_width: "24rem" },
         { key: "_instruction_count", label: t("registry.skills.field.instructions_short", "Instructions"), type: "number", width: "110px" },

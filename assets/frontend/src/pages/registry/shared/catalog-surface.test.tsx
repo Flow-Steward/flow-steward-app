@@ -484,7 +484,7 @@ describe("RegistryCatalogSurface", () => {
     expect(screen.queryByLabelText("Section 1")).not.toBeInTheDocument();
   });
 
-  it("shows a field-specific agent id error before submitting malformed ids", async () => {
+  it("asks only for an agent's name: the server makes its ID", async () => {
     mockedFetchRegistryList.mockResolvedValue([]);
     mockCatalogCategories();
     renderCatalogSurface({
@@ -497,38 +497,26 @@ describe("RegistryCatalogSurface", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: "New Agent" }));
-    const form = screen.getByTestId("registry-create-form");
 
-    fireEvent.change(screen.getByLabelText(/^Display Name/), { target: { value: "Bad agent" } });
-    fireEvent.change(screen.getByLabelText(/^Agent ID/), {
-      target: { value: "BAD TEST bad id!@#" },
-    });
-    expect(screen.queryByRole("combobox", { name: "Agent Type" })).not.toBeInTheDocument();
-    await chooseOption("Category", "Marketing");
-    fireEvent.change(screen.getByLabelText(/^System Prompt/), {
-      target: { value: "Analyze the request." },
-    });
-    fireEvent.submit(form);
-
-    await waitFor(() => expect(screen.getAllByText("Agent ID must start with a lowercase letter and use only lowercase letters, numbers, and underscores.")).not.toHaveLength(0));
-    expect(mockedCreateRegistryEntity).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(/^Display Name/)).toBeRequired();
+    expect(screen.queryByLabelText(/^Agent ID/)).not.toBeInTheDocument();
   });
 
-  it("asks for the display name first and prefills the agent id from it until the user edits the id", async () => {
+  it("asks for a tool's display name first and prefills its id from it until the user edits the id", async () => {
     mockedFetchRegistryList.mockResolvedValue([]);
     mockCatalogCategories();
     renderCatalogSurface({
-      createLabel: "Agent",
-      description: "Agent catalog",
-      endpoint: "/api/agents",
-      idKey: "agent_id",
-      listQueryKey: ["registry", "agents"],
-      title: "Agents catalog",
+      createLabel: "Tool",
+      description: "Tool catalog",
+      endpoint: "/api/tools",
+      idKey: "tool_id",
+      listQueryKey: ["registry", "tools"],
+      title: "Tools catalog",
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "New Agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "New Tool" }));
     const name = screen.getByLabelText(/^Display Name/);
-    const id = screen.getByLabelText(/^Agent ID/);
+    const id = screen.getByLabelText(/^Tool ID/);
     expect(name).toBeRequired();
     expect(id).toBeRequired();
     expect(name.compareDocumentPosition(id) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -744,7 +732,9 @@ describe("RegistryCatalogSurface", () => {
     });
   });
 
-  it("requires a display name, then a valid skill id, before creating a skill", async () => {
+  it("requires a display name and creates a skill without an ID of its own", async () => {
+    mockCatalogCategories();
+    mockedCreateRegistryEntity.mockResolvedValueOnce({ status: "created", skill_id: "summary_writer" });
     renderCatalogSurface({
       createLabel: "Skill",
       description: "Skill catalog",
@@ -756,20 +746,22 @@ describe("RegistryCatalogSurface", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "New Skill" }));
     const form = screen.getByTestId("registry-create-form");
+    expect(screen.queryByLabelText(/^Skill ID/)).not.toBeInTheDocument();
     fireEvent.submit(form);
 
     await waitFor(() => expect(screen.getAllByText("Display name is required.")).not.toHaveLength(0));
     expect(mockedCreateRegistryEntity).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByLabelText(/^Display Name/), { target: { value: "Summary writer" } });
-    fireEvent.change(screen.getByLabelText(/^Skill ID/), {
-      target: { value: "BAD TEST bad id!@#" },
-    });
+    await chooseOption("Category", "Marketing");
     fireEvent.submit(form);
 
-    await waitFor(() => expect(screen.getAllByText("Skill ID must start with a lowercase letter and use only lowercase letters, numbers, underscores, and dots between segments.")).not.toHaveLength(0));
-    expect(mockedCreateRegistryEntity).not.toHaveBeenCalled();
+    await waitFor(() => expect(mockedCreateRegistryEntity).toHaveBeenCalledTimes(1));
+    const [, payload] = mockedCreateRegistryEntity.mock.calls[0];
+    expect(payload).toMatchObject({ display_name: "Summary writer" });
+    expect(payload).not.toHaveProperty("skill_id");
   });
+
   it("narrows the catalog to the rows matching the search", async () => {
     renderToolCatalog();
     const user = userEvent.setup();
@@ -1060,7 +1052,7 @@ describe("guardrail Create enumeration authority", () => {
 });
 
 describe("registry create id conflict", () => {
-  it("shows the visible match and lets the user pick the suggested ID without retrying", async () => {
+  it("shows the visible match of a skill create that conflicts, without asking for an ID", async () => {
     mockedUseHasCapability.mockReturnValue(true);
     mockedCreateRegistryEntity.mockReset();
     mockedFetchRegistryList.mockReset();
@@ -1090,7 +1082,6 @@ describe("registry create id conflict", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: "New Skill" }));
-    fireEvent.change(screen.getByLabelText(/^Skill ID/), { target: { value: "summary" } });
     fireEvent.change(screen.getByLabelText(/^Display Name/), { target: { value: "Summary writer" } });
     await chooseOption("Category", "Marketing");
     fireEvent.submit(screen.getByTestId("registry-create-form"));
@@ -1100,9 +1091,8 @@ describe("registry create id conflict", () => {
     expect(matches).toHaveTextContent("Disabled");
     expect(screen.getByText("Failed to create entity.")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Use the ID “summary_1”" }));
-
-    expect(screen.getByLabelText(/^Skill ID/)).toHaveValue("summary_1");
+    // The ID is the server's: no ID to pick here.
+    expect(screen.queryByRole("button", { name: /Use the ID/ })).not.toBeInTheDocument();
     expect(screen.getByLabelText(/^Display Name/)).toHaveValue("Summary writer");
     expect(mockedCreateRegistryEntity).toHaveBeenCalledTimes(1);
   });

@@ -53,6 +53,14 @@ export function cloneBodyKey(endpoint: string, fallbackKey: string): string {
   return fallbackKey;
 }
 
+/** The payload without an ID: the server makes it from the display name. */
+function withoutIdentifier(payload: RegistryEntity, key: string): RegistryEntity {
+  const copy = { ...payload };
+  delete copy[key];
+  delete copy.id;
+  return copy;
+}
+
 function requireDisplayName(value: unknown, t: I18nContextValue["t"] = fallbackContext.t): string {
   const displayName = normalizeString(value);
   if (!displayName) {
@@ -92,19 +100,17 @@ function requireCategory(value: string, t: I18nContextValue["t"]) {
 }
 
 function buildAgentPayload(basePayload: RegistryEntity, context: CreatePayloadContext, t: I18nContextValue["t"] = fallbackContext.t): RegistryEntity {
-  // Checked in field order: the display name comes first and prefills the ID.
+  // The ID is the server's: it is made from the display name (as for guardrails).
   const displayName = requireDisplayName(context.createForm.display_name, t);
   const category = requireCategory(context.category, t);
   const resolvedSystemPrompt = normalizeString(context.agentSystemPrompt);
   if (!resolvedSystemPrompt) throw new Error(t("react.registry.system_prompt_is_required", "System prompt is required."));
-  const resolvedAgentId = requireSlugIdentifier(context.createForm.identifier, "Agent ID", t);
   const selectedRoute = context.agentModelOptions.find(
     (route) => `${route.provider}::${route.modelId}` === context.agentModelRoute,
   );
   if (!selectedRoute) throw new Error(t("react.registry.select_a_verified_model_route_or_agent_executor", "Select a verified model route or agent executor."));
   return {
-    ...basePayload,
-    agent_id: resolvedAgentId,
+    ...withoutIdentifier(basePayload, "agent_id"),
     display_name: displayName,
     description: normalizeString(context.createForm.description),
     category,
@@ -144,10 +150,8 @@ function buildToolPayload(basePayload: RegistryEntity, context: CreatePayloadCon
 
 function buildSkillPayload(basePayload: RegistryEntity, context: CreatePayloadContext, t: I18nContextValue["t"] = fallbackContext.t): RegistryEntity {
   const displayName = requireDisplayName(context.createForm.display_name, t);
-  const resolvedSkillId = requireDottedIdentifier(context.createForm.identifier, "Skill ID", t);
   return {
-    ...basePayload,
-    skill_id: resolvedSkillId,
+    ...withoutIdentifier(basePayload, "skill_id"),
     display_name: displayName,
     category: requireCategory(context.category, t),
     instructions: parseLines(context.skillInstructions),

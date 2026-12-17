@@ -13,6 +13,8 @@ suggested name or identifier is a hint that nothing reserves.
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any, Literal
 
@@ -363,6 +365,38 @@ def id_conflict_error(
     )
 
 
+def id_from_display_name(display_name: str, *, fallback: str) -> str:
+    """The identifier a name gives, as the create dialogs fill it in: lowercase words
+    of letters and numbers joined by ``_``, starting with a letter, at most 64
+    characters (``identifierFromName`` in the interface); ``fallback`` when the name
+    gives none."""
+    plain = unicodedata.normalize("NFKD", str(display_name or ""))
+    plain = "".join(char for char in plain if not unicodedata.combining(char))
+    words = [word for word in re.split(r"[^a-z0-9]+", plain.lower()) if word]
+    slug = re.sub(r"^[\d_]+", "", "_".join(words))[:64].rstrip("_")
+    return slug or fallback
+
+
+def free_id_from_display_name(
+    db: Any,
+    *,
+    entity_type: Literal["agent", "skill"],
+    display_name: str,
+    scope: Any,
+    exists: Callable[[str], bool],
+    taken_ids: Callable[[], Iterable[str]] = tuple,
+) -> str:
+    """A free identifier made from the display name, ``_2``, ``_3``... on collision.
+
+    Used when a create names no identifier (the interface asks only for a name);
+    the insert still re-checks it atomically, as for an identifier a caller chose.
+    """
+    base = id_from_display_name(display_name, fallback=entity_type)
+    taken = {_row_id(entity_type, row) for row in visible_registry_rows(db, entity_type, scope)}
+    taken.update(_text(value) for value in taken_ids())
+    return unique_text_key(base, lambda candidate: candidate in taken or exists(candidate))
+
+
 def require_free_id(
     db: Any,
     *,
@@ -389,7 +423,9 @@ __all__ = [
     "NAME_CONFLICT_CODE",
     "display_name_lock_key",
     "effective_display_name",
+    "free_id_from_display_name",
     "id_conflict_error",
+    "id_from_display_name",
     "normalize_display_name",
     "require_free_display_name",
     "require_free_id",

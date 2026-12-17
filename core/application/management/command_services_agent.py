@@ -54,6 +54,7 @@ from .command_services_common import _service_scope
 from .command_services_tool import _tool_row_in_scope
 from .registry_name_conflicts import (
     effective_display_name,
+    free_id_from_display_name,
     id_conflict_error,
     require_free_display_name,
     require_free_id,
@@ -254,9 +255,60 @@ class AgentCommandService(AgentRelationshipCommandsMixin):
                 )
             )
         rows = [row for row in (rows or []) if row_in_account_scope(row, scope)]
+        rows = self._name_assigned_skills(db, rows, scope=scope)
         if usage == "guardrail":
             return guardrail_assignable_catalog_rows(db, rows, account_id=scope.account_id)
         return rows
+
+    @staticmethod
+    def _name_assigned_skills(db: Any, rows: list[Any], *, scope: ScopeContext) -> list[Any]:
+        """Name each agent's skills by their display names, extension skills included.
+
+        The stored list names a skill without a stored row (an extension's projected
+        skill) by its id; the account's projected catalogue names it. The id stays
+        only when no name is known.
+        """
+        pending = [
+            row
+            for row in rows
+            if isinstance(row, dict) and isinstance(row.get("skill_ids"), (list, tuple))
+        ]
+        if not pending:
+            return rows
+        labels: dict[str, str] = {}
+        if any(
+            not str(label or "").strip()
+            for row in pending
+            for label in row.get("skill_labels") or [""] * len(row.get("skill_ids") or ())
+        ):
+            for skill in projection_aware_catalog_rows(
+                db,
+                "skill",
+                "skill_id",
+                db.list_skills(account_id=scope.account_id) or [],
+                account_id=scope.account_id,
+            ):
+                skill_id = str(skill.get("skill_id") or "").strip()
+                name = str(skill.get("display_name") or "").strip()
+                if skill_id and name:
+                    labels[skill_id] = name
+        named = []
+        for row in rows:
+            if not (isinstance(row, dict) and isinstance(row.get("skill_ids"), (list, tuple))):
+                named.append(row)
+                continue
+            ids = [str(item or "") for item in row.get("skill_ids") or ()]
+            stored = list(row.get("skill_labels") or []) + [""] * len(ids)
+            names = [
+                str(stored[index] or "").strip() or labels.get(skill_id) or skill_id
+                for index, skill_id in enumerate(ids)
+            ]
+            copy = {
+                key: value for key, value in row.items() if key not in {"skill_ids", "skill_labels"}
+            }
+            copy["skill_names"] = ", ".join(name for name in names if name)
+            named.append(copy)
+        return named
 
     def _projected_agent(self, db: Any, agent_id: str, scope: ScopeContext) -> dict[str, Any]:
         agent = projection_aware_catalog_row(
@@ -289,11 +341,22 @@ class AgentCommandService(AgentRelationshipCommandsMixin):
     def create_agent(
         self, payload: Mapping[str, Any], *, scope: ScopeContext
     ) -> AgentMutationResultView:
-        """Create an agent under exactly the requested id; a taken id is a conflict."""
+        """Create an agent under the requested id (a taken id is a conflict), or under one
+        made from its display name when none is requested."""
         db = self._db()
         agent_id = str(payload.get("agent_id") or "").strip()
         if not agent_id:
-            raise ServiceValidationError("agent_id is required")
+            # No id asked for: one is made from the display name, free in the account.
+            if not str(payload.get("display_name") or "").strip():
+                raise ServiceValidationError("agent_id or display_name is required")
+            agent_id = free_id_from_display_name(
+                db,
+                entity_type="agent",
+                display_name=str(payload.get("display_name") or ""),
+                scope=scope,
+                exists=lambda candidate: db.get_agent(candidate) is not None,
+                taken_ids=lambda: self._taken_agent_ids(db),
+            )
         require_free_id(
             db,
             entity_type="agent",

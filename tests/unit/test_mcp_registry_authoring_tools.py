@@ -21,8 +21,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from core.application.auth.auth_http_runtime import _HTTP_SAFE_METHODS, _required_http_scopes
 from core.application.management.command_models_registry_agents_skills import (
+    AgentCreate,
     AgentPatch,
-    AgentSave,
     SkillCreate,
     SkillPatch,
 )
@@ -422,7 +422,7 @@ def test_authoring_schemas_are_the_route_request_models() -> None:
     agent = agent_authoring_schema()
     skill = skill_authoring_schema()
 
-    assert agent.create["json_schema"] == AgentSave.model_json_schema()
+    assert agent.create["json_schema"] == AgentCreate.model_json_schema()
     assert agent.patch["json_schema"] == AgentPatch.model_json_schema()
     assert skill.create["json_schema"] == SkillCreate.model_json_schema()
     assert skill.patch["json_schema"] == SkillPatch.model_json_schema()
@@ -485,7 +485,7 @@ def test_admin_routes_validate_with_the_published_models() -> None:
         for method in getattr(route, "methods", ())
         if getattr(route, "body_field", None) is not None
     }
-    assert bodies[("POST", "/api/agents")] is AgentSave
+    assert bodies[("POST", "/api/agents")] is AgentCreate
     assert bodies[("PATCH", "/api/agents/{agent_id}")] is AgentPatch
     assert bodies[("POST", "/api/skills")] is SkillCreate
     assert bodies[("PATCH", "/api/skills/{skill_id}")] is SkillPatch

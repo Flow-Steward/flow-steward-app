@@ -478,3 +478,83 @@ def test_service_errors_keep_the_http_detail_shape():
     with pytest.raises(HTTPException) as structured:
         raise_service_http_error(conflict)
     assert (structured.value.status_code, structured.value.detail) == (409, payload)
+
+
+# --------------------------------------------------------------------------- #
+# Ids made from the name                                                      #
+# --------------------------------------------------------------------------- #
+
+
+def test_an_agent_without_an_id_takes_one_from_its_name_free_in_the_account():
+    db = MagicMock()
+    taken = {"release_notes_writer"}
+    db.get_agent.side_effect = lambda agent_id: (
+        {"agent_id": agent_id} if agent_id in taken else None
+    )
+    db.list_agents.return_value = []
+    service = _agent_service(db)
+
+    result = service.create_agent({"display_name": "Release-notes Writer"}, scope=_scope())
+
+    saved = db.save_agent.call_args.args[0]
+    assert result.agent_id == saved["agent_id"] == "release_notes_writer_1"
+
+
+def test_a_skill_without_an_id_takes_one_from_its_name():
+    db = MagicMock()
+    db.get_skill.return_value = None
+    db.list_skills.return_value = []
+    service = _skill_service(db)
+
+    result = service.create_skill({"display_name": "Résumé checks 2"}, scope=_scope())
+
+    assert result.skill_id == "resume_checks_2"
+
+
+def test_an_explicit_id_is_still_used_exactly():
+    db = MagicMock()
+    db.get_skill.return_value = None
+    service = _skill_service(db)
+
+    result = service.create_skill(
+        {"skill_id": "my_skill", "display_name": "Anything"}, scope=_scope()
+    )
+
+    assert result.skill_id == "my_skill"
+
+
+def test_a_create_without_id_and_name_is_refused():
+    with pytest.raises(ServiceValidationError, match="display_name"):
+        _agent_service(MagicMock()).create_agent({"display_name": " "}, scope=_scope())
+
+
+def test_the_name_gives_an_id_by_the_interfaces_rules():
+    from core.application.management.registry_name_conflicts import id_from_display_name
+
+    assert id_from_display_name("Release-notes Writer", fallback="agent") == "release_notes_writer"
+    assert id_from_display_name("  2nd Draft!! ", fallback="agent") == "nd_draft"
+    assert id_from_display_name("Žalias Ąžuolas", fallback="agent") == "zalias_azuolas"
+    assert id_from_display_name("123", fallback="skill") == "skill"
+    assert len(id_from_display_name("x" * 100, fallback="agent")) == 64
+
+
+def test_the_agents_list_names_extension_skills_by_their_names():
+    db = MagicMock()
+    db.list_agents.return_value = [
+        {
+            "agent_id": "writer",
+            "account_id": ACCOUNT_A,
+            "skill_names": "Draft, extension.81e4",
+            "skill_ids": ["draft", "extension.81e4"],
+            "skill_labels": ["Draft", ""],
+        }
+    ]
+    projected = [{"skill_id": "extension.81e4", "display_name": "Invoice reader"}]
+    with patch(
+        "core.application.management.command_services_agent.projection_aware_catalog_rows",
+        side_effect=lambda _db, kind, _key, rows, **_kw: projected if kind == "skill" else rows,
+    ):
+        (row,) = _agent_service(db).list_agents(scope=_scope())
+
+    assert row["skill_names"] == "Draft, Invoice reader"
+    assert "skill_ids" not in row and "skill_labels" not in row
