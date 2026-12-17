@@ -11,12 +11,15 @@ from typing import Any
 
 import pytest
 
+from core.application.auth.principal import ResolvedPrincipal
 from core.application.auth.user_admin.notifications import (
     SIGNUP_DELIVERY_WARNING,
     notify_signup_non_blocking,
 )
 from core.application.extensions import system_email, system_email_sender
 from core.application.extensions.event_email import render_event_email
+from core.application.management.errors import ServiceForbiddenError
+from core.application.management.scope import scope_from_principal
 from core.application.notifications import delivery as notification_delivery
 from core.application.notifications import dispatch as notification_dispatch
 from core.application.workflows.reaction_runtime import _notification_recipients
@@ -491,3 +494,41 @@ def test_a_reaction_failure_never_reaches_the_job() -> None:
 
     assert results
     assert results[0]["status"] == "failed"
+
+
+def _admin_request_scope(auth_source: str, *scopes: str):
+    """The scope of an admin's request, built from the authenticated principal."""
+    return scope_from_principal(
+        ResolvedPrincipal(
+            username="admin@example.com",
+            roles=["admin"],
+            scopes=list(scopes),
+            auth_source=auth_source,
+        ).to_scope_dict()
+    )
+
+
+@pytest.mark.parametrize("auth_source", ["pat", "token", "oauth"])
+@pytest.mark.parametrize("scopes", [(), ("read:*",), ("projects.write", "*:*", "secrets:write")])
+def test_an_admins_token_without_admin_all_is_not_a_platform_administrator(
+    monkeypatch, auth_source, scopes
+) -> None:
+    scope = _admin_request_scope(auth_source, *scopes)
+    setting = system_email_sender.SenderSetting(connection_id="noreply")
+    monkeypatch.setattr(system_email_sender, "read_setting", lambda _bl: (True, setting))
+
+    assert system_email_sender.is_platform_admin(scope) is False
+    with pytest.raises(ServiceForbiddenError, match="platform administrator"):
+        system_email_sender.select_sender(object(), scope, "other")
+    with pytest.raises(ServiceForbiddenError, match="system email"):
+        system_email_sender.require_sender_change_allowed(object(), scope, connection_id="noreply")
+
+
+def test_an_admin_session_and_an_admin_all_token_are_platform_administrators() -> None:
+    for scope in (
+        _admin_request_scope("local"),
+        _admin_request_scope("external", "read:*"),
+        _admin_request_scope("pat", "admin:all"),
+        scope_from_principal(None),
+    ):
+        assert system_email_sender.is_platform_admin(scope) is True

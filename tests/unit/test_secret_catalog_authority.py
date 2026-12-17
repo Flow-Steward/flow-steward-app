@@ -7,9 +7,10 @@ from unittest.mock import Mock
 
 import pytest
 
+from core.application.auth.principal import ResolvedPrincipal
 from core.application.auth.scope_contracts import EXACT_ONLY_SCOPES, scope_granted
 from core.application.management.errors import ServiceForbiddenError
-from core.application.management.scope import ScopeContext
+from core.application.management.scope import ScopeContext, scope_from_principal
 from core.application.secrets import authority, repository, workflow_gate
 from core.application.secrets.projection import projection_fingerprint
 from core.application.secrets.service import SecretCatalogService
@@ -106,6 +107,51 @@ def test_a_token_needs_the_exact_scope_whatever_its_role(source) -> None:
     authority.require_secret_write(exact)
     with pytest.raises(ServiceForbiddenError):
         authority.require_approval_authority(exact)
+
+
+def _request_scope(auth_source: str, *scopes: str) -> ScopeContext:
+    """The scope a request gets: built from the authenticated principal, not by hand."""
+    return scope_from_principal(
+        ResolvedPrincipal(
+            username="admin@example.com",
+            roles=["admin"],
+            scopes=list(scopes),
+            auth_source=auth_source,
+        ).to_scope_dict(),
+        project_id=PROJECT_ID,
+    )
+
+
+@pytest.mark.parametrize("source", ["pat", "machine", "token", "oauth"])
+def test_an_authenticated_token_reaches_the_services_with_its_exact_scopes(source) -> None:
+    exact = _request_scope(source, "admin:all", "secrets:write", "secrets:bind")
+    authority.require_secret_write(exact)
+    authority.require_secret_delete(exact)
+    authority.require_secret_bind(exact)
+    with pytest.raises(ServiceForbiddenError, match="signed in interactively"):
+        authority.require_approval_authority(exact)
+
+    authority.require_secret_write(_request_scope(source, "secrets:write"))
+    with pytest.raises(ServiceForbiddenError, match="'secrets:bind' is required"):
+        authority.require_secret_bind(_request_scope(source, "secrets:write"))
+    broad = _request_scope(source, *WILDCARDS)
+    for check in (
+        authority.require_secret_write,
+        authority.require_secret_delete,
+        authority.require_secret_bind,
+        authority.require_approval_authority,
+    ):
+        with pytest.raises(ServiceForbiddenError):
+            check(broad)
+
+
+@pytest.mark.parametrize("source", ["local", "external"])
+def test_an_authenticated_session_stays_authorized_by_role(source) -> None:
+    """Scopes listed on a session's principal neither grant nor restrict anything."""
+    admin = _request_scope(source, "read:*")
+    authority.require_secret_write(admin)
+    authority.require_secret_bind(admin)
+    authority.require_approval_authority(admin)
 
 
 @pytest.mark.parametrize(
