@@ -216,7 +216,8 @@ function validateRequiredConnectionFields({
   for (const field of fields) {
     const path = manifestFieldPath(field);
     if (!field.required && !requiredSecretFields.has(path)) continue;
-    const configured = stringFrom(fieldValues[path] ?? config[path]);
+    const value = fieldValues[path] ?? config[path];
+    const configured = Array.isArray(value) ? value.length > 0 : Boolean(stringFrom(value));
     const secretField = manifestFieldIsSecret(field, secretFields);
     // "" in the choices stops using the stored secret: the field then needs a typed value.
     const keepsExisting = Boolean(existingRefs[path]) && choices[path] !== "";

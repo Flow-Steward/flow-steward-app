@@ -31276,6 +31276,12 @@ msgstr "Sukurkite jį ir grįžkite į šį puslapį."
 msgid "react.extensions.page_connection.open_setup"
 msgstr "Atidaryti ryšius"
 
+msgid "react.extensions.allowed_values"
+msgstr "Leidžiamos reikšmės: {values}."
+
+msgid "react.extensions.standard_connection_page"
+msgstr "Pridėkite paskyras arba serverius, su kuriais dirba šis plėtinys. Tada darbo eigos žingsniai pasirenka vieną iš jų."
+
 msgid "react.extensions.page_connection.label"
 msgstr "Ryšys"
 

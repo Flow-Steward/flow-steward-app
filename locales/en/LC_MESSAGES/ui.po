@@ -30849,6 +30849,12 @@ msgstr "Create one, then come back to this page."
 msgid "react.extensions.page_connection.open_setup"
 msgstr "Open connections"
 
+msgid "react.extensions.allowed_values"
+msgstr "Allowed values: {values}."
+
+msgid "react.extensions.standard_connection_page"
+msgstr "Add the accounts or servers this extension works with. Workflow steps then choose one of them."
+
 msgid "react.extensions.page_connection.label"
 msgstr "Connection"
 

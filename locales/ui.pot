@@ -5076,6 +5076,12 @@ msgstr ""
 msgid "react.extensions.page_connection.help"
 msgstr ""
 
+msgid "react.extensions.allowed_values"
+msgstr ""
+
+msgid "react.extensions.standard_connection_page"
+msgstr ""
+
 msgid "react.extensions.page_connection.label"
 msgstr ""
 
