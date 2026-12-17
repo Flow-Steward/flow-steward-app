@@ -5398,6 +5398,12 @@ msgstr "Versija"
 msgid "react.extensions.run"
 msgstr "Paleisti"
 
+msgid "react.extensions.run_supplied"
+msgstr "Kiekvienas vykdymas pateikia savo reikšmę"
+
+msgid "react.extensions.run_supplied_hint"
+msgstr "Kiekvienas žingsnis, naudojantis šį ryšį, turi nurodyti darbo eigos įvestį, kuri ją pateikia. Čia išsaugota reikšmė nenaudojama."
+
 msgid "react.extensions.running_value0"
 msgstr "Vykdoma: {value0}..."
 
@@ -14548,6 +14554,33 @@ msgstr "Vyksta vykdymas"
 
 msgid "react.workflows.run_bar_live_stopped"
 msgstr "Vykdymas sustabdytas"
+
+msgid "react.workflows.run_secret_add_input"
+msgstr "Šią reikšmę pateikia kiekvienas vykdymas. Pirmiausia pridėkite darbo eigai slaptą įvestį, tada pasirinkite ją čia."
+
+msgid "react.workflows.run_secret_choose_input"
+msgstr "Pasirinkite darbo eigos įvestį"
+
+msgid "react.workflows.run_secret_from_input"
+msgstr "Iš vykdymo: {input}"
+
+msgid "react.workflows.run_secret_input_gone"
+msgstr "Įvestis „{input}“ nėra šios darbo eigos slapta įvestis arba turi išsaugotą reikšmę. Pasirinkite kitą."
+
+msgid "react.workflows.run_secret_needed"
+msgstr "Šią reikšmę pateikia kiekvienas vykdymas. Pasirinkite darbo eigos įvestį, kuri ją perduoda."
+
+msgid "react.workflows.run_secret_optional_help"
+msgstr "Vykdymas be savo reikšmės naudoja ryšyje išsaugotą. Kad to nebūtų, pažymėkite įvestį kaip privalomą."
+
+msgid "react.workflows.run_secret_required_help"
+msgstr "Kiekvienas vykdymas turi pateikti savo reikšmę."
+
+msgid "react.workflows.run_secret_saved"
+msgstr "Išsaugota ryšyje"
+
+msgid "react.workflows.run_secret_saved_help"
+msgstr "Visi vykdymai naudoja tą pačią paskyrą. Pasirinkite įvestį, kad kiekvienas vykdymas galėtų pateikti savo."
 
 msgid "react.workflows.run_title"
 msgstr "Vykdymo pavadinimas"
@@ -33010,6 +33043,15 @@ msgstr "Paleido"
 
 msgid "react.jobs.approved_by_column"
 msgstr "Patvirtino"
+
+msgid "react.jobs.credential_from_connection"
+msgstr "Išsaugota ryšyje"
+
+msgid "react.jobs.credential_from_run"
+msgstr "Pateikta su šiuo vykdymu"
+
+msgid "react.jobs.credential_used"
+msgstr "Naudota prieigos reikšmė"
 
 msgid "react.jobs.decided_by"
 msgstr "Sprendimą priėmė: {actor}"

@@ -561,6 +561,7 @@ def _validate_workflow_readiness(db, workflow_id: str) -> dict:
                     step=step,
                     step_path=step_path,
                     account_id=str(wf.get("account_id") or "").strip(),
+                    expected_inputs=callable_inputs_raw,
                 )
             )
             errors.extend(undeclared_slot_issues(wf, step=step, step_path=step_path))

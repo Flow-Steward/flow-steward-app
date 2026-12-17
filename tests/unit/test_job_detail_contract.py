@@ -1506,6 +1506,27 @@ def test_connector_step_projects_operation_honest_timing_and_artifact_roles() ->
     assert "opaque-provider-cursor" not in json.dumps(step)
 
 
+@pytest.mark.parametrize(
+    ("recorded", "shown"),
+    [("run", "run"), ("connection", "connection"), ("sk-live", None), (None, None)],
+)
+def test_step_says_where_its_credential_came_from_and_nothing_else(
+    recorded: str | None, shown: str | None
+) -> None:
+    step = _build_message_steps(
+        [
+            {
+                "id": "message-credential",
+                "from_agent": "connector_step",
+                "status": "pass",
+                "artifacts": {"extension_id": "com.example", "credential_source": recorded},
+            }
+        ]
+    )[0]
+
+    assert step.get("credential_source") == shown
+
+
 def test_mcp_connector_step_projects_the_concrete_operation_name() -> None:
     source = {
         "id": "message-mcp-operation",

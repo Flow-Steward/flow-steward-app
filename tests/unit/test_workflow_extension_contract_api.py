@@ -191,6 +191,45 @@ def test_oauth_connection_projection_omits_unknown_lifecycle_and_private_metadat
     ]
 
 
+def test_connection_projection_names_the_credentials_a_run_can_supply() -> None:
+    def row(connection_id: str, connection_type: str, secret_refs: dict) -> dict:
+        return {
+            "connection_id": connection_id,
+            "extension_install_id": "install-shop",
+            "extension_id": "fixture.shop",
+            "connection_type": connection_type,
+            "enabled": True,
+            "secret_refs": secret_refs,
+        }
+
+    db = SimpleNamespace(
+        list_project_connections=lambda _project_id, enabled_only=True: [
+            row("saved", "token", {"refs": {"user_token": "secret-canary"}}),
+            row("per-run", "token", {"refs": {}, "run_supplied": ["user_token"]}),
+            row("oauth", "oauth", {"refs": {"user_token": "secret-canary"}}),
+        ]
+    )
+    schema = {"properties": {"user_token": {"type": "string", "title": "User token"}}}
+    contract = {
+        "connection_types": [
+            {"connection_type_id": "token", "secret_schema": schema},
+            {"connection_type_id": "oauth", "auth": {"type": "oauth2"}, "secret_schema": schema},
+        ]
+    }
+
+    rows = workflow_install_connections(
+        db, project_id="project-1", install_id="install-shop", contract=contract
+    )
+
+    field = {"name": "user_token", "label": "User token"}
+    assert {item["connection_id"]: item.get("credential_fields") for item in rows} == {
+        "saved": [{**field, "run_supplied": False}],
+        "per-run": [{**field, "run_supplied": True}],
+        "oauth": None,
+    }
+    assert "secret-canary" not in str(rows)
+
+
 def test_created_oauth_connection_is_returned_by_exact_install_contract_route() -> None:
     from core.application.extensions.install import ExtensionInstallStore
 

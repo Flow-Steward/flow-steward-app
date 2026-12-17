@@ -155,7 +155,8 @@ data moves.
 - A read-only extension workflow can call a connector that needs a project
   connection; no project-owned copy is needed for it, and every other extension
   that ships such a workflow can use the same declaration.
-- There is no per-run choice of connection. A project that needs two
+- There is no per-run choice of connection; a run may supply the connection's
+  credential ([ADR 0083](0083-run-supplied-connection-credentials.md)). A project that needs two
   connections links two workflows, or calls the workflow's action from its own
   workflow through an action Invoke, which passes slots.
 - The automatic choice changes when a project adds a second usable connection:
