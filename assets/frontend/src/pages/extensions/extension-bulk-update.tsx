@@ -2,7 +2,7 @@ import { useI18n } from "@/lib/i18n/useI18n";
 import type { I18nContextValue } from "@/lib/i18n/context";
 import { useState, type ReactNode } from "react";
 
-import { DsAlert, DsDialog } from "@/components/shared/design-system";
+import { DsAlert, DsCheckbox, DsDialog } from "@/components/shared/design-system";
 import { Button } from "@/components/ui/button";
 import type { ExtensionCatalogEntry, ExtensionCatalogInstallState } from "@/pages/extensions/catalog-api";
 import type { MainAction } from "@/pages/extensions/marketplace-model";
@@ -10,10 +10,10 @@ import type { MainAction } from "@/pages/extensions/marketplace-model";
 /**
  * "Update all": every update the Installed page offers, run through the same
  * single-update call one after another (it queues them itself), so approval,
- * progress and failure show on each row exactly as for one Update. An update
- * that cannot run here (incompatible, install blocked, a repository to trust for
- * its secrets, one already running) is listed with its reason and left to its
- * own page. One failure never stops the others; a summary follows when all ended.
+ * progress and failure show on each row exactly as for one Update, and an update
+ * that asks to trust its repository for secrets asks it here with the same box. An
+ * update that cannot run here (incompatible, install blocked, one already running)
+ * is listed with its reason and left to its own page. One failure never stops the others; a summary follows when all ended.
  */
 
 export type BulkUpdateSource = {
@@ -21,11 +21,13 @@ export type BulkUpdateSource = {
   installStateById: Record<string, ExtensionCatalogInstallState>;
   canAdminister: boolean;
   permissionLabels: Record<string, string>;
-  onUpdate: (entry: ExtensionCatalogEntry) => void;
+  /** The single Update's call; `secretUpdateRepository` as its trust question answers. */
+  onUpdate: (entry: ExtensionCatalogEntry, secretUpdateRepository?: string) => void;
 };
 
 export type BulkUpdatePlan = {
-  updatable: { entry: ExtensionCatalogEntry; addedPermissions: string[] }[];
+  /** `trustRepository`: the repository the single Update asks to trust for its secrets. */
+  updatable: { entry: ExtensionCatalogEntry; addedPermissions: string[]; trustRepository: string }[];
   manual: { entry: ExtensionCatalogEntry; reason: string }[];
 };
 
@@ -44,20 +46,17 @@ export function bulkUpdatePlan(
       plan.manual.push({ entry, reason: action.note || t("react.extensions.bulk_update_not_available", "This update cannot run here.") });
     } else if (phase !== "idle") {
       plan.manual.push({ entry, reason: t("react.extensions.bulk_update_already_running", "Already updating.") });
-    } else if (entry.secret_update_repository && !entry.secret_update_repository_trusted) {
-      plan.manual.push({
-        entry,
-        reason: t(
-          "react.extensions.bulk_update_needs_repository_trust",
-          "Asks whether to trust {repository} for its secrets: update it on its own page.",
-          { repository: entry.secret_update_repository },
-        ),
-      });
     } else {
-      plan.updatable.push({ entry, addedPermissions: action.addedPermissions ?? [] });
+      plan.updatable.push({ entry, addedPermissions: action.addedPermissions ?? [], trustRepository: trustQuestion(entry) });
     }
   }
   return plan;
+}
+
+/** The repository whose trust the single Update asks about (its checkbox's condition), or "". */
+function trustQuestion(entry: ExtensionCatalogEntry): string {
+  const repository = entry.secret_update_repository ?? "";
+  return repository && entry.installed_install_id && entry.installed_release_id && entry.installed_descriptor_sha256 ? repository : "";
 }
 
 function entryName(entry: ExtensionCatalogEntry): string {
@@ -76,19 +75,29 @@ export function useExtensionBulkUpdate(
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [started, setStarted] = useState<string[]>([]);
+  // The trust answers, by extension: unset keeps what is already trusted, as on its page.
+  const [trust, setTrust] = useState<Record<string, boolean>>({});
   const plan = bulkUpdatePlan(source, actionFor, t);
   const count = plan.updatable.length;
   const asksPermissions = plan.updatable.some((item) => item.addedPermissions.length > 0);
 
+  function trusted(entry: ExtensionCatalogEntry): boolean {
+    return trust[entry.extension_id] ?? Boolean(entry.secret_update_repository_trusted);
+  }
+
   function confirm() {
     setOpen(false);
     const ids: string[] = [];
-    for (const { entry } of plan.updatable) {
+    for (const { entry, trustRepository } of plan.updatable) {
       ids.push(entry.extension_id);
-      // The single Update's own call: it queues behind the ones before it.
-      source.onUpdate(entry);
+      // The single Update's own call, queued behind the ones before it. As there, an
+      // answer is sent only once the box was touched: ticked trusts the repository,
+      // cleared withdraws the trust; untouched sends none.
+      const answered = trustRepository && entry.extension_id in trust;
+      source.onUpdate(entry, answered ? (trust[entry.extension_id] ? trustRepository : "") : undefined);
     }
     setStarted(ids);
+    setTrust({});
   }
 
   const states = started.map((id) => source.installStateById[id]);
@@ -137,7 +146,7 @@ export function useExtensionBulkUpdate(
         variant="confirm"
       >
         <ul className="fs-extensions-bulk-list" data-testid="extensions-update-all-list">
-          {plan.updatable.map(({ entry, addedPermissions }) => (
+          {plan.updatable.map(({ entry, addedPermissions, trustRepository }) => (
             <li key={entry.extension_id}>
               <strong>{versionLine(entry)}</strong>
               {addedPermissions.length ? (
@@ -146,6 +155,18 @@ export function useExtensionBulkUpdate(
                   {t("react.extensions.this_version_also_asks_for", "This version also asks for:")}{" "}
                   {addedPermissions.map((id) => source.permissionLabels[id] || id).join(", ")}.
                 </span>
+              ) : null}
+              {trustRepository ? (
+                <DsCheckbox
+                  checked={trusted(entry)}
+                  onChange={(enabled) => setTrust((current) => ({ ...current, [entry.extension_id]: enabled }))}
+                >
+                  {t(
+                    "react.extensions.trust_secret_updates_from_repository",
+                    "Trust future updates from {repository} to use already approved secrets",
+                    { repository: trustRepository },
+                  )}
+                </DsCheckbox>
               ) : null}
             </li>
           ))}

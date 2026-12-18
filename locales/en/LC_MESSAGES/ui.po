@@ -4070,9 +4070,6 @@ msgstr "Each extension is updated in turn, as with its own Update; each row show
 msgid "react.extensions.bulk_update_manual_title"
 msgstr "Not updated here (update them one by one):"
 
-msgid "react.extensions.bulk_update_needs_repository_trust"
-msgstr "Asks whether to trust {repository} for its secrets: update it on its own page."
-
 msgid "react.extensions.bulk_update_not_available"
 msgstr "This update cannot run here."
 

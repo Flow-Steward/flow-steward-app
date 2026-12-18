@@ -562,7 +562,7 @@ export function ExtensionsHubPage() {
   };
   // "Update all": the same single-update call for each update that can run here.
   const bulkUpdate = useExtensionBulkUpdate(
-    { ...extensionUpdates, canAdminister: !detailMode && extensionUpdates.canAdminister, onUpdate: (entry) => installCatalogExtension(entry) },
+    { ...extensionUpdates, canAdminister: !detailMode && extensionUpdates.canAdminister, onUpdate: (entry, repository) => installCatalogExtension(entry, repository) },
     (entry) => updateActionFor(entry, extensionUpdates, t),
   );
   const updatesUnchecked = !detailMode && (

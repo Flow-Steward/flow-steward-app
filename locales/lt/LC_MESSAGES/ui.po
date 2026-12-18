@@ -4126,9 +4126,6 @@ msgstr "Kiekvienas plėtinys atnaujinamas paeiliui, kaip jo paties atnaujinimu; 
 msgid "react.extensions.bulk_update_manual_title"
 msgstr "Čia neatnaujinami (atnaujinkite po vieną):"
 
-msgid "react.extensions.bulk_update_needs_repository_trust"
-msgstr "Klausia, ar pasitikėti {repository} dėl jo paslapčių: atnaujinkite jį jo puslapyje."
-
 msgid "react.extensions.bulk_update_not_available"
 msgstr "Šio atnaujinimo čia paleisti negalima."
 

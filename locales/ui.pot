@@ -4005,9 +4005,6 @@ msgstr ""
 msgid "react.extensions.bulk_update_manual_title"
 msgstr ""
 
-msgid "react.extensions.bulk_update_needs_repository_trust"
-msgstr ""
-
 msgid "react.extensions.bulk_update_not_available"
 msgstr ""
 
