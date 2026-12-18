@@ -3990,6 +3990,36 @@ msgstr ""
 msgid "react.extensions.before_you_enable_it"
 msgstr ""
 
+msgid "react.extensions.bulk_update_already_running"
+msgstr ""
+
+msgid "react.extensions.bulk_update_close"
+msgstr ""
+
+msgid "react.extensions.bulk_update_confirm"
+msgstr ""
+
+msgid "react.extensions.bulk_update_description"
+msgstr ""
+
+msgid "react.extensions.bulk_update_manual_title"
+msgstr ""
+
+msgid "react.extensions.bulk_update_needs_repository_trust"
+msgstr ""
+
+msgid "react.extensions.bulk_update_not_available"
+msgstr ""
+
+msgid "react.extensions.bulk_update_permissions_confirmed"
+msgstr ""
+
+msgid "react.extensions.bulk_update_summary"
+msgstr ""
+
+msgid "react.extensions.bulk_update_title"
+msgstr ""
+
 msgid "react.extensions.by_publisher"
 msgstr ""
 
@@ -5578,6 +5608,9 @@ msgid "react.extensions.uninstall_with"
 msgstr ""
 
 msgid "react.extensions.uninstalling_extension"
+msgstr ""
+
+msgid "react.extensions.update_all_count"
 msgstr ""
 
 msgid "react.extensions.update_available"

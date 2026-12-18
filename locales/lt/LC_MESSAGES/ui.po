@@ -4111,6 +4111,36 @@ msgstr "Bazinis URL"
 msgid "react.extensions.before_you_enable_it"
 msgstr "Prieš įjungiant"
 
+msgid "react.extensions.bulk_update_already_running"
+msgstr "Jau atnaujinamas."
+
+msgid "react.extensions.bulk_update_close"
+msgstr "Uždaryti visų atnaujinimą"
+
+msgid "react.extensions.bulk_update_confirm"
+msgstr "Atnaujinti plėtinių: {count}"
+
+msgid "react.extensions.bulk_update_description"
+msgstr "Kiekvienas plėtinys atnaujinamas paeiliui, kaip jo paties atnaujinimu; kiekviena eilutė rodo savo eigą."
+
+msgid "react.extensions.bulk_update_manual_title"
+msgstr "Čia neatnaujinami (atnaujinkite po vieną):"
+
+msgid "react.extensions.bulk_update_needs_repository_trust"
+msgstr "Klausia, ar pasitikėti {repository} dėl jo paslapčių: atnaujinkite jį jo puslapyje."
+
+msgid "react.extensions.bulk_update_not_available"
+msgstr "Šio atnaujinimo čia paleisti negalima."
+
+msgid "react.extensions.bulk_update_permissions_confirmed"
+msgstr "Patvirtinus suteikiami ir šių versijų prašomi leidimai."
+
+msgid "react.extensions.bulk_update_summary"
+msgstr "Atnaujinimai baigti: atnaujinta {updated}, neatnaujinta {other}."
+
+msgid "react.extensions.bulk_update_title"
+msgstr "Atnaujinti visus plėtinius"
+
 msgid "react.extensions.by_publisher"
 msgstr "leidėjas {value0}"
 
@@ -5790,6 +5820,9 @@ msgstr "Pašalinti naudojant"
 
 msgid "react.extensions.uninstalling_extension"
 msgstr "Plėtinys šalinamas…"
+
+msgid "react.extensions.update_all_count"
+msgstr "Atnaujinti visus ({count})"
 
 msgid "react.extensions.update_available"
 msgstr "Yra atnaujinimas"

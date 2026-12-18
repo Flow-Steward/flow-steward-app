@@ -733,6 +733,52 @@ describe("update notices (WordPress's update check)", () => {
     expect(within(table).getByText("Updated to 1.10.0.")).toBeInTheDocument();
   });
 
+  test("Update all lists what it updates, what asks for more, what stays manual, and runs each through the single Update", async () => {
+    const BETA_RECORD = { ...INSTALLED_RECORD, extension_id: "beta_mail", display_name: "Beta Mail", version: "2.0.0" };
+    const GAMMA_RECORD = { ...INSTALLED_RECORD, extension_id: "gamma_docs", display_name: "Gamma Docs", version: "3.0.0" };
+    const DELTA_RECORD = { ...INSTALLED_RECORD, extension_id: "delta_bank", display_name: "Delta Bank", version: "4.0.0" };
+    const BETA_ENTRY = catalogEntry({
+      ...UPDATE_ENTRY, extension_id: "beta_mail", name: "Beta Mail", version: "2.1.0", installed_version: "2.0.0", installed_install_id: "inst_beta",
+      added_permissions: ["secrets:read"], icon_url: "/api/extensions/catalog/beta_mail/icon?v=abc",
+    });
+    const GAMMA_ENTRY = catalogEntry({
+      ...UPDATE_ENTRY, extension_id: "gamma_docs", name: "Gamma Docs", version: "3.1.0", installed_version: "3.0.0",
+      display_state: "incompatible", compatible: false, compatible_flow_steward: { min: "9.0.0" }, icon_url: "/api/extensions/catalog/gamma_docs/icon?v=abc",
+    });
+    const DELTA_ENTRY = catalogEntry({
+      ...UPDATE_ENTRY, extension_id: "delta_bank", name: "Delta Bank", version: "4.1.0", installed_version: "4.0.0", installed_install_id: "inst_delta",
+      secret_update_repository: "acme/private", secret_update_repository_trusted: false, icon_url: "/api/extensions/catalog/delta_bank/icon?v=abc",
+    });
+    let pendingUpdates = [UPDATE_ENTRY, BETA_ENTRY, GAMMA_ENTRY, DELTA_ENTRY];
+    mockedFetchExtensions.mockResolvedValue([OLDER_RECORD, BETA_RECORD, GAMMA_RECORD, DELTA_RECORD] as never);
+    mockedFetchUpdates.mockImplementation(async () => ({ ...updateCheck(pendingUpdates), permission_labels: { "secrets:read": "Read secret names" } }));
+    // One update fails; the other still runs.
+    mockedInstall.mockImplementation(async (extensionId: string) => {
+      if (extensionId === "acme_crm") throw new Error("Download failed");
+      pendingUpdates = pendingUpdates.filter((entry) => entry.extension_id !== extensionId);
+      return { status: "updated" } as never;
+    });
+    renderHub("/extensions#installed");
+
+    fireEvent.click(await screen.findByRole("button", { name: "Update all (2)" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Update all extensions" });
+    const list = within(dialog).getByTestId("extensions-update-all-list");
+    expect(list).toHaveTextContent("Acme CRM — v1.9.0 → v1.10.0");
+    expect(list).toHaveTextContent("Beta Mail — v2.0.0 → v2.1.0");
+    expect(list).toHaveTextContent("This version also asks for: Read secret names.");
+    expect(within(dialog).getByText("Confirming also grants the permissions these versions ask for.")).toBeInTheDocument();
+    const manual = within(dialog).getByTestId("extensions-update-all-manual");
+    expect(manual).toHaveTextContent(/Gamma Docs.*Flow Steward 9\.0\.0/);
+    expect(manual).toHaveTextContent("Delta Bank Asks whether to trust acme/private for its secrets: update it on its own page.");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Update 2 extensions" }));
+
+    await waitFor(() => expect(mockedInstall).toHaveBeenCalledWith("beta_mail", "2.1.0", DIGEST, "", undefined));
+    expect(mockedInstall).toHaveBeenCalledWith("acme_crm", "1.10.0", DIGEST, "", undefined);
+    expect(mockedInstall).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(screen.getByText("Updates finished: 1 updated, 1 not updated.")).toBeInTheDocument());
+  });
+
   test("a release this server cannot run is announced without an Update button", async () => {
     mockedFetchExtensions.mockResolvedValue([OLDER_RECORD] as never);
     mockedFetchUpdates.mockResolvedValue(updateCheck([

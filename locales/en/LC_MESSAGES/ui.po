@@ -4055,6 +4055,36 @@ msgstr "Base URL"
 msgid "react.extensions.before_you_enable_it"
 msgstr "Before you enable it"
 
+msgid "react.extensions.bulk_update_already_running"
+msgstr "Already updating."
+
+msgid "react.extensions.bulk_update_close"
+msgstr "Close update all"
+
+msgid "react.extensions.bulk_update_confirm"
+msgstr "Update {count} extensions"
+
+msgid "react.extensions.bulk_update_description"
+msgstr "Each extension is updated in turn, as with its own Update; each row shows its progress."
+
+msgid "react.extensions.bulk_update_manual_title"
+msgstr "Not updated here (update them one by one):"
+
+msgid "react.extensions.bulk_update_needs_repository_trust"
+msgstr "Asks whether to trust {repository} for its secrets: update it on its own page."
+
+msgid "react.extensions.bulk_update_not_available"
+msgstr "This update cannot run here."
+
+msgid "react.extensions.bulk_update_permissions_confirmed"
+msgstr "Confirming also grants the permissions these versions ask for."
+
+msgid "react.extensions.bulk_update_summary"
+msgstr "Updates finished: {updated} updated, {other} not updated."
+
+msgid "react.extensions.bulk_update_title"
+msgstr "Update all extensions"
+
 msgid "react.extensions.by_publisher"
 msgstr "by {value0}"
 
@@ -5687,6 +5717,9 @@ msgstr "Uninstall with"
 
 msgid "react.extensions.uninstalling_extension"
 msgstr "Uninstalling extension..."
+
+msgid "react.extensions.update_all_count"
+msgstr "Update all ({count})"
 
 msgid "react.extensions.update_available"
 msgstr "Update available"

@@ -82,6 +82,7 @@ import { useExtensionLifecycleActions } from "./use-extension-lifecycle-actions"
 import { useExtensionManifestActions } from "./use-extension-manifest-actions";
 import { useExtensionConnectionActions } from "./use-extension-connection-actions";
 import { useExtensionInstallRequests } from "./install-requests-section";
+import { useExtensionBulkUpdate } from "./extension-bulk-update";
 
 /**
  * What the Installed page knows about available updates: WordPress's update
@@ -559,6 +560,11 @@ export function ExtensionsHubPage() {
     permissionLabels: updatesQuery.data?.permission_labels ?? {},
     onUpdate: installCatalogExtension,
   };
+  // "Update all": the same single-update call for each update that can run here.
+  const bulkUpdate = useExtensionBulkUpdate(
+    { ...extensionUpdates, canAdminister: !detailMode && extensionUpdates.canAdminister, onUpdate: (entry) => installCatalogExtension(entry) },
+    (entry) => updateActionFor(entry, extensionUpdates, t),
+  );
   const updatesUnchecked = !detailMode && (
     updatesQuery.isError
     || Boolean(updatesQuery.data && !updatesQuery.data.checked && updatesQuery.data.availability.configured)
@@ -652,6 +658,7 @@ export function ExtensionsHubPage() {
                 {detailBackLink.label}
               </Link>
             ))}
+            {bulkUpdate.button}
             {installAction}
           </>
         }
@@ -674,6 +681,8 @@ export function ExtensionsHubPage() {
         )}
       />
 
+      {bulkUpdate.summary}
+      {bulkUpdate.dialog}
       {renderWhen(showArchiveLifecycleLoading, (
         <DsAlert title={ARCHIVE_LIFECYCLE_CHECKING} />
       ))}
