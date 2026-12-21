@@ -1403,7 +1403,7 @@ describe("ExtensionsHubPage", () => {
       }),
     ));
     expect(mockedSaveProjectConnectionSecrets)
-      .toHaveBeenCalledWith("project-1", "conn_1", { api_key: "typed-value" });
+      .toHaveBeenCalledWith("project-1", "conn_1", { api_key: "typed-value" });  // pragma: allowlist secret - synthetic input value
   });
 
   it("names and focuses an exact preserved reconnect without contradicting its lifecycle", async () => {
