@@ -18,6 +18,9 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
 from core.application.management.scope import normalize_scope
 from core.entrypoints.api.workflow_entrypoints import (
@@ -26,8 +29,6 @@ from core.entrypoints.api.workflow_entrypoints import (
     _normalize_response_mode,
 )
 from core.infrastructure.db.schema_state import read_canonical_schema_sql
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
 
 
 def test_expired_application_outcome_maps_to_http_410() -> None:
@@ -916,10 +917,11 @@ def test_workflow_owner_multipart_admission_and_cleanup(
 
 
 def test_cancelled_owner_lookup_closes_signed_body_and_releases_capacity(monkeypatch):
+    from starlette.requests import Request
+
     from core.application.jobs.submission_admission import SubmissionAdmissionController
     from core.application.workflows.workflow_entrypoint_models import WorkflowEntrypointPreparation
     from core.entrypoints.api import workflow_entrypoints_routes_execute as execute_routes
-    from starlette.requests import Request
 
     spools = []
     original_spool = execute_routes._stage_request_body_with_cap
@@ -2693,6 +2695,8 @@ def test_workflow_entrypoint_reusable_secret_distinct_deliveries_each_enqueue(mo
 
 
 def test_workflow_entrypoint_rejects_uploaded_file_above_limit(monkeypatch):
+    monkeypatch.setenv("FS_WORKFLOW_UPLOAD_MAX_BYTES", "4")
+
     class _ArtifactPlane:
         def create_artifact(self, **_kwargs):
             raise AssertionError("artifact persistence should not run for oversize files")
@@ -2703,7 +2707,7 @@ def test_workflow_entrypoint_rejects_uploaded_file_above_limit(monkeypatch):
         artifact_plane=_ArtifactPlane(),
         entrypoint_overrides={
             "allowed_content_types_jsonb": ["multipart/form-data"],
-            "max_file_bytes": 4,
+            "max_file_bytes": 4096,
         },
     )
 
@@ -2715,6 +2719,48 @@ def test_workflow_entrypoint_rejects_uploaded_file_above_limit(monkeypatch):
 
     assert response.status_code == 413, response.text
     assert state["enqueued"] == 0
+
+
+@pytest.mark.parametrize(("field_size", "status"), [(15, 202), (1024, 413)])
+def test_multipart_separates_file_size_from_body_budget(monkeypatch, field_size, status):
+    monkeypatch.setenv("FS_WORKFLOW_UPLOAD_MAX_BYTES", "2048")
+    writes = []
+
+    class _ArtifactPlane:
+        def create_artifact_from_stream(self, *, artifact_id, filename, chunks, **_kwargs):
+            body = b"".join(chunks)
+            writes.append(len(body))
+            return SimpleNamespace(artifact_id=artifact_id), {
+                "filename": filename,
+                "content_type": "text/plain",
+                "size_bytes": len(body),
+                "sha256": hashlib.sha256(body).hexdigest(),
+                "object_key": f"artifacts/{artifact_id}/{filename}",
+            }
+
+    client, state = _build_entrypoint_client(
+        monkeypatch,
+        artifact_plane=_ArtifactPlane(),
+        entrypoint_overrides={
+            "allowed_content_types_jsonb": ["multipart/form-data"],
+            "max_body_bytes": 512,
+            "max_file_bytes": 32,
+        },
+    )
+    response = client.post(
+        "/webhook/workflows/inventory_sync",
+        data={"title": "a" * field_size},
+        files={"files": ("sample.txt", b"b" * 2048, "text/plain")},
+        headers={"Authorization": "Bearer token-123"},
+    )
+
+    assert response.status_code == status, response.text
+    if status == 202:
+        assert writes == [2048]
+        assert state["enqueued"] == 1
+    else:
+        assert writes == []
+        assert state["enqueued"] == 0
 
 
 def test_workflow_entrypoint_rejects_uploaded_files_when_max_files_is_zero(monkeypatch):
@@ -2773,9 +2819,10 @@ def test_workflow_entrypoint_applies_configured_limits_during_multipart_parse(mo
 
 
 def test_workflow_entrypoint_holds_shared_admission_through_multipart_lifecycle(monkeypatch):
+    from starlette.requests import Request
+
     from core.application.jobs.submission_admission import SubmissionAdmissionController
     from core.entrypoints.api import workflow_entrypoints_routes_execute as execute_routes
-    from starlette.requests import Request
 
     controller = SubmissionAdmissionController(capacity=1)
     original_form = Request.form

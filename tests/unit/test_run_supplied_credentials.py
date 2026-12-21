@@ -219,7 +219,12 @@ def test_the_saved_session_and_state_are_not_shared_with_a_supplied_credential()
     ("kwargs", "inputs", "code"),
     [
         (
-            {"secret_inputs": {"api_token": "user_key", "api_secret": "user_secret"}},
+            {
+                "secret_inputs": {
+                    "api_token": "user_key",
+                    "api_secret": "user_secret",  # pragma: allowlist secret - input name
+                }
+            },
             {"user_key": "token-anna"},
             "connection_run_secret_incomplete",
         ),
@@ -379,12 +384,21 @@ def _readiness(
         (
             {
                 "secret_inputs": {"api_token": "user_key"},
-                "inputs": [{"name": "user_key", "type": "secret", "default_secret_ref": "ref"}],
+                "inputs": [
+                    {
+                        "name": "user_key",
+                        "type": "secret",
+                        "default_secret_ref": "ref",  # pragma: allowlist secret - fixture reference
+                    }
+                ],
                 "slot": True,
             },
             ["workflow.connection_secret_input_has_default"],
         ),
-        ({"secret_inputs": "user_key"}, ["workflow.connection_secret_inputs_invalid"]),
+        (
+            {"secret_inputs": "user_key"},  # pragma: allowlist secret - invalid fixture mapping
+            ["workflow.connection_secret_inputs_invalid"],
+        ),
     ],
 )
 def test_readiness_names_a_mapping_that_cannot_work(kwargs, expected) -> None:
@@ -449,7 +463,11 @@ def test_the_mapping_is_found_where_the_runtime_reads_it() -> None:
         [
             {"override": {"connector": {"connection_binding": binding}}},
             SimpleNamespace(connection_binding_jsonb={}, override={}),
-            {"connection_binding_jsonb": {"secret_inputs": "broken"}},
+            {
+                "connection_binding_jsonb": {
+                    "secret_inputs": "broken"  # pragma: allowlist secret - invalid fixture mapping
+                }
+            },
         ]
     ) == {"user_key"}
 

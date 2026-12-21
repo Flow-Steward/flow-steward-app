@@ -26,7 +26,7 @@ from core.application.registry.workflow_contract import (
     normalize_sample_file,
 )
 from core.infrastructure.config.runtime_config import workflow_file_type_filters
-from core.infrastructure.config.workflow_file_limits import workflow_test_file_max_bytes
+from core.infrastructure.config.workflow_file_limits import workflow_upload_max_bytes
 from core.infrastructure.security.zip_guard import uploaded_archive_is_safe
 
 SAMPLE_FILE_PURPOSE = "workflow_sample_file"
@@ -229,11 +229,11 @@ class WorkflowSampleFileService:
             raise WorkflowSampleFileError(
                 "The file is empty.", code="workflow_sample_file_empty", status_code=400
             )
-        limit = workflow_test_file_max_bytes()
+        limit = workflow_upload_max_bytes()
         if len(body) > limit:
             raise WorkflowSampleFileError(
                 f"The file exceeds the {limit / (1024 * 1024):g} MB test-file limit "
-                "(FS_WORKFLOW_TEST_FILE_MAX_BYTES).",
+                "(FS_WORKFLOW_UPLOAD_MAX_BYTES).",
                 code="workflow_sample_file_too_large",
                 status_code=413,
             )
@@ -372,7 +372,7 @@ class TestRunSampleFiles:
         ):
             raise RuntimeError(f"The test-run file of input '{field_name}' is missing")
         # A file attached under an earlier, larger limit is still copied whole.
-        bound = max(workflow_test_file_max_bytes(), int(meta.get("size_bytes") or 0))
+        bound = max(workflow_upload_max_bytes(), int(meta.get("size_bytes") or 0))
         body = plane.read_artifact_bytes(sample_id, max_size_bytes=bound)
         if body is None:
             raise RuntimeError(f"The test-run file of input '{field_name}' is missing")

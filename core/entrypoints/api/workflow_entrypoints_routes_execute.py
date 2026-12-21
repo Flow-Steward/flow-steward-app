@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import os
 import uuid
 from dataclasses import dataclass
 from typing import Any
@@ -10,6 +11,7 @@ from typing import Any
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from core.application.idempotency.service import RequestIdempotencyService
@@ -53,11 +55,16 @@ from core.application.workflows.workflow_entrypoint_request_service import (
 )
 from core.application.workflows.workflow_start_runtime import enqueue_workflow_start
 from core.infrastructure.config.task_upload import TASK_UPLOAD_ADMISSION_SETTINGS
+from core.infrastructure.config.workflow_file_limits import (
+    workflow_upload_max_bytes,
+    workflow_upload_total_bytes,
+)
 
 from .workflow_entrypoints_common import (
     APPLICATION_JSON_VALUE,
     FORM_URLENCODED_VALUE,
     MULTIPART_FORM_DATA_VALUE,
+    REQUEST_BODY_EXCEEDS_SIZE_LIMIT_VALUE,
     RequestPolicyError,
     _append_form_field,
     _entrypoint_success_response,
@@ -106,6 +113,7 @@ class _TransportBody:
     raw_body: bytes
     raw_body_sha256: str
     staged_body: Any | None
+    max_body_bytes: int
     max_file_bytes: int
     max_files: int
     auth_mode: str
@@ -295,14 +303,18 @@ async def _admit_transport_request(
         minimum=1,
         maximum=100 * 1024 * 1024,
     )
-    max_file_bytes = _normalize_limit(entrypoint.get("max_file_bytes"), default=10485760, minimum=1)
-    max_files = _normalize_limit(entrypoint.get("max_files"), default=4, minimum=0)
+    max_file_bytes = workflow_upload_max_bytes()
+    max_files = _normalize_limit(entrypoint.get("max_files"), default=4, minimum=0, maximum=32)
+    is_multipart = _content_type_base(request) == MULTIPART_FORM_DATA_VALUE
+    transport_max_bytes = max_body_bytes
+    if is_multipart:
+        transport_max_bytes += workflow_upload_total_bytes(max_files, max_file_bytes)
     try:
         _enforce_content_type_policy(
             _normalize_allowed_content_types(entrypoint.get("allowed_content_types_jsonb")),
             request,
         )
-        _enforce_content_length_limit(request, max_body_bytes=max_body_bytes)
+        _enforce_content_length_limit(request, max_body_bytes=transport_max_bytes)
     except RequestPolicyError as exc:
         return _failure(
             request=request,
@@ -377,9 +389,9 @@ async def _admit_transport_request(
         try:
             try:
                 async with asyncio.timeout(max(0.001, float(_BODY_READ_TIMEOUT_SECONDS))):
-                    if _content_type_base(request) == MULTIPART_FORM_DATA_VALUE:
+                    if is_multipart:
                         staged_body, raw_body_sha256 = await _stage_request_body_with_cap(
-                            request, max_body_bytes=max_body_bytes
+                            request, max_body_bytes=transport_max_bytes
                         )
                         await _install_staged_request_replay(request, staged_body)
                     else:
@@ -442,6 +454,7 @@ async def _admit_transport_request(
             raw_body=raw_body,
             raw_body_sha256=raw_body_sha256,
             staged_body=staged_body,
+            max_body_bytes=max_body_bytes,
             max_file_bytes=max_file_bytes,
             max_files=max_files,
             auth_mode=auth_mode,
@@ -529,6 +542,19 @@ async def _parse_transport_payload(
             }
             form_data = await request.form(**multipart_limits)
             try:
+                file_bytes = sum(
+                    item.size or 0
+                    for _, item in form_data.multi_items()
+                    if isinstance(item, UploadFile)
+                )
+                if file_bytes > workflow_upload_total_bytes(max_files, max_file_bytes):
+                    raise RequestPolicyError("Uploaded files exceed size limit", status_code=413)
+                if staged_body is not None:
+                    body_size = os.fstat(staged_body.fileno()).st_size
+                    if body_size - file_bytes > admitted.max_body_bytes:
+                        raise RequestPolicyError(
+                            REQUEST_BODY_EXCEEDS_SIZE_LIMIT_VALUE, status_code=413
+                        )
                 form_fields, staged_files = await _stage_multipart_files(
                     form_data=form_data,
                     max_file_bytes=max_file_bytes,

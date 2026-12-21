@@ -1987,7 +1987,7 @@ def test_execute_connector_step_blocks_reflected_connection_secrets(
             "core.application.extensions.response_envelope.process_project_state_updates"
         ) as process_state_updates,
         patch(
-            "core.application.orchestration.connector_extension_runtime._persist_connection_session_update"
+            "core.application.orchestration.connector_connection._persist_connection_session_update"
         ) as persist_session_update,
         patch(
             "core.infrastructure.extension_runtime.extension_invocation_audit.log_host_extension_invocation"
@@ -2091,7 +2091,7 @@ def test_execute_connector_step_blocks_reflected_workflow_secret_inputs(
             "core.application.extensions.response_envelope.process_project_state_updates"
         ) as process_state_updates,
         patch(
-            "core.application.orchestration.connector_extension_runtime._persist_connection_session_update"
+            "core.application.orchestration.connector_connection._persist_connection_session_update"
         ) as persist_session_update,
         patch(
             "core.infrastructure.extension_runtime.extension_invocation_audit.log_host_extension_invocation"
@@ -4049,7 +4049,7 @@ def test_external_effect_connector_post_start_exception_confirms_timeout_and_ded
             side_effect=finalizer_effect,
         ),
         patch(
-            "core.application.orchestration.connector_extension_runtime._persist_connection_session_update",
+            "core.application.orchestration.connector_connection._persist_connection_session_update",
             side_effect=persist_session_effect,
         ),
         patch(

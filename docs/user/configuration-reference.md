@@ -88,12 +88,12 @@ Attachment and agent file settings are deployment-level.
 
 | Variable | Purpose | Typical default |
 |---|---|---|
-| `FS_ATTACHMENT_MAX_SIZE_BYTES` | Maximum size per general attachment or browser workflow run upload. | `20971520` (20 MiB) |
+| `FS_ATTACHMENT_MAX_SIZE_BYTES` | Maximum size per general attachment. | `20971520` (20 MiB) |
 | `FS_ATTACHMENT_MAX_FILES` | Maximum files per request for general attachments and browser workflow run uploads. | `10` |
 | `FS_ALLOWED_ATTACHMENT_MIMES` | Comma-separated MIME allowlist. | Images, PDF, Office, text, CSV, octet-stream. |
 | `FS_ALLOWED_ATTACHMENT_EXTENSIONS` | Comma-separated extension allowlist. | `.png,.jpg,.jpeg,.webp,.gif,.pdf,.xlsx,.xls,.docx,.txt,.md,.csv` |
 | `FS_WORKFLOW_FILE_USE_ATTACHMENT_ALLOWLIST` | Set to `1` to enforce both attachment allowlists for declared workflow file and file-list inputs and their saved test samples. | `0` |
-| `FS_WORKFLOW_TEST_FILE_MAX_BYTES` | Maximum size of a file saved as a workflow input test sample. | `52428800` (50 MiB) |
+| `FS_WORKFLOW_UPLOAD_MAX_BYTES` | Maximum bytes per workflow input file for HTTP API and MCP launches, browser runs, test samples and incoming webhooks. | `52428800` (50 MiB) |
 | `FS_AGENT_TEXT_FILE_EXTENSIONS` | Comma-separated suffixes eligible for UTF-8 text fallback. An empty value uses the default. | `txt,md,markdown,json,xml,csv,tsv,yaml,yml,rtf` |
 | `FS_AGENT_FILE_INLINE_MAX_CHARS` | Text fallback characters supplied whole in the task message, summed across a step's files. The rest are paged, and `0` pages all fallback text files. | `2000000` |
 | `FS_AGENT_FILE_PAGE_CHARS` | Characters one `read_agent_file` page returns for a text file too large to attach whole. | `20000` |
@@ -106,8 +106,13 @@ independently. Set the switch to `1` to enforce a list even when its values matc
 the defaults. General attachments always use the general allowlists. ZIP
 inspection and upload size and count limits still apply.
 
-The workflow launch API and MCP enforce a separate 1 MiB decoded total for all
-files on a request.
+Set `FS_WORKFLOW_UPLOAD_MAX_BYTES` in the installation's `.env` and recreate
+the affected services to apply the change. The setting accepts 1 through
+104857600 bytes. Upgrade existing configurations by moving any customized
+`FS_WORKFLOW_TEST_FILE_MAX_BYTES` value to the new key. API and MCP launches
+also apply this limit to the sum of decoded file bytes in one request. Allow
+room for base64 and JSON in any external proxy's
+request-body budget. A single 50 MiB upload uses roughly 67 MiB on the wire.
 
 The agent text settings apply when the selected provider uses UTF-8 fallback.
 For native file inputs, agents can send original bytes up to 5 MiB per file and
@@ -119,8 +124,8 @@ Incoming workflow webhooks also have per-entrypoint limits:
 | Webhook setting | Purpose | Default |
 |---|---|---|
 | `allowed_content_types` | Request content types allowed for this webhook. | JSON, multipart, form, text. |
-| `max_body_bytes` | Maximum request body. | `46137344` |
-| `max_file_bytes` | Maximum uploaded file size. | `10485760` |
+| `max_body_bytes` | Maximum request body bytes. For multipart uploads, this covers bytes outside the file contents, including part headers. | `46137344` |
+| `max_file_bytes` | Effective upload limit returned by the API. Legacy request values are accepted for compatibility. | `FS_WORKFLOW_UPLOAD_MAX_BYTES` |
 | `max_files` | Maximum uploaded file count. | `4` |
 | `source_restrictions.exact_ips` | Exact IP allowlist. | empty |
 | `source_restrictions.cidrs` | CIDR allowlist. | empty |

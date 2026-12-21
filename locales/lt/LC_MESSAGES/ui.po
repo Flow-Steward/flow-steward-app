@@ -21477,6 +21477,9 @@ msgstr "Nepavyko patikrinti šio šablono"
 msgid "react.workflows.weather_summary"
 msgstr "Orų suvestinė"
 
+msgid "react.workflows.webhook_multipart_limits"
+msgstr "Multipart failų dydį riboja bendras diegimo darbo eigų įkėlimo limitas. Užklausos turinio limitas taikomas kitiems laukams ir multipart antraštėms."
+
 msgid "react.workflows.webhook_count_many"
 msgstr "webhook"
 

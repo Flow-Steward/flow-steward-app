@@ -21162,6 +21162,9 @@ msgstr "We couldn't check this template"
 msgid "react.workflows.weather_summary"
 msgstr "Weather summary"
 
+msgid "react.workflows.webhook_multipart_limits"
+msgstr "Multipart file sizes follow the installation's workflow upload limit. Max body bytes covers the other fields and multipart headers."
+
 msgid "react.workflows.webhook_count_many"
 msgstr "webhooks"
 

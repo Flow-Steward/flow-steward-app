@@ -34,7 +34,7 @@ from core.application.registry.workflow_operator_form_checks import (
     prepare_operator_settings_for_save,
 )
 from core.application.registry.workflow_operator_form_model import OPERATOR_SETTING
-from core.infrastructure.config.workflow_file_limits import workflow_test_file_max_bytes
+from core.infrastructure.config.workflow_file_limits import workflow_upload_max_bytes
 from core.application.workflows.workflow_activation_service import (
     WorkflowActivationValidationError,
     toggle_workflow_enabled,
@@ -779,7 +779,7 @@ def set_workflow_input_sample_file(
     """Attach or replace the test-run file of a file input."""
     db, account_id, author = _sample_file_scope(request, workflow_id)
     # One byte past the limit is enough to refuse it without reading the rest.
-    body = file.file.read(workflow_test_file_max_bytes() + 1)
+    body = file.file.read(workflow_upload_max_bytes() + 1)
     try:
         result = _workflow_sample_file_service(db).set_sample_file(
             workflow_id=workflow_id,
