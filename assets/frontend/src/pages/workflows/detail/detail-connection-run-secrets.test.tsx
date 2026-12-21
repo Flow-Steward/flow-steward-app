@@ -50,7 +50,7 @@ describe("ConnectionRunSecrets", () => {
   });
 
   it("stays out of the way when the workflow has no input to choose", () => {
-    renderPicker({ inputs: [input({ type: "string" }), input({ defaultConfigured: true }), input({ catalogSecretId: "s1" })] });  // pragma: allowlist secret - workflow input name
+    renderPicker({ inputs: [input({ type: "string" }), input({ defaultConfigured: true }), input({ catalogSecretId: "s1" })] });
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });
 

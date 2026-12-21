@@ -17,12 +17,13 @@ from core.application.extensions.secret_reflection import (
 )
 from core.application.orchestration.connector_connection import (
     ConnectionResolutionError,
-    _apply_extension_connection_updates,
     _build_runtime_connection_target,
     _connection_id_from_binding,
     _is_validation_only_test_mode,
     _load_extension_project_state_for_target,
     _operation_declares_connection_ref,
+    _persist_connection_session_update,
+    _strip_connection_session_updates,
     _test_mode_connection_failure,
     connection_resolution_retry_facts,
 )
@@ -871,19 +872,54 @@ def _dispatch_extension_runtime(
             )
 
             invocation = external_effect_output_finalization_exception_invocation()
+    if invocation.get("status") == "succeeded" and not suppressed_test_mode and not secret_exposure:
+        try:
+            from core.application.extensions.response_envelope import (
+                discard_connection_writes,
+                process_project_state_updates,
+            )
+
+            if run_credentials.supplied:
+                discard_connection_writes(invocation)
+            process_project_state_updates(
+                invocation,
+                extension=extension,
+                extension_id=resolved_extension_id or ext_id or install_id,
+                db=bl,
+                account_id=str(runtime_context.get("account_id") or "").strip(),
+                project_id=str(runtime_context.get("project_id") or "").strip(),
+                connection_id=str((runtime_connection or {}).get("connection_id") or "").strip()
+                or None,
+                actor_id=str(runtime_context.get("actor_id") or "").strip() or None,
+            )
+        except Exception as exc:
+            logger.warning("failed to process extension project-state updates: %s", exc)
+            invocation = {
+                **invocation,
+                "status": "failed",
+                "detail": "project_state_update_failed",
+                "errors": [
+                    *list(invocation.get("errors") or []),
+                    {"code": "project_state_update_failed", "message": str(exc)},
+                ],
+            }
     if not secret_exposure:
-        invocation = _apply_extension_connection_updates(
-            bl,
-            invocation=invocation,
-            extension=extension,
-            extension_id=resolved_extension_id or ext_id or install_id,
-            runtime_context=runtime_context,
-            runtime_connection=runtime_connection,
-            connection_binding=connection_binding,
-            run_credentials=run_credentials,
-            persist_project_state=not suppressed_test_mode,
-            fail_closed=bool(external_effect_id),
-        )
+        try:
+            if not run_credentials.supplied:
+                _persist_connection_session_update(
+                    bl,
+                    runtime_connection=runtime_connection,
+                    connection_binding=dict(connection_binding or {}),
+                    invocation=invocation,
+                    fail_closed=bool(external_effect_id),
+                )
+            _strip_connection_session_updates(invocation)
+        except Exception:
+            from core.application.extensions.external_effects import (
+                external_effect_session_persistence_exception_invocation,
+            )
+
+            invocation = external_effect_session_persistence_exception_invocation()
     if str(invocation.get("status") or "").strip().lower() != "succeeded":
         _cleanup_prepared_output_grants(grant_plane, prepared_grants)
         produced_artifacts = []
