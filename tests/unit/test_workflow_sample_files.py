@@ -448,14 +448,14 @@ def test_deleting_the_workflow_deletes_its_test_files_only() -> None:
 
 
 def test_the_test_file_limit_comes_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("FS_WORKFLOW_TEST_FILE_MAX_BYTES", "2048")
+    monkeypatch.setenv("FS_WORKFLOW_UPLOAD_MAX_BYTES", "2048")
     service = WorkflowSampleFileService(_Repository(_workflow()), _Plane())
 
     with pytest.raises(WorkflowSampleFileError) as error:
         _attach(service, body=b"x" * 2049)
 
     assert error.value.code == "workflow_sample_file_too_large"
-    assert "FS_WORKFLOW_TEST_FILE_MAX_BYTES" in str(error.value)
+    assert "FS_WORKFLOW_UPLOAD_MAX_BYTES" in str(error.value)
     assert _attach(service, body=b"x" * 2048)["sample_file"]["size_bytes"] == 2048
 
 

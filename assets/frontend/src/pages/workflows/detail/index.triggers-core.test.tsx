@@ -789,9 +789,7 @@ it("keeps workflow settings drawer bound to workflow metadata instead of the sel
     fireEvent.change(screen.getByRole("spinbutton", { name: "Max body bytes" }), {
       target: { value: "2048" },
     });
-    fireEvent.change(screen.getByRole("spinbutton", { name: "Max file bytes" }), {
-      target: { value: "8192" },
-    });
+    expect(screen.queryByRole("spinbutton", { name: "Max file bytes" })).not.toBeInTheDocument();
     fireEvent.change(screen.getByRole("spinbutton", { name: "Max files" }), {
       target: { value: "3" },
     });
@@ -837,7 +835,6 @@ it("keeps workflow settings drawer bound to workflow metadata instead of the sel
           "text/plain",
         ],
         max_body_bytes: 2048,
-        max_file_bytes: 8192,
         max_files: 3,
         idempotency_mode: "none",
         response_mode: "ok",

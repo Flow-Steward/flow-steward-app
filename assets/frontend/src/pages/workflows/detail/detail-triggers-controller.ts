@@ -66,7 +66,6 @@ export function useWorkflowTriggersController(ctx: Record<string, any>) {
   const [webhookAllowedContentTypesDraft, setWebhookAllowedContentTypesDraft] =
     useState<string[]>(["application/json"]);
   const [webhookMaxBodyBytesDraft, setWebhookMaxBodyBytesDraft] = useState("1048576");
-  const [webhookMaxFileBytesDraft, setWebhookMaxFileBytesDraft] = useState("10485760");
   const [webhookMaxFilesDraft, setWebhookMaxFilesDraft] = useState("4");
   // A new webhook accepts requests without an Idempotency-Key header, as the
   // server's default does: GitHub, Stripe and Shopify never send one.
@@ -307,7 +306,6 @@ export function useWorkflowTriggersController(ctx: Record<string, any>) {
     setWebhookImportedSigningSecretDraft("");
     setWebhookAllowedContentTypesDraft(["application/json"]);
     setWebhookMaxBodyBytesDraft("1048576");
-    setWebhookMaxFileBytesDraft("10485760");
     setWebhookMaxFilesDraft("4");
     setWebhookIdempotencyModeDraft("none");
     setWebhookResponseModeDraft("accepted");
@@ -340,7 +338,6 @@ export function useWorkflowTriggersController(ctx: Record<string, any>) {
         : ["application/json"],
     );
     setWebhookMaxBodyBytesDraft(firstStringFromUnknownValue([webhook.max_body_bytes, 1048576]));
-    setWebhookMaxFileBytesDraft(firstStringFromUnknownValue([webhook.max_file_bytes, 10485760]));
     setWebhookMaxFilesDraft(firstStringFromUnknownValue([webhook.max_files, 4]));
     setWebhookIdempotencyModeDraft(
       firstStringFromUnknownValue([webhook.idempotency_mode, "none"]) || "none",
@@ -474,7 +471,6 @@ export function useWorkflowTriggersController(ctx: Record<string, any>) {
         },
         allowed_content_types: webhookAllowedContentTypesDraft,
         max_body_bytes: Number.parseInt(webhookMaxBodyBytesDraft, 10) || 1048576,
-        max_file_bytes: Number.parseInt(webhookMaxFileBytesDraft, 10) || 10485760,
         max_files: Number.parseInt(webhookMaxFilesDraft, 10) || 4,
         idempotency_mode: webhookIdempotencyModeDraft || "none",
         response_mode: webhookResponseModeDraft || "accepted",
@@ -546,8 +542,6 @@ export function useWorkflowTriggersController(ctx: Record<string, any>) {
             allowed_content_types: webhookAllowedContentTypesDraft,
             max_body_bytes:
               Number.parseInt(webhookMaxBodyBytesDraft, 10) || 1048576,
-            max_file_bytes:
-              Number.parseInt(webhookMaxFileBytesDraft, 10) || 10485760,
             max_files: Number.parseInt(webhookMaxFilesDraft, 10) || 4,
             idempotency_mode: webhookIdempotencyModeDraft || "none",
             response_mode: webhookResponseModeDraft || "accepted",
@@ -950,7 +944,6 @@ export function useWorkflowTriggersController(ctx: Record<string, any>) {
     setWebhookImportedSigningSecretDraft,
     setWebhookInputMappingDraft,
     setWebhookMaxBodyBytesDraft,
-    setWebhookMaxFileBytesDraft,
     setWebhookMaxFilesDraft,
     setWebhookResponseModeDraft,
     setWebhookSecretDirectionDraft,
@@ -981,7 +974,6 @@ export function useWorkflowTriggersController(ctx: Record<string, any>) {
     webhookMappingHint,
     webhookMappingPlaceholder,
     webhookMaxBodyBytesDraft,
-    webhookMaxFileBytesDraft,
     webhookMaxFilesDraft,
     webhookResponseModeDraft,
     webhookSourceCidrsDraft,

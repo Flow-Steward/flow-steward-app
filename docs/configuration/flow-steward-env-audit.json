@@ -12303,7 +12303,7 @@
     "variable_name": "FS_WORKFLOW_TEMPLATE_CATALOG_URL"
   },
   {
-    "canonical_name": "FS_WORKFLOW_TEST_FILE_MAX_BYTES",
+    "canonical_name": "FS_WORKFLOW_UPLOAD_MAX_BYTES",
     "code_read_locations": [
       "infra/docker/docker-compose.compact.yaml",
       "infra/docker/docker-compose.prod.yaml",
@@ -12320,12 +12320,12 @@
       "production",
       "local_development"
     ],
-    "notes": "Largest test file that can be attached to a workflow file input for test runs (range 1024 .. 1073741824).",
+    "notes": "Maximum bytes per workflow input file uploaded through API, MCP, browser, test samples or incoming webhooks (range 1 .. 104857600).",
     "owning_subsystem": "attachments",
     "required": false,
     "retired_alias_names": [],
     "secret": false,
-    "variable_name": "FS_WORKFLOW_TEST_FILE_MAX_BYTES"
+    "variable_name": "FS_WORKFLOW_UPLOAD_MAX_BYTES"
   },
   {
     "canonical_name": "FS_WORKLOAD_PAUSE_ACTIVE_JOBS",

@@ -700,8 +700,9 @@ Pass `files=[{"input_name": "source_file", "filename": "inventory.csv",
 "mime_type": "text/csv", "content_base64": "c2t1LHF1YW50aXR5CkExLDcK"}]`
 to `workflow_trigger`; keep file fields out of `payload`. The example carries
 actual CSV bytes (`sku,quantity` and `A1,7`), not a server path or an artifact ID.
-The transport accepts up to 10 files and 1 MiB of decoded bytes in total;
-configured attachment type/size limits also apply. Base64 must be strict, with
+The transport accepts up to 10 files. Their combined decoded bytes must fit
+the installation's `FS_WORKFLOW_UPLOAD_MAX_BYTES` limit (50 MiB by default).
+Configured attachment type and count policies also apply. Base64 must be strict, with
 no whitespace. A `file` input takes exactly one upload; a list-of-files input
 (`type: array` with `items.type: file`) takes one entry per file with the same
 `input_name`, in order, within its `min_items`/`max_items`. The server
@@ -1656,8 +1657,9 @@ list its workflows with `workflow_list(project_name)`, and inspect
 workflow and provide missing required inputs. Only then call
 `workflow_trigger(project_name, workflow_id, payload=..., files=...)`. For required
 `file` inputs, collect the actual file and send its strict base64 bytes through
-`files` with the declared `input_name`, filename and MIME type (10 files, 1 MiB
-decoded total). Filenames, URLs and invented artifact handles are not uploads.
+`files` with the declared `input_name`, filename and MIME type. Up to 10 files
+can share the decoded-byte budget configured by `FS_WORKFLOW_UPLOAD_MAX_BYTES`.
+Supply file bytes for each upload.
 External webhook invocation belongs to CRM/ERP, forms, and other event providers.
 
 | Area | Tool signature | Use |

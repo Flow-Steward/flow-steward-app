@@ -126,7 +126,6 @@ export function WorkflowTriggersSurface({
     setWebhookImportedSigningSecretDraft,
     setWebhookInputMappingDraft,
     setWebhookMaxBodyBytesDraft,
-    setWebhookMaxFileBytesDraft,
     setWebhookMaxFilesDraft,
     setWebhookResponseModeDraft,
     setWebhookSecretDirectionDraft,
@@ -156,7 +155,6 @@ export function WorkflowTriggersSurface({
     webhookInputMappingDraft,
     webhookMappingPlaceholder,
     webhookMaxBodyBytesDraft,
-    webhookMaxFileBytesDraft,
     webhookMaxFilesDraft,
     webhookResponseModeDraft,
     webhookSourceCidrsDraft,
@@ -864,14 +862,10 @@ export function WorkflowTriggersSurface({
               ))}
             </div>
           </div>
-          <div className="grid gap-2 sm:grid-cols-3">
+          <div className="grid gap-2 sm:grid-cols-2">
             <label className="block text-xs fs-ink-secondary">
               <span>{t("react.workflows.max_body_bytes", "Max body bytes")}</span>
               <input className="fs-input mt-1 w-full" onChange={(event) => setWebhookMaxBodyBytesDraft(event.target.value)} type="number" value={webhookMaxBodyBytesDraft} />
-            </label>
-            <label className="block text-xs fs-ink-secondary">
-              <span>{t("react.workflows.max_file_bytes", "Max file bytes")}</span>
-              <input className="fs-input mt-1 w-full" onChange={(event) => setWebhookMaxFileBytesDraft(event.target.value)} type="number" value={webhookMaxFileBytesDraft} />
             </label>
             <label className="block text-xs fs-ink-secondary">
               <span>{t("react.workflows.max_files", "Max files")}</span>
@@ -879,7 +873,7 @@ export function WorkflowTriggersSurface({
             </label>
           </div>
           <p className="workflow-triggers-help">
-            {t("react.workflows.file_limits_multipart_only", "File limits apply only when multipart/form-data is allowed.")}</p>
+            {t("react.workflows.webhook_multipart_limits", "Multipart file sizes follow the installation's workflow upload limit. Max body bytes covers the other fields and multipart headers.")}</p>
           <div className="grid gap-2 sm:grid-cols-2">
             <label className="block text-xs fs-ink-secondary">
               <span>{t("react.workflows.idempotency_mode", "Idempotency mode")}</span>

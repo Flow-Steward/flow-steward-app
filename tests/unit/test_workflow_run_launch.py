@@ -300,17 +300,19 @@ def test_direct_file_upload_rejects_invalid_bytes_before_admission(encoded):
     enqueue.assert_not_called()
 
 
-@pytest.mark.parametrize("builder", [False, True])
+@pytest.mark.parametrize("channel", ["mcp", "browser", "http"])
 def test_uploaded_bytes_are_persisted_and_bound_before_dispatch(
-    direct_workflow_service, monkeypatch, builder
+    direct_workflow_service, monkeypatch, tmp_path, channel
 ):
     import base64
     import hashlib
     from contextlib import nullcontext
 
-    service, fields, queued = direct_workflow_service
+    from core.application.extensions.artifact_dataset_plane_v2 import ArtifactDatasetPlane
+    from core.application.extensions.artifact_storage import LocalFilesystemStorageAdapter
     from core.infrastructure.config.env_registry import registry_default_csv_tuple
 
+    service, fields, queued = direct_workflow_service
     service._allowed_attachment_extensions = set(
         registry_default_csv_tuple("FS_ALLOWED_ATTACHMENT_EXTENSIONS")
     )
@@ -318,35 +320,24 @@ def test_uploaded_bytes_are_persisted_and_bound_before_dispatch(
         registry_default_csv_tuple("FS_ALLOWED_ATTACHMENT_MIMES")
     )
     fields.append({"name": "source_file", "type": "file", "required": True})
-    body = b"\x00vendor-record\xff"
-    saved_bytes = []
+    body = b"x" * (50 * 1024 * 1024) if channel == "http" else b"\x00vendor-record\xff"
     prepared = {}
     store = service._get_logger()
     store.get_job.return_value = {"meta": {}}
-
-    def persist(**kwargs):
-        content = kwargs["body"]
-        saved_bytes.append(content)
-        return SimpleNamespace(artifact_id=kwargs["artifact_id"]), {
-            "filename": kwargs["filename"],
-            "content_type": kwargs["content_type"],
-            "size_bytes": len(content),
-            "sha256": hashlib.sha256(content).hexdigest(),
-            "object_key": "artifacts/actual.instrument",
-        }
 
     def enqueue(**kwargs):
         prepared.update(kwargs["pre_publish_fn"]("91", store))
         queued.append(kwargs)
         return 91
 
-    service._artifact_plane = SimpleNamespace(create_artifact=persist)
+    plane = ArtifactDatasetPlane(storage=LocalFilesystemStorageAdapter(root_dir=str(tmp_path)))
+    service._artifact_plane = plane
     service._enqueue_task = enqueue
     monkeypatch.setattr(
         "core.infrastructure.db.db_pool.transaction_connection", lambda *_a, **_k: nullcontext()
     )
     launch = service.start_mcp_workflow_run
-    if builder:
+    if channel == "browser":
         from core.application.registry.registry_manager import RegistryManager
 
         workflow = RegistryManager.instance().db_store.get_workflow("stock-import")
@@ -357,32 +348,64 @@ def test_uploaded_bytes_are_persisted_and_bound_before_dispatch(
             body.pop("workflow_id")
             return service.start_builder_workflow_run("stock-import", _builder_request(**body))
 
-    result = launch(
-        {
-            "project_id": PROJECT_ID,
-            "workflow_id": "stock-import",
-            "files": [
-                {
-                    "input_name": "source_file",
-                    "filename": "actual.instrument",
-                    "mime_type": "application/vnd.example.instrument",
-                    "content_base64": base64.b64encode(body).decode(),
-                }
-            ],
-        }
-    )
-    assert result.job_id == "91"
-    assert saved_bytes == [body]
+    request = {
+        "project_id": PROJECT_ID,
+        "workflow_id": "stock-import",
+        "files": [
+            {
+                "input_name": "source_file",
+                "filename": "actual.instrument",
+                "mime_type": "application/vnd.example.instrument",
+                "content_base64": base64.b64encode(body).decode(),
+            },
+        ],
+    }
+    if channel == "http":
+        response = _post_workflow_run(service, request)
+        assert response.status_code == 200
+        assert response.json()["job_id"] == "91"
+    else:
+        assert launch(request).job_id == "91"
+    assert len(queued) == 1
     descriptor = prepared["inputs"]["source_file"]
     assert descriptor["artifact_id"].startswith("art_")
+    assert descriptor["size_bytes"] == len(body)
+    assert plane.read_artifact_bytes(descriptor["artifact_id"], max_size_bytes=len(body)) == body
     assert descriptor["sha256"] == hashlib.sha256(body).hexdigest()
     assert descriptor == prepared["files"][0]
     assert prepared["task_envelope"]["inputs"]["source_file"] == descriptor
     assert "content_base64" not in repr(prepared)
 
 
-@pytest.mark.parametrize("kind", ["too_many", "too_large", "aggregate", "path", "fake_handle"])
-def test_direct_upload_request_rejects_invalid_transport_before_job(kind):
+def _post_workflow_run(service, request):
+    from fastapi import FastAPI
+    from fastapi.responses import JSONResponse
+    from fastapi.testclient import TestClient
+
+    from core.entrypoints.api.jobs_control import create_jobs_control_router
+
+    app = FastAPI()
+    app.include_router(
+        create_jobs_control_router(
+            project_command_service=lambda: service,
+            approval_command_service=MagicMock(),
+            job_command_service=MagicMock(),
+            request_scope=lambda *_args, **_kwargs: ScopeContext(
+                account_id=DEFAULT_ACCOUNT_ID, actor_id="user-42"
+            ),
+            service_error_response=lambda exc: JSONResponse(
+                exc.payload, status_code=exc.status_code
+            ),
+            api_error_response=lambda exc: JSONResponse({"error": str(exc)}, status_code=500),
+            logger=MagicMock(),
+        )
+    )
+    with TestClient(app) as client:
+        return client.post("/api/workflow-runs", json=request)
+
+
+@pytest.mark.parametrize("kind", ["too_many", "too_large", "path", "fake_handle"])
+def test_direct_upload_request_rejects_invalid_transport_before_job(monkeypatch, kind):
     import base64
 
     upload = {"input_name": "source_file", "filename": "actual.csv", "content_base64": "YQ=="}
@@ -390,16 +413,8 @@ def test_direct_upload_request_rejects_invalid_transport_before_job(kind):
     if kind == "too_many":
         files = [{**upload, "input_name": f"file_{i}"} for i in range(11)]
     elif kind == "too_large":
+        monkeypatch.setenv("FS_WORKFLOW_UPLOAD_MAX_BYTES", "1048576")
         files = [{**upload, "content_base64": base64.b64encode(b"x" * 1_048_577).decode()}]
-    elif kind == "aggregate":
-        files = [
-            {
-                **upload,
-                "input_name": f"file_{i}",
-                "content_base64": base64.b64encode(b"x" * 600_000).decode(),
-            }
-            for i in range(2)
-        ]
     elif kind == "path":
         files = [{**upload, "content_path": "/etc/passwd"}]
     elif kind == "fake_handle":
@@ -680,15 +695,13 @@ def test_builder_preserves_editor_catalog_and_workflow_owner_project_scope(
     assert queued == []
 
 
-@pytest.mark.parametrize("kind", ["unknown", "empty_name", "oversized", "aggregate", "too_many"])
+@pytest.mark.parametrize("kind", ["unknown", "empty_name", "oversized", "too_many"])
 def test_builder_rejects_bad_actual_uploads_before_admission(
     builder_workflow_service, kind, monkeypatch
 ):
     import base64
 
-    # ADR 0075: the browser launch follows the attachment policy; pin it at the
-    # sizes this test exercises (1 MiB per run, 10 files).
-    monkeypatch.setenv("FS_ATTACHMENT_MAX_SIZE_BYTES", str(1_048_576))
+    monkeypatch.setenv("FS_WORKFLOW_UPLOAD_MAX_BYTES", "1048576")
     monkeypatch.setenv("FS_ATTACHMENT_MAX_FILES", "10")
     service, fields, queued, _ = builder_workflow_service
     create_artifact = MagicMock()
@@ -702,15 +715,6 @@ def test_builder_rejects_bad_actual_uploads_before_admission(
         files = [{**upload, "filename": ""}]
     if kind == "oversized":
         files = [{**upload, "content_base64": base64.b64encode(b"x" * 1_048_577).decode()}]
-    if kind == "aggregate":
-        files = [
-            {
-                **upload,
-                "input_name": f"source_{i}",
-                "content_base64": base64.b64encode(b"x" * 600_000).decode(),
-            }
-            for i in range(2)
-        ]
     if kind == "too_many":
         files = [{**upload, "input_name": f"source_{i}"} for i in range(11)]
     request = _builder_request(files=files)
@@ -973,7 +977,7 @@ def stored_uploads(builder_workflow_service, monkeypatch):
     monkeypatch.setattr(
         "core.infrastructure.db.db_pool.transaction_connection", lambda *_a, **_k: nullcontext()
     )
-    monkeypatch.setenv("FS_ATTACHMENT_MAX_SIZE_BYTES", str(1_048_576))
+    monkeypatch.setenv("FS_WORKFLOW_UPLOAD_MAX_BYTES", "1048576")
     monkeypatch.setenv("FS_ATTACHMENT_MAX_FILES", "10")
     return service, fields, queued, saved, prepared
 

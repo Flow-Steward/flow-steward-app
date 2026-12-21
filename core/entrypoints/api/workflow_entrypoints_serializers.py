@@ -3,6 +3,8 @@ from typing import Any, Literal
 from fastapi import Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from core.infrastructure.config.workflow_file_limits import workflow_upload_max_bytes
+
 from .workflow_entrypoints_common import (
     APPLICATION_JSON_VALUE,
     _isoformat,
@@ -50,9 +52,7 @@ def _serialize_workflow_entrypoint(
         "max_body_bytes": _normalize_limit(
             entrypoint.get("max_body_bytes"), default=46137344, minimum=1, maximum=104857600
         ),
-        "max_file_bytes": _normalize_limit(
-            entrypoint.get("max_file_bytes"), default=10485760, minimum=1
-        ),
+        "max_file_bytes": workflow_upload_max_bytes(),
         "max_files": _normalize_limit(entrypoint.get("max_files"), default=4, minimum=0),
         "idempotency_mode": str(entrypoint.get("idempotency_mode") or "none").strip() or "none",
         "response_mode": _normalize_response_mode(entrypoint.get("response_mode")),
@@ -164,7 +164,7 @@ class WorkflowEntrypointCreateRequest(BaseModel):
     source_restrictions: dict[str, Any] = Field(default_factory=dict)
     allowed_content_types: list[str] = Field(default_factory=lambda: [APPLICATION_JSON_VALUE])
     max_body_bytes: int = Field(default=46137344, ge=1, le=104857600)
-    max_file_bytes: int = Field(default=10485760, ge=1, le=104857600)
+    max_file_bytes: int = Field(default=10485760, ge=1, le=104857600, deprecated=True)
     max_files: int = Field(default=4, ge=0, le=32)
     idempotency_mode: Literal["none", "header"] = "none"
     response_mode: Literal["accepted", "ok", "no_content"] = "accepted"
@@ -193,7 +193,7 @@ class WorkflowEntrypointUpdateRequest(BaseModel):
     source_restrictions: dict[str, Any] | None = None
     allowed_content_types: list[str] | None = None
     max_body_bytes: int | None = Field(default=None, ge=1, le=104857600)
-    max_file_bytes: int | None = Field(default=None, ge=1, le=104857600)
+    max_file_bytes: int | None = Field(default=None, ge=1, le=104857600, deprecated=True)
     max_files: int | None = Field(default=None, ge=0, le=32)
     idempotency_mode: Literal["none", "header"] | None = None
     response_mode: Literal["accepted", "ok", "no_content"] | None = None
