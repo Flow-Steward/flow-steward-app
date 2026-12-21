@@ -137,6 +137,9 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
   const [workspaceOptions, setWorkspaceOptions] = useState<WorkspaceOption[]>([]);
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [workspaceError, setWorkspaceError] = useState("");
+  // Whether the workspace list answered once (or failed): until then the stored
+  // selection may be stale, and the menu waits rather than showing another workspace.
+  const [workspacesSettled, setWorkspacesSettled] = useState(false);
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState(() => readStoredWorkspaceId());
   const approvalsRealtimeRefreshTimer = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
   const searchPanelOpenRef = useRef(false);
@@ -194,6 +197,7 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
       setWorkspaceOptions([]);
       setWorkspaceError("");
       setWorkspaceLoading(false);
+      setWorkspacesSettled(true);
       return;
     }
     setWorkspaceLoading(true);
@@ -212,6 +216,7 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
     } finally {
       if (workspaceLoadSequence.current === requestSequence) {
         setWorkspaceLoading(false);
+        setWorkspacesSettled(true);
       }
     }
   }, [canListWorkspaces, t]);
@@ -281,9 +286,10 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
   const hasRegistryAccess = isAdmin || !auth.session?.user;
   const sectionsView = Boolean(auth.session?.user) && !isAdmin;
   const sectionNavigationQuery = useQuery({
-    queryKey: queryKeys.operatorSections,
-    queryFn: fetchOperatorSections,
-    enabled: sectionsView,
+    // The menu follows the workspace switcher: the projects of that workspace only.
+    queryKey: [...queryKeys.operatorSections, selectedWorkspaceId],
+    queryFn: () => fetchOperatorSections(selectedWorkspaceId),
+    enabled: sectionsView && workspacesSettled,
     staleTime: 60_000,
   });
   const currentAccountId = firstStringFromUnknownValue([auth.session?.user?.account_id, auth.session?.account_memberships?.[0]?.account_id, ""]).trim();

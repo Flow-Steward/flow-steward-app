@@ -4,8 +4,10 @@ import type { JobReview } from "./review-model";
 import type { OperatorSectionDetail, OperatorSectionItem } from "./types";
 
 /** The caller's menu: published workflows per project, sorted by project then title. */
-export async function fetchOperatorSections(): Promise<OperatorSectionItem[]> {
-  const payload = await fetchJson<{ sections?: OperatorSectionItem[] }>("/api/v2/projects/sections");
+/** The menu of the workspace the person is in; every workspace when none is given. */
+export async function fetchOperatorSections(workspaceId = ""): Promise<OperatorSectionItem[]> {
+  const suffix = workspaceId.trim() ? `?workspace_id=${encodeURIComponent(workspaceId.trim())}` : "";
+  const payload = await fetchJson<{ sections?: OperatorSectionItem[] }>(`/api/v2/projects/sections${suffix}`);
   return Array.isArray(payload?.sections) ? payload.sections : [];
 }
 

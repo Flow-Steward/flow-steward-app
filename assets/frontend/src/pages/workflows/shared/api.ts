@@ -28,6 +28,8 @@ export type WorkflowListItem = {
   portability?: WorkflowExportPolicy;
   extensions?: Array<{ extension_id: string; display_name: string }>;
   updated_at?: string;
+  /** Listed by no project: shared by the company, shown in every workspace. */
+  shared?: boolean;
   [key: string]: unknown;
 };
 
@@ -479,13 +481,19 @@ export async function fetchWorkflows({
   enabledOnly,
   search,
   summary = false,
+  workspaceId = "",
 }: {
   enabledOnly: boolean;
   search: string;
   /** Leave out each definition body (steps, groups, settings): for name lookups and filters. */
   summary?: boolean;
+  /** Keep the workflows this workspace's projects list and the shared ones. */
+  workspaceId?: string;
 }) {
   const params = new URLSearchParams();
+  if (workspaceId.trim()) {
+    params.set("workspace_id", workspaceId.trim());
+  }
   if (enabledOnly) {
     params.set("enabled_only", "true");
   }

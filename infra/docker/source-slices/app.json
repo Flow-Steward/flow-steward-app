@@ -1242,6 +1242,7 @@
     "core/application/workflows/workflow_wait_event_rules.py",
     "core/application/workflows/workflow_webhook_creation_service.py",
     "core/application/workflows/workflow_where_used.py",
+    "core/application/workflows/workflow_workspace_scope.py",
     "core/application/workspaces/__init__.py",
     "core/application/workspaces/service.py",
     "core/entrypoints/admin/__init__.py",

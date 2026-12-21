@@ -71,6 +71,9 @@ function workflowUnavailableReason(workflow: WorkflowListItem, t: I18nContextVal
   return reason || t("react.workflows.this_workflow_is_currently_unavailable", "This workflow is currently unavailable.");
 }
 
+/** The project filter's value for the workflows no project lists. */
+const SHARED_PROJECT_FILTER = "__shared";
+
 /** `projects` is null for a reader who cannot see the registry: no project field then. */
 function localizedWORKFLOW_FILTER_FIELDS(
   projects: ReadonlyArray<{ id: string; name: string }> | null,
@@ -81,7 +84,10 @@ function localizedWORKFLOW_FILTER_FIELDS(
     ...(projects ? [{
       key: "project",
       label: t("events.columns.project", "Project"),
-      options: projects.map((project) => ({ value: project.id, label: project.name })),
+      options: [
+        { value: SHARED_PROJECT_FILTER, label: t("react.workflows.shared_workflows", "Shared") },
+        ...projects.map((project) => ({ value: project.id, label: project.name })),
+      ],
     }] : []),
     {
       key: "status",
@@ -318,7 +324,10 @@ export function WorkflowsListPage() {
   const [cloneSource, setCloneSource] = useState<string | null>(null);
   // A form dialog opens on its first field, not on the close button.
   const createIdRef = useRef<HTMLInputElement | null>(null);
-  const pageProjectId = searchParams.get("project_id")?.trim() || "";
+  const projectFilterValue = searchParams.get("project_id")?.trim() || "";
+  // "Shared" is a filter value, never a project: creating or importing gets no project.
+  const sharedOnly = projectFilterValue === SHARED_PROJECT_FILTER;
+  const pageProjectId = sharedOnly ? "" : projectFilterValue;
   const createForm = useCreateWorkflowForm(pageProjectId);
   // The catalog dialog's tab lives in the URL with its filters, so a link to it
   // reopens the same selection.
@@ -365,8 +374,8 @@ export function WorkflowsListPage() {
   const catalogTabShown = canReadRegistry && catalogConfigured;
 
   const workflowsQuery = useQuery({
-    queryKey: [...queryKeys.workflowsList({ search: deferredSearch, enabledOnly }), projectFilter.accountId],
-    queryFn: () => fetchWorkflows({ enabledOnly, search: deferredSearch, summary: true }),
+    queryKey: [...queryKeys.workflowsList({ search: deferredSearch, enabledOnly }), projectFilter.accountId, projectFilter.workspaceId],
+    queryFn: () => fetchWorkflows({ enabledOnly, search: deferredSearch, summary: true, workspaceId: projectFilter.workspaceId }),
     enabled: canReadRegistry,
     refetchOnMount: "always",
   });
@@ -387,8 +396,9 @@ export function WorkflowsListPage() {
   }, [allWorkflows]);
   const workflows = useMemo(() => allWorkflows.filter((workflow) =>
     (projectFilter.workflowIds === null || projectFilter.workflowIds.has(workflowIdFromRow(workflow))) &&
+    (!sharedOnly || workflow.shared === true) &&
     (selectedExtensionIds.size === 0 || workflow.extensions?.some((extension) => selectedExtensionIds.has(extension.extension_id))),
-  ), [allWorkflows, projectFilter.workflowIds, selectedExtensionIds]);
+  ), [allWorkflows, projectFilter.workflowIds, selectedExtensionIds, sharedOnly]);
   const workflowRows = useMemo(
     () =>
       workflows.map((workflow, index) => {
@@ -406,9 +416,11 @@ export function WorkflowsListPage() {
           display_name: workflow.display_name || workflowId,
           description: unavailableReason || firstStringFromUnknownValue([workflow.description, t("react.workflows.display_no_description", "No description")]),
           enabled_label: statusLabel(workflow, unavailableReason),
-          projects_label: (projectFilter.projectsByWorkflow.get(workflowId) ?? [])
-            .map((project) => project.name)
-            .join(", ") || "—",
+          projects_label: workflow.shared === true
+            ? t("react.workflows.shared_workflows", "Shared")
+            : (projectFilter.projectsByWorkflow.get(workflowId) ?? [])
+              .map((project) => project.name)
+              .join(", ") || "—",
           source_label: workflowSourceLabel(protectedWorkflow, extensionOwned, t),
           source_detail: workflowSourceDetail(extensionOwned, workflowSourceExtension(portability).label, t),
           full_export_allowed: Boolean(portability.full_export_allowed),
@@ -602,9 +614,8 @@ export function WorkflowsListPage() {
             canManage={canManageWorkflows}
             onCreate={openCreate}
             onImport={() => {
-              const projectId = searchParams.get("project_id")?.trim() || "";
-              const importPath = projectId
-                ? `/registry/workflows/import?project_id=${encodeURIComponent(projectId)}`
+              const importPath = pageProjectId
+                ? `/registry/workflows/import?project_id=${encodeURIComponent(pageProjectId)}`
                 : "/registry/workflows/import";
               ignoreAsyncResult(navigate(importPath));
             }}
@@ -682,7 +693,7 @@ export function WorkflowsListPage() {
                 if (key === "extension") updateParams({ extensionFilter: value });
               }}
               onClear={() => updateParams({ statusFilter: "", projectId: "", extensionFilter: "" })}
-              values={{ project: pageProjectId, status: statusFilter, extension: extensionFilter }}
+              values={{ project: projectFilterValue, status: statusFilter, extension: extensionFilter }}
             />
             <DsSearchInput
               aria-label={t("react.workflows.search_workflows_variant_e827cf3e", "Search workflows")}

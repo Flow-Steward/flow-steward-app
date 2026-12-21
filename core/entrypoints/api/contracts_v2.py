@@ -383,10 +383,19 @@ def create_api_contracts_v2_router(
         response_model=ApiV2OperatorSectionsEnvelopeView,
         response_description="The operator and viewer menu of (project, workflow) sections.",
     )
-    def api_v2_operator_sections(request: Request):
-        """ADR 0075: published workflows in each project the caller can see."""
+    def api_v2_operator_sections(
+        request: Request,
+        workspace_id: Annotated[str, Query(max_length=64)] = "",
+    ):
+        """ADR 0075: published workflows in each project the caller can see.
+
+        ``workspace_id`` keeps the projects of that workspace (the menu of the
+        workspace the person is in); without it every visible project is listed.
+        """
         try:
-            sections = project_query_service().list_operator_sections(scope=request_scope(request))
+            sections = project_query_service().list_operator_sections(
+                scope=request_scope(request, workspace_id=workspace_id.strip() or None)
+            )
         except ServiceError as exc:
             return _service_error(exc, kind="list", resource="operator-sections")
         except Exception as exc:

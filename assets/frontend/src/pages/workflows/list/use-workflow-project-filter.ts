@@ -85,6 +85,7 @@ export function useWorkflowProjectFilter(projectId: string, enabled: boolean) {
 
   return {
     accountId,
+    workspaceId,
     projects,
     projectsByWorkflow,
     selectedProject,

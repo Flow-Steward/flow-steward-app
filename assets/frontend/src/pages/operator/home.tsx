@@ -6,15 +6,17 @@ import { DsAlert, PageContainer } from "@/components/shared/design-system";
 import { PageLoadingState } from "@/components/shared/page-loading-state";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { queryKeys } from "@/lib/query/keys";
+import { useSelectedWorkspaceId } from "@/lib/utils/use-selected-workspace-id";
 
 import { fetchOperatorSections } from "./api";
 
 /** An operator's or viewer's landing page: the first section, or why there is none. */
 export function OperatorSectionsHomePage() {
   const { t } = useI18n();
+  const workspaceId = useSelectedWorkspaceId();
   const sections = useQuery({
-    queryKey: queryKeys.operatorSections,
-    queryFn: fetchOperatorSections,
+    queryKey: [...queryKeys.operatorSections, workspaceId],
+    queryFn: () => fetchOperatorSections(workspaceId),
     staleTime: 60_000,
   });
   if (sections.isLoading) {

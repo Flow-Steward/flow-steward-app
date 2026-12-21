@@ -14932,6 +14932,9 @@ msgstr "Tiekėjo A kasdienis importas"
 msgid "react.workflows.schedule_name_required"
 msgstr "Suteikite tvarkaraščiui pavadinimą, kad jo vykdymus būtų galima atskirti."
 
+msgid "react.workflows.shared_workflows"
+msgstr "Bendros"
+
 msgid "react.workflows.snapshot_mode"
 msgstr "Palyginimo paskirtis"
 

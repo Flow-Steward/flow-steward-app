@@ -223,6 +223,24 @@ class RegistryDBStoreWorkflowsMixin:
             )
             return [dict(r) for r in cur.fetchall()]
 
+    def list_workflow_workspace_links(self, *, account_id: str | None = None) -> list[dict]:
+        """``{workflow_id, workspace_id}`` of every active link of a workflow to a live project.
+
+        A workflow listed by no project appears in no row: it is shared by the company.
+        """
+        with self._cursor() as cur:
+            cur.execute(
+                """SELECT DISTINCT pw.workflow_id, p.workspace_id::text AS workspace_id
+                    FROM project_workflows pw
+                    JOIN projects p ON p.id = pw.project_id
+                    WHERE pw.account_id = %s
+                      AND pw.enabled = true
+                      AND pw.deleted_at IS NULL
+                      AND p.deleted_at IS NULL""",
+                (workflow_owner(account_id),),
+            )
+            return [dict(r) for r in cur.fetchall()]
+
     def save_project_workflows(
         self,
         project_id: str,

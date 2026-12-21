@@ -18,6 +18,10 @@ from core.application.registry.projected_artifact_rows import (
     projection_aware_catalog_rows,
 )
 from core.application.workflows.workflow_portability_common import IMPORT_CACHE_REFRESH_WARNING
+from core.application.workflows.workflow_workspace_scope import (
+    scope_rows_to_workspace,
+    workflow_workspaces,
+)
 from core.application.workflows.workflow_template_catalog_create import (
     resolve_portable_extensions,
 )
@@ -61,8 +65,13 @@ def list_workflows(
     enabled_only: Annotated[bool, Query()] = False,
     search: Annotated[str | None, Query()] = None,
     view: Annotated[Literal["full", "summary"], Query()] = "full",
+    workspace_id: Annotated[str | None, Query(max_length=64)] = None,
 ):
-    """List all workflows; ``view=summary`` leaves out each definition body."""
+    """List all workflows; ``view=summary`` leaves out each definition body.
+
+    Each row says whether it is ``shared`` (listed by no project). ``workspace_id``
+    keeps the workflows that workspace's projects list and the shared ones.
+    """
     scope = _request_scope(request)
     db = _get_db()
     visible_ids = _registry_workflow_read_ids(db, scope)
@@ -115,6 +124,9 @@ def list_workflows(
             visible_ids is None or item.get("workflow_id") in visible_ids
         ) and _workflow_visible_to_scope(scope, item):
             visible_rows.append(item)
+    visible_rows = scope_rows_to_workspace(
+        visible_rows, workflow_workspaces(db, scope.account_id), workspace_id
+    )
     associations = portability.list_catalog_extension_associations(
         visible_rows, account_id=scope.account_id
     )

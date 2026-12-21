@@ -14725,6 +14725,9 @@ msgstr "Supplier A daily import"
 msgid "react.workflows.schedule_name_required"
 msgstr "Give the schedule a name, so its runs can be told apart."
 
+msgid "react.workflows.shared_workflows"
+msgstr "Shared"
+
 msgid "react.workflows.snapshot_mode"
 msgstr "Comparison purpose"
 
