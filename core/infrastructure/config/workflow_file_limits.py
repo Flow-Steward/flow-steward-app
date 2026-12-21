@@ -1,4 +1,4 @@
-"""Operator-owned size limits for files that workflows make and test with."""
+"""Operator-owned size limits for workflow input and output files."""
 
 from __future__ import annotations
 
@@ -27,10 +27,10 @@ def base64_file_max_bytes() -> int:
     )
 
 
-def workflow_test_file_max_bytes() -> int:
-    """Largest test file an operator can attach to a workflow's file input."""
+def workflow_upload_max_bytes() -> int:
+    """Maximum decoded size of one uploaded workflow input file."""
     return _bounded_bytes(
-        "FS_WORKFLOW_TEST_FILE_MAX_BYTES", fallback=50 * _MIB, minimum=1024, maximum=1024 * _MIB
+        "FS_WORKFLOW_UPLOAD_MAX_BYTES", fallback=50 * _MIB, minimum=1, maximum=100 * _MIB
     )
 
 
@@ -53,23 +53,23 @@ def _bounded_count(name: str, *, fallback: int, maximum: int) -> int:
     return max(0, min(maximum, value))
 
 
-def browser_run_upload_limits() -> dict[str, int]:
-    """Files a person uploads to start a real run from the browser (ADR 0075).
+def workflow_upload_total_bytes(max_files: int, max_file_bytes: int) -> int:
+    """Bound the combined file payload in one upload request."""
+    return min(max_file_bytes * max_files, 1024 * _MIB)
 
-    The deployment's attachment policy owns these numbers: the same
-    `FS_ATTACHMENT_MAX_SIZE_BYTES` and `FS_ATTACHMENT_MAX_FILES` that admission
-    checks per file. Zero keeps its existing meaning: no limit. Test files have
-    their own budget and are not used here.
-    """
-    max_file_bytes = _bounded_count(
-        "FS_ATTACHMENT_MAX_SIZE_BYTES", fallback=20 * _MIB, maximum=1024 * _MIB
-    )
+
+def workflow_run_upload_limits(*, transport_max_files: int = 0) -> dict[str, int]:
+    """The limits enforced by a run request and displayed to browser users."""
+    max_file_bytes = workflow_upload_max_bytes()
     max_files = _bounded_count("FS_ATTACHMENT_MAX_FILES", fallback=10, maximum=1000)
-    # The policy limits each file and the count, as task attachments do; the run
-    # total follows from them, so four 6 MB pages fit a 20 MB policy. Zero on
-    # either side means no limit there, so no total either.
+    if transport_max_files:
+        max_files = min(max_files or transport_max_files, transport_max_files)
+    # API/MCP launches buffer the entire JSON request. Keep their combined
+    # decoded budget at the configured per-file limit.
     max_total_bytes = (
-        min(max_file_bytes * max_files, 1024 * _MIB) if max_file_bytes and max_files else 0
+        max_file_bytes
+        if transport_max_files
+        else workflow_upload_total_bytes(max_files, max_file_bytes)
     )
     return {
         "max_file_bytes": max_file_bytes,
@@ -80,7 +80,8 @@ def browser_run_upload_limits() -> dict[str, int]:
 
 __all__ = [
     "base64_file_max_bytes",
-    "browser_run_upload_limits",
     "file_preview_max_bytes",
-    "workflow_test_file_max_bytes",
+    "workflow_run_upload_limits",
+    "workflow_upload_max_bytes",
+    "workflow_upload_total_bytes",
 ]

@@ -20,8 +20,8 @@ from core.application.settings.date_time_format import stored_date_format, store
 from core.application.settings.feature_endpoints import entitled_feature_endpoints
 from core.infrastructure.config.installation_mode import installation_mode
 from core.infrastructure.config.workflow_file_limits import (
-    browser_run_upload_limits,
     file_preview_max_bytes,
+    workflow_run_upload_limits,
 )
 
 
@@ -447,7 +447,7 @@ def create_api_app_bootstrap_router(
                 # policy the server enforces, instead of a fixed size. ADR 0080: a
                 # file over the preview limit is offered as a download only.
                 "limits": {
-                    "run_upload": browser_run_upload_limits()
+                    "run_upload": workflow_run_upload_limits()
                     if include_authenticated_metadata
                     else {},
                     "file_preview": {"max_bytes": file_preview_max_bytes()}

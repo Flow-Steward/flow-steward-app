@@ -9,7 +9,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
-from core.application.auth.scope_contracts import scope_granted
+from core.application.auth.scope_contracts import EXACT_ONLY_SCOPES, scope_granted
 
 
 class ResolvedPrincipal(BaseModel):
@@ -320,7 +320,11 @@ def enforce_token_scope_within_caller_authority(
     the principal minting it. This enforces subset/intersection semantics:
 
     * **Scopes** — an ``admin`` (or ``admin:all``-bearing) caller may grant any
-      scope. A *scope-restricted* caller (PAT / machine token / service account,
+      scope, with one exception: a token hands out an exact-only scope
+      (``secrets:write``, ``secrets:bind``) only when it holds that scope itself.
+      ``admin:all`` does not grant those scopes (ADR 0057), so it cannot issue
+      them either; an administrator signed in interactively can. A
+      *scope-restricted* caller (PAT / machine token / service account,
       whose persisted scopes are the downstream trust basis) may only grant
       scopes it effectively holds: every requested scope must pass
       :func:`scope_granted` against the caller's own scope set (so wildcard
@@ -343,6 +347,11 @@ def enforce_token_scope_within_caller_authority(
     ``None`` is treated as having no authority and may grant nothing.
     """
     is_admin = _caller_is_admin(caller)
+
+    if _caller_is_scope_restricted(caller):
+        missing = EXACT_ONLY_SCOPES - principal_scopes(caller)
+        if missing.intersection(_normalized_requested_scopes(requested_scopes)):
+            raise TokenAuthorityError("Requested scopes exceed the caller's authority")
 
     if not is_admin and _caller_is_scope_restricted(caller):
         caller_scopes = principal_scopes(caller)

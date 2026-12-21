@@ -21797,6 +21797,9 @@ msgstr "Nepavyko patikrinti šio šablono"
 msgid "react.workflows.weather_summary"
 msgstr "Orų suvestinė"
 
+msgid "react.workflows.webhook_multipart_limits"
+msgstr "Multipart failų dydį riboja bendras diegimo darbo eigų įkėlimo limitas. Užklausos turinio limitas taikomas kitiems laukams ir multipart antraštėms."
+
 msgid "react.workflows.webhook_count_many"
 msgstr "webhook"
 
@@ -31607,6 +31610,12 @@ msgstr "Sukurkite jį ir grįžkite į šį puslapį."
 
 msgid "react.extensions.page_connection.open_setup"
 msgstr "Atidaryti ryšius"
+
+msgid "react.extensions.allowed_values"
+msgstr "Leidžiamos reikšmės: {values}."
+
+msgid "react.extensions.standard_connection_page"
+msgstr "Pridėkite paskyras arba serverius, su kuriais dirba šis plėtinys. Tada darbo eigos žingsniai pasirenka vieną iš jų."
 
 msgid "react.extensions.page_connection.label"
 msgstr "Ryšys"

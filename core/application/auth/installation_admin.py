@@ -37,7 +37,10 @@ from collections.abc import Mapping
 from typing import Any
 
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
-from core.application.auth.principal import principal_type_has_minimum_role
+from core.application.auth.principal import (
+    is_token_scoped_principal,
+    principal_type_has_minimum_role,
+)
 
 #: The account that owns the installation's shared resources (ADR 0020).
 INSTALLATION_ACCOUNT_ID = DEFAULT_ACCOUNT_ID
@@ -96,9 +99,12 @@ def _scope_is_admin(principal: Any) -> bool:
         _text(getattr(principal, "principal_type", "")), "admin"
     ):
         return False
-    # A token acts within its scopes: an admin's token needs ``admin:all``.
+    # A token acts within its scopes: an admin's token needs ``admin:all``. An
+    # interactive session is authorized by its role, whatever scopes it lists.
+    if not is_token_scoped_principal(principal):
+        return True
     token_scopes = frozenset(getattr(principal, "token_scopes", frozenset()) or frozenset())
-    return not token_scopes or "admin:all" in token_scopes
+    return "admin:all" in token_scopes
 
 
 def is_installation_admin(principal: Any) -> bool:

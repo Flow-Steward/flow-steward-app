@@ -1,5 +1,5 @@
 # PostgreSQL state, stores, and public LangGraph checkpoint reads
-langgraph-checkpoint-postgres==3.1.3
+langgraph-checkpoint-postgres==3.3.0
 psycopg[binary]==3.3.3
 
 # Scheduled dispatch and control-loop observability

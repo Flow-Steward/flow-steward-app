@@ -476,6 +476,7 @@ def _scope(principal_type: str, *, token_scopes: frozenset[str] = frozenset(), p
         account_id=DEFAULT_ACCOUNT_ID,
         principal_type=principal_type,
         actor_id=f"{principal_type}-user",
+        auth_source="pat" if token_scopes else "local",
         project_id=project_id,
         token_scopes=token_scopes,
     )

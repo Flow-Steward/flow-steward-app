@@ -11,6 +11,7 @@ from core.application.auth.principal import (
     coerce_optional_project_id,
     coerce_optional_workflow_id,
     coerce_optional_workspace_id,
+    is_token_scoped_principal,
     principal_allowed_project_ids,
     principal_allowed_workflow_ids,
     principal_allowed_workspace_ids,
@@ -41,6 +42,9 @@ class ScopeContext(BaseModel):
     allowed_workspace_ids: frozenset[str] = frozenset()
     allowed_project_ids: frozenset[str] = frozenset()
     allowed_workflow_ids: frozenset[str] = frozenset()
+    #: The scopes of a token-scoped principal (``is_token_scoped_principal``). Empty for
+    #: a role-authorized one, and also for a token without scopes: never read "empty" as
+    #: "not a token".
     token_scopes: frozenset[str] = frozenset()
     #: The ADR 0076 permissions of a person or a person's token, computed once per
     #: request by the auth middleware; ``None`` for service accounts, extension runtime
@@ -357,7 +361,10 @@ def scope_from_principal(
         allowed_workspace_ids=frozenset(principal_allowed_workspace_ids(principal_dict)),
         allowed_project_ids=frozenset(principal_allowed_project_ids(principal_dict)),
         allowed_workflow_ids=frozenset(principal_allowed_workflow_ids(principal_dict)),
-        token_scopes=frozenset(principal_scopes(principal_dict)),
+        # An interactive session is authorized by its role, whatever scopes it lists.
+        token_scopes=frozenset(principal_scopes(principal_dict))
+        if is_token_scoped_principal(principal_dict)
+        else frozenset(),
         user_timezone=user_tz,
         permissions=_permission_keys((principal_dict or {}).get("permissions")),
         project_permissions=_project_permission_keys(

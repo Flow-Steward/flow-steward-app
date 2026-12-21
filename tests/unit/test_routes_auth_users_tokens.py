@@ -1487,6 +1487,61 @@ def test_pat_creation_allows_scopes_within_restricted_caller_authority() -> None
     assert any(token.get("label") == "within-authority" for token in bl.pats)
 
 
+def _admin_token_caller() -> dict:
+    return {
+        "id": 75,
+        "username": "admin@example.com",
+        "roles": ["admin"],
+        "auth_source": "pat",
+        "scopes": ["admin:all"],
+        "account_id": "acc-default",
+        "account_memberships": [{"account_id": "acc-default", "is_active": True}],
+    }
+
+
+def test_admin_all_token_cannot_mint_a_personal_token_with_secret_scopes() -> None:
+    bl = _TokenBL()
+    client = _client_with_state(_token_router(bl, auth_user=_admin_token_caller()))
+
+    for scope in ("secrets:write", "secrets:bind"):
+        created = client.post(
+            "/api/auth/tokens",
+            json={"label": "secret-escalation", "scopes": ["admin:all", scope]},
+        )
+        assert created.status_code == 403
+    assert all(token.get("label") != "secret-escalation" for token in bl.pats)
+
+    allowed = client.post("/api/auth/tokens", json={"label": "same", "scopes": ["admin:all"]})
+    assert allowed.status_code == 200
+
+
+def test_admin_all_token_cannot_give_secret_scopes_to_a_service_account() -> None:
+    bl = _TokenBL()
+    client = _client_with_state(_token_router(bl, auth_user=_admin_token_caller()))
+    account = {
+        "service_account_key": "robot-secrets",  # pragma: allowlist secret - account name
+        "display_name": "Robot",
+    }
+
+    refused = client.post(
+        "/api/auth/service-accounts", json={**account, "scopes": ["secrets:bind"]}
+    )
+    assert refused.status_code == 403
+
+    created = client.post("/api/auth/service-accounts", json={**account, "scopes": ["command:*"]})
+    assert created.status_code == 200
+    updated = client.patch(
+        "/api/auth/service-accounts/robot-secrets",
+        json={"display_name": "Robot", "scopes": ["command:*", "secrets:bind"]},
+    )
+    assert updated.status_code == 403
+    token = client.post(
+        "/api/auth/service-accounts/robot-secrets/tokens",
+        json={"label": "secret-escalation", "scopes": ["secrets:write"]},
+    )
+    assert token.status_code == 403
+
+
 def test_service_account_creation_rejects_scopes_beyond_restricted_caller() -> None:
     # CAND-063: even an operator-equivalent service-account caller cannot mint
     # a broader service account than its own scope authority.

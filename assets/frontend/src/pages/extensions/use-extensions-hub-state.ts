@@ -52,6 +52,7 @@ import { stringFromUnknownValue, firstStringFromUnknownValue } from "@/lib/utils
 import { oauthProvidersFromManifest } from "@/pages/extensions/extension-oauth-types";
 import { type OAuthProviderBlockedReason, providerBlockedReason } from "@/pages/extensions/extension-oauth-setup-model";
 import { useI18n } from "@/lib/i18n/useI18n";
+import { withStandardConnectionPage } from "@/pages/extensions/standard-connection-form";
 import { localizeExtensionIdentity, localizeExtensionManifest, localeBundlesFrom } from "@/pages/extensions/extension-locale";
 import {
   fetchExtensionOAuthConfigurations,
@@ -366,7 +367,10 @@ export function useExtensionsHubState() {
       : "",
     [detailExtension, llmProviderInstallId],
   );
-  const manifestPages = useMemo(() => manifestUiPages(localizedManifest), [localizedManifest]);
+  const manifestPages = useMemo(
+    () => withStandardConnectionPage(manifestUiPages(localizedManifest), localizedManifest, t),
+    [localizedManifest, t],
+  );
   const oauthProviderSetupPages = useMemo(
     () => new Map(
       listFromUnknown(objectOrEmpty(manifestQuery.data).oauth_providers)

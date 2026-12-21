@@ -394,6 +394,11 @@ class ProjectCommandServiceCoreMixin:
     def _validated_attachment_rows(
         self, command: ProjectTaskEnqueueInput, *, declared_files: bool = False
     ) -> list[dict[str, Any]]:
+        from core.infrastructure.config.workflow_file_limits import workflow_upload_max_bytes
+
+        max_file_bytes = (
+            workflow_upload_max_bytes() if declared_files else self._attachment_max_size_bytes
+        )
         attachments = list(command.files or [])
         if self._attachment_max_files > 0 and len(attachments) > self._attachment_max_files:
             raise ServiceValidationError(
@@ -458,12 +463,9 @@ class ProjectCommandServiceCoreMixin:
                 content = bytes(attachment.content or b"")
                 content_size = len(content)
                 actual_sha = hashlib.sha256(content).hexdigest()
-            if (
-                self._attachment_max_size_bytes > 0
-                and content_size > self._attachment_max_size_bytes
-            ):
+            if max_file_bytes > 0 and content_size > max_file_bytes:
                 raise ServiceValidationError(
-                    f"File too large: {filename} ({content_size // 1024} KB, max 20 MB)"
+                    f"File too large: {filename} ({content_size} bytes, max {max_file_bytes} bytes)"
                 )
             rows.append(
                 {

@@ -1363,6 +1363,49 @@ describe("ExtensionsHubPage", () => {
     }));
   });
 
+  it("creates a connection for an extension that ships no connection form", async () => {
+    const user = userEvent.setup();
+    mockedFetchExtension.mockResolvedValue({
+      extension_id: "smoke.guardrail.enforcement",
+      install_id: "pi_smoke",
+      display_name: "Smoke Guardrail Enforcement",
+      version: "1.0.1",
+      state: "active",
+      active: true,
+    });
+    mockedFetchExtensionCompiledManifest.mockResolvedValue({
+      account_scope: { scope_type: "project" },
+      connection_types: [{
+        connection_type_id: "example_base",
+        display_name: "Example base",
+        config_schema: { required: ["base_id"], properties: { base_id: { type: "string" } } },
+        secret_schema: { required: ["api_key"], properties: { api_key: { type: "string" } } },
+      }],
+      ui_manifest: { pages: [{ page_id: "about", title: "About", components: [] }] },
+    });
+    mockedCreateProjectConnection.mockResolvedValue({ connection_id: "conn_1" });
+
+    renderPage("/extensions/smoke.guardrail.enforcement?project_id=project-1", "admin");
+
+    await user.click(await screen.findByRole("tab", { name: "Connection" }));
+    const form = await screen.findByRole("form", { name: "Example base" });
+    await user.type(within(form).getByLabelText("Base id"), "app1");
+    await user.type(within(form).getByLabelText("Api key"), "typed-value");
+    await user.click(within(form).getByRole("button", { name: "Create connection" }));
+
+    await waitFor(() => expect(mockedCreateProjectConnection).toHaveBeenCalledWith(
+      "project-1",
+      expect.objectContaining({
+        connection_type: "example_base",
+        display_name: "Example base",
+        connection_config: { base_id: "app1" },
+        extension_install_id: "pi_smoke",
+      }),
+    ));
+    expect(mockedSaveProjectConnectionSecrets)
+      .toHaveBeenCalledWith("project-1", "conn_1", { api_key: "typed-value" });  // pragma: allowlist secret - synthetic input value
+  });
+
   it("names and focuses an exact preserved reconnect without contradicting its lifecycle", async () => {
     mockedFetchExtension.mockResolvedValue({
       extension_id: "smoke.guardrail.enforcement",

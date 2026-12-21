@@ -924,7 +924,7 @@
       "doctor_required": false,
       "secret": false,
       "preserve_existing": true,
-      "default": "flow-steward-app:0.9.39",
+      "default": "flow-steward-app:0.9.42",
       "owner": "images"
     },
     {
@@ -2346,7 +2346,7 @@
       "doctor_required": false,
       "secret": false,
       "preserve_existing": true,
-      "default": "flow-steward-control:0.9.39",
+      "default": "flow-steward-control:0.9.42",
       "owner": "images"
     },
     {
@@ -3513,7 +3513,7 @@
       "doctor_required": false,
       "secret": false,
       "preserve_existing": true,
-      "default": "flow-steward-frontend:0.9.39",
+      "default": "flow-steward-frontend:0.9.42",
       "owner": "images",
       "notes": "Optional development frontend image; production application images already contain the built frontend shell."
     },
@@ -6403,7 +6403,7 @@
       "notes": "Pin both general attachment format lists on declared workflow files and saved test samples. By default only customized dimensions restrict these files."
     },
     {
-      "name": "FS_WORKFLOW_TEST_FILE_MAX_BYTES",
+      "name": "FS_WORKFLOW_UPLOAD_MAX_BYTES",
       "groups": [
         "core_attachment_policy"
       ],
@@ -6417,7 +6417,7 @@
       "preserve_existing": true,
       "default": "52428800",
       "owner": "attachments",
-      "notes": "Largest test file that can be attached to a workflow file input for test runs (range 1024 .. 1073741824)."
+      "notes": "Maximum bytes per workflow input file uploaded through API, MCP, browser, test samples or incoming webhooks (range 1 .. 104857600)."
     },
     {
       "name": "FS_FILE_PREVIEW_MAX_BYTES",
@@ -6931,7 +6931,7 @@
       "doctor_required": false,
       "secret": false,
       "preserve_existing": true,
-      "default": "flow-steward-worker:0.9.39",
+      "default": "flow-steward-worker:0.9.42",
       "owner": "images"
     },
     {
@@ -7326,7 +7326,7 @@
       "doctor_required": false,
       "secret": false,
       "preserve_existing": true,
-      "default": "flow-steward-mcp:0.9.39",
+      "default": "flow-steward-mcp:0.9.42",
       "owner": "images"
     },
     {

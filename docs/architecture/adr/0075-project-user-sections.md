@@ -495,6 +495,9 @@ checked on the existing write routes.
    `FS_WORKFLOW_TEST_FILE_MAX_BYTES` applies to test files;
    real uploads must respect `FS_ATTACHMENT_MAX_SIZE_BYTES`
    and the current policy for attachment count and types.
+   The upload-size policy was subsequently unified under
+   `FS_WORKFLOW_UPLOAD_MAX_BYTES` for workflow input files across all channels.
+   General attachment size, upload count and format policies keep their own settings.
 4. **Run author when the column needs it.** Write the verified
    identity from scope into `jobs.meta`, without taking it from form fields.
    This is display metadata, not a new ownership policy. No migration is needed;

@@ -233,7 +233,7 @@ def _build_runtime_connection_target(
         except Exception:
             session = None
 
-    runtime_payload = {
+    runtime_payload: dict[str, Any] = {
         "connection_id": str(connection.get("connection_id") or "").strip(),
         "account_id": str(connection.get("account_id") or "").strip(),
         "project_id": str(connection.get("project_id") or "").strip(),

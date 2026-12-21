@@ -474,6 +474,66 @@ def test_admin_owned_pat_without_admin_all_cannot_mint_admin_all():
     )
 
 
+def _enforce_scopes(caller: dict, requested_scopes: list[str]) -> None:
+    from core.application.auth.principal import enforce_token_scope_within_caller_authority
+
+    enforce_token_scope_within_caller_authority(
+        caller,
+        requested_scopes=requested_scopes,
+        requested_project_ids=[],
+        requested_workflow_ids=[],
+    )
+
+
+@pytest.mark.parametrize("requested", ["secrets:write", "secrets:bind", " Secrets:Bind "])
+@pytest.mark.parametrize(
+    ("auth_source", "principal_type", "roles"),
+    [
+        ("pat", "admin", ["admin"]),
+        ("oauth", "admin", ["admin"]),
+        ("machine", "service_account", ["operator"]),
+        ("machine", "service_account", ["system_actor"]),
+    ],
+)
+def test_admin_all_token_cannot_mint_an_exact_only_scope(
+    auth_source, principal_type, roles, requested
+):
+    """ADR 0057: `admin:all` does not grant these scopes, so it cannot hand them out."""
+    from core.application.auth.principal import TokenAuthorityError
+
+    caller = {
+        "principal_type": principal_type,
+        "auth_source": auth_source,
+        "roles": roles,
+        "scopes": ["admin:all"],
+    }
+    with pytest.raises(TokenAuthorityError):
+        _enforce_scopes(caller, ["admin:all", requested])
+    _enforce_scopes(caller, ["admin:all", "registry.write"])
+
+
+def test_token_holding_one_exact_only_scope_passes_on_only_that_one():
+    from core.application.auth.principal import TokenAuthorityError
+
+    caller = {
+        "principal_type": "admin",
+        "auth_source": "pat",
+        "roles": ["admin"],
+        "scopes": ["admin:all", "secrets:write"],
+    }
+    _enforce_scopes(caller, ["secrets:write"])
+    with pytest.raises(TokenAuthorityError):
+        _enforce_scopes(caller, ["secrets:write", "secrets:bind"])
+
+
+@pytest.mark.parametrize("auth_source", ["local", "external"])
+def test_signed_in_admin_may_grant_exact_only_scopes(auth_source):
+    _enforce_scopes(
+        {"principal_type": "admin", "auth_source": auth_source, "roles": ["admin"]},
+        ["secrets:write", "secrets:bind"],
+    )
+
+
 def _expiring_token_caller(auth_source: str, *, days: int) -> dict:
     from datetime import UTC, datetime, timedelta
 

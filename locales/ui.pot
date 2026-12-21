@@ -5226,6 +5226,12 @@ msgstr ""
 msgid "react.extensions.page_connection.help"
 msgstr ""
 
+msgid "react.extensions.allowed_values"
+msgstr ""
+
+msgid "react.extensions.standard_connection_page"
+msgstr ""
+
 msgid "react.extensions.page_connection.label"
 msgstr ""
 
@@ -21668,6 +21674,9 @@ msgid "react.workflows.webhook_deleted"
 msgstr ""
 
 msgid "react.workflows.webhook_mapping_by_name"
+msgstr ""
+
+msgid "react.workflows.webhook_multipart_limits"
 msgstr ""
 
 msgid "react.workflows.webhook_preset_custom"

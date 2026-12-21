@@ -1,4 +1,4 @@
-"""Browser runs take real photos under the attachment policy (ADR 0075)."""
+"""Workflow launches share the deployment upload policy."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from core.application.management.command_models_api_inputs import (
     BuilderWorkflowRunInput,
     WorkflowRunInput,
 )
-from core.infrastructure.config.workflow_file_limits import browser_run_upload_limits
+from core.infrastructure.config.workflow_file_limits import workflow_run_upload_limits
 
 PROJECT_ID = "00000000-0000-0000-0000-000000000007"
 _MIB = 1024 * 1024
@@ -41,7 +41,7 @@ def _browser(files: list[dict]) -> BuilderWorkflowRunInput:
 @pytest.fixture
 def policy(monkeypatch):
     def set_policy(*, max_bytes: int, max_files: int = 10) -> None:
-        monkeypatch.setenv("FS_ATTACHMENT_MAX_SIZE_BYTES", str(max_bytes))
+        monkeypatch.setenv("FS_WORKFLOW_UPLOAD_MAX_BYTES", str(max_bytes))
         monkeypatch.setenv("FS_ATTACHMENT_MAX_FILES", str(max_files))
 
     return set_policy
@@ -50,7 +50,7 @@ def policy(monkeypatch):
 def test_limits_come_from_the_attachment_policy(policy) -> None:
     policy(max_bytes=5 * _MIB, max_files=4)
 
-    assert browser_run_upload_limits() == {
+    assert workflow_run_upload_limits() == {
         "max_file_bytes": 5 * _MIB,
         "max_total_bytes": 20 * _MIB,
         "max_files": 4,
@@ -83,7 +83,7 @@ def test_several_pages_each_under_the_policy_are_accepted(policy) -> None:
 
 def test_the_total_follows_from_size_and_count(policy) -> None:
     policy(max_bytes=2 * _MIB, max_files=2)
-    total = browser_run_upload_limits()["max_total_bytes"]
+    total = workflow_run_upload_limits()["max_total_bytes"]
 
     assert total == 4 * _MIB
 
@@ -95,8 +95,8 @@ def test_more_files_than_the_policy_allows_are_refused(policy) -> None:
         _browser([_file("a", 10), _file("b", 10), _file("c", 10)])
 
 
-def test_zero_keeps_its_meaning_of_no_limit(policy) -> None:
-    policy(max_bytes=0, max_files=0)
+def test_zero_file_count_keeps_its_meaning_of_no_count_limit(policy) -> None:
+    policy(max_bytes=2 * _MIB, max_files=0)
 
     request = _browser([_file(f"f{index}", 2 * _MIB) for index in range(12)])
 
@@ -133,15 +133,31 @@ def test_one_oversized_page_refuses_the_run(policy) -> None:
         _browser([_file("pages", 10), _file("pages", 2 * _MIB + 1, filename="big.jpg")])
 
 
-def test_the_api_launch_keeps_its_own_fixed_budget(policy) -> None:
-    """The MCP/API contract is unchanged: a larger policy does not widen it."""
-    policy(max_bytes=50 * _MIB)
+@pytest.mark.parametrize("channel", ["browser", "api_mcp"])
+def test_launch_channels_use_the_same_configured_bytes(policy, channel) -> None:
+    policy(max_bytes=2 * _MIB)
 
-    with pytest.raises(ValidationError):
+    def launch(files: list[dict]):
+        if channel == "browser":
+            return _browser(files)
+        return WorkflowRunInput.model_validate(
+            {"project_id": PROJECT_ID, "workflow_id": "wf", "files": files}
+        )
+
+    request = launch([_file("receipt", 2 * _MIB)])
+    assert len(request.files[0].decoded_content()) == 2 * _MIB
+    with pytest.raises(ValidationError, match="larger than"):
+        launch([_file("receipt", 2 * _MIB + 1)])
+
+
+def test_direct_launch_caps_the_combined_decoded_payload(policy) -> None:
+    policy(max_bytes=8)
+
+    with pytest.raises(ValidationError, match="exceed 8 bytes together"):
         WorkflowRunInput.model_validate(
             {
                 "project_id": PROJECT_ID,
                 "workflow_id": "wf",
-                "files": [_file("receipt", 2 * _MIB)],
+                "files": [_file("a", 5), _file("b", 4)],
             }
         )

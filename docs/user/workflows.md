@@ -1575,15 +1575,14 @@ Configurable webhook settings:
 | `auth_mode` | `shared_secret_header`, `bearer_token`, `basic_auth`, or `hmac_sha256`. |
 | `allowed_content_types` | Accepted request body types, such as JSON, form, multipart, or text. |
 | `source_restrictions` | Exact IPs and CIDR allowlists. |
-| `max_body_bytes` | Maximum request body size. |
-| `max_file_bytes` | Maximum size for each uploaded file. |
+| `max_body_bytes` | Maximum request body bytes, excluding file contents for multipart uploads. |
 | `max_files` | Maximum uploaded file count. |
 | `idempotency_mode` | Duplicate request behavior. |
 | `input_mapping` | Maps webhook payload fields to workflow expected inputs. |
 | `response_mode` | Controls the accepted-response behavior. |
 
-Webhook file uploads are stored through the artifact plane with `run_window`
-retention. Zip uploads are inspected before storage.
+Webhook files use the installation-wide `FS_WORKFLOW_UPLOAD_MAX_BYTES` per-file limit.
+Uploads are stored through the artifact plane with `run_window` retention. Zip uploads are inspected before storage.
 
 ## Template Steps
 

@@ -87,9 +87,17 @@ def test_acting_account_reads_mappings_and_scopes() -> None:
         (_scope(DEFAULT_ACCOUNT_ID), True),
         (_scope(OTHER_ACCOUNT), False),
         (_scope(DEFAULT_ACCOUNT_ID, "operator"), False),
-        (_scope(DEFAULT_ACCOUNT_ID, token_scopes=frozenset({"admin:all"})), True),
-        (_scope(DEFAULT_ACCOUNT_ID, token_scopes=frozenset({"projects:write"})), False),
-        (_scope(OTHER_ACCOUNT, token_scopes=frozenset({"admin:all"})), False),
+        (
+            _scope(DEFAULT_ACCOUNT_ID, auth_source="pat", token_scopes=frozenset({"admin:all"})),
+            True,
+        ),
+        (
+            _scope(
+                DEFAULT_ACCOUNT_ID, auth_source="pat", token_scopes=frozenset({"projects:write"})
+            ),
+            False,
+        ),
+        (_scope(OTHER_ACCOUNT, auth_source="pat", token_scopes=frozenset({"admin:all"})), False),
         (None, False),
     ],
 )

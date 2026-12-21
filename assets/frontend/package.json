@@ -1,7 +1,7 @@
 {
   "name": "@flow-steward/frontend",
   "private": true,
-  "version": "0.9.39",
+  "version": "0.9.42",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -68,7 +68,7 @@
     "tailwindcss": "4.2.2",
     "typescript": "6.0.2",
     "typescript-eslint": "8.58.2",
-    "vite": "8.3.4",
+    "vite": "8.3.7",
     "vitest": "4.1.12"
   },
   "overrides": {
