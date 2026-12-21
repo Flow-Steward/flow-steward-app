@@ -8,7 +8,6 @@ from typing import Any
 from core.application.orchestration.state_paths import StatePathError, parse_state_path
 from core.application.orchestration.step_templating import _TEMPLATE_RE
 from core.application.security.credential_redaction import token_count_key
-from core.application.workflows.run_secret_inputs import SECRET_INPUTS_KEY
 from core.infrastructure.security.secret_reference import is_secret_reference
 
 _SENSITIVE_KEY_MARKERS = (
@@ -97,38 +96,11 @@ def _portable_reference(value: Any) -> bool:
     return match is not None and _portable_state_read(match.group(1).strip())
 
 
-def _input_name(value: Any) -> Any:
-    return value if isinstance(value, str) and _PORTABLE_NAME.fullmatch(value) else _REDACTED
-
-
-def _without_undeclared_secret_inputs(value: Any, declared: frozenset[str]) -> Any:
-    """Mask every mapped input the workflow does not declare.
-
-    Only a declared name is known to be a name. Anything else may be a credential
-    somebody typed in its place.
-    """
-    if isinstance(value, list):
-        return [_without_undeclared_secret_inputs(item, declared) for item in value]
-    if not isinstance(value, dict):
-        return value
-    return {
-        key: (
-            {field: name if name in declared else _REDACTED for field, name in item.items()}
-            if key == SECRET_INPUTS_KEY and isinstance(item, dict)
-            else _without_undeclared_secret_inputs(item, declared)
-        )
-        for key, item in value.items()
-    }
-
-
 def _redact_sensitive(value: Any, *, key: str = "") -> Any:
     # Opaque runtime references can contain ciphertext or local record ids.
     # They are not authored expressions and must never travel in a template.
     if is_secret_reference(value):
         return _REDACTED
-    if key == SECRET_INPUTS_KEY and isinstance(value, dict):
-        # Credential field -> workflow input: two names, no value (ADR 0083).
-        return {str(field): _input_name(name) for field, name in value.items()}
     if _sensitive_key(key):
         if _portable_reference(value):
             return dict(value) if isinstance(value, dict) else value

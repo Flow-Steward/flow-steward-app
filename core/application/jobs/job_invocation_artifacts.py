@@ -17,8 +17,6 @@ _TOKEN_JOB_REPLAY_SNAPSHOT_SCOPE_MISMATCH = "job.replay_snapshot_scope_mismatch"
 _TOKEN_JOB_REPLAY_SNAPSHOT_DIGEST_MISMATCH = "job.replay_snapshot_digest_mismatch"
 
 REPLAY_SNAPSHOT_KIND = "job_replay_snapshot"
-#: What ``jobs.meta.replay_snapshot`` becomes once the run's credential is erased.
-ERASED_REPLAY_POINTER = {"status": "erased"}
 INVOCATION_ARTIFACT_VERSION = 1
 INVOCATION_PROJECTION_MAX_BYTES = 16 * 1024
 INVOCATION_ARTIFACT_READ_MAX_BYTES = 64 * 1024 * 1024
@@ -92,9 +90,9 @@ _REPLAY_POINTER_FIELDS = frozenset(
 class JobReplaySnapshotError(ValueError):
     """Fail-closed replay validation error with a stable public code."""
 
-    def __init__(self, code: str, message: str = ""):
+    def __init__(self, code: str):
         self.code = str(code)
-        super().__init__(message or self.code)
+        super().__init__(self.code)
 
 
 def _canonical_bytes(value: Any) -> bytes:
@@ -487,12 +485,6 @@ def reserve_replay_snapshot_artifact() -> dict[str, str]:
 def _required_pointer(pointer: Any, *, kind: str) -> dict[str, Any]:
     if not isinstance(pointer, dict) or not pointer:
         raise JobReplaySnapshotError("job.replay_snapshot_absent")
-    if pointer == ERASED_REPLAY_POINTER:
-        raise JobReplaySnapshotError(
-            "job.run_credential_erased",
-            "This run used a credential that was supplied for it and is now erased. "
-            "Start a new run and supply the credential again.",
-        )
     if set(pointer) != _REPLAY_POINTER_FIELDS:
         raise JobReplaySnapshotError(_TOKEN_JOB_REPLAY_SNAPSHOT_PARTIAL)
     artifact_id = pointer.get("artifact_id")
@@ -654,7 +646,6 @@ def load_replay_snapshot(
 
 
 __all__ = [
-    "ERASED_REPLAY_POINTER",
     "INVOCATION_ARTIFACT_VERSION",
     "INVOCATION_PROJECTION_MAX_BYTES",
     "MAX_WORKFLOW_SECRET_REF_FINGERPRINTS",

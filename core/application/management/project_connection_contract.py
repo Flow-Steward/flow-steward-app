@@ -8,7 +8,6 @@ from typing import Any
 
 from core.application.management.command_services_common import _json_schema_validate_value
 from core.application.management.errors import ServiceValidationError
-from core.application.workflows.run_secret_inputs import RUN_SUPPLIED_KEY, run_supplied_fields
 
 logger = logging.getLogger(__name__)
 
@@ -114,40 +113,7 @@ class ProjectConnectionContract:
 
         if errors:
             raise ServiceValidationError("; ".join(errors[:8]))
-        payload: dict[str, Any] = {"refs": sanitized} if sanitized else {}
-        run_supplied = self._requested_run_supplied_fields(
-            normalized, existing_normalized, platform_names=platform_names
-        )
-        if run_supplied:
-            payload[RUN_SUPPLIED_KEY] = run_supplied
-        return payload
-
-    def _requested_run_supplied_fields(
-        self, requested: dict[str, Any], existing: dict[str, Any], *, platform_names: set[str]
-    ) -> list[str]:
-        """The fields this connection expects from each run (ADR 0083).
-
-        A request that does not name the list keeps the saved one, so an ordinary
-        edit never turns such a connection into one that looks complete.
-        """
-        if RUN_SUPPLIED_KEY not in requested:
-            return list(run_supplied_fields(existing))
-        raw = requested[RUN_SUPPLIED_KEY]
-        if not isinstance(raw, list) or not all(
-            isinstance(item, str) and item.strip() for item in raw
-        ):
-            raise ServiceValidationError("secret_refs.run_supplied: expected a list of fields")
-        fields = list(run_supplied_fields(requested))
-        owned = [
-            name
-            for name in fields
-            if self._is_internal_secret_ref_name(name) or name in platform_names
-        ]
-        if owned:
-            raise ServiceValidationError(
-                f"secret_refs.run_supplied: {', '.join(owned)} is owned by the OAuth connection"
-            )
-        return fields
+        return {"refs": sanitized} if sanitized else {}
 
     def _requested_catalog_bindings(
         self,
@@ -212,10 +178,7 @@ class ProjectConnectionContract:
 
             require_secret_bind(scope)
             refs.update({field: field for field in catalog_bindings})
-        payload: dict[str, Any] = {"refs": refs} if refs else {}
-        if run_supplied := run_supplied_fields(sanitized_secret_refs):
-            payload[RUN_SUPPLIED_KEY] = list(run_supplied)
-        return payload
+        return {"refs": refs} if refs else {}
 
     @staticmethod
     def _bind_catalog_choices(
@@ -283,8 +246,6 @@ class ProjectConnectionContract:
         if catalog_fields:
             # Bindings are changed only by the catalog, never by a connection update.
             merged_payload["catalog"] = dict(existing_catalog or {})
-        if run_supplied := run_supplied_fields(merged):
-            merged_payload[RUN_SUPPLIED_KEY] = list(run_supplied)
         return merged_payload
 
     def _sanitize_public_secret_values(
@@ -596,7 +557,6 @@ class ProjectConnectionContract:
         *,
         schema: dict[str, Any],
         secret_refs: list[str],
-        run_supplied: tuple[str, ...] = (),
     ) -> list[str]:
         errors: list[str] = []
         if not schema:
@@ -628,9 +588,7 @@ class ProjectConnectionContract:
         allowed_keys = {str(key or "").strip() for key in properties_map if str(key or "").strip()}
         provided_keys = set(secret_refs)
 
-        for unknown_key in sorted(set(run_supplied) - allowed_keys):
-            errors.append(f"secret_refs.run_supplied: unknown secret '{unknown_key}'")
-        for missing_key in sorted(required_keys - provided_keys - set(run_supplied)):
+        for missing_key in sorted(required_keys - provided_keys):
             errors.append(f"secret_refs: missing required secret '{missing_key}'")
 
         additional_properties = schema.get("additionalProperties", True)
@@ -686,17 +644,13 @@ class ProjectConnectionContract:
                 path="connection_config",
                 errors=errors,
             )
-        run_supplied = run_supplied_fields(raw_secret_refs)
         if secrets_schema:
             errors.extend(
                 self._validate_secret_refs_schema(
                     schema=secrets_schema,
                     secret_refs=normalized_secret_refs,
-                    run_supplied=run_supplied,
                 )
             )
-        elif run_supplied:
-            errors.append("secret_refs.run_supplied: this connection has no secret fields")
 
         if errors:
             detail = "; ".join(errors[:8]).strip()

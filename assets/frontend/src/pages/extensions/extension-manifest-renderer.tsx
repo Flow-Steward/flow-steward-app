@@ -18,8 +18,6 @@ import {
   stringListFromUnknown,
   objectOrEmpty,
   storedSecretChoiceKey,
-  connectionRunSuppliedFields,
-  runSuppliedChoiceKey,
   stringFrom,
   valueAtPath,
   visibleIfRows,
@@ -415,7 +413,6 @@ export function renderManifestComponent(
       // OAuth grant values belong to the platform, never to the catalog.
       if (oauthConnection || !fieldPath || !manifestFieldIsSecret(field, secretFieldPaths)) return rendered;
       const choiceKey = storedSecretChoiceKey(fieldPath);
-      const runSuppliedKey = runSuppliedChoiceKey(fieldPath);
       return (
         <ConnectionStoredSecretField
           boundSecretId={connectionCatalogBindings(objectOrEmpty(selectedRow).secret_refs)[fieldPath] ?? ""}
@@ -424,10 +421,6 @@ export function renderManifestComponent(
           fieldLabel={stringFrom(field.label || fieldPath)}
           key={`${fieldPath}-with-catalog`}
           onChoose={(secretId) => context.onFieldChange(componentId, choiceKey, secretId)}
-          onRunSuppliedChange={(next) => context.onFieldChange(componentId, runSuppliedKey, next)}
-          runSupplied={runSuppliedKey in effectiveValues
-            ? Boolean(effectiveValues[runSuppliedKey])
-            : connectionRunSuppliedFields(objectOrEmpty(selectedRow).secret_refs).includes(fieldPath)}
         >
           {rendered}
         </ConnectionStoredSecretField>

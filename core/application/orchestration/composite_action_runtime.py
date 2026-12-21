@@ -18,7 +18,6 @@ from core.application.extensions.composite_action_resolution import (
     InstalledComposites,
     installed_composites_for_store,
 )
-from core.application.workflows.run_secret_inputs import SECRET_INPUTS_KEY
 from core.application.workflows.workflow_action_contract import (
     ACTION_CONFIG_KEY,
     ACTION_CONNECTIONS_KEY,
@@ -168,13 +167,6 @@ def plan_action_invoke(
     connections: dict[str, str] = {}
     for slot in action.implementation.connections:
         binding = bindings.get(slot.slot) or {}
-        if dict(binding).get(SECRET_INPUTS_KEY):
-            # The implementation's own steps would use the saved credential.
-            raise ActionRuntimeError(
-                "action_run_credential_unsupported",
-                f"Action '{ref.action_id}' is implemented by a workflow and cannot use a "
-                "connection credential supplied with the run",
-            )
         connection_id = _text(binding.get("connection_id"))
         parent_slot = _text(binding.get(SLOT_BINDING_KEY))
         if not connection_id and parent_slot:

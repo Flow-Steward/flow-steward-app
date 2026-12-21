@@ -6,15 +6,6 @@ import logging
 from typing import Any
 
 from core.application.orchestration.connector_mapping import _to_object
-from core.application.orchestration.run_supplied_credentials import (
-    NO_RUN_CREDENTIALS,
-    RunSuppliedCredentials,
-)
-from core.application.workflows.run_secret_inputs import (
-    connection_secret_schema_fields,
-    run_supplied_fields,
-    without_secret_fields,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -135,56 +126,6 @@ def _connection_session_scope(connection_binding: dict[str, Any]) -> dict[str, A
     return scope
 
 
-def _require_mappable_credentials(
-    connection: dict[str, Any],
-    run_credentials: RunSuppliedCredentials,
-    extension: dict[str, Any] | None,
-) -> None:
-    """Refuse a step whose mapped credential fields cannot decide which account it uses.
-
-    Every refusal here would otherwise end in the saved credential being sent for a
-    run that meant its own (ADR 0083).
-    """
-    if not run_credentials.fields:
-        return
-    declared = connection_secret_schema_fields(
-        extension, str(connection.get("connection_type") or "")
-    )
-    is_oauth = bool(
-        str(connection.get("oauth_provider_id") or "").strip()
-        or _to_object(_to_object(connection.get("connection_config")).get("oauth"))
-    )
-    if declared is None or is_oauth:
-        raise ConnectionResolutionError(
-            "connection_run_secret_unsupported: the credentials of this connection "
-            "cannot come from the run"
-        )
-    unknown = sorted(run_credentials.fields - declared)
-    if unknown:
-        raise ConnectionResolutionError(
-            "connection_run_secret_field_unknown: the connection has no credential "
-            f"field: {', '.join(unknown)}"
-        )
-
-
-def _require_run_credentials_present(
-    connection: dict[str, Any],
-    run_credentials: RunSuppliedCredentials,
-    secrets: dict[str, Any],
-) -> None:
-    """Fail before the call when neither the run nor the connection has a value.
-
-    A connection that expects a field from the run never uses a saved one for it.
-    """
-    missing = {name for name in run_credentials.fields if not str(secrets.get(name) or "").strip()}
-    missing |= set(run_supplied_fields(connection.get("secret_refs"))) - set(run_credentials.values)
-    if missing:
-        raise ConnectionResolutionError(
-            "connection_run_secret_missing: the run supplied no value for "
-            f"{', '.join(sorted(missing))}, and the connection has no value to use instead"
-        )
-
-
 def _build_runtime_connection_target(
     bl: Any,
     *,
@@ -194,8 +135,6 @@ def _build_runtime_connection_target(
     connector_install_id: str = "",
     required_connection_type_ids: frozenset[str] = frozenset(),
     required_oauth_scopes: frozenset[str] = frozenset(),
-    run_credentials: RunSuppliedCredentials = NO_RUN_CREDENTIALS,
-    extension: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     connection_id = _connection_id_from_binding(connection_binding)
     if not connection_id:
@@ -228,13 +167,6 @@ def _build_runtime_connection_target(
     ) or not set(required_oauth_scopes).issubset(normalized_granted_scopes):
         raise ConnectionResolutionError(f"connection_runtime_requirement_failed:{connection_id}")
 
-    _require_mappable_credentials(connection, run_credentials, extension)
-    # The saved values of fields the run supplied are never read.
-    saved_secret_refs = (
-        without_secret_fields(connection.get("secret_refs"), run_credentials.fields)
-        if run_credentials.supplied
-        else connection.get("secret_refs")
-    )
     secrets: dict[str, str] = {}
     session: dict[str, Any] | None = None
     if hasattr(bl, "cursor"):
@@ -246,7 +178,7 @@ def _build_runtime_connection_target(
             secrets = resolve_connection_secrets(
                 bl,
                 account_id=str(connection.get("account_id") or "").strip(),
-                secret_refs=saved_secret_refs,
+                secret_refs=connection.get("secret_refs"),
                 connection=connection,
             )
             from core.application.extensions.operation_targets import (
@@ -254,7 +186,7 @@ def _build_runtime_connection_target(
             )
 
             for name, value in provider_secrets_for_connection(
-                bl, connection, dict(saved_secret_refs or {})
+                bl, connection, dict(connection.get("secret_refs") or {})
             ).items():
                 secrets.setdefault(name, value)
         except Exception as exc:
@@ -292,16 +224,11 @@ def _build_runtime_connection_target(
                 get_connection_session,
             )
 
-            # A shared connection's session belongs to its saved account.
-            session = (
-                None
-                if run_credentials.supplied
-                else get_connection_session(
-                    bl,
-                    connection=connection,
-                    scope=_connection_session_scope(connection_binding),
-                    subject_key=str(connection_binding.get("subject_key") or "").strip(),
-                )
+            session = get_connection_session(
+                bl,
+                connection=connection,
+                scope=_connection_session_scope(connection_binding),
+                subject_key=str(connection_binding.get("subject_key") or "").strip(),
             )
         except Exception:
             session = None
@@ -329,20 +256,10 @@ def _build_runtime_connection_target(
             runtime_payload = apply_borrowed_credentials(bl, connection, runtime_payload)
         except CredentialsUnavailable:
             raise ConnectionResolutionError(f"credentials_unavailable:{connection_id}") from None
-    if run_credentials.supplied:
-        runtime_payload["secrets"] = {
-            **(runtime_payload.get("secrets") or {}),
-            **run_credentials.values,
-        }
-    _require_run_credentials_present(
-        connection, run_credentials, runtime_payload.get("secrets") or {}
-    )
     logged_payload = {
         key: value for key, value in runtime_payload.items() if key not in {"secrets", "session"}
     }
     logged_payload["secrets"] = dict.fromkeys(runtime_payload.get("secrets") or {}, "<redacted>")
-    if run_credentials.fields:
-        logged_payload["credential_source"] = run_credentials.source
     logged_payload["session"] = {
         "present": bool(session and session.get("payload")),
         "expires_at": (session or {}).get("expires_at"),

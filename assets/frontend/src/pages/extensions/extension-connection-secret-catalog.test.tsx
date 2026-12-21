@@ -67,7 +67,7 @@ describe("ConnectionStoredSecretField", () => {
   it("offers the stored secrets in the field itself, on a new connection too", async () => {
     const onChoose = vi.fn();
     renderWithClient(
-      <ConnectionStoredSecretField runSupplied={false} onRunSuppliedChange={vi.fn()} boundSecretId="" choice={undefined} field="api_token" fieldLabel="API token" onChoose={onChoose}>
+      <ConnectionStoredSecretField boundSecretId="" choice={undefined} field="api_token" fieldLabel="API token" onChoose={onChoose}>
         <input aria-label="API token" />
       </ConnectionStoredSecretField>,
     );
@@ -85,7 +85,7 @@ describe("ConnectionStoredSecretField", () => {
   it("hides the typed value while a stored secret is chosen and says it applies on save", async () => {
     const onChoose = vi.fn();
     renderWithClient(
-      <ConnectionStoredSecretField runSupplied={false} onRunSuppliedChange={vi.fn()} boundSecretId="" choice="s1" field="api_token" fieldLabel="API token" onChoose={onChoose}>
+      <ConnectionStoredSecretField boundSecretId="" choice="s1" field="api_token" fieldLabel="API token" onChoose={onChoose}>
         <input aria-label="API token" />
       </ConnectionStoredSecretField>,
     );
@@ -95,25 +95,11 @@ describe("ConnectionStoredSecretField", () => {
     expect(onChoose).toHaveBeenCalledWith("");
   });
 
-  it("asks for nothing here when each run brings its own value", () => {
-    const onRunSuppliedChange = vi.fn();
-    renderWithClient(
-      <ConnectionStoredSecretField boundSecretId="" choice={undefined} field="api_token" fieldLabel="API token" onChoose={vi.fn()} onRunSuppliedChange={onRunSuppliedChange} runSupplied>
-        <input aria-label="API token" />
-      </ConnectionStoredSecretField>,
-    );
-    expect(screen.queryByLabelText("API token")).not.toBeInTheDocument();
-    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
-    expect(screen.getByText(/must name the workflow input that brings it/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Each run brings its own value" }));
-    expect(onRunSuppliedChange).toHaveBeenCalledWith(false);
-  });
-
   it("creates a secret in the standard dialog and chooses it", async () => {
     mockedCreate.mockResolvedValue({ id: "s9", name: "New token", description: "" });
     const onChoose = vi.fn();
     renderWithClient(
-      <ConnectionStoredSecretField runSupplied={false} onRunSuppliedChange={vi.fn()} boundSecretId="" choice={undefined} field="api_token" fieldLabel="API token" onChoose={onChoose}>
+      <ConnectionStoredSecretField boundSecretId="" choice={undefined} field="api_token" fieldLabel="API token" onChoose={onChoose}>
         <input aria-label="API token" />
       </ConnectionStoredSecretField>,
     );

@@ -53,7 +53,6 @@ def _control_process_metrics_lines(
             "workflow_timer": True,
             "workflow_child": True,
             "invoke_child_cancel": True,
-            "run_credential_erasure": True,
             "agent_expiry_reminders": True,
             "external_effect_maintenance": bool(cfg.external_effect_maintenance_enabled),
             "watchdog": bool(cfg.watchdog_enabled),
@@ -271,9 +270,6 @@ def _build_control_scan_fns(*, stores, cfg, artifact_plane):
         "external_effect_maintenance": lambda: scans.external_effect_maintenance_scan(
             stores["projects"], cfg, artifact_plane=artifact_plane
         ),
-        "run_credential_erasure": lambda: _run_credential_erasure(
-            stores["worker"], artifact_plane=artifact_plane
-        ),
         "watchdog": lambda: scans.watchdog_scan(stores["worker"], cfg),
         "scheduled_jobs": lambda: scans.scheduled_jobs_scan(stores["scheduler"], cfg),
         "dashboard_rollup": lambda: scans.dashboard_rollup_scan(stores["observability"], cfg),
@@ -284,12 +280,6 @@ def _build_control_scan_fns(*, stores, cfg, artifact_plane):
         "retention": _run_retention_pass,
         "agent_expiry_reminders": lambda: _run_agent_expiry_reminders(stores["connection"]),
     }
-
-
-def _run_credential_erasure(bl, *, artifact_plane) -> dict[str, int]:
-    from core.application.jobs.run_credential_erasure import erase_finished_run_credentials
-
-    return erase_finished_run_credentials(bl, artifact_plane=artifact_plane)
 
 
 def _run_agent_expiry_reminders(bl) -> dict[str, int]:

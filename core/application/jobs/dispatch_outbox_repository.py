@@ -22,7 +22,6 @@ class DispatchOutboxRepository:
         status: str = "pending",
         preparation_owner_token: str | None = None,
         preparation_lease_seconds: int = 300,
-        holds_run_credential: bool = False,
     ) -> None:
         if status not in {"pending", "preparing"}:
             raise ValueError("Unsupported initial job dispatch outbox status")
@@ -34,13 +33,11 @@ class DispatchOutboxRepository:
                 """
                 INSERT INTO job_dispatch_outbox
                     (job_id, encrypted_envelope, status, available_at,
-                     preparation_owner_token, preparation_lease_expires_at,
-                     holds_run_credential)
+                     preparation_owner_token, preparation_lease_expires_at)
                 VALUES (
                     %s, %s, %s, now() + interval '30 seconds', %s::text,
                     CASE WHEN %s::text IS NULL THEN NULL
-                         ELSE now() + (%s::int * interval '1 second') END,
-                    %s
+                         ELSE now() + (%s::int * interval '1 second') END
                 )
                 """,
                 (
@@ -50,7 +47,6 @@ class DispatchOutboxRepository:
                     owner_token,
                     owner_token,
                     max(30, min(int(preparation_lease_seconds), 3600)),
-                    bool(holds_run_credential),
                 ),
             )
 

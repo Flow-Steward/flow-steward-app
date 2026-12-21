@@ -13,7 +13,6 @@ from typing import Any
 from core.application.extensions.runtime_store_db import DBExtensionRuntimeStore
 from core.application.registry.db_store_workflows_mixin import load_workflow_definition_rows
 from core.application.registry.workflow_lookup import get_workflow_row, is_projection_anchor
-from core.application.workflows.run_secret_inputs import connection_secret_input_names
 from core.application.workflows.workflow_definition_snapshot import (
     DEFINITION_SNAPSHOT_SCHEMA_VERSION,
     canonical_json,
@@ -68,9 +67,6 @@ EXPECTED_REVISION_META_KEY = "expected_workflow_revision"
 class WorkflowDefinitionSnapshotRepository:
     def __init__(self, conn: Any) -> None:
         self.conn = conn
-        #: Whether the definition pinned last takes a connection credential from
-        #: the run (ADR 0083); its job's copies are erased once it has ended.
-        self.pinned_takes_run_credential = False
 
     def _cursor(self):
         return self.conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor)
@@ -246,9 +242,6 @@ class WorkflowDefinitionSnapshotRepository:
                     f"Workflow '{normalized_id}' revision {workflow['revision']} is not runnable",
                     issues,
                 )
-            self.pinned_takes_run_credential = bool(
-                connection_secret_input_names(definition.get("steps"))
-            )
             digest = definition_digest(definition)
             # The archive row belongs to the job's account: a shared system
             # workflow run by two tenants yields two rows, never one.

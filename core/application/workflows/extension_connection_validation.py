@@ -12,7 +12,6 @@ from core.application.extensions.json_schema_subset import validate_json_schema_
 from core.application.extensions.operation_support import (
     extension_operation_contract,
 )
-from core.application.workflows.run_secret_inputs import secret_input_issues
 
 _TOKEN_WORKFLOW_EXTENSION_UNAVAILABLE = "workflow.extension_unavailable"
 _TOKEN_EXTENSION_PREFIX = "extension."
@@ -124,7 +123,6 @@ def validate_extension_connector_step(
     step: Mapping[str, Any],
     step_path: str,
     account_id: str = "",
-    expected_inputs: Any = None,
 ) -> list[dict[str, str]]:
     connector_id = _text(step.get("connector_id"))
     if not connector_id.startswith(_TOKEN_EXTENSION_PREFIX):
@@ -257,13 +255,7 @@ def validate_extension_connector_step(
         # The connection comes from a declared slot when the run starts: the
         # action context (ADR 0065) or the project's choice pinned at submission
         # (ADR 0070). Whether the slot is declared is the workflow's check.
-        return secret_input_issues(
-            binding=binding,
-            contract=contract,
-            connection=None,
-            expected_inputs=expected_inputs,
-            step_path=step_path,
-        )
+        return []
     if operation.requires_connection and not connection_id:
         return [
             _issue(
@@ -292,15 +284,6 @@ def validate_extension_connector_step(
     # narrow the optional Mapping for static type checking.
     if connection is None:
         return []
-    run_secret_issues = secret_input_issues(
-        binding=binding,
-        contract=contract,
-        connection=connection,
-        expected_inputs=expected_inputs,
-        step_path=step_path,
-    )
-    if run_secret_issues:
-        return run_secret_issues
     required_oauth_scopes = operation.required_oauth_scopes
     # The non-secret projection exposes the OAuth block as `oauth_metadata`;
     # richer readers nest it under `connection_config`. Reading both keeps the

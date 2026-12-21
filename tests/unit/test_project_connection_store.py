@@ -116,8 +116,7 @@ def test_runtime_metadata_query_excludes_secret_refs_and_values() -> None:
     }
     sql, params = conn.calls[-1]
     assert "connection_config->'oauth'" in sql
-    # The names of the fields a run supplies (ADR 0083), never a reference or value.
-    assert "secret_refs" not in sql.replace("secret_refs->'run_supplied'", "")
+    assert "secret_refs" not in sql
     assert params == ("conn_123",)
 
 

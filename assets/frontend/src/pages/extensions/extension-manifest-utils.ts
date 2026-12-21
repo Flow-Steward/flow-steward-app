@@ -451,16 +451,6 @@ export function storedSecretChoiceKey(path: string): string {
   return `${STORED_SECRET_CHOICE_PREFIX}${path}`;
 }
 
-/** Form value of "each run brings its own value" for one credential field. */
-export function runSuppliedChoiceKey(path: string): string {
-  return `__run_supplied__:${path}`;
-}
-
-/** The credential fields a saved connection expects from each run (ADR 0083). */
-export function connectionRunSuppliedFields(value: unknown): string[] {
-  return stringListFromUnknown(objectOrEmpty(value).run_supplied);
-}
-
 /** Field → catalog secret id, as the connection's refs projection records it. */
 export function connectionCatalogBindings(value: unknown): Record<string, string> {
   let refs: unknown = value;

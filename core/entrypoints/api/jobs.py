@@ -474,7 +474,7 @@ def create_api_jobs_router(
 
             if isinstance(exc, JobReplaySnapshotError):
                 return JSONResponse(
-                    {"error": str(exc), "code": exc.code},
+                    {"error": exc.code, "code": exc.code},
                     status_code=400,
                 )
             if isinstance(exc, WorkflowRerunSecretInputRequired):

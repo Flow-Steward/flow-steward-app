@@ -21,18 +21,6 @@ from core.application.workflows.workflow_portability_common import (
     _workflow_settings,
     _workflow_steps,
 )
-from core.application.workflows.workflow_portability_redaction import (
-    _without_undeclared_secret_inputs,
-)
-
-
-def _declared_secret_inputs(settings: dict[str, Any]) -> frozenset[str]:
-    rows = _as_list(_as_dict(settings.get("callable")).get("expected_inputs"))
-    return frozenset(
-        _text(row.get("name"))
-        for row in rows
-        if isinstance(row, dict) and _text(row.get("type")).lower() == "secret"
-    ) - {""}
 
 
 def _portable_extension_identity(row: dict[str, Any] | None, *, install_id: str) -> dict[str, Any]:
@@ -104,10 +92,7 @@ class WorkflowPortabilityDefinitionsMixin:
             "settings": settings,
             "participants": _normalize_participants(workflow),
             "tags": [str(item) for item in _as_list(workflow.get("tags"))],
-            "steps": _without_undeclared_secret_inputs(
-                [self._step_definition(step) for step in _workflow_steps(workflow)],
-                _declared_secret_inputs(settings),
-            ),
+            "steps": [self._step_definition(step) for step in _workflow_steps(workflow)],
             "groups": [self._group_definition(group) for group in _workflow_groups(workflow)],
             "for_each": [self._for_each_definition(item) for item in _workflow_for_each(workflow)],
             "execution_graph": _as_dict(graph) or None,

@@ -21,7 +21,6 @@ from core.application.orchestration.connector_mapping import (
     CONNECTOR_PREFIX,
     _to_object,
 )
-from core.application.workflows.run_secret_inputs import SECRET_INPUTS_KEY
 from core.infrastructure.date_types import DATE_ERROR_CODES, DateValueError
 
 logger = logging.getLogger(__name__)
@@ -171,20 +170,6 @@ def _dispatch_tool_runtime(
                 extension_result["tool_id"] = tool_id
                 extension_result["function_name"] = selected_function
                 return extension_result
-        elif _to_object(connection_binding).get(SECRET_INPUTS_KEY):
-            # Only an extension connection takes its credential from the run. This
-            # tool would call with its own saved one.
-            return {
-                "handled": True,
-                "ok": False,
-                "runtime": "tool_manifest",
-                "tool_id": tool_id,
-                "function_name": selected_function,
-                "result": {},
-                "detail": "connection_run_secret_unsupported: this tool cannot use a "
-                "credential supplied with the run",
-                "definitely_no_external_effect": True,
-            }
         if suppression_probe_only:
             if _tool_manifest_operation_is_test_mode_suppressed(
                 manifest=manifest,

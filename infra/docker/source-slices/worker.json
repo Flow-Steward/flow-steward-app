@@ -576,7 +576,6 @@
     "core/application/orchestration/routing_node.py",
     "core/application/orchestration/run_cursor.py",
     "core/application/orchestration/run_definition.py",
-    "core/application/orchestration/run_supplied_credentials.py",
     "core/application/orchestration/run_trace.py",
     "core/application/orchestration/runtime_identity.py",
     "core/application/orchestration/standard_tool_tokens.py",
@@ -829,7 +828,6 @@
     "core/application/workflows/reaction_runtime.py",
     "core/application/workflows/reaction_scopes.py",
     "core/application/workflows/reaction_service_runtime.py",
-    "core/application/workflows/run_secret_inputs.py",
     "core/application/workflows/serve_workflow_helpers.py",
     "core/application/workflows/test_run_input_bindings.py",
     "core/application/workflows/test_run_result_values.py",
@@ -1362,10 +1360,6 @@
     },
     {
       "path": "db/migrations/20261204180000_jobs_resume_claim_and_attention_order.sql",
-      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
-    },
-    {
-      "path": "db/migrations/20261216120000_run_credential_erasure.sql",
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {
