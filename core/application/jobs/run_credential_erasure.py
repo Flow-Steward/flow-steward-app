@@ -197,9 +197,7 @@ def erase_finished_run_credentials(
             erased += int(_erase_one(bl, job_id, artifact_plane=artifact_plane))
         except Exception as exc:
             failed += 1
-            logger.warning(
-                "Run credential was not erased for job %s: %s", job_id, type(exc).__name__
-            )
+            logger.warning("Run cleanup failed for job %s (%s)", job_id, type(exc).__name__)
             with bl.conn.cursor() as cur:
                 cur.execute(
                     "UPDATE job_dispatch_outbox SET updated_at = now() WHERE job_id = %s::uuid",
