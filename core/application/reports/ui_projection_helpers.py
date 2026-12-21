@@ -596,8 +596,6 @@ def _build_message_steps(
             if agent == APPROVAL_NODE and artifacts.get("step_kind") == STEP_KIND_APPROVAL
             else ""
         )
-        # Where the step's connection credential came from. Never the value (ADR 0083).
-        credential_source = str(artifacts.get("credential_source") or "")
         steps.append(
             {
                 "id": step_id,
@@ -648,11 +646,6 @@ def _build_message_steps(
                 "selected": False,
                 "can_restart_from_here": False,
                 **({"approval_id": approval_id} if approval_id else {}),
-                **(
-                    {"credential_source": credential_source}
-                    if credential_source in {"run", "connection"}
-                    else {}
-                ),
                 **debug_fields,
             }
         )

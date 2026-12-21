@@ -24,23 +24,19 @@ class JobSubmissionRepository:
             self.bl._column_exists,
         ).create(**job_fields)
         workflow_id = str(job_fields.get("selected_workflow_key") or "").strip()
-        holds_run_credential = False
         if workflow_id:
             # The definition the job runs is pinned before its dispatch intent
             # exists: a worker never executes a workflow job without one.
-            snapshots = WorkflowDefinitionSnapshotRepository(self.transaction_conn)
-            snapshots.pin_for_job(
+            WorkflowDefinitionSnapshotRepository(self.transaction_conn).pin_for_job(
                 job_id=job_id,
                 workflow_id=workflow_id,
                 validate=str(job_fields.get("task_source") or "") != "step_test_run",
             )
-            holds_run_credential = snapshots.pinned_takes_run_credential
         DispatchOutboxRepository(self.transaction_conn).create(
             job_id=str(job_id),
             encrypted_envelope=encrypted_envelope,
             status=outbox_status,
             preparation_owner_token=owner_token,
             preparation_lease_seconds=lease_seconds,
-            holds_run_credential=holds_run_credential,
         )
         return job_id

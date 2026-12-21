@@ -96,9 +96,6 @@ Per [ADR 0066](../architecture/adr/0066-global-roles-and-secret-provider-boundar
   integration contract and current implementation limits.
 - `MUST` authorize before provider I/O and fail explicitly for unavailable or
   forbidden secrets, without implicit name-based or cross-provider fallback.
-- `MUST NOT` try a saved credential after one supplied with the run was refused,
-  share provider sessions or state between supplied credentials, or keep a
-  supplied connection credential after its run has ended. See ADR 0083.
 - `MUST NOT` let deletion of a local reference implicitly delete an externally
   owned secret or let step parameters select provider authentication/endpoints.
 

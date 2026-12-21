@@ -346,19 +346,6 @@ class WorkflowInterfaceService:
                             channel=channel,
                         )
                     )
-                elif name in interface.credential_inputs and isinstance(raw_inputs.get(name), str):
-                    # A blank credential is a caller's mistake, not a choice of the
-                    # saved one: reading it as "not supplied" would run the step in
-                    # another account (ADR 0083).
-                    errors.append(
-                        _error(
-                            "workflow.input.secret_blank",
-                            f"Workflow input '{name}' is blank. Send the credential, or leave "
-                            "the input out to use the one saved in the connection",
-                            path=f"inputs.{name}",
-                            channel=channel,
-                        )
-                    )
                 continue
             coercer = (
                 _coerce_delegated_contract_value

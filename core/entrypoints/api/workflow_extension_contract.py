@@ -197,10 +197,7 @@ def get_extension_install_contract(
     scoped_project_id = _enforce_project_scope(db, scope, project_id) if project_id else ""
     if scoped_project_id:
         connections = workflow_install_connections(
-            _get_connection_store(db),
-            project_id=scoped_project_id,
-            install_id=install_id,
-            contract=contract,
+            _get_connection_store(db), project_id=scoped_project_id, install_id=install_id
         )
     operations = extension_action_operations(
         extension_id,

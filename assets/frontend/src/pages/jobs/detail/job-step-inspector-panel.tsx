@@ -17,11 +17,6 @@ function providerProcessingTimeLabel(value: string, unit: string, t: I18nContext
   return unit ? `${value} ${unit}` : t("react.jobs.value1_unit_not_declared", "{value1} (unit not declared)", { value1: String(value) });
 }
 
-/** Where the connection's credential came from; the value itself is never recorded. */
-function credentialSourceLabel(source: unknown, t: I18nContextValue["t"]): string {
-  if (source === "run") return t("react.jobs.credential_from_run", "Supplied with this run");
-  return source === "connection" ? t("react.jobs.credential_from_connection", "Saved in the connection") : "";
-}
 
 const TECHNICAL_STEP_FIELD_KEYS = new Set([
   "connection_ref",
@@ -206,7 +201,6 @@ export function StepInspectorPanel({
           <InspectorField label={t("registry.skills.title_single", "Skill")} value={skill} />
           <InspectorField label={toolFieldLabel} value={tool} />
           <InspectorField label={t("registry.agent_detail.changelog.action", "Action")} value={operation} variant="code" />
-          <InspectorField label={t("react.jobs.credential_used", "Credential used")} value={credentialSourceLabel(selectedStep.credential_source, t)} />
           <InspectorField label={t("project_edit.ai_models.model", "Model")} value={model} />
           <InspectorField label={t("react.jobs.attempt", "Attempt")} value={attempt} variant="number" />
           <InspectorField label={t("project_detail.jobs.grid.started", "Started")} value={started ? normalizeTimestamp(started, timezone) : ""} variant="number" />

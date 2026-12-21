@@ -151,8 +151,8 @@ class JobCommandService:
             )
         except JobReplaySnapshotError as exc:
             raise ServiceValidationError(
-                str(exc),
-                payload={"error": str(exc), "code": exc.code},
+                exc.code,
+                payload={"error": exc.code, "code": exc.code},
             ) from exc
 
     def _project_run_config(self, bl: Any, project_id: str) -> dict[str, Any]:

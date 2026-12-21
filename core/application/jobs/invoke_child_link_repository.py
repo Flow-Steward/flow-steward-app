@@ -177,31 +177,6 @@ def link_child_in_transaction(
             """,
             (str(child_job_id), json.dumps(linked, default=str), str(parent_job_id)),
         )
-        # The credential a child takes from its run came through every ancestor,
-        # so their copies are erased as well (ADR 0083).
-        cur.execute(
-            """
-            WITH RECURSIVE ancestors(id, depth) AS (
-                SELECT %s::uuid, 1
-                UNION
-                SELECT (j.meta->>'invoke_parent_job_id')::uuid, a.depth + 1
-                  FROM ancestors AS a
-                  JOIN jobs AS j ON j.id = a.id
-                 WHERE COALESCE(j.meta->>'invoke_parent_job_id', '') <> ''
-                   AND a.depth < %s
-            )
-            UPDATE job_dispatch_outbox AS o
-               SET holds_run_credential = true
-              FROM ancestors AS a
-             WHERE o.job_id = a.id
-               AND NOT o.holds_run_credential
-               AND EXISTS (
-                   SELECT 1 FROM job_dispatch_outbox AS child
-                    WHERE child.job_id = %s::uuid AND child.holds_run_credential
-               )
-            """,
-            (str(parent_job_id), MAX_CANCEL_ANCESTRY_DEPTH, str(child_job_id)),
-        )
 
 
 def mark_child(

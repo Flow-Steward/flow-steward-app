@@ -16,13 +16,13 @@ from core.application.extensions.secret_reflection import (
     secret_exposure_invocation,
 )
 from core.application.orchestration.connector_connection import (
-    ConnectionResolutionError,
-    _apply_extension_connection_updates,
     _build_runtime_connection_target,
     _connection_id_from_binding,
     _is_validation_only_test_mode,
     _load_extension_project_state_for_target,
     _operation_declares_connection_ref,
+    _persist_connection_session_update,
+    _strip_connection_session_updates,
     _test_mode_connection_failure,
     connection_resolution_retry_facts,
 )
@@ -49,11 +49,6 @@ from core.application.orchestration.connector_mapping import (
     _HOST_TEST_MODE_SUPPRESSION_FLAG,
     _TOKEN_EXTENSION,
     _to_object,
-)
-from core.application.orchestration.run_supplied_credentials import (
-    NO_RUN_CREDENTIALS,
-    RunCredentialError,
-    resolve_run_credentials,
 )
 from core.application.orchestration.step_activity import step_progress_reporter
 from core.application.orchestration.step_outputs import early_output_handler
@@ -385,14 +380,7 @@ def _dispatch_extension_runtime(
         }
     if suppression_probe_only:
         return None
-    run_credentials = NO_RUN_CREDENTIALS
     try:
-        try:
-            run_credentials = resolve_run_credentials(
-                connection_binding, {**state, "account_id": runtime_account_id}
-            )
-        except RunCredentialError as exc:
-            raise ConnectionResolutionError(str(exc)) from None
         runtime_connection, logged_connection = _build_runtime_connection_target(
             bl,
             connection_binding=dict(connection_binding or {}),
@@ -401,8 +389,6 @@ def _dispatch_extension_runtime(
             connector_install_id=install_id,
             required_connection_type_ids=required_connection_type_ids,
             required_oauth_scopes=required_oauth_scopes,
-            run_credentials=run_credentials,
-            extension=extension,
         )
     except Exception as exc:
         return {
@@ -455,11 +441,7 @@ def _dispatch_extension_runtime(
             project_id=str(runtime_context.get("project_id") or "").strip(),
             extension_id=resolved_extension_id or ext_id or install_id,
             extension_install_id=install_id,
-            connection_id=(
-                ""
-                if run_credentials.supplied
-                else str((runtime_connection or {}).get("connection_id") or "").strip()
-            ),
+            connection_id=str((runtime_connection or {}).get("connection_id") or "").strip(),
             extension=extension,
             input_payload=dict(input_payload or {}),
         )
@@ -871,19 +853,48 @@ def _dispatch_extension_runtime(
             )
 
             invocation = external_effect_output_finalization_exception_invocation()
+    if invocation.get("status") == "succeeded" and not suppressed_test_mode and not secret_exposure:
+        try:
+            from core.application.extensions.response_envelope import process_project_state_updates
+
+            process_project_state_updates(
+                invocation,
+                extension=extension,
+                extension_id=resolved_extension_id or ext_id or install_id,
+                db=bl,
+                account_id=str(runtime_context.get("account_id") or "").strip(),
+                project_id=str(runtime_context.get("project_id") or "").strip(),
+                connection_id=str((runtime_connection or {}).get("connection_id") or "").strip()
+                or None,
+                actor_id=str(runtime_context.get("actor_id") or "").strip() or None,
+            )
+        except Exception as exc:
+            logger.warning("failed to process extension project-state updates: %s", exc)
+            invocation = {
+                **invocation,
+                "status": "failed",
+                "detail": "project_state_update_failed",
+                "errors": [
+                    *list(invocation.get("errors") or []),
+                    {"code": "project_state_update_failed", "message": str(exc)},
+                ],
+            }
     if not secret_exposure:
-        invocation = _apply_extension_connection_updates(
-            bl,
-            invocation=invocation,
-            extension=extension,
-            extension_id=resolved_extension_id or ext_id or install_id,
-            runtime_context=runtime_context,
-            runtime_connection=runtime_connection,
-            connection_binding=connection_binding,
-            run_credentials=run_credentials,
-            persist_project_state=not suppressed_test_mode,
-            fail_closed=bool(external_effect_id),
-        )
+        try:
+            _persist_connection_session_update(
+                bl,
+                runtime_connection=runtime_connection,
+                connection_binding=dict(connection_binding or {}),
+                invocation=invocation,
+                fail_closed=bool(external_effect_id),
+            )
+            _strip_connection_session_updates(invocation)
+        except Exception:
+            from core.application.extensions.external_effects import (
+                external_effect_session_persistence_exception_invocation,
+            )
+
+            invocation = external_effect_session_persistence_exception_invocation()
     if str(invocation.get("status") or "").strip().lower() != "succeeded":
         _cleanup_prepared_output_grants(grant_plane, prepared_grants)
         produced_artifacts = []
@@ -962,7 +973,7 @@ def _dispatch_extension_runtime(
         complete_connector_extension_action,
     )
 
-    result = complete_connector_extension_action(
+    return complete_connector_extension_action(
         bl=bl,
         extension=extension,
         resolved_extension_id=resolved_extension_id,
@@ -982,6 +993,3 @@ def _dispatch_extension_runtime(
         produced_datasets=produced_datasets,
         grant_outputs=grant_outputs,
     )
-    if run_credentials.fields:
-        result["credential_source"] = run_credentials.source
-    return result

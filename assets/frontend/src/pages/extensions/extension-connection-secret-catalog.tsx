@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ShieldCheck } from "lucide-react";
 
-import { DsAlert, DsBadge, DsCheckbox, DsValueChip } from "@/components/shared/design-system-primitives";
+import { DsAlert, DsBadge, DsValueChip } from "@/components/shared/design-system-primitives";
 import { Button } from "@/components/ui/button";
 import { isHttpError } from "@/lib/http/errors";
 import { connectionCatalogBindings, stringFrom } from "@/pages/extensions/extension-manifest-utils";
@@ -37,9 +37,6 @@ type ConnectionStoredSecretFieldProps = Readonly<{
   /** The person's choice in this form: undefined keeps the saved one. */
   choice: string | undefined;
   onChoose: (secretId: string) => void;
-  /** Each run brings its own value for this field, so nothing is chosen here (ADR 0083). */
-  runSupplied: boolean;
-  onRunSuppliedChange: (next: boolean) => void;
   /** The typed-value control, shown while no stored secret is chosen. */
   children: ReactNode;
 }>;
@@ -49,15 +46,15 @@ type ConnectionStoredSecretFieldProps = Readonly<{
  * catalog, or type a value. The choice is part of the form and is bound when the
  * connection is saved, new connections included (ADR 0057).
  */
-export function ConnectionStoredSecretField({ field, fieldLabel, boundSecretId, choice, onChoose, runSupplied, onRunSuppliedChange, children }: ConnectionStoredSecretFieldProps) {
+export function ConnectionStoredSecretField({ field, fieldLabel, boundSecretId, choice, onChoose, children }: ConnectionStoredSecretFieldProps) {
   const { t } = useI18n();
   const value = choice ?? boundSecretId;
   const changed = choice !== undefined && choice !== boundSecretId;
   return (
     <div data-testid={`connection-secret-binding-${field}`}>
       {/* The typed-value control carries the field's label; while a stored secret is chosen the label stays. */}
-      {value || runSupplied ? <span className="fs-field-label block">{fieldLabel}</span> : children}
-      {runSupplied ? null : <StoredSecretSelect
+      {value ? <span className="fs-field-label">{fieldLabel}</span> : children}
+      <StoredSecretSelect
         fieldLabel={fieldLabel}
         helper={
           changed
@@ -68,18 +65,7 @@ export function ConnectionStoredSecretField({ field, fieldLabel, boundSecretId, 
         }
         onChange={onChoose}
         value={value}
-      />}
-      <DsCheckbox
-        checked={runSupplied}
-        onChange={onRunSuppliedChange}
-      >
-        {t("react.extensions.run_supplied", "Each run brings its own value")}
-      </DsCheckbox>
-      {runSupplied ? (
-        <p className="fs-field-helper">
-          {t("react.extensions.run_supplied_hint", "Every step that uses this connection must name the workflow input that brings it. A value saved here is not used.")}
-        </p>
-      ) : null}
+      />
     </div>
   );
 }
