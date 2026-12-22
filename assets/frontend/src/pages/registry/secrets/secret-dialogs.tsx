@@ -35,6 +35,7 @@ export function SecretEditorDialog({
   error,
   onClose,
   onSubmit,
+  addDescription,
 }: Readonly<{
   mode: "closed" | "add" | "edit";
   editing: CatalogSecret | null;
@@ -44,6 +45,8 @@ export function SecretEditorDialog({
   error: string;
   onClose: () => void;
   onSubmit: () => void;
+  /** What a new secret is for, when it is not the installation's shared catalogue. */
+  addDescription?: string;
 }>) {
   const { t } = useI18n();
   const adding = mode === "add";
@@ -57,7 +60,7 @@ export function SecretEditorDialog({
       closeLabel={t("react.registry.secrets.close_dialog", "Close")}
       description={
         adding
-          ? t("react.registry.secrets.add_description_shared", "Store a value once and choose it wherever a key or password is asked for, in any project. It is never shown again.")
+          ? addDescription ?? t("react.registry.secrets.add_description_shared", "Store a value once and choose it wherever a key or password is asked for, in any project. It is never shown again.")
           : t("react.registry.secrets.edit_description", "Rename the secret or change its description. The value stays as it is.")
       }
       eyebrow={t("react.registry.secrets.title", "Secrets")}

@@ -1,5 +1,5 @@
 import { useI18n } from "@/lib/i18n/useI18n";
-import { useState, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, ShieldCheck } from "lucide-react";
@@ -8,6 +8,9 @@ import { DsAlert, DsBadge, DsValueChip } from "@/components/shared/design-system
 import { DsSelect } from "@/components/shared/design-system-selects";
 import { Button } from "@/components/ui/button";
 import { isHttpError } from "@/lib/http/errors";
+import { AuthContext } from "@/lib/auth/context";
+import { useHasPermission } from "@/lib/auth/permissions";
+import { useWorkflowPermissions } from "@/lib/auth/project-permissions";
 import { CATALOG_SECRETS_QUERY_KEY, fetchCatalogSecrets } from "@/pages/registry/secrets/api";
 import { StoredSecretSelect } from "@/pages/registry/secrets/stored-secret-select";
 import {
@@ -97,6 +100,7 @@ export function WorkflowInputSecretBinding(props: WorkflowInputSecretBindingProp
         {pending ? null : props.children}
         <StoredSecretSelect
           fieldLabel={props.field || t("react.workflows.secret_catalog.new_input", "this input")}
+          projectId={props.projectId}
           helper={pending ? t("react.workflows.secret_catalog.bound_on_save", "Used for this input once you save the workflow settings.") : undefined}
           onChange={props.onPendingChange}
           value={pending}
@@ -119,6 +123,13 @@ function WorkflowInputSecretPicker({ projectId, workflowId, revision, field, chi
     mutationFn: () => unbindWorkflowInputSecret(projectId, workflowId, field),
     onSuccess: writeStatus,
   });
+  // Binding is secrets.bind of the person's own role, or secrets.project.manage in
+  // this workflow's place (ADR 0076 §8c); without either the choice is only shown.
+  const ownBind = useHasPermission("secrets.bind");
+  const placeBind = useWorkflowPermissions(projectId, workflowId).has("secrets.project.manage");
+  // Outside a signed-in session (an embedded preview) the server alone decides.
+  const signedIn = Boolean(useContext(AuthContext)?.session);
+  const canBind = !signedIn || ownBind || placeBind;
   const boundSecretId = status.data?.secrets.find((row) => row.field === field)?.secret_id ?? "";
   const failure = errorText(bind.error || unbind.error || status.error);
   return (
@@ -134,6 +145,8 @@ function WorkflowInputSecretPicker({ projectId, workflowId, revision, field, chi
             : undefined)
         }
         onChange={(secretId) => (secretId ? bind.mutate(secretId) : unbind.mutate())}
+        projectId={projectId}
+        readOnly={!canBind}
         value={boundSecretId}
       />
     </div>
@@ -278,6 +291,9 @@ function WorkflowSecretApprovalCard({ projectId, workflowId, revision, unsavedCh
     enabled: Boolean(status.data?.secrets.length),
   });
   const writeStatus = useStatusWriter(projectId, workflowId, revision);
+  // Approving is secrets.approve of the person's own role, never of a place.
+  const ownApprove = useHasPermission("secrets.approve");
+  const canApprove = !useContext(AuthContext)?.session || ownApprove;
   const approve = useMutation({
     mutationFn: (current: WorkflowSecretApprovalStatus) =>
       approveWorkflowSecretUse(projectId, workflowId, current.fingerprint, current.dynamic_http_steps.length ? destinationsFromDrafts(rules) : []),
@@ -388,7 +404,7 @@ function WorkflowSecretApprovalCard({ projectId, workflowId, revision, unsavedCh
           </div>
         ) : null}
       </dl>
-      {!approved ? (
+      {!approved && canApprove ? (
         <>
           {dynamic.length ? (
             <div className="space-y-1">

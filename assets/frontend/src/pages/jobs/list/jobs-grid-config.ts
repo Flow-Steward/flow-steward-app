@@ -3,6 +3,8 @@ import type { I18nContextValue } from "@/lib/i18n/context";
 /** The session permissions that decide the grid's row and bulk actions (ADR 0076). */
 export type JobsGridRoles = Readonly<{
   canMutate: boolean;
+  /** Bulk cancel; defaults to `canMutate`. */
+  canBulkMutate?: boolean;
   isAdmin: boolean;
 }>;
 
@@ -18,7 +20,7 @@ export function buildJobsGridConfig(t: I18nContextValue["t"], roleFlags: JobsGri
     });
   }
   const bulkActions: Record<string, unknown>[] = [];
-  if (roleFlags.canMutate) {
+  if (roleFlags.canBulkMutate ?? roleFlags.canMutate) {
     bulkActions.push({ action_id: "bulk_cancel", label: t("jobs.actions.cancel_selected", "Cancel Selected"), variant: "danger" });
   }
   if (roleFlags.isAdmin) {

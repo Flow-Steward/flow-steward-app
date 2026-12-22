@@ -340,10 +340,6 @@ export function WorkflowsListPage() {
   const placeAuthor = useBuildsWorkflowsInPlaces();
   const manageProjectIds = useWorkflowManageProjectIds();
   const [chosenCreateProjectId, setChosenCreateProjectId] = useState("");
-  const placeCreateProjectId = manageProjectIds.includes(chosenCreateProjectId)
-    ? chosenCreateProjectId
-    : manageProjectIds.includes(pageProjectId) ? pageProjectId : manageProjectIds[0] ?? "";
-  const createForm = useCreateWorkflowForm(placeAuthor ? placeCreateProjectId : pageProjectId);
   const queryClient = useQueryClient();
   // The catalog dialog's tab lives in the URL with its filters, so a link to it
   // reopens the same selection.
@@ -381,6 +377,20 @@ export function WorkflowsListPage() {
   const canReadRegistry = useCanReadWorkflowRegistry();
   const canListWorkflows = canReadRegistry || placeAuthor;
   const projectFilter = useWorkflowProjectFilter(pageProjectId, canListWorkflows);
+  // The projects a new workflow may go to, by their names: those of the selected
+  // workspace (the projects list the person reads) where they hold workflows.manage.
+  const createProjectOptions = useMemo(
+    () => manageProjectIds.flatMap((id) => {
+      const project = projectFilter.projects.find((item) => item.id === id);
+      return project ? [{ value: id, label: project.name || id }] : [];
+    }),
+    [manageProjectIds, projectFilter.projects],
+  );
+  const createProjectIds = createProjectOptions.map((option) => option.value);
+  const placeCreateProjectId = createProjectIds.includes(chosenCreateProjectId)
+    ? chosenCreateProjectId
+    : createProjectIds.includes(pageProjectId) ? pageProjectId : createProjectIds[0] ?? "";
+  const createForm = useCreateWorkflowForm(placeAuthor ? placeCreateProjectId : pageProjectId);
   const navigationProjectId = projectFilter.selectedProject?.id || "";
   // Whether this installation has a template catalog at all. Without one,
   // Create workflow opens the plain form and nobody is offered templates.
@@ -813,10 +823,7 @@ export function WorkflowsListPage() {
           idRef={createIdRef}
           project={placeAuthor ? {
             value: placeCreateProjectId,
-            options: manageProjectIds.map((id) => ({
-              value: id,
-              label: projectFilter.projects.find((project) => project.id === id)?.name || id,
-            })),
+            options: createProjectOptions,
             onChange: setChosenCreateProjectId,
           } : undefined}
         />

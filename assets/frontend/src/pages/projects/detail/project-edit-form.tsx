@@ -17,11 +17,13 @@ import {
   type WorkflowStatusFilter,
 } from "@/pages/projects/detail/project-edit-helpers";
 import { ProjectHistoryPanel } from "@/pages/projects/history";
+import { ProjectNotificationDispatch } from "@/pages/projects/notifications/dispatch";
 import { ProjectNotificationOverview } from "@/pages/projects/notifications/overview";
 import { ProjectPolicyEditor } from "@/pages/projects/policy";
 import { ProjectConnectionsEditor } from "@/pages/projects/connections";
 import { ProjectWorkflowSecrets } from "@/pages/projects/workflows/project-workflow-secrets";
 import { ProjectDatasetsEditor } from "@/pages/projects/datasets";
+import { ProjectSecretsPanel } from "@/pages/projects/secrets/project-secrets-panel";
 import type { ModelOption } from "@/lib/utils/model-options";
 
 /* Notifications (a read-only overview), Runtime Connections and Datasets
@@ -46,12 +48,12 @@ function renderChoice(condition: boolean, yes: ReactNode, no: ReactNode): ReactN
 }
 
 function footerStatus(pending: boolean, formOwned: boolean, tab: ProjectTabKey, readOnly: boolean, t: I18nContextValue["t"] = fallbackContext.t): string {
-  if (readOnly) {
+  if (readOnly && tab !== "secrets" && tab !== "notifications") {
     return t("react.projects.your_role_can_view_this_project_but_not_change_it", "Your role can view this project but not change it.");
   }
   if (pending) return t("react.projects.saving", "Saving…");
   // A read-only list has nothing to save, so it gets no saving line.
-  if (tab === "connections" || tab === "notifications") return "";
+  if (tab === "connections" || tab === "notifications" || tab === "secrets") return "";
   // U1: on the mixed Policy tab this line promised "every section", and the
   // execution policy -- concurrency cap among it -- stayed unsaved behind a success.
   if (tab === "policy") {
@@ -387,9 +389,6 @@ export function ProjectEditForm({
                     {t("react.projects.workflow_links_admin_only", "An administrator links workflows to this project. You can choose stored secrets for the linked workflows below.")}
                   </p>
                 )}
-                {renderWhen(activeTab === "workflows", (
-                  <ProjectWorkflowSecrets projectId={textOrEmpty(project.id) || projectId} />
-                ))}
               </div>
             </div>
 
@@ -700,6 +699,7 @@ export function ProjectEditForm({
               <ProjectDatasetsEditor projectId={projectId} />
             ))}
 
+
           {/* The rail this replaces stood beside the form and repeated what the
               sections already own. The pattern is one column, so the read-only
               identity stays with the section that opens the page. */}
@@ -757,6 +757,19 @@ export function ProjectEditForm({
             </div>
           </article>
           </fieldset>
+
+          {/* These save through their own requests, each checked by the role in the
+              project (a role of a place included, ADR 0076 §8c), so the form's
+              read-only switch does not reach them. */}
+          {renderWhen(activeTab === "workflows", (
+            <ProjectWorkflowSecrets projectId={textOrEmpty(project.id) || projectId} />
+          ))}
+          {renderWhen(activeTab === "notifications", (
+            <ProjectNotificationDispatch projectId={textOrEmpty(project.id) || projectId} />
+          ))}
+          {renderWhen(activeTab === "secrets", (
+            <ProjectSecretsPanel projectId={textOrEmpty(project.id) || projectId} />
+          ))}
 
           {renderWhen(Boolean(notice), (
             <DsAlert

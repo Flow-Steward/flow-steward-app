@@ -26,6 +26,7 @@ import { useLocation, useNavigate } from "react-router";
 import { useAuth } from "@/lib/auth/useAuth";
 import { hasCapability } from "@/lib/auth/capabilities";
 import { sessionPermissions } from "@/lib/auth/permissions";
+import { sessionProjectPermissions } from "@/lib/auth/project-permissions";
 import { sessionBuildsWorkflowsInPlaces } from "@/lib/auth/workflow-authoring";
 import { fetchJson } from "@/lib/http/client";
 import { useI18n } from "@/lib/i18n/useI18n";
@@ -556,19 +557,20 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
   // of a place gets the Workflows page of the registry, and no other registry page.
   const placeWorkflowSection = useMemo<NavSection | null>(
     () =>
-      sessionBuildsWorkflowsInPlaces(auth.session)
+      sessionBuildsWorkflowsInPlaces(auth.session, selectedWorkspaceId)
         ? {
             key: "registry",
             label: t("shell.nav.registry", "Registry"),
             items: [{ key: "registry_workflows", to: "/registry/workflows", label: t("shell.nav.workflows", "Workflows"), icon: Workflow }],
           }
         : null,
-    [auth.session, t],
+    [auth.session, selectedWorkspaceId, t],
   );
-  // An operator also replaces secret values (a changed mailbox password); a viewer only reads.
+  // An operator also replaces secret values (a changed mailbox password); a person
+  // with secrets.read alone reads the names of the stored secrets.
   const operatorSettingsSection = useMemo<NavSection | null>(
     () =>
-      hasCapability(permissions, "manage_secret_values")
+      hasCapability(permissions, "manage_secret_values") || permissions.has("secrets.read")
         ? {
             key: "operator_settings",
             label: t("shell.nav.settings", "Settings"),
@@ -583,6 +585,18 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
         ? [
             ...buildProjectSectionNavigation(sectionNavigationQuery.data ?? [], {
               singleLabel: t("react.operator.menu", "Sections"),
+              // ADR 0076 §8c: the project page (its history, notifications and
+              // secrets) where the person's role there reads the project or its routes.
+              projectEntry: (projectId) => {
+                const held = sessionProjectPermissions(auth.session, projectId);
+                if (!held.has("projects.read") && !held.has("notify.read")) return null;
+                return {
+                  key: `project-page:${projectId}`,
+                  to: `/projects/${encodeURIComponent(projectId)}`,
+                  label: t("react.operator.project_page", "Project"),
+                  icon: FolderKanban,
+                };
+              },
             }),
             ...(placeWorkflowSection ? [placeWorkflowSection] : []),
             ...(operatorSettingsSection ? [operatorSettingsSection] : []),
@@ -594,7 +608,7 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
             ...injectedSections,
           ]
         : adminSidebarSections,
-    [sectionsView, sectionNavigationQuery.data, t, placeWorkflowSection, operatorSettingsSection, injectedSystem, injectedSections, adminSidebarSections],
+    [sectionsView, sectionNavigationQuery.data, t, placeWorkflowSection, operatorSettingsSection, injectedSystem, injectedSections, adminSidebarSections, auth.session],
   );
   const routeLabels = useMemo(
     () => {

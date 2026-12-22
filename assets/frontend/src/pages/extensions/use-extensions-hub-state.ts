@@ -6,6 +6,7 @@ import { useParams, useLocation, useNavigate } from "react-router";
 import { useAuth } from "@/lib/auth/useAuth";
 import { useHasCapability } from "@/lib/auth/capabilities";
 import { useHasPermission } from "@/lib/auth/permissions";
+import { useProjectPermissions } from "@/lib/auth/project-permissions";
 import { useLatestSearchParams } from "@/lib/routing/use-latest-search-params";
 import { useRef, useState, useEffect, useMemo } from "react";
 import {
@@ -128,9 +129,9 @@ export function useExtensionsHubState() {
   }, [updateSearchParams]);
   const canAdministerPlatform = useHasCapability("administer_platform");
   const canManageProject = useHasCapability("mutate_projects");
-  // ADR 0076: running a page's actions and recording an external effect's outcome
-  // are extensions.use (operators hold it), not project configuration.
-  const canUseExtensions = useHasPermission("extensions.use");
+  // Reads of the registry (the archive capability, OAuth callbacks): the
+  // administrator's; a person without registry.read never asks for them.
+  const canReadRegistry = useHasPermission("registry.read");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pendingManifestActionIntentRef = useRef<PendingManifestActionIntent | null>(null);
   const [activeTab, setActiveTab] = useState<"installed" | "marketplace">(
@@ -210,6 +211,7 @@ export function useExtensionsHubState() {
   const archiveLifecycleQuery = useQuery({
     queryKey: ["extensions", "archive-lifecycle-capability"],
     queryFn: fetchExtensionArchiveLifecycleAvailability,
+    enabled: canReadRegistry,
     refetchOnMount: "always",
   });
   const archiveLifecycleAvailable = archiveLifecycleQuery.isSuccess
@@ -273,6 +275,10 @@ export function useExtensionsHubState() {
   // A workspace event can render before its URL update; never use the old project
   // for the new workspace's options or project-owned requests during that gap.
   const selectedProjectId = projectWorkspaceId === workspaceId ? urlProjectId : "";
+  // ADR 0076: running a page's actions and recording an external effect's outcome
+  // are extensions.use (operators hold it), not project configuration; a role of
+  // the selected project's place may hold it above the person's own role (§8c).
+  const canUseExtensions = useProjectPermissions(selectedProjectId).has("extensions.use");
   useEffect(() => {
     if (!urlProjectId) setProjectWorkspaceId(workspaceId);
   }, [urlProjectId, workspaceId]);
@@ -479,7 +485,7 @@ export function useExtensionsHubState() {
   const callbacksQuery = useQuery({
     queryKey: ["extensions", "callbacks", extensionId || "", activePageProjectId],
     queryFn: () => fetchExtensionCallbacks(firstStringFromUnknownValue([extensionId, ""]), activePageProjectId),
-    enabled: Boolean(canManageProject && callbackOwnerScopeKey && detailExtension?.extension_id && activePageProjectId),
+    enabled: Boolean(canManageProject && canReadRegistry && callbackOwnerScopeKey && detailExtension?.extension_id && activePageProjectId),
   });
   const projectsQuery = useQuery({
     queryKey: ["extensions", "projects", detailExtension?.extension_id || "", workspaceId],

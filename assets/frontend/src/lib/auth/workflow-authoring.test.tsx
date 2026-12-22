@@ -80,3 +80,39 @@ describe("RequireWorkflowRegistry", () => {
     }
   });
 });
+
+describe("workflow authoring follows the selected workspace (ADR 0076 §8c)", () => {
+  const WS_A = "aaaaaaaa-0000-4000-8000-00000000000a";
+  const WS_B = "bbbbbbbb-0000-4000-8000-00000000000b";
+  const located = { ...placeAuthor, project_workspace_ids: { [FINANCE]: WS_A, [SALES]: WS_B } } satisfies Partial<User>;
+
+  it("counts only the projects of the selected workspace", () => {
+    expect(sessionWorkflowManageProjectIds(session("viewer", located), WS_A)).toEqual([FINANCE]);
+    expect(sessionBuildsWorkflowsInPlaces(session("viewer", located), WS_A)).toBe(true);
+    expect(sessionWorkflowManageProjectIds(session("viewer", located), WS_B)).toEqual([]);
+    expect(sessionBuildsWorkflowsInPlaces(session("viewer", located), WS_B)).toBe(false);
+  });
+
+  it("keeps every project without a selected workspace or without the server's map", () => {
+    expect(sessionWorkflowManageProjectIds(session("viewer", located), "")).toEqual([FINANCE]);
+    expect(sessionWorkflowManageProjectIds(session("viewer", placeAuthor), WS_B)).toEqual([FINANCE]);
+  });
+
+  it("closes and reopens the Workflows registry page when the workspace switches, without a reload", async () => {
+    const { persistWorkspaceSelection } = await import("@/lib/utils/workspace-selection");
+    const { act } = await import("@testing-library/react");
+    persistWorkspaceSelection(WS_A);
+    renderGate(session("viewer", located));
+    expect(screen.getByText("Workflows page")).toBeInTheDocument();
+    act(() => {
+      persistWorkspaceSelection(WS_B);
+    });
+    expect(screen.queryByText("Workflows page")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Access denied" })).toBeInTheDocument();
+    act(() => {
+      persistWorkspaceSelection(WS_A);
+    });
+    expect(screen.getByText("Workflows page")).toBeInTheDocument();
+    persistWorkspaceSelection("");
+  });
+});

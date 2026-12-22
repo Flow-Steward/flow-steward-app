@@ -3,7 +3,7 @@ import { textFilterSchema } from "@/lib/filters/filter-schemas";
 import { useFilterState } from "@/lib/filters/use-filter-state";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { fallbackContext, type I18nContextValue } from "@/lib/i18n/context";
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams, useSearchParams } from "react-router";
@@ -13,7 +13,9 @@ import { DsAlert, DsPageHeader, PageContainer } from "@/components/shared/design
 import { DsLoader } from "@/components/shared/ds-loader";
 import { useLoaderDelay } from "@/components/shared/use-loader-delay";
 import { useHasCapability } from "@/lib/auth/capabilities";
-import { useProjectLimitAllows } from "@/lib/auth/project-permissions";
+import { AuthContext } from "@/lib/auth/context";
+import { usePermissions } from "@/lib/auth/permissions";
+import { useProjectLimitAllows, useProjectPermissions } from "@/lib/auth/project-permissions";
 import { useRememberProject } from "@/lib/utils/use-remember-project";
 import { queryKeys } from "@/lib/query/keys";
 import { fetchProjectDetail, updateProject, type ProjectEditInput } from "@/pages/projects/detail/api";
@@ -124,6 +126,52 @@ function buildProjectEditPayload({
 }
 
 /**
+ * The tabs a person may use on the project page. The administrator and an editor of
+ * the project (`projects.write` there) keep every tab of the form, an editor who is
+ * not the administrator gaining the project's own secrets with `secrets.read`.
+ * Anyone else gets only what their role in the project lets them use (ADR 0076
+ * §8c): the overview and history with `projects.read`, the workflows' secrets with
+ * `secrets.bind` or `secrets.project.manage`, notifications with `notify.read` or
+ * `notify.dispatch` and the project's own secrets with `secrets.read`.
+ */
+export function projectTabsFor<T extends { key: ProjectTabKey; label: string }>(
+  tabs: readonly T[],
+  {
+    isAdmin,
+    canMutate,
+    ownPermissions,
+    placePermissions,
+    secretsLabel,
+  }: Readonly<{
+    isAdmin: boolean;
+    canMutate: boolean;
+    ownPermissions: ReadonlySet<string>;
+    placePermissions: ReadonlySet<string>;
+    secretsLabel: string;
+  }>,
+): Array<T | { key: ProjectTabKey; label: string }> {
+  if (isAdmin) return [...tabs];
+  const secretsTab = placePermissions.has("secrets.read") ? [{ key: "secrets" as const, label: secretsLabel }] : [];
+  if (canMutate) {
+    const historyAt = tabs.findIndex((tab) => tab.key === "history");
+    const before = historyAt < 0 ? [...tabs] : tabs.slice(0, historyAt);
+    const after = historyAt < 0 ? [] : tabs.slice(historyAt);
+    return [...before, ...secretsTab, ...after];
+  }
+  const allowed = new Set<ProjectTabKey>();
+  if (placePermissions.has("projects.read")) {
+    allowed.add("overview");
+    allowed.add("history");
+  }
+  if (ownPermissions.has("secrets.bind") || placePermissions.has("secrets.project.manage")) allowed.add("workflows");
+  if (placePermissions.has("notify.read") || placePermissions.has("notify.dispatch")) allowed.add("notifications");
+  const shown: Array<T | { key: ProjectTabKey; label: string }> = tabs.filter((tab) => allowed.has(tab.key) && tab.key !== "history");
+  shown.push(...secretsTab);
+  shown.push(...tabs.filter((tab) => tab.key === "history" && allowed.has("history")));
+  return shown;
+}
+
+/**
  * The project page. One level: every section of the project - its settings
  * and its history - is a tab of this one strip, reached in one step.
  *
@@ -141,6 +189,12 @@ export function ProjectsDetailPage() {
   // Linking workflows to a project is admin-only on the server; an operator sees
   // the workflow secrets panel instead, never an assignment list it cannot load.
   const canManageWorkflows = useHasCapability("administer_platform");
+  // ADR 0076 §8c: someone who is neither the administrator nor an editor of this
+  // project reaches it from their sections for what their role there allows: its
+  // history, notifications, own secrets and the secrets of its workflows.
+  const ownPermissions = usePermissions();
+  const signedIn = Boolean(useContext(AuthContext)?.session?.user);
+  const placePermissions = useProjectPermissions(projectId);
   /* Cancel used to leave for the overview, which threw the drafts away. The
      overview is this page now, so Cancel discards them in place: bumping the
      revision re-seeds every draft from the server data and remounts the form's
@@ -869,7 +923,7 @@ export function ProjectsDetailPage() {
     mutation.mutate(payload);
   }
 
-  const tabItems: Array<{ key: ProjectTabKey; label: string }> = [
+  const allTabItems: Array<{ key: ProjectTabKey; label: string }> = [
     { key: "overview", label: t("react.projects.overview", "Overview") },
     { key: "workflows", label: t("project_edit.tab.workflows", "Workflows") },
     // The main menu's own name for the concept, so the two never drift apart.
@@ -881,6 +935,15 @@ export function ProjectsDetailPage() {
     { key: "datasets", label: t("react.projects.datasets", "Datasets") },
     { key: "history", label: t("react.projects.history", "History") },
   ];
+  const tabItems = projectTabsFor(allTabItems, {
+    // Outside a signed-in session (an embedded preview) the server alone decides.
+    isAdmin: canManageWorkflows || !signedIn,
+    canMutate,
+    ownPermissions,
+    placePermissions,
+    secretsLabel: t("react.projects.secrets.tab", "Secrets"),
+  });
+  const shownTab: ProjectTabKey = tabItems.some((tab) => tab.key === activeTab) ? activeTab : (tabItems[0]?.key ?? "overview");
   const workflowFilterItems: Array<{ key: WorkflowStatusFilter; label: string; count: number }> = [
     { key: "all", label: t("project_detail.jobs.all", "All"), count: availableWorkflowRows.length },
     { key: "linked", label: t("react.projects.linked", "Linked"), count: linkedWorkflowCount },
@@ -940,7 +1003,7 @@ export function ProjectsDetailPage() {
       <DsPageHeader description={pageDescription} eyebrow={t("monitoring.stat.projects.label", "Projects")} title={pageTitle} />
 
       <ProjectEditForm
-        activeTab={activeTab}
+        activeTab={shownTab}
         addAgentOverride={addAgentOverride}
         agentCatalogFilterItems={agentCatalogFilterItems}
         agentCatalogMessage={agentCatalogMessage}

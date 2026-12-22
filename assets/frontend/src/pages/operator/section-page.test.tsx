@@ -455,6 +455,21 @@ describe("OperatorSectionPage", () => {
     expect(screen.getByRole("button", { name: "New" })).not.toHaveAttribute("title");
   });
 
+  it("offers New to a viewer whose role of the place runs the workflow (ADR 0076 §8c)", async () => {
+    vi.mocked(useHasCapability).mockReturnValue(false);
+    serve(section("bulk"));
+    renderPage(undefined, {
+      session: {
+        user: sessionUser("viewer", {
+          project_permissions: { p1: ["jobs.read", "projects.read", "workflows.read", "workflows.run"] },
+          place_only_permissions: ["workflows.run"],
+        }),
+      },
+    } as AuthContextValue);
+    await screen.findByText("ACME Ltd");
+    expect(screen.getByRole("button", { name: "New" })).toBeEnabled();
+  });
+
   it("keeps the list and explains why new submissions are paused", async () => {
     serve(
       section("bulk", {

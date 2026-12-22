@@ -33,6 +33,9 @@ const SALES = "22222222-2222-4222-8222-222222222222";
 
 const mockedFetchJson = vi.mocked(fetchJson);
 
+const ELSEWHERE = "33333333-3333-4333-8333-333333333333";
+let extraManageProjects: Record<string, string[]> = {};
+
 function auth(): AuthContextValue {
   return {
     error: null,
@@ -52,6 +55,7 @@ function auth(): AuthContextValue {
         project_permissions: {
           [FINANCE]: ["projects.read", "workflows.read", "workflows.manage"],
           [SALES]: ["projects.read", "workflows.read"],
+          ...extraManageProjects,
         },
         place_only_permissions: ["workflows.manage"],
       },
@@ -102,6 +106,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.clearAllMocks();
+  extraManageProjects = {};
 });
 
 it("lists what the server answers, even for a viewer, and opens the builder only where it may change", async () => {
@@ -144,4 +149,20 @@ it("creates a workflow in a project of the person's places, without Import YAML"
     expect(create).toBeDefined();
     expect(JSON.parse(String(create?.[1]?.body))).toMatchObject({ workflow_id: "my_flow", project_id: FINANCE });
   });
+});
+
+it("names each project of the picker and leaves out a project of another workspace", async () => {
+  // A project of the person's places that the selected workspace's project list does
+  // not hold (another workspace): never offered, never shown by its id.
+  extraManageProjects = { [ELSEWHERE]: ["projects.read", "workflows.read", "workflows.manage"] };
+  renderPage();
+  await waitFor(() => expect(screen.getByText("Finance intake")).toBeInTheDocument());
+
+  fireEvent.click(screen.getByRole("button", { name: "Create workflow" }));
+  const dialog = await screen.findByRole("dialog");
+  const project = within(dialog).getByLabelText(/^Project/);
+  const labels = within(project).getAllByRole("option").map((option) => option.textContent);
+  expect(labels).toEqual(["Finance"]);
+  expect(labels.join(" ")).not.toContain(ELSEWHERE);
+  expect(labels.join(" ")).not.toContain(FINANCE);
 });

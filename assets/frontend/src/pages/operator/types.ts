@@ -92,6 +92,8 @@ export type OperatorJobValues = {
   input_artifacts?: Record<string, unknown>;
   /** Only once the run succeeded. */
   outputs?: Record<string, unknown> | null;
+  /** Whether a person acknowledged the failed run. */
+  acknowledged?: boolean;
 };
 
 /** One correction of a decided review: what the application found and what the person made of it. */

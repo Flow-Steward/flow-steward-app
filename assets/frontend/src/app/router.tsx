@@ -6,7 +6,7 @@ import { holdForLoader } from "@/components/shared/loader-clock";
 import { PageLoadingState } from "@/components/shared/page-loading-state";
 import { PagePlaceholder } from "@/components/shared/page-placeholder";
 import { registeredPageComponents } from "@/app/extensions";
-import { RequireAdmin, RequireAuth, RequireCapability, RequireSettingsPage, RequireWorkflowRegistry } from "@/lib/auth/guards";
+import { RequireAdmin, RequireAuth, RequireCapability, RequireSecretsPage, RequireSettingsPage, RequireWorkflowRegistry } from "@/lib/auth/guards";
 import { RequireWorkflowBuilder } from "@/pages/workflows/shared/require-workflow-builder";
 import { hasCapability } from "@/lib/auth/capabilities";
 import { sessionPermissions } from "@/lib/auth/permissions";
@@ -314,7 +314,7 @@ function AppRoutes() {
           <Route path="sections" element={<OperatorSectionsHomePage />} />
           {/* ADR 0066 amendment: an operator replaces secret values (a changed
               mailbox password) without the registry; binding stays the admin's. */}
-          <Route path="secrets" element={<RequireCapability capability="manage_secret_values"><RegistrySecretsPage /></RequireCapability>} />
+          <Route path="secrets" element={<RequireSecretsPage><RegistrySecretsPage /></RequireSecretsPage>} />
           <Route path="extensions" element={<RequireCapability capability="administer_platform"><ExtensionsHubPage /></RequireCapability>} />
           <Route path="extensions/:extensionId" element={<ExtensionsHubPage />} />
           <Route path="security" element={<RequireCapability capability="administer_platform"><SettingsSecurityPage /></RequireCapability>} />

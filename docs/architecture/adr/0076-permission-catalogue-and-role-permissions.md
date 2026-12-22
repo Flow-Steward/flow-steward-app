@@ -425,6 +425,46 @@ administrator's. The interface follows the same rule: such a person gets a Regis
 section holding Workflows only, Create workflow in one of their projects, and the
 builder for the rows the server marks `can_manage`.
 
+**Every place-level permission in the interface (2026-12-22).** The interface offers
+each place-level permission where a role of a place holds it, and only there; no new
+route is lifted and no read is lifted for this, because the reads it needs
+(`jobs.read`, `projects.read`, `notify.read`, `reports.read`, `secrets.read`) are held
+through the person's own role (a viewer holds every read but `registry.read`):
+
+- `workflows.run`, `jobs.write`, `reports.write`, `reports.read`: decided in the
+  workflow's place on the section pages: Run and Send again, Acknowledge, Cancel and
+  Restart of a job (by its state, as on the job page), Generate report and the report
+  download; the link to the full job page with `jobs.read` or `jobs.write` there. The
+  Jobs list offers Cancel on the rows whose place holds `jobs.write`.
+- `approvals.decide`: `GET /api/v2/jobs/<id>/review` answers `decide` for a person
+  limited to places by `approvals.decide` in the place of the job holding the approval
+  (the gate's own `can_decide` refusing first), not by their own role; the job page's
+  review decides on `approvals.decide` in the job's place, apart from `jobs.write`.
+- `notify.dispatch`: Send notification on the project's Notifications tab (the API
+  needs the job the event is about).
+- `secrets.project.manage`: a Secrets tab on the project page lists the project's own
+  secrets with `secrets.read` and creates, replaces and deletes them with
+  `secrets.project.manage`; a limited person's secret picker of a workflow input lists
+  and creates only the project's own secrets. Binding needs the person's own
+  `secrets.bind` or `secrets.project.manage` in the workflow's place; approving the use
+  of secrets stays the person's own `secrets.approve`.
+- `extensions.use`: an extension page's actions follow the selected project's place;
+  the page no longer asks for the registry reads (archive capability, OAuth callbacks)
+  a person without `registry.read` would be refused.
+- `secrets.read`: the Secrets page opens read-only (names and use, no value, nothing to
+  create, change or delete).
+- The project page shows such a person only the tabs their role there lets them use
+  (overview and history with `projects.read`, the workflows' secrets with a binding
+  right, notifications with `notify.read` or `notify.dispatch`, the project's secrets
+  with `secrets.read`); their sections menu reaches it.
+
+Every "may do this somewhere" gate of a person limited to places (the Registry →
+Workflows entry, Create workflow and its project picker, the Jobs list's Cancel)
+counts only the projects of the selected workspace: the bootstrap names the workspace
+of each reachable project (`project_workspace_ids`), and switching the workspace
+updates the shell without a reload. The workflow list already keeps the selected
+workspace (`workspace_id`).
+
 A read without a project in its path is checked by its service in the place it
 reads: a stored report (`GET /api/reports/<id>`) needs `reports.read` in the
 report's project (in the job's project for a job report, in every reached project

@@ -36,6 +36,7 @@ export type PermissionKey =
   | "secrets.bind"
   | "secrets.delete"
   | "secrets.approve"
+  | "secrets.project.manage"
   | "users.manage"
   | "settings.manage"
   | "platform.manage";

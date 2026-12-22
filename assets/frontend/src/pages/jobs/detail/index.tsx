@@ -162,6 +162,7 @@ export function JobsDetailPage({
     review: {
       approvalGate,
       approvalQuery,
+      canDecide,
       canMutate,
       hasReviewWorkspace,
       reviewWorkspace,
@@ -394,7 +395,7 @@ export function JobsDetailPage({
         }
         approvalQueryIsLoading={approvalAuthorityLoading}
         approvalSubmitting={approvalMutation.isPending}
-        canMutate={canMutate}
+        canDecide={canDecide}
         canonicalDetail={canonicalDetail}
         usageRows={usageRows}
         decisionHistory={decisionHistory}

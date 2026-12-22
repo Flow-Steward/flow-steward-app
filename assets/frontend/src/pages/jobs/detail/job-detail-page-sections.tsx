@@ -90,7 +90,8 @@ type JobDetailPrimaryContentProps = {
   approvalGate: Entity;
   approvalQueryIsLoading: boolean;
   approvalSubmitting: boolean;
-  canMutate: boolean;
+  /** approvals.decide in the job's place: the review panel's decisions. */
+  canDecide: boolean;
   canonicalDetail: CanonicalJobDetailView;
   usageRows: Entity[];
   decisionHistory: Entity[];
@@ -598,7 +599,7 @@ function JobReviewCard({
   hasReviewWorkspace,
   reviewWorkspaceRef,
   approvalGate,
-  canMutate,
+  canDecide,
   approvalDecisionUnavailableReason,
   approvalQueryIsLoading,
   submitApprovalFromWorkspace,
@@ -619,7 +620,7 @@ function JobReviewCard({
       <ReviewWorkspacePanel
         commentDraft={approvalCommentDraft}
         approvalGate={approvalGate}
-        canMutate={canMutate}
+        canMutate={canDecide}
         decisionUnavailableReason={approvalDecisionUnavailableReason}
         isLoading={approvalQueryIsLoading}
         onSubmit={submitApprovalFromWorkspace}

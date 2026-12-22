@@ -86,13 +86,15 @@ export function useJobDetailController(jobIdOverride = "", detailQueryEnabled = 
   const detailEntity = objectOrEmpty(detail);
   const runtimeEntity = objectOrEmpty(detailEntity.runtime);
   // ADR 0076 §8b: a limited person acts on a job as its workflow's place allows.
-  const canMutate = canMutateJob(
-    sessionWorkflowPermissions(
-      auth.session,
-      projectIdFromPayload(detail),
-      detailSelectedWorkflowId(detailEntity, runtimeEntity),
-    ),
+  const jobPlacePermissions = sessionWorkflowPermissions(
+    auth.session,
+    projectIdFromPayload(detail),
+    detailSelectedWorkflowId(detailEntity, runtimeEntity),
   );
+  const canMutate = canMutateJob(jobPlacePermissions);
+  // Deciding an approval is approvals.decide in the job's place (ADR 0076 §8c), not
+  // jobs.write: either may be held without the other.
+  const canDecide = jobPlacePermissions.has("approvals.decide");
   const canonicalDetail = buildCanonicalJobDetailView({
     detail,
     detailEntity,
@@ -190,7 +192,7 @@ export function useJobDetailController(jobIdOverride = "", detailQueryEnabled = 
   const reviewWorkspace = resolveReviewWorkspace({
     approvalPayload,
     approvalGate,
-    canMutate,
+    canMutate: canDecide,
     canonicalDetail,
     currentJobId: jobId,
     runDefinition: definitionQuery.data,
@@ -411,6 +413,7 @@ export function useJobDetailController(jobIdOverride = "", detailQueryEnabled = 
     review: {
       approvalGate,
       approvalQuery,
+      canDecide,
       canMutate,
       hasReviewWorkspace,
       reviewWorkspace,

@@ -27,7 +27,16 @@ function entry(section: OperatorSectionItem, icon: LucideIcon): NavEntry {
  */
 export function buildProjectSectionNavigation(
   sections: readonly OperatorSectionItem[],
-  { singleLabel, icon = LayoutList }: Readonly<{ singleLabel: string; icon?: LucideIcon }>,
+  {
+    singleLabel,
+    icon = LayoutList,
+    projectEntry,
+  }: Readonly<{
+    singleLabel: string;
+    icon?: LucideIcon;
+    /** An entry after a project's sections, such as its project page; `null` for none. */
+    projectEntry?: (projectId: string, projectName: string) => NavEntry | null;
+  }>,
 ): NavSection[] {
   const groups = new Map<string, { name: string; items: NavEntry[] }>();
   for (const section of sections) {
@@ -35,6 +44,12 @@ export function buildProjectSectionNavigation(
     const group = groups.get(section.project_id) ?? { name: section.project_name || section.project_id, items: [] };
     group.items.push(entry(section, icon));
     groups.set(section.project_id, group);
+  }
+  if (projectEntry) {
+    for (const [projectId, group] of groups) {
+      const extra = projectEntry(projectId, group.name);
+      if (extra) group.items.push(extra);
+    }
   }
   if (groups.size === 1) {
     const [group] = groups.values();

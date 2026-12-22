@@ -14,6 +14,7 @@ export type ProjectTabKey =
   | "notifications"
   | "connections"
   | "datasets"
+  | "secrets"
   | "history";
 
 export type Entity = Record<string, unknown>;
@@ -135,6 +136,7 @@ export function normalizeProjectTab(value: unknown): ProjectTabKey {
     candidate === "notifications" ||
     candidate === "connections" ||
     candidate === "datasets" ||
+    candidate === "secrets" ||
     candidate === "history"
   ) {
     return candidate;

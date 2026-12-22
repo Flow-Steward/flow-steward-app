@@ -1,11 +1,15 @@
 import { useI18n } from "@/lib/i18n/useI18n";
-import { useState } from "react";
+import { useContext, useState } from "react";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Plus } from "lucide-react";
 
 import { DsSelect } from "@/components/shared/design-system-selects";
 import { Button } from "@/components/ui/button";
+import { AuthContext } from "@/lib/auth/context";
+import { sessionPermissions } from "@/lib/auth/permissions";
+import { sessionHasProjectLimit, sessionProjectPermissions } from "@/lib/auth/project-permissions";
+import { createProjectSecret, fetchProjectSecrets, projectSecretsQueryKey } from "@/pages/projects/secrets/api";
 import {
   CATALOG_SECRETS_QUERY_KEY,
   createCatalogSecret,
@@ -27,6 +31,14 @@ type StoredSecretSelectProps = Readonly<{
   disabled?: boolean;
   /** What happens with the choice, under the list (for example: applied on save). */
   helper?: string;
+  /**
+   * The project the choice is for. A person limited to places (ADR 0076 §8c) then
+   * chooses among that project's own secrets and creates one there, as the server
+   * binds only those for them.
+   */
+  projectId?: string;
+  /** Show the choice without changing it: no New secret, no Type a value instead. */
+  readOnly?: boolean;
 }>;
 
 /**
@@ -34,15 +46,27 @@ type StoredSecretSelectProps = Readonly<{
  * standard New secret dialog and choose it at once. Only names are listed: values are
  * write-only. The choice is the caller's state; binding it is the caller's request.
  */
-export function StoredSecretSelect({ fieldLabel, value, onChange, disabled = false, helper }: StoredSecretSelectProps) {
+export function StoredSecretSelect({ fieldLabel, value, onChange, disabled = false, helper, projectId = "", readOnly = false }: StoredSecretSelectProps) {
   const { t } = useI18n();
+  const session = useContext(AuthContext)?.session;
   const queryClient = useQueryClient();
   const [creating, setCreating] = useState(false);
   const [editor, setEditor] = useState<SecretEditorState>(EMPTY_SECRET_EDITOR);
   const [editorError, setEditorError] = useState("");
-  const secretsQuery = useQuery({ queryKey: CATALOG_SECRETS_QUERY_KEY, queryFn: fetchCatalogSecrets });
+  const ownProject = Boolean(projectId) && sessionHasProjectLimit(session);
+  // Outside a signed-in session (an embedded preview) the server alone decides.
+  const canCreate = !readOnly && (!session || (ownProject
+    ? sessionProjectPermissions(session, projectId).has("secrets.project.manage")
+    : sessionPermissions(session).has("secrets.value.write")));
+  const secretsQuery = useQuery({
+    queryKey: ownProject ? projectSecretsQueryKey(projectId) : CATALOG_SECRETS_QUERY_KEY,
+    queryFn: ownProject ? () => fetchProjectSecrets(projectId) : fetchCatalogSecrets,
+  });
   const create = useMutation({
-    mutationFn: () => createCatalogSecret({ name: editor.name.trim(), description: editor.description, value: editor.value }),
+    mutationFn: () => {
+      const input = { name: editor.name.trim(), description: editor.description, value: editor.value };
+      return ownProject ? createProjectSecret(projectId, input) : createCatalogSecret(input);
+    },
     onSuccess: async (created) => {
       setCreating(false);
       await queryClient.invalidateQueries({ queryKey: ["secrets"] });
@@ -66,7 +90,7 @@ export function StoredSecretSelect({ fieldLabel, value, onChange, disabled = fal
         <KeyRound aria-hidden="true" className="h-3.5 w-3.5" />
         <DsSelect
           ariaLabel={t("react.secret_catalog.choose_for", "Stored secret for {field}", { field: fieldLabel })}
-          disabled={disabled || secretsQuery.isLoading}
+          disabled={disabled || readOnly || secretsQuery.isLoading}
           emptyLabel={t("react.secret_catalog.none_yet", "No stored secrets yet")}
           onChange={onChange}
           options={secrets.map((secret) => ({ value: secret.id, label: secret.name, description: secret.description || undefined }))}
@@ -74,7 +98,7 @@ export function StoredSecretSelect({ fieldLabel, value, onChange, disabled = fal
           searchable
           value={value}
         />
-        {value ? (
+        {readOnly ? null : value ? (
           <Button
             aria-label={t("react.secret_catalog.remove_for", "Stop using the stored secret for {field}", { field: fieldLabel })}
             disabled={disabled}
@@ -85,7 +109,7 @@ export function StoredSecretSelect({ fieldLabel, value, onChange, disabled = fal
           >
             {t("react.secret_catalog.type_instead", "Type a value instead")}
           </Button>
-        ) : (
+        ) : canCreate ? (
           <Button
             aria-label={t("react.secret_catalog.new_for", "New secret for {field}", { field: fieldLabel })}
             disabled={disabled}
@@ -101,11 +125,12 @@ export function StoredSecretSelect({ fieldLabel, value, onChange, disabled = fal
             <Plus className="h-3.5 w-3.5" />
             {t("react.registry.secrets.create_title", "New secret")}
           </Button>
-        )}
+        ) : null}
       </div>
       {helper ? <p className="fs-field-helper">{helper}</p> : null}
       {secretsQuery.isError ? <p className="fs-field-helper error">{errorText(secretsQuery.error)}</p> : null}
       <SecretEditorDialog
+        addDescription={ownProject ? t("react.projects.secrets.add_description", "Store a value for this project. Its workflows may use it; it is never shown again.") : undefined}
         editing={null}
         editor={editor}
         error={editorError}

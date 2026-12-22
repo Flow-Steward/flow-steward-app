@@ -2,7 +2,7 @@ import { DsSearchInput } from "@/components/ui/search-input";
 import { useFilterSearchParams } from "@/lib/filters/use-filter-search-params";
 import { useI18n } from "@/lib/i18n/useI18n";
 /* eslint-disable react-hooks/exhaustive-deps */
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { RefreshCw } from "lucide-react";
@@ -10,6 +10,7 @@ import { useNavigate } from "react-router";
 import { appHref } from "@/lib/routing/app-href";
 
 import { sessionPermissions } from "@/lib/auth/permissions";
+import { sessionHoldsInWorkspace, sessionWorkflowPermissions } from "@/lib/auth/project-permissions";
 import { useAuth } from "@/lib/auth/useAuth";
 import { fetchJson } from "@/lib/http/client";
 import { fetchJobsList, jobStatusParams, trashJob, type JobListItem, type JobsListResponse } from "@/pages/jobs/list/api";
@@ -230,15 +231,25 @@ export function JobsListPage({ scope }: Readonly<{ scope?: JobsListScope }> = {}
   // ADR 0076: the actions follow the permissions of the routes they call.
   const roleFlags = useMemo(() => {
     const permissions = sessionPermissions(auth.session);
+    // ADR 0076 §8c: jobs.write held through a role of a place cancels that place's
+    // jobs; each row is then checked in its own project and workflow.
+    const placeMutate = sessionHoldsInWorkspace(auth.session, selectedWorkspaceId, "jobs.write");
     return {
       // Bulk delete: POST /api/jobs/bulk-delete.
       isAdmin: permissions.has("jobs.manage"),
       // Cancel: POST /api/jobs/{id}/cancel.
-      canMutate: permissions.has("jobs.write"),
+      canMutate: permissions.has("jobs.write") || placeMutate,
+      // Bulk cancel: one request over rows of any place, so the person's own role decides.
+      canBulkMutate: permissions.has("jobs.write"),
       // The workflow filter's names: GET /api/workflows.
       canReadRegistry: permissions.has("registry.read"),
     };
-  }, [auth.session]);
+  }, [auth.session, selectedWorkspaceId]);
+  const rowCanMutate = useCallback(
+    (row: Record<string, unknown>) =>
+      sessionWorkflowPermissions(auth.session, firstStringFromUnknownValue([row.project_id, ""]), normalizeWorkflowId(row)).has("jobs.write"),
+    [auth.session],
+  );
 
   function syncFromWindowGlobals() {
     const jobsWindow = globalThis as unknown as JobsWindow;
@@ -660,7 +671,7 @@ export function JobsListPage({ scope }: Readonly<{ scope?: JobsListScope }> = {}
   const jobsConfig = useMemo(
     () => buildJobsGridConfig(t, roleFlags),
     // Role flags decide which row and bulk actions the config declares.
-    [roleFlags.canMutate, roleFlags.isAdmin],
+    [roleFlags.canMutate, roleFlags.canBulkMutate, roleFlags.isAdmin],
   );
 
   const jobColumns = useMemo(() => {
@@ -672,7 +683,7 @@ export function JobsListPage({ scope }: Readonly<{ scope?: JobsListScope }> = {}
             onOpenChange={(open) => setRowMenu(open ? jobId : null)}
             open={rowMenu === jobId}
           >
-            {visibleRowActions(jobsConfig, row).map((action) => (
+            {visibleRowActions(jobsConfig, row).filter((action) => action.action_id !== "cancel" || rowCanMutate(row)).map((action) => (
               <div className="fs-row-menu-group" key={action.action_id}>
                 <button
                   className={action.variant === "danger" ? "danger" : undefined}
@@ -716,7 +727,7 @@ export function JobsListPage({ scope }: Readonly<{ scope?: JobsListScope }> = {}
         cell: jobWorkflowCell,
       };
     });
-  }, [jobsConfig, rowMenu, t, scope]);
+  }, [jobsConfig, rowMenu, t, scope, rowCanMutate]);
 
   const jobBulkActions = useMemo<DsBulkAction[]>(() => {
     const declared = Array.isArray(jobsConfig.bulk_actions) ? jobsConfig.bulk_actions : [];

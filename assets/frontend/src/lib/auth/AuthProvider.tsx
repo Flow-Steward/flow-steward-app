@@ -62,6 +62,12 @@ export type AuthUser = {
    * `permissions` by these keys only; the server decides each place.
    */
   place_only_permissions?: string[] | null;
+  /**
+   * ADR 0076 §8c: the workspace of each project a limited person reaches, so a
+   * place-level "may do this somewhere" stays within the selected workspace.
+   * `null` or absent without a limit (or from an older server).
+   */
+  project_workspace_ids?: Record<string, string> | null;
   account_id: string;
   account_ids: string[];
   account_memberships: Array<Record<string, unknown>>;

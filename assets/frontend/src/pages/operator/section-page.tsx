@@ -7,7 +7,7 @@ import { DsAlert, DsCheckbox, PageContainer } from "@/components/shared/design-s
 import { PageLoadingState } from "@/components/shared/page-loading-state";
 import { DsPopover } from "@/components/shared/popover";
 import { useHasCapability } from "@/lib/auth/capabilities";
-import { useWorkflowLimitAllows } from "@/lib/auth/project-permissions";
+import { useWorkflowAllows, useWorkflowLimitAllows } from "@/lib/auth/project-permissions";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { queryKeys } from "@/lib/query/keys";
 import { JobsListPage, type JobsListScope } from "@/pages/jobs/list";
@@ -65,7 +65,12 @@ function ColumnPicker({
 
 function SectionList({ section }: Readonly<{ section: OperatorSectionDetail }>) {
   const { t } = useI18n();
-  const canRun = useHasCapability("run_workflows");
+  // A role of a place (ADR 0076 §8c) may hold workflows.run above the person's own role.
+  // A limited person whose own role runs keeps New, disabled with the reason, where
+  // the place does not allow it (runAllowed below).
+  const ownRun = useHasCapability("run_workflows");
+  const placeRun = useWorkflowAllows(section.project_id, section.workflow_id, "workflows.run");
+  const canRun = ownRun || placeRun;
   // ADR 0076 §8b: a limited person runs here only where the workflow's place allows it.
   const runAllowed = useWorkflowLimitAllows(section.project_id, section.workflow_id, "workflows.run");
   // ADR 0076 §8c: a role of a place that may change this workflow opens its builder

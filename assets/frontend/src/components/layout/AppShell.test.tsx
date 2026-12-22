@@ -883,7 +883,8 @@ describe("AppShell", () => {
   it.each([
     ["admin", { system: true, operatorSecrets: false, sections: false }],
     ["operator", { system: false, operatorSecrets: true, sections: true }],
-    ["viewer", { system: false, operatorSecrets: false, sections: true }],
+    // secrets.read opens the Secrets page read-only (ADR 0076 §8c, 2026-12-22).
+    ["viewer", { system: false, operatorSecrets: true, sections: true }],
   ] as const)("shows %s the menus of their permissions", async (role, expected) => {
     mockAuthenticatedSession({
       switchAccount: vi.fn(async () => undefined),

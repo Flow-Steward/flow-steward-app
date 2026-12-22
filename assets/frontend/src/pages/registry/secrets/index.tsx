@@ -84,6 +84,7 @@ function SecretRow({
   moveTargets,
   onMove,
   onMoveLocal,
+  canWrite = true,
 }: Readonly<{
   secret: CatalogSecret;
   menuOpen: boolean;
@@ -99,6 +100,8 @@ function SecretRow({
   moveTargets: SecretStorageConfig[];
   onMove: (storage: SecretStorageConfig) => void;
   onMoveLocal: (() => void) | null;
+  /** Without secrets.value.write the row has no actions. */
+  canWrite?: boolean;
 }>) {
   const { t } = useI18n();
   const uses = secret.usage_count ?? 0;
@@ -135,6 +138,7 @@ function SecretRow({
         {secret.value_updated_by ? <span className="block text-xs fs-ink-tertiary">{secret.value_updated_by}</span> : null}
       </td>
       <td className="fs-table-action-cell">
+        {canWrite ? (
         <RowActionMenu
           label={t("react.registry.secrets.actions_for", "Actions for {value0}", { value0: secret.name })}
           onOpenChange={setMenuOpen}
@@ -171,6 +175,7 @@ function SecretRow({
             </>
           ) : null}
         </RowActionMenu>
+        ) : null}
       </td>
     </tr>
   );
@@ -183,6 +188,9 @@ function SecretRow({
 export function RegistrySecretsPage() {
   const { t } = useI18n();
   const canDelete = useHasCapability("administer_platform");
+  // secrets.read alone opens the page read-only: names and use, never a value, and
+  // nothing to create, change or delete (ADR 0076).
+  const canWrite = useHasCapability("manage_secret_values");
   const queryClient = useQueryClient();
   const [filters, setFilters] = useFilterState<SecretFilters>("secrets/filters", secretFiltersSchema, EMPTY_FILTERS);
   const [page, setPage] = useState(1);
@@ -325,10 +333,12 @@ export function RegistrySecretsPage() {
                   : t("react.registry.secrets.storage.adopt_title", "Use an existing secret")}
               </button>
             ) : null}
-            <button className="fs-button primary" onClick={openAdd} type="button">
-              <Plus aria-hidden="true" />
-              {t("react.registry.secrets.create_title", "New secret")}
-            </button>
+            {canWrite ? (
+              <button className="fs-button primary" onClick={openAdd} type="button">
+                <Plus aria-hidden="true" />
+                {t("react.registry.secrets.create_title", "New secret")}
+              </button>
+            ) : null}
           </span>
         }
         description={t("react.registry.secrets.page_description_shared", "Create a secret once and choose it wherever a key or password is asked for, in any project. Replace it here and everything that uses it gets the new value. Stored values are never shown again.")}
@@ -382,6 +392,7 @@ export function RegistrySecretsPage() {
               {visible.map((secret) => (
                 <SecretRow
                   canDelete={canDelete}
+                  canWrite={canWrite}
                   key={secret.id}
                   menuOpen={menuFor === secret.id}
                   onDelete={() => {
@@ -423,7 +434,9 @@ export function RegistrySecretsPage() {
             <div className="fs-table-state">
               {secretsQuery.data?.length
                 ? t("react.registry.secrets.no_match", "No secret matches these filters.")
-                : t("react.registry.secrets.empty", "No secrets yet. Create one with New secret.")}
+                : canWrite
+                  ? t("react.registry.secrets.empty", "No secrets yet. Create one with New secret.")
+                  : t("react.registry.secrets.empty_read_only", "No secrets yet.")}
             </div>
           ) : null}
         </div>

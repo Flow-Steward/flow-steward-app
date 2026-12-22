@@ -23,6 +23,7 @@ vi.mock("@/lib/auth/guards", async () => {
     RequireAdmin: ({ children }: { children: ReactNode }) => React.createElement(React.Fragment, null, children),
     RequireCapability: ({ children }: { children: ReactNode }) => React.createElement(React.Fragment, null, children),
     RequireWorkflowRegistry: ({ children }: { children: ReactNode }) => React.createElement(React.Fragment, null, children),
+    RequireSecretsPage: ({ children }: { children: ReactNode }) => React.createElement(React.Fragment, null, children),
     // The real gate: a module settings page opens by its own declared permission.
     RequireSettingsPage: (await vi.importActual<typeof AuthGuards>("@/lib/auth/guards")).RequireSettingsPage,
   };

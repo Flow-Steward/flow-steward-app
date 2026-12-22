@@ -7,13 +7,14 @@ import { Button } from "@/components/ui/button";
 import { isFileField, optionLabel, type FormFieldView, type FormFiles, type FormValues } from "@/components/workflow-inputs/form-field";
 import { WorkflowInputFields } from "@/components/workflow-inputs/workflow-input-fields";
 import { useHasCapability } from "@/lib/auth/capabilities";
-import { useWorkflowLimitAllows } from "@/lib/auth/project-permissions";
+import { useWorkflowAllows, useWorkflowLimitAllows } from "@/lib/auth/project-permissions";
 import { fetchArrayBuffer } from "@/lib/http/client";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { formatDateTime } from "@/lib/time/date-time-format";
 import { renderMarkdownBlocks } from "@/pages/extensions/extension-markdown";
 import { formatStepDuration } from "@/pages/jobs/detail/job-detail-execution";
 
+import { useOperatorJobActions } from "./operator-job-actions";
 import { OperatorPageHead, OperatorPageShell } from "./operator-page-shell";
 import { JobValueFiles, ReviewOriginal } from "./review-panel";
 import { operatorJobHasFinished, reviewFieldFiles, reviewFileUrl, reviewFileValues, reviewFiles, reviewFormField, reviewFormValues, submittedFields, submittedOriginals, type JobReview, type ReviewField, type ReviewFile } from "./review-model";
@@ -338,7 +339,9 @@ function ReviewDecisionCard({ decision }: Readonly<{ decision: OperatorReviewDec
  * layout as its review: the uploaded files on the left, and on the right the
  * result as the admin configured it once the run succeeded, the decided
  * review (here or on the Invoke child that held it) and the other submitted
- * values. No step graph; an admin keeps a link to the full Job Details.
+ * values. No step graph; whoever reads or acts on the job's runs in its workflow
+ * (jobs.read or jobs.write, a role of a place included) keeps a link to the full
+ * Job Details, and the job's own actions are offered as the role there allows.
  */
 export function OperatorJobView({
   section,
@@ -359,8 +362,12 @@ export function OperatorJobView({
   onResent?: (jobIds: string[]) => void;
 }>) {
   const { t } = useI18n();
-  const isAdmin = useHasCapability("administer_platform");
-  const canRun = useHasCapability("run_workflows");
+  // A role of a place (ADR 0076 §8c) may hold workflows.run above the person's own role.
+  // A limited person whose own role runs keeps New, disabled with the reason, where
+  // the place does not allow it (runAllowed below).
+  const ownRun = useHasCapability("run_workflows");
+  const placeRun = useWorkflowAllows(section.project_id, section.workflow_id, "workflows.run");
+  const canRun = ownRun || placeRun;
   // ADR 0076 §8b: a limited person runs here only where the workflow's place allows it.
   const runAllowed = useWorkflowLimitAllows(section.project_id, section.workflow_id, "workflows.run");
   const runnable = Boolean(section.runnable && section.operator.runnable);
@@ -389,6 +396,14 @@ export function OperatorJobView({
   } else if (firstName) {
     title = firstName;
   }
+  const jobActions = useOperatorJobActions({
+    projectId: section.project_id,
+    workflowId: section.workflow_id,
+    jobId,
+    status,
+    acknowledged: Boolean(values?.acknowledged),
+    onRestarted: (newJobId) => onResent?.([newJobId]),
+  });
   const meta = [values?.created_at ? formatDateTime(values.created_at) : "", author, formatStepDuration(values?.duration_ms)].filter(Boolean).join(" · ");
   const startResend = async () => {
     loading.current?.abort();
@@ -415,7 +430,7 @@ export function OperatorJobView({
             <Link className="fs-button secondary" to={listPath}>
               {t("react.operator_queue.back", "Back to {title}", { title: section.title })}
             </Link>
-            {isAdmin ? (
+            {jobActions.canOpenDetails ? (
               <Link className="fs-button secondary" data-testid="operator-job-details-link" to={`/jobs/${encodeURIComponent(jobId)}`}>
                 {t("react.operator_job.full_details", "Full job details")}
               </Link>
@@ -435,6 +450,7 @@ export function OperatorJobView({
                 {t("react.operator_job.send_again", "Send again")}
               </Button>
             ) : null}
+            {jobActions.actions}
           </>
         }
         head={
@@ -456,6 +472,7 @@ export function OperatorJobView({
         submitted={<SubmittedValues artifacts={artifacts} fields={section.operator.form_fields} inputs={inputs} jobId={jobId} originals={originals} />}
         testId="operator-job"
       >
+        {jobActions.panel}
         {review?.waiting && review.access === "none" ? (
           <DsAlert title={t("react.operator_review.waiting_elsewhere", "This job waits for a decision by people who have access to it.")} tone="neutral" />
         ) : null}

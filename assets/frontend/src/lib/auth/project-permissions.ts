@@ -151,3 +151,48 @@ export function useWorkflowLimitAllows(
     [session, projectId, workflowId, key],
   );
 }
+
+/**
+ * Whether the current person may do `key` in this workflow of the project, counting
+ * a role of a place (ADR 0076 §8c): the workflow's place set for a limited person,
+ * the person's own permissions otherwise.
+ */
+export function useWorkflowAllows(
+  projectId: string | null | undefined,
+  workflowId: string | null | undefined,
+  key: PermissionKey,
+): boolean {
+  return useWorkflowPermissions(projectId, workflowId).has(key);
+}
+
+/** Whether the current person may do `key` in this project, a role of a place counted. */
+export function useProjectAllows(projectId: string | null | undefined, key: PermissionKey): boolean {
+  return useProjectPermissions(projectId).has(key);
+}
+
+/**
+ * The projects of a limited person that lie in `workspaceId` (ADR 0076 §8c, the
+ * "may do this somewhere" gates follow the selected workspace). Without a workspace,
+ * or from a server that does not name the projects' workspaces, every project of the
+ * limit; empty without a limit.
+ */
+export function sessionPlaceProjectIds(
+  session: Pick<AuthSession, "user"> | null | undefined,
+  workspaceId: string | null | undefined,
+): readonly string[] {
+  if (!sessionHasProjectLimit(session)) return [];
+  const projects = Object.keys(session?.user?.project_permissions ?? {});
+  const workspace = String(workspaceId ?? "").trim();
+  const located = session?.user?.project_workspace_ids;
+  if (!workspace || !located || typeof located !== "object" || Array.isArray(located)) return projects;
+  return projects.filter((projectId) => String(located[projectId] ?? "").trim() === workspace);
+}
+
+/** Whether a limited person holds `key` in some project of `workspaceId`. */
+export function sessionHoldsInWorkspace(
+  session: Pick<AuthSession, "user"> | null | undefined,
+  workspaceId: string | null | undefined,
+  key: PermissionKey,
+): boolean {
+  return sessionPlaceProjectIds(session, workspaceId).some((projectId) => sessionProjectPermissions(session, projectId).has(key));
+}

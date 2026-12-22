@@ -10,7 +10,7 @@ import {
   hasCapability,
   useHasCapability,
 } from "@/lib/auth/capabilities";
-import { sessionPermissions } from "@/lib/auth/permissions";
+import { sessionPermissions, useHasPermission } from "@/lib/auth/permissions";
 import { sessionAccessKey } from "@/lib/auth/session-state";
 import { useAuth } from "@/lib/auth/useAuth";
 import { bootstrapPageAt, pageOpensWithoutAdministration } from "@/lib/auth/settings-page-access";
@@ -109,6 +109,26 @@ export function RequireCapability({
   }
 
   if (!allowed) {
+    return <AccessDenied />;
+  }
+
+  return <>{children}</>;
+}
+
+/**
+ * Gate `/secrets`: replacing values (`secrets.value.write`), or reading the names of
+ * the stored secrets (`secrets.read`), which the page then shows read-only.
+ */
+export function RequireSecretsPage({ children }: Readonly<PropsWithChildren>) {
+  const auth = useAuth();
+  const writes = useHasCapability("manage_secret_values");
+  const reads = useHasPermission("secrets.read");
+
+  if (auth.status === "loading") {
+    return null;
+  }
+
+  if (!writes && !reads) {
     return <AccessDenied />;
   }
 

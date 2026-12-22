@@ -244,7 +244,7 @@ describe("RegistrySecretsPage", () => {
 
   it("lets an operator replace a value but not delete the secret", async () => {
     // ADR 0066 amendment: deleting unbinds every consumer, so it is the admin's.
-    vi.mocked(useHasCapability).mockReturnValue(false);
+    vi.mocked(useHasCapability).mockImplementation((capability) => capability === "manage_secret_values");
     const user = userEvent.setup();
     renderPage();
 
@@ -380,6 +380,17 @@ describe("RegistrySecretsPage", () => {
     vi.mocked(useHasCapability).mockReturnValue(false);
     renderPage();
     await screen.findByRole("table", { name: "Secrets" });
+    expect(fetchSecretStorage).not.toHaveBeenCalled();
+  });
+
+  it("opens read-only for secrets.read: names and use, nothing to create, change or delete", async () => {
+    vi.mocked(useHasCapability).mockReturnValue(false);
+    renderPage();
+
+    expect(await screen.findByText("Shop token")).toBeInTheDocument();
+    expect(screen.getByText("Mail key")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New secret" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Actions for Shop token" })).not.toBeInTheDocument();
     expect(fetchSecretStorage).not.toHaveBeenCalled();
   });
 });
