@@ -85,6 +85,8 @@ describe("the knowledge base step", () => {
     const saved = setUpStep({ action: "save_links", base_ids: ["u1", "r1"], links: "state.pairs" });
     fireEvent.change(await screen.findByLabelText("Column with the number of cases"), { target: { value: "orders" } });
     expect(saved).toHaveBeenLastCalledWith(expect.objectContaining({ link: { cases: "orders" } }));
+    fireEvent.change(screen.getByLabelText(/Leave out links weaker than/), { target: { value: "1.2" } });
+    expect(saved).toHaveBeenLastCalledWith(expect.objectContaining({ min_strength: "1.2" }));
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Knowledge base of the other card" })).toHaveTextContent("Read me"));
     expect(screen.queryByText("This step names a base it may not use")).not.toBeInTheDocument();
   });

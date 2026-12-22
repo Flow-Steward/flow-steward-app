@@ -923,7 +923,7 @@ switched off during a pause is refused.
 | `compare` | Finds what changed in another system since its cards were made. | `records`, `sync_set`, `record_key`, `full_list`, `compare_by`, `seen` | `counts`, `to_write`, `gone`, `seen` |
 | `save_draft` | Prepares new or changed cards. | `cards`, `card`, `entity_type`; or `comparison`, `card`, `texts` | `draft_id`, `revision`, `counts`, `cards` |
 | `publish` | Publishes that draft, all cards or none. | `draft`: the result of `save_draft` | `counts`, `cards` |
-| `save_links` | Replaces the links between cards that data shows. | `links`, `link`, `link_kind` | `counts`, `unknown_keys` |
+| `save_links` | Replaces the links between cards that data shows. | `links`, `link`, `link_kind`, `min_strength` | `counts`, `unknown_keys` |
 
 Save Draft takes the rows of a table as they are. `card` says which column goes to
 which part of the card and to which field, so prices and codes are copied without
@@ -1106,6 +1106,7 @@ override:
 - An empty, cut or broken answer stops the run and changes nothing. A pair is skipped and
   counted when a key belongs to no card, or when the kind of link does not connect cards of
   these types. A card keeps its 20 strongest links of a set. One set holds up to 50,000.
+- `min_strength` leaves out weaker pairs. A pair of a card with itself is always left out.
 - When the pairs are read in parts, collect the whole results in a list and give the list to
   `links`.
 - A card shows these links apart from the others, with the number of cases and the time they

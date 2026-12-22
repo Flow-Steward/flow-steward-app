@@ -698,7 +698,7 @@ _BUILTIN_STEP_KIND_PROFILES: tuple[dict[str, Any], ...] = (
                         "save_links replaces the links that data shows: links are rows of a "
                         "query, link maps from, to, strength and cases to column names, "
                         "link_kind names the kind, and the other card is in the second of "
-                        "base_ids or in the only one. "
+                        "base_ids or in the only one; min_strength leaves out weaker links. "
                         "An update returns IDs, counts and errors, never the text of a card."
                     ),
                     "examples": [
@@ -781,6 +781,7 @@ _BUILTIN_STEP_KIND_PROFILES: tuple[dict[str, Any], ...] = (
                         "links": {"type": ["string", "array"]},
                         "link": {"type": "object"},
                         "link_kind": {"type": "string"},
+                        "min_strength": {"type": ["number", "string"]},
                     },
                     "required": ["action", "base_ids", "result_target"],
                 }

@@ -43,6 +43,8 @@
 .fs-knowledge-type-select { width: auto; min-width: 12rem; }
 /* Side by side there is nothing to divide. */
 .fs-form-grid > .fs-field-group + .fs-field-group { border-top: 0; padding-top: 0; }
+/* A long note inside a table cell, whose text does not wrap otherwise. */
+.fs-knowledge-note { max-width: 36rem; margin: 0 0 var(--fs-space-050); white-space: normal; overflow-wrap: anywhere; }
 .fs-knowledge-names { display: grid; gap: var(--fs-space-050); margin: 0; padding: 0; list-style: none; }
 .fs-knowledge-names li { display: flex; gap: var(--fs-space-050); align-items: center; }
 .fs-knowledge-names li > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }

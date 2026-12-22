@@ -33736,6 +33736,9 @@ msgstr ""
 msgid "react.workflows.knowledge_list"
 msgstr ""
 
+msgid "react.workflows.knowledge_min_strength"
+msgstr ""
+
 msgid "react.workflows.knowledge_missing"
 msgstr ""
 

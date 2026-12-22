@@ -85,8 +85,11 @@ counted, from how many cases and when.
 
 When the user gives you the data, such as orders in Excel, count the pairs with a program and send
 them with `knowledge_save_links(base_id, kind, links, note)`. `from` and `to` are `card_key`, which
-`knowledge_list` shows; `to_base_id` is the base of the cards in `to` when it is another one. Leave out pairs seen only a few times, and say in `note` what was counted
-and which pairs were left out. An administrator confirms the set. When the links should follow the
+`knowledge_list` shows; `to_base_id` is the base of the cards in `to` when it is another one.
+`strength` says how much more often than by chance the pair comes: its cases times all cases, divided
+by the cases of either card. Leave out pairs with fewer than five cases and those weaker than 1.2,
+or the most popular card is linked to everything. Say in `note` what was counted and what was left
+out. An administrator confirms the set. When the links should follow the
 data every week, it is a workflow: the `flow-steward-workflow-authoring` skill.
 
 ## Correct a published card

@@ -3,6 +3,8 @@ done, replaced as a whole, and gone with their cards."""
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -24,6 +26,7 @@ from core.application.knowledge_base.search import search
 from core.application.knowledge_base.types import create_type
 from core.application.knowledge_base.workflow_access import change_workflow_access
 from core.application.orchestration import knowledge_base_step_runtime as runtime
+from core.application.registry.saved_query_contract import validate_saved_query_contract
 from tests.integration._knowledge_world import knowledge_database
 from tests.unit.knowledge_base.knowledge_world import ACCOUNT, person
 from tests.unit.knowledge_base.test_computed_relations import OFF, SENT, Workshop, link
@@ -32,22 +35,14 @@ pytestmark = pytest.mark.integration
 
 ADMIN, VIEWER = person("anna"), person("vera")
 
-#: The query the skill flow-steward-workflow-authoring teaches: a case is one job, a pair
-#: needs five of them, and the strength says how much more often than by chance.
-COUNT = """
-WITH used AS (SELECT DISTINCT job, item, part FROM work),
-     jobs AS (SELECT count(DISTINCT job)::numeric AS n FROM used),
-     single AS (SELECT item, count(DISTINCT job)::numeric AS n FROM used GROUP BY item)
-SELECT a.item AS board, b.item AS screw, count(*) AS jobs,
-       round(count(*) * (SELECT n FROM jobs) / (sa.n * sb.n), 2)::float AS lift
-  FROM used a
-  JOIN used b ON b.job = a.job AND a.part = 'board' AND b.part = 'screw'
-  JOIN single sa ON sa.item = a.item
-  JOIN single sb ON sb.item = b.item
- GROUP BY a.item, b.item, sa.n, sb.n
-HAVING count(*) >= 5
- ORDER BY board, lift DESC
-"""
+ROOT = Path(__file__).resolve().parents[2]
+SKILL = ROOT / "docs/agent-skills/flow-steward-operator/skills/flow-steward-workflow-authoring"
+
+
+def skill_queries() -> list[str]:
+    """The queries the skill gives an assistant, as they stand in its text."""
+    text = (SKILL / "references/linking-cards-by-data.md").read_text(encoding="utf-8")
+    return re.findall(r"```sql\n(.*?)```", text, re.S)
 
 
 @pytest.fixture(scope="module")
@@ -80,30 +75,45 @@ def shop(database, monkeypatch) -> Workshop:
     database.query("DELETE FROM registry_workflows")
 
 
-def rows_of(database, statement: str) -> list[dict]:
-    return [
-        {"board": board, "screw": screw, "jobs": jobs, "lift": lift}
-        for board, screw, jobs, lift in database.query(statement)
-    ]
+#: The names the query of the skill gives its columns.
+PAIR = {"from": "first_key", "to": "other_key", "strength": "strength", "cases": "cases"}
+
+
+def rows_of(database, statement: str, params: dict) -> list[dict]:
+    names = re.findall(r"\bAS (first_key|other_key|cases|strength|all_cases)\b", statement)
+    return [dict(zip(names, row, strict=True)) for row in database.query(statement, params)]
 
 
 def test_popular_card_is_not_everywhere(database, shop: Workshop) -> None:
-    """Screw s9 is in every job. Oak is fixed with s1 and pine with s2, and that comes first;
-    a pair that was seen twice is no link at all."""
-    database.query("CREATE TABLE work (job int, item text, part text)")
+    """Screw s9 is in every job. Oak is fixed with s1 and pine with s2, and only that is a
+    link; a pair that was seen twice is none either. Counted with the queries of the skill,
+    which a saved query accepts."""
+    whole = {"type": "integer"}
+    scope = {"resource_scope_jsonb": {"resources": [{"resource_id": "public.order_lines"}]}}
+    names = {"first_day": {"type": "string"}, "all_cases": whole}
+    for sql in skill_queries():
+        query = {
+            "query_definition_jsonb": {"sql": sql},
+            "params_schema_jsonb": {"type": "object", "properties": names},
+        }
+        validate_saved_query_contract(query, dataset=scope)
+        assert len(re.findall(r"\bselect\b", sql, re.I)) == 1, "connectors refuse a subquery"
+    total, pairs = (re.sub(r":(\w+)", r"%(\1)s", sql) for sql in skill_queries())
+    database.query("CREATE TABLE order_lines (order_id int, product_code text, ordered_on date)")
     try:
         for job in range(1, 41):
-            board, screw = ("oak", "s1") if job % 2 else ("pine", "s2")
-            used = [(board, "board"), (screw, "screw"), ("s9", "screw")]
-            used += [("s3", "screw")] if job <= 2 else []
-            for item, part in used:
-                database.query("INSERT INTO work VALUES (%s, %s, %s)", (job, item, part))
-        done = shop.save(rows_of(database, COUNT))
+            used = ["oak", "s1", "s9"] if job % 2 else ["pine", "s2", "s9"]
+            for item in used + (["s3"] if job <= 2 else []):
+                database.query("INSERT INTO order_lines VALUES (%s, %s, '2026-05-01')", (job, item))
+        given = {"first_day": "2026-01-01"}
+        given["all_cases"] = rows_of(database, total, given)[0]["all_cases"]
+        done = shop.save(rows_of(database, pairs, given), link=PAIR, min_strength=1.2)
     finally:
-        database.query("DROP TABLE work")
+        database.query("DROP TABLE order_lines")
+    assert given["all_cases"] == 40
     assert done["ok"], done
-    assert shop.shown("oak") == [("s1", 20), ("s9", 20)]
-    assert shop.shown("pine") == [("s2", 20), ("s9", 20)]
+    assert shop.shown("oak") == [("s1", 20)]
+    assert shop.shown("pine") == [("s2", 20)]
 
 
 def test_a_set_replaces_the_one_before(database, shop: Workshop) -> None:

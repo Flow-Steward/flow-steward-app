@@ -59,7 +59,7 @@ export function ComputedSets({ sets, waiting = false }: Readonly<{ sets: Compute
             header: t("react.knowledge.counted_strongest", "Strongest links"),
             cell: (set: ComputedSet) => (
               <span>
-                {set.note}
+                {set.note ? <p className="fs-knowledge-note">{set.note}</p> : null}
                 <ul className="fs-knowledge-names">
                   {(set.links ?? []).map((link) => (
                     <li key={`${link.source}/${link.target}`}>

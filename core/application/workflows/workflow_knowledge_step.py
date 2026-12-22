@@ -29,11 +29,13 @@ Config (``override.knowledge_base``):
 - Save Links: ``links``, rows that were counted elsewhere, or a list of such results when they
   were read in parts; ``link``, the columns with the key of the first card (``from``), of the
   other card (``to``), the ``strength`` and the number of ``cases``; ``link_kind``, the kind of
-  link by name. The other card is in the second base, or in the only one.
+  link by name. The other card is in the second base, or in the only one. ``min_strength``
+  leaves out weaker links.
 """
 
 from __future__ import annotations
 
+import math
 import uuid
 from collections.abc import Mapping
 from typing import Any
@@ -105,6 +107,7 @@ KNOWLEDGE_STEP_CONFIG_KEYS = frozenset(
         "link",
         "link_kind",
         "links",
+        "min_strength",
         "original",
         "query",
         "record_key",
@@ -167,6 +170,15 @@ def _whole(value: Any, most: int) -> bool:
         return False
 
 
+def _number(value: Any) -> bool:
+    if isinstance(value, str) and "state." in value:
+        return True
+    try:
+        return not isinstance(value, bool) and math.isfinite(float(value))
+    except (TypeError, ValueError):
+        return False
+
+
 def validate_knowledge_base_config(config: Mapping[str, Any], *, path_prefix: str) -> list[dict]:
     """Authoring issues for one ``knowledge_base`` step."""
     issues: list[dict] = []
@@ -207,6 +219,8 @@ def validate_knowledge_base_config(config: Mapping[str, Any], *, path_prefix: st
         for name in LINK_PARTS:
             if not _text(columns.get(name)):
                 issue(f"link.{name}", "link_column_missing", f"Name the column with “{name}”")
+        if config.get("min_strength") not in (None, "") and not _number(config["min_strength"]):
+            issue("min_strength", "min_strength_invalid", "The least strength is a number")
     if action == COMPARE:
         if not isinstance(config.get("full_list"), bool):
             message = (

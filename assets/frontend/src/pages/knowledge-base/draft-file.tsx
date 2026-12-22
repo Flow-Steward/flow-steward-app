@@ -17,7 +17,9 @@ function WrongLines({ draft, lines, onChanged, types }: Readonly<{ draft: Draft;
   const reason = (problem: FieldProblem) => {
     const name = problem.path.replace(/^fields\./, "");
     const field = name === problem.path ? undefined : types.flatMap((type) => type.fields).find((item) => item.key === name);
-    return `${field?.label ?? name}: ${valueProblemText(field, problem, t)}`;
+    const text = valueProblemText(field, problem, t);
+    // The key of a card is no field a person filled in.
+    return name === "card_key" ? text : `${field?.label ?? name}: ${text}`;
   };
   const leaveOut = useMutation({ mutationFn: (numbers: number[]) => leaveOutLines(draft.base_id, draft.id, draft.revision, numbers), onSuccess: onChanged });
   const title = t("react.knowledge.file_errors", "Lines of the file with errors ({count})", { count: lines.length });

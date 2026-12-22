@@ -34789,6 +34789,9 @@ msgstr "The result of a Dataset query: every row is one pair. The new links repl
 msgid "react.workflows.knowledge_list"
 msgstr "List: all cards that match"
 
+msgid "react.workflows.knowledge_min_strength"
+msgstr "Leave out links weaker than"
+
 msgid "react.workflows.knowledge_missing"
 msgstr "What a missing record means"
 

@@ -35217,6 +35217,9 @@ msgstr "Duomenų rinkinio užklausos rezultatas: kiekviena eilutė yra viena por
 msgid "react.workflows.knowledge_list"
 msgstr "Išvardyti: visos tinkamos kortelės"
 
+msgid "react.workflows.knowledge_min_strength"
+msgstr "Praleisti ryšius, silpnesnius nei"
+
 msgid "react.workflows.knowledge_missing"
 msgstr "Ką reiškia trūkstamas įrašas"
 

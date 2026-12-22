@@ -260,6 +260,10 @@ export function KnowledgeBaseStepSetup({ ctx, inputClass }: Readonly<{ ctx: Work
             {column(t("react.workflows.knowledge_link_strength", "Column with the strength"), link.strength, setLink("strength"), "strength")}
             {column(t("react.workflows.knowledge_link_cases", "Column with the number of cases"), link.cases, setLink("cases"), "cases")}
           </div>
+          <label className="block text-xs text-[var(--fs-text-secondary)]">
+            <OptionalLabel>{t("react.workflows.knowledge_min_strength", "Leave out links weaker than")}</OptionalLabel>
+            <input className={inputClass} inputMode="decimal" onChange={(event) => set("min_strength", event.target.value)} value={textOrEmpty(stepKindConfig.min_strength)} />
+          </label>
         </>
       ) : null}
       {action === "publish" ? variable("draft", t("react.workflows.knowledge_draft", "Result of the Save Draft step"), "state.saved_draft", { required: true }) : null}

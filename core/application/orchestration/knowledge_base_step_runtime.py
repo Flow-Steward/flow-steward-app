@@ -40,7 +40,7 @@ _VALUES = {
     COMPARE: ("records", "sync_set", "record_key", "full_list", "compare_by", "seen", "earlier"),
     SAVE_DRAFT: ("cards", "comparison", "texts", "completes"),
     PUBLISH: ("draft",),
-    SAVE_LINKS: ("links", "link_kind"),
+    SAVE_LINKS: ("links", "link_kind", "min_strength"),
 }
 
 

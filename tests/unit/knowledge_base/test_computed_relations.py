@@ -180,6 +180,20 @@ def test_unknown_keys_are_counted_and_named(shop: Workshop) -> None:
     assert (result["counts"]["unknown"], result["unknown_keys"]) == (2, ["ash", "s77"])
 
 
+def test_weak_links_and_a_card_with_itself_are_left_out(shop: Workshop) -> None:
+    rows = [link("oak", "oak", 9), link("oak", "s1", 1.3), link("oak", "s2", 1.1)]
+    counts = shop.save(rows, min_strength="1.2")["result"]["counts"]
+    assert (counts["links"], counts["weaker"], counts["unknown"]) == (1, 1, 0)
+    create_kind(shop.world.session, ADMIN, {"name": "Used together", "meaning": "By jobs"})
+    same = {"kind": "Used together", "bases": [shop.boards]}
+    assert reason(shop.save([link("oak", "oak", 9)], **same)) == "knowledge_source_empty"
+    counts = shop.save([link("oak", "oak", 9), link("oak", "pine")], **same)["result"]["counts"]
+    assert (counts["links"], counts["unknown"]) == (1, 0)
+    assert reason(shop.save(rows, min_strength=2)) == "knowledge_source_empty"
+    assert shop.save(rows, min_strength="much")["errors"]
+    assert ("s1", 9) in shop.shown()
+
+
 def test_a_card_keeps_its_twenty_strongest_links(shop: Workshop) -> None:
     rows = [link("oak", f"s{n}", lift=n) for n in range(1, 26)]
     assert shop.save(rows)["result"]["counts"] == {

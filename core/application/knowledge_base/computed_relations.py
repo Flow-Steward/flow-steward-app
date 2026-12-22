@@ -137,14 +137,27 @@ def _between_cards(
     kind: RelationKind,
     bases: tuple[str, str],
     pairs: Sequence[Pair],
+    least: float = -math.inf,
 ) -> tuple[list[Pair], dict[str, Any]]:
     """The pairs by card ID, and what was left out of them."""
+    strong = [pair for pair in pairs if pair.strength >= least]
     ids: list[dict[str, str]] = []
     for base_id, keys in zip(
-        bases, ({p.source for p in pairs}, {p.target for p in pairs}), strict=True
+        bases, ({p.source for p in strong}, {p.target for p in strong}), strict=True
     ):
         found = storage.cards_by_key(base_id, keys)
         ids.append({key: str(row["id"]) for key, row in found.items()})
+
+    def with_itself(pair: Pair) -> bool:
+        """How a plain query counts the cases of one card. In two bases one key may name
+        two cards, which may be linked."""
+        known = pair.source in ids[0] and pair.target in ids[1]
+        return pair.source == pair.target and (bases[0] == bases[1] or not known)
+
+    weak, pairs = len(pairs) - len(strong), [pair for pair in strong if not with_itself(pair)]
+    if not pairs:
+        message = "No pair is left: every one is a card with itself or weaker than asked"
+        _refuse("links", "empty", message, reason="knowledge_source_empty")
     unknown = {p.source for p in pairs} - set(ids[0]) | {p.target for p in pairs} - set(ids[1])
     known = [
         Pair(ids[0][p.source], ids[1][p.target], p.strength, p.cases)
@@ -175,8 +188,8 @@ def _between_cards(
         # Pairs whose card is not in the base, and those of a type the kind does not connect.
         "unknown": len(pairs) - len(known),
         "wrong_type": len(known) - len(fitting),
-        # Weaker than the twenty a card keeps.
-        "weaker": len(different) - len(kept),
+        # Weaker than asked, or than the twenty a card keeps.
+        "weaker": weak + len(different) - len(kept),
     }
     if not kept:
         examples = ", ".join(sorted(unknown)[:3])
@@ -214,13 +227,15 @@ def save_links(
         message = "The source gave only a part of the links, so nothing was changed"
         _refuse("links", "incomplete", message, reason="knowledge_source_incomplete")
     pairs = read_pairs(request.get("links"), MAX_LINKS)
+    least = request.get("min_strength")
+    least = -math.inf if least in (None, "") else _number(least, "min_strength")
     with session() as storage:
         first, second = bases[0], bases[-1]
         open_base(storage, scope, first, Action.PUBLISH)
         _open_second(storage, scope, second)
         kinds = open_kinds(storage, scope, lock="share")
         kind = _kind(kinds, request.get("link_kind"))
-        kept, counts = _between_cards(storage, scope, kinds, kind, (first, second), pairs)
+        kept, counts = _between_cards(storage, scope, kinds, kind, (first, second), pairs, least)
         saved = storage.replace_computed_set(
             {
                 "account_id": str(scope.account_id),

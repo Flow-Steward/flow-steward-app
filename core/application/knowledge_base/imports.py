@@ -281,7 +281,9 @@ class _Import:
             if not others:
                 single.append((line, raw, key))
                 continue
-            message = f"Lines {', '.join(others[:10])} are about the same card. Send one of them"
+            word = "line" if len(others) == 1 else "lines"
+            where = f"{word} {', '.join(others[:10])}"
+            message = f"The same card is also in {where}. Send one of them"
             self._problem(line, [FieldError("card_key", "duplicate", message)], card_key=key)
         return single
 
