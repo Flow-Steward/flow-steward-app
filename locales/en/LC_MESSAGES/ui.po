@@ -32953,6 +32953,9 @@ msgstr "Services"
 msgid "react.knowledge.base_settings"
 msgstr "Knowledge base settings"
 
+msgid "react.knowledge.base_sites"
+msgstr "Visitors of these websites see all its published cards while all employees can read it: {names}."
+
 msgid "react.knowledge.bases"
 msgstr "Knowledge bases"
 
@@ -33937,6 +33940,9 @@ msgstr "New card"
 msgid "react.knowledge.new_relation_kind"
 msgstr "New kind of link"
 
+msgid "react.knowledge.new_site"
+msgstr "New website key"
+
 msgid "react.knowledge.new_type"
 msgstr "New type"
 
@@ -33969,6 +33975,9 @@ msgstr "Add one here or on a card. An assistant and a workflow add theirs togeth
 
 msgid "react.knowledge.no_match"
 msgstr "No cards match"
+
+msgid "react.knowledge.no_sites"
+msgstr "No website reads your knowledge yet"
 
 msgid "react.knowledge.no_type"
 msgstr "No type"
@@ -34422,6 +34431,72 @@ msgstr "Show archived"
 
 msgid "react.knowledge.show_more"
 msgstr "Show more"
+
+msgid "react.knowledge.site_base_closed"
+msgstr "Closed to the website"
+
+msgid "react.knowledge.site_bases"
+msgstr "What it opens"
+
+msgid "react.knowledge.site_bases_helper"
+msgstr "Only knowledge bases that all employees can read are listed."
+
+msgid "react.knowledge.site_create"
+msgstr "Create the key"
+
+msgid "react.knowledge.site_created"
+msgstr "Created"
+
+msgid "react.knowledge.site_delete_detail"
+msgstr "The website stops finding cards at once. The knowledge bases stay as they are."
+
+msgid "react.knowledge.site_delete_question"
+msgstr "Delete this key?"
+
+msgid "react.knowledge.site_done"
+msgstr "Done"
+
+msgid "react.knowledge.site_example"
+msgstr "Example of a question"
+
+msgid "react.knowledge.site_form_detail"
+msgstr "The website finds cards by the meaning of a question and shows what is linked to them."
+
+msgid "react.knowledge.site_key"
+msgstr "Key"
+
+msgid "react.knowledge.site_last_used"
+msgstr "Last used"
+
+msgid "react.knowledge.site_name_example"
+msgstr "Online shop"
+
+msgid "react.knowledge.site_no_bases"
+msgstr "No knowledge base is open to all employees yet."
+
+msgid "react.knowledge.site_off"
+msgstr "Off"
+
+msgid "react.knowledge.site_once"
+msgstr "Copy the key now. It is shown only once."
+
+msgid "react.knowledge.site_ready"
+msgstr "The key is ready"
+
+msgid "react.knowledge.site_server"
+msgstr "Give it to whoever runs the website. It belongs on the website's server: every visitor could read it in a page, so requests from a browser are refused."
+
+msgid "react.knowledge.site_warning"
+msgstr "Visitors of the website will see everything in these bases"
+
+msgid "react.knowledge.site_warning_detail"
+msgstr "That is every published card with all its fields. Keep purchase prices and internal rules in another base."
+
+msgid "react.knowledge.sites"
+msgstr "Websites"
+
+msgid "react.knowledge.sites_detail"
+msgstr "Your website or app can search the knowledge bases you choose. It only reads published cards, and what visitors ask is not stored."
 
 msgid "react.knowledge.size"
 msgstr "Size"

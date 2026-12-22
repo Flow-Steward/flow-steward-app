@@ -31900,6 +31900,9 @@ msgstr ""
 msgid "react.knowledge.base_settings"
 msgstr ""
 
+msgid "react.knowledge.base_sites"
+msgstr ""
+
 msgid "react.knowledge.bases"
 msgstr ""
 
@@ -32884,6 +32887,9 @@ msgstr ""
 msgid "react.knowledge.new_relation_kind"
 msgstr ""
 
+msgid "react.knowledge.new_site"
+msgstr ""
+
 msgid "react.knowledge.new_type"
 msgstr ""
 
@@ -32915,6 +32921,9 @@ msgid "react.knowledge.no_files_detail"
 msgstr ""
 
 msgid "react.knowledge.no_match"
+msgstr ""
+
+msgid "react.knowledge.no_sites"
 msgstr ""
 
 msgid "react.knowledge.no_type"
@@ -33368,6 +33377,72 @@ msgid "react.knowledge.show_archived"
 msgstr ""
 
 msgid "react.knowledge.show_more"
+msgstr ""
+
+msgid "react.knowledge.site_base_closed"
+msgstr ""
+
+msgid "react.knowledge.site_bases"
+msgstr ""
+
+msgid "react.knowledge.site_bases_helper"
+msgstr ""
+
+msgid "react.knowledge.site_create"
+msgstr ""
+
+msgid "react.knowledge.site_created"
+msgstr ""
+
+msgid "react.knowledge.site_delete_detail"
+msgstr ""
+
+msgid "react.knowledge.site_delete_question"
+msgstr ""
+
+msgid "react.knowledge.site_done"
+msgstr ""
+
+msgid "react.knowledge.site_example"
+msgstr ""
+
+msgid "react.knowledge.site_form_detail"
+msgstr ""
+
+msgid "react.knowledge.site_key"
+msgstr ""
+
+msgid "react.knowledge.site_last_used"
+msgstr ""
+
+msgid "react.knowledge.site_name_example"
+msgstr ""
+
+msgid "react.knowledge.site_no_bases"
+msgstr ""
+
+msgid "react.knowledge.site_off"
+msgstr ""
+
+msgid "react.knowledge.site_once"
+msgstr ""
+
+msgid "react.knowledge.site_ready"
+msgstr ""
+
+msgid "react.knowledge.site_server"
+msgstr ""
+
+msgid "react.knowledge.site_warning"
+msgstr ""
+
+msgid "react.knowledge.site_warning_detail"
+msgstr ""
+
+msgid "react.knowledge.sites"
+msgstr ""
+
+msgid "react.knowledge.sites_detail"
 msgstr ""
 
 msgid "react.knowledge.size"

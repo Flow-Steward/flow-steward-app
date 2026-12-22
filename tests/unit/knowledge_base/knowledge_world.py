@@ -60,6 +60,7 @@ class MemoryStorage:
                 "snapshots",
                 "batches",
                 "upload_links",
+                "sites",
             )
         }
         self.t.update(
@@ -1066,6 +1067,47 @@ class MemoryStorage:
             "caller_jsonb": link["caller"],
             "options_jsonb": link["options"],
         }
+
+    # website keys
+    def insert_site(self, account_id, service_account_key, base_ids):
+        site_id = str(uuid.uuid4())
+        self.t["sites"][site_id] = {
+            "id": site_id,
+            "account_id": account_id,
+            "key": service_account_key,
+            "base_ids": sorted(base_ids),
+            "requests": 0,
+            "questions": 0,
+        }
+        return site_id
+
+    def sites(self, account_id):
+        return [
+            {
+                "id": site["id"],
+                "name": site["key"],
+                "bases": [self.t["bases"][base_id] for base_id in site["base_ids"]],
+                "active": True,
+                "created_at": NOW,
+                "last_used_at": None,
+            }
+            for site in self.t["sites"].values()
+            if site["account_id"] == account_id
+        ]
+
+    def delete_site(self, account_id, site_id):
+        return self.t["sites"].pop(site_id, None) is not None
+
+    def count_site_request(self, account_id, service_account_key):
+        for site in self.t["sites"].values():
+            if (site["account_id"], site["key"]) == (account_id, service_account_key):
+                site["requests"] += 1
+                return {**site, "seconds_left": 30}
+        return None
+
+    def count_site_question(self, site_id):
+        self.t["sites"][site_id]["questions"] += 1
+        return self.t["sites"][site_id]["questions"]
 
 
 class World:

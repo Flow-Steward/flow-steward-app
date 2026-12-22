@@ -1316,7 +1316,8 @@ token selectors offer these categories: `jobs.read`, `jobs.write`,
 `workflows.read`, `workflows.write`, `reports.read`, `reports.write`,
 `notify.read`, and `notify:dispatch`. The personal-token dialog also offers
 `knowledge.read` and `knowledge.draft`; knowledge bases refuse service accounts and
-tokens limited to projects or workflows.
+tokens limited to projects or workflows. The exception is a
+[website key](#company-knowledge), which opens only the bases it names.
 
 Every API read belongs to one of those families -- jobs (`/api/jobs`,
 `/api/v2/jobs`, events, messages, workload), projects, registry -- or needs
@@ -1570,6 +1571,40 @@ workflow, and a text you correct there is replaced when its record changes, so c
 source. When more than a fifth of the cards would go at once, nothing is published: a draft
 waits for you on this page. See
 [Cards that follow another system](user/workflows.md#cards-that-follow-another-system).
+
+**On your website or in your app.** Under **Company knowledge**, **Websites** an
+administrator creates a key and chooses the bases it opens. Only bases that all employees
+can read are offered, and visitors will see everything in them: keep purchase prices and
+internal rules in another base. The key is shown once.
+
+The key belongs on the website's server. In a page every visitor could read it, so a request
+that comes from a browser is refused: the page asks your server, and your server asks Flow
+Steward. There are two addresses:
+
+```bash
+# Cards that answer a question, best first
+curl "$FLOW_STEWARD_URL/api/knowledge-site/search" \
+  -H "Authorization: Bearer $FLOW_STEWARD_KEY" -H "Content-Type: application/json" \
+  -d '{"query": "paint for a wooden fence", "limit": 5}'
+
+# One card with the cards linked to it
+curl -G "$FLOW_STEWARD_URL/api/knowledge-site/card" \
+  -H "Authorization: Bearer $FLOW_STEWARD_KEY" \
+  -d base_id=BASE_ID --data-urlencode card_key=CARD_KEY
+```
+
+A search can be narrowed with `base_ids`, `type`, `category`, `tags` and `fields`. A card has
+`base_id`, `card_id`, `card_key`, `title`, `description`, `type`, `fields`, `categories` and
+`tags`. `related` lists the linked cards in blocks, and the `name` of a block is the name of the
+kind of link, such as *Usually fixed with*. Authors, sources, notes and links into other bases
+are left out, and so are cards that are not valid today and links that say *Contradicts*. Show
+what changes all the time, such as a price or free places, from the website's own data: find it
+by `card_key`.
+
+A key may send 600 requests in a minute; then the answer is `429` with `retry_after_seconds`. A
+repeated question is not sent to the embedding provider again. After 60 new questions in a
+minute, or when the provider does not answer, the search goes on by words. What visitors ask is
+not stored. Deleting the key stops the website at once.
 
 **Describing a system.** The skill `flow-steward-describe-system` of the Flow Steward
 Developer package studies a CRM, shop or another system from its code, database

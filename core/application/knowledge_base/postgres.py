@@ -8,8 +8,8 @@ from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from typing import Any
 
-from core.application.knowledge_base.postgres_batches import BatchStorage
 from core.application.knowledge_base.postgres_catalog import as_json, in_chunks
+from core.application.knowledge_base.postgres_sites import SiteStorage
 from core.application.knowledge_base.storage import KnowledgeStorage, Row, StorageSession
 from core.application.management.errors import ServiceUnavailableError
 
@@ -35,7 +35,7 @@ _DRAFT_CARD_COLUMNS = """
 """
 
 
-class PostgresKnowledgeStorage(BatchStorage):
+class PostgresKnowledgeStorage(SiteStorage):
     # -- drafts ------------------------------------------------------------------------
 
     def insert_draft(self, values: Mapping[str, Any]) -> str:

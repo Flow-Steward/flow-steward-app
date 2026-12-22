@@ -31,7 +31,7 @@ from core.application.knowledge_base.relation_kinds import (
     open_kinds,
 )
 from core.application.knowledge_base.relations import LINKS_SHOWN, card_path
-from core.application.knowledge_base.run_access import RunScope
+from core.application.knowledge_base.run_access import NamedBasesScope, RunScope
 from core.application.knowledge_base.storage import KnowledgeStorage, Row, StorageSession
 from core.application.management.errors import ServiceForbiddenError, ServiceNotFoundError
 from core.application.management.scope import ScopeContext
@@ -397,7 +397,7 @@ def computed_links(
         readable_audiences(scope),
         card_id,
         same_both_ways=same,
-        base_ids=sorted(scope.base_ids) if isinstance(scope, RunScope) else None,
+        base_ids=sorted(scope.base_ids) if isinstance(scope, NamedBasesScope) else None,
         marked=actor_of(scope)[0] == "human",
         limit=LINKS_SHOWN,
     )

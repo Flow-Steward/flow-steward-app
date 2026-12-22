@@ -40,7 +40,7 @@ from core.application.knowledge_base.proposals import (
 )
 from core.application.knowledge_base.read_log import record_read
 from core.application.knowledge_base.relation_kinds import KindSet, open_kinds
-from core.application.knowledge_base.run_access import RunScope
+from core.application.knowledge_base.run_access import NamedBasesScope
 from core.application.knowledge_base.schema import TypeSet, publication_problems
 from core.application.knowledge_base.storage import KnowledgeStorage, Row, StorageSession
 from core.application.knowledge_base.sync_records import gone_cards
@@ -377,7 +377,7 @@ def get_draft(
 def can_see_card(scope: ScopeContext, card: Row) -> bool:
     """Whether the title of this card may be shown. What was withdrawn or archived is left
     to administrators, who may bring it back. A workflow sees the bases of its step."""
-    if isinstance(scope, RunScope) and str(card["base_id"]) not in scope.base_ids:
+    if isinstance(scope, NamedBasesScope) and str(card["base_id"]) not in scope.base_ids:
         return False
     return card["audience"] in readable_audiences(scope) and (
         is_manager(scope) or (card["published_revision"] and card["base_status"] == "active")

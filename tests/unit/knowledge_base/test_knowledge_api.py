@@ -313,3 +313,33 @@ def test_an_upload_for_administrators_closes_the_stored_file_or_is_refused(call,
     kept = upload("oleg", False)
     assert (kept["admins_only"], kept["closed_now"]) == (True, False)
     assert "Only administrators can open it" in kept["notice"]
+
+
+def test_a_website_key_works_from_a_server_and_not_from_a_page(world, call) -> None:
+    base = call("anna", "POST", "", {"name": "Goods", "audience": "all_employees"})["id"]
+    call("anna", "POST", f"/{base}/publish", {"cards": [{"title": "Larch", "description": "A"}]})
+    assert call("anna", "GET", "/sites") == {"sites": []}
+    with world.session() as storage:
+        storage.insert_site(person("anna").account_id, "vera", [base])
+    key = person("vera").model_copy(
+        update={"principal_type": "service_account", "auth_source": "machine"}
+    )
+    app = FastAPI()
+    app.include_router(
+        knowledge_base.create_api_knowledge_base_router(
+            knowledge_store=lambda: None,
+            request_scope=lambda _request: key,
+            service_error_response=lambda exc: JSONResponse(exc.payload, exc.status_code),
+            api_error_response=lambda exc: JSONResponse({"error": str(exc)}, 500),
+        )
+    )
+    site = TestClient(app)
+    found = site.post("/api/knowledge-site/search", json={"query": "larch"}).json()["results"]
+    where = {"base_id": base, "card_key": found[0]["card_key"]}
+    # What Node.js adds to a request of a server is not taken for a browser.
+    card = site.get("/api/knowledge-site/card", params=where, headers={"Sec-Fetch-Mode": "cors"})
+    assert card.json() == {**found[0], "related": []}
+    for header in ({"Origin": "https://shop.example"}, {"Sec-Fetch-Site": "same-origin"}):
+        refused = site.get("/api/knowledge-site/card", params=where, headers=header)
+        assert refused.status_code == 403
+        assert refused.json()["code"] == "knowledge_site_key_in_browser"

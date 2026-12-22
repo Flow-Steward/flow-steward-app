@@ -1,4 +1,5 @@
-"""What a running workflow may do with a knowledge base (ADR 0086 §3).
+"""What a running workflow may do with a knowledge base (ADR 0086 §3), and the scopes of
+callers that only reach the bases named for them.
 
 A run has no person behind it. Three things decide, asked again at every call: the
 administrator's switch of the base for reading or for updating, the bases the step names,
@@ -47,14 +48,26 @@ def policies_allow(run: WorkflowRun, base_id: str, use: str) -> bool:
     return all(policy(run, base_id, use) for policy in tuple(_policies))
 
 
-class RunScope(ScopeContext):
-    """A run in the place of a caller: every command checks it like a person."""
+class NamedBasesScope(ScopeContext):
+    """A caller for whom only the named bases exist: nothing else is opened, listed or
+    mentioned."""
+
+    base_ids: frozenset[str]
+
+
+class RunScope(NamedBasesScope):
+    """A run in the place of a caller, with the bases its step names: every command checks
+    it like a person."""
 
     model_config = ConfigDict(extra="forbid", arbitrary_types_allowed=True)
 
     run: WorkflowRun
-    #: The bases the step names. Nothing outside them is opened, listed or mentioned.
-    base_ids: frozenset[str]
+
+
+class SiteScope(NamedBasesScope):
+    """The company's website, with the bases an administrator chose for its key."""
+
+    site_id: str
 
 
 def run_scope(run: WorkflowRun, base_ids: Iterable[str]) -> RunScope:
@@ -69,4 +82,13 @@ def run_scope(run: WorkflowRun, base_ids: Iterable[str]) -> RunScope:
     )
 
 
-__all__ = ["RunPolicy", "RunScope", "WorkflowRun", "add_run_policy", "policies_allow", "run_scope"]
+__all__ = [
+    "NamedBasesScope",
+    "RunPolicy",
+    "RunScope",
+    "SiteScope",
+    "WorkflowRun",
+    "add_run_policy",
+    "policies_allow",
+    "run_scope",
+]

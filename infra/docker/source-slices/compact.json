@@ -449,6 +449,7 @@
     "core/application/knowledge_base/postgres_relations.py",
     "core/application/knowledge_base/postgres_runs.py",
     "core/application/knowledge_base/postgres_search.py",
+    "core/application/knowledge_base/postgres_sites.py",
     "core/application/knowledge_base/postgres_sync.py",
     "core/application/knowledge_base/postgres_types.py",
     "core/application/knowledge_base/postgres_words.py",
@@ -468,6 +469,7 @@
     "core/application/knowledge_base/schema.py",
     "core/application/knowledge_base/search.py",
     "core/application/knowledge_base/semantic.py",
+    "core/application/knowledge_base/site_access.py",
     "core/application/knowledge_base/snapshots.py",
     "core/application/knowledge_base/storage.py",
     "core/application/knowledge_base/sync.py",
@@ -1352,6 +1354,7 @@
     "core/entrypoints/api/jobs_control.py",
     "core/entrypoints/api/knowledge_base.py",
     "core/entrypoints/api/knowledge_files.py",
+    "core/entrypoints/api/knowledge_sites.py",
     "core/entrypoints/api/knowledge_uploads.py",
     "core/entrypoints/api/llm_provider_extensions.py",
     "core/entrypoints/api/mcp_server_catalog.py",
@@ -2141,6 +2144,10 @@
     },
     {
       "path": "db/migrations/20261223020000_knowledge_search_scale.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261223030000_knowledge_sites.sql",
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {

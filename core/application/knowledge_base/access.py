@@ -24,7 +24,12 @@ from core.application.auth.permissions import (
     token_grants_permission,
 )
 from core.application.auth.principal import is_token_scoped_principal
-from core.application.knowledge_base.run_access import RunScope, policies_allow
+from core.application.knowledge_base.run_access import (
+    NamedBasesScope,
+    RunScope,
+    SiteScope,
+    policies_allow,
+)
 from core.application.management.errors import (
     ServiceConflictError,
     ServiceForbiddenError,
@@ -117,8 +122,11 @@ def _not_found() -> ServiceNotFoundError:
 def require_knowledge_principal(scope: ScopeContext) -> None:
     """Refuse callers a base cannot be narrowed for: service accounts and limited tokens.
 
-    A base belongs to the account, so such a caller would reach all company knowledge.
+    A base belongs to the account, so such a caller would reach all company knowledge. A
+    website key is the exception, because it names its bases.
     """
+    if isinstance(scope, SiteScope):
+        return
     if str(scope.principal_type or "").strip().lower() == "service_account":
         raise _refuse(
             "Service accounts cannot use knowledge bases",
@@ -153,6 +161,8 @@ def holds(scope: ScopeContext, permission: str) -> bool:
     if isinstance(scope, RunScope):
         # What a run may do is decided for each base, in `_authorize_run`.
         return permission in _RUN_PERMISSIONS
+    if isinstance(scope, SiteScope):
+        return permission == READ_PERMISSION
     granted = scope.permissions if scope.permissions is not None else _role_permissions(scope)
     if permission not in granted:
         return False
@@ -179,7 +189,7 @@ def require_permission(scope: ScopeContext, permission: str) -> None:
 
 def readable_audiences(scope: ScopeContext) -> frozenset[str]:
     """The audiences whose bases the caller's role reads, for lists and search."""
-    if isinstance(scope, RunScope):
+    if isinstance(scope, NamedBasesScope):
         return frozenset({Audience.ALL_EMPLOYEES.value})
     level = role_level(_role(scope))
     return frozenset(
@@ -228,6 +238,21 @@ def _authorize_run(scope: RunScope, base: BaseAccess | None, action: Action) -> 
     return AllowedScope(base.base_id, str(base.account_id), action, closed=False)
 
 
+def _authorize_site(scope: SiteScope, base: BaseAccess | None, action: Action) -> AllowedScope:
+    """The same question for a website key. Every other base answers as if it did not exist,
+    also one that was named and is closed or archived now."""
+    if (
+        action is not Action.READ
+        or base is None
+        or str(base.account_id) != str(scope.account_id)
+        or base.base_id not in scope.base_ids
+        or base.closed
+        or base.archived
+    ):
+        raise _not_found()
+    return AllowedScope(base.base_id, str(base.account_id), action, closed=False)
+
+
 def _read_only() -> ServiceForbiddenError:
     return _refuse(
         "This knowledge base is maintained by its publisher and is read-only",
@@ -243,6 +268,8 @@ def authorize(scope: ScopeContext, base: BaseAccess | None, action: Action) -> A
     """
     if isinstance(scope, RunScope):
         return _authorize_run(scope, base, action)
+    if isinstance(scope, SiteScope):
+        return _authorize_site(scope, base, action)
     require_permission(scope, READ_PERMISSION)
     if (
         base is None

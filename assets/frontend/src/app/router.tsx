@@ -36,6 +36,7 @@ const KnowledgeCardPage = lazyNamed(() => import("@/pages/knowledge-base/card-pa
 const KnowledgeCatalogPage = lazyNamed(() => import("@/pages/knowledge-base/catalog"), "KnowledgeCatalogPage");
 const KnowledgeDraftPage = lazyNamed(() => import("@/pages/knowledge-base/draft-page"), "KnowledgeDraftPage");
 const KnowledgeRelationKindEditorPage = lazyNamed(() => import("@/pages/knowledge-base/relation-kind-editor"), "KnowledgeRelationKindEditorPage");
+const KnowledgeSitesPage = lazyNamed(() => import("@/pages/knowledge-base/sites"), "KnowledgeSitesPage");
 const KnowledgeRelationKindsPage = lazyNamed(() => import("@/pages/knowledge-base/relation-kinds"), "KnowledgeRelationKindsPage");
 const KnowledgeSystemImportPage = lazyNamed(() => import("@/pages/knowledge-base/system-import"), "KnowledgeSystemImportPage");
 const KnowledgeTypeEditorPage = lazyNamed(() => import("@/pages/knowledge-base/type-editor"), "KnowledgeTypeEditorPage");
@@ -317,6 +318,7 @@ function AppRoutes() {
           {/* ADR 0086: every role reads; the server decides which bases exist for it. */}
           <Route path="knowledge">
             <Route index element={<KnowledgeCatalogPage />} />
+            <Route path="sites" element={<KnowledgeSitesPage />} />
             <Route path="relation-kinds" element={<KnowledgeRelationKindsPage />} />
             <Route path="relation-kinds/new" element={<KnowledgeRelationKindEditorPage />} />
             <Route path="relation-kinds/:kindId" element={<KnowledgeRelationKindEditorPage />} />

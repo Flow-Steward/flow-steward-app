@@ -39,6 +39,7 @@ function getSectionSegmentLabels(t: I18nContextValue["t"] = fallbackContext.t) {
     ["types", t("react.knowledge.types", "Card types")],
     ["files", t("react.knowledge.documents", "Documents")],
     ["types/new", t("react.knowledge.new_type", "New type")],
+    ["sites", t("react.knowledge.sites", "Websites")],
     ["relation-kinds", t("react.knowledge.relation_kinds", "Kinds of links")],
     ["relation-kinds/new", t("react.knowledge.new_relation_kind", "New kind of link")],
     ["relation-kinds/*", t("react.knowledge.relation_kind_one", "Kind of link")],

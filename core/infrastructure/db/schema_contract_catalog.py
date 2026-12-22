@@ -110,6 +110,8 @@ REQUIRED_RUNTIME_TABLES: tuple[str, ...] = (
     "knowledge_batches",
     "knowledge_upload_links",
     "knowledge_words",
+    "knowledge_sites",
+    "knowledge_site_bases",
 )
 
 REQUIRED_RUNTIME_COLUMNS: tuple[tuple[str, str], ...] = (

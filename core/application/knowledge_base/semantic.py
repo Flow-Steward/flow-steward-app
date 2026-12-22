@@ -70,16 +70,24 @@ class SemanticIndex:
             return None
         return resolve_embedding_openai_api_key(account_id=account_id, conn=bl.conn)
 
-    def query(self, account_id: str, text: str) -> QueryVector:
+    def query(
+        self, account_id: str, text: str, may_ask: Callable[[], bool] | None = None
+    ) -> QueryVector:
+        """The question's vector. A repeated question is not sent again, and ``may_ask``
+        decides about a new one."""
         key = self._key(account_id)
         if not key:
             return QueryVector(self.state(account_id))
-        from core.infrastructure.runtime.embedding_cache import cached_openai_embedding
+        from core.infrastructure.runtime.embedding_cache import question_vectors
 
         try:
-            vector = cached_openai_embedding(
-                key, EMBEDDING_MODEL, text, timeout=QUERY_TIMEOUT_SECONDS, max_retries=1
-            )
+            vector = question_vectors.known(key, EMBEDDING_MODEL, text)
+            if vector is None and may_ask is not None and not may_ask():
+                return QueryVector(SemanticState.UNAVAILABLE)
+            if vector is None:
+                vector = question_vectors.ask(
+                    key, EMBEDDING_MODEL, text, timeout=QUERY_TIMEOUT_SECONDS, max_retries=1
+                )
             return QueryVector(SemanticState.ON, _checked([vector], 1)[0])
         except Exception as exc:
             # The provider's message may quote the question, so only its kind is logged.

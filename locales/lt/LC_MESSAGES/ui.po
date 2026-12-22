@@ -33381,6 +33381,9 @@ msgstr "Paslaugos"
 msgid "react.knowledge.base_settings"
 msgstr "Žinių bazės nustatymai"
 
+msgid "react.knowledge.base_sites"
+msgstr "Šių svetainių lankytojai mato visas paskelbtas jos korteles, kol ją gali skaityti visi darbuotojai: {names}."
+
 msgid "react.knowledge.bases"
 msgstr "Žinių bazės"
 
@@ -34365,6 +34368,9 @@ msgstr "Nauja kortelė"
 msgid "react.knowledge.new_relation_kind"
 msgstr "Nauja ryšio rūšis"
 
+msgid "react.knowledge.new_site"
+msgstr "Naujas svetainės raktas"
+
 msgid "react.knowledge.new_type"
 msgstr "Naujas tipas"
 
@@ -34397,6 +34403,9 @@ msgstr "Pridėkite čia arba kortelėje. Asistentas ir darbo eiga prideda savo d
 
 msgid "react.knowledge.no_match"
 msgstr "Tokių kortelių nėra"
+
+msgid "react.knowledge.no_sites"
+msgstr "Jūsų žinių dar neskaito jokia svetainė"
 
 msgid "react.knowledge.no_type"
 msgstr "Be tipo"
@@ -34850,6 +34859,72 @@ msgstr "Rodyti archyvuotas"
 
 msgid "react.knowledge.show_more"
 msgstr "Rodyti daugiau"
+
+msgid "react.knowledge.site_base_closed"
+msgstr "Svetainei uždaryta"
+
+msgid "react.knowledge.site_bases"
+msgstr "Ką jis atveria"
+
+msgid "react.knowledge.site_bases_helper"
+msgstr "Rodomos tik tos žinių bazės, kurias gali skaityti visi darbuotojai."
+
+msgid "react.knowledge.site_create"
+msgstr "Sukurti raktą"
+
+msgid "react.knowledge.site_created"
+msgstr "Sukurta"
+
+msgid "react.knowledge.site_delete_detail"
+msgstr "Svetainė iš karto nustos rasti korteles. Žinių bazės liks tokios, kokios yra."
+
+msgid "react.knowledge.site_delete_question"
+msgstr "Ištrinti šį raktą?"
+
+msgid "react.knowledge.site_done"
+msgstr "Baigta"
+
+msgid "react.knowledge.site_example"
+msgstr "Klausimo pavyzdys"
+
+msgid "react.knowledge.site_form_detail"
+msgstr "Svetainė randa korteles pagal klausimo prasmę ir parodo, kas su jomis susieta."
+
+msgid "react.knowledge.site_key"
+msgstr "Raktas"
+
+msgid "react.knowledge.site_last_used"
+msgstr "Paskutinį kartą naudota"
+
+msgid "react.knowledge.site_name_example"
+msgstr "Internetinė parduotuvė"
+
+msgid "react.knowledge.site_no_bases"
+msgstr "Dar nėra žinių bazės, kurią galėtų skaityti visi darbuotojai."
+
+msgid "react.knowledge.site_off"
+msgstr "Išjungta"
+
+msgid "react.knowledge.site_once"
+msgstr "Nukopijuokite raktą dabar. Jis rodomas tik vieną kartą."
+
+msgid "react.knowledge.site_ready"
+msgstr "Raktas paruoštas"
+
+msgid "react.knowledge.site_server"
+msgstr "Perduokite jį tam, kas prižiūri svetainę. Rakto vieta – svetainės serveryje: puslapyje jį perskaitytų kiekvienas lankytojas, todėl užklausos iš naršyklės atmetamos."
+
+msgid "react.knowledge.site_warning"
+msgstr "Svetainės lankytojai matys viską, kas yra šiose bazėse"
+
+msgid "react.knowledge.site_warning_detail"
+msgstr "Tai kiekviena paskelbta kortelė su visais laukais. Pirkimo kainas ir vidaus taisykles laikykite kitoje bazėje."
+
+msgid "react.knowledge.sites"
+msgstr "Svetainės"
+
+msgid "react.knowledge.sites_detail"
+msgstr "Jūsų svetainė ar programėlė gali ieškoti jūsų pasirinktose žinių bazėse. Ji skaito tik paskelbtas korteles, o lankytojų klausimai nesaugomi."
 
 msgid "react.knowledge.size"
 msgstr "Dydis"

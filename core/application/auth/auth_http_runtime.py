@@ -50,6 +50,7 @@ _LOG = logging.getLogger(__name__)
 _TOKEN_COMMAND = "command:*"
 _PATH_API_PROJECTS = "/api/projects/"
 _PATH_API_KNOWLEDGE = "/api/knowledge-bases"
+_PATH_API_KNOWLEDGE_SITE = "/api/knowledge-site/"
 _TOKEN_READ = "read:*"
 _TOKEN_ADMIN_ALL = "admin:all"
 _TOKEN_PROJECTS = "projects:*"
@@ -353,7 +354,7 @@ def _required_http_scopes(
         )
     )
     if normalized_path == _PATH_API_KNOWLEDGE or normalized_path.startswith(
-        f"{_PATH_API_KNOWLEDGE}/"
+        (f"{_PATH_API_KNOWLEDGE}/", _PATH_API_KNOWLEDGE_SITE)
     ):
         return _knowledge_scopes(normalized_path, method)
     is_authoring_read = _is_workflow_authoring_validate(normalized_path, method) or (

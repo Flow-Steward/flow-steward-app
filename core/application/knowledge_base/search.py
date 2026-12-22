@@ -36,6 +36,7 @@ from core.application.knowledge_base.narrowing import (
 from core.application.knowledge_base.queries import today
 from core.application.knowledge_base.read_log import read_links, record_reads
 from core.application.knowledge_base.relations import card_path
+from core.application.knowledge_base.run_access import NamedBasesScope, SiteScope
 from core.application.knowledge_base.schema import FIELD_PREFIX, CardType, TypeSet
 from core.application.knowledge_base.semantic import QueryVector, SemanticState
 from core.application.knowledge_base.storage import KnowledgeStorage, Row, StorageSession
@@ -262,6 +263,8 @@ def search(
     account_id, audiences = str(scope.account_id), readable_audiences(scope)
     size = max(1, min(int(limit), MAX_RESULTS))
     named = set(base_ids) if base_ids else None
+    if named is None and isinstance(scope, NamedBasesScope):
+        named = set(scope.base_ids)
     # A named base the caller cannot read, or a wrong filter, is refused before anything
     # leaves for the provider, and the provider is asked outside the reading transaction.
     with session() as storage:
@@ -285,7 +288,8 @@ def search(
         }
         record_reads(storage, scope, shown, how)
         # A narrowed question is asked again without filters, and only that one counts.
-        if (not order and not narrow) or no_workflow:
+        # What a visitor of a website asks is not kept.
+        if ((not order and not narrow) or no_workflow) and not isinstance(scope, SiteScope):
             storage.record_unanswered(
                 account_id, canonical_json_hash({"question": text.casefold()}), text
             )

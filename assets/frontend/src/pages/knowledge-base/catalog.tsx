@@ -22,7 +22,7 @@ import { formatUserDateTime, useUserTimezone } from "@/lib/time/user-timezone";
 import { ignoreAsyncResult } from "@/lib/utils/async";
 import { fetchBases, type KnowledgeBase, type SearchState } from "@/pages/knowledge-base/api";
 import { BaseFormDialog } from "@/pages/knowledge-base/base-form-dialog";
-import { BASE_KINDS, audienceLabel, baseKindLabel, basePath, errorText, placeLabel, relationKindsPath } from "@/pages/knowledge-base/labels";
+import { BASE_KINDS, audienceLabel, baseKindLabel, basePath, errorText, placeLabel, relationKindsPath, sitesPath } from "@/pages/knowledge-base/labels";
 import { AdministratorQueue, UnansweredQuestions } from "@/pages/knowledge-base/review";
 import { KnowledgeSearch } from "@/pages/knowledge-base/search";
 
@@ -110,6 +110,7 @@ export function KnowledgeCatalogPage() {
           manager ? (
             <span className="fs-knowledge-actions">
               <Button asChild variant="secondary"><Link to={relationKindsPath}>{t("react.knowledge.relation_kinds", "Kinds of links")}</Link></Button>
+              <Button asChild variant="secondary"><Link to={sitesPath}>{t("react.knowledge.sites", "Websites")}</Link></Button>
               <Button onClick={() => setCreating(true)} type="button">
                 <Plus aria-hidden="true" />
                 {t("react.knowledge.new_base", "New knowledge base")}

@@ -81,7 +81,7 @@ def test_migration_creates_the_baseline_objects(database) -> None:
         read = lambda: [conn.execute(q).fetchall() for q in (describe, indexes, constraints)]  # noqa: E731
         before = read()
         tables = sorted({row[0] for row in before[0]})
-        assert len(tables) == 27
+        assert len(tables) == 29
         conn.execute(f"DROP TABLE {', '.join(tables)} CASCADE")
         for path in MIGRATIONS:
             if "permissions" not in path.name:

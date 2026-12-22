@@ -8,7 +8,7 @@ from typing import Any
 from core.application.knowledge_base.access import Action, AllowedScope, Audience
 from core.application.knowledge_base.bases import actor_of
 from core.application.knowledge_base.relations import first_links, linked_cards
-from core.application.knowledge_base.run_access import RunScope
+from core.application.knowledge_base.run_access import NamedBasesScope
 from core.application.knowledge_base.storage import KnowledgeStorage
 from core.application.management.errors import ServiceError
 from core.application.management.scope import ScopeContext
@@ -76,7 +76,7 @@ def read_links(
     views = {}
     seen: dict[str, tuple[str, str]] = {}
     for card_id, all_links in linked.items():
-        if isinstance(scope, RunScope):
+        if isinstance(scope, NamedBasesScope):
             all_links = [item for item in all_links if item["base_id"] in scope.base_ids]
         if not person:
             all_links = [item for item in all_links if not item["marked"]]

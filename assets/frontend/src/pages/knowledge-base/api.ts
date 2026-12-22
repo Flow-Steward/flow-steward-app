@@ -334,6 +334,17 @@ export type ComputedLinks = {
   cards: { card_id: string; title: string; strength: number; cases: number; path: string }[];
 };
 /** One calculation: the links a workflow or an assistant counted. */
+/** A key with which a website of the company reads the bases it names. */
+export type KnowledgeSite = {
+  id: string;
+  name: string;
+  /** `open` is false for a base that was closed or archived later. */
+  bases: { id: string; name: string; open: boolean }[];
+  active: boolean;
+  created_at: string;
+  last_used_at: string | null;
+};
+
 export type ComputedSet = {
   id: string;
   base_name: string;
@@ -581,6 +592,9 @@ export const updateType = (baseId: string, typeId: string, values: TypeInput) =>
 export const deleteType = (baseId: string, typeId: string) => send<unknown>("DELETE", `${of(baseId)}/types/${encodeURIComponent(typeId)}`);
 export const confirmComputedSet = (id: string) => send<unknown>("POST", `/computed-links/${encodeURIComponent(id)}/confirm`);
 export const deleteComputedSet = (id: string) => send<unknown>("DELETE", `/computed-links/${encodeURIComponent(id)}`);
+export const fetchSites = () => fetchJson<{ sites: KnowledgeSite[] }>(`${ROOT}/sites`);
+export const createSite = (values: { name: string; base_ids: string[] }) => send<KnowledgeSite & { secret: string }>("POST", "/sites", values);
+export const deleteSite = (id: string) => send<unknown>("DELETE", `/sites/${encodeURIComponent(id)}`);
 export const fetchReview = () => fetchJson<{ drafts: DraftSummary[]; reports: CardReport[]; computed_links?: ComputedSet[] }>(`${ROOT}/review`);
 export const fetchUnanswered = () => fetchJson<{ questions: Question[] }>(`${ROOT}/unanswered`);
 export const forgetQuestion = (id: string) => send<unknown>("DELETE", `/unanswered/${encodeURIComponent(id)}`);

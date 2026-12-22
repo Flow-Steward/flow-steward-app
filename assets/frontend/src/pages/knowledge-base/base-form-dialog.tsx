@@ -7,7 +7,7 @@ import { ConfirmActionDialog } from "@/components/shared/confirm-action-dialog";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { sizeLabel } from "@/pages/extensions/marketplace-model";
-import { createBase, fetchFiles, updateBase, type Audience, type BaseKind, type BelongsTo, type KnowledgeBase, type Person, type Places, type SearchState } from "@/pages/knowledge-base/api";
+import { createBase, fetchFiles, fetchSites, updateBase, type Audience, type BaseKind, type BelongsTo, type KnowledgeBase, type Person, type Places, type SearchState } from "@/pages/knowledge-base/api";
 import { OwnCopies } from "@/pages/knowledge-base/card-sources";
 import { AUDIENCES, BASE_KINDS, BELONGS_TO, audienceLabel, baseKindLabel, belongsToLabel, errorText, filesPath, languageLabel } from "@/pages/knowledge-base/labels";
 
@@ -42,6 +42,8 @@ export function BaseFormDialog({
   const [owner, setOwner] = useState(base?.owner_user_id ?? "");
   const [confirmOpening, setConfirmOpening] = useState(false);
   const files = useQuery({ queryKey: ["knowledge", "base", base?.id, "files"], queryFn: () => fetchFiles(base?.id ?? ""), enabled: Boolean(base) });
+  const sites = useQuery({ queryKey: ["knowledge", "sites"], queryFn: fetchSites, enabled: Boolean(base) });
+  const readers = (sites.data?.sites ?? []).filter((site) => site.bases.some((item) => item.id === base?.id)).map((site) => site.name);
   const save = useMutation({
     mutationFn: () => {
       const moved = belongsTo !== (base?.belongs_to ?? "company") || place !== (base?.place_id ?? "");
@@ -160,6 +162,9 @@ export function BaseFormDialog({
                 </DsRadio>
               ))}
             </div>
+            {readers.length ? (
+              <span className="fs-field-helper">{t("react.knowledge.base_sites", "Visitors of these websites see all its published cards while all employees can read it: {names}.", { names: readers.join(", ") })}</span>
+            ) : null}
             {kind === "system" && audience !== "administrators" ? (
               <span className="fs-field-helper">{t("react.knowledge.system_audience", "A system description often holds internal details. “Administrators only” suits it best.")}</span>
             ) : null}

@@ -36,10 +36,12 @@ from core.application.knowledge_base.search import DEFAULT_RESULTS, search
 from core.application.knowledge_base.semantic import SemanticIndex
 from core.application.management import ServiceError
 from core.entrypoints.api.knowledge_files import register_knowledge_file_routes
+from core.entrypoints.api.knowledge_sites import register_knowledge_site_routes
 from core.entrypoints.api.knowledge_uploads import register_knowledge_upload_routes
 
 _ROOT = "/api/knowledge-bases"
 _KINDS = _ROOT + "/relation-kinds"
+_SITES = _ROOT + "/sites"
 _BASE = _ROOT + "/{base_id}"
 _CARD = _BASE + "/cards/{card_id}"
 _DRAFT = _BASE + "/drafts/{draft_id}"
@@ -172,6 +174,10 @@ def create_api_knowledge_base_router(
         if isinstance(result, Response):
             return result
         return JSONResponse(jsonable_encoder(result), headers={"Cache-Control": "no-store"})
+
+    register_knowledge_site_routes(
+        router, keys=_SITES, accounts=knowledge_store, embed=semantic.query, answer=answer
+    )
 
     # -- the collection ----------------------------------------------------------------
 

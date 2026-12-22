@@ -13,6 +13,7 @@ import { KnowledgeFilesPage } from "@/pages/knowledge-base/files-page";
 import { KnowledgeHistoryPage } from "@/pages/knowledge-base/history-page";
 import { KnowledgeRelationKindEditorPage } from "@/pages/knowledge-base/relation-kind-editor";
 import { KnowledgeRelationKindsPage } from "@/pages/knowledge-base/relation-kinds";
+import { KnowledgeSitesPage } from "@/pages/knowledge-base/sites";
 import { KnowledgeSystemImportPage } from "@/pages/knowledge-base/system-import";
 import { KnowledgeTypeEditorPage } from "@/pages/knowledge-base/type-editor";
 import { KnowledgeTypesPage } from "@/pages/knowledge-base/types";
@@ -129,6 +130,7 @@ export function open(path: string, role: SystemRole, state?: unknown) {
   const router = createMemoryRouter(
     [
       { path: "/knowledge", element: <KnowledgeCatalogPage /> },
+      { path: "/knowledge/sites", element: <KnowledgeSitesPage /> },
       { path: "/knowledge/relation-kinds", element: <KnowledgeRelationKindsPage /> },
       { path: "/knowledge/relation-kinds/new", element: <KnowledgeRelationKindEditorPage /> },
       { path: "/knowledge/relation-kinds/:kindId", element: <KnowledgeRelationKindEditorPage /> },

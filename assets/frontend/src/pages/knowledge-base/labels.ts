@@ -332,6 +332,7 @@ export const basePath = (baseId: string) => `/knowledge/${encodeURIComponent(bas
 export const filesPath = (baseId: string) => `${basePath(baseId)}/files`;
 export const typesPath = (baseId: string) => `${basePath(baseId)}/types`;
 export const typePath = (baseId: string, typeId: string) => `${typesPath(baseId)}/${encodeURIComponent(typeId)}`;
+export const sitesPath = "/knowledge/sites";
 export const relationKindsPath = "/knowledge/relation-kinds";
 export const relationKindPath = (kind: string) => `${relationKindsPath}/${encodeURIComponent(kind)}`;
 /** The window for files; with a draft, for its corrected lines. */

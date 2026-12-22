@@ -40,7 +40,7 @@ _RESERVED_EXTENSION_SEGMENTS = (
     "bootstrap|descriptors|install|installs|marketplace|releases|runtime|scan"
 )
 #: One knowledge base; the collection's own sub-resources are not base IDs.
-_KNOWLEDGE_BASE = r"/api/knowledge-bases/(?!(?:search|review|unanswered|relation-kinds|computed-links)(?:/|$))[^/]+"
+_KNOWLEDGE_BASE = r"/api/knowledge-bases/(?!(?:search|review|unanswered|relation-kinds|computed-links|sites)(?:/|$))[^/]+"
 
 
 @dataclass(frozen=True, slots=True)
@@ -310,7 +310,7 @@ ROUTE_PERMISSION_RULES: tuple[RoutePermissionRule, ...] = (
     ),
     _rule(
         _READ,
-        rf"/api/knowledge-bases/(?:review|unanswered)"
+        rf"/api/knowledge-bases/(?:review|unanswered|sites)"
         rf"|{_KNOWLEDGE_BASE}/(?:workflow-access|cards/{_SEG}/runs)",
         "knowledge.manage",
     ),
@@ -330,6 +330,8 @@ ROUTE_PERMISSION_RULES: tuple[RoutePermissionRule, ...] = (
         rf"/api/knowledge-bases/search|{_KNOWLEDGE_BASE}/cards/{_SEG}/report",
         "knowledge.read",
     ),
+    # The company's website; the service asks for a key that names its bases.
+    _rule(frozenset({"GET", "POST"}), r"/api/knowledge-site/(?:search|card)", "knowledge.read"),
     _rule(_READ, r"/api/knowledge-bases(?:/.*)?", "knowledge.read"),
     _rule(_WRITE, r"/api/knowledge-bases(?:/.*)?", "knowledge.manage"),
     # --- every other read: the default every role had -------------------------------------

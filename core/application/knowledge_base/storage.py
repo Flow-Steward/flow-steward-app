@@ -446,6 +446,24 @@ class KnowledgeStorage(Protocol):
         """What the link is for, while whoever asked for it may still sign in."""
         ...
 
+    # -- website keys --------------------------------------------------------------------
+    def insert_site(
+        self, account_id: str, service_account_key: str, base_ids: Collection[str]
+    ) -> str: ...
+    def sites(self, account_id: str) -> list[Row]: ...
+    def delete_site(self, account_id: str, site_id: str) -> bool:
+        """With its service account, so that the key stops working at once."""
+        ...
+
+    def count_site_request(self, account_id: str, service_account_key: str) -> Row | None:
+        """The key's ID, its bases and how much it asked in this minute, this request
+        included; nothing for a service account that is no website key."""
+        ...
+
+    def count_site_question(self, site_id: str) -> int:
+        """How many questions of this minute went to the embedding provider, this one too."""
+        ...
+
 
 class StorageSession(Protocol):
     def __call__(self) -> AbstractContextManager[KnowledgeStorage]: ...

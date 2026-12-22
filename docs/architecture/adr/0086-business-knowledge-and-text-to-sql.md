@@ -132,8 +132,9 @@ published cards, and only of bases open to all employees; for it no other base e
 interface says plainly that visitors will see everything in those bases. The key stays on the
 website's server and is never sent to a browser. The response has the card, its key and the
 fields of its type, without authors, owners, sources, notices or links into other bases.
-Requests are limited per key, repeated questions are not embedded again, and visitors'
-questions are not stored. Values that change all the time, such as a price or free places, are
+Cards that are not valid today and links of the kind *Contradicts* are left out, because a
+visitor would not see the warning that belongs to them. Requests are limited per key,
+repeated questions are not embedded again, and visitors' questions are not stored. Values that change all the time, such as a price or free places, are
 shown from the site's own data. The API is the same for every site; an integration with a
 particular platform is an extension.
 
@@ -471,9 +472,23 @@ The graph holds and follows these links; it does not calculate them.
   brushes. They appear on the card, in `knowledge_get` and through the condition above.
 
 **Size.** An account may hold hundreds of thousands of cards, for example a product
-catalogue. The structure comes first. Speed, memory and disk use on 100,000 cards are measured
-and improved before the first large catalogue is loaded. A large catalogue must not push
-company rules out of the first results.
+catalogue. A large catalogue must not push company rules out of the first results, so bases of
+the kind Catalogue are searched apart from the others, and places in the results are kept for
+cards of other bases.
+
+Measured on 23 December 2026 with 100,000 invented cards (200,050 passages with artificial
+vectors), PostgreSQL with its default settings in Docker on a laptop with 10 cores:
+
+| What | Result |
+|---|---|
+| Search | 0.05–0.25 s; the first time after a pause up to 0.7 s, once 2.1 s |
+| Search in a category | 0.16 s |
+| Lists and filters | 0.07–0.39 s |
+| A draft of 10,000 cards | Loaded in 1.3 s, published in 2.5 s |
+| Disk | 3.6 GB, nearly all of it passages and their vectors |
+
+Artificial vectors show speed, not the quality of answers. A draft holds at most 10,000 cards,
+so a larger catalogue is loaded in parts.
 
 ### 11. Loading files through an assistant [5.17–5.19, 5.30]
 
