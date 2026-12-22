@@ -332,6 +332,7 @@ from core.application.management.query_models import (
     UserProfileUpdateResultView,
     UserTimezoneResultView,
     WorkflowAdminDetailView,
+    WorkflowAdminListItemView,
     WorkflowAdminSummaryView,
     WorkflowCanvasGraphView,
     WorkflowConnectorCatalogView,

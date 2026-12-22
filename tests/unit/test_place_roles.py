@@ -468,6 +468,7 @@ def _admin_places():
         ("POST", "/api/workflows/invoices/restore", "workflows.manage", "workflow"),
         ("PUT", "/api/workflows/invoices/annotations/n1", "workflows.manage", "workflow"),
         ("POST", "/api/workflows", "workflows.manage", "create"),
+        ("GET", "/api/workflows", "registry.read", "list"),
         ("GET", "/api/workflows/meta/agent-skill-pairs", "registry.read", "catalogue"),
         ("POST", f"/api/projects/{PROJECT_X}/secrets", "secrets.project.manage", "project"),
         (
@@ -477,16 +478,18 @@ def _admin_places():
             "project",
         ),
         # Not lifted: secret defaults, cloning, test runs, other projects' links, hooks,
-        # slots, imports, the registry, the whole workflow list and the catalogue of
-        # workflows, a typed secret value, a company secret.
+        # slots, imports, the registry, the catalogue of workflows, a typed secret
+        # value, a company secret.
         ("PUT", "/api/workflows/invoices/inputs/api_key/secret", "workflows.manage", None),
         ("POST", "/api/workflows/invoices/clone", "workflows.manage", None),
-        ("POST", "/api/workflows/invoices/test-run", "workflows.manage", None),
+        ("POST", "/api/workflows/invoices/test-run", "workflows.manage", "workflow"),
+        ("POST", "/api/workflows/invoices/reactions", "workflows.manage", "workflow"),
+        ("GET", "/api/workflows/invoices/export-policy", "registry.read", "workflow"),
+        ("GET", "/api/workflows/test-runs/t1", "registry.read", "catalogue"),
         ("POST", "/api/workflows/invoices/groups/g/convert-to-child", "workflows.manage", None),
         ("PUT", "/api/workflows/invoices/triggers/webhooks/k", "workflows.manage", None),
-        ("GET", "/api/workflows/meta/callable-workflows", "registry.read", None),
+        ("GET", "/api/workflows/meta/callable-workflows", "registry.read", "catalogue"),
         ("GET", "/api/workflows/catalog", "registry.read", None),
-        ("GET", "/api/workflows", "registry.read", None),
         ("POST", "/api/workflows/import/apply", "workflows.manage", None),
         (
             "PUT",
@@ -505,7 +508,11 @@ def _admin_places():
         ("POST", f"/api/projects/{PROJECT_X}/workflow-imports", "workflows.manage", None),
         ("PUT", f"/api/projects/{PROJECT_X}", "projects.write", None),
         ("POST", "/api/agents", "registry.manage", None),
-        ("GET", "/api/agents", "registry.manage", None),
+        ("GET", "/api/agents", "registry.manage", "catalogue"),
+        ("GET", "/api/agents/a1", "registry.manage", None),
+        ("GET", "/api/published-blocks", "registry.manage", "catalogue"),
+        ("GET", "/api/datasets/query-templates", "registry.manage", "catalogue"),
+        ("GET", "/api/datasets", "registry.manage", None),
         ("POST", "/api/secrets", "secrets.value.write", None),
         # The decoded path decides; a '?' or '#' is never lifted.
         ("PUT", "/api/workflows/invoices?", "workflows.manage", None),
@@ -682,6 +689,23 @@ def test_creating_a_workflow_needs_a_project_of_the_places_in_the_body() -> None
     for body in ({"project_id": PROJECT_Y}, {}, {"project_id": ""}):
         refused, calls = _run_lifted(lifted, _admin_places(), body=_json.dumps(body).encode())
         assert refused.status_code == 403 and calls == []
+
+
+def test_the_workflow_list_goes_on_without_a_places_lock_or_a_body() -> None:
+    lifted = place_only_route_allowed("GET", "/api/workflows", "registry.read", _admin_places())
+    assert lifted is not None and lifted.kind == "list"
+
+    from core.application.auth.auth_http_place_lift import place_catalogue_lifted
+
+    marked = SimpleNamespace()
+    response, calls = _run_lifted(lifted, _admin_places(), guard=None, body=b"", state=marked)
+    assert response == "ok" and calls == ["route"]
+    # The route learns the read was lifted: it answers within the places only.
+    assert place_catalogue_lifted(SimpleNamespace(state=marked))
+    assert not place_catalogue_lifted(SimpleNamespace(state=SimpleNamespace()))
+    # No place role: the list keeps the person's own refusal.
+    refused, calls = _run_lifted(lifted, None)
+    assert refused.status_code == 403 and calls == []
 
 
 def _body_text(body: bytes, headers: dict[str, str]):
@@ -880,6 +904,12 @@ PLACE_SAFE_ROUTES: dict[tuple[str, str], tuple[str, str]] = {
             "/suggestions",
             "/transform-actions",
             "/validate",
+            "/export-policy",
+            "/linked-projects",
+            "/reactions",
+            "/triggers",
+            "/triggers/catalog",
+            "/triggers/webhooks/{entry_key}/deliveries",
         )
     },
     **{
@@ -899,21 +929,46 @@ PLACE_SAFE_ROUTES: dict[tuple[str, str], tuple[str, str]] = {
             ("DELETE", "/annotations/{annotation_id}"),
             ("PUT", "/annotations/{annotation_id}/image"),
             ("DELETE", "/annotations/{annotation_id}/image"),
+            ("POST", "/test-run"),
+            ("POST", "/steps/{step_id}/test-run"),
+            ("POST", "/simulate"),
+            ("POST", "/transform-preview"),
+            ("PUT", "/kept-test-outputs/{step_id}"),
+            ("DELETE", "/kept-test-outputs/{step_id}"),
+            ("POST", "/reactions"),
+            ("POST", "/triggers/webhooks"),
+            ("PATCH", "/triggers/webhooks/{entry_key}"),
+            ("DELETE", "/triggers/webhooks/{entry_key}"),
+            ("POST", "/triggers/webhooks/{entry_key}/rotate-secret"),
+            ("POST", "/triggers/webhooks/{entry_key}/regenerate-entry-key"),
+            ("POST", "/triggers/webhooks/{entry_key}/dry-run"),
+            ("POST", "/triggers/providers"),
+            ("PATCH", "/triggers/providers/{trigger_id}"),
+            ("DELETE", "/triggers/providers/{trigger_id}"),
         )
     },
     # Creating a workflow linked to a project of the places, in one transaction.
     ("POST", "/api/workflows"): ("workflows.manage", "create"),
+    # The workflow list; the route adds only the workflows whose every place holds it.
+    ("GET", "/api/workflows"): ("workflows.manage", "list"),
     # The step catalogue the editor reads; never a secret value.
     **{
         ("GET", f"/api/workflows/meta/{name}"): ("workflows.manage", "catalogue")
         for name in (
             "agent-file-formats",
             "agent-skill-pairs",
+            "callable-workflows",
             "connector-catalog",
             "extension-form-schema",
             "extension-install-contract",
         )
     },
+    # A test run the editor started; the route checks its workflow.
+    ("GET", "/api/workflows/test-runs/{thread_id}"): ("workflows.manage", "catalogue"),
+    # Pick lists of the step editor, cut to the fields a choice needs.
+    ("GET", "/api/agents"): ("workflows.manage", "catalogue"),
+    ("GET", "/api/published-blocks"): ("workflows.manage", "catalogue"),
+    ("GET", "/api/datasets/query-templates"): ("workflows.manage", "catalogue"),
 }
 
 
@@ -966,13 +1021,22 @@ def test_every_place_route_entry_is_a_real_route_with_its_route_table_permission
     unused = []
     for entry in PLACE_ROUTES:
         assert entry.lifted_by in PLACE_LEVEL_PERMISSION_KEYS, entry
-        assert entry.kind in {"project", "service", "workflow", "create", "catalogue"}, entry
+        assert entry.kind in {
+            "project",
+            "service",
+            "workflow",
+            "create",
+            "catalogue",
+            "list",
+        }, entry
         # A route is lifted by its own permission, except the editor's reads of a
         # workflow it may change and choosing a project's own secret for a workflow.
         assert (entry.permission, entry.lifted_by, entry.kind) in {
             (entry.lifted_by, entry.lifted_by, entry.kind),
             ("registry.read", "workflows.manage", "workflow"),
             ("registry.read", "workflows.manage", "catalogue"),
+            ("registry.read", "workflows.manage", "list"),
+            ("registry.manage", "workflows.manage", "catalogue"),
             ("secrets.bind", "secrets.project.manage", "project"),
         }, entry
         matched = [

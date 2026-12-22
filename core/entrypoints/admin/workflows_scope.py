@@ -6,8 +6,16 @@ from __future__ import annotations
 from collections.abc import Mapping
 from functools import partial
 
-from core.application.auth.auth_http_place_lift import workflow_lifted_within_places
-from core.application.management.guards import registry_read_workflow_ids, workflow_has_place_limit
+from core.application.auth.auth_http_place_lift import (
+    place_catalogue_lifted,
+    workflow_lifted_within_places,
+)
+from core.application.management.guards import (
+    WORKFLOW_MANAGE_PERMISSION,
+    place_manageable_workflow_ids,
+    registry_read_workflow_ids,
+    workflow_has_place_limit,
+)
 from core.application.management.registry_name_conflicts import workflow_row_visible
 from core.application.management.scope import ScopeContext
 from core.application.registry.workflow_account import workflow_owner
@@ -204,6 +212,11 @@ def _viewer_can_manage_extensions(request: Request) -> bool:
     role), so a notice offers Install or Turn on only to someone who can open
     the page it links to.
     """
+    return _principal_has_admin_role(request)
+
+
+def _principal_has_admin_role(request: Request) -> bool:
+    """Whether the request's principal holds the admin role."""
     for attribute in ("auth_principal", "auth_user"):
         principal = getattr(request.state, attribute, None)
         if principal is None:
@@ -213,9 +226,9 @@ def _viewer_can_manage_extensions(request: Request) -> bool:
             if isinstance(principal, Mapping)
             else getattr(principal, "roles", None)
         )
-        if roles is None:
+        if not isinstance(roles, (list, tuple, set, frozenset)):
             continue
-        return "admin" in {str(role or "").strip().lower() for role in roles or []}
+        return "admin" in {str(role or "").strip().lower() for role in roles}
     return False
 
 
@@ -299,9 +312,80 @@ def _require_registry_workflow_read(db: Any, request: Request, workflow_id: str)
     # place role never holds registry.read, so the visibility below would hide it.
     if workflow_lifted_within_places(request, workflow_id):
         return
-    visible_ids = _registry_workflow_read_ids(db, _request_scope(request), workflow_id=workflow_id)
+    scope = _request_scope(request)
+    # A catalogue read lifted by a role of a place (a test run the editor started)
+    # reads a workflow whose every place holds workflows.manage for the person.
+    if place_catalogue_lifted(request) and workflow_id in _place_manageable_workflow_ids(
+        db, request, scope
+    ):
+        return
+    visible_ids = _registry_workflow_read_ids(db, scope, workflow_id=workflow_id)
     if visible_ids is not None and workflow_id not in visible_ids:
         raise HTTPException(status_code=404, detail="Workflow not found.")
+
+
+def _request_place_only_permissions(request: Request) -> frozenset[str]:
+    """Place-level permissions the person holds only through a role of a place."""
+    auth_user = getattr(request.state, "auth_user", None)
+    if not isinstance(auth_user, Mapping):
+        return frozenset()
+    return frozenset(str(key) for key in auth_user.get("place_only_permissions") or ())
+
+
+def _place_manageable_workflow_ids(
+    db: Any, request: Request, scope: ScopeContext
+) -> frozenset[str]:
+    """The workflows a role of a place lets this limited person change (ADR 0076 §8c)."""
+    if scope.project_permissions is None:
+        return frozenset()
+    return place_manageable_workflow_ids(
+        scope, _project_store_for_admin_import(db), _request_place_only_permissions(request)
+    )
+
+
+def _holds_account_workflow_manage(request: Request, scope: ScopeContext) -> bool:
+    """Whether the caller changes any workflow of the account with their own role.
+
+    A person limited to places never does: their changes go through a role of a place
+    (:func:`_place_manageable_workflow_ids`). A principal without ADR 0076 permissions
+    (service account, system actor) keeps the admin-role rule.
+    """
+    if scope.project_permissions is not None:
+        return False
+    if scope.permissions is not None:
+        return WORKFLOW_MANAGE_PERMISSION in scope.permissions
+    return _principal_has_admin_role(request)
+
+
+def _workflow_row_manageable(
+    row: Mapping[str, Any], *, account_manage: bool, place_manageable: frozenset[str]
+) -> bool:
+    """``can_manage`` of a listed workflow: the caller may change it."""
+    if (
+        _normalize_text(row.get("account_id")) == ""
+        and _normalize_text(row.get("scope_kind")) == "system"
+    ):
+        # A platform template is cloned, never changed (_assert_workflow_mutation_allowed).
+        return False
+    if account_manage:
+        return True
+    return _normalize_text(row.get("workflow_id")) in place_manageable
+
+
+def _require_lifted_project_permission(request: Request, workflow_id: str, project_id: str) -> None:
+    """A change lifted by a role of a place acts in a project holding workflows.manage.
+
+    The middleware found every place of the workflow among the person's; a test run
+    also names the project it runs in, which must be one of those places.
+    """
+    if not workflow_lifted_within_places(request, workflow_id):
+        return
+    scope = _request_scope(request)
+    held = (scope.project_permissions or {}).get(str(project_id or "").strip())
+    if held is None or WORKFLOW_MANAGE_PERMISSION not in held:
+        raise HTTPException(
+            status_code=403, detail="Your role in this project does not allow this action"
+        )
 
 
 def _list_registry_workflow_rows(db: Any, visible_ids: frozenset[str] | None, **kwargs: Any):
@@ -467,6 +551,10 @@ __all__ = [
     "_require_registry_workflow_read",
     "_resolve_registry_workflow_read_target",
     "_registry_workflow_read_ids",
+    "_place_manageable_workflow_ids",
+    "_holds_account_workflow_manage",
+    "_workflow_row_manageable",
+    "_require_lifted_project_permission",
     "_list_registry_workflow_rows",
     "_get_workflow_portability_service",
     "_raise_portability_http_error",

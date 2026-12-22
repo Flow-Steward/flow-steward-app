@@ -488,6 +488,11 @@ class WorkflowAdminSummaryView(ViewModel):
     portability: dict[str, Any] = Field(default_factory=dict)
 
 
+class WorkflowAdminListItemView(WorkflowAdminSummaryView):
+    #: Whether the caller may change this workflow (ADR 0076 section 8c for a role of a place).
+    can_manage: bool = False
+
+
 class WorkflowAdminDetailView(WorkflowAdminSummaryView):
     settings: dict[str, Any] = Field(default_factory=dict)
     trigger: dict[str, Any] = Field(default_factory=dict)

@@ -14,9 +14,14 @@ that lifts it (``lifted_by``) and how its place is checked (``kind``):
   under the workflow's places lock held until the request ends.
 * ``create``: creating a workflow; the body must name a project holding
   ``lifted_by``, and the workflow is created and linked to it in one transaction.
+* ``list``: the workflow list; it needs ``lifted_by`` held in some place, and the
+  route lists only the workflows whose every place holds it (beside the ones the
+  person's own ``registry.read`` shows).
 * ``catalogue``: a read of the step catalogue the workflow editor needs (agent and
-  skill pairs, connectors, file formats, extension forms), never a secret value; it
-  needs ``lifted_by`` held in some place.
+  skill pairs, callable workflows, connectors, file formats, extension forms, pick
+  lists of agents, published blocks and saved queries) or of a test run it started,
+  never a secret value; it needs ``lifted_by`` held in some place, and the route
+  limits what it answers to the person's places.
 
 A test classifies every route of the application against :data:`PLACE_ROUTES`.
 """
@@ -76,12 +81,20 @@ _WORKFLOW_READS = (
     "/suggestions",
     "/transform-actions",
     "/validate",
+    # The builder's reads of the workflow's own settings, places and channels.
+    "/export-policy",
+    "/linked-projects",
+    "/reactions",
+    "/triggers",
+    "/triggers/catalog",
+    rf"/triggers/webhooks/{_SEG}/deliveries",
 )
 #: Changes to a workflow (route permission ``workflows.manage``): its metadata, its
 #: definition (steps, groups, for-each), the editor session, a revision restored, the
-#: canvas and its notes, turning it on or off, and moving it to the trash. Not here:
-#: secret defaults of inputs, sample files, cloning, converting a group into a child
-#: workflow, test runs and simulations, triggers, webhooks and reactions.
+#: canvas and its notes, turning it on or off, moving it to the trash, its test runs,
+#: simulations and kept test outputs, its triggers, webhooks and reactions. Not here:
+#: secret defaults of inputs, sample files, cloning and converting a group into a
+#: child workflow.
 _WORKFLOW_WRITES = (
     (_PUT, ""),
     (_PATCH, ""),
@@ -97,6 +110,22 @@ _WORKFLOW_WRITES = (
     (_DELETE, rf"/annotations/{_SEG}"),
     (_PUT, rf"/annotations/{_SEG}/image"),
     (_DELETE, rf"/annotations/{_SEG}/image"),
+    (_POST, "/test-run"),
+    (_POST, rf"/steps/{_SEG}/test-run"),
+    (_POST, "/simulate"),
+    (_POST, "/transform-preview"),
+    (_PUT, rf"/kept-test-outputs/{_SEG}"),
+    (_DELETE, rf"/kept-test-outputs/{_SEG}"),
+    (_POST, "/reactions"),
+    (_POST, "/triggers/webhooks"),
+    (_PATCH, rf"/triggers/webhooks/{_SEG}"),
+    (_DELETE, rf"/triggers/webhooks/{_SEG}"),
+    (_POST, rf"/triggers/webhooks/{_SEG}/rotate-secret"),
+    (_POST, rf"/triggers/webhooks/{_SEG}/regenerate-entry-key"),
+    (_POST, rf"/triggers/webhooks/{_SEG}/dry-run"),
+    (_POST, "/triggers/providers"),
+    (_PATCH, rf"/triggers/providers/{_SEG}"),
+    (_DELETE, rf"/triggers/providers/{_SEG}"),
 )
 
 PLACE_ROUTES: tuple[PlaceRoute, ...] = (
@@ -197,14 +226,26 @@ PLACE_ROUTES: tuple[PlaceRoute, ...] = (
         for method, suffix in _WORKFLOW_WRITES
     ),
     _route(_POST, r"/api/workflows", "workflows.manage", "workflows.manage", "create"),
+    _route(_GET, r"/api/workflows", "registry.read", "workflows.manage", "list"),
     # --- the step catalogue the editor reads --------------------------------------------
     _route(
         _GET,
-        r"/api/workflows/meta/(?:agent-file-formats|agent-skill-pairs|connector-catalog"
-        r"|extension-form-schema|extension-install-contract)",
+        r"/api/workflows/meta/(?:agent-file-formats|agent-skill-pairs|callable-workflows"
+        r"|connector-catalog|extension-form-schema|extension-install-contract)",
         "registry.read",
         "workflows.manage",
         "catalogue",
+    ),
+    # The state of a test run the editor started; the route checks its workflow.
+    _route(
+        _GET, rf"/api/workflows/test-runs/{_SEG}", "registry.read", "workflows.manage", "catalogue"
+    ),
+    # Pick lists of the step editor, read only; the routes answer a person who reads
+    # them through a place with the fields a choice needs, never a definition.
+    _route(_GET, r"/api/agents", "registry.manage", "workflows.manage", "catalogue"),
+    _route(_GET, r"/api/published-blocks", "registry.manage", "workflows.manage", "catalogue"),
+    _route(
+        _GET, r"/api/datasets/query-templates", "registry.manage", "workflows.manage", "catalogue"
     ),
 )
 

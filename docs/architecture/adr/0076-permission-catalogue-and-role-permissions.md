@@ -399,6 +399,32 @@ and how its place is then checked (`kind`):
   diff, variables and step reads), serves that workflow. Statistics and kept test
   outputs, which have no project partition, stay closed to them.
 
+**The workflow editor of a place (2026-12-22).** `workflows.manage` held through a
+role of a place now reaches the whole editor of a workflow within the person's places,
+not the API alone:
+
+- `list`: `GET /api/workflows` goes on (a viewer included) and lists, beside what the
+  person's own `registry.read` shows, the workflows whose every linked project holds
+  `workflows.manage` for them (`place_manageable_workflow_ids`, the rule of a change
+  read without the lock); a workflow linked to no project or shared outside the places
+  is not added. Every row carries `can_manage` for every caller (an administrator:
+  every workflow but a platform template).
+- `workflow` also covers the editor's reads of the workflow's export policy, linked
+  projects, triggers and reactions, and its test runs, simulations, kept test outputs,
+  triggers, webhooks and reactions; a test run lifted this way runs only in a project
+  holding `workflows.manage`.
+- `catalogue` also covers callable workflows (those within the places added), the
+  state of a test run (`GET /api/workflows/test-runs/<id>`, read only for a workflow
+  within the places), and the pick lists of agents, published blocks and saved queries,
+  which a lifted read answers with identity and naming only (`place_pick_list`): never
+  a prompt, configuration or query text.
+
+Secret defaults of inputs, sample files, cloning, converting a group into a child
+workflow, hooks, connection slots, imports and the other registry pages stay the
+administrator's. The interface follows the same rule: such a person gets a Registry
+section holding Workflows only, Create workflow in one of their projects, and the
+builder for the rows the server marks `can_manage`.
+
 A read without a project in its path is checked by its service in the place it
 reads: a stored report (`GET /api/reports/<id>`) needs `reports.read` in the
 report's project (in the job's project for a job report, in every reached project

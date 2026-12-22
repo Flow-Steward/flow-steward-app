@@ -30,6 +30,7 @@ from core.application.registry.saved_query_contract import (
     SavedQueryContractError,
     validate_saved_query_contract,
 )
+from core.entrypoints.admin._registry_scope import place_pick_list
 from core.entrypoints.admin.datasets_helpers import (
     DATA_CONNECTION_STORAGE_IS_NOT_AVAILABLE_VALUE as DATA_CONNECTION_STORAGE_IS_NOT_AVAILABLE_VALUE,
 )
@@ -85,6 +86,18 @@ from core.entrypoints.admin.datasets_models import (
 from core.entrypoints.admin.datasets_secret_choices import save_error, with_secret_choices
 
 _MESSAGE_WORKSPACE_NOT_FOUND = "Workspace not found"
+#: What the step editor of a role of a place reads of a saved query (ADR 0076 §8c):
+#: its identity and parameters, never its query text.
+QUERY_TEMPLATE_PICK_LIST_KEYS = (
+    "query_template_id",
+    "dataset_id",
+    "display_name",
+    "description",
+    "enabled",
+    "version",
+    "params_schema_jsonb",
+    "output_schema_jsonb",
+)
 
 router = APIRouter(
     prefix="/api/datasets",
@@ -529,6 +542,8 @@ def list_dataset_query_templates(
         rows = [
             row for row in rows if str(row.get("dataset_id") or "").strip() in allowed_dataset_ids
         ]
+    # A role of a place reads them as the step editor's pick list (ADR 0076 section 8c).
+    rows = place_pick_list(request, rows, QUERY_TEMPLATE_PICK_LIST_KEYS)
     return {"query_templates": rows, "count": len(rows)}
 
 

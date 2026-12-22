@@ -69,12 +69,19 @@ def list_workflows(
 ):
     """List all workflows; ``view=summary`` leaves out each definition body.
 
-    Each row says whether it is ``shared`` (listed by no project). ``workspace_id``
-    keeps the workflows that workspace's projects list and the shared ones.
+    Each row says whether it is ``shared`` (listed by no project) and whether the
+    caller may change it (``can_manage``). ``workspace_id`` keeps the workflows that
+    workspace's projects list and the shared ones. A person limited to places also
+    sees the workflows a role of a place lets them change: every project such a
+    workflow is linked to holds ``workflows.manage`` for them (ADR 0076 section 8c).
     """
     scope = _request_scope(request)
     db = _get_db()
+    place_manageable = _place_manageable_workflow_ids(db, request, scope)
+    account_manage = _holds_account_workflow_manage(request, scope)
     visible_ids = _registry_workflow_read_ids(db, scope)
+    if visible_ids is not None:
+        visible_ids = visible_ids | place_manageable
     if visible_ids is not None and not visible_ids:
         return []
     portability = _get_workflow_portability_service(db)
@@ -134,6 +141,9 @@ def list_workflows(
     for row, extensions in zip(visible_rows, associations, strict=True):
         item = portability.redact_protected_workflow(row)
         item["extensions"] = extensions
+        item["can_manage"] = _workflow_row_manageable(
+            row, account_manage=account_manage, place_manageable=place_manageable
+        )
         if view == "summary":
             item = {key: value for key, value in item.items() if key not in _SUMMARY_OMITTED_FIELDS}
         normalized_rows.append(_with_viewer_extension_permission(item, request))

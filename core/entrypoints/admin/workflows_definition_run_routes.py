@@ -6,13 +6,18 @@ from typing import Any
 from fastapi import Response
 from fastapi.responses import JSONResponse
 
+from core.application.auth.auth_http_place_lift import workflow_lifted_within_places
 from core.application.jobs.workflow_definition_snapshot_repository import (
     WorkflowDefinitionPinError,
     WorkflowRevisionChangedError,
 )
 from core.application.jobs.workflow_launch_admission import WorkflowLaunchLimitedError
 from core.application.management.errors import ServiceForbiddenError
-from core.application.management.guards import require_project_access, require_workflow_access
+from core.application.management.guards import (
+    PROJECT_ROLE_REFUSAL_MESSAGE,
+    require_project_access,
+    require_workflow_access,
+)
 from core.entrypoints.admin.workflows_definition_common import (
     SIMULATE_REQUEST_BODY,
     SIMULATE_RESPONSE_EXAMPLE,
@@ -108,13 +113,23 @@ def register_run_routes(router, ctx) -> None:
             project_id=str(project.get("id") or ""),
         )
 
-    def _enforce_project_request_scope(request: Request, project: dict) -> None:
+    def _enforce_project_request_scope(
+        request: Request, project: dict, *, workflow_id: str = ""
+    ) -> None:
         if not isinstance(getattr(request.state, "auth_user", None), dict):
             return
+        scope = _request_scope(request)
         try:
-            require_project_access(_request_scope(request), project)
+            require_project_access(scope, project)
         except ServiceForbiddenError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
+        if workflow_id and workflow_lifted_within_places(request, workflow_id):
+            # A test run a role of a place lifted runs in a project of the workflow's
+            # places, where the person holds workflows.manage (ADR 0076 section 8c).
+            project_id = str(project.get("id") or "").strip()
+            held = (scope.project_permissions or {}).get(project_id)
+            if held is None or "workflows.manage" not in held:
+                raise HTTPException(status_code=403, detail=PROJECT_ROLE_REFUSAL_MESSAGE)
 
     def _enforce_test_run_payload_scope(request: Request, payload: dict) -> None:
         if not isinstance(getattr(request.state, "auth_user", None), dict):
@@ -133,7 +148,7 @@ def register_run_routes(router, ctx) -> None:
 
             project = create_project_store(dsn).get_project(project_id)
         if isinstance(project, dict):
-            _enforce_project_request_scope(request, project)
+            _enforce_project_request_scope(request, project, workflow_id=workflow_id)
             return
         allowed_project_ids = getattr(_request_scope(request), "allowed_project_ids", None)
         if allowed_project_ids and project_id not in allowed_project_ids:
@@ -269,7 +284,7 @@ def register_run_routes(router, ctx) -> None:
         project = bl.get_project(body.project_id)
         if not isinstance(project, dict):
             raise HTTPException(status_code=404, detail=f"Project '{body.project_id}' not found")
-        _enforce_project_request_scope(request, project)
+        _enforce_project_request_scope(request, project, workflow_id=workflow_id)
         run_cfg = bl.get_project_run_config(body.project_id) or {}
         if isinstance(run_cfg, dict):
             run_cfg = {
@@ -483,7 +498,7 @@ def register_run_routes(router, ctx) -> None:
         project = bl.get_project(body.project_id)
         if not isinstance(project, dict):
             raise HTTPException(status_code=404, detail=f"Project '{body.project_id}' not found")
-        _enforce_project_request_scope(request, project)
+        _enforce_project_request_scope(request, project, workflow_id=workflow_id)
         run_cfg = bl.get_project_run_config(body.project_id) or {}
         if isinstance(run_cfg, dict):
             run_cfg = {

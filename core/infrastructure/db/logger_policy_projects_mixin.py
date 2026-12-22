@@ -609,6 +609,26 @@ class PlatformLoggerPolicyProjectsMixin:
             )
             return [dict(row) for row in cur.fetchall()]
 
+    def list_workflow_place_links(self, *, account_id: str) -> list[dict]:
+        """Every workflow's places in an account: its links not deleted, disabled ones too.
+
+        The same links the places check of a change reads (ADR 0076 section 8c,
+        ``auth/workflow_places.workflow_place_ids``), for every workflow at once.
+        """
+        if not self._table_exists("project_workflows"):
+            return []
+        with self.conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur:
+            cur.execute(
+                """
+                SELECT DISTINCT pw.workflow_id, pw.project_id::text AS project_id
+                FROM project_workflows pw
+                WHERE CAST(pw.account_id AS TEXT) = %s
+                  AND pw.deleted_at IS NULL
+                """,
+                (str(account_id),),
+            )
+            return [dict(row) for row in cur.fetchall()]
+
     def list_mcp_discovery_targets(
         self,
         *,

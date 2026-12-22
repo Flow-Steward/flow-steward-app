@@ -11,11 +11,22 @@ from pydantic import BaseModel
 
 from core.entrypoints.admin._registry_scope import (
     assert_create_account_scope,
+    place_pick_list,
     request_scope,
     row_in_account_scope,
 )
 
 router = APIRouter(prefix="/api/published-blocks", tags=["published-blocks"])
+#: What the step editor of a role of a place reads of a block (ADR 0076 section 8c).
+PUBLISHED_BLOCK_PICK_LIST_KEYS = (
+    "block_key",
+    "display_name",
+    "description",
+    "block_type",
+    "source_kind",
+    "source_ref",
+    "enabled",
+)
 _ALLOWED_SOURCE_KINDS = {"agent", "connector", "workflow"}
 
 
@@ -184,8 +195,13 @@ def list_published_blocks(
         source_kind=source_kind,
     )
     # Account-owned blocks (non-empty account_id) must stay confined to their owner;
-    # global blocks (NULL account_id) remain visible to every scoped admin.
-    return [row for row in rows if row_in_account_scope(row, scope)]
+    # global blocks (NULL account_id) remain visible to every scoped admin. A role of a
+    # place reads them as the step editor's pick list (ADR 0076 section 8c).
+    return place_pick_list(
+        request,
+        [row for row in rows if row_in_account_scope(row, scope)],
+        PUBLISHED_BLOCK_PICK_LIST_KEYS,
+    )
 
 
 @router.get(

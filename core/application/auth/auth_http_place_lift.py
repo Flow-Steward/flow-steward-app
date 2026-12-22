@@ -27,12 +27,15 @@ from core.application.auth.workflow_places import WORKFLOW_SHARED_MESSAGE, proje
 logger = logging.getLogger(__name__)
 
 #: Lifted kinds whose place is decided here rather than by the project-path check.
-PLACE_KINDS_CHECKED_HERE = frozenset({"workflow", "create", "catalogue"})
+PLACE_KINDS_CHECKED_HERE = frozenset({"workflow", "create", "catalogue", "list"})
 #: The refusal of a lifted request whose place is not the person's.
 PLACE_NOT_HELD_MESSAGE = "Your role in this place does not allow this action"
 #: ``request.state`` attribute naming the workflow a lifted request was let through for,
 #: within its places and under its places lock (set only here, by the middleware).
 PLACE_WORKFLOW_STATE = "place_lifted_workflow_id"
+#: ``request.state`` attribute set on a lifted ``catalogue`` or ``list`` read: the
+#: route answers only what lies within the person's places (set only here).
+PLACE_CATALOGUE_STATE = "place_lifted_catalogue"
 
 
 async def lifted_place_request(
@@ -48,6 +51,8 @@ async def lifted_place_request(
     """Check the place of a lifted workflow, create or catalogue request, then run it.
 
     * ``catalogue``: the read goes on (``lifted_by`` is held in some place).
+    * ``list``: the list goes on; the route lists only the workflows whose every
+      place holds ``lifted_by`` beside what the person's own role shows.
     * ``create``: the JSON body must name a project holding ``lifted_by``; the route
       creates the workflow and links it to that project in one transaction.
     * ``workflow``: every project the workflow is linked to must hold ``lifted_by``.
@@ -57,7 +62,10 @@ async def lifted_place_request(
     """
     if places is None:
         return JSONResponse({"error": PLACE_NOT_HELD_MESSAGE}, status_code=403)
-    if lifted.kind == "catalogue":
+    if lifted.kind in {"catalogue", "list"}:
+        state = getattr(request, "state", None)
+        if state is not None:
+            setattr(state, PLACE_CATALOGUE_STATE, True)
         return await call_next(request)
     if lifted.kind == "create":
         project_id = await request_body_text(request, "project_id")
@@ -199,6 +207,16 @@ def workflow_lifted_within_places(request: Any, workflow_id: str) -> bool:
     return isinstance(lifted, str) and bool(lifted) and lifted == str(workflow_id or "")
 
 
+def place_catalogue_lifted(request: Any) -> bool:
+    """Whether a role of a place let this read through as a ``catalogue`` or ``list``.
+
+    The person's own role does not allow the read: the route then answers only what
+    lies within the person's places, and a pick list only the fields a choice needs.
+    """
+    state = getattr(request, "state", None)
+    return getattr(state, PLACE_CATALOGUE_STATE, None) is True if state is not None else False
+
+
 def container_workflow_places_guard(
     request: Any, account_id: str, workflow_id: str, allowed: frozenset[str]
 ) -> Any:
@@ -213,11 +231,13 @@ def container_workflow_places_guard(
 
 
 __all__ = [
+    "PLACE_CATALOGUE_STATE",
     "PLACE_KINDS_CHECKED_HERE",
     "PLACE_NOT_HELD_MESSAGE",
     "PLACE_WORKFLOW_STATE",
     "container_workflow_places_guard",
     "lifted_place_request",
+    "place_catalogue_lifted",
     "request_body_text",
     "workflow_lifted_within_places",
 ]

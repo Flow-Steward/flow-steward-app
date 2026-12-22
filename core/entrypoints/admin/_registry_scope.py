@@ -20,6 +20,7 @@ from typing import Any
 
 from fastapi import HTTPException, Request
 
+from core.application.auth.auth_http_place_lift import place_catalogue_lifted
 from core.application.auth.config import DEFAULT_ACCOUNT_ID, DEFAULT_TENANT_ID
 from core.application.management.command_services_agent_rules import (
     create_account_scope_allowed,
@@ -94,9 +95,27 @@ def registry_catalog_account(scope: ScopeContext | None) -> str:
     return account_id
 
 
+def place_pick_list(request: Request, rows: Any, keys: tuple[str, ...]) -> Any:
+    """``rows`` cut to ``keys`` when a role of a place lifted this read (ADR 0076 §8c).
+
+    The workflow editor of a person who builds the workflows of their places reads
+    the registry's pick lists to choose a step's agent, block or saved query; it gets
+    the fields a choice needs, never a definition, prompt or query text. Every other
+    caller gets ``rows`` unchanged.
+    """
+    if not place_catalogue_lifted(request):
+        return rows
+    return [
+        {key: row[key] for key in keys if key in row}
+        for row in (rows or [])
+        if isinstance(row, dict)
+    ]
+
+
 __all__ = [
     "assert_create_account_scope",
     "assert_row_in_account_scope",
+    "place_pick_list",
     "registry_catalog_account",
     "request_scope",
     "row_in_account_scope",

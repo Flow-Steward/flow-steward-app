@@ -381,7 +381,7 @@ _INTERNAL_OPENAPI_SUCCESS_MODEL_OVERRIDES: dict[tuple[str, str], Any] = {
     ): ProjectScheduledJobRunResultView,
     ("POST", "/api/projects/{project_id}/workflow-preview"): ProjectWorkflowPreviewView,
     ("GET", "/api/projects/{project_id}/cron-preview"): ProjectCronPreviewView,
-    ("GET", "/api/workflows"): list[WorkflowAdminSummaryView],
+    ("GET", "/api/workflows"): list[WorkflowAdminListItemView],
     ("POST", "/api/workflows"): WorkflowMutationResultView,
     ("POST", "/api/workflows/import/preflight"): WorkflowImportPreflightView,
     ("GET", "/api/workflows/import/options"): WorkflowImportDependencyOptionsView,

@@ -13,6 +13,7 @@ if TYPE_CHECKING:
 
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 
+from core.application.auth.auth_http_place_lift import place_catalogue_lifted
 from core.application.auth.enforce import require_roles
 from core.application.management import AgentCommandService
 from core.application.management.command_models import AgentMutationResultView
@@ -32,7 +33,11 @@ from core.application.management.registry_contract_batch import (
     registry_contract_statuses,
 )
 from core.application.registry.contract_validation import validate_agent_skill_compatibility
-from core.entrypoints.admin._registry_scope import assert_row_in_account_scope, request_scope
+from core.entrypoints.admin._registry_scope import (
+    assert_row_in_account_scope,
+    place_pick_list,
+    request_scope,
+)
 from core.entrypoints.admin._service_errors import raise_service_http_error, service_db_getter
 from core.entrypoints.admin.agents_helpers import _get_agent_validation, _primary_skill_id
 from core.entrypoints.admin.agents_history_routes import register_agent_history_routes
@@ -53,6 +58,9 @@ from core.entrypoints.admin.agents_relationship_routes import (
 )
 
 router = APIRouter(prefix="/api/agents", tags=["agents"])
+
+#: What the step editor of a role of a place reads of an agent (ADR 0076 section 8c).
+AGENT_PICK_LIST_KEYS = ("agent_id", "version", "display_name", "description", "enabled", "category")
 
 _AGENT_SAVE_REQUEST_EXAMPLE = {
     "agent_id": "release_writer",
@@ -155,16 +163,21 @@ def list_agents(
     search: Annotated[str | None, Query()] = None,
     usage: Annotated[Literal["guardrail"] | None, Query()] = None,
 ):
-    """List all agents — admin role required when auth is enforced."""
+    """List all agents — admin role required when auth is enforced.
+
+    A person whose role of a place builds workflows (ADR 0076 section 8c) reads the
+    list as the step editor's pick list: identity and naming only.
+    """
     auth_user = getattr(request.state, "auth_user", None)
-    if auth_user is not None:
+    pick_list = place_catalogue_lifted(request)
+    if auth_user is not None and not pick_list:
         # Auth middleware ran and authenticated a user — enforce admin-only access.
         try:
             require_roles(auth_user, {"admin"})
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
     try:
-        return _agent_command_service().list_agents(
+        rows = _agent_command_service().list_agents(
             scope=request_scope(request),
             enabled_only=enabled_only,
             search=search,
@@ -172,6 +185,13 @@ def list_agents(
         )
     except ServiceError as exc:
         raise_service_http_error(exc)
+    if not pick_list:
+        return rows
+    return place_pick_list(
+        request,
+        [row.model_dump() if hasattr(row, "model_dump") else row for row in rows or []],
+        AGENT_PICK_LIST_KEYS,
+    )
 
 
 @router.get(

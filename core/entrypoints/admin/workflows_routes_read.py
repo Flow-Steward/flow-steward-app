@@ -429,11 +429,17 @@ def list_callable_workflows(
     enabled_only: Annotated[bool, Query()] = True,
     exclude_workflow_id: Annotated[str | None, Query()] = None,
 ):
-    """List callable workflows for invoke_workflow step authoring."""
+    """List callable workflows for invoke_workflow step authoring.
+
+    A person limited to places also gets the workflows a role of a place lets them
+    change (ADR 0076 section 8c).
+    """
     scope = _request_scope(request)
     db = _get_db()
     # Definitions included: the files a child returns are its steps' settings.
     visible_ids = _registry_workflow_read_ids(db, scope)
+    if visible_ids is not None:
+        visible_ids = visible_ids | _place_manageable_workflow_ids(db, request, scope)
     rows = _list_registry_workflow_rows(db, visible_ids, include_definitions=True) or []
     excluded = str(exclude_workflow_id or "").strip()
     service = WorkflowInterfaceService()

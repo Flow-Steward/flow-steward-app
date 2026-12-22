@@ -354,6 +354,58 @@ def registry_read_workflow_ids(
     )
 
 
+#: The permission a role of a place changes a workflow with (ADR 0076 section 8c).
+WORKFLOW_MANAGE_PERMISSION = "workflows.manage"
+
+
+def place_manageable_workflow_ids(
+    scope: ScopeContext,
+    store: ProjectStorePort | None,
+    place_only_permissions: Any,
+) -> frozenset[str]:
+    """The workflows a role of a place lets a limited person change (ADR 0076 section 8c).
+
+    The rule of a change (``auth/workflow_places.py``): ``workflows.manage`` held only
+    through a role of a place (``place_only_permissions``), and the workflow linked to at
+    least one project, every one of them holding it for the person. A workflow linked
+    to no project or to a project outside those is not listed. Empty for a person
+    without a limit and for a person whose own role holds the permission: neither
+    changes a workflow through a place.
+    """
+    from core.application.auth.workflow_places import projects_holding
+
+    place_only = {str(key) for key in place_only_permissions or ()}
+    if scope.project_permissions is None or WORKFLOW_MANAGE_PERMISSION not in place_only:
+        return frozenset()
+    if WORKFLOW_MANAGE_PERMISSION in (scope.permissions or frozenset()):
+        return frozenset()
+    get_links = getattr(store, "list_workflow_place_links", None)
+    if not callable(get_links):
+        return frozenset()
+    places: dict[str, set[str]] = {}
+    for link in get_links(account_id=scope.account_id) or ():
+        if not isinstance(link, dict):
+            continue
+        workflow_id = str(link.get("workflow_id") or "")
+        project_id = str(link.get("project_id") or "").strip()
+        if workflow_id and project_id:
+            places.setdefault(workflow_id, set()).add(project_id)
+    manageable: set[str] = set()
+    for workflow_id, linked in places.items():
+        if scope.allowed_workflow_ids and workflow_id not in scope.allowed_workflow_ids:
+            continue
+        holding = projects_holding(
+            scope.project_permissions,
+            scope.workflow_permissions,
+            scope.project_workflow_ids,
+            workflow_id,
+            WORKFLOW_MANAGE_PERMISSION,
+        )
+        if linked <= holding:
+            manageable.add(workflow_id)
+    return frozenset(manageable)
+
+
 def workflow_export_child_authorizer(
     scope: ScopeContext,
     project_store: Callable[[], ProjectStorePort | None] | None,
