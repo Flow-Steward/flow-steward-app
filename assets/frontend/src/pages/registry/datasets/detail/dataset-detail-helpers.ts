@@ -1,6 +1,6 @@
 import { fallbackContext, type I18nContextValue } from "@/lib/i18n/context";
 import type { AssignmentSelectorRow } from "@/components/shared/assignment-selector";
-import type { DatasetQueryTemplate, DatasetRecord } from "@/pages/registry/datasets/api";
+import type { DatasetQueryTemplate, DatasetRecord, QueryExplanation } from "@/pages/registry/datasets/api";
 import { firstStringFromUnknownValue, isTruthy } from "@/lib/utils/unknown-values";
 
 export type DatasetEditDraft = {
@@ -12,6 +12,7 @@ export type DatasetEditDraft = {
   tags_csv: string;
   read_only: boolean;
   enabled: boolean;
+  assistant_sample_rows: boolean;
 };
 
 export type QueryDraft = {
@@ -22,6 +23,7 @@ export type QueryDraft = {
   definition_json?: string;
   params_json: string;
   output_json: string;
+  explanation?: QueryExplanation;
 };
 
 export type DatasetColumn = {
@@ -48,6 +50,10 @@ export type QueryPreviewState = {
   rowCount: number;
   rows: Array<Record<string, unknown>>;
   truncated: boolean;
+  /** False when the answer has, or may have, more rows than were returned. */
+  complete?: boolean;
+  /** The query's own LIMIT, when it cut the answer. */
+  queryLimit?: number | null;
 };
 
 export type QuerySchemaType = "string" | "integer" | "number" | "boolean" | "object" | "array" | "null";
@@ -209,7 +215,12 @@ function parameterNamesFromSql(sql: string): string[] {
       index = skipSqlQuotedIdentifier(sql, index, char);
       continue;
     }
-    if (char === ":" && following !== ":" && /[A-Za-z_]/.test(following)) {
+    // A PostgreSQL cast such as `::date` is not a parameter.
+    if (char === ":" && following === ":") {
+      index += 2;
+      continue;
+    }
+    if (char === ":" && /[A-Za-z_]/.test(following)) {
       const end = sqlParameterEnd(sql, index);
       names.push(sql.slice(index + 1, end));
       index = end;
@@ -397,11 +408,14 @@ function previewParameterValue(schema: unknown): unknown {
     case "object":
       return {};
     default:
+      if (property.format === "date") return new Date().toISOString().slice(0, 10);
       return "example";
   }
 }
 
-export function previewParamsJsonForTemplate(template: DatasetQueryTemplate): string {
+export function previewParamsJsonForTemplate(
+  template: Pick<DatasetQueryTemplate, "query_language" | "query_definition_jsonb" | "params_schema_jsonb">,
+): string {
   const paramsSchema = objectValue(template.params_schema_jsonb);
   const properties = objectValue(paramsSchema.properties);
   const sql = firstStringFromUnknownValue([objectValue(template.query_definition_jsonb).sql, ""]);
@@ -428,6 +442,8 @@ export function normalizePreviewState(queryName: string, payload: unknown, t: I1
     rowCount: Number(result.row_count || rows.length || 0),
     rows,
     truncated: Boolean(result.truncated),
+    complete: result.complete === undefined ? !result.truncated : Boolean(result.complete),
+    queryLimit: result.query_limit ? Number(result.query_limit) : null,
   };
 }
 
@@ -553,6 +569,7 @@ export function draftFromDataset(dataset?: DatasetRecord): DatasetEditDraft {
     tags_csv: (dataset?.tags || []).join(", "),
     read_only: dataset?.read_only ?? true,
     enabled: dataset?.enabled ?? true,
+    assistant_sample_rows: metadata.assistant_sample_rows === true,
   };
 }
 
@@ -565,6 +582,7 @@ export function queryDraftFromTemplate(query: DatasetQueryTemplate): QueryDraft 
     definition_json: stringifyJson(query.query_definition_jsonb),
     params_json: stringifyJson(query.params_schema_jsonb),
     output_json: stringifyJson(query.output_schema_jsonb),
+    explanation: query.explanation_jsonb || {},
   };
 }
 

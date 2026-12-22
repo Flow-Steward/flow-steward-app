@@ -198,3 +198,24 @@ def test_authoring_tools_are_in_official_registry_with_exact_public_signatures(m
     for name, parameters in expected.items():
         assert name in mcp._tool_manager._tools
         assert list(inspect.signature(getattr(tools, name)).parameters) == parameters
+
+
+def test_instructions_send_figures_to_a_ready_workflow_and_rules_to_the_knowledge_base(
+    monkeypatch,
+) -> None:
+    monkeypatch.setenv("FS_MCP_AUTH_DISABLED", "1")
+    from core.entrypoints.mcp.server import mcp
+
+    text = str(mcp.instructions)
+    for tool in ("knowledge_search", "workflow_list", "workflow_contract", "workflow_trigger"):
+        assert tool in text
+    assert "do not write SQL to answer" in text
+    assert "only after the user's clear yes" in text
+    assert "no_workflow=true" in text
+    # A report shows its figures to the user, not to the model.
+    assert "from job_result" in text
+    # What the instructions name exists: a client follows them literally.
+    search = mcp._tool_manager._tools["knowledge_search"]
+    assert search.parameters["properties"]["no_workflow"]["default"] is False
+    listed = mcp._tool_manager._tools["knowledge_list"]
+    assert "linked_to" in text and "linked_to" in listed.parameters["properties"]

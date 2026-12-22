@@ -49,6 +49,8 @@ export function SingleCombobox({
   placeholder: suppliedPlaceholder,
   disabled,
   id,
+  onSearch,
+  selectedLabel: suppliedLabel = "",
   loading,
   loadingLabel,
 }: Readonly<{
@@ -60,6 +62,10 @@ export function SingleCombobox({
   disabled?: boolean;
   /** Addresses the input so a visible `<label htmlFor>` names it. */
   id?: string;
+  /** The caller finds the options for what is typed, for lists too long to load whole. */
+  onSearch?: (text: string) => void;
+  /** Names the chosen value while it is not among the options. */
+  selectedLabel?: string;
 } & ComboboxLoadingProps>) {
   const { t } = useI18n();
   const placeholder = suppliedPlaceholder ?? t("react.shared.search_options", "Search options");
@@ -69,13 +75,15 @@ export function SingleCombobox({
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const selected = options.find((option) => option.value === value);
-  const [query, setQuery] = useState(selected?.label || value);
+  const selectedLabel = selected?.label || suppliedLabel;
+  const searched = Boolean(onSearch);
+  const [query, setQuery] = useState(selectedLabel || value);
   const [activeIndex, setActiveIndex] = useState(-1);
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    if (!needle || needle === (selected?.label || "").toLowerCase()) return options;
+    if (searched || !needle || needle === selectedLabel.toLowerCase()) return options;
     return options.filter((option) => `${option.label} ${option.description || ""}`.toLowerCase().includes(needle));
-  }, [options, query, selected?.label]);
+  }, [options, query, searched, selectedLabel]);
   const normalizedActiveIndex = activeIndex < filtered.length ? activeIndex : -1;
   const moveActive = createActiveIndexMover(filtered.length, () => setOpen(true), setActiveIndex);
   // During the loader's 400 ms delay there is nothing honest to list yet: no
@@ -110,8 +118,8 @@ export function SingleCombobox({
           autoComplete="off"
           disabled={disabled}
           id={id}
-          onChange={(event) => { setQuery(event.target.value); setOpen(true); setActiveIndex(-1); }}
-          onFocus={(event) => { setQuery(selected?.label || value); setOpen(true); setActiveIndex(-1); event.currentTarget.select(); }}
+          onChange={(event) => { setQuery(event.target.value); setOpen(true); setActiveIndex(-1); onSearch?.(event.target.value); }}
+          onFocus={(event) => { setQuery(selectedLabel || value); setOpen(true); setActiveIndex(-1); onSearch?.(""); event.currentTarget.select(); }}
           onKeyDown={(event) => {
             if (event.key === "Escape") { event.preventDefault(); setOpen(false); setActiveIndex(-1); }
             else if (event.key === "ArrowDown") { event.preventDefault(); moveActive(normalizedActiveIndex + 1); }
@@ -123,7 +131,7 @@ export function SingleCombobox({
           placeholder={placeholder}
           ref={inputRef}
           role="combobox"
-          value={open ? query : selected?.label || value}
+          value={open ? query : selectedLabel || value}
         />
       </div>
       {menuOpen ? (
@@ -131,7 +139,7 @@ export function SingleCombobox({
           {loaderShown ? <ComboboxLoadingRow label={loadingLabel ?? ""} /> : null}
           {filtered.map((option, index) => (
             <button aria-selected={option.value === value} className="fs-combo-option" data-active={normalizedActiveIndex === index ? "true" : undefined} id={`${listboxId}-option-${index}`} key={option.value} onClick={() => choose(option)} onMouseDown={(event) => event.preventDefault()} role="option" tabIndex={-1} type="button">
-              <span title={option.label}>{option.label}</span><Check className="fs-select-check" aria-hidden="true" />
+              <span title={option.description ? `${option.label} · ${option.description}` : option.label}>{option.label}{option.description ? <small className="fs-field-helper"> · {option.description}</small> : null}</span><Check className="fs-select-check" aria-hidden="true" />
             </button>
           ))}
           {filtered.length || busy ? null : <span className="fs-combo-empty">{t("react.shared.no_results", "No results")}</span>}

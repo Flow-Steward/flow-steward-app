@@ -10,6 +10,7 @@ from core.application.registry.builder_metadata import normalize_builder_metadat
 from core.application.workflow_documents.report_examples import TEMPLATE_REPORT_EXAMPLE
 from core.application.workflow_documents.report_schemas_v1 import DEFINITION_SCHEMA_V1_JSON
 from core.application.workflows.workflow_definition_validation import WAIT_DURATION_MS_MAX
+from core.application.workflows.workflow_knowledge_step import ACTIONS
 from core.application.workflows.workflow_step_kinds import (
     STEP_KIND_AGENT,
     STEP_KIND_APPROVAL,
@@ -23,6 +24,7 @@ from core.application.workflows.workflow_step_kinds import (
     STEP_KIND_HTTP_REQUEST,
     STEP_KIND_IF,
     STEP_KIND_INVOKE_WORKFLOW,
+    STEP_KIND_KNOWLEDGE_BASE,
     STEP_KIND_SET_VARIABLE,
     STEP_KIND_STOP_FAIL,
     STEP_KIND_STOP_SUCCESS,
@@ -645,6 +647,101 @@ _BUILTIN_STEP_KIND_PROFILES: tuple[dict[str, Any], ...] = (
         },
     },
     {
+        "step_kind_key": STEP_KIND_KNOWLEDGE_BASE,
+        "display_name": "Knowledge base",
+        "description": (
+            "Search, open and list the published cards of the company's knowledge bases, or "
+            "prepare and publish cards. An administrator allows workflows to read or to update "
+            "a base; the step then names the base by its ID."
+        ),
+        "enabled": True,
+        "builder_metadata_jsonb": {
+            "purpose": "Answer from company knowledge with the exact values of its cards, and keep those cards up to date from a table without a model rewriting the values.",
+            "use_cases": [
+                "find the cards that answer a question before an agent writes the reply: search",
+                "read one card by its key: get",
+                "take every card of a type into a report: list",
+                "turn table rows into cards: tabular_feed read_rows, then save_draft, then publish",
+            ],
+            "anti_use_cases": [
+                "reading rows of an uploaded file: use tabular_feed",
+                "querying a database: use dataset_query",
+                "copying the text of cards into the workflow while it is designed: the step reads the current text in every run",
+            ],
+            "composition_role": "company_knowledge",
+            "determinism_level": "deterministic",
+            "safe_for_auto_use": False,
+        },
+        "config_schema_jsonb": {
+            "type": "object",
+            "properties": {
+                STEP_KIND_KNOWLEDGE_BASE: {
+                    "type": "object",
+                    "description": (
+                        "base_ids are literal IDs from capability discovery, never a run value; "
+                        "search takes several, the other actions exactly one. search returns "
+                        "status (found or not_found) and results: per card title, fields by key, "
+                        "passage.text, path and notices, best first and without a score, so weak "
+                        "matches are possible. get returns one card, list cards with total and "
+                        "complete. save_draft takes a list in cards; card maps parts of the card "
+                        "to column names and entity_type names the type. original keeps the file "
+                        "the rows came from: file is a run file, first_row the row of the first "
+                        "card or row a column with its number, sheet its sheet. publish takes the result of save_draft. "
+                        "An update returns IDs, counts and errors, never the text of a card."
+                    ),
+                    "examples": [
+                        {
+                            "action": "search",
+                            "base_ids": ["00000000-0000-0000-0000-000000000000"],
+                            "query": "state.inputs.question",
+                            "limit": 5,
+                            "result_target": "state.knowledge",
+                        },
+                        {
+                            "action": "save_draft",
+                            "base_ids": ["00000000-0000-0000-0000-000000000000"],
+                            "cards": "state.preview.rows",
+                            "entity_type": "Paint",
+                            "card": {
+                                "card_key": "sku",
+                                "title": "name",
+                                "description": "summary",
+                                "fields": {"price": "price"},
+                            },
+                            "result_target": "state.saved_draft",
+                        },
+                        {
+                            "action": "publish",
+                            "base_ids": ["00000000-0000-0000-0000-000000000000"],
+                            "draft": "state.saved_draft",
+                            "result_target": "state.published",
+                        },
+                    ],
+                    "properties": {
+                        "action": {"type": "string", "enum": list(ACTIONS)},
+                        "base_ids": {
+                            "type": "array",
+                            "items": {"type": "string", "format": "uuid"},
+                            "minItems": 1,
+                        },
+                        "result_target": {"type": "string"},
+                        "query": {"type": "string"},
+                        "filters": {"type": "object"},
+                        "sort": {"type": "string"},
+                        "limit": {"type": ["integer", "string"]},
+                        "card_id": {"type": "string"},
+                        "card_key": {"type": "string"},
+                        "cards": {"type": ["string", "array"]},
+                        "card": {"type": "object"},
+                        "entity_type": {"type": "string"},
+                        "draft": {"type": ["string", "object"]},
+                    },
+                    "required": ["action", "base_ids", "result_target"],
+                }
+            },
+        },
+    },
+    {
         "step_kind_key": STEP_KIND_TEMPLATE,
         "display_name": "Template",
         "description": (
@@ -840,6 +937,14 @@ _BUILTIN_STEP_KIND_PROFILES: tuple[dict[str, Any], ...] = (
                     "properties": {
                         "dataset_id": {"type": "string"},
                         "query_template_id": {"type": "string"},
+                        "query_version": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": (
+                                "The saved version this step runs. Later edits of the "
+                                "query do not change the step."
+                            ),
+                        },
                     },
                 }
             },

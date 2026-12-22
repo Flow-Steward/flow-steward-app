@@ -11,6 +11,7 @@ import { fallbackContext, type I18nContextValue } from "@/lib/i18n/context";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { formatDate, formatDateTime } from "@/lib/time/date-time-format";
 import { ignoreAsyncResult } from "@/lib/utils/async";
+import { randomKey } from "@/lib/utils/random-key";
 import { fetchProjectsList } from "@/pages/projects/list/api";
 import { AGENT_CONNECTIONS_QUERY_KEY } from "@/pages/settings/account/agent-connections-query";
 import { AgentConnectionsList } from "@/pages/settings/account/ai-agents-connections";
@@ -48,12 +49,6 @@ type Attempt = { key: string; request: AgentAccessTokenRequest };
 type OpenStep = 1 | 2 | 3 | 4;
 
 const MICROSOFT_365_CLIENT_ID = "microsoft_365_copilot";
-
-function newAttemptKey(): string {
-  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
-}
 
 function blockerNotice(code: string, t: Translate = fallbackContext.t) {
   if (code === "public_address_missing") {
@@ -101,6 +96,12 @@ function connectionLabel(client: AgentClient, t: Translate) {
  * connects the agent with their role's permissions for the server's number of
  * days. An admin keeps the preset, the expiry and the projects, folded away.
  */
+/** An administrator's connection opens every knowledge base (ADR 0086), so it is not to be shared. */
+function OwnConnectionNote() {
+  const { t } = useI18n();
+  return <p className="fs-agent-text">{t("react.knowledge.own_connection", "This connection is yours alone. Whoever uses it reads everything you can, including knowledge bases only administrators may open. Colleagues connect with their own Flow Steward accounts.")}</p>;
+}
+
 export function AiAgentsSection() {
   const { t } = useI18n();
   const queryClient = useQueryClient();
@@ -218,7 +219,7 @@ export function AiAgentsSection() {
     if (!client || !choice || inFlight.current) return;
     if (choosesAccess && !presetId) return;
     attempt.current ??= {
-      key: newAttemptKey(),
+      key: randomKey(),
       // "As my role" sends the client and the package only: the server gives the
       // role's access and its own expiry, and refuses anything more from a non-admin.
       request: choosesAccess
@@ -383,6 +384,7 @@ export function AiAgentsSection() {
         <p className="fs-agent-text">{choosesAccess
           ? t("react.agent_access.oauth_access_body", "When you add Flow Steward in {client}, you sign in to Flow Steward and choose there what the agent may do, which projects it reaches and when access expires, then confirm.", { client: client.label })
           : t("react.agent_access.oauth_role_access_body", "When you add Flow Steward in {client}, you sign in to Flow Steward and allow it. It gets the same access as you for {days} days; connecting again from {client} renews it.", { client: client.label, days: String(setup?.role_access?.expiry_days || 0) })}</p>
+        {choosesAccess ? <OwnConnectionNote /> : null}
         <p className="fs-agent-text">{before}<a className="fs-agent-link" href="/settings/account?tab=tokens">{t("react.agent_access.connected_apps_link", "Personal tokens › Connected AI apps")}</a>{after}</p>
         <div className="fs-agent-step-footer"><button className="fs-button primary" onClick={() => setOpenStep(4)} type="button">{t("react.agent_access.continue", "Continue")}</button></div>
       </AgentStep>
@@ -406,6 +408,7 @@ export function AiAgentsSection() {
     return (
       <AgentStep number={3} status="current" summary={t("react.agent_access.token_access_description", "{client} uses a personal access token from your account. It can never do more than you can.", { client: client.label })} title={titles.access}>
         {renderBlockers("danger")}
+        <OwnConnectionNote />
         <div className="fs-agent-fieldset">
           <p className="fs-agent-text">{[oauthPresetLabel(presetId, t), t("react.settings.value1_days", "{value1} days", { value1: String(expiryDays) }), projectsSummary].join(" · ")}</p>
           <div className="fs-footer-actions">

@@ -4,6 +4,7 @@ import { DsLoader } from "@/components/shared/ds-loader";
 import { useLoaderDelay } from "@/components/shared/use-loader-delay";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { ConnectorStepSetup, DatasetQueryStepSetup, HttpRequestStepSetup } from "./detail-connection-step-setup";
+import { KnowledgeBaseStepSetup } from "./detail-knowledge-base-step";
 import { TabularFeedBuilder } from "./detail-tabular-feed-builder";
 import { actionInvokeRef } from "./detail-action-invoke";
 import { ActionInvokeSetup } from "./detail-action-invoke-setup";
@@ -877,6 +878,7 @@ export function WorkflowStepKindSmartSetup({ ctx }: Readonly<{ ctx: WorkflowStep
       http_request: renderHttpRequestSetup,
       if: renderIfSetup,
       invoke_workflow: renderInvokeWorkflowSetup,
+      knowledge_base: () => <KnowledgeBaseStepSetup ctx={ctx} inputClass={inputClass} />,
       set_variable: renderSetVariableSetup,
       stop_fail: renderStopSetup,
       stop_success: renderStopSetup,

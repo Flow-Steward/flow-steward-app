@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from .workflow_knowledge_step import KNOWLEDGE_STEP_CONFIG_KEYS
 from .workflow_step_kinds import (
     STEP_KIND_AGENT,
     STEP_KIND_APPROVAL,
@@ -18,6 +19,7 @@ from .workflow_step_kinds import (
     STEP_KIND_HTTP_REQUEST,
     STEP_KIND_IF,
     STEP_KIND_INVOKE_WORKFLOW,
+    STEP_KIND_KNOWLEDGE_BASE,
     STEP_KIND_SET_VARIABLE,
     STEP_KIND_STOP_FAIL,
     STEP_KIND_STOP_SUCCESS,
@@ -173,6 +175,7 @@ STEP_CONFIG_ALLOWED_KEYS: dict[str, frozenset[str]] = {
             "input_params",
             "params",
             "query_template_id",
+            "query_version",
             "result_target",
             "row_limit",
             "sql",
@@ -186,6 +189,7 @@ STEP_CONFIG_ALLOWED_KEYS: dict[str, frozenset[str]] = {
     STEP_KIND_FILE_FROM_BASE64: frozenset(
         {"content_type", "filename", "max_bytes", "result_target", "source"}
     ),
+    STEP_KIND_KNOWLEDGE_BASE: KNOWLEDGE_STEP_CONFIG_KEYS,
     STEP_KIND_TEMPLATE: frozenset({"format", "inputs", "report", "result_target", "text"}),
 }
 

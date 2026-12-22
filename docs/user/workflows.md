@@ -251,7 +251,7 @@ iteration is a For each.
   `route_to_step`.
 - A parallel lane runs `agent`, `connector`, `invoke_workflow`, `http_request`,
   `dataset_query`, `transform`, `tabular_feed`, `file_from_base64`,
-  `template`, `set_variable` and `batch` steps. `if`, `switch`, Stop, Approval
+  `template`, `knowledge_base`, `set_variable` and `batch` steps. `if`, `switch`, Stop, Approval
   and Wait steps are refused in a lane, and a lane has no rework edges.
 - A rework edge back into a container starts a new execution of it: every lane
   starts again, and a For each reads its source again from the first item. A
@@ -685,6 +685,7 @@ Supported step kinds:
 | `dataset_query` | Execute a saved dataset query template. | Query template, params, row limit, timeout, result target. |
 | `transform` | Map and reshape JSON with deterministic typed actions. | `override.transform.input.source`, `fields[]`, action pipelines, `result_target`. |
 | `tabular_feed` | Process artifact- and dataset-backed tabular feeds without putting full rows in workflow state. | `override.tabular_feed.operation`, `input`, `actions`/`relational`, `result_target`. |
+| `knowledge_base` | Search, read or update company knowledge. | `override.knowledge_base.action`, `base_ids`, the values of the action, `result_target`. See [Knowledge Base Steps](#knowledge-base-steps). |
 | `template` | Assemble one text (prompt, email, post, HTML fragment) from declared inputs with Jinja, or with `format: report` a structured report. | `override.template.text` or `report`, `format`, `inputs[]` (local name, type, required, source), `result_target`. See [Template Steps](#template-steps) and [Reports](#reports). |
 | `if` | Branch on a condition. | `condition`; routes `true`/`false` edges. |
 | `switch` | Branch on a selector. | `selector`, `cases[]` with a stable `case_id` and `when`; routes one `case` edge per case and `default`. |
@@ -897,6 +898,73 @@ first; each project chooses its own connection.
   uninstalling the extension removes the choice. Exported workflows never carry
   connection ids.
 
+## Knowledge Base Steps
+
+A `knowledge_base` step works with the cards of
+[company knowledge](../GUIDE.md#company-knowledge). A base is used only when both
+are true:
+
+- an administrator allowed it under **Use in workflows** in the menu of the
+  base: **Workflows can read it**, **Workflows can update it**, or both. Both
+  are off in a new base, apply to every workflow, and can be changed only in the
+  browser;
+- the step names the base in `base_ids`. A base ID is never a value of the run.
+
+For now a workflow can use only a base that all employees can read, because what
+a run reads is visible to everyone who sees the run. The rights of the person who
+starts the run play no part. Every step checks again: a base that was closed or
+switched off during a pause is refused.
+
+| Action | What it does | Values | Result |
+|---|---|---|---|
+| `search` | Finds the cards that answer a question, in one or more bases. | `query`, `filters`, `limit` (up to 20) | `status`, `results` |
+| `get` | Reads one card. | `card_id` or `card_key` | the card with its `fields` |
+| `list` | All cards that match. | `filters`, `sort`, `limit` (up to 1000) | `cards`, `total`, `complete` |
+| `save_draft` | Prepares new or changed cards. | `cards`, `card`, `entity_type` | `draft_id`, `revision`, `counts`, `cards` |
+| `publish` | Publishes that draft, all cards or none. | `draft`: the result of `save_draft` | `counts`, `cards` |
+
+Save Draft takes the rows of a table as they are. `card` says which column goes to
+which part of the card and to which field, so prices and codes are copied without
+a model:
+
+```yaml
+step_kind: knowledge_base
+override:
+  knowledge_base:
+    action: save_draft
+    base_ids: [11111111-1111-1111-1111-111111111111]
+    cards: state.rows.rows
+    entity_type: Paint
+    card:
+      card_key: SKU
+      title: Name
+      description: Use
+      fields:
+        price: Price EUR
+    result_target: state.saved_draft
+```
+
+- `card_key` is the identity of a card. The same rows sent again change nothing;
+  a new row makes a new card; a card that is missing from the rows stays.
+- A wrong value stops the step and names the row and the field. Nothing is saved
+  then. One step takes up to 1000 cards.
+- A workflow publishes only the draft it saved itself, and only while the draft
+  is as it was saved. To let a person check first, leave Publish out: the draft
+  waits under **Company knowledge**.
+- `original` keeps the file the rows came from, and every card then names it as its
+  source. `file` is a file of the run, for example `state.inputs.price_list`.
+  `first_row` is the row of the first card when the step gets every row of the file
+  in its order (2 below a header, when the file has no empty rows between); `row`
+  names a column that holds the row number instead; `sheet` names the sheet. The same
+  content is stored once, and another file of the same name becomes a newer version.
+  Everybody who reads the base can open the file. A Test Run stores none.
+- An action that only updates never returns the text of a published card.
+- In a Test Run, reading works as usual. Save Draft and Publish show what would
+  change and write nothing.
+- The history of a card lists the runs that used it. A run that read company
+  knowledge, and the runs that called it, are not kept in agent memory.
+- An exported workflow carries no base. Whoever imports it chooses one.
+
 ## Tabular Feed Steps
 
 `tabular_feed` is for bulk tabular workloads backed by artifact and dataset
@@ -911,8 +979,9 @@ uses `input.artifact_handle`, `transform` uses `input.dataset_handle`, and
 `concat` uses `input.dataset_handles`.
 
 Supported file formats are CSV, TSV, XLSX, JSON array, NDJSON, and Parquet for
-input and CSV, TSV, JSON, NDJSON, Parquet, and XLSX for export. Use `read_rows`
-for bounded pages only; full feeds must not be passed through `for_each`.
+input and CSV, TSV, JSON, NDJSON, Parquet, and XLSX for export. A date in an XLSX
+file arrives as text, `2027-01-31` or `2027-01-31T10:30:00`; a formula arrives as the
+value Excel saved for it. Use `read_rows` for bounded pages only; full feeds must not be passed through `for_each`.
 
 The step is core-owned. Extensions and transport steps can fetch or upload files,
 but generic artifact/dataset-backed tabular processing runs in the core workflow
@@ -1829,10 +1898,34 @@ query template and run with canonical project/account/tenant/workspace scope.
 Configurable fields:
 
 - `query_template_id`;
+- `query_version`, the version of the query the step runs;
 - `params` or `input_params`;
 - `row_limit`;
 - `timeout_seconds`;
 - `result_target`.
+
+### Versions and approval of a saved query
+
+Saving a changed query makes the next version. A step keeps the version it names, so an
+edit never changes a workflow that already uses the query. The step editor says when a
+newer version exists and offers to move to it.
+
+- Ordinary runs use approved versions only. A version is approved when an administrator
+  saves it in the application, or opens **Versions and approval** on the dataset page,
+  tries the version and approves it. A token, an assistant or an import never approves one.
+- A version that is not approved runs only in a test run an administrator starts in the
+  application. Other runs stop with `query_version_not_approved`.
+- Beside the SQL a version keeps what its figures mean in words: what is counted, the
+  period, the time zone, what is left out, the system and a control figure. It can also name
+  the knowledge cards it follows; when one of them changes, the query is marked for checking.
+- A step that names a version stops with `query_result_incomplete` when the answer reaches
+  the row limit, because rows may be missing and nothing after it may use incomplete
+  figures. Set the limit above the number of rows you expect. For a deliberate "top 10",
+  write `LIMIT 10` in the query.
+- The result carries `about`: those words, the version and `calculated_at`. A report can
+  show them.
+- Steps saved before versions existed run the version recorded at the upgrade and keep their
+  behaviour. Queries of an extension follow the version of the extension.
 
 ### How many rows a query may return
 

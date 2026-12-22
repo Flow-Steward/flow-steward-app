@@ -1,0 +1,13 @@
+standard: system-knowledge/v1
+system: system.quillmere-shop
+environment: production
+revision: shop-folder of 2026-12-14
+studied_on: 2026-12-21
+covered:
+  - "schema.sql: customers and orders"
+  - "statuses.md: every order status"
+  - "weekly-report-notes.md: how the weekly sales are counted"
+  - README.md
+not_covered:
+  - "The tables order_lines and stock: they are in schema.sql, and no card describes them yet"
+  - The source code of the shop, which was not given

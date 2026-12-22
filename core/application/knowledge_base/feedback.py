@@ -1,0 +1,115 @@
+"""What readers tell administrators: errors in cards and questions without an answer."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from core.application.knowledge_base.access import (
+    MANAGE_PERMISSION,
+    READ_PERMISSION,
+    Action,
+    holds,
+    readable_audiences,
+    require_permission,
+)
+from core.application.knowledge_base.bases import actor_of, open_base
+from core.application.knowledge_base.drafts import review_queue
+from core.application.knowledge_base.models import (
+    LANGUAGES,
+    FieldError,
+    is_uuid,
+    validation_failed,
+)
+from core.application.knowledge_base.publication import card_not_found
+from core.application.knowledge_base.semantic import SemanticIndex, SemanticState
+from core.application.knowledge_base.storage import StorageSession
+from core.application.management.scope import ScopeContext
+
+MAX_REPORT = 2000
+#: The same period after which retention deletes them.
+UNANSWERED_DAYS = 30
+#: So many failures in a row mean the provider does not work, not that it is busy.
+_STOPPED_AFTER = 3
+
+
+def report_card(
+    session: StorageSession, scope: ScopeContext, base_id: str, card_id: str, message: str
+) -> dict[str, Any]:
+    text = str(message or "").strip()
+    if not 1 <= len(text) <= MAX_REPORT:
+        raise validation_failed(
+            [FieldError("message", "required", "Say what is wrong in this card")],
+            code="knowledge_report_invalid",
+        )
+    with session() as storage:
+        open_base(storage, scope, base_id, Action.READ)
+        card = storage.card(base_id, card_id) if is_uuid(card_id) else None
+        if card is None or card["published_revision"] is None:
+            raise card_not_found()
+        storage.insert_report(card_id, int(card["published_revision"]), text, actor_of(scope)[1])
+    return {"card_id": card_id, "status": "reported"}
+
+
+def resolve_reports(
+    session: StorageSession, scope: ScopeContext, base_id: str, card_id: str
+) -> dict[str, Any]:
+    with session() as storage:
+        open_base(storage, scope, base_id, Action.MANAGE)
+        if not is_uuid(card_id) or storage.card(base_id, card_id) is None:
+            raise card_not_found()
+        resolved = storage.resolve_reports(card_id, actor_of(scope)[1])
+    return {"card_id": card_id, "resolved": resolved}
+
+
+def review(session: StorageSession, scope: ScopeContext) -> dict[str, Any]:
+    """Everything that waits for an administrator."""
+    drafts = review_queue(session, scope)
+    with session() as storage:
+        reports = storage.open_reports(str(scope.account_id))
+    return {"drafts": drafts, "reports": reports}
+
+
+def unanswered(session: StorageSession, scope: ScopeContext) -> list[dict[str, Any]]:
+    require_permission(scope, MANAGE_PERMISSION)
+    with session() as storage:
+        return storage.unanswered(str(scope.account_id), days=UNANSWERED_DAYS)
+
+
+def forget_unanswered(
+    session: StorageSession, scope: ScopeContext, question_id: str
+) -> dict[str, Any]:
+    require_permission(scope, MANAGE_PERMISSION)
+    with session() as storage:
+        storage.forget_unanswered(str(scope.account_id), question_id)
+    return {"id": question_id, "status": "forgotten"}
+
+
+def search_state(
+    session: StorageSession, scope: ScopeContext, semantic: SemanticIndex
+) -> dict[str, Any]:
+    """Whether search by meaning works, for the notice above the bases."""
+    require_permission(scope, READ_PERMISSION)
+    account_id = str(scope.account_id)
+    state = semantic.state(account_id)
+    with session() as storage:
+        index = storage.index_state(account_id, readable_audiences(scope), None)
+    waiting = int(index["waiting"])
+    if state is SemanticState.ON and waiting and int(index["attempts"]) >= _STOPPED_AFTER:
+        state = SemanticState.UNAVAILABLE
+    return {
+        "state": state.value,
+        "waiting": waiting,
+        "languages": sorted(LANGUAGES),
+        "can_manage": holds(scope, MANAGE_PERMISSION),
+    }
+
+
+__all__ = [
+    "UNANSWERED_DAYS",
+    "forget_unanswered",
+    "report_card",
+    "resolve_reports",
+    "review",
+    "search_state",
+    "unanswered",
+]

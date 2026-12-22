@@ -247,7 +247,9 @@ def curate_completed_job_to_memory(
 ) -> list[str]:
     services = build_memory_services(logger_instance=logger_instance)
     source_row = services.knowledge_backend.load_job_source(job_id=job_id)
-    if not source_row:
+    # Company knowledge has its own rules of access and erasure, so a run that read it
+    # leaves nothing in the agents' memory (ADR 0086 section 12).
+    if not source_row or services.knowledge_backend.job_read_knowledge(job_id=job_id):
         return []
     record_ids: list[str] = []
     with services.repository.transaction():

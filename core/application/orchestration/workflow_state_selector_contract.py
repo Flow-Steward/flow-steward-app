@@ -24,6 +24,7 @@ from core.application.workflows.workflow_step_kinds import (
     STEP_KIND_HTTP_REQUEST,
     STEP_KIND_IF,
     STEP_KIND_INVOKE_WORKFLOW,
+    STEP_KIND_KNOWLEDGE_BASE,
     STEP_KIND_SET_VARIABLE,
     STEP_KIND_SWITCH,
     STEP_KIND_TABULAR_FEED,
@@ -313,6 +314,10 @@ def discover_step_state_selectors(
         references.extend(_selector_reference(config.get("source"), f"{field_root}.source"))
         for field in ("filename", "content_type"):
             references.extend(_template_references(config.get(field), f"{field_root}.{field}"))
+    elif kind == STEP_KIND_KNOWLEDGE_BASE:
+        field_root = f"{step_path}.override.{STEP_KIND_KNOWLEDGE_BASE}"
+        for field in ("query", "card_id", "card_key", "cards", "draft", "filters", "limit"):
+            references.extend(_tabular_value_references(config.get(field), f"{field_root}.{field}"))
     elif kind == STEP_KIND_TEMPLATE:
         # The template text names local inputs, not state paths: only the
         # declared sources are workflow selectors.

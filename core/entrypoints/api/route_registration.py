@@ -322,6 +322,7 @@ def _register_api_route_bindings(current_app: FastAPI) -> None:
     )
     _register_api_routes(
         current_app,
+        artifact_plane=_artifact_plane,
         get_logger_only=lambda: _composed_service(current_app, "connection_store"),
         get_logger=lambda: _composed_service(current_app, "connection_store"),
         get_project_store=lambda: _composed_service(current_app, "project_store"),

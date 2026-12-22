@@ -8,6 +8,7 @@ from .db_store_connection_mixin import RegistryDBStoreConnectionMixin
 from .db_store_contracts_mixin import RegistryDBStoreContractsMixin
 from .db_store_datasets_mixin import RegistryDBStoreDatasetsMixin
 from .db_store_dataset_catalog_mixin import RegistryDBStoreDatasetCatalogMixin
+from .db_store_dataset_query_versions_mixin import RegistryDBStoreDatasetQueryVersionsMixin
 from .db_store_blocks_mixin import RegistryDBStoreBlocksMixin
 from .db_store_agents_mixin import RegistryDBStoreAgentsMixin
 from .db_store_tools_mixin import RegistryDBStoreToolsMixin
@@ -23,6 +24,7 @@ class RegistryDBStore(
     RegistryDBStoreContractsMixin,
     RegistryDBStoreDatasetsMixin,
     RegistryDBStoreDatasetCatalogMixin,
+    RegistryDBStoreDatasetQueryVersionsMixin,
     RegistryDBStoreBlocksMixin,
     RegistryDBStoreAgentsMixin,
     RegistryDBStoreToolsMixin,

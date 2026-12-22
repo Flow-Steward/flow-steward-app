@@ -383,6 +383,12 @@ def unresolved_step_failure_payload(
         (item for item in tabular_errors if isinstance(item, dict)),
         {},
     )
+    raw_knowledge = artifacts.get("knowledge_base")
+    knowledge = raw_knowledge if isinstance(raw_knowledge, dict) else {}
+    knowledge_error = next(
+        (item for item in knowledge.get("errors") or () if isinstance(item, dict)),
+        {},
+    )
     raw_dataset = artifacts.get("dataset_query")
     dataset = raw_dataset if isinstance(raw_dataset, dict) else {}
     raw_dataset_errors = dataset.get("errors")
@@ -398,7 +404,9 @@ def unresolved_step_failure_payload(
         diagnostic_kind = "tabular_feed"
     elif dataset_error:
         diagnostic_kind = "dataset_query"
-    diagnostic_error = transform_error or tabular_error or dataset_error
+    elif knowledge_error:
+        diagnostic_kind = "knowledge_base"
+    diagnostic_error = transform_error or tabular_error or dataset_error or knowledge_error
     diagnostic_reason = str(diagnostic_error.get("reason") or "").strip()
     if not diagnostic_reason:
         # tabular_feed and transform report their failure under "code"; only "reason"
@@ -488,7 +496,7 @@ def unresolved_step_failure_payload(
         )
     elif diagnostic_kind == "dataset_query":
         safe_message = dataset_message
-    elif diagnostic_kind in {"transform", "tabular_feed"}:
+    elif diagnostic_kind in {"transform", "tabular_feed", "knowledge_base"}:
         safe_message = (
             safe_upstream_message(diagnostic_error)
             or (f"{diagnostic_kind} step failed: {diagnostic_reason}" if diagnostic_reason else "")

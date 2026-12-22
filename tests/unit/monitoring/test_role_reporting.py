@@ -314,6 +314,7 @@ def test_worker_runtime_injects_reporting_after_actual_identity_and_closes(monke
     monkeypatch.setattr(worker, "_start_extension_inbound_poll_loop", lambda **_: None)
     monkeypatch.setattr(worker, "start_terminal_curation_loop", lambda **_: None)
     monkeypatch.setattr(worker, "start_workflow_knowledge_sync_loop", lambda **_: None)
+    monkeypatch.setattr(worker, "start_knowledge_indexing_loop", lambda **_: None)
     monkeypatch.setattr(
         "core.infrastructure.observability.process_metrics_runtime.start_process_metrics_server",
         lambda **_: None,

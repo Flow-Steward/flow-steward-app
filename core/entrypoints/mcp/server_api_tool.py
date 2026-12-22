@@ -511,7 +511,9 @@ def _absolute_ui_links(data: object, origin: str) -> object:
 #: Fields that hold one product UI path: the workflow editor, a run page
 #: (``detail_url`` from queue deliveries; ``job_url``/``new_job_url`` added by
 #: ``server_ui_links``) and a project's connections tab (authoring setup hints).
-_UI_LINK_KEYS = frozenset({"editor_url", "detail_url", "setup_url", "job_url", "new_job_url"})
+_UI_LINK_KEYS = frozenset(
+    {"editor_url", "detail_url", "setup_url", "job_url", "new_job_url", "approval_url"}
+)
 
 #: Keys whose every string value is a product UI link (report ``deep_links``).
 _LINK_COLLECTION_KEYS = frozenset({"deep_links", "deep_link"})

@@ -437,6 +437,7 @@
   {
     "canonical_name": "ARTIFACT_S3_ENDPOINT_URL",
     "code_read_locations": [
+      "core/entrypoints/api/knowledge_files.py",
       "core/infrastructure/lifecycle/docker_runtime_support.py",
       "core/infrastructure/lifecycle/storage_gateway.py",
       "core/infrastructure/runtime/artifact_storage_factory.py",
@@ -633,6 +634,7 @@
     "canonical_name": "ARTIFACT_STORAGE_BACKEND",
     "code_read_locations": [
       "core/application/management/command_services_common.py",
+      "core/entrypoints/api/knowledge_files.py",
       "core/entrypoints/cli/compact_runtime.py",
       "core/infrastructure/runtime/artifact_storage_factory.py",
       "core/infrastructure/runtime/compact/volume.py",

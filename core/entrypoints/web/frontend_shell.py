@@ -27,6 +27,7 @@ PUBLIC_ROUTE_GROUPS = frozenset(
         "monitoring",
         "trash",
         "registry",
+        "knowledge",
     }
 )
 
@@ -205,6 +206,14 @@ def create_frontend_shell_router(
 
         @router.get("/trash", include_in_schema=False)
         async def public_trash_shell():
+            return _shell_response()
+
+    if "knowledge" in enabled_public_groups:
+        # ADR 0086: an assistant's link to a card opens the app.
+        @router.get("/knowledge", include_in_schema=False)
+        @router.get("/knowledge/{knowledge_path:path}", include_in_schema=False)
+        async def public_knowledge_shell(knowledge_path: str = ""):
+            _ = knowledge_path
             return _shell_response()
 
     if "registry" in enabled_public_groups:

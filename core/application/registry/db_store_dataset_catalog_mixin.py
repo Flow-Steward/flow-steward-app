@@ -2,9 +2,20 @@
 # mypy: ignore-errors
 from __future__ import annotations
 
+from core.application.datasets.query_versions import (
+    normalize_explanation,
+    normalize_knowledge_cards,
+    query_owned_by_extension,
+    same_version_content,
+)
 from core.application.extensions.projected_dataset_bridge import assert_projection_bridge_mutable
+from core.application.management.errors import ServiceConflictError
 
 from .db_store_common import *  # NOSONAR
+from .db_store_dataset_query_versions_mixin import (
+    SELECT_QUERY_WITH_VERSION_SQL,
+    insert_dataset_query_version,
+)
 
 
 class RegistryDBStoreDatasetCatalogMixin:
@@ -407,18 +418,17 @@ class RegistryDBStoreDatasetCatalogMixin:
         clauses: list[str] = []
         params: list[Any] = []
         if dataset_id:
-            clauses.append("dataset_id = %s")
+            clauses.append("q.dataset_id = %s")
             params.append(str(dataset_id))
         if not include_trashed and self._column_exists("dataset_query_templates", "deleted_at"):
-            clauses.append(SQL_DELETED_AT_IS_NULL)
+            clauses.append(f"q.{SQL_DELETED_AT_IS_NULL}")
         where_sql = f"WHERE {SQL_AND.join(clauses)}" if clauses else ""
         with self._cursor() as cur:
             cur.execute(
                 f"""
-                SELECT *
-                  FROM dataset_query_templates
+                {SELECT_QUERY_WITH_VERSION_SQL}
                   {where_sql}
-                 ORDER BY updated_at DESC, display_name, query_template_id
+                 ORDER BY q.updated_at DESC, q.display_name, q.query_template_id
                 """,
                 tuple(params),
             )
@@ -429,15 +439,14 @@ class RegistryDBStoreDatasetCatalogMixin:
     ) -> dict | None:
         if not self._table_exists("dataset_query_templates"):
             return None
-        clauses = ["query_template_id = %s"]
+        clauses = ["q.query_template_id = %s"]
         params: list[Any] = [str(query_template_id)]
         if not include_trashed and self._column_exists("dataset_query_templates", "deleted_at"):
-            clauses.append(SQL_DELETED_AT_IS_NULL)
+            clauses.append(f"q.{SQL_DELETED_AT_IS_NULL}")
         with self._cursor() as cur:
             cur.execute(
                 f"""
-                SELECT *
-                  FROM dataset_query_templates
+                {SELECT_QUERY_WITH_VERSION_SQL}
                  WHERE {SQL_AND.join(clauses)}
                  LIMIT 1
                 """,
@@ -446,7 +455,19 @@ class RegistryDBStoreDatasetCatalogMixin:
             row = cur.fetchone()
             return self._normalize_dataset_query_template_row(dict(row)) if row else None
 
-    def save_dataset_query_template(self, data: dict, author: str = "admin") -> dict:
+    def save_dataset_query_template(
+        self,
+        data: dict,
+        author: str = "admin",
+        *,
+        approved_by: str = "",
+        origin: str = "import",
+    ) -> dict:
+        """Save the query and, when its content changed, one new version of it.
+
+        ``approved_by`` names the person whose save approves the new version; it is never
+        read from ``data``. Saving the same content again neither adds nor approves a version.
+        """
         if not self._table_exists("dataset_query_templates"):
             raise RuntimeError("Dataset query template table is not available")
         has_query_language_column = self._column_exists("dataset_query_templates", "query_language")
@@ -464,6 +485,12 @@ class RegistryDBStoreDatasetCatalogMixin:
             raise ValueError("query_template_id is required")
         if not dataset_id:
             raise ValueError("dataset_id is required")
+        existing = self.get_dataset_query_template(query_template_id, include_trashed=True) or {}
+        assert_projection_bridge_mutable(existing, author=author)
+        # Only an extension's own installation may mark a query as the extension's.
+        assert_projection_bridge_mutable(data, author=author)
+        if existing.get("dataset_id") and str(existing["dataset_id"]) != dataset_id:
+            raise ValueError("A saved query cannot be moved to another dataset")
         dataset_row = self.get_dataset(dataset_id, include_trashed=True) or {}
         from core.application.registry.saved_query_contract import (
             validate_saved_query_contract,
@@ -475,8 +502,21 @@ class RegistryDBStoreDatasetCatalogMixin:
         )
 
         validate_saved_query_connector_binding(data, dataset=dataset_row, db=self)
-        existing = self.get_dataset_query_template(query_template_id, include_trashed=True) or {}
-        assert_projection_bridge_mutable(existing, author=author)
+        params_schema = next(
+            (
+                data[key]
+                for key in (
+                    "params_schema_jsonb",
+                    "param_schema_jsonb",
+                    "params_schema",
+                    "param_schema",
+                )
+                if data.get(key) is not None
+            ),
+            existing.get("params_schema_jsonb") or existing.get("param_schema_jsonb") or {},
+        )
+        explanation = data.get("explanation_jsonb", data.get("explanation"))
+        cards = data.get("knowledge_cards_jsonb", data.get("knowledge_cards"))
         snapshot = {
             "query_template_id": query_template_id,
             "dataset_id": dataset_id,
@@ -505,13 +545,7 @@ class RegistryDBStoreDatasetCatalogMixin:
             or data.get("query_definition")
             or existing.get("query_definition_jsonb")
             or {},
-            "params_schema_jsonb": data.get("params_schema_jsonb")
-            or data.get("param_schema_jsonb")
-            or data.get("params_schema")
-            or data.get("param_schema")
-            or existing.get("params_schema_jsonb")
-            or existing.get("param_schema_jsonb")
-            or {},
+            "params_schema_jsonb": params_schema or {},
             "output_schema_jsonb": data.get("output_schema_jsonb")
             or data.get("output_schema")
             or existing.get("output_schema_jsonb")
@@ -521,12 +555,21 @@ class RegistryDBStoreDatasetCatalogMixin:
             or existing.get("validation_result_jsonb")
             or {},
             "enabled": bool(data.get("enabled", existing.get("enabled", True))),
-            "version": int(existing.get("version") or 1) + 1 if existing else 1,
+            "explanation_jsonb": normalize_explanation(
+                existing.get("explanation_jsonb") if explanation is None else explanation
+            ),
+            "knowledge_cards_jsonb": normalize_knowledge_cards(
+                existing.get("knowledge_cards_jsonb") if cards is None else cards
+            ),
             "created_by": str(data.get("created_by") or existing.get("created_by") or "").strip(),
-            "approved_by": str(
-                data.get("approved_by") or existing.get("approved_by") or ""
-            ).strip(),
+            "approved_by": str(approved_by or "").strip(),
         }
+        previous_version = int(existing.get("version") or 1) if existing else 0
+        extension_owned = query_owned_by_extension(snapshot)
+        changed = not existing or extension_owned or not same_version_content(existing, snapshot)
+        snapshot["version"] = previous_version + 1 if changed else previous_version
+        if not changed:
+            snapshot["approved_by"] = str(existing.get("approved_by") or "").strip()
         with self._transaction() as cur:
             insert_columns = [
                 "query_template_id",
@@ -609,6 +652,7 @@ class RegistryDBStoreDatasetCatalogMixin:
                 VALUES ({insert_placeholders})
                 ON CONFLICT (query_template_id) DO UPDATE SET
                     {update_sql}
+                WHERE dataset_query_templates.version = %(previous_version)s
                 RETURNING *
                 """
                 ).format(
@@ -618,6 +662,7 @@ class RegistryDBStoreDatasetCatalogMixin:
                 ),
                 {
                     **snapshot,
+                    "previous_version": previous_version,
                     "query_definition_jsonb": json.dumps(snapshot["query_definition_jsonb"]),
                     "params_schema_jsonb": json.dumps(snapshot["params_schema_jsonb"]),
                     "output_schema_jsonb": json.dumps(snapshot["output_schema_jsonb"]),
@@ -625,10 +670,22 @@ class RegistryDBStoreDatasetCatalogMixin:
                 },
             )
             row = cur.fetchone()
-            return self._normalize_dataset_query_template_row(dict(row)) if row else snapshot
+            if not row:
+                raise ServiceConflictError(
+                    "Somebody else changed this query meanwhile. Reload it and save again."
+                )
+            if changed and not extension_owned:
+                insert_dataset_query_version(cur, snapshot, origin=origin, author=author)
+            head = {
+                key: snapshot[key]
+                for key in ("version", "approved_by", "explanation_jsonb", "knowledge_cards_jsonb")
+            }
+            return self._normalize_dataset_query_template_row({**dict(row), **head})
 
     @staticmethod
     def _normalize_dataset_query_template_row(row: dict) -> dict:
+        if "version_approved_by" in row:
+            row["approved_by"] = row.pop("version_approved_by") or ""
         if "params_schema_jsonb" not in row and "param_schema_jsonb" in row:
             row["params_schema_jsonb"] = row.get("param_schema_jsonb")
         if "param_schema_jsonb" not in row and "params_schema_jsonb" in row:

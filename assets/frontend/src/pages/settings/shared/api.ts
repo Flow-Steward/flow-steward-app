@@ -262,6 +262,24 @@ export async function fetchModelProvidersCollection() {
   return listFromPayload(payload, "providers");
 }
 
+export type EmbeddingSettings = {
+  model: string;
+  provider_id: string;
+  providers: { id: string; name: string }[];
+  status: "off" | "ready" | "unavailable";
+};
+
+export async function fetchEmbeddingSettings() {
+  return fetchJson<EmbeddingSettings>("/api/model-providers/embedding");
+}
+
+export async function selectEmbeddingProvider(providerId: string) {
+  return fetchJson<EmbeddingSettings>("/api/model-providers/embedding", {
+    method: "PUT",
+    body: JSON.stringify({ provider_id: providerId }),
+  });
+}
+
 export async function fetchModelCatalogSettings(): Promise<SettingsEntity> {
   return fetchJson<SettingsEntity>("/api/settings/model-catalog");
 }

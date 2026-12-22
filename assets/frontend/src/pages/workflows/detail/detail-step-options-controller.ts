@@ -8,7 +8,8 @@ import { useI18n } from "@/lib/i18n/useI18n";
 import { distinctLabelOptions, readableMetadata } from "./detail-usage-labels";
 import { connectorToolCategory } from "./detail-tool-categories";
 
-import { fetchDatasetQueryTemplates } from "@/pages/registry/datasets/api";
+import { fetchDatasetQueryTemplates, fetchDatasetQueryVersions } from "@/pages/registry/datasets/api";
+import { olderStepVersion } from "./dataset-query-version-model";
 import { fetchRegistryList } from "@/pages/registry/shared/api";
 import { fetchWorkflowContract, fetchWorkflowStepAvailableVariables } from "@/pages/workflows/shared/api";
 import { fetchWorkflowHook } from "@/pages/workflows/shared/hook-api";
@@ -685,6 +686,12 @@ export function useWorkflowStepOptionsController(ctx: Record<string, any>) {
       ) || {},
     [datasetQueryTemplatesQuery.data, stepKindConfig.query_template_id],
   );
+  const selectedDatasetQueryId = textOrEmpty(selectedDatasetQueryTemplate.query_template_id);
+  const { data: datasetQueryVersions } = useQuery({
+    queryKey: ["workflows", "meta", "dataset-query-versions", selectedDatasetQueryId],
+    queryFn: () => fetchDatasetQueryVersions(selectedDatasetQueryId),
+    enabled: olderStepVersion(selectedDatasetQueryTemplate, stepKindConfig.query_version),
+  });
   const callableWorkflowOptions = useMemo(
     () =>
       uniqueSelectOptions(
@@ -945,6 +952,7 @@ export function useWorkflowStepOptionsController(ctx: Record<string, any>) {
     renderWorkflowVariableInput,
     renderWorkflowDestinationInput,
     selectedCallableWorkflow,
+    datasetQueryVersions,
     selectedDatasetQueryTemplate,
     selectedConnectorId,
     selectedExtensionInstallId,

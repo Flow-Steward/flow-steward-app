@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from core.application.datasets.query_versions import step_query
 from core.application.workflows.workflow_change_authorization import STEP_PAYLOAD_KEYS
 from core.application.workflows.workflow_step_kinds import (
     STEP_KIND_AGENT,
@@ -136,11 +137,34 @@ def _normalized_step(
     return payload
 
 
+def _require_query_version(
+    workflow: dict[str, Any], payload: dict[str, Any], needs_version: Callable[[str], bool]
+) -> None:
+    """Refuse a newly chosen saved query without its version.
+
+    A step saved before versions existed keeps working and may still be edited or copied.
+    """
+    query_id, version = step_query(payload)
+    if not query_id or version not in (None, ""):
+        return
+    if (query_id, None) in {
+        (stored_id, stored_version or None)
+        for stored_id, stored_version in map(step_query, workflow.get("steps") or [])
+    }:
+        return
+    if needs_version(query_id):
+        raise WorkflowChangeNormalizationError(
+            f"The step uses the saved query '{query_id}' without saying which version. "
+            "Set override.dataset_query.query_version to the number of a saved version."
+        )
+
+
 def normalize_change_operations(
     workflow: dict[str, Any],
     operations: list[Any],
     *,
     validate_context_inject: Callable[[dict | None], None] = validate_context_inject_sources,
+    query_needs_version: Callable[[str], bool] = lambda _query_id: False,
 ) -> list[Any]:
     """Every step payload of *operations*, bound against the stored *workflow*."""
     normalized: list[Any] = []
@@ -162,6 +186,8 @@ def normalize_change_operations(
                 validate_context_inject=validate_context_inject,
                 stored_kind=_stored_step_kind(workflow, current.get("step_id")),
             )
+        if isinstance(current.get(payload_key), dict):
+            _require_query_version(workflow, current[payload_key], query_needs_version)
         normalized.append(current)
     return normalized
 

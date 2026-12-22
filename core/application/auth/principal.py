@@ -42,6 +42,8 @@ class ResolvedPrincipal(BaseModel):
     must_change_password: bool = False
     timezone: str = ""
     locale: str = ""
+    #: The personal access token behind an ``auth_source="pat"`` principal.
+    pat_id: str = ""
     # ADR 0047 decision 12: the grant behind an ``auth_source="oauth"`` principal.
     oauth_grant_id: str = ""
     oauth_client_id: str = ""
@@ -109,6 +111,7 @@ _VIEWER_SCOPE_CEILING = frozenset(
         "registry.read",
         "reports.read",
         "notify.read",
+        "knowledge.read",
     }
 )
 _OPERATOR_SCOPE_CEILING = frozenset(
@@ -119,6 +122,7 @@ _OPERATOR_SCOPE_CEILING = frozenset(
         "projects.write",
         "workflows.write",
         "reports.write",
+        "knowledge.draft",
     }
 )
 
@@ -304,8 +308,8 @@ def enforce_token_scope_within_caller_authority(
 
     * **Scopes** — an ``admin`` (or ``admin:all``-bearing) caller may grant any
       scope, with one exception: a token hands out an exact-only scope
-      (``secrets:write``, ``secrets:bind``) only when it holds that scope itself.
-      ``admin:all`` does not grant those scopes (ADR 0057), so it cannot issue
+      (``secrets:write``, ``secrets:bind``, ``knowledge.publish``) only when it holds
+      that scope itself. ``admin:all`` does not grant those scopes, so it cannot issue
       them either; an administrator signed in interactively can. A
       *scope-restricted* caller (PAT / machine token / service account,
       whose persisted scopes are the downstream trust basis) may only grant

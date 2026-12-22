@@ -89,7 +89,7 @@ export function oauthPresetDescription(preset: string, t: Translate = fallbackCo
   if (preset === "full_authoring") {
     return t("react.oauth.preset_full_authoring_description", "admin:all is full access: everything you can do in Flow Steward, including creating and changing workflows, agents and skills. It is not a narrow permission.");
   }
-  return t("react.oauth.preset_operational_description", "Find projects, read statuses, errors, reports and approvals, and start or cancel runs.");
+  return t("react.oauth.preset_operational_description", "Find projects, read statuses, errors, reports and approvals, start or cancel runs, and read company knowledge and prepare drafts for it.");
 }
 
 /** A system role's name, as the user form shows it. */

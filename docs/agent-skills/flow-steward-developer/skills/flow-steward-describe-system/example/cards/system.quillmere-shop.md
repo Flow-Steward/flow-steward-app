@@ -1,0 +1,25 @@
+---
+key: system.quillmere-shop
+title: Quillmere online shop
+environments:
+  - name: production
+    purpose: Customers place their orders here. Reports never read its database `shop` directly.
+    freshness: Live
+  - name: shop_reports
+    purpose: A copy of the production database with the same tables. Reports read this one.
+    freshness: Refreshed every night at 04:30, Vilnius time
+dataset: The tables of the database shop_reports
+looked_after_by: The online shop team. Changes go live on Wednesdays
+sources:
+  - place: README.md
+    kind: document
+    about: [purpose, environments, dataset, looked_after_by]
+unknown:
+  - field: connection
+    question: What is the connection to shop_reports called in Flow Steward, and does it only read?
+---
+
+The shop sells the same range as the three stores of Quillmere. Customers place an order, pay by
+card or on account, and the warehouse ships it.
+
+The shop does not store invoices: every paid order goes to the accounting system once an hour.

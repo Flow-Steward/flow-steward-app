@@ -1,0 +1,814 @@
+"""An in-memory knowledge storage with real transaction semantics, for the rules' tests.
+
+The SQL side of the same methods is checked by tests/integration/test_knowledge_*.py.
+"""
+
+from __future__ import annotations
+
+import copy
+import uuid
+from collections import Counter
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from typing import Any
+
+from core.application.auth.permissions import PERMISSIONS, SYSTEM_ROLE_PERMISSIONS
+from core.application.knowledge_base.system_cards import is_marked
+from core.application.management.scope import ScopeContext
+
+ACCOUNT = "00000000-0000-0000-0000-000000000002"
+OTHER_ACCOUNT = "00000000-0000-0000-0000-0000000000ff"
+WORKSPACE = "20000000-0000-0000-0000-000000000001"
+PROJECT = "20000000-0000-0000-0000-000000000002"
+NOW = datetime(2027, 1, 15, tzinfo=UTC)
+USERS = {
+    "anna": ("10000000-0000-0000-0000-000000000001", "admin"),
+    "oleg": ("10000000-0000-0000-0000-000000000002", "operator"),
+    "olga": ("10000000-0000-0000-0000-000000000003", "operator"),
+    "vera": ("10000000-0000-0000-0000-000000000004", "viewer"),
+}
+
+
+def person(name: str, *, account: str = ACCOUNT, role: str | None = None) -> ScopeContext:
+    role = role or USERS[name][1]
+    granted = PERMISSIONS if role == "admin" else SYSTEM_ROLE_PERMISSIONS[role]
+    return ScopeContext(
+        account_id=account,
+        actor_id=name,
+        principal_type=role,
+        auth_source="local",
+        permissions=frozenset(granted),
+    )
+
+
+class MemoryStorage:
+    def __init__(self) -> None:
+        self.t: dict[str, Any] = {
+            name: {}
+            for name in (
+                "bases",
+                "types",
+                "relation_kinds",
+                "cards",
+                "revisions",
+                "drafts",
+                "draft_cards",
+                "passages",
+                "snapshots",
+            )
+        }
+        self.t.update(
+            relations=[],
+            publications=[],
+            erasures=[],
+            audits=[],
+            unanswered=[],
+            reports=[],
+            run_cards=[],
+            reading_runs=[],
+            #: The versions of files, and (file, version, card, revision or draft) of their uses.
+            files=[],
+            file_uses=set(),
+            file_objects={},
+            #: (workflow, action, base) of the steps that name a base.
+            uses=[],
+        )
+        #: Workflows that exist, by ID, and the account's workspaces and projects.
+        self.t["workflows"] = {"nightly": "Nightly report"}
+        self.t["places"] = {
+            "workspace": [{"id": WORKSPACE, "name": "Support"}],
+            "project": [{"id": PROJECT, "name": "Shop", "workspace_id": WORKSPACE}],
+        }
+        #: What the vector index would answer, and how much it has not indexed yet.
+        self.near: list[dict[str, Any]] = []
+        self.waiting = 0
+        self.fail_on: str | None = None
+
+    def _maybe_fail(self, name: str) -> None:
+        if self.fail_on == name:
+            raise RuntimeError(f"storage failed in {name}")
+
+    # bases
+    def insert_base(self, values):
+        base_id = str(uuid.uuid4())
+        self.t["bases"][base_id] = {
+            "id": base_id,
+            "workflow_read": False,
+            "workflow_update": False,
+            "status": "active",
+            "origin": "company",
+            "read_only": False,
+            "snapshot_seq": 0,
+            "updated_at": NOW,
+            **values,
+        }
+        return base_id
+
+    def _base_row(self, row):
+        owner = next((n for n, (i, _r) in USERS.items() if i == row["owner_user_id"]), None)
+        count = sum(
+            card["base_id"] == row["id"] and card["published_revision"] is not None
+            for card in self.t["cards"].values()
+        )
+        named = row["workspace_id"] or row["project_id"]
+        place = next(
+            (p for rows in self.t["places"].values() for p in rows if p["id"] == named), None
+        )
+        return {
+            **copy.deepcopy(row),
+            "place_id": place["id"] if place else None,
+            "place_name": place["name"] if place else None,
+            "owner_name": owner or "",
+            "owner_role": USERS[owner][1] if owner else "viewer",
+            "card_count": count,
+        }
+
+    def base(self, account_id, base_id, *, lock=False):
+        row = self.t["bases"].get(base_id)
+        return self._base_row(row) if row and row["account_id"] == account_id else None
+
+    def bases(self, account_id, audiences, *, archived):
+        return [
+            self._base_row(row)
+            for row in self.t["bases"].values()
+            if row["account_id"] == account_id
+            and row["audience"] in audiences
+            and (archived or row["status"] == "active")
+        ]
+
+    def update_base(self, base_id, values):
+        self.t["bases"][base_id].update(values)
+
+    def workflow_uses(self, account_id, base_id):
+        return [
+            {"workflow_id": workflow, "name": self.t["workflows"][workflow], "action": action}
+            for workflow, action, base in self.t["uses"]
+            if base == base_id
+        ]
+
+    def add_run_cards(self, job_id, account_id, step_id, action, cards):
+        self.t["run_cards"] += [
+            {"job_id": job_id, "step_id": step_id, "action": action, "card_id": c, "revision": r}
+            for _base, c, r in cards
+            if c in self.t["cards"]
+        ]
+
+    def mark_reading_run(self, job_id):
+        self.t["reading_runs"].append(job_id)
+
+    def runs_of_card(self, card_id, limit):
+        return [row for row in self.t["run_cards"] if row["card_id"] == card_id][:limit]
+
+    def delete_base(self, base_id):
+        del self.t["bases"][base_id]
+        for card_id in [c["id"] for c in self.t["cards"].values() if c["base_id"] == base_id]:
+            self.delete_card(card_id)
+        for draft_id in [d["id"] for d in self.t["drafts"].values() if d["base_id"] == base_id]:
+            self.delete_draft_cards(draft_id)
+            del self.t["drafts"][draft_id]
+
+    def user_id(self, username):
+        return USERS.get(username, (None, None))[0]
+
+    def account_users(self, account_id):
+        return [
+            {"id": i, "username": n, "name": n, "owner_role": role}
+            for n, (i, role) in USERS.items()
+        ]
+
+    def places(self, account_id):
+        return copy.deepcopy(self.t["places"])
+
+    # types
+    def types(self, base_id):
+        rows = [t for t in self.t["types"].values() if t["base_id"] == base_id]
+        return sorted(copy.deepcopy(rows), key=lambda row: row["name"].lower())
+
+    def readable_types(self, account_id, audiences, base_ids):
+        bases = self.bases(account_id, audiences, archived=False)
+        wanted = {b["id"] for b in bases if base_ids is None or b["id"] in base_ids}
+        return [t for t in copy.deepcopy(self.t["types"]).values() if t["base_id"] in wanted]
+
+    def insert_type(self, base_id, values):
+        type_id = str(uuid.uuid4())
+        self.t["types"][type_id] = {
+            "id": type_id,
+            "base_id": base_id,
+            "name": values["name"],
+            "definition_jsonb": copy.deepcopy(values["definition"]),
+            "revision": 1,
+        }
+        return type_id
+
+    def update_type(self, type_id, values):
+        row = self.t["types"][type_id]
+        row.update(
+            name=values["name"],
+            definition_jsonb=copy.deepcopy(values["definition"]),
+            revision=row["revision"] + 1,
+        )
+
+    def delete_type(self, type_id):
+        del self.t["types"][type_id]
+
+    def _held(self, base_id=None):
+        """(card, type, fields, whether it is the card's present text)."""
+        for (card_id, number), row in self.t["revisions"].items():
+            card = self.t["cards"][card_id]
+            now = card["published_revision"] or card["last_revision"]
+            yield card_id, row["type_id"], row["fields_jsonb"], number == now
+        for (_draft, card_id), row in self.t["draft_cards"].items():
+            yield card_id, row["type_id"], row["fields_jsonb"], True
+
+    def type_usage(self, type_id):
+        return len(
+            {card for card, held, _f, present in self._held() if present and held == type_id}
+        )
+
+    def field_usage(self, base_id, type_id, keys):
+        ever, now = {}, set()
+        for card, held, fields, present in self._held():
+            hidden = fields.get("_hidden", {}).get(type_id, {})
+            for key in keys:
+                if (held == type_id and key in fields) or key in hidden:
+                    cards = ever.setdefault(key, set())
+                    if held == type_id and present:
+                        cards.add(card)
+                        now.add(card)
+        return {key: len(cards) for key, cards in ever.items()}, len(now)
+
+    def workflows(self, account_id, workflow_ids):
+        return {i: self.t["workflows"][i] for i in workflow_ids if i in self.t["workflows"]}
+
+    def cards_about_workflow(self, account_id, audiences, workflow_id):
+        return [
+            card_id
+            for card_id, row in self.published_cards(
+                account_id, audiences, list(self.t["cards"])
+            ).items()
+            if workflow_id in row["content_jsonb"].get("workflows", ())
+        ]
+
+    def next_snapshot(self, base_id):
+        self.t["bases"][base_id]["snapshot_seq"] += 1
+        return self.t["bases"][base_id]["snapshot_seq"]
+
+    # cards
+    def _card_row(self, card):
+        base = self.t["bases"][card["base_id"]]
+        revision = card["published_revision"] or card["last_revision"]
+        return {
+            **copy.deepcopy(card),
+            "base_name": base["name"],
+            "audience": base["audience"],
+            "base_status": base["status"],
+            "language": base["language"],
+            "owner_name": "",
+            "title": self.t["revisions"][card["id"], revision]["content_jsonb"]["title"],
+        }
+
+    def card(self, base_id, card_id):
+        card = self.t["cards"].get(card_id)
+        return self._card_row(card) if card and card["base_id"] == base_id else None
+
+    def cards_by_id(self, account_id, card_ids):
+        return {
+            card_id: self._card_row(self.t["cards"][card_id])
+            for card_id in card_ids
+            if card_id in self.t["cards"] and self.t["cards"][card_id]["account_id"] == account_id
+        }
+
+    def cards_by_key(self, base_id, keys):
+        return {
+            card["card_key"]: self._card_row(card)
+            for card in self.t["cards"].values()
+            if card["base_id"] == base_id and card["card_key"] in keys
+        }
+
+    def upsert_card(self, values):
+        old = self.t["cards"].get(values["id"], {})
+        self.t["cards"][values["id"]] = {
+            "id": values["id"],
+            "base_id": values["base_id"],
+            "account_id": values["account_id"],
+            "card_key": old.get("card_key", values["card_key"]),
+            "owner_user_id": values["owner_user_id"] or old.get("owner_user_id"),
+            "last_revision": values["revision"],
+            "published_revision": values["revision"],
+        }
+
+    def set_published(self, card_id, revision):
+        self.t["cards"][card_id]["published_revision"] = revision
+
+    def set_owner(self, card_id, user_id):
+        self.t["cards"][card_id]["owner_user_id"] = user_id
+
+    def transfer_cards(self, base_id, from_user, to_user):
+        moved = [
+            card
+            for card in self.t["cards"].values()
+            if card["base_id"] == base_id and card["owner_user_id"] == from_user
+        ]
+        for card in moved:
+            card["owner_user_id"] = to_user
+        return len(moved)
+
+    def delete_card(self, card_id):
+        del self.t["cards"][card_id]
+        self.t["passages"].pop(card_id, None)
+        self.t["revisions"] = {k: v for k, v in self.t["revisions"].items() if k[0] != card_id}
+        self.t["relations"] = [
+            r for r in self.t["relations"] if card_id not in (r["source"], r["target"])
+        ]
+
+    def insert_revision(self, values):
+        self._maybe_fail("insert_revision")
+        self.t["revisions"][values["card_id"], values["revision"]] = {
+            **copy.deepcopy(dict(values)),
+            "published_until": None,
+            "published_at": NOW,
+        }
+
+    def close_revision(self, card_id, snapshot_seq):
+        for (owner, _number), row in self.t["revisions"].items():
+            if owner == card_id and row["published_until"] is None:
+                row["published_until"] = snapshot_seq
+
+    def revision(self, card_id, revision):
+        return copy.deepcopy(self.t["revisions"].get((card_id, revision)))
+
+    def revisions(self, card_id):
+        rows = [row for (owner, _n), row in self.t["revisions"].items() if owner == card_id]
+        return sorted(copy.deepcopy(rows), key=lambda row: -row["revision"])
+
+    def published(self, base_id, type_id=None):
+        return [
+            {**self.revision(c["id"], c["published_revision"]), "card_key": c["card_key"]}
+            for c in self.t["cards"].values()
+            if c["base_id"] == base_id
+            and c["published_revision"]
+            and type_id in (None, self.revision(c["id"], c["published_revision"])["type_id"])
+        ]
+
+    def system_card(self, base_id):
+        return next(
+            (row for row in self.published(base_id) if row["standard_jsonb"].get("manifest")), None
+        )
+
+    def relations(self, account_id, card_ids):
+        rows = []
+        for relation in self.t["relations"]:
+            ends = [self.t["cards"][relation[end]] for end in ("source", "target")]
+            if not {relation["source"], relation["target"]} & set(card_ids):
+                continue
+            if any(card["published_revision"] is None for card in ends):
+                continue
+            row = {"kind": relation["kind"], "author": relation["author"]}
+            for name, card in zip(("source", "target"), ends, strict=True):
+                view = self._card_row(card)
+                row |= {
+                    f"{name}_card_id": card["id"],
+                    f"{name}_base_id": card["base_id"],
+                    f"{name}_base_name": view["base_name"],
+                    f"{name}_revision": card["published_revision"],
+                    f"{name}_title": view["title"],
+                    f"{name}_audience": view["audience"],
+                    f"{name}_marked": is_marked(
+                        self.t["revisions"][card["id"], card["published_revision"]][
+                            "standard_jsonb"
+                        ]
+                    ),
+                }
+            rows.append(row)
+        return rows
+
+    def replace_relations(self, account_id, card_id, relations, author):
+        old = {(r["kind"], r["target"]): r for r in self.t["relations"] if r["source"] == card_id}
+        self.t["relations"] = [r for r in self.t["relations"] if r["source"] != card_id]
+        for kind, target in relations:
+            self.t["relations"].append(
+                old.get((kind, target))
+                or {"source": card_id, "target": target, "kind": kind, "author": author}
+            )
+
+    def links(self, account_id, card_ids):
+        rows = self.relations(account_id, card_ids)
+        return [(r["source_card_id"], r["target_card_id"], r["kind"]) for r in rows]
+
+    def readable_cards(self, account_id, audiences, card_ids):
+        return set(self.published_cards(account_id, audiences, card_ids))
+
+    # kinds of relations
+    def relation_kinds(self, account_id, *, lock=""):
+        rows = self.t["relation_kinds"].values()
+        return [copy.deepcopy(row) for row in rows if row["account_id"] == account_id]
+
+    def insert_relation_kind(self, account_id, values):
+        kind_id = values["id"]
+        self.t["relation_kinds"][kind_id] = {
+            **copy.deepcopy(dict(values)),
+            "account_id": account_id,
+            "revision": 1,
+        }
+        return kind_id
+
+    def update_relation_kind(self, kind_id, values):
+        row = self.t["relation_kinds"][kind_id]
+        row.update(copy.deepcopy(dict(values)), revision=row["revision"] + 1)
+
+    def delete_relation_kind(self, kind_id):
+        del self.t["relation_kinds"][kind_id]
+
+    def relation_kind_usage(self, account_id, kind_id):
+        rows = [*self.t["revisions"].values(), *self.t["draft_cards"].values()]
+        return len(
+            {
+                row["card_id"]
+                for row in rows
+                if any(link["kind"] == kind_id for link in row["content_jsonb"]["relations"])
+            }
+        )
+
+    def relation_counts(self, account_id):
+        return dict(Counter(row["kind"] for row in self.t["relations"]))
+
+    def card_types(self, account_id, card_ids):
+        cards = self.cards_by_id(account_id, card_ids)
+        return {
+            card_id: self.revision(card_id, card["published_revision"] or card["last_revision"])[
+                "type_id"
+            ]
+            for card_id, card in cards.items()
+        }
+
+    def link_targets(self, account_id, audiences, *, base_id, type_ids, text, limit):
+        rows = [
+            {
+                "card_id": card_id,
+                "base_id": row["base_id"],
+                "base_name": row["base_name"],
+                "audience": row["audience"],
+                "title": row["content_jsonb"]["title"],
+                "entity_type": row["content_jsonb"]["entity_type"],
+            }
+            for card_id, row in self.published_cards(
+                account_id, audiences, list(self.t["cards"])
+            ).items()
+            if (not type_ids or row["type_id"] in type_ids)
+            and text.lower() in row["content_jsonb"]["title"].lower()
+        ]
+        return sorted(rows, key=lambda row: (row["base_id"] != base_id, row["title"]))[:limit]
+
+    # drafts
+    def insert_draft(self, values):
+        draft_id = str(uuid.uuid4())
+        self.t["drafts"][draft_id] = {
+            "id": draft_id,
+            "status": "open",
+            "revision": 1,
+            "comment": "",
+            "updated_at": NOW,
+            **values,
+        }
+        return draft_id
+
+    def draft(self, base_id, draft_id, *, lock=False):
+        row = self.t["drafts"].get(draft_id)
+        return copy.deepcopy(row) if row and row["base_id"] == base_id else None
+
+    def draft_by_key(self, base_id, author, key):
+        return next(
+            (
+                copy.deepcopy(row)
+                for row in self.t["drafts"].values()
+                if (row["base_id"], row["author"], row["idempotency_key"]) == (base_id, author, key)
+            ),
+            None,
+        )
+
+    def drafts(self, account_id, *, statuses, base_id=None, author=None):
+        rows = []
+        for row in self.t["drafts"].values():
+            base = self.t["bases"][row["base_id"]]
+            if (
+                row["account_id"] == account_id
+                and row["status"] in statuses
+                and base["status"] == "active"
+                and base_id in (None, row["base_id"])
+                and author in (None, row["author"])
+            ):
+                cards = self.draft_cards(row["id"])
+                rows.append(
+                    {
+                        **copy.deepcopy(row),
+                        "base_name": base["name"],
+                        "audience": base["audience"],
+                        "card_count": len(cards),
+                        "first_title": cards[0]["content_jsonb"]["title"] if cards else None,
+                    }
+                )
+        return rows
+
+    def update_draft(self, draft_id, values):
+        self.t["drafts"][draft_id].update(values)
+
+    def draft_cards(self, draft_id):
+        rows = [row for (owner, _c), row in self.t["draft_cards"].items() if owner == draft_id]
+        return sorted(copy.deepcopy(rows), key=lambda row: row["card_key"])
+
+    def upsert_draft_card(self, draft_id, values):
+        row = {key: value for key, value in copy.deepcopy(dict(values)).items() if key != "change"}
+        self.t["draft_cards"][draft_id, values["card_id"]] = row
+
+    def delete_draft_cards(self, draft_id, card_ids=None):
+        doomed = [
+            key
+            for key in self.t["draft_cards"]
+            if key[0] == draft_id and (card_ids is None or key[1] in card_ids)
+        ]
+        for key in doomed:
+            del self.t["draft_cards"][key]
+        return len(doomed)
+
+    def delete_card_from_drafts(self, card_id):
+        for key in [key for key in self.t["draft_cards"] if key[1] == card_id]:
+            del self.t["draft_cards"][key]
+
+    # journals
+    def insert_publication(self, values):
+        self.t["publications"].append(copy.deepcopy(dict(values)))
+
+    def publication_of_draft(self, draft_id):
+        return next(
+            (
+                {**row, "result_jsonb": row["result"]}
+                for row in self.t["publications"]
+                if row.get("draft_id") == draft_id
+            ),
+            None,
+        )
+
+    def record_erasure(self, account_id, base_id, card_id, actor):
+        self.t["erasures"].append((base_id, card_id))
+
+    def audit(self, *, account_id, command, actor, target, payload):
+        self._maybe_fail("audit")
+        self.t["audits"].append({"command": command, "actor": actor, **target, **payload})
+
+    # reading and search; the real queries are tested on PostgreSQL
+    def list_page(self, *, base_id, snapshot_seq, filters, sort, after, limit):
+        rows = []
+        for card in self.t["cards"].values():
+            if card["base_id"] != base_id or card["published_revision"] is None:
+                continue
+            if any(
+                row["kind"] == "unpublish"
+                and row["snapshot_seq"] > snapshot_seq
+                and row["result"]["cards"][0]["card_id"] == card["id"]
+                for row in self.t["publications"]
+            ):
+                continue
+            for (owner, _n), row in self.t["revisions"].items():
+                until = row["published_until"]
+                if owner != card["id"] or row["published_from"] > snapshot_seq:
+                    continue
+                stored = row["standard_jsonb"]
+                if filters.standard_type not in ("", stored.get("type")):
+                    continue
+                if filters.marked and (filters.marked == "only") != (
+                    stored.get("absent") == "marked"
+                ):
+                    continue
+                if until is None or until > snapshot_seq:
+                    if filters.card_ids is not None and owner not in filters.card_ids:
+                        continue
+                    if filters.type_ids and row["type_id"] not in filters.type_ids:
+                        continue
+                    title = row["content_jsonb"]["title"].lower()
+                    rows.append(
+                        {
+                            **copy.deepcopy(row),
+                            "card_key": card["card_key"],
+                            "owner_name": "",
+                            "sort_key": title,
+                        }
+                    )
+        rows.sort(key=lambda row: (row["sort_key"], row["card_id"]))
+        left = [r for r in rows if after is None or (r["sort_key"], r["card_id"]) > after]
+        return left[:limit], len(rows)
+
+    def open_snapshot(self, **values):
+        self.t["snapshots"][key := str(uuid.uuid4())] = values
+        return key
+
+    def use_snapshot(self, snapshot_id, *, minutes):
+        return copy.deepcopy(self.t["snapshots"].get(snapshot_id))
+
+    def published_cards(self, account_id, audiences, card_ids, narrow=None):
+        rows = {}
+        for card_id, card in self.cards_by_id(account_id, card_ids).items():
+            if card["published_revision"] and card["audience"] in audiences:
+                revision = self.revision(card_id, card["published_revision"])
+                if narrow and narrow.card_ids is not None and card_id not in narrow.card_ids:
+                    continue
+                if narrow and narrow.type_ids and revision["type_id"] not in narrow.type_ids:
+                    continue
+                rows[card_id] = {**card, **revision, "owner_name": ""}
+        return rows
+
+    def search_words(self, *, account_id, audiences, base_ids, words, narrow, limit):
+        hits = []
+        for card_id in self.published_cards(account_id, audiences, list(self.t["cards"]), narrow):
+            if base_ids is not None and self.t["cards"][card_id]["base_id"] not in base_ids:
+                continue
+            for ordinal, passage in enumerate(self.t["passages"][card_id]):
+                share = sum(w in passage["search_text"].lower() for w in words) / len(words)
+                if share:
+                    hits.append({"card_id": card_id, "ordinal": ordinal, "share": share})
+        return sorted(hits, key=lambda hit: -hit["share"])[:limit]
+
+    def search_vectors(self, **_kwargs):
+        return copy.deepcopy(self.near)
+
+    def index_state(self, account_id, audiences, base_ids, narrow=None):
+        return {"waiting": self.waiting, "attempts": 0}
+
+    def record_unanswered(self, account_id, question_hash, question):
+        self.t["unanswered"].append({"id": question_hash, "question": question, "times": 1})
+
+    def unanswered(self, account_id, *, days):
+        return copy.deepcopy(self.t["unanswered"])
+
+    def forget_unanswered(self, account_id, question_hash):
+        self.t["unanswered"] = [q for q in self.t["unanswered"] if q["id"] != question_hash]
+
+    def facets(self, base_id):
+        return {"categories": [], "tags": []}
+
+    def withdrawn(self, base_id):
+        return [
+            {"id": c["id"], "card_key": c["card_key"], "title": self._card_row(c)["title"]}
+            for c in self.t["cards"].values()
+            if c["base_id"] == base_id and c["published_revision"] is None
+        ]
+
+    def insert_report(self, card_id, revision, message, reporter):
+        self.t["reports"].append({"card_id": card_id, "message": message, "reported_by": reporter})
+
+    def open_reports(self, account_id):
+        return copy.deepcopy(self.t["reports"])
+
+    def resolve_reports(self, card_id, actor):
+        self.t["reports"] = [r for r in self.t["reports"] if r["card_id"] != card_id]
+        return 1
+
+    # original files; the real queries and the cleanup are tested on PostgreSQL
+    def insert_file_object(self, artifact_id, account_id, base_id):
+        self.t["file_objects"][artifact_id] = False
+
+    def drop_file_object(self, artifact_id):
+        self.t["file_objects"][artifact_id] = True
+
+    def forget_file_object(self, artifact_id):
+        self.t["file_objects"].pop(artifact_id, None)
+
+    def insert_file(self, values):
+        file_id = str(uuid.uuid4())
+        self.t.setdefault("new_files", {})[file_id] = dict(values)
+        return file_id
+
+    def insert_file_version(self, values):
+        known = [row for row in self.t["files"] if row["file_id"] == values["file_id"]]
+        head = known[0] if known else self.t["new_files"][values["file_id"]]
+        self.t["files"].append(
+            {
+                **{name: head[name] for name in ("name", "admins_only", "created_by")},
+                **values,
+                "added_at": NOW,
+                "was_used": False,
+            }
+        )
+        for row in self.t["files"]:
+            if row["file_id"] == values["file_id"]:
+                row["latest_version"] = values["version"]
+
+    def set_file_access(self, file_id, *, admins_only):
+        for row in self.t["files"]:
+            if row["file_id"] == file_id:
+                row["admins_only"] = admins_only
+
+    def _versions(self, matches):
+        rows = [row for row in self.t["files"] if matches(row)]
+        return sorted(copy.deepcopy(rows), key=lambda row: -row["version"])
+
+    def file_versions(self, base_id, file_ids):
+        return self._versions(lambda r: r["base_id"] == base_id and r["file_id"] in file_ids)
+
+    def file_by_name(self, base_id, name):
+        rows = self._versions(lambda r: r["base_id"] == base_id and r["name"] == name)
+        return rows[0] if rows else None
+
+    def file_by_content(self, base_id, sha256):
+        rows = self._versions(lambda r: r["base_id"] == base_id and r["sha256"] == sha256)
+        return rows[0] if rows else None
+
+    def files(self, base_id):
+        rows = self._versions(lambda r: r["base_id"] == base_id)
+        for row in rows:
+            uses = [u for u in self.t["file_uses"] if u[:2] == (row["file_id"], row["version"])]
+            row["use_count"] = len(uses)
+            row["card_count"] = sum(
+                self.t["cards"][card]["published_revision"] == holder
+                for _file, _version, card, holder in uses
+                if card in self.t["cards"]
+            )
+        return rows
+
+    def cards_of_file(self, file_id):
+        return []
+
+    def files_of_card(self, card_id):
+        mine = {use[0] for use in self.t["file_uses"] if use[2] == card_id}
+        others = [use for use in self.t["file_uses"] if use[2] != card_id]
+        return [
+            {"file_id": f, "name": "", "other_cards": len({u[2] for u in others if u[0] == f})}
+            for f in sorted(mine)
+        ]
+
+    def readable_files(self, file_ids, author):
+        published = {
+            use[0]
+            for use in self.t["file_uses"]
+            if self.t["cards"].get(use[2], {}).get("published_revision") == use[3]
+        }
+        drafted = {
+            use[0]
+            for use in self.t["file_uses"]
+            if self.t["drafts"].get(use[3], {}).get("author") == author
+        }
+        own = {row["file_id"] for row in self.t["files"] if row["created_by"] == author}
+        return set(file_ids) & (published | drafted | own)
+
+    def lock_files(self, file_ids):
+        pass
+
+    def _use_files(self, card_id, holder, files):
+        kept = {use for use in self.t["file_uses"] if use[2:] != (card_id, holder)}
+        stored = {(row["file_id"], row["version"]) for row in self.t["files"]}
+        self.t["file_uses"] = kept | {(*f, card_id, holder) for f in files if tuple(f) in stored}
+
+    def set_draft_files(self, draft_id, card_id, files):
+        self._use_files(card_id, draft_id, files)
+
+    def set_revision_files(self, card_id, revision, files):
+        self._use_files(card_id, revision, files)
+
+    def move_sources(self, card_id, revision, sources):
+        self.t["revisions"][card_id, revision]["content_jsonb"]["sources"] = list(sources)
+
+    def delete_file(self, file_id):
+        for row in self.t["files"]:
+            if row["file_id"] == file_id:
+                self.t["file_objects"][row["artifact_id"]] = True
+        self.t["files"] = [row for row in self.t["files"] if row["file_id"] != file_id]
+        self.t["file_uses"] = {use for use in self.t["file_uses"] if use[0] != file_id}
+
+    def insert_file_link(self, token_hash, file_id, version, minutes):
+        self.t.setdefault("file_links", {})[token_hash] = (file_id, version)
+
+    def drop_file_links(self, base_id):
+        of_base = {row["file_id"] for row in self.t["files"] if row["base_id"] == base_id}
+        links = self.t.get("file_links", {})
+        self.t["file_links"] = {key: at for key, at in links.items() if at[0] not in of_base}
+
+    def use_file_link(self, token_hash):
+        named = self.t.get("file_links", {}).pop(token_hash, None)
+        rows = self._versions(lambda r: (r["file_id"], r["version"]) == named)
+        return rows[0] if rows else None
+
+    # passages
+    def replace_passages(self, *, base_id, card_id, revision, language, passages):
+        self.t["passages"][card_id] = [dict(p, revision=revision) for p in passages]
+
+    def delete_passages(self, card_id):
+        self.t["passages"].pop(card_id, None)
+
+
+class World:
+    """One account with people of every role; ``session`` rolls back like a database."""
+
+    def __init__(self) -> None:
+        self.storage = MemoryStorage()
+
+    @contextmanager
+    def session(self):
+        before = copy.deepcopy(self.storage.t)
+        try:
+            yield self.storage
+        except BaseException:
+            self.storage.t = before
+            raise
+
+    def text_everywhere(self) -> str:
+        """Everything stored, to look for content that should be gone."""
+        return repr(self.storage.t)

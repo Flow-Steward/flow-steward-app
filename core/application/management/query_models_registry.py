@@ -109,11 +109,48 @@ class DatasetQueryTemplateView(ViewModel):
     metadata_jsonb: dict[str, Any] = Field(default_factory=dict)
     tags: list[str] = Field(default_factory=list)
     enabled: bool = True
+    #: The latest version, and the newest one a workflow may run.
+    version: int = 1
+    approved: bool = False
+    approved_version: int | None = None
+    #: "query", or "extension" for a query versioned by its extension's release.
+    versioned_by: str = "query"
+    #: A knowledge card the query relies on changed since the query was checked.
+    needs_check: bool = False
 
 
 class DatasetQueryTemplatesListView(ViewModel):
     query_templates: list[DatasetQueryTemplateView] = Field(default_factory=list)
     count: int = 0
+
+
+class DatasetQueryVersionView(ViewModel):
+    query_template_id: str = ""
+    version: int = 0
+    query_language: str = ""
+    query_definition_jsonb: dict[str, Any] = Field(default_factory=dict)
+    params_schema_jsonb: dict[str, Any] = Field(default_factory=dict)
+    output_schema_jsonb: dict[str, Any] = Field(default_factory=dict)
+    explanation_jsonb: dict[str, Any] = Field(default_factory=dict)
+    knowledge_cards: list[dict[str, Any]] = Field(default_factory=list)
+    needs_check: bool = False
+    origin: str = ""
+    created_at: Any = None
+    created_by: str = ""
+    approved: bool = False
+    approved_at: Any = None
+    approved_by: str | None = None
+
+
+class DatasetQueryVersionsView(ViewModel):
+    versions: list[DatasetQueryVersionView] = Field(default_factory=list)
+    count: int = 0
+
+
+class DatasetQueryApprovalView(ViewModel):
+    status: str = ""
+    query_template_id: str = ""
+    version: DatasetQueryVersionView = Field(default_factory=DatasetQueryVersionView)
 
 
 class DatasetProjectCatalogView(ViewModel):

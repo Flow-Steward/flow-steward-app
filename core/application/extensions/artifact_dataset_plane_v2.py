@@ -547,6 +547,11 @@ class ArtifactDatasetPlane(DatasetOperationsMixin, ArtifactRetentionMixin):
         self._artifacts.pop(artifact_id, None)
         return True
 
+    def artifact_is_absent(self, artifact_id: str) -> bool:
+        """Whether the storage confirms that nothing of the artifact is left. Its record is
+        the last part that is deleted; an unreachable storage raises."""
+        return self._storage.stat(artifact_metadata_key(str(artifact_id or "").strip())) is None
+
     def bind_replay_owner(
         self,
         *,

@@ -198,6 +198,7 @@ describe("SettingsAccountPage", () => {
       "registry.read", "registry.write", "workflows.read", "workflows.write",
       "reports.read", "reports.write",
       "notify.read", "notify:dispatch",
+      "knowledge.read", "knowledge.draft",
     ]) {
       expect(within(dialog).getByLabelText(scope)).toBeInTheDocument();
     }

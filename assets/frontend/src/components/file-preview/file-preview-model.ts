@@ -15,7 +15,8 @@ export type FilePreviewKind = "image" | "pdf" | "spreadsheet" | "docx" | "text";
 /** The kinds a page previewer reads as bytes, each with its own lazily loaded library. */
 export type DocumentPreviewKind = Extract<FilePreviewKind, "pdf" | "spreadsheet" | "docx">;
 
-const JOB_ARTIFACT_URL = /^\/api\/jobs\/[^/?#]+\/artifacts\/[^/?#]+$/;
+/** A file of a run, or a version of a document in a knowledge base. */
+const PREVIEWED_URL = /^\/api\/(?:jobs\/[^/?#]+\/artifacts\/[^/?#]+|knowledge-bases\/[^/?#]+\/files\/[^/?#]+\/versions\/\d+)$/;
 
 const KINDS_BY_TYPE: ReadonlyMap<string, FilePreviewKind> = new Map([
   ["image/png", "image"],
@@ -49,9 +50,9 @@ const KINDS_BY_EXTENSION: ReadonlyMap<string, FilePreviewKind> = new Map([
   ["json", "text"],
 ]);
 
-/** The inline preview of a job artifact, or "" when the file has none. */
+/** The inline preview of a stored file, or "" when the file has none. */
 export function filePreviewUrl(downloadUrl: string): string {
-  return JOB_ARTIFACT_URL.test(downloadUrl) ? `${downloadUrl}/preview` : "";
+  return PREVIEWED_URL.test(downloadUrl) ? `${downloadUrl}/preview` : "";
 }
 
 /** How the file is previewed, or "" when it is offered as a download only. */

@@ -8,7 +8,7 @@ function record(value: unknown): Record<string, unknown> {
 }
 
 /** A key's value in the payload, its `detail` or its envelope `error`/`details`. */
-function payloadValue(payload: unknown, key: string): unknown {
+export function payloadValue(payload: unknown, key: string): unknown {
   const top = record(payload);
   const candidates = [top, record(top.detail), record(top.error), record(record(top.error).details), record(top.payload)];
   for (const candidate of candidates) {

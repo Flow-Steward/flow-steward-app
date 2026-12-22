@@ -318,10 +318,14 @@ class _DatasetQueryDB:
             return None
         return self._workflow
 
+    def get_dataset_query_version(self, _query_template_id: str, version: int):
+        return {"version": version, "approved_at": "2026-12-22T00:00:00Z"}
+
     def get_dataset_query_template(self, query_template_id: str):
         if query_template_id != "qt-1":
             return None
         return {
+            "legacy_version": 1,
             "query_template_id": "qt-1",
             "dataset_id": self._dataset_id,
             "params_schema_jsonb": {"type": "object", "properties": {}},

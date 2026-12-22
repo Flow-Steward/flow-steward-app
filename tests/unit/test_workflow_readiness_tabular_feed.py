@@ -23,6 +23,8 @@ agent fallback.
 
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 import pytest
 
 from core.application.registry.contract_validation_workflow_readiness import (
@@ -56,6 +58,16 @@ class FakeDb:
 
     def get_agent(self, _agent_id):
         return None
+
+    # The knowledge base step looks its bases up in one transaction; it names none here.
+    def cursor(self, **_kwargs):
+        return nullcontext()
+
+    def commit(self):
+        """Nothing was written."""
+
+    def rollback(self):
+        """Nothing was written."""
 
 
 def readiness_errors(step: dict) -> list[dict]:

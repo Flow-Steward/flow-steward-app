@@ -41,7 +41,14 @@ export const TOKEN_SCOPES = [
   "notify:dispatch",
 ] as const;
 
-export type TokenScope = (typeof TOKEN_SCOPES)[number];
+/** Knowledge bases refuse service accounts (ADR 0086), so only a person's token gets these. */
+export const PERSONAL_TOKEN_SCOPES = [
+  ...TOKEN_SCOPES,
+  "knowledge.read",
+  "knowledge.draft",
+] as const;
+
+export type TokenScope = (typeof PERSONAL_TOKEN_SCOPES)[number];
 
 export type PersonalToken = {
   id: string;

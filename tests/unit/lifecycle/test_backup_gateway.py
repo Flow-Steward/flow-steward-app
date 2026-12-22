@@ -8,6 +8,7 @@ import pytest
 from core.application.lifecycle.backup_service import BackupGatewayError
 from core.application.lifecycle.contracts import ComposeTarget
 from core.infrastructure.lifecycle.backup_gateway import FilesystemBackupGateway
+from core.infrastructure.lifecycle.knowledge_erasures import REAPPLY_SQL, erasures_file
 
 
 class _NativeRunner:
@@ -115,8 +116,54 @@ def test_compose_clone_restore_reuses_confined_backup_transport(tmp_path: Path) 
     gateway.restore_clone_dump(source, recovery_target="installed-project")
 
     tools = [command[command.index("pg-fs") + 1] for command in runner.calls]
-    assert tools == ["pg_restore", "dropdb", "createdb", "pg_restore", "psql"]
+    assert tools == ["pg_restore", "psql", "dropdb", "createdb", "pg_restore", "psql"]
     assert all("installed-project" in command for command in runner.calls)
+
+
+class _ErasingDatabase(_ComposeRestoreRunner):
+    """Answers the questions about erased knowledge, and keeps the scripts it was sent."""
+
+    ROW = b"11111111-1111-4111-8111-111111111111\t\\N\ta\tanna\t2026-12-22 09:00:00+00"
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.scripts: list[bytes] = []
+
+    def __call__(self, command, **kwargs):
+        done = super().__call__(command, **kwargs)
+        asked = str(command[-1])
+        done.stdout = b"t" if "to_regclass" in asked else self.ROW if "COPY (" in asked else b""
+        self.scripts.append(kwargs.get("input") or b"")
+        return done
+
+
+def test_clone_restore_erases_again_what_was_erased(tmp_path: Path) -> None:
+    runner = _ErasingDatabase()
+    gateway = FilesystemBackupGateway(
+        project_root=tmp_path, recovery_target="installed-project", runner=runner
+    )
+    source = tmp_path / "authenticated.dump"
+    source.write_bytes(b"PGDMP clone")
+
+    gateway.restore_clone_dump(source, recovery_target="installed-project")
+
+    tools = [command[command.index("pg-fs") + 1] for command in runner.calls]
+    # Read before the database is replaced, applied after it is restored.
+    assert tools[1:4] == ["psql", "psql", "dropdb"]
+    assert tools[-3:] == ["psql", "psql", "psql"]
+    assert runner.ROW + b"\n\\." in runner.scripts[-1]
+    assert b"DELETE FROM public.knowledge_bases" in runner.scripts[-1]
+    # A restore started again after a crash still knows it.
+    assert erasures_file(tmp_path).read_bytes() == runner.ROW + b"\n"
+
+
+def test_both_restores_erase_with_the_same_statements() -> None:
+    script = (
+        Path(__file__).resolve().parents[3]
+        / "core/entrypoints/cli/scripts/knowledge_erasures_reapply.sql"
+    ).read_text(encoding="utf-8")
+    statements = "\n".join(line for line in script.splitlines() if not line.startswith("--"))
+    assert statements.strip() == REAPPLY_SQL
 
 
 def test_compose_clone_restore_rejects_request_for_another_installation(tmp_path: Path) -> None:

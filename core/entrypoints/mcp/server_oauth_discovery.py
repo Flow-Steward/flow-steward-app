@@ -33,6 +33,8 @@ MCP_OAUTH_SCOPES: tuple[str, ...] = (
     "reports.write",
     "workflows.read",
     "workflows.write",
+    "knowledge.read",
+    "knowledge.draft",
     "admin:all",
 )
 RESOURCE_NAME = "Flow Steward"

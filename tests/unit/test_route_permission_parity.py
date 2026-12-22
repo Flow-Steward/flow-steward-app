@@ -465,6 +465,8 @@ def test_every_permission_the_table_names_is_in_the_catalogue() -> None:
         ("DELETE", "/api/secrets/s1", "secrets.delete"),
         ("PUT", "/api/projects/p1/connections/c1/secret-bindings/api_key", "secrets.bind"),
         ("POST", "/api/projects/p1/workflows/wf-1/secret-approval", "secrets.approve"),
+        ("POST", "/api/datasets/query-templates/q1/versions/2/approve", "queries.approve"),
+        ("PUT", "/api/datasets/query-templates/q1", "registry.manage"),
         ("GET", "/api/projects/p1/workflows/wf-1/contract", "workflows.read"),
         ("GET", "/api/projects/p1/workflows/wf-1/export", "workflows.manage"),
         ("GET", "/api/extensions/fixture.extension", "extensions.read"),

@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
+from core.application.datasets.query_versions import query_needs_version
 from core.application.registry.db_store_workflows_mixin import WorkflowRevisionConflictError
 from core.application.registry.step_skill_resolution import (
     agent_primary_skill_id,
@@ -238,7 +239,10 @@ def create_workflow_definition_router(
     def _normalized_operations(workflow: dict[str, Any], operations: list[Any]) -> list[Any]:
         try:
             return normalize_change_operations(
-                workflow, operations, validate_context_inject=validate_context_inject_sources
+                workflow,
+                operations,
+                validate_context_inject=validate_context_inject_sources,
+                query_needs_version=lambda query_id: query_needs_version(get_db(), query_id),
             )
         except WorkflowChangeNormalizationError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

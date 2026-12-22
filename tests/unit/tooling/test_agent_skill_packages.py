@@ -13,6 +13,7 @@ import importlib.util
 import json
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -28,10 +29,14 @@ ICON_SOURCE = (
     ROOT / json.loads((SKILLS_DIR / "packages.json").read_text(encoding="utf-8"))["icon_source"]
 )
 
+#: Core's checker of system descriptions; the describe-system skill ships a copy.
+CHECKER = Path("core/application/knowledge_base/system_standard.py")
+DESCRIBE_SKILL = SKILLS_DIR / "flow-steward-developer" / "skills" / "flow-steward-describe-system"
 SHARED = {"flow-steward-report-issue"}
 PACKAGE_SKILLS = {
     "flow-steward-operator": {
         "flow-steward-workflow-authoring",
+        "flow-steward-company-knowledge",
         "flow-steward-migrate-workflow",
         "flow-steward-publish-workflow",
     }
@@ -40,6 +45,7 @@ PACKAGE_SKILLS = {
         "flow-steward-extension-authoring",
         "flow-steward-publish-extension",
         "flow-steward-contribute-code",
+        "flow-steward-describe-system",
     }
     | SHARED,
 }
@@ -68,6 +74,7 @@ def _copy_sources(tmp_path: Path) -> Path:
     icon = tmp_path / ICON_SOURCE.relative_to(ROOT)
     icon.parent.mkdir(parents=True)
     shutil.copy2(ICON_SOURCE, icon)
+    shutil.copytree(ROOT / CHECKER.parent, tmp_path / CHECKER.parent)
     return tmp_path
 
 
@@ -118,7 +125,8 @@ def test_sync_restores_a_hand_edited_or_missing_generated_file(tmp_path: Path) -
     _copy_sources(tmp_path)
     operator = tmp_path / "docs/agent-skills/flow-steward-operator"
     native = operator / ".claude-plugin" / "plugin.json"
-    native.write_text(native.read_text(encoding="utf-8").replace("1.0", "9.9"), encoding="utf-8")
+    edited = native.read_text(encoding="utf-8").replace('"version": "', '"version": "9')
+    native.write_text(edited, encoding="utf-8")
     (operator / ".cursor-plugin" / "plugin.json").unlink()
 
     assert sync.drift(tmp_path) == [
@@ -131,6 +139,41 @@ def test_sync_restores_a_hand_edited_or_missing_generated_file(tmp_path: Path) -
         "docs/agent-skills/flow-steward-operator/.cursor-plugin/plugin.json",
     ]
     assert sync.drift(tmp_path) == []
+
+
+def test_the_describe_system_skill_ships_the_checker_core_uses(tmp_path: Path) -> None:
+    scripts = DESCRIBE_SKILL / "scripts"
+    standards = ROOT / CHECKER.parent / "standards"
+
+    assert (scripts / "check_description.py").read_bytes() == (ROOT / CHECKER).read_bytes()
+    assert {path.name: path.read_bytes() for path in (scripts / "standards").iterdir()} == {
+        path.name: path.read_bytes() for path in standards.iterdir()
+    }
+
+    sync = _sync_module()
+    _copy_sources(tmp_path)
+    with (tmp_path / CHECKER).open("a", encoding="utf-8") as checker:
+        checker.write("# changed in Core\n")
+    (tmp_path / CHECKER.parent / "standards" / "v2.yaml").write_text("next\n", encoding="utf-8")
+    folder = "docs/agent-skills/flow-steward-developer/skills/flow-steward-describe-system/scripts"
+    assert sorted(sync.sync(tmp_path)) == [
+        f"{folder}/check_description.py",
+        f"{folder}/standards/v2.yaml",
+    ]
+
+
+def test_the_copied_skill_checks_its_own_example_on_its_own(tmp_path: Path) -> None:
+    alone = tmp_path / "skill"
+    shutil.copytree(DESCRIBE_SKILL, alone)
+    done = subprocess.run(
+        [sys.executable, "-I", str(alone / "scripts/check_description.py"), str(alone / "example")],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "Ready" in done.stdout
 
 
 def test_a_metadata_change_in_the_source_reaches_every_manifest(tmp_path: Path) -> None:
@@ -335,3 +378,77 @@ def test_web_ui_bundle_is_both_packages_as_a_sync_leaves_them(tmp_path: Path) ->
     assert sync.drift(tmp_path) == [
         f"{sync.WEB_BUNDLE_FILE.as_posix()}: differs from what docs/agent-skills/packages.json renders"
     ]
+
+
+def test_a_report_is_prepared_in_order_and_asked_for_by_its_workflow() -> None:
+    skill = SKILLS_DIR / "flow-steward-operator" / "skills" / "flow-steward-workflow-authoring"
+    text = (skill / "references" / "dataset-queries.md").read_text(encoding="utf-8")
+    order = [
+        "Settle the meaning",
+        "Reuse a ready query",
+        "`dataset_query_validate(",
+        "`dataset_query_preview`",
+        "in plain words how the figure is made",
+        "`dataset_query_save`",
+        "## Build the report",
+        "`format: report`",
+    ]
+    assert [text.index(step) for step in order] == sorted(text.index(step) for step in order)
+    assert "question to the user **before** any SQL" in text
+
+    chat = (skill / "SKILL.md").read_text(encoding="utf-8")
+    chat = chat[chat.index("## Figures, reports and actions") : chat.index("## Knowledge in a")]
+    for rule in ("clear yes", "no_workflow=true", "workflow_contract", "do not\ncalculate"):
+        assert rule in chat, rule
+
+
+#: How long a page is, and which page comes next: the same everywhere.
+_PAGING = {"limit", "cursor"}
+
+
+def test_every_knowledge_and_query_tool_is_explained_to_the_assistant(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A new tool or parameter that no skill names stays unused, or is used wrongly."""
+    monkeypatch.setenv("FS_MCP_AUTH_DISABLED", "1")
+    from core.entrypoints.mcp.server import mcp
+
+    skills = "\n".join(
+        path.read_text(encoding="utf-8")
+        for name in ("flow-steward-company-knowledge", "flow-steward-workflow-authoring")
+        for path in (SKILLS_DIR / "flow-steward-operator" / "skills" / name).rglob("*.md")
+    )
+    tools = {
+        name: tool
+        for name, tool in mcp._tool_manager._tools.items()
+        if name.startswith(("knowledge_", "dataset_query_")) or name in {"search", "fetch"}
+    }
+    assert {"knowledge_search", "dataset_query_save", "search", "fetch"} <= set(tools)
+    assert [name for name in sorted(tools) if f"`{name}" not in skills] == []
+
+    explained = f"{skills}\n{mcp.instructions}"
+    missing = [
+        f"{name}: {parameter}"
+        for name, tool in sorted(tools.items())
+        for parameter in tool.parameters.get("properties", {})
+        if parameter not in _PAGING and not re.search(rf"\b{parameter}\b", explained)
+    ]
+    assert missing == []
+
+
+def test_the_rules_for_company_knowledge_are_in_one_skill_only() -> None:
+    skills = SKILLS_DIR / "flow-steward-operator" / "skills"
+    knowledge = (skills / "flow-steward-company-knowledge" / "SKILL.md").read_text(encoding="utf-8")
+    building = (skills / "flow-steward-workflow-authoring" / "SKILL.md").read_text(encoding="utf-8")
+    for tool in (
+        "knowledge_save_draft",
+        "knowledge_add_file",
+        "knowledge_file",
+        "knowledge_publish",
+    ):
+        assert f"`{tool}" in knowledge
+        assert f"`{tool}" not in building
+    assert "`flow-steward-company-knowledge` skill" in building
+    assert "`flow-steward-workflow-authoring`" in knowledge
+    order = ["**Choose.**", "**Show the plan**", "**Try 5 to 10 rows**", "**Wait**", "**Compare"]
+    assert [knowledge.index(step) for step in order] == sorted(map(knowledge.index, order))

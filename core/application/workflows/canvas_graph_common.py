@@ -5,6 +5,14 @@ from typing import Any
 
 from core.application.workflows.workflow_step_kinds import normalize_step_kind
 
+KNOWLEDGE_SUMMARY_KEYS = {
+    "search": "react.workflows.knowledge_search",
+    "get": "react.workflows.knowledge_get",
+    "list": "react.workflows.knowledge_list",
+    "save_draft": "react.workflows.knowledge_save_draft",
+    "publish": "react.workflows.knowledge_publish",
+}
+
 
 def _step_config_summary_metadata(step: dict[str, Any], *, workflow_id: str) -> dict[str, Any]:
     step_kind = normalize_step_kind(step.get("step_kind"), preserve_unknown=True)
@@ -112,6 +120,15 @@ def _step_config_summary_metadata(step: dict[str, Any], *, workflow_id: str) -> 
             if filename
             else "react.workflows.base64_file_summary",
             "config_summary_params": {"source": source or "base64", "filename": filename},
+        }
+    if step_kind == "knowledge_base":
+        config = _to_object(_to_object(step.get("override")).get("knowledge_base"))
+        action = str(config.get("action") or "").strip()
+        return {
+            "config_summary_key": KNOWLEDGE_SUMMARY_KEYS.get(
+                action, "react.workflows.step_not_set_up_summary"
+            ),
+            "config_summary_params": {},
         }
     if step_kind == "template":
         config = _to_object(_to_object(step.get("override")).get("template"))
@@ -343,6 +360,10 @@ def _step_config_summary(step: dict[str, Any], *, workflow_id: str) -> str:
         source = str(cfg.get("source") or "").strip()
         name = str(cfg.get("filename") or "").strip()
         return f"{source or 'base64'} -> file {name}".strip()
+    if step_kind == "knowledge_base":
+        cfg = _to_object(override.get("knowledge_base"))
+        action = str(cfg.get("action") or "").strip().replace("_", " ")
+        return f"knowledge base: {action or 'not set up yet'}"
     if step_kind == "template":
         cfg = _to_object(override.get("template"))
         target = str(cfg.get("result_target") or "").strip()

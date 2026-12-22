@@ -304,7 +304,7 @@ def test_principal_model_carries_only_the_three_oauth_fields() -> None:
     principal = ResolvedPrincipal(**{key: OAUTH_PRINCIPAL[key] for key in ("id", "auth_source")})
     assert principal.oauth_grant_id == ""
     with pytest.raises(ValueError):
-        ResolvedPrincipal(id="x", pat_id="p")  # extra="forbid" still holds
+        ResolvedPrincipal(id="x", grant_id="p")  # extra="forbid" still holds
 
 
 def test_consent_and_own_grant_revocation_are_self_service_writes() -> None:

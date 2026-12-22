@@ -35,6 +35,8 @@ OPERATIONAL_SCOPES: tuple[str, ...] = (
     "reports.write",
     "workflows.read",
     "workflows.write",
+    "knowledge.read",
+    "knowledge.draft",
 )
 FULL_AUTHORING_SCOPES: tuple[str, ...] = ("admin:all",)
 
@@ -116,9 +118,10 @@ _ROLE_PRESET_CANDIDATE_SCOPES: tuple[str, ...] = (
 
 
 def _grantable_by_a_preset(key: str) -> bool:
-    """A permission a preset may put into a token: one a scope other than the secret
-    catalog's exact scopes grants. ``secrets:write`` and ``secrets:bind`` are never
-    implied (ADR 0057); only an admin's explicit choice puts them on a token."""
+    """A permission a preset may put into a token: one a scope other than the exact-only
+    scopes grants. ``secrets:write``, ``secrets:bind`` (ADR 0057) and
+    ``knowledge.publish`` (ADR 0086) are never implied; only an admin's explicit choice
+    puts them on a token."""
     permission = PERMISSIONS.get(key)
     if permission is None:
         return False

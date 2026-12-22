@@ -99,6 +99,7 @@ describe("personal agent archives", () => {
 
   it("a skills folder holds one folder per skill at the archive root", () => {
     expect(roots(paths(archiveEntries("skills_folder", OPERATOR)))).toEqual([
+      "flow-steward-company-knowledge",
       "flow-steward-migrate-workflow",
       "flow-steward-publish-workflow",
       "flow-steward-report-issue",

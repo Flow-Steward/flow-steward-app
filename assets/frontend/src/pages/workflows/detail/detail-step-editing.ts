@@ -639,6 +639,11 @@ export function defaultOverrideForStepKind(stepKind: string): string {
       },
     });
   }
+  if (stepKind === "knowledge_base") {
+    return jsonText({
+      knowledge_base: { action: "search", base_ids: [], query: "", result_target: "state.knowledge" },
+    });
+  }
   if (stepKind === "tabular_feed") {
     return jsonText({
       tabular_feed: {

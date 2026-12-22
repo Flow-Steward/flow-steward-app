@@ -31,6 +31,10 @@ _PUBLIC_ROUTE_GROUP_FILES = {
     ),
     "monitoring": ("assets/frontend/src/pages/monitoring/index.tsx",),
     "trash": ("assets/frontend/src/pages/trash/index.tsx",),
+    "knowledge": (
+        "assets/frontend/src/pages/knowledge-base/catalog.tsx",
+        "assets/frontend/src/pages/knowledge-base/card-page.tsx",
+    ),
     "registry": (
         "assets/frontend/src/pages/registry/agents/index.tsx",
         "assets/frontend/src/pages/registry/datasets/index.tsx",

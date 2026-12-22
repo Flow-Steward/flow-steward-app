@@ -95,7 +95,7 @@ it.each([true, false])("reconciles the focused issue from current saved validati
     await waitFor(() => expect(boundary.writes).toHaveLength(1));
     expect(boundary.writes[0]).toMatchObject({ expected_revision: 7 });
     expect(boundary.config()).toEqual({ query_template_id: repaired ? "query-1" : "", params: {},
-      row_limit: 1, timeout_seconds: 0, result_target: "state.rows" });
+      row_limit: 1, timeout_seconds: 0, result_target: "state.rows", ...(repaired ? { query_version: 1 } : {}) });
     await waitFor(() => expect(boundary.reads).toContain(8));
     // The accepted write is not a fresh canvas validation response yet: an unrepaired issue stays.
     if (repaired) expect(within(drawer).queryByText(message)).not.toBeInTheDocument();

@@ -41,6 +41,11 @@ from core.application.management.errors import ServiceValidationError
 
 ROOT = Path(__file__).resolve().parents[2]
 MIGRATION = ROOT / "db" / "migrations" / "20261120090000_role_permissions.sql"
+#: Every migration that writes the system roles' lists, the first one and later additions.
+ROLE_LIST_MIGRATIONS = (
+    MIGRATION,
+    ROOT / "db" / "migrations" / "20261222100000_knowledge_permissions.sql",
+)
 
 
 # --- the catalogue ----------------------------------------------------------------
@@ -73,10 +78,23 @@ def test_the_secret_permissions_follow_adr_0057() -> None:
         assert not token_grants_permission(permission, {"admin:all", "secrets:*", "*:write"})
     assert token_grants_permission(PERMISSIONS["secrets.value.write"], {"secrets:write"})
     assert token_grants_permission(PERMISSIONS["secrets.bind"], {"secrets:bind"})
-    # Approving a configuration is never a token's.
+    # Approving a configuration, or a version of a saved query, is never a token's.
+    assert not token_grants_permission(
+        PERMISSIONS["queries.approve"], {"admin:all", "*:*", "queries:*", "queries.approve"}
+    )
     assert not token_grants_permission(
         PERMISSIONS["secrets.approve"], {"secrets:write", "secrets:bind", "secrets.approve"}
     )
+
+
+def test_publishing_knowledge_is_granted_only_by_its_own_literal_scope() -> None:
+    publish = PERMISSIONS["knowledge.publish"]
+
+    assert publish.exact_match
+    for scopes in ({"admin:all"}, {"knowledge:*"}, {"*:publish"}, {"command:*"}, {"*:*"}):
+        assert not token_grants_permission(publish, scopes), scopes
+    assert token_grants_permission(publish, {"knowledge.publish"})
+    assert not {"knowledge.publish", "knowledge.manage"} & OPERATOR_PERMISSIONS
 
 
 def test_non_exact_permissions_follow_the_scope_wildcards() -> None:
@@ -117,19 +135,21 @@ def test_the_operator_does_no_configuration() -> None:
         "secrets.bind",
         "secrets.delete",
         "secrets.approve",
+        "queries.approve",
     }
 
 
 def _migration_rows() -> dict[str, set[str]]:
-    sql = MIGRATION.read_text(encoding="utf-8")
-    values = sql[sql.index("INSERT INTO public.role_permissions") : sql.index(") AS granted")]
     rows: dict[str, set[str]] = {}
-    for role, key in re.findall(r"\('(viewer|operator|admin)', '([a-z_.]+)'\)", values):
-        rows.setdefault(role, set()).add(key)
+    for migration in ROLE_LIST_MIGRATIONS:
+        sql = migration.read_text(encoding="utf-8")
+        values = sql[sql.index("INSERT INTO public.role_permissions") : sql.index(") AS granted")]
+        for role, key in re.findall(r"\('(viewer|operator|admin)', '([a-z_.]+)'\)", values):
+            rows.setdefault(role, set()).add(key)
     return rows
 
 
-def test_the_migration_writes_exactly_the_matrix() -> None:
+def test_the_migrations_write_exactly_the_matrix() -> None:
     assert _migration_rows() == {role: set(keys) for role, keys in SYSTEM_ROLE_PERMISSIONS.items()}
 
 
@@ -217,9 +237,14 @@ def test_an_admin_token_gets_exact_permissions_only_from_literal_scopes() -> Non
     granted = _effective(_token("admin", scopes=["admin:all"])).permissions
 
     assert "users.manage" in granted
-    assert {"secrets.value.write", "secrets.delete", "secrets.bind", "secrets.approve"}.isdisjoint(
-        granted
-    )
+    assert {
+        "secrets.value.write",
+        "secrets.delete",
+        "secrets.bind",
+        "secrets.approve",
+        "queries.approve",
+        "knowledge.publish",
+    }.isdisjoint(granted)
     with_secrets = _effective(_token("admin", scopes=["secrets:write"])).permissions
     assert with_secrets == {"secrets.value.write", "secrets.delete"}
 

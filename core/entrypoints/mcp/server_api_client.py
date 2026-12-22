@@ -38,6 +38,22 @@ def _route(method: str, path: str) -> AppApiRoute:
 MCP_TOOL_ROUTES: dict[str, AppApiRoute] = {
     "catalog_search": _route("GET", "/api/catalog/search"),
     "extension_catalog_install": _route("POST", "/api/extensions/catalog/install"),
+    # Saved dataset queries (ADR 0086 §16). A saved query is checked, tried and changed
+    # at its own address under the same path.
+    "dataset_query_validate": _route("POST", "/api/datasets/query-templates/validate"),
+    "dataset_query_preview": _route("POST", "/api/datasets/query-templates/preview"),
+    "dataset_query_save": _route("POST", "/api/datasets/query-templates"),
+    # Company knowledge (ADR 0086). knowledge_get and knowledge_list also read the base
+    # itself, its drafts and the list of bases, on routes of the same permission family.
+    "knowledge_search": _route("POST", "/api/knowledge-bases/search"),
+    "knowledge_get": _route("GET", "/api/knowledge-bases/{base_id}/cards/{card_id}"),
+    "knowledge_list": _route("GET", "/api/knowledge-bases/{base_id}/cards"),
+    "knowledge_save_draft": _route("POST", "/api/knowledge-bases/{base_id}/drafts"),
+    "knowledge_publish": _route("POST", "/api/knowledge-bases/{base_id}/drafts/{draft_id}/publish"),
+    "knowledge_file": _route("POST", "/api/knowledge-bases/{base_id}/files/{file_id}/link"),
+    "knowledge_add_file": _route("POST", "/api/knowledge-bases/{base_id}/files/encoded"),
+    "search": _route("POST", "/api/knowledge-bases/search"),
+    "fetch": _route("GET", "/api/knowledge-bases/{base_id}/cards/{card_id}"),
     "capability_search": _route(
         "GET", "/api/projects/{project_id}/workflow-authoring/capabilities"
     ),

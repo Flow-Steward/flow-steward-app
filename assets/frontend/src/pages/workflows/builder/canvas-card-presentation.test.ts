@@ -15,7 +15,7 @@ it("orders named outcomes without changing the original ports", () => {
 });
 it.each([
   ["agent", "action"], ["connector", "action"], ["http_request", "action"], ["invoke_workflow", "action"],
-  ["dataset_query", "data"], ["set_variable", "data"], ["transform", "data"], ["tabular_feed", "data"], ["file_from_base64", "data"], ["template", "data"], ["collect", "data"],
+  ["dataset_query", "data"], ["set_variable", "data"], ["transform", "data"], ["tabular_feed", "data"], ["file_from_base64", "data"], ["template", "data"], ["knowledge_base", "data"], ["collect", "data"],
   ["if", "neutral"], ["switch", "neutral"], ["approval", "neutral"], ["wait", "neutral"], ["batch", "neutral"], ["break", "neutral"], ["continue", "neutral"], ["stop_success", "success"], ["stop_fail", "danger"],
 ])("keeps %s in its published family with a neutral card", (kind, family) => {
   const visual = stepVisual(kind);

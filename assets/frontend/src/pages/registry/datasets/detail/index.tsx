@@ -24,6 +24,8 @@ import {
 import { stringifyJson } from "./dataset-detail-helpers";
 
 import { QueryPreviewModal } from "./query-preview-modal";
+import { QueryExplanationFields } from "./query-explanation";
+import { QueryVersionsDialog } from "./query-versions-dialog";
 
 import { SavedQuerySchemaBuilders } from "./saved-query-schema-builders";
 
@@ -99,6 +101,8 @@ export function RegistryDatasetsDetailPage() {
     setDeleteQueryTarget,
     focusRowTrigger,
     deleteQueryTarget,
+    versionsTarget,
+    setVersionsTarget,
   } = useDatasetDetailState();
   const queryConnectorLoaderShown = useLoaderDelay(!queryCreationReady && queryConnectorLoading);
   const savedQueriesLoaderShown = useLoaderDelay(savedQueriesQuery.isLoading);
@@ -349,6 +353,11 @@ export function RegistryDatasetsDetailPage() {
                         onChange={(checked) => updateDraft({ enabled: checked })}
                       >
                         {t("settings.mcp.status.enabled", "Enabled")}</DsCheckbox>
+                      <DsCheckbox
+                        checked={draft.assistant_sample_rows}
+                        onChange={(checked) => updateDraft({ assistant_sample_rows: checked })}
+                      >
+                        {t("react.registry.dataset_assistant_sample_rows", "Let AI assistants see sample rows when they prepare a query")}</DsCheckbox>
                     </div>
                   </div>
                 </div>
@@ -551,6 +560,11 @@ export function RegistryDatasetsDetailPage() {
               {queryDraft.query_language === "json" ? t("react.registry.json_parameter_help", 'Use {"$param":"name"} inside arguments for a typed parameter.') : t("react.registry.use_name_in_sql_for_a_named_parameter", "Use :name in SQL for a named parameter.")}</span>
             {queryDraft.query_language !== "json" ? <code className="fs-code-value">WHERE eventStart &gt;= :from_date</code> : null}
           </div>
+          <QueryExplanationFields
+            onChange={(explanation) => updateQueryDraft({ explanation })}
+            readOnly={queryConfigurationReadOnly}
+            value={queryDraft.explanation || {}}
+          />
           <div className="fs-field full">
             {queryConfigurationReadOnly ? <pre className="fs-code-value">{stringifyJson({ params: queryParamsSchema, output: queryOutputSchema })}</pre> : <SavedQuerySchemaBuilders
               onOutputSchemaChange={(schema) => updateQueryDraft({ output_json: stringifyJson(schema) })}
@@ -565,6 +579,20 @@ export function RegistryDatasetsDetailPage() {
           </div>
         </div>
       </DsDialog>
+
+      {versionsTarget ? (
+        <QueryVersionsDialog
+          datasetId={datasetId}
+          key={versionsTarget.query_template_id}
+          onClose={() => {
+            setVersionsTarget(null);
+            focusRowTrigger();
+          }}
+          projectOptions={previewProjectOptions}
+          query={versionsTarget}
+          requiresProject={previewRequiresProject}
+        />
+      ) : null}
 
       <DsDialog
         busy={deleteQueryMutation.isPending}

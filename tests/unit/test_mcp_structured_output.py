@@ -59,8 +59,13 @@ def _run(coro_factory: Any) -> Any:
 def test_tools_list_publishes_the_envelope_object_for_every_tool() -> None:
     tools = _run(lambda client: client.list_tools()).tools
 
-    assert len(tools) == 78
+    assert len(tools) == 90
+    # OpenAI's company knowledge format has no envelope (ADR 0086 §7).
+    plain = {"search": {"results"}, "fetch": {"id", "title", "text", "url", "metadata"}}
     for tool in tools:
+        if tool.name in plain:
+            assert set(tool.output_schema["properties"]) == plain[tool.name]
+            continue
         schema = tool.output_schema
         assert schema is not None, tool.name
         assert schema["type"] == "object", tool.name

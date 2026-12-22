@@ -2,7 +2,7 @@ import { outcomeHandleId } from "./api";
 import { routeCanvasEdge } from "./canvas-edge-routing";
 import { fallbackContext, type I18nContextValue } from "@/lib/i18n/context";
 import type { Node } from "@xyflow/react";
-import { Bot, CircleStop, Code2, FileCode2, FileImage, FileText, GitBranch, Globe2, Group, Hourglass, Layers3, ListPlus, LogOut, Milestone, Network, PlugZap, Repeat2, Shuffle, SkipForward, Sparkles, StickyNote, Table2, UserCheck, Workflow, Wrench } from "lucide-react";
+import { BookOpen, Bot, CircleStop, Code2, FileCode2, FileImage, FileText, GitBranch, Globe2, Group, Hourglass, Layers3, ListPlus, LogOut, Milestone, Network, PlugZap, Repeat2, Shuffle, SkipForward, Sparkles, StickyNote, Table2, UserCheck, Workflow, Wrench } from "lucide-react";
 
 import type {
   WorkflowCanvasAutomationRule,
@@ -193,6 +193,7 @@ const STEP_ICONS = {
   tabular_feed: Table2,
   file_from_base64: FileImage,
   template: FileText,
+  knowledge_base: BookOpen,
   if: GitBranch,
   switch: Shuffle,
   collect: ListPlus,
@@ -216,7 +217,7 @@ const TOOL_CATEGORY_ICONS = {
 };
 
 const ACTION_KINDS = new Set(["agent", "connector", "invoke_workflow", "http_request"]);
-const DATA_KINDS = new Set(["dataset_query", "set_variable", "collect", "transform", "tabular_feed", "file_from_base64", "template"]);
+const DATA_KINDS = new Set(["dataset_query", "set_variable", "collect", "transform", "tabular_feed", "file_from_base64", "template", "knowledge_base"]);
 
 function familyIconClass(kind: string) {
   if (ACTION_KINDS.has(kind)) {

@@ -588,12 +588,14 @@ def test_one_button_gives_the_token_the_persons_role(world, role, scopes) -> Non
     token = {"roles": [role], "auth_source": "pat", "scopes": scopes}
     held = effective_permissions(token, role_permissions=SYSTEM_ROLE_PERMISSIONS).permissions
     owner = effective_permissions(_user(role), role_permissions=SYSTEM_ROLE_PERMISSIONS)
-    # Exactly the owner's permissions, except the secret catalog's exact ones (ADR 0057).
+    # Exactly the owner's permissions, except the exact-only ones (ADR 0057, ADR 0086).
     assert held == owner.permissions - {
         "secrets.value.write",
         "secrets.delete",
         "secrets.bind",
         "secrets.approve",
+        "queries.approve",
+        "knowledge.publish",
     }
 
 

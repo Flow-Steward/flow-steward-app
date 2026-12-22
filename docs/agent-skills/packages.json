@@ -12,13 +12,13 @@
   },
   "packages": {
     "flow-steward-operator": {
-      "version": "1.1.0",
+      "version": "1.4.0",
       "display_name": "Flow Steward Operator",
       "short_description": "Build and run automations",
-      "description": "Build, run and manage Flow Steward automations through your Flow Steward MCP connection: workflows, agents and skills, runs, approvals and operational reports. Also reports issues and shares workflow templates.",
-      "long_description": "Flow Steward Operator teaches your AI agent to work with a self-hosted Flow Steward installation through its MCP server: find what exists, create skills and agents, compose and validate workflows as disabled drafts, enable and run them on request, and answer questions about runs, errors, approvals and reports. It can also prepare bug reports and share workflow templates on GitHub. The package holds instructions only; it contains no address or token, and your token decides what the agent may do.",
+      "description": "Build, run and manage Flow Steward automations through your Flow Steward MCP connection: workflows, agents and skills, runs, approvals and operational reports. Answers from your company's knowledge bases and prepares their cards. Also reports issues and shares workflow templates.",
+      "long_description": "Flow Steward Operator teaches your AI agent to work with a self-hosted Flow Steward installation through its MCP server: find what exists, create skills and agents, compose and validate workflows as disabled drafts, enable and run them on request, and answer questions about runs, errors, approvals and reports. It answers questions about your company from its knowledge bases with links to the cards, and prepares new and corrected cards, also from a price list, for a person to publish. It can also prepare bug reports and share workflow templates on GitHub. The package holds instructions only; it contains no address or token, and your token decides what the agent may do.",
       "category": "Productivity",
-      "keywords": ["flow-steward", "automation", "workflows", "mcp"],
+      "keywords": ["flow-steward", "automation", "workflows", "knowledge-base", "mcp"],
       "mcp_connection": {
         "server": "flow-steward",
         "url_option": {
@@ -34,13 +34,13 @@
       }
     },
     "flow-steward-developer": {
-      "version": "1.0.1",
+      "version": "1.1.0",
       "display_name": "Flow Steward Developer",
       "short_description": "Build Flow Steward extensions",
-      "description": "Build, test and publish Flow Steward extensions with the CLI and SDK, contribute code to the core repository, and report issues. Needs no Flow Steward MCP connection.",
-      "long_description": "Flow Steward Developer teaches your AI agent to build, validate, test and release Flow Steward extensions with the existing CLI and extension SDK, list them in the public extension catalog, and take a core bug or improvement from the issue to a reviewed pull request. It works in a terminal with Git and Docker and needs no Flow Steward MCP connection or token.",
+      "description": "Build, test and publish Flow Steward extensions with the CLI and SDK, study an existing system and describe it for agents, contribute code to the core repository, and report issues. Needs no Flow Steward MCP connection.",
+      "long_description": "Flow Steward Developer teaches your AI agent to build, validate, test and release Flow Steward extensions with the existing CLI and extension SDK, list them in the public extension catalog, and take a core bug or improvement from the issue to a reviewed pull request. It also teaches the agent to study an existing system from its code, schema, documents or API and to describe it in checked cards, each with its source, that agents later build workflows and queries on. It works in a terminal with Git and Docker and needs no Flow Steward MCP connection or token; describing a system needs only its sources and Python.",
       "category": "Productivity",
-      "keywords": ["flow-steward", "extensions", "sdk", "cli"]
+      "keywords": ["flow-steward", "extensions", "sdk", "cli", "system-description"]
     }
   }
 }

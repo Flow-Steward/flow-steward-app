@@ -8,6 +8,7 @@ import io
 import os
 import tempfile
 from collections.abc import Callable
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -238,7 +239,7 @@ def _dataframe_from_artifact_path(
             row_count = 0
             for values in rows_iter:
                 row = {
-                    headers[index]: "" if value is None else value
+                    headers[index]: _xlsx_value(value)
                     for index, value in enumerate(values[: len(headers)])
                 }
                 if not any(not _empty(value) for value in row.values()):
@@ -279,6 +280,20 @@ def _dataframe_from_artifact_path(
     elif df.height > max_rows:
         raise OverflowError("too_many_rows")
     return df, info
+
+
+def _xlsx_value(value: Any) -> Any:
+    """A cell as the rest of the feed can carry it. A date becomes text, ``2027-01-31``, and
+    one with a time ``2027-01-31T10:30:00``: rows are JSON, and a column may mix dates with
+    empty cells. Excel does not tell a date from midnight of that day."""
+    if value is None:
+        return ""
+    if isinstance(value, datetime):
+        midnight = value.time() == time()
+        return value.date().isoformat() if midnight else value.isoformat(timespec="seconds")
+    if isinstance(value, (date, time)):
+        return value.isoformat()
+    return str(value) if isinstance(value, timedelta) else value
 
 
 def _xlsx_batch_rows(options: dict[str, Any]) -> int:

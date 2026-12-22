@@ -50,7 +50,7 @@ export type PaletteScope = {
 };
 
 const ACTION_ORDER = ["agent", "tool:connector", "tool:extension_tools", "tool:mcp_tools", "http_request", "invoke_workflow"];
-const DATA_ORDER = ["set_variable", "transform", "tabular_feed", "dataset_query", "file_from_base64", "template", "collect"];
+const DATA_ORDER = ["set_variable", "transform", "tabular_feed", "dataset_query", "knowledge_base", "file_from_base64", "template", "collect"];
 const FLOW_ORDER = ["if", "switch", "approval", "wait", "container:for_each", "batch", "break", "continue"];
 const FINISH_ORDER = ["stop_success", "stop_fail"];
 const FOR_EACH_ONLY = new Set(["collect", "break", "continue"]);
@@ -58,7 +58,7 @@ const FOR_EACH_ONLY = new Set(["collect", "break", "continue"]);
 // unavailable in a lane until the server explicitly admits them.
 const LANE_ALLOWED_STEP_KINDS = new Set([
   "agent", "connector", "invoke_workflow", "http_request", "dataset_query",
-  "transform", "tabular_feed", "file_from_base64", "template", "set_variable", "batch",
+  "transform", "tabular_feed", "file_from_base64", "template", "knowledge_base", "set_variable", "batch",
 ]);
 
 function stepDescription(kind: string, t: Translate): string {
@@ -72,6 +72,7 @@ function stepDescription(kind: string, t: Translate): string {
     case "dataset_query": return t("react.workflows.palette_desc_dataset_query", "Query a DataSet.");
     case "file_from_base64": return t("react.workflows.palette_desc_file_from_base64", "Turn base64 data into a file.");
     case "template": return t("react.workflows.palette_desc_template", "Render text from a template.");
+    case "knowledge_base": return t("react.workflows.palette_desc_knowledge_base", "Search, read or update company knowledge.");
     case "collect": return t("react.workflows.palette_desc_collect", "Keep a value from each item.");
     case "if": return t("react.workflows.palette_desc_if", "Branch on a condition: True or False.");
     case "switch": return t("react.workflows.palette_desc_switch", "Route by value to one of several cases.");

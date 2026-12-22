@@ -226,6 +226,8 @@ def test_protected_resource_metadata_is_ours_not_the_sdks() -> None:
             "reports.write",
             "workflows.read",
             "workflows.write",
+            "knowledge.read",
+            "knowledge.draft",
             "admin:all",
         ],
         "bearer_methods_supported": ["header"],
@@ -248,7 +250,7 @@ def test_unauthenticated_mcp_call_is_challenged_with_metadata_and_scopes() -> No
     )
     assert (
         'scope="projects.read jobs.read jobs.write reports.read reports.write '
-        'workflows.read workflows.write admin:all"' in challenge
+        'workflows.read workflows.write knowledge.read knowledge.draft admin:all"' in challenge
     )
 
 

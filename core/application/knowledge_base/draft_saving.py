@@ -1,0 +1,621 @@
+"""Save cards into a draft (ADR 0086 §6).
+
+A draft belongs to one base and holds the latest content of the cards it changes. Each
+card remembers which published revision it was made from, so that an older draft cannot
+undo a newer publication.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from typing import Any
+
+from core.application.knowledge_base.access import Action
+from core.application.knowledge_base.bases import actor_of, is_manager, open_base, require_person
+from core.application.knowledge_base.drafts import (
+    OPEN_STATUSES,
+    can_see_card,
+    require_open,
+    visible_draft,
+)
+from core.application.knowledge_base.file_sources import named_files
+from core.application.knowledge_base.models import (
+    BaseKind,
+    Card,
+    FieldError,
+    Relation,
+    file_references,
+    is_uuid,
+    parse_card,
+    same_card,
+    valid_card_key,
+    validate_card,
+    validation_failed,
+)
+from core.application.knowledge_base.proposals import (
+    Proposals,
+    proposal_views,
+    read_proposals,
+    stored_proposals,
+    used_proposals,
+    with_proposed,
+)
+from core.application.knowledge_base.relation_kinds import NewLink, open_kinds, wrong_ends
+from core.application.knowledge_base.schema import CardType, TypeSet, change_values, for_type
+from core.application.knowledge_base.storage import KnowledgeStorage, Row, StorageSession
+from core.application.knowledge_base.system_cards import (
+    SYSTEM_PREFIX,
+    change_standard,
+    linked_keys,
+)
+from core.application.management.scope import ScopeContext
+
+MAX_CARDS_PER_SAVE = 100
+MAX_CARDS_PER_DRAFT = 1000
+
+
+@dataclass(frozen=True, slots=True)
+class DraftRef:
+    draft_id: str
+    base_id: str
+    revision: int
+    status: str
+    #: The saved cards: ID, key, and whether each is new, changed or unchanged.
+    cards: tuple[dict[str, str], ...]
+    #: The draft already existed for this idempotency key and was left as it is.
+    repeated: bool = False
+    #: New kinds of link that an administrator has to confirm before publication.
+    proposals: dict[str, Any] = field(default_factory=dict)
+
+
+def _hidden_relations(
+    storage: KnowledgeStorage, scope: ScopeContext, relations: Sequence[Relation]
+) -> list[Relation]:
+    """Links to cards the author cannot see. They were not shown, so saving the card
+    without them must not remove them."""
+    targets = storage.cards_by_id(str(scope.account_id), {item.card for item in relations})
+    return [
+        item
+        for item in relations
+        if item.card in targets and not can_see_card(scope, targets[item.card])
+    ]
+
+
+def _stored_relations(row: Row | None) -> list[Relation]:
+    content = (row or {}).get("content_jsonb") or {}
+    return [Relation(item["kind"], item["card_id"]) for item in content.get("relations") or ()]
+
+
+class _Save:
+    """One save into one draft: resolves identities first, then links between them."""
+
+    def __init__(
+        self,
+        storage: KnowledgeStorage,
+        scope: ScopeContext,
+        base: Row,
+        rows: list[Row],
+        via: str,
+        stored: Proposals,
+        proposed: Mapping[str, Any] | None,
+    ):
+        self.storage, self.scope, self.base, self.via = storage, scope, base, via
+        self.by_id = {str(row["card_id"]): row for row in rows}
+        self.by_key = {str(row["card_key"]): row for row in rows}
+        self.types = TypeSet(storage.types(str(base["id"])))
+        # No kind can be deleted before this save has ended.
+        self.kinds = open_kinds(storage, scope, lock="share")
+        self.proposals, self.errors = read_proposals(self.kinds, proposed, stored)
+        with_proposed(self.kinds, self.proposals)
+        self.new_links: list[NewLink] = []
+
+    def _identity(self, raw: Mapping[str, Any], path: str) -> dict[str, Any] | None:
+        card_id = str(raw.get("card_id") or "").strip()
+        key = str(raw.get("card_key") or "").strip()
+        row: Row | None = None
+        published: Row | None = None
+        if card_id:
+            row = self.by_id.get(card_id)
+            if is_uuid(card_id):
+                published = self.storage.card(self.base["id"], card_id)
+            if row is None and published is None:
+                self.errors.append(
+                    FieldError(f"{path}.card_id", "not_found", "This base has no such card")
+                )
+                return None
+        elif key:
+            row = self.by_key.get(key)
+            published = self.storage.cards_by_key(self.base["id"], {key}).get(key)
+        if key and not valid_card_key(key):
+            self.errors.append(
+                FieldError(f"{path}.card_key", "invalid", "A short key without spaces is expected")
+            )
+            return None
+        known = row["card_key"] if row else published["card_key"] if published else None
+        if key and known and key != known:
+            self.errors.append(
+                FieldError(f"{path}.card_key", "invalid", f"The key of this card is '{known}'")
+            )
+            return None
+        if row:
+            identity = str(row["card_id"])
+        else:
+            identity = str(published["id"]) if published else str(uuid.uuid4())
+        current = int((published or {}).get("published_revision") or 0)
+        return {
+            "card_id": identity,
+            "card_key": known or key or f"card-{uuid.uuid4().hex[:12]}",
+            "row": row,
+            "published": published if current else None,
+            "current_revision": current,
+        }
+
+    def _base_revision(self, raw: Mapping[str, Any], known: Mapping[str, Any], path: str) -> int:
+        """The revision this content was made from. A person who reviewed a conflict names
+        the revision they looked at; otherwise the first save decides."""
+        current = int(known["current_revision"])
+        named = raw.get("base_revision")
+        if named is None and known["row"]:
+            return int(known["row"]["base_revision"])
+        if named is None:
+            if current and self.via == "mcp":
+                # An assistant may have read the card long ago. Guessing the newest
+                # revision would undo what was published since, without a conflict.
+                self.errors.append(
+                    FieldError(
+                        f"{path}.base_revision",
+                        "required",
+                        "Name the revision of the published card this text was made from",
+                    )
+                )
+            return current
+        if not isinstance(named, int) or isinstance(named, bool) or not 0 <= named <= current:
+            self.errors.append(
+                FieldError(f"{path}.base_revision", "invalid", "This card has no such revision")
+            )
+            return current
+        return named
+
+    def _link(self, card: Card, known: Mapping[str, Any], path: str) -> list[Relation]:
+        links: dict[Relation, None] = {}
+        before = set(self._previous(known))
+        ids = {item.card for item in card.relations if is_uuid(item.card)}
+        existing = self.storage.cards_by_id(str(self.scope.account_id), ids)
+        keys = {item.card for item in card.relations} - ids
+        named = self.storage.cards_by_key(self.base["id"], keys)
+        existing = {key: row for key, row in existing.items() if can_see_card(self.scope, row)}
+        named = {key: row for key, row in named.items() if can_see_card(self.scope, row)}
+        for index, item in enumerate(card.relations):
+            target: str | None = None
+            if item.card in self.by_id or item.card in existing:
+                target = item.card
+            elif item.card in self.by_key:
+                target = str(self.by_key[item.card]["card_id"])
+            elif item.card in named:
+                target = str(named[item.card]["id"])
+            where = f"{path}.relations[{index}].card_id"
+            if target is None:
+                self.errors.append(FieldError(where, "not_found", "There is no such card"))
+            elif target == known["card_id"]:
+                self.errors.append(FieldError(where, "invalid", "A card cannot link to itself"))
+            else:
+                link = self._of_kind(item, target, before, known, f"{path}.relations[{index}]")
+                links.setdefault(link)
+        for item in _hidden_relations(self.storage, self.scope, list(before)):
+            links.setdefault(item)
+        return list(links)
+
+    def _of_kind(
+        self,
+        item: Relation,
+        target: str,
+        before: set[Relation],
+        known: Mapping[str, Any],
+        path: str,
+    ) -> Relation:
+        """The link with the ID of its kind. A link the card already had stays, also when
+        its kind was hidden or connects other types by now."""
+        if Relation(item.kind, target) in before:
+            return Relation(item.kind, target)
+        kind = self.kinds.find(item.kind)
+        if kind is None:
+            message = (
+                f"There is no kind of link “{item.kind}”. Kinds: {self.kinds.names()}. "
+                "When none fits, propose a new one in proposals.relation_kinds"
+            )
+            self.errors.append(FieldError(f"{path}.kind", "not_found", message))
+            return item
+        link = Relation(kind.id, target)
+        if link not in before:
+            if kind.hidden:
+                message = f"“{kind.name}” is hidden, so new links cannot have it"
+                self.errors.append(FieldError(f"{path}.kind", "hidden", message))
+            self.new_links.append(NewLink(known["card_id"], target, kind, path))
+        return link
+
+    def _check_ends(self, saved: Sequence[Mapping[str, Any]]) -> None:
+        drafted = {key: row["type_id"] for key, row in self.by_id.items() if "type_id" in row}
+        drafted |= {row["card_id"]: row["type_id"] for row in saved}
+        self.errors += wrong_ends(self.storage, self.scope, self.kinds, self.new_links, drafted)
+
+    def _type(self, raw: Mapping[str, Any], before: Row, path: str) -> CardType | None:
+        """The card's type by name or ID. Not sent, it stays: its values depend on it."""
+        if "entity_type" not in raw:
+            return self.types.get(before.get("type_id"))
+        name = str(raw["entity_type"] or "").strip()
+        if not name:
+            return None
+        found = self.types.find(name)
+        if not found:
+            message = f"This base has no such type. Types: {self.types.names()}"
+            self.errors.append(FieldError(f"{path}.entity_type", "not_found", message))
+        return found[0] if found else None
+
+    @staticmethod
+    def _label(card_type: CardType | None, before: Row) -> str:
+        if card_type is None:
+            return ""
+        if before.get("type_id") == card_type.id:
+            return str(before["content_jsonb"].get("entity_type") or "")
+        return card_type.name
+
+    def _workflows(self, card: Card, before: Row, path: str) -> tuple[str, ...]:
+        """A link to a workflow deleted since stays, so that the card still says it."""
+        kept = set((before.get("content_jsonb") or {}).get("workflows") or ())
+        known = self.storage.workflows(str(self.scope.account_id), set(card.workflows) - kept)
+        for index, item in enumerate(card.workflows):
+            if item not in kept and item not in known:
+                where = f"{path}.workflows[{index}]"
+                self.errors.append(FieldError(where, "not_found", "There is no such workflow"))
+        return card.workflows
+
+    def _sources(self, card: Card, before: Row, path: str) -> tuple[dict[str, Any], ...]:
+        old = (before.get("content_jsonb") or {}).get("sources") or ()
+        sources, errors = named_files(
+            self.storage, self.scope, str(self.base["id"]), card.sources, old, path
+        )
+        self.errors += errors
+        return sources
+
+    def _standard(
+        self, raw: Mapping[str, Any], known: Mapping[str, Any], before: Row, path: str
+    ) -> dict[str, Any]:
+        """The fields the standard of system descriptions fixes. Not sent, they stay."""
+        stored: dict[str, Any] = before.get("standard_jsonb") or {}
+        if not raw.get("standard"):
+            return stored
+        key = str(known["card_key"])
+        standard, errors = change_standard(stored, raw["standard"], key)
+        if self.base["kind"] != BaseKind.SYSTEM:
+            message = "Only a base with the description of a system has such cards"
+            errors = [FieldError("standard", "invalid", message)]
+        elif standard.get("manifest"):
+            errors += self._other_system(key, standard["manifest"])
+        self.errors += [error.under(path) for error in errors]
+        return standard
+
+    def _other_system(self, key: str, manifest: Mapping[str, Any]) -> list[FieldError]:
+        """A base describes one system in one environment."""
+        current = self.storage.system_card(str(self.base["id"]))
+        named = {item for item in self.by_key if item.startswith(SYSTEM_PREFIX)}
+        named |= {str(current["card_key"])} if current else set()
+        if others := sorted(named - {key}):
+            message = f"This base describes {others[0]}. Make another base for {key}"
+            return [FieldError("card_key", "second_system", message)]
+        described = (current or {}).get("standard_jsonb", {}).get("manifest", {})
+        before, now = described.get("environment"), manifest.get("environment")
+        if before and now and before != now:
+            message = f"This base describes the environment “{before}”. Make another for “{now}”"
+            return [FieldError("standard.manifest.environment", "second_system", message)]
+        return []
+
+    def _described_links(self, standard: Mapping[str, Any]) -> list[Relation]:
+        """Links to the cards the values name. One that does not exist yet has no link; it
+        is asked for when the card is published."""
+        named = linked_keys(standard)
+        if not named:
+            return []
+        existing = self.storage.cards_by_key(self.base["id"], {key for _kind, key in named})
+        links = []
+        for kind, key in named:
+            if key in self.by_key:
+                links.append(Relation(kind, str(self.by_key[key]["card_id"])))
+            elif key in existing and can_see_card(self.scope, existing[key]):
+                links.append(Relation(kind, str(existing[key]["id"])))
+        return links
+
+    def _relations(
+        self,
+        card: Card,
+        known: Mapping[str, Any],
+        before: Row,
+        standard: Mapping[str, Any],
+        path: str,
+    ) -> tuple[Relation, ...]:
+        """The author's links and those of the described values, which follow the values."""
+        links = self._link(card, known, path)
+        gone = set(self._described_links(before.get("standard_jsonb") or {}))
+        named = [item for item in self._described_links(standard) if item.card != known["card_id"]]
+        kept = [item for item in links if item not in gone]
+        return tuple(dict.fromkeys([*kept, *named]))
+
+    def _previous(self, known: Mapping[str, Any]) -> list[Relation]:
+        if known["row"]:
+            return _stored_relations(known["row"])
+        if known["published"]:
+            return _stored_relations(
+                self.storage.revision(known["card_id"], known["current_revision"])
+            )
+        return []
+
+    def run(self, cards: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+        prepared = []
+        for index, raw in enumerate(cards):
+            path = f"cards[{index}]"
+            card, errors = parse_card(raw)
+            self.errors += [error.under(path) for error in errors]
+            self.errors += [error.under(path) for error in validate_card(card, publishing=False)]
+            known = self._identity(raw, path)
+            if known is None:
+                continue
+            if any(known["card_key"] == other["card_key"] for _raw, _card, other, _p in prepared):
+                self.errors.append(FieldError(path, "duplicate", "The card is sent twice"))
+                continue
+            owner = str(raw.get("owner_user_id") or "").strip()
+            if owner:
+                require_person(self.storage, self.scope, owner)
+            prepared.append((raw, card, known, path))
+            # Later cards of the same batch may link to this one, and earlier ones too.
+            stub = {"card_id": known["card_id"], "card_key": known["card_key"]}
+            self.by_id.setdefault(known["card_id"], stub)
+            self.by_key.setdefault(known["card_key"], stub)
+        saved = [self._row(raw, card, known, path) for raw, card, known, path in prepared]
+        self._check_ends(saved)
+        if self.errors:
+            raise validation_failed(self.errors, code="knowledge_card_invalid")
+        return saved
+
+    def _row(
+        self, raw: Mapping[str, Any], card: Card, known: Mapping[str, Any], path: str
+    ) -> dict[str, Any]:
+        row, published = known["row"], known["published"]
+        current = (
+            self.storage.revision(known["card_id"], known["current_revision"])
+            if published
+            else None
+        )
+        before = row or current or {}
+        card_type = self._type(raw, before, path)
+        fields = for_type(
+            before.get("fields_jsonb"), before.get("type_id"), card_type.id if card_type else None
+        )
+        if raw.get("fields"):
+            fields, errors = change_values(card_type, fields, raw["fields"])
+            self.errors += [error.under(path) for error in errors]
+        standard = self._standard(raw, known, before, path)
+        card = replace(
+            card,
+            relations=self._relations(card, known, before, standard, path),
+            workflows=self._workflows(card, before, path),
+            sources=self._sources(card, before, path),
+            type_id=card_type.id if card_type else "",
+            # Not renamed with the type, or every card would count as changed.
+            entity_type=self._label(card_type, before),
+            fields=fields,
+            standard=standard,
+        )
+        content_hash = card.content_hash()
+        stored = {"content_hash": content_hash, "type_id": card.type_id or None}
+        change = "new"
+        if current:
+            change = "unchanged" if same_card(current, stored) else "changed"
+        return {
+            "card_id": known["card_id"],
+            "card_key": known["card_key"],
+            "base_revision": self._base_revision(raw, known, path),
+            "owner_user_id": str(raw.get("owner_user_id") or "").strip()
+            or (row or {}).get("owner_user_id"),
+            "content_jsonb": card.content(),
+            "fields_jsonb": card.fields,
+            "standard_jsonb": card.standard,
+            **stored,
+            "change": change,
+        }
+
+
+def prepare_cards(
+    storage: KnowledgeStorage,
+    scope: ScopeContext,
+    base: Row,
+    cards: Sequence[Mapping[str, Any]],
+    *,
+    rows: list[Row] | None = None,
+    via: str,
+) -> list[dict[str, Any]]:
+    """The cards as they would be stored beside the ``rows`` of a draft, each with whether
+    it is new, changed or unchanged. Nothing is written."""
+    return _Save(storage, scope, base, rows or [], via, stored_proposals(None), None).run(cards)
+
+
+def _store(storage: KnowledgeStorage, draft_id: str, saved: Sequence[Row]) -> None:
+    for row in saved:
+        storage.upsert_draft_card(draft_id, row)
+        files = file_references(row["content_jsonb"]["sources"])
+        storage.set_draft_files(draft_id, str(row["card_id"]), files)
+
+
+def _drafted(saved: Sequence[Row]) -> tuple[dict[str, str], ...]:
+    return tuple({key: row[key] for key in ("card_id", "card_key", "change")} for row in saved)
+
+
+def create_draft(
+    storage: KnowledgeStorage,
+    scope: ScopeContext,
+    base: Row,
+    saved: Sequence[Row],
+    *,
+    via: str,
+    idempotency_key: str | None = None,
+    proposals: Proposals | None = None,
+) -> DraftRef:
+    """A new draft with cards that were prepared, and what it proposes to add."""
+    base_id = str(base["id"])
+    draft_id = storage.insert_draft(
+        {
+            "base_id": base_id,
+            "account_id": str(scope.account_id),
+            "author": actor_of(scope)[1],
+            "arrived_via": via,
+            "idempotency_key": idempotency_key,
+            "proposals_jsonb": used_proposals(proposals or stored_proposals(None), saved),
+        }
+    )
+    _store(storage, draft_id, saved)
+    views = proposal_views(proposals or stored_proposals(None), saved)
+    return DraftRef(draft_id, base_id, 1, "open", _drafted(saved), proposals=views)
+
+
+def _change(storage: KnowledgeStorage, row: Row) -> str:
+    """What a card of a saved draft changes, against the version it was made from."""
+    base_revision = int(row["base_revision"])
+    current = storage.revision(row["card_id"], base_revision) if base_revision else None
+    if current is None:
+        return "changed" if base_revision else "new"
+    return "unchanged" if same_card(current, row) else "changed"
+
+
+def save_into_draft(
+    storage: KnowledgeStorage,
+    scope: ScopeContext,
+    base: Row,
+    cards: Sequence[Mapping[str, Any]],
+    *,
+    draft_id: str | None,
+    expected_revision: int | None,
+    via: str,
+    idempotency_key: str | None = None,
+    proposals: Mapping[str, Any] | None = None,
+    most: int = MAX_CARDS_PER_SAVE,
+) -> DraftRef:
+    """Add or replace the named cards; the caller has checked access to the base."""
+    if not 1 <= len(cards) <= most:
+        raise validation_failed(
+            [FieldError("cards", "invalid", f"1 to {most} cards are expected")],
+            code="knowledge_card_invalid",
+        )
+    author = actor_of(scope)[1]
+    base_id = str(base["id"])
+    if draft_id is None and idempotency_key:
+        known = storage.draft_by_key(base_id, author, idempotency_key)
+        if known is not None and known["status"] in OPEN_STATUSES and known["revision"] == 1:
+            cards_made = storage.draft_cards(known["id"])
+            made = tuple(
+                {
+                    "card_id": str(row["card_id"]),
+                    "card_key": str(row["card_key"]),
+                    "change": _change(storage, row),
+                }
+                for row in cards_made
+            )
+            waiting = proposal_views(stored_proposals(known), cards_made)
+            return DraftRef(known["id"], base_id, 1, known["status"], made, True, waiting)
+        if known is not None:
+            # Finished or changed since: this is a new request that looks the same.
+            storage.update_draft(known["id"], {"idempotency_key": None})
+    draft: Row | None = None
+    rows: list[Row] = []
+    if draft_id is not None:
+        if expected_revision is None:
+            raise validation_failed(
+                [FieldError("expected_revision", "required", "Name the draft's latest revision")],
+                code="knowledge_draft_revision_required",
+            )
+        draft = visible_draft(storage, scope, base_id, draft_id, lock=True)
+        require_open(draft, expected_revision)
+        rows = storage.draft_cards(draft_id)
+    save = _Save(storage, scope, base, rows, via, stored_proposals(draft), proposals)
+    saved = save.run(cards)
+    whole = list({row["card_id"]: row for row in [*rows, *saved]}.values())
+    if len(whole) > MAX_CARDS_PER_DRAFT:
+        raise validation_failed(
+            [FieldError("cards", "too_many", f"At most {MAX_CARDS_PER_DRAFT} cards in a draft")],
+            code="knowledge_card_invalid",
+        )
+    if draft is None:
+        return create_draft(
+            storage,
+            scope,
+            base,
+            saved,
+            via=via,
+            idempotency_key=idempotency_key,
+            proposals=save.proposals,
+        )
+    # What an operator changes after sending has to be sent again.
+    revision = int(draft["revision"]) + 1
+    status = draft["status"] if is_manager(scope) else "open"
+    # Once an assistant has written in it, a person has to look at it as such. An imported
+    # description also stays one while a person corrects it.
+    arrived = (via, draft["arrived_via"])
+    origin = next((item for item in ("mcp", "import") if item in arrived), via)
+    storage.update_draft(
+        str(draft_id),
+        {
+            "revision": revision,
+            "status": status,
+            "arrived_via": origin,
+            "proposals_jsonb": used_proposals(save.proposals, whole),
+        },
+    )
+    _store(storage, str(draft_id), saved)
+    views = proposal_views(save.proposals, whole)
+    return DraftRef(str(draft_id), base_id, revision, status, _drafted(saved), proposals=views)
+
+
+def arrived_via(scope: ScopeContext) -> str:
+    return {"token": "mcp", "workflow": "workflow"}.get(actor_of(scope)[0], "interface")
+
+
+def save_draft(
+    session: StorageSession,
+    scope: ScopeContext,
+    base_id: str,
+    cards: Sequence[Mapping[str, Any]],
+    *,
+    draft_id: str | None = None,
+    expected_revision: int | None = None,
+    via: str | None = None,
+    idempotency_key: str | None = None,
+    proposals: Mapping[str, Any] | None = None,
+    most: int = MAX_CARDS_PER_SAVE,
+) -> DraftRef:
+    """A draft saved with a token came from an assistant, and the interface says so."""
+    with session() as storage:
+        # Locked, so that a card erased meanwhile cannot come back inside this draft.
+        base, _allowed = open_base(storage, scope, base_id, Action.WRITE_DRAFT, lock=True)
+        return save_into_draft(
+            storage,
+            scope,
+            base,
+            cards,
+            draft_id=draft_id,
+            expected_revision=expected_revision,
+            via=via or arrived_via(scope),
+            idempotency_key=idempotency_key,
+            proposals=proposals,
+            most=most,
+        )
+
+
+__all__ = [
+    "MAX_CARDS_PER_DRAFT",
+    "MAX_CARDS_PER_SAVE",
+    "DraftRef",
+    "arrived_via",
+    "create_draft",
+    "prepare_cards",
+    "save_draft",
+    "save_into_draft",
+]

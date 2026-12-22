@@ -31575,3 +31575,1974 @@ msgstr ""
 
 msgid "react.permissions.platform_manage"
 msgstr ""
+
+msgid "react.settings.semantic_search"
+msgstr ""
+
+msgid "react.settings.semantic_search_current_unavailable"
+msgstr ""
+
+msgid "react.settings.semantic_search_description"
+msgstr ""
+
+msgid "react.settings.semantic_search_help"
+msgstr ""
+
+msgid "react.settings.semantic_search_load_failed"
+msgstr ""
+
+msgid "react.settings.semantic_search_no_provider"
+msgstr ""
+
+msgid "react.settings.semantic_search_not_working"
+msgstr ""
+
+msgid "react.settings.semantic_search_off"
+msgstr ""
+
+msgid "react.settings.semantic_search_on"
+msgstr ""
+
+msgid "react.settings.semantic_search_save_failed"
+msgstr ""
+
+msgid "react.settings.semantic_search_saved_off"
+msgstr ""
+
+msgid "react.settings.semantic_search_saved_on"
+msgstr ""
+
+msgid "react.settings.semantic_search_unavailable"
+msgstr ""
+
+msgid "react.knowledge.about_workflow"
+msgstr ""
+
+msgid "react.knowledge.about_workflow_helper"
+msgstr ""
+
+msgid "react.knowledge.actions"
+msgstr ""
+
+msgid "react.knowledge.add_column"
+msgstr ""
+
+msgid "react.knowledge.add_field"
+msgstr ""
+
+msgid "react.knowledge.add_file"
+msgstr ""
+
+msgid "react.knowledge.add_file_detail"
+msgstr ""
+
+msgid "react.knowledge.add_filter"
+msgstr ""
+
+msgid "react.knowledge.add_link"
+msgstr ""
+
+msgid "react.knowledge.add_source"
+msgstr ""
+
+msgid "react.knowledge.add_version"
+msgstr ""
+
+msgid "react.knowledge.add_version_detail"
+msgstr ""
+
+msgid "react.knowledge.added"
+msgstr ""
+
+msgid "react.knowledge.added_on"
+msgstr ""
+
+msgid "react.knowledge.admins_only"
+msgstr ""
+
+msgid "react.knowledge.admins_only_detail"
+msgstr ""
+
+msgid "react.knowledge.admins_only_you"
+msgstr ""
+
+msgid "react.knowledge.all_types"
+msgstr ""
+
+msgid "react.knowledge.already_used"
+msgstr ""
+
+msgid "react.knowledge.answers_question"
+msgstr ""
+
+msgid "react.knowledge.any_card"
+msgstr ""
+
+msgid "react.knowledge.any_link"
+msgstr ""
+
+msgid "react.knowledge.archive"
+msgstr ""
+
+msgid "react.knowledge.archive_consequence"
+msgstr ""
+
+msgid "react.knowledge.archive_question"
+msgstr ""
+
+msgid "react.knowledge.archived"
+msgstr ""
+
+msgid "react.knowledge.ascending"
+msgstr ""
+
+msgid "react.knowledge.asked"
+msgstr ""
+
+msgid "react.knowledge.attach_file"
+msgstr ""
+
+msgid "react.knowledge.audience_admins"
+msgstr ""
+
+msgid "react.knowledge.audience_all"
+msgstr ""
+
+msgid "react.knowledge.audience_operators"
+msgstr ""
+
+msgid "react.knowledge.author"
+msgstr ""
+
+msgid "react.knowledge.author_assistant"
+msgstr ""
+
+msgid "react.knowledge.author_workflow"
+msgstr ""
+
+msgid "react.knowledge.back_to_all"
+msgstr ""
+
+msgid "react.knowledge.back_to_cards"
+msgstr ""
+
+msgid "react.knowledge.back_to_draft"
+msgstr ""
+
+msgid "react.knowledge.base"
+msgstr ""
+
+msgid "react.knowledge.base_about"
+msgstr ""
+
+msgid "react.knowledge.base_actions"
+msgstr ""
+
+msgid "react.knowledge.base_form_description"
+msgstr ""
+
+msgid "react.knowledge.base_name"
+msgstr ""
+
+msgid "react.knowledge.base_name_example"
+msgstr ""
+
+msgid "react.knowledge.base_settings"
+msgstr ""
+
+msgid "react.knowledge.bases"
+msgstr ""
+
+msgid "react.knowledge.belongs_company"
+msgstr ""
+
+msgid "react.knowledge.belongs_helper"
+msgstr ""
+
+msgid "react.knowledge.belongs_project"
+msgstr ""
+
+msgid "react.knowledge.belongs_to"
+msgstr ""
+
+msgid "react.knowledge.belongs_workspace"
+msgstr ""
+
+msgid "react.knowledge.bring_back"
+msgstr ""
+
+msgid "react.knowledge.bring_back_name"
+msgstr ""
+
+msgid "react.knowledge.cancel"
+msgstr ""
+
+msgid "react.knowledge.card"
+msgstr ""
+
+msgid "react.knowledge.card_actions"
+msgstr ""
+
+msgid "react.knowledge.card_conflict"
+msgstr ""
+
+msgid "react.knowledge.card_incomplete"
+msgstr ""
+
+msgid "react.knowledge.card_text"
+msgstr ""
+
+msgid "react.knowledge.card_text_helper"
+msgstr ""
+
+msgid "react.knowledge.card_title"
+msgstr ""
+
+msgid "react.knowledge.card_title_example"
+msgstr ""
+
+msgid "react.knowledge.card_total"
+msgstr ""
+
+msgid "react.knowledge.cards"
+msgstr ""
+
+msgid "react.knowledge.categories"
+msgstr ""
+
+msgid "react.knowledge.category"
+msgstr ""
+
+msgid "react.knowledge.category_helper"
+msgstr ""
+
+msgid "react.knowledge.change_changed"
+msgstr ""
+
+msgid "react.knowledge.change_new"
+msgstr ""
+
+msgid "react.knowledge.change_none"
+msgstr ""
+
+msgid "react.knowledge.change_type"
+msgstr ""
+
+msgid "react.knowledge.change_type_consequence"
+msgstr ""
+
+msgid "react.knowledge.change_type_question"
+msgstr ""
+
+msgid "react.knowledge.check_this"
+msgstr ""
+
+msgid "react.knowledge.choose_base"
+msgstr ""
+
+msgid "react.knowledge.choose_card"
+msgstr ""
+
+msgid "react.knowledge.choose_kind"
+msgstr ""
+
+msgid "react.knowledge.choose_workflow"
+msgstr ""
+
+msgid "react.knowledge.compare"
+msgstr ""
+
+msgid "react.knowledge.confirm_kind"
+msgstr ""
+
+msgid "react.knowledge.conflict_detail"
+msgstr ""
+
+msgid "react.knowledge.conflict_title"
+msgstr ""
+
+msgid "react.knowledge.create"
+msgstr ""
+
+msgid "react.knowledge.create_card"
+msgstr ""
+
+msgid "react.knowledge.current"
+msgstr ""
+
+msgid "react.knowledge.delete"
+msgstr ""
+
+msgid "react.knowledge.delete_base"
+msgstr ""
+
+msgid "react.knowledge.delete_base_consequence"
+msgstr ""
+
+msgid "react.knowledge.delete_base_question"
+msgstr ""
+
+msgid "react.knowledge.delete_card"
+msgstr ""
+
+msgid "react.knowledge.delete_card_consequence"
+msgstr ""
+
+msgid "react.knowledge.delete_card_files"
+msgstr ""
+
+msgid "react.knowledge.delete_card_question"
+msgstr ""
+
+msgid "react.knowledge.delete_card_shared"
+msgstr ""
+
+msgid "react.knowledge.delete_file"
+msgstr ""
+
+msgid "react.knowledge.delete_file_consequence"
+msgstr ""
+
+msgid "react.knowledge.delete_file_question"
+msgstr ""
+
+msgid "react.knowledge.delete_kind"
+msgstr ""
+
+msgid "react.knowledge.delete_kind_consequence"
+msgstr ""
+
+msgid "react.knowledge.delete_kind_question"
+msgstr ""
+
+msgid "react.knowledge.delete_type"
+msgstr ""
+
+msgid "react.knowledge.delete_type_consequence"
+msgstr ""
+
+msgid "react.knowledge.delete_type_question"
+msgstr ""
+
+msgid "react.knowledge.deleting"
+msgstr ""
+
+msgid "react.knowledge.descending"
+msgstr ""
+
+msgid "react.knowledge.description"
+msgstr ""
+
+msgid "react.knowledge.differences"
+msgstr ""
+
+msgid "react.knowledge.discard"
+msgstr ""
+
+msgid "react.knowledge.discard_consequence"
+msgstr ""
+
+msgid "react.knowledge.discard_question"
+msgstr ""
+
+msgid "react.knowledge.discarding"
+msgstr ""
+
+msgid "react.knowledge.dismiss"
+msgstr ""
+
+msgid "react.knowledge.document"
+msgstr ""
+
+msgid "react.knowledge.document_date"
+msgstr ""
+
+msgid "react.knowledge.document_day"
+msgstr ""
+
+msgid "react.knowledge.documents"
+msgstr ""
+
+msgid "react.knowledge.draft"
+msgstr ""
+
+msgid "react.knowledge.draft_by"
+msgstr ""
+
+msgid "react.knowledge.draft_by_assistant"
+msgstr ""
+
+msgid "react.knowledge.draft_of"
+msgstr ""
+
+msgid "react.knowledge.edit"
+msgstr ""
+
+msgid "react.knowledge.editor_detail"
+msgstr ""
+
+msgid "react.knowledge.entity_type"
+msgstr ""
+
+msgid "react.knowledge.error_archived"
+msgstr ""
+
+msgid "react.knowledge.error_base"
+msgstr ""
+
+msgid "react.knowledge.error_card"
+msgstr ""
+
+msgid "react.knowledge.error_conflict"
+msgstr ""
+
+msgid "react.knowledge.error_cursor"
+msgstr ""
+
+msgid "react.knowledge.error_draft"
+msgstr ""
+
+msgid "react.knowledge.error_draft_changed"
+msgstr ""
+
+msgid "react.knowledge.error_draft_closed"
+msgstr ""
+
+msgid "react.knowledge.error_file"
+msgstr ""
+
+msgid "react.knowledge.error_file_admins"
+msgstr ""
+
+msgid "react.knowledge.error_file_close"
+msgstr ""
+
+msgid "react.knowledge.error_file_empty"
+msgstr ""
+
+msgid "react.knowledge.error_file_large"
+msgstr ""
+
+msgid "react.knowledge.error_file_name"
+msgstr ""
+
+msgid "react.knowledge.error_file_storage"
+msgstr ""
+
+msgid "react.knowledge.error_file_type"
+msgstr ""
+
+msgid "react.knowledge.error_file_unsafe"
+msgstr ""
+
+msgid "react.knowledge.error_file_version"
+msgstr ""
+
+msgid "react.knowledge.error_incomplete"
+msgstr ""
+
+msgid "react.knowledge.error_incomplete_card"
+msgstr ""
+
+msgid "react.knowledge.error_invalid"
+msgstr ""
+
+msgid "react.knowledge.error_kind"
+msgstr ""
+
+msgid "react.knowledge.error_kind_changed"
+msgstr ""
+
+msgid "react.knowledge.error_kind_in_use"
+msgstr ""
+
+msgid "react.knowledge.error_not_recorded"
+msgstr ""
+
+msgid "react.knowledge.error_type"
+msgstr ""
+
+msgid "react.knowledge.error_type_changed"
+msgstr ""
+
+msgid "react.knowledge.error_type_in_use"
+msgstr ""
+
+msgid "react.knowledge.error_unknown"
+msgstr ""
+
+msgid "react.knowledge.error_withdrawn"
+msgstr ""
+
+msgid "react.knowledge.export_csv"
+msgstr ""
+
+msgid "react.knowledge.export_markdown"
+msgstr ""
+
+msgid "react.knowledge.field_choice"
+msgstr ""
+
+msgid "react.knowledge.field_choices"
+msgstr ""
+
+msgid "react.knowledge.field_date"
+msgstr ""
+
+msgid "react.knowledge.field_email"
+msgstr ""
+
+msgid "react.knowledge.field_filter"
+msgstr ""
+
+msgid "react.knowledge.field_group"
+msgstr ""
+
+msgid "react.knowledge.field_import_key"
+msgstr ""
+
+msgid "react.knowledge.field_in_cards"
+msgstr ""
+
+msgid "react.knowledge.field_kind"
+msgstr ""
+
+msgid "react.knowledge.field_link"
+msgstr ""
+
+msgid "react.knowledge.field_long_text"
+msgstr ""
+
+msgid "react.knowledge.field_meaning"
+msgstr ""
+
+msgid "react.knowledge.field_more"
+msgstr ""
+
+msgid "react.knowledge.field_name"
+msgstr ""
+
+msgid "react.knowledge.field_name_example"
+msgstr ""
+
+msgid "react.knowledge.field_number"
+msgstr ""
+
+msgid "react.knowledge.field_options"
+msgstr ""
+
+msgid "react.knowledge.field_required"
+msgstr ""
+
+msgid "react.knowledge.field_rows"
+msgstr ""
+
+msgid "react.knowledge.field_search"
+msgstr ""
+
+msgid "react.knowledge.field_sort"
+msgstr ""
+
+msgid "react.knowledge.field_text"
+msgstr ""
+
+msgid "react.knowledge.field_unnamed"
+msgstr ""
+
+msgid "react.knowledge.field_yes_no"
+msgstr ""
+
+msgid "react.knowledge.fields"
+msgstr ""
+
+msgid "react.knowledge.fields_detail"
+msgstr ""
+
+msgid "react.knowledge.fields_inside"
+msgstr ""
+
+msgid "react.knowledge.file_actions"
+msgstr ""
+
+msgid "react.knowledge.file_cards"
+msgstr ""
+
+msgid "react.knowledge.file_cards_detail"
+msgstr ""
+
+msgid "react.knowledge.file_is_open"
+msgstr ""
+
+msgid "react.knowledge.file_is_open_detail"
+msgstr ""
+
+msgid "react.knowledge.file_only_admins"
+msgstr ""
+
+msgid "react.knowledge.file_open_to_readers"
+msgstr ""
+
+msgid "react.knowledge.file_present"
+msgstr ""
+
+msgid "react.knowledge.file_present_admins"
+msgstr ""
+
+msgid "react.knowledge.file_present_closed"
+msgstr ""
+
+msgid "react.knowledge.file_present_detail"
+msgstr ""
+
+msgid "react.knowledge.file_present_ok"
+msgstr ""
+
+msgid "react.knowledge.file_present_open"
+msgstr ""
+
+msgid "react.knowledge.files_detail"
+msgstr ""
+
+msgid "react.knowledge.files_size"
+msgstr ""
+
+msgid "react.knowledge.filter_cards"
+msgstr ""
+
+msgid "react.knowledge.filter_placeholder"
+msgstr ""
+
+msgid "react.knowledge.first_and_more"
+msgstr ""
+
+msgid "react.knowledge.first_hour"
+msgstr ""
+
+msgid "react.knowledge.first_hour_detail"
+msgstr ""
+
+msgid "react.knowledge.first_hour_prompt"
+msgstr ""
+
+msgid "react.knowledge.first_hour_request"
+msgstr ""
+
+msgid "react.knowledge.first_link"
+msgstr ""
+
+msgid "react.knowledge.hide_kind"
+msgstr ""
+
+msgid "react.knowledge.hide_kind_helper"
+msgstr ""
+
+msgid "react.knowledge.hide_values"
+msgstr ""
+
+msgid "react.knowledge.hide_values_consequence"
+msgstr ""
+
+msgid "react.knowledge.hide_values_question"
+msgstr ""
+
+msgid "react.knowledge.history"
+msgstr ""
+
+msgid "react.knowledge.history_detail"
+msgstr ""
+
+msgid "react.knowledge.how_far"
+msgstr ""
+
+msgid "react.knowledge.in_project"
+msgstr ""
+
+msgid "react.knowledge.in_use"
+msgstr ""
+
+msgid "react.knowledge.in_workspace"
+msgstr ""
+
+msgid "react.knowledge.is_archived"
+msgstr ""
+
+msgid "react.knowledge.is_archived_detail"
+msgstr ""
+
+msgid "react.knowledge.kept"
+msgstr ""
+
+msgid "react.knowledge.kind_built_in"
+msgstr ""
+
+msgid "react.knowledge.kind_catalogue"
+msgstr ""
+
+msgid "react.knowledge.kind_catalogue_detail"
+msgstr ""
+
+msgid "react.knowledge.kind_connects"
+msgstr ""
+
+msgid "react.knowledge.kind_detail"
+msgstr ""
+
+msgid "react.knowledge.kind_from"
+msgstr ""
+
+msgid "react.knowledge.kind_general"
+msgstr ""
+
+msgid "react.knowledge.kind_general_detail"
+msgstr ""
+
+msgid "react.knowledge.kind_hidden"
+msgstr ""
+
+msgid "react.knowledge.kind_links"
+msgstr ""
+
+msgid "react.knowledge.kind_meaning"
+msgstr ""
+
+msgid "react.knowledge.kind_meaning_example"
+msgstr ""
+
+msgid "react.knowledge.kind_meaning_helper"
+msgstr ""
+
+msgid "react.knowledge.kind_name_example"
+msgstr ""
+
+msgid "react.knowledge.kind_name_helper"
+msgstr ""
+
+msgid "react.knowledge.kind_reverse"
+msgstr ""
+
+msgid "react.knowledge.kind_reverse_example"
+msgstr ""
+
+msgid "react.knowledge.kind_reverse_helper"
+msgstr ""
+
+msgid "react.knowledge.kind_system"
+msgstr ""
+
+msgid "react.knowledge.kind_system_detail"
+msgstr ""
+
+msgid "react.knowledge.kind_to"
+msgstr ""
+
+msgid "react.knowledge.kind_which_cards"
+msgstr ""
+
+msgid "react.knowledge.kind_which_cards_detail"
+msgstr ""
+
+msgid "react.knowledge.language"
+msgstr ""
+
+msgid "react.knowledge.leave_body"
+msgstr ""
+
+msgid "react.knowledge.leave_kind_body"
+msgstr ""
+
+msgid "react.knowledge.leave_title"
+msgstr ""
+
+msgid "react.knowledge.leave_type_body"
+msgstr ""
+
+msgid "react.knowledge.linked_card"
+msgstr ""
+
+msgid "react.knowledge.linked_directly"
+msgstr ""
+
+msgid "react.knowledge.linked_gone"
+msgstr ""
+
+msgid "react.knowledge.linked_only"
+msgstr ""
+
+msgid "react.knowledge.linked_through"
+msgstr ""
+
+msgid "react.knowledge.linked_to_card"
+msgstr ""
+
+msgid "react.knowledge.links"
+msgstr ""
+
+msgid "react.knowledge.list"
+msgstr ""
+
+msgid "react.knowledge.list_columns"
+msgstr ""
+
+msgid "react.knowledge.list_columns_helper"
+msgstr ""
+
+msgid "react.knowledge.list_detail"
+msgstr ""
+
+msgid "react.knowledge.list_direction"
+msgstr ""
+
+msgid "react.knowledge.list_filters"
+msgstr ""
+
+msgid "react.knowledge.list_filters_helper"
+msgstr ""
+
+msgid "react.knowledge.list_sort"
+msgstr ""
+
+msgid "react.knowledge.loading_base"
+msgstr ""
+
+msgid "react.knowledge.loading_bases"
+msgstr ""
+
+msgid "react.knowledge.loading_card"
+msgstr ""
+
+msgid "react.knowledge.loading_draft"
+msgstr ""
+
+msgid "react.knowledge.loading_files"
+msgstr ""
+
+msgid "react.knowledge.loading_history"
+msgstr ""
+
+msgid "react.knowledge.loading_more"
+msgstr ""
+
+msgid "react.knowledge.meaning_applies_to"
+msgstr ""
+
+msgid "react.knowledge.meaning_contradicts"
+msgstr ""
+
+msgid "react.knowledge.meaning_part_of"
+msgstr ""
+
+msgid "react.knowledge.meaning_related"
+msgstr ""
+
+msgid "react.knowledge.more"
+msgstr ""
+
+msgid "react.knowledge.my_drafts"
+msgstr ""
+
+msgid "react.knowledge.needs_attention"
+msgstr ""
+
+msgid "react.knowledge.new_base"
+msgstr ""
+
+msgid "react.knowledge.new_card"
+msgstr ""
+
+msgid "react.knowledge.new_relation_kind"
+msgstr ""
+
+msgid "react.knowledge.new_type"
+msgstr ""
+
+msgid "react.knowledge.no"
+msgstr ""
+
+msgid "react.knowledge.no_base_match"
+msgstr ""
+
+msgid "react.knowledge.no_bases"
+msgstr ""
+
+msgid "react.knowledge.no_bases_admin"
+msgstr ""
+
+msgid "react.knowledge.no_bases_reader"
+msgstr ""
+
+msgid "react.knowledge.no_cards"
+msgstr ""
+
+msgid "react.knowledge.no_differences"
+msgstr ""
+
+msgid "react.knowledge.no_files"
+msgstr ""
+
+msgid "react.knowledge.no_files_detail"
+msgstr ""
+
+msgid "react.knowledge.no_match"
+msgstr ""
+
+msgid "react.knowledge.no_type"
+msgstr ""
+
+msgid "react.knowledge.no_types"
+msgstr ""
+
+msgid "react.knowledge.no_types_detail"
+msgstr ""
+
+msgid "react.knowledge.not_filled"
+msgstr ""
+
+msgid "react.knowledge.nothing_found"
+msgstr ""
+
+msgid "react.knowledge.nothing_found_detail"
+msgstr ""
+
+msgid "react.knowledge.nothing_found_inside"
+msgstr ""
+
+msgid "react.knowledge.notice_expired"
+msgstr ""
+
+msgid "react.knowledge.notice_newer_source"
+msgstr ""
+
+msgid "react.knowledge.notice_not_yet"
+msgstr ""
+
+msgid "react.knowledge.notice_review"
+msgstr ""
+
+msgid "react.knowledge.open_card"
+msgstr ""
+
+msgid "react.knowledge.open_consequence"
+msgstr ""
+
+msgid "react.knowledge.open_current"
+msgstr ""
+
+msgid "react.knowledge.open_linked_list"
+msgstr ""
+
+msgid "react.knowledge.open_provider_settings"
+msgstr ""
+
+msgid "react.knowledge.open_question"
+msgstr ""
+
+msgid "react.knowledge.open_to_all"
+msgstr ""
+
+msgid "react.knowledge.own_connection"
+msgstr ""
+
+msgid "react.knowledge.own_copies"
+msgstr ""
+
+msgid "react.knowledge.own_copies_detail"
+msgstr ""
+
+msgid "react.knowledge.own_copies_link"
+msgstr ""
+
+msgid "react.knowledge.owner"
+msgstr ""
+
+msgid "react.knowledge.owner_author"
+msgstr ""
+
+msgid "react.knowledge.owner_cannot_read"
+msgstr ""
+
+msgid "react.knowledge.owner_cannot_read_detail"
+msgstr ""
+
+msgid "react.knowledge.owner_helper"
+msgstr ""
+
+msgid "react.knowledge.owner_me"
+msgstr ""
+
+msgid "react.knowledge.page"
+msgstr ""
+
+msgid "react.knowledge.page_of"
+msgstr ""
+
+msgid "react.knowledge.place_deleted"
+msgstr ""
+
+msgid "react.knowledge.place_missing"
+msgstr ""
+
+msgid "react.knowledge.place_missing_detail"
+msgstr ""
+
+msgid "react.knowledge.privacy_assistants"
+msgstr ""
+
+msgid "react.knowledge.privacy_openai"
+msgstr ""
+
+msgid "react.knowledge.privacy_title"
+msgstr ""
+
+msgid "react.knowledge.problem_choice"
+msgstr ""
+
+msgid "react.knowledge.problem_date"
+msgstr ""
+
+msgid "react.knowledge.problem_duplicate"
+msgstr ""
+
+msgid "react.knowledge.problem_email"
+msgstr ""
+
+msgid "react.knowledge.problem_in_row"
+msgstr ""
+
+msgid "react.knowledge.problem_kind_in_use"
+msgstr ""
+
+msgid "react.knowledge.problem_link_kind"
+msgstr ""
+
+msgid "react.knowledge.problem_link_proposed"
+msgstr ""
+
+msgid "react.knowledge.problem_link_type"
+msgstr ""
+
+msgid "react.knowledge.problem_meaning"
+msgstr ""
+
+msgid "react.knowledge.problem_name"
+msgstr ""
+
+msgid "react.knowledge.problem_not_found"
+msgstr ""
+
+msgid "react.knowledge.problem_number"
+msgstr ""
+
+msgid "react.knowledge.problem_options"
+msgstr ""
+
+msgid "react.knowledge.problem_required"
+msgstr ""
+
+msgid "react.knowledge.problem_sub_fields"
+msgstr ""
+
+msgid "react.knowledge.problem_too_long"
+msgstr ""
+
+msgid "react.knowledge.problem_url"
+msgstr ""
+
+msgid "react.knowledge.problem_valid_to"
+msgstr ""
+
+msgid "react.knowledge.proposed_kind"
+msgstr ""
+
+msgid "react.knowledge.proposed_kind_detail"
+msgstr ""
+
+msgid "react.knowledge.proposed_kind_waits"
+msgstr ""
+
+msgid "react.knowledge.publish"
+msgstr ""
+
+msgid "react.knowledge.publish_again"
+msgstr ""
+
+msgid "react.knowledge.publish_all"
+msgstr ""
+
+msgid "react.knowledge.publish_selected"
+msgstr ""
+
+msgid "react.knowledge.publish_selected_consequence"
+msgstr ""
+
+msgid "react.knowledge.publish_selected_question"
+msgstr ""
+
+msgid "react.knowledge.publish_version"
+msgstr ""
+
+msgid "react.knowledge.published_on"
+msgstr ""
+
+msgid "react.knowledge.publishing"
+msgstr ""
+
+msgid "react.knowledge.question"
+msgstr ""
+
+msgid "react.knowledge.relation_applies_to"
+msgstr ""
+
+msgid "react.knowledge.relation_contradicts"
+msgstr ""
+
+msgid "react.knowledge.relation_has_condition"
+msgstr ""
+
+msgid "react.knowledge.relation_has_part"
+msgstr ""
+
+msgid "react.knowledge.relation_kind"
+msgstr ""
+
+msgid "react.knowledge.relation_kind_one"
+msgstr ""
+
+msgid "react.knowledge.relation_kinds"
+msgstr ""
+
+msgid "react.knowledge.relation_kinds_detail"
+msgstr ""
+
+msgid "react.knowledge.relation_part_of"
+msgstr ""
+
+msgid "react.knowledge.relation_related"
+msgstr ""
+
+msgid "react.knowledge.remove"
+msgstr ""
+
+msgid "react.knowledge.remove_field"
+msgstr ""
+
+msgid "react.knowledge.remove_from_draft"
+msgstr ""
+
+msgid "react.knowledge.remove_name"
+msgstr ""
+
+msgid "react.knowledge.removed"
+msgstr ""
+
+msgid "react.knowledge.removed_fields"
+msgstr ""
+
+msgid "react.knowledge.removed_fields_helper"
+msgstr ""
+
+msgid "react.knowledge.replaced"
+msgstr ""
+
+msgid "react.knowledge.replaced_detail"
+msgstr ""
+
+msgid "react.knowledge.report"
+msgstr ""
+
+msgid "react.knowledge.report_sent"
+msgstr ""
+
+msgid "react.knowledge.reported_by"
+msgstr ""
+
+msgid "react.knowledge.reports"
+msgstr ""
+
+msgid "react.knowledge.required"
+msgstr ""
+
+msgid "react.knowledge.resolved"
+msgstr ""
+
+msgid "react.knowledge.results"
+msgstr ""
+
+msgid "react.knowledge.return"
+msgstr ""
+
+msgid "react.knowledge.return_comment"
+msgstr ""
+
+msgid "react.knowledge.return_detail"
+msgstr ""
+
+msgid "react.knowledge.return_draft"
+msgstr ""
+
+msgid "react.knowledge.returned_with"
+msgstr ""
+
+msgid "react.knowledge.review"
+msgstr ""
+
+msgid "react.knowledge.review_by"
+msgstr ""
+
+msgid "react.knowledge.review_helper"
+msgstr ""
+
+msgid "react.knowledge.runs"
+msgstr ""
+
+msgid "react.knowledge.runs_more"
+msgstr ""
+
+msgid "react.knowledge.same_name"
+msgstr ""
+
+msgid "react.knowledge.same_name_other"
+msgstr ""
+
+msgid "react.knowledge.same_name_version"
+msgstr ""
+
+msgid "react.knowledge.same_name_version_admin"
+msgstr ""
+
+msgid "react.knowledge.save"
+msgstr ""
+
+msgid "react.knowledge.save_card"
+msgstr ""
+
+msgid "react.knowledge.save_draft"
+msgstr ""
+
+msgid "react.knowledge.save_kind"
+msgstr ""
+
+msgid "react.knowledge.save_type"
+msgstr ""
+
+msgid "react.knowledge.saving"
+msgstr ""
+
+msgid "react.knowledge.search"
+msgstr ""
+
+msgid "react.knowledge.search_inside"
+msgstr ""
+
+msgid "react.knowledge.search_label"
+msgstr ""
+
+msgid "react.knowledge.search_placeholder"
+msgstr ""
+
+msgid "react.knowledge.search_unavailable_detail"
+msgstr ""
+
+msgid "react.knowledge.searching"
+msgstr ""
+
+msgid "react.knowledge.second_link"
+msgstr ""
+
+msgid "react.knowledge.select"
+msgstr ""
+
+msgid "react.knowledge.semantic_indexing"
+msgstr ""
+
+msgid "react.knowledge.semantic_off"
+msgstr ""
+
+msgid "react.knowledge.semantic_off_detail"
+msgstr ""
+
+msgid "react.knowledge.semantic_unavailable"
+msgstr ""
+
+msgid "react.knowledge.semantic_unavailable_detail"
+msgstr ""
+
+msgid "react.knowledge.send"
+msgstr ""
+
+msgid "react.knowledge.sending"
+msgstr ""
+
+msgid "react.knowledge.settings_files"
+msgstr ""
+
+msgid "react.knowledge.settings_saved"
+msgstr ""
+
+msgid "react.knowledge.show_all"
+msgstr ""
+
+msgid "react.knowledge.show_all_cards"
+msgstr ""
+
+msgid "react.knowledge.show_all_linked"
+msgstr ""
+
+msgid "react.knowledge.show_all_linked_in"
+msgstr ""
+
+msgid "react.knowledge.show_archived"
+msgstr ""
+
+msgid "react.knowledge.show_more"
+msgstr ""
+
+msgid "react.knowledge.size"
+msgstr ""
+
+msgid "react.knowledge.some_not_published"
+msgstr ""
+
+msgid "react.knowledge.source_added"
+msgstr ""
+
+msgid "react.knowledge.source_admins"
+msgstr ""
+
+msgid "react.knowledge.source_example"
+msgstr ""
+
+msgid "react.knowledge.source_link"
+msgstr ""
+
+msgid "react.knowledge.source_name"
+msgstr ""
+
+msgid "react.knowledge.source_newer"
+msgstr ""
+
+msgid "react.knowledge.source_open_newer"
+msgstr ""
+
+msgid "react.knowledge.source_page"
+msgstr ""
+
+msgid "react.knowledge.source_removed"
+msgstr ""
+
+msgid "react.knowledge.source_row"
+msgstr ""
+
+msgid "react.knowledge.source_sheet"
+msgstr ""
+
+msgid "react.knowledge.source_version"
+msgstr ""
+
+msgid "react.knowledge.sources"
+msgstr ""
+
+msgid "react.knowledge.status"
+msgstr ""
+
+msgid "react.knowledge.status_open"
+msgstr ""
+
+msgid "react.knowledge.status_returned"
+msgstr ""
+
+msgid "react.knowledge.status_submitted"
+msgstr ""
+
+msgid "react.knowledge.submit"
+msgstr ""
+
+msgid "react.knowledge.system_audience"
+msgstr ""
+
+msgid "react.knowledge.tag"
+msgstr ""
+
+msgid "react.knowledge.tags"
+msgstr ""
+
+msgid "react.knowledge.tags_helper"
+msgstr ""
+
+msgid "react.knowledge.title"
+msgstr ""
+
+msgid "react.knowledge.transfer"
+msgstr ""
+
+msgid "react.knowledge.transfer_detail"
+msgstr ""
+
+msgid "react.knowledge.transfer_from"
+msgstr ""
+
+msgid "react.knowledge.transfer_to"
+msgstr ""
+
+msgid "react.knowledge.transfer_unassigned"
+msgstr ""
+
+msgid "react.knowledge.transferred"
+msgstr ""
+
+msgid "react.knowledge.type_detail"
+msgstr ""
+
+msgid "react.knowledge.type_name"
+msgstr ""
+
+msgid "react.knowledge.type_name_detail"
+msgstr ""
+
+msgid "react.knowledge.type_name_example"
+msgstr ""
+
+msgid "react.knowledge.types"
+msgstr ""
+
+msgid "react.knowledge.types_detail"
+msgstr ""
+
+msgid "react.knowledge.unanswered"
+msgstr ""
+
+msgid "react.knowledge.unanswered_detail"
+msgstr ""
+
+msgid "react.knowledge.unarchive"
+msgstr ""
+
+msgid "react.knowledge.unarchive_consequence"
+msgstr ""
+
+msgid "react.knowledge.unarchive_question"
+msgstr ""
+
+msgid "react.knowledge.unarchived"
+msgstr ""
+
+msgid "react.knowledge.unpublish"
+msgstr ""
+
+msgid "react.knowledge.unpublish_consequence"
+msgstr ""
+
+msgid "react.knowledge.unpublish_question"
+msgstr ""
+
+msgid "react.knowledge.untitled"
+msgstr ""
+
+msgid "react.knowledge.unused_until"
+msgstr ""
+
+msgid "react.knowledge.updated"
+msgstr ""
+
+msgid "react.knowledge.upload"
+msgstr ""
+
+msgid "react.knowledge.uploading"
+msgstr ""
+
+msgid "react.knowledge.use_existing_kind"
+msgstr ""
+
+msgid "react.knowledge.use_kind"
+msgstr ""
+
+msgid "react.knowledge.valid_from"
+msgstr ""
+
+msgid "react.knowledge.valid_to"
+msgstr ""
+
+msgid "react.knowledge.version"
+msgstr ""
+
+msgid "react.knowledge.version_earlier"
+msgstr ""
+
+msgid "react.knowledge.version_short"
+msgstr ""
+
+msgid "react.knowledge.via_assistant"
+msgstr ""
+
+msgid "react.knowledge.via_hand"
+msgstr ""
+
+msgid "react.knowledge.via_workflow"
+msgstr ""
+
+msgid "react.knowledge.waiting"
+msgstr ""
+
+msgid "react.knowledge.what_is_wrong"
+msgstr ""
+
+msgid "react.knowledge.what_it_holds"
+msgstr ""
+
+msgid "react.knowledge.which_cards"
+msgstr ""
+
+msgid "react.knowledge.which_project"
+msgstr ""
+
+msgid "react.knowledge.which_workspace"
+msgstr ""
+
+msgid "react.knowledge.who_reads"
+msgstr ""
+
+msgid "react.knowledge.withdrawn"
+msgstr ""
+
+msgid "react.knowledge.words_only"
+msgstr ""
+
+msgid "react.knowledge.workflow_access"
+msgstr ""
+
+msgid "react.knowledge.workflow_access_detail"
+msgstr ""
+
+msgid "react.knowledge.workflow_deleted"
+msgstr ""
+
+msgid "react.knowledge.workflows_closed"
+msgstr ""
+
+msgid "react.knowledge.workflows_closed_detail"
+msgstr ""
+
+msgid "react.knowledge.workflows_read"
+msgstr ""
+
+msgid "react.knowledge.workflows_read_detail"
+msgstr ""
+
+msgid "react.knowledge.workflows_stop"
+msgstr ""
+
+msgid "react.knowledge.workflows_update"
+msgstr ""
+
+msgid "react.knowledge.workflows_update_detail"
+msgstr ""
+
+msgid "react.knowledge.workflows_using"
+msgstr ""
+
+msgid "react.knowledge.yes"
+msgstr ""
+
+msgid "react.workflows.knowledge_action"
+msgstr ""
+
+msgid "react.workflows.knowledge_any_type"
+msgstr ""
+
+msgid "react.workflows.knowledge_base"
+msgstr ""
+
+msgid "react.workflows.knowledge_bases"
+msgstr ""
+
+msgid "react.workflows.knowledge_card_id"
+msgstr ""
+
+msgid "react.workflows.knowledge_card_key"
+msgstr ""
+
+msgid "react.workflows.knowledge_cards"
+msgstr ""
+
+msgid "react.workflows.knowledge_cards_hint"
+msgstr ""
+
+msgid "react.workflows.knowledge_choose_base"
+msgstr ""
+
+msgid "react.workflows.knowledge_column"
+msgstr ""
+
+msgid "react.workflows.knowledge_columns_hint"
+msgstr ""
+
+msgid "react.workflows.knowledge_draft"
+msgstr ""
+
+msgid "react.workflows.knowledge_get"
+msgstr ""
+
+msgid "react.workflows.knowledge_key_column"
+msgstr ""
+
+msgid "react.workflows.knowledge_limit"
+msgstr ""
+
+msgid "react.workflows.knowledge_list"
+msgstr ""
+
+msgid "react.workflows.knowledge_none_detail"
+msgstr ""
+
+msgid "react.workflows.knowledge_none_read"
+msgstr ""
+
+msgid "react.workflows.knowledge_none_update"
+msgstr ""
+
+msgid "react.workflows.knowledge_original"
+msgstr ""
+
+msgid "react.workflows.knowledge_original_file"
+msgstr ""
+
+msgid "react.workflows.knowledge_original_hint"
+msgstr ""
+
+msgid "react.workflows.knowledge_original_row"
+msgstr ""
+
+msgid "react.workflows.knowledge_original_row_hint"
+msgstr ""
+
+msgid "react.workflows.knowledge_original_sheet"
+msgstr ""
+
+msgid "react.workflows.knowledge_publish"
+msgstr ""
+
+msgid "react.workflows.knowledge_query"
+msgstr ""
+
+msgid "react.workflows.knowledge_refused"
+msgstr ""
+
+msgid "react.workflows.knowledge_refused_detail"
+msgstr ""
+
+msgid "react.workflows.knowledge_save_draft"
+msgstr ""
+
+msgid "react.workflows.knowledge_search"
+msgstr ""
+
+msgid "react.workflows.palette_desc_knowledge_base"
+msgstr ""
+
+msgid "react.file_dropzone.or"
+msgstr ""
+
+msgid "react.file_dropzone.choose_folder"
+msgstr ""
+
+msgid "react.knowledge.absent_detail"
+msgstr ""
+
+msgid "react.knowledge.absent_title"
+msgstr ""
+
+msgid "react.knowledge.change_absent"
+msgstr ""
+
+msgid "react.knowledge.change_kept"
+msgstr ""
+
+msgid "react.knowledge.checking"
+msgstr ""
+
+msgid "react.knowledge.corrected_here"
+msgstr ""
+
+msgid "react.knowledge.covered"
+msgstr ""
+
+msgid "react.knowledge.draft_imported"
+msgstr ""
+
+msgid "react.knowledge.editor_described"
+msgstr ""
+
+msgid "react.knowledge.environment"
+msgstr ""
+
+msgid "react.knowledge.error_import"
+msgstr ""
+
+msgid "react.knowledge.error_whole"
+msgstr ""
+
+msgid "react.knowledge.export_folder"
+msgstr ""
+
+msgid "react.knowledge.field"
+msgstr ""
+
+msgid "react.knowledge.file"
+msgstr ""
+
+msgid "react.knowledge.import"
+msgstr ""
+
+msgid "react.knowledge.import_absent"
+msgstr ""
+
+msgid "react.knowledge.import_absent_detail"
+msgstr ""
+
+msgid "react.knowledge.import_again"
+msgstr ""
+
+msgid "react.knowledge.import_changes"
+msgstr ""
+
+msgid "react.knowledge.import_choose"
+msgstr ""
+
+msgid "react.knowledge.import_chosen"
+msgstr ""
+
+msgid "react.knowledge.import_corrected"
+msgstr ""
+
+msgid "react.knowledge.import_corrected_detail"
+msgstr ""
+
+msgid "react.knowledge.import_detail"
+msgstr ""
+
+msgid "react.knowledge.import_error_list"
+msgstr ""
+
+msgid "react.knowledge.import_errors"
+msgstr ""
+
+msgid "react.knowledge.import_errors_detail"
+msgstr ""
+
+msgid "react.knowledge.import_folder"
+msgstr ""
+
+msgid "react.knowledge.import_hint"
+msgstr ""
+
+msgid "react.knowledge.import_nothing"
+msgstr ""
+
+msgid "react.knowledge.import_other_kind"
+msgstr ""
+
+msgid "react.knowledge.import_replaces"
+msgstr ""
+
+msgid "react.knowledge.import_replaces_detail"
+msgstr ""
+
+msgid "react.knowledge.import_save"
+msgstr ""
+
+msgid "react.knowledge.import_system"
+msgstr ""
+
+msgid "react.knowledge.import_upgrade"
+msgstr ""
+
+msgid "react.knowledge.import_warnings"
+msgstr ""
+
+msgid "react.knowledge.in_the_system"
+msgstr ""
+
+msgid "react.knowledge.keep_card"
+msgstr ""
+
+msgid "react.knowledge.not_covered"
+msgstr ""
+
+msgid "react.knowledge.notice_absent"
+msgstr ""
+
+msgid "react.knowledge.open_draft"
+msgstr ""
+
+msgid "react.knowledge.problem_no_source"
+msgstr ""
+
+msgid "react.knowledge.problem_secret"
+msgstr ""
+
+msgid "react.knowledge.problem_standard_required"
+msgstr ""
+
+msgid "react.knowledge.revision_studied"
+msgstr ""
+
+msgid "react.knowledge.standard"
+msgstr ""
+
+msgid "react.knowledge.studied_on"
+msgstr ""
+
+msgid "react.knowledge.system_description"
+msgstr ""
+
+msgid "react.knowledge.system_first"
+msgstr ""
+
+msgid "react.knowledge.system_plugin"
+msgstr ""
+
+msgid "react.knowledge.system_studied"
+msgstr ""
+
+msgid "react.knowledge.system_what"
+msgstr ""
+
+msgid "react.registry.dataset_assistant_sample_rows"
+msgstr ""
+
+msgid "react.registry.query_approval"
+msgstr ""
+
+msgid "react.registry.query_approval_failed"
+msgstr ""
+
+msgid "react.registry.query_approve"
+msgstr ""
+
+msgid "react.registry.query_approved"
+msgstr ""
+
+msgid "react.registry.query_card_changed"
+msgstr ""
+
+msgid "react.registry.query_card_withdrawn"
+msgstr ""
+
+msgid "react.registry.query_check_this"
+msgstr ""
+
+msgid "react.registry.query_check_this_help"
+msgstr ""
+
+msgid "react.registry.query_check_this_short"
+msgstr ""
+
+msgid "react.registry.query_control_figure"
+msgstr ""
+
+msgid "react.registry.query_control_figure_example"
+msgstr ""
+
+msgid "react.registry.query_definitions"
+msgstr ""
+
+msgid "react.registry.query_exclusions"
+msgstr ""
+
+msgid "react.registry.query_exclusions_example"
+msgstr ""
+
+msgid "react.registry.query_measure"
+msgstr ""
+
+msgid "react.registry.query_measure_example"
+msgstr ""
+
+msgid "react.registry.query_not_described"
+msgstr ""
+
+msgid "react.registry.query_period"
+msgstr ""
+
+msgid "react.registry.query_period_example"
+msgstr ""
+
+msgid "react.registry.query_result_complete"
+msgstr ""
+
+msgid "react.registry.query_result_own_limit"
+msgstr ""
+
+msgid "react.registry.query_result_partial"
+msgstr ""
+
+msgid "react.registry.query_still_right"
+msgstr ""
+
+msgid "react.registry.query_system"
+msgstr ""
+
+msgid "react.registry.query_system_example"
+msgstr ""
+
+msgid "react.registry.query_time_zone"
+msgstr ""
+
+msgid "react.registry.query_trial_result"
+msgstr ""
+
+msgid "react.registry.query_trial_values"
+msgstr ""
+
+msgid "react.registry.query_try"
+msgstr ""
+
+msgid "react.registry.query_try_first"
+msgstr ""
+
+msgid "react.registry.query_version_approved_by"
+msgstr ""
+
+msgid "react.registry.query_version_approved_option"
+msgstr ""
+
+msgid "react.registry.query_version_saved_by"
+msgstr ""
+
+msgid "react.registry.query_version_waiting_option"
+msgstr ""
+
+msgid "react.registry.query_versions"
+msgstr ""
+
+msgid "react.registry.query_versions_failed"
+msgstr ""
+
+msgid "react.registry.query_versions_help"
+msgstr ""
+
+msgid "react.registry.query_waiting"
+msgstr ""
+
+msgid "react.registry.query_waits_for_administrator"
+msgstr ""
+
+msgid "react.workflows.query_version_before_numbers"
+msgstr ""
+
+msgid "react.workflows.query_version_move"
+msgstr ""
+
+msgid "react.workflows.query_version_newer"
+msgstr ""
+
+msgid "react.workflows.query_version_not_approved"
+msgstr ""
+
+msgid "react.workflows.query_version_not_approved_help"
+msgstr ""
+
+msgid "react.workflows.query_version_used"
+msgstr ""
+
+msgid "react.knowledge.kept_absent"
+msgstr ""

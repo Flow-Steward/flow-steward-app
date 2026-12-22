@@ -552,6 +552,7 @@ def _normalize_principal_dict(raw: dict) -> ResolvedPrincipal:
         must_change_password=bool(raw.get("must_change_password", False)),
         timezone=str(raw.get("timezone") or "").strip(),
         locale=str(raw.get("locale") or "").strip(),
+        pat_id=str(raw.get("pat_id") or "").strip(),
         oauth_grant_id=str(raw.get("oauth_grant_id") or "").strip(),
         oauth_client_id=str(raw.get("oauth_client_id") or "").strip(),
         oauth_resource=str(raw.get("oauth_resource") or "").strip(),

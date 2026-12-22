@@ -76,7 +76,7 @@ def _step_test_result_artifacts(
             result.setdefault(key, copy.deepcopy(value))
         return result
 
-    if step_kind not in {"transform", "tabular_feed"}:
+    if step_kind not in {"transform", "tabular_feed", "knowledge_base"}:
         return result
     runtime_result = _as_dict(result.get(step_kind))
     result_target = _text(runtime_result.get("result_target"))
@@ -97,7 +97,7 @@ def _step_test_result_artifacts(
         hydrated_runtime_result["output" if step_kind == "transform" else "result"] = copy.deepcopy(
             target_value
         )
-    elif step_kind == "tabular_feed":
+    elif step_kind in {"tabular_feed", "knowledge_base"}:
         hydrated_runtime_result["result"] = {}
     hydrated_runtime_result["state_patch"] = copy.deepcopy(state_patch)
     result[step_kind] = hydrated_runtime_result

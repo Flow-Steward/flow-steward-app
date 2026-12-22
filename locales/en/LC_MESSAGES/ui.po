@@ -29129,8 +29129,8 @@ msgstr ""
 
 msgid "react.oauth.preset_operational_description"
 msgstr ""
-"Find projects, read statuses, errors, reports and approvals, and start or"
-" cancel runs."
+"Find projects, read statuses, errors, reports and approvals, start or cancel"
+" runs, and read company knowledge and prepare drafts for it."
 
 msgid "react.agent_access.public_address_missing_title"
 msgstr "This installation has no public address"
@@ -32628,3 +32628,1974 @@ msgstr "For a local Claude Code session in Claude Desktop, add NODE_EXTRA_CA_CER
 
 msgid "react.agent_access.local_tls_rotation"
 msgstr "If the installation replaces this certificate, trust the new PEM and restart the agent again."
+
+msgid "react.settings.semantic_search"
+msgstr "Semantic search"
+
+msgid "react.settings.semantic_search_current_unavailable"
+msgstr "Current provider (unavailable)"
+
+msgid "react.settings.semantic_search_description"
+msgstr "Finds records by meaning, not only by exact words. Company knowledge, agent memory and workflow search use it."
+
+msgid "react.settings.semantic_search_help"
+msgstr "Texts are sent to OpenAI to build the search index. Model: {model}."
+
+msgid "react.settings.semantic_search_load_failed"
+msgstr "Semantic search settings could not be loaded."
+
+msgid "react.settings.semantic_search_no_provider"
+msgstr "Add and verify a provider of type OpenAI (official) first. It needs an OpenAI API key; a ChatGPT subscription does not replace it."
+
+msgid "react.settings.semantic_search_not_working"
+msgstr "Not working"
+
+msgid "react.settings.semantic_search_off"
+msgstr "Off"
+
+msgid "react.settings.semantic_search_on"
+msgstr "On"
+
+msgid "react.settings.semantic_search_save_failed"
+msgstr "Semantic search could not be changed."
+
+msgid "react.settings.semantic_search_saved_off"
+msgstr "Semantic search is off."
+
+msgid "react.settings.semantic_search_saved_on"
+msgstr "Semantic search is on. Published knowledge and workflows are indexed in the background."
+
+msgid "react.settings.semantic_search_unavailable"
+msgstr "The selected provider is missing or its verification expired. Verify it in the list above, or choose another one."
+
+msgid "react.knowledge.about_workflow"
+msgstr "Workflow it explains"
+
+msgid "react.knowledge.about_workflow_helper"
+msgstr "An assistant reads this card before it changes the workflow."
+
+msgid "react.knowledge.actions"
+msgstr "Actions"
+
+msgid "react.knowledge.add_column"
+msgstr "Add a column"
+
+msgid "react.knowledge.add_field"
+msgstr "Add a field"
+
+msgid "react.knowledge.add_file"
+msgstr "Add a document"
+
+msgid "react.knowledge.add_file_detail"
+msgstr "The original a card was made from: a price list, a datasheet, a contract. One document can serve many cards."
+
+msgid "react.knowledge.add_filter"
+msgstr "Add a filter"
+
+msgid "react.knowledge.add_link"
+msgstr "Add a link"
+
+msgid "react.knowledge.add_source"
+msgstr "Add a source"
+
+msgid "react.knowledge.add_version"
+msgstr "Add a newer version"
+
+msgid "react.knowledge.add_version_detail"
+msgstr "The earlier version stays. Cards made from it are marked and do not change by themselves."
+
+msgid "react.knowledge.added"
+msgstr "Added:"
+
+msgid "react.knowledge.added_on"
+msgstr "Added"
+
+msgid "react.knowledge.admins_only"
+msgstr "Administrators only"
+
+msgid "react.knowledge.admins_only_detail"
+msgstr "others see its name and the page, but cannot open it."
+
+msgid "react.knowledge.admins_only_you"
+msgstr "You will not be able to open it yourself."
+
+msgid "react.knowledge.all_types"
+msgstr "All types"
+
+msgid "react.knowledge.already_used"
+msgstr "Already used: {items}"
+
+msgid "react.knowledge.answers_question"
+msgstr "Answers the question: {question}"
+
+msgid "react.knowledge.any_card"
+msgstr "Any card"
+
+msgid "react.knowledge.any_link"
+msgstr "Any link"
+
+msgid "react.knowledge.archive"
+msgstr "Archive"
+
+msgid "react.knowledge.archive_consequence"
+msgstr "Its cards disappear from search and from ChatGPT and Claude at once. You can bring the base back later."
+
+msgid "react.knowledge.archive_question"
+msgstr "Archive “{name}”?"
+
+msgid "react.knowledge.archived"
+msgstr "Archived"
+
+msgid "react.knowledge.ascending"
+msgstr "From A to Z, smallest or earliest first"
+
+msgid "react.knowledge.asked"
+msgstr "Asked"
+
+msgid "react.knowledge.attach_file"
+msgstr "Attach a document"
+
+msgid "react.knowledge.audience_admins"
+msgstr "Administrators only"
+
+msgid "react.knowledge.audience_all"
+msgstr "All employees"
+
+msgid "react.knowledge.audience_operators"
+msgstr "Operators and administrators"
+
+msgid "react.knowledge.author"
+msgstr "Author"
+
+msgid "react.knowledge.author_assistant"
+msgstr "{name} through an assistant"
+
+msgid "react.knowledge.author_workflow"
+msgstr "workflow {name}"
+
+msgid "react.knowledge.back_to_all"
+msgstr "Open company knowledge"
+
+msgid "react.knowledge.back_to_cards"
+msgstr "Open the cards"
+
+msgid "react.knowledge.back_to_draft"
+msgstr "Back to all cards of the draft"
+
+msgid "react.knowledge.base"
+msgstr "Knowledge base"
+
+msgid "react.knowledge.base_about"
+msgstr "What it is about"
+
+msgid "react.knowledge.base_actions"
+msgstr "Actions for {name}"
+
+msgid "react.knowledge.base_form_description"
+msgstr "Give it a clear name and choose who can read it."
+
+msgid "react.knowledge.base_name"
+msgstr "Name"
+
+msgid "react.knowledge.base_name_example"
+msgstr "Services"
+
+msgid "react.knowledge.base_settings"
+msgstr "Knowledge base settings"
+
+msgid "react.knowledge.bases"
+msgstr "Knowledge bases"
+
+msgid "react.knowledge.belongs_company"
+msgstr "The whole company"
+
+msgid "react.knowledge.belongs_helper"
+msgstr "Both choices tell an agent where to look first when it designs a workflow. They do not change who can read the cards."
+
+msgid "react.knowledge.belongs_project"
+msgstr "A project"
+
+msgid "react.knowledge.belongs_to"
+msgstr "What it belongs to"
+
+msgid "react.knowledge.belongs_workspace"
+msgstr "A workspace"
+
+msgid "react.knowledge.bring_back"
+msgstr "Bring back"
+
+msgid "react.knowledge.bring_back_name"
+msgstr "Bring back {name}"
+
+msgid "react.knowledge.cancel"
+msgstr "Cancel"
+
+msgid "react.knowledge.card"
+msgstr "Card"
+
+msgid "react.knowledge.card_actions"
+msgstr "Actions for this card"
+
+msgid "react.knowledge.card_conflict"
+msgstr "Published again since"
+
+msgid "react.knowledge.card_incomplete"
+msgstr "Not complete"
+
+msgid "react.knowledge.card_text"
+msgstr "Text"
+
+msgid "react.knowledge.card_text_helper"
+msgstr "Write the whole rule, with numbers and exceptions. An assistant answers from this text."
+
+msgid "react.knowledge.card_title"
+msgstr "Title"
+
+msgid "react.knowledge.card_title_example"
+msgstr "Stay with a dog"
+
+msgid "react.knowledge.card_total"
+msgstr "Cards: {count}"
+
+msgid "react.knowledge.cards"
+msgstr "Cards"
+
+msgid "react.knowledge.categories"
+msgstr "Categories"
+
+msgid "react.knowledge.category"
+msgstr "Category"
+
+msgid "react.knowledge.category_helper"
+msgstr "Separate with commas. A slash makes a subcategory: Trips / Italy."
+
+msgid "react.knowledge.change_changed"
+msgstr "Changed"
+
+msgid "react.knowledge.change_new"
+msgstr "New"
+
+msgid "react.knowledge.change_none"
+msgstr "No changes"
+
+msgid "react.knowledge.change_type"
+msgstr "Change the type"
+
+msgid "react.knowledge.change_type_consequence"
+msgstr "The values of these fields disappear from this card: {fields}. They are kept and return if you choose the type “{name}” again."
+
+msgid "react.knowledge.change_type_question"
+msgstr "Change the type of this card?"
+
+msgid "react.knowledge.check_this"
+msgstr "Check this"
+
+msgid "react.knowledge.choose_base"
+msgstr "Where should the card go?"
+
+msgid "react.knowledge.choose_card"
+msgstr "Choose a card"
+
+msgid "react.knowledge.choose_kind"
+msgstr "Choose a kind"
+
+msgid "react.knowledge.choose_workflow"
+msgstr "Choose a workflow"
+
+msgid "react.knowledge.compare"
+msgstr "Compare with the published version"
+
+msgid "react.knowledge.confirm_kind"
+msgstr "Add this kind"
+
+msgid "react.knowledge.conflict_detail"
+msgstr "Below is what your version changes in the published text. Take over what is missing, then save or publish again."
+
+msgid "react.knowledge.conflict_title"
+msgstr "This card was published again after you started"
+
+msgid "react.knowledge.create"
+msgstr "Create"
+
+msgid "react.knowledge.create_card"
+msgstr "Create card"
+
+msgid "react.knowledge.current"
+msgstr "current"
+
+msgid "react.knowledge.delete"
+msgstr "Delete"
+
+msgid "react.knowledge.delete_base"
+msgstr "Delete knowledge base"
+
+msgid "react.knowledge.delete_base_consequence"
+msgstr "All {count} cards, their history and drafts are erased, also from backups that are restored later. To keep the text, export it first."
+
+msgid "react.knowledge.delete_base_question"
+msgstr "Delete “{name}”?"
+
+msgid "react.knowledge.delete_card"
+msgstr "Delete card"
+
+msgid "react.knowledge.delete_card_consequence"
+msgstr "The card and its whole history are erased, also from backups that are restored later."
+
+msgid "react.knowledge.delete_card_files"
+msgstr "Delete its documents too, they can hold the same personal data: {names}"
+
+msgid "react.knowledge.delete_card_question"
+msgstr "Delete “{name}”?"
+
+msgid "react.knowledge.delete_card_shared"
+msgstr "These documents stay, because other cards need them: {names}"
+
+msgid "react.knowledge.delete_file"
+msgstr "Delete document"
+
+msgid "react.knowledge.delete_file_consequence"
+msgstr "All its versions are removed. {count} cards were made from it: they stay and say that the document was removed."
+
+msgid "react.knowledge.delete_file_question"
+msgstr "Delete “{name}”?"
+
+msgid "react.knowledge.delete_kind"
+msgstr "Delete kind"
+
+msgid "react.knowledge.delete_kind_consequence"
+msgstr "No card has a link of this kind now. You can create it again later."
+
+msgid "react.knowledge.delete_kind_question"
+msgstr "Delete the kind “{name}”?"
+
+msgid "react.knowledge.delete_type"
+msgstr "Delete type"
+
+msgid "react.knowledge.delete_type_consequence"
+msgstr "No card has this type now. Its fields and the settings of its list are deleted."
+
+msgid "react.knowledge.delete_type_question"
+msgstr "Delete the type “{name}”?"
+
+msgid "react.knowledge.deleting"
+msgstr "Deleting…"
+
+msgid "react.knowledge.descending"
+msgstr "From Z to A, largest or latest first"
+
+msgid "react.knowledge.description"
+msgstr "Prices, services and rules of your company in one place. ChatGPT, Claude and the workflow builder read the same cards."
+
+msgid "react.knowledge.differences"
+msgstr "Differences"
+
+msgid "react.knowledge.discard"
+msgstr "Discard draft"
+
+msgid "react.knowledge.discard_consequence"
+msgstr "What is written in this draft is lost. Published cards do not change."
+
+msgid "react.knowledge.discard_question"
+msgstr "Discard this draft?"
+
+msgid "react.knowledge.discarding"
+msgstr "Discarding…"
+
+msgid "react.knowledge.dismiss"
+msgstr "Dismiss"
+
+msgid "react.knowledge.document"
+msgstr "Document"
+
+msgid "react.knowledge.document_date"
+msgstr "Date of the document, if it has one"
+
+msgid "react.knowledge.document_day"
+msgstr "Dated"
+
+msgid "react.knowledge.documents"
+msgstr "Documents"
+
+msgid "react.knowledge.draft"
+msgstr "Draft"
+
+msgid "react.knowledge.draft_by"
+msgstr "Draft by {name}"
+
+msgid "react.knowledge.draft_by_assistant"
+msgstr "Prepared by an assistant for {name}. Check every number before you publish."
+
+msgid "react.knowledge.draft_of"
+msgstr "Draft with {count} cards"
+
+msgid "react.knowledge.edit"
+msgstr "Edit"
+
+msgid "react.knowledge.editor_detail"
+msgstr "One price, service or rule per card is easiest to find."
+
+msgid "react.knowledge.entity_type"
+msgstr "Type"
+
+msgid "react.knowledge.error_archived"
+msgstr "This knowledge base is archived."
+
+msgid "react.knowledge.error_base"
+msgstr "This knowledge base does not exist, or you do not have access to it."
+
+msgid "react.knowledge.error_card"
+msgstr "This card does not exist."
+
+msgid "react.knowledge.error_conflict"
+msgstr "Someone published another version while you were editing. Check the differences and publish again."
+
+msgid "react.knowledge.error_cursor"
+msgstr "This list is out of date. Reload the page."
+
+msgid "react.knowledge.error_draft"
+msgstr "This draft does not exist, or it belongs to someone else."
+
+msgid "react.knowledge.error_draft_changed"
+msgstr "The draft has changed since you opened it. Reload the page and check it again."
+
+msgid "react.knowledge.error_draft_closed"
+msgstr "This draft was already published or discarded."
+
+msgid "react.knowledge.error_file"
+msgstr "This document does not exist any more."
+
+msgid "react.knowledge.error_file_admins"
+msgstr "Only administrators can open this document."
+
+msgid "react.knowledge.error_file_close"
+msgstr "This base already has this document as “{name}”, and everybody who reads the base can open it. Ask an administrator to close it."
+
+msgid "react.knowledge.error_file_empty"
+msgstr "This file is empty."
+
+msgid "react.knowledge.error_file_large"
+msgstr "This file is too large."
+
+msgid "react.knowledge.error_file_name"
+msgstr "Rename the file: its name has characters that are not allowed."
+
+msgid "react.knowledge.error_file_storage"
+msgstr "The file could not be stored. Try again."
+
+msgid "react.knowledge.error_file_type"
+msgstr "Files of this type cannot be stored here."
+
+msgid "react.knowledge.error_file_unsafe"
+msgstr "This archive is not safe to store."
+
+msgid "react.knowledge.error_file_version"
+msgstr "Only an administrator adds a newer version of a document."
+
+msgid "react.knowledge.error_incomplete"
+msgstr "Some cards are not complete, so nothing was published."
+
+msgid "react.knowledge.error_incomplete_card"
+msgstr "Fill in the marked fields to publish this card."
+
+msgid "react.knowledge.error_invalid"
+msgstr "Check the marked fields."
+
+msgid "react.knowledge.error_kind"
+msgstr "This kind of link does not exist."
+
+msgid "react.knowledge.error_kind_changed"
+msgstr "Someone changed this kind of link while you were editing. Reload the page and make your change again."
+
+msgid "react.knowledge.error_kind_in_use"
+msgstr "Cards, or their older versions, have links of this kind, so it stays. You can stop offering it for new links."
+
+msgid "react.knowledge.error_not_recorded"
+msgstr "This read could not be recorded, so it was refused. Try again."
+
+msgid "react.knowledge.error_type"
+msgstr "This type does not exist."
+
+msgid "react.knowledge.error_type_changed"
+msgstr "Someone changed this type while you were editing. Reload the page and make your change again."
+
+msgid "react.knowledge.error_type_in_use"
+msgstr "Cards still have this type. Give them another type first."
+
+msgid "react.knowledge.error_unknown"
+msgstr "Something went wrong. Try again."
+
+msgid "react.knowledge.error_withdrawn"
+msgstr "This card was withdrawn and is no longer published."
+
+msgid "react.knowledge.export_csv"
+msgstr "Export as CSV"
+
+msgid "react.knowledge.export_markdown"
+msgstr "Export as Markdown"
+
+msgid "react.knowledge.field_choice"
+msgstr "One of a list"
+
+msgid "react.knowledge.field_choices"
+msgstr "Several of a list"
+
+msgid "react.knowledge.field_date"
+msgstr "Date"
+
+msgid "react.knowledge.field_email"
+msgstr "Email"
+
+msgid "react.knowledge.field_filter"
+msgstr "Cards can be filtered by this field"
+
+msgid "react.knowledge.field_group"
+msgstr "Group of fields"
+
+msgid "react.knowledge.field_import_key"
+msgstr "This field tells cards apart when a file is imported, like a product code"
+
+msgid "react.knowledge.field_in_cards"
+msgstr "{field}: {count} cards"
+
+msgid "react.knowledge.field_kind"
+msgstr "What goes in"
+
+msgid "react.knowledge.field_link"
+msgstr "Link"
+
+msgid "react.knowledge.field_long_text"
+msgstr "Long text"
+
+msgid "react.knowledge.field_meaning"
+msgstr "Cards are found by the meaning of this field"
+
+msgid "react.knowledge.field_more"
+msgstr "Search, sorting and import"
+
+msgid "react.knowledge.field_name"
+msgstr "Field name"
+
+msgid "react.knowledge.field_name_example"
+msgstr "City"
+
+msgid "react.knowledge.field_number"
+msgstr "Number"
+
+msgid "react.knowledge.field_options"
+msgstr "Choices, one per line"
+
+msgid "react.knowledge.field_required"
+msgstr "Must be filled in before a card is published"
+
+msgid "react.knowledge.field_rows"
+msgstr "Rows of a table"
+
+msgid "react.knowledge.field_search"
+msgstr "Cards are found by the words in this field"
+
+msgid "react.knowledge.field_sort"
+msgstr "Cards can be sorted by this field"
+
+msgid "react.knowledge.field_text"
+msgstr "Text"
+
+msgid "react.knowledge.field_unnamed"
+msgstr "New field"
+
+msgid "react.knowledge.field_yes_no"
+msgstr "Yes or no"
+
+msgid "react.knowledge.fields"
+msgstr "Fields"
+
+msgid "react.knowledge.fields_detail"
+msgstr "Every card already has a title, a text, sources, categories and tags. Add only what this type has besides them."
+
+msgid "react.knowledge.fields_inside"
+msgstr "Fields inside"
+
+msgid "react.knowledge.file_actions"
+msgstr "Actions for {name}"
+
+msgid "react.knowledge.file_cards"
+msgstr "Cards made from this document"
+
+msgid "react.knowledge.file_cards_detail"
+msgstr "Cards of an earlier version may need an update. An assistant can read the newest version and prepare a draft."
+
+msgid "react.knowledge.file_is_open"
+msgstr "Everybody who reads this base can open the document"
+
+msgid "react.knowledge.file_is_open_detail"
+msgstr "A document often holds more than its card, for example a purchase price. Check it before you upload."
+
+msgid "react.knowledge.file_only_admins"
+msgstr "Let only administrators open it"
+
+msgid "react.knowledge.file_open_to_readers"
+msgstr "Let all readers open it"
+
+msgid "react.knowledge.file_present"
+msgstr "This base already has this document"
+
+msgid "react.knowledge.file_present_admins"
+msgstr "Only administrators can open it."
+
+msgid "react.knowledge.file_present_closed"
+msgstr "It was open to every reader. Now only administrators can open it."
+
+msgid "react.knowledge.file_present_detail"
+msgstr "It is “{name}”, version {number}. It was not stored again."
+
+msgid "react.knowledge.file_present_ok"
+msgstr "Continue"
+
+msgid "react.knowledge.file_present_open"
+msgstr "Everybody who reads this base can open it."
+
+msgid "react.knowledge.files_detail"
+msgstr "The originals the cards were made from. A version is kept while a card, one of its kept versions or a draft refers to it. A document no card ever used is removed after {days} days."
+
+msgid "react.knowledge.files_size"
+msgstr "They take {total}: earlier versions {earlier}, not used {unused}."
+
+msgid "react.knowledge.filter_cards"
+msgstr "Filter cards by words in the title or text"
+
+msgid "react.knowledge.filter_placeholder"
+msgstr "Words in the title or text"
+
+msgid "react.knowledge.first_and_more"
+msgstr "{title} and {count} more"
+
+msgid "react.knowledge.first_hour"
+msgstr "Fill it in an hour"
+
+msgid "react.knowledge.first_hour_detail"
+msgstr "Attach your price list, contracts or rules to ChatGPT or Claude connected to Flow Steward, and send this request. The cards arrive here as a draft for you to check."
+
+msgid "react.knowledge.first_hour_prompt"
+msgstr "Read the documents I attach and prepare cards for the Flow Steward knowledge base “{name}”. Make one card per price, service or rule: a short clear title, the full rule in the text, and the document it comes from as the source. Write only what the documents say. If the knowledge base has card types, use them and fill in their fields; leave empty what the documents do not say. If two documents disagree, make both cards and link them as contradicting. Save the cards as one draft with the knowledge_save_draft tool. Do not publish: I will check the draft and publish it myself."
+
+msgid "react.knowledge.first_hour_request"
+msgstr "Request for the assistant"
+
+msgid "react.knowledge.first_link"
+msgstr "Link"
+
+msgid "react.knowledge.hide_kind"
+msgstr "Do not offer this kind for new links"
+
+msgid "react.knowledge.hide_kind_helper"
+msgstr "Links that already have it stay. Links now: {count}"
+
+msgid "react.knowledge.hide_values"
+msgstr "Hide the values"
+
+msgid "react.knowledge.hide_values_consequence"
+msgstr "Cards with values in these fields: {count}. The values disappear from the cards, search, exports and assistants. They are kept and return if you bring the field back."
+
+msgid "react.knowledge.hide_values_question"
+msgstr "Remove fields that have values?"
+
+msgid "react.knowledge.history"
+msgstr "History"
+
+msgid "react.knowledge.history_detail"
+msgstr "Published versions, newest first."
+
+msgid "react.knowledge.how_far"
+msgstr "How far"
+
+msgid "react.knowledge.in_project"
+msgstr "Project: {name}"
+
+msgid "react.knowledge.in_use"
+msgstr "In use"
+
+msgid "react.knowledge.in_workspace"
+msgstr "Workspace: {name}"
+
+msgid "react.knowledge.is_archived"
+msgstr "This knowledge base is archived"
+
+msgid "react.knowledge.is_archived_detail"
+msgstr "Nobody can find or read its cards, here or through an assistant. An administrator can bring it back."
+
+msgid "react.knowledge.kept"
+msgstr "Kept"
+
+msgid "react.knowledge.kind_built_in"
+msgstr "Built in"
+
+msgid "react.knowledge.kind_catalogue"
+msgstr "Catalogue"
+
+msgid "react.knowledge.kind_catalogue_detail"
+msgstr "many similar cards, such as products or suppliers. An agent uses the types and fields, and opens a card only when you name it."
+
+msgid "react.knowledge.kind_connects"
+msgstr "Connects"
+
+msgid "react.knowledge.kind_detail"
+msgstr "Say how the link reads from both cards and what it means."
+
+msgid "react.knowledge.kind_from"
+msgstr "Cards that have the link"
+
+msgid "react.knowledge.kind_general"
+msgstr "General knowledge"
+
+msgid "react.knowledge.kind_general_detail"
+msgstr "prices, rules, services and terms. An agent reads the cards before it designs a workflow."
+
+msgid "react.knowledge.kind_hidden"
+msgstr "Hidden"
+
+msgid "react.knowledge.kind_links"
+msgstr "Links"
+
+msgid "react.knowledge.kind_meaning"
+msgstr "What it means"
+
+msgid "react.knowledge.kind_meaning_example"
+msgstr "The screw we take most often for this board. Others can fit too."
+
+msgid "react.knowledge.kind_meaning_helper"
+msgstr "ChatGPT and Claude read this before they answer from a link or suggest a new one."
+
+msgid "react.knowledge.kind_name_example"
+msgstr "Usually fixed with"
+
+msgid "react.knowledge.kind_name_helper"
+msgstr "As it reads on the card that has the link: this board is usually fixed with this screw."
+
+msgid "react.knowledge.kind_reverse"
+msgstr "From the other card"
+
+msgid "react.knowledge.kind_reverse_example"
+msgstr "Used to fix"
+
+msgid "react.knowledge.kind_reverse_helper"
+msgstr "As it reads on the other card. Leave it empty if it is the same."
+
+msgid "react.knowledge.kind_system"
+msgstr "System description"
+
+msgid "react.knowledge.kind_system_detail"
+msgstr "how a CRM, a shop or another system works. An agent reads the cards before it designs a workflow for it."
+
+msgid "react.knowledge.kind_to"
+msgstr "Cards it leads to"
+
+msgid "react.knowledge.kind_which_cards"
+msgstr "Which cards it connects"
+
+msgid "react.knowledge.kind_which_cards_detail"
+msgstr "Choose card types, and only fitting cards are offered for a link. Leave it empty to allow any card."
+
+msgid "react.knowledge.language"
+msgstr "Language of the cards"
+
+msgid "react.knowledge.leave_body"
+msgstr "What you changed in this card will be lost."
+
+msgid "react.knowledge.leave_kind_body"
+msgstr "What you changed in this kind of link will be lost."
+
+msgid "react.knowledge.leave_title"
+msgstr "Leave without saving?"
+
+msgid "react.knowledge.leave_type_body"
+msgstr "What you changed in this type will be lost."
+
+msgid "react.knowledge.linked_card"
+msgstr "Linked card"
+
+msgid "react.knowledge.linked_directly"
+msgstr "Linked directly"
+
+msgid "react.knowledge.linked_gone"
+msgstr "The card these links start from is not available"
+
+msgid "react.knowledge.linked_only"
+msgstr "Only linked cards"
+
+msgid "react.knowledge.linked_through"
+msgstr "Through one card between them"
+
+msgid "react.knowledge.linked_to_card"
+msgstr "Only cards linked to:"
+
+msgid "react.knowledge.links"
+msgstr "Links to other cards"
+
+msgid "react.knowledge.list"
+msgstr "List"
+
+msgid "react.knowledge.list_columns"
+msgstr "Columns"
+
+msgid "react.knowledge.list_columns_helper"
+msgstr "The title is always the first column."
+
+msgid "react.knowledge.list_detail"
+msgstr "This is how people see all cards of this type. You can leave it as it is."
+
+msgid "react.knowledge.list_direction"
+msgstr "Direction"
+
+msgid "react.knowledge.list_filters"
+msgstr "Filters"
+
+msgid "react.knowledge.list_filters_helper"
+msgstr "What people can narrow the list by."
+
+msgid "react.knowledge.list_sort"
+msgstr "Order of the cards"
+
+msgid "react.knowledge.loading_base"
+msgstr "Opening the knowledge base"
+
+msgid "react.knowledge.loading_bases"
+msgstr "Opening company knowledge"
+
+msgid "react.knowledge.loading_card"
+msgstr "Opening the card"
+
+msgid "react.knowledge.loading_draft"
+msgstr "Opening the draft"
+
+msgid "react.knowledge.loading_files"
+msgstr "Opening the documents"
+
+msgid "react.knowledge.loading_history"
+msgstr "Opening the history"
+
+msgid "react.knowledge.loading_more"
+msgstr "Loading…"
+
+msgid "react.knowledge.meaning_applies_to"
+msgstr "The rule or price on this card holds for the other card."
+
+msgid "react.knowledge.meaning_contradicts"
+msgstr "The two cards disagree. Assistants show both and ask which one is right."
+
+msgid "react.knowledge.meaning_part_of"
+msgstr "What this card describes belongs to the other card."
+
+msgid "react.knowledge.meaning_related"
+msgstr "The other card is worth reading too."
+
+msgid "react.knowledge.more"
+msgstr "Validity and links"
+
+msgid "react.knowledge.my_drafts"
+msgstr "Your drafts"
+
+msgid "react.knowledge.needs_attention"
+msgstr "Needs attention"
+
+msgid "react.knowledge.new_base"
+msgstr "New knowledge base"
+
+msgid "react.knowledge.new_card"
+msgstr "New card"
+
+msgid "react.knowledge.new_relation_kind"
+msgstr "New kind of link"
+
+msgid "react.knowledge.new_type"
+msgstr "New type"
+
+msgid "react.knowledge.no"
+msgstr "No"
+
+msgid "react.knowledge.no_base_match"
+msgstr "No knowledge bases match"
+
+msgid "react.knowledge.no_bases"
+msgstr "No knowledge bases yet"
+
+msgid "react.knowledge.no_bases_admin"
+msgstr "Create one for prices, services or rules, and fill it with cards."
+
+msgid "react.knowledge.no_bases_reader"
+msgstr "An administrator has not opened a knowledge base for you yet."
+
+msgid "react.knowledge.no_cards"
+msgstr "No cards yet"
+
+msgid "react.knowledge.no_differences"
+msgstr "There are no differences."
+
+msgid "react.knowledge.no_files"
+msgstr "No documents yet"
+
+msgid "react.knowledge.no_files_detail"
+msgstr "Add one here or on a card. An assistant and a workflow add theirs together with the cards."
+
+msgid "react.knowledge.no_match"
+msgstr "No cards match"
+
+msgid "react.knowledge.no_type"
+msgstr "No type"
+
+msgid "react.knowledge.no_types"
+msgstr "No types yet"
+
+msgid "react.knowledge.no_types_detail"
+msgstr "Cards work without a type too: then they have a title and a text."
+
+msgid "react.knowledge.not_filled"
+msgstr "Not filled in"
+
+msgid "react.knowledge.nothing_found"
+msgstr "Nothing found"
+
+msgid "react.knowledge.nothing_found_detail"
+msgstr "The knowledge base has no answer yet. Administrators see this question and can add a card."
+
+msgid "react.knowledge.nothing_found_inside"
+msgstr "There is nothing about this in the part you chose. Remove the filters to search the whole knowledge base."
+
+msgid "react.knowledge.notice_expired"
+msgstr "No longer valid"
+
+msgid "react.knowledge.notice_newer_source"
+msgstr "A newer version of its document exists"
+
+msgid "react.knowledge.notice_not_yet"
+msgstr "Not valid yet"
+
+msgid "react.knowledge.notice_review"
+msgstr "Due for review"
+
+msgid "react.knowledge.open_card"
+msgstr "Open the card"
+
+msgid "react.knowledge.open_consequence"
+msgstr "Every employee will be able to read all published cards, here and through ChatGPT and Claude."
+
+msgid "react.knowledge.open_current"
+msgstr "Open the current version"
+
+msgid "react.knowledge.open_linked_list"
+msgstr "Open as a list"
+
+msgid "react.knowledge.open_provider_settings"
+msgstr "Open Chat Models"
+
+msgid "react.knowledge.open_question"
+msgstr "Open “{name}” to all employees?"
+
+msgid "react.knowledge.open_to_all"
+msgstr "Open to all employees"
+
+msgid "react.knowledge.own_connection"
+msgstr "This connection is yours alone. Whoever uses it reads everything you can, including knowledge bases only administrators may open. Colleagues connect with their own Flow Steward accounts."
+
+msgid "react.knowledge.own_copies"
+msgstr "Files are stored on this server"
+
+msgid "react.knowledge.own_copies_detail"
+msgstr "A backup of Flow Steward copies the database, not the files. Set up a separate copy of the files."
+
+msgid "react.knowledge.own_copies_link"
+msgstr "How to do it"
+
+msgid "react.knowledge.owner"
+msgstr "Responsible person"
+
+msgid "react.knowledge.owner_author"
+msgstr "The author"
+
+msgid "react.knowledge.owner_cannot_read"
+msgstr "The responsible person cannot read this base"
+
+msgid "react.knowledge.owner_cannot_read_detail"
+msgstr "Choose another person in the settings, or change who can read it."
+
+msgid "react.knowledge.owner_helper"
+msgstr "Keeps the cards up to date. This does not give access."
+
+msgid "react.knowledge.owner_me"
+msgstr "Me"
+
+msgid "react.knowledge.page"
+msgstr "Page"
+
+msgid "react.knowledge.page_of"
+msgstr "Page of {name}"
+
+msgid "react.knowledge.place_deleted"
+msgstr "Deleted place"
+
+msgid "react.knowledge.place_missing"
+msgstr "The workspace or project of this knowledge base was deleted"
+
+msgid "react.knowledge.place_missing_detail"
+msgstr "The cards are kept. Open the settings and choose what the knowledge base belongs to now."
+
+msgid "react.knowledge.privacy_assistants"
+msgstr "ChatGPT, Claude and other connected assistants can receive what the person who asks can read here. Workflow steps can pass it to the AI models you set up."
+
+msgid "react.knowledge.privacy_openai"
+msgstr "Search by meaning is on: the text of published cards is sent to OpenAI in the background, even when only administrators can read the base."
+
+msgid "react.knowledge.privacy_title"
+msgstr "Where this text can go"
+
+msgid "react.knowledge.problem_choice"
+msgstr "Choose from the list."
+
+msgid "react.knowledge.problem_date"
+msgstr "Enter a date."
+
+msgid "react.knowledge.problem_duplicate"
+msgstr "This name is already used."
+
+msgid "react.knowledge.problem_email"
+msgstr "Enter an email address."
+
+msgid "react.knowledge.problem_in_row"
+msgstr "Row {row}, {field}: {problem}"
+
+msgid "react.knowledge.problem_kind_in_use"
+msgstr "Cards already have values here, so the kind stays. Add a new field instead."
+
+msgid "react.knowledge.problem_link_kind"
+msgstr "This kind of link is not used any more. Choose another one."
+
+msgid "react.knowledge.problem_link_proposed"
+msgstr "This kind of link is new. An administrator has to add it first, or you can choose another one."
+
+msgid "react.knowledge.problem_link_type"
+msgstr "This kind of link connects cards of other types. Choose another card or another kind."
+
+msgid "react.knowledge.problem_meaning"
+msgstr "Say what the link means."
+
+msgid "react.knowledge.problem_name"
+msgstr "Enter a name."
+
+msgid "react.knowledge.problem_not_found"
+msgstr "This card is no longer available."
+
+msgid "react.knowledge.problem_number"
+msgstr "Enter a number."
+
+msgid "react.knowledge.problem_options"
+msgstr "Write at least one choice."
+
+msgid "react.knowledge.problem_required"
+msgstr "Fill this in to publish."
+
+msgid "react.knowledge.problem_sub_fields"
+msgstr "Add at least one field inside."
+
+msgid "react.knowledge.problem_too_long"
+msgstr "This text is too long."
+
+msgid "react.knowledge.problem_url"
+msgstr "Enter a link that starts with http:// or https://."
+
+msgid "react.knowledge.problem_valid_to"
+msgstr "The end date is before the start date."
+
+msgid "react.knowledge.proposed_kind"
+msgstr "New kind of link: {name}"
+
+msgid "react.knowledge.proposed_kind_detail"
+msgstr "None of your kinds of links fitted, so this one is proposed. Decide before you publish. Links in this draft: {count}"
+
+msgid "react.knowledge.proposed_kind_waits"
+msgstr "An administrator decides about it when they check this draft. Links in this draft: {count}"
+
+msgid "react.knowledge.publish"
+msgstr "Publish"
+
+msgid "react.knowledge.publish_again"
+msgstr "Publish again"
+
+msgid "react.knowledge.publish_all"
+msgstr "Publish {count} cards"
+
+msgid "react.knowledge.publish_selected"
+msgstr "Publish selected ({count})"
+
+msgid "react.knowledge.publish_selected_consequence"
+msgstr "Everyone who can read these knowledge bases will see the new text at once."
+
+msgid "react.knowledge.publish_selected_question"
+msgstr "Publish {count} drafts?"
+
+msgid "react.knowledge.publish_version"
+msgstr "Publish this version again"
+
+msgid "react.knowledge.published_on"
+msgstr "Published {date}, version {revision}"
+
+msgid "react.knowledge.publishing"
+msgstr "Publishing…"
+
+msgid "react.knowledge.question"
+msgstr "Question"
+
+msgid "react.knowledge.relation_applies_to"
+msgstr "Condition for"
+
+msgid "react.knowledge.relation_contradicts"
+msgstr "Contradicts"
+
+msgid "react.knowledge.relation_has_condition"
+msgstr "Condition"
+
+msgid "react.knowledge.relation_has_part"
+msgstr "Contains"
+
+msgid "react.knowledge.relation_kind"
+msgstr "How it is linked"
+
+msgid "react.knowledge.relation_kind_one"
+msgstr "Kind of link"
+
+msgid "react.knowledge.relation_kinds"
+msgstr "Kinds of links"
+
+msgid "react.knowledge.relation_kinds_detail"
+msgstr "Cards can be linked to each other, and you decide what a link says. For example, a board is usually fixed with a certain screw, or a walk suits a group of guests. Everyone who reads knowledge sees these names."
+
+msgid "react.knowledge.relation_part_of"
+msgstr "Part of"
+
+msgid "react.knowledge.relation_related"
+msgstr "Related to"
+
+msgid "react.knowledge.remove"
+msgstr "Remove"
+
+msgid "react.knowledge.remove_field"
+msgstr "Remove field"
+
+msgid "react.knowledge.remove_from_draft"
+msgstr "Remove {name} from the draft"
+
+msgid "react.knowledge.remove_name"
+msgstr "Remove {name}"
+
+msgid "react.knowledge.removed"
+msgstr "Removed:"
+
+msgid "react.knowledge.removed_fields"
+msgstr "Removed fields"
+
+msgid "react.knowledge.removed_fields_helper"
+msgstr "Nobody sees their values, but they are kept. Bring a field back and its values return."
+
+msgid "react.knowledge.replaced"
+msgstr "This version of the card was replaced"
+
+msgid "react.knowledge.replaced_detail"
+msgstr "The answer you followed was based on an older text. Check the current one."
+
+msgid "react.knowledge.report"
+msgstr "Report an error"
+
+msgid "react.knowledge.report_sent"
+msgstr "Thank you. An administrator will see your message."
+
+msgid "react.knowledge.reported_by"
+msgstr "Reported by"
+
+msgid "react.knowledge.reports"
+msgstr "Reported errors ({count})"
+
+msgid "react.knowledge.required"
+msgstr "Required"
+
+msgid "react.knowledge.resolved"
+msgstr "Resolved"
+
+msgid "react.knowledge.results"
+msgstr "Search results"
+
+msgid "react.knowledge.return"
+msgstr "Return"
+
+msgid "react.knowledge.return_comment"
+msgstr "What should the author change?"
+
+msgid "react.knowledge.return_detail"
+msgstr "The author sees your comment and can send the draft again."
+
+msgid "react.knowledge.return_draft"
+msgstr "Return the draft to {name}"
+
+msgid "react.knowledge.returned_with"
+msgstr "The administrator returned this draft"
+
+msgid "react.knowledge.review"
+msgstr "Review"
+
+msgid "react.knowledge.review_by"
+msgstr "Check by"
+
+msgid "react.knowledge.review_helper"
+msgstr "After this day the card is marked for review."
+
+msgid "react.knowledge.runs"
+msgstr "Used in runs"
+
+msgid "react.knowledge.runs_more"
+msgstr "Only the latest runs are shown."
+
+msgid "react.knowledge.same_name"
+msgstr "This base already has “{name}” with other content"
+
+msgid "react.knowledge.same_name_other"
+msgstr "It is another document"
+
+msgid "react.knowledge.same_name_version"
+msgstr "It is a newer version of that document"
+
+msgid "react.knowledge.same_name_version_admin"
+msgstr "It is a newer version of that document (only an administrator adds it)"
+
+msgid "react.knowledge.save"
+msgstr "Save"
+
+msgid "react.knowledge.save_card"
+msgstr "Save card"
+
+msgid "react.knowledge.save_draft"
+msgstr "Save draft"
+
+msgid "react.knowledge.save_kind"
+msgstr "Save kind"
+
+msgid "react.knowledge.save_type"
+msgstr "Save type"
+
+msgid "react.knowledge.saving"
+msgstr "Saving…"
+
+msgid "react.knowledge.search"
+msgstr "Search"
+
+msgid "react.knowledge.search_inside"
+msgstr "Search only inside"
+
+msgid "react.knowledge.search_label"
+msgstr "Ask the knowledge base"
+
+msgid "react.knowledge.search_placeholder"
+msgstr "For example: can guests bring a dog?"
+
+msgid "react.knowledge.search_unavailable_detail"
+msgstr "Cards were found by words and links. An administrator can check the provider and its key in Settings, Chat Models."
+
+msgid "react.knowledge.searching"
+msgstr "Searching…"
+
+msgid "react.knowledge.second_link"
+msgstr "Then"
+
+msgid "react.knowledge.select"
+msgstr "Select {name}"
+
+msgid "react.knowledge.semantic_indexing"
+msgstr "New cards are being prepared for search by meaning."
+
+msgid "react.knowledge.semantic_off"
+msgstr "Search by meaning is off"
+
+msgid "react.knowledge.semantic_off_detail"
+msgstr "Cards are found by words and links. To also find them by meaning, choose a provider for semantic search."
+
+msgid "react.knowledge.semantic_unavailable"
+msgstr "Search by meaning does not work now"
+
+msgid "react.knowledge.semantic_unavailable_detail"
+msgstr "Check the provider and its key. Until then cards are found by words and links."
+
+msgid "react.knowledge.send"
+msgstr "Send"
+
+msgid "react.knowledge.sending"
+msgstr "Sending…"
+
+msgid "react.knowledge.settings_files"
+msgstr "Its documents take {size}."
+
+msgid "react.knowledge.settings_saved"
+msgstr "Settings saved."
+
+msgid "react.knowledge.show_all"
+msgstr "Show all"
+
+msgid "react.knowledge.show_all_cards"
+msgstr "Show all cards"
+
+msgid "react.knowledge.show_all_linked"
+msgstr "Show all: {count}"
+
+msgid "react.knowledge.show_all_linked_in"
+msgstr "Show all in “{base}”: {count}"
+
+msgid "react.knowledge.show_archived"
+msgstr "Show archived"
+
+msgid "react.knowledge.show_more"
+msgstr "Show more"
+
+msgid "react.knowledge.size"
+msgstr "Size"
+
+msgid "react.knowledge.some_not_published"
+msgstr "Some drafts were not published"
+
+msgid "react.knowledge.source_added"
+msgstr "Added by {name}, {date}, {way}"
+
+msgid "react.knowledge.source_admins"
+msgstr "Opened only by administrators"
+
+msgid "react.knowledge.source_example"
+msgstr "Price list 2027"
+
+msgid "react.knowledge.source_link"
+msgstr "Link"
+
+msgid "react.knowledge.source_name"
+msgstr "Document or person"
+
+msgid "react.knowledge.source_newer"
+msgstr "Version {number} exists"
+
+msgid "react.knowledge.source_open_newer"
+msgstr "Open it"
+
+msgid "react.knowledge.source_page"
+msgstr "page {number}"
+
+msgid "react.knowledge.source_removed"
+msgstr "The document was removed"
+
+msgid "react.knowledge.source_row"
+msgstr "row {number}"
+
+msgid "react.knowledge.source_sheet"
+msgstr "sheet {name}"
+
+msgid "react.knowledge.source_version"
+msgstr "version {number}"
+
+msgid "react.knowledge.sources"
+msgstr "Sources"
+
+msgid "react.knowledge.status"
+msgstr "Status"
+
+msgid "react.knowledge.status_open"
+msgstr "Not sent"
+
+msgid "react.knowledge.status_returned"
+msgstr "Returned to you"
+
+msgid "react.knowledge.status_submitted"
+msgstr "Waiting for review"
+
+msgid "react.knowledge.submit"
+msgstr "Send for review"
+
+msgid "react.knowledge.system_audience"
+msgstr "A system description often holds internal details. “Administrators only” suits it best."
+
+msgid "react.knowledge.tag"
+msgstr "Tag"
+
+msgid "react.knowledge.tags"
+msgstr "Tags"
+
+msgid "react.knowledge.tags_helper"
+msgstr "Separate with commas."
+
+msgid "react.knowledge.title"
+msgstr "Company knowledge"
+
+msgid "react.knowledge.transfer"
+msgstr "Hand over cards"
+
+msgid "react.knowledge.transfer_detail"
+msgstr "All cards of one person in this base get a new responsible person. The text does not change."
+
+msgid "react.knowledge.transfer_from"
+msgstr "Cards of"
+
+msgid "react.knowledge.transfer_to"
+msgstr "New responsible person"
+
+msgid "react.knowledge.transfer_unassigned"
+msgstr "Nobody (cards without a responsible person)"
+
+msgid "react.knowledge.transferred"
+msgstr "Cards handed over: {count}."
+
+msgid "react.knowledge.type_detail"
+msgstr "Name it, add its fields, and choose what the list of its cards shows."
+
+msgid "react.knowledge.type_name"
+msgstr "Type name"
+
+msgid "react.knowledge.type_name_detail"
+msgstr "What one card describes, in the singular."
+
+msgid "react.knowledge.type_name_example"
+msgstr "Supplier"
+
+msgid "react.knowledge.types"
+msgstr "Card types"
+
+msgid "react.knowledge.types_detail"
+msgstr "A type gives its cards their own fields and their own list. For example, a supplier has a city and a contract end date, and a product has a price."
+
+msgid "react.knowledge.unanswered"
+msgstr "Questions without an answer ({count})"
+
+msgid "react.knowledge.unanswered_detail"
+msgstr "What people and assistants asked in the last 30 days and no card or workflow could answer."
+
+msgid "react.knowledge.unarchive"
+msgstr "Bring back from archive"
+
+msgid "react.knowledge.unarchive_consequence"
+msgstr "The same people can find and read its cards again."
+
+msgid "react.knowledge.unarchive_question"
+msgstr "Bring “{name}” back?"
+
+msgid "react.knowledge.unarchived"
+msgstr "The knowledge base is available again."
+
+msgid "react.knowledge.unpublish"
+msgstr "Unpublish"
+
+msgid "react.knowledge.unpublish_consequence"
+msgstr "The card disappears from search, from lists and from old links at once. You can publish it again later."
+
+msgid "react.knowledge.unpublish_question"
+msgstr "Unpublish “{name}”?"
+
+msgid "react.knowledge.untitled"
+msgstr "Untitled"
+
+msgid "react.knowledge.unused_until"
+msgstr "Not used, removed after {date}"
+
+msgid "react.knowledge.updated"
+msgstr "Updated"
+
+msgid "react.knowledge.upload"
+msgstr "Upload"
+
+msgid "react.knowledge.uploading"
+msgstr "Uploading…"
+
+msgid "react.knowledge.use_existing_kind"
+msgstr "Or use one you have"
+
+msgid "react.knowledge.use_kind"
+msgstr "Use it instead"
+
+msgid "react.knowledge.valid_from"
+msgstr "Valid from"
+
+msgid "react.knowledge.valid_to"
+msgstr "Valid until"
+
+msgid "react.knowledge.version"
+msgstr "Version {revision}"
+
+msgid "react.knowledge.version_earlier"
+msgstr "{number}, earlier"
+
+msgid "react.knowledge.version_short"
+msgstr "Version"
+
+msgid "react.knowledge.via_assistant"
+msgstr "through an assistant"
+
+msgid "react.knowledge.via_hand"
+msgstr "by hand"
+
+msgid "react.knowledge.via_workflow"
+msgstr "by a workflow"
+
+msgid "react.knowledge.waiting"
+msgstr "Waiting for review ({count})"
+
+msgid "react.knowledge.what_is_wrong"
+msgstr "What is wrong"
+
+msgid "react.knowledge.what_it_holds"
+msgstr "What it holds"
+
+msgid "react.knowledge.which_cards"
+msgstr "Which cards to show"
+
+msgid "react.knowledge.which_project"
+msgstr "Which project"
+
+msgid "react.knowledge.which_workspace"
+msgstr "Which workspace"
+
+msgid "react.knowledge.who_reads"
+msgstr "Who can read"
+
+msgid "react.knowledge.withdrawn"
+msgstr "Unpublished cards ({count})"
+
+msgid "react.knowledge.words_only"
+msgstr "Search by meaning is not available for every card now, so cards were also found by words only."
+
+msgid "react.knowledge.workflow_access"
+msgstr "Use in workflows"
+
+msgid "react.knowledge.workflow_access_detail"
+msgstr "This applies to every workflow. A workflow still uses the base only in the steps where it was chosen."
+
+msgid "react.knowledge.workflow_deleted"
+msgstr "Deleted workflow ({id})"
+
+msgid "react.knowledge.workflows_closed"
+msgstr "Workflows cannot use this base yet"
+
+msgid "react.knowledge.workflows_closed_detail"
+msgstr "For now a workflow can use only a base that all employees can read. What a run reads is visible to everyone who sees the run."
+
+msgid "react.knowledge.workflows_read"
+msgstr "Workflows can read it"
+
+msgid "react.knowledge.workflows_read_detail"
+msgstr "search, open and list the published cards."
+
+msgid "react.knowledge.workflows_stop"
+msgstr "These workflows will stop working with this base"
+
+msgid "react.knowledge.workflows_update"
+msgstr "Workflows can update it"
+
+msgid "react.knowledge.workflows_update_detail"
+msgstr "save drafts and publish cards. A workflow that may only update never sees the text of a card."
+
+msgid "react.knowledge.workflows_using"
+msgstr "Workflows that use this base"
+
+msgid "react.knowledge.yes"
+msgstr "Yes"
+
+msgid "react.workflows.knowledge_action"
+msgstr "What to do"
+
+msgid "react.workflows.knowledge_any_type"
+msgstr "Not chosen"
+
+msgid "react.workflows.knowledge_base"
+msgstr "Knowledge base"
+
+msgid "react.workflows.knowledge_bases"
+msgstr "Knowledge bases"
+
+msgid "react.workflows.knowledge_card_id"
+msgstr "ID of the card"
+
+msgid "react.workflows.knowledge_card_key"
+msgstr "or its key"
+
+msgid "react.workflows.knowledge_cards"
+msgstr "Rows or cards to save"
+
+msgid "react.workflows.knowledge_cards_hint"
+msgstr "For example the rows of a Tabular feed step."
+
+msgid "react.workflows.knowledge_choose_base"
+msgstr "Choose a knowledge base"
+
+msgid "react.workflows.knowledge_column"
+msgstr "Column of the table"
+
+msgid "react.workflows.knowledge_columns_hint"
+msgstr "Say which column of the table goes where. The values are copied as they are, without a model."
+
+msgid "react.workflows.knowledge_draft"
+msgstr "Result of the Save Draft step"
+
+msgid "react.workflows.knowledge_get"
+msgstr "Get: read one card"
+
+msgid "react.workflows.knowledge_key_column"
+msgstr "Key that never changes"
+
+msgid "react.workflows.knowledge_limit"
+msgstr "At most this many cards"
+
+msgid "react.workflows.knowledge_list"
+msgstr "List: all cards that match"
+
+msgid "react.workflows.knowledge_none_detail"
+msgstr "Open a base under Company knowledge and allow it under “Use in workflows”."
+
+msgid "react.workflows.knowledge_none_read"
+msgstr "No knowledge base can be read by workflows"
+
+msgid "react.workflows.knowledge_none_update"
+msgstr "No knowledge base can be updated by workflows"
+
+msgid "react.workflows.knowledge_original"
+msgstr "Keep the file the rows came from"
+
+msgid "react.workflows.knowledge_original_file"
+msgstr "File of the run"
+
+msgid "react.workflows.knowledge_original_hint"
+msgstr "The cards then link to it. Everybody who reads the base can open the file. A file of the same name is stored as a newer version."
+
+msgid "react.workflows.knowledge_original_row"
+msgstr "Row of the first card"
+
+msgid "react.workflows.knowledge_original_row_hint"
+msgstr "Only when the step gets every row of the file in its order."
+
+msgid "react.workflows.knowledge_original_sheet"
+msgstr "Sheet"
+
+msgid "react.workflows.knowledge_publish"
+msgstr "Publish: publish a saved draft"
+
+msgid "react.workflows.knowledge_query"
+msgstr "What to look for"
+
+msgid "react.workflows.knowledge_refused"
+msgstr "This step names a base it may not use"
+
+msgid "react.workflows.knowledge_refused_detail"
+msgstr "The base was closed to workflows, archived or deleted. Allow it again in its settings, or choose another one."
+
+msgid "react.workflows.knowledge_save_draft"
+msgstr "Save Draft: prepare cards"
+
+msgid "react.workflows.knowledge_search"
+msgstr "Search: find cards that answer a question"
+
+msgid "react.workflows.palette_desc_knowledge_base"
+msgstr "Search, read or update company knowledge."
+
+msgid "react.file_dropzone.or"
+msgstr "or"
+
+msgid "react.file_dropzone.choose_folder"
+msgstr "choose a folder"
+
+msgid "react.knowledge.absent_detail"
+msgstr "Search and assistants do not use this card until somebody decides. Unpublish it, or keep it if it is still right."
+
+msgid "react.knowledge.absent_title"
+msgstr "The latest description of the system no longer has this"
+
+msgid "react.knowledge.change_absent"
+msgstr "Not in the folder"
+
+msgid "react.knowledge.change_kept"
+msgstr "Not in the folder, kept"
+
+msgid "react.knowledge.checking"
+msgstr "Checking…"
+
+msgid "react.knowledge.corrected_here"
+msgstr "Corrected here"
+
+msgid "react.knowledge.covered"
+msgstr "What was studied"
+
+msgid "react.knowledge.draft_imported"
+msgstr "Imported by {name} from the folder of a system description. It is published as a whole."
+
+msgid "react.knowledge.editor_described"
+msgstr "This card comes from a system description. The next import may replace what you change here."
+
+msgid "react.knowledge.environment"
+msgstr "Environment"
+
+msgid "react.knowledge.error_import"
+msgstr "This description cannot be read. Choose its folder, or a ZIP file of it."
+
+msgid "react.knowledge.error_whole"
+msgstr "A system description is published as a whole. Correct the card, or discard the draft."
+
+msgid "react.knowledge.export_folder"
+msgstr "Export as a folder"
+
+msgid "react.knowledge.field"
+msgstr "Field"
+
+msgid "react.knowledge.file"
+msgstr "File"
+
+msgid "react.knowledge.import"
+msgstr "Import"
+
+msgid "react.knowledge.import_absent"
+msgstr "Published cards that are not in the folder: {count}"
+
+msgid "react.knowledge.import_absent_detail"
+msgstr "They are not deleted. After you publish the draft they are marked, and assistants do not use them until somebody decides about each one."
+
+msgid "react.knowledge.import_again"
+msgstr "Import a newer description"
+
+msgid "react.knowledge.import_changes"
+msgstr "New: {new}. Changed: {changed}. Without changes: {same}. Not in the folder: {absent}."
+
+msgid "react.knowledge.import_choose"
+msgstr "Folder or ZIP file of the description"
+
+msgid "react.knowledge.import_chosen"
+msgstr "Chosen: {name}"
+
+msgid "react.knowledge.import_corrected"
+msgstr "Cards corrected here since the last import: {count}"
+
+msgid "react.knowledge.import_corrected_detail"
+msgstr "The draft has the text of the folder. Compare these cards in the draft, or correct the folder first."
+
+msgid "react.knowledge.import_detail"
+msgstr "Choose the folder that the skill “flow-steward-describe-system” wrote. It is checked first, and you see what would change. Nothing is published."
+
+msgid "react.knowledge.import_error_list"
+msgstr "Errors ({count})"
+
+msgid "react.knowledge.import_errors"
+msgstr "The description has errors, so it cannot be imported yet"
+
+msgid "react.knowledge.import_errors_detail"
+msgstr "Give this list to the agent that wrote the description, or correct the files, and choose the folder again."
+
+msgid "react.knowledge.import_folder"
+msgstr "Import a folder"
+
+msgid "react.knowledge.import_hint"
+msgstr "A ZIP file, or the folder with system-knowledge.yaml and cards"
+
+msgid "react.knowledge.import_nothing"
+msgstr "The knowledge base already says the same. There is nothing to save."
+
+msgid "react.knowledge.import_other_kind"
+msgstr "This knowledge base does not hold a system description. Create one of the kind “System description”."
+
+msgid "react.knowledge.import_replaces"
+msgstr "You have an earlier import that is not published"
+
+msgid "react.knowledge.import_replaces_detail"
+msgstr "The new draft takes its place, with everything you corrected in it."
+
+msgid "react.knowledge.import_save"
+msgstr "Create a draft"
+
+msgid "react.knowledge.import_system"
+msgstr "Import a system description"
+
+msgid "react.knowledge.import_upgrade"
+msgstr "To add for the newest standard ({count})"
+
+msgid "react.knowledge.import_warnings"
+msgstr "Check these places ({count})"
+
+msgid "react.knowledge.in_the_system"
+msgstr "In the system"
+
+msgid "react.knowledge.keep_card"
+msgstr "Keep the card"
+
+msgid "react.knowledge.not_covered"
+msgstr "What was not studied"
+
+msgid "react.knowledge.notice_absent"
+msgstr "No longer in the system"
+
+msgid "react.knowledge.open_draft"
+msgstr "Open the earlier draft"
+
+msgid "react.knowledge.problem_no_source"
+msgstr "No source confirms this. Name it under “Confirms” of a source, or write a question about it under “Not known”."
+
+msgid "react.knowledge.problem_secret"
+msgstr "This looks like a password or a key. Take it out."
+
+msgid "react.knowledge.problem_standard_required"
+msgstr "Fill this in. If nobody knows it, write a question about it under “Not known”."
+
+msgid "react.knowledge.revision_studied"
+msgstr "Revision studied"
+
+msgid "react.knowledge.standard"
+msgstr "Standard"
+
+msgid "react.knowledge.studied_on"
+msgstr "Studied on"
+
+msgid "react.knowledge.system_description"
+msgstr "Description of the system"
+
+msgid "react.knowledge.system_first"
+msgstr "A coding agent such as Claude Code or Codex studies the code, the database structure and the documents of the system and writes a folder with its description. It uses the skill “flow-steward-describe-system” from the Flow Steward Developer plugin. Import the folder here: you see every card before anything is published."
+
+msgid "react.knowledge.system_plugin"
+msgstr "Get the plugin"
+
+msgid "react.knowledge.system_studied"
+msgstr "{environment}, revision {revision}, studied on {date}"
+
+msgid "react.knowledge.system_what"
+msgstr "What was studied"
+
+msgid "react.registry.dataset_assistant_sample_rows"
+msgstr "Let AI assistants see sample rows when they prepare a query"
+
+msgid "react.registry.query_approval"
+msgstr "Approval"
+
+msgid "react.registry.query_approval_failed"
+msgstr "The version was not approved."
+
+msgid "react.registry.query_approve"
+msgstr "Approve"
+
+msgid "react.registry.query_approved"
+msgstr "approved"
+
+msgid "react.registry.query_card_changed"
+msgstr "changed"
+
+msgid "react.registry.query_card_withdrawn"
+msgstr "no longer published"
+
+msgid "react.registry.query_check_this"
+msgstr "Check this: a definition it relies on has changed"
+
+msgid "react.registry.query_check_this_help"
+msgstr "Try the query and compare it with the new text. If it is still right, confirm it. If not, edit the query, which saves a new version."
+
+msgid "react.registry.query_check_this_short"
+msgstr "check this"
+
+msgid "react.registry.query_control_figure"
+msgstr "Known correct figure"
+
+msgid "react.registry.query_control_figure_example"
+msgstr "e.g. 214 arrivals in May"
+
+msgid "react.registry.query_definitions"
+msgstr "Definitions from the knowledge base"
+
+msgid "react.registry.query_exclusions"
+msgstr "What is left out"
+
+msgid "react.registry.query_exclusions_example"
+msgstr "e.g. Cancelled bookings"
+
+msgid "react.registry.query_measure"
+msgstr "What it counts"
+
+msgid "react.registry.query_measure_example"
+msgstr "e.g. Every tourist once per arrival"
+
+msgid "react.registry.query_not_described"
+msgstr "Not described"
+
+msgid "react.registry.query_period"
+msgstr "Period"
+
+msgid "react.registry.query_period_example"
+msgstr "e.g. 30 days from the chosen date"
+
+msgid "react.registry.query_result_complete"
+msgstr "Rows in total: {shown}."
+
+msgid "react.registry.query_result_own_limit"
+msgstr "Rows returned: {shown}. The query itself stops at {limit}, so there may be more."
+
+msgid "react.registry.query_result_partial"
+msgstr "First rows returned: {shown}. There are more in total."
+
+msgid "react.registry.query_still_right"
+msgstr "Still right"
+
+msgid "react.registry.query_system"
+msgstr "Where the figures come from"
+
+msgid "react.registry.query_system_example"
+msgstr "e.g. Booking system"
+
+msgid "react.registry.query_time_zone"
+msgstr "Time zone"
+
+msgid "react.registry.query_trial_result"
+msgstr "Result of the trial"
+
+msgid "react.registry.query_trial_values"
+msgstr "Values for the trial"
+
+msgid "react.registry.query_try"
+msgstr "Try it"
+
+msgid "react.registry.query_try_first"
+msgstr "Try the query first. You approve what you have seen."
+
+msgid "react.registry.query_version_approved_by"
+msgstr "Approved by {author}."
+
+msgid "react.registry.query_version_approved_option"
+msgstr "Version {version}, approved"
+
+msgid "react.registry.query_version_saved_by"
+msgstr "Saved by {author}."
+
+msgid "react.registry.query_version_waiting_option"
+msgstr "Version {version}, waiting for approval"
+
+msgid "react.registry.query_versions"
+msgstr "Versions and approval"
+
+msgid "react.registry.query_versions_failed"
+msgstr "The versions could not be loaded."
+
+msgid "react.registry.query_versions_help"
+msgstr "A workflow keeps the version it was built with. Only an approved version runs in ordinary runs."
+
+msgid "react.registry.query_waiting"
+msgstr "waiting for approval"
+
+msgid "react.registry.query_waits_for_administrator"
+msgstr "An administrator tries and approves this version."
+
+msgid "react.workflows.query_version_before_numbers"
+msgstr "This step was saved before queries had versions. It keeps the query as it was then."
+
+msgid "react.workflows.query_version_move"
+msgstr "Use version {version}"
+
+msgid "react.workflows.query_version_newer"
+msgstr "Version {version} of this query is available"
+
+msgid "react.workflows.query_version_not_approved"
+msgstr "This version is not approved yet"
+
+msgid "react.workflows.query_version_not_approved_help"
+msgstr "Only a test run started by an administrator uses it. Approve it on the page of its dataset."
+
+msgid "react.workflows.query_version_used"
+msgstr "This step uses version {version}. Later changes of the query do not affect it."
+
+msgid "react.knowledge.kept_absent"
+msgstr "Kept, although the description no longer has it"

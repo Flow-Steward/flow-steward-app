@@ -33,6 +33,8 @@ class ScopeContext(BaseModel):
     # external provider).  This is deliberately separate from principal_type
     # so delegated HITL metadata can only be accepted for machine callers.
     auth_source: str | None = None
+    #: Which token acts, for audit records: ``pat:<id>`` or ``oauth:<grant id>``.
+    credential_id: str | None = None
     allowed_workspace_ids: frozenset[str] = frozenset()
     allowed_project_ids: frozenset[str] = frozenset()
     allowed_workflow_ids: frozenset[str] = frozenset()
@@ -107,6 +109,7 @@ def normalize_scope(
     actor_id: str | None = None,
     principal_type: str | None = None,
     auth_source: str | None = None,
+    credential_id: str | None = None,
     allowed_workspace_ids: frozenset[str] | None = None,
     allowed_project_ids: frozenset[str] | None = None,
     allowed_workflow_ids: frozenset[str] | None = None,
@@ -220,6 +223,7 @@ def normalize_scope(
         actor_id=resolved_actor_id,
         principal_type=resolved_principal_type,
         auth_source=resolved_auth_source,
+        credential_id=str(credential_id or base.get("credential_id") or "").strip() or None,
         allowed_workspace_ids=resolved_allowed_workspace_ids,
         allowed_project_ids=resolved_allowed_project_ids,
         allowed_workflow_ids=resolved_allowed_workflow_ids,
@@ -228,6 +232,14 @@ def normalize_scope(
         user_timezone=resolved_user_tz,
         project_timezone=resolved_project_tz,
     )
+
+
+def _credential_id(principal: Mapping[str, Any]) -> str | None:
+    for kind, name in (("pat", "pat_id"), ("oauth", "oauth_grant_id")):
+        value = str(principal.get(name) or "").strip()
+        if value:
+            return f"{kind}:{value}"
+    return None
 
 
 def _permission_keys(value: Any) -> frozenset[str] | None:
@@ -260,6 +272,7 @@ def scope_from_principal(
         actor_id=actor_id if actor_id is not None else actor_name,
         principal_type=actor_type,
         auth_source=str((principal_dict or {}).get("auth_source") or "").strip() or None,
+        credential_id=_credential_id(principal_dict or {}),
         allowed_workspace_ids=frozenset(principal_allowed_workspace_ids(principal_dict)),
         allowed_project_ids=frozenset(principal_allowed_project_ids(principal_dict)),
         allowed_workflow_ids=frozenset(principal_allowed_workflow_ids(principal_dict)),

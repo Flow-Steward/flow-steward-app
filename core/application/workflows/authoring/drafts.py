@@ -405,7 +405,11 @@ class WorkflowAuthoringDrafts(DraftReferences):
             # but their current readiness repair diagnostics remain visible.
             issues.extend(
                 {
-                    **{key: item[key] for key in ("code", "path", "message") if key in item},
+                    **{
+                        key: item[key]
+                        for key in ("code", "path", "message", "setup_url")
+                        if key in item
+                    },
                     "severity": "warning",
                     "blocking": False,
                     "repair_guidance": "Resolve this execution-readiness issue before enabling or running the workflow.",

@@ -1,0 +1,410 @@
+"""Bases, cards, published revisions and relations in PostgreSQL."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Collection, Mapping, Sequence
+from typing import Any
+
+from core.application.auth.permissions import VIEWER_ROLE, highest_system_role
+from core.application.knowledge_base.storage import Row
+
+_BASE_COLUMNS = """
+    b.id::text, b.account_id::text, b.name, b.description, b.language,
+    b.owner_user_id::text, b.audience, b.workflow_read, b.workflow_update, b.status,
+    b.origin, b.read_only, b.snapshot_seq, b.created_at, b.created_by, b.updated_at,
+    b.updated_by, b.kind, b.belongs_to, COALESCE(w.id, p.id)::text AS place_id,
+    COALESCE(w.display_name, p.name) AS place_name, u.username AS owner, COALESCE(NULLIF(u.display_name, ''), u.username, '')
+        AS owner_name,
+    ARRAY(SELECT r.key FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+           WHERE ur.user_id = u.id AND r.is_system) AS owner_roles,
+    (SELECT count(*) FROM knowledge_cards c
+      WHERE c.base_id = b.id AND c.published_revision IS NOT NULL) AS card_count
+"""
+#: A workspace or project in the trash counts as deleted: the administrator chooses again.
+_BASE_FROM = """
+    FROM knowledge_bases b
+    LEFT JOIN users u ON u.id = b.owner_user_id
+    LEFT JOIN workspaces w ON w.id = b.workspace_id AND w.deleted_at IS NULL
+    LEFT JOIN projects p ON p.id = b.project_id AND p.deleted_at IS NULL
+"""
+_CARD_COLUMNS = """
+    c.id::text, c.base_id::text, c.account_id::text, c.card_key, c.owner_user_id::text,
+    c.last_revision, c.published_revision, c.created_at, c.created_by,
+    COALESCE(NULLIF(u.display_name, ''), u.username, '') AS owner_name,
+    b.name AS base_name, b.audience, b.status AS base_status, b.language,
+    (SELECT r.content_jsonb ->> 'title' FROM knowledge_card_revisions r
+      WHERE r.card_id = c.id AND r.revision = COALESCE(c.published_revision, c.last_revision))
+        AS title
+"""
+_CARD_FROM = """
+    FROM knowledge_cards c
+    JOIN knowledge_bases b ON b.id = c.base_id
+    LEFT JOIN users u ON u.id = c.owner_user_id
+"""
+_REVISION_COLUMNS = """
+    card_id::text, revision, base_id::text, content_jsonb, type_id::text, fields_jsonb, standard_jsonb,
+    content_hash, published_from, published_until, author, published_by, published_at,
+    arrived_via
+"""
+#: The settings an administrator may change; the names go into SQL.
+_BASE_SETTINGS = frozenset(
+    {
+        "name",
+        "description",
+        "language",
+        "owner_user_id",
+        "audience",
+        "kind",
+        "belongs_to",
+        "workspace_id",
+        "project_id",
+        "status",
+        "workflow_read",
+        "workflow_update",
+        "updated_by",
+    }
+)
+
+
+def as_json(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, default=str)
+
+
+def _with_owner_role(row: Row) -> Row:
+    roles = row.pop("owner_roles", None) or []
+    row["owner_role"] = highest_system_role(roles) or VIEWER_ROLE
+    return row
+
+
+class CatalogStorage:
+    def __init__(self, cur: Any) -> None:
+        self.cur = cur
+
+    def _one(self, query: str, params: Sequence[Any]) -> Row | None:
+        self.cur.execute(query, tuple(params))
+        row = self.cur.fetchone()
+        return dict(row) if row is not None else None
+
+    def _all(self, query: str, params: Sequence[Any]) -> list[Row]:
+        self.cur.execute(query, tuple(params))
+        return [dict(row) for row in self.cur.fetchall()]
+
+    # -- bases -------------------------------------------------------------------------
+
+    def insert_base(self, values: Mapping[str, Any]) -> str:
+        row = self._one(
+            """
+            INSERT INTO knowledge_bases (
+                account_id, name, description, language, audience, owner_user_id, kind,
+                belongs_to, workspace_id, project_id, created_by, updated_by
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id::text
+            """,
+            (
+                values["account_id"],
+                values["name"],
+                values["description"],
+                values["language"],
+                values["audience"],
+                values["owner_user_id"],
+                values["kind"],
+                values["belongs_to"],
+                values["workspace_id"],
+                values["project_id"],
+                values["created_by"],
+                values["created_by"],
+            ),
+        )
+        assert row is not None
+        return str(row["id"])
+
+    def base(self, account_id: str, base_id: str, *, lock: bool = False) -> Row | None:
+        if lock:
+            self.cur.execute(
+                "SELECT 1 FROM knowledge_bases WHERE id = %s AND account_id = %s FOR UPDATE",
+                (base_id, account_id),
+            )
+        row = self._one(
+            f"SELECT {_BASE_COLUMNS} {_BASE_FROM} WHERE b.id = %s AND b.account_id = %s",  # nosec B608
+            (base_id, account_id),
+        )
+        return _with_owner_role(row) if row else None
+
+    def bases(self, account_id: str, audiences: Collection[str], *, archived: bool) -> list[Row]:
+        rows = self._all(
+            f"SELECT {_BASE_COLUMNS} {_BASE_FROM} "  # nosec B608
+            "WHERE b.account_id = %s AND b.audience = ANY(%s) AND (%s OR b.status = 'active') "
+            "ORDER BY b.status, lower(b.name), b.id",
+            (account_id, sorted(audiences), archived),
+        )
+        return [_with_owner_role(row) for row in rows]
+
+    def update_base(self, base_id: str, values: Mapping[str, Any]) -> None:
+        names = sorted(values)
+        if not set(names) <= _BASE_SETTINGS:
+            raise ValueError("unknown knowledge base setting")
+        assignments = ", ".join(f"{name} = %s" for name in names)
+        self.cur.execute(
+            f"UPDATE knowledge_bases SET {assignments}, updated_at = now() WHERE id = %s",  # nosec B608
+            (*(values[name] for name in names), base_id),
+        )
+
+    def delete_base(self, base_id: str) -> None:
+        self.cur.execute("DELETE FROM knowledge_bases WHERE id = %s", (base_id,))
+
+    def user_id(self, username: str) -> str | None:
+        row = self._one("SELECT id::text FROM users WHERE username = %s", (username,))
+        return str(row["id"]) if row else None
+
+    def account_users(self, account_id: str) -> list[Row]:
+        rows = self._all(
+            """
+            SELECT u.id::text, u.username,
+                   COALESCE(NULLIF(u.display_name, ''), u.username) AS name,
+                   ARRAY(SELECT r.key FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+                          WHERE ur.user_id = u.id AND r.is_system) AS owner_roles
+              FROM users u
+              JOIN user_account_memberships m ON m.user_id = u.id
+             WHERE m.account_id = %s AND u.is_active
+             ORDER BY lower(COALESCE(NULLIF(u.display_name, ''), u.username)), u.id
+            """,
+            (account_id,),
+        )
+        return [_with_owner_role(row) for row in rows]
+
+    def places(self, account_id: str) -> dict[str, list[Row]]:
+        return {
+            "workspace": self._all(
+                "SELECT id::text, display_name AS name FROM workspaces "
+                "WHERE account_id = %s AND deleted_at IS NULL ORDER BY lower(display_name), id",
+                (account_id,),
+            ),
+            "project": self._all(
+                "SELECT id::text, name, workspace_id::text FROM projects "
+                "WHERE account_id = %s AND deleted_at IS NULL ORDER BY lower(name), id",
+                (account_id,),
+            ),
+        }
+
+    def next_snapshot(self, base_id: str) -> int:
+        row = self._one(
+            "UPDATE knowledge_bases SET snapshot_seq = snapshot_seq + 1 WHERE id = %s "
+            "RETURNING snapshot_seq",
+            (base_id,),
+        )
+        assert row is not None
+        return int(row["snapshot_seq"])
+
+    # -- cards -------------------------------------------------------------------------
+
+    def card(self, base_id: str, card_id: str) -> Row | None:
+        return self._one(
+            f"SELECT {_CARD_COLUMNS} {_CARD_FROM} WHERE c.base_id = %s AND c.id = %s",  # nosec B608
+            (base_id, card_id),
+        )
+
+    def cards_by_id(self, account_id: str, card_ids: Collection[str]) -> dict[str, Row]:
+        if not card_ids:
+            return {}
+        rows = self._all(
+            f"SELECT {_CARD_COLUMNS} {_CARD_FROM} "  # nosec B608
+            "WHERE c.account_id = %s AND c.id = ANY(%s::uuid[])",
+            (account_id, sorted(card_ids)),
+        )
+        return {str(row["id"]): row for row in rows}
+
+    def cards_by_key(self, base_id: str, keys: Collection[str]) -> dict[str, Row]:
+        if not keys:
+            return {}
+        rows = self._all(
+            f"SELECT {_CARD_COLUMNS} {_CARD_FROM} WHERE c.base_id = %s AND c.card_key = ANY(%s)",  # nosec B608
+            (base_id, sorted(keys)),
+        )
+        return {str(row["card_key"]): row for row in rows}
+
+    def upsert_card(self, values: Mapping[str, Any]) -> None:
+        self.cur.execute(
+            """
+            INSERT INTO knowledge_cards (
+                id, base_id, account_id, card_key, owner_user_id, last_revision,
+                published_revision, created_by
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (id) DO UPDATE
+               SET owner_user_id = COALESCE(EXCLUDED.owner_user_id, knowledge_cards.owner_user_id),
+                   last_revision = EXCLUDED.last_revision,
+                   published_revision = EXCLUDED.published_revision,
+                   updated_at = now()
+            """,
+            (
+                values["id"],
+                values["base_id"],
+                values["account_id"],
+                values["card_key"],
+                values["owner_user_id"],
+                values["revision"],
+                values["revision"],
+                values["created_by"],
+            ),
+        )
+
+    def set_published(self, card_id: str, revision: int | None) -> None:
+        self.cur.execute(
+            "UPDATE knowledge_cards SET published_revision = %s, updated_at = now() WHERE id = %s",
+            (revision, card_id),
+        )
+
+    def set_owner(self, card_id: str, user_id: str) -> None:
+        self.cur.execute(
+            "UPDATE knowledge_cards SET owner_user_id = %s, updated_at = now() WHERE id = %s",
+            (user_id, card_id),
+        )
+
+    def transfer_cards(self, base_id: str, from_user: str | None, to_user: str) -> int:
+        self.cur.execute(
+            "UPDATE knowledge_cards SET owner_user_id = %s, updated_at = now() "
+            "WHERE base_id = %s AND owner_user_id IS NOT DISTINCT FROM %s::uuid",
+            (to_user, base_id, from_user),
+        )
+        return int(self.cur.rowcount)
+
+    def delete_card(self, card_id: str) -> None:
+        self.cur.execute("DELETE FROM knowledge_cards WHERE id = %s", (card_id,))
+
+    # -- revisions ---------------------------------------------------------------------
+
+    def insert_revision(self, values: Mapping[str, Any]) -> None:
+        self.cur.execute(
+            """
+            INSERT INTO knowledge_card_revisions (
+                card_id, revision, base_id, content_jsonb, type_id, fields_jsonb, standard_jsonb,
+                content_hash, published_from, author, published_by, arrived_via
+            ) VALUES (%s, %s, %s, %s::jsonb, %s, %s::jsonb, %s::jsonb, %s, %s, %s, %s, %s)
+            """,
+            (
+                values["card_id"],
+                values["revision"],
+                values["base_id"],
+                as_json(values["content_jsonb"]),
+                values["type_id"],
+                as_json(values["fields_jsonb"]),
+                as_json(values["standard_jsonb"]),
+                values["content_hash"],
+                values["published_from"],
+                values["author"],
+                values["published_by"],
+                values["arrived_via"],
+            ),
+        )
+
+    def close_revision(self, card_id: str, snapshot_seq: int) -> None:
+        self.cur.execute(
+            "UPDATE knowledge_card_revisions SET published_until = %s "
+            "WHERE card_id = %s AND published_until IS NULL",
+            (snapshot_seq, card_id),
+        )
+
+    def revision(self, card_id: str, revision: int) -> Row | None:
+        return self._one(
+            f"SELECT {_REVISION_COLUMNS} FROM knowledge_card_revisions "  # nosec B608
+            "WHERE card_id = %s AND revision = %s",
+            (card_id, revision),
+        )
+
+    def revisions(self, card_id: str) -> list[Row]:
+        return self._all(
+            f"SELECT {_REVISION_COLUMNS} FROM knowledge_card_revisions "  # nosec B608
+            "WHERE card_id = %s ORDER BY revision DESC",
+            (card_id,),
+        )
+
+    def published(self, base_id: str, type_id: str | None = None) -> list[Row]:
+        return self._all(
+            """
+            SELECT c.id::text AS card_id, c.card_key, r.revision, r.content_jsonb,
+                   r.type_id::text, r.fields_jsonb, r.standard_jsonb, r.arrived_via
+              FROM knowledge_cards c
+              JOIN knowledge_card_revisions r
+                ON r.card_id = c.id AND r.revision = c.published_revision
+             WHERE c.base_id = %s AND (%s::uuid IS NULL OR r.type_id = %s::uuid)
+             ORDER BY c.id
+            """,
+            (base_id, type_id, type_id),
+        )
+
+    def system_card(self, base_id: str) -> Row | None:
+        return self._one(
+            """
+            SELECT c.id::text AS card_id, c.card_key, r.standard_jsonb, r.published_at
+              FROM knowledge_cards c
+              JOIN knowledge_card_revisions r
+                ON r.card_id = c.id AND r.revision = c.published_revision
+             WHERE c.base_id = %s AND r.standard_jsonb -> 'manifest' IS NOT NULL
+             ORDER BY c.id LIMIT 1
+            """,
+            (base_id,),
+        )
+
+    # -- relations ---------------------------------------------------------------------
+
+    def relations(self, account_id: str, card_ids: Collection[str]) -> list[Row]:
+        if not card_ids:
+            return []
+        ids = sorted(card_ids)
+        return self._all(
+            """
+            SELECT r.kind, r.author, r.created_at,
+                   s.id::text AS source_card_id, s.base_id::text AS source_base_id,
+                   s.published_revision AS source_revision,
+                   sr.content_jsonb ->> 'title' AS source_title, sb.audience AS source_audience,
+                   sb.name AS source_base_name,
+                   COALESCE(sr.standard_jsonb ->> 'absent', '') = 'marked' AS source_marked,
+                   t.id::text AS target_card_id, t.base_id::text AS target_base_id,
+                   t.published_revision AS target_revision,
+                   tr.content_jsonb ->> 'title' AS target_title, tb.audience AS target_audience,
+                   tb.name AS target_base_name,
+                   COALESCE(tr.standard_jsonb ->> 'absent', '') = 'marked' AS target_marked
+              FROM knowledge_relations r
+              JOIN knowledge_cards s ON s.id = r.source_card_id
+              JOIN knowledge_bases sb ON sb.id = s.base_id AND sb.status = 'active'
+              JOIN knowledge_card_revisions sr
+                ON sr.card_id = s.id AND sr.revision = s.published_revision
+              JOIN knowledge_cards t ON t.id = r.target_card_id
+              JOIN knowledge_bases tb ON tb.id = t.base_id AND tb.status = 'active'
+              JOIN knowledge_card_revisions tr
+                ON tr.card_id = t.id AND tr.revision = t.published_revision
+             WHERE r.account_id = %s
+               AND (r.source_card_id = ANY(%s::uuid[]) OR r.target_card_id = ANY(%s::uuid[]))
+             ORDER BY r.kind, lower(tr.content_jsonb ->> 'title'), t.id, s.id
+            """,
+            (account_id, ids, ids),
+        )
+
+    def replace_relations(
+        self, account_id: str, card_id: str, relations: Sequence[tuple[str, str]], author: str
+    ) -> None:
+        kinds = [kind for kind, _target in relations]
+        targets = [target for _kind, target in relations]
+        self.cur.execute(
+            """
+            DELETE FROM knowledge_relations r
+             WHERE r.source_card_id = %s
+               AND NOT EXISTS (
+                   SELECT 1 FROM unnest(%s::text[], %s::uuid[]) AS kept(kind, target)
+                    WHERE kept.kind = r.kind AND kept.target = r.target_card_id)
+            """,
+            (card_id, kinds, targets),
+        )
+        self.cur.execute(
+            """
+            INSERT INTO knowledge_relations (
+                account_id, source_card_id, target_card_id, kind, author)
+            SELECT %s, %s, wanted.target, wanted.kind, %s
+              FROM unnest(%s::text[], %s::uuid[]) AS wanted(kind, target)
+              JOIN knowledge_cards t ON t.id = wanted.target AND t.account_id = %s
+            ON CONFLICT DO NOTHING
+            """,
+            (account_id, card_id, author, kinds, targets, account_id),
+        )
+
+
+__all__ = ["CatalogStorage", "as_json"]

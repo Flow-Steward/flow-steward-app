@@ -35,8 +35,17 @@ resolve an explicit account-scoped embedding provider independently of transport
 The repository reads the `provider` field only from the account-scoped
 `embedding_settings` JSON setting, with an explicit `custom:<named_provider_id>`
 selection. Fresh schema and seed data contain no selections, so embeddings remain
-unconfigured until a provider is explicitly selected through internal account
-settings storage. The service uses the verified, encrypted named-provider resolver
+unconfigured until an administrator selects a provider in **Settings → Chat Models →
+Semantic search** (`GET`/`PUT /api/model-providers/embedding`; amended 2026-12-22,
+before which nothing wrote the setting). Saving first builds one vector with the
+provider's key and is refused if that fails. It then marks the account's workflow
+index stale, because that index otherwise rebuilds only when its catalogue changes, and
+retries at once the published knowledge an earlier key failed on (ADR 0086).
+Verifying the selected provider again does the same, because rows written while its
+verification was expired have no vectors.
+Agent memory written earlier keeps its text search and gains no vectors. The model
+is fixed, `text-embedding-3-small` with 1536 dimensions, because the vector columns
+have that size. The service uses the verified, encrypted named-provider resolver
 and returns no credential for missing, invalid,
 unavailable, foreign-account or non-OpenAI selections. It never selects an arbitrary
 provider or falls back to ambient credentials. Project and agent model routing keep

@@ -106,7 +106,7 @@ class ModelProviderCommandService:
             *, status: str, capabilities: list[str] | None = None, safe_error: str | None = None
         ) -> bool:
             with transaction_connection(conn) as result_conn:
-                return model_provider_store.set_model_provider_verification(
+                published = model_provider_store.set_model_provider_verification(
                     result_conn,
                     account_id=account_id,
                     provider_id=provider_id,
@@ -115,6 +115,11 @@ class ModelProviderCommandService:
                     verified_capabilities=capabilities,
                     safe_error=safe_error,
                 )
+                if published and status == "passed":
+                    self._refresh_embeddings_of(
+                        conn=result_conn, account_id=account_id, provider_id=provider_id
+                    )
+                return published
 
         def release_claim() -> None:
             with transaction_connection(conn) as cancel_conn:
@@ -343,6 +348,146 @@ class ModelProviderCommandService:
             conn=conn, account_id=account_id, provider_id=str(provider_id)
         )
         return {"id": str(provider_id), **verification}
+
+    def get_embedding_settings(self, *, scope: ScopeContext | None = None) -> dict[str, Any]:
+        """The provider that builds search vectors, its state, and the ones to choose from."""
+        from core.application.settings.embedding_credentials import (
+            resolve_embedding_openai_api_key,
+        )
+        from core.application.settings.embedding_repository import (
+            EMBEDDING_MODEL,
+            get_embedding_provider,
+        )
+
+        scope = _service_scope(scope)
+        account_id = str(scope.account_id or DEFAULT_ACCOUNT_ID).strip() or DEFAULT_ACCOUNT_ID
+        conn = self._logger().conn
+        selected = get_embedding_provider(account_id=account_id, conn=conn) or ""
+        status = "off"
+        if selected:
+            ready = resolve_embedding_openai_api_key(account_id=account_id, conn=conn)
+            status = "ready" if ready else "unavailable"
+        providers = model_provider_store.list_enabled_model_providers(
+            conn, account_id=account_id, routable_only=True
+        )
+        return {
+            "provider_id": selected.removeprefix("custom:").strip(),
+            "status": status,
+            "model": EMBEDDING_MODEL,
+            "providers": [
+                {"id": provider["id"], "name": str(provider.get("name") or provider["id"])}
+                for provider in providers
+                if str(provider.get("provider_type") or "").strip().lower() == "openai"
+            ],
+        }
+
+    def select_embedding_provider(
+        self, provider_id: str, *, scope: ScopeContext | None = None
+    ) -> dict[str, Any]:
+        """Choose the provider that builds search vectors; an empty ID turns them off."""
+        from core.application.settings.embedding_repository import (
+            get_embedding_provider,
+            save_embedding_provider,
+        )
+        from core.infrastructure.db import action_log_store
+        from core.infrastructure.db.db_pool import transaction_connection
+
+        scope = _service_scope(scope)
+        account_id = str(scope.account_id or DEFAULT_ACCOUNT_ID).strip() or DEFAULT_ACCOUNT_ID
+        bl = self._logger()
+        actor = str(scope.actor_id or "").strip() or "admin"
+        provider_id = str(provider_id or "").strip()
+        selection = f"custom:{provider_id}" if provider_id else ""
+        if provider_id:
+            self._probe_embedding_provider(
+                conn=bl.conn, account_id=account_id, provider_id=provider_id
+            )
+        previous = get_embedding_provider(account_id=account_id, conn=bl.conn) or ""
+        with transaction_connection(bl.conn) as transaction_conn:
+            save_embedding_provider(
+                account_id=account_id, conn=transaction_conn, provider=selection, actor=actor
+            )
+            if selection:
+                self._rebuild_search_vectors(conn=transaction_conn, account_id=account_id)
+            # The store behind this service has no action log of its own.
+            action_log_store.log_action(
+                conn=transaction_conn,
+                project_id=None,
+                task_id="embedding_settings",
+                task_summary="Embedding provider changed",
+                agent=actor,
+                action_type="embedding_provider_changed",
+                status="ok",
+                result={"previous": previous or None, "selected": selection or None},
+                meta={"audit_category": "settings"},
+            )
+        return self.get_embedding_settings(scope=scope)
+
+    def _refresh_embeddings_of(self, *, conn: Any, account_id: str, provider_id: str) -> None:
+        """Fill in missing vectors when the provider that builds them works again."""
+        from core.application.settings.embedding_repository import get_embedding_provider
+
+        if get_embedding_provider(account_id=account_id, conn=conn) == f"custom:{provider_id}":
+            self._rebuild_search_vectors(conn=conn, account_id=account_id)
+
+    @staticmethod
+    def _rebuild_search_vectors(*, conn: Any, account_id: str) -> None:
+        """Have the background build the vectors that are missing. Existing ones stay
+        valid whichever provider made them, because the model is the same."""
+        from core.application.knowledge_base.provider_renewal import retry_failed_passages
+        from core.infrastructure.db.workflow_knowledge_store_sync import (
+            clear_account_sync_digests,
+        )
+
+        # The workflow index only rebuilds when its catalog changes. Without this it
+        # would keep the rows it stored without vectors.
+        clear_account_sync_digests(conn, account_id=account_id)
+        retry_failed_passages(conn, account_id=account_id)
+
+    def _probe_embedding_provider(self, *, conn: Any, account_id: str, provider_id: str) -> None:
+        """Refuse a provider whose key cannot build vectors, before it is stored."""
+        from core.application.orchestration.model_provider import (
+            ModelProviderResolutionError,
+            _resolve_named_provider,
+        )
+        from core.application.settings.embedding_repository import (
+            EMBEDDING_DIMENSIONS,
+            EMBEDDING_MODEL,
+        )
+        from core.application.settings.llm_capability_verifier import normalize_verification_error
+        from core.infrastructure.runtime.embedding_cache import probe_openai_embedding
+
+        try:
+            provider = _resolve_named_provider(provider_id, account_id=account_id)
+        except ModelProviderResolutionError:
+            raise ServiceNotFoundError(_MESSAGE_MODEL_PROVIDER_NOT_FOUND) from None
+        api_key = str(provider.get("_decrypted_api_key") or "").strip()
+        if str(provider.get("provider_type") or "").strip().lower() != "openai" or not api_key:
+            raise ServiceValidationError("Semantic search needs an OpenAI provider with an API key")
+        allowed, retry_after = consume_model_provider_verification_limit(
+            conn, account_id=account_id, provider_id=provider_id
+        )
+        if not allowed:
+            raise ServiceError(
+                "Model provider verification rate limit exceeded",
+                status_code=429,
+                payload={
+                    "code": "rate_limited",
+                    "message": "Model provider verification rate limit exceeded",
+                    "retry_after": retry_after,
+                },
+            )
+        try:
+            size = probe_openai_embedding(api_key, EMBEDDING_MODEL)
+            code = "" if size == EMBEDDING_DIMENSIONS else "invalid_response"
+        except Exception as exc:
+            code = normalize_verification_error(exc)
+        if code:
+            raise ServiceError(
+                "The provider could not build search vectors",
+                status_code=422,
+                payload={"code": code, "message": "The provider could not build search vectors"},
+            )
 
     def update_model_provider(
         self,

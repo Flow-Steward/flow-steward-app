@@ -30,6 +30,18 @@ function lazyNamed<T extends Record<string, unknown>, K extends keyof T>(
 const ExtensionsHubPage = lazyNamed(() => import("@/pages/extensions"), "ExtensionsHubPage");
 const JobsDetailPage = lazyNamed(() => import("@/pages/jobs/detail"), "JobsDetailPage");
 const JobsListPage = lazyNamed(() => import("@/pages/jobs/list"), "JobsListPage");
+const KnowledgeBasePage = lazyNamed(() => import("@/pages/knowledge-base/base-page"), "KnowledgeBasePage");
+const KnowledgeCardEditorPage = lazyNamed(() => import("@/pages/knowledge-base/card-editor"), "KnowledgeCardEditorPage");
+const KnowledgeCardPage = lazyNamed(() => import("@/pages/knowledge-base/card-page"), "KnowledgeCardPage");
+const KnowledgeCatalogPage = lazyNamed(() => import("@/pages/knowledge-base/catalog"), "KnowledgeCatalogPage");
+const KnowledgeDraftPage = lazyNamed(() => import("@/pages/knowledge-base/draft-page"), "KnowledgeDraftPage");
+const KnowledgeRelationKindEditorPage = lazyNamed(() => import("@/pages/knowledge-base/relation-kind-editor"), "KnowledgeRelationKindEditorPage");
+const KnowledgeRelationKindsPage = lazyNamed(() => import("@/pages/knowledge-base/relation-kinds"), "KnowledgeRelationKindsPage");
+const KnowledgeSystemImportPage = lazyNamed(() => import("@/pages/knowledge-base/system-import"), "KnowledgeSystemImportPage");
+const KnowledgeTypeEditorPage = lazyNamed(() => import("@/pages/knowledge-base/type-editor"), "KnowledgeTypeEditorPage");
+const KnowledgeFilesPage = lazyNamed(() => import("@/pages/knowledge-base/files-page"), "KnowledgeFilesPage");
+const KnowledgeTypesPage = lazyNamed(() => import("@/pages/knowledge-base/types"), "KnowledgeTypesPage");
+const KnowledgeHistoryPage = lazyNamed(() => import("@/pages/knowledge-base/history-page"), "KnowledgeHistoryPage");
 const MonitoringPage = lazyNamed(() => import("@/pages/monitoring"), "MonitoringPage");
 const ProjectsDetailPage = lazyNamed(() => import("@/pages/projects/detail"), "ProjectsDetailPage");
 const ProjectsListPage = lazyNamed(() => import("@/pages/projects/list"), "ProjectsListPage");
@@ -300,6 +312,25 @@ function AppRoutes() {
             <Route path=":projectId/workflows/:workflowId/work/jobs/:jobId" element={<OperatorJobPage />} />
             {/* The Notifications tab is a read-only overview; subscriptions are edited here. */}
             <Route path=":projectId/kb" element={<ShellNotFound />} />
+          </Route>
+
+          {/* ADR 0086: every role reads; the server decides which bases exist for it. */}
+          <Route path="knowledge">
+            <Route index element={<KnowledgeCatalogPage />} />
+            <Route path="relation-kinds" element={<KnowledgeRelationKindsPage />} />
+            <Route path="relation-kinds/new" element={<KnowledgeRelationKindEditorPage />} />
+            <Route path="relation-kinds/:kindId" element={<KnowledgeRelationKindEditorPage />} />
+            <Route path=":baseId" element={<KnowledgeBasePage />} />
+            <Route path=":baseId/import" element={<KnowledgeSystemImportPage />} />
+            <Route path=":baseId/types" element={<KnowledgeTypesPage />} />
+            <Route path=":baseId/files" element={<KnowledgeFilesPage />} />
+            <Route path=":baseId/types/new" element={<KnowledgeTypeEditorPage />} />
+            <Route path=":baseId/types/:typeId" element={<KnowledgeTypeEditorPage />} />
+            <Route path=":baseId/cards/new" element={<KnowledgeCardEditorPage />} />
+            <Route path=":baseId/cards/:cardId" element={<KnowledgeCardPage />} />
+            <Route path=":baseId/cards/:cardId/edit" element={<KnowledgeCardEditorPage />} />
+            <Route path=":baseId/cards/:cardId/history" element={<KnowledgeHistoryPage />} />
+            <Route path=":baseId/drafts/:draftId" element={<KnowledgeDraftPage />} />
           </Route>
 
           <Route path="settings">

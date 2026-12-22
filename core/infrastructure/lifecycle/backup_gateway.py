@@ -41,6 +41,11 @@ from core.infrastructure.lifecycle.backup_postgres import (
 from core.infrastructure.lifecycle.backup_postgres import (
     restore_database as restore_postgres_database,
 )
+from core.infrastructure.lifecycle.knowledge_erasures import (
+    ErasuresNotReapplied,
+    reapply_erasures,
+    save_erasures,
+)
 from core.infrastructure.lifecycle.state_store import SecureLifecycleLog
 
 _PATH_DUMP_ENC = ".dump.enc"
@@ -396,6 +401,7 @@ class FilesystemBackupGateway:
             shutil.copyfile(selected, confined)
             os.chmod(confined, 0o600)
             self.inspect_dump(confined, log=log)
+            erasures = save_erasures(self, log)
             self.restore_database(
                 confined,
                 log=log,
@@ -404,6 +410,17 @@ class FilesystemBackupGateway:
                 recovery_target=recovery_target,
                 expected_recovery_target=self._recovery_target,
             )
+            try:
+                reapply_erasures(self, erasures, log)
+            except ErasuresNotReapplied as exc:
+                raise BackupGatewayError(
+                    code="backup_knowledge_erasures_failed",
+                    cause="Company knowledge that was erased could not be erased again "
+                    "after the restore.",
+                    remediation="Keep maintenance enabled, check PostgreSQL and run the "
+                    "restore again.",
+                    step="knowledge_erasures",
+                ) from exc
         finally:
             self.remove_plaintext(confined)
             log.close()

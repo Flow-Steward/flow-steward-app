@@ -1,0 +1,204 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
+
+import { DsAlert, DsSelect, OptionalLabel, RequiredLabel } from "@/components/shared/design-system";
+import { useI18n } from "@/lib/i18n/useI18n";
+import type { I18nContextValue } from "@/lib/i18n/context";
+import { fetchBase, fetchBases, type KnowledgeBase } from "@/pages/knowledge-base/api";
+import { errorText } from "@/pages/knowledge-base/labels";
+import { objectOrEmpty, textOrEmpty } from "@/pages/workflows/detail/detail-helpers";
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type WorkflowStepSmartSetupContext = Record<string, any>;
+
+const KNOWLEDGE_ACTIONS = ["search", "get", "list", "save_draft", "publish"] as const;
+type KnowledgeAction = (typeof KNOWLEDGE_ACTIONS)[number];
+const KIND = "knowledge_base";
+const UPDATES: readonly string[] = ["save_draft", "publish"];
+
+const actionLabel = (action: KnowledgeAction, t: I18nContextValue["t"]) => ({
+  search: t("react.workflows.knowledge_search", "Search: find cards that answer a question"),
+  get: t("react.workflows.knowledge_get", "Get: read one card"),
+  list: t("react.workflows.knowledge_list", "List: all cards that match"),
+  save_draft: t("react.workflows.knowledge_save_draft", "Save Draft: prepare cards"),
+  publish: t("react.workflows.knowledge_publish", "Publish: publish a saved draft"),
+})[action];
+
+/** A base workflows may use for this action. Until runs can be restricted, only an open one. */
+const usableBase = (base: KnowledgeBase, action: string) =>
+  base.audience === "all_employees" && Boolean(UPDATES.includes(action) ? base.workflow_update && !base.read_only : base.workflow_read);
+
+/** Settings of the knowledge base step: what it does, with which base, and where the result goes. */
+export function KnowledgeBaseStepSetup({ ctx, inputClass }: Readonly<{ ctx: WorkflowStepSmartSetupContext; inputClass: string }>) {
+  const { t } = useI18n();
+  const { renderWorkflowVariableInput, replaceStepKindConfigField, stepKindConfig } = ctx;
+  const action = (textOrEmpty(stepKindConfig.action) || "search") as KnowledgeAction;
+  const chosen: string[] = Array.isArray(stepKindConfig.base_ids) ? stepKindConfig.base_ids.map(textOrEmpty).filter(Boolean) : [];
+  const bases = useQuery({ queryKey: ["knowledge", "bases", false], queryFn: () => fetchBases() });
+  const offered = (bases.data?.bases ?? []).filter((base) => usableBase(base, action));
+  const one = action === "search" ? "" : chosen[0] ?? "";
+  const known = offered.some((base) => base.id === one);
+  const detail = useQuery({ queryKey: ["knowledge", "base", one], queryFn: () => fetchBase(one), enabled: known && (action === "save_draft" || action === "list") });
+  const set = (field: string, value: unknown) => replaceStepKindConfigField(KIND, field, value);
+  const refused = chosen.filter((id) => bases.data && !offered.some((base) => base.id === id));
+
+  const variable = (field: string, label: string, placeholder: string, options: { required?: boolean; hint?: string } = {}) => (
+    <label className="block text-xs text-[var(--fs-text-secondary)]" key={field}>
+      {options.required ? <RequiredLabel>{label}</RequiredLabel> : <OptionalLabel>{label}</OptionalLabel>}
+      {renderWorkflowVariableInput({
+        ariaLabel: label,
+        className: inputClass,
+        onChange: (value: string) => set(field, value),
+        panelId: `knowledge-base-${field}`,
+        placeholder,
+        value: textOrEmpty(stepKindConfig[field]),
+      })}
+      {options.hint ? <span className="mt-1 block text-[11px] text-[var(--fs-text-tertiary)]">{options.hint}</span> : null}
+    </label>
+  );
+
+  const filters = objectOrEmpty(stepKindConfig.filters);
+  const setFilter = (name: string, value: string) => {
+    const next: Record<string, unknown> = { ...filters, [name]: value };
+    if (!value) delete next[name];
+    set("filters", next);
+  };
+  const types = detail.data?.types ?? [];
+  const typeName = action === "save_draft" ? textOrEmpty(stepKindConfig.entity_type) : textOrEmpty(filters.entity_type);
+  const typeLabel = t("react.knowledge.entity_type", "Type");
+  const typeSelect = (value: string, change: (name: string) => void) => (
+    <div className="block text-xs text-[var(--fs-text-secondary)]">
+      <OptionalLabel>{typeLabel}</OptionalLabel>
+      <DsSelect ariaLabel={typeLabel} className="mt-1" onChange={change} options={[{ value: "", label: t("react.workflows.knowledge_any_type", "Not chosen") }, ...types.map((type) => ({ value: type.name, label: type.name }))]} value={value} />
+    </div>
+  );
+
+  const card = objectOrEmpty(stepKindConfig.card);
+  const fields = objectOrEmpty(card.fields);
+  const column = (label: string, value: unknown, change: (name: string) => void) => (
+    <label className="block text-xs text-[var(--fs-text-secondary)]" key={label}>
+      <span>{label}</span>
+      <input className={inputClass} onChange={(event) => change(event.target.value)} placeholder={t("react.workflows.knowledge_column", "Column of the table")} value={textOrEmpty(value)} />
+    </label>
+  );
+  const setPart = (part: string) => (name: string) => {
+    const next: Record<string, unknown> = { ...card, [part]: name };
+    if (!name) delete next[part];
+    set("card", next);
+  };
+  const setField = (key: string) => (name: string) => {
+    const next: Record<string, unknown> = { ...fields, [key]: name };
+    if (!name) delete next[key];
+    set("card", { ...card, fields: next });
+  };
+  const original = objectOrEmpty(stepKindConfig.original);
+  const setOriginal = (part: string) => (value: string | number) => {
+    const next: Record<string, unknown> = { ...original, [part]: value };
+    if (!value) delete next[part];
+    set("original", next.file ? next : {});
+  };
+  const baseLabel = action === "search" ? t("react.workflows.knowledge_bases", "Knowledge bases") : t("react.workflows.knowledge_base", "Knowledge base");
+  const actionName = t("react.workflows.knowledge_action", "What to do");
+
+  return (
+    <div className="space-y-3 rounded-xl border border-[var(--fs-border-default)] bg-[var(--fs-bg-surface-muted)] p-3">
+      <p className="text-xs font-medium uppercase tracking-[0.12em] text-[var(--fs-text-tertiary)]">{t("react.workflows.knowledge_base", "Knowledge base")}</p>
+      <div className="block text-xs text-[var(--fs-text-secondary)]">
+        <RequiredLabel>{actionName}</RequiredLabel>
+        <DsSelect ariaLabel={actionName} className="mt-1" onChange={(value) => set("action", value)} options={KNOWLEDGE_ACTIONS.map((item) => ({ value: item, label: actionLabel(item, t) }))} value={action} />
+      </div>
+      <div className="block text-xs text-[var(--fs-text-secondary)]">
+        <RequiredLabel>{baseLabel}</RequiredLabel>
+        {action === "search" ? (
+          <div className="mt-1 space-y-1">
+            {offered.map((base) => (
+              <label className="flex items-center gap-2 text-[var(--fs-text-primary)]" key={base.id}>
+                <input checked={chosen.includes(base.id)} className="h-4 w-4 accent-[var(--fs-action-primary)]" onChange={(event) => set("base_ids", event.target.checked ? [...chosen, base.id] : chosen.filter((id) => id !== base.id))} type="checkbox" />
+                <span>{base.name}</span>
+              </label>
+            ))}
+          </div>
+        ) : (
+          <DsSelect ariaLabel={baseLabel} className="mt-1" onChange={(value) => set("base_ids", value ? [value] : [])} options={offered.map((base) => ({ value: base.id, label: base.name }))} placeholder={t("react.workflows.knowledge_choose_base", "Choose a knowledge base")} required searchable value={known ? one : ""} />
+        )}
+      </div>
+      {bases.data && !offered.length ? (
+        <DsAlert title={UPDATES.includes(action) ? t("react.workflows.knowledge_none_update", "No knowledge base can be updated by workflows") : t("react.workflows.knowledge_none_read", "No knowledge base can be read by workflows")} tone="warning">
+          <p>{t("react.workflows.knowledge_none_detail", "Open a base under Company knowledge and allow it under “Use in workflows”.")} <Link to="/knowledge">{t("react.knowledge.title", "Company knowledge")}</Link></p>
+        </DsAlert>
+      ) : null}
+      {refused.length ? (
+        <DsAlert title={t("react.workflows.knowledge_refused", "This step names a base it may not use")} tone="warning">
+          <p>{t("react.workflows.knowledge_refused_detail", "The base was closed to workflows, archived or deleted. Allow it again in its settings, or choose another one.")}</p>
+        </DsAlert>
+      ) : null}
+      {bases.isError ? <DsAlert title={errorText(bases.error, t)} tone="danger" /> : null}
+
+      {action === "search" ? variable("query", t("react.workflows.knowledge_query", "What to look for"), "state.inputs.question", { required: true }) : null}
+      {action === "get" ? (
+        <div className="grid gap-2 sm:grid-cols-2">
+          {variable("card_id", t("react.workflows.knowledge_card_id", "ID of the card"), "state.found.results[0].card_id")}
+          {variable("card_key", t("react.workflows.knowledge_card_key", "or its key"), "state.inputs.sku")}
+        </div>
+      ) : null}
+      {action === "list" ? (
+        <div className="grid gap-2 sm:grid-cols-2">
+          {typeSelect(typeName, (value) => setFilter("entity_type", value))}
+          {column(t("react.knowledge.category", "Category"), filters.category, (value) => setFilter("category", value))}
+        </div>
+      ) : null}
+      {action === "save_draft" ? (
+        <>
+          {variable("cards", t("react.workflows.knowledge_cards", "Rows or cards to save"), "state.rows.rows", { required: true, hint: t("react.workflows.knowledge_cards_hint", "For example the rows of a Tabular feed step.") })}
+          {typeSelect(typeName, (value) => set("entity_type", value))}
+          <p className="text-[11px] text-[var(--fs-text-tertiary)]">{t("react.workflows.knowledge_columns_hint", "Say which column of the table goes where. The values are copied as they are, without a model.")}</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {column(t("react.workflows.knowledge_key_column", "Key that never changes"), card.card_key, setPart("card_key"))}
+            {column(t("react.knowledge.card_title", "Title"), card.title, setPart("title"))}
+            {column(t("react.knowledge.description", "Description"), card.description, setPart("description"))}
+            {column(t("react.knowledge.categories", "Categories"), card.categories, setPart("categories"))}
+            {(types.find((type) => type.name === typeName)?.fields ?? []).filter((field) => !field.fields.length).map((field) => column(field.label, fields[field.key], setField(field.key)))}
+          </div>
+        </>
+      ) : null}
+      {action === "save_draft" ? (
+        <fieldset className="space-y-2">
+          <legend className="text-xs text-[var(--fs-text-secondary)]">{t("react.workflows.knowledge_original", "Keep the file the rows came from")}</legend>
+          <p className="text-[11px] text-[var(--fs-text-tertiary)]">{t("react.workflows.knowledge_original_hint", "The cards then link to it. Everybody who reads the base can open the file. A file of the same name is stored as a newer version.")}</p>
+          <label className="block text-xs text-[var(--fs-text-secondary)]">
+            <OptionalLabel>{t("react.workflows.knowledge_original_file", "File of the run")}</OptionalLabel>
+            {renderWorkflowVariableInput({
+              ariaLabel: t("react.workflows.knowledge_original_file", "File of the run"),
+              className: inputClass,
+              onChange: setOriginal("file"),
+              panelId: "knowledge-base-original-file",
+              placeholder: "state.inputs.price_list",
+              value: textOrEmpty(original.file),
+            })}
+          </label>
+          {textOrEmpty(original.file) ? (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label className="block text-xs text-[var(--fs-text-secondary)]">
+                <OptionalLabel>{t("react.workflows.knowledge_original_row", "Row of the first card")}</OptionalLabel>
+                <input className={inputClass} min={1} onChange={(event) => setOriginal("first_row")(event.target.value ? Number(event.target.value) : "")} placeholder="2" type="number" value={textOrEmpty(original.first_row)} />
+                <span className="mt-1 block text-[11px] text-[var(--fs-text-tertiary)]">{t("react.workflows.knowledge_original_row_hint", "Only when the step gets every row of the file in its order.")}</span>
+              </label>
+              <label className="block text-xs text-[var(--fs-text-secondary)]">
+                <OptionalLabel>{t("react.workflows.knowledge_original_sheet", "Sheet")}</OptionalLabel>
+                <input className={inputClass} onChange={(event) => setOriginal("sheet")(event.target.value)} value={textOrEmpty(original.sheet)} />
+              </label>
+            </div>
+          ) : null}
+        </fieldset>
+      ) : null}
+      {action === "publish" ? variable("draft", t("react.workflows.knowledge_draft", "Result of the Save Draft step"), "state.saved_draft", { required: true }) : null}
+      {action === "search" || action === "list" ? (
+        <label className="block text-xs text-[var(--fs-text-secondary)]">
+          <OptionalLabel>{t("react.workflows.knowledge_limit", "At most this many cards")}</OptionalLabel>
+          <input className={inputClass} max={action === "search" ? 20 : 1000} min={1} onChange={(event) => set("limit", event.target.value ? Number(event.target.value) : "")} placeholder={action === "search" ? "8" : "200"} type="number" value={textOrEmpty(stepKindConfig.limit)} />
+        </label>
+      ) : null}
+      {variable("result_target", t("react.workflows.result_target_variant_6c946b46", "Result target"), "state.knowledge_result", { required: true })}
+    </div>
+  );
+}

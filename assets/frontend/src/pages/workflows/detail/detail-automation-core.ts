@@ -182,6 +182,7 @@ export function localizedSTEP_KIND_OPTIONS(t: I18nContextValue["t"] = fallbackCo
   { value: "tabular_feed", label: t("react.workflows.step_kind_tabular_feed", "Tabular feed") },
   { value: "file_from_base64", label: t("react.workflows.step_kind_file_from_base64", "File from base64") },
   { value: "template", label: t("react.workflows.step_kind_template", "Template") },
+  { value: "knowledge_base", label: t("react.workflows.knowledge_base", "Knowledge base") },
 
 ];
 }

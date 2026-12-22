@@ -20,6 +20,7 @@ from core.entrypoints.api.external_agents import create_api_external_agents_rout
 from core.entrypoints.api.integrations_connectors import create_integrations_connectors_router
 from core.entrypoints.api.jobs import create_api_jobs_router
 from core.entrypoints.api.jobs_control import create_jobs_control_router
+from core.entrypoints.api.knowledge_base import create_api_knowledge_base_router
 from core.entrypoints.api.llm_provider_extensions import (
     create_api_llm_provider_extensions_router,
 )
@@ -240,6 +241,7 @@ def register_api_routes(
     get_extension_oauth_store=None,
     get_reporting_store=None,
     get_provider_webhook_store=None,
+    artifact_plane=None,
 ):
     _ = redirect
     get_project_store = get_project_store or get_logger_only
@@ -568,6 +570,16 @@ def register_api_routes(
         api_error_response=api_error_response,
     )
     app.include_router(api_model_providers_router)
+
+    app.include_router(
+        create_api_knowledge_base_router(
+            knowledge_store=get_schedule_store,
+            request_scope=request_scope,
+            service_error_response=service_error_response,
+            api_error_response=api_error_response,
+            artifact_plane=artifact_plane,
+        )
+    )
 
     api_model_catalog_router = create_api_model_catalog_router(
         get_logger_only=get_schedule_store,

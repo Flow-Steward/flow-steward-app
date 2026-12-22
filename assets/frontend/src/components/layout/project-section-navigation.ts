@@ -52,3 +52,14 @@ export function buildProjectSectionNavigation(
 export function firstSectionPath(sections: readonly NavSection[]): string {
   return sections[0]?.items[0]?.to ?? "";
 }
+
+/**
+ * Company knowledge (ADR 0086) under the operator's and viewer's "Sections". It is not a
+ * project's, so with several projects it has a group of its own.
+ */
+export function withKnowledge(sections: NavSection[], entry: NavEntry, label: string): NavSection[] {
+  const flat = sections.find((section) => section.key === "sections");
+  return flat
+    ? sections.map((section) => (section === flat ? { ...section, items: [...section.items, entry] } : section))
+    : [...sections, { key: "sections", label, items: [entry] }];
+}

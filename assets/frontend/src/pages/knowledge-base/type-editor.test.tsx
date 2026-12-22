@@ -1,0 +1,252 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
+
+import { fetchJson } from "@/lib/http/client";
+import { HttpError } from "@/lib/http/errors";
+import type { CardType, FieldKind, TypeField } from "@/pages/knowledge-base/api";
+import { toTypeDraft, toTypeInput } from "@/pages/knowledge-base/type-editor-model";
+import { base, basesView, card, content, open, sent, serve } from "@/test/knowledge-base";
+
+vi.mock("@/lib/http/client", async (original) => ({ ...(await original<object>()), fetchJson: vi.fn() }));
+
+const INPUTS: Partial<Record<FieldKind, Pick<TypeField, "form_kind" | "widget" | "filter_type">>> = {
+  text: { form_kind: "string", widget: "text", filter_type: "search" },
+  number: { form_kind: "number", widget: "number", filter_type: "number_range" },
+  date: { form_kind: "string", widget: "date", filter_type: "date_range" },
+  yes_no: { form_kind: "boolean", widget: "true_false", filter_type: "boolean" },
+  choice: { form_kind: "select", widget: "select", filter_type: "choice_multi" },
+};
+const field = (key: string, label: string, kind: FieldKind = "text", more: Partial<TypeField> = {}): TypeField => {
+  const input = { form_kind: "string", widget: "text", filter_type: "" as const, ...INPUTS[kind] };
+  return { key, label, kind, required: false, options: [], fields: [], search: true, meaning: true, filter: true, sort: true, import_key: false, column: true, ...input, ...more };
+};
+const cardType = (id: string, name: string, fields: TypeField[], more: Partial<CardType> = {}): CardType => {
+  const names = fields.map((item) => `f.${item.key}`);
+  return { id, name, revision: 4, card_count: 2, fields, list: { columns: names, filters: ["category", ...names], sort: "title", chosen: false }, removed_fields: [], ...more };
+};
+const rules = (["text", "number", "date", "choice"] as FieldKind[]).map((kind) => ({
+  kind,
+  filter: true,
+  sort: true,
+  column: true,
+  search: kind === "text" || kind === "choice",
+  meaning: kind === "text" || kind === "choice",
+  filter_default: kind !== "text",
+  sort_default: kind === "number" || kind === "date",
+}));
+const supplier = cardType("t1", "Supplier", [field("city", "City"), field("contract_end", "Contract end", "date"), field("contact", "Contact", "text", { required: true })]);
+const product = cardType("t2", "Product", [field("price", "Price", "number"), field("matt", "Matt", "yes_no")]);
+const typed = { ...base, categories: ["Paints / For metal"], types: [supplier, product], field_kinds: rules };
+
+beforeEach(() => {
+  vi.mocked(fetchJson).mockReset();
+  sessionStorage.clear();
+  localStorage.clear();
+});
+
+async function choose(user: UserEvent, select: string | RegExp, option: string) {
+  await user.click(await screen.findByRole("combobox", { name: select }));
+  await user.click(await screen.findByRole("option", { name: option }));
+}
+
+describe("card types", () => {
+  it("creates a type from names and kinds, and leaves the list alone", async () => {
+    const user = userEvent.setup();
+    serve({ "GET /b1": { ...base, field_kinds: rules }, "GET ": basesView(true), "POST /b1/types": supplier });
+    const router = open("/knowledge/b1/types/new", "admin");
+    await user.type(await screen.findByLabelText(/Type name/), "Supplier");
+    await user.click(screen.getByRole("button", { name: "Add a field" }));
+    await user.type(screen.getByLabelText("Field name"), "City");
+    await user.click(screen.getByRole("button", { name: "Add a field" }));
+    const [last] = screen.getAllByLabelText("Field name").slice(-1);
+    await user.type(last, "Contract end");
+    await user.click(screen.getAllByRole("combobox", { name: "What goes in" }).slice(-1)[0]);
+    await user.click(await screen.findByRole("option", { name: "Date" }));
+    // The first view speaks of names and content, not of keys and indexes.
+    expect(screen.queryByText(/index|jsonb/i)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save type" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/knowledge/b1/types"));
+    const [body] = sent("POST", "/b1/types");
+    expect(body).toMatchObject({ name: "Supplier", list: null });
+    expect(body.fields.map((item: TypeField) => [item.key, item.kind, item.search, item.filter])).toEqual([
+      ["city", "text", true, false],
+      ["contract_end", "date", false, true],
+    ]);
+  });
+
+  it("warns once, with the fields and the cards, before values are hidden", async () => {
+    const user = userEvent.setup();
+    serve({
+      "GET /b1": typed,
+      "GET ": basesView(true),
+      "PATCH /b1/types/t1": (body: { confirmed?: boolean }) => {
+        if (body.confirmed) return supplier;
+        throw new HttpError({ status: 409, url: "", payload: { code: "knowledge_type_hides_values", cards: 2, fields: [{ key: "city", label: "City", cards: 2 }] } });
+      },
+    });
+    const router = open("/knowledge/b1/types/t1", "admin");
+    await user.click(await screen.findByRole("button", { name: /^City/ }));
+    await user.click(screen.getAllByRole("button", { name: "Remove field" })[0]);
+    expect(screen.getByRole("button", { name: "Bring back City" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save type" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("City: 2 cards")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Hide the values" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/knowledge/b1/types"));
+    const [asked, confirmed] = sent("PATCH", "/b1/types/t1");
+    expect([asked.revision, asked.confirmed, confirmed.confirmed]).toEqual([4, undefined, true]);
+    expect(confirmed.fields.map((item: TypeField) => item.key)).toEqual(["contract_end", "contact"]);
+  });
+
+  it("names the field the server refused", async () => {
+    const user = userEvent.setup();
+    serve({
+      "GET /b1": typed,
+      "GET ": basesView(true),
+      "PATCH /b1/types/t1": () => {
+        throw new HttpError({ status: 400, url: "", payload: { code: "knowledge_type_invalid", errors: [{ path: "fields[0].kind", code: "in_use", message: "" }] } });
+      },
+    });
+    open("/knowledge/b1/types/t1", "admin");
+    await user.click(await screen.findByRole("button", { name: "Save type" }));
+    await waitFor(() => expect(screen.getByText("Check this")).toBeInTheDocument());
+    expect(screen.getByText(/Cards already have values here/)).toBeInTheDocument();
+  });
+
+  it("shows a field marked as a filter in a list that was already chosen, and takes it out again", async () => {
+    const user = userEvent.setup();
+    const chosen = { columns: ["f.price"], filters: ["category", "f.price"], sort: "title", chosen: true };
+    serve({ "GET /b1": { ...typed, types: [{ ...product, list: chosen }] }, "GET ": basesView(true), "PATCH /b1/types/t2": product });
+    const router = open("/knowledge/b1/types/t2", "admin");
+    await user.click(await screen.findByRole("button", { name: "Add a field" }));
+    await user.type(screen.getAllByLabelText("Field name").slice(-1)[0], "Shelf");
+    const filters = screen.getByRole("list", { name: "Filters" });
+    expect(within(filters).queryByText("Shelf")).not.toBeInTheDocument();
+    const [allowed] = screen.getAllByText("Cards can be filtered by this field").slice(-1);
+    await user.click(allowed);
+    expect(within(filters).getByText("Shelf")).toBeInTheDocument();
+    await user.click(allowed);
+    expect(within(filters).queryByText("Shelf")).not.toBeInTheDocument();
+    await user.click(allowed);
+    await user.click(screen.getByRole("button", { name: "Save type" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/knowledge/b1/types"));
+    const [body] = sent("PATCH", "/b1/types/t2");
+    expect(body.list.filters).toEqual(["category", "f.price", "f.shelf"]);
+    expect(body.fields.at(-1)).toMatchObject({ key: "shelf", filter: true });
+  });
+
+  it("gives a new field a free key and lets a chosen filter work", () => {
+    const draft = toTypeDraft({ ...supplier, removed_fields: [field("phone", "Phone")] });
+    const added = { ...draft.fields[0], id: "new:x", key: "", label: "Phone", filter: false };
+    const input = toTypeInput({ ...draft, fields: [...draft.fields, added], list: { columns: ["new:x"], filters: ["new:x", "category"], sort: "-new:x" } }, 4);
+    // "phone" belongs to the hidden values of the removed field.
+    expect(input.fields.at(-1)).toMatchObject({ key: "phone_2", filter: true });
+    expect(input.list).toEqual({ columns: ["f.phone_2"], filters: ["f.phone_2", "category"], sort: "-f.phone_2" });
+  });
+});
+
+describe("cards with a type", () => {
+  it("shows each type with its own columns and filters", async () => {
+    const user = userEvent.setup();
+    const row = { ...card, summary: "", relations: undefined, type_id: "t2", entity_type: "Product", fields: { price: 12.5, matt: false }, title: "Iron Shield" };
+    vi.mocked(fetchJson).mockImplementation(async (url) => {
+      const path = String(url);
+      if (path.endsWith("/b1")) return typed;
+      if (path.includes("/cards?")) return path.includes("withdrawn") ? { cards: [] } : { total: 1, cards: [row], next_cursor: null };
+      return path.endsWith("/drafts") ? { drafts: [] } : basesView(true);
+    });
+    open("/knowledge/b1", "admin");
+    await choose(user, "Which cards to show", "Product");
+    const table = await screen.findByRole("table", { name: "Cards" });
+    await waitFor(() => expect(within(table).getByRole("columnheader", { name: /Price/ })).toBeInTheDocument());
+    expect(within(table).queryByRole("columnheader", { name: /City/ })).not.toBeInTheDocument();
+    // "No" is a value and is shown as one.
+    expect(within(table).getByRole("cell", { name: "No" })).toBeInTheDocument();
+    await choose(user, "Which cards to show", "Supplier");
+    await waitFor(() => expect(within(table).getByRole("columnheader", { name: /City/ })).toBeInTheDocument());
+    expect(within(table).queryByRole("columnheader", { name: /Price/ })).not.toBeInTheDocument();
+    const asked = vi.mocked(fetchJson).mock.calls.map(([url]) => String(url));
+    expect(asked.some((url) => url.includes("entity_type=t2"))).toBe(true);
+  });
+
+  it("sends zero and no as values and clears what was emptied", async () => {
+    const user = userEvent.setup();
+    const filled = { ...content, type_id: "t2", entity_type: "Product", fields: { price: 5, matt: true } };
+    serve({
+      "GET /b1": typed,
+      "GET ": basesView(true),
+      "GET /b1/cards/c1/revisions": { card_id: "c1", card_key: "k", published_revision: 1, owner_user_id: null, revisions: [{ revision: 1, current: true, author: "", published_by: "", published_at: "2026-12-22T09:00:00Z", arrived_via: "web", content: filled }] },
+      "POST /b1/publish": { cards: [{ card_id: "c1", revision: 2, change: "changed" }] },
+      "GET /b1/cards/c1": card,
+    });
+    open("/knowledge/b1/cards/c1/edit", "admin");
+    const price = await screen.findByRole("textbox", { name: "Price" });
+    await user.clear(price);
+    await user.type(price, "0");
+    // An optional answer can be taken back.
+    await user.click(screen.getByRole("button", { name: "Yes" }));
+    await user.click(screen.getByRole("button", { name: "Publish" }));
+    await waitFor(() => expect(sent("POST", "/b1/publish")).toHaveLength(1));
+    expect(sent("POST", "/b1/publish")[0].cards[0]).toMatchObject({ entity_type: "t2", fields: { price: 0, matt: null } });
+  });
+
+  it("asks before another type hides values, and names a field that is missing", async () => {
+    const user = userEvent.setup();
+    serve({
+      "GET /b1": typed,
+      "GET ": basesView(true),
+      "POST /b1/publish": () => {
+        throw new HttpError({ status: 400, url: "", payload: { code: "knowledge_card_incomplete", errors: [{ path: "cards[card-1].fields.contact", code: "required", message: "" }] } });
+      },
+    });
+    open("/knowledge/b1/cards/new", "admin");
+    await choose(user, "Type", "Supplier");
+    await user.type(await screen.findByRole("textbox", { name: /City/ }), "Rome");
+    await choose(user, "Type", "Product");
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText(/disappear from this card: City/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Change the type" }));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Price" })).toBeInTheDocument());
+    await choose(user, "Type", "Supplier");
+    await waitFor(() => expect(screen.getByRole("textbox", { name: /City/ })).toHaveValue("Rome"));
+    await user.click(screen.getByRole("button", { name: "Publish" }));
+    await waitFor(() => expect(screen.getByText("Fill this in to publish.")).toBeInTheDocument());
+    // The marked field can be far above the button.
+    expect(screen.getByRole("textbox", { name: /Contact/ })).toHaveFocus();
+  });
+});
+
+describe("what a base is", () => {
+  it("shows both traits and filters by them", async () => {
+    const user = userEvent.setup();
+    const shop = { ...base, id: "b2", name: "Shop CRM", kind: "system", belongs_to: "project", place_id: "p1", place_name: "Shop" };
+    serve({ "GET ": basesView(false, [base, shop]) });
+    open("/knowledge", "viewer");
+    const table = await screen.findByRole("table", { name: "Knowledge bases" });
+    expect(within(table).getByText("Project: Shop")).toBeInTheDocument();
+    expect(within(table).getByText("The whole company")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /filter/i }));
+    await user.click(await screen.findByRole("menuitem", { name: /What it holds/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "System description" }));
+    await waitFor(() => expect(within(table).queryByRole("link", { name: "Services" })).not.toBeInTheDocument());
+    expect(within(table).getByRole("link", { name: "Shop CRM" })).toBeInTheDocument();
+  });
+
+  it("creates a base of a project, and says that nobody gets access by it", async () => {
+    const user = userEvent.setup();
+    serve({ "GET ": basesView(true), "GET /review": { drafts: [], reports: [] }, "GET /unanswered": { questions: [] }, "POST ": base });
+    open("/knowledge", "admin");
+    await user.click(await screen.findByRole("button", { name: "New knowledge base" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByRole("textbox", { name: /^Name/ }), "Shop CRM");
+    expect(within(dialog).getByText(/They do not change who can read/)).toBeInTheDocument();
+    await user.click(within(dialog).getByText("System description"));
+    await user.click(within(dialog).getByText("A project"));
+    expect(within(dialog).getByRole("button", { name: "Create" })).toBeDisabled();
+    await user.click(within(dialog).getByRole("combobox", { name: "Which project" }));
+    await user.click(await screen.findByRole("option", { name: "Shop" }));
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(sent("POST", "")).toHaveLength(1));
+    expect(sent("POST", "")[0]).toMatchObject({ kind: "system", belongs_to: "project", project_id: "p1", audience: "administrators" });
+  });
+});

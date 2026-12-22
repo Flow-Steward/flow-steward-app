@@ -13,6 +13,8 @@ person edits are elsewhere; this tool writes the rest from them:
   `.cursor-plugin/plugin.json` and the Claude marketplace file
   `docs/agent-skills/.claude-plugin/marketplace.json`.
 - The package icon `assets/icon.svg` is the product favicon on a square canvas.
+- The describe-system skill carries the checker that Core itself uses and every
+  version of the standard it reads (`CORE_COPIES`), so that both decide the same.
 
 - `assets/frontend/src/pages/settings/account/agent-skill-packages.generated.json`
   is the Operator package as text for the web UI: the AI agents page builds a
@@ -44,6 +46,16 @@ SOURCES_FILE = SKILLS_DIR / "packages.json"
 PACKAGES = ("flow-steward-operator", "flow-steward-developer")
 MARKETPLACE_FILE = SKILLS_DIR / ".claude-plugin" / "marketplace.json"
 PACKAGE_ICON = Path("assets/icon.svg")
+#: Core's own files that a skill ships as they are: (source, folder and name in the
+#: package). A source with `*` is every file that fits, kept under its own name.
+KNOWLEDGE_BASE = Path("core/application/knowledge_base")
+DESCRIBE_SCRIPTS = (
+    SKILLS_DIR / "flow-steward-developer" / "skills" / "flow-steward-describe-system" / "scripts"
+)
+CORE_COPIES = (
+    (KNOWLEDGE_BASE / "system_standard.py", DESCRIBE_SCRIPTS / "check_description.py"),
+    (KNOWLEDGE_BASE / "standards" / "v*.yaml", DESCRIBE_SCRIPTS / "standards"),
+)
 WEB_UI_PACKAGE_JSON = Path("assets/frontend/package.json")
 WEB_BUNDLE_FILE = Path(
     "assets/frontend/src/pages/settings/account/agent-skill-packages.generated.json"
@@ -211,11 +223,25 @@ def claude_marketplace(sources: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def core_copies(repo_root: Path = REPO_ROOT) -> dict[str, bytes]:
+    """The files of Core that a skill ships, by where they lie in the package."""
+    files: dict[str, bytes] = {}
+    for source, target in CORE_COPIES:
+        found = sorted((repo_root / source.parent).glob(source.name))
+        if not found:
+            raise ValueError(f"{source.as_posix()} is missing, and a skill ships it")
+        for path in found:
+            place = target / path.name if "*" in source.name else target
+            files[place.as_posix()] = path.read_bytes()
+    return files
+
+
 def generated_files(repo_root: Path = REPO_ROOT) -> dict[str, bytes]:
     """Every rendered file, keyed by its repository-relative POSIX path."""
     sources = load_sources(repo_root)
     icon = square_icon((repo_root / sources["icon_source"]).read_bytes())
     files = {MARKETPLACE_FILE.as_posix(): _json_bytes(claude_marketplace(sources))}
+    files |= core_copies(repo_root)
     for package in PACKAGES:
         root = SKILLS_DIR / package
         files[(root / "plugin.json").as_posix()] = _json_bytes(portable_manifest(sources, package))

@@ -125,7 +125,7 @@ function TextControl(props: ControlProps) {
     value: textOf(value),
   };
   if (field.widget === "textarea") {
-    return <textarea {...common} className="fs-input" onChange={(event) => onChange(event.target.value)} rows={4} />;
+    return <textarea {...common} className="fs-textarea" onChange={(event) => onChange(event.target.value)} rows={4} />;
   }
   return (
     <Affixed field={field}>

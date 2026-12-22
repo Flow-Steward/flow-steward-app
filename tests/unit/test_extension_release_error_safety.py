@@ -17,8 +17,10 @@ def test_release_selection_failure_is_safe_for_all_consumers(
     from core.application.datasets.connection_actions import (
         _response_from_invocation as connection_response,
     )
+    from core.application.datasets.saved_query_execution import (
+        _response_from_invocation as query_response,
+    )
     from core.application.extensions.invocation_release import InvocationReleaseSelection
-    from core.entrypoints.admin.datasets_helpers import _response_from_invocation as query_response
     from core.infrastructure.extension_runtime import extension_runtime_invocation as runtime
     from core.infrastructure.extension_runtime.extension_runtime_invocation import (
         run_extension_health,
@@ -80,7 +82,9 @@ def test_removed_script_does_not_expose_interpreter_stderr_to_datasets(tmp_path,
     from core.application.datasets.connection_actions import (
         _response_from_invocation as connection_response,
     )
-    from core.entrypoints.admin.datasets_helpers import _response_from_invocation as query_response
+    from core.application.datasets.saved_query_execution import (
+        _response_from_invocation as query_response,
+    )
     from core.infrastructure.extension_runtime import extension_runtime_invocation as runtime
 
     bundle = tmp_path / "private-interpreter-location"
@@ -116,7 +120,9 @@ def test_unstructured_failure_copies_are_not_public(raw_field):
     from core.application.datasets.connection_actions import (
         _response_from_invocation as connection_response,
     )
-    from core.entrypoints.admin.datasets_helpers import _response_from_invocation as query_response
+    from core.application.datasets.saved_query_execution import (
+        _response_from_invocation as query_response,
+    )
 
     diagnostic = "/srv/private-extension-location/interpreter failure"
     invocation = {
@@ -136,7 +142,9 @@ def test_structured_extension_failure_keeps_business_error_and_result(legacy):
     from core.application.datasets.connection_actions import (
         _response_from_invocation as connection_response,
     )
-    from core.entrypoints.admin.datasets_helpers import _response_from_invocation as query_response
+    from core.application.datasets.saved_query_execution import (
+        _response_from_invocation as query_response,
+    )
 
     error = {"code": "query_invalid", "message": "Choose an existing table."}
     envelope = {"ok": False, "result": {"column": "orders"}, "events": []}

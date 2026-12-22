@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 from core.application.workflows.execution_graph import EXECUTION_GRAPH_SETTING
+from core.application.workflows.workflow_knowledge_step import without_bases
 from core.application.workflows.workflow_portability_common import (
     _WORKFLOW_SAVE_FIELDS,
     _as_dict,
@@ -171,6 +172,8 @@ class WorkflowPortabilityDefinitionsMixin:
                 if not child_workflow_ref or not _invalid_dependency_ref(child_workflow_ref):
                     continue
             payload[key] = _redact_sensitive(value, key=key)
+        if "override" in payload:
+            payload["override"] = without_bases(_as_dict(payload["override"]))
         if "step_kind" not in payload:
             payload["step_kind"] = "agent"
         return payload

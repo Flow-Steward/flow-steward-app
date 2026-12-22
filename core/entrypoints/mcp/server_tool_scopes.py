@@ -64,6 +64,10 @@ _REPORTS_READ = ("reports.read", "reports:*", _TOKEN_READ, _TOKEN_ADMIN_ALL)
 _REPORTS_WRITE = ("reports.write", "reports:*", _TOKEN_COMMAND, _TOKEN_ADMIN_ALL)
 _NOTIFY_READ = ("notify.read", "notify:*", _TOKEN_READ, _TOKEN_ADMIN_ALL)
 _NOTIFY_DISPATCH = ("notify:dispatch", "notify:*", _TOKEN_COMMAND, _TOKEN_ADMIN_ALL)
+_KNOWLEDGE_READ = ("knowledge.read", "knowledge:*", _TOKEN_READ, _TOKEN_ADMIN_ALL)
+_KNOWLEDGE_DRAFT = ("knowledge.draft", "knowledge:*", _TOKEN_COMMAND, _TOKEN_ADMIN_ALL)
+# Matched exactly: neither admin:all nor a wildcard carries it.
+_KNOWLEDGE_PUBLISH = ("knowledge.publish",)
 # Reads the HTTP surface leaves to its generic read family.
 _GENERIC_READ = (_TOKEN_READ, _TOKEN_ADMIN_ALL)
 # /api/model-selection/options is a registry read route.
@@ -75,6 +79,16 @@ _REGISTRY_READ = (_TOKEN_REGISTRY_READ, _TOKEN_REGISTRY_ALL, _TOKEN_ADMIN_ALL)
 MCP_TOOL_SCOPES: dict[str, tuple[str, ...]] = {
     "catalog_search": ADMIN,
     "extension_catalog_install": ADMIN,
+    # --- company knowledge (ADR 0086); search and fetch are the names OpenAI expects ---
+    "knowledge_search": _KNOWLEDGE_READ,
+    "knowledge_get": _KNOWLEDGE_READ,
+    "knowledge_list": _KNOWLEDGE_READ,
+    "knowledge_file": _KNOWLEDGE_READ,
+    "knowledge_add_file": _KNOWLEDGE_DRAFT,
+    "knowledge_save_draft": _KNOWLEDGE_DRAFT,
+    "knowledge_publish": _KNOWLEDGE_PUBLISH,
+    "search": _KNOWLEDGE_READ,
+    "fetch": _KNOWLEDGE_READ,
     # --- jobs (read) -------------------------------------------------------
     "job_approval": _JOBS_READ,
     "job_approvals": _JOBS_READ,
@@ -109,6 +123,10 @@ MCP_TOOL_SCOPES: dict[str, tuple[str, ...]] = {
     "capability_search": _WORKFLOWS_READ,
     "capability_describe": _WORKFLOWS_READ,
     "workflow_examples_search": _WORKFLOWS_READ,
+    # --- saved dataset queries: /api/datasets* is admin-only for tokens too ---
+    "dataset_query_validate": ADMIN,
+    "dataset_query_preview": ADMIN,
+    "dataset_query_save": ADMIN,
     "workflow_authoring_schema": _WORKFLOWS_READ,
     "workflow_draft_validate": _WORKFLOWS_READ,
     "workflow_draft_save": ADMIN,
@@ -174,6 +192,20 @@ MCP_TOOL_PERMISSIONS: dict[str, str] = {
     # --- public catalogues: the admin's (the former admin-only routes) -----------
     "catalog_search": "registry.manage",
     "extension_catalog_install": "extensions.manage",
+    # --- saved dataset queries: the right to manage datasets; approval is no tool ---
+    "dataset_query_validate": "registry.manage",
+    "dataset_query_preview": "registry.manage",
+    "dataset_query_save": "registry.manage",
+    # --- company knowledge --------------------------------------------------------
+    "knowledge_search": "knowledge.read",
+    "knowledge_get": "knowledge.read",
+    "knowledge_list": "knowledge.read",
+    "knowledge_file": "knowledge.read",
+    "knowledge_add_file": "knowledge.draft",
+    "knowledge_save_draft": "knowledge.draft",
+    "knowledge_publish": "knowledge.publish",
+    "search": "knowledge.read",
+    "fetch": "knowledge.read",
     # --- jobs ----------------------------------------------------------------
     "job_approval": "jobs.read",
     "job_approvals": "jobs.read",

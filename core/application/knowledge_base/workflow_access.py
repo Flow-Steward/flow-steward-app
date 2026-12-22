@@ -1,0 +1,82 @@
+"""What an administrator allows workflows to do with a base (ADR 0086 §3): read it, keep it
+up to date, both or nothing. It applies to every workflow of the account and selects the
+base in none: a workflow names its bases in its own steps."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from core.application.auth.principal import is_token_scoped_principal
+from core.application.knowledge_base.access import Action
+from core.application.knowledge_base.bases import actor_of, open_base
+from core.application.knowledge_base.storage import KnowledgeStorage, Row, StorageSession
+from core.application.management.errors import ServiceForbiddenError
+from core.application.management.scope import ScopeContext
+from core.application.workflows.workflow_knowledge_step import READ_ACTIONS
+
+
+def _in_the_browser(scope: ScopeContext) -> None:
+    """An assistant never opens a base to workflows, with any access it was given."""
+    if is_token_scoped_principal(scope):
+        message = "Only an administrator can change this, in the browser"
+        raise ServiceForbiddenError(
+            message, payload={"error": message, "code": "knowledge_workflow_access_browser_only"}
+        )
+
+
+def _using(storage: KnowledgeStorage, base: Row) -> list[dict[str, Any]]:
+    """The workflows with a step that names this base, and what they do with it."""
+    found: dict[str, dict[str, Any]] = {}
+    for row in storage.workflow_uses(str(base["account_id"]), str(base["id"])):
+        use = found.setdefault(
+            row["workflow_id"],
+            {
+                "workflow_id": row["workflow_id"],
+                "name": row["name"],
+                "reads": False,
+                "updates": False,
+            },
+        )
+        use["reads" if row["action"] in READ_ACTIONS else "updates"] = True
+    return sorted(found.values(), key=lambda item: (item["name"].lower(), item["workflow_id"]))
+
+
+def workflow_access(session: StorageSession, scope: ScopeContext, base_id: str) -> dict[str, Any]:
+    with session() as storage:
+        base, _allowed = open_base(storage, scope, base_id, Action.MANAGE)
+        return {
+            "read": base["workflow_read"],
+            "update": base["workflow_update"],
+            "workflows": _using(storage, base),
+        }
+
+
+def change_workflow_access(
+    session: StorageSession, scope: ScopeContext, base_id: str, *, read: bool, update: bool
+) -> dict[str, Any]:
+    """Takes effect at the next access of any run, also of one that is waiting."""
+    _in_the_browser(scope)
+    with session() as storage:
+        base, _allowed = open_base(storage, scope, base_id, Action.MANAGE, lock=True)
+        if (base["workflow_read"], base["workflow_update"]) != (read, update):
+            actor = actor_of(scope)
+            storage.update_base(
+                base_id,
+                {"workflow_read": read, "workflow_update": update, "updated_by": actor[1]},
+            )
+            storage.audit(
+                account_id=str(scope.account_id),
+                command="base.workflow_access",
+                actor=actor,
+                target={"base_id": base_id},
+                payload={
+                    "read": read,
+                    "update": update,
+                    "previous_read": base["workflow_read"],
+                    "previous_update": base["workflow_update"],
+                },
+            )
+        return {"read": read, "update": update, "workflows": _using(storage, base)}
+
+
+__all__ = ["change_workflow_access", "workflow_access"]

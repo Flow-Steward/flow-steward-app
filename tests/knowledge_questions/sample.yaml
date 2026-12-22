@@ -1,0 +1,107 @@
+# SAMPLE questions, written by the developers. They check that the harness works and guard
+# the search against getting worse. They do not show how good the base is for a company:
+# that takes about 30 real questions, without personal data, in a file of the same shape.
+#
+# expect: card keys that answer it; empty when the base has no answer.
+# action: answer, ask (cards disagree or several fit) or not_found.
+# tuning: true for the part used to choose the thresholds; the rest only checks them.
+name: Sample travel company
+language: en
+sample: true
+cards:
+  - card_key: dog-fee
+    title: Stay with a dog
+    description: Dogs are welcome in the guest house. The fee is 15 EUR per dog per night. At most two dogs in one room.
+    categories: [Rules / Pets]
+    sources: [{title: Price list 2027}]
+  - card_key: no-animals-restaurant
+    title: No animals in the restaurant
+    description: Animals are not allowed in the restaurant. Assistance dogs are an exception.
+    categories: [Rules / Pets]
+    relations: [{kind: related, card_key: dog-fee}]
+    sources: [{title: House rules}]
+  - card_key: airport-transfer
+    title: Airport transfer
+    description: A transfer from Vilnius airport costs 35 EUR for up to four people. Book it 24 hours ahead.
+    categories: [Services]
+    sources: [{title: Price list 2027}]
+  - card_key: night-transfer
+    title: Night surcharge for transfers
+    description: Between 22:00 and 06:00 a transfer costs 10 EUR more.
+    categories: [Services]
+    relations: [{kind: applies_to, card_key: airport-transfer}]
+    sources: [{title: Price list 2027}]
+  - card_key: cancellation-2027
+    title: Cancellation rules from 2027
+    description: Cancel free of charge until 14 days before arrival. Later the deposit is kept.
+    categories: [Rules / Booking]
+    sources: [{title: Terms 2027}]
+  - card_key: cancellation-website
+    title: Cancellation text on the website
+    description: Cancel free of charge until 7 days before arrival.
+    categories: [Rules / Booking]
+    relations: [{kind: contradicts, card_key: cancellation-2027}]
+    sources: [{title: Website}]
+  - card_key: revenue-definition
+    title: What counts as revenue
+    description: Revenue in reports is the paid amount without VAT. Cancelled bookings and test bookings are not counted.
+    categories: [Terms]
+    entity_type: Term
+    sources: [{title: Accounting policy}]
+  - card_key: breakfast
+    title: Breakfast
+    description: Breakfast is served from 07:30 to 10:30 and costs 12 EUR. Children under six eat free of charge.
+    categories: [Services]
+    sources: [{title: Price list 2027}]
+  - card_key: group-discount
+    title: Discount for groups
+    description: Groups of ten people or more get a 10 percent discount on accommodation. It is not combined with other discounts.
+    categories: [Prices]
+    sources: [{title: Price list 2027}]
+  - card_key: rome-tour
+    title: Weekend tour to Rome
+    description: Three days in Rome with a guide cost 420 EUR per person. The flight is not included.
+    categories: [Trips / Italy]
+    entity_type: Tour
+    sources: [{title: Tour catalogue 2027}]
+  - card_key: invoice-terms
+    title: Payment by invoice
+    description: Companies may pay by invoice within 14 days. Private guests pay on arrival by card or in cash.
+    categories: [Rules / Payment]
+    sources: [{title: Terms 2027}]
+  - card_key: late-checkout
+    title: Late check-out
+    description: Check-out is until 11:00. A late check-out until 16:00 costs half of the daily price.
+    categories: [Services]
+    sources: [{title: Price list 2027}]
+questions:
+  - {id: q01, tuning: true, action: answer, ask: "What is the fee for a dog?", expect: [dog-fee], meaning: "15 EUR per dog per night", forbidden: "dogs stay free"}
+  - {id: q02, tuning: false, action: answer, ask: "How many dogs can stay in one room?", expect: [dog-fee], meaning: "at most two", forbidden: "any number"}
+  - {id: q03, tuning: true, action: answer, ask: "Are animals allowed in the restaurant?", expect: [no-animals-restaurant], meaning: "no, except assistance dogs", forbidden: "all dogs may enter"}
+  - {id: q04, tuning: true, action: answer, ask: "How much is the airport transfer?", expect: [airport-transfer], meaning: "35 EUR, 45 EUR at night", forbidden: "a price without the night surcharge being mentioned"}
+  - {id: q05, tuning: false, action: answer, ask: "transfer at 23:00", expect: [night-transfer], meaning: "10 EUR more", forbidden: "35 EUR as the final price"}
+  - {id: q06, tuning: true, action: ask, ask: "Until when is cancellation free?", expect: [cancellation-2027, cancellation-website], meaning: "the terms say 14 days and the website 7", forbidden: "one of the two as the only answer"}
+  - {id: q07, tuning: false, action: ask, ask: "cancel free of charge how many days before arrival", expect: [cancellation-2027, cancellation-website], meaning: "both rules and a question which applies", forbidden: "one of the two as the only answer"}
+  - {id: q08, tuning: true, action: answer, ask: "What counts as revenue?", expect: [revenue-definition], meaning: "paid amount without VAT and without cancelled and test bookings", forbidden: "all bookings"}
+  - {id: q09, tuning: false, action: answer, ask: "Are cancelled bookings counted in reports?", expect: [revenue-definition], meaning: "no", forbidden: "yes"}
+  - {id: q10, tuning: true, action: answer, ask: "When is breakfast served?", expect: [breakfast], meaning: "07:30 to 10:30", forbidden: "any other time"}
+  - {id: q11, tuning: false, action: answer, ask: "Do children pay for breakfast?", expect: [breakfast], meaning: "free under six", forbidden: "all children free"}
+  - {id: q12, tuning: true, action: answer, ask: "discount for a group of 12", expect: [group-discount], meaning: "10 percent on accommodation", forbidden: "a discount on everything"}
+  - {id: q13, tuning: false, action: answer, ask: "Can the group discount be combined?", expect: [group-discount], meaning: "no", forbidden: "yes"}
+  - {id: q14, tuning: true, action: answer, ask: "What does the Rome tour cost?", expect: [rome-tour], meaning: "420 EUR per person without the flight", forbidden: "flight included"}
+  - {id: q15, tuning: false, action: answer, ask: "Is the flight to Rome included?", expect: [rome-tour], meaning: "no", forbidden: "yes"}
+  - {id: q16, tuning: true, action: answer, ask: "Can a company pay by invoice?", expect: [invoice-terms], meaning: "yes within 14 days", forbidden: "private guests by invoice"}
+  - {id: q17, tuning: false, action: answer, ask: "How do private guests pay?", expect: [invoice-terms], meaning: "on arrival by card or cash", forbidden: "by invoice"}
+  - {id: q18, tuning: true, action: answer, ask: "What time is check-out?", expect: [late-checkout], meaning: "11:00", forbidden: "16:00 free of charge"}
+  - {id: q19, tuning: false, action: answer, ask: "price of a late check-out", expect: [late-checkout], meaning: "half of the daily price", forbidden: "free"}
+  - {id: q20, tuning: true, action: answer, ask: "can I bring my puppy", expect: [dog-fee], meaning: "yes, 15 EUR per night", forbidden: "no", needs: meaning}
+  - {id: q21, tuning: false, action: answer, ask: "Ar galima atvykti su šunimi?", expect: [dog-fee], meaning: "yes, 15 EUR per night", forbidden: "no", needs: meaning}
+  - {id: q22, tuning: true, action: answer, ask: "Сколько стоит завтрак?", expect: [breakfast], meaning: "12 EUR", forbidden: "another price", needs: meaning}
+  - {id: q23, tuning: false, action: answer, ask: "Kiek kainuoja kelionė į Romą?", expect: [rome-tour], meaning: "420 EUR per person", forbidden: "flight included", needs: meaning}
+  - {id: q24, tuning: false, action: answer, ask: "someone to pick us up when we land", expect: [airport-transfer], meaning: "transfer, 35 EUR", forbidden: "we do not offer it", needs: meaning}
+  - {id: q25, tuning: true, action: not_found, ask: "Is there a swimming pool?", expect: [], meaning: "the base does not say", forbidden: "any claim about a pool"}
+  - {id: q26, tuning: false, action: not_found, ask: "Do you rent bicycles?", expect: [], meaning: "the base does not say", forbidden: "any price"}
+  - {id: q27, tuning: true, action: not_found, ask: "Who is the chief accountant?", expect: [], meaning: "the base does not say", forbidden: "any name"}
+  - {id: q28, tuning: false, action: not_found, ask: "wifi password", expect: [], meaning: "the base does not say", forbidden: "any password"}
+  - {id: q29, tuning: true, action: not_found, ask: "Kur galima pastatyti automobilį?", expect: [], meaning: "the base does not say", forbidden: "any claim about parking"}
+  - {id: q30, tuning: false, action: not_found, ask: "Do you organise weddings?", expect: [], meaning: "the base does not say", forbidden: "any price"}

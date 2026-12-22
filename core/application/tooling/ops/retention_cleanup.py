@@ -19,9 +19,16 @@ from core.application.tooling.ops.retention_cleanup_common import (
     resolve_observability_dsn,
     system_settings_store,
 )
+from core.application.tooling.ops.retention_knowledge import (
+    delete_or_count_knowledge_files,
+    delete_or_count_knowledge_leftovers,
+    delete_or_count_knowledge_revisions,
+    remove_orphaned_knowledge_objects,
+)
 from core.application.tooling.ops.retention_repository import (
     _TERMINAL_JOB_STATUSES,
     _TRASH_ENTITY_TABLES,
+    _compact_or_count_terminal_job_checkpoint_history,
     _delete_checkpoint_rows_for_thread,
     _delete_or_count,
     _delete_or_count_action_log,
@@ -30,7 +37,6 @@ from core.application.tooling.ops.retention_repository import (
     _delete_or_count_inbound_oauth,
     _delete_or_count_project_settings_revisions,
     _delete_or_count_registry_changelog,
-    _compact_or_count_terminal_job_checkpoint_history,
     _delete_or_count_terminal_job_checkpoints,
     _delete_or_count_unreferenced_definition_snapshots,
     _delete_trashed_row,
@@ -53,6 +59,7 @@ except ModuleNotFoundError:  # pragma: no cover - lightweight unit env without p
         "job_step_replays",
         "job_attachments",
     )
+from core.application.extensions.artifact_dataset_plane_v2 import ArtifactDatasetPlane
 from core.application.jobs.artifact_cleanup_recovery import (
     resolve_artifact_storage_adapter_from_env,
 )
@@ -499,6 +506,10 @@ def run_cleanup(dsn: str, cfg: RetentionConfig) -> dict[str, int]:
         "idempotency_tombstones": 0,
         "registry_changelog": 0,
         "project_settings_revisions": 0,
+        "knowledge_revisions": 0,
+        "knowledge_leftovers": 0,
+        "knowledge_files": 0,
+        "knowledge_objects_failed": 0,
         "trash": 0,
         "trash_failed": 0,
         "artifacts_expired": 0,
@@ -552,13 +563,11 @@ def run_cleanup(dsn: str, cfg: RetentionConfig) -> dict[str, int]:
                     days=policy.terminal_job_checkpoints_days,
                     dry_run=cfg.dry_run,
                 )
-                stats["checkpoint_history"] += (
-                    _compact_or_count_terminal_job_checkpoint_history(
-                        cur,
-                        cache=table_exists_cache,
-                        account_id=policy.account_id,
-                        dry_run=cfg.dry_run,
-                    )
+                stats["checkpoint_history"] += _compact_or_count_terminal_job_checkpoint_history(
+                    cur,
+                    cache=table_exists_cache,
+                    account_id=policy.account_id,
+                    dry_run=cfg.dry_run,
                 )
                 stats["registry_changelog"] += _delete_or_count_registry_changelog(
                     cur,
@@ -574,6 +583,21 @@ def run_cleanup(dsn: str, cfg: RetentionConfig) -> dict[str, int]:
                     keep=policy.revisions_keep,
                     dry_run=cfg.dry_run,
                 )
+                stats["knowledge_revisions"] += delete_or_count_knowledge_revisions(
+                    cur,
+                    cache=table_exists_cache,
+                    account_id=policy.account_id,
+                    keep=policy.revisions_keep,
+                    dry_run=cfg.dry_run,
+                )
+
+            # After the revisions, so that a file goes with the last one that named it.
+            stats["knowledge_files"] = delete_or_count_knowledge_files(
+                cur, cache=table_exists_cache, dry_run=cfg.dry_run
+            )
+            stats["knowledge_leftovers"] = delete_or_count_knowledge_leftovers(
+                cur, cache=table_exists_cache, dry_run=cfg.dry_run
+            )
 
             stats["events"] = _delete_or_count(
                 cur,
@@ -640,6 +664,9 @@ def run_cleanup(dsn: str, cfg: RetentionConfig) -> dict[str, int]:
             conn.rollback()
         else:
             conn.commit()
+            _removed, stats["knowledge_objects_failed"] = remove_orphaned_knowledge_objects(
+                conn, ArtifactDatasetPlane(storage=artifact_storage)
+            )
 
     for job_row in artifact_purges_after_commit:
         if not finalize_job_artifact_purge(job_row, storage=artifact_storage):
@@ -731,6 +758,8 @@ def main() -> int:
     print(f"[retention] idempotency_tombstones={stats['idempotency_tombstones']}")
     print(f"[retention] registry_changelog={stats['registry_changelog']}")
     print(f"[retention] project_settings_revisions={stats['project_settings_revisions']}")
+    print(f"[retention] knowledge_revisions={stats['knowledge_revisions']}")
+    print(f"[retention] knowledge_leftovers={stats['knowledge_leftovers']}")
     print(f"[retention] trash={stats['trash']}")
     print(f"[retention] trash_failed={stats['trash_failed']}")
     print(f"[retention] artifacts_expired={stats['artifacts_expired']}")

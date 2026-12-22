@@ -19,6 +19,7 @@ from core.application.workflows.workflow_step_kinds import (
     STEP_KIND_HTTP_REQUEST,
     STEP_KIND_IF,
     STEP_KIND_INVOKE_WORKFLOW,
+    STEP_KIND_KNOWLEDGE_BASE,
     STEP_KIND_SET_VARIABLE,
     STEP_KIND_STOP_FAIL,
     STEP_KIND_STOP_SUCCESS,

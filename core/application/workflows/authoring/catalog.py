@@ -6,7 +6,10 @@ from collections.abc import Mapping, Sequence
 from typing import Any, TypedDict
 from urllib.parse import quote
 
+from core.application.datasets.query_descriptions import described_queries, described_schema
 from core.application.extensions.connection_viability import project_connection_is_viable
+from core.application.knowledge_base.postgres import postgres_session
+from core.application.knowledge_base.workflow_readiness import describe_offered, offered_bases
 from core.application.management.errors import (
     ServiceForbiddenError,
     ServiceNotFoundError,
@@ -36,7 +39,7 @@ from core.application.workflows.workflow_portability import WorkflowPortabilityS
 MAX_RESULTS = 50
 DISCOVERY_CANDIDATE_LIMIT = 100
 MAX_QUERY_LENGTH = 2000
-CATALOG_KINDS = frozenset({"workflow", "agent", "skill", "tool", "dataset"})
+CATALOG_KINDS = frozenset({"workflow", "agent", "skill", "tool", "dataset", "knowledge_base"})
 
 
 class CapabilitySearchResult(TypedDict):
@@ -62,6 +65,9 @@ class CapabilityDescriptionResult(TypedDict, total=False):
     portability: dict[str, Any]
     bundle_yaml: str
     schema_snapshot: dict[str, Any]
+    knowledge_actions: list[str]
+    types: list[dict[str, Any]]
+    queries: list[dict[str, Any]]
     workflow_id: str
     why_matched: str
 
@@ -166,8 +172,10 @@ class WorkflowAuthoringCatalog:
             project_id=project_id,
             candidate_limit=DISCOVERY_CANDIDATE_LIMIT,
         )
-        capabilities = []
-        for candidate in discovered["candidates"]:
+        capabilities = self._knowledge_bases(resolved) if "knowledge_base" in selected else []
+        for candidate in discovered["candidates"][:DISCOVERY_CANDIDATE_LIMIT]:
+            if len(capabilities) >= limit:
+                break
             if candidate.type not in selected:
                 continue
             try:
@@ -189,12 +197,10 @@ class WorkflowAuthoringCatalog:
                     "metadata": self._public_metadata(row),
                 }
             )
-            if len(capabilities) >= limit:
-                break
         status = dict(discovered.get("workflow_knowledge") or {})
         status.pop("error", None)
         return {
-            "capabilities": capabilities,
+            "capabilities": capabilities[:limit],
             "no_match": not capabilities,
             "workflow_knowledge": status,
         }
@@ -211,6 +217,8 @@ class WorkflowAuthoringCatalog:
         kind, separator, identifier = ref.partition(":")
         if not separator or not identifier or kind not in CATALOG_KINDS:
             raise ServiceValidationError("Use a returned kind:id capability reference")
+        if kind == "knowledge_base":
+            return self._knowledge_base(resolved, identifier)
         row = self.visible_row(resolved, project_id, kind, identifier)
         result: CapabilityDescriptionResult = {
             "ref": ref,
@@ -271,9 +279,47 @@ class WorkflowAuthoringCatalog:
                     )
             result["step_kind"] = "agent"
         else:
-            result["schema_snapshot"] = row.get("schema_snapshot_jsonb") or {}
+            result["schema_snapshot"] = described_schema(row.get("schema_snapshot_jsonb"), resolved)
+            result["queries"] = described_queries(self.db, resolved, identifier)
             result["step_kind"] = "dataset_query"
         return result
+
+    def _knowledge_bases(self, scope: ScopeContext) -> list[dict[str, Any]]:
+        """Every base a step can use: there are few, and a request seldom names one."""
+        with postgres_session(lambda: self.db)() as storage:
+            bases = offered_bases(storage, scope)
+        return [
+            {
+                "ref": f"knowledge_base:{base['id']}",
+                "id": base["id"],
+                "type": "knowledge_base",
+                "operation_id": "",
+                "display_name": base["display_name"],
+                "summary": base["description"],
+                "why_matched": "An administrator allows workflows to use this knowledge base.",
+                "confidence": 1.0,
+                "metadata": {"knowledge_actions": base["actions"]},
+            }
+            for base in bases
+        ]
+
+    def _knowledge_base(self, scope: ScopeContext, base_id: str) -> CapabilityDescriptionResult:
+        with postgres_session(lambda: self.db)() as storage:
+            base = describe_offered(storage, scope, base_id)
+        if base is None:
+            raise ServiceNotFoundError("Capability not found in this project")
+        return {
+            "ref": f"knowledge_base:{base_id}",
+            "type": "knowledge_base",
+            "id": base_id,
+            "display_name": base["display_name"],
+            "description": base["description"],
+            "metadata": {},
+            "step_kind": "knowledge_base",
+            "knowledge_actions": base["actions"],
+            "types": base["types"],
+            "setup_url": base["setup_url"],
+        }
 
     def examples(
         self,

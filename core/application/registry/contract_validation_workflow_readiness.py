@@ -88,6 +88,46 @@ def _workflow_project_scopes(db, workflow_id: str) -> list[dict[str, str]]:
     return scopes
 
 
+def _dataset_query_version(
+    db, template: dict | None, raw_version: object, *, step_id: str, step_path: str
+) -> tuple[dict | None, dict | None]:
+    """The query as the step's version says it, and what is wrong with that version.
+
+    A version that cannot run gives no query; one waiting for approval gives both, since
+    an administrator may still try it in a test run.
+    """
+    from core.application.datasets.query_versions import QueryVersionError, resolve_query_version
+
+    field = f"{step_path}.override.dataset_query"
+    if not isinstance(template, dict):
+        return None, _issue(
+            code="workflow.step_dataset_query_not_found",
+            message=f"Step '{step_id}' uses a saved query that does not exist or was deleted",
+            path=f"{field}.query_template_id",
+        )
+    try:
+        resolved = resolve_query_version(db, template, raw_version, unapproved_allowed=lambda: True)
+    except QueryVersionError as exc:
+        return None, _issue(
+            code=f"workflow.step_dataset_{exc.code}",
+            message=f"Step '{step_id}': {exc.message}",
+            path=f"{field}.query_version",
+        )
+    if resolved.get("version_approved", True):
+        return resolved, None
+    return resolved, _issue(
+        code="workflow.step_dataset_query_version_not_approved",
+        message=(
+            f"Step '{step_id}' uses version {resolved['version']} of the saved query "
+            f"'{resolved.get('display_name') or resolved.get('query_template_id')}', which is "
+            "not approved yet. Until an administrator approves it, it runs only in a test run "
+            "an administrator starts in the application."
+        ),
+        path=f"{field}.query_version",
+        severity="warning",
+    )
+
+
 def _dataset_query_connection_binding_issue(db, workflow_id: str, template: dict) -> str:
     """Report a saved query whose data connection cannot run it.
 
@@ -243,6 +283,21 @@ def validate_workflow_readiness(db, workflow_id: str) -> dict:
 
     with shared_install_contracts():
         return _validate_workflow_readiness(db, workflow_id)
+
+
+def _knowledge_base_issues(db, wf: dict, step: dict, step_path: str) -> list[dict]:
+    """The bases a step names, as they are now. A registry without a database has none."""
+    from core.application.knowledge_base.postgres import postgres_session
+    from core.application.knowledge_base.workflow_readiness import step_issues
+
+    config = _to_object(_to_object(step.get("override")).get(STEP_KIND_KNOWLEDGE_BASE))
+    with postgres_session(lambda: db)() as storage:
+        return step_issues(
+            storage,
+            str(wf.get("account_id") or "").strip(),
+            config,
+            f"{step_path}.override.{STEP_KIND_KNOWLEDGE_BASE}",
+        )
 
 
 def _validate_workflow_readiness(db, workflow_id: str) -> dict:
@@ -607,6 +662,15 @@ def _validate_workflow_readiness(db, workflow_id: str) -> dict:
                 )
             template_getter = getattr(db, "get_dataset_query_template", None)
             template = template_getter(query_template_id) if callable(template_getter) else None
+            if not callable(template_getter):
+                continue
+            # A workflow an extension installed names its own queries by their local id.
+            if not str(wf.get("source_install_id") or "").strip():
+                template, version_issue = _dataset_query_version(
+                    db, template, config.get("query_version"), step_id=step_id, step_path=step_path
+                )
+                if version_issue:
+                    (warnings if template else errors).append(version_issue)
             if not isinstance(template, dict):
                 continue
             params_schema = _to_object(
@@ -703,6 +767,7 @@ def _validate_workflow_readiness(db, workflow_id: str) -> dict:
             STEP_KIND_TRANSFORM,
             STEP_KIND_FILE_FROM_BASE64,
             STEP_KIND_TEMPLATE,
+            STEP_KIND_KNOWLEDGE_BASE,
         } or is_control_flow_step_kind(step_kind):
             errors.extend(
                 _validate_control_flow_step_config(
@@ -711,6 +776,8 @@ def _validate_workflow_readiness(db, workflow_id: str) -> dict:
                     step_path=step_path,
                 )
             )
+            if step_kind == STEP_KIND_KNOWLEDGE_BASE:
+                errors.extend(_knowledge_base_issues(db, wf, step, step_path))
             continue
 
         if participant_key and not bound_agent_id:

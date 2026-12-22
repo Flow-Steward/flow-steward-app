@@ -99,6 +99,7 @@ def export_tree(repo_root: Path, commit: str, destination: Path) -> None:
             commit,
             SYNC.SKILLS_DIR.as_posix(),
             sources["icon_source"],
+            *(source.parent.as_posix() for source, _target in SYNC.CORE_COPIES),
         ],
         capture_output=True,
         check=True,

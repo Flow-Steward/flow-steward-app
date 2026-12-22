@@ -1,0 +1,106 @@
+import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { Link } from "react-router";
+
+import { AdvancedTableFilters, DsAlert, DsBadge } from "@/components/shared/design-system";
+import { Button } from "@/components/ui/button";
+import { DsSearchInput } from "@/components/ui/search-input";
+import { useI18n } from "@/lib/i18n/useI18n";
+import { searchKnowledge, type KnowledgeBaseDetail, type LinkedTo, type SearchAnswer, type SearchHit } from "@/pages/knowledge-base/api";
+import { FieldCell } from "@/pages/knowledge-base/card-fields";
+import { filterRequest, searchFilterFields, withType, type FilterValues } from "@/pages/knowledge-base/card-filters";
+import { errorText, noticeLabel } from "@/pages/knowledge-base/labels";
+
+function Hit({ hit, showBase }: Readonly<{ hit: SearchHit; showBase: boolean }>) {
+  const { t } = useI18n();
+  return (
+    <li className="fs-knowledge-result">
+      <span className="fs-knowledge-badges">
+        <Link className="fs-link" to={hit.path}>{hit.title}</Link>
+        {hit.notices.map((notice) => <DsBadge key={notice} tone="orange">{noticeLabel(notice, t)}</DsBadge>)}
+      </span>
+      {showBase ? <span className="fs-knowledge-meta">{hit.base_name}</span> : null}
+      {hit.columns.length ? (
+        <span className="fs-knowledge-badges">
+          {hit.columns.map((field) => <span className="fs-knowledge-meta" key={field.key}>{field.label}: <FieldCell field={field} value={field.value} /></span>)}
+        </span>
+      ) : null}
+      <p>{hit.passage.text}</p>
+    </li>
+  );
+}
+
+/** The same search ChatGPT and Claude use. It runs on Enter, not on every letter: a question
+ * without an answer is kept for the administrator. Inside one base it can be narrowed. */
+export function KnowledgeSearch({ base, linked = null }: Readonly<{ base?: KnowledgeBaseDetail; linked?: LinkedTo | null }>) {
+  const { t } = useI18n();
+  const [query, setQuery] = useState("");
+  const [filters, setFilters] = useState<FilterValues>({});
+  const fields = base ? searchFilterFields(base, base.types.find((type) => type.id === filters.entity_type), t) : [];
+  const search = useMutation<SearchAnswer, Error, string>({ mutationFn: (text) => searchKnowledge(text, base?.id, filterRequest(fields, filters), linked) });
+  const answer = search.data;
+  const warned = (code: string) => answer?.warnings.some((warning) => warning.code === code);
+  return (
+    <section className="fs-card">
+      <div className="fs-card-body">
+        <form
+          className="fs-knowledge-search"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (query.trim()) search.mutate(query.trim());
+          }}
+          role="search"
+        >
+          <DsSearchInput
+            aria-label={t("react.knowledge.search_label", "Ask the knowledge base")}
+            maxLength={500}
+            onValueChange={(value) => {
+              setQuery(value);
+              if (!value) search.reset();
+            }}
+            placeholder={t("react.knowledge.search_placeholder", "For example: can guests bring a dog?")}
+            value={query}
+          />
+          <Button busy={search.isPending} busyLabel={t("react.knowledge.searching", "Searching…")} type="submit" variant="secondary">
+            {t("react.knowledge.search", "Search")}
+          </Button>
+        </form>
+        {fields.length ? (
+          <div aria-label={t("react.knowledge.search_inside", "Search only inside")} className="fs-knowledge-badges" role="group">
+            <span className="fs-knowledge-meta">{t("react.knowledge.search_inside", "Search only inside")}</span>
+            <AdvancedTableFilters
+              fields={fields}
+              onChange={(key, value) => setFilters((current) => (key === "entity_type" ? withType(current, value) : { ...current, [key]: value }))}
+              onClear={() => setFilters({})}
+              values={filters}
+            />
+          </div>
+        ) : null}
+        {search.isError ? <DsAlert title={errorText(search.error, t)} tone="danger" /> : null}
+        {answer?.status === "not_found" && answer.narrowed ? (
+          <DsAlert title={t("react.knowledge.nothing_found", "Nothing found")}>
+            {t("react.knowledge.nothing_found_inside", "There is nothing about this in the part you chose. Remove the filters to search the whole knowledge base.")}
+          </DsAlert>
+        ) : null}
+        {answer?.status === "not_found" && !answer.narrowed ? (
+          <DsAlert title={t("react.knowledge.nothing_found", "Nothing found")}>
+            {t("react.knowledge.nothing_found_detail", "The knowledge base has no answer yet. Administrators see this question and can add a card.")}
+          </DsAlert>
+        ) : null}
+        {answer?.results.length ? (
+          <ul aria-label={t("react.knowledge.results", "Search results")} className="fs-knowledge-results">
+            {answer.results.map((hit) => <Hit hit={hit} key={hit.card_id} showBase={!base} />)}
+          </ul>
+        ) : null}
+        {warned("semantic_unavailable") ? (
+          <DsAlert title={t("react.knowledge.semantic_unavailable", "Search by meaning does not work now")} tone="warning">
+            {t("react.knowledge.search_unavailable_detail", "Cards were found by words and links. An administrator can check the provider and its key in Settings, Chat Models.")}
+          </DsAlert>
+        ) : null}
+        {warned("semantic_off") || warned("semantic_indexing") ? (
+          <p className="fs-field-helper">{t("react.knowledge.words_only", "Search by meaning is not available for every card now, so cards were also found by words only.")}</p>
+        ) : null}
+      </div>
+    </section>
+  );
+}

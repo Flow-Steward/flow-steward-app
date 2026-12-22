@@ -32,6 +32,7 @@ from core.application.auth.inbound_oauth_policy import (
 from core.application.auth.permissions import (
     ADMIN_ROLE,
     OPERATOR_ROLE,
+    PERMISSIONS,
     SYSTEM_ROLE_PERMISSIONS,
     highest_system_role,
 )
@@ -48,6 +49,7 @@ from core.infrastructure.mcp_dev_proxy import MCP_DEV_AUTH_HEADER, mcp_dev_proxy
 _LOG = logging.getLogger(__name__)
 _TOKEN_COMMAND = "command:*"
 _PATH_API_PROJECTS = "/api/projects/"
+_PATH_API_KNOWLEDGE = "/api/knowledge-bases"
 _TOKEN_READ = "read:*"
 _TOKEN_ADMIN_ALL = "admin:all"
 _TOKEN_PROJECTS = "projects:*"
@@ -350,6 +352,10 @@ def _required_http_scopes(
             or "/workflows/" in normalized_path
         )
     )
+    if normalized_path == _PATH_API_KNOWLEDGE or normalized_path.startswith(
+        f"{_PATH_API_KNOWLEDGE}/"
+    ):
+        return _knowledge_scopes(normalized_path, method)
     is_authoring_read = _is_workflow_authoring_validate(normalized_path, method) or (
         method in _HTTP_SAFE_METHODS
         and (
@@ -440,6 +446,22 @@ def _required_http_scopes(
     if normalized_path.startswith("/api/mcp"):
         return ["mcp:use", _TOKEN_COMMAND]
     return [_TOKEN_COMMAND]
+
+
+def _knowledge_scopes(path: str, method: str) -> list[str]:
+    """The scopes that carry the route's own knowledge permission (ADR 0086 §2).
+
+    The route table already names the permission; the token has to be granted exactly
+    that one. ``knowledge.publish`` is exact-only, so neither ``admin:all`` nor a
+    wildcard is offered for it.
+    """
+    match = route_permission(method, path)
+    permission = PERMISSIONS.get(str(match.permission)) if match is not None else None
+    if permission is None:
+        return [_TOKEN_ADMIN_ALL]
+    if permission.exact_match:
+        return list(permission.token_scopes)
+    return [permission.key, "knowledge:*", *permission.token_scopes, _TOKEN_ADMIN_ALL]
 
 
 def _read_scopes(path: str) -> list[str]:

@@ -90,6 +90,7 @@ export function useDatasetDetailState() {
     setSearchParams(next, { replace: true });
   }
   const [deleteQueryTarget, setDeleteQueryTarget] = useState<DatasetQueryTemplate | null>(null);
+  const [versionsTarget, setVersionsTarget] = useState<DatasetQueryTemplate | null>(null);
   const [rowMenu, setRowMenu] = useState<string | null>(null);
   const displayNameRef = useRef<HTMLInputElement>(null);
   const queryNameRef = useRef<HTMLInputElement>(null);
@@ -603,7 +604,7 @@ export function useDatasetDetailState() {
         output_schema_jsonb: parseObjectJson(queryDraft.output_json, t("react.registry.display_output_schema", "Output schema"), t),
         validation_result_jsonb: existingQuery?.validation_result_jsonb || {},
         enabled: existingQuery?.enabled ?? true,
-        version: existingQuery?.version ?? 1,
+        explanation: queryDraft.explanation || {},
       });
     } catch (error) {
       const detail = error instanceof Error ? error.message : t("react.registry.display_invalid_query_payload", "Invalid saved query payload.");
@@ -636,6 +637,9 @@ export function useDatasetDetailState() {
       tags: csvStrings(draft.tags_csv),
       schema_snapshot_jsonb: {},
       resource_scope_jsonb: resourceScopeJsonb,
+      ...(draft.assistant_sample_rows === (dataset.metadata_jsonb?.assistant_sample_rows === true)
+        ? {}
+        : { metadata_jsonb: { ...dataset.metadata_jsonb, assistant_sample_rows: draft.assistant_sample_rows } }),
     };
     saveMutation.mutate(payload);
   }
@@ -645,6 +649,7 @@ export function useDatasetDetailState() {
     closeRowMenu: () => setRowMenu(null),
     openEdit: openEditQueryModal,
     openPreview: openPreviewQueryModal,
+    openVersions: setVersionsTarget,
     requestDelete: (query) => {
       const current = queryClient.getQueryData<DatasetQueryTemplate[]>(["registry", "datasets", datasetId, "saved-queries"])
         ?.find((item) => item.query_template_id === query.query_template_id);
@@ -784,5 +789,7 @@ export function useDatasetDetailState() {
     setDeleteQueryTarget,
     focusRowTrigger,
     deleteQueryTarget,
+    versionsTarget,
+    setVersionsTarget,
   };
 }

@@ -15,6 +15,20 @@ from .workflow_knowledge_store_common import (
 )
 
 
+def clear_account_sync_digests(conn: Any, *, account_id: str) -> None:
+    """Make every knowledge scope of the account stale, so the next sync rebuilds it."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            DELETE FROM public.platform_workflow_knowledge_documents
+             WHERE account_id = %s
+               AND doc_id = %s
+               AND entity_kind = %s
+            """,
+            (account_id, _SCOPE_SYNC_DIGEST_DOC_ID, _SCOPE_SYNC_DIGEST_ENTITY_KIND),
+        )
+
+
 class WorkflowKnowledgeSyncMixin:
     def get_scope_sync_digest(
         self,

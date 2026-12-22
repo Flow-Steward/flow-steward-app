@@ -14,7 +14,7 @@ from uuid import UUID
 from core.application.auth.secrets import decrypt_secret
 from core.application.extensions.projected_dataset_bridge import projection_bridge_id
 from core.application.management.scope import normalize_scope
-from core.application.orchestration.state_paths import resolve_state_path
+from core.application.orchestration.state_paths import resolve_state_path_with_workflow_data
 from core.application.orchestration.step_templating import set_state_path
 from core.application.registry.data_connection_binding import (
     connection_matches_scope,
@@ -59,7 +59,8 @@ def _state_value(state: dict[str, Any], selector: str) -> Any:
     path = _text(selector)
     if path != "state" and not path.startswith("state."):
         return _MISSING
-    value, found = resolve_state_path(state, path)
+    # What an earlier step wrote under its own name lives in workflow_data between steps.
+    value, found = resolve_state_path_with_workflow_data(state, path)
     return value if found else _MISSING
 
 
@@ -244,6 +245,20 @@ def _select_first(db: Any, table: str, key_column: str, key_value: str) -> dict[
     return dict(row) if row else None
 
 
+def _run_job(state: dict[str, Any], db: Any) -> dict[str, Any] | None:
+    job_id = _text(state.get("job_id"))
+    if not job_id:
+        return None
+    getter = getattr(db, "get_job", None)
+    job = None
+    try:
+        job = getter(job_id) if callable(getter) else None
+    except Exception:
+        logger.debug("dataset_query: get_job failed", exc_info=True)
+    job = job or _select_first(db, "jobs", "id", job_id)
+    return job if isinstance(job, dict) else None
+
+
 def _resolve_scope(state: dict[str, Any], db: Any) -> dict[str, str]:
     project_config = _as_dict(state.get("project_config"))
     scope = {
@@ -253,16 +268,8 @@ def _resolve_scope(state: dict[str, Any], db: Any) -> dict[str, str]:
         "workspace_id": _text(state.get("workspace_id"))
         or _text(project_config.get("workspace_id")),
     }
-    job_id = _text(state.get("job_id"))
-    job = None
-    if job_id:
-        getter = getattr(db, "get_job", None)
-        try:
-            job = getter(job_id) if callable(getter) else None
-        except Exception:
-            logger.debug("dataset_query: get_job failed", exc_info=True)
-        job = job or _select_first(db, "jobs", "id", job_id)
-    if isinstance(job, dict):
+    job = _run_job(state, db)
+    if job:
         for key in ("project_id", "account_id", "tenant_id", "workspace_id"):
             scope[key] = scope[key] or _text(job.get(key))
 
@@ -690,6 +697,30 @@ def execute_dataset_query_step(*, step: dict[str, Any], state: dict[str, Any]) -
     if not template:
         return _failure("query_template_not_found", "Saved query template was not found")
 
+    # The workflow's own extension versions its queries; every other step runs the version
+    # it was saved with (ADR 0086 section 16).
+    from core.application.datasets.query_versions import query_result_about, rows_may_be_missing
+
+    names_version = config.get("query_version") not in (None, "")
+    if not source_install_id:
+        from core.application.datasets.query_versions import (
+            QueryVersionError,
+            resolve_query_version,
+            unapproved_query_allowed,
+        )
+
+        try:
+            template = resolve_query_version(
+                db,
+                template,
+                config.get("query_version"),
+                unapproved_allowed=lambda: unapproved_query_allowed(
+                    _run_job(state, db), workflow_id=_text(state.get("workflow_id"))
+                ),
+            )
+        except QueryVersionError as exc:
+            return _failure(exc.code, exc.message)
+
     local_dataset_id = _text(template.get("dataset_id"))
     dataset_projection = None
     resolved_dataset_id = local_dataset_id
@@ -834,6 +865,22 @@ def execute_dataset_query_step(*, step: dict[str, Any], state: dict[str, Any]) -
             detail=str(exc),
         )
 
+    envelope = _response_envelope(dict(invocation or {}))
+    # A step saved with a version never passes on part of the answer. Steps from before the
+    # versions keep the behaviour their authors know.
+    if (
+        names_version
+        and _text((invocation or {}).get("status")) == "succeeded"
+        and envelope.get("ok")
+        and rows_may_be_missing(template, _as_dict(envelope.get("result")), row_limit)
+    ):
+        return _failure(
+            "query_result_incomplete",
+            f"The saved query reached the limit of {row_limit} rows, so some rows may be missing "
+            "from its figures. Raise the row limit of the step or narrow the query. For a deliberate "
+            "'top N', write LIMIT N in the query itself.",
+        )
+
     if isinstance(invocation, dict):
         _process_project_state_updates(
             invocation,
@@ -849,6 +896,8 @@ def execute_dataset_query_step(*, step: dict[str, Any], state: dict[str, Any]) -
     result = copy.deepcopy(envelope.get("result") or {})
     state_patch: dict[str, Any] = {}
     if ok:
+        if names_version and isinstance(result, dict):
+            result["about"] = query_result_about(template)
         target = _text(config.get("result_target") or step.get("result_target"))
         _set_path(
             state_patch,

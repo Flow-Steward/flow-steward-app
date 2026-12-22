@@ -1,0 +1,212 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useParams } from "react-router";
+
+import { DsAlert, DsBadge, DsDialog, DsPageHeader, DsTable, PageContainer, type DsTableColumn } from "@/components/shared/design-system";
+import { ConfirmActionDialog } from "@/components/shared/confirm-action-dialog";
+import { PageLoadingState } from "@/components/shared/page-loading-state";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/lib/auth/useAuth";
+import { useI18n } from "@/lib/i18n/useI18n";
+import {
+  discardDraft,
+  fetchDraft,
+  publishDraft,
+  removeDraftCard,
+  returnDraft,
+  submitDraft,
+  type CardType,
+  type Draft,
+  type DraftCard,
+} from "@/pages/knowledge-base/api";
+import { CardEditor } from "@/pages/knowledge-base/card-editor";
+import { FieldCell } from "@/pages/knowledge-base/card-fields";
+import { toFormValues } from "@/pages/knowledge-base/card-values";
+import { authorName, basePath, errorText, noticeLabel } from "@/pages/knowledge-base/labels";
+import { ProposedKinds } from "@/pages/knowledge-base/proposed-kinds";
+import { useEditorBase } from "@/pages/knowledge-base/use-editor-base";
+
+import "@/pages/knowledge-base/knowledge-base.css";
+
+/** A key the application made up for a card nobody gave one. */
+const MADE_UP_KEY = /^card-[0-9a-f]{12}$/;
+
+/** The short values of the cards, a column each, so that they are checked without opening every card. */
+function valueColumns(cards: readonly DraftCard[], types: readonly CardType[]): DsTableColumn<DraftCard>[] {
+  const type = types.find((item) => item.name === cards[0]?.content.entity_type);
+  if (!type || cards.some((row) => row.content.entity_type !== type.name)) return [];
+  return type.fields
+    .filter((field) => field.column && cards.some((row) => row.content.fields[field.key] !== undefined))
+    .map((field) => ({
+      key: `f.${field.key}`,
+      header: field.label,
+      align: field.kind === "number" ? "right" as const : undefined,
+      cell: (row) => <FieldCell field={field} value={row.content.fields[field.key]} />,
+    }));
+}
+
+function CardState({ card }: Readonly<{ card: DraftCard }>) {
+  const { t } = useI18n();
+  if (card.conflict) return <DsBadge tone="orange">{t("react.knowledge.card_conflict", "Published again since")}</DsBadge>;
+  if (card.errors.length) return <DsBadge tone="danger">{t("react.knowledge.card_incomplete", "Not complete")}</DsBadge>;
+  if (card.content.standard?.absent === "marked") return <DsBadge tone="orange">{noticeLabel("absent_from_system", t)}</DsBadge>;
+  if (card.change === "new") return <DsBadge tone="green">{t("react.knowledge.change_new", "New")}</DsBadge>;
+  if (card.change === "changed") return <DsBadge>{t("react.knowledge.change_changed", "Changed")}</DsBadge>;
+  return <DsBadge>{t("react.knowledge.change_none", "No changes")}</DsBadge>;
+}
+
+function ReturnDialog({ draft, onClose, onReturned }: Readonly<{ draft: Draft; onClose: () => void; onReturned: () => Promise<void> }>) {
+  const { t } = useI18n();
+  const [comment, setComment] = useState("");
+  const send = useMutation({ mutationFn: () => returnDraft(draft.base_id, draft.id, draft.revision, comment), onSuccess: onReturned });
+  const label = t("react.knowledge.return_comment", "What should the author change?");
+  return (
+    <DsDialog
+      busy={send.isPending}
+      description={t("react.knowledge.return_detail", "The author sees your comment and can send the draft again.")}
+      eyebrow={draft.base_name}
+      footer={
+        <>
+          <Button onClick={onClose} type="button" variant="secondary">{t("react.knowledge.cancel", "Cancel")}</Button>
+          <Button busy={send.isPending} busyLabel={t("react.knowledge.sending", "Sending…")} disabled={!comment.trim()} onClick={() => send.mutate()} type="button">{t("react.knowledge.return", "Return")}</Button>
+        </>
+      }
+      onClose={onClose}
+      open
+      title={t("react.knowledge.return_draft", "Return the draft to {name}", { name: draft.author })}
+    >
+      <label className="fs-field">
+        <span className="fs-field-label">{label}</span>
+        <textarea className="fs-textarea" maxLength={2000} onChange={(event) => setComment(event.target.value)} value={comment} />
+      </label>
+      {send.isError ? <DsAlert title={errorText(send.error, t)} tone="danger" /> : null}
+    </DsDialog>
+  );
+}
+
+/** A draft: one card is edited in place, several are checked in a list and published together. */
+export function KnowledgeDraftPage() {
+  const { t } = useI18n();
+  const { baseId = "", draftId = "" } = useParams();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const username = useAuth().session?.user?.username ?? "";
+  const editor = useEditorBase(baseId);
+  const [editing, setEditing] = useState("");
+  const [asking, setAsking] = useState<"return" | "discard" | null>(null);
+  const query = useQuery({ queryKey: ["knowledge", "base", baseId, "draft", draftId], queryFn: () => fetchDraft(baseId, draftId), retry: false, gcTime: 0 });
+  const leave = async () => {
+    await navigate(basePath(baseId));
+    await queryClient.invalidateQueries({ queryKey: ["knowledge"] });
+  };
+  const revision = query.data?.revision ?? 0;
+  const publish = useMutation({ mutationFn: () => publishDraft(baseId, draftId, revision), onSuccess: leave });
+  const submit = useMutation({ mutationFn: () => submitDraft(baseId, draftId, revision), onSuccess: leave });
+  const discard = useMutation({ mutationFn: () => discardDraft(baseId, draftId), onSuccess: leave });
+  const remove = useMutation({ mutationFn: (cardId: string) => removeDraftCard(baseId, draftId, revision, cardId), onSuccess: () => query.refetch() });
+  if (query.isPending || editor.pending) return <PageLoadingState label={t("react.knowledge.loading_draft", "Opening the draft")} />;
+  const draft = query.data;
+  if (!draft || !editor.base) {
+    return <PageContainer width="wide"><DsAlert title={errorText(query.error ?? editor.error, t)} tone="danger" /></PageContainer>;
+  }
+  const single = draft.cards.length === 1;
+  const card = single ? draft.cards[0] : draft.cards.find((row) => row.card_id === editing);
+  const untitled = t("react.knowledge.untitled", "Untitled");
+  const columns: DsTableColumn<DraftCard>[] = [
+    {
+      key: "title",
+      header: t("react.knowledge.card", "Card"),
+      cell: (row) => (
+        <>
+          <button className="fs-link" onClick={() => setEditing(row.card_id)} type="button">{row.content.title || untitled}</button>
+          {MADE_UP_KEY.test(row.card_key) ? null : <div className="fs-knowledge-meta">{row.card_key}</div>}
+        </>
+      ),
+    },
+    { key: "state", header: t("react.knowledge.status", "Status"), cell: (row) => <CardState card={row} /> },
+    ...valueColumns(draft.cards, editor.base.types),
+    { key: "text", header: t("react.knowledge.card_text", "Text"), truncate: "28rem", tooltip: (row) => row.content.description, cell: (row) => row.content.description },
+    // A system description is published whole, with what was studied.
+    ...(draft.cards.some((row) => row.content.standard?.manifest) ? [] : [{
+      key: "actions",
+      header: "",
+      ariaLabel: t("react.knowledge.actions", "Actions"),
+      cell: (row: DraftCard) => (
+        <Button aria-label={t("react.knowledge.remove_from_draft", "Remove {name} from the draft", { name: row.content.title || untitled })} disabled={remove.isPending} onClick={() => remove.mutate(row.card_id)} size="sm" type="button" variant="ghost">
+          {t("react.knowledge.remove", "Remove")}
+        </Button>
+      ),
+    }]),
+  ];
+  const failure = publish.error ?? submit.error ?? remove.error;
+  const origins: Record<string, string> = {
+    mcp: t("react.knowledge.draft_by_assistant", "Prepared by an assistant for {name}. Check every number before you publish.", { name: draft.author }),
+    import: t("react.knowledge.draft_imported", "Imported by {name} from the folder of a system description. It is published as a whole.", { name: draft.author }),
+  };
+  return (
+    <PageContainer className="fs-page-sections" width="wide">
+      <DsPageHeader
+        action={
+          <span className="fs-knowledge-actions">
+            <Button onClick={() => setAsking("discard")} type="button" variant="ghost-danger">{t("react.knowledge.discard", "Discard draft")}</Button>
+            {draft.can_publish && draft.status === "submitted" && draft.author !== username ? (
+              <Button onClick={() => setAsking("return")} type="button" variant="secondary">{t("react.knowledge.return", "Return")}</Button>
+            ) : null}
+            {!single && !card && draft.can_publish ? (
+              <Button busy={publish.isPending} busyLabel={t("react.knowledge.publishing", "Publishing…")} disabled={draft.proposals.relation_kinds.length > 0} onClick={() => publish.mutate()} type="button">
+                {t("react.knowledge.publish_all", "Publish {count} cards", { count: draft.cards.length })}
+              </Button>
+            ) : null}
+            {!single && !card && !draft.can_publish ? (
+              <Button busy={submit.isPending} busyLabel={t("react.knowledge.sending", "Sending…")} disabled={draft.status === "submitted"} onClick={() => submit.mutate()} type="button">{t("react.knowledge.submit", "Send for review")}</Button>
+            ) : null}
+          </span>
+        }
+        description={origins[draft.arrived_via] ?? t("react.knowledge.draft_by", "Draft by {name}", { name: authorName(draft.author, t) })}
+        eyebrow={draft.base_name}
+        title={card ? card.content.title || untitled : t("react.knowledge.draft_of", "Draft with {count} cards", { count: draft.cards.length })}
+      />
+      {draft.comment ? <DsAlert title={t("react.knowledge.returned_with", "The administrator returned this draft")} tone="warning">{draft.comment}</DsAlert> : null}
+      {failure ? <DsAlert title={errorText(failure, t)} tone="danger" /> : null}
+      <ProposedKinds base={editor.base} draft={draft} onDecided={() => query.refetch()} />
+      {card ? (
+        <>
+          {single ? null : <div><Button onClick={() => setEditing("")} type="button" variant="ghost">{t("react.knowledge.back_to_draft", "Back to all cards of the draft")}</Button></div>}
+          <CardEditor
+            base={editor.base}
+            cardId={card.card_id}
+            conflict={card.conflict}
+            draft={{ id: draft.id, revision: draft.revision }}
+            initial={toFormValues(card.content, editor.base, card.owner_user_id)}
+            key={`${card.card_id}:${draft.revision}`}
+            onSaved={async (action) => {
+              if (action !== "draft") return;
+              await query.refetch();
+              setEditing("");
+            }}
+            partOfDraft={!single}
+            people={editor.people}
+            published={card.published ? { revision: card.published_revision, content: card.published } : null}
+          />
+        </>
+      ) : (
+        <article className="fs-card fs-table-card fs-knowledge-table">
+          <DsTable ariaLabel={t("react.knowledge.cards", "Cards")} columns={columns} rowKey={(row) => row.card_id} rows={draft.cards} />
+        </article>
+      )}
+      {asking === "return" ? <ReturnDialog draft={draft} onClose={() => setAsking(null)} onReturned={leave} /> : null}
+      <ConfirmActionDialog
+        confirmLabel={t("react.knowledge.discard", "Discard draft")}
+        consequence={t("react.knowledge.discard_consequence", "What is written in this draft is lost. Published cards do not change.")}
+        error={discard.isError ? errorText(discard.error, t) : ""}
+        eyebrow={draft.base_name}
+        onCancel={() => setAsking(null)}
+        onConfirm={() => discard.mutate()}
+        open={asking === "discard"}
+        pending={discard.isPending}
+        pendingLabel={t("react.knowledge.discarding", "Discarding…")}
+        title={t("react.knowledge.discard_question", "Discard this draft?")}
+      />
+    </PageContainer>
+  );
+}

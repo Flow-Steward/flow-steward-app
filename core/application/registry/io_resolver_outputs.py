@@ -6,6 +6,7 @@ from core.application.orchestration.state_paths import StatePathError, parse_sta
 from core.application.registry.state_selector_shape import StateSelectorShape
 from core.application.registry.workflow_contract import normalize_field_type
 from core.application.workflows.approval_review import review_fields
+from core.application.workflows.workflow_knowledge_step import RESULT_FIELDS
 from core.application.workflows.workflow_step_config_contracts import (
     TABULAR_FEED_PICKER_OUTPUT_FIELDS_BY_OPERATION,
 )
@@ -606,6 +607,25 @@ class IOResolverOutputMixin:
                 source_id=step_id,
                 output_type="artifact_handle",
             )
+        elif step_kind == "knowledge_base":
+            spec = override.get("knowledge_base") if isinstance(override, dict) else {}
+            spec = spec if isinstance(spec, dict) else {}
+            _add_state_target_output(
+                spec.get("result_target"),
+                source=step_kind,
+                source_id=step_id,
+                output_type="object",
+            )
+            target = _state_target_name(spec.get("result_target"))
+            action = str(spec.get("action") or "").strip()
+            for member, member_type in RESULT_FIELDS.get(action, ()) if target else ():
+                _add_state_target_output(
+                    f"state.{target}.{member}",
+                    source=step_kind,
+                    source_id=step_id,
+                    output_type=member_type,
+                    assignment=False,
+                )
         elif step_kind == "template":
             spec = override.get("template") if isinstance(override, dict) else {}
             spec = spec if isinstance(spec, dict) else {}

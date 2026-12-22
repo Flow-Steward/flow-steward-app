@@ -101,7 +101,7 @@ function TextPreview({ name, url }: Readonly<{ name: string; url: string }>) {
   );
 }
 
-function DocumentPreview({ kind, name, url }: Readonly<{ kind: DocumentPreviewKind; name: string; url: string }>) {
+function DocumentPreview({ kind, name, page, url }: Readonly<{ kind: DocumentPreviewKind; name: string; page?: number; url: string }>) {
   const body = usePreviewBody(url, fetchArrayBuffer);
   const loaderShown = useLoaderDelay(body.status === "loading");
   if (body.status === "failed") return <PreviewAlert reason={body.reason} />;
@@ -109,7 +109,7 @@ function DocumentPreview({ kind, name, url }: Readonly<{ kind: DocumentPreviewKi
   return (
     <PreviewBoundary>
       <Suspense fallback={<PreviewCodeLoading />}>
-        {kind === "pdf" ? <PdfPreview data={body.value} name={name} /> : null}
+        {kind === "pdf" ? <PdfPreview data={body.value} name={name} startPage={page} /> : null}
         {kind === "spreadsheet" ? <SpreadsheetPreview data={body.value} name={name} /> : null}
         {kind === "docx" ? <DocxPreview data={body.value} name={name} /> : null}
       </Suspense>
@@ -117,13 +117,13 @@ function DocumentPreview({ kind, name, url }: Readonly<{ kind: DocumentPreviewKi
   );
 }
 
-/** One file previewed in the page; the caller keeps its download next to it. */
-export function FilePreview({ kind, name, url }: Readonly<{ kind: FilePreviewKind; name: string; url: string }>) {
+/** One file previewed in the page; the caller keeps its download next to it. A PDF opens at `page`. */
+export function FilePreview({ kind, name, page, url }: Readonly<{ kind: FilePreviewKind; name: string; page?: number; url: string }>) {
   return (
     <div className="fs-file-preview" data-kind={kind} data-testid="file-preview">
       {kind === "image" ? <img alt={name} className="fs-file-preview-image" src={url} /> : null}
       {kind === "text" ? <TextPreview key={url} name={name} url={url} /> : null}
-      {isDocumentPreviewKind(kind) ? <DocumentPreview key={url} kind={kind} name={name} url={url} /> : null}
+      {isDocumentPreviewKind(kind) ? <DocumentPreview key={url} kind={kind} name={name} page={page} url={url} /> : null}
     </div>
   );
 }

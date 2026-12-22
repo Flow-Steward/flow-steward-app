@@ -29557,7 +29557,8 @@ msgstr ""
 msgid "react.oauth.preset_operational_description"
 msgstr ""
 "Rasti projektus, skaityti būsenas, klaidas, ataskaitas ir patvirtinimus, "
-"paleisti ar atšaukti vykdymus."
+"paleisti ar atšaukti vykdymus, skaityti įmonės žinias ir rengti jų "
+"juodraščius."
 
 msgid "react.agent_access.public_address_missing_title"
 msgstr "Šis diegimas neturi viešo adreso"
@@ -33055,3 +33056,1974 @@ msgstr "Jei naudojate vietinį „Claude Code“ seansą „Claude Desktop“ pr
 
 msgid "react.agent_access.local_tls_rotation"
 msgstr "Jei diegimas pakeičia sertifikatą, nustatykite naują PEM failą kaip patikimą ir iš naujo paleiskite agentą."
+
+msgid "react.settings.semantic_search"
+msgstr "Semantinė paieška"
+
+msgid "react.settings.semantic_search_current_unavailable"
+msgstr "Dabartinis tiekėjas (nepasiekiamas)"
+
+msgid "react.settings.semantic_search_description"
+msgstr "Randa įrašus pagal prasmę, ne tik pagal tikslius žodžius. Ją naudoja įmonės žinios, agentų atmintis ir darbo eigų paieška."
+
+msgid "react.settings.semantic_search_help"
+msgstr "Paieškos indeksui sukurti tekstai siunčiami „OpenAI“. Modelis: {model}."
+
+msgid "react.settings.semantic_search_load_failed"
+msgstr "Semantinės paieškos nustatymų įkelti nepavyko."
+
+msgid "react.settings.semantic_search_no_provider"
+msgstr "Pirmiausia pridėkite ir patikrinkite „OpenAI (official)“ tipo tiekėją. Reikia „OpenAI“ API rakto; „ChatGPT“ prenumerata jo nepakeičia."
+
+msgid "react.settings.semantic_search_not_working"
+msgstr "Neveikia"
+
+msgid "react.settings.semantic_search_off"
+msgstr "Išjungta"
+
+msgid "react.settings.semantic_search_on"
+msgstr "Įjungta"
+
+msgid "react.settings.semantic_search_save_failed"
+msgstr "Semantinės paieškos pakeisti nepavyko."
+
+msgid "react.settings.semantic_search_saved_off"
+msgstr "Semantinė paieška išjungta."
+
+msgid "react.settings.semantic_search_saved_on"
+msgstr "Semantinė paieška įjungta. Paskelbtos žinios ir darbo eigos indeksuojamos fone."
+
+msgid "react.settings.semantic_search_unavailable"
+msgstr "Pasirinkto tiekėjo nėra arba baigėsi jo patikros galiojimas. Patikrinkite jį aukščiau esančiame sąraše arba pasirinkite kitą."
+
+msgid "react.knowledge.about_workflow"
+msgstr "Darbo eiga, kurią ji paaiškina"
+
+msgid "react.knowledge.about_workflow_helper"
+msgstr "Asistentas perskaito šią kortelę prieš keisdamas darbo eigą."
+
+msgid "react.knowledge.actions"
+msgstr "Veiksmai"
+
+msgid "react.knowledge.add_column"
+msgstr "Pridėti stulpelį"
+
+msgid "react.knowledge.add_field"
+msgstr "Pridėti lauką"
+
+msgid "react.knowledge.add_file"
+msgstr "Pridėti dokumentą"
+
+msgid "react.knowledge.add_file_detail"
+msgstr "Originalas, iš kurio sudaryta kortelė: kainoraštis, techninis aprašas, sutartis. Vienas dokumentas gali tikti daugeliui kortelių."
+
+msgid "react.knowledge.add_filter"
+msgstr "Pridėti filtrą"
+
+msgid "react.knowledge.add_link"
+msgstr "Pridėti ryšį"
+
+msgid "react.knowledge.add_source"
+msgstr "Pridėti šaltinį"
+
+msgid "react.knowledge.add_version"
+msgstr "Pridėti naujesnę versiją"
+
+msgid "react.knowledge.add_version_detail"
+msgstr "Ankstesnė versija lieka. Iš jos sudarytos kortelės pažymimos, bet pačios nesikeičia."
+
+msgid "react.knowledge.added"
+msgstr "Pridėta:"
+
+msgid "react.knowledge.added_on"
+msgstr "Pridėta"
+
+msgid "react.knowledge.admins_only"
+msgstr "Tik administratoriams"
+
+msgid "react.knowledge.admins_only_detail"
+msgstr "kiti mato pavadinimą ir puslapį, bet dokumento atidaryti negali."
+
+msgid "react.knowledge.admins_only_you"
+msgstr "Patys šio dokumento atidaryti negalėsite."
+
+msgid "react.knowledge.all_types"
+msgstr "Visi tipai"
+
+msgid "react.knowledge.already_used"
+msgstr "Jau naudojama: {items}"
+
+msgid "react.knowledge.answers_question"
+msgstr "Atsako į klausimą: {question}"
+
+msgid "react.knowledge.any_card"
+msgstr "Bet kuri kortelė"
+
+msgid "react.knowledge.any_link"
+msgstr "Bet koks ryšys"
+
+msgid "react.knowledge.archive"
+msgstr "Archyvuoti"
+
+msgid "react.knowledge.archive_consequence"
+msgstr "Jos kortelės iškart dings iš paieškos, ChatGPT ir Claude. Vėliau bazę galėsite grąžinti."
+
+msgid "react.knowledge.archive_question"
+msgstr "Archyvuoti „{name}“?"
+
+msgid "react.knowledge.archived"
+msgstr "Archyvuota"
+
+msgid "react.knowledge.ascending"
+msgstr "Nuo A iki Z, pirma mažiausi arba ankstyviausi"
+
+msgid "react.knowledge.asked"
+msgstr "Kartai"
+
+msgid "react.knowledge.attach_file"
+msgstr "Prisegti dokumentą"
+
+msgid "react.knowledge.audience_admins"
+msgstr "Tik administratoriai"
+
+msgid "react.knowledge.audience_all"
+msgstr "Visi darbuotojai"
+
+msgid "react.knowledge.audience_operators"
+msgstr "Operatoriai ir administratoriai"
+
+msgid "react.knowledge.author"
+msgstr "Autorius"
+
+msgid "react.knowledge.author_assistant"
+msgstr "{name} per asistentą"
+
+msgid "react.knowledge.author_workflow"
+msgstr "darbo eiga {name}"
+
+msgid "react.knowledge.back_to_all"
+msgstr "Atverti įmonės žinias"
+
+msgid "react.knowledge.back_to_cards"
+msgstr "Atverti korteles"
+
+msgid "react.knowledge.back_to_draft"
+msgstr "Atgal į visas juodraščio korteles"
+
+msgid "react.knowledge.base"
+msgstr "Žinių bazė"
+
+msgid "react.knowledge.base_about"
+msgstr "Apie ką ši bazė"
+
+msgid "react.knowledge.base_actions"
+msgstr "Veiksmai: {name}"
+
+msgid "react.knowledge.base_form_description"
+msgstr "Duokite aiškų pavadinimą ir pasirinkite, kas gali skaityti."
+
+msgid "react.knowledge.base_name"
+msgstr "Pavadinimas"
+
+msgid "react.knowledge.base_name_example"
+msgstr "Paslaugos"
+
+msgid "react.knowledge.base_settings"
+msgstr "Žinių bazės nustatymai"
+
+msgid "react.knowledge.bases"
+msgstr "Žinių bazės"
+
+msgid "react.knowledge.belongs_company"
+msgstr "Visai įmonei"
+
+msgid "react.knowledge.belongs_helper"
+msgstr "Abu pasirinkimai nurodo agentui, kur pirmiausia ieškoti kuriant darbo eigą. Jie nekeičia, kas gali skaityti korteles."
+
+msgid "react.knowledge.belongs_project"
+msgstr "Projektui"
+
+msgid "react.knowledge.belongs_to"
+msgstr "Kam priklauso"
+
+msgid "react.knowledge.belongs_workspace"
+msgstr "Darbo sričiai"
+
+msgid "react.knowledge.bring_back"
+msgstr "Grąžinti"
+
+msgid "react.knowledge.bring_back_name"
+msgstr "Grąžinti „{name}“"
+
+msgid "react.knowledge.cancel"
+msgstr "Atšaukti"
+
+msgid "react.knowledge.card"
+msgstr "Kortelė"
+
+msgid "react.knowledge.card_actions"
+msgstr "Šios kortelės veiksmai"
+
+msgid "react.knowledge.card_conflict"
+msgstr "Nuo to laiko paskelbta iš naujo"
+
+msgid "react.knowledge.card_incomplete"
+msgstr "Neužpildyta"
+
+msgid "react.knowledge.card_text"
+msgstr "Tekstas"
+
+msgid "react.knowledge.card_text_helper"
+msgstr "Parašykite visą taisyklę su skaičiais ir išimtimis. Asistentas atsako pagal šį tekstą."
+
+msgid "react.knowledge.card_title"
+msgstr "Pavadinimas"
+
+msgid "react.knowledge.card_title_example"
+msgstr "Apsistojimas su šunimi"
+
+msgid "react.knowledge.card_total"
+msgstr "Kortelių: {count}"
+
+msgid "react.knowledge.cards"
+msgstr "Kortelės"
+
+msgid "react.knowledge.categories"
+msgstr "Kategorijos"
+
+msgid "react.knowledge.category"
+msgstr "Kategorija"
+
+msgid "react.knowledge.category_helper"
+msgstr "Atskirkite kableliais. Pasvirasis brūkšnys reiškia subkategoriją: Kelionės / Italija."
+
+msgid "react.knowledge.change_changed"
+msgstr "Pakeista"
+
+msgid "react.knowledge.change_new"
+msgstr "Nauja"
+
+msgid "react.knowledge.change_none"
+msgstr "Be pakeitimų"
+
+msgid "react.knowledge.change_type"
+msgstr "Pakeisti tipą"
+
+msgid "react.knowledge.change_type_consequence"
+msgstr "Šių laukų reikšmės dings iš kortelės: {fields}. Jos išsaugomos ir grįš, jei vėl pasirinksite tipą „{name}“."
+
+msgid "react.knowledge.change_type_question"
+msgstr "Pakeisti šios kortelės tipą?"
+
+msgid "react.knowledge.check_this"
+msgstr "Patikrinkite"
+
+msgid "react.knowledge.choose_base"
+msgstr "Kur dėti kortelę?"
+
+msgid "react.knowledge.choose_card"
+msgstr "Pasirinkite kortelę"
+
+msgid "react.knowledge.choose_kind"
+msgstr "Pasirinkite rūšį"
+
+msgid "react.knowledge.choose_workflow"
+msgstr "Pasirinkite darbo eigą"
+
+msgid "react.knowledge.compare"
+msgstr "Palyginti su paskelbta versija"
+
+msgid "react.knowledge.confirm_kind"
+msgstr "Pridėti šią rūšį"
+
+msgid "react.knowledge.conflict_detail"
+msgstr "Žemiau matote, ką jūsų versija keičia paskelbtame tekste. Perkelkite, ko trūksta, tada įrašykite arba paskelbkite dar kartą."
+
+msgid "react.knowledge.conflict_title"
+msgstr "Kol redagavote, ši kortelė buvo paskelbta iš naujo"
+
+msgid "react.knowledge.create"
+msgstr "Sukurti"
+
+msgid "react.knowledge.create_card"
+msgstr "Kurti kortelę"
+
+msgid "react.knowledge.current"
+msgstr "dabartinė"
+
+msgid "react.knowledge.delete"
+msgstr "Ištrinti"
+
+msgid "react.knowledge.delete_base"
+msgstr "Ištrinti žinių bazę"
+
+msgid "react.knowledge.delete_base_consequence"
+msgstr "Visos kortelės ({count}), jų istorija ir juodraščiai ištrinami, taip pat ir iš vėliau atkuriamų atsarginių kopijų. Jei teksto dar reikės, pirmiausia jį eksportuokite."
+
+msgid "react.knowledge.delete_base_question"
+msgstr "Ištrinti „{name}“?"
+
+msgid "react.knowledge.delete_card"
+msgstr "Ištrinti kortelę"
+
+msgid "react.knowledge.delete_card_consequence"
+msgstr "Kortelė ir visa jos istorija ištrinama, taip pat ir iš vėliau atkuriamų atsarginių kopijų."
+
+msgid "react.knowledge.delete_card_files"
+msgstr "Ištrinti ir jos dokumentus, juose gali būti tų pačių asmens duomenų: {names}"
+
+msgid "react.knowledge.delete_card_question"
+msgstr "Ištrinti „{name}“?"
+
+msgid "react.knowledge.delete_card_shared"
+msgstr "Šie dokumentai lieka, nes jų reikia kitoms kortelėms: {names}"
+
+msgid "react.knowledge.delete_file"
+msgstr "Ištrinti dokumentą"
+
+msgid "react.knowledge.delete_file_consequence"
+msgstr "Pašalinamos visos jo versijos. Iš jo sudarytų kortelių: {count}. Jos lieka ir nurodo, kad dokumentas pašalintas."
+
+msgid "react.knowledge.delete_file_question"
+msgstr "Ištrinti „{name}“?"
+
+msgid "react.knowledge.delete_kind"
+msgstr "Ištrinti rūšį"
+
+msgid "react.knowledge.delete_kind_consequence"
+msgstr "Šios rūšies ryšių dabar neturi jokia kortelė. Vėliau ją galėsite sukurti iš naujo."
+
+msgid "react.knowledge.delete_kind_question"
+msgstr "Ištrinti rūšį „{name}“?"
+
+msgid "react.knowledge.delete_type"
+msgstr "Ištrinti tipą"
+
+msgid "react.knowledge.delete_type_consequence"
+msgstr "Dabar šio tipo neturi nė viena kortelė. Jo laukai ir sąrašo nustatymai bus ištrinti."
+
+msgid "react.knowledge.delete_type_question"
+msgstr "Ištrinti tipą „{name}“?"
+
+msgid "react.knowledge.deleting"
+msgstr "Trinama…"
+
+msgid "react.knowledge.descending"
+msgstr "Nuo Z iki A, pirma didžiausi arba vėliausi"
+
+msgid "react.knowledge.description"
+msgstr "Įmonės kainos, paslaugos ir taisyklės vienoje vietoje. ChatGPT, Claude ir darbo eigų kūrėjas skaito tas pačias korteles."
+
+msgid "react.knowledge.differences"
+msgstr "Skirtumai"
+
+msgid "react.knowledge.discard"
+msgstr "Atmesti juodraštį"
+
+msgid "react.knowledge.discard_consequence"
+msgstr "Šio juodraščio tekstas bus prarastas. Paskelbtos kortelės nesikeis."
+
+msgid "react.knowledge.discard_question"
+msgstr "Atmesti šį juodraštį?"
+
+msgid "react.knowledge.discarding"
+msgstr "Atmetama…"
+
+msgid "react.knowledge.dismiss"
+msgstr "Pašalinti"
+
+msgid "react.knowledge.document"
+msgstr "Dokumentas"
+
+msgid "react.knowledge.document_date"
+msgstr "Dokumento data, jei yra"
+
+msgid "react.knowledge.document_day"
+msgstr "Dokumento data"
+
+msgid "react.knowledge.documents"
+msgstr "Dokumentai"
+
+msgid "react.knowledge.draft"
+msgstr "Juodraštis"
+
+msgid "react.knowledge.draft_by"
+msgstr "Juodraščio autorius: {name}"
+
+msgid "react.knowledge.draft_by_assistant"
+msgstr "Parengė asistentas, naudotojas – {name}. Prieš skelbdami patikrinkite kiekvieną skaičių."
+
+msgid "react.knowledge.draft_of"
+msgstr "Juodraštis, kortelių: {count}"
+
+msgid "react.knowledge.edit"
+msgstr "Redaguoti"
+
+msgid "react.knowledge.editor_detail"
+msgstr "Lengviausia rasti, kai kortelėje yra viena kaina, paslauga ar taisyklė."
+
+msgid "react.knowledge.entity_type"
+msgstr "Tipas"
+
+msgid "react.knowledge.error_archived"
+msgstr "Ši žinių bazė archyvuota."
+
+msgid "react.knowledge.error_base"
+msgstr "Tokios žinių bazės nėra arba neturite prieigos prie jos."
+
+msgid "react.knowledge.error_card"
+msgstr "Tokios kortelės nėra."
+
+msgid "react.knowledge.error_conflict"
+msgstr "Kol redagavote, kažkas paskelbė kitą versiją. Patikrinkite skirtumus ir paskelbkite dar kartą."
+
+msgid "react.knowledge.error_cursor"
+msgstr "Šis sąrašas paseno. Įkelkite puslapį iš naujo."
+
+msgid "react.knowledge.error_draft"
+msgstr "Tokio juodraščio nėra arba jis priklauso kitam žmogui."
+
+msgid "react.knowledge.error_draft_changed"
+msgstr "Juodraštis pasikeitė po to, kai jį atvėrėte. Įkelkite puslapį iš naujo ir patikrinkite dar kartą."
+
+msgid "react.knowledge.error_draft_closed"
+msgstr "Šis juodraštis jau paskelbtas arba atmestas."
+
+msgid "react.knowledge.error_file"
+msgstr "Šio dokumento nebėra."
+
+msgid "react.knowledge.error_file_admins"
+msgstr "Šį dokumentą gali atidaryti tik administratoriai."
+
+msgid "react.knowledge.error_file_close"
+msgstr "Šioje bazėje jau yra šis dokumentas pavadinimu „{name}“, ir jį gali atverti visi bazės skaitytojai. Paprašykite administratoriaus jį uždaryti."
+
+msgid "react.knowledge.error_file_empty"
+msgstr "Failas tuščias."
+
+msgid "react.knowledge.error_file_large"
+msgstr "Failas per didelis."
+
+msgid "react.knowledge.error_file_name"
+msgstr "Pervadinkite failą: jo pavadinime yra neleistinų ženklų."
+
+msgid "react.knowledge.error_file_storage"
+msgstr "Failo išsaugoti nepavyko. Bandykite dar kartą."
+
+msgid "react.knowledge.error_file_type"
+msgstr "Tokio tipo failų čia saugoti negalima."
+
+msgid "react.knowledge.error_file_unsafe"
+msgstr "Šio archyvo saugoti nesaugu."
+
+msgid "react.knowledge.error_file_version"
+msgstr "Naujesnę dokumento versiją prideda tik administratorius."
+
+msgid "react.knowledge.error_incomplete"
+msgstr "Kai kurios kortelės neužpildytos, todėl nieko nepaskelbta."
+
+msgid "react.knowledge.error_incomplete_card"
+msgstr "Kad paskelbtumėte šią kortelę, užpildykite pažymėtus laukus."
+
+msgid "react.knowledge.error_invalid"
+msgstr "Patikrinkite pažymėtus laukus."
+
+msgid "react.knowledge.error_kind"
+msgstr "Tokios ryšio rūšies nėra."
+
+msgid "react.knowledge.error_kind_changed"
+msgstr "Kol redagavote, kažkas pakeitė šią ryšio rūšį. Įkelkite puslapį iš naujo ir pakartokite pakeitimą."
+
+msgid "react.knowledge.error_kind_in_use"
+msgstr "Šios rūšies ryšių turi kortelės arba senesnės jų versijos, todėl ji lieka. Galite jos nebesiūlyti naujiems ryšiams."
+
+msgid "react.knowledge.error_not_recorded"
+msgstr "Nepavyko įrašyti šio skaitymo, todėl jis atmestas. Bandykite dar kartą."
+
+msgid "react.knowledge.error_type"
+msgstr "Tokio tipo nėra."
+
+msgid "react.knowledge.error_type_changed"
+msgstr "Kol redagavote, kažkas pakeitė šį tipą. Įkelkite puslapį iš naujo ir pakartokite pakeitimą."
+
+msgid "react.knowledge.error_type_in_use"
+msgstr "Šį tipą dar turi kortelės. Pirma suteikite joms kitą tipą."
+
+msgid "react.knowledge.error_unknown"
+msgstr "Įvyko klaida. Bandykite dar kartą."
+
+msgid "react.knowledge.error_withdrawn"
+msgstr "Ši kortelė atšaukta ir nebeskelbiama."
+
+msgid "react.knowledge.export_csv"
+msgstr "Eksportuoti CSV"
+
+msgid "react.knowledge.export_markdown"
+msgstr "Eksportuoti Markdown"
+
+msgid "react.knowledge.field_choice"
+msgstr "Vienas iš sąrašo"
+
+msgid "react.knowledge.field_choices"
+msgstr "Keli iš sąrašo"
+
+msgid "react.knowledge.field_date"
+msgstr "Data"
+
+msgid "react.knowledge.field_email"
+msgstr "El. paštas"
+
+msgid "react.knowledge.field_filter"
+msgstr "Korteles galima filtruoti pagal šį lauką"
+
+msgid "react.knowledge.field_group"
+msgstr "Laukų grupė"
+
+msgid "react.knowledge.field_import_key"
+msgstr "Pagal šį lauką kortelės atskiriamos importuojant failą, pavyzdžiui, pagal prekės kodą"
+
+msgid "react.knowledge.field_in_cards"
+msgstr "{field}: kortelių – {count}"
+
+msgid "react.knowledge.field_kind"
+msgstr "Kas įrašoma"
+
+msgid "react.knowledge.field_link"
+msgstr "Nuoroda"
+
+msgid "react.knowledge.field_long_text"
+msgstr "Ilgas tekstas"
+
+msgid "react.knowledge.field_meaning"
+msgstr "Kortelės randamos pagal šio lauko prasmę"
+
+msgid "react.knowledge.field_more"
+msgstr "Paieška, rikiavimas ir importas"
+
+msgid "react.knowledge.field_name"
+msgstr "Lauko pavadinimas"
+
+msgid "react.knowledge.field_name_example"
+msgstr "Miestas"
+
+msgid "react.knowledge.field_number"
+msgstr "Skaičius"
+
+msgid "react.knowledge.field_options"
+msgstr "Pasirinkimai, po vieną eilutėje"
+
+msgid "react.knowledge.field_required"
+msgstr "Privaloma užpildyti prieš skelbiant kortelę"
+
+msgid "react.knowledge.field_rows"
+msgstr "Lentelės eilutės"
+
+msgid "react.knowledge.field_search"
+msgstr "Kortelės randamos pagal šio lauko žodžius"
+
+msgid "react.knowledge.field_sort"
+msgstr "Korteles galima rikiuoti pagal šį lauką"
+
+msgid "react.knowledge.field_text"
+msgstr "Tekstas"
+
+msgid "react.knowledge.field_unnamed"
+msgstr "Naujas laukas"
+
+msgid "react.knowledge.field_yes_no"
+msgstr "Taip arba ne"
+
+msgid "react.knowledge.fields"
+msgstr "Laukai"
+
+msgid "react.knowledge.fields_detail"
+msgstr "Kiekviena kortelė jau turi pavadinimą, tekstą, šaltinius, kategorijas ir žymas. Pridėkite tik tai, ką šis tipas turi papildomai."
+
+msgid "react.knowledge.fields_inside"
+msgstr "Vidiniai laukai"
+
+msgid "react.knowledge.file_actions"
+msgstr "Veiksmai su „{name}“"
+
+msgid "react.knowledge.file_cards"
+msgstr "Iš šio dokumento sudarytos kortelės"
+
+msgid "react.knowledge.file_cards_detail"
+msgstr "Ankstesnės versijos korteles gali reikėti atnaujinti. Asistentas gali perskaityti naujausią versiją ir parengti juodraštį."
+
+msgid "react.knowledge.file_is_open"
+msgstr "Dokumentą gali atidaryti visi, kas skaito šią bazę"
+
+msgid "react.knowledge.file_is_open_detail"
+msgstr "Dokumente dažnai yra daugiau nei kortelėje, pavyzdžiui, pirkimo kaina. Patikrinkite jį prieš įkeldami."
+
+msgid "react.knowledge.file_only_admins"
+msgstr "Leisti atidaryti tik administratoriams"
+
+msgid "react.knowledge.file_open_to_readers"
+msgstr "Leisti atidaryti visiems skaitytojams"
+
+msgid "react.knowledge.file_present"
+msgstr "Šioje bazėje jau yra šis dokumentas"
+
+msgid "react.knowledge.file_present_admins"
+msgstr "Jį gali atverti tik administratoriai."
+
+msgid "react.knowledge.file_present_closed"
+msgstr "Jį galėjo atverti visi skaitytojai. Dabar jį gali atverti tik administratoriai."
+
+msgid "react.knowledge.file_present_detail"
+msgstr "Tai „{name}“, versija {number}. Antrą kartą jis neišsaugotas."
+
+msgid "react.knowledge.file_present_ok"
+msgstr "Tęsti"
+
+msgid "react.knowledge.file_present_open"
+msgstr "Jį gali atverti visi šios bazės skaitytojai."
+
+msgid "react.knowledge.files_detail"
+msgstr "Originalai, iš kurių sudarytos kortelės. Versija saugoma, kol ją nurodo kortelė, viena iš saugomų jos versijų arba juodraštis. Dokumentas, kurio nepanaudojo nė viena kortelė, pašalinamas po {days} d."
+
+msgid "react.knowledge.files_size"
+msgstr "Jie užima {total}: ankstesnės versijos {earlier}, nenaudojami {unused}."
+
+msgid "react.knowledge.filter_cards"
+msgstr "Filtruoti korteles pagal pavadinimo ar teksto žodžius"
+
+msgid "react.knowledge.filter_placeholder"
+msgstr "Pavadinimo ar teksto žodžiai"
+
+msgid "react.knowledge.first_and_more"
+msgstr "{title} ir dar {count}"
+
+msgid "react.knowledge.first_hour"
+msgstr "Užpildykite per valandą"
+
+msgid "react.knowledge.first_hour_detail"
+msgstr "Pridėkite kainoraštį, sutartis ar taisykles prie ChatGPT arba Claude, prijungto prie Flow Steward, ir išsiųskite šią užklausą. Kortelės atsiras čia kaip juodraštis, kurį patikrinsite."
+
+msgid "react.knowledge.first_hour_prompt"
+msgstr "Perskaityk pridėtus dokumentus ir parenk korteles Flow Steward žinių bazei „{name}“. Kiekvienai kainai, paslaugai ar taisyklei – atskira kortelė: trumpas aiškus pavadinimas, visa taisyklė tekste ir dokumentas, iš kurio ji paimta, kaip šaltinis. Rašyk tik tai, kas parašyta dokumentuose. Jei žinių bazėje yra kortelių tipų, naudok juos ir užpildyk jų laukus; ko dokumentuose nėra, palik tuščia. Jei du dokumentai nesutampa, parenk abi korteles ir susiek jas kaip prieštaraujančias. Įrašyk korteles kaip vieną juodraštį įrankiu knowledge_save_draft. Neskelbk: juodraštį patikrinsiu ir paskelbsiu pats."
+
+msgid "react.knowledge.first_hour_request"
+msgstr "Užklausa asistentui"
+
+msgid "react.knowledge.first_link"
+msgstr "Ryšys"
+
+msgid "react.knowledge.hide_kind"
+msgstr "Nesiūlyti šios rūšies naujiems ryšiams"
+
+msgid "react.knowledge.hide_kind_helper"
+msgstr "Esami šios rūšies ryšiai lieka. Dabar ryšių: {count}"
+
+msgid "react.knowledge.hide_values"
+msgstr "Paslėpti reikšmes"
+
+msgid "react.knowledge.hide_values_consequence"
+msgstr "Kortelių, turinčių reikšmes šiuose laukuose: {count}. Reikšmės dings iš kortelių, paieškos, eksporto ir asistentų. Jos išsaugomos ir grįš, jei lauką grąžinsite."
+
+msgid "react.knowledge.hide_values_question"
+msgstr "Pašalinti laukus, kuriuose yra reikšmių?"
+
+msgid "react.knowledge.history"
+msgstr "Istorija"
+
+msgid "react.knowledge.history_detail"
+msgstr "Paskelbtos versijos, naujausios viršuje."
+
+msgid "react.knowledge.how_far"
+msgstr "Kaip toli"
+
+msgid "react.knowledge.in_project"
+msgstr "Projektas: {name}"
+
+msgid "react.knowledge.in_use"
+msgstr "Naudojamas"
+
+msgid "react.knowledge.in_workspace"
+msgstr "Darbo sritis: {name}"
+
+msgid "react.knowledge.is_archived"
+msgstr "Ši žinių bazė archyvuota"
+
+msgid "react.knowledge.is_archived_detail"
+msgstr "Jos kortelių niekas negali rasti ar skaityti nei čia, nei per asistentą. Administratorius gali bazę grąžinti."
+
+msgid "react.knowledge.kept"
+msgstr "Saugojimas"
+
+msgid "react.knowledge.kind_built_in"
+msgstr "Integruota"
+
+msgid "react.knowledge.kind_catalogue"
+msgstr "Katalogas"
+
+msgid "react.knowledge.kind_catalogue_detail"
+msgstr "daug panašių kortelių, pavyzdžiui, prekės ar tiekėjai. Agentas naudoja tipus ir laukus, o kortelę atveria tik tada, kai ją įvardijate."
+
+msgid "react.knowledge.kind_connects"
+msgstr "Ką sieja"
+
+msgid "react.knowledge.kind_detail"
+msgstr "Nurodykite, kaip ryšys skaitomas iš abiejų kortelių ir ką jis reiškia."
+
+msgid "react.knowledge.kind_from"
+msgstr "Kortelės, kurios turi ryšį"
+
+msgid "react.knowledge.kind_general"
+msgstr "Bendros žinios"
+
+msgid "react.knowledge.kind_general_detail"
+msgstr "kainos, taisyklės, paslaugos ir sąvokos. Agentas perskaito korteles prieš kurdamas darbo eigą."
+
+msgid "react.knowledge.kind_hidden"
+msgstr "Paslėpta"
+
+msgid "react.knowledge.kind_links"
+msgstr "Ryšiai"
+
+msgid "react.knowledge.kind_meaning"
+msgstr "Ką tai reiškia"
+
+msgid "react.knowledge.kind_meaning_example"
+msgstr "Varžtas, kurį šiai lentai imame dažniausiai. Gali tikti ir kiti."
+
+msgid "react.knowledge.kind_meaning_helper"
+msgstr "„ChatGPT“ ir „Claude“ tai perskaito prieš atsakydami pagal ryšį ar siūlydami naują."
+
+msgid "react.knowledge.kind_name_example"
+msgstr "Dažniausiai tvirtinama su"
+
+msgid "react.knowledge.kind_name_helper"
+msgstr "Kaip skaitoma kortelėje, kuri turi ryšį: ši lenta dažniausiai tvirtinama su šiuo varžtu."
+
+msgid "react.knowledge.kind_reverse"
+msgstr "Iš kitos kortelės"
+
+msgid "react.knowledge.kind_reverse_example"
+msgstr "Tvirtina"
+
+msgid "react.knowledge.kind_reverse_helper"
+msgstr "Kaip skaitoma kitoje kortelėje. Jei taip pat, palikite tuščią."
+
+msgid "react.knowledge.kind_system"
+msgstr "Sistemos aprašymas"
+
+msgid "react.knowledge.kind_system_detail"
+msgstr "kaip veikia CRM, parduotuvė ar kita sistema. Agentas perskaito korteles prieš kurdamas jai darbo eigą."
+
+msgid "react.knowledge.kind_to"
+msgstr "Kortelės, į kurias jis veda"
+
+msgid "react.knowledge.kind_which_cards"
+msgstr "Kurias korteles sieja"
+
+msgid "react.knowledge.kind_which_cards_detail"
+msgstr "Pasirinkite kortelių tipus, ir ryšiui bus siūlomos tik tinkamos kortelės. Jei tinka bet kuri kortelė, palikite tuščią."
+
+msgid "react.knowledge.language"
+msgstr "Kortelių kalba"
+
+msgid "react.knowledge.leave_body"
+msgstr "Šios kortelės pakeitimai bus prarasti."
+
+msgid "react.knowledge.leave_kind_body"
+msgstr "Šios ryšio rūšies pakeitimai bus prarasti."
+
+msgid "react.knowledge.leave_title"
+msgstr "Išeiti neįrašius?"
+
+msgid "react.knowledge.leave_type_body"
+msgstr "Šio tipo pakeitimai bus prarasti."
+
+msgid "react.knowledge.linked_card"
+msgstr "Susijusi kortelė"
+
+msgid "react.knowledge.linked_directly"
+msgstr "Susijusios tiesiogiai"
+
+msgid "react.knowledge.linked_gone"
+msgstr "Kortelė, nuo kurios prasideda šie ryšiai, neprieinama"
+
+msgid "react.knowledge.linked_only"
+msgstr "Tik susijusios kortelės"
+
+msgid "react.knowledge.linked_through"
+msgstr "Per vieną tarpinę kortelę"
+
+msgid "react.knowledge.linked_to_card"
+msgstr "Tik kortelės, susijusios su:"
+
+msgid "react.knowledge.links"
+msgstr "Ryšiai su kitomis kortelėmis"
+
+msgid "react.knowledge.list"
+msgstr "Sąrašas"
+
+msgid "react.knowledge.list_columns"
+msgstr "Stulpeliai"
+
+msgid "react.knowledge.list_columns_helper"
+msgstr "Pavadinimas visada yra pirmas stulpelis."
+
+msgid "react.knowledge.list_detail"
+msgstr "Taip žmonės mato visas šio tipo korteles. Galite nieko nekeisti."
+
+msgid "react.knowledge.list_direction"
+msgstr "Kryptis"
+
+msgid "react.knowledge.list_filters"
+msgstr "Filtrai"
+
+msgid "react.knowledge.list_filters_helper"
+msgstr "Pagal ką žmonės gali susiaurinti sąrašą."
+
+msgid "react.knowledge.list_sort"
+msgstr "Kortelių tvarka"
+
+msgid "react.knowledge.loading_base"
+msgstr "Atveriama žinių bazė"
+
+msgid "react.knowledge.loading_bases"
+msgstr "Atveriamos įmonės žinios"
+
+msgid "react.knowledge.loading_card"
+msgstr "Atveriama kortelė"
+
+msgid "react.knowledge.loading_draft"
+msgstr "Atveriamas juodraštis"
+
+msgid "react.knowledge.loading_files"
+msgstr "Atidaromi dokumentai"
+
+msgid "react.knowledge.loading_history"
+msgstr "Atveriama istorija"
+
+msgid "react.knowledge.loading_more"
+msgstr "Įkeliama…"
+
+msgid "react.knowledge.meaning_applies_to"
+msgstr "Šios kortelės taisyklė ar kaina galioja kitai kortelei."
+
+msgid "react.knowledge.meaning_contradicts"
+msgstr "Kortelės viena kitai prieštarauja. Asistentai parodo abi ir klausia, kuri teisinga."
+
+msgid "react.knowledge.meaning_part_of"
+msgstr "Tai, kas aprašyta šioje kortelėje, priklauso kitai kortelei."
+
+msgid "react.knowledge.meaning_related"
+msgstr "Verta perskaityti ir kitą kortelę."
+
+msgid "react.knowledge.more"
+msgstr "Galiojimas ir ryšiai"
+
+msgid "react.knowledge.my_drafts"
+msgstr "Jūsų juodraščiai"
+
+msgid "react.knowledge.needs_attention"
+msgstr "Reikia dėmesio"
+
+msgid "react.knowledge.new_base"
+msgstr "Nauja žinių bazė"
+
+msgid "react.knowledge.new_card"
+msgstr "Nauja kortelė"
+
+msgid "react.knowledge.new_relation_kind"
+msgstr "Nauja ryšio rūšis"
+
+msgid "react.knowledge.new_type"
+msgstr "Naujas tipas"
+
+msgid "react.knowledge.no"
+msgstr "Ne"
+
+msgid "react.knowledge.no_base_match"
+msgstr "Nėra atitinkančių žinių bazių"
+
+msgid "react.knowledge.no_bases"
+msgstr "Žinių bazių dar nėra"
+
+msgid "react.knowledge.no_bases_admin"
+msgstr "Sukurkite bazę kainoms, paslaugoms ar taisyklėms ir užpildykite ją kortelėmis."
+
+msgid "react.knowledge.no_bases_reader"
+msgstr "Administratorius jums dar neatvėrė nė vienos žinių bazės."
+
+msgid "react.knowledge.no_cards"
+msgstr "Kortelių dar nėra"
+
+msgid "react.knowledge.no_differences"
+msgstr "Skirtumų nėra."
+
+msgid "react.knowledge.no_files"
+msgstr "Dokumentų dar nėra"
+
+msgid "react.knowledge.no_files_detail"
+msgstr "Pridėkite čia arba kortelėje. Asistentas ir darbo eiga prideda savo dokumentus kartu su kortelėmis."
+
+msgid "react.knowledge.no_match"
+msgstr "Tokių kortelių nėra"
+
+msgid "react.knowledge.no_type"
+msgstr "Be tipo"
+
+msgid "react.knowledge.no_types"
+msgstr "Tipų dar nėra"
+
+msgid "react.knowledge.no_types_detail"
+msgstr "Kortelės veikia ir be tipo: tada jos turi pavadinimą ir tekstą."
+
+msgid "react.knowledge.not_filled"
+msgstr "Neužpildyta"
+
+msgid "react.knowledge.nothing_found"
+msgstr "Nieko nerasta"
+
+msgid "react.knowledge.nothing_found_detail"
+msgstr "Žinių bazėje atsakymo dar nėra. Administratoriai mato šį klausimą ir gali pridėti kortelę."
+
+msgid "react.knowledge.nothing_found_inside"
+msgstr "Pasirinktoje dalyje apie tai nieko nėra. Pašalinkite filtrus, kad ieškotumėte visoje žinių bazėje."
+
+msgid "react.knowledge.notice_expired"
+msgstr "Nebegalioja"
+
+msgid "react.knowledge.notice_newer_source"
+msgstr "Yra naujesnė jos dokumento versija"
+
+msgid "react.knowledge.notice_not_yet"
+msgstr "Dar negalioja"
+
+msgid "react.knowledge.notice_review"
+msgstr "Laikas patikrinti"
+
+msgid "react.knowledge.open_card"
+msgstr "Atverti kortelę"
+
+msgid "react.knowledge.open_consequence"
+msgstr "Kiekvienas darbuotojas galės skaityti visas paskelbtas korteles čia ir per ChatGPT bei Claude."
+
+msgid "react.knowledge.open_current"
+msgstr "Atverti dabartinę versiją"
+
+msgid "react.knowledge.open_linked_list"
+msgstr "Atverti kaip sąrašą"
+
+msgid "react.knowledge.open_provider_settings"
+msgstr "Atidaryti pokalbių modelius"
+
+msgid "react.knowledge.open_question"
+msgstr "Atverti „{name}“ visiems darbuotojams?"
+
+msgid "react.knowledge.open_to_all"
+msgstr "Atverti visiems darbuotojams"
+
+msgid "react.knowledge.own_connection"
+msgstr "Šis prisijungimas skirtas tik jums. Kas juo naudojasi, skaito viską, ką galite skaityti jūs, taip pat ir žinių bazes, kurias gali atverti tik administratoriai. Kolegos jungiasi savo Flow Steward paskyromis."
+
+msgid "react.knowledge.own_copies"
+msgstr "Failai saugomi šiame serveryje"
+
+msgid "react.knowledge.own_copies_detail"
+msgstr "„Flow Steward“ atsarginė kopija apima duomenų bazę, bet ne failus. Nustatykite atskirą failų kopijavimą."
+
+msgid "react.knowledge.own_copies_link"
+msgstr "Kaip tai padaryti"
+
+msgid "react.knowledge.owner"
+msgstr "Atsakingas asmuo"
+
+msgid "react.knowledge.owner_author"
+msgstr "Autorius"
+
+msgid "react.knowledge.owner_cannot_read"
+msgstr "Atsakingas asmuo negali skaityti šios bazės"
+
+msgid "react.knowledge.owner_cannot_read_detail"
+msgstr "Nustatymuose pasirinkite kitą asmenį arba pakeiskite, kas gali skaityti."
+
+msgid "react.knowledge.owner_helper"
+msgstr "Rūpinasi, kad kortelės būtų aktualios. Prieigos tai nesuteikia."
+
+msgid "react.knowledge.owner_me"
+msgstr "Aš"
+
+msgid "react.knowledge.page"
+msgstr "Puslapis"
+
+msgid "react.knowledge.page_of"
+msgstr "„{name}“ puslapis"
+
+msgid "react.knowledge.place_deleted"
+msgstr "Ištrinta vieta"
+
+msgid "react.knowledge.place_missing"
+msgstr "Darbo sritis arba projektas, kuriam priklausė ši žinių bazė, ištrintas"
+
+msgid "react.knowledge.place_missing_detail"
+msgstr "Kortelės išliko. Atverkite nustatymus ir pasirinkite, kam žinių bazė priklauso dabar."
+
+msgid "react.knowledge.privacy_assistants"
+msgstr "ChatGPT, Claude ir kiti prijungti asistentai gali gauti tai, ką čia gali skaityti klausiantis žmogus. Darbo eigų žingsniai gali perduoti tekstą jūsų nustatytiems DI modeliams."
+
+msgid "react.knowledge.privacy_openai"
+msgstr "Paieška pagal prasmę įjungta: paskelbtų kortelių tekstas fone siunčiamas į OpenAI, net jei bazę gali skaityti tik administratoriai."
+
+msgid "react.knowledge.privacy_title"
+msgstr "Kur gali patekti šis tekstas"
+
+msgid "react.knowledge.problem_choice"
+msgstr "Pasirinkite iš sąrašo."
+
+msgid "react.knowledge.problem_date"
+msgstr "Įveskite datą."
+
+msgid "react.knowledge.problem_duplicate"
+msgstr "Šis pavadinimas jau naudojamas."
+
+msgid "react.knowledge.problem_email"
+msgstr "Įveskite el. pašto adresą."
+
+msgid "react.knowledge.problem_in_row"
+msgstr "{row} eilutė, {field}: {problem}"
+
+msgid "react.knowledge.problem_kind_in_use"
+msgstr "Kortelės čia jau turi reikšmių, todėl rūšis nekeičiama. Pridėkite naują lauką."
+
+msgid "react.knowledge.problem_link_kind"
+msgstr "Ši ryšio rūšis nebenaudojama. Pasirinkite kitą."
+
+msgid "react.knowledge.problem_link_proposed"
+msgstr "Ši ryšio rūšis nauja. Pirmiausia ją turi pridėti administratorius, arba galite pasirinkti kitą."
+
+msgid "react.knowledge.problem_link_type"
+msgstr "Šios rūšies ryšys sieja kitų tipų korteles. Pasirinkite kitą kortelę arba kitą rūšį."
+
+msgid "react.knowledge.problem_meaning"
+msgstr "Nurodykite, ką ryšys reiškia."
+
+msgid "react.knowledge.problem_name"
+msgstr "Įveskite pavadinimą."
+
+msgid "react.knowledge.problem_not_found"
+msgstr "Ši kortelė nebepasiekiama."
+
+msgid "react.knowledge.problem_number"
+msgstr "Įveskite skaičių."
+
+msgid "react.knowledge.problem_options"
+msgstr "Įrašykite bent vieną pasirinkimą."
+
+msgid "react.knowledge.problem_required"
+msgstr "Užpildykite, kad galėtumėte paskelbti."
+
+msgid "react.knowledge.problem_sub_fields"
+msgstr "Pridėkite bent vieną vidinį lauką."
+
+msgid "react.knowledge.problem_too_long"
+msgstr "Tekstas per ilgas."
+
+msgid "react.knowledge.problem_url"
+msgstr "Įveskite nuorodą, kuri prasideda http:// arba https://."
+
+msgid "react.knowledge.problem_valid_to"
+msgstr "Pabaigos data ankstesnė už pradžios datą."
+
+msgid "react.knowledge.proposed_kind"
+msgstr "Nauja ryšio rūšis: {name}"
+
+msgid "react.knowledge.proposed_kind_detail"
+msgstr "Nė viena jūsų ryšių rūšis netiko, todėl siūloma ši. Nuspręskite prieš skelbdami. Ryšių šiame juodraštyje: {count}"
+
+msgid "react.knowledge.proposed_kind_waits"
+msgstr "Dėl jos nuspręs administratorius, kai tikrins šį juodraštį. Ryšių šiame juodraštyje: {count}"
+
+msgid "react.knowledge.publish"
+msgstr "Paskelbti"
+
+msgid "react.knowledge.publish_again"
+msgstr "Paskelbti vėl"
+
+msgid "react.knowledge.publish_all"
+msgstr "Paskelbti korteles ({count})"
+
+msgid "react.knowledge.publish_selected"
+msgstr "Paskelbti pasirinktus ({count})"
+
+msgid "react.knowledge.publish_selected_consequence"
+msgstr "Visi, kas gali skaityti šias žinių bazes, iškart matys naują tekstą."
+
+msgid "react.knowledge.publish_selected_question"
+msgstr "Paskelbti juodraščius ({count})?"
+
+msgid "react.knowledge.publish_version"
+msgstr "Vėl paskelbti šią versiją"
+
+msgid "react.knowledge.published_on"
+msgstr "Paskelbta {date}, {revision} versija"
+
+msgid "react.knowledge.publishing"
+msgstr "Skelbiama…"
+
+msgid "react.knowledge.question"
+msgstr "Klausimas"
+
+msgid "react.knowledge.relation_applies_to"
+msgstr "Sąlyga, taikoma kortelei"
+
+msgid "react.knowledge.relation_contradicts"
+msgstr "Prieštarauja"
+
+msgid "react.knowledge.relation_has_condition"
+msgstr "Sąlyga"
+
+msgid "react.knowledge.relation_has_part"
+msgstr "Apima"
+
+msgid "react.knowledge.relation_kind"
+msgstr "Kaip susijusi"
+
+msgid "react.knowledge.relation_kind_one"
+msgstr "Ryšio rūšis"
+
+msgid "react.knowledge.relation_kinds"
+msgstr "Ryšių rūšys"
+
+msgid "react.knowledge.relation_kinds_detail"
+msgstr "Korteles galima susieti tarpusavyje, o ką ryšys sako, sprendžiate jūs. Pavyzdžiui, lenta dažniausiai tvirtinama tam tikru varžtu, o pasivaikščiojimas tinka svečių grupei. Šiuos pavadinimus mato visi, kas skaito žinias."
+
+msgid "react.knowledge.relation_part_of"
+msgstr "Yra dalis"
+
+msgid "react.knowledge.relation_related"
+msgstr "Susijusi su"
+
+msgid "react.knowledge.remove"
+msgstr "Pašalinti"
+
+msgid "react.knowledge.remove_field"
+msgstr "Pašalinti lauką"
+
+msgid "react.knowledge.remove_from_draft"
+msgstr "Pašalinti „{name}“ iš juodraščio"
+
+msgid "react.knowledge.remove_name"
+msgstr "Pašalinti „{name}“"
+
+msgid "react.knowledge.removed"
+msgstr "Pašalinta:"
+
+msgid "react.knowledge.removed_fields"
+msgstr "Pašalinti laukai"
+
+msgid "react.knowledge.removed_fields_helper"
+msgstr "Jų reikšmių niekas nemato, bet jos išsaugotos. Grąžinkite lauką ir reikšmės grįš."
+
+msgid "react.knowledge.replaced"
+msgstr "Ši kortelės versija pakeista nauja"
+
+msgid "react.knowledge.replaced_detail"
+msgstr "Atsakymas, iš kurio atėjote, rėmėsi senesniu tekstu. Pasitikrinkite dabartinį."
+
+msgid "react.knowledge.report"
+msgstr "Pranešti apie klaidą"
+
+msgid "react.knowledge.report_sent"
+msgstr "Ačiū. Jūsų žinutę pamatys administratorius."
+
+msgid "react.knowledge.reported_by"
+msgstr "Pranešė"
+
+msgid "react.knowledge.reports"
+msgstr "Praneštos klaidos ({count})"
+
+msgid "react.knowledge.required"
+msgstr "Privaloma"
+
+msgid "react.knowledge.resolved"
+msgstr "Išspręsta"
+
+msgid "react.knowledge.results"
+msgstr "Paieškos rezultatai"
+
+msgid "react.knowledge.return"
+msgstr "Grąžinti"
+
+msgid "react.knowledge.return_comment"
+msgstr "Ką autorius turėtų pakeisti?"
+
+msgid "react.knowledge.return_detail"
+msgstr "Autorius matys jūsų komentarą ir galės juodraštį išsiųsti dar kartą."
+
+msgid "react.knowledge.return_draft"
+msgstr "Grąžinti juodraštį: {name}"
+
+msgid "react.knowledge.returned_with"
+msgstr "Administratorius grąžino šį juodraštį"
+
+msgid "react.knowledge.review"
+msgstr "Peržiūra"
+
+msgid "react.knowledge.review_by"
+msgstr "Patikrinti iki"
+
+msgid "react.knowledge.review_helper"
+msgstr "Po šios dienos kortelė pažymima, kad ją reikia patikrinti."
+
+msgid "react.knowledge.runs"
+msgstr "Naudota vykdymuose"
+
+msgid "react.knowledge.runs_more"
+msgstr "Rodomi tik naujausi vykdymai."
+
+msgid "react.knowledge.same_name"
+msgstr "Šioje bazėje jau yra „{name}“ su kitu turiniu"
+
+msgid "react.knowledge.same_name_other"
+msgstr "Tai kitas dokumentas"
+
+msgid "react.knowledge.same_name_version"
+msgstr "Tai naujesnė to dokumento versija"
+
+msgid "react.knowledge.same_name_version_admin"
+msgstr "Tai naujesnė to dokumento versija (ją prideda tik administratorius)"
+
+msgid "react.knowledge.save"
+msgstr "Įrašyti"
+
+msgid "react.knowledge.save_card"
+msgstr "Įrašyti kortelę"
+
+msgid "react.knowledge.save_draft"
+msgstr "Įrašyti juodraštį"
+
+msgid "react.knowledge.save_kind"
+msgstr "Išsaugoti rūšį"
+
+msgid "react.knowledge.save_type"
+msgstr "Įrašyti tipą"
+
+msgid "react.knowledge.saving"
+msgstr "Įrašoma…"
+
+msgid "react.knowledge.search"
+msgstr "Ieškoti"
+
+msgid "react.knowledge.search_inside"
+msgstr "Ieškoti tik čia"
+
+msgid "react.knowledge.search_label"
+msgstr "Klausti žinių bazės"
+
+msgid "react.knowledge.search_placeholder"
+msgstr "Pavyzdžiui: ar galima atvykti su šunimi?"
+
+msgid "react.knowledge.search_unavailable_detail"
+msgstr "Kortelės rastos pagal žodžius ir ryšius. Administratorius gali patikrinti tiekėją ir jo raktą nustatymų skiltyje „Pokalbių modeliai“."
+
+msgid "react.knowledge.searching"
+msgstr "Ieškoma…"
+
+msgid "react.knowledge.second_link"
+msgstr "Toliau"
+
+msgid "react.knowledge.select"
+msgstr "Pasirinkti: {name}"
+
+msgid "react.knowledge.semantic_indexing"
+msgstr "Naujos kortelės ruošiamos paieškai pagal prasmę."
+
+msgid "react.knowledge.semantic_off"
+msgstr "Paieška pagal prasmę išjungta"
+
+msgid "react.knowledge.semantic_off_detail"
+msgstr "Kortelės randamos pagal žodžius ir ryšius. Kad jas būtų galima rasti ir pagal prasmę, pasirinkite semantinės paieškos tiekėją."
+
+msgid "react.knowledge.semantic_unavailable"
+msgstr "Paieška pagal prasmę šiuo metu neveikia"
+
+msgid "react.knowledge.semantic_unavailable_detail"
+msgstr "Patikrinkite tiekėją ir jo raktą. Kol kas kortelės randamos pagal žodžius ir ryšius."
+
+msgid "react.knowledge.send"
+msgstr "Siųsti"
+
+msgid "react.knowledge.sending"
+msgstr "Siunčiama…"
+
+msgid "react.knowledge.settings_files"
+msgstr "Jos dokumentai užima {size}."
+
+msgid "react.knowledge.settings_saved"
+msgstr "Nustatymai įrašyti."
+
+msgid "react.knowledge.show_all"
+msgstr "Rodyti visus"
+
+msgid "react.knowledge.show_all_cards"
+msgstr "Rodyti visas korteles"
+
+msgid "react.knowledge.show_all_linked"
+msgstr "Rodyti visas: {count}"
+
+msgid "react.knowledge.show_all_linked_in"
+msgstr "Rodyti visas bazėje „{base}“: {count}"
+
+msgid "react.knowledge.show_archived"
+msgstr "Rodyti archyvuotas"
+
+msgid "react.knowledge.show_more"
+msgstr "Rodyti daugiau"
+
+msgid "react.knowledge.size"
+msgstr "Dydis"
+
+msgid "react.knowledge.some_not_published"
+msgstr "Kai kurie juodraščiai nepaskelbti"
+
+msgid "react.knowledge.source_added"
+msgstr "Pridėjo {name}, {date}, {way}"
+
+msgid "react.knowledge.source_admins"
+msgstr "Atidaro tik administratoriai"
+
+msgid "react.knowledge.source_example"
+msgstr "2027 m. kainoraštis"
+
+msgid "react.knowledge.source_link"
+msgstr "Nuoroda"
+
+msgid "react.knowledge.source_name"
+msgstr "Dokumentas arba asmuo"
+
+msgid "react.knowledge.source_newer"
+msgstr "Yra {number} versija"
+
+msgid "react.knowledge.source_open_newer"
+msgstr "Atidaryti ją"
+
+msgid "react.knowledge.source_page"
+msgstr "{number} puslapis"
+
+msgid "react.knowledge.source_removed"
+msgstr "Dokumentas pašalintas"
+
+msgid "react.knowledge.source_row"
+msgstr "{number} eilutė"
+
+msgid "react.knowledge.source_sheet"
+msgstr "lapas {name}"
+
+msgid "react.knowledge.source_version"
+msgstr "{number} versija"
+
+msgid "react.knowledge.sources"
+msgstr "Šaltiniai"
+
+msgid "react.knowledge.status"
+msgstr "Būsena"
+
+msgid "react.knowledge.status_open"
+msgstr "Neišsiųsta"
+
+msgid "react.knowledge.status_returned"
+msgstr "Grąžinta jums"
+
+msgid "react.knowledge.status_submitted"
+msgstr "Laukia peržiūros"
+
+msgid "react.knowledge.submit"
+msgstr "Siųsti peržiūrai"
+
+msgid "react.knowledge.system_audience"
+msgstr "Sistemos aprašyme dažnai būna vidinės informacijos. Jam labiausiai tinka „Tik administratoriai“."
+
+msgid "react.knowledge.tag"
+msgstr "Žyma"
+
+msgid "react.knowledge.tags"
+msgstr "Žymos"
+
+msgid "react.knowledge.tags_helper"
+msgstr "Atskirkite kableliais."
+
+msgid "react.knowledge.title"
+msgstr "Įmonės žinios"
+
+msgid "react.knowledge.transfer"
+msgstr "Perduoti korteles"
+
+msgid "react.knowledge.transfer_detail"
+msgstr "Visos vieno asmens kortelės šioje bazėje perduodamos kitam atsakingam asmeniui. Tekstas nesikeičia."
+
+msgid "react.knowledge.transfer_from"
+msgstr "Kortelės, už kurias atsako"
+
+msgid "react.knowledge.transfer_to"
+msgstr "Naujas atsakingas asmuo"
+
+msgid "react.knowledge.transfer_unassigned"
+msgstr "Niekas (kortelės be atsakingo asmens)"
+
+msgid "react.knowledge.transferred"
+msgstr "Perduota kortelių: {count}."
+
+msgid "react.knowledge.type_detail"
+msgstr "Pavadinkite jį, pridėkite laukus ir pasirinkite, ką rodys jo kortelių sąrašas."
+
+msgid "react.knowledge.type_name"
+msgstr "Tipo pavadinimas"
+
+msgid "react.knowledge.type_name_detail"
+msgstr "Ką aprašo viena kortelė, vienaskaita."
+
+msgid "react.knowledge.type_name_example"
+msgstr "Tiekėjas"
+
+msgid "react.knowledge.types"
+msgstr "Kortelių tipai"
+
+msgid "react.knowledge.types_detail"
+msgstr "Tipas suteikia kortelėms savus laukus ir savą sąrašą. Pavyzdžiui, tiekėjas turi miestą ir sutarties pabaigos datą, o prekė – kainą."
+
+msgid "react.knowledge.unanswered"
+msgstr "Klausimai be atsakymo ({count})"
+
+msgid "react.knowledge.unanswered_detail"
+msgstr "Ko žmonės ir asistentai klausė per pastarąsias 30 dienų ir į ką neatsakė nė viena kortelė ar darbo eiga."
+
+msgid "react.knowledge.unarchive"
+msgstr "Grąžinti iš archyvo"
+
+msgid "react.knowledge.unarchive_consequence"
+msgstr "Tie patys žmonės vėl galės rasti ir skaityti jos korteles."
+
+msgid "react.knowledge.unarchive_question"
+msgstr "Grąžinti „{name}“?"
+
+msgid "react.knowledge.unarchived"
+msgstr "Žinių bazė vėl pasiekiama."
+
+msgid "react.knowledge.unpublish"
+msgstr "Nebeskelbti"
+
+msgid "react.knowledge.unpublish_consequence"
+msgstr "Kortelė iškart dings iš paieškos, sąrašų ir nebeatsivers per senas nuorodas. Vėliau galėsite ją vėl paskelbti."
+
+msgid "react.knowledge.unpublish_question"
+msgstr "Nebeskelbti „{name}“?"
+
+msgid "react.knowledge.untitled"
+msgstr "Be pavadinimo"
+
+msgid "react.knowledge.unused_until"
+msgstr "Nenaudojamas, bus pašalintas po {date}"
+
+msgid "react.knowledge.updated"
+msgstr "Atnaujinta"
+
+msgid "react.knowledge.upload"
+msgstr "Įkelti"
+
+msgid "react.knowledge.uploading"
+msgstr "Įkeliama…"
+
+msgid "react.knowledge.use_existing_kind"
+msgstr "Arba naudokite vieną iš turimų"
+
+msgid "react.knowledge.use_kind"
+msgstr "Naudoti ją"
+
+msgid "react.knowledge.valid_from"
+msgstr "Galioja nuo"
+
+msgid "react.knowledge.valid_to"
+msgstr "Galioja iki"
+
+msgid "react.knowledge.version"
+msgstr "{revision} versija"
+
+msgid "react.knowledge.version_earlier"
+msgstr "{number}, ankstesnė"
+
+msgid "react.knowledge.version_short"
+msgstr "Versija"
+
+msgid "react.knowledge.via_assistant"
+msgstr "per asistentą"
+
+msgid "react.knowledge.via_hand"
+msgstr "rankiniu būdu"
+
+msgid "react.knowledge.via_workflow"
+msgstr "darbo eiga"
+
+msgid "react.knowledge.waiting"
+msgstr "Laukia peržiūros ({count})"
+
+msgid "react.knowledge.what_is_wrong"
+msgstr "Kas negerai"
+
+msgid "react.knowledge.what_it_holds"
+msgstr "Kas joje yra"
+
+msgid "react.knowledge.which_cards"
+msgstr "Kurias korteles rodyti"
+
+msgid "react.knowledge.which_project"
+msgstr "Kuris projektas"
+
+msgid "react.knowledge.which_workspace"
+msgstr "Kuri darbo sritis"
+
+msgid "react.knowledge.who_reads"
+msgstr "Kas gali skaityti"
+
+msgid "react.knowledge.withdrawn"
+msgstr "Nebeskelbiamos kortelės ({count})"
+
+msgid "react.knowledge.words_only"
+msgstr "Paieška pagal prasmę dabar veikia ne visoms kortelėms, todėl kortelės rastos ir vien pagal žodžius."
+
+msgid "react.knowledge.workflow_access"
+msgstr "Naudojimas darbo eigose"
+
+msgid "react.knowledge.workflow_access_detail"
+msgstr "Tai galioja visoms darbo eigoms. Darbo eiga bazę naudoja tik tuose žingsniuose, kuriuose ji pasirinkta."
+
+msgid "react.knowledge.workflow_deleted"
+msgstr "Ištrinta darbo eiga ({id})"
+
+msgid "react.knowledge.workflows_closed"
+msgstr "Darbo eigos šios bazės dar negali naudoti"
+
+msgid "react.knowledge.workflows_closed_detail"
+msgstr "Kol kas darbo eiga gali naudoti tik bazę, kurią gali skaityti visi darbuotojai. Ką perskaito vykdymas, mato visi, kas mato patį vykdymą."
+
+msgid "react.knowledge.workflows_read"
+msgstr "Darbo eigos gali ją skaityti"
+
+msgid "react.knowledge.workflows_read_detail"
+msgstr "ieškoti, atverti ir išvardyti paskelbtas korteles."
+
+msgid "react.knowledge.workflows_stop"
+msgstr "Šios darbo eigos nebegalės naudotis šia baze"
+
+msgid "react.knowledge.workflows_update"
+msgstr "Darbo eigos gali ją atnaujinti"
+
+msgid "react.knowledge.workflows_update_detail"
+msgstr "įrašyti juodraščius ir skelbti korteles. Darbo eiga, kuri gali tik atnaujinti, kortelių teksto nemato."
+
+msgid "react.knowledge.workflows_using"
+msgstr "Darbo eigos, kurios naudoja šią bazę"
+
+msgid "react.knowledge.yes"
+msgstr "Taip"
+
+msgid "react.workflows.knowledge_action"
+msgstr "Ką daryti"
+
+msgid "react.workflows.knowledge_any_type"
+msgstr "Nepasirinkta"
+
+msgid "react.workflows.knowledge_base"
+msgstr "Žinių bazė"
+
+msgid "react.workflows.knowledge_bases"
+msgstr "Žinių bazės"
+
+msgid "react.workflows.knowledge_card_id"
+msgstr "Kortelės ID"
+
+msgid "react.workflows.knowledge_card_key"
+msgstr "arba jos raktas"
+
+msgid "react.workflows.knowledge_cards"
+msgstr "Eilutės ar kortelės, kurias įrašyti"
+
+msgid "react.workflows.knowledge_cards_hint"
+msgstr "Pavyzdžiui, lentelės duomenų srauto žingsnio eilutės."
+
+msgid "react.workflows.knowledge_choose_base"
+msgstr "Pasirinkite žinių bazę"
+
+msgid "react.workflows.knowledge_column"
+msgstr "Lentelės stulpelis"
+
+msgid "react.workflows.knowledge_columns_hint"
+msgstr "Nurodykite, kuris lentelės stulpelis kur patenka. Reikšmės perkeliamos tokios, kokios yra, be modelio."
+
+msgid "react.workflows.knowledge_draft"
+msgstr "Juodraščio įrašymo žingsnio rezultatas"
+
+msgid "react.workflows.knowledge_get"
+msgstr "Skaityti: viena kortelė"
+
+msgid "react.workflows.knowledge_key_column"
+msgstr "Raktas, kuris nesikeičia"
+
+msgid "react.workflows.knowledge_limit"
+msgstr "Ne daugiau kortelių kaip"
+
+msgid "react.workflows.knowledge_list"
+msgstr "Išvardyti: visos tinkamos kortelės"
+
+msgid "react.workflows.knowledge_none_detail"
+msgstr "Atverkite bazę skiltyje „Įmonės žinios“ ir leiskite ją naudoti per „Naudojimas darbo eigose“."
+
+msgid "react.workflows.knowledge_none_read"
+msgstr "Nėra žinių bazės, kurią darbo eigos galėtų skaityti"
+
+msgid "react.workflows.knowledge_none_update"
+msgstr "Nėra žinių bazės, kurią darbo eigos galėtų atnaujinti"
+
+msgid "react.workflows.knowledge_original"
+msgstr "Išsaugoti failą, iš kurio paimtos eilutės"
+
+msgid "react.workflows.knowledge_original_file"
+msgstr "Vykdymo failas"
+
+msgid "react.workflows.knowledge_original_hint"
+msgstr "Kortelės tada nurodo šį failą. Jį gali atidaryti visi, kas skaito bazę. To paties pavadinimo failas išsaugomas kaip naujesnė versija."
+
+msgid "react.workflows.knowledge_original_row"
+msgstr "Pirmos kortelės eilutė"
+
+msgid "react.workflows.knowledge_original_row_hint"
+msgstr "Tik tada, kai žingsnis gauna visas failo eilutes jų tvarka."
+
+msgid "react.workflows.knowledge_original_sheet"
+msgstr "Lapas"
+
+msgid "react.workflows.knowledge_publish"
+msgstr "Skelbti: paskelbti įrašytą juodraštį"
+
+msgid "react.workflows.knowledge_query"
+msgstr "Ko ieškoti"
+
+msgid "react.workflows.knowledge_refused"
+msgstr "Žingsnyje nurodyta bazė, kurios jis negali naudoti"
+
+msgid "react.workflows.knowledge_refused_detail"
+msgstr "Bazė uždaryta darbo eigoms, archyvuota arba ištrinta. Vėl leiskite ją naudoti jos nustatymuose arba pasirinkite kitą."
+
+msgid "react.workflows.knowledge_save_draft"
+msgstr "Įrašyti juodraštį: parengti korteles"
+
+msgid "react.workflows.knowledge_search"
+msgstr "Ieškoti: rasti korteles, atsakančias į klausimą"
+
+msgid "react.workflows.palette_desc_knowledge_base"
+msgstr "Ieškoti įmonės žiniose, jas skaityti ar atnaujinti."
+
+msgid "react.file_dropzone.or"
+msgstr "arba"
+
+msgid "react.file_dropzone.choose_folder"
+msgstr "pasirinkite aplanką"
+
+msgid "react.knowledge.absent_detail"
+msgstr "Paieška ir asistentai nenaudoja šios kortelės, kol kas nors nenuspręs. Atšaukite jos skelbimą arba palikite, jei ji vis dar teisinga."
+
+msgid "react.knowledge.absent_title"
+msgstr "Naujausiame sistemos aprašyme to nebėra"
+
+msgid "react.knowledge.change_absent"
+msgstr "Nėra aplanke"
+
+msgid "react.knowledge.change_kept"
+msgstr "Nėra aplanke, palikta"
+
+msgid "react.knowledge.checking"
+msgstr "Tikrinama…"
+
+msgid "react.knowledge.corrected_here"
+msgstr "Pataisyta čia"
+
+msgid "react.knowledge.covered"
+msgstr "Kas ištirta"
+
+msgid "react.knowledge.draft_imported"
+msgstr "{name} importavo iš sistemos aprašymo aplanko. Skelbiama visa iš karto."
+
+msgid "react.knowledge.editor_described"
+msgstr "Ši kortelė yra iš sistemos aprašymo. Kitas importas gali pakeisti tai, ką čia pataisysite."
+
+msgid "react.knowledge.environment"
+msgstr "Aplinka"
+
+msgid "react.knowledge.error_import"
+msgstr "Šio aprašymo nepavyksta perskaityti. Pasirinkite jo aplanką arba ZIP failą."
+
+msgid "react.knowledge.error_whole"
+msgstr "Sistemos aprašymas skelbiamas visas. Pataisykite kortelę arba atmeskite juodraštį."
+
+msgid "react.knowledge.export_folder"
+msgstr "Eksportuoti kaip aplanką"
+
+msgid "react.knowledge.field"
+msgstr "Laukas"
+
+msgid "react.knowledge.file"
+msgstr "Failas"
+
+msgid "react.knowledge.import"
+msgstr "Importas"
+
+msgid "react.knowledge.import_absent"
+msgstr "Paskelbtos kortelės, kurių nėra aplanke: {count}"
+
+msgid "react.knowledge.import_absent_detail"
+msgstr "Jos neištrinamos. Paskelbus juodraštį jos pažymimos, ir asistentai jų nenaudoja, kol kas nors nenusprendžia dėl kiekvienos."
+
+msgid "react.knowledge.import_again"
+msgstr "Importuoti naujesnį aprašymą"
+
+msgid "react.knowledge.import_changes"
+msgstr "Naujos: {new}. Pakeistos: {changed}. Be pakeitimų: {same}. Nėra aplanke: {absent}."
+
+msgid "react.knowledge.import_choose"
+msgstr "Aprašymo aplankas arba ZIP failas"
+
+msgid "react.knowledge.import_chosen"
+msgstr "Pasirinkta: {name}"
+
+msgid "react.knowledge.import_corrected"
+msgstr "Kortelės, pataisytos čia po paskutinio importo: {count}"
+
+msgid "react.knowledge.import_corrected_detail"
+msgstr "Juodraštyje bus aplanko tekstas. Palyginkite šias korteles juodraštyje arba pirma pataisykite aplanką."
+
+msgid "react.knowledge.import_detail"
+msgstr "Pasirinkite aplanką, kurį parašė įgūdis „flow-steward-describe-system“. Pirmiausia jis patikrinamas, ir matote, kas pasikeistų. Niekas nepaskelbiama."
+
+msgid "react.knowledge.import_error_list"
+msgstr "Klaidos ({count})"
+
+msgid "react.knowledge.import_errors"
+msgstr "Aprašyme yra klaidų, todėl jo dar negalima importuoti"
+
+msgid "react.knowledge.import_errors_detail"
+msgstr "Perduokite šį sąrašą agentui, kuris rašė aprašymą, arba pataisykite failus ir pasirinkite aplanką iš naujo."
+
+msgid "react.knowledge.import_folder"
+msgstr "Importuoti aplanką"
+
+msgid "react.knowledge.import_hint"
+msgstr "ZIP failas arba aplankas su system-knowledge.yaml ir cards"
+
+msgid "react.knowledge.import_nothing"
+msgstr "Žinių bazėje jau parašyta tas pats. Nėra ko išsaugoti."
+
+msgid "react.knowledge.import_other_kind"
+msgstr "Šioje žinių bazėje nėra sistemos aprašymo. Sukurkite „Sistemos aprašymo“ rūšies bazę."
+
+msgid "react.knowledge.import_replaces"
+msgstr "Turite ankstesnį nepaskelbtą importą"
+
+msgid "react.knowledge.import_replaces_detail"
+msgstr "Naujas juodraštis pakeis jį kartu su viskuo, ką jame pataisėte."
+
+msgid "react.knowledge.import_save"
+msgstr "Sukurti juodraštį"
+
+msgid "react.knowledge.import_system"
+msgstr "Importuoti sistemos aprašymą"
+
+msgid "react.knowledge.import_upgrade"
+msgstr "Ką papildyti pagal naujausią standartą ({count})"
+
+msgid "react.knowledge.import_warnings"
+msgstr "Patikrinkite šias vietas ({count})"
+
+msgid "react.knowledge.in_the_system"
+msgstr "Sistemoje"
+
+msgid "react.knowledge.keep_card"
+msgstr "Palikti kortelę"
+
+msgid "react.knowledge.not_covered"
+msgstr "Kas neištirta"
+
+msgid "react.knowledge.notice_absent"
+msgstr "Sistemoje to nebėra"
+
+msgid "react.knowledge.open_draft"
+msgstr "Atverti ankstesnį juodraštį"
+
+msgid "react.knowledge.problem_no_source"
+msgstr "Joks šaltinis to nepatvirtina. Nurodykite tai prie šaltinio lauke „Confirms“ arba parašykite klausimą lauke „Not known“."
+
+msgid "react.knowledge.problem_secret"
+msgstr "Tai panašu į slaptažodį arba raktą. Pašalinkite."
+
+msgid "react.knowledge.problem_standard_required"
+msgstr "Užpildykite. Jei niekas to nežino, parašykite klausimą lauke „Not known“."
+
+msgid "react.knowledge.revision_studied"
+msgstr "Ištirta versija"
+
+msgid "react.knowledge.standard"
+msgstr "Standartas"
+
+msgid "react.knowledge.studied_on"
+msgstr "Ištirta"
+
+msgid "react.knowledge.system_description"
+msgstr "Sistemos aprašymas"
+
+msgid "react.knowledge.system_first"
+msgstr "Programavimo agentas, pavyzdžiui, Claude Code arba Codex, ištiria sistemos kodą, duomenų bazės struktūrą ir dokumentus ir parašo aplanką su jos aprašymu. Jis naudoja „Flow Steward Developer“ papildinio įgūdį „flow-steward-describe-system“. Importuokite aplanką čia: prieš paskelbiant matote kiekvieną kortelę."
+
+msgid "react.knowledge.system_plugin"
+msgstr "Gauti papildinį"
+
+msgid "react.knowledge.system_studied"
+msgstr "{environment}, versija {revision}, ištirta {date}"
+
+msgid "react.knowledge.system_what"
+msgstr "Kas ištirta"
+
+msgid "react.registry.dataset_assistant_sample_rows"
+msgstr "Leisti DI asistentams matyti pavyzdines eilutes, kai jie rengia užklausą"
+
+msgid "react.registry.query_approval"
+msgstr "Patvirtinimas"
+
+msgid "react.registry.query_approval_failed"
+msgstr "Versija nepatvirtinta."
+
+msgid "react.registry.query_approve"
+msgstr "Patvirtinti"
+
+msgid "react.registry.query_approved"
+msgstr "patvirtinta"
+
+msgid "react.registry.query_card_changed"
+msgstr "pasikeitė"
+
+msgid "react.registry.query_card_withdrawn"
+msgstr "nebeskelbiama"
+
+msgid "react.registry.query_check_this"
+msgstr "Patikrinkite: pasikeitė apibrėžimas, kuriuo ji remiasi"
+
+msgid "react.registry.query_check_this_help"
+msgstr "Išbandykite užklausą ir palyginkite su nauju tekstu. Jei ji vis dar teisinga, patvirtinkite. Jei ne, redaguokite užklausą, bus išsaugota nauja versija."
+
+msgid "react.registry.query_check_this_short"
+msgstr "patikrinkite"
+
+msgid "react.registry.query_control_figure"
+msgstr "Žinomas teisingas skaičius"
+
+msgid "react.registry.query_control_figure_example"
+msgstr "pvz., 214 atvykimų gegužę"
+
+msgid "react.registry.query_definitions"
+msgstr "Apibrėžimai iš žinių bazės"
+
+msgid "react.registry.query_exclusions"
+msgstr "Kas neįtraukiama"
+
+msgid "react.registry.query_exclusions_example"
+msgstr "pvz., Atšauktos rezervacijos"
+
+msgid "react.registry.query_measure"
+msgstr "Ką skaičiuoja"
+
+msgid "react.registry.query_measure_example"
+msgstr "pvz., Kiekvienas turistas vieną kartą per atvykimą"
+
+msgid "react.registry.query_not_described"
+msgstr "Neaprašyta"
+
+msgid "react.registry.query_period"
+msgstr "Laikotarpis"
+
+msgid "react.registry.query_period_example"
+msgstr "pvz., 30 dienų nuo pasirinktos datos"
+
+msgid "react.registry.query_result_complete"
+msgstr "Iš viso eilučių: {shown}."
+
+msgid "react.registry.query_result_own_limit"
+msgstr "Grąžinta eilučių: {shown}. Pati užklausa sustoja ties {limit} eil., todėl jų gali būti daugiau."
+
+msgid "react.registry.query_result_partial"
+msgstr "Grąžinta pirmųjų eilučių: {shown}. Iš viso eilučių yra daugiau."
+
+msgid "react.registry.query_still_right"
+msgstr "Vis dar teisinga"
+
+msgid "react.registry.query_system"
+msgstr "Iš kur skaičiai"
+
+msgid "react.registry.query_system_example"
+msgstr "pvz., Rezervacijų sistema"
+
+msgid "react.registry.query_time_zone"
+msgstr "Laiko juosta"
+
+msgid "react.registry.query_trial_result"
+msgstr "Bandymo rezultatas"
+
+msgid "react.registry.query_trial_values"
+msgstr "Reikšmės bandymui"
+
+msgid "react.registry.query_try"
+msgstr "Išbandyti"
+
+msgid "react.registry.query_try_first"
+msgstr "Pirmiausia išbandykite užklausą. Tvirtinate tai, ką pamatėte."
+
+msgid "react.registry.query_version_approved_by"
+msgstr "Patvirtino {author}."
+
+msgid "react.registry.query_version_approved_option"
+msgstr "{version} versija, patvirtinta"
+
+msgid "react.registry.query_version_saved_by"
+msgstr "Išsaugojo {author}."
+
+msgid "react.registry.query_version_waiting_option"
+msgstr "{version} versija, laukia patvirtinimo"
+
+msgid "react.registry.query_versions"
+msgstr "Versijos ir patvirtinimas"
+
+msgid "react.registry.query_versions_failed"
+msgstr "Nepavyko įkelti versijų."
+
+msgid "react.registry.query_versions_help"
+msgstr "Darbo eiga išlaiko versiją, su kuria buvo sukurta. Įprastuose vykdymuose veikia tik patvirtinta versija."
+
+msgid "react.registry.query_waiting"
+msgstr "laukia patvirtinimo"
+
+msgid "react.registry.query_waits_for_administrator"
+msgstr "Šią versiją išbando ir patvirtina administratorius."
+
+msgid "react.workflows.query_version_before_numbers"
+msgstr "Šis žingsnis išsaugotas prieš atsirandant užklausų versijoms. Jis išlaiko tuometinę užklausą."
+
+msgid "react.workflows.query_version_move"
+msgstr "Naudoti {version} versiją"
+
+msgid "react.workflows.query_version_newer"
+msgstr "Yra šios užklausos {version} versija"
+
+msgid "react.workflows.query_version_not_approved"
+msgstr "Ši versija dar nepatvirtinta"
+
+msgid "react.workflows.query_version_not_approved_help"
+msgstr "Ją naudoja tik administratoriaus pradėtas bandomasis vykdymas. Patvirtinkite ją duomenų rinkinio puslapyje."
+
+msgid "react.workflows.query_version_used"
+msgstr "Šis žingsnis naudoja {version} versiją. Vėlesni užklausos pakeitimai jam įtakos neturi."
+
+msgid "react.knowledge.kept_absent"
+msgstr "Palikta, nors aprašyme to nebėra"

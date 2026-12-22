@@ -77,6 +77,7 @@ const SINGLE_OUTCOME_STEP_KINDS = new Set([
   "tabular_feed",
   "file_from_base64",
   "template",
+  "knowledge_base",
   "wait",
 ]);
 

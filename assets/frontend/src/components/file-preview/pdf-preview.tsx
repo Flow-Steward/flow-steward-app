@@ -58,10 +58,10 @@ function useWidth(element: HTMLElement | null): number {
   return width;
 }
 
-export default function PdfPreview({ data, name }: Readonly<{ data: ArrayBuffer; name: string }>) {
+export default function PdfPreview({ data, name, startPage = 1 }: Readonly<{ data: ArrayBuffer; name: string; startPage?: number }>) {
   const { t } = useI18n();
   const [loaded, setLoaded] = useState<PdfDocument>({ status: "loading" });
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(startPage);
   const [zoom, setZoom] = useState<PdfZoom>({ mode: "fit" });
   const [drawnScale, setDrawnScale] = useState(1);
   const [drawFailed, setDrawFailed] = useState(false);
@@ -81,7 +81,10 @@ export default function PdfPreview({ data, name }: Readonly<{ data: ArrayBuffer;
     let live = true;
     task.promise.then(
       (document) => {
-        if (live) setLoaded({ status: "ready", document });
+        if (!live) return;
+        // A page the document does not have opens its last one.
+        setPage((asked) => Math.min(Math.max(1, asked), document.numPages));
+        setLoaded({ status: "ready", document });
       },
       (error: unknown) => {
         if (live) setLoaded({ status: "failed", reason: failureOf(error) });

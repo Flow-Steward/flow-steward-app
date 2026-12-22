@@ -44,6 +44,7 @@ _COMMAND_FAMILY = "command:*"
 _ADMIN_ALL = "admin:all"
 _SECRETS_WRITE = "secrets:write"  # pragma: allowlist secret - a scope name
 _SECRETS_BIND = "secrets:bind"  # pragma: allowlist secret - a scope name
+_KNOWLEDGE_PUBLISH = "knowledge.publish"
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,6 +114,11 @@ _CATALOGUE: tuple[Permission, ...] = (
         token_scopes=(_READ_FAMILY,),
     ),
     Permission(
+        "knowledge.read",
+        "Search and read published cards of the knowledge bases open to you",
+        token_scopes=(_READ_FAMILY,),
+    ),
+    Permission(
         "registry.read",
         "Read the workflow registry, its history, extensions, providers and workload",
     ),
@@ -146,6 +152,11 @@ _CATALOGUE: tuple[Permission, ...] = (
         "extensions.use",
         "Run an extension page's actions and queries and resolve an external effect",
         token_scopes=("projects.write", _COMMAND_FAMILY),
+    ),
+    Permission(
+        "knowledge.draft",
+        "Prepare drafts in the company knowledge bases you can read",
+        token_scopes=(_COMMAND_FAMILY,),
     ),
     Permission(
         "secrets.value.write",
@@ -190,6 +201,20 @@ _CATALOGUE: tuple[Permission, ...] = (
         token_scopes=(_ADMIN_ALL,),
     ),
     Permission(
+        "knowledge.manage",
+        "Create, configure, archive and delete knowledge bases",
+        exact_match=True,
+        token_scopes=(_ADMIN_ALL,),
+    ),
+    # Never implied by admin:all and in no preset: an administrator's assistant
+    # prepares drafts, a person publishes them (ADR 0086).
+    Permission(
+        "knowledge.publish",
+        "Publish, unpublish and restore knowledge cards",
+        exact_match=True,
+        token_scopes=(_KNOWLEDGE_PUBLISH,),
+    ),
+    Permission(
         "secrets.bind",
         "Choose which stored secret a connection or workflow uses, or remove that choice",
         exact_match=True,
@@ -204,6 +229,11 @@ _CATALOGUE: tuple[Permission, ...] = (
     Permission(
         "secrets.approve",
         "Approve a configuration's use of stored secrets; only a person signed in",
+        exact_match=True,
+    ),
+    Permission(
+        "queries.approve",
+        "Approve a version of a saved dataset query; only a person signed in",
         exact_match=True,
     ),
     Permission(
@@ -242,6 +272,7 @@ VIEWER_PERMISSIONS: frozenset[str] = frozenset(
         "secrets.read",
         "extensions.read",
         "platform.read",
+        "knowledge.read",
     }
 )
 #: What an operator holds today: the viewer's reads, the registry read, and the work.
@@ -255,6 +286,7 @@ OPERATOR_PERMISSIONS: frozenset[str] = VIEWER_PERMISSIONS | frozenset(
         "reports.write",
         "notify.dispatch",
         "extensions.use",
+        "knowledge.draft",
         "secrets.value.write",
     }
 )

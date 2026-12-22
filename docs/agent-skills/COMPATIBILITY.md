@@ -2,8 +2,8 @@
 
 Which AI clients can use the **Flow Steward Operator** (`flow-steward-operator`)
 and **Flow Steward Developer** (`flow-steward-developer`) packages, in which
-format, with which setup and limits. Operator package version 1.0.2; Developer
-package version 1.0.0. Client documentation checked on 2026-10-31.
+format, with which setup and limits. Operator package version 1.4.0; Developer
+package version 1.1.0. Client documentation checked on 2026-10-31.
 
 Every setup connects to **your own** Flow Steward installation. No released
 package contains an address, a token or a demonstration server, and no catalog
@@ -48,6 +48,12 @@ for clients that have both. The Operator offline workflow converter also needs
 a terminal, Python and file access; skill discovery alone does not establish
 that a cloud client can run it.
 
+The Developer skill `flow-steward-describe-system`, new in 1.1.0, needs file access
+and Python, but no Git, Docker or Flow Steward checkout. The client checks recorded
+below were made with Developer 1.0.0 and do not cover it. The Operator skill
+`flow-steward-company-knowledge`, new in 1.4.0, needs only the MCP connection; a
+program helps when it loads a table.
+
 ## Clients
 
 ### Claude Code
@@ -59,8 +65,8 @@ release's marketplace archive, or loaded for one session from a release zip.
 
 | Package | Functions | Auth | Setup | Limits | Prepared | Verified | Submitted | Published |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Operator | All four skills; MCP tools through the server the plugin declares | Personal token: both the personal and released plugins ask for it as the masked option `mcp_token`, kept in the system credential store. The personal archive supplies the MCP address | AI agents page: download the personal plugin (`flow-steward-operator-claude-code.zip`, a marketplace named `flow-steward-operator`), unpack it, move the folder to your home folder, then from `~` run the page's `plugin marketplace add` and install commands; the same on every system (PowerShell on Windows); or the package README with `/plugin configure flow-steward-operator@flow-steward` | The unpacked folder must stay: the client loads the plugin from it; a newer download installs only after `claude plugin marketplace remove flow-steward-operator`; older personal downloads can leave an embedded token in the client cache, so revoke that token on the AI agents page before switching to the new download; an existing manual server entry for the same installation should be removed | Yes | 1.0.0 and its three skills verified with CLI 2.1.222 (1); the 1.0.2 personal plugin installed, updated with another token and removed with CLI 2.1.222 (2) | No | No |
-| Developer | All four skills; terminal and files | None | AI agents page: download `flow-steward-developer-claude-code.zip` and install it like the Operator plugin; or the package README | Needs Git, Docker and a Flow Steward checkout; the unpacked folder must stay | Yes | Yes, CLI 2.1.222 in an isolated profile (1) (2) | No | No |
+| Operator | All five skills; MCP tools through the server the plugin declares | Personal token: both the personal and released plugins ask for it as the masked option `mcp_token`, kept in the system credential store. The personal archive supplies the MCP address | AI agents page: download the personal plugin (`flow-steward-operator-claude-code.zip`, a marketplace named `flow-steward-operator`), unpack it, move the folder to your home folder, then from `~` run the page's `plugin marketplace add` and install commands; the same on every system (PowerShell on Windows); or the package README with `/plugin configure flow-steward-operator@flow-steward` | The unpacked folder must stay: the client loads the plugin from it; a newer download installs only after `claude plugin marketplace remove flow-steward-operator`; older personal downloads can leave an embedded token in the client cache, so revoke that token on the AI agents page before switching to the new download; an existing manual server entry for the same installation should be removed | Yes | 1.0.0 and its three skills verified with CLI 2.1.222 (1); the 1.0.2 personal plugin installed, updated with another token and removed with CLI 2.1.222 (2) | No | No |
+| Developer | All skills; terminal and files | None | AI agents page: download `flow-steward-developer-claude-code.zip` and install it like the Operator plugin; or the package README | Needs Git, Docker and a Flow Steward checkout; the unpacked folder must stay | Yes | Yes, CLI 2.1.222 in an isolated profile (1) (2) | No | No |
 
 (1) Historical verification covered Operator 1.0.0 with three skills and
 Developer 1.0.0: `claude plugin validate` on both packages and the marketplace;
@@ -109,8 +115,8 @@ claimed.
 
 | Package | Functions | Auth | Setup | Limits | Prepared | Verified | Submitted | Published |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Operator | All four skills; MCP tools through the server the plugin declares | Personal token in the plugin's server file as the static header `http_headers` | AI agents page: download the personal plugin (an `.agents/plugins` marketplace named `flow-steward-operator` whose plugin manifest points at its `.mcp.json`), unpack it, move the folder to your home folder, then from `~` run the page's `plugin marketplace add` and install commands; the same on every system (PowerShell on Windows); or the package README | The commands need the client's command-line tool; the unpacked folder may be deleted after install; a newer download installs with the same commands | Yes | Not verified: with the CLI 0.166 bundled in the ChatGPT desktop app, install, skill discovery, update with another token and removal ran (3), but no MCP tool call did | No | No |
-| Developer | All four skills; terminal and files | None | AI agents page: download the Developer plugin and install it like the Operator plugin; or the package README | Needs Git, Docker and a Flow Steward checkout | Yes | Yes, CLI 0.166 in an isolated profile (3) | No | No |
+| Operator | All five skills; MCP tools through the server the plugin declares | Personal token in the plugin's server file as the static header `http_headers` | AI agents page: download the personal plugin (an `.agents/plugins` marketplace named `flow-steward-operator` whose plugin manifest points at its `.mcp.json`), unpack it, move the folder to your home folder, then from `~` run the page's `plugin marketplace add` and install commands; the same on every system (PowerShell on Windows); or the package README | The commands need the client's command-line tool; the unpacked folder may be deleted after install; a newer download installs with the same commands | Yes | Not verified: with the CLI 0.166 bundled in the ChatGPT desktop app, install, skill discovery, update with another token and removal ran (3), but no MCP tool call did | No | No |
+| Developer | All skills; terminal and files | None | AI agents page: download the Developer plugin and install it like the Operator plugin; or the package README | Needs Git, Docker and a Flow Steward checkout | Yes | Yes, CLI 0.166 in an isolated profile (3) | No | No |
 
 (3) On 2026-11-04 the archives the AI agents page builds were installed with the
 CLI 0.166 bundled in the ChatGPT desktop app, in an isolated profile, with
@@ -144,8 +150,8 @@ Plugins `plugin.json`. Cloud Agents are not claimed.
 
 | Package | Functions | Auth | Setup | Limits | Prepared | Verified | Submitted | Published |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Operator | All four skills; MCP tools through the server the plugin declares | Personal token in the plugin's `mcp.json` as `Authorization: Bearer` | AI agents page: download the personal plugin (`flow-steward-operator-cursor.zip`: the plugin folder with its `mcp.json`), unpack it and move the folder into `plugins/local` inside the `.cursor` folder of your home folder, then reload the window; or the package README | The plugin folder holds the token; an organization admin may have to allow local plugin imports | Yes | Not verified: the client is not installed on the verification machine | No | No |
-| Developer | All four skills; terminal and files | None | AI agents page: download the Developer plugin and install it like the Operator plugin; or the package README | Needs Git, Docker and a Flow Steward checkout | Yes | Not verified: the client is not installed on the verification machine | No | No |
+| Operator | All five skills; MCP tools through the server the plugin declares | Personal token in the plugin's `mcp.json` as `Authorization: Bearer` | AI agents page: download the personal plugin (`flow-steward-operator-cursor.zip`: the plugin folder with its `mcp.json`), unpack it and move the folder into `plugins/local` inside the `.cursor` folder of your home folder, then reload the window; or the package README | The plugin folder holds the token; an organization admin may have to allow local plugin imports | Yes | Not verified: the client is not installed on the verification machine | No | No |
+| Developer | All skills; terminal and files | None | AI agents page: download the Developer plugin and install it like the Operator plugin; or the package README | Needs Git, Docker and a Flow Steward checkout | Yes | Not verified: the client is not installed on the verification machine | No | No |
 
 ### Gemini CLI
 
@@ -156,8 +162,8 @@ at its root, installed from a local folder. The Gemini chat app is not claimed.
 
 | Package | Functions | Auth | Setup | Limits | Prepared | Verified | Submitted | Published |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Operator | All four skills; MCP tools from a server you add yourself | Personal token in an `Authorization` header of the server entry; Gemini CLI keeps it in its settings file | Package README for the skills; `gemini mcp add --transport http --header "Authorization: Bearer <token>" flow-steward <your address>/mcp` | The extension carries no MCP server; no gallery listing | Yes | Not verified: the client is not installed on the verification machine | — | — |
-| Developer | All four skills; terminal and files | None | Package README | No gallery listing | Yes | Not verified: the client is not installed on the verification machine | — | — |
+| Operator | All five skills; MCP tools from a server you add yourself | Personal token in an `Authorization` header of the server entry; Gemini CLI keeps it in its settings file | Package README for the skills; `gemini mcp add --transport http --header "Authorization: Bearer <token>" flow-steward <your address>/mcp` | The extension carries no MCP server; no gallery listing | Yes | Not verified: the client is not installed on the verification machine | — | — |
+| Developer | All skills; terminal and files | None | Package README | No gallery listing | Yes | Not verified: the client is not installed on the verification machine | — | — |
 
 ### Another MCP client
 
@@ -168,7 +174,7 @@ your computer and, if it can, reads skills from a folder. Format: the usual
 | Package | Functions | Auth | Setup | Limits | Prepared | Verified | Submitted | Published |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Operator | MCP tools; the skills where the client reads skill folders | Personal token in the `Authorization: Bearer` header of the server entry | AI agents page: `{"mcpServers": {"flow-steward": {"type": "http", "url": "<your address>/mcp", "headers": {"Authorization": "Bearer <token>"}}}}` filled in, and the skills archive | A client with another settings format needs the same address and header in its own form; the settings then hold the token | Yes | Not verified: depends on the client | — | — |
-| Developer | All four skills; terminal and files | None | AI agents page: the Developer skills archive; or the package README | Needs Git, Docker and a Flow Steward checkout | Yes | Not verified: depends on the client | — | — |
+| Developer | All skills; terminal and files | None | AI agents page: the Developer skills archive; or the package README | Needs Git, Docker and a Flow Steward checkout | Yes | Not verified: depends on the client | — | — |
 
 ### Microsoft 365 Copilot
 
@@ -181,7 +187,7 @@ or an administrator's custom connector. Built from Microsoft's documentation
 
 | Package | Functions | Auth | Setup | Limits | Prepared | Verified | Submitted | Published |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Operator | Workflow authoring, publishing and issue-report skills in the agent; MCP tools through the agent's plugin; reports as an MCP App inside the chat | OAuth sign-in (task 5) with a Microsoft 365 platform client a Flow Steward administrator registers (ADR 0063) | A Flow Steward administrator creates the Microsoft 365 client on the AI agents page; a Microsoft 365 administrator enters its values in the Teams Developer Portal (Tools > OAuth client registration), pastes the registration ID back, downloads the agent package and uploads it in the admin center (Agents > Upload custom agent) and makes it available; each person then signs in to Flow Steward and approves the access, which the agent's availability does not replace | Needs a public HTTPS address and cloud AI apps turned on; one package per installation, uploaded by each organisation's own administrator, so there is no store listing; the migration skill's offline converter is left out because Copilot has no terminal; agent skills are a Microsoft preview; a custom connector is not a supported path: Microsoft documents its sign-in form with a client secret and this client has none, it needs Microsoft 365 Copilot licences, and it shows no report view; whether the report view needs a CORS allowance for Microsoft's widget host is checked on the tenant (ADR 0063 decision 4); mobile is not documented by Microsoft | Yes | Not verified: needs a Microsoft 365 business tenant with admin rights | No | No |
+| Operator | Workflow authoring, company knowledge, publishing and issue-report skills in the agent; MCP tools through the agent's plugin; reports as an MCP App inside the chat | OAuth sign-in (task 5) with a Microsoft 365 platform client a Flow Steward administrator registers (ADR 0063) | A Flow Steward administrator creates the Microsoft 365 client on the AI agents page; a Microsoft 365 administrator enters its values in the Teams Developer Portal (Tools > OAuth client registration), pastes the registration ID back, downloads the agent package and uploads it in the admin center (Agents > Upload custom agent) and makes it available; each person then signs in to Flow Steward and approves the access, which the agent's availability does not replace | Needs a public HTTPS address and cloud AI apps turned on; one package per installation, uploaded by each organisation's own administrator, so there is no store listing; the migration skill's offline converter is left out because Copilot has no terminal; agent skills are a Microsoft preview; a custom connector is not a supported path: Microsoft documents its sign-in form with a client secret and this client has none, it needs Microsoft 365 Copilot licences, and it shows no report view; whether the report view needs a CORS allowance for Microsoft's widget host is checked on the tenant (ADR 0063 decision 4); mobile is not documented by Microsoft | Yes | Not verified: needs a Microsoft 365 business tenant with admin rights | No | No |
 | Developer | Not offered: Copilot Chat has no terminal or file access for this package | — | — | — | — | — | — | — |
 
 ## Catalogs and what each one indexes

@@ -175,6 +175,31 @@ class IOResolverPreviewMixin:
                     source_kind="file",
                 )
             )
+        elif step_kind == STEP_KIND_KNOWLEDGE_BASE:
+            config = self._to_object(override.get(STEP_KIND_KNOWLEDGE_BASE))
+            for field in ("query", "card_id", "card_key", "cards", "draft"):
+                source = str(config.get(field) or "").strip()
+                if not source.startswith("state."):
+                    continue
+                inputs.append(
+                    self._preview_input_row(
+                        name=field,
+                        input_type=str(available_type_map.get(source) or "json"),
+                        description="Value the knowledge base step uses",
+                        required=True,
+                        source=source,
+                        available_type_map=available_type_map,
+                    )
+                )
+            outputs.append(
+                self._preview_output_row(
+                    name=self._state_target_name(config.get("result_target")) or "knowledge_result",
+                    output_type="object",
+                    description="Cards found or listed, or what the update changed",
+                    source=runtime_step_id,
+                    source_kind=STEP_KIND_KNOWLEDGE_BASE,
+                )
+            )
         elif step_kind == STEP_KIND_TEMPLATE:
             config = self._to_object(override.get(STEP_KIND_TEMPLATE))
             rows = config.get("inputs")
@@ -225,6 +250,17 @@ class IOResolverPreviewMixin:
                     source="", source_kind="", resolved=False, resolution="unresolved"
                 )
             inputs.append(query_template_input)
+            if config.get("query_version"):
+                inputs.append(
+                    self._preview_input_row(
+                        name="query_version",
+                        input_type="number",
+                        description="Version of the saved query this step runs",
+                        required=True,
+                        source="literal",
+                        available_type_map=available_type_map,
+                    )
+                )
             params = self._to_object(
                 config.get("params") or config.get("input_params") or step.get("params")
             )

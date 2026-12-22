@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from core.application.jobs.job_artifact_access import resolve_job_artifact_download
 from core.application.management.errors import ServiceConflictError, ServiceNotFoundError
 from core.entrypoints.api import dependencies
-from core.entrypoints.api.job_detail_routes import _artifact_download_headers
+from core.entrypoints.api.artifact_responses import _artifact_download_headers
 from core.entrypoints.api.jobs import create_api_jobs_router
 
 

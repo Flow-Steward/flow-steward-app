@@ -31,6 +31,15 @@ describe("breadcrumbsForPath", () => {
     expect(breadcrumbsForPath("/registry/workflows/import", labels).at(-1)).toEqual({ label: "Import" });
     expect(breadcrumbsForPath("/custom/import", labels, t)).toEqual([{ label: "Import" }]);
   });
+  it.each([["cards/new", "New card"], ["types", "Card types"], ["types/new", "New type"], ["cards/ce42aa88-9a3f-46fd-be1f-720b5e12a7d8/history", "History"], ["", "Knowledge base"], ["cards/ce42aa88-9a3f-46fd-be1f-720b5e12a7d8", "Card"], ["types/ce42aa88-9a3f-46fd-be1f-720b5e12a7d8", "Type"]])("names the knowledge base screen %s", (path, expected) => {
+    const knowledge = new Map([["/knowledge", "Company knowledge"]]);
+    expect(breadcrumbsForPath(`/knowledge/ce42aa88-9a3f-46fd-be1f-720b5e12a7d8/${path}`, knowledge)).toEqual([
+      { label: "Company knowledge", to: "/knowledge" }, { label: expected },
+    ]);
+  });
+  it.each([["", "Kinds of links"], ["/new", "New kind of link"], ["/ce42aa88-9a3f-46fd-be1f-720b5e12a7d8", "Kind of link"]])("names the kinds of links screen %s", (path, expected) => {
+    expect(breadcrumbsForPath(`/knowledge/relation-kinds${path}`, new Map([["/knowledge", "Company knowledge"]])).at(-1)).toEqual({ label: expected });
+  });
   it("uses the registered label for an exact route", () => {
     expect(breadcrumbsForPath("/registry/workflows", labels)).toEqual([
       { label: "Workflows" },

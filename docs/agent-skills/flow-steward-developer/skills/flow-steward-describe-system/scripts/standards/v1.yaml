@@ -1,0 +1,323 @@
+# How a system is described: the cards, their fields, and what is required (ADR 0086).
+#
+# The file is data for system_standard.py, which reads this small part of YAML itself:
+# every value is text. A released version never changes. A new one is a new file beside
+# this one, and descriptions made by this one are still read.
+standard: system-knowledge/v1
+
+manifest:
+  - key: standard
+    label: Standard
+    kind: text
+    required: true
+    hint: The version of this standard the description follows.
+  - key: system
+    label: System
+    kind: text
+    required: true
+    links: system
+    hint: The key of the card of the system.
+  - key: environment
+    label: Environment
+    kind: text
+    required: true
+    hint: The one environment that was studied, for example production.
+  - key: revision
+    label: Revision studied
+    kind: text
+    required: true
+    hint: The commit, release or date of what was studied. Another person must find the same state by it.
+  - key: studied_on
+    label: Studied on
+    kind: date
+    required: true
+    hint: The day of the study, for example 2027-01-31.
+  - key: covered
+    label: What was studied
+    kind: list
+    required: true
+    hint: The parts of the system and the files, tables and documents that were read.
+  - key: not_covered
+    label: What was not studied
+    kind: list
+    required: true
+    hint: What was left out and why. Without it a reader takes a gap for "there is no such thing".
+
+# On a card of any type, beside its own fields.
+common:
+  - key: sources
+    label: Where this is from
+    kind: rows
+    required: true
+    hint: Every statement has a source. A field that no source names is not confirmed.
+    fields:
+      - key: place
+        label: Place
+        kind: text
+        required: true
+        hint: The table, file with its path, document or person. Never a password.
+      - key: kind
+        label: Kind
+        kind: choice
+        required: true
+        options: [code, schema, document, dataset, API, owner]
+      - key: about
+        label: Confirms
+        kind: choices
+        required: true
+        options: fields
+        hint: The fields of this card that this source confirms.
+      - key: revision
+        label: Revision
+        kind: text
+        hint: Only when it is not the revision named in the manifest.
+  - key: unknown
+    label: Not known
+    kind: rows
+    hint: What the sources do not say. It is written down and never guessed.
+    fields:
+      - key: field
+        label: Field
+        kind: choice
+        required: true
+        options: fields
+      - key: question
+        label: Question for the owner of the system
+        kind: text
+        required: true
+  - key: not_applicable
+    label: Does not apply
+    kind: choices
+    options: fields
+    hint: Required fields that make no sense for this card, for example the unit of a rule about names.
+
+types:
+  - key: system
+    label: System
+    text:
+      key: purpose
+      label: Purpose
+      hint: What the system is for, who uses it and what it does not do.
+    fields:
+      - key: environments
+        label: Environments
+        kind: rows
+        required: true
+        fields:
+          - key: name
+            label: Name
+            kind: text
+            required: true
+          - key: purpose
+            label: What it is for
+            kind: text
+            required: true
+          - key: freshness
+            label: How fresh its data is
+            kind: text
+      - key: connection
+        label: Connection
+        kind: text
+        required: true
+        hint: The name of the connection a workflow uses, and what it may do. Never a password.
+      - key: dataset
+        label: Dataset
+        kind: text
+        required: true
+        hint: The name of the approved set of tables or views that queries may read.
+      - key: looked_after_by
+        label: Looked after by
+        kind: text
+        hint: The team or the role that answers questions about the system.
+
+  - key: entity
+    label: Entity
+    text:
+      key: meaning
+      label: Meaning
+      hint: What one record is in the words of the company, and what people mistake it for.
+    fields:
+      - key: stored_in
+        label: Where it is stored
+        kind: text
+        required: true
+        hint: The table or view with its schema, or the API resource.
+      - key: key_fields
+        label: Key fields
+        kind: rows
+        required: true
+        hint: The identifier, and every field that a condition, a sum or a link needs.
+        fields:
+          - key: field
+            label: Field
+            kind: text
+            required: true
+          - key: meaning
+            label: Meaning
+            kind: text
+            required: true
+          - key: type
+            label: Type and unit
+            kind: text
+      - key: statuses
+        label: Status values
+        kind: rows
+        required: true
+        hint: Every stored value and what it means. One that nobody explains is "Not known", with a question. If the entity has no status, it does not apply.
+        fields:
+          - key: value
+            label: Stored value
+            kind: text
+            required: true
+          - key: meaning
+            label: Meaning
+            kind: text
+            required: true
+          - key: field
+            label: Field
+            kind: text
+      - key: watch_out
+        label: Watch out
+        kind: long_text
+        hint: Test records, deleted records, old formats and other traps.
+
+  - key: relation
+    label: Relation
+    text:
+      key: meaning
+      label: Meaning
+      hint: What it means that two records are linked, and when the link is empty.
+    fields:
+      - key: from
+        label: From
+        kind: text
+        required: true
+        links: entity
+        as: related
+        hint: The key of the card of the entity that holds the link.
+      - key: to
+        label: To
+        kind: text
+        required: true
+        links: entity
+        as: related
+        hint: The key of the card of the entity that is pointed at.
+      - key: fields
+        label: Linked by
+        kind: rows
+        required: true
+        hint: For a link through a third table, name it as well, for example id (order_products.order_id).
+        fields:
+          - key: from_field
+            label: Field on the "from" side
+            kind: text
+            required: true
+          - key: to_field
+            label: Field on the "to" side
+            kind: text
+            required: true
+      - key: multiplicity
+        label: How many
+        kind: choice
+        required: true
+        options: [one to one, one to many, many to one, many to many]
+        hint: Read from the "from" side to the "to" side.
+      - key: double_counting
+        label: Risk of counting twice
+        kind: long_text
+        required: true
+        hint: Which sums become wrong after joining, and how to avoid it.
+
+  - key: rule
+    label: Measure or rule
+    text:
+      key: definition
+      label: Definition
+      hint: One definition that leaves no choice, in the words of the company.
+    fields:
+      - key: unit
+        label: Unit
+        kind: text
+        required: true
+        hint: For example euro cents without VAT, pieces or percent.
+      - key: exclusions
+        label: Exclusions
+        kind: long_text
+        required: true
+        hint: What is left out, and by which field and value.
+      - key: time_zone
+        label: Time zone and period
+        kind: text
+        required: true
+        hint: The field that decides the period, its time zone and where a day or a week starts.
+      - key: example
+        label: Example with an answer
+        kind: group
+        required: true
+        hint: A small invented case, so that a query can be checked against it. Never a customer's record.
+        fields:
+          - key: given
+            label: Given
+            kind: long_text
+            required: true
+          - key: answer
+            label: Answer
+            kind: text
+            required: true
+      - key: calculation
+        label: Calculation
+        kind: long_text
+        hint: The formula in words with the names of the fields.
+      - key: entities
+        label: Entities
+        kind: rows
+        fields:
+          - key: entity
+            label: Entity
+            kind: text
+            required: true
+            links: entity
+            as: related
+
+  - key: operation
+    label: Operation
+    text:
+      key: purpose
+      label: Purpose
+      hint: What it does and when to use it.
+    fields:
+      - key: effect
+        label: What it does to the data
+        kind: choice
+        required: true
+        options: [reads, changes]
+      - key: through
+        label: Through
+        kind: choice
+        required: true
+        options: [extension, API]
+      - key: call
+        label: Call
+        kind: text
+        required: true
+        hint: The extension with its action, or the API method with its path.
+      - key: inputs
+        label: What it needs
+        kind: long_text
+      - key: returns
+        label: What it returns
+        kind: long_text
+      - key: limits
+        label: Limits and errors
+        kind: long_text
+        hint: The page size, the rate limit, and what happens when the call is repeated.
+      - key: entities
+        label: Entities
+        kind: rows
+        fields:
+          - key: entity
+            label: Entity
+            kind: text
+            required: true
+            links: entity
+            as: related

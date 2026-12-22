@@ -6,13 +6,13 @@ import copy
 
 import pytest
 
+from core.application.datasets import saved_query_execution
 from core.application.extensions.projected_dataset_bridge import (
     projection_bridge_id,
     projection_bridge_metadata,
 )
 from core.application.management.scope import normalize_scope
 from core.application.registry.data_connection_binding import resolve_project_scoped_data_connection
-from core.entrypoints.admin import datasets_helpers
 from tests.unit.test_registry_datasets import FakeDatasetDB, _client
 
 
@@ -153,7 +153,7 @@ _ACTIONS = [
 def _capture_connector(monkeypatch):
     captured = {}
     monkeypatch.setattr(
-        datasets_helpers, "_connection_extension", lambda *_args: {"extension_id": "warehouse"}
+        saved_query_execution, "_connection_extension", lambda *_args: {"extension_id": "warehouse"}
     )
 
     def connector_input(**kwargs):
@@ -177,7 +177,7 @@ def _capture_connector(monkeypatch):
         "core.infrastructure.extension_runtime.extension_runtime.run_extension_action", invoke
     )
     monkeypatch.setattr(
-        datasets_helpers,
+        saved_query_execution,
         "_process_connection_project_state_updates",
         lambda _invocation, **kwargs: captured.update(state_project_id=kwargs["project_id"]),
     )
@@ -384,19 +384,21 @@ def test_project_scope_catalog_includes_assigned_cross_workspace_project(monkeyp
 
 
 def test_project_scoped_helper_refuses_missing_authenticated_scope(monkeypatch):
-    from fastapi import HTTPException
-
-    from core.entrypoints.admin.datasets_models import DatasetQueryTemplateAction
+    from core.application.management.errors import ServiceForbiddenError
 
     db = _ProjectedDB()
     captured = _capture_connector(monkeypatch)
-    action = DatasetQueryTemplateAction(project_id="3")
-    with pytest.raises(HTTPException) as raised:
-        datasets_helpers._invoke_saved_query_action(
-            db, db.query_templates[0], "preview_query", action
+    with pytest.raises(ServiceForbiddenError) as raised:
+        saved_query_execution.run_saved_query_action(
+            db,
+            db.query_templates[0],
+            "preview_query",
+            scope=None,
+            params={},
+            project_id="3",
+            row_limit=10,
         )
-    assert raised.value.status_code == 403
-    assert raised.value.detail["code"] == "project_forbidden"
+    assert raised.value.payload["code"] == "project_forbidden"
     assert captured == {}
 
 

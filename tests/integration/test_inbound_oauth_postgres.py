@@ -238,6 +238,8 @@ def test_consent_view_lists_presets_and_client(http) -> None:
         "reports.write",
         "workflows.read",
         "workflows.write",
+        "knowledge.read",
+        "knowledge.draft",
     ]
     assert payload["default_expiry_days"] == 30
 

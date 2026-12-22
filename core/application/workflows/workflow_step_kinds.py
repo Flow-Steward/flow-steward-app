@@ -23,6 +23,7 @@ STEP_KIND_TRANSFORM = "transform"
 STEP_KIND_TABULAR_FEED = "tabular_feed"
 STEP_KIND_FILE_FROM_BASE64 = "file_from_base64"
 STEP_KIND_TEMPLATE = "template"
+STEP_KIND_KNOWLEDGE_BASE = "knowledge_base"
 #: Graph-owned kinds of the execution_graph contract. They join
 #: SUPPORTED_STEP_KINDS together with their runtime dispatch.
 STEP_KIND_APPROVAL = "approval"
@@ -57,6 +58,7 @@ SUPPORTED_STEP_KINDS: set[str] = {
     STEP_KIND_TABULAR_FEED,
     STEP_KIND_FILE_FROM_BASE64,
     STEP_KIND_TEMPLATE,
+    STEP_KIND_KNOWLEDGE_BASE,
     STEP_KIND_APPROVAL,
     STEP_KIND_WAIT,
     *CONTROL_FLOW_STEP_KINDS,
@@ -98,6 +100,7 @@ STEP_KIND_RUNTIME_ACTOR_LABELS: dict[str, str] = {
     "tabular_feed_step": "Tabular feed",
     "file_from_base64_step": "Save file from base64",
     "template_step": "Template",
+    "knowledge_base_step": "Knowledge base",
     "invoke_workflow": "Run another workflow",
     "control_flow_step": "Control flow",
     "wait_step": "Wait",
@@ -159,6 +162,8 @@ def runtime_actor_for_step(step: Mapping[str, object] | None, *, default: str = 
         return "file_from_base64_step"
     if step_kind == STEP_KIND_TEMPLATE:
         return "template_step"
+    if step_kind == STEP_KIND_KNOWLEDGE_BASE:
+        return "knowledge_base_step"
     if step_kind == STEP_KIND_INVOKE_WORKFLOW:
         return "invoke_workflow"
     if is_control_flow_step_kind(step_kind):

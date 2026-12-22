@@ -784,6 +784,7 @@ what a run does — there is no fixed pipeline. Step kinds:
 | `dataset_query` | Reads rows from a dataset or data connection |
 | `transform` | Reshapes workflow state deterministically |
 | `tabular_feed` | Processes CSV, TSV, JSON, NDJSON, Parquet, or XLSX files without loading full rows into state |
+| `knowledge_base` | Searches, reads or updates the knowledge bases an administrator allowed |
 | `template` | Builds one text from declared inputs |
 | `invoke_workflow` | Runs another workflow as a child |
 | `if` / `switch` | Chooses the outcome edge to follow based on workflow state |
@@ -1313,7 +1314,9 @@ their effective scopes from the current user role. The shared PAT and machine
 token selectors offer these categories: `jobs.read`, `jobs.write`,
 `projects.read`, `projects.write`, `registry.read`, `registry.write`,
 `workflows.read`, `workflows.write`, `reports.read`, `reports.write`,
-`notify.read`, and `notify:dispatch`.
+`notify.read`, and `notify:dispatch`. The personal-token dialog also offers
+`knowledge.read` and `knowledge.draft`; knowledge bases refuse service accounts and
+tokens limited to projects or workflows.
 
 Every API read belongs to one of those families -- jobs (`/api/jobs`,
 `/api/v2/jobs`, events, messages, workload), projects, registry -- or needs
@@ -1399,8 +1402,8 @@ an agent may do.
 
 | Package | Skills | Needs |
 | --- | --- | --- |
-| [Flow Steward Operator](agent-skills/flow-steward-operator/README.md) (`flow-steward-operator`) | [Automations](agent-skills/flow-steward-operator/skills/flow-steward-workflow-authoring/SKILL.md): discover, create skills and agents, compose, validate and save disabled workflow drafts, enable and run on request, change existing workflows, repair disabled objects, runs, errors, approvals and reports. [Report an Issue](agent-skills/flow-steward-operator/skills/flow-steward-report-issue/SKILL.md). [Publish a Workflow](agent-skills/flow-steward-operator/skills/flow-steward-publish-workflow/SKILL.md) to the Flow-Steward/workflows catalog. | The configured MCP connection; no checkout or terminal. |
-| [Flow Steward Developer](agent-skills/flow-steward-developer/README.md) (`flow-steward-developer`) | [Extension Authoring](agent-skills/flow-steward-developer/skills/flow-steward-extension-authoring/SKILL.md), [Publish an Extension](agent-skills/flow-steward-developer/skills/flow-steward-publish-extension/SKILL.md) to the Flow-Steward/extensions catalog, [Contribute Code](agent-skills/flow-steward-developer/skills/flow-steward-contribute-code/SKILL.md) to the core repository, [Report an Issue](agent-skills/flow-steward-developer/skills/flow-steward-report-issue/SKILL.md). | A terminal, Git, Docker, the supported CLI and the Development environment; no MCP token. |
+| [Flow Steward Operator](agent-skills/flow-steward-operator/README.md) (`flow-steward-operator`) | [Automations](agent-skills/flow-steward-operator/skills/flow-steward-workflow-authoring/SKILL.md): discover, create skills and agents, compose, validate and save disabled workflow drafts, enable and run on request, change existing workflows, repair disabled objects, runs, errors, approvals and reports. [Company Knowledge](agent-skills/flow-steward-operator/skills/flow-steward-company-knowledge/SKILL.md): answer from knowledge bases with links, prepare and correct cards, load a table, keep original documents. [Report an Issue](agent-skills/flow-steward-operator/skills/flow-steward-report-issue/SKILL.md). [Publish a Workflow](agent-skills/flow-steward-operator/skills/flow-steward-publish-workflow/SKILL.md) to the Flow-Steward/workflows catalog. | The configured MCP connection; no checkout or terminal. |
+| [Flow Steward Developer](agent-skills/flow-steward-developer/README.md) (`flow-steward-developer`) | [Extension Authoring](agent-skills/flow-steward-developer/skills/flow-steward-extension-authoring/SKILL.md), [Publish an Extension](agent-skills/flow-steward-developer/skills/flow-steward-publish-extension/SKILL.md) to the Flow-Steward/extensions catalog, [Contribute Code](agent-skills/flow-steward-developer/skills/flow-steward-contribute-code/SKILL.md) to the core repository, [Describe a System](agent-skills/flow-steward-developer/skills/flow-steward-describe-system/SKILL.md) from its code, schema, documents or API, [Report an Issue](agent-skills/flow-steward-developer/skills/flow-steward-report-issue/SKILL.md). | A terminal, Git, Docker, the supported CLI and the Development environment; no MCP token. Describing a system needs only its sources and Python. |
 
 Both packages ship the same Report an Issue skill, copied from one source in
 `docs/agent-skills/shared/`. Neither package needs the other.
@@ -1446,6 +1449,134 @@ for trusting the issuing CA.
 Cloud clients such as ChatGPT and Claude.ai connect from their servers. Set up a
 reachable public HTTPS address with a publicly trusted certificate and use that
 address in Flow Steward's cloud connection setup.
+
+#### Company knowledge
+
+Knowledge bases (**Company knowledge** in the menu) hold the company's prices,
+services, rules and terms as short cards. ChatGPT, Claude and other connected
+assistants read them through MCP with the rights of the person who asks:
+
+| Tool | Use |
+| --- | --- |
+| `knowledge_search` | Find cards in every base open to the person, by meaning, words and links. A type, a category, tags and field values narrow it first. |
+| `knowledge_get` | Read a whole card, the person's own draft, or how a base is organised. |
+| `knowledge_list` | List all matching cards page by page, filtered and sorted by the fields of a type; without a base, the bases themselves. |
+| `knowledge_file` | List the original documents of a base, or get a link that opens one of them once, within ten minutes. The text of a small text file or CSV comes with it. |
+| `knowledge_add_file` | Store the original that cards are made from. An assistant first says who will be able to open it. |
+| `knowledge_save_draft` | Prepare new or corrected cards. A person publishes them in Flow Steward. |
+| `knowledge_publish` | Publish a saved draft. Only for a connection that an administrator gave the `knowledge.publish` permission; no access preset includes it. |
+| `search`, `fetch` | The same search and card in the format OpenAI expects for company knowledge and deep research. They need `FS_PUBLIC_BASE_URL`. |
+
+**Types.** An administrator gives cards their own fields under **Card types** in a
+base. For example, *Supplier* has a city, a contract end date and a required
+contact, and *Product* has a price. The type also decides which columns, filters
+and order the list of its cards shows. A card has one type or none; categories
+(a tree, such as `Paints / For metal`) and tags work for every card. A required
+field is checked when a card is published, so a draft may be incomplete. Taking a
+field out, or giving a card another type, hides the values and keeps them: they
+return with the field or the type.
+
+**Narrowing.** The search inside a base takes a type, a category with its
+subcategories, tags and field values. Only the cards that fit are searched, by
+words and by meaning.
+
+**Kinds of links.** A card can be linked to a card in any base. Four kinds are
+built in: *Applies to*, *Part of*, *Contradicts* and *Related*. An administrator
+adds the company's own under **Company knowledge**, **Kinds of links**: a name,
+how it reads from the other card, and what it means, which assistants read
+before they use it. For example, a board is *Usually fixed with* a screw, and a
+walk *Suits* a group of guests; the group is a card of its own. A kind can be
+limited to card types. Renaming it changes no link. A kind that a card, an older
+version of it or a draft uses cannot be deleted, only hidden from new links.
+When no kind fits, an assistant can propose one with its draft. An administrator
+adds it, or picks an existing kind instead, while checking the draft; until then
+the draft cannot be published.
+
+**Following links.** A card that at least two of the best results lead to, such
+as the supplier of the paints that were found, is among the first five results.
+A list and a search can also be limited to the cards linked to one card,
+directly or through one card between them: `linked_to` with `card_id`, `kinds`
+and `hops` in `knowledge_list` and `knowledge_search`, and **Open as a list** on
+the page of a card. A card the person cannot read is never passed through.
+
+**Original documents.** A card can name the document it was made from: the file, its
+version, and the page, sheet or row. Add a document on the card, on the
+**Documents** page of the base, through an assistant, or in a workflow. One price
+list can be the source of a thousand cards and is stored once. **Add a newer
+version** keeps the earlier one: cards made from it are marked and do not change by
+themselves, and an assistant can read the new version and prepare a draft. When a
+row did not change, publishing it again only moves its card to the new version.
+
+Everybody who reads the base can open its documents, except those marked
+**Administrators only**: of these, others see the name and the page. Only an
+administrator adds a newer version, changes who can open a document, or deletes one.
+A version is kept while a card, one of its kept earlier versions or a draft refers
+to it. A document that no card ever used is removed after 30 days; the page shows
+the date. Files are not part of `flow-steward backup`:
+[copy them separately](#backing-up-stored-files).
+
+**What a base is.** Its settings say what it holds and what it belongs to. Both
+guide an agent that designs a workflow, and neither changes who can read:
+
+| What it holds | What an agent does with it |
+| --- | --- |
+| General knowledge | Reads the matching cards before it designs a workflow. |
+| System description | Reads the cards about the system the workflow works with. |
+| Catalogue | Uses the types and fields; opens a card only when the request names it. |
+
+A base belongs to the whole company, to a workspace or to a project. When that
+workspace or project is deleted, the base and its cards stay, and an
+administrator is asked to choose again. A card can name the workflows it
+explains; an agent reads it before it changes them.
+
+**In workflows.** The menu of a base has **Use in workflows** with two switches,
+both off at first: **Workflows can read it** and **Workflows can update it**. Only
+an administrator changes them, in the browser. A workflow then uses the base only
+in the steps where it is chosen; see
+[Knowledge Base Steps](user/workflows.md#knowledge-base-steps). Before you switch
+one off, the page names the workflows that stop working.
+
+**Describing a system.** The skill `flow-steward-describe-system` of the Flow Steward
+Developer package studies a CRM, shop or another system from its code, database
+structure, documents or API and writes a folder with its description. It needs no
+database password. In a base that holds a system description choose **Import a
+system description**: the folder is checked, you see which cards are new, changed
+or missing, and then it becomes a draft. An administrator publishes the draft as a
+whole. A card that a newer description no longer has is not deleted: it is marked,
+and assistants do not use it until somebody unpublishes or keeps it. The menu of
+the base exports the same folder back. The cards and their fields follow
+[one standard](standards/system-knowledge-standard.md).
+
+Each base is open to all employees, to operators and administrators, or to
+administrators only. Everyone connects with their own Flow Steward account. Do
+not share one administrator connection: whoever uses it reads the closed bases
+too.
+
+Which subscription lets a person add their own server (vendors change this;
+checked on 2026-12-22):
+
+| Client | Plan | Who adds the server | Where |
+| --- | --- | --- | --- |
+| ChatGPT | [Business and the larger organisation plans](https://help.openai.com/en/articles/12584461-developer-mode-and-mcp-apps-in-chatgpt); OpenAI's article does not name Plus or Pro | An administrator or owner; on the larger plans also members they allow | Web |
+| Claude | [Every plan; Free has one connector](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) | The person; on an organisation's plan its owner. Everyone then signs in with their own account | Web and desktop |
+
+Without a suitable plan, ask the same question on the **Company knowledge** page
+in Flow Steward, also from a phone.
+
+#### Figures and ready reports
+
+Knowledge bases answer what a rule or a term means. Figures, reports and actions come
+from ready workflows, so the same question always gives the same figures. Asked "How many
+tourists arrive from Germany in July?", an assistant finds the workflow by its name and
+description, says which one it will run and with which values, runs it and shows the result.
+It asks first when the workflow sends or changes something outside. Administrators and
+operators run workflows; viewers read finished runs.
+
+When no workflow fits, the assistant says so, and the question appears under **Questions
+without an answer** on the **Company knowledge** page. An administrator can ask their own
+assistant to prepare a workflow for it: the assistant writes and tries a dataset query, saves
+it, and drafts a workflow with the period and filters as inputs. The administrator approves
+the query on the page of its dataset.
 
 #### Inspect operations and reports
 
@@ -1504,7 +1635,9 @@ browser-authority review in the Flow Steward interface.
 | `extension_catalog_install` | Install or update a selected extension release by ID, version and SHA-256. |
 | `workflow_examples_search` | Find permitted local workflows to reuse before creating one. |
 | `capability_search` | Search permitted components and report knowledge freshness. |
-| `capability_describe` | Inspect live operation contracts, permitted connections and exportable definitions; select `operation_id` when applicable. |
+| `capability_describe` | Inspect live operation contracts, permitted connections, exportable definitions and the ready queries of a dataset; select `operation_id` when applicable. |
+| `dataset_query_validate` / `dataset_query_preview` | Check or try a query of a dataset before or after it is saved. A preview returns columns, size and time; rows stay hidden unless an administrator allowed sample rows for that dataset. |
+| `dataset_query_save` | Save a query, or the next version of one, in its dataset. An administrator approves it in the application. |
 | `workflow_authoring_schema` | Obtain the existing bundle sample and persisted step configuration guidance, including Wait duration sources and Approval outcomes. |
 | `workflow_draft_validate` | Check one bundle without writes and report validity, readiness and unperformed checks. |
 | `workflow_draft_save` | Revalidate and create one disabled draft, returning its ID, issues and editor link. |
@@ -2675,7 +2808,7 @@ database credentials, or a generated key.
 The artifact does not include `core/`, `assets/`, logs, temp/cache, pycache,
 generated build outputs, derived indexes, RabbitMQ, `extensions/`,
 `projects/`, storage objects, or `agent-home`. Storage objects are not copied by
-backup or environment switching. Recover application code from a pinned Docker
+backup or environment switching: see [Backing up stored files](#backing-up-stored-files). Recover application code from a pinned Docker
 image tag/digest or Git tag/commit. Preserve `.env.prod`,
 `.flow-steward/compose.env`, TLS/certs, image pins, and mutable self-hosted
 content such as `extensions/` and `projects/` separately.
@@ -2689,6 +2822,92 @@ to a restore target. Restore remains separate from the public CLI. Follow the
 [PostgreSQL restore runbook](operator-postgresql-restore-runbook.md) only for an
 explicit operator recovery. Extensions are unrelated to core environment
 readiness; lifecycle commands do not install, enable, disable, or validate them.
+
+### Backing up stored files
+
+`flow-steward backup create` saves the database. The files people upload, among
+them the originals of knowledge cards, are in the file storage and need a copy of
+their own. How to make it depends on the storage chosen at installation:
+
+| File storage | Where the files are | What to do |
+| --- | --- | --- |
+| Your own S3 (`external_s3`), recommended for production | Your provider's bucket | Turn on object versioning and a rule that removes old versions after a limited time, for example 30 days. |
+| Bundled SeaweedFS (`bundled`) | Docker volume `<project>_seaweedfs-data` | Copy the bucket to another disk or another S3 with the script below. |
+| Local folder (`local_fs`) | Docker volume `<project>_fs-compact-data`, folder `artifacts` | Copy the folder: `docker run --rm -v <project>_fs-compact-data:/data:ro -v /srv/backup/flow-steward-files:/backup rclone/rclone:1 sync /data/artifacts /backup/current --backup-dir "/backup/removed/$(date +%F)"` |
+
+Keep old versions and removed files for a limited time only. A card erased because
+of personal data is gone from Flow Steward at once, and stays in the copies until
+that time is over.
+
+**Bundled SeaweedFS.** Save this as `/usr/local/bin/flow-steward-files-copy`, make
+it executable, and set the first two paths. The target should be another disk or a
+mounted remote folder:
+
+```bash
+#!/bin/sh
+set -eu
+installation=/opt/flow-steward
+target=/srv/backup/flow-steward-files
+
+cd "$installation"
+value() { sed -n "s/^$1=//p" .env.prod | tail -n 1 | tr -d "\"'"; }
+project=$(sed -n "s/^FS_COMPOSE_PROJECT_NAME=//p" .flow-steward/compose.env | tr -d "\"'")
+export RCLONE_CONFIG_FILES_TYPE=s3 RCLONE_CONFIG_FILES_PROVIDER=SeaweedFS
+export RCLONE_CONFIG_FILES_ENDPOINT=http://seaweedfs:8333
+RCLONE_CONFIG_FILES_ACCESS_KEY_ID=$(value ARTIFACT_S3_ACCESS_KEY)
+RCLONE_CONFIG_FILES_SECRET_ACCESS_KEY=$(value ARTIFACT_S3_SECRET_KEY)
+export RCLONE_CONFIG_FILES_ACCESS_KEY_ID RCLONE_CONFIG_FILES_SECRET_ACCESS_KEY
+mkdir -p "$target"
+storage() {
+  docker run --rm --network "${project}_artifact-storage" \
+    -e RCLONE_CONFIG_FILES_TYPE -e RCLONE_CONFIG_FILES_PROVIDER \
+    -e RCLONE_CONFIG_FILES_ENDPOINT -e RCLONE_CONFIG_FILES_ACCESS_KEY_ID \
+    -e RCLONE_CONFIG_FILES_SECRET_ACCESS_KEY \
+    -v "$target:/backup" rclone/rclone:1 "$@"
+}
+bucket=files:$(value ARTIFACT_S3_BUCKET)
+
+case "${1:-copy}" in
+  copy)
+    storage sync "$bucket" /backup/current --backup-dir "/backup/removed/$(date +%F)"
+    if [ -d "$target/removed" ]; then
+      find "$target/removed" -mindepth 1 -maxdepth 1 -type d -mtime +30 -exec rm -rf {} +
+    fi
+    ;;
+  check) storage check "$bucket" /backup/current ;;
+  restore) storage copy /backup/current "$bucket" ;;
+esac
+```
+
+`copy` mirrors the bucket into `current`. Files that have disappeared from the
+storage since the last copy go to `removed/<date>` and are deleted after 30 days.
+`check` compares the copy with the storage by checksum.
+
+**Schedule.** Copy the database first and the files second. Then every file the
+database copy names is in the file copy, or in `removed` when it was deleted in
+between:
+
+```cron
+15 2 * * * cd /opt/flow-steward && ./flow-steward backup create && /usr/local/bin/flow-steward-files-copy
+```
+
+**Restore.** Restore the database first, by its
+[runbook](operator-postgresql-restore-runbook.md). Then start the installation and
+run `flow-steward-files-copy restore`, followed by `flow-steward-files-copy check`.
+A file that is still missing may be in one of the `removed` folders: copy the
+contents of that folder into `current` and restore again. A card whose original was
+not restored still opens, and says that the original is unavailable.
+
+**Moving to your own S3.** Changing the file storage does not copy the files that
+are already stored. Copy them with rclone from the bundled storage to the new
+bucket before you switch, and once more during maintenance. Keep the object names
+as they are, and use the same `ARTIFACT_S3_KEY_PREFIX`. The bundled storage is on an
+internal network, so the container needs a second one to reach the internet: add
+`--network "${project}_default"` and the settings of the new storage
+(`RCLONE_CONFIG_NEW_TYPE=s3`, `RCLONE_CONFIG_NEW_ENDPOINT`, and the two keys) to the
+command above, and run `copy "$bucket" new:<bucket>`. Compare with
+`check "$bucket" new:<bucket>` before you remove the old volume. Several networks in
+one `docker run` need Docker 25 or newer.
 
 ## Installation Clone
 

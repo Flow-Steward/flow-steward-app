@@ -4,6 +4,7 @@ from collections.abc import Iterable
 from dataclasses import asdict
 from typing import Any
 
+from core.application.settings.embedding_repository import EMBEDDING_MODEL
 from core.infrastructure.config.memory_config import POSTGRES_COLOCATION_GROUP, BackendCapabilities
 from core.infrastructure.runtime.embedding_cache import cached_openai_embedding
 
@@ -228,7 +229,7 @@ class CandidateVectorBackend:
         return list(
             cached_openai_embedding(
                 api_key,
-                "text-embedding-3-small",
+                EMBEDDING_MODEL,
                 normalized_query,
             )
         )

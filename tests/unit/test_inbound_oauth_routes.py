@@ -146,6 +146,8 @@ def test_authorization_server_metadata_is_exactly_the_contract(store) -> None:
             "reports.write",
             "workflows.read",
             "workflows.write",
+            "knowledge.read",
+            "knowledge.draft",
             "admin:all",
         ],
     }

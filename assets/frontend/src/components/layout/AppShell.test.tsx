@@ -761,6 +761,8 @@ describe("AppShell", () => {
     expect(links().includes("/registry/secrets")).toBe(expected.system);
     expect(links().includes("/secrets")).toBe(expected.operatorSecrets);
     expect(links().includes("/dashboard")).toBe(!expected.sections);
+    // ADR 0086: every role opens company knowledge.
+    expect(links()).toContain("/knowledge");
   });
 
   it("shows a person whose session carries no permissions no configuration menus", async () => {

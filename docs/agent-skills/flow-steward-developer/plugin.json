@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "flow-steward-developer",
-  "version": "1.0.1",
-  "description": "Build, test and publish Flow Steward extensions with the CLI and SDK, contribute code to the core repository, and report issues. Needs no Flow Steward MCP connection.",
+  "version": "1.1.0",
+  "description": "Build, test and publish Flow Steward extensions with the CLI and SDK, study an existing system and describe it for agents, contribute code to the core repository, and report issues. Needs no Flow Steward MCP connection.",
   "author": {
     "name": "Flow Steward"
   },
@@ -13,14 +13,15 @@
     "flow-steward",
     "extensions",
     "sdk",
-    "cli"
+    "cli",
+    "system-description"
   ],
   "extensions": {
     "com.openai": {
       "interface": {
         "displayName": "Flow Steward Developer",
         "shortDescription": "Build Flow Steward extensions",
-        "longDescription": "Flow Steward Developer teaches your AI agent to build, validate, test and release Flow Steward extensions with the existing CLI and extension SDK, list them in the public extension catalog, and take a core bug or improvement from the issue to a reviewed pull request. It works in a terminal with Git and Docker and needs no Flow Steward MCP connection or token.",
+        "longDescription": "Flow Steward Developer teaches your AI agent to build, validate, test and release Flow Steward extensions with the existing CLI and extension SDK, list them in the public extension catalog, and take a core bug or improvement from the issue to a reviewed pull request. It also teaches the agent to study an existing system from its code, schema, documents or API and to describe it in checked cards, each with its source, that agents later build workflows and queries on. It works in a terminal with Git and Docker and needs no Flow Steward MCP connection or token; describing a system needs only its sources and Python.",
         "developerName": "Flow Steward",
         "category": "Productivity",
         "logo": "./assets/icon.svg",

@@ -123,7 +123,8 @@ Protected resource metadata, served by `fs-mcp` at
   "resource": "https://fs.example.com/mcp",
   "authorization_servers": ["https://fs.example.com"],
   "scopes_supported": ["projects.read", "jobs.read", "jobs.write", "reports.read",
-                       "reports.write", "workflows.read", "workflows.write", "admin:all"],
+                       "reports.write", "workflows.read", "workflows.write",
+                       "knowledge.read", "knowledge.draft", "admin:all"],
   "bearer_methods_supported": ["header"],
   "resource_name": "Flow Steward"
 }
@@ -158,7 +159,8 @@ Authorization server metadata, served by `fs-app` at
   "client_id_metadata_document_supported": true,
   "authorization_response_iss_parameter_supported": true,
   "scopes_supported": ["projects.read", "jobs.read", "jobs.write", "reports.read",
-                       "reports.write", "workflows.read", "workflows.write", "admin:all"]
+                       "reports.write", "workflows.read", "workflows.write",
+                       "knowledge.read", "knowledge.draft", "admin:all"]
 }
 ```
 
@@ -505,7 +507,7 @@ the consent screen:
 
 | Preset id | Scopes | Offered when |
 |---|---|---|
-| `operational` | `projects.read`, `jobs.read`, `jobs.write`, `reports.read`, `reports.write`, `workflows.read`, `workflows.write` | always |
+| `operational` | `projects.read`, `jobs.read`, `jobs.write`, `reports.read`, `reports.write`, `workflows.read`, `workflows.write`, `knowledge.read`, `knowledge.draft` (the last two since ADR 0086) | always |
 | `full_authoring` | `admin:all` | `admin:all` was requested |
 
 - Granted scopes = selected preset ∩ requested scopes. A request for a strict

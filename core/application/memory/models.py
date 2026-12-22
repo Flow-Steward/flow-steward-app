@@ -352,6 +352,8 @@ class VectorBackend(Protocol):
 class KnowledgeBackend(Protocol):
     def load_job_source(self, *, job_id: ScopeId) -> dict[str, Any] | None: ...
 
+    def job_read_knowledge(self, *, job_id: ScopeId) -> bool: ...
+
     def load_job_agent_messages(
         self,
         *,
@@ -563,6 +565,8 @@ class MemoryRepository(Protocol):
     ) -> list[dict[str, Any]]: ...
 
     def load_job_source(self, *, job_id: ScopeId) -> dict[str, Any] | None: ...
+
+    def job_read_knowledge(self, *, job_id: ScopeId) -> bool: ...
 
     def load_job_agent_messages(
         self, *, job_id: ScopeId, limit: int = 200

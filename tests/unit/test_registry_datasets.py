@@ -3,9 +3,11 @@ from __future__ import annotations
 from contextlib import contextmanager
 
 import pytest
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from core.application.datasets import saved_query_execution, saved_query_service
+from core.application.management.errors import ServiceUnavailableError
 from core.application.management.scope import normalize_scope
 from core.entrypoints.admin import datasets as datasets_routes
 from core.entrypoints.admin import datasets_helpers
@@ -296,7 +298,9 @@ class FakeDatasetDB:
                 return row
         return None
 
-    def save_dataset_query_template(self, payload: dict, author: str = "admin") -> dict:
+    def save_dataset_query_template(
+        self, payload: dict, author: str = "admin", **_versioning
+    ) -> dict:
         _ = author
         snapshot = dict(payload)
         self.saved_query_writes.append(snapshot)
@@ -634,7 +638,7 @@ def test_dataset_platform_connection_action_uses_shared_dispatcher(monkeypatch) 
         "connector_ref_jsonb": {"connector_id": "platform.postgres"},
     }
     monkeypatch.setattr(
-        datasets_helpers,
+        saved_query_execution,
         "_connection_extension",
         lambda *_args: (_ for _ in ()).throw(
             AssertionError("admin helper must not resolve platform.postgres as an extension")
@@ -666,7 +670,7 @@ def test_dataset_admin_runtime_prefers_connection_install_id(monkeypatch) -> Non
         resolve,
     )
 
-    extension = datasets_helpers._connection_extension(
+    extension = saved_query_execution._connection_extension(
         None,
         {
             "connector_ref_jsonb": {
@@ -692,8 +696,8 @@ def test_dataset_admin_rejects_missing_pinned_install_without_fallback(monkeypat
         resolve,
     )
 
-    with pytest.raises(HTTPException, match="runtime is unavailable"):
-        datasets_helpers._connection_extension(
+    with pytest.raises(ServiceUnavailableError, match="runtime is unavailable"):
+        saved_query_execution._connection_extension(
             None,
             {
                 "connector_ref_jsonb": {
@@ -1184,11 +1188,11 @@ def test_saved_query_preview_rejects_other_account_dataset(monkeypatch) -> None:
 
     invoked = {"called": False}
 
-    def _invoke(_db, _template, _action_id, _body, **_kwargs):
+    def _invoke(_db, _template, _action_id, **_kwargs):
         invoked["called"] = True
         return {"ok": True}
 
-    monkeypatch.setattr(datasets_routes, "_invoke_saved_query_action", _invoke)
+    monkeypatch.setattr(saved_query_service, "run_saved_query_action", _invoke)
 
     response = client.post(
         "/api/datasets/query-templates/qt_foreign/preview",
@@ -2170,7 +2174,7 @@ def test_inactive_projected_saved_query_is_hidden_and_not_executable(monkeypatch
         invoked["called"] = True
         return {"ok": True}
 
-    monkeypatch.setattr(datasets_routes, "_invoke_saved_query_action", _invoke)
+    monkeypatch.setattr(saved_query_service, "run_saved_query_action", _invoke)
     client = _client(db, monkeypatch)
 
     listing = client.get("/api/datasets/query-templates?dataset_id=customer_orders")
@@ -2497,11 +2501,11 @@ def test_saved_query_preview_rejects_unassigned_dataset_for_project_restricted_a
 
     invoked = {"called": False}
 
-    def _invoke(_db, _template, _action_id, _body, **_kwargs):
+    def _invoke(_db, _template, _action_id, **_kwargs):
         invoked["called"] = True
         return {"ok": True}
 
-    monkeypatch.setattr(datasets_routes, "_invoke_saved_query_action", _invoke)
+    monkeypatch.setattr(saved_query_service, "run_saved_query_action", _invoke)
 
     response = client.post(
         "/api/datasets/query-templates/qt_unassigned_scope/preview",
@@ -2553,11 +2557,11 @@ def test_saved_query_preview_allows_assigned_dataset_for_project_restricted_admi
 
     invoked = {"called": False}
 
-    def _invoke(_db, _template, _action_id, _body, **_kwargs):
+    def _invoke(_db, _template, _action_id, **_kwargs):
         invoked["called"] = True
         return {"ok": True, "result": {}}
 
-    monkeypatch.setattr(datasets_routes, "_invoke_saved_query_action", _invoke)
+    monkeypatch.setattr(saved_query_service, "run_saved_query_action", _invoke)
 
     response = client.post(
         "/api/datasets/query-templates/qt_assigned_scope/preview",
@@ -2608,7 +2612,7 @@ def test_saved_query_preview_workspace_wide_dataset_allowed_for_restricted_admin
     )
 
     monkeypatch.setattr(
-        datasets_routes, "_invoke_saved_query_action", lambda *_a, **_k: {"ok": True, "result": {}}
+        saved_query_service, "run_saved_query_action", lambda *_a, **_k: {"ok": True, "result": {}}
     )
 
     response = client.post(
@@ -2635,7 +2639,7 @@ def test_saved_query_write_maps_store_connector_rejection_to_validation_error(mo
     db.rows["customer_orders"] = dataset
     db.connectors[0]["query_language"] = "json"
 
-    def save_with_active_connector_validation(payload, author="admin"):
+    def save_with_active_connector_validation(payload, author="admin", **_versioning):
         validate_saved_query_connector_binding(payload, dataset=dataset, db=db)
         raise AssertionError("a mismatched connector must not persist a query")
 

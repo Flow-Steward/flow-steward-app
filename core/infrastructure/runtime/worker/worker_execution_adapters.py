@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
+import threading
 from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, datetime
 from functools import lru_cache
@@ -813,3 +814,12 @@ def _requires_canonical_terminal_persistence(bl: Any) -> bool:
             "finish_job",
         )
     )
+
+
+def start_knowledge_indexing_loop() -> tuple[threading.Event, threading.Thread] | None:
+    """Index published company knowledge in the background."""
+    from core.application.knowledge_base.background_indexing import (
+        start_knowledge_indexing_loop as start,
+    )
+
+    return start()

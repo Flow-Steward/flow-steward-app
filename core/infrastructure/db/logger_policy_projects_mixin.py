@@ -553,6 +553,7 @@ class PlatformLoggerPolicyProjectsMixin:
                     pw.project_id,
                     pw.workflow_id,
                     rw.display_name AS workflow_display_name,
+                    rw.description,
                     pw.is_default,
                     pw.priority,
                     pw.enabled,

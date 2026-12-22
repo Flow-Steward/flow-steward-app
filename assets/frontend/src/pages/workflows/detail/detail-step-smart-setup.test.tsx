@@ -91,13 +91,21 @@ function renderTabularSetup(stepKindConfig: Record<string, unknown>, locale = "e
   };
 }
 
-function renderDatasetSetup(stepKindConfig: Record<string, unknown>) {
+function renderDatasetSetup(
+  stepKindConfig: Record<string, unknown>,
+  queries: Array<Record<string, unknown>> = [],
+  extra: Record<string, unknown> = {},
+) {
   const replaceStepKindConfigField = vi.fn();
+  const updateStepKindConfig = vi.fn();
   return {
     replaceStepKindConfigField,
+    updateStepKindConfig,
     ...render(
       <WorkflowStepKindSmartSetup
         ctx={{
+          ...extra,
+          updateStepKindConfig,
           availableWorkflowVariableSuggestions: [
             {
               label: "Workflow inputs",
@@ -105,11 +113,12 @@ function renderDatasetSetup(stepKindConfig: Record<string, unknown>) {
             },
           ],
           datasetQueryTemplateOptions: [{ label: "Projects", value: "query-1" }],
-          datasetQueryTemplatesQuery: { isError: false, isLoading: false },
+          datasetQueryTemplatesQuery: { isError: false, isLoading: false, data: queries },
           renderWorkflowVariableInput: renderVariableInput,
           replaceStepKindConfigField,
           selectedDatasetQueryTemplate: {
             query_template_id: "query-1",
+            ...queries[0],
             params_schema_jsonb: {
               type: "object",
               properties: { project_name: { type: "string" } },
@@ -684,14 +693,55 @@ describe("WorkflowStepKindSmartSetup dataset_query builder", () => {
       { project_name: "state.inputs.project_name" },
     );
   });
+
+  const query = { query_template_id: "query-1", version: 3, approved: false, approved_version: 2 };
+
+  it("gives a newly chosen query its newest approved version", async () => {
+    const user = userEvent.setup();
+    const { updateStepKindConfig } = renderDatasetSetup({ query_template_id: "", params: {} }, [query]);
+
+    await user.click(screen.getByRole("combobox", { name: "Saved query" }));
+    await user.click(await screen.findByRole("option", { name: "Projects" }));
+
+    expect(updateStepKindConfig).toHaveBeenCalledWith("dataset_query", {
+      query_template_id: "query-1",
+      query_version: 2,
+    });
+  });
+
+  it("offers a newer version and moves only when asked", () => {
+    const { replaceStepKindConfigField } = renderDatasetSetup(
+      { query_template_id: "query-1", query_version: 1, params: {} },
+      [query],
+      { datasetQueryVersions: [{ version: 1, approved: true, params_schema_jsonb: { properties: { old_name: { type: "string" } } } }] },
+    );
+
+    expect(screen.getByText(/This step uses version 1/)).toBeVisible();
+    // The parameters are those of the version the step runs, not of the latest one.
+    expect(screen.getByRole("textbox", { name: "Query parameter old_name" })).toBeVisible();
+    expect(replaceStepKindConfigField).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Use version 2" }));
+    expect(replaceStepKindConfigField).toHaveBeenCalledWith("dataset_query", "query_version", 2);
+  });
+
+  it("says that a version waits for approval and needs no number for an extension's query", () => {
+    const { unmount } = renderDatasetSetup({ query_template_id: "query-1", query_version: 3, params: {} }, [query]);
+    expect(screen.getByText("This version is not approved yet")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Use version/ })).not.toBeInTheDocument();
+    unmount();
+
+    renderDatasetSetup({ query_template_id: "query-1", params: {} }, [{ ...query, versioned_by: "extension" }]);
+    expect(screen.queryByText(/version/)).not.toBeInTheDocument();
+  });
 });
 
 // The actual setup component owns these events; this fixture keeps its draft
 // updates real rather than asserting only on a replacement callback.
-function NumericIntentSetup({ kind, initialConfig, onReplace }: Readonly<{
+function NumericIntentSetup({ kind, initialConfig, onReplace, onUpdate }: Readonly<{
   kind: string;
   initialConfig: Record<string, unknown>;
   onReplace?: (kind: string, field: string, value: unknown) => void;
+  onUpdate?: (kind: string, patch: Record<string, unknown>) => void;
 }>) {
   const [config, setConfig] = useState(initialConfig);
   return <WorkflowStepKindSmartSetup ctx={{
@@ -701,7 +751,8 @@ function NumericIntentSetup({ kind, initialConfig, onReplace }: Readonly<{
       onReplace?.(stepKind, field, value);
       setConfig((current) => JSON.parse(JSON.stringify({ ...current, [field]: value })) as Record<string, unknown>);
     },
-    updateStepKindConfig: (_kind: string, patch: Record<string, unknown>) => {
+    updateStepKindConfig: (stepKind: string, patch: Record<string, unknown>) => {
+      onUpdate?.(stepKind, patch);
       setConfig((current) => JSON.parse(JSON.stringify({ ...current, ...patch })) as Record<string, unknown>);
     },
     renderConfigMapEditor: () => null,
@@ -1293,9 +1344,9 @@ it("resets an invalid JSON buffer on an external schema change and does not revi
 
 it("exposes the required Saved query while preserving controlled selection through clear, choose and rerender", async () => {
   const user = userEvent.setup();
-  const onReplace = vi.fn();
+  const onUpdate = vi.fn();
   const initialConfig = { query_template_id: "query-1", row_limit: 7, timeout_seconds: 0, result_target: "state.rows" };
-  const view = render(<NumericIntentSetup kind="dataset_query" initialConfig={initialConfig} onReplace={onReplace} />);
+  const view = render(<NumericIntentSetup kind="dataset_query" initialConfig={initialConfig} onUpdate={onUpdate} />);
   const select = screen.getByRole("combobox", { name: "Saved query" });
   expect(select).toHaveAccessibleName("Saved query");
   const requiredAttribute = select.getAttribute("aria-required");
@@ -1311,17 +1362,17 @@ it("exposes the required Saved query while preserving controlled selection throu
   await user.click(select);
   await user.click(screen.getByRole("option", { name: "Projects" }));
   expect(select).toHaveTextContent("Projects");
-  expect(onReplace.mock.calls).toEqual([
-    ["dataset_query", "query_template_id", ""],
-    ["dataset_query", "query_template_id", "query-1"],
+  expect(onUpdate.mock.calls).toEqual([
+    ["dataset_query", { query_template_id: "", query_version: undefined }],
+    ["dataset_query", { query_template_id: "query-1", query_version: undefined }],
   ]);
 
-  view.rerender(<NumericIntentSetup kind="dataset_query" initialConfig={initialConfig} onReplace={onReplace} />);
+  view.rerender(<NumericIntentSetup kind="dataset_query" initialConfig={initialConfig} onUpdate={onUpdate} />);
   expect(screen.getByRole("combobox", { name: "Saved query" })).toHaveTextContent("Projects");
   expect(screen.getByRole("textbox", { name: "Result target" })).toHaveValue("state.rows");
   expect(screen.getByRole("textbox", { name: "Row limit" })).toHaveValue("7");
   expect(screen.getByRole("textbox", { name: "Timeout seconds" })).toHaveValue("0");
-  expect(onReplace).toHaveBeenCalledTimes(2);
+  expect(onUpdate).toHaveBeenCalledTimes(2);
   expect(initialConfig).toEqual({ query_template_id: "query-1", row_limit: 7, timeout_seconds: 0, result_target: "state.rows" });
 });
 

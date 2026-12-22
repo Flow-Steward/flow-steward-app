@@ -187,6 +187,47 @@ finalize_restored_database() {
     -c "$finalize_sql"
 }
 
+# Company knowledge that was erased is still in older backups (ADR 0086 section 6). What
+# was erased, by ID, is read before the database is replaced and erased again after. The
+# file outlives a restore that fails halfway, when the database no longer has the list.
+erasures_file="${ROOT_DIR}/.flow-steward/knowledge-erasures.tsv"
+
+has_knowledge_erasures() {
+  fs_compose exec -T pg-fs psql -At -U "$DB_USER" -d "$DB_NAME" \
+    -c "SELECT to_regclass('public.knowledge_erasures') IS NOT NULL" < /dev/null
+}
+
+save_knowledge_erasures() {
+  local present recorded
+  if ! present="$(has_knowledge_erasures 2> /dev/null)"; then
+    echo "[restore] WARNING: the current database cannot be read; knowledge erased since the last restore may come back with this backup" >&2
+    return 0
+  fi
+  [[ "$present" == "t" ]] || return 0
+  recorded="$(fs_compose exec -T pg-fs psql -At -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$DB_NAME" \
+    -c "COPY (SELECT base_id, card_id, account_id, erased_by, erased_at FROM public.knowledge_erasures) TO STDOUT" < /dev/null)"
+  [[ -n "$recorded" ]] || return 0
+  mkdir -p "$(dirname "$erasures_file")"
+  { [[ ! -f "$erasures_file" ]] || cat "$erasures_file"; printf '%s\n' "$recorded"; } |
+    LC_ALL=C sort -u > "${erasures_file}.new"
+  mv "${erasures_file}.new" "$erasures_file"
+}
+
+reapply_knowledge_erasures() {
+  [[ -s "$erasures_file" ]] || return 0
+  # A backup from before knowledge bases existed has nothing to erase.
+  [[ "$(has_knowledge_erasures)" == "t" ]] || return 0
+  echo "[restore] erasing again the knowledge that was erased after this backup was made"
+  {
+    echo "CREATE TEMP TABLE erased (LIKE public.knowledge_erasures);"
+    echo "COPY erased (base_id, card_id, account_id, erased_by, erased_at) FROM STDIN;"
+    cat "$erasures_file"
+    echo "\\."
+    cat -- "${SCRIPT_DIR}/knowledge_erasures_reapply.sql"
+  } | fs_compose exec -T pg-fs psql -q -v ON_ERROR_STOP=1 --single-transaction \
+    -U "$DB_USER" -d "$DB_NAME"
+}
+
 restore_kind="$IN_FILE"
 if [[ "$IN_FILE" == *.enc ]]; then
   restore_kind="${IN_FILE%.enc}"
@@ -222,6 +263,7 @@ case "$restore_kind" in
 esac
 
 stop_restore_writers
+save_knowledge_erasures
 database_replaced=1
 prepare_restore_database
 
@@ -247,6 +289,7 @@ case "$restore_kind" in
 esac
 
 finalize_restored_database
+reapply_knowledge_erasures
 database_replaced=0
 
 echo "[restore] done"

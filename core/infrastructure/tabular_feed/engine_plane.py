@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import datetime
 import json
 import os
 import re
@@ -397,6 +398,10 @@ def _df_rows(df: Any, limit: int | None = None) -> list[dict[str, Any]]:
     def jsonable(value: Any) -> Any:
         if isinstance(value, Decimal):
             return format(value, "f")
+        if isinstance(value, (datetime.date, datetime.time)):
+            return value.isoformat()
+        if isinstance(value, datetime.timedelta):
+            return str(value)
         if isinstance(value, dict):
             return {
                 key: jsonable(item)

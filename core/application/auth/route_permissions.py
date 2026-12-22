@@ -39,6 +39,10 @@ _SAFE_ALIASES = frozenset({"HEAD", "OPTIONS"})
 _RESERVED_EXTENSION_SEGMENTS = (
     "bootstrap|descriptors|install|installs|marketplace|releases|runtime|scan"
 )
+#: One knowledge base; the collection's own sub-resources are not base IDs.
+_KNOWLEDGE_BASE = (
+    r"/api/knowledge-bases/(?!(?:search|review|unanswered|relation-kinds)(?:/|$))[^/]+"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,6 +74,7 @@ ROUTE_PERMISSION_RULES: tuple[RoutePermissionRule, ...] = (
     _rule(_ANY, r"/\.well-known/oauth-authorization-server", None),
     _rule(_ANY, r"/webhook/(?:workflows|extensions|providers)/.+", None),
     _rule(_ANY, r"/api/extension-artifacts/.+", None),
+    _rule(_READ, rf"/api/knowledge-files/{_SEG}", None),
     # Under /api/mcp, so a service account still needs the admin role for it.
     _rule(_READ, rf"/api/mcp/oauth/client-metadata/{_SEG}\.json", None, admin_only=True),
     # --- the principal's own account ----------------------------------------------------
@@ -126,6 +131,13 @@ ROUTE_PERMISSION_RULES: tuple[RoutePermissionRule, ...] = (
     _rule(_READ, r"/api/security/posture", "registry.read"),
     _rule(_READ, r"/health/deep", "registry.read"),
     # --- the registry ---------------------------------------------------------------------
+    # A version of a saved query is approved by a person signed in (ADR 0086 section 16).
+    _rule(
+        frozenset({"POST"}),
+        rf"/api/datasets/query-templates/{_SEG}/versions/{_SEG}/approve",
+        "queries.approve",
+        admin_only=True,
+    ),
     _rule(
         _ANY,
         r"/api/(?:agents|catalog-categories|tools|skills|data-contracts|datasets|fields"
@@ -279,6 +291,45 @@ ROUTE_PERMISSION_RULES: tuple[RoutePermissionRule, ...] = (
         r"/api/(?:commands|trash|external-agents|reactions)(?:/.*)?",
         "platform.manage",
     ),
+    # --- company knowledge bases (ADR 0086) ----------------------------------------------
+    # Drafts are nobody's published knowledge: reading them needs the right to prepare
+    # them. The service then narrows them to their author and the administrators.
+    _rule(
+        _READ, rf"{_KNOWLEDGE_BASE}/(?:drafts|cards/{_SEG}/revisions)(?:/.*)?", "knowledge.draft"
+    ),
+    _rule(
+        frozenset({"POST"}),
+        rf"{_KNOWLEDGE_BASE}/(?:import|drafts(?:/{_SEG}(?:/(?:submit|discard|remove-card))?)?)",
+        "knowledge.draft",
+    ),
+    _rule(
+        frozenset({"POST"}),
+        rf"{_KNOWLEDGE_BASE}/(?:publish|drafts/{_SEG}/(?:publish|return)"
+        rf"|cards/{_SEG}/(?:unpublish|restore))",
+        "knowledge.publish",
+    ),
+    _rule(
+        _READ,
+        rf"/api/knowledge-bases/(?:review|unanswered)"
+        rf"|{_KNOWLEDGE_BASE}/(?:workflow-access|cards/{_SEG}/runs)",
+        "knowledge.manage",
+    ),
+    # Whoever prepares cards adds their originals. A newer version, the access and the
+    # removal of a file are asked for in the service.
+    _rule(
+        frozenset({"POST"}),
+        rf"{_KNOWLEDGE_BASE}/files(?:/encoded)?",
+        "knowledge.draft",
+    ),
+    _rule(frozenset({"POST"}), rf"{_KNOWLEDGE_BASE}/files/{_SEG}/link", "knowledge.read"),
+    # A search and an error report change no knowledge; every reader makes them.
+    _rule(
+        frozenset({"POST"}),
+        rf"/api/knowledge-bases/search|{_KNOWLEDGE_BASE}/cards/{_SEG}/report",
+        "knowledge.read",
+    ),
+    _rule(_READ, r"/api/knowledge-bases(?:/.*)?", "knowledge.read"),
+    _rule(_WRITE, r"/api/knowledge-bases(?:/.*)?", "knowledge.manage"),
     # --- every other read: the default every role had -------------------------------------
     _rule(_READ, r"/api/.*", "platform.read"),
     # The product shell: pages whose data comes from the routes above.

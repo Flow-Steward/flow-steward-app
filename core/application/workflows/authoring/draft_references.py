@@ -5,6 +5,11 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Any
 
+from core.application.datasets.query_versions import (
+    QueryVersionError,
+    resolve_query_version,
+    step_query,
+)
 from core.application.management.errors import ServiceNotFoundError
 from core.application.management.scope import ScopeContext
 from core.application.workflows.authoring.catalog import WorkflowAuthoringCatalog
@@ -410,7 +415,55 @@ class DraftReferences:
                         "workflow.steps.override.dataset_query.dataset_id",
                     )
                 )
+            issues.extend(self._saved_query_issues(portability, scope, project_id, step))
         return issues
+
+    def _saved_query_issues(
+        self,
+        portability: WorkflowPortabilityService,
+        scope: ScopeContext,
+        project_id: str,
+        step: dict[str, Any],
+    ) -> list[dict[str, Any]]:
+        """A step names an existing query of a dataset this project may use, and its version."""
+        query_id, version = step_query(step)
+        if not query_id:
+            return []
+        path = f"workflow.steps.{step.get('step_id', '')}.override.dataset_query"
+        getter = getattr(self.db, "get_dataset_query_template", None)
+        row = getter(query_id) if callable(getter) else None
+        if not isinstance(row, dict):
+            return [_not_permitted_issue(f"{path}.query_template_id")]
+        hidden = self._reference_issues(
+            portability,
+            scope,
+            project_id,
+            "dataset",
+            str(row.get("dataset_id") or ""),
+            f"{path}.query_template_id",
+        )
+        if hidden:
+            return hidden
+        try:
+            if version in (None, ""):
+                # The number a query had before versions existed is for its old steps only.
+                row = {**row, "legacy_version": None}
+            resolve_query_version(self.db, row, version, unapproved_allowed=lambda: True)
+        except QueryVersionError as exc:
+            return [
+                {
+                    "code": f"authoring.dataset_{exc.code}",
+                    "path": f"{path}.query_version",
+                    "message": exc.message,
+                    "severity": "error",
+                    "blocking": True,
+                    "repair_guidance": (
+                        "Set query_version to a version of this query; capability_describe of "
+                        "its dataset lists the ready queries with their versions."
+                    ),
+                }
+            ]
+        return []
 
     @staticmethod
     def _steps(rows: list[dict[str, Any]]) -> Iterator[dict[str, Any]]:

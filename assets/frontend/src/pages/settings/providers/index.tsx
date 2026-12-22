@@ -37,6 +37,7 @@ import { columnsFromGridConfig, visibleRowActions } from "@/components/shared/da
 import { invalidateModelRoutingQueries, providerErrorMessage } from "@/lib/utils/model-provider-state";
 import { normalizeModelOptions, type ModelOption } from "@/lib/utils/model-options";
 
+import { SemanticSearchCard } from "@/pages/settings/providers/semantic-search-card";
 import "@/pages/settings/shared/settings.css";
 
 type Entity = Record<string, unknown>;
@@ -774,6 +775,8 @@ export function SettingsProvidersPage() {
           />
         </article>
       </div>
+
+      <SemanticSearchCard />
 
       {addOpen ? (
         <ProviderDialog

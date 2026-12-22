@@ -540,6 +540,7 @@ def _build_message_steps(
             "tabular_feed": "react.workflows.tabular_feed",
             "file_from_base64": "react.workflows.save_file_from_base64",
             "template": "react.workflows.template",
+            "knowledge_base": "react.workflows.knowledge_base",
             "invoke_workflow": "react.workflows.invoke_workflow",
             "wait": "react.workflows.step_kind_wait",
             "if": "react.workflows.if",

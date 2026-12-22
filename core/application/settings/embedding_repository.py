@@ -4,9 +4,13 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
-from core.infrastructure.db.system_settings_store import get_system_setting
+from core.infrastructure.db.system_settings_store import get_system_setting, save_system_setting
 
 _PROVIDER_SETTING_KEY = "embedding_settings"
+
+#: The one model the vector columns and both consumers are built for.
+EMBEDDING_MODEL = "text-embedding-3-small"
+EMBEDDING_DIMENSIONS = 1536
 
 
 def get_embedding_provider(*, account_id: str, conn: Any) -> str | None:
@@ -25,3 +29,14 @@ def get_embedding_provider(*, account_id: str, conn: Any) -> str | None:
         return str(settings.get("provider") or "").strip() or None
     except Exception:
         return None
+
+
+def save_embedding_provider(*, account_id: str, conn: Any, provider: str, actor: str) -> None:
+    """Store the selection for one account; an empty provider turns embeddings off."""
+    save_system_setting(
+        conn=conn,
+        account_id=account_id,
+        setting_key=_PROVIDER_SETTING_KEY,
+        value={"provider": provider},
+        updated_by=actor,
+    )

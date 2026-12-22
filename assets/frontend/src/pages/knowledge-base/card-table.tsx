@@ -1,0 +1,232 @@
+import { useState } from "react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router";
+
+import { ConfirmActionDialog } from "@/components/shared/confirm-action-dialog";
+import {
+  AdvancedTableFilters,
+  DsAlert,
+  DsBadge,
+  DsCheckbox,
+  DsSelect,
+  DsTable,
+  type DsTableColumn,
+  type DsTableSort,
+} from "@/components/shared/design-system";
+import { Button } from "@/components/ui/button";
+import { DsSearchInput } from "@/components/ui/search-input";
+import { stringFiltersSchema } from "@/lib/filters/filter-schemas";
+import { useFilterState } from "@/lib/filters/use-filter-state";
+import { useI18n } from "@/lib/i18n/useI18n";
+import { formatCalendarDay } from "@/lib/time/calendar-days";
+import { formatUserDateTime, useUserTimezone } from "@/lib/time/user-timezone";
+import { ignoreAsyncResult } from "@/lib/utils/async";
+import {
+  eraseCard,
+  fetchCardFiles,
+  fetchCards,
+  fetchWithdrawn,
+  restoreCard,
+  type CardListItem,
+  type CardType,
+  type KnowledgeBaseDetail,
+  type LinkedTo,
+  type Person,
+} from "@/pages/knowledge-base/api";
+import { FieldCell } from "@/pages/knowledge-base/card-fields";
+import { GENERAL_FILTERS, filterFields, filterRequest, typeOptions, withType } from "@/pages/knowledge-base/card-filters";
+import { cardPath, errorText, noticeLabel } from "@/pages/knowledge-base/labels";
+
+const GENERAL_COLUMNS = ["categories", "owner", "review_by", "updated"];
+
+const sortOf = (text: string): DsTableSort => (text.startsWith("-") ? { key: text.slice(1), direction: "desc" } : { key: text, direction: "asc" });
+
+function useCardColumns(base: KnowledgeBaseDetail, type: CardType | undefined): DsTableColumn<CardListItem>[] {
+  const { t } = useI18n();
+  const timezone = useUserTimezone();
+  const title: DsTableColumn<CardListItem> = {
+    key: "title",
+    header: t("react.knowledge.card", "Card"),
+    sortable: true,
+    cell: (card) => (
+      <span className="fs-knowledge-badges">
+        <Link className="fs-link" to={cardPath(base.id, card.card_id)}>{card.title}</Link>
+        {card.notices.map((notice) => <DsBadge key={notice} tone="orange">{noticeLabel(notice, t)}</DsBadge>)}
+      </span>
+    ),
+  };
+  const common: Record<string, DsTableColumn<CardListItem>> = {
+    categories: { key: "categories", header: t("react.knowledge.category", "Category"), cell: (card) => card.categories.join(", ") || "—" },
+    tags: { key: "tags", header: t("react.knowledge.tags", "Tags"), cell: (card) => card.tags.join(", ") || "—" },
+    owner: { key: "owner", header: t("react.knowledge.owner", "Responsible person"), cell: (card) => card.owner_name || "—" },
+    review_by: { key: "review_by", header: t("react.knowledge.review_by", "Check by"), sortable: true, cell: (card) => (card.review_by ? formatCalendarDay(card.review_by) : "—") },
+    updated: { key: "updated", header: t("react.knowledge.updated", "Updated"), sortable: true, cell: (card) => formatUserDateTime(card.published_at, timezone) },
+  };
+  const typed: DsTableColumn<CardListItem> = { key: "entity_type", header: t("react.knowledge.entity_type", "Type"), cell: (card) => [card.standard?.name, card.entity_type].filter(Boolean).join(", ") || "—" };
+  const own = new Map((type?.fields ?? []).map((field): [string, DsTableColumn<CardListItem>] => [
+    `f.${field.key}`,
+    { key: `f.${field.key}`, header: field.label, sortable: field.sort, align: field.kind === "number" ? "right" : undefined, cell: (card) => <FieldCell field={field} value={card.fields[field.key]} /> },
+  ]));
+  if (!type) return [title, ...(typeOptions(base).length ? [typed] : []), ...GENERAL_COLUMNS.map((name) => common[name])];
+  return [title, ...type.list.columns.map((name) => common[name] ?? own.get(name)).filter((column) => column !== undefined)];
+}
+
+/** Every published card of the base, filtered and sorted on the server. Each type has its own
+ * columns and filters. */
+export function CardTable({ base, linked, people }: Readonly<{ base: KnowledgeBaseDetail; linked: LinkedTo | null; /** Only an administrator has them. */ people: Person[] }>) {
+  const { t } = useI18n();
+  // Filters kept from another day would hide the linked cards someone just asked for.
+  const [filters, setFilters] = useFilterState(`knowledge/cards/${base.id}${linked ? "/linked" : ""}`, stringFiltersSchema, {}, Boolean(linked));
+  const type = base.types.find((item) => item.id === filters.entity_type);
+  const types = typeOptions(base);
+  const chosenType = types.some((item) => item.value === filters.entity_type) ? filters.entity_type : "";
+  const [chosenSort, setSort] = useState<DsTableSort | null>(null);
+  const sort = chosenSort ?? sortOf(type?.list.sort ?? "title");
+  const columns = useCardColumns(base, type);
+  const fields = filterFields(base, type, type?.list.filters ?? GENERAL_FILTERS, people, t);
+  const request = { ...filterRequest(fields, filters), entity_type: chosenType, text: filters.text ?? "", ...(linked ? { linked_to: linked.card_id, link_kind: linked.kinds, link_hops: String(linked.hops) } : {}), sort: `${sort.direction === "desc" ? "-" : ""}${sort.key}` };
+  const query = useInfiniteQuery({
+    queryKey: ["knowledge", "base", base.id, "cards", request],
+    queryFn: ({ pageParam }) => fetchCards(base.id, request, pageParam),
+    initialPageParam: "",
+    getNextPageParam: (page) => page.next_cursor ?? undefined,
+    // Typing in the search keeps the last rows until the new ones arrive.
+    placeholderData: (previous) => previous,
+  });
+  const rows = query.data?.pages.flatMap((page) => page.cards) ?? [];
+  const total = query.data?.pages[0]?.total ?? 0;
+  const set = (key: string, value: string) => setFilters((current) => ({ ...current, [key]: value }));
+  return (
+    <article className="fs-card fs-table-card fs-knowledge-table fs-knowledge-data">
+      <div className="fs-table-toolbar">
+        {types.length ? (
+          <DsSelect
+            ariaLabel={t("react.knowledge.which_cards", "Which cards to show")}
+            className="fs-knowledge-type-select"
+            onChange={(id) => {
+              setSort(null);
+              setFilters((current) => withType(current, id));
+            }}
+            options={[{ value: "", label: t("react.knowledge.all_types", "All types") }, ...types]}
+            value={chosenType}
+          />
+        ) : null}
+        <AdvancedTableFilters fields={fields} onChange={set} onClear={() => setFilters(withType({}, chosenType))} values={filters} />
+        <DsSearchInput
+          aria-label={t("react.knowledge.filter_cards", "Filter cards by words in the title or text")}
+          onValueChange={(value) => set("text", value)}
+          placeholder={t("react.knowledge.filter_placeholder", "Words in the title or text")}
+          value={filters.text ?? ""}
+        />
+        <span aria-live="polite" className="fs-knowledge-meta">{t("react.knowledge.card_total", "Cards: {count}", { count: total })}</span>
+      </div>
+      <DsTable
+        ariaLabel={t("react.knowledge.cards", "Cards")}
+        busy={query.isPending}
+        columns={columns}
+        onSortChange={setSort}
+        rowKey={(card) => card.card_id}
+        rows={rows}
+        sort={sort}
+        state={query.isSuccess && !rows.length ? <div className="fs-table-state"><strong>{t("react.knowledge.no_match", "No cards match")}</strong></div> : null}
+      />
+      {query.hasNextPage ? (
+        <footer className="fs-card-footer">
+          <Button busy={query.isFetchingNextPage} busyLabel={t("react.knowledge.loading_more", "Loading…")} onClick={() => ignoreAsyncResult(query.fetchNextPage())} type="button" variant="secondary">
+            {t("react.knowledge.show_more", "Show more")}
+          </Button>
+        </footer>
+      ) : null}
+      {query.isError ? <DsAlert title={errorText(query.error, t)} tone="danger" /> : null}
+    </article>
+  );
+}
+
+type Withdrawn = { card_id: string; title: string };
+
+/** Unpublished cards. They can come back, or go for good. */
+export function WithdrawnCards({ baseId }: Readonly<{ baseId: string }>) {
+  const { t } = useI18n();
+  const queryClient = useQueryClient();
+  const query = useQuery({ queryKey: ["knowledge", "base", baseId, "withdrawn"], queryFn: () => fetchWithdrawn(baseId) });
+  const [erasing, setErasing] = useState<Withdrawn | null>(null);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["knowledge"] });
+  const restore = useMutation({ mutationFn: (card: Withdrawn) => restoreCard(baseId, card.card_id), onSuccess: refresh });
+  const erase = useMutation({
+    mutationFn: ({ card, withFiles }: { card: Withdrawn; withFiles: boolean }) => eraseCard(baseId, card.card_id, withFiles),
+    onSuccess: async () => {
+      setErasing(null);
+      await refresh();
+    },
+  });
+  const cards = query.data?.cards ?? [];
+  if (!cards.length) return null;
+  const title = t("react.knowledge.withdrawn", "Unpublished cards ({count})", { count: cards.length });
+  const columns: DsTableColumn<Withdrawn>[] = [
+    { key: "title", header: t("react.knowledge.card", "Card"), cell: (card) => <Link className="fs-link" to={`${cardPath(baseId, card.card_id)}/history`}>{card.title}</Link> },
+    {
+      key: "actions",
+      header: "",
+      ariaLabel: t("react.knowledge.actions", "Actions"),
+      cell: (card) => (
+        <span className="fs-knowledge-actions">
+          <Button disabled={restore.isPending} onClick={() => restore.mutate(card)} size="sm" type="button" variant="secondary">{t("react.knowledge.publish_again", "Publish again")}</Button>
+          <Button onClick={() => setErasing(card)} size="sm" type="button" variant="ghost-danger">{t("react.knowledge.delete", "Delete")}</Button>
+        </span>
+      ),
+    },
+  ];
+  return (
+    <article className="fs-card fs-table-card fs-knowledge-table">
+      <header className="fs-card-header"><h2 className="fs-card-title">{title}</h2></header>
+      <DsTable ariaLabel={title} columns={columns} rowKey={(card) => card.card_id} rows={cards} />
+      {restore.isError ? <DsAlert title={errorText(restore.error, t)} tone="danger" /> : null}
+      <EraseCardDialog error={erase.isError ? errorText(erase.error, t) : ""} onCancel={() => setErasing(null)} onConfirm={(withFiles) => erasing && erase.mutate({ card: erasing, withFiles })} pending={erase.isPending} target={erasing ? { baseId, cardId: erasing.card_id } : null} title={erasing?.title ?? null} />
+    </article>
+  );
+}
+
+export function EraseCardDialog({
+  title,
+  pending,
+  error,
+  onCancel,
+  onConfirm,
+  target,
+}: Readonly<{ title: string | null; pending: boolean; error: string; onCancel: () => void; onConfirm: (withFiles: boolean) => void; target: { baseId: string; cardId: string } | null }>) {
+  const { t } = useI18n();
+  const [withFiles, setWithFiles] = useState(false);
+  const query = useQuery({
+    queryKey: ["knowledge", "base", target?.baseId, "card", target?.cardId, "files"],
+    queryFn: () => fetchCardFiles(target?.baseId ?? "", target?.cardId ?? ""),
+    enabled: Boolean(target),
+  });
+  const files = query.data?.files ?? [];
+  const own = files.filter((file) => !file.other_cards);
+  const shared = files.filter((file) => file.other_cards);
+  return (
+    <ConfirmActionDialog
+      confirmLabel={t("react.knowledge.delete_card", "Delete card")}
+      consequence={t("react.knowledge.delete_card_consequence", "The card and its whole history are erased, also from backups that are restored later.")}
+      error={error}
+      eyebrow={t("react.knowledge.title", "Company knowledge")}
+      onCancel={onCancel}
+      onConfirm={() => onConfirm(withFiles && own.length > 0)}
+      open={title !== null}
+      pending={pending}
+      pendingLabel={t("react.knowledge.deleting", "Deleting…")}
+      title={t("react.knowledge.delete_card_question", "Delete “{name}”?", { name: title ?? "" })}
+    >
+      {own.length ? (
+        <DsCheckbox checked={withFiles} onChange={setWithFiles}>
+          {t("react.knowledge.delete_card_files", "Delete its documents too, they can hold the same personal data: {names}", { names: own.map((file) => file.name).join(", ") })}
+        </DsCheckbox>
+      ) : null}
+      {shared.length ? (
+        <p className="fs-field-helper">
+          {t("react.knowledge.delete_card_shared", "These documents stay, because other cards need them: {names}", { names: shared.map((file) => `${file.name} (${file.other_cards})`).join(", ") })}
+        </p>
+      ) : null}
+    </ConfirmActionDialog>
+  );
+}

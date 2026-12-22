@@ -271,6 +271,7 @@ class WorkflowOperatorAuthoringMixin:
         scope: Any,
     ) -> dict[str, Any]:
         """One atomic change set, as ``POST /api/workflows/{workflow_id}/changes``."""
+        from core.application.datasets.query_versions import query_needs_version
         from core.application.registry.contract_validation import validate_workflow_readiness
         from core.application.registry.db_store_workflows_mixin import (
             WorkflowRevisionConflictError,
@@ -301,7 +302,11 @@ class WorkflowOperatorAuthoringMixin:
             self._portability().assert_structure_change_allowed_for(
                 workflow, action="apply_changes"
             )
-            normalized = normalize_change_operations(workflow, list(operations))
+            normalized = normalize_change_operations(
+                workflow,
+                list(operations),
+                query_needs_version=lambda query_id: query_needs_version(db, query_id),
+            )
             authorize_change_operations(normalized, self._reference_access(db, scope, workflow))
             result = apply_workflow_changes(
                 db,

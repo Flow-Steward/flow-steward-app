@@ -265,11 +265,13 @@ _OPERATOR_MCP_TOOLS = {
     "job_cancel",
     "job_restart",
     "job_unacknowledge",
+    "knowledge_add_file",
+    "knowledge_save_draft",
     "report_generate",
     "workflow_trigger",
 }
-#: Validation is a POST that changes nothing; every role may run it, as before.
-_READ_LIKE_MCP_TOOLS = {"workflow_draft_validate"}
+#: These POSTs change nothing; every role may run them.
+_READ_LIKE_MCP_TOOLS = {"workflow_draft_validate", "knowledge_file", "knowledge_search", "search"}
 
 
 def _concrete(path: str) -> str:

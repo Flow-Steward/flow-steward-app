@@ -17,6 +17,7 @@ from core.application.registry.contract_validation_step_values import (
     _validate_collect_step_config as _validate_collect_step_config,
 )
 from core.application.orchestration.dataset_cursor_runtime import MAX_DATASET_PAGE_SIZE
+from core.application.workflows.workflow_knowledge_step import validate_knowledge_base_config
 from core.application.orchestration.state_path_guards import (
     canonical_state_write_parts,
     is_reserved_state_target,
@@ -393,6 +394,13 @@ def _validate_control_flow_step_config(
                 path_prefix=f"{step_path}.override.{STEP_KIND_FILE_FROM_BASE64}",
             )
         )
+    elif step_kind == STEP_KIND_KNOWLEDGE_BASE:
+        errors.extend(
+            validate_knowledge_base_config(
+                _to_object(override.get(STEP_KIND_KNOWLEDGE_BASE)),
+                path_prefix=f"{step_path}.override.{STEP_KIND_KNOWLEDGE_BASE}",
+            )
+        )
     elif step_kind == STEP_KIND_TEMPLATE:
         from core.application.orchestration.template_step_runtime import (
             validate_template_config,
@@ -456,6 +464,7 @@ def _validate_step_state_write_targets(step: dict, step_path: str) -> list[dict]
         STEP_KIND_TRANSFORM: ("result_target",),
         STEP_KIND_FILE_FROM_BASE64: ("result_target",),
         STEP_KIND_TEMPLATE: ("result_target",),
+        STEP_KIND_KNOWLEDGE_BASE: ("result_target",),
     }.get(step_kind, ())
     config = _to_object(override.get(step_kind))
     for field in target_fields:

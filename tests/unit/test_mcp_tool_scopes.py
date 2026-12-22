@@ -19,6 +19,10 @@ from core.entrypoints.mcp.server_tool_scopes import MCP_TOOL_SCOPES
 
 _ROUTE_IDENTIFIERS = {
     "agent_id": "agent_1",
+    "base_id": "base-1",
+    "card_id": "card-1",
+    "draft_id": "draft-1",
+    "file_id": "file-1",
     "skill_id": "skill_1",
     "group_id": "group-1",
     "hook_id": "hook-1",
@@ -32,7 +36,7 @@ _ROUTE_IDENTIFIERS = {
 
 
 def test_scope_and_route_tables_cover_exact_public_inventory() -> None:
-    assert len(MCP_TOOL_SCOPES) == 78
+    assert len(MCP_TOOL_SCOPES) == 90
     assert set(MCP_TOOL_SCOPES) == set(MCP_TOOL_ROUTES)
     assert {
         "kb_search",
@@ -130,6 +134,9 @@ def test_mutating_tools_never_accept_read_only_scopes() -> None:
         "job_approval_decide",
         "workflow_trigger",
         "workflow_import",
+        "knowledge_add_file",
+        "knowledge_save_draft",
+        "knowledge_publish",
         "report_generate",
         "dispatch_project_notification",
         "agent_create",
@@ -183,6 +190,11 @@ def test_mcp_allows_a_system_role_exactly_what_http_allows(role, kind) -> None:
     from tests.unit.test_route_permission_parity import _principal, middleware_decision
 
     person = _principal(kind, role)
+    if kind == "pat":
+        # Nothing implies this one: whoever makes the token chooses it by name.
+        implied = effective_permissions(person, role_permissions=SYSTEM_ROLE_PERMISSIONS)
+        assert not tool_allowed_for_permissions("knowledge_publish", implied.permissions)
+        person["scopes"].append("knowledge.publish")
     granted = effective_permissions(person, role_permissions=SYSTEM_ROLE_PERMISSIONS)
     differences = {}
     for tool, route in MCP_TOOL_ROUTES.items():

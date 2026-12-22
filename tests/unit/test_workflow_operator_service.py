@@ -790,3 +790,21 @@ def test_suggestions_still_refuse_a_draft_unavailable_for_another_reason(monkeyp
 
     with pytest.raises(ServiceNotFoundError, match="not available"):
         service.project_workflow_suggestions("project-own", "draft_workflow")
+
+
+def test_the_projects_workflow_list_reads_the_description() -> None:
+    """An assistant chooses between two similar reports by it; the list once left it empty."""
+    from unittest.mock import MagicMock
+
+    from core.infrastructure.db.logger_policy_projects_mixin import (
+        PlatformLoggerPolicyProjectsMixin,
+    )
+
+    store = PlatformLoggerPolicyProjectsMixin.__new__(PlatformLoggerPolicyProjectsMixin)
+    store.conn = MagicMock()
+    store._table_exists = lambda _name: True
+    cursor = store.conn.cursor.return_value.__enter__.return_value
+    cursor.fetchall.return_value = []
+
+    assert store.get_project_workflows("p1", enabled_only=False, include_deleted=False) == []
+    assert "rw.description" in cursor.execute.call_args.args[0]

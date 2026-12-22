@@ -115,6 +115,12 @@ const cases = [
     "key": "react.workflows.step_kind_template",
     "en": "Template",
     "lt": "Šablonas"
+  },
+  {
+    "kind": "knowledge_base",
+    "key": "react.workflows.knowledge_base",
+    "en": "Knowledge base",
+    "lt": "Žinių bazė"
   }
 ];
 

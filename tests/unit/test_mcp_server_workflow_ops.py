@@ -8,7 +8,12 @@ from typing import Any
 import httpx
 import pytest
 
-from core.entrypoints.mcp import server_api_tool, server_caller_identity
+from core.entrypoints.mcp import (
+    server_api_tool,
+    server_caller_identity,
+    server_dataset_query_tools,
+    server_knowledge_tools,
+)
 from core.entrypoints.mcp.server import mcp
 from core.entrypoints.mcp.server_api_client import MCP_TOOL_ROUTES, AppApiClient
 
@@ -21,7 +26,7 @@ def _envelope(result: Any) -> Any:
 
 def test_all_registered_tools_have_descriptions_and_api_routes() -> None:
     tools = mcp._tool_manager._tools
-    assert len(tools) == 78
+    assert len(tools) == 90
     assert set(tools) == set(MCP_TOOL_ROUTES)
     for name, tool in tools.items():
         assert str(tool.description or "").strip(), name
@@ -68,8 +73,20 @@ def test_tool_bodies_are_protocol_mapping_only() -> None:
         # The report tool waits with async reads; it maps them through the same
         # shared envelope helpers (server_workflow_report_tools).
         mapping = "api_tool_envelope" if name == "workflow_run_report" else "api_tool_response"
+        if tool.fn.__module__ == server_knowledge_tools.__name__:
+            # Several of these read more than one route, through one helper of the module.
+            mapping = "_request("
+        if tool.fn.__module__ == server_dataset_query_tools.__name__:
+            # A saved query and an unsaved one have different addresses.
+            mapping = "_post(" if name == "dataset_query_save" else "_try("
         assert mapping in source, name
         assert "core.infrastructure" not in source, name
+    helper = inspect.getsource(server_knowledge_tools._request)
+    assert "AppApiClient" in helper and "current_caller_bearer()" in helper
+    assert "core.application" not in inspect.getsource(server_knowledge_tools)
+    helper = inspect.getsource(server_dataset_query_tools._post)
+    assert "AppApiClient" in helper and "current_caller_bearer()" in helper
+    assert "core.application" not in inspect.getsource(server_dataset_query_tools)
 
 
 def test_workflow_launch_discovery_schema_is_direct_and_project_scoped() -> None:

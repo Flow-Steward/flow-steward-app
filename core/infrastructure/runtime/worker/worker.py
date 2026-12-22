@@ -70,6 +70,7 @@ from .worker_delivery import (
     _queue_delivery_context,
     _queue_name_for_delivery,
 )
+from .worker_execution_adapters import start_knowledge_indexing_loop
 from .worker_inbound_polling import (
     BackgroundPollPorts,
     _background_poll_actions,
@@ -211,6 +212,7 @@ def main(
     provider_event_sweep_handle: tuple[threading.Event, threading.Thread] | None = None
     terminal_curation_handle: tuple[threading.Event, threading.Thread] | None = None
     workflow_knowledge_sync_handle: tuple[threading.Event, threading.Thread] | None = None
+    knowledge_indexing_handle: tuple[threading.Event, threading.Thread] | None = None
     observation_heartbeat_handle: tuple[threading.Event, threading.Thread] | None = None
 
     try:
@@ -292,6 +294,7 @@ def main(
         worker_id=wid,
     )
     workflow_knowledge_sync_handle = start_workflow_knowledge_sync_loop(worker_id=wid)
+    knowledge_indexing_handle = start_knowledge_indexing_loop()
 
     try:
         if args.project_id is not None:
@@ -330,6 +333,10 @@ def main(
         finally:
             if reporting_handle is not None:
                 reporting_handle.close()
+        if knowledge_indexing_handle is not None:
+            stop_event, thread = knowledge_indexing_handle
+            stop_event.set()
+            thread.join(timeout=2)
         if workflow_knowledge_sync_handle is not None:
             stop_event, thread = workflow_knowledge_sync_handle
             stop_event.set()

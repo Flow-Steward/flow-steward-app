@@ -32,16 +32,22 @@ export function JobFileItem({
   fallbackName = "file",
   showType = false,
   preview = true,
+  page,
+  startOpen = false,
 }: Readonly<{
   file: Entity;
   fallbackName?: string;
   showType?: boolean;
   /** False where the caller shows the preview itself, as the review page's original does. */
   preview?: boolean;
+  /** The page a PDF opens at. */
+  page?: number;
+  /** Shown at once, where the file itself is what was asked for. */
+  startOpen?: boolean;
 }>) {
   const { t } = useI18n();
   const maxBytes = useFilePreviewMaxBytes();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   const name = firstReadableText(file.filename, file.name, fallbackName);
   const href = safeLinkHref(
     file.download_url || file.job_attachment_url || file.href || file.url,
@@ -85,7 +91,7 @@ export function JobFileItem({
       )}
       {viewable && open && kind ? (
         <div className="min-w-0 basis-full">
-          <FilePreview kind={kind} name={name} url={previewUrl} />
+          <FilePreview kind={kind} name={name} page={page} url={previewUrl} />
         </div>
       ) : null}
     </div>

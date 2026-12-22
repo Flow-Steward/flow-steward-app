@@ -223,6 +223,16 @@ _INTERNAL_OPENAPI_SUCCESS_MODEL_OVERRIDES: dict[tuple[str, str], Any] = {
     ): DatasetActionResponseView,
     ("GET", "/api/datasets/query-templates"): DatasetQueryTemplatesListView,
     ("POST", "/api/datasets/query-templates"): DatasetQueryTemplateMutationResultView,
+    ("POST", "/api/datasets/query-templates/validate"): DatasetActionResponseView,
+    ("POST", "/api/datasets/query-templates/preview"): DatasetActionResponseView,
+    (
+        "GET",
+        "/api/datasets/query-templates/{query_template_id}/versions",
+    ): DatasetQueryVersionsView,
+    (
+        "POST",
+        "/api/datasets/query-templates/{query_template_id}/versions/{version}/approve",
+    ): DatasetQueryApprovalView,
     (
         "PUT",
         "/api/datasets/query-templates/{query_template_id}",

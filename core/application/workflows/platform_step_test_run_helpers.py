@@ -226,6 +226,7 @@ def _preflight_step_test_run(
         config = _as_dict(override.get("dataset_query"))
         input_payload = {
             "query_template_id": config.get("query_template_id") or step.get("query_template_id"),
+            "query_version": config.get("query_version"),
             "result_target": config.get("result_target") or step.get("result_target"),
             "row_limit": config.get("row_limit") or step.get("row_limit"),
             "timeout_seconds": config.get("timeout_seconds") or step.get("timeout_seconds"),

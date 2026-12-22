@@ -529,6 +529,7 @@ def test_machine_admin_route_requires_admin_scope_even_for_admin_role() -> None:
         ("/api/auth/accounts/acc-1/disable", "POST"),
         ("/api/model-providers", "POST"),
         ("/api/model-providers/provider-1", "PUT"),
+        ("/api/model-providers/embedding", "PUT"),
         ("/api/model-providers/provider-1", "DELETE"),
     ],
 )

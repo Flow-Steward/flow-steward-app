@@ -1,0 +1,253 @@
+"""Original files on real PostgreSQL: how long a version lives and what is left behind."""
+
+from __future__ import annotations
+
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
+import psycopg
+import pytest
+
+from core.application.extensions.artifact_dataset_plane_v2 import ArtifactDatasetPlane
+from core.application.extensions.artifact_storage import create_storage_adapter
+from core.application.knowledge_base import files
+from core.application.knowledge_base.bases import create_base
+from core.application.knowledge_base.draft_saving import save_draft
+from core.application.knowledge_base.publication import publish_cards
+from core.application.knowledge_base.queries import card_history, get_card
+from core.application.knowledge_base.removal import delete_base, erase_card
+from core.application.management.errors import ServiceError
+from core.application.tooling.ops import retention_knowledge
+from tests.integration._knowledge_world import knowledge_database
+from tests.unit.knowledge_base.knowledge_world import ACCOUNT, person
+
+pytestmark = pytest.mark.integration
+
+ADMIN, OPERATOR, VIEWER = (person(name) for name in ("anna", "oleg", "vera"))
+
+
+@pytest.fixture(scope="module")
+def database():
+    yield from knowledge_database()
+
+
+@pytest.fixture
+def plane():
+    return ArtifactDatasetPlane(storage=create_storage_adapter({"backend": "memory"}))
+
+
+@pytest.fixture
+def base(database):
+    raw = {"name": "Paints", "language": "en", "audience": "all_employees"}
+    yield create_base(database.session, ADMIN, raw)["id"]
+    database.query("DELETE FROM knowledge_bases")
+    database.query("DELETE FROM knowledge_file_objects")
+
+
+def _add(database, plane, base, body: bytes = b"%PDF-1.4 one", scope=ADMIN, **more) -> dict:
+    values = {"name": "prices.pdf", "content_type": "application/pdf", "body": body, **more}
+    return files.add_file(database.session, plane, scope, base, files.NewFile(**values))
+
+
+def _card(file_id: str, key: str = "enamel", **more) -> dict:
+    place = {name: more.pop(name) for name in ("version", "row", "page") if name in more}
+    return {
+        "card_key": key,
+        "title": key.title(),
+        "description": "For metal.",
+        "sources": [{"file_id": file_id, **place}],
+        **more,
+    }
+
+
+def _clean(database, plane, *, keep: int = 5, dry_run: bool = False) -> tuple[int, tuple[int, int]]:
+    """One pass of the cleanup, as the nightly job does it."""
+    with psycopg.connect(database.dsn) as conn:
+        with conn.cursor() as cur:
+            retention_knowledge.delete_or_count_knowledge_revisions(
+                cur, cache={}, account_id=ACCOUNT, keep=keep, dry_run=dry_run
+            )
+            removed = retention_knowledge.delete_or_count_knowledge_files(
+                cur, cache={}, dry_run=dry_run
+            )
+        conn.commit()
+        if dry_run:
+            return removed, (0, 0)
+        return removed, retention_knowledge.remove_orphaned_knowledge_objects(conn, plane)
+
+
+def _versions(database) -> list[int]:
+    rows = database.query("SELECT version FROM knowledge_file_versions ORDER BY version")
+    return [row[0] for row in rows]
+
+
+def _objects(database) -> list[str]:
+    return [row[0] for row in database.query("SELECT artifact_id FROM knowledge_file_objects")]
+
+
+def test_many_cards_share_one_stored_file(database, plane, base) -> None:
+    file_id = _add(database, plane, base, name="prices.csv", content_type="text/csv")["file_id"]
+    rows = [_card(file_id, f"p-{number}", row=number) for number in range(2, 1002)]
+    draft = save_draft(database.session, ADMIN, base, rows, most=1000)
+    assert len(draft.cards) == 1000
+    assert len(_objects(database)) == 1
+    places = database.query(
+        "SELECT count(DISTINCT content_jsonb->'sources'->0->>'row') FROM knowledge_draft_cards"
+    )
+    assert places == [(1000,)]
+    assert _clean(database, plane) == (0, (0, 0))
+
+
+def test_file_version_is_removed_with_last_revision(database, plane, base) -> None:
+    file_id = _add(database, plane, base)["file_id"]
+    done = publish_cards(database.session, ADMIN, base, [_card(file_id)])
+    card_id = done.cards[0]["card_id"]
+    _add(database, plane, base, b"%PDF-1.4 two", file_id=file_id)
+    for number in (2, 3):
+        changed = _card(file_id, card_id=card_id, base_revision=number - 1)
+        publish_cards(database.session, ADMIN, base, [{**changed, "description": str(number)}])
+
+    assert _clean(database, plane, keep=3)[0] == 0
+    history = card_history(database.session, ADMIN, base, card_id)["revisions"]
+    assert [row["content"]["sources"][0]["version"] for row in history] == [2, 2, 1]
+    first = files.open_file(database.session, ADMIN, base, file_id, 1).artifact_id
+
+    # The last kept revision that was made from version 1 goes, and the version with it.
+    assert _clean(database, plane, keep=2, dry_run=True)[0] == 0
+    assert _clean(database, plane, keep=2) == (1, (1, 0))
+    assert _versions(database) == [2]
+    assert plane.artifact_is_absent(first)
+    [source] = get_card(database.session, VIEWER, base, card_id)["sources"]
+    assert (source["version"], source.get("removed", False)) == (2, False)
+
+
+def test_a_draft_keeps_a_version_and_the_newest_stays(database, plane, base) -> None:
+    file_id = _add(database, plane, base)["file_id"]
+    save_draft(database.session, ADMIN, base, [_card(file_id, version=1)])
+    _add(database, plane, base, b"%PDF-1.4 two", file_id=file_id)
+    database.query("UPDATE knowledge_file_versions SET added_at = now() - interval '1 year'")
+    assert _clean(database, plane)[0] == 0
+    assert _versions(database) == [1, 2]
+
+
+def test_a_file_no_card_used_waits_for_its_days(database, plane, base) -> None:
+    _add(database, plane, base)
+    assert _clean(database, plane) == (0, (0, 0))
+    database.query("UPDATE knowledge_file_versions SET added_at = now() - interval '31 days'")
+    assert _clean(database, plane) == (1, (1, 0))
+    assert (_objects(database), database.query("SELECT 1 FROM knowledge_files")) == ([], [])
+
+
+def test_interrupted_upload_and_failed_delete_leave_no_file(database, plane, base) -> None:
+    class Lost:
+        """Stores the object and fails before the answer; then refuses to delete it."""
+
+        broken = True
+
+        def create_artifact(self, **values):
+            plane.create_artifact(**values)
+            raise OSError("connection lost")
+
+        def delete_artifact(self, artifact_id):
+            if self.broken:
+                raise OSError("storage is down")
+            return plane.delete_artifact(artifact_id)
+
+        def artifact_is_absent(self, artifact_id):
+            return plane.artifact_is_absent(artifact_id)
+
+    lost = Lost()
+    with pytest.raises(ServiceError):
+        _add(database, lost, base)
+    [artifact_id] = _objects(database)
+    assert _versions(database) == []
+    assert _clean(database, lost) == (0, (0, 1))
+    assert _objects(database) == [artifact_id]
+    lost.broken = False
+    assert _clean(database, lost) == (0, (1, 0))
+    assert _objects(database) == []
+    assert plane.artifact_is_absent(artifact_id)
+
+
+def test_nothing_is_left_of_an_erased_card_and_a_deleted_base(database, plane, base) -> None:
+    own = _add(database, plane, base)["file_id"]
+    shared = _add(database, plane, base, b"%PDF-1.4 list", name="list.pdf")["file_id"]
+    both = _card(own, "client")
+    both["sources"] = [{"file_id": own}, {"file_id": shared}]
+    publish_cards(database.session, ADMIN, base, [both, _card(shared, "other")])
+    [(client,)] = database.query("SELECT id::text FROM knowledge_cards WHERE card_key = 'client'")
+    erase_card(database.session, ADMIN, base, client, with_files=True)
+    assert _clean(database, plane) == (0, (1, 0))
+    assert len(_objects(database)) == 1
+
+    delete_base(database.session, ADMIN, base)
+    database.query("UPDATE knowledge_file_objects SET created_at = now() - interval '2 hours'")
+    _clean(database, plane)
+    assert _objects(database) == []
+
+
+def test_a_new_card_keeps_the_version_it_names(database, plane, base) -> None:
+    """The cleanup and a card that names the version meet; the version must not vanish
+    under the card, whoever comes first."""
+    file_id = _add(database, plane, base)["file_id"]
+    database.query("UPDATE knowledge_file_versions SET added_at = now() - interval '31 days'")
+    start = threading.Barrier(2)
+
+    def clean():
+        start.wait()
+        return _clean(database, plane)
+
+    def write():
+        start.wait()
+        try:
+            return save_draft(database.session, ADMIN, base, [_card(file_id)])
+        except ServiceError as refused:
+            return refused
+
+    with ThreadPoolExecutor(2) as pool:
+        cleaned, written = pool.submit(clean), pool.submit(write)
+        cleaned.result(), written.result()
+    used = database.query("SELECT count(*) FROM knowledge_file_uses")[0][0]
+    if isinstance(written.result(), ServiceError):
+        assert (used, _versions(database)) == (0, [])
+    else:
+        assert (used, _versions(database)) == (1, [1])
+
+
+def test_files_are_read_by_those_who_read_the_card(database, plane, base) -> None:
+    file_id = _add(database, plane, base, admins_only=True)["file_id"]
+    card = publish_cards(database.session, ADMIN, base, [_card(file_id, page=3)]).cards[0]
+    [source] = get_card(database.session, OPERATOR, base, card["card_id"])["sources"]
+    assert (source["title"], source["page"], source["can_open"]) == ("prices.pdf", 3, False)
+    with pytest.raises(ServiceError):
+        files.create_file_link(database.session, OPERATOR, base, file_id)
+    files.set_file_access(database.session, ADMIN, base, file_id, admins_only=False)
+    token = files.create_file_link(database.session, OPERATOR, base, file_id)["path"]
+    token = token.rsplit("/", 1)[-1]
+    assert files.open_file_link(database.session, token).filename == "prices.pdf"
+    with pytest.raises(ServiceError):
+        files.open_file_link(database.session, token)
+    held = files.create_file_link(database.session, OPERATOR, base, file_id)["path"]
+    files.set_file_access(database.session, ADMIN, base, file_id, admins_only=True)
+    with pytest.raises(ServiceError):
+        files.open_file_link(database.session, held.rsplit("/", 1)[-1])
+    [listed] = files.list_files(database.session, VIEWER, base)["files"]
+    assert listed["card_count"] == 1
+    [made] = files.file_cards(database.session, ADMIN, base, file_id)["cards"]
+    assert (made["title"], made["version"], made["newer_version"]) == ("Enamel", 1, None)
+
+
+def test_the_same_content_for_administrators_closes_the_stored_file(database, plane, base) -> None:
+    file_id = _add(database, plane, base)["file_id"]
+    publish_cards(database.session, ADMIN, base, [_card(file_id)])
+    held = files.create_file_link(database.session, OPERATOR, base, file_id)["path"]
+    with pytest.raises(ServiceError) as refused:
+        _add(database, plane, base, scope=OPERATOR, admins_only=True)
+    assert refused.value.payload["code"] == "knowledge_file_close_forbidden"
+    again = _add(database, plane, base, admins_only=True)
+    assert (again["file_id"], again["closed_now"]) == (file_id, True)
+    with pytest.raises(ServiceError):
+        files.open_file_link(database.session, held.rsplit("/", 1)[-1])
+    [listed] = files.list_files(database.session, VIEWER, base)["files"]
+    assert (listed["admins_only"], listed["can_open"]) == (True, False)
+    assert _add(database, plane, base, scope=OPERATOR)["admins_only"] is True

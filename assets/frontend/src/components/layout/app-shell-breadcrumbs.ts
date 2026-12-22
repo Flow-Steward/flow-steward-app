@@ -31,6 +31,23 @@ function getSectionSegmentLabels(t: I18nContextValue["t"] = fallbackContext.t) {
     ["projects", t("shell.nav.projects", "Projects")],
     ["builder", t("react.workflows.builder_title", "Builder")],
   ])],
+  ["/knowledge", new Map([
+    ["new", t("react.knowledge.new_card", "New card")],
+    ["edit", t("react.knowledge.edit", "Edit")],
+    ["history", t("react.knowledge.history", "History")],
+    ["import", t("react.knowledge.import", "Import")],
+    ["types", t("react.knowledge.types", "Card types")],
+    ["files", t("react.knowledge.documents", "Documents")],
+    ["types/new", t("react.knowledge.new_type", "New type")],
+    ["relation-kinds", t("react.knowledge.relation_kinds", "Kinds of links")],
+    ["relation-kinds/new", t("react.knowledge.new_relation_kind", "New kind of link")],
+    ["relation-kinds/*", t("react.knowledge.relation_kind_one", "Kind of link")],
+    // "*" stands for an identifier.
+    ["*", t("react.knowledge.base", "Knowledge base")],
+    ["cards/*", t("react.knowledge.card", "Card")],
+    ["drafts/*", t("react.knowledge.draft", "Draft")],
+    ["types/*", t("react.knowledge.entity_type", "Type")],
+  ])],
 ]);
 }
 /** An extension's workflow id, `extension.<install uuid>.<workflow id>`: the workflow id names it. */
@@ -73,10 +90,12 @@ export function breadcrumbsForPath(
       routeLabels.get(parent) ?? humanize(parent.split("/").at(-1) ?? "", t);
     const tail = normalized.slice(parent.length + 1).split("/").filter(Boolean);
     const last = tail.at(-1) ?? "";
+    const sectionLabels = getSectionSegmentLabels(t).get(parent);
+    const known = OPAQUE_SEGMENT.test(last) ? "*" : last;
     const detailLabel =
       getExactChildRouteLabels(t).get(normalized) ??
       ((parent !== "/registry/workflows" || tail.length === 2)
-        ? getSectionSegmentLabels(t).get(parent)?.get(last)
+        ? sectionLabels?.get([...tail.slice(-2, -1), known].join("/")) ?? sectionLabels?.get(known)
         : undefined) ??
       (OPAQUE_SEGMENT.test(last)
         ? t("react.shared.value1_details", "{value1} details", { value1: String(singular(label)) })

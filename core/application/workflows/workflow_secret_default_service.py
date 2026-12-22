@@ -146,6 +146,17 @@ def _guard_revision(expected_revision: int | None, existing: dict[str, Any]) -> 
     return int(expected_revision)
 
 
+#: What a disabled workflow may still wait for: somebody else sets it up, or the author
+#: finishes it later. Enabling and running ask again.
+_READY_BEFORE_RUNNING = frozenset(
+    {
+        "workflow.execution_bindings_missing",
+        "workflow.step_knowledge_base_missing",
+        "workflow.step_knowledge_base_not_allowed",
+    }
+)
+
+
 def normalize_disabled_workflow_validation(
     validation: dict[str, Any] | None,
     *,
@@ -156,9 +167,7 @@ def normalize_disabled_workflow_validation(
         return normalized
     errors = [dict(item) for item in (normalized.get("errors") or []) if isinstance(item, dict)]
     filtered_errors = [
-        issue
-        for issue in errors
-        if _text(issue.get("code")) != "workflow.execution_bindings_missing"
+        issue for issue in errors if _text(issue.get("code")) not in _READY_BEFORE_RUNNING
     ]
     if len(filtered_errors) == len(errors):
         return normalized

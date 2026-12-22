@@ -21,8 +21,17 @@ from core.entrypoints.mcp.server_tool_annotations import (
 )
 from core.entrypoints.mcp.server_tool_scopes import MCP_TOOL_SCOPES
 
-#: Reads that the API serves over POST because they take a document to check.
-_POST_PREVIEWS = {"workflow_draft_validate", "workflow_hook_preview"}
+#: Reads that the API serves over POST: they take a document to check, or a person's
+#: question, which does not belong in a URL and the access log.
+_POST_READS = {
+    "dataset_query_validate",
+    "dataset_query_preview",
+    "workflow_draft_validate",
+    "workflow_hook_preview",
+    "knowledge_file",
+    "knowledge_search",
+    "search",
+}
 
 
 def test_every_tool_is_classified_exactly_once() -> None:
@@ -40,7 +49,7 @@ def test_write_only_hints_apply_to_writes() -> None:
 
 def test_read_only_matches_the_http_method_each_tool_uses() -> None:
     for tool, route in MCP_TOOL_ROUTES.items():
-        if tool in _POST_PREVIEWS:
+        if tool in _POST_READS:
             assert tool in READ_ONLY_TOOLS
             continue
         assert (tool in READ_ONLY_TOOLS) == (route.method == "GET"), (tool, route.method)

@@ -7,6 +7,8 @@ import uuid
 from collections.abc import Callable, Mapping
 from typing import Any, Literal
 
+from core.application.datasets.query_versions import UNAPPROVED_QUERIES_META_KEY
+
 TestRunKind = Literal["workflow", "step"]
 
 
@@ -80,6 +82,9 @@ def _bounded_caller_meta(caller: Mapping[str, Any] | None) -> dict[str, Any]:
         raw = source.get(key)
         if isinstance(raw, (list, tuple, set, frozenset)):
             result[key] = sorted({_text(item) for item in raw if _text(item)})
+    # An administrator in the browser may try a saved query before approving it.
+    if source.get(UNAPPROVED_QUERIES_META_KEY) is True:
+        result[UNAPPROVED_QUERIES_META_KEY] = True
     return result
 
 

@@ -33,8 +33,11 @@ class _DB:
                 "display_name": "Users",
                 "query_language": "sql",
                 "query_definition_jsonb": {"sql": "SELECT id FROM users LIMIT 10"},
+                "legacy_version": 1,
             }
         }
+        #: (query, version) -> the stored version. Version 1 is the query as it was upgraded.
+        self.versions: dict[tuple[str, int], dict] = {}
         self.datasets = {
             "dataset-1": {
                 "dataset_id": "dataset-1",
@@ -74,6 +77,12 @@ class _DB:
 
     def get_dataset_query_template(self, query_template_id: str):
         return self.templates.get(query_template_id)
+
+    def get_dataset_query_version(self, query_template_id: str, version: int):
+        stored = self.versions.get((query_template_id, version))
+        if stored is None and version == 1 and query_template_id in self.templates:
+            stored = {**self.templates[query_template_id], "approved_at": "2026-12-22"}
+        return stored
 
     def get_dataset(self, dataset_id: str):
         return self.datasets.get(dataset_id)
@@ -158,6 +167,36 @@ def test_dataset_query_resolves_required_parameter_from_workflow_input(monkeypat
 
     assert result["ok"] is True
     assert captured["kwargs"]["input_payload"]["params"] == {"project_name": "Flow Steward"}
+
+
+@pytest.mark.parametrize("selector", ["state.period.rows.0.day", "state.period.rows[0].day"])
+def test_dataset_query_takes_a_parameter_from_the_row_of_an_earlier_step(monkeypatch, selector):
+    """A scheduled report reads its date in a first query and passes it on."""
+    from core.application.orchestration.dataset_query_step_runtime import (
+        execute_dataset_query_step,
+    )
+
+    captured = _patch_runtime(monkeypatch)
+    captured["registry"].db_store.templates["query-1"]["params_schema_jsonb"] = {
+        "type": "object",
+        "properties": {"day": {"type": "string"}},
+        "required": ["day"],
+    }
+
+    result = execute_dataset_query_step(
+        step={
+            "override": {
+                "dataset_query": {"query_template_id": "query-1", "params": {"day": selector}}
+            }
+        },
+        state={
+            "job_id": "job-1",
+            "workflow_data": {"period": {"rows": [{"day": "2026-12-22"}]}},
+        },
+    )
+
+    assert result["ok"] is True
+    assert captured["kwargs"]["input_payload"]["params"] == {"day": "2026-12-22"}
 
 
 @pytest.mark.parametrize(

@@ -53,6 +53,7 @@
     "core/application/auth/serve_auth_runtime.py",
     "core/application/canonical_json.py",
     "core/application/datasets/__init__.py",
+    "core/application/datasets/query_versions.py",
     "core/application/datasets/saved_query_binding.py",
     "core/application/datasets/saved_query_errors.py",
     "core/application/datasets/structured_query_contract.py",
@@ -316,6 +317,47 @@
     "core/application/jobs/workflow_wait_event_delivery.py",
     "core/application/jobs/workflow_wait_events.py",
     "core/application/jobs/workflow_wait_projection.py",
+    "core/application/knowledge_base/__init__.py",
+    "core/application/knowledge_base/access.py",
+    "core/application/knowledge_base/background_indexing.py",
+    "core/application/knowledge_base/bases.py",
+    "core/application/knowledge_base/chunking.py",
+    "core/application/knowledge_base/context.py",
+    "core/application/knowledge_base/draft_saving.py",
+    "core/application/knowledge_base/drafts.py",
+    "core/application/knowledge_base/file_sources.py",
+    "core/application/knowledge_base/files.py",
+    "core/application/knowledge_base/following.py",
+    "core/application/knowledge_base/indexing.py",
+    "core/application/knowledge_base/models.py",
+    "core/application/knowledge_base/narrowing.py",
+    "core/application/knowledge_base/postgres.py",
+    "core/application/knowledge_base/postgres_catalog.py",
+    "core/application/knowledge_base/postgres_files.py",
+    "core/application/knowledge_base/postgres_relations.py",
+    "core/application/knowledge_base/postgres_runs.py",
+    "core/application/knowledge_base/postgres_search.py",
+    "core/application/knowledge_base/postgres_types.py",
+    "core/application/knowledge_base/proposals.py",
+    "core/application/knowledge_base/provider_renewal.py",
+    "core/application/knowledge_base/publication.py",
+    "core/application/knowledge_base/queries.py",
+    "core/application/knowledge_base/read_log.py",
+    "core/application/knowledge_base/relation_kinds.py",
+    "core/application/knowledge_base/relations.py",
+    "core/application/knowledge_base/run_access.py",
+    "core/application/knowledge_base/run_actions.py",
+    "core/application/knowledge_base/run_cards.py",
+    "core/application/knowledge_base/run_original.py",
+    "core/application/knowledge_base/schema.py",
+    "core/application/knowledge_base/search.py",
+    "core/application/knowledge_base/semantic.py",
+    "core/application/knowledge_base/snapshots.py",
+    "core/application/knowledge_base/storage.py",
+    "core/application/knowledge_base/system_cards.py",
+    "core/application/knowledge_base/system_standard.py",
+    "core/application/knowledge_base/words.py",
+    "core/application/knowledge_base/workflow_readiness.py",
     "core/application/lifecycle/__init__.py",
     "core/application/lifecycle/backup_service.py",
     "core/application/lifecycle/configuration_models.py",
@@ -562,6 +604,7 @@
     "core/application/orchestration/invoke_workflow_step_node_runtime.py",
     "core/application/orchestration/journal.py",
     "core/application/orchestration/kept_test_output_runtime.py",
+    "core/application/orchestration/knowledge_base_step_runtime.py",
     "core/application/orchestration/message_bus.py",
     "core/application/orchestration/model_provider.py",
     "core/application/orchestration/model_response_text.py",
@@ -656,6 +699,7 @@
     "core/application/registry/db_store_connection_mixin.py",
     "core/application/registry/db_store_contracts_mixin.py",
     "core/application/registry/db_store_dataset_catalog_mixin.py",
+    "core/application/registry/db_store_dataset_query_versions_mixin.py",
     "core/application/registry/db_store_datasets_mixin.py",
     "core/application/registry/db_store_guardrails_mixin.py",
     "core/application/registry/db_store_projected_skills_mixin.py",
@@ -870,6 +914,7 @@
     "core/application/workflows/workflow_hook_release.py",
     "core/application/workflows/workflow_invocation_target.py",
     "core/application/workflows/workflow_kept_test_outputs.py",
+    "core/application/workflows/workflow_knowledge_step.py",
     "core/application/workflows/workflow_knowledge_sync.py",
     "core/application/workflows/workflow_lifecycle_event_sink.py",
     "core/application/workflows/workflow_override_runtime.py",
@@ -952,6 +997,7 @@
     "core/infrastructure/db/job_scope_contract.py",
     "core/infrastructure/db/job_thread_store.py",
     "core/infrastructure/db/job_usage_store.py",
+    "core/infrastructure/db/knowledge_graph_store.py",
     "core/infrastructure/db/logger_dashboard_rollups_mixin.py",
     "core/infrastructure/db/logger_events_dispatch_common.py",
     "core/infrastructure/db/logger_events_dispatch_delivery_attempts_mixin.py",
@@ -1267,6 +1313,10 @@
       "consumer": "core.infrastructure.config.version runtime provenance"
     },
     {
+      "path": "core/application/knowledge_base/standards/v1.yaml",
+      "consumer": "core.application.knowledge_base.system_standard standard of system descriptions"
+    },
+    {
       "path": "core/application/orchestration/prompts/orchestrator_system.md",
       "consumer": "worker-owned orchestration system prompt loading"
     },
@@ -1363,6 +1413,38 @@
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {
+      "path": "db/migrations/20261222100000_knowledge_permissions.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261222110000_knowledge_bases.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261222150000_knowledge_types.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261222150100_knowledge_base_kind.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261222210000_dataset_query_versions.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261222180000_knowledge_relation_kinds.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261222190000_knowledge_in_workflows.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261222200000_knowledge_files.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
       "path": "db/released_migrations.json",
       "consumer": "core.application.tooling.db.upgrade_preflight._released_baselines supported upgrade source ledger"
     },
@@ -1412,6 +1494,10 @@
     },
     {
       "path": "db/schema/001_schema_part_12.sql",
+      "consumer": "core.infrastructure.db.schema_state canonical startup schema fingerprint"
+    },
+    {
+      "path": "db/schema/001_schema_part_13.sql",
       "consumer": "core.infrastructure.db.schema_state canonical startup schema fingerprint"
     },
     {

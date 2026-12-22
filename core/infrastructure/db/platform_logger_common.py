@@ -369,7 +369,7 @@ def _normalize_int_list(value) -> list[str]:
 
 #: Must equal core.application.auth.scope_contracts.EXACT_ONLY_SCOPES; a unit test
 #: compares them. A delegated token never receives these through a wildcard.
-_EXACT_ONLY_SCOPES = frozenset({"secrets:bind", "secrets:write"})
+_EXACT_ONLY_SCOPES = frozenset({"secrets:bind", "secrets:write", "knowledge.publish"})
 
 
 def _scope_granted(scope_set: set[str], required_scope: str) -> bool:

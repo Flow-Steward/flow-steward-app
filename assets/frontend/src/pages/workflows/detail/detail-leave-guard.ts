@@ -16,7 +16,13 @@ import { useI18n } from "@/lib/i18n/useI18n";
  */
 export function useWorkflowLeaveGuard(
   hasUnsavedChanges: boolean,
-  { onNavigate, onDiscard }: { onNavigate?: (pathname: string) => void; onDiscard?: () => void } = {},
+  { onNavigate, onDiscard, title, body }: {
+    onNavigate?: (pathname: string) => void;
+    onDiscard?: () => void;
+    /** The question, when another editor than the builder uses the guard. */
+    title?: string;
+    body?: string;
+  } = {},
 ): ConfirmDialogState {
   const { t } = useI18n();
   const onNavigateRef = useRef(onNavigate);
@@ -38,8 +44,8 @@ export function useWorkflowLeaveGuard(
   }, [hasUnsavedChanges]);
   return {
     open: blocker.state === "blocked",
-    title: t("react.workflows.leave_builder_title", "Leave the builder?"),
-    body: t("react.workflows.leave_builder_unsaved", "Unapplied structure and unsaved parameters will be lost."),
+    title: title ?? t("react.workflows.leave_builder_title", "Leave the builder?"),
+    body: body ?? t("react.workflows.leave_builder_unsaved", "Unapplied structure and unsaved parameters will be lost."),
     cancelLabel: t("react.workflows.leave_builder_stay", "Stay"),
     confirmLabel: t("react.workflows.leave_and_discard", "Leave and discard"),
     onCancel: () => {

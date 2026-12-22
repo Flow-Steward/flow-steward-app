@@ -79,10 +79,27 @@ class DatasetQueryTemplateSave(BaseModel):
     output_schema_jsonb: dict = Field(default_factory=dict)
     validation_result_jsonb: dict = Field(default_factory=dict)
     enabled: bool = True
-    version: int = 1
+    #: What the figures mean, in words; None leaves the saved one.
+    explanation: dict | None = None
+    #: The knowledge cards the query relies on: base_id, card_id and, if known, revision.
+    knowledge_cards: list[dict] | None = None
 
 
 class DatasetQueryTemplateAction(BaseModel):
+    project_id: str | None = None
+    #: The saved version to check or try; the latest one when absent.
+    version: int | None = Field(default=None, ge=1)
+    params: dict = Field(default_factory=dict)
+    row_limit: int = 100
+
+
+class UnsavedDatasetQueryAction(BaseModel):
+    """Check or try a query before it is saved."""
+
+    dataset_id: str
+    query_language: str = "sql"
+    query_definition_jsonb: dict = Field(default_factory=dict)
+    params_schema_jsonb: dict = Field(default_factory=dict)
     project_id: str | None = None
     params: dict = Field(default_factory=dict)
     row_limit: int = 100

@@ -231,7 +231,8 @@ CREATE TABLE public.dataset_query_templates (
     approved_by text DEFAULT ''::text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    deleted_at timestamp with time zone
+    deleted_at timestamp with time zone,
+    legacy_version integer
 );
 
 
@@ -627,7 +628,7 @@ CREATE TABLE public.registry_workflow_steps (
     CONSTRAINT registry_workflow_steps_one_owner_check CHECK (((group_id IS NULL) OR (for_each_id IS NULL))),
     CONSTRAINT registry_workflow_steps_lane_id_nonblank_check CHECK (((lane_id IS NULL) OR (btrim(lane_id) <> ''::text))),
     CONSTRAINT registry_workflow_steps_step_id_nonblank_check CHECK ((btrim(step_id) <> ''::text)),
-    CONSTRAINT registry_workflow_steps_step_kind_check CHECK ((step_kind = ANY (ARRAY['agent'::text, 'connector'::text, 'invoke_workflow'::text, 'if'::text, 'switch'::text, 'stop_success'::text, 'stop_fail'::text, 'set_variable'::text, 'batch'::text, 'break'::text, 'continue'::text, 'collect'::text, 'http_request'::text, 'dataset_query'::text, 'transform'::text, 'tabular_feed'::text, 'file_from_base64'::text, 'template'::text, 'approval'::text, 'wait'::text])))
+    CONSTRAINT registry_workflow_steps_step_kind_check CHECK ((step_kind = ANY (ARRAY['agent'::text, 'connector'::text, 'invoke_workflow'::text, 'if'::text, 'switch'::text, 'stop_success'::text, 'stop_fail'::text, 'set_variable'::text, 'batch'::text, 'break'::text, 'continue'::text, 'collect'::text, 'http_request'::text, 'dataset_query'::text, 'transform'::text, 'tabular_feed'::text, 'knowledge_base'::text, 'file_from_base64'::text, 'template'::text, 'approval'::text, 'wait'::text])))
 );
 
 

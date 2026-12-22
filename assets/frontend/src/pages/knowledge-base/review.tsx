@@ -1,0 +1,247 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate } from "react-router";
+
+import { ConfirmActionDialog } from "@/components/shared/confirm-action-dialog";
+import { DsAlert, DsDialog, DsSelect, DsTable, type DsTableColumn } from "@/components/shared/design-system";
+import { Button } from "@/components/ui/button";
+import { useI18n } from "@/lib/i18n/useI18n";
+import { formatUserDateTime, useUserTimezone } from "@/lib/time/user-timezone";
+import { ignoreAsyncResult } from "@/lib/utils/async";
+import {
+  fetchReview,
+  fetchUnanswered,
+  forgetQuestion,
+  publishDraft,
+  resolveReports,
+  type CardReport,
+  type DraftSummary,
+  type KnowledgeBase,
+  type Question,
+} from "@/pages/knowledge-base/api";
+import { authorName, basePath, cardPath, draftPath, errorText } from "@/pages/knowledge-base/labels";
+
+/** What opens the editor for a question the base could not answer. */
+export type NewCardState = { question?: { id: string; text: string } };
+
+/** Drafts sent for review. It is on the page only while something waits. */
+function WaitingDrafts({ drafts }: Readonly<{ drafts: DraftSummary[] }>) {
+  const { t } = useI18n();
+  const timezone = useUserTimezone();
+  const queryClient = useQueryClient();
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [asking, setAsking] = useState(false);
+  const chosen = drafts.filter((draft) => selected.has(draft.id));
+  const publish = useMutation({
+    mutationFn: async () => {
+      const failed: { title: string; reason: string }[] = [];
+      for (const draft of chosen) {
+        try {
+          await publishDraft(draft.base_id, draft.id, draft.revision);
+        } catch (error) {
+          failed.push({ title: draft.first_title, reason: errorText(error, t) });
+        }
+      }
+      return failed;
+    },
+    onSettled: async () => {
+      setAsking(false);
+      setSelected(new Set());
+      await queryClient.invalidateQueries({ queryKey: ["knowledge"] });
+    },
+  });
+  const columns: DsTableColumn<DraftSummary>[] = [
+    {
+      key: "title",
+      header: t("react.knowledge.draft", "Draft"),
+      cell: (draft) => (
+        <Link className="fs-link" to={draftPath(draft.base_id, draft.id)}>
+          {draft.card_count > 1
+            ? t("react.knowledge.first_and_more", "{title} and {count} more", { title: draft.first_title, count: draft.card_count - 1 })
+            : draft.first_title || t("react.knowledge.untitled", "Untitled")}
+        </Link>
+      ),
+    },
+    { key: "base", header: t("react.knowledge.base", "Knowledge base"), cell: (draft) => draft.base_name },
+    {
+      key: "author",
+      header: t("react.knowledge.author", "Author"),
+      cell: (draft) => (draft.arrived_via === "mcp" ? t("react.knowledge.author_assistant", "{name} through an assistant", { name: draft.author }) : authorName(draft.author, t)),
+    },
+    { key: "updated", header: t("react.knowledge.updated", "Updated"), cell: (draft) => formatUserDateTime(draft.updated_at, timezone) },
+  ];
+  const title = t("react.knowledge.waiting", "Waiting for review ({count})", { count: drafts.length });
+  return (
+    <article className="fs-card fs-table-card fs-knowledge-table">
+      <header className="fs-card-header"><h2 className="fs-card-title">{title}</h2></header>
+      <DsTable
+        ariaLabel={title}
+        columns={columns}
+        onSelectionChange={setSelected}
+        rowKey={(draft) => draft.id}
+        rows={drafts}
+        selectable
+        selectedKeys={selected}
+        selectionLabel={(draft) => t("react.knowledge.select", "Select {name}", { name: draft.first_title })}
+      />
+      {chosen.length ? (
+        <footer className="fs-card-footer">
+          <Button onClick={() => setAsking(true)} type="button">{t("react.knowledge.publish_selected", "Publish selected ({count})", { count: chosen.length })}</Button>
+        </footer>
+      ) : null}
+      {publish.data?.length ? (
+        <DsAlert title={t("react.knowledge.some_not_published", "Some drafts were not published")} tone="warning">
+          <ul>{publish.data.map((failure) => <li key={failure.title}>{failure.title}: {failure.reason}</li>)}</ul>
+        </DsAlert>
+      ) : null}
+      <ConfirmActionDialog
+        confirmLabel={t("react.knowledge.publish", "Publish")}
+        confirmTone="primary"
+        consequence={t("react.knowledge.publish_selected_consequence", "Everyone who can read these knowledge bases will see the new text at once.")}
+        eyebrow={t("react.knowledge.title", "Company knowledge")}
+        irreversible={false}
+        objects={chosen.map((draft) => draft.first_title)}
+        onCancel={() => setAsking(false)}
+        onConfirm={() => publish.mutate()}
+        open={asking}
+        pending={publish.isPending}
+        pendingLabel={t("react.knowledge.publishing", "Publishing…")}
+        title={t("react.knowledge.publish_selected_question", "Publish {count} drafts?", { count: chosen.length })}
+      />
+    </article>
+  );
+}
+
+function ReportedErrors({ reports }: Readonly<{ reports: CardReport[] }>) {
+  const { t } = useI18n();
+  const queryClient = useQueryClient();
+  const resolve = useMutation({
+    mutationFn: (report: CardReport) => resolveReports(report.base_id, report.card_id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["knowledge", "review"] }),
+  });
+  const title = t("react.knowledge.reports", "Reported errors ({count})", { count: reports.length });
+  const columns: DsTableColumn<CardReport>[] = [
+    { key: "card", header: t("react.knowledge.card", "Card"), cell: (report) => <Link className="fs-link" to={cardPath(report.base_id, report.card_id)}>{report.title}</Link> },
+    { key: "message", header: t("react.knowledge.what_is_wrong", "What is wrong"), cell: (report) => report.message },
+    { key: "by", header: t("react.knowledge.reported_by", "Reported by"), cell: (report) => report.reported_by },
+    {
+      key: "actions",
+      header: "",
+      ariaLabel: t("react.knowledge.actions", "Actions"),
+      cell: (report) => (
+        <Button disabled={resolve.isPending} onClick={() => resolve.mutate(report)} size="sm" type="button" variant="secondary">
+          {t("react.knowledge.resolved", "Resolved")}
+        </Button>
+      ),
+    },
+  ];
+  return (
+    <article className="fs-card fs-table-card fs-knowledge-table">
+      <header className="fs-card-header"><h2 className="fs-card-title">{title}</h2></header>
+      <DsTable ariaLabel={title} columns={columns} rowKey={(report) => report.id} rows={reports} />
+    </article>
+  );
+}
+
+/** An assistant may try many words for one question, so only the most frequent are open. */
+const FIRST_QUESTIONS = 5;
+
+function QuestionTable({ questions, bases }: Readonly<{ questions: Question[]; bases: KnowledgeBase[] }>) {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [choosing, setChoosing] = useState<Question | null>(null);
+  const [baseId, setBaseId] = useState("");
+  const [all, setAll] = useState(false);
+  const forget = useMutation({
+    mutationFn: forgetQuestion,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["knowledge", "unanswered"] }),
+  });
+  const create = (question: Question, target: string) => {
+    // The question travels in the page's state, not in its address.
+    const state: NewCardState = { question: { id: question.id, text: question.question } };
+    ignoreAsyncResult(navigate(`${basePath(target)}/cards/new`, { state }));
+  };
+  const title = t("react.knowledge.unanswered", "Questions without an answer ({count})", { count: questions.length });
+  const columns: DsTableColumn<Question>[] = [
+    { key: "question", header: t("react.knowledge.question", "Question"), cell: (row) => row.question },
+    { key: "times", header: t("react.knowledge.asked", "Asked"), align: "right", cell: (row) => row.times },
+    {
+      key: "actions",
+      header: "",
+      ariaLabel: t("react.knowledge.actions", "Actions"),
+      cell: (row) => (
+        <span className="fs-knowledge-actions">
+          <Button
+            disabled={!bases.length}
+            onClick={() => {
+              if (bases.length === 1) create(row, bases[0].id);
+              else setChoosing(row);
+            }}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            {t("react.knowledge.create_card", "Create card")}
+          </Button>
+          <Button disabled={forget.isPending} onClick={() => forget.mutate(row.id)} size="sm" type="button" variant="ghost">
+            {t("react.knowledge.dismiss", "Dismiss")}
+          </Button>
+        </span>
+      ),
+    },
+  ];
+  return (
+    <article className="fs-card fs-table-card fs-knowledge-table">
+      <header className="fs-card-header">
+        <h2 className="fs-card-title">{title}</h2>
+        <p className="fs-card-description">{t("react.knowledge.unanswered_detail", "What people and assistants asked in the last 30 days and no card or workflow could answer.")}</p>
+      </header>
+      <DsTable ariaLabel={title} columns={columns} rowKey={(row) => row.id} rows={all ? questions : questions.slice(0, FIRST_QUESTIONS)} />
+      {questions.length > FIRST_QUESTIONS && !all ? (
+        <div className="fs-table-toolbar">
+          <Button onClick={() => setAll(true)} size="sm" type="button" variant="ghost">{t("react.knowledge.show_all", "Show all")}</Button>
+        </div>
+      ) : null}
+      <DsDialog
+        description={choosing?.question ?? ""}
+        eyebrow={t("react.knowledge.title", "Company knowledge")}
+        footer={
+          <>
+            <Button onClick={() => setChoosing(null)} type="button" variant="secondary">{t("react.knowledge.cancel", "Cancel")}</Button>
+            <Button disabled={!baseId} onClick={() => choosing && create(choosing, baseId)} type="button">{t("react.knowledge.create_card", "Create card")}</Button>
+          </>
+        }
+        onClose={() => setChoosing(null)}
+        open={Boolean(choosing)}
+        title={t("react.knowledge.choose_base", "Where should the card go?")}
+      >
+        <DsSelect
+          ariaLabel={t("react.knowledge.base", "Knowledge base")}
+          onChange={setBaseId}
+          options={bases.map((base) => ({ value: base.id, label: base.name }))}
+          placeholder={t("react.knowledge.base", "Knowledge base")}
+          value={baseId}
+        />
+      </DsDialog>
+    </article>
+  );
+}
+
+/** What waits for an administrator's decision. Each part is shown only while it has rows. */
+export function AdministratorQueue() {
+  const review = useQuery({ queryKey: ["knowledge", "review"], queryFn: fetchReview });
+  return (
+    <>
+      {review.data?.drafts.length ? <WaitingDrafts drafts={review.data.drafts} /> : null}
+      {review.data?.reports.length ? <ReportedErrors reports={review.data.reports} /> : null}
+    </>
+  );
+}
+
+/** What was asked and not found: a hint which card to write next. */
+export function UnansweredQuestions({ bases }: Readonly<{ bases: KnowledgeBase[] }>) {
+  const query = useQuery({ queryKey: ["knowledge", "unanswered"], queryFn: fetchUnanswered });
+  if (!query.data?.questions.length) return null;
+  return <QuestionTable bases={bases.filter((base) => base.status === "active" && !base.read_only)} questions={query.data.questions} />;
+}

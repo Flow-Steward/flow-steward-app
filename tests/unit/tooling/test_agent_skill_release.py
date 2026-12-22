@@ -165,6 +165,8 @@ def test_build_refuses_a_drifted_tree_and_a_used_output(tmp_path: Path) -> None:
     icon = tree / icon_source
     icon.parent.mkdir(parents=True)
     shutil.copy2(ROOT / icon_source, icon)
+    knowledge = "core/application/knowledge_base"
+    shutil.copytree(ROOT / knowledge, tree / knowledge)
     used = tmp_path / "used"
     used.mkdir()
     (used / "old.zip").write_bytes(b"x")

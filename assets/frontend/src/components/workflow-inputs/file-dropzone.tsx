@@ -28,6 +28,7 @@ function draggingFiles(event: DragEvent): boolean {
 export function FileDropzone({
   files,
   onFiles,
+  onFolder,
   multiple,
   disabled,
   required,
@@ -42,6 +43,8 @@ export function FileDropzone({
 }: Readonly<{
   files: readonly File[];
   onFiles: (files: File[]) => void;
+  /** Offers to choose a whole folder as well; its files know their path in it. */
+  onFolder?: (files: File[]) => void;
   multiple: boolean;
   disabled?: boolean;
   required?: boolean;
@@ -120,6 +123,25 @@ export function FileDropzone({
                 type="file"
               />
             </label>
+            {onFolder ? (
+              <>
+                {" "}{t("react.file_dropzone.or", "or")}{" "}
+                <label className="fs-dropzone-pick" data-hidden={over ? "true" : undefined}>
+                  {t("react.file_dropzone.choose_folder", "choose a folder")}
+                  <input
+                    className="fs-sr-only"
+                    disabled={disabled}
+                    onChange={(event) => {
+                      const chosen = Array.from(event.target.files ?? []);
+                      event.target.value = "";
+                      if (chosen.length) onFolder(chosen);
+                    }}
+                    ref={(input) => input?.setAttribute("webkitdirectory", "")}
+                    type="file"
+                  />
+                </label>
+              </>
+            ) : null}
           </span>
           {hint ? <span className="fs-dropzone-hint">{hint}</span> : null}
         </span>

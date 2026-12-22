@@ -8,7 +8,7 @@ describe("workflow family appearance", () => {
   it("keeps every card neutral while sharing icon colors within families", () => {
     const families = [
       ["agent", "connector", "invoke_workflow", "http_request"],
-      ["dataset_query", "set_variable", "transform", "tabular_feed", "file_from_base64", "template"],
+      ["dataset_query", "set_variable", "transform", "tabular_feed", "file_from_base64", "template", "knowledge_base"],
       ["if", "switch", "for_each", "batch", "approval", "wait"],
     ];
     for (const kinds of families) {

@@ -38,6 +38,14 @@ class ModelProviderDiscoveryRequest(BaseModel):
     provider_id: str = Field(default="", max_length=128)
 
 
+class EmbeddingProviderRequest(BaseModel):
+    """The provider that builds search vectors; empty turns semantic search off."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    provider_id: str = Field(max_length=128)
+
+
 class ModelProviderDiscoveryOption(BaseModel):
     model_id: str
     label: str
@@ -105,6 +113,34 @@ def create_api_model_providers_router(
             return api_error_response(e)
         response.headers["Cache-Control"] = "no-store"
         return {"models": models}
+
+    # Registered before "/{provider_id}", which would take "embedding" as an ID.
+    @router.get("/api/model-providers/embedding")
+    async def api_get_embedding_settings(request: Request):
+        try:
+            result = await asyncio.to_thread(
+                model_provider_command_service().get_embedding_settings,
+                scope=request_scope(request),
+            )
+        except ServiceError as e:
+            return service_error_response(e)
+        except Exception as e:
+            return api_error_response(e)
+        return JSONResponse(result)
+
+    @router.put("/api/model-providers/embedding")
+    async def api_select_embedding_provider(request: Request, body: EmbeddingProviderRequest):
+        try:
+            result = await asyncio.to_thread(
+                model_provider_command_service().select_embedding_provider,
+                body.provider_id,
+                scope=request_scope(request),
+            )
+        except ServiceError as e:
+            return service_error_response(e)
+        except Exception as e:
+            return api_error_response(e)
+        return JSONResponse(result)
 
     @router.put("/api/model-providers/{provider_id}")
     async def api_update_model_provider(

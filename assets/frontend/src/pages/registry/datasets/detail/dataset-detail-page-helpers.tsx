@@ -3,6 +3,7 @@ import { fallbackContext, type I18nContextValue } from "@/lib/i18n/context";
 import { DsBadge, RowActionMenu, type DsTableColumn } from "@/components/shared/design-system";
 
 import { type DatasetQueryTemplate } from "@/pages/registry/datasets/api";
+import { QueryApprovalBadge } from "./query-approval-badge";
 
 export type DatasetTabKey = "dataset" | "saved-queries";
 
@@ -31,6 +32,7 @@ export type SavedQueryColumnActions = Readonly<{
   openEdit: (query: DatasetQueryTemplate) => void;
   openPreview: (query: DatasetQueryTemplate, mode?: QueryPreviewDraft["mode"]) => void;
   requestDelete: (query: DatasetQueryTemplate) => void;
+  openVersions: (query: DatasetQueryTemplate) => void;
   setRowMenuOpen: (query: DatasetQueryTemplate, label: string, open: boolean) => void;
   toggleQuery: (queryTemplateId: string) => void;
 }>;
@@ -53,6 +55,11 @@ export function buildSavedQueryColumns(
     },
     { key: "query_language", header: t("react.registry.display_query_language", "Language"), cell: (row) => row.query_language },
     { key: "version", header: t("registry.data_contracts.column.version", "Version"), align: "right", cell: (row) => row.version },
+    {
+      key: "approved",
+      header: t("react.registry.query_approval", "Approval"),
+      cell: (row) => <QueryApprovalBadge query={row} t={t} />,
+    },
     {
       key: "enabled",
       header: t("extensions.runtime.status", "Status"),
@@ -101,6 +108,14 @@ export function buildSavedQueryColumns(
                 role="menuitem"
                 type="button"
               >{t("react.registry.validate", "Validate")}</button>
+              {!isInstallOwned(row) && row.versioned_by !== "extension" ? <button
+                onClick={() => {
+                  actions.closeRowMenu();
+                  actions.openVersions(row);
+                }}
+                role="menuitem"
+                type="button"
+              >{t("react.registry.query_versions", "Versions and approval")}</button> : null}
               {!isInstallOwned(row) ? <button
                 onClick={() => {
                   actions.closeRowMenu();

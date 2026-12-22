@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import {
   Activity,
+  BookOpen,
   Bot,
   Database,
   FileCode2,
@@ -53,6 +54,7 @@ import {
 import { AppShellSidebar } from "@/components/layout/app-shell-sidebar";
 import {
   buildProjectSectionNavigation,
+  withKnowledge,
 } from "@/components/layout/project-section-navigation";
 import { fetchOperatorSections } from "@/pages/operator/api";
 import { queryKeys } from "@/lib/query/keys";
@@ -73,6 +75,7 @@ import {
   shouldRefreshApprovalsFromEvent,
   type AwaitingApprovalJob,
   type GlobalSearchItem,
+  type NavEntry,
   type NavSection,
   type WorkspaceOption,
 } from "@/components/layout/app-shell-helpers";
@@ -395,6 +398,11 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
     })
     .filter((section) => section.items.length > 0);
 
+  // ADR 0086: administrators find it under Main, operators and viewers with their sections.
+  const knowledgeEntry = useMemo<NavEntry>(
+    () => ({ key: "knowledge", to: "/knowledge", label: t("react.knowledge.title", "Company knowledge"), icon: BookOpen }),
+    [t],
+  );
   const mainSection: NavSection = {
     key: "main",
     label: t("shell.nav.main", "Main"),
@@ -417,6 +425,7 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
         label: t("shell.nav.jobs", "Jobs"),
         icon: Network,
       },
+      knowledgeEntry,
     ],
   };
 
@@ -544,13 +553,17 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
     () =>
       sectionsView
         ? [
-            ...buildProjectSectionNavigation(sectionNavigationQuery.data ?? [], {
-              singleLabel: t("react.operator.menu", "Sections"),
-            }),
+            ...withKnowledge(
+              buildProjectSectionNavigation(sectionNavigationQuery.data ?? [], {
+                singleLabel: t("react.operator.menu", "Sections"),
+              }),
+              knowledgeEntry,
+              t("react.operator.menu", "Sections"),
+            ),
             ...(operatorSettingsSection ? [operatorSettingsSection] : []),
           ]
         : adminSidebarSections,
-    [sectionsView, sectionNavigationQuery.data, t, operatorSettingsSection, adminSidebarSections],
+    [sectionsView, sectionNavigationQuery.data, t, operatorSettingsSection, adminSidebarSections, knowledgeEntry],
   );
   const routeLabels = useMemo(
     () => {

@@ -18,8 +18,10 @@ vi.mock("@/pages/settings/shared/api", () => ({
   createModelProvider: vi.fn(),
   deleteModelProvider: vi.fn(),
   discoverModelProviderModels: vi.fn(),
+  fetchEmbeddingSettings: vi.fn().mockResolvedValue({ model: "", provider_id: "", providers: [], status: "off" }),
   fetchModelProvidersCollection: vi.fn(),
   reverifyModelProvider: vi.fn(),
+  selectEmbeddingProvider: vi.fn(),
   updateModelProvider: vi.fn(),
 }));
 

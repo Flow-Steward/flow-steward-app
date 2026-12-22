@@ -28,6 +28,14 @@ class MemoryJobStoreMixin:
             [_db_scope_id(job_id)],
         )
 
+    def job_read_knowledge(self, *, job_id: ScopeId) -> bool:
+        """Whether the run, or a run it invoked, read a company knowledge base."""
+        return bool(
+            self._fetchone(
+                "SELECT 1 AS found FROM knowledge_runs WHERE job_id = %s", [_db_scope_id(job_id)]
+            )
+        )
+
     def load_job_agent_messages(self, *, job_id: ScopeId, limit: int = 200) -> list[dict[str, Any]]:
         return self._fetchall(
             """

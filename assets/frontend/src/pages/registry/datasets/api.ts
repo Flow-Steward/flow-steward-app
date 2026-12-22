@@ -134,14 +134,55 @@ export type DatasetQueryTemplate = {
   params_schema_jsonb?: Record<string, unknown>;
   output_schema_jsonb?: Record<string, unknown>;
   validation_result_jsonb?: Record<string, unknown>;
+  explanation_jsonb?: QueryExplanation;
   enabled: boolean;
+  /** The latest saved version and the newest one a workflow may run. */
   version: number;
+  approved?: boolean;
+  approved_version?: number | null;
+  /** "extension": the query is versioned by its extension's release and steps name no number. */
+  versioned_by?: "query" | "extension";
+  /** A knowledge card the query relies on changed since the query was checked. */
+  needs_check?: boolean;
   created_at?: string;
   updated_at?: string;
 };
 
-export type DatasetQueryTemplatePayload = Omit<DatasetQueryTemplate, "query_template_id" | "source_install_id" | "source_release_id"> & {
+export type QueryExplanation = Partial<
+  Record<"measure" | "period" | "time_zone" | "exclusions" | "system" | "control_figure", string>
+>;
+
+export type QueryKnowledgeCard = {
+  base_id: string;
+  card_id: string;
+  title: string;
+  status: "current" | "changed" | "withdrawn";
+  path: string;
+};
+
+export type DatasetQueryVersion = {
+  version: number;
+  query_language: string;
+  query_definition_jsonb: Record<string, unknown>;
+  params_schema_jsonb: Record<string, unknown>;
+  output_schema_jsonb: Record<string, unknown>;
+  explanation_jsonb: QueryExplanation;
+  knowledge_cards: QueryKnowledgeCard[];
+  needs_check: boolean;
+  created_at?: string | null;
+  created_by: string;
+  approved: boolean;
+  approved_at?: string | null;
+  approved_by?: string | null;
+};
+
+export type DatasetQueryTemplatePayload = Omit<
+  DatasetQueryTemplate,
+  | "query_template_id" | "source_install_id" | "source_release_id" | "explanation_jsonb"
+  | "version" | "approved" | "approved_version" | "versioned_by" | "needs_check"
+> & {
   query_template_id?: string;
+  explanation?: QueryExplanation;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -352,6 +393,11 @@ function normalizeQueryTemplate(row: Record<string, unknown>): DatasetQueryTempl
     validation_result_jsonb: isRecord(row.validation_result_jsonb) ? row.validation_result_jsonb : {},
     enabled: row.enabled === undefined ? true : Boolean(row.enabled),
     version: Number(row.version || 1),
+    explanation_jsonb: isRecord(row.explanation_jsonb) ? row.explanation_jsonb as QueryExplanation : {},
+    approved: Boolean(row.approved),
+    approved_version: row.approved_version ? Number(row.approved_version) : null,
+    versioned_by: row.versioned_by === "extension" ? "extension" : "query",
+    needs_check: Boolean(row.needs_check),
     created_at: firstStringFromUnknownValue([row.created_at, ""]),
     updated_at: firstStringFromUnknownValue([row.updated_at, ""]),
   };
@@ -546,13 +592,28 @@ export async function previewDatasetQueryTemplate(
   params = {},
   rowLimit = 100,
   projectId?: string | null,
+  version?: number,
 ) {
   return fetchJson<unknown>(
     `/api/datasets/query-templates/${encodeURIComponent(queryTemplateId)}/preview`,
     {
       method: "POST",
-      body: JSON.stringify({ params, row_limit: rowLimit, ...(projectId ? { project_id: projectId } : {}) }),
+      body: JSON.stringify({ params, row_limit: rowLimit, ...(projectId ? { project_id: projectId } : {}), ...(version ? { version } : {}) }),
     },
+  );
+}
+
+export async function fetchDatasetQueryVersions(queryTemplateId: string): Promise<DatasetQueryVersion[]> {
+  const payload = await fetchJson<{ versions?: DatasetQueryVersion[] }>(
+    `/api/datasets/query-templates/${encodeURIComponent(queryTemplateId)}/versions`,
+  );
+  return payload.versions || [];
+}
+
+export async function approveDatasetQueryVersion(queryTemplateId: string, version: number) {
+  return fetchJson<unknown>(
+    `/api/datasets/query-templates/${encodeURIComponent(queryTemplateId)}/versions/${version}/approve`,
+    { method: "POST" },
   );
 }
 

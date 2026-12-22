@@ -96,6 +96,7 @@ def execute_step_node(
         STEP_KIND_DATASET_QUERY,
         STEP_KIND_FILE_FROM_BASE64,
         STEP_KIND_HTTP_REQUEST,
+        STEP_KIND_KNOWLEDGE_BASE,
         STEP_KIND_TABULAR_FEED,
         STEP_KIND_TEMPLATE,
         STEP_KIND_TRANSFORM,
@@ -745,6 +746,47 @@ def execute_step_node(
                 **state_updates,
                 **summary_metadata,
             },
+            errors=None if ok else result.get("errors"),
+        )
+        return {**state_updates, **message_update}
+
+    if step_kind == STEP_KIND_KNOWLEDGE_BASE:
+        from core.application.orchestration.knowledge_base_step_runtime import (
+            execute_knowledge_base_step,
+            step_summary,
+        )
+
+        config = _to_object(_to_object(step.get("override")).get(STEP_KIND_KNOWLEDGE_BASE))
+        result = execute_knowledge_base_step(
+            config,
+            dict(state or {}),
+            step_id=current.step_id,
+            step_execution_id=current.step_execution_id,
+        )
+        ok = bool(result.get("ok"))
+        target = str(config.get("result_target") or "").strip()
+        state_updates = {}
+        if ok and target:
+            _set_path(state_updates, dict(state or {}), target, result["result"])
+        artifacts = {
+            "input_payload": step_io_payload(
+                {key: value for key, value in config.items() if key != "result_target"}
+            ),
+            STEP_KIND_KNOWLEDGE_BASE: _compact_deterministic_result(
+                result, result_target=target, result_key="result"
+            ),
+            "result_target": target,
+            "_state_patch": state_updates,
+            **state_updates,
+        }
+        if ok:
+            artifacts["output_payload"] = step_io_payload(result["result"])
+        else:
+            artifacts["error"] = "knowledge_base_failed"
+        message_update = _append_step_message(
+            status="pass" if ok else "fail",
+            summary=step_summary(result),
+            artifacts=artifacts,
             errors=None if ok else result.get("errors"),
         )
         return {**state_updates, **message_update}

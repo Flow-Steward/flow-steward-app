@@ -14,8 +14,9 @@ address, a token or any other credential. Neither package stores data.
 
 - **Reads**: the agent reads what your own self-hosted Flow Steward
   installation returns through its MCP server: projects, workflows, agents,
-  skills, runs, run results, errors, approvals and reports. These can contain
-  personal data that your automations process. Your access token limits what
+  skills, runs, run results, errors, approvals and reports, and the cards and
+  original documents of your knowledge bases. These can contain personal data
+  that your automations process or your documents hold. Your access token limits what
   is returned.
 - **Where it goes**: from your Flow Steward installation to the AI client you
   use, as part of your conversation. The package adds no other destination.
@@ -30,13 +31,17 @@ address, a token or any other credential. Neither package stores data.
   An issue can carry the System Diagnostics report of your installation, which
   Flow Steward redacts and which you review before attaching.
 - **Changes**: creating, changing, enabling and running workflows, agents and
-  skills happen in your installation, only when you ask and only within your
+  skills, saving drafts of knowledge cards and storing a document you give the
+  agent happen in your installation, only when you ask and only within your
   token's permissions.
 
 ## Developer
 
 - **Reads**: files in your local Flow Steward checkout and extension folders,
-  and the output of the Flow Steward CLI, Git and Docker on your computer.
+  and the output of the Flow Steward CLI, Git and Docker on your computer. To
+  describe a system, the sources of that system which you name: code, a schema
+  export, documents or an API description. The skill asks for no password and
+  no data rows, and writes only the description, into a folder on your computer.
 - **Where it goes**: to the AI client you use, as part of your conversation.
 - **GitHub**: only on your request, the agent pushes branches, opens pull
   requests in `Flow-Steward/flow-steward-app`, creates extension releases and

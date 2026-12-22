@@ -1640,6 +1640,10 @@ class TestRegistryDatasetColumnCompatibility:
         db.get_dataset_query_template.return_value = {
             "query_template_id": "query-1",
             "enabled": True,
+            "legacy_version": 1,
+        }
+        db.get_dataset_query_version.return_value = {
+            "approved_at": "2026-12-22T00:00:00Z",
             "params_schema_jsonb": {
                 "type": "object",
                 "properties": {"project_name": {"type": "string"}},

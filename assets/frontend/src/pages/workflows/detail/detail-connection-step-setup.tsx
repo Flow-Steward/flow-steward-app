@@ -26,6 +26,8 @@ import { carryConnectorInputMapping } from "./detail-connector-input-carry";
 import { HttpMapField, HttpStatusesField, HttpValueField } from "./detail-http-request-value-fields";
 import { HttpAuthSecretField } from "./detail-http-auth-secret";
 import type { WorkflowInterfaceFieldDraft } from "./detail-interface";
+import { DatasetQueryVersionNotice } from "./dataset-query-version";
+import { stepQueryVersion, versionForStep } from "./dataset-query-version-model";
 import { httpReadinessDisplay, type HttpField } from "./detail-http-request-fields";
 import { useHttpRequestIntent, type HttpFieldFeedback } from "./detail-http-request-intent";
 import { numericDraftFromInput, numericInputValue, stepNumericFieldErrors } from "./detail-step-numeric-fields";
@@ -444,17 +446,21 @@ export function DatasetQueryStepSetup({ ctx, inputClass }: Readonly<{ ctx: Workf
   const {
     datasetQueryTemplateOptions,
     datasetQueryTemplatesQuery,
+    datasetQueryVersions,
     datasetResultTargetListId,
     renderWorkflowVariableInput,
     replaceStepKindConfigField,
     selectedDatasetQueryTemplate,
     stepKindConfig,
+    updateStepKindConfig,
   } = ctx;
+  const stepVersion = stepQueryVersion(selectedDatasetQueryTemplate, datasetQueryVersions, stepKindConfig.query_version);
   const templatesLoaderShown = useLoaderDelay(Boolean(datasetQueryTemplatesQuery.isLoading));
   const errors = stepNumericFieldErrors("dataset_query", stepKindConfig, t);
 
       const parameterSchema = objectOrEmpty(
-        selectedDatasetQueryTemplate.params_schema_jsonb ||
+        stepVersion.paramsSchema ||
+          selectedDatasetQueryTemplate.params_schema_jsonb ||
           selectedDatasetQueryTemplate.param_schema_jsonb ||
           selectedDatasetQueryTemplate.params_schema,
       );
@@ -476,17 +482,26 @@ export function DatasetQueryStepSetup({ ctx, inputClass }: Readonly<{ ctx: Workf
               className="mt-1"
               required
               onChange={(nextValue) =>
-                replaceStepKindConfigField(
-                  "dataset_query",
-                  "query_template_id",
-                  nextValue,
-                )}
+                updateStepKindConfig("dataset_query", {
+                  query_template_id: nextValue,
+                  query_version: versionForStep(
+                    listFromUnknown(datasetQueryTemplatesQuery.data).find(
+                      (row) => textOrEmpty(row.query_template_id) === nextValue,
+                    ),
+                  ),
+                })}
               value={textOrEmpty(stepKindConfig.query_template_id)}
               options={[({ value: "", label: t("react.workflows.choose_saved_query", "Choose saved query") }), ...datasetQueryTemplateOptions.map((option: { label: string; value: string }) => (
                 ({ value: option.value, label: option.label })
               ))]}
             />
           </label>
+          <DatasetQueryVersionNotice
+            approved={stepVersion.approved}
+            onUse={(version) => replaceStepKindConfigField("dataset_query", "query_version", version)}
+            query={selectedDatasetQueryTemplate}
+            stepVersion={stepKindConfig.query_version}
+          />
           {templatesLoaderShown ? (
             <p className="text-xs text-[var(--fs-text-tertiary)]"><DsLoader variant="orbit-inline" label={t("react.workflows.loading_saved_query_catalog", "Loading saved query catalog…")} /></p>
           ) : null}

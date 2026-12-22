@@ -228,3 +228,29 @@ def test_discover_provider_models_offloads_account_scoped_lookup(monkeypatch) ->
     )
     assert offloaded == ["discover_model_provider_models"]
     assert response.headers["cache-control"] == "no-store"
+
+
+def test_embedding_selection_is_not_taken_for_a_provider_id() -> None:
+    service = MagicMock()
+    view = {"provider_id": "p-1", "status": "ready", "model": "m", "providers": []}
+    service.get_embedding_settings.return_value = view
+    service.select_embedding_provider.return_value = view
+    scope = SimpleNamespace(account_id="acc-1")
+    app = FastAPI()
+    app.include_router(
+        model_providers.create_api_model_providers_router(
+            model_provider_command_service=lambda: service,
+            request_scope=lambda _request: scope,
+            service_error_response=lambda error: JSONResponse({}, status_code=error.status_code),
+            api_error_response=lambda _error: JSONResponse({}, status_code=500),
+        )
+    )
+    client = TestClient(app)
+
+    assert client.get("/api/model-providers/embedding").json() == view
+    response = client.put("/api/model-providers/embedding", json={"provider_id": "p-1"})
+
+    assert response.status_code == 200
+    service.select_embedding_provider.assert_called_once_with("p-1", scope=scope)
+    service.update_model_provider.assert_not_called()
+    assert client.put("/api/model-providers/embedding", json={}).status_code == 422

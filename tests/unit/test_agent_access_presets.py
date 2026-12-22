@@ -22,6 +22,8 @@ def test_the_two_presets_and_their_exact_scopes() -> None:
         "reports.write",
         "workflows.read",
         "workflows.write",
+        "knowledge.read",
+        "knowledge.draft",
     )
     assert presets.FULL_AUTHORING_SCOPES == ("admin:all",)
     supported = SUPPORTED_SCOPES
@@ -92,13 +94,20 @@ def test_the_role_grant_is_the_role_intersected_with_the_request() -> None:
 
     operational = list(presets.OPERATIONAL_SCOPES)
     viewer = presets.role_preset_grant(VIEWER_PERMISSIONS, operational)
-    assert viewer.scopes == ("projects.read", "jobs.read", "reports.read", "workflows.read")
+    assert viewer.scopes == (
+        "projects.read",
+        "jobs.read",
+        "reports.read",
+        "workflows.read",
+        "knowledge.read",
+    )
     assert viewer.narrower is True
     assert set(viewer.permissions) == {
         "jobs.read",
         "projects.read",
         "workflows.read",
         "reports.read",
+        "knowledge.read",
     }
     # An operator holds everything the operational scopes carry: they are kept as asked.
     operator = presets.role_preset_grant(OPERATOR_PERMISSIONS, operational)

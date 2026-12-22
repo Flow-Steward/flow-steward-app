@@ -32,6 +32,11 @@ reference extension. <https://github.com/Flow-Steward/ext-example-showcase>
 implements every extension feature and is the default reference. Inspect its manifest, contracts and representative runtime
 handlers. Keep schemas in their canonical owners rather than copying them here.
 
+If the extension connects a system whose data is not described yet, its statuses, units and
+links are the usual cause of wrong results. Use the `flow-steward-describe-system` skill first, or
+read the description if there is one, and take field meanings from it instead of guessing from
+names.
+
 ## Choose the authored contracts
 
 `extensions create` writes a minimal `tool_provider` at version `1.0.0`, with

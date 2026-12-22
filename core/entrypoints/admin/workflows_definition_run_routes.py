@@ -5,6 +5,10 @@ from typing import Any
 
 from fastapi import Response
 
+from core.application.datasets.query_versions import (
+    UNAPPROVED_QUERIES_META_KEY,
+    may_approve_queries,
+)
 from core.application.jobs.workflow_definition_snapshot_repository import (
     WorkflowDefinitionPinError,
     WorkflowRevisionChangedError,
@@ -90,6 +94,7 @@ def register_run_routes(router, ctx) -> None:
                 request.headers.get("x-correlation-id") or request.headers.get("x-request-id") or ""
             ).strip(),
             "idempotency_key": str(request.headers.get("idempotency-key") or "").strip(),
+            UNAPPROVED_QUERIES_META_KEY: may_approve_queries(scope),
         }
 
     def _test_run_sample_files(workflow: object, project: dict) -> object:

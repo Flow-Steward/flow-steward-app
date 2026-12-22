@@ -1,15 +1,17 @@
 # Flow Steward Developer
 
 Agent skills for developers who build Flow Steward extensions or change the
-core repository. They work from a terminal with the existing Flow Steward CLI,
-the extension SDK, Git and Docker. They need no Flow Steward MCP connection and
-no token.
+core repository, and for anyone who wants an existing system described so that
+agents can build on it. They work from a terminal with the existing Flow Steward
+CLI, the extension SDK, Git and Docker; describing a system needs none of these.
+They need no Flow Steward MCP connection and no token.
 
 | Skill | Use |
 | --- | --- |
 | `flow-steward-extension-authoring` | Build or change an extension against the target release's manifest, SDK and CLI lifecycle, and validate and test it. |
 | `flow-steward-publish-extension` | Release an extension, and later versions, and list it in the public catalog `Flow-Steward/extensions`. |
 | `flow-steward-contribute-code` | Fix a bug or propose an improvement in `Flow-Steward/flow-steward-app`, from the issue to a reviewed pull request. |
+| `flow-steward-describe-system` | Study a system from its code, schema, documents or API and write its description, one card per fact with its source, checked and ready to import into a knowledge base. |
 | `flow-steward-report-issue` | Report a bug or request a feature on GitHub with the System Diagnostics report. |
 
 Building and running automations through MCP is in the separate
@@ -23,6 +25,7 @@ package or both; neither needs the other.
   installed in the Development environment for validation and tests.
 - GitHub access through your client's own GitHub tools or the `gh` CLI for
   forks, releases and pull requests.
+- To describe a system: only its sources and Python 3.9 or later.
 
 When one of them is missing, the skills say which step it blocks instead of
 working around it. This package contains no address, token or server
@@ -73,7 +76,7 @@ codex plugin marketplace add .
 The CLI has no install command: in an interactive session open `/plugins`,
 choose the `flow-steward-local` marketplace and install `flow-steward-developer`,
 or install it from the Plugins tab of the ChatGPT desktop app. Start a new
-session and find the four skills in its skills listing. To update, replace
+session and find the five skills in its skills listing. To update, replace
 the plugin directory, run
 `codex plugin marketplace upgrade flow-steward-local`; the client runs a cached
 copy, so compare the installed files with the new ones before relying on the
@@ -103,7 +106,7 @@ claude plugin install flow-steward-developer@flow-steward
 claude plugin details flow-steward-developer@flow-steward
 ```
 
-`details` lists the four skills. In a session they appear as
+`details` lists the five skills. In a session they appear as
 `/flow-steward-developer:flow-steward-extension-authoring` and so on. For one
 session without installing, start the client with
 `claude --plugin-dir /absolute/path/to/flow-steward-developer`; the option also
@@ -134,14 +137,14 @@ the project equivalents). Do not install the same skill both ways.
 
 ## Check that it works
 
-1. The client lists the four skills.
+1. The client lists the five skills.
 2. Ask, in a Flow Steward application checkout: "Which checks does the
    extension quality gate run?" The agent should answer from the checkout's
    `docs/standards/` and `lint.sh` rather than from memory.
 
 Then, for example: "Create an extension that reads orders from our ERP",
-"Publish version 1.2.0 of this extension to the catalog" or "Fix issue 123 and
-open a pull request".
+"Publish version 1.2.0 of this extension to the catalog", "Fix issue 123 and
+open a pull request" or "Describe our booking system from this repository".
 
 ## Source
 
@@ -150,7 +153,8 @@ In the application repository this package lives in
 from `docs/agent-skills/packages.json` and the product icon, and its
 `skills/flow-steward-report-issue` is a copy of
 `docs/agent-skills/shared/skills/flow-steward-report-issue`, which both
-packages ship: change the source and run
+packages ship. `skills/flow-steward-describe-system/scripts` is a copy of the
+checker and the standards in `core/application/knowledge_base`: change the source and run
 `infra/tooling/agent-skills/sync_packages.py`, never the generated file. A unit
 test fails when a generated file differs from its source. Release archives are
 built from a committed revision with `infra/tooling/agent-skills/build_release.py`.
