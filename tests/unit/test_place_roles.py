@@ -166,6 +166,17 @@ def test_with_the_feature_a_place_role_reaches_above_the_own_role_in_its_place_o
     )
 
 
+def test_the_places_name_the_workspace_of_each_reachable_project() -> None:
+    # The interface keeps "may do this somewhere" to the selected workspace (item 11).
+    places = _places()
+
+    assert places.project_workspace_ids == {PROJECT_X: WORKSPACE, PROJECT_Y: WORKSPACE}
+    assert principal_places_payload(places)["project_workspace_ids"] == {
+        PROJECT_X: WORKSPACE,
+        PROJECT_Y: WORKSPACE,
+    }
+
+
 def test_without_the_feature_a_place_role_is_capped_like_a_system_role() -> None:
     places = scoped_places(VIEWER_PERMISSIONS, _limit(), STORED)
 

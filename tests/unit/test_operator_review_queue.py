@@ -324,6 +324,62 @@ def test_a_section_reads_only_its_own_jobs_and_their_deep_reviews():
         service.get_review("a", scope=_person(), project_id="project-other", workflow_id=WORKFLOW)
 
 
+def _place_person(*held: str) -> ScopeContext:
+    """A person limited to places whose role of the place holds ``held`` in PROJECT."""
+    return ScopeContext(
+        account_id=ACCOUNT,
+        actor_id="person-1",
+        principal_type="user",
+        permissions=frozenset({"jobs.read"}),
+        project_permissions={PROJECT: frozenset({"jobs.read", *held})},
+    )
+
+
+def test_a_role_of_a_place_decides_the_review_in_its_place(monkeypatch):
+    # ADR 0076 section 8c: approvals.decide held through a role of the place decides,
+    # though the person's own role (``can_decide``) does not.
+    from core.application.management import query_services_approval as approval_module
+
+    monkeypatch.setattr(approval_module, "_gate_assignment", lambda *_args: None)
+
+    view = (
+        _approvals()
+        .get_review("a", scope=_place_person("approvals.decide"), can_decide=False)
+        .dump()
+    )
+
+    assert view["access"] == "decide"
+
+
+def test_a_place_without_approvals_decide_only_reads_the_review(monkeypatch):
+    from core.application.management import query_services_approval as approval_module
+
+    monkeypatch.setattr(approval_module, "_gate_assignment", lambda *_args: None)
+
+    # jobs.write alone does not decide, nor does the person's own right.
+    view = _approvals().get_review("a", scope=_place_person("jobs.write"), can_decide=True).dump()
+
+    assert view["access"] == "read"
+
+
+def test_the_gate_assignment_refusal_keeps_the_review_read_only(monkeypatch):
+    from core.application.management import query_services_approval as approval_module
+
+    monkeypatch.setattr(
+        approval_module,
+        "_gate_assignment",
+        lambda *_args: {"can_decide": False, "approvers": []},
+    )
+
+    view = (
+        _approvals()
+        .get_review("a", scope=_place_person("approvals.decide"), can_decide=True)
+        .dump()
+    )
+
+    assert view["access"] == "read"
+
+
 def test_a_reader_gets_fields_and_values_without_the_right_to_decide():
     view = _approvals().get_review("a", scope=_person(), can_decide=False).dump()
 
@@ -352,6 +408,7 @@ def test_without_read_on_the_child_no_fields_values_files_or_job_id_leave_the_se
             "duration_ms": None,
             "inputs": {},
             "outputs": None,
+            "acknowledged": False,
         },
         "decision": None,
     }

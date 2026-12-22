@@ -13,6 +13,7 @@ from core.application.reports.ui_projection_artifacts import project_artifact_ha
 from core.application.workflows.approval_review import REVIEW_PAYLOAD_KEY
 
 from .approval_assignees import (
+    DECIDE_PERMISSION,
     assigned_approver_of_step,
     job_workflow_ids,
     read_step_assignment,
@@ -20,6 +21,7 @@ from .approval_assignees import (
 from .approval_decision_service import ApprovalDecisionService
 from .guards import (
     ACCESS_DENIED_MESSAGE,
+    place_holds_permission,
     require_workflow_permission,
     workflow_in_scope_limit,
 )
@@ -37,6 +39,25 @@ def job_in_section(job: dict[str, Any], *, project_id: str | None, workflow_id: 
     return str(job.get("project_id") or "") == str(project_id or "") and (
         resolve_job_workflow_id(job) == str(workflow_id or "")
     )
+
+
+def _review_decide_allowed(scope: ScopeContext, gate: Any, account_may_decide: bool) -> bool:
+    """Whether the caller decides the review this gate holds (ADR 0076 section 8c).
+
+    The gate's own ``can_decide`` (assigned approvers, and for a person limited to
+    places the permission in the run's workflow) refuses first. A person limited to
+    places then decides by ``approvals.decide`` in the gate's place, which a role of a
+    place may hold above their own role, exactly as the decision check does; anybody
+    else by their own right (``account_may_decide``).
+    """
+    verdict = getattr(gate, "can_decide", None)
+    if verdict is False:
+        return False
+    if scope.project_permissions is not None:
+        if verdict is True:
+            return True
+        return place_holds_permission(scope, getattr(gate, "project_id", None), DECIDE_PERMISSION)
+    return bool(account_may_decide)
 
 
 def _is_token_principal(scope: ScopeContext) -> bool:
@@ -299,8 +320,10 @@ class ApprovalQueryService:
         on the approval of a descendant down its Invoke chain. That approval is
         read with the descendant's own access checks: a caller who may not read
         it learns only that a decision is pending, never its fields, values,
-        files or job id. ``can_decide`` is the caller's right to decide
-        approvals (operator or admin); otherwise the review is read-only.
+        files or job id. ``can_decide`` is the caller's own right to decide
+        approvals; a person limited to places decides by ``approvals.decide`` in
+        the place of the job holding the approval instead. Otherwise the review is
+        read-only.
 
         ``project_id`` and ``workflow_id`` name the section the job is opened
         from: a job of another project or workflow is not found, so a section
@@ -351,7 +374,13 @@ class ApprovalQueryService:
             view.waiting = False
             return view
         view.review_job_id = target_id
-        view.access = "decide" if can_decide else "read"
+        view.access = (
+            "decide"
+            if _review_decide_allowed(
+                self._scope(scope, project_id=gate.project_id), gate, can_decide
+            )
+            else "read"
+        )
         view.gate = gate
         if gate.review:
             fields = gate.review["fields"]
@@ -395,6 +424,9 @@ class ApprovalQueryService:
         redacted = redact(operator_job_values(job, payload if isinstance(payload, dict) else None))
         if not isinstance(redacted, dict):
             return {}
+        # Whether a person acknowledged the failed run: the section job page offers
+        # Acknowledge or Unacknowledge as the full job page does.
+        redacted["acknowledged"] = bool(job.get("acknowledged_at"))
         project_id = job.get("project_id")
         inputs = redacted.get("inputs")
         if isinstance(inputs, dict):

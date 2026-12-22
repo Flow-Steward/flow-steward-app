@@ -120,6 +120,7 @@ def _build_client(
     auth_user=None,
     auth_principal=None,
     approval_query_service=None,
+    scope_permissions=None,
 ):
     import core.entrypoints.api.contracts_v2 as contracts_v2
 
@@ -150,6 +151,9 @@ def _build_client(
                 account_id="acc_default",
                 project_id=kwargs.get("project_id"),
                 workspace_id=kwargs.get("workspace_id"),
+                permissions=(
+                    frozenset(scope_permissions) if scope_permissions is not None else None
+                ),
             ),
             job_query_service=lambda: jobs_query_service or _JobQueryService(),
             job_command_service=lambda: _JobCommandService(),
@@ -797,6 +801,27 @@ def test_v2_job_review_decides_only_for_operators_and_admins(monkeypatch, roles,
     assert review.calls[0]["job_id"] == "job-a"
     assert review.calls[0]["can_decide"] is can_decide
     assert review.calls[0]["project_id"] is None
+
+
+@pytest.mark.parametrize(
+    ("permissions", "can_decide"),
+    [(["jobs.read", "approvals.decide"], True), (["jobs.read", "jobs.write"], False)],
+)
+def test_v2_job_review_decides_by_the_permission_not_the_role_name(
+    monkeypatch, permissions, can_decide
+):
+    review = _ReviewQuery()
+    client = _build_client(
+        monkeypatch=monkeypatch,
+        approval_query_service=review,
+        auth_user={"username": "person", "roles": ["viewer"]},
+        scope_permissions=permissions,
+    )
+
+    response = client.get("/api/v2/jobs/job-a/review")
+
+    assert response.status_code == 200
+    assert review.calls[0]["can_decide"] is can_decide
 
 
 def test_v2_job_review_passes_the_section_pair_to_the_service(monkeypatch):

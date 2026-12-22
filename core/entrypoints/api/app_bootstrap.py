@@ -151,6 +151,24 @@ def _project_workflow_ids(auth_user: Mapping[str, Any]) -> dict[str, list[str]] 
     }
 
 
+def _project_workspace_ids(auth_user: Mapping[str, Any]) -> dict[str, str] | None:
+    """The workspace of each project a limited person reaches; ``None`` without a limit.
+
+    The interface keeps a place-level "may do this somewhere" to the projects of the
+    selected workspace (ADR 0076 §8c).
+    """
+    if auth_user.get("project_permissions") is None:
+        return None
+    raw = auth_user.get("project_workspace_ids")
+    if not isinstance(raw, Mapping):
+        return {}
+    return {
+        pid: wid
+        for project_id, workspace_id in raw.items()
+        if (pid := str(project_id or "").strip()) and (wid := str(workspace_id or "").strip())
+    }
+
+
 def _place_only_permissions(auth_user: Mapping[str, Any]) -> list[str] | None:
     """Permissions a limited person holds only in some places (ADR 0076 §8c).
 
@@ -200,6 +218,7 @@ def _user_summary(
         "workflow_permissions": _workflow_permission_keys(auth_user),
         "project_workflow_ids": _project_workflow_ids(auth_user),
         "place_only_permissions": _place_only_permissions(auth_user),
+        "project_workspace_ids": _project_workspace_ids(auth_user),
         "account_id": str(auth_user.get("account_id") or ""),
         "account_ids": list(auth_user.get("account_ids") or []),
         "account_memberships": list(auth_user.get("account_memberships") or []),

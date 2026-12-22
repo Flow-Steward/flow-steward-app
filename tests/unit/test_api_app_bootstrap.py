@@ -649,6 +649,24 @@ def test_a_limited_person_with_no_projects_left_gets_an_empty_map() -> None:
     assert summary["project_permissions"] == {}
 
 
+def test_bootstrap_names_the_workspace_of_each_project_of_a_limited_person() -> None:
+    from core.entrypoints.api.app_bootstrap import _user_summary
+
+    limited = _user_summary(
+        {
+            "id": "u-1",
+            "roles": ["viewer"],
+            "project_permissions": {"p-1": ["jobs.read"]},
+            "project_workspace_ids": {"p-1": "ws-a", "": "ws-b", "p-2": ""},
+        }
+    )
+    unlimited = _user_summary({"id": "u-2", "roles": ["admin"]})
+
+    assert limited is not None and unlimited is not None
+    assert limited["project_workspace_ids"] == {"p-1": "ws-a"}
+    assert unlimited["project_workspace_ids"] is None
+
+
 def test_bootstrap_sends_project_permissions_without_the_feature() -> None:
     """A stored limit keeps applying after the entitlement ends, so the keys are sent."""
     app = FastAPI()

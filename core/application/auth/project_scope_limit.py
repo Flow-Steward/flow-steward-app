@@ -32,7 +32,7 @@ import json
 import re
 import uuid
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from core.application.auth.effective_permissions import role_permission_keys
@@ -213,6 +213,9 @@ class ScopedPlaces:
     #: Place-level permissions held in some place but not by the person's own role
     #: (ADR 0076 section 8c); empty unless a place role reaches above that role.
     place_only_permissions: frozenset[str] = frozenset()
+    #: ``{project id: workspace id}`` of every reachable project that has a workspace,
+    #: so the interface scopes "may do this somewhere" to the selected workspace.
+    project_workspace_ids: dict[str, str] = field(default_factory=dict)
 
 
 def scoped_places(
@@ -309,6 +312,11 @@ def scoped_places(
         workflow_permissions=workflow_permissions,
         project_workflow_ids=project_workflow_ids,
         place_only_permissions=held_in_places - ceiling,
+        project_workspace_ids={
+            project_id: str(limit.project_workspaces[project_id])
+            for project_id in sorted(reachable)
+            if limit.project_workspaces.get(project_id)
+        },
     )
 
 
@@ -460,6 +468,7 @@ def principal_places_payload(places: ScopedPlaces) -> dict[str, Any]:
             pid: sorted(flows) for pid, flows in sorted(places.project_workflow_ids.items())
         },
         "place_only_permissions": sorted(places.place_only_permissions),
+        "project_workspace_ids": dict(sorted(places.project_workspace_ids.items())),
     }
 
 

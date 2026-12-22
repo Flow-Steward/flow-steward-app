@@ -305,10 +305,18 @@ def create_api_contracts_v2_router(
                 resource="jobs",
             )
         try:
+            scope = request_scope(request)
+            # The caller's own right; a person limited to places decides by the
+            # permission in the job's place instead (ADR 0076 section 8c).
+            own_permissions = getattr(scope, "permissions", None)
             payload = approval_query_service().get_review(
                 job_id,
-                scope=request_scope(request),
-                can_decide=resolve_user_role(request) in {"admin", "operator"},
+                scope=scope,
+                can_decide=(
+                    "approvals.decide" in own_permissions
+                    if own_permissions is not None
+                    else resolve_user_role(request) in {"admin", "operator"}
+                ),
                 project_id=project_id.strip() or None,
                 workflow_id=workflow_id.strip() or None,
             )
