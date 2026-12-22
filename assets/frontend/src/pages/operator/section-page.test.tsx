@@ -162,6 +162,51 @@ beforeEach(() => {
 });
 
 describe("OperatorSectionPage", () => {
+  // ADR 0076 §8c: a role of a place that may change the workflow opens its builder here.
+  it.each([
+    [true, true],
+    [false, false],
+  ])("offers Open builder when the server lists the workflow as manageable (%s)", async (manageable, shown) => {
+    const detail = section("bulk");
+    mockedFetchJson.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith("/api/v2/projects/p1/workflows/wf.contracts/section")) return detail as never;
+      if (url.startsWith("/api/v2/jobs")) return { jobs: [JOB_ROW], page: 1, per_page: 25, total: 1, total_pages: 1 } as never;
+      if (url.startsWith("/api/workflows?")) return [{ workflow_id: "wf.contracts", can_manage: manageable }] as never;
+      throw new Error(`unexpected ${url}`);
+    });
+    const placeAuthor = {
+      session: {
+        user: sessionUser("operator", {
+          project_permissions: { p1: [...permissionsForRoles(["operator"]), "workflows.manage"] },
+          place_only_permissions: ["workflows.manage"],
+        }),
+      },
+    } as AuthContextValue;
+    renderPage(undefined, placeAuthor);
+
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Contracts" })).toBeInTheDocument());
+    await waitFor(() => expect(mockedFetchJson.mock.calls.some(([input]) => String(input).startsWith("/api/workflows?"))).toBe(true));
+    if (shown) {
+      expect(await screen.findByRole("link", { name: "Open builder" })).toHaveAttribute(
+        "href",
+        "/registry/workflows/wf.contracts/builder?project_id=p1",
+      );
+    } else {
+      await waitFor(() => expect(screen.getByRole("button", { name: "New" })).toBeInTheDocument());
+      expect(screen.queryByRole("link", { name: "Open builder" })).not.toBeInTheDocument();
+    }
+  });
+
+  it("never asks which workflows a person without a place role may change", async () => {
+    serve(section("bulk"));
+    renderPage();
+
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Contracts" })).toBeInTheDocument());
+    expect(screen.queryByRole("link", { name: "Open builder" })).not.toBeInTheDocument();
+    expect(mockedFetchJson.mock.calls.some(([input]) => String(input).startsWith("/api/workflows"))).toBe(false);
+  });
+
   it("shows the section's list with its project and workflow fixed and the configured columns", async () => {
     serve(section("bulk"));
     renderPage();

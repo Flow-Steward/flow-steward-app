@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { Settings2, Plus } from "lucide-react";
+import { GitBranch, Settings2, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 
 import { DsAlert, DsCheckbox, PageContainer } from "@/components/shared/design-system";
 import { PageLoadingState } from "@/components/shared/page-loading-state";
@@ -11,6 +11,7 @@ import { useWorkflowLimitAllows } from "@/lib/auth/project-permissions";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { queryKeys } from "@/lib/query/keys";
 import { JobsListPage, type JobsListScope } from "@/pages/jobs/list";
+import { useWorkflowAuthoring } from "@/pages/workflows/shared/workflow-authoring";
 
 import { fetchOperatorSection } from "./api";
 import { hiddenColumnsKey, readHiddenColumns, writeHiddenColumns } from "./column-visibility";
@@ -67,6 +68,19 @@ function SectionList({ section }: Readonly<{ section: OperatorSectionDetail }>) 
   const canRun = useHasCapability("run_workflows");
   // ADR 0076 §8b: a limited person runs here only where the workflow's place allows it.
   const runAllowed = useWorkflowLimitAllows(section.project_id, section.workflow_id, "workflows.run");
+  // ADR 0076 §8c: a role of a place that may change this workflow opens its builder
+  // from here; an administrator keeps the registry for that.
+  const authoring = useWorkflowAuthoring(section.workflow_id);
+  const builderLink = authoring.canAuthor && !authoring.isAdmin ? (
+    <Link
+      className="fs-button"
+      data-testid="operator-open-builder"
+      to={`/registry/workflows/${encodeURIComponent(section.workflow_id)}/builder?project_id=${encodeURIComponent(section.project_id)}`}
+    >
+      <GitBranch aria-hidden="true" />
+      {t("react.workflows.open_builder", "Open builder")}
+    </Link>
+  ) : null;
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogGeneration, setDialogGeneration] = useState(0);
   const storageKey = hiddenColumnsKey(section.project_id, section.workflow_id);
@@ -97,8 +111,10 @@ function SectionList({ section }: Readonly<{ section: OperatorSectionDetail }>) 
     title: section.title,
     description: "",
     eyebrow: section.project_name,
-    action:
-      canRun && runnable ? (
+    action: builderLink || (canRun && runnable) ? (
+      <>
+        {builderLink}
+        {canRun && runnable ? (
         <button
           className="fs-button primary"
           data-testid="operator-new-submission"
@@ -113,7 +129,9 @@ function SectionList({ section }: Readonly<{ section: OperatorSectionDetail }>) 
           <Plus aria-hidden="true" />
           {t("react.operator.new", "New")}
         </button>
-      ) : null,
+        ) : null}
+      </>
+    ) : null,
     notice:
       canRun && !runnable ? (
         <DsAlert title={t("react.operator.blocked", "New submissions are paused")} tone="warning">

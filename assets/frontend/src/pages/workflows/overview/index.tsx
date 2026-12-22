@@ -9,7 +9,8 @@ import { DsAlert, DsBadge, DsMetricCard, DsSelect, DsTable, PageContainer } from
 import { DsLoader } from "@/components/shared/ds-loader";
 import { PageLoadingState } from "@/components/shared/page-loading-state";
 import { useLoaderDelay } from "@/components/shared/use-loader-delay";
-import { useCanReadWorkflowRegistry, useIsAdmin } from "@/lib/auth/use-is-admin";
+import { useCanReadWorkflowRegistry } from "@/lib/auth/use-is-admin";
+import { useWorkflowAuthoring } from "@/pages/workflows/shared/workflow-authoring";
 import { isHttpError } from "@/lib/http/errors";
 import { queryKeys } from "@/lib/query/keys";
 import { formatUserDateTime, useUserTimezone } from "@/lib/time/user-timezone";
@@ -347,16 +348,20 @@ export function WorkflowsOverviewPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const projectId = searchParams.get("project_id")?.trim() || "";
   const userTimezone = useUserTimezone();
-  // Workflow authoring is admin-only; hide authoring/destructive affordances on the
-  // read-only overview page for non-admins (Open builder, Clone,
-  // Delete, Settings, Toggle) to match backend RBAC.
-  const canAuthor = useIsAdmin();
+  // Workflow authoring: the administrator, or a role of a place for a workflow the
+  // server marks can_manage (ADR 0076 §8c); hide authoring/destructive affordances on
+  // the read-only overview page for anyone else (Open builder, Clone, Delete,
+  // Settings, Toggle) to match backend RBAC. Cloning stays the administrator's.
+  const { canAuthor, isAdmin, pending: authoringPending } = useWorkflowAuthoring(workflowId);
   // The unsaved channel draft of the settings form, so Webhook and Schedules follow a ticked channel at once.
   const [draftChannels, setDraftChannels] = useState<WorkflowChannelState | null>(null);
   // The workflow overview reads the global registry (GET /api/workflows/*), which the
   // backend allows only for operator/admin. Viewers are denied, so gate every query on
   // read access to avoid firing retried 403s after a denied navigation.
-  const canReadRegistry = useCanReadWorkflowRegistry();
+  // A role of a place reads a workflow it may change through the lifted routes; the
+  // run statistics stay with the registry read.
+  const canReadRegistry = useCanReadWorkflowRegistry() || canAuthor;
+  const canReadStats = useCanReadWorkflowRegistry();
 
   const detailQuery = useQuery({
     queryKey: queryKeys.workflowDetail(workflowId),
@@ -371,7 +376,7 @@ export function WorkflowsOverviewPage() {
   const statsQuery = useQuery({
     queryKey: queryKeys.workflowStats(workflowId),
     queryFn: () => fetchWorkflowStats(workflowId),
-    enabled: canReadRegistry && Boolean(workflowId),
+    enabled: canReadStats && Boolean(workflowId),
   });
 
   const hasHooks = declaredWorkflowHooks(detailQuery.data?.steps).length > 0;
@@ -389,7 +394,7 @@ export function WorkflowsOverviewPage() {
   const hookProjects = hookProjectsQuery.isSuccess ? hookProjectsQuery.data : [];
   const hookProjectId = canAuthor && hookProjects.some((project) => project.id === projectId) ? projectId : "";
   // ADR 0068: an extension workflow's connection slots, chosen per linked project.
-  const hasConnectionSlots = canAuthor && declaresConnectionSlots(detailQuery.data?.settings);
+  const hasConnectionSlots = isAdmin && declaresConnectionSlots(detailQuery.data?.settings);
   const slotProjectsQuery = useQuery({
     queryKey: ["workflows", workflowId, "hook-projects"],
     queryFn: () => fetchWorkflowLinkedProjects(workflowId),
@@ -454,7 +459,9 @@ export function WorkflowsOverviewPage() {
   const jobsLink = `/jobs?workflow_id=${encodeURIComponent(workflowId)}`;
 
   let pageBody: ReactNode;
-  if (!canReadRegistry) {
+  if (!canReadRegistry && authoringPending) {
+    pageBody = <PageLoadingState label={t("react.workflows.preparing_workflow_overview", "Preparing the workflow overview")} />;
+  } else if (!canReadRegistry) {
     pageBody = <WorkflowAccessDenied />;
   } else if (detailQuery.isError && !detailQuery.data) {
     pageBody = <WorkflowLoadError error={detailQuery.error} />;
@@ -468,6 +475,7 @@ export function WorkflowsOverviewPage() {
           activePage="overview"
           activeTab={activeTab}
           canAuthor={canAuthor}
+          canClone={isAdmin}
           description={workflowDescription}
           enabled={workflowEnabled}
           errorCount={errorCount}
@@ -487,10 +495,10 @@ export function WorkflowsOverviewPage() {
         >
           <WorkflowHeaderMutationDialogs controller={headerMutations} workflowId={workflowId} />
 
-          {activeTab === "hooks" ? <WorkflowHooksPanel canAuthor={canAuthor} projectId={hookProjectId} projects={hookProjects} projectsPending={hookProjectsQuery.isPending} projectsError={hookProjectsQuery.error} onProjectChange={selectHookProject} steps={detailQuery.data?.steps} workflowId={workflowId} /> : null}
+          {activeTab === "hooks" ? <WorkflowHooksPanel canAuthor={isAdmin} projectId={hookProjectId} projects={hookProjects} projectsPending={hookProjectsQuery.isPending} projectsError={hookProjectsQuery.error} onProjectChange={selectHookProject} steps={detailQuery.data?.steps} workflowId={workflowId} /> : null}
           {activeTab ? null : <>
             {hasConnectionSlots ? <WorkflowConnectionSlotsPanel onProjectChange={selectSlotProject} projectId={slotProjectId} projects={slotProjects} projectsError={slotProjectsQuery.error} projectsPending={slotProjectsQuery.isPending} workflowId={workflowId} /> : null}
-            <WorkflowStatsPanel error={statsQuery.error} isError={statsQuery.isError} isLoading={statsQuery.isLoading} jobsLink={jobsLink} stats={stats} userTimezone={userTimezone} />
+            {canReadStats ? <WorkflowStatsPanel error={statsQuery.error} isError={statsQuery.isError} isLoading={statsQuery.isLoading} jobsLink={jobsLink} stats={stats} userTimezone={userTimezone} /> : null}
             <WorkflowQuickLinks canAuthor={canAuthor} jobsLink={jobsLink} projectId={projectId} workflowId={workflowId} />
           </>}
           {settingsMounted ? <Suspense fallback={null}>

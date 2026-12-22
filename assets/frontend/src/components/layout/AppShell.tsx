@@ -26,6 +26,7 @@ import { useLocation, useNavigate } from "react-router";
 import { useAuth } from "@/lib/auth/useAuth";
 import { hasCapability } from "@/lib/auth/capabilities";
 import { sessionPermissions } from "@/lib/auth/permissions";
+import { sessionBuildsWorkflowsInPlaces } from "@/lib/auth/workflow-authoring";
 import { fetchJson } from "@/lib/http/client";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { useEventStream } from "@/lib/realtime/useEventStream";
@@ -551,6 +552,19 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
   const adminSidebarSections = [mainSection, registrySection, systemSection, ...injectedSections]
     .filter((section): section is NavSection => section !== null)
     .filter((section) => section.items.length > 0);
+  // ADR 0076 §8c: a person who builds the workflows of their places through a role
+  // of a place gets the Workflows page of the registry, and no other registry page.
+  const placeWorkflowSection = useMemo<NavSection | null>(
+    () =>
+      sessionBuildsWorkflowsInPlaces(auth.session)
+        ? {
+            key: "registry",
+            label: t("shell.nav.registry", "Registry"),
+            items: [{ key: "registry_workflows", to: "/registry/workflows", label: t("shell.nav.workflows", "Workflows"), icon: Workflow }],
+          }
+        : null,
+    [auth.session, t],
+  );
   // An operator also replaces secret values (a changed mailbox password); a viewer only reads.
   const operatorSettingsSection = useMemo<NavSection | null>(
     () =>
@@ -570,6 +584,7 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
             ...buildProjectSectionNavigation(sectionNavigationQuery.data ?? [], {
               singleLabel: t("react.operator.menu", "Sections"),
             }),
+            ...(placeWorkflowSection ? [placeWorkflowSection] : []),
             ...(operatorSettingsSection ? [operatorSettingsSection] : []),
             ...(injectedSystem.length ? [{
               key: "system",
@@ -579,7 +594,7 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
             ...injectedSections,
           ]
         : adminSidebarSections,
-    [sectionsView, sectionNavigationQuery.data, t, operatorSettingsSection, injectedSystem, injectedSections, adminSidebarSections],
+    [sectionsView, sectionNavigationQuery.data, t, placeWorkflowSection, operatorSettingsSection, injectedSystem, injectedSections, adminSidebarSections],
   );
   const routeLabels = useMemo(
     () => {

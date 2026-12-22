@@ -6,7 +6,8 @@ import { holdForLoader } from "@/components/shared/loader-clock";
 import { PageLoadingState } from "@/components/shared/page-loading-state";
 import { PagePlaceholder } from "@/components/shared/page-placeholder";
 import { registeredPageComponents } from "@/app/extensions";
-import { RequireAdmin, RequireAuth, RequireCapability, RequireSettingsPage } from "@/lib/auth/guards";
+import { RequireAdmin, RequireAuth, RequireCapability, RequireSettingsPage, RequireWorkflowRegistry } from "@/lib/auth/guards";
+import { RequireWorkflowBuilder } from "@/pages/workflows/shared/require-workflow-builder";
 import { hasCapability } from "@/lib/auth/capabilities";
 import { sessionPermissions } from "@/lib/auth/permissions";
 import type { RegisteredPageRecord } from "@/lib/auth/AuthProvider";
@@ -300,11 +301,11 @@ function AppRoutes() {
         <Route
           path="registry/workflows/:workflowId/builder"
           element={
-            <RequireAdmin>
+            <RequireWorkflowBuilder>
               <Suspense fallback={<PageLoadingState label={t("react.routing.preparing_builder", "Preparing the workflow builder")} standalone />}>
                 <WorkflowsBuilderPageLazy />
               </Suspense>
-            </RequireAdmin>
+            </RequireWorkflowBuilder>
           }
         />
 
@@ -386,7 +387,7 @@ function AppRoutes() {
             <Route path="published-blocks/:blockKey" element={<RegistryPublishedBlocksDetailPage />} />
           </Route>
 
-          <Route path="registry/workflows" element={<RequireCapability capability="read_registry"><Outlet /></RequireCapability>}>
+          <Route path="registry/workflows" element={<RequireWorkflowRegistry><Outlet /></RequireWorkflowRegistry>}>
             <Route index element={<WorkflowsListPage />} />
             <Route
               path="import"

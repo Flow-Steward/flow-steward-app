@@ -12,11 +12,12 @@ import {
   useState,
 } from "react";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Upload } from "lucide-react";
 import { useLocation, useNavigate } from "react-router";
 
 import { useCanReadWorkflowRegistry, useIsAdmin } from "@/lib/auth/use-is-admin";
+import { useBuildsWorkflowsInPlaces, useWorkflowManageProjectIds } from "@/lib/auth/workflow-authoring";
 import { HttpError } from "@/lib/http/errors";
 import { queryKeys } from "@/lib/query/keys";
 import { appHref } from "@/lib/routing/app-href";
@@ -150,10 +151,12 @@ function workflowSourceDetail(extensionOwned: boolean, extensionLabel: string, t
     : t("react.workflows.display_provided_by_extension", "Provided by extension");
 }
 
-function buildWorkflowsGridConfig(canAuthor: boolean, projectId: string, t: I18nContextValue["t"] = fallbackContext.t): Record<string, unknown> {
+function buildWorkflowsGridConfig(canAuthor: boolean, canClone: boolean, projectId: string, t: I18nContextValue["t"] = fallbackContext.t): Record<string, unknown> {
   const projectSuffix = projectId ? `?project_id=${encodeURIComponent(projectId)}` : "";
-  // Authoring row actions (open the builder, clone a workflow) are admin-only; read
-  // actions (YAML export) remain available to operators/viewers.
+  // Authoring row actions open the builder for a workflow the person may change
+  // (every workflow for an administrator; for a role of a place, the rows the server
+  // marks can_manage). Cloning stays the administrator's; read actions (YAML export)
+  // remain available to operators/viewers.
   const authoringRowActions = canAuthor
     ? [
         {
@@ -161,7 +164,7 @@ function buildWorkflowsGridConfig(canAuthor: boolean, projectId: string, t: I18n
           "data-row-action": "builder",
           label: t("react.workflows.builder_title", "Builder"),
           variant: "default",
-          visible_if: { field: "structure_change_allowed", eq: true },
+          visible_if: { field: "builder_allowed", eq: true },
         },
         {
           // A protected extension workflow cannot open in the builder for
@@ -171,15 +174,15 @@ function buildWorkflowsGridConfig(canAuthor: boolean, projectId: string, t: I18n
           "data-row-action": "view",
           label: t("react.workflows.view_workflow", "View workflow"),
           variant: "default",
-          visible_if: { field: "structure_change_allowed", eq: false },
+          visible_if: { field: "view_allowed", eq: true },
         },
-        {
+        ...(canClone ? [{
           action_id: "clone",
           "data-row-action": "clone",
           label: t("react.workflows.clone", "Clone"),
           variant: "default",
           visible_if: { field: "clone_allowed", eq: true },
-        },
+        }] : []),
       ]
     : [];
   return {
@@ -252,25 +255,29 @@ function buildWorkflowsGridConfig(canAuthor: boolean, projectId: string, t: I18n
 }
 
 function WorkflowCatalogActions({
-  canManage,
+  canCreate,
+  canImport,
   onCreate,
   onImport,
 }: Readonly<{
-  canManage: boolean;
+  canCreate: boolean;
+  canImport: boolean;
   onCreate: () => void;
   onImport: () => void;
 }>) {
   const { t } = useI18n();
-  // An operator reads the template catalog in its tab; only an administrator
-  // creates or imports.
-  if (!canManage) return null;
+  // An operator reads the template catalog in its tab; an administrator creates and
+  // imports, and a role of a place creates in one of its projects (ADR 0076 §8c).
+  if (!canCreate) return null;
   return (
     <>
       {/* Create workflow opens the start-from-scratch form; templates live in
           the Catalog tab; importing YAML keeps its own page. */}
-      <button className="fs-button" onClick={onImport} type="button">
-        <Upload aria-hidden="true" />
-        {t("react.workflows.import_yaml", "Import YAML")}</button>
+      {canImport ? (
+        <button className="fs-button" onClick={onImport} type="button">
+          <Upload aria-hidden="true" />
+          {t("react.workflows.import_yaml", "Import YAML")}</button>
+      ) : null}
       <button className="fs-button primary" onClick={onCreate} type="button">
         <Plus aria-hidden="true" />
         {t("react.workflows.create_workflow", "Create workflow")}</button>
@@ -328,7 +335,16 @@ export function WorkflowsListPage() {
   // "Shared" is a filter value, never a project: creating or importing gets no project.
   const sharedOnly = projectFilterValue === SHARED_PROJECT_FILTER;
   const pageProjectId = sharedOnly ? "" : projectFilterValue;
-  const createForm = useCreateWorkflowForm(pageProjectId);
+  // ADR 0076 §8c: a person who builds the workflows of their places creates one in a
+  // project where a role of a place gives them workflows.manage.
+  const placeAuthor = useBuildsWorkflowsInPlaces();
+  const manageProjectIds = useWorkflowManageProjectIds();
+  const [chosenCreateProjectId, setChosenCreateProjectId] = useState("");
+  const placeCreateProjectId = manageProjectIds.includes(chosenCreateProjectId)
+    ? chosenCreateProjectId
+    : manageProjectIds.includes(pageProjectId) ? pageProjectId : manageProjectIds[0] ?? "";
+  const createForm = useCreateWorkflowForm(placeAuthor ? placeCreateProjectId : pageProjectId);
+  const queryClient = useQueryClient();
   // The catalog dialog's tab lives in the URL with its filters, so a link to it
   // reopens the same selection.
   const createParam = searchParams.get("create");
@@ -355,11 +371,16 @@ export function WorkflowsListPage() {
   // returns 403 for operator/viewer. Gate the controls so non-admins never see an
   // authoring path they cannot use (UI parity with the backend RBAC).
   const canManageWorkflows = useIsAdmin();
+  // Creating and opening the builder: the administrator, or a role of a place for its
+  // own projects and the workflows the server marks can_manage.
+  const canCreateWorkflows = canManageWorkflows || placeAuthor;
   // The global workflow catalog (GET /api/workflows) is operator/admin only; viewers get
   // a 403. Skip the fetch entirely for viewers so the catalog page never emits a console
-  // 403 — they see the restricted-catalog message instead.
+  // 403 — they see the restricted-catalog message instead. A role of a place lists the
+  // workflows of its places (the server answers it, a viewer included).
   const canReadRegistry = useCanReadWorkflowRegistry();
-  const projectFilter = useWorkflowProjectFilter(pageProjectId, canReadRegistry);
+  const canListWorkflows = canReadRegistry || placeAuthor;
+  const projectFilter = useWorkflowProjectFilter(pageProjectId, canListWorkflows);
   const navigationProjectId = projectFilter.selectedProject?.id || "";
   // Whether this installation has a template catalog at all. Without one,
   // Create workflow opens the plain form and nobody is offered templates.
@@ -376,13 +397,13 @@ export function WorkflowsListPage() {
   const workflowsQuery = useQuery({
     queryKey: [...queryKeys.workflowsList({ search: deferredSearch, enabledOnly }), projectFilter.accountId, projectFilter.workspaceId],
     queryFn: () => fetchWorkflows({ enabledOnly, search: deferredSearch, summary: true, workspaceId: projectFilter.workspaceId }),
-    enabled: canReadRegistry,
+    enabled: canListWorkflows,
     refetchOnMount: "always",
   });
 
   const allWorkflows = useMemo(
-    () => canReadRegistry ? normalizeWorkflows(workflowsQuery.data) : [],
-    [canReadRegistry, workflowsQuery.data],
+    () => canListWorkflows ? normalizeWorkflows(workflowsQuery.data) : [],
+    [canListWorkflows, workflowsQuery.data],
   );
   const extensionOptions = useMemo(() => {
     const names = new Map<string, string>();
@@ -426,10 +447,12 @@ export function WorkflowsListPage() {
           full_export_allowed: Boolean(portability.full_export_allowed),
           clone_allowed: Boolean(portability.clone_allowed),
           structure_change_allowed: Boolean(portability.structure_change_allowed),
+          builder_allowed: (canManageWorkflows || workflow.can_manage === true) && Boolean(portability.structure_change_allowed),
+          view_allowed: (canManageWorkflows || workflow.can_manage === true) && !portability.structure_change_allowed,
           updated_display: formatUserDateTime(workflow.updated_at, userTimezone),
         };
       }).filter((row) => selectedStatuses.size === 0 || selectedStatuses.has(row.enabled_label)),
-    [projectFilter.projectsByWorkflow, selectedStatuses, userTimezone, workflows, t],
+    [canManageWorkflows, projectFilter.projectsByWorkflow, selectedStatuses, userTimezone, workflows, t],
   );
   const refetchWorkflows = workflowsQuery.refetch;
   const requestedPerPage = Number(searchParams.get("per_page"));
@@ -461,7 +484,7 @@ export function WorkflowsListPage() {
       return;
     }
     if (actionId === "builder" || actionId === "view") {
-      if (canManageWorkflows) {
+      if (canManageWorkflows || row.can_manage === true) {
         ignoreAsyncResult(navigate(builderPathFor(workflowId, navigationProjectId)));
       }
       return;
@@ -484,8 +507,8 @@ export function WorkflowsListPage() {
   }
 
   const workflowsGridConfig = useMemo(
-    () => buildWorkflowsGridConfig(canManageWorkflows, navigationProjectId, t),
-    [canManageWorkflows, navigationProjectId, t],
+    () => buildWorkflowsGridConfig(canCreateWorkflows, canManageWorkflows, navigationProjectId, t),
+    [canCreateWorkflows, canManageWorkflows, navigationProjectId, t],
   );
 
   const workflowColumns = useMemo(
@@ -551,7 +574,7 @@ export function WorkflowsListPage() {
   }
 
   async function handleCreateWorkflow() {
-    if (!canManageWorkflows) {
+    if (!canCreateWorkflows) {
       return;
     }
     const createdWorkflowId = await createForm.submit();
@@ -559,7 +582,9 @@ export function WorkflowsListPage() {
       return;
     }
     await workflowsQuery.refetch();
-    ignoreAsyncResult(navigate(builderPathFor(createdWorkflowId, pageProjectId)));
+    // The builder asks again which workflows a role of a place may change.
+    await queryClient.invalidateQueries({ queryKey: ["workflows", "manageable"] });
+    ignoreAsyncResult(navigate(builderPathFor(createdWorkflowId, canManageWorkflows ? pageProjectId : placeCreateProjectId)));
   }
 
   function selectTab(next: string) {
@@ -583,7 +608,7 @@ export function WorkflowsListPage() {
     createForm.reset();
     setCreateOpen(true);
   }
-  const restricted = workflowCatalogRestricted(canReadRegistry, workflowsQuery.error);
+  const restricted = workflowCatalogRestricted(canListWorkflows, workflowsQuery.error);
   let workflowTableState: ReactNode = null;
   const workflowsLoading = workflowsQuery.isLoading || projectFilter.pending;
   const workflowsLoaderShown = useLoaderDelay(workflowsLoading);
@@ -598,7 +623,7 @@ export function WorkflowsListPage() {
       <div className="fs-table-state">
         <strong>{t("registry.workflows.empty_title", "No workflows found")}</strong>
         <span>
-          {canManageWorkflows
+          {canCreateWorkflows
             ? t("react.workflows.try_adjusting_filters_or_create_a_workflow", "Try adjusting filters or create a workflow.")
             : t("react.workflows.try_adjusting_filters", "Try adjusting filters.")}
         </span>
@@ -611,7 +636,8 @@ export function WorkflowsListPage() {
       <DsPageHeader
         action={
           <WorkflowCatalogActions
-            canManage={canManageWorkflows}
+            canCreate={canCreateWorkflows}
+            canImport={canManageWorkflows}
             onCreate={openCreate}
             onImport={() => {
               const importPath = pageProjectId
@@ -622,7 +648,7 @@ export function WorkflowsListPage() {
           />
         }
         description={
-          canManageWorkflows
+          canCreateWorkflows
             ? t("react.workflows.browse_reusable_workflows_and_open_the_builder_for_changes", "Browse reusable workflows and open the builder for changes.")
             : t("react.workflows.browse_reusable_workflows", "Browse reusable workflows.")
         }
@@ -686,7 +712,7 @@ export function WorkflowsListPage() {
           <div className="fs-table-toolbar">
             <AdvancedTableFilters
               disabled={workflowsQuery.isLoading}
-              fields={localizedWORKFLOW_FILTER_FIELDS(canReadRegistry ? projectFilter.projects : null, extensionOptions, t)}
+              fields={localizedWORKFLOW_FILTER_FIELDS(canListWorkflows ? projectFilter.projects : null, extensionOptions, t)}
               onChange={(key, value) => {
                 if (key === "project") updateParams({ projectId: value });
                 if (key === "status") updateParams({ statusFilter: value });
@@ -778,11 +804,22 @@ export function WorkflowsListPage() {
         }
         initialFocusRef={createIdRef}
         onClose={() => setCreateOpen(false)}
-        open={createOpen && canManageWorkflows}
+        open={createOpen && canCreateWorkflows}
         title={t("react.workflows.create_workflow", "Create workflow")}
         variant="form"
       >
-        <CreateWorkflowFields form={createForm} idRef={createIdRef} />
+        <CreateWorkflowFields
+          form={createForm}
+          idRef={createIdRef}
+          project={placeAuthor ? {
+            value: placeCreateProjectId,
+            options: manageProjectIds.map((id) => ({
+              value: id,
+              label: projectFilter.projects.find((project) => project.id === id)?.name || id,
+            })),
+            onChange: setChosenCreateProjectId,
+          } : undefined}
+        />
       </DsDialog>
 
       <WorkflowCloneDialog

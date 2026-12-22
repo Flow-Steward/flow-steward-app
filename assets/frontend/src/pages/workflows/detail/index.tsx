@@ -7,6 +7,7 @@ import { queryKeys } from "@/lib/query/keys";
 import { useParams } from "react-router";
 import { useWorkflowDetailDomBridge } from "@/pages/workflows/detail/detail-dom-bridge";
 import { useIsAdmin } from "@/lib/auth/use-is-admin";
+import { useWorkflowAuthoring } from "@/pages/workflows/shared/workflow-authoring";
 import { sessionPermissions } from "@/lib/auth/permissions";
 import { useWorkflowNormalRunController } from "./detail-normal-run-controller";
 import { useWorkflowTestRunController } from "@/pages/workflows/detail/detail-test-run-controller";
@@ -96,6 +97,8 @@ function WorkflowDetailPageContent({
   } = useWorkflowDetailStepAuthoring(authoringState);
 
   const canRunWorkflow = useIsAdmin();
+  // ADR 0076 §8c: the administrator, or a role of a place for a workflow it may change.
+  const workflowAuthoring = useWorkflowAuthoring(workflowId);
   const launchLock = useRef<symbol | null>(null);
   const authorTestRun = useWorkflowTestRunController({
     launchLock,
@@ -328,6 +331,8 @@ function WorkflowDetailPageContent({
     searchParams, setSearchParams, setSaveError,
   });
   const drawer = useWorkflowDrawerController({
+    canAuthorWorkflow: workflowAuthoring.canAuthor,
+    authoringPending: workflowAuthoring.pending,
     isOrdinaryRunSelected: Boolean(verifiedSelectedProof && isLiveRun(selectedRun.verifiedDetail)),
     localToolDraftOwnerKey: JSON.stringify([workflowId, selectedProjectId, inHook ? hookProjectId : "author", inHook ? hookScope.authorityEpoch : null]),
     stepToolCategoryDraft,

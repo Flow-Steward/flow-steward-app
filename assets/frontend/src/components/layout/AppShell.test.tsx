@@ -909,6 +909,66 @@ describe("AppShell", () => {
     expect(links().includes("/dashboard")).toBe(!expected.sections);
   });
 
+  // ADR 0076 §8c: building the workflows of one's places opens the Workflows page only.
+  it.each(["operator", "viewer"] as const)(
+    "shows a %s who builds workflows through a role of a place the Workflows registry page only",
+    async (role) => {
+      mockAuthenticatedSession({
+        switchAccount: vi.fn(async () => undefined),
+        sessionOverrides: {
+          roles: [role],
+          user: {
+            id: "7",
+            account_id: "acct-primary",
+            roles: [role],
+            permissions: permissionsForRoles([role]),
+            project_permissions: { "project-finance": ["projects.read", "workflows.read", "workflows.manage"] },
+            place_only_permissions: ["workflows.manage"],
+          },
+        },
+      });
+      mockedUseIsAdmin.mockReturnValue(false);
+      render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <MemoryRouter><AppShell>content</AppShell></MemoryRouter>
+        </QueryClientProvider>,
+      );
+
+      const sidebar = await screen.findByTestId("app-shell-sidebar");
+      const links = within(sidebar).queryAllByRole("link").map((link) => link.getAttribute("href"));
+      expect(links).toContain("/registry/workflows");
+      for (const adminOnly of ["/registry/agents", "/registry/mcp", "/registry/tools", "/registry/skills", "/registry/guardrails", "/registry/workspaces", "/registry/datasets", "/registry/data-connections", "/registry/secrets", "/monitoring"]) {
+        expect(links).not.toContain(adminOnly);
+      }
+    },
+  );
+
+  it("keeps the Workflows registry page from a person whose place role does not build workflows", async () => {
+    mockAuthenticatedSession({
+      switchAccount: vi.fn(async () => undefined),
+      sessionOverrides: {
+        roles: ["viewer"],
+        user: {
+          id: "7",
+          account_id: "acct-primary",
+          roles: ["viewer"],
+          permissions: permissionsForRoles(["viewer"]),
+          project_permissions: { "project-finance": ["projects.read", "workflows.read", "workflows.run"] },
+          place_only_permissions: ["workflows.run"],
+        },
+      },
+    });
+    mockedUseIsAdmin.mockReturnValue(false);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter><AppShell>content</AppShell></MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const sidebar = await screen.findByTestId("app-shell-sidebar");
+    expect(within(sidebar).queryAllByRole("link").map((link) => link.getAttribute("href"))).not.toContain("/registry/workflows");
+  });
+
   it("shows a person whose session carries no permissions no configuration menus", async () => {
     mockAuthenticatedSession({
       switchAccount: vi.fn(async () => undefined),

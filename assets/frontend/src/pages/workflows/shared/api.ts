@@ -30,6 +30,8 @@ export type WorkflowListItem = {
   updated_at?: string;
   /** Listed by no project: shared by the company, shown in every workspace. */
   shared?: boolean;
+  /** Whether the caller may change this workflow (a role of a place included). */
+  can_manage?: boolean;
   [key: string]: unknown;
 };
 

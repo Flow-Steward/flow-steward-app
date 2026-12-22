@@ -9,10 +9,18 @@ import { type CreateWorkflowForm, WORKFLOW_ID_RULE } from "@/pages/workflows/lis
  * The start-from-scratch form: Display name first and required, the Workflow
  * ID made from it until the user writes their own, and a description.
  */
+/** The project a new workflow is created in, for a person who may create in some only. */
+export type CreateWorkflowProjectChoice = {
+  value: string;
+  options: ReadonlyArray<{ value: string; label: string }>;
+  onChange: (projectId: string) => void;
+};
+
 export function CreateWorkflowFields({
   form,
   idRef,
-}: Readonly<{ form: CreateWorkflowForm; idRef?: RefObject<HTMLInputElement | null> }>) {
+  project,
+}: Readonly<{ form: CreateWorkflowForm; idRef?: RefObject<HTMLInputElement | null>; project?: CreateWorkflowProjectChoice }>) {
   const { t } = useI18n();
   return (
     <>
@@ -32,6 +40,25 @@ export function CreateWorkflowFields({
         </DsAlert>
       ) : null}
       <div className="fs-form-grid">
+        {project ? (
+          <div className="fs-field full">
+            <label className="fs-field-label" htmlFor="new_workflow_project">
+              {t("events.columns.project", "Project")}
+              <span aria-hidden="true" className="fs-required"> *</span></label>
+            <select
+              className="fs-input"
+              id="new_workflow_project"
+              name="new_workflow_project"
+              onChange={(event) => project.onChange(event.target.value)}
+              required
+              value={project.value}
+            >
+              {project.options.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          </div>
+        ) : null}
         <div className="fs-field">
           <label className="fs-field-label" htmlFor="new_workflow_display_name">
             {t("react.workflows.display_name", "Display name")}

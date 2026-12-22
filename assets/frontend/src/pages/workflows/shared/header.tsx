@@ -50,6 +50,9 @@ type WorkflowSummaryHeaderProps = {
   /** Workflow authoring is admin-only; hide authoring controls (
    * clone, delete, settings, enable-toggle) when false. Defaults to true. */
   canAuthor?: boolean;
+  /** Cloning: the administrator's; a role of a place changes a workflow but does not
+   * clone it (ADR 0076 §8c). Defaults to `canAuthor`. */
+  canClone?: boolean;
   onCloneWorkflow?: (projectId: string) => void;
   onDeleteWorkflow?: () => void;
   onToggleEnabled?: () => void;
@@ -470,6 +473,7 @@ export function WorkflowSummaryHeader({
   portability,
   scaffoldOnly = false,
   canAuthor = true,
+  canClone,
   onCloneWorkflow,
   onDeleteWorkflow,
   onToggleEnabled,
@@ -525,7 +529,7 @@ export function WorkflowSummaryHeader({
     builderPath,
     settingsPath: overviewPath,
     canAuthor,
-    cloneAllowed: policy.cloneAllowed && contextReady,
+    cloneAllowed: policy.cloneAllowed && contextReady && (canClone ?? canAuthor),
     contextReady,
     closeMenu: () => setMenuOpen(false),
     deleteAllowed: policy.deleteAllowed,

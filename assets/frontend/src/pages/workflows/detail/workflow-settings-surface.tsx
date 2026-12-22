@@ -6,7 +6,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DsAlert } from "@/components/shared/design-system";
 import { DsLoader } from "@/components/shared/ds-loader";
 import { useLoaderDelay } from "@/components/shared/use-loader-delay";
-import { useIsAdmin } from "@/lib/auth/use-is-admin";
+import { useWorkflowAuthoring } from "@/pages/workflows/shared/workflow-authoring";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { queryKeys } from "@/lib/query/keys";
 import { fetchWorkflowContract, fetchWorkflowDetail } from "@/pages/workflows/shared/api";
@@ -56,7 +56,8 @@ function ignoreSaveNotice() {
 
 export default function WorkflowSettingsSurface({ workflowId, projectId, tab, onSelectTab, onSaved, onChannelDraft }: Readonly<Props>) {
   const { t } = useI18n();
-  const canAuthor = useIsAdmin();
+  // The administrator, or a role of a place for a workflow it may change (ADR 0076 §8c).
+  const { canAuthor } = useWorkflowAuthoring(workflowId);
   const [searchParams, setSearchParams] = useSearchParams();
   const [saveError, setSaveError] = useState("");
   const [saveConflict, setSaveConflict] = useState<RegistryConflict | null>(null);

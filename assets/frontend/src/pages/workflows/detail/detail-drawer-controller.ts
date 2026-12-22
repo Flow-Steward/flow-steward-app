@@ -104,7 +104,12 @@ export function groupDraftFromRow(row: WorkflowGroupRow): GroupDraft {
 
 export function useWorkflowDrawerController(ctx: Record<string, any>) {
   const { t } = useI18n();
-  const canAuthorWorkflow = useIsAdmin();
+  // The administrator, or a role of a place for a workflow the server marks
+  // can_manage (ADR 0076 §8c): the page passes what it learned
+  // (useWorkflowAuthoring); without it the administrator's rule applies.
+  const isAdmin = useIsAdmin();
+  const canAuthorWorkflow = typeof ctx.canAuthorWorkflow === "boolean" ? ctx.canAuthorWorkflow : isAdmin;
+  const authoringPending = ctx.authoringPending === true;
   const {
     advancedMode,
     definitionRows,
@@ -536,6 +541,8 @@ export function useWorkflowDrawerController(ctx: Record<string, any>) {
     // Never auto-open an authoring drawer for non-admins via a `?drawer=` deep link;
     // drop the param so it cannot bypass the hidden authoring buttons.
     if (AUTHORING_DRAWER_PARAMS.has(normalizedDrawer) && !canAuthorWorkflow) {
+      // Still asking which workflows a role of a place may change: keep the link.
+      if (authoringPending) return;
       clearDrawerParams();
       return;
     }
@@ -600,6 +607,7 @@ export function useWorkflowDrawerController(ctx: Record<string, any>) {
     }
     clearDrawerParams();
   }, [
+    authoringPending,
     canAuthorWorkflow,
     drawerRequestKey,
     groupRows,

@@ -15,6 +15,7 @@ import { sessionAccessKey } from "@/lib/auth/session-state";
 import { useAuth } from "@/lib/auth/useAuth";
 import { bootstrapPageAt, pageOpensWithoutAdministration } from "@/lib/auth/settings-page-access";
 import { useIsAdmin } from "@/lib/auth/use-is-admin";
+import { useBuildsWorkflowsInPlaces } from "@/lib/auth/workflow-authoring";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { ignoreAsyncResult } from "@/lib/utils/async";
 
@@ -108,6 +109,27 @@ export function RequireCapability({
   }
 
   if (!allowed) {
+    return <AccessDenied />;
+  }
+
+  return <>{children}</>;
+}
+
+/**
+ * Gate the Workflows registry pages: the administrator's registry read, or a person
+ * who builds the workflows of their places through a role of a place (ADR 0076 §8c).
+ * The pages show such a person only what the server lists for them.
+ */
+export function RequireWorkflowRegistry({ children }: Readonly<PropsWithChildren>) {
+  const auth = useAuth();
+  const readsRegistry = useHasCapability("read_registry");
+  const placeAuthor = useBuildsWorkflowsInPlaces();
+
+  if (auth.status === "loading") {
+    return null;
+  }
+
+  if (!readsRegistry && !placeAuthor) {
     return <AccessDenied />;
   }
 

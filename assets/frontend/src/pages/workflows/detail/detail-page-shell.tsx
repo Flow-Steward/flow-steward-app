@@ -37,7 +37,7 @@ import { WorkflowTestRunLaunchDialog, type WorkflowTestRunLaunchContext } from "
 import { WorkflowHistorySurface } from "@/pages/workflows/detail/detail-workflow-history-surface";
 import { AutomationRuleEditor } from "@/pages/workflows/detail/detail-helpers";
 import { WorkflowSummaryHeader } from "@/pages/workflows/shared/header";
-import { useIsAdmin } from "@/lib/auth/use-is-admin";
+import { useWorkflowAuthoring } from "@/pages/workflows/shared/workflow-authoring";
 import { ignoreAsyncResult } from "@/lib/utils/async";
 import { stringFromUnknownValue } from "@/lib/utils/unknown-values";
 
@@ -105,9 +105,11 @@ export function WorkflowDetailPageShell({ ctx }: Readonly<{ ctx: WorkflowDetailP
   const { t } = useI18n();
   const approvalCommentDraft = useOwnedApprovalCommentDraft(ctx.selectedTestRunControlled === true && typeof ctx.drawerReturnFocusOwner === "string"
     ? ctx.drawerReturnFocusOwner : "");
-  // Workflow authoring is admin-only; hide authoring affordances on the read-only
-  // detail surface (clone/delete/settings, canvas edit) for non-admins.
-  const canAuthor = useIsAdmin();
+  // Workflow authoring: the administrator, or a role of a place for a workflow the
+  // server marks can_manage (ADR 0076 §8c). Hide authoring affordances on the
+  // read-only detail surface (clone/delete/settings, canvas edit) for anyone else.
+  // Cloning and converting a group into a child workflow stay the administrator's.
+  const { canAuthor, isAdmin } = useWorkflowAuthoring(ctx.workflowId);
   const authorStepPlayAllowed = ctx.authorStepPlayAllowed === true;
   const stepTestRunAllowed = useCallback((stepId: string) => canAuthor && (
     Boolean(parseHookNodeId(stepId)?.memberStepId) || authorStepPlayAllowed
@@ -220,6 +222,7 @@ export function WorkflowDetailPageShell({ ctx }: Readonly<{ ctx: WorkflowDetailP
         <WorkflowSummaryHeader
           activePage="detail"
           canAuthor={canAuthor}
+          canClone={isAdmin}
           description={workflowDescription}
           edgeCount={dagEdgeCount}
           enabled={Boolean(workflow?.enabled)}
@@ -520,7 +523,7 @@ export function WorkflowDetailPageShell({ ctx }: Readonly<{ ctx: WorkflowDetailP
             groupSaveSerial: ctx.groupSaveSerial,
             cancelNewDrawerItem: ctx.cancelNewDrawerItem,
             onAutomationDirtyChange: ctx.onAutomationDirtyChange,
-            canConvertGroup: canAuthor,
+            canConvertGroup: isAdmin,
             groupExtractionBlockedReason: ctx.groupExtractionBlockedReason,
             onConvertGroup: () => ctx.setExtractionGroup({ id: ctx.selectedGroup.groupId, name: ctx.groupDraft.displayName || ctx.selectedGroup.groupId }),
             handleDeleteGroup: ctx.handleDeleteGroup,
@@ -593,7 +596,7 @@ export function WorkflowDetailPageShell({ ctx }: Readonly<{ ctx: WorkflowDetailP
       {ctx.selectedRunVerificationError ? <DsAlert title={ctx.selectedRunVerificationError} tone="danger" /> : null}
       <ConfirmDialog {...builderConfirmDialog} />
       {ctx.hookExecutionObservers}
-      {canAuthor && ctx.extractionGroup ? (
+      {isAdmin && ctx.extractionGroup ? (
         <GroupExtractionDialog
           key={`${workflowId}:${ctx.extractionGroup.id}`}
           workflowId={workflowId}
@@ -696,7 +699,7 @@ export function WorkflowDetailPageShell({ ctx }: Readonly<{ ctx: WorkflowDetailP
           onOpenWorkflowHistory={() => ignoreAsyncResult(openWorkflowSettingsDrawer("history"))}
           onCompareVersions={canAuthor && editSession ? () => setCompareVersionsOpen(true) : undefined}
           onOpenStepPlacement={ctx.openStepPlacement ? (stepId: string) => ignoreAsyncResult(ctx.openStepPlacement(stepId)) : undefined}
-          onConvertGroup={canAuthor && ctx.groupEditorContext?.canConvertGroup !== false ? (groupId: string, name: string) => ctx.setExtractionGroup({ id: groupId, name }) : undefined}
+          onConvertGroup={isAdmin && ctx.groupEditorContext?.canConvertGroup !== false ? (groupId: string, name: string) => ctx.setExtractionGroup({ id: groupId, name }) : undefined}
           convertGroupBlockedReason={ctx.groupExtractionBlockedReason}
           onToggleAdvancedMode={toggleBuilderAdvancedMode}
           onValidationIssue={handleCanvasValidationIssue}
