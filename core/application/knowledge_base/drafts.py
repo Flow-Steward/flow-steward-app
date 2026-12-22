@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
+from functools import partial
+from types import MappingProxyType
 from typing import Any
 
 from core.application.knowledge_base.access import (
@@ -16,6 +19,8 @@ from core.application.knowledge_base.access import (
     require_permission,
 )
 from core.application.knowledge_base.bases import actor_of, is_manager, open_base
+from core.application.knowledge_base.batches import batch_view, load_batch
+from core.application.knowledge_base.cached_reads import cached_reads
 from core.application.knowledge_base.file_sources import SourceFiles
 from core.application.knowledge_base.models import (
     FieldError,
@@ -31,12 +36,14 @@ from core.application.knowledge_base.proposals import (
     stored_proposals,
     unconfirmed,
     with_proposed,
+    with_proposed_types,
 )
 from core.application.knowledge_base.read_log import record_read
 from core.application.knowledge_base.relation_kinds import KindSet, open_kinds
 from core.application.knowledge_base.run_access import RunScope
 from core.application.knowledge_base.schema import TypeSet, publication_problems
 from core.application.knowledge_base.storage import KnowledgeStorage, Row, StorageSession
+from core.application.knowledge_base.sync_records import gone_cards
 from core.application.knowledge_base.system_cards import (
     named_keys,
     standard_problems,
@@ -46,6 +53,9 @@ from core.application.management.errors import ServiceNotFoundError
 from core.application.management.scope import ScopeContext
 
 MAX_COMMENT = 2000
+#: Cards of a draft that are read at once.
+DRAFT_PAGE = 100
+MAX_DRAFT_PAGE = 200
 OPEN_STATUSES = frozenset({"open", "submitted", "returned"})
 
 
@@ -103,6 +113,7 @@ def _change_draft(
         storage.update_draft(draft_id, values)
         if values["status"] == "discarded":
             storage.delete_draft_cards(draft_id)
+            storage.delete_batch(draft_id)
     return {"draft_id": draft_id, "revision": draft["revision"], "status": values["status"]}
 
 
@@ -203,6 +214,8 @@ def draft_summary(row: Row) -> dict[str, Any]:
         "updated_at": row["updated_at"],
         "card_count": int(row["card_count"]),
         "first_title": row.get("first_title") or "",
+        # Published cards the draft unpublishes, because their records are gone.
+        "gone_count": len((row["sync_jsonb"] or {}).get("gone") or ()),
     }
 
 
@@ -229,8 +242,8 @@ def list_drafts(
 
 
 def review_queue(session: StorageSession, scope: ScopeContext) -> list[dict[str, Any]]:
-    """Drafts waiting for a decision: everything sent for review, and what this
-    administrator's own assistant prepared, which only a person may publish."""
+    """Drafts waiting for a decision: everything sent for review, what a workflow left, and
+    what this administrator's own assistant prepared, which only a person may publish."""
     require_permission(scope, MANAGE_PERMISSION)
     actor = actor_of(scope)[1]
     rows = _listed(session, scope, OPEN_STATUSES)
@@ -239,62 +252,102 @@ def review_queue(session: StorageSession, scope: ScopeContext) -> list[dict[str,
         for row in rows
         if row["status"] == "submitted"
         or (row["status"] == "open" and row["author"] == actor and row["arrived_via"] == "mcp")
+        # Nobody else looks at what a workflow left unpublished.
+        or (row["status"] == "open" and row["arrived_via"] == "workflow")
     ]
 
 
+def _change_of(row: Row, before: Row | None) -> str:
+    if before is None:
+        return "new"
+    return "unchanged" if same_card(before, row) else "changed"
+
+
+def _warm(
+    storage: KnowledgeStorage, scope: ScopeContext, contents: Sequence[Mapping[str, Any]]
+) -> None:
+    """Read what the shown cards name at once."""
+    links = {
+        str(item["card_id"]) for content in contents for item in content.get("relations") or ()
+    }
+    storage.cards_by_id(str(scope.account_id), links)
+    named = {item for content in contents for item in content.get("workflows") or ()}
+    storage.workflows(str(scope.account_id), named)
+
+
 def get_draft(
-    session: StorageSession, scope: ScopeContext, base_id: str, draft_id: str
+    session: StorageSession,
+    scope: ScopeContext,
+    base_id: str,
+    draft_id: str,
+    *,
+    after: int = 0,
+    limit: int = DRAFT_PAGE,
 ) -> dict[str, Any]:
-    """A draft with its cards, each beside the revision it would replace."""
-    with session() as storage:
+    """A draft with its cards, each beside the revision it would replace. A large one is
+    read in parts, and the cards somebody has to look at come first."""
+    first, limit = max(0, after), max(1, min(limit, MAX_DRAFT_PAGE))
+    with session() as opened:
+        storage = cached_reads(opened)
         base, allowed = open_base(storage, scope, base_id, Action.WRITE_DRAFT)
         draft = visible_draft(storage, scope, base_id, draft_id)
         rows = storage.draft_cards(draft_id)
-        types = TypeSet(storage.types(base_id))
         proposals = stored_proposals(draft)
+        types = with_proposed_types(TypeSet(storage.types(base_id)), proposals)
         kinds = with_proposed(open_kinds(storage, scope), proposals)
         published = storage.cards_by_id(str(scope.account_id), {row["card_id"] for row in rows})
-        # The published text beside a draft is a read like any other.
-        shown = [card_id for card_id, card in published.items() if card["published_revision"]]
-        record_read(storage, scope, allowed, shown, "draft")
         known = known_card_keys(storage, base_id, rows)
+        now = storage.revisions_of(
+            {
+                card_id: int(card["published_revision"])
+                for card_id, card in published.items()
+                if card["published_revision"]
+            }
+        )
         cards = []
-        now = {
-            card_id: storage.revision(card_id, int(card["published_revision"]))
-            for card_id, card in published.items()
-            if card["published_revision"]
-        }
-        contents = [row["content_jsonb"] for row in (*rows, *now.values())]
-        files = SourceFiles(storage, scope, base_id, contents)
+        # Cards whose record is gone from the source: publishing the draft unpublishes them.
+        gone = [
+            {"card_id": str(card["id"]), "title": card["title"] or card["card_key"]}
+            for card in gone_cards(storage, draft)
+        ]
         for row in rows:
-            card = published.get(row["card_id"])
-            current = int((card or {}).get("published_revision") or 0)
-            before = now.get(row["card_id"])
+            card = published.get(row["card_id"]) or {}
+            current = int(card.get("published_revision") or 0)
             problems = validate_card(card_from_row(row), publishing=True)
             problems += publication_problems(types.get(row["type_id"]), row["fields_jsonb"])
-            problems += unconfirmed(row, kinds)
+            problems += unconfirmed(row, kinds, types)
             problems += standard_problems(row, known)
-            cards.append(
-                {
-                    "card_id": row["card_id"],
-                    "card_key": row["card_key"],
-                    # A draft that names nobody leaves the card with whom it has.
-                    "owner_user_id": row["owner_user_id"] or (card or {}).get("owner_user_id"),
-                    "base_revision": row["base_revision"],
-                    "published_revision": current,
-                    "conflict": current != row["base_revision"],
-                    "change": "new"
-                    if before is None
-                    else "unchanged"
-                    if same_card(before, row)
-                    else "changed",
-                    "content": visible_content(storage, scope, types, kinds, files, row, rows),
-                    "published": visible_content(storage, scope, types, kinds, files, before, rows)
-                    if before
-                    else None,
-                    "errors": [problem.view() for problem in problems],
-                }
-            )
+            view = {
+                "card_id": row["card_id"],
+                "card_key": row["card_key"],
+                # A draft that names nobody leaves the card with whom it has.
+                "owner_user_id": row["owner_user_id"] or card.get("owner_user_id"),
+                "base_revision": row["base_revision"],
+                "published_revision": current,
+                "conflict": current != row["base_revision"],
+                "change": _change_of(row, now.get(row["card_id"])),
+                "errors": [problem.view() for problem in problems],
+            }
+            cards.append((view, row))
+        attention = sum(bool(view["conflict"] or view["errors"]) for view, _row in cards)
+        if len(cards) > limit:
+            cards.sort(key=lambda item: not (item[0]["conflict"] or item[0]["errors"]))
+        page = cards[first : first + limit]
+        # The published text beside a draft is a read like any other.
+        shown = [view["card_id"] for view, _row in page if view["card_id"] in now]
+        record_read(storage, scope, allowed, shown, "draft")
+        contents = [row["content_jsonb"] for _view, row in page]
+        contents += [now[card_id]["content_jsonb"] for card_id in shown]
+        _warm(storage, scope, contents)
+        files = SourceFiles(storage, scope, base_id, contents)
+        drafted = {str(row["card_id"]): row for row in rows}
+        for view, row in page:
+            before = now.get(view["card_id"])
+            see = partial(visible_content, storage, scope, types, kinds, files, drafted=drafted)
+            view["content"] = see(row)
+            view["published"] = see(before) if before else None
+        batch = batch_view(storage, str(scope.account_id), load_batch(storage, draft_id), rows)
+        counts = Counter(view["change"] for view, _row in cards)
     return {
         "id": draft["id"],
         "base_id": base["id"],
@@ -306,9 +359,18 @@ def get_draft(
         "comment": draft["comment"],
         "updated_at": draft["updated_at"],
         "can_publish": holds(scope, PUBLISH_PERMISSION),
-        "cards": cards,
-        # New kinds of link that an administrator has to decide about before publication.
+        "card_count": len(cards),
+        "counts": {name: counts[name] for name in ("new", "changed", "unchanged")},
+        # Cards that cannot be published as they are.
+        "attention": attention,
+        "cards": [view for view, _row in page],
+        "next_after": first + limit if first + limit < len(cards) else None,
+        # The file the draft was filled from, when there was one.
+        "batch": batch,
+        # New kinds of link and types that an administrator has to decide about before publication.
         "proposals": proposal_views(proposals, rows),
+        "gone": gone,
+        "held": bool((draft["sync_jsonb"] or {}).get("held")),
     }
 
 
@@ -329,7 +391,8 @@ def visible_content(
     kinds: KindSet,
     files: SourceFiles,
     row: Row,
-    draft_rows: Sequence[Row] = (),
+    *,
+    drafted: Mapping[str, Row] = MappingProxyType({}),
 ) -> dict[str, Any]:
     """Card content for its editor: links to cards the reader cannot see are left out,
     the others carry the title to show. So are the values of fields the type has no more."""
@@ -338,7 +401,6 @@ def visible_content(
     targets = storage.cards_by_id(
         str(scope.account_id), {str(item["card_id"]) for item in relations}
     )
-    drafted = {str(row["card_id"]): row for row in draft_rows}
     visible = []
     for item in relations:
         card_id = str(item["card_id"])
@@ -376,6 +438,7 @@ def linked_workflows(
 
 
 __all__ = [
+    "DRAFT_PAGE",
     "OPEN_STATUSES",
     "can_see_card",
     "discard_draft",

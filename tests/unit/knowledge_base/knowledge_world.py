@@ -29,6 +29,9 @@ USERS = {
 }
 
 
+_BATCH_LISTS = ("problems", "missing", "newer")
+
+
 def person(name: str, *, account: str = ACCOUNT, role: str | None = None) -> ScopeContext:
     role = role or USERS[name][1]
     granted = PERMISSIONS if role == "admin" else SYSTEM_ROLE_PERMISSIONS[role]
@@ -55,6 +58,8 @@ class MemoryStorage:
                 "draft_cards",
                 "passages",
                 "snapshots",
+                "batches",
+                "upload_links",
             )
         }
         self.t.update(
@@ -70,6 +75,10 @@ class MemoryStorage:
             files=[],
             file_uses=set(),
             file_objects={},
+            #: (base, workflow, set, key) -> the record of another system.
+            sync_records={},
+            #: Set ID -> a set of links that were counted, with its links.
+            computed={},
             #: (workflow, action, base) of the steps that name a base.
             uses=[],
         )
@@ -166,6 +175,9 @@ class MemoryStorage:
         for draft_id in [d["id"] for d in self.t["drafts"].values() if d["base_id"] == base_id]:
             self.delete_draft_cards(draft_id)
             del self.t["drafts"][draft_id]
+        self.t["sync_records"] = {
+            place: row for place, row in self.t["sync_records"].items() if place[0] != base_id
+        }
 
     def user_id(self, username):
         return USERS.get(username, (None, None))[0]
@@ -190,7 +202,7 @@ class MemoryStorage:
         return [t for t in copy.deepcopy(self.t["types"]).values() if t["base_id"] in wanted]
 
     def insert_type(self, base_id, values):
-        type_id = str(uuid.uuid4())
+        type_id = values["id"]
         self.t["types"][type_id] = {
             "id": type_id,
             "base_id": base_id,
@@ -285,7 +297,11 @@ class MemoryStorage:
             if card["base_id"] == base_id and card["card_key"] in keys
         }
 
-    def upsert_card(self, values):
+    def upsert_cards(self, rows):
+        for values in rows:
+            self._upsert_card(values)
+
+    def _upsert_card(self, values):
         old = self.t["cards"].get(values["id"], {})
         self.t["cards"][values["id"]] = {
             "id": values["id"],
@@ -315,19 +331,30 @@ class MemoryStorage:
 
     def delete_card(self, card_id):
         del self.t["cards"][card_id]
+        self.t["sync_records"] = {
+            place: row for place, row in self.t["sync_records"].items() if row["card_id"] != card_id
+        }
         self.t["passages"].pop(card_id, None)
         self.t["revisions"] = {k: v for k, v in self.t["revisions"].items() if k[0] != card_id}
         self.t["relations"] = [
             r for r in self.t["relations"] if card_id not in (r["source"], r["target"])
         ]
 
-    def insert_revision(self, values):
-        self._maybe_fail("insert_revision")
+    def insert_revisions(self, rows):
+        for values in rows:
+            self._maybe_fail("insert_revision")
+            self._insert_revision(values)
+
+    def _insert_revision(self, values):
         self.t["revisions"][values["card_id"], values["revision"]] = {
             **copy.deepcopy(dict(values)),
             "published_until": None,
             "published_at": NOW,
         }
+
+    def close_revisions(self, card_ids, snapshot_seq):
+        for card_id in card_ids:
+            self.close_revision(card_id, snapshot_seq)
 
     def close_revision(self, card_id, snapshot_seq):
         for (owner, _number), row in self.t["revisions"].items():
@@ -336,6 +363,10 @@ class MemoryStorage:
 
     def revision(self, card_id, revision):
         return copy.deepcopy(self.t["revisions"].get((card_id, revision)))
+
+    def revisions_of(self, wanted):
+        rows = {card_id: self.revision(card_id, number) for card_id, number in wanted.items()}
+        return {card_id: row for card_id, row in rows.items() if row}
 
     def revisions(self, card_id):
         rows = [row for (owner, _n), row in self.t["revisions"].items() if owner == card_id]
@@ -382,7 +413,11 @@ class MemoryStorage:
             rows.append(row)
         return rows
 
-    def replace_relations(self, account_id, card_id, relations, author):
+    def replace_relations(self, account_id, relations, author):
+        for card_id, links in relations.items():
+            self._replace_relations(card_id, links, author)
+
+    def _replace_relations(self, card_id, relations, author):
         old = {(r["kind"], r["target"]): r for r in self.t["relations"] if r["source"] == card_id}
         self.t["relations"] = [r for r in self.t["relations"] if r["source"] != card_id]
         for kind, target in relations:
@@ -468,6 +503,7 @@ class MemoryStorage:
             "revision": 1,
             "comment": "",
             "updated_at": NOW,
+            "sync_jsonb": {},
             **values,
         }
         return draft_id
@@ -520,6 +556,10 @@ class MemoryStorage:
         row = {key: value for key, value in copy.deepcopy(dict(values)).items() if key != "change"}
         self.t["draft_cards"][draft_id, values["card_id"]] = row
 
+    def upsert_draft_cards(self, draft_id, rows):
+        for row in rows:
+            self.upsert_draft_card(draft_id, row)
+
     def delete_draft_cards(self, draft_id, card_ids=None):
         doomed = [
             key
@@ -533,6 +573,185 @@ class MemoryStorage:
     def delete_card_from_drafts(self, card_id):
         for key in [key for key in self.t["draft_cards"] if key[1] == card_id]:
             del self.t["draft_cards"][key]
+
+    # records of other systems
+    def sync_records(self, base_id, workflow_id, sync_set, keys=None):
+        rows = []
+        for (base, workflow, name, key), row in self.t["sync_records"].items():
+            if (base, workflow, name) != (base_id, workflow_id, sync_set):
+                continue
+            if keys is not None and key not in keys:
+                continue
+            card = self.t["cards"].get(row["card_id"], {})
+            state = {k: card.get(k) for k in ("published_revision", "last_revision")}
+            rows.append({**copy.deepcopy(row), "sync_set": name, "record_key": key, **state})
+        return rows
+
+    def sync_records_of_cards(self, card_ids):
+        return {
+            row["card_id"]: {
+                **copy.deepcopy(row),
+                "workflow_id": workflow,
+                "sync_set": name,
+                "record_key": key,
+                "workflow_name": self.t["workflows"].get(workflow),
+            }
+            for (_base, workflow, name, key), row in self.t["sync_records"].items()
+            if row["card_id"] in card_ids
+        }
+
+    def put_sync_records(self, base_id, workflow_id, sync_set, records):
+        cards = {card for _k, _h, card, _o in records if card}
+        self.t["sync_records"] = {
+            place: row
+            for place, row in self.t["sync_records"].items()
+            if row["card_id"] not in cards
+        }
+        for key, value, card_id, owned in records:
+            self.t["sync_records"][base_id, workflow_id, sync_set, key] = {
+                "source_hash": value,
+                "card_id": card_id,
+                "owned": owned,
+                "gone_at": None,
+            }
+
+    def mark_sync_gone(self, card_ids):
+        for row in self.t["sync_records"].values():
+            if row["card_id"] in card_ids:
+                row["gone_at"] = NOW
+
+    def keep_gone_card(self, card_id):
+        for row in self.t["sync_records"].values():
+            if row["card_id"] == card_id and row["gone_at"]:
+                row.update(owned=False, gone_at=None)
+
+    def sync_drafts(self, base_id, workflow_id):
+        return [
+            copy.deepcopy(row)
+            for row in self.t["drafts"].values()
+            if row["base_id"] == base_id
+            and row["sync_jsonb"].get("workflow_id") == workflow_id
+            and row["status"] in {"open", "submitted", "returned"}
+        ]
+
+    # links that follow from data
+    def replace_computed_set(self, values, links):
+        self._maybe_fail("replace_computed_set")
+        place = "author" if values["status"] == "waiting" else "source"
+        same = ("base_id", "to_base_id", "kind", "status", place)
+        for set_id, row in list(self.t["computed"].items()):
+            if all(row[name] == values[name] for name in same):
+                del self.t["computed"][set_id]
+        set_id = str(uuid.uuid4())
+        stored = {**{k: v for k, v in values.items() if k != "counts"}, "links": list(links)}
+        self.t["computed"][set_id] = {
+            "id": set_id,
+            "counts_jsonb": copy.deepcopy(values["counts"]),
+            "calculated_at": NOW,
+            **stored,
+        }
+        return {"id": set_id, "calculated_at": NOW}
+
+    def computed_sets(self, account_id, *, status="", lock=False):
+        return [
+            {
+                **{k: v for k, v in row.items() if k != "links"},
+                "base_name": self.t["bases"][row["base_id"]]["name"],
+                "to_base_name": self.t["bases"][row["to_base_id"]]["name"],
+                "workflow_name": self.t["workflows"].get(row["source"].removeprefix("workflow:")),
+            }
+            for row in self.t["computed"].values()
+            if row["account_id"] == account_id and status in ("", row["status"])
+        ]
+
+    def computed_examples(self, set_id, limit):
+        links = sorted(self.t["computed"][set_id]["links"], key=lambda link: -link[2])
+        return [
+            {
+                "source": self._card_row(self.t["cards"][source])["title"],
+                "target": self._card_row(self.t["cards"][target])["title"],
+                "strength": strength,
+                "cases": cases,
+            }
+            for source, target, strength, cases in links[:limit]
+        ]
+
+    def activate_computed_set(self, set_id):
+        new = self.t["computed"][set_id]
+        same = ("base_id", "to_base_id", "kind", "source")
+        for old_id, row in list(self.t["computed"].items()):
+            if old_id == set_id or row["status"] != "active":
+                continue
+            if all(row[name] == new[name] for name in same):
+                del self.t["computed"][old_id]
+        new["status"] = "active"
+
+    def delete_computed_set(self, set_id):
+        del self.t["computed"][set_id]
+
+    def _computed(self, account_id):
+        for row in self.t["computed"].values():
+            if row["account_id"] == account_id and row["status"] == "active":
+                for link in row["links"]:
+                    yield row, *link
+
+    def computed_ends(self, account_id, card_ids):
+        return [
+            (source, target, row["kind"])
+            for row, source, target, _strength, _cases in self._computed(account_id)
+            if {source, target} & set(card_ids)
+        ]
+
+    def computed_links_of(
+        self, account_id, audiences, card_id, *, same_both_ways, base_ids, marked, limit
+    ):
+        lists: dict[tuple, list] = {}
+        for row, source, target, strength, cases in self._computed(account_id):
+            for near, far, direction in ((source, target, "out"), (target, source, "in")):
+                card = self.published_cards(account_id, audiences, [far]).get(far)
+                if near != card_id or card is None:
+                    continue
+                if base_ids is not None and card["base_id"] not in base_ids:
+                    continue
+                if not marked and is_marked(card["standard_jsonb"]):
+                    continue
+                direction = "" if row["kind"] in same_both_ways else direction
+                lists.setdefault((row["kind"], direction, card["base_id"]), []).append(
+                    {
+                        "kind": row["kind"],
+                        "direction": direction,
+                        "card_id": far,
+                        "strength": strength,
+                        "cases": cases,
+                        "calculated_at": row["calculated_at"],
+                        "base_id": card["base_id"],
+                        "base_name": card["base_name"],
+                        "audience": card["audience"],
+                        "revision": card["revision"],
+                        "title": card["content_jsonb"]["title"],
+                    }
+                )
+        rows = []
+        for found in lists.values():
+            found.sort(key=lambda link: (-link["strength"], -link["cases"], link["title"]))
+            rows += [{**link, "total": len(found)} for link in found[:limit]]
+        return rows
+
+    def computed_facts(self, account_id, card_id, others, *, kind, reverse):
+        facts = {}
+        for row, source, target, strength, cases in self._computed(account_id):
+            other = target if source == card_id else source
+            if card_id not in (source, target) or other not in others:
+                continue
+            if (kind and row["kind"] != kind) or reverse is (source == card_id):
+                continue
+            facts[other] = {
+                "card_id": other,
+                "strength": strength,
+                "cases": cases,
+                "calculated_at": row["calculated_at"],
+            }
+        return list(facts.values())
 
     # journals
     def insert_publication(self, values):
@@ -760,11 +979,17 @@ class MemoryStorage:
     def set_draft_files(self, draft_id, card_id, files):
         self._use_files(card_id, draft_id, files)
 
-    def set_revision_files(self, card_id, revision, files):
-        self._use_files(card_id, revision, files)
+    def set_files_of_draft(self, draft_id, files):
+        for card_id, named in files.items():
+            self._use_files(card_id, draft_id, named)
 
-    def move_sources(self, card_id, revision, sources):
-        self.t["revisions"][card_id, revision]["content_jsonb"]["sources"] = list(sources)
+    def set_revision_files(self, files):
+        for card_id, revision, named in files:
+            self._use_files(card_id, revision, named)
+
+    def move_sources(self, moved):
+        for card_id, revision, sources in moved:
+            self.t["revisions"][card_id, revision]["content_jsonb"]["sources"] = list(sources)
 
     def delete_file(self, file_id):
         for row in self.t["files"]:
@@ -787,11 +1012,48 @@ class MemoryStorage:
         return rows[0] if rows else None
 
     # passages
-    def replace_passages(self, *, base_id, card_id, revision, language, passages):
-        self.t["passages"][card_id] = [dict(p, revision=revision) for p in passages]
+    def replace_passages(self, *, base_id, language, cards):
+        for card_id, revision, passages in cards:
+            self.t["passages"][card_id] = [dict(p, revision=revision) for p in passages]
 
     def delete_passages(self, card_id):
         self.t["passages"].pop(card_id, None)
+
+    # files of prepared cards
+    def batch(self, draft_id):
+        return copy.deepcopy(self.t["batches"].get(draft_id))
+
+    def put_batch(self, draft_id, values):
+        self.t["batches"][draft_id] = {
+            **{name: values[name] for name in ("last_line", "unchanged", "exported_on")},
+            **{f"{name}_jsonb": copy.deepcopy(values[name]) for name in _BATCH_LISTS},
+        }
+
+    def delete_batch(self, draft_id):
+        self.t["batches"].pop(draft_id, None)
+
+    def key_values(self, base_id, type_id, keys):
+        return [
+            {
+                "card_id": row["card_id"],
+                "card_key": row["card_key"],
+                "fields_jsonb": {key: row["fields_jsonb"].get(key) for key in keys},
+            }
+            for row in self.published(base_id)
+            if row["type_id"] == type_id
+        ]
+
+    def insert_upload_link(self, token_hash, values, minutes):
+        self.t["upload_links"][token_hash] = copy.deepcopy(dict(values))
+
+    def use_upload_link(self, token_hash):
+        link = self.t["upload_links"].pop(token_hash, None)
+        return link and {
+            "base_id": link["base_id"],
+            "purpose": link["purpose"],
+            "caller_jsonb": link["caller"],
+            "options_jsonb": link["options"],
+        }
 
 
 class World:

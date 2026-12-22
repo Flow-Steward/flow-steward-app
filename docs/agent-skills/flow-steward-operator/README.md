@@ -7,7 +7,8 @@ no source checkout. Offline workflow conversion additionally needs a terminal an
 | Skill | Use |
 | --- | --- |
 | `flow-steward-workflow-authoring` | Find what exists, create skills and agents, compose, validate and save workflows as disabled drafts, enable and run them on request, change existing workflows, repair disabled objects, and answer questions about runs, errors, approvals and reports. |
-| `flow-steward-company-knowledge` | Answer questions about the company from its knowledge bases with links, list cards by their fields and links, prepare new and corrected cards, load a table, and keep the original documents. A person publishes. |
+| `flow-steward-company-knowledge` | Answer questions about the company from its knowledge bases with links, list cards by their fields and links, and prepare new and corrected cards. A person publishes. |
+| `flow-steward-load-knowledge` | Load files into a knowledge base: a price list, contracts, scans or a folder. Agrees on the fields, tries a few rows, moves exact values with a program, stores the originals and compares the result. A person publishes. |
 | `flow-steward-migrate-workflow` | Convert supported external workflows into disabled Flow Steward drafts and identify setup blockers. |
 | `flow-steward-report-issue` | Report a bug or request a feature on GitHub `Flow-Steward/flow-steward-app` with the System Diagnostics report, without changing anything. |
 | `flow-steward-publish-workflow` | Share a workflow as a template in the public catalog `Flow-Steward/workflows`. |

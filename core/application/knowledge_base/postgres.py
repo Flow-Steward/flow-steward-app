@@ -8,17 +8,26 @@ from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from typing import Any
 
-from core.application.knowledge_base.postgres_catalog import as_json
-from core.application.knowledge_base.postgres_files import FileStorage
+from core.application.knowledge_base.postgres_batches import BatchStorage
+from core.application.knowledge_base.postgres_catalog import as_json, in_chunks
 from core.application.knowledge_base.storage import KnowledgeStorage, Row, StorageSession
 from core.application.management.errors import ServiceUnavailableError
 
 _DRAFT_COLUMNS = """
     d.id::text, d.base_id::text, d.account_id::text, d.status, d.revision, d.author,
-    d.arrived_via, d.comment, d.idempotency_key, d.proposals_jsonb, d.created_at, d.updated_at
+    d.arrived_via, d.comment, d.idempotency_key, d.proposals_jsonb, d.sync_jsonb, d.created_at,
+    d.updated_at
 """
 _DRAFT_CHANGES = frozenset(
-    {"status", "revision", "comment", "arrived_via", "idempotency_key", "proposals_jsonb"}
+    {
+        "status",
+        "revision",
+        "comment",
+        "arrived_via",
+        "idempotency_key",
+        "proposals_jsonb",
+        "sync_jsonb",
+    }
 )
 _DRAFT_CARD_COLUMNS = """
     draft_id::text, card_id::text, card_key, base_revision, owner_user_id::text,
@@ -26,7 +35,7 @@ _DRAFT_CARD_COLUMNS = """
 """
 
 
-class PostgresKnowledgeStorage(FileStorage):
+class PostgresKnowledgeStorage(BatchStorage):
     # -- drafts ------------------------------------------------------------------------
 
     def insert_draft(self, values: Mapping[str, Any]) -> str:
@@ -103,7 +112,7 @@ class PostgresKnowledgeStorage(FileStorage):
             f"UPDATE knowledge_drafts SET {assignments}, updated_at = now() WHERE id = %s",  # nosec B608
             (
                 *(
-                    json.dumps(values[name]) if name == "proposals_jsonb" else values[name]
+                    as_json(values[name]) if name.endswith("_jsonb") else values[name]
                     for name in names
                 ),
                 draft_id,
@@ -118,12 +127,21 @@ class PostgresKnowledgeStorage(FileStorage):
         )
 
     def upsert_draft_card(self, draft_id: str, values: Mapping[str, Any]) -> None:
-        self.cur.execute(
+        self.upsert_draft_cards(draft_id, [values])
+
+    def upsert_draft_cards(self, draft_id: str, rows: Sequence[Mapping[str, Any]]) -> None:
+        self._in_chunks(
             """
             INSERT INTO knowledge_draft_cards (
                 draft_id, card_id, card_key, base_revision, owner_user_id, content_jsonb,
                 type_id, fields_jsonb, standard_jsonb, content_hash
-            ) VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s, %s::jsonb, %s::jsonb, %s)
+            )
+            SELECT %(draft_id)s, r.card_id, r.card_key, r.base_revision, r.owner_user_id,
+                   r.content_jsonb, r.type_id, r.fields_jsonb, r.standard_jsonb, r.content_hash
+              FROM jsonb_to_recordset(%(rows)s::jsonb) AS r (
+                   card_id uuid, card_key text, base_revision integer, owner_user_id uuid,
+                   content_jsonb jsonb, type_id uuid, fields_jsonb jsonb, standard_jsonb jsonb,
+                   content_hash text)
             ON CONFLICT (draft_id, card_id) DO UPDATE
                SET base_revision = EXCLUDED.base_revision,
                    owner_user_id = EXCLUDED.owner_user_id,
@@ -134,18 +152,8 @@ class PostgresKnowledgeStorage(FileStorage):
                    content_hash = EXCLUDED.content_hash,
                    updated_at = now()
             """,
-            (
-                draft_id,
-                values["card_id"],
-                values["card_key"],
-                values["base_revision"],
-                values["owner_user_id"],
-                as_json(values["content_jsonb"]),
-                values["type_id"],
-                as_json(values["fields_jsonb"]),
-                as_json(values["standard_jsonb"]),
-                values["content_hash"],
-            ),
+            rows,
+            draft_id=draft_id,
         )
 
     def delete_draft_cards(self, draft_id: str, card_ids: Collection[str] | None = None) -> int:
@@ -225,41 +233,50 @@ class PostgresKnowledgeStorage(FileStorage):
     # -- passages ----------------------------------------------------------------------
 
     def replace_passages(
-        self, *, base_id: str, card_id: str, revision: int, language: str, passages: Sequence[Row]
+        self, *, base_id: str, language: str, cards: Sequence[tuple[str, int, Sequence[Row]]]
     ) -> None:
-        """Store the published text for search. A passage whose text did not change keeps
-        its vector, so editing a price does not send the whole card for embedding again."""
-        vectors = {
-            row["embedding_input_hash"]: row["embedding"]
-            for row in self._all(
-                "SELECT embedding_input_hash, embedding::text FROM knowledge_passages "
-                "WHERE card_id = %s AND embedding IS NOT NULL",
-                (card_id,),
-            )
-        }
-        self.delete_passages(card_id)
-        for ordinal, passage in enumerate(passages):
+        """Store the published text of (card, revision, passages) for search. A passage whose
+        text did not change keeps its vector, so editing a price does not send the whole card
+        for embedding again."""
+        for chunk in in_chunks(cards):
+            ids = [card_id for card_id, _revision, _passages in chunk]
+            rows = [
+                {**passage, "card_id": card_id, "revision": revision, "ordinal": ordinal}
+                for card_id, revision, passages in chunk
+                for ordinal, passage in enumerate(passages)
+            ]
+            hashes = sorted({row["embedding_input_hash"] for row in rows})
+            kept = {
+                (row["card_id"], row["embedding_input_hash"]): row["embedding"]
+                for row in self._all(
+                    "SELECT card_id::text, embedding_input_hash, embedding::text "
+                    "FROM knowledge_passages WHERE card_id = ANY(%s::uuid[]) "
+                    "AND embedding_input_hash = ANY(%s) AND embedding IS NOT NULL",
+                    (ids, hashes),
+                )
+            }
+            for row in rows:
+                row["embedding"] = kept.get((row["card_id"], row["embedding_input_hash"]))
             self.cur.execute(
+                "DELETE FROM knowledge_passages WHERE card_id = ANY(%s::uuid[])", (ids,)
+            )
+            self._in_chunks(
                 """
                 INSERT INTO knowledge_passages (
                     card_id, revision, ordinal, base_id, heading, body, words_language,
                     words_plain, embedding_input_hash, embedding
-                ) VALUES (%s, %s, %s, %s, %s, %s, to_tsvector(%s::regconfig, %s),
-                          to_tsvector('simple', public.unaccent(%s)), %s, %s::public.vector)
+                )
+                SELECT r.card_id, r.revision, r.ordinal, %(base_id)s, r.heading, r.body,
+                       to_tsvector(%(language)s::regconfig, r.search_text),
+                       to_tsvector('simple', public.unaccent(r.search_text)),
+                       r.embedding_input_hash, r.embedding::public.vector
+                  FROM jsonb_to_recordset(%(rows)s::jsonb) AS r (
+                       card_id uuid, revision integer, ordinal integer, heading text, body text,
+                       search_text text, embedding_input_hash text, embedding text)
                 """,
-                (
-                    card_id,
-                    revision,
-                    ordinal,
-                    base_id,
-                    passage["heading"],
-                    passage["body"],
-                    language,
-                    passage["search_text"],
-                    passage["search_text"],
-                    passage["embedding_input_hash"],
-                    vectors.get(passage["embedding_input_hash"]),
-                ),
+                rows,
+                base_id=base_id,
+                language=language,
             )
 
     def delete_passages(self, card_id: str) -> None:

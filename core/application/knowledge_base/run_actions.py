@@ -9,6 +9,7 @@ from typing import Any
 
 from core.application.knowledge_base.access import Action
 from core.application.knowledge_base.bases import open_base
+from core.application.knowledge_base.computed_relations import save_links
 from core.application.knowledge_base.draft_saving import MAX_CARDS_PER_DRAFT, save_draft
 from core.application.knowledge_base.models import FieldError, validation_failed
 from core.application.knowledge_base.publication import publish
@@ -16,12 +17,15 @@ from core.application.knowledge_base.queries import MAX_PAGE, get_card, list_rec
 from core.application.knowledge_base.run_access import RunScope
 from core.application.knowledge_base.search import DEFAULT_RESULTS, QueryEmbedder, search
 from core.application.knowledge_base.storage import KnowledgeStorage, StorageSession
+from core.application.knowledge_base.sync import compare, held_draft, save_changes
 from core.application.workflows.workflow_knowledge_step import (
     ACTIONS,
+    COMPARE,
     GET,
     LIST,
     MAX_LISTED,
     SAVE_DRAFT,
+    SAVE_LINKS,
     SEARCH,
 )
 
@@ -52,7 +56,9 @@ def _invalid(path: str, code: str, message: str) -> Exception:
 
 def _counts(cards: Sequence[Mapping[str, Any]]) -> dict[str, int]:
     changes = [card["change"] for card in cards]
-    return {name: changes.count(name) for name in ("new", "changed", "unchanged")}
+    counts = {name: changes.count(name) for name in ("new", "changed", "unchanged")}
+    gone = changes.count("unpublished")
+    return {**counts, "unpublished": gone} if gone else counts
 
 
 def _read_card(
@@ -108,6 +114,16 @@ def _save(
     request: Mapping[str, Any],
     idempotency_key: str,
 ) -> dict[str, Any]:
+    if "comparison" in request:
+        return save_changes(
+            session,
+            scope,
+            base_id,
+            request["comparison"],
+            request["items"],
+            completes=request.get("completes"),
+            skipped=request.get("skipped") or (),
+        )
     cards = request.get("cards")
     if not isinstance(cards, list) or not cards:
         raise _invalid("cards", "required", "The step got no cards to save")
@@ -135,18 +151,39 @@ def _publish(
     session: StorageSession, scope: RunScope, base_id: str, request: Mapping[str, Any]
 ) -> dict[str, Any]:
     draft = request.get("draft")
+    if isinstance(draft, Mapping) and draft.get("status") == "nothing":
+        return {
+            "status": "nothing",
+            "base_id": base_id,
+            "counts": dict(draft.get("counts") or {}),
+            "cards": [],
+        }
     if not isinstance(draft, Mapping) or not draft.get("draft_id") or not draft.get("revision"):
         raise _invalid("draft", "required", "Give the result of Save Draft")
     if str(draft.get("base_id") or base_id) != base_id:
         raise _invalid("draft", "invalid", "This draft belongs to another knowledge base")
-    if scope.run.test_run and draft.get("test_run"):
+    test = scope.run.test_run and draft.get("test_run")
+    if draft.get("status") == "held" and (
+        test or held_draft(session, base_id, str(draft["draft_id"]))
+    ):
+        # Too many records are gone at once. The draft is under Company knowledge.
+        return {
+            "status": "held",
+            "draft_id": draft["draft_id"],
+            "base_id": base_id,
+            "counts": dict(draft.get("counts") or {}),
+            "cards": [],
+        }
+    if test:
         # The draft of a Test Run was never written; what it would change is known.
         with session() as storage:
             open_base(storage, scope, base_id, Action.PUBLISH)
         cards = [dict(card) for card in draft.get("cards") or ()]
-        return {"base_id": base_id, "counts": _counts(cards), "cards": cards}
+        counts = draft["counts"] if draft.get("status") else _counts(cards)
+        return {"status": "published", "base_id": base_id, "counts": counts, "cards": cards}
     done = publish(session, scope, base_id, str(draft["draft_id"]), int(draft["revision"]))
     return {
+        "status": "published",
         "draft_id": done.draft_id,
         "base_id": base_id,
         "snapshot": done.snapshot_seq,
@@ -171,7 +208,7 @@ def run_action(
     if action not in ACTIONS:
         raise _invalid("action", "invalid", f"Choose one of: {', '.join(ACTIONS)}")
     bases = sorted(scope.base_ids)
-    if not bases or (action != SEARCH and len(bases) != 1):
+    if not bases or (action not in {SEARCH, SAVE_LINKS} and len(bases) != 1):
         message = "Choose a knowledge base" if not bases else "Choose exactly one knowledge base"
         raise _invalid("base_ids", "required", message)
     if action == SEARCH:
@@ -192,11 +229,14 @@ def run_action(
         return _read_card(session, scope, bases[0], request)
     if action == LIST:
         return _list(session, scope, bases[0], request)
-    write: Callable[[StorageSession], dict[str, Any]] = (
-        (lambda opened: _save(opened, scope, bases[0], request, idempotency_key))
-        if action == SAVE_DRAFT
-        else (lambda opened: _publish(opened, scope, bases[0], request))
-    )
+    if action == COMPARE:
+        return compare(session, scope, bases[0], request)
+    writes: dict[str, Callable[[StorageSession], dict[str, Any]]] = {
+        SAVE_DRAFT: lambda opened: _save(opened, scope, bases[0], request, idempotency_key),
+        # The order says which base has the first card of every link.
+        SAVE_LINKS: lambda opened: save_links(opened, scope, request["bases"], request),
+    }
+    write = writes.get(action, lambda opened: _publish(opened, scope, bases[0], request))
     if not scope.run.test_run:
         return write(session)
     result: dict[str, Any] = {}

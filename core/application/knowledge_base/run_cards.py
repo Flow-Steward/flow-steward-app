@@ -15,9 +15,11 @@ from core.application.knowledge_base.run_access import WorkflowRun
 from core.application.knowledge_base.storage import StorageSession
 from core.application.management.scope import ScopeContext
 from core.application.workflows.workflow_knowledge_step import (
+    COMPARE,
     GET,
     READ_ACTIONS,
     SAVE_DRAFT,
+    SAVE_LINKS,
     SEARCH,
 )
 
@@ -31,7 +33,7 @@ def _used(action: str, base_id: str, result: Mapping[str, Any]) -> list[tuple[st
         cards: Sequence[Mapping[str, Any]] = result["results"]
     elif action == GET:
         cards = [result]
-    elif action == SAVE_DRAFT:
+    elif action in {COMPARE, SAVE_DRAFT, SAVE_LINKS}:
         cards = ()
     else:
         cards = result["cards"]

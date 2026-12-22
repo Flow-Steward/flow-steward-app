@@ -1402,7 +1402,7 @@ an agent may do.
 
 | Package | Skills | Needs |
 | --- | --- | --- |
-| [Flow Steward Operator](agent-skills/flow-steward-operator/README.md) (`flow-steward-operator`) | [Automations](agent-skills/flow-steward-operator/skills/flow-steward-workflow-authoring/SKILL.md): discover, create skills and agents, compose, validate and save disabled workflow drafts, enable and run on request, change existing workflows, repair disabled objects, runs, errors, approvals and reports. [Company Knowledge](agent-skills/flow-steward-operator/skills/flow-steward-company-knowledge/SKILL.md): answer from knowledge bases with links, prepare and correct cards, load a table, keep original documents. [Report an Issue](agent-skills/flow-steward-operator/skills/flow-steward-report-issue/SKILL.md). [Publish a Workflow](agent-skills/flow-steward-operator/skills/flow-steward-publish-workflow/SKILL.md) to the Flow-Steward/workflows catalog. | The configured MCP connection; no checkout or terminal. |
+| [Flow Steward Operator](agent-skills/flow-steward-operator/README.md) (`flow-steward-operator`) | [Automations](agent-skills/flow-steward-operator/skills/flow-steward-workflow-authoring/SKILL.md): discover, create skills and agents, compose, validate and save disabled workflow drafts, enable and run on request, change existing workflows, repair disabled objects, runs, errors, approvals and reports. [Company Knowledge](agent-skills/flow-steward-operator/skills/flow-steward-company-knowledge/SKILL.md): answer from knowledge bases with links, prepare and correct cards. [Load Knowledge](agent-skills/flow-steward-operator/skills/flow-steward-load-knowledge/SKILL.md): make cards from price lists, documents and scans, and keep the originals. [Report an Issue](agent-skills/flow-steward-operator/skills/flow-steward-report-issue/SKILL.md). [Publish a Workflow](agent-skills/flow-steward-operator/skills/flow-steward-publish-workflow/SKILL.md) to the Flow-Steward/workflows catalog. | The configured MCP connection; no checkout or terminal. |
 | [Flow Steward Developer](agent-skills/flow-steward-developer/README.md) (`flow-steward-developer`) | [Extension Authoring](agent-skills/flow-steward-developer/skills/flow-steward-extension-authoring/SKILL.md), [Publish an Extension](agent-skills/flow-steward-developer/skills/flow-steward-publish-extension/SKILL.md) to the Flow-Steward/extensions catalog, [Contribute Code](agent-skills/flow-steward-developer/skills/flow-steward-contribute-code/SKILL.md) to the core repository, [Describe a System](agent-skills/flow-steward-developer/skills/flow-steward-describe-system/SKILL.md) from its code, schema, documents or API, [Report an Issue](agent-skills/flow-steward-developer/skills/flow-steward-report-issue/SKILL.md). | A terminal, Git, Docker, the supported CLI and the Development environment; no MCP token. Describing a system needs only its sources and Python. |
 
 Both packages ship the same Report an Issue skill, copied from one source in
@@ -1464,6 +1464,9 @@ assistants read them through MCP with the rights of the person who asks:
 | `knowledge_file` | List the original documents of a base, or get a link that opens one of them once, within ten minutes. The text of a small text file or CSV comes with it. |
 | `knowledge_add_file` | Store the original that cards are made from. An assistant first says who will be able to open it. |
 | `knowledge_save_draft` | Prepare new or corrected cards. A person publishes them in Flow Steward. |
+| `knowledge_upload_link` | Get an address that takes one file, once, within ten minutes: prepared cards or an original document. For an assistant with a terminal. |
+| `knowledge_load_file` | Hand over a file of the conversation. For ChatGPT, which passes files to tools. |
+| `knowledge_save_links` | Send links counted from data, such as an Excel file. An administrator confirms them. |
 | `knowledge_publish` | Publish a saved draft. Only for a connection that an administrator gave the `knowledge.publish` permission; no access preset includes it. |
 | `search`, `fetch` | The same search and card in the format OpenAI expects for company knowledge and deep research. They need `FS_PUBLIC_BASE_URL`. |
 
@@ -1490,7 +1493,18 @@ limited to card types. Renaming it changes no link. A kind that a card, an older
 version of it or a draft uses cannot be deleted, only hidden from new links.
 When no kind fits, an assistant can propose one with its draft. An administrator
 adds it, or picks an existing kind instead, while checking the draft; until then
-the draft cannot be published.
+the draft cannot be published. A missing card type is proposed and decided in the
+same way.
+
+**Loading a file.** Your own assistant reads the spreadsheet, PDF or scan, agrees with
+you which column goes where, and prepares the cards with a program. Flow Steward does
+not read spreadsheets itself. A few cards arrive directly; up to 10,000 arrive as
+[one text file](standards/knowledge-cards-file.md), sent by the assistant or dropped by
+you into **Load a file** of the base. The result is one draft: how many cards are new or
+changed, which published cards the file does not name, and the lines with errors. It is
+published as a whole once every such line is corrected or left out. Nothing is deleted
+because it is missing from a file, and a file older than the published cards needs your
+confirmation.
 
 **Following links.** A card that at least two of the best results lead to, such
 as the supplier of the paints that were found, is among the first five results.
@@ -1498,6 +1512,13 @@ A list and a search can also be limited to the cards linked to one card,
 directly or through one card between them: `linked_to` with `card_id`, `kinds`
 and `hops` in `knowledge_list` and `knowledge_search`, and **Open as a list** on
 the page of a card. A card the person cannot read is never passed through.
+
+**Links counted from data.** A workflow can link cards by what the company's own data
+shows, such as which screw is mostly used with a board or what is bought together. See
+[Links that follow from data](user/workflows.md#links-that-follow-from-data). An assistant
+can also count pairs, for example in an Excel file, and send them. Nobody sees such a set
+until an administrator confirms it on **Company knowledge**. A card shows these links with
+the number of cases and the time they were counted, apart from the links people wrote.
 
 **Original documents.** A card can name the document it was made from: the file, its
 version, and the page, sheet or row. Add a document on the card, on the
@@ -1535,6 +1556,13 @@ an administrator changes them, in the browser. A workflow then uses the base onl
 in the steps where it is chosen; see
 [Knowledge Base Steps](user/workflows.md#knowledge-base-steps). Before you switch
 one off, the page names the workflows that stop working.
+
+A scheduled workflow can also keep a base the same as a database: it writes only the
+records that changed and unpublishes the card of a record that is gone. The card names that
+workflow, and a text you correct there is replaced when its record changes, so correct the
+source. When more than a fifth of the cards would go at once, nothing is published: a draft
+waits for you on this page. See
+[Cards that follow another system](user/workflows.md#cards-that-follow-another-system).
 
 **Describing a system.** The skill `flow-steward-describe-system` of the Flow Steward
 Developer package studies a CRM, shop or another system from its code, database

@@ -72,14 +72,19 @@ class KnowledgeStorage(Protocol):
         ...
 
     def cards_by_key(self, base_id: str, keys: Collection[str]) -> dict[str, Row]: ...
-    def upsert_card(self, values: Mapping[str, Any]) -> None: ...
+    def upsert_cards(self, rows: Sequence[Mapping[str, Any]]) -> None: ...
     def set_published(self, card_id: str, revision: int | None) -> None: ...
     def set_owner(self, card_id: str, user_id: str) -> None: ...
     def transfer_cards(self, base_id: str, from_user: str | None, to_user: str) -> int: ...
     def delete_card(self, card_id: str) -> None: ...
-    def insert_revision(self, values: Mapping[str, Any]) -> None: ...
+    def insert_revisions(self, rows: Sequence[Mapping[str, Any]]) -> None: ...
     def close_revision(self, card_id: str, snapshot_seq: int) -> None: ...
+    def close_revisions(self, card_ids: Collection[str], snapshot_seq: int) -> None: ...
     def revision(self, card_id: str, revision: int) -> Row | None: ...
+    def revisions_of(self, wanted: Mapping[str, int]) -> dict[str, Row]:
+        """The named revision of each card, by card."""
+        ...
+
     def revisions(self, card_id: str) -> list[Row]: ...
 
     def published(self, base_id: str, type_id: str | None = None) -> list[Row]:
@@ -116,8 +121,10 @@ class KnowledgeStorage(Protocol):
         ...
 
     def replace_relations(
-        self, account_id: str, card_id: str, relations: Sequence[tuple[str, str]], author: str
-    ) -> None: ...
+        self, account_id: str, relations: Mapping[str, Sequence[tuple[str, str]]], author: str
+    ) -> None:
+        """The links of each card as (kind, other card), in place of those it had."""
+        ...
 
     # -- kinds of relations --------------------------------------------------------------
     def relation_kinds(self, account_id: str, *, lock: str = "") -> list[Row]:
@@ -160,6 +167,7 @@ class KnowledgeStorage(Protocol):
     def update_draft(self, draft_id: str, values: Mapping[str, Any]) -> None: ...
     def draft_cards(self, draft_id: str) -> list[Row]: ...
     def upsert_draft_card(self, draft_id: str, values: Mapping[str, Any]) -> None: ...
+    def upsert_draft_cards(self, draft_id: str, rows: Sequence[Mapping[str, Any]]) -> None: ...
     def delete_draft_cards(self, draft_id: str, card_ids: Collection[str] | None = None) -> int: ...
     def delete_card_from_drafts(self, card_id: str) -> None: ...
 
@@ -181,8 +189,11 @@ class KnowledgeStorage(Protocol):
 
     # -- search text of the published revision --------------------------------------------
     def replace_passages(
-        self, *, base_id: str, card_id: str, revision: int, language: str, passages: Sequence[Row]
-    ) -> None: ...
+        self, *, base_id: str, language: str, cards: Sequence[tuple[str, int, Sequence[Row]]]
+    ) -> None:
+        """The searchable text of cards, as (card, revision, passages)."""
+        ...
+
     def delete_passages(self, card_id: str) -> None: ...
 
     # -- exact lists -------------------------------------------------------------------
@@ -311,11 +322,17 @@ class KnowledgeStorage(Protocol):
     def set_draft_files(
         self, draft_id: str, card_id: str, files: Sequence[tuple[str, int]]
     ) -> None: ...
-    def set_revision_files(
-        self, card_id: str, revision: int, files: Sequence[tuple[str, int]]
+    def set_files_of_draft(
+        self, draft_id: str, files: Mapping[str, Sequence[tuple[str, int]]]
     ) -> None: ...
+    def set_revision_files(
+        self, files: Sequence[tuple[str, int, Sequence[tuple[str, int]]]]
+    ) -> None:
+        """The files of published revisions, as (card, revision, files)."""
+        ...
+
     def move_sources(
-        self, card_id: str, revision: int, sources: Sequence[Mapping[str, Any]]
+        self, moved: Sequence[tuple[str, int, Sequence[Mapping[str, Any]]]]
     ) -> None: ...
     def delete_file(self, file_id: str) -> None: ...
     def insert_file_link(
@@ -323,6 +340,94 @@ class KnowledgeStorage(Protocol):
     ) -> None: ...
     def drop_file_links(self, base_id: str) -> None: ...
     def use_file_link(self, token_hash: str) -> Row | None: ...
+
+    # -- records of other systems --------------------------------------------------------
+    def sync_records(
+        self, base_id: str, workflow_id: str, sync_set: str, keys: Collection[str] | None = None
+    ) -> list[Row]:
+        """The published records of a set, each with the state of its card."""
+        ...
+
+    def sync_records_of_cards(self, card_ids: Collection[str]) -> dict[str, Row]:
+        """Where cards come from. ``workflow_name`` is None when the workflow is deleted."""
+        ...
+
+    def put_sync_records(
+        self,
+        base_id: str,
+        workflow_id: str,
+        sync_set: str,
+        records: Sequence[tuple[str, str, str | None, bool]],
+    ) -> None:
+        """Records as (key, hash, card, whether the set created the card)."""
+        ...
+
+    def mark_sync_gone(self, card_ids: Collection[str]) -> None: ...
+    def keep_gone_card(self, card_id: str) -> None:
+        """The set no longer unpublishes a card that was unpublished with its record."""
+        ...
+
+    def sync_drafts(self, base_id: str, workflow_id: str) -> list[Row]:
+        """The unfinished drafts of a workflow that were made from a comparison."""
+        ...
+
+    # links that follow from data
+    def replace_computed_set(
+        self, values: Mapping[str, Any], links: Sequence[tuple[str, str, float, int]]
+    ) -> Row:
+        """Put a set in the place of the one before; its ID and its time."""
+
+    def computed_sets(
+        self, account_id: str, *, status: str = "", lock: bool = False
+    ) -> list[Row]: ...
+    def computed_examples(self, set_id: str, limit: int) -> list[Row]:
+        """The strongest links of a set, by the titles of their cards."""
+
+    def activate_computed_set(self, set_id: str) -> None: ...
+    def delete_computed_set(self, set_id: str) -> None: ...
+    def computed_ends(
+        self, account_id: str, card_ids: Collection[str]
+    ) -> list[tuple[str, str, str]]:
+        """The confirmed links from or to the cards, as (source, target, kind)."""
+
+    def computed_facts(
+        self,
+        account_id: str,
+        card_id: str,
+        others: Collection[str],
+        *,
+        kind: str,
+        reverse: bool | None,
+    ) -> list[Row]:
+        """The newest strength of the links between a card and each of the others."""
+
+    def computed_links_of(
+        self,
+        account_id: str,
+        audiences: Collection[str],
+        card_id: str,
+        *,
+        same_both_ways: Collection[str],
+        base_ids: Collection[str] | None,
+        marked: bool,
+        limit: int,
+    ) -> list[Row]:
+        """The strongest links of a card for each kind, direction and base, with the total."""
+
+    # -- files of prepared cards ---------------------------------------------------------
+    def batch(self, draft_id: str) -> Row | None: ...
+    def put_batch(self, draft_id: str, values: Mapping[str, Any]) -> None: ...
+    def delete_batch(self, draft_id: str) -> None: ...
+    def key_values(self, base_id: str, type_id: str | None, keys: Collection[str]) -> list[Row]:
+        """The published cards of a type with the values of the named fields."""
+        ...
+
+    def insert_upload_link(
+        self, token_hash: str, values: Mapping[str, Any], minutes: int
+    ) -> None: ...
+    def use_upload_link(self, token_hash: str) -> Row | None:
+        """What the link is for, while whoever asked for it may still sign in."""
+        ...
 
 
 class StorageSession(Protocol):

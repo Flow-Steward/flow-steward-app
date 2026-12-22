@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import uuid
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
@@ -57,25 +58,38 @@ def _saved(storage: KnowledgeStorage, base_id: str, type_id: str) -> dict[str, A
     return _find(TypeSet(storage.types(base_id)), type_id).view(manager=True)
 
 
+def add_type(
+    storage: KnowledgeStorage,
+    scope: ScopeContext,
+    base_id: str,
+    wanted: CardType,
+    errors: Sequence[FieldError] = (),
+) -> str:
+    """Add a type to a base the caller has locked. A proposed one keeps its ID."""
+    types, found = TypeSet(storage.types(base_id)), list(errors)
+    if len(list(types)) >= MAX_TYPES:
+        found.append(FieldError("name", "too_many", f"At most {MAX_TYPES} types in a base"))
+    _check(types, wanted, found)
+    type_id = storage.insert_type(
+        base_id,
+        {
+            "id": wanted.id or str(uuid.uuid4()),
+            "name": wanted.name,
+            "definition": wanted.definition(),
+            "actor": actor_of(scope)[1],
+        },
+    )
+    _audit(storage, scope, "type.create", base_id, type_id)
+    return type_id
+
+
 def create_type(
     session: StorageSession, scope: ScopeContext, base_id: str, raw: Mapping[str, Any]
 ) -> dict[str, Any]:
     with session() as storage:
         open_base(storage, scope, base_id, Action.MANAGE, lock=True)
-        types = TypeSet(storage.types(base_id))
         wanted, errors = parse_type(raw)
-        if len(list(types)) >= MAX_TYPES:
-            errors.append(FieldError("name", "too_many", f"At most {MAX_TYPES} types in a base"))
-        _check(types, wanted, errors)
-        type_id = storage.insert_type(
-            base_id,
-            {
-                "name": wanted.name,
-                "definition": wanted.definition(),
-                "actor": actor_of(scope)[1],
-            },
-        )
-        _audit(storage, scope, "type.create", base_id, type_id)
+        type_id = add_type(storage, scope, base_id, wanted, errors)
         return _saved(storage, base_id, type_id)
 
 
@@ -162,4 +176,4 @@ def delete_type(
     return {"id": type_id, "status": "deleted"}
 
 
-__all__ = ["create_type", "delete_type", "update_type"]
+__all__ = ["add_type", "create_type", "delete_type", "update_type"]

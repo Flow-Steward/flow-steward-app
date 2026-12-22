@@ -1,4 +1,5 @@
-"""Run the ``knowledge_base`` step: Search, Get, List, Save Draft and Publish.
+"""Run the ``knowledge_base`` step: Search, Get, List, Compare, Save Draft, Publish and Save
+Links.
 
 The settings are described in ``workflow_knowledge_step``.
 """
@@ -7,7 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from core.application.knowledge_base.run_access import WorkflowRun, run_scope
@@ -17,11 +18,15 @@ from core.application.knowledge_base.run_original import keep_original, with_ori
 from core.application.management.errors import ServiceError
 from core.application.orchestration.step_templating import _render_value, _resolve_path
 from core.application.workflows.workflow_knowledge_step import (
+    COMPARE,
     GET,
+    LINK_PARTS,
     LIST,
     PUBLISH,
     SAVE_DRAFT,
+    SAVE_LINKS,
     SEARCH,
+    TEXT_PARTS,
     validate_knowledge_base_config,
 )
 from core.infrastructure.tabular_feed.storage import plane_from_state_or_env
@@ -32,9 +37,17 @@ _VALUES = {
     SEARCH: ("query", "filters", "limit"),
     GET: ("card_id", "card_key"),
     LIST: ("filters", "sort", "limit"),
-    SAVE_DRAFT: ("cards",),
+    COMPARE: ("records", "sync_set", "record_key", "full_list", "compare_by", "seen", "earlier"),
+    SAVE_DRAFT: ("cards", "comparison", "texts", "completes"),
     PUBLISH: ("draft",),
+    SAVE_LINKS: ("links", "link_kind"),
 }
+
+
+#: Where a query, a table, a folder and a drive keep their list, and how they say that it
+#: goes on.
+_LISTS = ("rows", "files", "items")
+_MORE = ("next_offset", "next_cursor")
 
 
 def _text(value: Any) -> str:
@@ -84,15 +97,110 @@ def _card(row: Any, columns: Mapping[str, Any], entity_type: str) -> Any:
     return card
 
 
-def _places(rows: list[Any], original: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """Where in the file each card comes from, as far as the step knows it."""
+class _WrongText(ValueError):
+    """What a model wrote for a record is not a title and a description."""
+
+
+def _all_records(records: Any, selector: Any, state: dict[str, Any]) -> tuple[Any, str]:
+    """The rows of a query, a table or a folder, and what of the source is not among them:
+    ``cut`` when the source left rows out, ``more`` when it says where to read on."""
+    answer: Any = records
+    if isinstance(records, list):
+        # `state.listing.files`: whether the list was cut stands beside it.
+        above = _text(selector).rpartition(".")[0]
+        answer = _resolve_path(state, above) if above.count(".") else {}
+    elif isinstance(records, Mapping):
+        records = next((records[name] for name in _LISTS if name in records), None)
+    if not isinstance(answer, Mapping):
+        return records, ""
+    if answer.get("truncated"):
+        return records, "cut"
+    more = any(answer.get(name) for name in _MORE) or answer.get("complete") is False
+    return records, "more" if more else ""
+
+
+def _all_links(links: Any, selector: Any, state: dict[str, Any]) -> tuple[Any, str]:
+    """The rows of one result, or of all parts when a workflow collected them."""
+    parts = links if isinstance(links, list) else []
+    if not any(isinstance(part, Mapping) and set(part) & set(_LISTS) for part in parts):
+        return _all_records(links, selector, state)
+    rows: list[Any] = []
+    incomplete = ""
+    for part in parts:
+        found, missing = _all_records(part, "", state)
+        rows += found if isinstance(found, list) else [found]
+        # A part that says where to read on was followed by the next one.
+        incomplete = incomplete or (missing if missing == "cut" or part is parts[-1] else "")
+    return rows, incomplete
+
+
+def _link(row: Any, columns: Mapping[str, Any]) -> Any:
+    return (
+        {name: row.get(str(columns[name])) for name in LINK_PARTS}
+        if isinstance(row, Mapping)
+        else row
+    )
+
+
+def _written(key: str, value: Any) -> dict[str, Any]:
+    """What the model wrote for one record. It cannot touch the values of the source."""
+    if not isinstance(value, Mapping) or set(value) - TEXT_PARTS:
+        parts = ", ".join(sorted(TEXT_PARTS))
+        raise _WrongText(f"The text for “{key}” may have only: {parts}")
+    return dict(value)
+
+
+def _of_comparison(
+    comparison: Any, texts: Any, columns: Mapping[str, Any], entity_type: str
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """The records to write, each with its card, and the keys of those without a text. What
+    the source has empty now is emptied in the card."""
+    records = comparison.get("to_write") if isinstance(comparison, Mapping) else None
+    if not isinstance(records, list):
+        raise _WrongText("Give the result of Compare")
+    items, skipped = [], []
+    for item in records:
+        text = texts.get(item["key"]) if isinstance(texts, Mapping) else None
+        if texts is not None and not text:
+            skipped.append(str(item["key"]))
+            continue
+        card = _card(item["record"], columns, entity_type)
+        if columns:
+            row = item["record"]
+            for part, column in columns.items():
+                if part != "fields" and part not in card and column in row:
+                    card[part] = [] if part in {"categories", "tags"} else ""
+            fields = columns.get("fields") or {}
+            card["fields"] = {
+                **{key: None for key, column in fields.items() if column in row},
+                **card["fields"],
+            }
+        written = _written(item["key"], text) if texts is not None else {}
+        items.append(
+            {
+                "key": str(item["key"]),
+                "hash": str(item["hash"]),
+                "index": int(item.get("index") or 0),
+                "record": item["record"],
+                "card": {**card, **written},
+            }
+        )
+    return items, skipped
+
+
+def _places(
+    rows: Sequence[Any], original: Mapping[str, Any], order: Sequence[int] | None = None
+) -> list[dict[str, Any]]:
+    """Where in the file each card comes from, as far as the step knows it. ``order`` says
+    where the rows were in the list, when only some of them are saved."""
     places = []
     first, column = original.get("first_row"), _text(original.get("row"))
-    for index, row in enumerate(rows):
+    for index, row in zip(order or range(len(rows)), rows, strict=True):
         number = row.get(column) if column and isinstance(row, Mapping) else None
         if number is None and not column and first not in (None, ""):
             number = int(first) + index
-        place = {"row": number, "sheet": _text(original.get("sheet"))}
+        page = row.get(_text(original.get("page"))) if isinstance(row, Mapping) else None
+        place = {"row": number, "page": page, "sheet": _text(original.get("sheet"))}
         places.append({name: value for name, value in place.items() if value not in (None, "")})
     return places
 
@@ -144,17 +252,40 @@ def execute_knowledge_base_step(
             for name in _VALUES[action]
             if config.get(name) not in (None, "", {})
         }
+        original = _value(config.get("original") or {}, state) if action == SAVE_DRAFT else {}
     except LookupError as missing:
         name = missing.args[0]
         return _failure("state_reference_missing", f"The run has no value {name}", selector=name)
     places: list[dict[str, Any]] = []
-    original = config.get("original") if action == SAVE_DRAFT else None
-    if action == SAVE_DRAFT:
+    columns = config.get("card") or {}
+    entity_type = _text(config.get("entity_type"))
+    if action == COMPARE:
+        request["records"], request["incomplete"] = _all_records(
+            request["records"], config["records"], state
+        )
+        if "earlier" in request:
+            request["earlier"], _cut = _all_records(request["earlier"], config["earlier"], state)
+    elif action == SAVE_LINKS:
+        rows, request["incomplete"] = _all_links(request["links"], config["links"], state)
+        if not isinstance(rows, list):
+            return _failure("rows_not_array", "The links to save are not a list")
+        request["links"] = [_link(row, config["link"]) for row in rows]
+        request["bases"] = list(config["base_ids"])
+    elif "comparison" in request:
+        try:
+            items, request["skipped"] = _of_comparison(
+                request["comparison"], request.get("texts"), columns, entity_type
+            )
+        except _WrongText as wrong:
+            return _failure("knowledge_step_invalid", str(wrong))
+        request["items"] = items
+        places = _places(
+            [item["record"] for item in items], original, [item["index"] for item in items]
+        )
+    elif action == SAVE_DRAFT:
         if not isinstance(request["cards"], list):
             return _failure("rows_not_array", "The cards to save are not a list")
-        columns = config.get("card") or {}
-        entity_type = _text(config.get("entity_type"))
-        places = _places(request["cards"], original or {})
+        places = _places(request["cards"], original)
         request["cards"] = [_card(row, columns, entity_type) for row in request["cards"]]
 
     from core.application.knowledge_base.postgres import postgres_session
@@ -172,11 +303,15 @@ def execute_knowledge_base_step(
                 plane_from_state_or_env(state),
                 scope,
                 config["base_ids"][0],
-                _value(original["file"], state),
+                original["file"],
+                name=_text(original.get("name")),
             )
-            request["cards"] = (
-                with_original(request["cards"], kept, places) if kept else request["cards"]
-            )
+            if kept and "items" in request:
+                cards = with_original([item["card"] for item in items], kept, places)
+                for item, card in zip(items, cards, strict=True):
+                    item["card"] = card
+            elif kept:
+                request["cards"] = with_original(request["cards"], kept, places)
         result = run_action(
             session,
             scope,
@@ -217,11 +352,36 @@ def step_summary(result: Mapping[str, Any]) -> str:
     if action == LIST:
         return f"Listed {len(value['cards'])} of {value['total']} cards"
     counts = value["counts"]
+    if action == SAVE_LINKS:
+        done = "Would save" if value.get("test_run") else "Saved"
+        left = counts["unknown"] + counts["wrong_type"] + counts["weaker"]
+        links, cards = counts["links"], counts["cards"]
+        return (
+            f"{done} {links} {'link' if links == 1 else 'links'} for {cards} "
+            f"{'card' if cards == 1 else 'cards'}" + (f", {left} left out" if left else "")
+        )
+    if action == COMPARE:
+        waiting = f", {counts['waiting']} wait in a draft" if counts["waiting"] else ""
+        return (
+            f"{len(value['to_write'])} records to write ({counts['new']} new, "
+            f"{counts['changed']} changed), {counts['unchanged']} unchanged, "
+            f"{counts['gone']} gone{waiting}"
+            + (f", {counts['unfinished']} still being written" if counts["unfinished"] else "")
+        )
+    if value.get("status") == "nothing":
+        return "Nothing to do: the source has not changed"
+    if value.get("status") == "held" and action == PUBLISH:
+        return (
+            f"Not published: {counts['unpublished']} records are gone at once. "
+            "The draft waits for an administrator"
+        )
     done = "Saved a draft" if action == SAVE_DRAFT else "Published"
     if value.get("test_run"):
         done = "Would save a draft" if action == SAVE_DRAFT else "Would publish"
     return (
         f"{done}: {counts['new']} new, {counts['changed']} changed, {counts['unchanged']} unchanged"
+        + (f", {counts['unpublished']} unpublished" if counts.get("unpublished") else "")
+        + (f", {counts['skipped']} left for the next run" if counts.get("skipped") else "")
     )
 
 

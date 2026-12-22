@@ -3,18 +3,33 @@ every process that checks a workflow definition can use it.
 
 Config (``override.knowledge_base``):
 
-- ``action``: ``search``, ``get``, ``list``, ``save_draft`` or ``publish``.
+- ``action``: ``search``, ``get``, ``list``, ``compare``, ``save_draft``, ``publish`` or
+  ``save_links``.
 - ``base_ids``: the knowledge bases the step may use, as IDs and never as a value from the
-  run. Search takes one or more, every other action exactly one.
+  run. Search takes one or more, Save Links one or two, every other action exactly one.
 - ``result_target``: state path that receives the result.
 - Search: ``query``, ``filters``, ``limit``. Get: ``card_id`` or ``card_key``.
   List: ``filters``, ``sort``, ``limit``.
+- Compare: ``records``, all rows of another system; ``sync_set``, a name for them;
+  ``record_key``, the column that names a record; ``full_list``, whether a record that is
+  missing is gone. ``compare_by`` names the columns that decide whether a record changed,
+  otherwise the whole row does. ``seen`` is that of the Compare before, when the source is
+  read in parts. ``earlier`` is the same list read a moment before: a record that differs
+  there, such as a file somebody still writes, is left for the next run.
+- Save Draft of what Compare found: ``comparison``, its result, in the place of ``cards``;
+  ``texts``, what a model wrote for the records, by the key of the record; ``completes``, the
+  record of another Compare, such as a file, that this draft settles.
 - Save Draft: ``cards``, a list of cards or of table rows; ``card`` then says which column
   goes to which part of the card, and ``entity_type`` names the type of every card.
   ``original`` keeps the file the rows came from as the original of every card: ``file`` is
   the file of the run, ``first_row`` its row that made the first card, or ``row`` the column
-  with the number, and ``sheet`` the sheet.
+  with the number, ``page`` the column with the page, ``sheet`` the sheet and ``name`` the name
+  the file has where it came from.
 - Publish: ``draft``, the result of Save Draft.
+- Save Links: ``links``, rows that were counted elsewhere, or a list of such results when they
+  were read in parts; ``link``, the columns with the key of the first card (``from``), of the
+  other card (``to``), the ``strength`` and the number of ``cases``; ``link_kind``, the kind of
+  link by name. The other card is in the second base, or in the only one.
 """
 
 from __future__ import annotations
@@ -23,9 +38,11 @@ import uuid
 from collections.abc import Mapping
 from typing import Any
 
-SEARCH, GET, LIST, SAVE_DRAFT, PUBLISH = "search", "get", "list", "save_draft", "publish"
+SEARCH, GET, LIST = "search", "get", "list"
+COMPARE, SAVE_DRAFT, PUBLISH = "compare", "save_draft", "publish"
+SAVE_LINKS = "save_links"
 READ_ACTIONS = (SEARCH, GET, LIST)
-UPDATE_ACTIONS = (SAVE_DRAFT, PUBLISH)
+UPDATE_ACTIONS = (COMPARE, SAVE_DRAFT, PUBLISH, SAVE_LINKS)
 ACTIONS = (*READ_ACTIONS, *UPDATE_ACTIONS)
 #: One list of a run. A longer one is read in parts, each with its own filter.
 MAX_LISTED = 1000
@@ -36,8 +53,16 @@ RESULT_FIELDS: dict[str, tuple[tuple[str, str], ...]] = {
     SEARCH: (("status", "text"), ("results", "array")),
     GET: (("card_id", "text"), ("title", "text"), ("description", "text"), ("fields", "object")),
     LIST: (("cards", "array"), ("total", "number"), ("complete", "boolean")),
-    SAVE_DRAFT: (("draft_id", "text"), ("revision", "number"), *_CHANGES),
-    PUBLISH: _CHANGES,
+    COMPARE: (
+        ("counts", "object"),
+        ("to_write", "array"),
+        ("gone", "array"),
+        ("seen", "array"),
+        ("unfinished", "array"),
+    ),
+    SAVE_DRAFT: (("status", "text"), ("draft_id", "text"), ("revision", "number"), *_CHANGES),
+    PUBLISH: (("status", "text"), *_CHANGES),
+    SAVE_LINKS: (("counts", "object"), ("unknown_keys", "array")),
 }
 
 
@@ -68,19 +93,32 @@ KNOWLEDGE_STEP_CONFIG_KEYS = frozenset(
         "card_id",
         "card_key",
         "cards",
+        "compare_by",
+        "comparison",
+        "completes",
         "draft",
+        "earlier",
         "entity_type",
         "filters",
+        "full_list",
         "limit",
+        "link",
+        "link_kind",
+        "links",
         "original",
         "query",
+        "record_key",
+        "records",
         "result_target",
+        "seen",
         "sort",
+        "sync_set",
+        "texts",
     }
 )
 
 #: What Save Draft needs to keep the file its rows came from.
-ORIGINAL_KEYS = frozenset({"file", "first_row", "row", "sheet"})
+ORIGINAL_KEYS = frozenset({"file", "first_row", "name", "page", "row", "sheet"})
 
 #: The parts of a card a column can fill. ``fields`` has a mapping of its own.
 CARD_PARTS = frozenset(
@@ -95,7 +133,17 @@ CARD_PARTS = frozenset(
         "valid_to",
     }
 )
-_REQUIRED = {SEARCH: "query", SAVE_DRAFT: "cards", PUBLISH: "draft"}
+#: The columns of a counted link.
+LINK_PARTS = ("from", "to", "strength", "cases")
+#: What a model may write for a record. Everything else is copied from the source.
+TEXT_PARTS = frozenset({"title", "description", "categories", "tags"})
+_REQUIRED = {
+    SEARCH: ("query",),
+    COMPARE: ("records", "sync_set", "record_key"),
+    SAVE_DRAFT: ("cards",),
+    PUBLISH: ("draft",),
+    SAVE_LINKS: ("links", "link_kind"),
+}
 
 
 def _text(value: Any) -> str:
@@ -144,13 +192,39 @@ def validate_knowledge_base_config(config: Mapping[str, Any], *, path_prefix: st
         isinstance(bases, list) and all(_is_id(item) for item in bases)
     ):
         issue("base_ids", "base_invalid", "Name knowledge bases by their ID, not by a run value")
-    elif action != SEARCH and len(bases or ()) > 1:
+    elif action == SAVE_LINKS and len(bases or ()) > 2:
+        issue("base_ids", "base_invalid", "Links connect cards of one or two knowledge bases")
+    elif action not in {SEARCH, SAVE_LINKS} and len(bases or ()) > 1:
         issue("base_ids", "base_invalid", "This action uses exactly one knowledge base")
     if not _text(config.get("result_target")):
         issue("result_target", "result_target_missing", "Say where the result goes")
-    needed = _REQUIRED.get(action)
-    if needed and not config.get(needed):
-        issue(needed, f"{needed}_missing", f"This action needs {needed}")
+    for needed in _REQUIRED.get(action, ()):
+        if not config.get(needed) and not (needed == "cards" and config.get("comparison")):
+            issue(needed, f"{needed}_missing", f"This action needs {needed}")
+    if action == SAVE_LINKS:
+        columns = config.get("link")
+        columns = columns if isinstance(columns, Mapping) else {}
+        for name in LINK_PARTS:
+            if not _text(columns.get(name)):
+                issue(f"link.{name}", "link_column_missing", f"Name the column with “{name}”")
+    if action == COMPARE:
+        if not isinstance(config.get("full_list"), bool):
+            message = (
+                "Say whether the records are the full list, true or false. From a full list a "
+                "missing record unpublishes its card"
+            )
+            issue("full_list", "full_list_missing", message)
+        columns = config.get("compare_by")
+        if columns not in (None, []) and not (
+            isinstance(columns, list) and all(isinstance(item, str) and item for item in columns)
+        ):
+            issue("compare_by", "compare_by_invalid", "Name columns in a list")
+    if action == SAVE_DRAFT and not config.get("comparison"):
+        for name in ("texts", "completes"):
+            if config.get(name):
+                issue(name, f"{name}_invalid", f"Only a draft of a comparison has {name}")
+    elif action == SAVE_DRAFT and config.get("cards"):
+        issue("cards", "cards_invalid", "Give the comparison or cards, not both")
     if action == GET and bool(_text(config.get("card_id"))) == bool(_text(config.get("card_key"))):
         issue("card_id", "card_missing", "Name one card, by card_id or by card_key")
     if action in {SEARCH, LIST} and config.get("limit") not in (None, ""):
@@ -160,7 +234,11 @@ def validate_knowledge_base_config(config: Mapping[str, Any], *, path_prefix: st
     if action == SAVE_DRAFT and config.get("original") not in (None, {}):
         original = config["original"]
         if not isinstance(original, Mapping) or set(original) - ORIGINAL_KEYS:
-            issue("original", "original_invalid", "An original has a file, a row and a sheet")
+            issue(
+                "original",
+                "original_invalid",
+                "An original has a file, its name, a row, a page and a sheet",
+            )
         elif not _text(original.get("file")):
             issue("original.file", "original_invalid", "Say which file of the run to keep")
         elif original.get("first_row") not in (None, "") and not _whole(
@@ -180,8 +258,10 @@ def validate_knowledge_base_config(config: Mapping[str, Any], *, path_prefix: st
 __all__ = [
     "ACTIONS",
     "CARD_PARTS",
+    "COMPARE",
     "GET",
     "KNOWLEDGE_STEP_CONFIG_KEYS",
+    "LINK_PARTS",
     "LIST",
     "MAX_LISTED",
     "ORIGINAL_KEYS",
@@ -189,7 +269,9 @@ __all__ = [
     "READ_ACTIONS",
     "RESULT_FIELDS",
     "SAVE_DRAFT",
+    "SAVE_LINKS",
     "SEARCH",
+    "TEXT_PARTS",
     "UPDATE_ACTIONS",
     "validate_knowledge_base_config",
     "without_bases",

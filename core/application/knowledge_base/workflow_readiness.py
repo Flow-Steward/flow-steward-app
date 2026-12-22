@@ -17,7 +17,11 @@ from core.application.knowledge_base.schema import TypeSet
 from core.application.knowledge_base.storage import KnowledgeStorage, Row
 from core.application.management.errors import ServiceForbiddenError
 from core.application.management.scope import ScopeContext
-from core.application.workflows.workflow_knowledge_step import READ_ACTIONS, UPDATE_ACTIONS
+from core.application.workflows.workflow_knowledge_step import (
+    READ_ACTIONS,
+    SAVE_LINKS,
+    UPDATE_ACTIONS,
+)
 
 NOT_ALLOWED = "workflow.step_knowledge_base_not_allowed"
 
@@ -57,12 +61,15 @@ def step_issues(
     action = str(config.get("action") or "")
     use = "read" if action in READ_ACTIONS else "update"
     found = []
-    for base_id in named:
+    for place, base_id in enumerate(named):
         base = storage.base(account_id, base_id)
         if base is None:
             found.append(
                 issue("workflow.step_knowledge_base_missing", "This knowledge base does not exist")
             )
+        elif action == SAVE_LINKS and place and allowed_actions(base):
+            # The other card of a link is only looked up.
+            continue
         elif action not in allowed_actions(base):
             message = (
                 f"Workflows may not {use} this knowledge base. An administrator allows it in the "

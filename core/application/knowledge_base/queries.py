@@ -14,6 +14,7 @@ from core.application.knowledge_base.access import (
     require_permission,
 )
 from core.application.knowledge_base.bases import actor_of, base_view, is_manager, open_base
+from core.application.knowledge_base.computed_relations import computed_links, link_facts
 from core.application.knowledge_base.drafts import linked_workflows, visible_content
 from core.application.knowledge_base.file_sources import SourceFiles
 from core.application.knowledge_base.following import linked_view, narrow_to_linked
@@ -35,6 +36,7 @@ from core.application.knowledge_base.snapshots import (
     resume,
 )
 from core.application.knowledge_base.storage import Row, StorageSession
+from core.application.knowledge_base.sync_records import updated_by
 from core.application.knowledge_base.system_cards import (
     short_standard,
     standard_lines,
@@ -95,9 +97,11 @@ def get_card(
         record_read(storage, scope, allowed, [card_id], how)
         links = read_links(storage, scope, readable_audiences(scope), [card_id])[card_id]
         kinds = open_kinds(storage, scope)
+        counted = computed_links(storage, scope, kinds, card_id)
         types = TypeSet(storage.types(base_id))
         workflows = linked_workflows(storage, scope, row["content_jsonb"])
         files = SourceFiles(storage, scope, base_id, [row["content_jsonb"]])
+        source = updated_by(storage, card_id)
     content = {key: value for key, value in row["content_jsonb"].items() if key != "relations"}
     return {
         **view,
@@ -118,12 +122,16 @@ def get_card(
         "owner_name": card["owner_name"],
         **({"owner_user_id": card["owner_user_id"]} if is_manager(scope) else {}),
         "published_at": row["published_at"],
+        # The workflow that replaces this text when its source changes.
+        "updated_by": source,
         "notices": [
             *card_notices(content, today()),
             *files.notices(content),
             *standard_notices(row["standard_jsonb"]),
         ],
         **links,
+        # What data links to it, apart from what people wrote.
+        "computed_relations": counted,
         # What these links mean, for an assistant that has only this card.
         "relation_kinds": [
             {
@@ -132,7 +140,9 @@ def get_card(
                 "reverse_name": kind.reverse_name,
                 "meaning": kind.meaning,
             }
-            for kind in map(kinds.get, sorted({link["kind"] for link in links["relations"]}))
+            for kind in map(
+                kinds.get, sorted({link["kind"] for link in (*links["relations"], *counted)})
+            )
         ],
     }
 
@@ -187,6 +197,7 @@ def list_records(
             origin = {start["card_id"]: (start["base_id"], start["audience"])}
             record_reads(storage, scope, origin, "link")
         record_read(storage, scope, allowed, [row["card_id"] for row in page], how)
+        facts = link_facts(storage, scope, wanted.linked, [row["card_id"] for row in page])
         next_cursor = None
         if more:
             if snapshot_id is None:
@@ -203,7 +214,10 @@ def list_records(
         "base_name": base["name"],
         "snapshot": seq,
         "total": total,
-        "cards": [_list_item(base_id, types, row, files) for row in page],
+        "cards": [
+            {**_list_item(base_id, types, row, files), **facts.get(row["card_id"], {})}
+            for row in page
+        ],
         "next_cursor": next_cursor,
         **({"linked_to": linked_view(wanted.linked, start)} if wanted.linked and start else {}),
     }
@@ -327,6 +341,7 @@ def card_history(
         kinds = open_kinds(storage, scope)
         files = SourceFiles(storage, scope, base_id, [row["content_jsonb"] for row in rows])
         record_read(storage, scope, allowed, [card_id], "history")
+        source = updated_by(storage, card_id)
         revisions = [
             {
                 "revision": row["revision"],
@@ -344,6 +359,7 @@ def card_history(
         "card_key": card["card_key"],
         "published_revision": card["published_revision"],
         "owner_user_id": card["owner_user_id"],
+        "updated_by": source,
         "revisions": revisions,
     }
 

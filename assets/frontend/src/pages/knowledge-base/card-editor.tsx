@@ -198,7 +198,9 @@ export function KnowledgeCardEditorPage() {
   }
   const hint = current?.content.standard
     ? t("react.knowledge.editor_described", "This card comes from a system description. The next import may replace what you change here.")
-    : t("react.knowledge.editor_detail", "One price, service or rule per card is easiest to find.");
+    : history.data?.updated_by
+      ? t("react.knowledge.editor_synced", "The workflow “{name}” keeps this card up to date. When its source changes, it may replace what you change here.", { name: history.data.updated_by.name })
+      : t("react.knowledge.editor_detail", "One price, service or rule per card is easiest to find.");
   return (
     <PageContainer className="fs-page-sections" width="wide">
       <DsPageHeader

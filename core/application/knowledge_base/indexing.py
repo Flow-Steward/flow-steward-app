@@ -2,41 +2,38 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from typing import Any
+from collections.abc import Sequence
 
 from core.application.knowledge_base.chunking import card_passages
 from core.application.knowledge_base.models import LANGUAGES
-from core.application.knowledge_base.schema import CardType, TypeSet
-from core.application.knowledge_base.storage import KnowledgeStorage
+from core.application.knowledge_base.schema import TypeSet
+from core.application.knowledge_base.storage import KnowledgeStorage, Row
 from core.application.knowledge_base.system_cards import is_marked, standard_lines
 
 
-def index_card(
-    storage: KnowledgeStorage,
-    *,
-    base_id: str,
-    language: str,
-    card_id: str,
-    card_key: str,
-    revision: int,
-    content: Mapping[str, Any],
-    card_type: CardType | None,
-    fields: Mapping[str, Any],
-    standard: Mapping[str, Any],
+def index_cards(
+    storage: KnowledgeStorage, base_id: str, language: str, types: TypeSet, rows: Sequence[Row]
 ) -> None:
-    """Replace the card's passages in the publishing transaction, so that word search is
-    never behind. Vectors follow in the background. A card whose subject is gone from the
-    system has none until its owner decides."""
-    lines = standard_lines(standard, searched=True)
+    """Replace the passages of published revisions in the publishing transaction, so that
+    word search is never behind. Vectors follow in the background. A card whose subject is
+    gone from the system has none until its owner decides."""
     storage.replace_passages(
         base_id=base_id,
-        card_id=card_id,
-        revision=revision,
         language=LANGUAGES[language],
-        passages=[]
-        if is_marked(standard)
-        else card_passages(content, card_key, card_type, fields, lines),
+        cards=[(str(row["card_id"]), int(row["revision"]), _passages(row, types)) for row in rows],
+    )
+
+
+def _passages(row: Row, types: TypeSet) -> list[Row]:
+    if is_marked(row["standard_jsonb"]):
+        return []
+    lines = standard_lines(row["standard_jsonb"], searched=True)
+    return card_passages(
+        row["content_jsonb"],
+        str(row["card_key"]),
+        types.get(row["type_id"]),
+        row["fields_jsonb"],
+        lines,
     )
 
 
@@ -46,19 +43,7 @@ def reindex_base(
     """All cards of the base, or those of one type. A passage whose text did not change
     keeps its vector."""
     types = TypeSet(storage.types(base_id))
-    for row in storage.published(base_id, type_id):
-        index_card(
-            storage,
-            base_id=base_id,
-            language=language,
-            card_id=str(row["card_id"]),
-            card_key=str(row["card_key"]),
-            revision=int(row["revision"]),
-            content=row["content_jsonb"],
-            card_type=types.get(row["type_id"]),
-            fields=row["fields_jsonb"],
-            standard=row["standard_jsonb"],
-        )
+    index_cards(storage, base_id, language, types, storage.published(base_id, type_id))
 
 
-__all__ = ["index_card", "reindex_base"]
+__all__ = ["index_cards", "reindex_base"]

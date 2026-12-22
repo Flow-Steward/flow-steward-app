@@ -13,6 +13,7 @@ from core.application.knowledge_base.access import (
     require_permission,
 )
 from core.application.knowledge_base.bases import actor_of, open_base
+from core.application.knowledge_base.computed_relations import computed_sets
 from core.application.knowledge_base.drafts import review_queue
 from core.application.knowledge_base.models import (
     LANGUAGES,
@@ -21,6 +22,7 @@ from core.application.knowledge_base.models import (
     validation_failed,
 )
 from core.application.knowledge_base.publication import card_not_found
+from core.application.knowledge_base.relation_kinds import open_kinds
 from core.application.knowledge_base.semantic import SemanticIndex, SemanticState
 from core.application.knowledge_base.storage import StorageSession
 from core.application.management.scope import ScopeContext
@@ -66,7 +68,8 @@ def review(session: StorageSession, scope: ScopeContext) -> dict[str, Any]:
     drafts = review_queue(session, scope)
     with session() as storage:
         reports = storage.open_reports(str(scope.account_id))
-    return {"drafts": drafts, "reports": reports}
+        counted = computed_sets(storage, scope, open_kinds(storage, scope), status="waiting")
+    return {"drafts": drafts, "reports": reports, "computed_links": counted}
 
 
 def unanswered(session: StorageSession, scope: ScopeContext) -> list[dict[str, Any]]:

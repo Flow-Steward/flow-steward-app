@@ -367,6 +367,11 @@ the user the reason and the `setup_url` from the issues.
   or codes. Leave `publish` out when a person should check first. `original`
   (`file: state.inputs.<file>`, `first_row: 2`) keeps the file as the source of
   the cards.
+- To keep a base the same as a database, a price list or a folder that changes, "every
+  morning take the price lists from this folder": read
+  [references/filling-a-knowledge-base.md](references/filling-a-knowledge-base.md) first.
+- To link cards by what data shows, such as what is bought together, read
+  [references/linking-cards-by-data.md](references/linking-cards-by-data.md) first.
 - To answer from a base: `search` with the question, then an agent that uses only
   `state.<found>.results` and says so when nothing was found. Results
   carry no score and the last ones can be weak, so tell the agent to leave out

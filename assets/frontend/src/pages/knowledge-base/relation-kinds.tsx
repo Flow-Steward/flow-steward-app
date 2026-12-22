@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { usePermissions } from "@/lib/auth/permissions";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { fetchRelationKinds, type KindType, type RelationKind } from "@/pages/knowledge-base/api";
+import { ComputedSets } from "@/pages/knowledge-base/computed-sets";
 import { errorText, kindMeaning, kindReads, relationKindPath, relationKindsPath } from "@/pages/knowledge-base/labels";
 
 import "@/pages/knowledge-base/knowledge-base.css";
@@ -51,6 +52,7 @@ export function KnowledgeRelationKindsPage() {
       <article className="fs-card fs-table-card fs-knowledge-table fs-knowledge-data">
         <DsTable ariaLabel={title} columns={columns} rowKey={(kind) => kind.kind} rows={query.data.kinds} />
       </article>
+      {query.data.computed_links?.length ? <ComputedSets sets={query.data.computed_links} /> : null}
     </PageContainer>
   );
 }

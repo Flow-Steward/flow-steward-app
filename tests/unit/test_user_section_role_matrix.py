@@ -267,6 +267,9 @@ _OPERATOR_MCP_TOOLS = {
     "job_unacknowledge",
     "knowledge_add_file",
     "knowledge_save_draft",
+    "knowledge_upload_link",
+    "knowledge_load_file",
+    "knowledge_save_links",
     "report_generate",
     "workflow_trigger",
 }

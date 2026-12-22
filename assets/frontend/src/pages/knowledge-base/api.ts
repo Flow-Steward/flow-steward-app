@@ -316,6 +316,31 @@ export type LinkedCard = {
 };
 /** The card has more links of a kind than it is shown with. */
 export type MoreLinks = { relation: string; base_id: string; base_name: string; total: number; linked_to: LinkedTo };
+/** What data links to a card: one kind of link and one base, strongest first. */
+export type ComputedLinks = {
+  relation: string;
+  base_id: string;
+  base_name: string;
+  total: number;
+  calculated_at: string;
+  linked_to: LinkedTo;
+  cards: { card_id: string; title: string; strength: number; cases: number; path: string }[];
+};
+/** One calculation: the links a workflow or an assistant counted. */
+export type ComputedSet = {
+  id: string;
+  base_name: string;
+  to_base_name: string;
+  relation: string;
+  workflow_id: string;
+  workflow_name: string;
+  author: string;
+  note: string;
+  counts: { links: number; cards: number; unknown: number; wrong_type: number; weaker: number };
+  calculated_at: string;
+  /** The strongest links, while the set waits for an administrator. */
+  links?: { source: string; target: string; strength: number; cases: number }[];
+};
 export type LinkTarget = { card_id: string; base_id: string; base_name: string; title: string; entity_type: string };
 
 export type CardView = {
@@ -332,7 +357,12 @@ export type CardView = {
   notices: string[];
   relations: LinkedCard[];
   more_relations?: MoreLinks[];
+  computed_relations?: ComputedLinks[];
+  /** The workflow that replaces the text when its source changes. */
+  updated_by?: UpdatedBy | null;
 } & Omit<CardContent, "relations">;
+
+export type UpdatedBy = { workflow_id: string; name: string };
 
 export type CardRevision = {
   revision: number;
@@ -349,6 +379,7 @@ export type CardHistory = {
   card_key: string;
   published_revision: number | null;
   owner_user_id: string | null;
+  updated_by?: UpdatedBy | null;
   revisions: CardRevision[];
 };
 
@@ -364,6 +395,7 @@ export type DraftSummary = {
   updated_at: string;
   card_count: number;
   first_title: string;
+  gone_count?: number;
 };
 
 export type FieldProblem = { path: string; code: string; message: string };
@@ -383,7 +415,37 @@ export type DraftCard = {
 
 /** A kind of link that came with the draft and waits for an administrator. */
 export type ProposedKind = Pick<RelationKind, "kind" | "name" | "reverse_name" | "meaning"> & { link_count: number };
-export type Draft = Omit<DraftSummary, "card_count" | "first_title"> & { can_publish: boolean; cards: DraftCard[]; proposals: { relation_kinds: ProposedKind[] } };
+/** A type of cards the assistant proposed, because none of the base fitted. */
+export type ProposedType = Pick<CardType, "name" | "fields"> & { type_id: string; card_count: number };
+/** A line of the file that is not a card of the draft, because something in it is wrong. */
+export type FileLine = { line: number; card_key: string; title: string; errors: FieldProblem[] };
+/** What the draft knows about the file of prepared cards it was filled from. */
+export type FileBatch = {
+  /** Lines that say what is published already; they are not in the draft. */
+  unchanged: number;
+  exported_on: string;
+  problems: FileLine[];
+  /** Published cards of the same types that the file does not name. */
+  missing_count: number;
+  missing: { card_id: string; title: string }[];
+  /** Cards that were published after the date of the file. */
+  older_cards: number;
+};
+export type Draft = Omit<DraftSummary, "first_title" | "gone_count"> & {
+  can_publish: boolean;
+  counts: Record<DraftCard["change"], number>;
+  /** One part of a large draft; the cards that need attention come first. */
+  cards: DraftCard[];
+  next_after: number | null;
+  batch: FileBatch | null;
+  proposals: { relation_kinds: ProposedKind[]; types: ProposedType[] };
+  /** Published cards whose records are gone from the source: publishing unpublishes them. */
+  gone?: { card_id: string; title: string }[];
+  /** So many are gone at once that a person has to look. */
+  held?: boolean;
+};
+/** What a file of prepared cards made. Without a draft, the base says the same already. */
+export type LoadedFile = { draft_id: string | null; cards: Record<DraftCard["change"], number>; error_count: number };
 
 export type SavedDraft = { draft_id: string; revision: number; status: string; cards: { card_id: string }[] };
 export type Publication = { cards: { card_id: string; revision: number; change: string }[] };
@@ -498,7 +560,7 @@ export function searchKnowledge(query: string, baseId = "", filters: Record<stri
   });
 }
 
-export const fetchRelationKinds = () => fetchJson<{ kinds: RelationKind[]; types?: KindType[] }>(`${ROOT}/relation-kinds`);
+export const fetchRelationKinds = () => fetchJson<{ kinds: RelationKind[]; types?: KindType[]; computed_links?: ComputedSet[] }>(`${ROOT}/relation-kinds`);
 export const createRelationKind = (values: RelationKindInput) => send<RelationKind>("POST", "/relation-kinds", values);
 export const updateRelationKind = (kind: string, values: RelationKindInput) => send<RelationKind>("PATCH", `/relation-kinds/${encodeURIComponent(kind)}`, values);
 export const deleteRelationKind = (kind: string) => send<unknown>("DELETE", `/relation-kinds/${encodeURIComponent(kind)}`);
@@ -509,7 +571,9 @@ export const createType = (baseId: string, values: TypeInput) => send<CardType>(
 export const updateType = (baseId: string, typeId: string, values: TypeInput) =>
   send<CardType>("PATCH", `${of(baseId)}/types/${encodeURIComponent(typeId)}`, values);
 export const deleteType = (baseId: string, typeId: string) => send<unknown>("DELETE", `${of(baseId)}/types/${encodeURIComponent(typeId)}`);
-export const fetchReview = () => fetchJson<{ drafts: DraftSummary[]; reports: CardReport[] }>(`${ROOT}/review`);
+export const confirmComputedSet = (id: string) => send<unknown>("POST", `/computed-links/${encodeURIComponent(id)}/confirm`);
+export const deleteComputedSet = (id: string) => send<unknown>("DELETE", `/computed-links/${encodeURIComponent(id)}`);
+export const fetchReview = () => fetchJson<{ drafts: DraftSummary[]; reports: CardReport[]; computed_links?: ComputedSet[] }>(`${ROOT}/review`);
 export const fetchUnanswered = () => fetchJson<{ questions: Question[] }>(`${ROOT}/unanswered`);
 export const forgetQuestion = (id: string) => send<unknown>("DELETE", `/unanswered/${encodeURIComponent(id)}`);
 
@@ -566,7 +630,19 @@ export const saveDraft = (baseId: string, cards: CardInput[], draft: DraftRef, a
 export const publishCards = (baseId: string, cards: CardInput[], draft: DraftRef = {}) =>
   send<Publication>("POST", `${of(baseId)}/publish`, cardsBody(cards, draft));
 export const fetchMyDrafts = (baseId: string) => fetchJson<{ drafts: DraftSummary[] }>(`${ROOT}${of(baseId)}/drafts`);
-export const fetchDraft = (baseId: string, draftId: string) => fetchJson<Draft>(`${ROOT}${ofDraft(baseId, draftId)}`);
+export const fetchDraft = (baseId: string, draftId: string, after = 0) => fetchJson<Draft>(`${ROOT}${ofDraft(baseId, draftId)}${after ? `?after=${after}` : ""}`);
+/** A file with one prepared card in each line; with a draft, its corrected or further lines. */
+export function loadCardsFile(baseId: string, file: File, draftId = ""): Promise<LoadedFile> {
+  const body = new FormData();
+  body.append("file", file);
+  body.append("draft_id", draftId);
+  return fetchJson<LoadedFile>(`${ROOT}${of(baseId)}/batches`, { method: "POST", body });
+}
+/** Adds the proposed type to the base, or gives its cards one the base has. */
+export const decideProposedType = (baseId: string, draftId: string, revision: number, typeId: string, replaceWith: string) =>
+  send<unknown>("POST", `${ofDraft(baseId, draftId)}/types/${encodeURIComponent(typeId)}`, { expected_revision: revision, replace_with: replaceWith });
+export const leaveOutLines = (baseId: string, draftId: string, revision: number, lines: number[]) =>
+  send<unknown>("POST", `${ofDraft(baseId, draftId)}/leave-out`, { lines, expected_revision: revision });
 export const submitDraft = (baseId: string, draftId: string, revision: number) =>
   send<unknown>("POST", `${ofDraft(baseId, draftId)}/submit`, { expected_revision: revision });
 export const discardDraft = (baseId: string, draftId: string) => send<unknown>("POST", `${ofDraft(baseId, draftId)}/discard`);
@@ -577,5 +653,5 @@ export const removeDraftCard = (baseId: string, draftId: string, revision: numbe
 /** Confirms the proposed kind, or gives its links the one named instead. */
 export const decideProposedKind = (baseId: string, draftId: string, revision: number, kind: string, replaceWith: string) =>
   send<unknown>("POST", `${ofDraft(baseId, draftId)}/relation-kinds/${encodeURIComponent(kind)}`, { expected_revision: revision, replace_with: replaceWith });
-export const publishDraft = (baseId: string, draftId: string, revision: number) =>
-  send<Publication>("POST", `${ofDraft(baseId, draftId)}/publish`, { expected_revision: revision });
+export const publishDraft = (baseId: string, draftId: string, revision: number, olderConfirmed = false) =>
+  send<Publication>("POST", `${ofDraft(baseId, draftId)}/publish`, { expected_revision: revision, ...(olderConfirmed ? { older_confirmed: true } : {}) });

@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
-from core.application.knowledge_base.postgres_catalog import as_json
 from core.application.knowledge_base.postgres_runs import RunStorage
 from core.application.knowledge_base.storage import Row
 
@@ -177,49 +176,65 @@ class FileStorage(RunStorage):
             (sorted(file_ids),),
         )
 
-    def _use(
-        self, card_id: str, column: str, holder: object, files: Sequence[tuple[str, int]]
-    ) -> None:
+    def _use(self, column: str, uses: Sequence[tuple[str, object, Sequence[tuple[str, int]]]]):
+        """The files of (card, revision or draft, files), in place of what was there."""
+        cast = "integer" if column == "revision" else "uuid"
         self.cur.execute(
-            f"DELETE FROM knowledge_file_uses WHERE card_id = %s AND {column} = %s",  # nosec B608
-            (card_id, holder),
+            f"DELETE FROM knowledge_file_uses WHERE (card_id, {column}) IN "  # nosec B608
+            f"(SELECT * FROM unnest(%s::uuid[], %s::{cast}[]))",
+            ([use[0] for use in uses], [use[1] for use in uses]),
         )
-        if not files:
+        rows = [(card, holder, *file) for card, holder, files in uses for file in files]
+        if not rows:
             return
         # A version removed meanwhile is left out: the card then says so.
         self.cur.execute(
             f"""
             INSERT INTO knowledge_file_uses (file_id, version, card_id, {column})
-            SELECT DISTINCT v.file_id, v.version, %s::uuid, %s::{"integer" if column == "revision" else "uuid"}
-              FROM unnest(%s::uuid[], %s::integer[]) AS named (file_id, version)
+            SELECT DISTINCT v.file_id, v.version, named.card_id, named.holder
+              FROM unnest(%s::uuid[], %s::{cast}[], %s::uuid[], %s::integer[])
+                   AS named (card_id, holder, file_id, version)
               JOIN knowledge_file_versions v
                 ON v.file_id = named.file_id AND v.version = named.version
             """,  # nosec B608
-            (card_id, holder, [item[0] for item in files], [item[1] for item in files]),
+            tuple([row[part] for row in rows] for part in range(4)),
         )
 
     def set_draft_files(
         self, draft_id: str, card_id: str, files: Sequence[tuple[str, int]]
     ) -> None:
-        self._use(card_id, "draft_id", draft_id, files)
+        self.set_files_of_draft(draft_id, {card_id: files})
+
+    def set_files_of_draft(
+        self, draft_id: str, files: Mapping[str, Sequence[tuple[str, int]]]
+    ) -> None:
+        self._use("draft_id", [(card, draft_id, named) for card, named in files.items()])
 
     def set_revision_files(
-        self, card_id: str, revision: int, files: Sequence[tuple[str, int]]
+        self, files: Sequence[tuple[str, int, Sequence[tuple[str, int]]]]
     ) -> None:
-        self._use(card_id, "revision", revision, files)
+        self._use("revision", files)
         self.cur.execute(
             "UPDATE knowledge_file_versions v SET was_used = true "
-            "FROM knowledge_file_uses u WHERE u.card_id = %s AND u.revision = %s "
+            "FROM knowledge_file_uses u WHERE (u.card_id, u.revision) IN "
+            "(SELECT * FROM unnest(%s::uuid[], %s::integer[])) "
             "AND u.file_id = v.file_id AND u.version = v.version AND NOT v.was_used",
-            (card_id, revision),
+            ([item[0] for item in files], [item[1] for item in files]),
         )
 
-    def move_sources(self, card_id: str, revision: int, sources: Sequence[Mapping]) -> None:
-        self.cur.execute(
-            "UPDATE knowledge_card_revisions "
-            "SET content_jsonb = jsonb_set(content_jsonb, '{sources}', %s::jsonb) "
-            "WHERE card_id = %s AND revision = %s",
-            (as_json(list(sources)), card_id, revision),
+    def move_sources(self, moved: Sequence[tuple[str, int, Sequence[Mapping[str, Any]]]]) -> None:
+        self._in_chunks(
+            """
+            UPDATE knowledge_card_revisions k
+               SET content_jsonb = jsonb_set(k.content_jsonb, '{sources}', r.sources)
+              FROM jsonb_to_recordset(%(rows)s::jsonb) AS r (
+                   card_id uuid, revision integer, sources jsonb)
+             WHERE k.card_id = r.card_id AND k.revision = r.revision
+            """,
+            [
+                {"card_id": card, "revision": revision, "sources": list(sources)}
+                for card, revision, sources in moved
+            ],
         )
 
     def delete_file(self, file_id: str) -> None:

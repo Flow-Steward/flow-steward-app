@@ -110,6 +110,7 @@ export function BaseActions({ base, manager, writable, onDone }: Readonly<{ base
             <a download href={exportUrl(base.id, "markdown")} role="menuitem">{t("react.knowledge.export_markdown", "Export as Markdown")}</a>
             {base.system?.manifest ? <a download href={exportUrl(base.id, "folder")} role="menuitem">{t("react.knowledge.export_folder", "Export as a folder")}</a> : null}
             {base.system && writable ? <Link role="menuitem" to={importPath(base.id)}>{t("react.knowledge.import_folder", "Import a folder")}</Link> : null}
+            {!base.system && writable ? <Link role="menuitem" to={importPath(base.id)}>{t("react.knowledge.load_file", "Load a file")}</Link> : null}
           </div>
         )}
         {manager ? (

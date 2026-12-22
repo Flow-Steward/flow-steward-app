@@ -103,7 +103,12 @@ REQUIRED_RUNTIME_TABLES: tuple[str, ...] = (
     "knowledge_unanswered",
     "dataset_query_versions",
     "knowledge_run_cards",
+    "knowledge_sync_records",
+    "knowledge_computed_sets",
+    "knowledge_computed_links",
     "knowledge_runs",
+    "knowledge_batches",
+    "knowledge_upload_links",
 )
 
 REQUIRED_RUNTIME_COLUMNS: tuple[tuple[str, str], ...] = (

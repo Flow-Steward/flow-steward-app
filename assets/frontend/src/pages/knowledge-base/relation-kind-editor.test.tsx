@@ -117,12 +117,12 @@ describe("links of a card", () => {
   it("of a proposed kind wait for an administrator, who adds it or picks another", async () => {
     const proposal = { kind: "p1", name: "Suits", reverse_name: "Good choices", meaning: "Offer it first", link_count: 2 };
     const row = (id: string) => ({ card_id: id, card_key: id, owner_user_id: null, base_revision: 0, published_revision: 0, conflict: false, change: "new", content: { ...content, title: id }, published: null, errors: [] });
-    const draft = { id: "d1", base_id: "b1", base_name: "Services", status: "submitted", revision: 3, author: "jonas", arrived_via: "mcp", comment: "", updated_at: "2026-12-22T09:00:00Z", can_publish: true, cards: [row("Walk"), row("Group")] };
+    const draft = { id: "d1", base_id: "b1", base_name: "Services", status: "submitted", revision: 3, author: "jonas", arrived_via: "mcp", comment: "", updated_at: "2026-12-22T09:00:00Z", can_publish: true, card_count: 2, batch: null, next_after: null, cards: [row("Walk"), row("Group")] };
     let left = [proposal, { ...proposal, kind: "p2", name: "Fits" }];
     serve({
       "GET ": basesView(true),
       "GET /b1": { ...base, relation_kinds: [...kinds, fixed] },
-      "GET /b1/drafts/d1": () => ({ ...draft, proposals: { relation_kinds: left } }),
+      "GET /b1/drafts/d1": () => ({ ...draft, proposals: { relation_kinds: left, types: [] } }),
       "POST /b1/drafts/d1/relation-kinds/p1": () => {
         left = left.slice(1);
         return {};

@@ -36,7 +36,7 @@ _ROUTE_IDENTIFIERS = {
 
 
 def test_scope_and_route_tables_cover_exact_public_inventory() -> None:
-    assert len(MCP_TOOL_SCOPES) == 90
+    assert len(MCP_TOOL_SCOPES) == 93
     assert set(MCP_TOOL_SCOPES) == set(MCP_TOOL_ROUTES)
     assert {
         "kb_search",
@@ -136,6 +136,9 @@ def test_mutating_tools_never_accept_read_only_scopes() -> None:
         "workflow_import",
         "knowledge_add_file",
         "knowledge_save_draft",
+        "knowledge_upload_link",
+        "knowledge_load_file",
+        "knowledge_save_links",
         "knowledge_publish",
         "report_generate",
         "dispatch_project_notification",

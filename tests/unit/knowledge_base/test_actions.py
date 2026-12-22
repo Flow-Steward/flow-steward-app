@@ -345,7 +345,7 @@ def test_a_step_is_offered_only_what_it_may_use(world: World) -> None:
     offered = {item["id"]: item["actions"] for item in offered_bases(world.storage, OPERATOR)}
     assert offered == {
         reads: ["search", "get", "list"],
-        updates: ["save_draft", "publish"],
+        updates: ["compare", "save_draft", "publish", "save_links"],
     }
     limited = OPERATOR.model_copy(
         update={"auth_source": "pat", "token_scopes": frozenset({"workflows:write"})}

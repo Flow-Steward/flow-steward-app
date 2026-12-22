@@ -662,6 +662,8 @@ _BUILTIN_STEP_KIND_PROFILES: tuple[dict[str, Any], ...] = (
                 "read one card by its key: get",
                 "take every card of a type into a report: list",
                 "turn table rows into cards: tabular_feed read_rows, then save_draft, then publish",
+                "keep cards the same as a database or a folder of files: compare, then save_draft of the comparison, then publish",
+                "link cards by what a query counted, such as bought together: dataset_query, then save_links",
             ],
             "anti_use_cases": [
                 "reading rows of an uploaded file: use tabular_feed",
@@ -687,6 +689,16 @@ _BUILTIN_STEP_KIND_PROFILES: tuple[dict[str, Any], ...] = (
                         "to column names and entity_type names the type. original keeps the file "
                         "the rows came from: file is a run file, first_row the row of the first "
                         "card or row a column with its number, sheet its sheet. publish takes the result of save_draft. "
+                        "compare takes all records of another system with record_key, the "
+                        "column that names a record, sync_set, a name for them, and full_list: true "
+                        "unpublishes the cards of missing records. It returns counts, to_write "
+                        "(key, record) with only new and changed records, gone and seen. save_draft "
+                        "then takes comparison instead of cards, and texts, an object with the title "
+                        "and description a model wrote per key. "
+                        "save_links replaces the links that data shows: links are rows of a "
+                        "query, link maps from, to, strength and cases to column names, "
+                        "link_kind names the kind, and the other card is in the second of "
+                        "base_ids or in the only one. "
                         "An update returns IDs, counts and errors, never the text of a card."
                     ),
                     "examples": [
@@ -711,6 +723,28 @@ _BUILTIN_STEP_KIND_PROFILES: tuple[dict[str, Any], ...] = (
                             "result_target": "state.saved_draft",
                         },
                         {
+                            "action": "compare",
+                            "base_ids": ["00000000-0000-0000-0000-000000000000"],
+                            "records": "state.rows",
+                            "sync_set": "products",
+                            "record_key": "id",
+                            "full_list": True,
+                            "result_target": "state.changes",
+                        },
+                        {
+                            "action": "save_links",
+                            "base_ids": ["00000000-0000-0000-0000-000000000000"],
+                            "links": "state.pairs",
+                            "link_kind": "related",
+                            "link": {
+                                "from": "first_key",
+                                "to": "other_key",
+                                "strength": "strength",
+                                "cases": "cases",
+                            },
+                            "result_target": "state.saved_links",
+                        },
+                        {
                             "action": "publish",
                             "base_ids": ["00000000-0000-0000-0000-000000000000"],
                             "draft": "state.saved_draft",
@@ -732,9 +766,21 @@ _BUILTIN_STEP_KIND_PROFILES: tuple[dict[str, Any], ...] = (
                         "card_id": {"type": "string"},
                         "card_key": {"type": "string"},
                         "cards": {"type": ["string", "array"]},
+                        "records": {"type": ["string", "array"]},
+                        "sync_set": {"type": "string"},
+                        "record_key": {"type": "string"},
+                        "compare_by": {"type": "array", "items": {"type": "string"}},
+                        "full_list": {"type": "boolean"},
+                        "seen": {"type": ["string", "array"]},
+                        "comparison": {"type": ["string", "object"]},
+                        "texts": {"type": ["string", "object"]},
+                        "completes": {"type": ["string", "object"]},
                         "card": {"type": "object"},
                         "entity_type": {"type": "string"},
                         "draft": {"type": ["string", "object"]},
+                        "links": {"type": ["string", "array"]},
+                        "link": {"type": "object"},
+                        "link_kind": {"type": "string"},
                     },
                     "required": ["action", "base_ids", "result_target"],
                 }

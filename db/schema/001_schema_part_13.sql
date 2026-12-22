@@ -190,6 +190,9 @@ CREATE TABLE public.knowledge_drafts (
         CHECK (jsonb_typeof(proposals_jsonb) = 'object'::text),
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    -- The records of another system its cards were made from, and those that are gone.
+    sync_jsonb jsonb DEFAULT '{}'::jsonb NOT NULL
+        CONSTRAINT knowledge_drafts_sync_check CHECK (jsonb_typeof(sync_jsonb) = 'object'::text),
     CONSTRAINT knowledge_drafts_base_fkey FOREIGN KEY (base_id, account_id)
         REFERENCES public.knowledge_bases(id, account_id) ON DELETE CASCADE
 );
@@ -209,9 +212,8 @@ CREATE TABLE public.knowledge_draft_cards (
     base_revision integer DEFAULT 0 NOT NULL,
     owner_user_id uuid REFERENCES public.users(id) ON DELETE SET NULL,
     content_jsonb jsonb NOT NULL CHECK (jsonb_typeof(content_jsonb) = 'object'::text),
-    type_id uuid
-        CONSTRAINT knowledge_draft_cards_type_id_fkey
-        REFERENCES public.knowledge_types(id) ON DELETE SET NULL,
+    -- Not a foreign key either: the draft may only propose the type, under the ID it will have.
+    type_id uuid,
     fields_jsonb jsonb DEFAULT '{}'::jsonb NOT NULL CHECK (jsonb_typeof(fields_jsonb) = 'object'::text),
     standard_jsonb jsonb DEFAULT '{}'::jsonb NOT NULL CHECK (jsonb_typeof(standard_jsonb) = 'object'::text),
     content_hash text NOT NULL,
@@ -464,4 +466,107 @@ CREATE TABLE public.knowledge_file_links (
     CONSTRAINT knowledge_file_links_version_fkey
         FOREIGN KEY (file_id, version)
         REFERENCES public.knowledge_file_versions(file_id, version) ON DELETE CASCADE
+);
+
+-- What a workflow filled from another system (ADR 0086 section 12): the record of the source,
+-- a hash of its row and the card made from it. A record without a card is a file whose rows
+-- are records of their own.
+CREATE TABLE public.knowledge_sync_records (
+    base_id uuid NOT NULL REFERENCES public.knowledge_bases(id) ON DELETE CASCADE,
+    workflow_id text NOT NULL,
+    sync_set text NOT NULL CHECK (char_length(sync_set) BETWEEN 1 AND 500),
+    record_key text NOT NULL CHECK (char_length(record_key) BETWEEN 1 AND 500),
+    source_hash text NOT NULL,
+    card_id uuid REFERENCES public.knowledge_cards(id) ON DELETE CASCADE,
+    -- Only a card this set created is unpublished with its record.
+    owned boolean DEFAULT true NOT NULL,
+    -- The card was unpublished because the record was gone, not by a person.
+    gone_at timestamp with time zone,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    PRIMARY KEY (base_id, workflow_id, sync_set, record_key)
+);
+
+CREATE UNIQUE INDEX ux_knowledge_sync_records_card
+    ON public.knowledge_sync_records (card_id) WHERE card_id IS NOT NULL;
+
+-- Links that follow from data (ADR 0086 section 10): counted by a query of the company or by
+-- an assistant, with a strength and a number of cases. A set is replaced as a whole and never
+-- touches the links people wrote, which are in knowledge_relations.
+CREATE TABLE public.knowledge_computed_sets (
+    id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+    account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+    -- The base of the first card of every pair, and of the second.
+    base_id uuid NOT NULL REFERENCES public.knowledge_bases(id) ON DELETE CASCADE,
+    to_base_id uuid NOT NULL REFERENCES public.knowledge_bases(id) ON DELETE CASCADE,
+    kind text NOT NULL,
+    -- workflow:<id>, or assistant.
+    source text NOT NULL,
+    -- What an assistant sent waits until an administrator confirms it.
+    status text DEFAULT 'active'::text NOT NULL CHECK (status IN ('active', 'waiting')),
+    author text NOT NULL,
+    -- How it was counted, in the words of whoever sent it.
+    note text DEFAULT ''::text NOT NULL CHECK (char_length(note) <= 2000),
+    counts_jsonb jsonb DEFAULT '{}'::jsonb NOT NULL
+        CHECK (jsonb_typeof(counts_jsonb) = 'object'::text),
+    calculated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE UNIQUE INDEX ux_knowledge_computed_sets_active
+    ON public.knowledge_computed_sets (base_id, to_base_id, kind, source) WHERE status = 'active';
+CREATE UNIQUE INDEX ux_knowledge_computed_sets_waiting
+    ON public.knowledge_computed_sets (base_id, to_base_id, kind, author)
+    WHERE status = 'waiting';
+CREATE INDEX idx_knowledge_computed_sets_account
+    ON public.knowledge_computed_sets (account_id, status);
+
+CREATE TABLE public.knowledge_computed_links (
+    set_id uuid NOT NULL REFERENCES public.knowledge_computed_sets(id) ON DELETE CASCADE,
+    source_card_id uuid NOT NULL REFERENCES public.knowledge_cards(id) ON DELETE CASCADE,
+    target_card_id uuid NOT NULL REFERENCES public.knowledge_cards(id) ON DELETE CASCADE,
+    strength double precision NOT NULL,
+    cases integer NOT NULL CHECK (cases > 0),
+    PRIMARY KEY (set_id, source_card_id, target_card_id),
+    CHECK (source_card_id <> target_card_id)
+);
+
+CREATE INDEX idx_knowledge_computed_links_source
+    ON public.knowledge_computed_links (source_card_id);
+CREATE INDEX idx_knowledge_computed_links_target
+    ON public.knowledge_computed_links (target_card_id);
+
+-- What a draft knows about the file it was filled from. The file itself is not kept: its good
+-- lines are cards of the draft, and only what is wrong with the others stays here.
+CREATE TABLE public.knowledge_batches (
+    draft_id uuid PRIMARY KEY REFERENCES public.knowledge_drafts(id) ON DELETE CASCADE,
+    -- The number of the last line read, so that a second file continues the count.
+    last_line integer DEFAULT 0 NOT NULL CHECK (last_line >= 0),
+    -- Lines that say what the published card says already.
+    unchanged integer DEFAULT 0 NOT NULL CHECK (unchanged >= 0),
+    -- The date the data in the file is from.
+    exported_on date,
+    -- Lines that are not in the draft, with their errors. Nothing is published while there
+    -- are any.
+    problems_jsonb jsonb DEFAULT '[]'::jsonb NOT NULL
+        CHECK (jsonb_typeof(problems_jsonb) = 'array'::text),
+    -- IDs of the published cards of the same types that no line names. They stay as they are.
+    missing_jsonb jsonb DEFAULT '[]'::jsonb NOT NULL
+        CHECK (jsonb_typeof(missing_jsonb) = 'array'::text),
+    -- IDs of the cards published after the date of the file.
+    newer_jsonb jsonb DEFAULT '[]'::jsonb NOT NULL
+        CHECK (jsonb_typeof(newer_jsonb) = 'array'::text),
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+-- Links an assistant sends one file to, once and within minutes. Only a hash is kept.
+CREATE TABLE public.knowledge_upload_links (
+    token_hash text PRIMARY KEY,
+    base_id uuid NOT NULL REFERENCES public.knowledge_bases(id) ON DELETE CASCADE,
+    user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+    -- cards: a file of prepared cards; original: a document that cards are made from.
+    purpose text NOT NULL CHECK (purpose = ANY (ARRAY['cards'::text, 'original'::text])),
+    -- Who asked for the link, and what was said about the file.
+    caller_jsonb jsonb NOT NULL CHECK (jsonb_typeof(caller_jsonb) = 'object'::text),
+    options_jsonb jsonb DEFAULT '{}'::jsonb NOT NULL
+        CHECK (jsonb_typeof(options_jsonb) = 'object'::text),
+    expires_at timestamp with time zone NOT NULL
 );

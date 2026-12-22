@@ -153,6 +153,57 @@ def test_a_step_keeps_the_file_of_the_run_and_the_row_of_every_card(
     assert sources == [("P-1", 2), ("P-2", 3)]
 
 
+def test_a_file_from_a_folder_has_its_own_name_and_its_cards_their_page(
+    world: World, base: str, price_list: dict
+) -> None:
+    """A folder hands over bytes without a name. The name is what makes the next version."""
+    for body in (b"%PDF-1.4 one", b"%PDF-1.4 two"):
+        stored, _meta = price_list["plane"].create_artifact(
+            owner_scope=price_list["owner"],
+            run_id="job-1",
+            step_id="",
+            filename="fetched-file",
+            content_type="application/octet-stream",
+            body=body,
+        )
+        rows = [{"SKU": "P-1", "Name": "Gate Enamel", "Use": "For metal.", "Page": 3}]
+        saved = _step(
+            base,
+            "save_draft",
+            cards="state.found",
+            card={"card_key": "SKU", "title": "Name", "description": "Use"},
+            original={"file": "state.file", "name": "in/{{ state.path }}", "page": "Page"},
+            _={"found": rows, "file": f"artifact:{stored.artifact_id}", "path": "catalogue.pdf"},
+        )
+        assert saved["ok"], saved
+    assert [(f["name"], f["content_type"], f["version"]) for f in world.storage.t["files"]] == [
+        ("catalogue.pdf", "application/pdf", 1),
+        ("catalogue.pdf", "application/pdf", 2),
+    ]
+    [row] = world.storage.draft_cards(saved["result"]["draft_id"])
+    assert row["content_jsonb"]["sources"][0]["page"] == 3
+
+
+def test_an_office_file_from_a_folder_has_its_type(
+    world: World, base: str, price_list: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A container has no system list of types, so the platform knows these itself."""
+    monkeypatch.setattr("mimetypes.guess_type", lambda _name: (None, None))
+    stored, _meta = price_list["plane"].create_artifact(
+        owner_scope=price_list["owner"],
+        run_id="job-1",
+        step_id="",
+        filename="fetched-file",
+        content_type="application/octet-stream",
+        body=b"PK one",
+    )
+    original = {**ORIGINAL["original"], "name": "prices.xlsx"}
+    file = {"file": f"artifact:{stored.artifact_id}"}
+    assert _step(base, "save_draft", **{**ORIGINAL, "original": original}, _=file)["ok"]
+    [kept] = world.storage.t["files"]
+    assert kept["content_type"].endswith("spreadsheetml.sheet")
+
+
 def test_a_test_run_stores_no_file(world: World, base: str, price_list: dict) -> None:
     world.job["meta"] = {"workflow_test_run": True}
     file = {"file": price_list["artifact_id"]}

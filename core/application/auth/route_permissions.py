@@ -40,9 +40,7 @@ _RESERVED_EXTENSION_SEGMENTS = (
     "bootstrap|descriptors|install|installs|marketplace|releases|runtime|scan"
 )
 #: One knowledge base; the collection's own sub-resources are not base IDs.
-_KNOWLEDGE_BASE = (
-    r"/api/knowledge-bases/(?!(?:search|review|unanswered|relation-kinds)(?:/|$))[^/]+"
-)
+_KNOWLEDGE_BASE = r"/api/knowledge-bases/(?!(?:search|review|unanswered|relation-kinds|computed-links)(?:/|$))[^/]+"
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +73,7 @@ ROUTE_PERMISSION_RULES: tuple[RoutePermissionRule, ...] = (
     _rule(_ANY, r"/webhook/(?:workflows|extensions|providers)/.+", None),
     _rule(_ANY, r"/api/extension-artifacts/.+", None),
     _rule(_READ, rf"/api/knowledge-files/{_SEG}", None),
+    _rule(frozenset({"PUT"}), rf"/api/knowledge-uploads/{_SEG}", None),
     # Under /api/mcp, so a service account still needs the admin role for it.
     _rule(_READ, rf"/api/mcp/oauth/client-metadata/{_SEG}\.json", None, admin_only=True),
     # --- the principal's own account ----------------------------------------------------
@@ -299,7 +298,8 @@ ROUTE_PERMISSION_RULES: tuple[RoutePermissionRule, ...] = (
     ),
     _rule(
         frozenset({"POST"}),
-        rf"{_KNOWLEDGE_BASE}/(?:import|drafts(?:/{_SEG}(?:/(?:submit|discard|remove-card))?)?)",
+        rf"{_KNOWLEDGE_BASE}/(?:import|batches|upload-links|received-files"
+        rf"|drafts(?:/{_SEG}(?:/(?:submit|discard|remove-card|leave-out))?)?)",
         "knowledge.draft",
     ),
     _rule(
@@ -322,6 +322,8 @@ ROUTE_PERMISSION_RULES: tuple[RoutePermissionRule, ...] = (
         "knowledge.draft",
     ),
     _rule(frozenset({"POST"}), rf"{_KNOWLEDGE_BASE}/files/{_SEG}/link", "knowledge.read"),
+    # Links an assistant counted wait for an administrator, as a draft does.
+    _rule(frozenset({"POST"}), rf"{_KNOWLEDGE_BASE}/computed-links", "knowledge.draft"),
     # A search and an error report change no knowledge; every reader makes them.
     _rule(
         frozenset({"POST"}),

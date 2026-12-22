@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router";
 
 import { DsAlert, DsBadge, DsDialog, DsPageHeader, DsTable, PageContainer, type DsTableColumn } from "@/components/shared/design-system";
@@ -8,6 +8,8 @@ import { PageLoadingState } from "@/components/shared/page-loading-state";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth/useAuth";
 import { useI18n } from "@/lib/i18n/useI18n";
+import { formatCalendarDay } from "@/lib/time/calendar-days";
+import { ignoreAsyncResult } from "@/lib/utils/async";
 import {
   discardDraft,
   fetchDraft,
@@ -20,10 +22,12 @@ import {
   type DraftCard,
 } from "@/pages/knowledge-base/api";
 import { CardEditor } from "@/pages/knowledge-base/card-editor";
+import { DraftFile } from "@/pages/knowledge-base/draft-file";
+import { GoneCards } from "@/pages/knowledge-base/gone-cards";
 import { FieldCell } from "@/pages/knowledge-base/card-fields";
 import { toFormValues } from "@/pages/knowledge-base/card-values";
 import { authorName, basePath, errorText, noticeLabel } from "@/pages/knowledge-base/labels";
-import { ProposedKinds } from "@/pages/knowledge-base/proposed-kinds";
+import { Proposals } from "@/pages/knowledge-base/proposals";
 import { useEditorBase } from "@/pages/knowledge-base/use-editor-base";
 
 import "@/pages/knowledge-base/knowledge-base.css";
@@ -93,24 +97,35 @@ export function KnowledgeDraftPage() {
   const username = useAuth().session?.user?.username ?? "";
   const editor = useEditorBase(baseId);
   const [editing, setEditing] = useState("");
-  const [asking, setAsking] = useState<"return" | "discard" | null>(null);
-  const query = useQuery({ queryKey: ["knowledge", "base", baseId, "draft", draftId], queryFn: () => fetchDraft(baseId, draftId), retry: false, gcTime: 0 });
+  const [asking, setAsking] = useState<"return" | "discard" | "older" | null>(null);
+  const query = useInfiniteQuery({
+    queryKey: ["knowledge", "base", baseId, "draft", draftId],
+    queryFn: ({ pageParam }) => fetchDraft(baseId, draftId, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (page) => page.next_after ?? undefined,
+    retry: false,
+    gcTime: 0,
+  });
   const leave = async () => {
     await navigate(basePath(baseId));
     await queryClient.invalidateQueries({ queryKey: ["knowledge"] });
   };
-  const revision = query.data?.revision ?? 0;
-  const publish = useMutation({ mutationFn: () => publishDraft(baseId, draftId, revision), onSuccess: leave });
+  const draft = query.data?.pages[0];
+  const revision = draft?.revision ?? 0;
+  const publish = useMutation({ mutationFn: (olderConfirmed: boolean) => publishDraft(baseId, draftId, revision, olderConfirmed), onSuccess: leave });
   const submit = useMutation({ mutationFn: () => submitDraft(baseId, draftId, revision), onSuccess: leave });
   const discard = useMutation({ mutationFn: () => discardDraft(baseId, draftId), onSuccess: leave });
   const remove = useMutation({ mutationFn: (cardId: string) => removeDraftCard(baseId, draftId, revision, cardId), onSuccess: () => query.refetch() });
   if (query.isPending || editor.pending) return <PageLoadingState label={t("react.knowledge.loading_draft", "Opening the draft")} />;
-  const draft = query.data;
   if (!draft || !editor.base) {
     return <PageContainer width="wide"><DsAlert title={errorText(query.error ?? editor.error, t)} tone="danger" /></PageContainer>;
   }
-  const single = draft.cards.length === 1;
-  const card = single ? draft.cards[0] : draft.cards.find((row) => row.card_id === editing);
+  const cards = query.data?.pages.flatMap((page) => page.cards) ?? [];
+  const { batch } = draft;
+  const goneCount = draft.gone?.length ?? 0;
+  const single = draft.card_count === 1 && !batch && !goneCount;
+  const waits = draft.proposals.relation_kinds.length + draft.proposals.types.length > 0 || Boolean(batch?.problems.length);
+  const card = single ? cards[0] : cards.find((row) => row.card_id === editing);
   const untitled = t("react.knowledge.untitled", "Untitled");
   const columns: DsTableColumn<DraftCard>[] = [
     {
@@ -124,10 +139,10 @@ export function KnowledgeDraftPage() {
       ),
     },
     { key: "state", header: t("react.knowledge.status", "Status"), cell: (row) => <CardState card={row} /> },
-    ...valueColumns(draft.cards, editor.base.types),
+    ...valueColumns(cards, editor.base.types),
     { key: "text", header: t("react.knowledge.card_text", "Text"), truncate: "28rem", tooltip: (row) => row.content.description, cell: (row) => row.content.description },
     // A system description is published whole, with what was studied.
-    ...(draft.cards.some((row) => row.content.standard?.manifest) ? [] : [{
+    ...(cards.some((row) => row.content.standard?.manifest) ? [] : [{
       key: "actions",
       header: "",
       ariaLabel: t("react.knowledge.actions", "Actions"),
@@ -139,6 +154,9 @@ export function KnowledgeDraftPage() {
     }]),
   ];
   const failure = publish.error ?? submit.error ?? remove.error;
+  const count = draft.card_count;
+  const pack = count === 1 ? t("react.knowledge.draft_of_one", "Draft with one card") : t("react.knowledge.draft_of", "Draft with {count} cards", { count });
+  const title = card ? card.content.title || untitled : pack;
   const origins: Record<string, string> = {
     mcp: t("react.knowledge.draft_by_assistant", "Prepared by an assistant for {name}. Check every number before you publish.", { name: draft.author }),
     import: t("react.knowledge.draft_imported", "Imported by {name} from the folder of a system description. It is published as a whole.", { name: draft.author }),
@@ -149,12 +167,12 @@ export function KnowledgeDraftPage() {
         action={
           <span className="fs-knowledge-actions">
             <Button onClick={() => setAsking("discard")} type="button" variant="ghost-danger">{t("react.knowledge.discard", "Discard draft")}</Button>
-            {draft.can_publish && draft.status === "submitted" && draft.author !== username ? (
+            {draft.can_publish && draft.status === "submitted" && draft.author !== username && draft.arrived_via !== "workflow" ? (
               <Button onClick={() => setAsking("return")} type="button" variant="secondary">{t("react.knowledge.return", "Return")}</Button>
             ) : null}
             {!single && !card && draft.can_publish ? (
-              <Button busy={publish.isPending} busyLabel={t("react.knowledge.publishing", "Publishing…")} disabled={draft.proposals.relation_kinds.length > 0} onClick={() => publish.mutate()} type="button">
-                {t("react.knowledge.publish_all", "Publish {count} cards", { count: draft.cards.length })}
+              <Button busy={publish.isPending} busyLabel={t("react.knowledge.publishing", "Publishing…")} disabled={waits || !(draft.card_count || goneCount)} onClick={() => (batch?.older_cards ? setAsking("older") : publish.mutate(false))} type="button">
+                {goneCount || draft.card_count === 1 ? t("react.knowledge.publish", "Publish") : t("react.knowledge.publish_all", "Publish {count} cards", { count: draft.card_count })}
               </Button>
             ) : null}
             {!single && !card && !draft.can_publish ? (
@@ -164,11 +182,12 @@ export function KnowledgeDraftPage() {
         }
         description={origins[draft.arrived_via] ?? t("react.knowledge.draft_by", "Draft by {name}", { name: authorName(draft.author, t) })}
         eyebrow={draft.base_name}
-        title={card ? card.content.title || untitled : t("react.knowledge.draft_of", "Draft with {count} cards", { count: draft.cards.length })}
+        title={title}
       />
       {draft.comment ? <DsAlert title={t("react.knowledge.returned_with", "The administrator returned this draft")} tone="warning">{draft.comment}</DsAlert> : null}
       {failure ? <DsAlert title={errorText(failure, t)} tone="danger" /> : null}
-      <ProposedKinds base={editor.base} draft={draft} onDecided={() => query.refetch()} />
+      <GoneCards draft={draft} />
+      <Proposals base={editor.base} draft={draft} onDecided={() => query.refetch()} />
       {card ? (
         <>
           {single ? null : <div><Button onClick={() => setEditing("")} type="button" variant="ghost">{t("react.knowledge.back_to_draft", "Back to all cards of the draft")}</Button></div>}
@@ -190,10 +209,39 @@ export function KnowledgeDraftPage() {
           />
         </>
       ) : (
-        <article className="fs-card fs-table-card fs-knowledge-table">
-          <DsTable ariaLabel={t("react.knowledge.cards", "Cards")} columns={columns} rowKey={(row) => row.card_id} rows={draft.cards} />
-        </article>
+        <>
+          {batch ? <DraftFile batch={batch} draft={draft} onChanged={() => query.refetch()} types={editor.base.types} /> : null}
+          <article className="fs-card fs-table-card fs-knowledge-table">
+            {batch ? (
+              <header className="fs-card-header">
+                <h2 className="fs-card-title">{t("react.knowledge.file_counts", "New: {new}. Changed: {changed}. Without changes: {same}.", { new: draft.counts.new, changed: draft.counts.changed, same: draft.counts.unchanged + batch.unchanged })}</h2>
+              </header>
+            ) : null}
+            <DsTable ariaLabel={t("react.knowledge.cards", "Cards")} columns={columns} rowKey={(row) => row.card_id} rows={cards} />
+            {query.hasNextPage ? (
+              <footer className="fs-card-footer">
+                <Button busy={query.isFetchingNextPage} busyLabel={t("react.knowledge.loading_more", "Loading…")} onClick={() => ignoreAsyncResult(query.fetchNextPage())} type="button" variant="secondary">
+                  {t("react.knowledge.show_more", "Show more")}
+                </Button>
+              </footer>
+            ) : null}
+          </article>
+        </>
       )}
+      <ConfirmActionDialog
+        confirmLabel={t("react.knowledge.publish_older", "Publish older data")}
+        confirmTone="primary"
+        consequence={t("react.knowledge.publish_older_consequence", "The file is from {date}. Cards that were changed after that: {count}. They get the values of the file.", { date: batch ? formatCalendarDay(batch.exported_on) : "", count: batch?.older_cards ?? 0 })}
+        error={publish.isError ? errorText(publish.error, t) : ""}
+        eyebrow={draft.base_name}
+        irreversible={false}
+        onCancel={() => setAsking(null)}
+        onConfirm={() => publish.mutate(true)}
+        open={asking === "older"}
+        pending={publish.isPending}
+        pendingLabel={t("react.knowledge.publishing", "Publishing…")}
+        title={t("react.knowledge.publish_older_question", "Is the older file right?")}
+      />
       {asking === "return" ? <ReturnDialog draft={draft} onClose={() => setAsking(null)} onReturned={leave} /> : null}
       <ConfirmActionDialog
         confirmLabel={t("react.knowledge.discard", "Discard draft")}

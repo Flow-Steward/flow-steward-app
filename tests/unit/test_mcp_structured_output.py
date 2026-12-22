@@ -59,7 +59,7 @@ def _run(coro_factory: Any) -> Any:
 def test_tools_list_publishes_the_envelope_object_for_every_tool() -> None:
     tools = _run(lambda client: client.list_tools()).tools
 
-    assert len(tools) == 90
+    assert len(tools) == 93
     # OpenAI's company knowledge format has no envelope (ADR 0086 §7).
     plain = {"search": {"results"}, "fetch": {"id", "title", "text", "url", "metadata"}}
     for tool in tools:

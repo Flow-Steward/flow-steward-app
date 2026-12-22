@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from core.application.knowledge_base import (
     bases,
+    computed_relations,
     draft_saving,
     drafts,
     export,
@@ -35,6 +36,7 @@ from core.application.knowledge_base.search import DEFAULT_RESULTS, search
 from core.application.knowledge_base.semantic import SemanticIndex
 from core.application.management import ServiceError
 from core.entrypoints.api.knowledge_files import register_knowledge_file_routes
+from core.entrypoints.api.knowledge_uploads import register_knowledge_upload_routes
 
 _ROOT = "/api/knowledge-bases"
 _KINDS = _ROOT + "/relation-kinds"
@@ -96,6 +98,8 @@ class DraftRevisionRequest(_Body):
 
 class PublishRequest(_Body):
     expected_revision: int
+    #: A person says that a file older than the published cards is right.
+    older_confirmed: bool = False
 
 
 class ReturnRequest(DraftRevisionRequest):
@@ -103,12 +107,23 @@ class ReturnRequest(DraftRevisionRequest):
 
 
 class DecisionRequest(DraftRevisionRequest):
-    #: An existing kind to use instead of the proposed one; empty confirms the proposal.
+    #: An existing kind or type to use instead of the proposed one; empty confirms the proposal.
     replace_with: str = Field(default="", max_length=200)
 
 
 class RemoveCardRequest(DraftRevisionRequest):
     card_id: str
+
+
+class ComputedLinksRequest(_Body):
+    """Links that an assistant counted; they wait for an administrator."""
+
+    #: Rows with from, to, strength and cases; the service checks every one.
+    links: list[dict[str, Any]] = Field(max_length=computed_relations.MAX_SENT)
+    kind: str = Field(max_length=200)
+    #: The base of the other card; empty for the same one.
+    to_base_id: str = Field(default="", max_length=200)
+    note: str = Field(default="", max_length=computed_relations.MAX_NOTE)
 
 
 class ReportRequest(_Body):
@@ -224,7 +239,7 @@ def create_api_knowledge_base_router(
 
     @router.get(_KINDS)
     async def list_relation_kinds(request: Request):
-        return await answer(request, relation_kinds.list_kinds)
+        return await answer(request, computed_relations.kinds_with_computed)
 
     @router.post(_KINDS)
     async def create_relation_kind(request: Request, body: dict[str, Any]):
@@ -237,6 +252,14 @@ def create_api_knowledge_base_router(
     @router.delete(_KINDS + "/{kind_id}")
     async def delete_relation_kind(request: Request, kind_id: str):
         return await answer(request, relation_kinds.delete_kind, kind_id)
+
+    @router.post(_ROOT + "/computed-links/{set_id}/confirm")
+    async def confirm_computed_links(request: Request, set_id: str):
+        return await answer(request, computed_relations.confirm_links, set_id)
+
+    @router.delete(_ROOT + "/computed-links/{set_id}")
+    async def delete_computed_links(request: Request, set_id: str):
+        return await answer(request, computed_relations.delete_links, set_id)
 
     # -- one base ----------------------------------------------------------------------
 
@@ -257,6 +280,10 @@ def create_api_knowledge_base_router(
         return await answer(
             request, workflow_access.change_workflow_access, base_id, **body.model_dump()
         )
+
+    @router.post(_BASE + "/computed-links")
+    async def propose_computed_links(request: Request, base_id: str, body: ComputedLinksRequest):
+        return await answer(request, computed_relations.propose_links, base_id, **body.model_dump())
 
     @router.delete(_BASE)
     async def delete_base(request: Request, base_id: str):
@@ -411,6 +438,16 @@ def create_api_knowledge_base_router(
         api_error_response=api_error_response,
     )
 
+    register_knowledge_upload_routes(
+        router,
+        base=_BASE,
+        session=session,
+        plane=artifact_plane,
+        answer=answer,
+        service_error_response=service_error_response,
+        api_error_response=api_error_response,
+    )
+
     # -- drafts and publication --------------------------------------------------------
 
     @router.post(_BASE + "/publish")
@@ -455,8 +492,14 @@ def create_api_knowledge_base_router(
         )
 
     @router.get(_DRAFT)
-    async def get_draft(request: Request, base_id: str, draft_id: str):
-        return await answer(request, drafts.get_draft, base_id, draft_id)
+    async def get_draft(
+        request: Request,
+        base_id: str,
+        draft_id: str,
+        after: int = 0,
+        limit: int = drafts.DRAFT_PAGE,
+    ):
+        return await answer(request, drafts.get_draft, base_id, draft_id, after=after, limit=limit)
 
     @router.post(_DRAFT + "/submit")
     async def submit_draft(
@@ -499,6 +542,20 @@ def create_api_knowledge_base_router(
             expected_revision=body.expected_revision,
         )
 
+    @router.post(_DRAFT + "/types/{type_id}")
+    async def decide_type(
+        request: Request, base_id: str, draft_id: str, type_id: str, body: DecisionRequest
+    ):
+        return await answer(
+            request,
+            proposal_review.decide_type,
+            base_id,
+            draft_id,
+            type_id,
+            replace_with=body.replace_with,
+            expected_revision=body.expected_revision,
+        )
+
     @router.post(_DRAFT + "/return")
     async def return_draft(request: Request, base_id: str, draft_id: str, body: ReturnRequest):
         return await answer(
@@ -515,7 +572,14 @@ def create_api_knowledge_base_router(
         return await answer(
             request,
             lambda session, scope: asdict(
-                publication.publish(session, scope, base_id, draft_id, body.expected_revision)
+                publication.publish(
+                    session,
+                    scope,
+                    base_id,
+                    draft_id,
+                    body.expected_revision,
+                    older_confirmed=body.older_confirmed,
+                )
             ),
         )
 

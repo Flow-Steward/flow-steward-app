@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import io
+import zipfile
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -208,6 +210,53 @@ def test_an_unreadable_ndjson_input_is_a_step_error_not_a_raw_polars_error(body,
     assert safe_step_error_rows(result["errors"]) == [
         {"code": "tabular_feed.read_failed", "message": error["message"]}
     ]
+
+
+def _zip_without_a_workbook() -> bytes:
+    body = io.BytesIO()
+    with zipfile.ZipFile(body, "w") as archive:
+        archive.writestr("readme.txt", "no workbook")
+    return body.getvalue()
+
+
+@pytest.mark.parametrize("body", [b"this is no workbook", _zip_without_a_workbook()])
+def test_a_broken_excel_file_is_a_step_error_a_workflow_can_route(body):
+    """One broken file of a folder must not stop the files after it."""
+    from core.application.extensions.artifact_dataset_plane_v2 import ArtifactDatasetPlane
+    from core.application.orchestration.tabular_feed_step_runtime import (
+        execute_tabular_feed_step,
+    )
+
+    owner = {"account_id": "acc_alpha", "project_id": "project_alpha"}
+    plane = ArtifactDatasetPlane()
+    artifact, _ = plane.create_artifact(
+        owner_scope=owner,
+        run_id="run_read",
+        step_id="fetch",
+        filename="fetched-file",
+        content_type="application/octet-stream",
+        body=body,
+    )
+    read = {
+        "operation": "read",
+        "input": {"artifact_handle": "state.file"},
+        "options": {"format": "xlsx"},
+        "result_target": "state.table",
+    }
+    result = execute_tabular_feed_step(
+        step={"step_kind": "tabular_feed", "override": {"tabular_feed": read}},
+        state={
+            "_trusted_runtime_context": owner,
+            **owner,
+            "_artifact_plane": plane,
+            "file": f"artifact:{artifact.artifact_id}",
+        },
+    )
+
+    assert (result["ok"], result["state_patch"]) == (False, {})
+    [error] = result["errors"]
+    assert error["code"] == "tabular_feed.read_failed"
+    assert error["message"] == "Could not read the XLSX file: it is no Excel workbook"
 
 
 def test_tabular_feed_transform_executes_catalog_actions_without_connector_dispatch():

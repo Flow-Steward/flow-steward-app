@@ -423,7 +423,10 @@
     "core/application/knowledge_base/access.py",
     "core/application/knowledge_base/background_indexing.py",
     "core/application/knowledge_base/bases.py",
+    "core/application/knowledge_base/batches.py",
+    "core/application/knowledge_base/cached_reads.py",
     "core/application/knowledge_base/chunking.py",
+    "core/application/knowledge_base/computed_relations.py",
     "core/application/knowledge_base/context.py",
     "core/application/knowledge_base/draft_saving.py",
     "core/application/knowledge_base/drafts.py",
@@ -432,15 +435,20 @@
     "core/application/knowledge_base/file_sources.py",
     "core/application/knowledge_base/files.py",
     "core/application/knowledge_base/following.py",
+    "core/application/knowledge_base/imports.py",
     "core/application/knowledge_base/indexing.py",
+    "core/application/knowledge_base/matching.py",
     "core/application/knowledge_base/models.py",
     "core/application/knowledge_base/narrowing.py",
     "core/application/knowledge_base/postgres.py",
+    "core/application/knowledge_base/postgres_batches.py",
     "core/application/knowledge_base/postgres_catalog.py",
+    "core/application/knowledge_base/postgres_computed.py",
     "core/application/knowledge_base/postgres_files.py",
     "core/application/knowledge_base/postgres_relations.py",
     "core/application/knowledge_base/postgres_runs.py",
     "core/application/knowledge_base/postgres_search.py",
+    "core/application/knowledge_base/postgres_sync.py",
     "core/application/knowledge_base/postgres_types.py",
     "core/application/knowledge_base/proposal_review.py",
     "core/application/knowledge_base/proposals.py",
@@ -460,10 +468,13 @@
     "core/application/knowledge_base/semantic.py",
     "core/application/knowledge_base/snapshots.py",
     "core/application/knowledge_base/storage.py",
+    "core/application/knowledge_base/sync.py",
+    "core/application/knowledge_base/sync_records.py",
     "core/application/knowledge_base/system_cards.py",
     "core/application/knowledge_base/system_import.py",
     "core/application/knowledge_base/system_standard.py",
     "core/application/knowledge_base/types.py",
+    "core/application/knowledge_base/uploads.py",
     "core/application/knowledge_base/words.py",
     "core/application/knowledge_base/workflow_access.py",
     "core/application/knowledge_base/workflow_readiness.py",
@@ -1339,6 +1350,7 @@
     "core/entrypoints/api/jobs_control.py",
     "core/entrypoints/api/knowledge_base.py",
     "core/entrypoints/api/knowledge_files.py",
+    "core/entrypoints/api/knowledge_uploads.py",
     "core/entrypoints/api/llm_provider_extensions.py",
     "core/entrypoints/api/mcp_server_catalog.py",
     "core/entrypoints/api/messages.py",
@@ -2115,6 +2127,18 @@
     },
     {
       "path": "db/migrations/20261222210000_dataset_query_versions.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261222220000_knowledge_sync.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261223000000_knowledge_computed_links.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261222230000_knowledge_batches.sql",
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {

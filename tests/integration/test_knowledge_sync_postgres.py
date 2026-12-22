@@ -1,0 +1,140 @@
+"""A thousand records of another system as cards, on real PostgreSQL: what changed goes to
+the model, what is gone leaves the base."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+
+from core.application.knowledge_base import postgres, semantic
+from core.application.knowledge_base.bases import create_base
+from core.application.knowledge_base.publication import publish_cards, restore
+from core.application.knowledge_base.queries import get_card
+from core.application.knowledge_base.removal import erase_card
+from core.application.knowledge_base.search import search
+from core.application.knowledge_base.semantic import QueryVector, SemanticState
+from core.application.knowledge_base.types import create_type
+from core.application.knowledge_base.workflow_access import change_workflow_access
+from core.application.orchestration import knowledge_base_step_runtime as runtime
+from tests.integration._knowledge_world import knowledge_database
+from tests.unit.knowledge_base.knowledge_world import ACCOUNT, person
+from tests.unit.knowledge_base.test_sync import COLUMNS, Source, hotel
+
+pytestmark = pytest.mark.integration
+
+ADMIN = person("anna")
+OFF = lambda _account, _text: QueryVector(SemanticState.OFF)  # noqa: E731
+
+
+@pytest.fixture(scope="module")
+def database():
+    yield from knowledge_database()
+
+
+@pytest.fixture
+def source(database, monkeypatch) -> Source:
+    [(project,)] = database.query("SELECT gen_random_uuid()::text")
+    job = {
+        "id": "10000000-0000-0000-0000-00000000000a",
+        "account_id": ACCOUNT,
+        "project_id": project,
+        "selected_workflow": "nightly",
+        "meta": {},
+    }
+    monkeypatch.setattr(runtime, "_store", lambda: SimpleNamespace(get_job=lambda _id: job))
+    monkeypatch.setattr(runtime, "record_run_cards", lambda *_args: None)
+    monkeypatch.setattr(postgres, "postgres_session", lambda _store: database.session)
+    monkeypatch.setattr(semantic, "SemanticIndex", lambda _store: SimpleNamespace(query=OFF))
+    database.query(
+        "INSERT INTO registry_workflows (workflow_key, display_name, account_id) "
+        "VALUES ('nightly', 'Nightly report', %s)",
+        (ACCOUNT,),
+    )
+    values = {"name": "Places to stay", "audience": "all_employees"}
+    base = create_base(database.session, ADMIN, values)["id"]
+    fields = [
+        {"key": "city", "label": "City", "kind": "text"},
+        {"key": "price", "label": "Price", "kind": "number"},
+        {"key": "pets", "label": "Pets", "kind": "text"},
+    ]
+    create_type(database.session, ADMIN, base, {"name": "Hotel", "fields": fields})
+    change_workflow_access(database.session, ADMIN, base, read=False, update=True)
+    yield Source(SimpleNamespace(session=database.session, job=job), base)
+    database.query("DELETE FROM knowledge_bases")
+    database.query("DELETE FROM registry_workflows")
+
+
+def test_a_thousand_records_then_ten_changes_and_five_deletions(database, source: Source) -> None:
+    source.rows = [hotel(number) for number in range(1, 1001)]
+    assert source.run()["counts"]["new"] == 1000
+    assert len(source.described) == 1000
+
+    source.described.clear()
+    for index in range(10):
+        source.rows[index] = hotel(index + 1, price_eur=500 + index)
+    del source.rows[-5:]
+    done = source.run()
+
+    assert source.described == list(range(1, 11))
+    assert (done["counts"]["changed"], done["counts"]["unpublished"]) == (10, 5)
+    assert source.run()["status"] == "nothing"
+    prices = database.query(
+        "SELECT (r.fields_jsonb ->> 'price')::numeric FROM knowledge_cards c "
+        "JOIN knowledge_card_revisions r ON r.card_id = c.id AND r.revision = c.published_revision "
+        "WHERE c.base_id = %s ORDER BY 1 DESC LIMIT 2",
+        (source.base,),
+    )
+    assert [int(price) for (price,) in prices] == [1075, 1074]
+    found = search(database.session, ADMIN, "Hotel 998", embed=OFF, base_ids=[source.base])
+    assert "Hotel 998" not in [row["title"] for row in found["results"]]
+    assert database.query("SELECT count(*) FROM knowledge_sync_records WHERE gone_at IS NOT NULL")[
+        0
+    ] == (5,)
+
+
+def test_gone_and_back(database, source: Source) -> None:
+    source.run()
+    card_id = source.card_id("Hotel 5")
+    lost = source.rows.pop(4)
+    assert source.run()["counts"]["unpublished"] == 1
+    source.rows.append(lost)
+    source.described.clear()
+    source.run()
+    assert (source.card_id("Hotel 5"), source.described) == (card_id, [])
+
+    source.rows.pop()
+    source.run()
+    restore(database.session, ADMIN, source.base, card_id)
+    assert source.run()["status"] == "nothing"
+    card = get_card(database.session, ADMIN, source.base, card_id)
+    assert card["updated_by"] == {"workflow_id": "nightly", "name": "Nightly report"}
+
+    # An erased card leaves no record behind. As long as the source has it, it comes back.
+    erased = source.card_id("Hotel 1")
+    erase_card(database.session, ADMIN, source.base, erased)
+    source.run()
+    assert source.card_id("Hotel 1") != erased
+
+
+def test_a_broken_source_leaves_one_draft(database, source: Source) -> None:
+    source.run()
+    kept, source.rows = source.rows, source.rows[:5]
+    first, second = source.run(), source.run()
+    assert (first["status"], second["draft_id"]) == ("held", first["draft_id"])
+    assert len(source.cards()) == 10
+    source.rows = kept
+    assert source.run()["status"] == "nothing"
+    waiting = "SELECT count(*) FROM knowledge_drafts WHERE status IN ('open', 'submitted')"
+    assert database.query(waiting) == [(0,)]
+
+
+def test_a_card_a_person_made_is_updated_and_never_unpublished(database, source: Source) -> None:
+    mine = {"card_key": "h-3", "title": "Hotel 3", "description": "My words."}
+    publish_cards(database.session, ADMIN, source.base, [mine])
+    source.rows = [hotel(number, code=f"h-{number}") for number in range(1, 11)]
+    source.save["card"] = {**COLUMNS, "card_key": "code"}
+    source.run()
+    del source.rows[2]
+    source.run()
+    assert source.cards()["Hotel 3"]["revision"] == 2

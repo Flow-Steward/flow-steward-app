@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import csv
 import io
+import json
 
 import pytest
 from fastapi import FastAPI
@@ -13,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from core.application.extensions.artifact_dataset_plane_v2 import ArtifactDatasetPlane
 from core.application.extensions.artifact_storage import create_storage_adapter
+from core.application.knowledge_base import uploads
 from core.application.knowledge_base.semantic import SemanticIndex, SemanticState
 from core.entrypoints.api import knowledge_base
 from tests.unit.knowledge_base.knowledge_world import USERS, World, person
@@ -174,6 +176,29 @@ def test_a_kind_of_link_from_its_name_to_a_list(call) -> None:
     assert len(call("vera", "GET", "/relation-kinds")["kinds"]) == 5
 
 
+def test_links_an_assistant_counted_wait_for_an_administrator(call) -> None:
+    base = call("anna", "POST", "", {"name": "Paints", "audience": "all_employees"})["id"]
+    cards = [
+        {"title": name, "card_key": name, "description": "Stock"} for name in ("Enamel", "Brush")
+    ]
+    call("anna", "POST", f"/{base}/publish", {"cards": cards})
+    pair = {"from": "Enamel", "to": "Brush", "strength": 2.1, "cases": 12}
+    body = {"kind": "related", "links": [pair], "note": "Orders of November"}
+    call("vera", "POST", f"/{base}/computed-links", body, 403)
+    call("oleg", "POST", f"/{base}/computed-links", {**body, "rows": []}, 422)
+    set_id = call("oleg", "POST", f"/{base}/computed-links", body)["set_id"]
+    [waiting] = call("anna", "GET", "/review")["computed_links"]
+    assert (waiting["id"], waiting["note"]) == (set_id, "Orders of November")
+    call("oleg", "POST", f"/computed-links/{set_id}/confirm", expect=403)
+    call("anna", "POST", f"/computed-links/{set_id}/confirm")
+    listed = call("vera", "GET", f"/{base}/cards")["cards"]
+    brush = next(card["card_id"] for card in listed if card["title"] == "Brush")
+    [group] = call("vera", "GET", f"/{base}/cards/{brush}")["computed_relations"]
+    assert [(link["title"], link["cases"]) for link in group["cards"]] == [("Enamel", 12)]
+    call("anna", "DELETE", f"/computed-links/{set_id}")
+    assert call("anna", "GET", "/relation-kinds")["computed_links"] == []
+
+
 def test_a_proposed_kind_is_confirmed_with_its_draft(call) -> None:
     base = call("anna", "POST", "", {"name": "Tours", "audience": "all_employees"})["id"]
     body = {
@@ -190,6 +215,51 @@ def test_a_proposed_kind_is_confirmed_with_its_draft(call) -> None:
     call("anna", "POST", path, {"expected_revision": 1})
     names = [kind["name"] for kind in call("vera", "GET", "/relation-kinds")["kinds"]]
     assert names[-1] == "Suits"
+
+
+def test_a_proposed_type_is_confirmed_with_its_draft(call) -> None:
+    base = call("anna", "POST", "", {"name": "Tours", "audience": "all_employees"})["id"]
+    fields = [{"label": "Price", "kind": "number", "required": True}]
+    body = {
+        "cards": [{"title": "Walk", "entity_type": "Tour", "fields": {"price": 30}}],
+        "proposals": {"types": [{"name": "Tour", "fields": fields}]},
+    }
+    draft = call("oleg", "POST", f"/{base}/drafts", body)
+    [proposal] = draft["proposals"]["types"]
+    path = f"/{base}/drafts/{draft['draft_id']}/types/{proposal['type_id']}"
+    call("oleg", "POST", path, {}, 403)
+    call("anna", "POST", path, {"expected_revision": 1})
+    assert [item["name"] for item in call("vera", "GET", f"/{base}")["types"]] == ["Tour"]
+
+
+def test_a_file_arrives_from_the_page_and_through_a_one_time_address(call, monkeypatch) -> None:
+    base = call("anna", "POST", "", {"name": "Rules", "audience": "all_employees"})["id"]
+    lines = [{"card_key": "pets", "title": "Pets", "description": "Welcome"}, {"card_key": "cars"}]
+    body = "\n".join(json.dumps(item) for item in lines).encode()
+    form = {"files": {"file": ("cards.jsonl", body, "text/plain")}, "data": {"draft_id": ""}}
+    page = call("oleg", "POST", f"/{base}/batches", None, **form)
+    assert (page["cards"]["new"], [item["line"] for item in page["errors"]]) == (1, [2])
+    where = f"/{base}/drafts/{page['draft_id']}"
+    call("oleg", "POST", f"{where}/leave-out", {"lines": [2], "expected_revision": 1})
+    view = call("oleg", "GET", f"{where}?limit=1")
+    assert view["batch"]["problems"] == [] and view["revision"] == 2
+
+    asked = {"purpose": "cards", "draft_id": page["draft_id"]}
+    path = call("oleg", "POST", f"/{base}/upload-links", asked)["path"]
+    fixed = json.dumps({**lines[1], "title": "Cars", "description": "Park outside"}).encode()
+    # The address has no session of its own; the caller of the request plays no part.
+    other = "/.." + path.removeprefix("/api")
+    sent = call("vera", "PUT", other, None, content=fixed)
+    assert sent["draft_id"] == page["draft_id"] and sent["cards"]["new"] == 2
+    assert call("vera", "PUT", other, None, 404, content=fixed)["code"] == (
+        "knowledge_upload_link_gone"
+    )
+    call("vera", "POST", f"/{base}/upload-links", {"purpose": "cards"}, 403)
+
+    monkeypatch.setattr(uploads, "max_bytes", lambda _purpose: 10)
+    path = call("oleg", "POST", f"/{base}/upload-links", {"purpose": "cards"})["path"]
+    refused = call("vera", "PUT", "/.." + path.removeprefix("/api"), None, 400, content=fixed)
+    assert refused["code"] == "knowledge_file_too_large"
 
 
 def test_a_system_description_is_imported_and_exported_as_its_folder(call) -> None:

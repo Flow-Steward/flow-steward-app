@@ -1,0 +1,156 @@
+# Keep a Knowledge Base the Same as Another System
+
+A scheduled workflow reads a database, a price list or a folder and keeps cards for its
+records. An unchanged record costs no model call. A record that is gone takes its card out
+of the base. To load a file once, use the `flow-steward-company-knowledge` skill instead.
+
+## 1. Ask before you build
+
+1. Where the records are, and which column names a record for good: an id or a code, never
+   a name.
+2. Whether the source is the full list. From a full list a missing record unpublishes its
+   card (`full_list: true`); an addition, such as today's delivery notes, leaves the other
+   cards alone (`false`). When the user cannot say, ask with an example: "If a hotel is not
+   in the table any more, should its card disappear?"
+3. Which type the cards get, and which column goes to which field. Read the type with
+   `capability_describe`. When the base has none that fits, an administrator adds it first.
+4. Whether the columns already have a title and a readable text. Then no model is needed;
+   say so, it is the better way for a large catalogue.
+
+Tell the user, before you save:
+
+- Every employee can read these cards. Purchase prices, margins and personal data of
+  customers do not belong there: leave such columns out of the query.
+- Stock, free places and sums that change all the time do not belong in cards. A workflow
+  reads them from the database when they are asked for
+  ([dataset-queries.md](dataset-queries.md)).
+
+## 2. The steps
+
+```text
+schedule → dataset_query → compare → For each record to write: agent, collect
+         → save_draft → publish
+```
+
+1. `dataset_query` with a saved, approved query that returns only the columns the cards
+   need. Name no column that differs in every run, such as an export time: every record
+   would count as changed. Set `row_limit` above the number of records: a step that reaches it
+   stops. The highest `row_limit` is 1,000 by default, so 999 records fit in one read; for
+   more see "A long source" below.
+2. `set_variable`: `state.texts: {}`.
+3. `knowledge_base` `compare`: `records: state.hotels` (the whole result of the query, not
+   only its rows, so that a cut answer is noticed), `sync_set: hotels`, `record_key: id`,
+   `full_list: true`, `result_target: state.changes`.
+4. For each over `state.changes.to_write`, `item_name: item`:
+   - an agent that gets `state.item.record` and returns `{title, description}`, nothing else;
+   - `collect` with `target: state.texts`, `source` its answer, `mode: set_key`,
+     `key: {source: state.item.key}`.
+   An error of the agent may go on to the next item: a record without a text is tried again
+   in the next run.
+5. `save_draft`: `comparison: state.changes`, `texts: state.texts`, `entity_type`, and
+   `card` with the column of the title and of every field. Values never go through the
+   model. When the columns have the text too, name them in `card` and leave out steps 2 and 4
+   and `texts`.
+6. `publish`: `draft: state.saved_draft`. With nothing to do it does nothing, so no
+   condition is needed.
+
+Tell the agent: write only from the record it was given; a value that is empty is not
+known, so do not mention it and do not guess it; write the words an employee would search
+for; no prices or dates in the text, they are in the fields.
+
+## 3. The first load
+
+1. Before anything is written, find out how many records go to the model: test the workflow
+   up to `compare`, or count with the query. Tell the user the number, since every record is one
+   model call, and wait for a yes when it is large.
+2. Leave out `publish` at first. The draft waits under Company knowledge, an
+   administrator reads the cards and publishes them. A later run adds to the same draft.
+3. Then add `publish` and the schedule. No tool creates a schedule: an administrator sets
+   it on the **Schedules** tab.
+
+## What the run does by itself
+
+- A failed, empty or cut answer stops the run and unpublishes nothing.
+- When more than a fifth of the cards would go at once, `publish` returns `held` and an
+  administrator decides.
+- Only cards this workflow made are unpublished. A card that people or another workflow made
+  is not taken away. Two workflows cannot fill the same card: change the workflow you have
+  instead of adding a second one. Once the first is deleted, another may take its cards over.
+- What people add, such as tags and links, stays. A corrected text is replaced when its
+  record changes: correct the source instead.
+- To write every card again, for example after you changed the agent, add a constant to the
+  query, such as `2 AS text_version`, and raise it.
+
+## A long source
+
+Read a source of 1,000 records or more in parts, ordered by its key. A draft holds a limited
+number of cards; `save_draft` says when it is full.
+
+1. Start with `state.changes: {seen: []}` and `state.after: 0`.
+2. The query takes `after` and ends with `WHERE id > :after ORDER BY id LIMIT 500`; the
+   step's `row_limit` is larger, for example 501. A preview refuses a `LIMIT` above 100: try
+   it with 100 and save it with 500.
+3. `compare` with `full_list: false` and `seen: state.changes.seen`; then the For each and
+   `save_draft` as above, and `publish` when the parts together do not fit into one draft.
+4. `set_variable`: `state.after: {source: state.hotels.rows.499.id}`. It is empty when the
+   part was not full. Then an `if` with `state.after != null`; its `true` edge goes back to
+   the query with `rework: true`. A run has 50 such returns.
+5. After the last part: `compare` with `records: []`, `seen: state.changes.seen` and
+   `full_list: true`, then `save_draft` and `publish`.
+
+## Files that arrive in a folder
+
+"Every morning take the price lists from this folder." Ask three things: which folder, which
+card type, and what one file means: the **full list** (a price list: what is not in it any
+more is unpublished) or an **addition** (delivery notes of the day: nothing is unpublished).
+
+The server cannot see a folder on somebody's computer. Suggest to synchronise it with Google
+Drive, OneDrive or Dropbox. Otherwise the user's own assistant can load the files, with the
+`flow-steward-company-knowledge` skill, while the computer is on.
+
+Look for the source with `capability_search`. All of them list a folder and fetch a file:
+
+| Source | List | Record key |
+| --- | --- | --- |
+| FTP, SFTP, S3, Dropbox (File Transfer) | `list_files`, `limit: 500`: `files` with `name`, `size_bytes`, `modified_at` | `name` |
+| OneDrive, SharePoint (Microsoft 365) | `list_drive_items`: `items`, in pages | the item's id |
+| Google Drive (Google Workspace) | `search_drive_files`: `files`, in pages | `file_id` |
+
+A Google Drive connection sees only files that were opened or created through it. Test the
+list on the user's folder before you promise anything.
+
+```text
+schedule → list folder → wait 1 minute → list folder again → compare the files
+  → For each new or changed file: fetch → read rows → compare the rows → save_draft → publish
+  → stop_fail when a file failed, else stop_success
+```
+
+1. Compare the files: `records: state.folder.files`, `earlier: state.first_look.files`,
+   `sync_set: files`, `record_key: name`, `full_list: false`. An unchanged file is not
+   fetched, a file somebody still writes waits for the next run, and a file that left the
+   folder unpublishes nothing. Files stay where they are.
+2. For each over `state.new_files.to_write`, `item_name: file`. Inside it:
+   - **Excel, CSV:** `tabular_feed` `read` with `options: {format: xlsx}` or `csv`, since a
+     fetched file has no name of its own, then `read_rows`. No model.
+   - **PDF, scan:** a document extension gives the text, then an agent returns a list of
+     records with the fields of the type and a unique code. Tell it to copy values and to
+     leave out what it cannot read. Keep these cards as a draft until an administrator has
+     checked some.
+3. `compare` the rows: `sync_set: "prices in {{ state.file.key }}"`, `full_list` as the user
+   said. When every new file replaces the last one under another name, as `prices-03.xlsx`
+   after `prices-02.xlsx`, use one name for all: `sync_set: prices`.
+4. `save_draft` with `comparison`, `card`, and
+   - `completes: state.file`: the file counts as read once its cards are published;
+   - `original: {file: <the fetched artifact>, name: "{{ state.file.record.name }}"}` with
+     `first_row: 2` for a table with one heading row, or `page` naming the column with the
+     page. The file is stored with its cards; the same name is its next version.
+5. Give every step in the For each `error_policy: {on_error: route_to_step}` and send its
+   `error` outcome to a `collect` that appends `state.file.key` to `state.failed`, and from
+   there to the end of the item. The other files go on, and the next run takes the failed one
+   again. Start the workflow with `state.failed: []`. After the For each, an `if` with
+   `state.failed.0 != null` leads to `stop_fail`, so that somebody sees it. Its message is a
+   fixed text, it fills in no values: the run shows which files failed and why.
+
+The list stops the run when it is cut or has a next page: more than 500 files are never
+read in part without a word. Ask the user to split the folder, or read page by page with `seen`.
+A list with folders in it needs a `continue` for them.

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from typing import Any
 
 from core.application.auth.permissions import VIEWER_ROLE, highest_system_role
@@ -67,6 +67,15 @@ _BASE_SETTINGS = frozenset(
 )
 
 
+#: Rows that go to the database in one statement.
+CHUNK = 500
+
+
+def in_chunks(rows: Sequence[Any]) -> Iterator[Sequence[Any]]:
+    for start in range(0, len(rows), CHUNK):
+        yield rows[start : start + CHUNK]
+
+
 def as_json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, default=str)
 
@@ -89,6 +98,11 @@ class CatalogStorage:
     def _all(self, query: str, params: Sequence[Any]) -> list[Row]:
         self.cur.execute(query, tuple(params))
         return [dict(row) for row in self.cur.fetchall()]
+
+    def _in_chunks(self, query: str, rows: Sequence[Mapping[str, Any]], **params: Any) -> None:
+        """Write many rows, given to the query as the JSON array ``rows``."""
+        for chunk in in_chunks(rows):
+            self.cur.execute(query, {**params, "rows": as_json(chunk)})
 
     # -- bases -------------------------------------------------------------------------
 
@@ -222,29 +236,25 @@ class CatalogStorage:
         )
         return {str(row["card_key"]): row for row in rows}
 
-    def upsert_card(self, values: Mapping[str, Any]) -> None:
-        self.cur.execute(
+    def upsert_cards(self, rows: Sequence[Mapping[str, Any]]) -> None:
+        self._in_chunks(
             """
             INSERT INTO knowledge_cards (
                 id, base_id, account_id, card_key, owner_user_id, last_revision,
                 published_revision, created_by
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            )
+            SELECT r.id, r.base_id, r.account_id, r.card_key, r.owner_user_id, r.revision,
+                   r.revision, r.created_by
+              FROM jsonb_to_recordset(%(rows)s::jsonb) AS r (
+                   id uuid, base_id uuid, account_id uuid, card_key text, owner_user_id uuid,
+                   revision integer, created_by text)
             ON CONFLICT (id) DO UPDATE
                SET owner_user_id = COALESCE(EXCLUDED.owner_user_id, knowledge_cards.owner_user_id),
                    last_revision = EXCLUDED.last_revision,
                    published_revision = EXCLUDED.published_revision,
                    updated_at = now()
             """,
-            (
-                values["id"],
-                values["base_id"],
-                values["account_id"],
-                values["card_key"],
-                values["owner_user_id"],
-                values["revision"],
-                values["revision"],
-                values["created_by"],
-            ),
+            rows,
         )
 
     def set_published(self, card_id: str, revision: int | None) -> None:
@@ -272,35 +282,32 @@ class CatalogStorage:
 
     # -- revisions ---------------------------------------------------------------------
 
-    def insert_revision(self, values: Mapping[str, Any]) -> None:
-        self.cur.execute(
+    def insert_revisions(self, rows: Sequence[Mapping[str, Any]]) -> None:
+        self._in_chunks(
             """
             INSERT INTO knowledge_card_revisions (
                 card_id, revision, base_id, content_jsonb, type_id, fields_jsonb, standard_jsonb,
                 content_hash, published_from, author, published_by, arrived_via
-            ) VALUES (%s, %s, %s, %s::jsonb, %s, %s::jsonb, %s::jsonb, %s, %s, %s, %s, %s)
+            )
+            SELECT r.card_id, r.revision, r.base_id, r.content_jsonb, r.type_id, r.fields_jsonb,
+                   r.standard_jsonb, r.content_hash, r.published_from, r.author, r.published_by,
+                   r.arrived_via
+              FROM jsonb_to_recordset(%(rows)s::jsonb) AS r (
+                   card_id uuid, revision integer, base_id uuid, content_jsonb jsonb,
+                   type_id uuid, fields_jsonb jsonb, standard_jsonb jsonb, content_hash text,
+                   published_from bigint, author text, published_by text, arrived_via text)
             """,
-            (
-                values["card_id"],
-                values["revision"],
-                values["base_id"],
-                as_json(values["content_jsonb"]),
-                values["type_id"],
-                as_json(values["fields_jsonb"]),
-                as_json(values["standard_jsonb"]),
-                values["content_hash"],
-                values["published_from"],
-                values["author"],
-                values["published_by"],
-                values["arrived_via"],
-            ),
+            rows,
         )
 
     def close_revision(self, card_id: str, snapshot_seq: int) -> None:
+        self.close_revisions([card_id], snapshot_seq)
+
+    def close_revisions(self, card_ids: Collection[str], snapshot_seq: int) -> None:
         self.cur.execute(
             "UPDATE knowledge_card_revisions SET published_until = %s "
-            "WHERE card_id = %s AND published_until IS NULL",
-            (snapshot_seq, card_id),
+            "WHERE card_id = ANY(%s::uuid[]) AND published_until IS NULL",
+            (snapshot_seq, sorted(card_ids)),
         )
 
     def revision(self, card_id: str, revision: int) -> Row | None:
@@ -309,6 +316,16 @@ class CatalogStorage:
             "WHERE card_id = %s AND revision = %s",
             (card_id, revision),
         )
+
+    def revisions_of(self, wanted: Mapping[str, int]) -> dict[str, Row]:
+        if not wanted:
+            return {}
+        rows = self._all(
+            f"SELECT {_REVISION_COLUMNS} FROM knowledge_card_revisions "  # nosec B608
+            "WHERE (card_id, revision) IN (SELECT * FROM unnest(%s::uuid[], %s::integer[]))",
+            (list(wanted), list(wanted.values())),
+        )
+        return {str(row["card_id"]): row for row in rows}
 
     def revisions(self, card_id: str) -> list[Row]:
         return self._all(
@@ -380,31 +397,37 @@ class CatalogStorage:
         )
 
     def replace_relations(
-        self, account_id: str, card_id: str, relations: Sequence[tuple[str, str]], author: str
+        self, account_id: str, relations: Mapping[str, Sequence[tuple[str, str]]], author: str
     ) -> None:
-        kinds = [kind for kind, _target in relations]
-        targets = [target for _kind, target in relations]
+        rows = [
+            (card_id, kind, target)
+            for card_id, links in relations.items()
+            for kind, target in links
+        ]
+        wanted = [[row[part] for row in rows] for part in range(3)]
         self.cur.execute(
             """
             DELETE FROM knowledge_relations r
-             WHERE r.source_card_id = %s
+             WHERE r.source_card_id = ANY(%s::uuid[])
                AND NOT EXISTS (
-                   SELECT 1 FROM unnest(%s::text[], %s::uuid[]) AS kept(kind, target)
-                    WHERE kept.kind = r.kind AND kept.target = r.target_card_id)
+                   SELECT 1 FROM unnest(%s::uuid[], %s::text[], %s::uuid[])
+                       AS kept(source, kind, target)
+                    WHERE kept.source = r.source_card_id AND kept.kind = r.kind
+                      AND kept.target = r.target_card_id)
             """,
-            (card_id, kinds, targets),
+            (list(relations), *wanted),
         )
         self.cur.execute(
             """
             INSERT INTO knowledge_relations (
                 account_id, source_card_id, target_card_id, kind, author)
-            SELECT %s, %s, wanted.target, wanted.kind, %s
-              FROM unnest(%s::text[], %s::uuid[]) AS wanted(kind, target)
+            SELECT %s, wanted.source, wanted.target, wanted.kind, %s
+              FROM unnest(%s::uuid[], %s::text[], %s::uuid[]) AS wanted(source, kind, target)
               JOIN knowledge_cards t ON t.id = wanted.target AND t.account_id = %s
             ON CONFLICT DO NOTHING
             """,
-            (account_id, card_id, author, kinds, targets, account_id),
+            (account_id, author, *wanted, account_id),
         )
 
 
-__all__ = ["CatalogStorage", "as_json"]
+__all__ = ["CatalogStorage", "as_json", "in_chunks"]

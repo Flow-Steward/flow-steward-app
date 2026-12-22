@@ -167,6 +167,13 @@ describe("company knowledge", () => {
     expect(sent("POST", "/b1/publish").map((body) => body.cards[0].base_revision)).toEqual([2, 3]);
   });
 
+  it("says in the editor that a workflow may replace the correction", async () => {
+    const updated_by = { workflow_id: "nightly", name: "Nightly hotels" };
+    serve({ "GET /b1": base, "GET ": basesView(true), "GET /b1/cards/c1/revisions": { ...history(revision(2, true)), updated_by }, "GET /b1/cards/c1": { ...card, updated_by } });
+    open("/knowledge/b1/cards/c1/edit", "admin");
+    await waitFor(() => expect(screen.getByText(/The workflow “Nightly hotels” keeps this card up to date/)).toBeInTheDocument());
+  });
+
   it("does not silently replace the version an answer was based on", async () => {
     serve({ "GET /b1/cards/c1?revision=1": { ...card, status: "replaced", revision: 1 } });
     open("/knowledge/b1/cards/c1?revision=1", "viewer");
@@ -195,7 +202,7 @@ describe("company knowledge", () => {
     serve({
       "GET ": basesView(true),
       "GET /b1": base,
-      "GET /b1/drafts/d1": { id: "d1", base_id: "b1", base_name: "Services", status: "submitted", revision: 3, author: "jonas", arrived_via: "mcp", comment: "", updated_at: "2026-12-22T09:00:00Z", can_publish: true, proposals: { relation_kinds: [] }, cards: [row("c1", "Parking"), row("c2", "Breakfast")] },
+      "GET /b1/drafts/d1": { id: "d1", base_id: "b1", base_name: "Services", status: "submitted", revision: 3, author: "jonas", arrived_via: "mcp", comment: "", updated_at: "2026-12-22T09:00:00Z", can_publish: true, card_count: 2, batch: null, next_after: null, proposals: { relation_kinds: [], types: [] }, cards: [row("c1", "Parking"), row("c2", "Breakfast")] },
       "GET /b1/drafts": { drafts: [] },
       "GET /b1/cards": { total: 0, cards: [], next_cursor: null },
       "GET /b1/cards?withdrawn=true": { cards: [] },
@@ -211,6 +218,27 @@ describe("company knowledge", () => {
     expect(sent("POST", "/b1/drafts/d1/publish")).toEqual([{ expected_revision: 3 }]);
   });
 
+  it("says which cards a draft unpublishes, and leaves the decision to an administrator", async () => {
+    const user = userEvent.setup();
+    serve({
+      "GET ": basesView(true),
+      "GET /b1": base,
+      "GET /b1/drafts/d1": { id: "d1", base_id: "b1", base_name: "Services", status: "submitted", revision: 4, author: "workflow:nightly", arrived_via: "workflow", comment: "", updated_at: "2026-12-22T09:00:00Z", can_publish: true, proposals: { relation_kinds: [], types: [] }, card_count: 0, counts: { new: 0, changed: 0, unchanged: 0 }, next_after: null, batch: null, cards: [], gone: [{ card_id: "c1", title: "Parking" }], held: true },
+      "GET /b1/drafts": { drafts: [] },
+      "GET /b1/cards": { total: 0, cards: [], next_cursor: null },
+      "GET /b1/cards?withdrawn=true": { cards: [] },
+      "POST /b1/drafts/d1/publish": { cards: [] },
+    });
+    open("/knowledge/b1/drafts/d1", "admin");
+    await waitFor(() => expect(screen.getByText(/unpublishes 1 cards/)).toBeInTheDocument());
+    expect(screen.getByText(/nothing was published without you/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Parking", hidden: true })).toBeInTheDocument();
+    // There is no person to return it to.
+    expect(screen.queryByRole("button", { name: "Return" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Publish" }));
+    await waitFor(() => expect(sent("POST", "/b1/drafts/d1/publish")).toEqual([{ expected_revision: 4 }]));
+  });
+
   it("shows the values of a draft of one type, so that they are checked in the list", async () => {
     const field = (key: string, label: string, kind: string, column = true) => ({ key, label, kind, column, required: false, options: [], fields: [], form_kind: "text", widget: "text", filter_type: "", filter: false, sort: false });
     const tool = { id: "t1", name: "Tool", revision: 1, card_count: 0, list: { columns: [], filters: [], sort: "", chosen: false }, fields: [field("price", "Price per day", "number"), field("group", "Group", "text"), field("notes", "Notes", "long_text", false), field("stock", "In stock", "number")] };
@@ -218,7 +246,7 @@ describe("company knowledge", () => {
     serve({
       "GET ": basesView(true),
       "GET /b1": { ...base, types: [tool] },
-      "GET /b1/drafts/d1": { id: "d1", base_id: "b1", base_name: "Services", status: "open", revision: 1, author: "jonas", arrived_via: "mcp", comment: "", updated_at: "2026-12-22T09:00:00Z", can_publish: true, proposals: { relation_kinds: [] }, cards: [row("c1", "00071", "Core drill", { price: 9.5, notes: "Heavy" }), row("c2", "card-68aaf9840ee2", "Belt sander", { price: 4.95, group: "Wood" })] },
+      "GET /b1/drafts/d1": { id: "d1", base_id: "b1", base_name: "Services", status: "open", revision: 1, author: "jonas", arrived_via: "mcp", comment: "", updated_at: "2026-12-22T09:00:00Z", can_publish: true, card_count: 2, batch: null, next_after: null, proposals: { relation_kinds: [], types: [] }, cards: [row("c1", "00071", "Core drill", { price: 9.5, notes: "Heavy" }), row("c2", "card-68aaf9840ee2", "Belt sander", { price: 4.95, group: "Wood" })] },
     });
     open("/knowledge/b1/drafts/d1", "admin");
     const table = await screen.findByRole("table", { name: "Cards" });

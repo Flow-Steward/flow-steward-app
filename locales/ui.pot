@@ -31615,10 +31615,160 @@ msgstr ""
 msgid "react.settings.semantic_search_unavailable"
 msgstr ""
 
+msgid "react.file_dropzone.or"
+msgstr ""
+
+msgid "react.file_dropzone.choose_folder"
+msgstr ""
+
+msgid "react.registry.dataset_assistant_sample_rows"
+msgstr ""
+
+msgid "react.registry.query_approval"
+msgstr ""
+
+msgid "react.registry.query_approval_failed"
+msgstr ""
+
+msgid "react.registry.query_approve"
+msgstr ""
+
+msgid "react.registry.query_approved"
+msgstr ""
+
+msgid "react.registry.query_card_changed"
+msgstr ""
+
+msgid "react.registry.query_card_withdrawn"
+msgstr ""
+
+msgid "react.registry.query_check_this"
+msgstr ""
+
+msgid "react.registry.query_check_this_help"
+msgstr ""
+
+msgid "react.registry.query_check_this_short"
+msgstr ""
+
+msgid "react.registry.query_control_figure"
+msgstr ""
+
+msgid "react.registry.query_control_figure_example"
+msgstr ""
+
+msgid "react.registry.query_definitions"
+msgstr ""
+
+msgid "react.registry.query_exclusions"
+msgstr ""
+
+msgid "react.registry.query_exclusions_example"
+msgstr ""
+
+msgid "react.registry.query_measure"
+msgstr ""
+
+msgid "react.registry.query_measure_example"
+msgstr ""
+
+msgid "react.registry.query_not_described"
+msgstr ""
+
+msgid "react.registry.query_period"
+msgstr ""
+
+msgid "react.registry.query_period_example"
+msgstr ""
+
+msgid "react.registry.query_result_complete"
+msgstr ""
+
+msgid "react.registry.query_result_own_limit"
+msgstr ""
+
+msgid "react.registry.query_result_partial"
+msgstr ""
+
+msgid "react.registry.query_still_right"
+msgstr ""
+
+msgid "react.registry.query_system"
+msgstr ""
+
+msgid "react.registry.query_system_example"
+msgstr ""
+
+msgid "react.registry.query_time_zone"
+msgstr ""
+
+msgid "react.registry.query_trial_result"
+msgstr ""
+
+msgid "react.registry.query_trial_values"
+msgstr ""
+
+msgid "react.registry.query_try"
+msgstr ""
+
+msgid "react.registry.query_try_first"
+msgstr ""
+
+msgid "react.registry.query_version_approved_by"
+msgstr ""
+
+msgid "react.registry.query_version_approved_option"
+msgstr ""
+
+msgid "react.registry.query_version_saved_by"
+msgstr ""
+
+msgid "react.registry.query_version_waiting_option"
+msgstr ""
+
+msgid "react.registry.query_versions"
+msgstr ""
+
+msgid "react.registry.query_versions_failed"
+msgstr ""
+
+msgid "react.registry.query_versions_help"
+msgstr ""
+
+msgid "react.registry.query_waiting"
+msgstr ""
+
+msgid "react.registry.query_waits_for_administrator"
+msgstr ""
+
+msgid "react.workflows.query_version_before_numbers"
+msgstr ""
+
+msgid "react.workflows.query_version_move"
+msgstr ""
+
+msgid "react.workflows.query_version_newer"
+msgstr ""
+
+msgid "react.workflows.query_version_not_approved"
+msgstr ""
+
+msgid "react.workflows.query_version_not_approved_help"
+msgstr ""
+
+msgid "react.workflows.query_version_used"
+msgstr ""
+
 msgid "react.knowledge.about_workflow"
 msgstr ""
 
 msgid "react.knowledge.about_workflow_helper"
+msgstr ""
+
+msgid "react.knowledge.absent_detail"
+msgstr ""
+
+msgid "react.knowledge.absent_title"
 msgstr ""
 
 msgid "react.knowledge.actions"
@@ -31816,7 +31966,13 @@ msgstr ""
 msgid "react.knowledge.category_helper"
 msgstr ""
 
+msgid "react.knowledge.change_absent"
+msgstr ""
+
 msgid "react.knowledge.change_changed"
+msgstr ""
+
+msgid "react.knowledge.change_kept"
 msgstr ""
 
 msgid "react.knowledge.change_new"
@@ -31837,6 +31993,9 @@ msgstr ""
 msgid "react.knowledge.check_this"
 msgstr ""
 
+msgid "react.knowledge.checking"
+msgstr ""
+
 msgid "react.knowledge.choose_base"
 msgstr ""
 
@@ -31844,6 +32003,9 @@ msgid "react.knowledge.choose_card"
 msgstr ""
 
 msgid "react.knowledge.choose_kind"
+msgstr ""
+
+msgid "react.knowledge.choose_type"
 msgstr ""
 
 msgid "react.knowledge.choose_workflow"
@@ -31855,10 +32017,79 @@ msgstr ""
 msgid "react.knowledge.confirm_kind"
 msgstr ""
 
+msgid "react.knowledge.confirm_type"
+msgstr ""
+
 msgid "react.knowledge.conflict_detail"
 msgstr ""
 
 msgid "react.knowledge.conflict_title"
+msgstr ""
+
+msgid "react.knowledge.corrected_here"
+msgstr ""
+
+msgid "react.knowledge.counted_at"
+msgstr ""
+
+msgid "react.knowledge.counted_by"
+msgstr ""
+
+msgid "react.knowledge.counted_cases"
+msgstr ""
+
+msgid "react.knowledge.counted_confirm"
+msgstr ""
+
+msgid "react.knowledge.counted_delete"
+msgstr ""
+
+msgid "react.knowledge.counted_delete_detail"
+msgstr ""
+
+msgid "react.knowledge.counted_delete_question"
+msgstr ""
+
+msgid "react.knowledge.counted_delete_workflow"
+msgstr ""
+
+msgid "react.knowledge.counted_deleted_workflow"
+msgstr ""
+
+msgid "react.knowledge.counted_deleting"
+msgstr ""
+
+msgid "react.knowledge.counted_left_out"
+msgstr ""
+
+msgid "react.knowledge.counted_links"
+msgstr ""
+
+msgid "react.knowledge.counted_sets"
+msgstr ""
+
+msgid "react.knowledge.counted_sets_detail"
+msgstr ""
+
+msgid "react.knowledge.counted_strongest"
+msgstr ""
+
+msgid "react.knowledge.counted_unknown"
+msgstr ""
+
+msgid "react.knowledge.counted_waiting"
+msgstr ""
+
+msgid "react.knowledge.counted_waiting_detail"
+msgstr ""
+
+msgid "react.knowledge.counted_weaker"
+msgstr ""
+
+msgid "react.knowledge.counted_wrong_type"
+msgstr ""
+
+msgid "react.knowledge.covered"
 msgstr ""
 
 msgid "react.knowledge.create"
@@ -31972,16 +32203,31 @@ msgstr ""
 msgid "react.knowledge.draft_by_assistant"
 msgstr ""
 
+msgid "react.knowledge.draft_imported"
+msgstr ""
+
 msgid "react.knowledge.draft_of"
+msgstr ""
+
+msgid "react.knowledge.draft_of_one"
 msgstr ""
 
 msgid "react.knowledge.edit"
 msgstr ""
 
+msgid "react.knowledge.editor_described"
+msgstr ""
+
 msgid "react.knowledge.editor_detail"
 msgstr ""
 
+msgid "react.knowledge.editor_synced"
+msgstr ""
+
 msgid "react.knowledge.entity_type"
+msgstr ""
+
+msgid "react.knowledge.environment"
 msgstr ""
 
 msgid "react.knowledge.error_archived"
@@ -31991,6 +32237,12 @@ msgid "react.knowledge.error_base"
 msgstr ""
 
 msgid "react.knowledge.error_card"
+msgstr ""
+
+msgid "react.knowledge.error_cards_file"
+msgstr ""
+
+msgid "react.knowledge.error_cards_file_large"
 msgstr ""
 
 msgid "react.knowledge.error_conflict"
@@ -32023,6 +32275,9 @@ msgstr ""
 msgid "react.knowledge.error_file_large"
 msgstr ""
 
+msgid "react.knowledge.error_file_lines"
+msgstr ""
+
 msgid "react.knowledge.error_file_name"
 msgstr ""
 
@@ -32036,6 +32291,9 @@ msgid "react.knowledge.error_file_unsafe"
 msgstr ""
 
 msgid "react.knowledge.error_file_version"
+msgstr ""
+
+msgid "react.knowledge.error_import"
 msgstr ""
 
 msgid "react.knowledge.error_incomplete"
@@ -32065,10 +32323,16 @@ msgstr ""
 msgid "react.knowledge.error_type_changed"
 msgstr ""
 
+msgid "react.knowledge.error_type_does_not_fit"
+msgstr ""
+
 msgid "react.knowledge.error_type_in_use"
 msgstr ""
 
 msgid "react.knowledge.error_unknown"
+msgstr ""
+
+msgid "react.knowledge.error_whole"
 msgstr ""
 
 msgid "react.knowledge.error_withdrawn"
@@ -32077,7 +32341,13 @@ msgstr ""
 msgid "react.knowledge.export_csv"
 msgstr ""
 
+msgid "react.knowledge.export_folder"
+msgstr ""
+
 msgid "react.knowledge.export_markdown"
+msgstr ""
+
+msgid "react.knowledge.field"
 msgstr ""
 
 msgid "react.knowledge.field_choice"
@@ -32102,6 +32372,12 @@ msgid "react.knowledge.field_import_key"
 msgstr ""
 
 msgid "react.knowledge.field_in_cards"
+msgstr ""
+
+msgid "react.knowledge.field_is_filter"
+msgstr ""
+
+msgid "react.knowledge.field_is_required"
 msgstr ""
 
 msgid "react.knowledge.field_kind"
@@ -32161,6 +32437,9 @@ msgstr ""
 msgid "react.knowledge.fields_inside"
 msgstr ""
 
+msgid "react.knowledge.file"
+msgstr ""
+
 msgid "react.knowledge.file_actions"
 msgstr ""
 
@@ -32170,10 +32449,34 @@ msgstr ""
 msgid "react.knowledge.file_cards_detail"
 msgstr ""
 
+msgid "react.knowledge.file_counts"
+msgstr ""
+
+msgid "react.knowledge.file_errors"
+msgstr ""
+
+msgid "react.knowledge.file_errors_detail"
+msgstr ""
+
 msgid "react.knowledge.file_is_open"
 msgstr ""
 
 msgid "react.knowledge.file_is_open_detail"
+msgstr ""
+
+msgid "react.knowledge.file_line"
+msgstr ""
+
+msgid "react.knowledge.file_missing"
+msgstr ""
+
+msgid "react.knowledge.file_missing_detail"
+msgstr ""
+
+msgid "react.knowledge.file_older"
+msgstr ""
+
+msgid "react.knowledge.file_older_detail"
 msgstr ""
 
 msgid "react.knowledge.file_only_admins"
@@ -32221,13 +32524,22 @@ msgstr ""
 msgid "react.knowledge.first_hour_detail"
 msgstr ""
 
-msgid "react.knowledge.first_hour_prompt"
-msgstr ""
-
 msgid "react.knowledge.first_hour_request"
 msgstr ""
 
 msgid "react.knowledge.first_link"
+msgstr ""
+
+msgid "react.knowledge.gone_held"
+msgstr ""
+
+msgid "react.knowledge.gone_in_source"
+msgstr ""
+
+msgid "react.knowledge.gone_list"
+msgstr ""
+
+msgid "react.knowledge.gone_title"
 msgstr ""
 
 msgid "react.knowledge.hide_kind"
@@ -32254,7 +32566,76 @@ msgstr ""
 msgid "react.knowledge.how_far"
 msgstr ""
 
+msgid "react.knowledge.import"
+msgstr ""
+
+msgid "react.knowledge.import_absent"
+msgstr ""
+
+msgid "react.knowledge.import_absent_detail"
+msgstr ""
+
+msgid "react.knowledge.import_again"
+msgstr ""
+
+msgid "react.knowledge.import_changes"
+msgstr ""
+
+msgid "react.knowledge.import_choose"
+msgstr ""
+
+msgid "react.knowledge.import_chosen"
+msgstr ""
+
+msgid "react.knowledge.import_corrected"
+msgstr ""
+
+msgid "react.knowledge.import_corrected_detail"
+msgstr ""
+
+msgid "react.knowledge.import_detail"
+msgstr ""
+
+msgid "react.knowledge.import_error_list"
+msgstr ""
+
+msgid "react.knowledge.import_errors"
+msgstr ""
+
+msgid "react.knowledge.import_errors_detail"
+msgstr ""
+
+msgid "react.knowledge.import_folder"
+msgstr ""
+
+msgid "react.knowledge.import_hint"
+msgstr ""
+
+msgid "react.knowledge.import_nothing"
+msgstr ""
+
+msgid "react.knowledge.import_replaces"
+msgstr ""
+
+msgid "react.knowledge.import_replaces_detail"
+msgstr ""
+
+msgid "react.knowledge.import_save"
+msgstr ""
+
+msgid "react.knowledge.import_system"
+msgstr ""
+
+msgid "react.knowledge.import_upgrade"
+msgstr ""
+
+msgid "react.knowledge.import_warnings"
+msgstr ""
+
 msgid "react.knowledge.in_project"
+msgstr ""
+
+msgid "react.knowledge.in_the_system"
 msgstr ""
 
 msgid "react.knowledge.in_use"
@@ -32269,7 +32650,13 @@ msgstr ""
 msgid "react.knowledge.is_archived_detail"
 msgstr ""
 
+msgid "react.knowledge.keep_card"
+msgstr ""
+
 msgid "react.knowledge.kept"
+msgstr ""
+
+msgid "react.knowledge.kept_absent"
 msgstr ""
 
 msgid "react.knowledge.kind_built_in"
@@ -32350,6 +32737,15 @@ msgstr ""
 msgid "react.knowledge.leave_kind_body"
 msgstr ""
 
+msgid "react.knowledge.leave_out"
+msgstr ""
+
+msgid "react.knowledge.leave_out_all"
+msgstr ""
+
+msgid "react.knowledge.leave_out_line"
+msgstr ""
+
 msgid "react.knowledge.leave_title"
 msgstr ""
 
@@ -32399,6 +32795,42 @@ msgid "react.knowledge.list_filters_helper"
 msgstr ""
 
 msgid "react.knowledge.list_sort"
+msgstr ""
+
+msgid "react.knowledge.load_by_assistant"
+msgstr ""
+
+msgid "react.knowledge.load_choose"
+msgstr ""
+
+msgid "react.knowledge.load_corrected"
+msgstr ""
+
+msgid "react.knowledge.load_corrected_detail"
+msgstr ""
+
+msgid "react.knowledge.load_detail"
+msgstr ""
+
+msgid "react.knowledge.load_file"
+msgstr ""
+
+msgid "react.knowledge.load_hint"
+msgstr ""
+
+msgid "react.knowledge.load_original"
+msgstr ""
+
+msgid "react.knowledge.load_original_detail"
+msgstr ""
+
+msgid "react.knowledge.load_privacy"
+msgstr ""
+
+msgid "react.knowledge.load_request"
+msgstr ""
+
+msgid "react.knowledge.load_request_detail"
 msgstr ""
 
 msgid "react.knowledge.loading_base"
@@ -32494,6 +32926,9 @@ msgstr ""
 msgid "react.knowledge.no_types_detail"
 msgstr ""
 
+msgid "react.knowledge.not_covered"
+msgstr ""
+
 msgid "react.knowledge.not_filled"
 msgstr ""
 
@@ -32504,6 +32939,9 @@ msgid "react.knowledge.nothing_found_detail"
 msgstr ""
 
 msgid "react.knowledge.nothing_found_inside"
+msgstr ""
+
+msgid "react.knowledge.notice_absent"
 msgstr ""
 
 msgid "react.knowledge.notice_expired"
@@ -32525,6 +32963,12 @@ msgid "react.knowledge.open_consequence"
 msgstr ""
 
 msgid "react.knowledge.open_current"
+msgstr ""
+
+msgid "react.knowledge.open_documents"
+msgstr ""
+
+msgid "react.knowledge.open_draft"
 msgstr ""
 
 msgid "react.knowledge.open_linked_list"
@@ -32626,6 +33070,9 @@ msgstr ""
 msgid "react.knowledge.problem_name"
 msgstr ""
 
+msgid "react.knowledge.problem_no_source"
+msgstr ""
+
 msgid "react.knowledge.problem_not_found"
 msgstr ""
 
@@ -32636,6 +33083,12 @@ msgid "react.knowledge.problem_options"
 msgstr ""
 
 msgid "react.knowledge.problem_required"
+msgstr ""
+
+msgid "react.knowledge.problem_secret"
+msgstr ""
+
+msgid "react.knowledge.problem_standard_required"
 msgstr ""
 
 msgid "react.knowledge.problem_sub_fields"
@@ -32659,6 +33112,15 @@ msgstr ""
 msgid "react.knowledge.proposed_kind_waits"
 msgstr ""
 
+msgid "react.knowledge.proposed_type"
+msgstr ""
+
+msgid "react.knowledge.proposed_type_detail"
+msgstr ""
+
+msgid "react.knowledge.proposed_type_waits"
+msgstr ""
+
 msgid "react.knowledge.publish"
 msgstr ""
 
@@ -32666,6 +33128,15 @@ msgid "react.knowledge.publish_again"
 msgstr ""
 
 msgid "react.knowledge.publish_all"
+msgstr ""
+
+msgid "react.knowledge.publish_older"
+msgstr ""
+
+msgid "react.knowledge.publish_older_consequence"
+msgstr ""
+
+msgid "react.knowledge.publish_older_question"
 msgstr ""
 
 msgid "react.knowledge.publish_selected"
@@ -32789,6 +33260,9 @@ msgid "react.knowledge.review_by"
 msgstr ""
 
 msgid "react.knowledge.review_helper"
+msgstr ""
+
+msgid "react.knowledge.revision_studied"
 msgstr ""
 
 msgid "react.knowledge.runs"
@@ -32941,6 +33415,9 @@ msgstr ""
 msgid "react.knowledge.sources"
 msgstr ""
 
+msgid "react.knowledge.standard"
+msgstr ""
+
 msgid "react.knowledge.status"
 msgstr ""
 
@@ -32953,10 +33430,28 @@ msgstr ""
 msgid "react.knowledge.status_submitted"
 msgstr ""
 
+msgid "react.knowledge.studied_on"
+msgstr ""
+
 msgid "react.knowledge.submit"
 msgstr ""
 
 msgid "react.knowledge.system_audience"
+msgstr ""
+
+msgid "react.knowledge.system_description"
+msgstr ""
+
+msgid "react.knowledge.system_first"
+msgstr ""
+
+msgid "react.knowledge.system_plugin"
+msgstr ""
+
+msgid "react.knowledge.system_studied"
+msgstr ""
+
+msgid "react.knowledge.system_what"
 msgstr ""
 
 msgid "react.knowledge.tag"
@@ -32990,6 +33485,9 @@ msgid "react.knowledge.transferred"
 msgstr ""
 
 msgid "react.knowledge.type_detail"
+msgstr ""
+
+msgid "react.knowledge.type_loses"
 msgstr ""
 
 msgid "react.knowledge.type_name"
@@ -33041,6 +33539,9 @@ msgid "react.knowledge.unused_until"
 msgstr ""
 
 msgid "react.knowledge.updated"
+msgstr ""
+
+msgid "react.knowledge.updated_by_workflow"
 msgstr ""
 
 msgid "react.knowledge.upload"
@@ -33145,6 +33646,9 @@ msgstr ""
 msgid "react.workflows.knowledge_action"
 msgstr ""
 
+msgid "react.workflows.knowledge_addition"
+msgstr ""
+
 msgid "react.workflows.knowledge_any_type"
 msgstr ""
 
@@ -33169,13 +33673,34 @@ msgstr ""
 msgid "react.workflows.knowledge_choose_base"
 msgstr ""
 
+msgid "react.workflows.knowledge_choose_kind"
+msgstr ""
+
+msgid "react.workflows.knowledge_choose_missing"
+msgstr ""
+
 msgid "react.workflows.knowledge_column"
 msgstr ""
 
 msgid "react.workflows.knowledge_columns_hint"
 msgstr ""
 
+msgid "react.workflows.knowledge_compare"
+msgstr ""
+
+msgid "react.workflows.knowledge_comparison"
+msgstr ""
+
 msgid "react.workflows.knowledge_draft"
+msgstr ""
+
+msgid "react.workflows.knowledge_earlier"
+msgstr ""
+
+msgid "react.workflows.knowledge_earlier_hint"
+msgstr ""
+
+msgid "react.workflows.knowledge_full_list"
 msgstr ""
 
 msgid "react.workflows.knowledge_get"
@@ -33187,7 +33712,31 @@ msgstr ""
 msgid "react.workflows.knowledge_limit"
 msgstr ""
 
+msgid "react.workflows.knowledge_link_cases"
+msgstr ""
+
+msgid "react.workflows.knowledge_link_from"
+msgstr ""
+
+msgid "react.workflows.knowledge_link_kind"
+msgstr ""
+
+msgid "react.workflows.knowledge_link_strength"
+msgstr ""
+
+msgid "react.workflows.knowledge_link_to"
+msgstr ""
+
+msgid "react.workflows.knowledge_links"
+msgstr ""
+
+msgid "react.workflows.knowledge_links_hint"
+msgstr ""
+
 msgid "react.workflows.knowledge_list"
+msgstr ""
+
+msgid "react.workflows.knowledge_missing"
 msgstr ""
 
 msgid "react.workflows.knowledge_none_detail"
@@ -33208,6 +33757,9 @@ msgstr ""
 msgid "react.workflows.knowledge_original_hint"
 msgstr ""
 
+msgid "react.workflows.knowledge_original_name"
+msgstr ""
+
 msgid "react.workflows.knowledge_original_row"
 msgstr ""
 
@@ -33217,10 +33769,22 @@ msgstr ""
 msgid "react.workflows.knowledge_original_sheet"
 msgstr ""
 
+msgid "react.workflows.knowledge_other_base"
+msgstr ""
+
 msgid "react.workflows.knowledge_publish"
 msgstr ""
 
 msgid "react.workflows.knowledge_query"
+msgstr ""
+
+msgid "react.workflows.knowledge_record_key"
+msgstr ""
+
+msgid "react.workflows.knowledge_records"
+msgstr ""
+
+msgid "react.workflows.knowledge_records_hint"
 msgstr ""
 
 msgid "react.workflows.knowledge_refused"
@@ -33229,320 +33793,29 @@ msgstr ""
 msgid "react.workflows.knowledge_refused_detail"
 msgstr ""
 
+msgid "react.workflows.knowledge_same_base"
+msgstr ""
+
 msgid "react.workflows.knowledge_save_draft"
+msgstr ""
+
+msgid "react.workflows.knowledge_save_links"
 msgstr ""
 
 msgid "react.workflows.knowledge_search"
 msgstr ""
 
+msgid "react.workflows.knowledge_seen"
+msgstr ""
+
+msgid "react.workflows.knowledge_seen_hint"
+msgstr ""
+
+msgid "react.workflows.knowledge_sync_set"
+msgstr ""
+
+msgid "react.workflows.knowledge_texts"
+msgstr ""
+
 msgid "react.workflows.palette_desc_knowledge_base"
-msgstr ""
-
-msgid "react.file_dropzone.or"
-msgstr ""
-
-msgid "react.file_dropzone.choose_folder"
-msgstr ""
-
-msgid "react.knowledge.absent_detail"
-msgstr ""
-
-msgid "react.knowledge.absent_title"
-msgstr ""
-
-msgid "react.knowledge.change_absent"
-msgstr ""
-
-msgid "react.knowledge.change_kept"
-msgstr ""
-
-msgid "react.knowledge.checking"
-msgstr ""
-
-msgid "react.knowledge.corrected_here"
-msgstr ""
-
-msgid "react.knowledge.covered"
-msgstr ""
-
-msgid "react.knowledge.draft_imported"
-msgstr ""
-
-msgid "react.knowledge.editor_described"
-msgstr ""
-
-msgid "react.knowledge.environment"
-msgstr ""
-
-msgid "react.knowledge.error_import"
-msgstr ""
-
-msgid "react.knowledge.error_whole"
-msgstr ""
-
-msgid "react.knowledge.export_folder"
-msgstr ""
-
-msgid "react.knowledge.field"
-msgstr ""
-
-msgid "react.knowledge.file"
-msgstr ""
-
-msgid "react.knowledge.import"
-msgstr ""
-
-msgid "react.knowledge.import_absent"
-msgstr ""
-
-msgid "react.knowledge.import_absent_detail"
-msgstr ""
-
-msgid "react.knowledge.import_again"
-msgstr ""
-
-msgid "react.knowledge.import_changes"
-msgstr ""
-
-msgid "react.knowledge.import_choose"
-msgstr ""
-
-msgid "react.knowledge.import_chosen"
-msgstr ""
-
-msgid "react.knowledge.import_corrected"
-msgstr ""
-
-msgid "react.knowledge.import_corrected_detail"
-msgstr ""
-
-msgid "react.knowledge.import_detail"
-msgstr ""
-
-msgid "react.knowledge.import_error_list"
-msgstr ""
-
-msgid "react.knowledge.import_errors"
-msgstr ""
-
-msgid "react.knowledge.import_errors_detail"
-msgstr ""
-
-msgid "react.knowledge.import_folder"
-msgstr ""
-
-msgid "react.knowledge.import_hint"
-msgstr ""
-
-msgid "react.knowledge.import_nothing"
-msgstr ""
-
-msgid "react.knowledge.import_other_kind"
-msgstr ""
-
-msgid "react.knowledge.import_replaces"
-msgstr ""
-
-msgid "react.knowledge.import_replaces_detail"
-msgstr ""
-
-msgid "react.knowledge.import_save"
-msgstr ""
-
-msgid "react.knowledge.import_system"
-msgstr ""
-
-msgid "react.knowledge.import_upgrade"
-msgstr ""
-
-msgid "react.knowledge.import_warnings"
-msgstr ""
-
-msgid "react.knowledge.in_the_system"
-msgstr ""
-
-msgid "react.knowledge.keep_card"
-msgstr ""
-
-msgid "react.knowledge.not_covered"
-msgstr ""
-
-msgid "react.knowledge.notice_absent"
-msgstr ""
-
-msgid "react.knowledge.open_draft"
-msgstr ""
-
-msgid "react.knowledge.problem_no_source"
-msgstr ""
-
-msgid "react.knowledge.problem_secret"
-msgstr ""
-
-msgid "react.knowledge.problem_standard_required"
-msgstr ""
-
-msgid "react.knowledge.revision_studied"
-msgstr ""
-
-msgid "react.knowledge.standard"
-msgstr ""
-
-msgid "react.knowledge.studied_on"
-msgstr ""
-
-msgid "react.knowledge.system_description"
-msgstr ""
-
-msgid "react.knowledge.system_first"
-msgstr ""
-
-msgid "react.knowledge.system_plugin"
-msgstr ""
-
-msgid "react.knowledge.system_studied"
-msgstr ""
-
-msgid "react.knowledge.system_what"
-msgstr ""
-
-msgid "react.registry.dataset_assistant_sample_rows"
-msgstr ""
-
-msgid "react.registry.query_approval"
-msgstr ""
-
-msgid "react.registry.query_approval_failed"
-msgstr ""
-
-msgid "react.registry.query_approve"
-msgstr ""
-
-msgid "react.registry.query_approved"
-msgstr ""
-
-msgid "react.registry.query_card_changed"
-msgstr ""
-
-msgid "react.registry.query_card_withdrawn"
-msgstr ""
-
-msgid "react.registry.query_check_this"
-msgstr ""
-
-msgid "react.registry.query_check_this_help"
-msgstr ""
-
-msgid "react.registry.query_check_this_short"
-msgstr ""
-
-msgid "react.registry.query_control_figure"
-msgstr ""
-
-msgid "react.registry.query_control_figure_example"
-msgstr ""
-
-msgid "react.registry.query_definitions"
-msgstr ""
-
-msgid "react.registry.query_exclusions"
-msgstr ""
-
-msgid "react.registry.query_exclusions_example"
-msgstr ""
-
-msgid "react.registry.query_measure"
-msgstr ""
-
-msgid "react.registry.query_measure_example"
-msgstr ""
-
-msgid "react.registry.query_not_described"
-msgstr ""
-
-msgid "react.registry.query_period"
-msgstr ""
-
-msgid "react.registry.query_period_example"
-msgstr ""
-
-msgid "react.registry.query_result_complete"
-msgstr ""
-
-msgid "react.registry.query_result_own_limit"
-msgstr ""
-
-msgid "react.registry.query_result_partial"
-msgstr ""
-
-msgid "react.registry.query_still_right"
-msgstr ""
-
-msgid "react.registry.query_system"
-msgstr ""
-
-msgid "react.registry.query_system_example"
-msgstr ""
-
-msgid "react.registry.query_time_zone"
-msgstr ""
-
-msgid "react.registry.query_trial_result"
-msgstr ""
-
-msgid "react.registry.query_trial_values"
-msgstr ""
-
-msgid "react.registry.query_try"
-msgstr ""
-
-msgid "react.registry.query_try_first"
-msgstr ""
-
-msgid "react.registry.query_version_approved_by"
-msgstr ""
-
-msgid "react.registry.query_version_approved_option"
-msgstr ""
-
-msgid "react.registry.query_version_saved_by"
-msgstr ""
-
-msgid "react.registry.query_version_waiting_option"
-msgstr ""
-
-msgid "react.registry.query_versions"
-msgstr ""
-
-msgid "react.registry.query_versions_failed"
-msgstr ""
-
-msgid "react.registry.query_versions_help"
-msgstr ""
-
-msgid "react.registry.query_waiting"
-msgstr ""
-
-msgid "react.registry.query_waits_for_administrator"
-msgstr ""
-
-msgid "react.workflows.query_version_before_numbers"
-msgstr ""
-
-msgid "react.workflows.query_version_move"
-msgstr ""
-
-msgid "react.workflows.query_version_newer"
-msgstr ""
-
-msgid "react.workflows.query_version_not_approved"
-msgstr ""
-
-msgid "react.workflows.query_version_not_approved_help"
-msgstr ""
-
-msgid "react.workflows.query_version_used"
-msgstr ""
-
-msgid "react.knowledge.kept_absent"
 msgstr ""

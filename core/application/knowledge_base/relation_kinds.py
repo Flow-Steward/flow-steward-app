@@ -441,6 +441,11 @@ def delete_kind(session: StorageSession, scope: ScopeContext, kind_id: str) -> d
                 "knowledge_relation_kind_in_use",
                 cards=cards,
             )
+        if any(row["kind"] == kind_id for row in storage.computed_sets(str(scope.account_id))):
+            raise conflict(
+                "There are calculated links of this kind. Delete them first",
+                "knowledge_relation_kind_in_use",
+            )
         storage.delete_relation_kind(kind_id)
         _audit(storage, scope, "delete", kind_id)
     return {"kind": kind_id, "status": "deleted"}

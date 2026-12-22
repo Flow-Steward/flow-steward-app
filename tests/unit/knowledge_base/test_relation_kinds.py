@@ -300,7 +300,8 @@ def test_a_confirmed_kind_keeps_the_links_of_its_draft(world) -> None:
     kind = draft.proposals["relation_kinds"][0]["kind"]
     decide_kind(world.session, ADMIN, base, draft.draft_id, kind)
     assert get_draft(world.session, ADMIN, base, draft.draft_id)["proposals"] == {
-        "relation_kinds": []
+        "relation_kinds": [],
+        "types": [],
     }
     with pytest.raises(ServiceNotFoundError):
         decide_kind(world.session, ADMIN, base, draft.draft_id, kind)

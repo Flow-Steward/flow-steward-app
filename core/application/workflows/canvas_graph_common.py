@@ -9,8 +9,10 @@ KNOWLEDGE_SUMMARY_KEYS = {
     "search": "react.workflows.knowledge_search",
     "get": "react.workflows.knowledge_get",
     "list": "react.workflows.knowledge_list",
+    "compare": "react.workflows.knowledge_compare",
     "save_draft": "react.workflows.knowledge_save_draft",
     "publish": "react.workflows.knowledge_publish",
+    "save_links": "react.workflows.knowledge_save_links",
 }
 
 

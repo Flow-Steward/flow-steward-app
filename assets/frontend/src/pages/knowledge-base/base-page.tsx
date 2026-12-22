@@ -15,34 +15,12 @@ import { fetchBase, fetchBases, fetchMyDrafts, type DraftSummary, type Knowledge
 import { BaseActions } from "@/pages/knowledge-base/base-actions";
 import { CardTable, WithdrawnCards } from "@/pages/knowledge-base/card-table";
 import { audienceLabel, baseKindLabel, basePath, cardPath, draftPath, errorText, filesPath, importPath, placeLabel, typesPath } from "@/pages/knowledge-base/labels";
+import { LoadRequest } from "@/pages/knowledge-base/load-request";
 import { LinkedCondition } from "@/pages/knowledge-base/linked-cards";
 import { useLinkedTo } from "@/pages/knowledge-base/linked-to";
 import { KnowledgeSearch } from "@/pages/knowledge-base/search";
-import { AgentCodeBlock } from "@/pages/settings/account/ai-agents-copy";
 
-import "@/pages/settings/account/ai-agents.css";
 import "@/pages/knowledge-base/knowledge-base.css";
-
-/** An empty base starts with the documents the company already has. */
-function FirstHour({ base }: Readonly<{ base: KnowledgeBaseDetail }>) {
-  const { t } = useI18n();
-  const prompt = t(
-    "react.knowledge.first_hour_prompt",
-    "Read the documents I attach and prepare cards for the Flow Steward knowledge base “{name}”. Make one card per price, service or rule: a short clear title, the full rule in the text, and the document it comes from as the source. Write only what the documents say. If the knowledge base has card types, use them and fill in their fields; leave empty what the documents do not say. If two documents disagree, make both cards and link them as contradicting. Save the cards as one draft with the knowledge_save_draft tool. Do not publish: I will check the draft and publish it myself.",
-    { name: base.name },
-  );
-  return (
-    <section className="fs-card">
-      <header className="fs-card-header">
-        <h2 className="fs-card-title">{t("react.knowledge.first_hour", "Fill it in an hour")}</h2>
-        <p className="fs-card-description">{t("react.knowledge.first_hour_detail", "Attach your price list, contracts or rules to ChatGPT or Claude connected to Flow Steward, and send this request. The cards arrive here as a draft for you to check.")}</p>
-      </header>
-      <div className="fs-card-body">
-        <AgentCodeBlock label={t("react.knowledge.first_hour_request", "Request for the assistant")} prose text={prompt} />
-      </div>
-    </section>
-  );
-}
 
 /** What the description of the system rests on, or how to get one. */
 function SystemSummary({ base, system, writable }: Readonly<{ base: KnowledgeBaseDetail; system: SystemDescription; writable: boolean }>) {
@@ -155,7 +133,13 @@ export function KnowledgeBasePage() {
         </DsAlert>
       ) : null}
       {drafts.data?.drafts.length ? <MyDrafts baseId={baseId} drafts={drafts.data.drafts} /> : null}
-      {active && !base.card_count && writable && !base.system ? <FirstHour base={base} /> : null}
+      {active && !base.card_count && writable && !base.system ? (
+        <LoadRequest
+          detail={t("react.knowledge.first_hour_detail", "Attach your price list, contracts or rules to ChatGPT or Claude connected to Flow Steward, and send this request. The cards arrive here as a draft for you to check.")}
+          name={base.name}
+          title={t("react.knowledge.first_hour", "Fill it in an hour")}
+        />
+      ) : null}
       {active && base.system && (base.system.manifest || writable) ? <SystemSummary base={base} system={base.system} writable={Boolean(writable)} /> : null}
       {active && base.card_count ? (
         <>

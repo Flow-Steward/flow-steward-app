@@ -42,9 +42,10 @@ class TypeStorage(SearchStorage):
 
     def insert_type(self, base_id: str, values: Mapping[str, Any]) -> str:
         row = self._one(
-            "INSERT INTO knowledge_types (base_id, name, definition_jsonb, created_by, "
-            "updated_by) VALUES (%s, %s, %s::jsonb, %s, %s) RETURNING id::text",
+            "INSERT INTO knowledge_types (id, base_id, name, definition_jsonb, created_by, "
+            "updated_by) VALUES (%s, %s, %s, %s::jsonb, %s, %s) RETURNING id::text",
             (
+                values["id"],
                 base_id,
                 values["name"],
                 as_json(values["definition"]),

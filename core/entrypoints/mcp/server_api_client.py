@@ -52,6 +52,9 @@ MCP_TOOL_ROUTES: dict[str, AppApiRoute] = {
     "knowledge_publish": _route("POST", "/api/knowledge-bases/{base_id}/drafts/{draft_id}/publish"),
     "knowledge_file": _route("POST", "/api/knowledge-bases/{base_id}/files/{file_id}/link"),
     "knowledge_add_file": _route("POST", "/api/knowledge-bases/{base_id}/files/encoded"),
+    "knowledge_upload_link": _route("POST", "/api/knowledge-bases/{base_id}/upload-links"),
+    "knowledge_load_file": _route("POST", "/api/knowledge-bases/{base_id}/received-files"),
+    "knowledge_save_links": _route("POST", "/api/knowledge-bases/{base_id}/computed-links"),
     "search": _route("POST", "/api/knowledge-bases/search"),
     "fetch": _route("GET", "/api/knowledge-bases/{base_id}/cards/{card_id}"),
     "capability_search": _route(

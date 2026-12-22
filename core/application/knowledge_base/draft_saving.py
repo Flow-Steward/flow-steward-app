@@ -13,14 +13,16 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from core.application.knowledge_base.access import Action
-from core.application.knowledge_base.bases import actor_of, is_manager, open_base, require_person
+from core.application.knowledge_base.bases import actor_of, is_manager, open_base
+from core.application.knowledge_base.batches import settle_cards
+from core.application.knowledge_base.cached_reads import cached_reads
 from core.application.knowledge_base.drafts import (
     OPEN_STATUSES,
     can_see_card,
     require_open,
     visible_draft,
 )
-from core.application.knowledge_base.file_sources import named_files
+from core.application.knowledge_base.file_sources import named_files, readable_files
 from core.application.knowledge_base.models import (
     BaseKind,
     Card,
@@ -41,19 +43,27 @@ from core.application.knowledge_base.proposals import (
     stored_proposals,
     used_proposals,
     with_proposed,
+    with_proposed_types,
 )
 from core.application.knowledge_base.relation_kinds import NewLink, open_kinds, wrong_ends
-from core.application.knowledge_base.schema import CardType, TypeSet, change_values, for_type
+from core.application.knowledge_base.schema import (
+    CardType,
+    TypeSet,
+    change_values,
+    for_type,
+    no_such_type,
+)
 from core.application.knowledge_base.storage import KnowledgeStorage, Row, StorageSession
 from core.application.knowledge_base.system_cards import (
     SYSTEM_PREFIX,
     change_standard,
     linked_keys,
+    named_keys,
 )
 from core.application.management.scope import ScopeContext
 
 MAX_CARDS_PER_SAVE = 100
-MAX_CARDS_PER_DRAFT = 1000
+MAX_CARDS_PER_DRAFT = 10_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,7 +98,11 @@ def _stored_relations(row: Row | None) -> list[Relation]:
     return [Relation(item["kind"], item["card_id"]) for item in content.get("relations") or ()]
 
 
-class _Save:
+def _new_id() -> str:
+    return str(uuid.uuid4())
+
+
+class Save:
     """One save into one draft: resolves identities first, then links between them."""
 
     def __init__(
@@ -100,15 +114,23 @@ class _Save:
         via: str,
         stored: Proposals,
         proposed: Mapping[str, Any] | None,
+        promised: Sequence[Mapping[str, Any]] = (),
     ):
-        self.storage, self.scope, self.base, self.via = storage, scope, base, via
-        self.by_id = {str(row["card_id"]): row for row in rows}
-        self.by_key = {str(row["card_key"]): row for row in rows}
+        self.storage = cached_reads(storage)
+        self.scope, self.base, self.via = scope, base, via
+        self.rows = {str(row["card_id"]): row for row in rows}
+        self.rows_by_key = {str(row["card_key"]): row for row in rows}
+        #: Every card of the draft and of this save by key, for the links between them;
+        #: ``promised`` are lines of a file that will be sent again under the same ID.
+        self.ids = {str(row["card_key"]): str(row["card_id"]) for row in (*promised, *rows)}
+        self.drafted = set(self.ids.values())
+        self.promised = {str(row["card_id"]): row["type_id"] for row in promised}
         self.types = TypeSet(storage.types(str(base["id"])))
         # No kind can be deleted before this save has ended.
         self.kinds = open_kinds(storage, scope, lock="share")
-        self.proposals, self.errors = read_proposals(self.kinds, proposed, stored)
+        self.proposals, self.errors = read_proposals(self.kinds, self.types, proposed, stored)
         with_proposed(self.kinds, self.proposals)
+        with_proposed_types(self.types, self.proposals)
         self.new_links: list[NewLink] = []
 
     def _identity(self, raw: Mapping[str, Any], path: str) -> dict[str, Any] | None:
@@ -117,16 +139,19 @@ class _Save:
         row: Row | None = None
         published: Row | None = None
         if card_id:
-            row = self.by_id.get(card_id)
+            row = self.rows.get(card_id)
             if is_uuid(card_id):
-                published = self.storage.card(self.base["id"], card_id)
+                found = self.storage.cards_by_id(str(self.scope.account_id), {card_id})
+                published = found.get(card_id)
+                if published and str(published["base_id"]) != str(self.base["id"]):
+                    published = None
             if row is None and published is None:
                 self.errors.append(
                     FieldError(f"{path}.card_id", "not_found", "This base has no such card")
                 )
                 return None
         elif key:
-            row = self.by_key.get(key)
+            row = self.rows_by_key.get(key)
             published = self.storage.cards_by_key(self.base["id"], {key}).get(key)
         if key and not valid_card_key(key):
             self.errors.append(
@@ -142,7 +167,7 @@ class _Save:
         if row:
             identity = str(row["card_id"])
         else:
-            identity = str(published["id"]) if published else str(uuid.uuid4())
+            identity = str(published["id"]) if published else self.ids.get(key) or _new_id()
         current = int((published or {}).get("published_revision") or 0)
         return {
             "card_id": identity,
@@ -189,10 +214,10 @@ class _Save:
         named = {key: row for key, row in named.items() if can_see_card(self.scope, row)}
         for index, item in enumerate(card.relations):
             target: str | None = None
-            if item.card in self.by_id or item.card in existing:
+            if item.card in self.drafted or item.card in existing:
                 target = item.card
-            elif item.card in self.by_key:
-                target = str(self.by_key[item.card]["card_id"])
+            elif item.card in self.ids:
+                target = self.ids[item.card]
             elif item.card in named:
                 target = str(named[item.card]["id"])
             where = f"{path}.relations[{index}].card_id"
@@ -236,7 +261,7 @@ class _Save:
         return link
 
     def _check_ends(self, saved: Sequence[Mapping[str, Any]]) -> None:
-        drafted = {key: row["type_id"] for key, row in self.by_id.items() if "type_id" in row}
+        drafted = {**self.promised, **{key: row["type_id"] for key, row in self.rows.items()}}
         drafted |= {row["card_id"]: row["type_id"] for row in saved}
         self.errors += wrong_ends(self.storage, self.scope, self.kinds, self.new_links, drafted)
 
@@ -249,7 +274,7 @@ class _Save:
             return None
         found = self.types.find(name)
         if not found:
-            message = f"This base has no such type. Types: {self.types.names()}"
+            message = no_such_type(self.types)
             self.errors.append(FieldError(f"{path}.entity_type", "not_found", message))
         return found[0] if found else None
 
@@ -299,7 +324,7 @@ class _Save:
     def _other_system(self, key: str, manifest: Mapping[str, Any]) -> list[FieldError]:
         """A base describes one system in one environment."""
         current = self.storage.system_card(str(self.base["id"]))
-        named = {item for item in self.by_key if item.startswith(SYSTEM_PREFIX)}
+        named = {item for item in self.ids if item.startswith(SYSTEM_PREFIX)}
         named |= {str(current["card_key"])} if current else set()
         if others := sorted(named - {key}):
             message = f"This base describes {others[0]}. Make another base for {key}"
@@ -320,8 +345,8 @@ class _Save:
         existing = self.storage.cards_by_key(self.base["id"], {key for _kind, key in named})
         links = []
         for kind, key in named:
-            if key in self.by_key:
-                links.append(Relation(kind, str(self.by_key[key]["card_id"])))
+            if key in self.ids:
+                links.append(Relation(kind, self.ids[key]))
             elif key in existing and can_see_card(self.scope, existing[key]):
                 links.append(Relation(kind, str(existing[key]["id"])))
         return links
@@ -350,32 +375,77 @@ class _Save:
             )
         return []
 
-    def run(self, cards: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-        prepared = []
-        for index, raw in enumerate(cards):
+    def _warm(self, cards: Sequence[Mapping[str, Any]], parsed: Sequence[Card]) -> None:
+        """Read what the cards name at once, and not card by card."""
+        account_id, base_id = str(self.scope.account_id), str(self.base["id"])
+        ids = {str(raw.get("card_id") or "").strip() for raw in cards}
+        named = {item.card for card in parsed for item in card.relations}
+        keys = {str(raw.get("card_key") or "").strip() for raw in cards} | named
+        by_key = self.storage.cards_by_key(base_id, {key for key in keys if key})
+        found = {str(row["id"]): row for row in by_key.values()}
+        found |= self.storage.cards_by_id(account_id, {i for i in ids | named if is_uuid(i)})
+        current = self.storage.revisions_of(
+            {
+                card_id: int(row["published_revision"])
+                for card_id, row in found.items()
+                if row["published_revision"] and str(row["base_id"]) == base_id
+            }
+        )
+        before = [*self.rows.values(), *current.values()]
+        self.storage.cards_by_id(
+            account_id, {link.card for row in before for link in _stored_relations(row)}
+        )
+        self.storage.workflows(account_id, {item for card in parsed for item in card.workflows})
+        self.storage.cards_by_key(base_id, named_keys(before))
+        files = {
+            str(source["file_id"])
+            for card in parsed
+            for source in card.sources
+            if source.get("file_id")
+        }
+        seen = readable_files(self.storage, self.scope, sorted(files))
+        if seen:
+            self.storage.lock_files(seen)
+            self.storage.file_versions(base_id, seen)
+
+    def check(self, cards: Sequence[Mapping[str, Any]]) -> dict[int, dict[str, Any]]:
+        """The rows of the cards by index. What is wrong with them is in ``errors``, by path."""
+        read = [parse_card(raw) for raw in cards]
+        self._warm(cards, [card for card, _errors in read])
+        prepared: dict[int, tuple[Mapping[str, Any], Card, dict[str, Any], str]] = {}
+        sent: set[str] = set()
+        for index, (raw, (card, errors)) in enumerate(zip(cards, read, strict=True)):
             path = f"cards[{index}]"
-            card, errors = parse_card(raw)
             self.errors += [error.under(path) for error in errors]
             self.errors += [error.under(path) for error in validate_card(card, publishing=False)]
             known = self._identity(raw, path)
             if known is None:
                 continue
-            if any(known["card_key"] == other["card_key"] for _raw, _card, other, _p in prepared):
+            if known["card_key"] in sent:
                 self.errors.append(FieldError(path, "duplicate", "The card is sent twice"))
                 continue
-            owner = str(raw.get("owner_user_id") or "").strip()
-            if owner:
-                require_person(self.storage, self.scope, owner)
-            prepared.append((raw, card, known, path))
-            # Later cards of the same batch may link to this one, and earlier ones too.
-            stub = {"card_id": known["card_id"], "card_key": known["card_key"]}
-            self.by_id.setdefault(known["card_id"], stub)
-            self.by_key.setdefault(known["card_key"], stub)
-        saved = [self._row(raw, card, known, path) for raw, card, known, path in prepared]
-        self._check_ends(saved)
+            sent.add(known["card_key"])
+            self._owner(raw, path)
+            prepared[index] = (raw, card, known, path)
+            # Later cards of the same save may link to this one, and earlier ones too.
+            self.ids.setdefault(known["card_key"], known["card_id"])
+            self.drafted.add(known["card_id"])
+        saved = {index: self._row(*item) for index, item in prepared.items()}
+        self._check_ends(list(saved.values()))
+        return saved
+
+    def _owner(self, raw: Mapping[str, Any], path: str) -> None:
+        owner = str(raw.get("owner_user_id") or "").strip()
+        people = self.storage.account_users(str(self.scope.account_id)) if owner else []
+        if owner and owner not in {person["id"] for person in people}:
+            message = "The owner is not a user of this account"
+            self.errors.append(FieldError(f"{path}.owner_user_id", "not_found", message))
+
+    def run(self, cards: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+        saved = self.check(cards)
         if self.errors:
             raise validation_failed(self.errors, code="knowledge_card_invalid")
-        return saved
+        return list(saved.values())
 
     def _row(
         self, raw: Mapping[str, Any], card: Card, known: Mapping[str, Any], path: str
@@ -436,14 +506,17 @@ def prepare_cards(
 ) -> list[dict[str, Any]]:
     """The cards as they would be stored beside the ``rows`` of a draft, each with whether
     it is new, changed or unchanged. Nothing is written."""
-    return _Save(storage, scope, base, rows or [], via, stored_proposals(None), None).run(cards)
+    return Save(storage, scope, base, rows or [], via, stored_proposals(None), None).run(cards)
 
 
-def _store(storage: KnowledgeStorage, draft_id: str, saved: Sequence[Row]) -> None:
-    for row in saved:
-        storage.upsert_draft_card(draft_id, row)
-        files = file_references(row["content_jsonb"]["sources"])
-        storage.set_draft_files(draft_id, str(row["card_id"]), files)
+def store_cards(storage: KnowledgeStorage, draft_id: str, saved: Sequence[Row]) -> None:
+    if not saved:
+        return
+    storage.upsert_draft_cards(draft_id, saved)
+    storage.set_files_of_draft(
+        draft_id,
+        {str(row["card_id"]): file_references(row["content_jsonb"]["sources"]) for row in saved},
+    )
 
 
 def _drafted(saved: Sequence[Row]) -> tuple[dict[str, str], ...]:
@@ -459,8 +532,10 @@ def create_draft(
     via: str,
     idempotency_key: str | None = None,
     proposals: Proposals | None = None,
+    waiting: Sequence[Row] = (),
 ) -> DraftRef:
-    """A new draft with cards that were prepared, and what it proposes to add."""
+    """A new draft with cards that were prepared, and what it proposes to add. ``waiting``
+    are lines of a file with errors, which use what is proposed too."""
     base_id = str(base["id"])
     draft_id = storage.insert_draft(
         {
@@ -469,21 +544,56 @@ def create_draft(
             "author": actor_of(scope)[1],
             "arrived_via": via,
             "idempotency_key": idempotency_key,
-            "proposals_jsonb": used_proposals(proposals or stored_proposals(None), saved),
+            "proposals_jsonb": used_proposals(
+                proposals or stored_proposals(None), [*saved, *waiting]
+            ),
         }
     )
-    _store(storage, draft_id, saved)
+    store_cards(storage, draft_id, saved)
     views = proposal_views(proposals or stored_proposals(None), saved)
     return DraftRef(draft_id, base_id, 1, "open", _drafted(saved), proposals=views)
 
 
-def _change(storage: KnowledgeStorage, row: Row) -> str:
-    """What a card of a saved draft changes, against the version it was made from."""
-    base_revision = int(row["base_revision"])
-    current = storage.revision(row["card_id"], base_revision) if base_revision else None
-    if current is None:
-        return "changed" if base_revision else "new"
-    return "unchanged" if same_card(current, row) else "changed"
+def drafted_changes(storage: KnowledgeStorage, rows: Sequence[Row]) -> tuple[dict[str, str], ...]:
+    """What the cards of a saved draft change, against the versions they were made from."""
+    before = storage.revisions_of(
+        {str(row["card_id"]): int(row["base_revision"]) for row in rows if row["base_revision"]}
+    )
+
+    def change(row: Row) -> str:
+        current = before.get(str(row["card_id"]))
+        if current is None:
+            return "changed" if row["base_revision"] else "new"
+        return "unchanged" if same_card(current, row) else "changed"
+
+    return _drafted([{**row, "change": change(row)} for row in rows])
+
+
+def touch_draft(
+    storage: KnowledgeStorage,
+    scope: ScopeContext,
+    draft: Row,
+    via: str,
+    proposals: Proposals,
+    whole: Sequence[Row],
+) -> tuple[int, str]:
+    """The next revision of a draft whose cards change, and its status."""
+    revision = int(draft["revision"]) + 1
+    # What an operator changes after sending has to be sent again.
+    status = draft["status"] if is_manager(scope) else "open"
+    # Once an assistant has written in it, a person has to look at it as such. An imported
+    # description also stays one while a person corrects it.
+    arrived = (via, draft["arrived_via"])
+    storage.update_draft(
+        str(draft["id"]),
+        {
+            "revision": revision,
+            "status": status,
+            "arrived_via": next((item for item in ("mcp", "import") if item in arrived), via),
+            "proposals_jsonb": used_proposals(proposals, whole),
+        },
+    )
+    return revision, status
 
 
 def save_into_draft(
@@ -511,14 +621,7 @@ def save_into_draft(
         known = storage.draft_by_key(base_id, author, idempotency_key)
         if known is not None and known["status"] in OPEN_STATUSES and known["revision"] == 1:
             cards_made = storage.draft_cards(known["id"])
-            made = tuple(
-                {
-                    "card_id": str(row["card_id"]),
-                    "card_key": str(row["card_key"]),
-                    "change": _change(storage, row),
-                }
-                for row in cards_made
-            )
+            made = drafted_changes(storage, cards_made)
             waiting = proposal_views(stored_proposals(known), cards_made)
             return DraftRef(known["id"], base_id, 1, known["status"], made, True, waiting)
         if known is not None:
@@ -535,7 +638,7 @@ def save_into_draft(
         draft = visible_draft(storage, scope, base_id, draft_id, lock=True)
         require_open(draft, expected_revision)
         rows = storage.draft_cards(draft_id)
-    save = _Save(storage, scope, base, rows, via, stored_proposals(draft), proposals)
+    save = Save(storage, scope, base, rows, via, stored_proposals(draft), proposals)
     saved = save.run(cards)
     whole = list({row["card_id"]: row for row in [*rows, *saved]}.values())
     if len(whole) > MAX_CARDS_PER_DRAFT:
@@ -553,23 +656,9 @@ def save_into_draft(
             idempotency_key=idempotency_key,
             proposals=save.proposals,
         )
-    # What an operator changes after sending has to be sent again.
-    revision = int(draft["revision"]) + 1
-    status = draft["status"] if is_manager(scope) else "open"
-    # Once an assistant has written in it, a person has to look at it as such. An imported
-    # description also stays one while a person corrects it.
-    arrived = (via, draft["arrived_via"])
-    origin = next((item for item in ("mcp", "import") if item in arrived), via)
-    storage.update_draft(
-        str(draft_id),
-        {
-            "revision": revision,
-            "status": status,
-            "arrived_via": origin,
-            "proposals_jsonb": used_proposals(save.proposals, whole),
-        },
-    )
-    _store(storage, str(draft_id), saved)
+    revision, status = touch_draft(storage, scope, draft, via, save.proposals, whole)
+    store_cards(storage, str(draft_id), saved)
+    settle_cards(storage, str(draft_id), saved)
     views = proposal_views(save.proposals, whole)
     return DraftRef(str(draft_id), base_id, revision, status, _drafted(saved), proposals=views)
 
@@ -613,9 +702,13 @@ __all__ = [
     "MAX_CARDS_PER_DRAFT",
     "MAX_CARDS_PER_SAVE",
     "DraftRef",
+    "Save",
     "arrived_via",
     "create_draft",
+    "drafted_changes",
     "prepare_cards",
     "save_draft",
     "save_into_draft",
+    "store_cards",
+    "touch_draft",
 ]

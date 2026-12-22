@@ -920,8 +920,10 @@ switched off during a pause is refused.
 | `search` | Finds the cards that answer a question, in one or more bases. | `query`, `filters`, `limit` (up to 20) | `status`, `results` |
 | `get` | Reads one card. | `card_id` or `card_key` | the card with its `fields` |
 | `list` | All cards that match. | `filters`, `sort`, `limit` (up to 1000) | `cards`, `total`, `complete` |
-| `save_draft` | Prepares new or changed cards. | `cards`, `card`, `entity_type` | `draft_id`, `revision`, `counts`, `cards` |
+| `compare` | Finds what changed in another system since its cards were made. | `records`, `sync_set`, `record_key`, `full_list`, `compare_by`, `seen` | `counts`, `to_write`, `gone`, `seen` |
+| `save_draft` | Prepares new or changed cards. | `cards`, `card`, `entity_type`; or `comparison`, `card`, `texts` | `draft_id`, `revision`, `counts`, `cards` |
 | `publish` | Publishes that draft, all cards or none. | `draft`: the result of `save_draft` | `counts`, `cards` |
+| `save_links` | Replaces the links between cards that data shows. | `links`, `link`, `link_kind` | `counts`, `unknown_keys` |
 
 Save Draft takes the rows of a table as they are. `card` says which column goes to
 which part of the card and to which field, so prices and codes are copied without
@@ -964,6 +966,152 @@ override:
 - The history of a card lists the runs that used it. A run that read company
   knowledge, and the runs that called it, are not kept in agent memory.
 - An exported workflow carries no base. Whoever imports it chooses one.
+
+### Cards that follow another system
+
+A scheduled workflow can keep the cards of a base the same as a database, a price list or
+a folder of files. It reads the source, `compare` finds the difference, `save_draft`
+writes it, and `publish` publishes it:
+
+```yaml
+# 1. state.hotels is the result of a dataset_query or tabular_feed read_rows step
+step_kind: knowledge_base
+override:
+  knowledge_base:
+    action: compare
+    base_ids: [11111111-1111-1111-1111-111111111111]
+    records: state.hotels
+    sync_set: hotels
+    record_key: id
+    full_list: true
+    result_target: state.changes
+```
+
+```yaml
+# 2. after a For each over state.changes.to_write in which an agent describes
+#    state.item.record and a Collect step puts the text under state.item.key
+step_kind: knowledge_base
+override:
+  knowledge_base:
+    action: save_draft
+    base_ids: [11111111-1111-1111-1111-111111111111]
+    comparison: state.changes
+    texts: state.texts
+    entity_type: Hotel
+    card:
+      title: name
+      fields: {city: town, price: price_eur}
+    result_target: state.saved_draft
+```
+
+- `sync_set` names the records of this source and `record_key` the column that names one
+  of them. A card remembers its record and a hash of the row, so an unchanged row costs no
+  model call and no publication. `compare_by` lists the columns that decide whether a
+  record changed; without it the whole row does.
+- `to_write` holds only the new and changed records, each as `key` and `record`. Values are
+  copied from the columns in `card`. A model writes only what is in `texts`: a title, a
+  description, categories and tags. When the columns have a title and a description, leave
+  `texts` out: no model is needed. A record without a text is left for the next run.
+- `full_list: true` means that a record missing from the source is gone: its card is
+  unpublished, and published again when the record returns. Only cards this workflow
+  created are unpublished. With `false` other cards stay as they are.
+- Nothing is unpublished when the source fails, is empty or gives only a part of its rows:
+  the run stops and says why. When more than 20% of the cards would go at once, the draft
+  waits for an administrator under **Company knowledge** and `publish` returns `held`.
+- To read a long source in parts, compare each part with `full_list: false` and pass
+  `seen` of the result before. After the last part compare an empty list with
+  `full_list: true` and that `seen`.
+- Without a `publish` step the draft waits for a person. A later run adds to the same
+  draft, so nothing is described twice.
+- What people add to a card, such as tags and links, stays. The title, the text and the
+  values that come from the source are replaced when the record changes; the card and its
+  editor name the workflow. A card a person unpublished is not brought back.
+
+### Cards from a folder
+
+Files that arrive in a folder (FTP, SFTP, S3, Dropbox, Google Drive, OneDrive) take two
+comparisons: one of the folder, one of the rows of each file.
+
+```yaml
+# 1. state.folder is the list of the folder, state.first_look the same list read a minute before
+action: compare
+records: state.folder.files
+earlier: state.first_look.files
+sync_set: files
+record_key: name
+full_list: false          # a file that left the folder unpublishes nothing
+result_target: state.new_files
+```
+
+```yaml
+# 2. in a For each over state.new_files.to_write with item_name: file,
+#    after the file was fetched and its rows were read
+action: compare
+records: state.rows
+sync_set: "prices in {{ state.file.key }}"
+record_key: SKU
+full_list: true           # this file is the whole price list
+result_target: state.changes
+```
+
+```yaml
+# 3. still in the For each; then publish
+action: save_draft
+comparison: state.changes
+completes: state.file
+original: {file: state.fetched.artifact_handle, name: "{{ state.file.key }}", first_row: 2}
+card: {card_key: SKU, title: Name, fields: {price: Price}}
+result_target: state.saved_draft
+```
+
+- An unchanged file is not fetched. `completes` remembers a file only once its cards are
+  published, so a file that failed is taken again by the next run. Give the steps in the
+  For each the error policy `route_to_step` and send their `error` outcome to a `collect`, so
+  that the other files go on and the run shows the one that failed.
+- `earlier` leaves out a file that changed between the two lists: somebody still writes it.
+- A folder with more files than its list may hold (500 in File Transfer) stops the run, and
+  so does a list that has a next page. To read page by page, pass `seen` as for any long
+  source.
+- `original` keeps each file with its cards; a file of the same name becomes the next
+  version. `name` is the name in the folder, `first_row`, `row` or `page` the place in it.
+- A changed file updates only the cards of its own changed rows.
+
+### Links that follow from data
+
+Some links nobody writes by hand: which screw is mostly used with a board, which walks are
+chosen for a group of guests, what is bought together. A saved query counts them in your own
+database, and `save_links` keeps the result:
+
+```yaml
+step_kind: knowledge_base
+override:
+  knowledge_base:
+    action: save_links
+    # the base of the first card, then the base of the other one when it is another base
+    base_ids: [11111111-1111-1111-1111-111111111111, 22222222-2222-2222-2222-222222222222]
+    link_kind: Usually fixed with
+    links: state.pairs
+    link: {from: board, to: screw, strength: strength, cases: jobs}
+    result_target: state.saved_links
+```
+
+- Every row is one pair: the `card_key` of both cards, a number that says how strong the
+  link is, and the number of cases it was counted from. What a case is and what strong means,
+  the query decides. The step does not know where the pairs come from.
+- The base of the first card must allow updates by workflows; the other one may be read or
+  updated.
+- The new links replace all links that this workflow counted before for the same kind and the
+  same bases, in one operation. Links that people wrote are never touched, and a card gets no
+  new version.
+- An empty, cut or broken answer stops the run and changes nothing. A pair is skipped and
+  counted when a key belongs to no card, or when the kind of link does not connect cards of
+  these types. A card keeps its 20 strongest links of a set. One set holds up to 50,000.
+- When the pairs are read in parts, collect the whole results in a list and give the list to
+  `links`.
+- A card shows these links apart from the others, with the number of cases and the time they
+  were counted. A list can be narrowed to them; ordinary search does not follow them.
+- An administrator sees every calculation on **Company knowledge → Kinds of links** and can
+  delete it there. The next run of the workflow brings it back.
 
 ## Tabular Feed Steps
 

@@ -26,7 +26,7 @@ def _envelope(result: Any) -> Any:
 
 def test_all_registered_tools_have_descriptions_and_api_routes() -> None:
     tools = mcp._tool_manager._tools
-    assert len(tools) == 90
+    assert len(tools) == 93
     assert set(tools) == set(MCP_TOOL_ROUTES)
     for name, tool in tools.items():
         assert str(tool.description or "").strip(), name

@@ -93,7 +93,9 @@ def linked_ids(
     """Every card at the end of the last step, except the one it started from."""
     reached = {wanted.card_id}
     for step in wanted.steps:
-        found = _ends(storage.links(account_id, reached), reached, step)
+        # Search does not follow what was only counted; whoever asks for a link gets both.
+        links = [*storage.links(account_id, reached), *storage.computed_ends(account_id, reached)]
+        found = _ends(links, reached, step)
         reached = storage.readable_cards(account_id, audiences, found) if found else set()
     return tuple(sorted(reached - {wanted.card_id}))
 

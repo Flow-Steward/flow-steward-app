@@ -19,6 +19,7 @@ import {
   type KnowledgeBase,
   type Question,
 } from "@/pages/knowledge-base/api";
+import { ComputedSets } from "@/pages/knowledge-base/computed-sets";
 import { authorName, basePath, cardPath, draftPath, errorText } from "@/pages/knowledge-base/labels";
 
 /** What opens the editor for a question the base could not answer. */
@@ -58,7 +59,9 @@ function WaitingDrafts({ drafts }: Readonly<{ drafts: DraftSummary[] }>) {
         <Link className="fs-link" to={draftPath(draft.base_id, draft.id)}>
           {draft.card_count > 1
             ? t("react.knowledge.first_and_more", "{title} and {count} more", { title: draft.first_title, count: draft.card_count - 1 })
-            : draft.first_title || t("react.knowledge.untitled", "Untitled")}
+            : draft.first_title || (draft.gone_count
+              ? t("react.knowledge.gone_in_source", "Gone from the source ({count})", { count: draft.gone_count })
+              : t("react.knowledge.untitled", "Untitled"))}
         </Link>
       ),
     },
@@ -234,6 +237,7 @@ export function AdministratorQueue() {
   return (
     <>
       {review.data?.drafts.length ? <WaitingDrafts drafts={review.data.drafts} /> : null}
+      {review.data?.computed_links?.length ? <ComputedSets sets={review.data.computed_links} waiting /> : null}
       {review.data?.reports.length ? <ReportedErrors reports={review.data.reports} /> : null}
     </>
   );

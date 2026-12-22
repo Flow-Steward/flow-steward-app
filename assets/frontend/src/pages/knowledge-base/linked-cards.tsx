@@ -5,16 +5,46 @@ import { CatalogFact } from "@/components/shared/catalog-browse";
 import { DsAlert, DsSelect } from "@/components/shared/design-system";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/useI18n";
-import { fetchCards, type CardView, type KnowledgeBaseDetail, type LinkedCard, type LinkedTo } from "@/pages/knowledge-base/api";
+import { fetchCards, type CardView, type ComputedLinks, type KnowledgeBaseDetail, type LinkedCard, type LinkedTo } from "@/pages/knowledge-base/api";
+import { formatUserDateTime, useUserTimezone } from "@/lib/time/user-timezone";
 import { relationLabel } from "@/pages/knowledge-base/labels";
 import { ANY_LINK, linkChoices, linkSteps, linkedPath } from "@/pages/knowledge-base/linked-to";
+
+/** What the company's data links to a card, with how often and when it was counted. */
+function CountedLinks({ card, group }: Readonly<{ card: CardView; group: ComputedLinks }>) {
+  const { t } = useI18n();
+  const timezone = useUserTimezone();
+  const term = t("react.knowledge.counted_links", "{relation}, from data", { relation: relationLabel(group.relation, t) });
+  return (
+    <CatalogFact term={term}>
+      <ul aria-label={term} className="fs-knowledge-names">
+        {group.cards.map((link) => (
+          <li key={link.card_id}>
+            <span>
+              <Link className="fs-link" to={link.path}>{link.title}</Link>
+              <span className="fs-knowledge-meta"> · {t("react.knowledge.counted_cases", "cases: {count}", { count: link.cases })}</span>
+            </span>
+          </li>
+        ))}
+        {group.total > group.cards.length ? (
+          <li><Link className="fs-link" to={linkedPath(group.base_id, group.linked_to)}>{t("react.knowledge.show_all_linked", "Show all: {count}", { count: group.total })}</Link></li>
+        ) : null}
+      </ul>
+      <span className="fs-knowledge-meta">
+        {group.base_id === card.base_id ? null : `${group.base_name} · `}
+        {t("react.knowledge.counted_at", "Counted {date}", { date: formatUserDateTime(group.calculated_at, timezone) })}
+      </span>
+    </CatalogFact>
+  );
+}
 
 /** The cards linked to a card, kind by kind. Of a long list only the first are here. */
 export function LinkedCards({ card }: Readonly<{ card: CardView }>) {
   const { t } = useI18n();
   const groups = new Map<string, LinkedCard[]>();
   card.relations.forEach((link) => groups.set(link.relation, [...(groups.get(link.relation) ?? []), link]));
-  if (!groups.size) return null;
+  const counted = card.computed_relations ?? [];
+  if (!groups.size && !counted.length) return null;
   return (
     <>
       {[...groups].map(([relation, links]) => (
@@ -40,6 +70,7 @@ export function LinkedCards({ card }: Readonly<{ card: CardView }>) {
           </ul>
         </CatalogFact>
       ))}
+      {counted.map((group) => <CountedLinks card={card} group={group} key={`${group.relation}/${group.base_id}`} />)}
       <CatalogFact term={t("react.knowledge.links", "Links to other cards")}>
         <Link className="fs-link" to={linkedPath(card.base_id, { card_id: card.card_id, kinds: [], hops: 1 })}>{t("react.knowledge.open_linked_list", "Open as a list")}</Link>
       </CatalogFact>

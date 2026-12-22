@@ -236,6 +236,21 @@ export function arrivedLabel(via: string, t: Translate): string {
   return t("react.knowledge.via_hand", "by hand");
 }
 
+/** Why a whole file of prepared cards was refused, before any line was read. */
+function cardsFileError(error: unknown, t: Translate): string {
+  const [problem] = fieldProblems(error);
+  switch (problem?.code) {
+    case "not_text":
+    case "no_cards":
+      return t("react.knowledge.error_cards_file", "This is not a file of prepared cards. Ask your assistant to prepare one: text with one card in each line.");
+    case "too_large":
+    case "too_many":
+      return t("react.knowledge.error_cards_file_large", "This file is too large. Ask your assistant to split it: at most 10,000 cards in one file.");
+    default:
+      return problem ? `${problem.path}: ${problem.message}` : t("react.knowledge.error_unknown", "Something went wrong. Try again.");
+  }
+}
+
 /** The server's refusal in the reader's language; an unknown one keeps the server's words. */
 export function errorText(error: unknown, t: Translate): string {
   switch (errorCode(error)) {
@@ -294,6 +309,12 @@ export function errorText(error: unknown, t: Translate): string {
       return t("react.knowledge.error_file_storage", "The file could not be stored. Try again.");
     case "knowledge_import_invalid":
       return t("react.knowledge.error_import", "This description cannot be read. Choose its folder, or a ZIP file of it.");
+    case "knowledge_cards_file_invalid":
+      return cardsFileError(error, t);
+    case "knowledge_type_does_not_fit":
+      return t("react.knowledge.error_type_does_not_fit", "Some values do not fit the fields of this type. Add the new type instead, or correct the cards.");
+    case "knowledge_batch_has_errors":
+      return t("react.knowledge.error_file_lines", "Some lines of the file have errors. Correct them or leave them out: the file is published as a whole.");
     case "knowledge_description_whole":
       return t("react.knowledge.error_whole", "A system description is published as a whole. Correct the card, or discard the draft.");
     case "knowledge_base_archived":
@@ -313,6 +334,7 @@ export const typesPath = (baseId: string) => `${basePath(baseId)}/types`;
 export const typePath = (baseId: string, typeId: string) => `${typesPath(baseId)}/${encodeURIComponent(typeId)}`;
 export const relationKindsPath = "/knowledge/relation-kinds";
 export const relationKindPath = (kind: string) => `${relationKindsPath}/${encodeURIComponent(kind)}`;
-export const importPath = (baseId: string) => `${basePath(baseId)}/import`;
+/** The window for files; with a draft, for its corrected lines. */
+export const importPath = (baseId: string, draftId = "") => `${basePath(baseId)}/import${draftId ? `?draft=${encodeURIComponent(draftId)}` : ""}`;
 export const cardPath = (baseId: string, cardId: string) => `${basePath(baseId)}/cards/${encodeURIComponent(cardId)}`;
 export const draftPath = (baseId: string, draftId: string) => `${basePath(baseId)}/drafts/${encodeURIComponent(draftId)}`;

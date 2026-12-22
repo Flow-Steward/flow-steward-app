@@ -1,6 +1,6 @@
 ---
 name: flow-steward-company-knowledge
-description: Use when a Flow Steward user asks about their own company (its prices, services, products, suppliers, rules or terms), wants a list of such things, or wants to put knowledge in or correct it, such as saving or changing cards, loading a price list or another file into a knowledge base, keeping the original document or linking cards. Works through the configured Flow Steward MCP connection. Not for figures, reports or runs, and not for building an automation, also one that fills a knowledge base regularly.
+description: Use when a Flow Steward user asks about their own company (its prices, services, products, suppliers, rules or terms), wants a list of such things, or wants to write down, correct or link a card. Works through the configured Flow Steward MCP connection. Not for loading a price list, documents or other files, not for figures, reports or runs, and not for building an automation, also one that fills a knowledge base regularly.
 ---
 
 # Company Knowledge
@@ -77,6 +77,18 @@ the notice `absent_from_system` describes something its system no longer has: do
 What explains one automation, such as why it is built that way, is a card in its project's base
 that names the workflow in `workflows`.
 
+## Links that follow from data
+
+"Which screw is mostly used with this board?" is answered by `computed_relations` of a card, or by
+`linked_to`: links counted from the company's data, with `strength` and `cases`. Say that they were
+counted, from how many cases and when.
+
+When the user gives you the data, such as orders in Excel, count the pairs with a program and send
+them with `knowledge_save_links(base_id, kind, links, note)`. `from` and `to` are `card_key`, which
+`knowledge_list` shows; `to_base_id` is the base of the cards in `to` when it is another one. Leave out pairs seen only a few times, and say in `note` what was counted
+and which pairs were left out. An administrator confirms the set. When the links should follow the
+data every week, it is a workflow: the `flow-steward-workflow-authoring` skill.
+
 ## Correct a published card
 
 Read it with `knowledge_get`. Send its `card_id`, its `revision` as `base_revision` and the whole
@@ -86,53 +98,15 @@ be, and give the draft's link. "Changed since" means that somebody was faster: r
 `knowledge_list(base_id, drafts=true)` lists the user's unfinished drafts. To continue one, read it
 with `knowledge_get(base_id, draft_id=...)` and pass `draft_id` and `expected_revision`.
 
-## Keep the original document
+## Cards from a file
 
-- When cards come from a document the user gave you, offer to keep it. First say that everybody
-  who reads the base can open it, and ask whether only administrators should (`admins_only`): a
-  price list often holds purchase prices too.
-- `knowledge_add_file`, with `document_date` when the document states its date, then name its `file_id` with the `page`, or the `sheet` and `row`, in the
-  `sources` of each card. One file serves all its cards.
-- The call carries the whole file as text. When it is too big for you to send, ask the user to add
-  it on the page of the base under **Documents**; `knowledge_file(base_id)` then lists its `file_id`.
-- "A file of this name exists": ask whether this is a newer version (`file_id`) or another document
-  (`another_document`). Only an administrator adds a newer version.
-- To check a value, or to fill a field added later, read the original again:
-  `knowledge_file(base_id, file_id, version)` gives the text of a short text file or a `one_time_url`
-  that opens the file once. When you cannot open it, ask the user for the page. Save a draft that
-  names the version and the place you read.
-- The notice `newer_source` on a card means that its document has a newer version. Read that one,
-  say what differs, and prepare a draft.
+A price list, a contract, a scan, a folder of documents, or an original to keep: use the
+`flow-steward-load-knowledge` skill, also for ten rows. It says how to store the original, move
+exact values with a program and compare the result.
 
-## Load a file
-
-For a file the user gives you once, up to a few hundred rows. A larger file, or one that comes
-again every week, is work for a workflow: say so, and use the `flow-steward-workflow-authoring`
-skill when the user agrees. It copies the values without a model.
-
-1. **Choose.** Read the whole file. Agree on the base and the type (`knowledge_get(base_id)`).
-   Without a fitting type an administrator adds one in the application; do not squeeze the
-   values into the description.
-2. **Show the plan** before you save anything, as a table: column, field, one example. Name the
-   column that becomes `card_key` (a code that never changes and is unique), the title and the
-   description, the columns you leave out and why. Ask about units, currency and tax when the
-   file does not say. Ask here whether to keep the file and who may open it.
-3. **Try 5 to 10 rows**, among them odd ones: a code with leading zeros, an empty cell, the longest
-   text, a date. Save them as one draft, read the draft back, compare it with the file, and give
-   its link.
-4. **Wait** for the user's agreement, also when everything looks right.
-5. **Send the rest**, up to 100 cards in a call, into the same draft with `draft_id` and the
-   latest `expected_revision`. Prepare the cards with a program when you have one (Python, for
-   example) and pass them on unchanged. Never retype codes, prices or dates, round them or fill
-   gaps. A code is text: `00071` stays `00071`. An empty cell is a missing field, not 0.
-6. **An error names the card and the field.** Correct only what the file really says; list the
-   other rows for the user. After a lost answer read the draft before you send again.
-7. **Compare at the end** and report four numbers: rows in the file, cards in the draft, rows left
-   out with the reason, values that differ. Check the values by reading the draft, with a program
-   when you have one. Say it when you checked only some of them.
-
-To load a newer edition of the same list, find the cards by `card_key` and send only what changed,
-as corrections. What the new file no longer has is a question for the user.
+The notice `newer_source` on a card means that its document has a newer version, and `sources` name the
+page or row a value comes from. To check one, read the original with
+`knowledge_file(base_id, file_id, version)`, say what differs, and prepare a draft.
 
 ## Publish
 

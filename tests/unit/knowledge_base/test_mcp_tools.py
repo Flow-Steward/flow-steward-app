@@ -430,3 +430,62 @@ def test_a_system_description_is_read_and_drafted_through_the_same_tools(app) ->
     card = {"card_key": system.key, "title": system.title, "standard": standard}
     _data("knowledge_save_draft", base_id=BASE, cards=[card])
     assert app.requests[-1]["json_body"]["cards"] == [card]
+
+
+def test_a_large_file_goes_by_an_address_or_from_the_conversation(app) -> None:
+    link = {"path": "/api/knowledge-uploads/t0ken", "minutes": 10, "max_mb": 50}
+    draft = {"draft_id": "d1", "base_id": BASE, "revision": 1, "errors": [{"line": 7}]}
+    app.answers = {
+        f"POST /{BASE}/upload-links": link,
+        f"POST /{BASE}/received-files": draft,
+    }
+    given = _data("knowledge_upload_link", base_id=BASE, purpose="cards", draft_id="d1")
+    assert given["upload_url"] == f"{ORIGIN}/api/knowledge-uploads/t0ken"
+    assert given["command"] == f"curl -sS -T 'FILE' '{given['upload_url']}'"
+    assert app.requests[0]["json_body"] == {"purpose": "cards", "draft_id": "d1", "separate": False}
+
+    # ChatGPT puts the file into the parameters the tool names for it.
+    listed = {tool.name: tool for tool in asyncio.run(mcp.list_tools())}
+    assert listed["knowledge_load_file"].meta == {"openai/fileParams": ["file"]}
+    chat = {"download_url": "https://files.oaiusercontent.com/x", "file_id": "f", "file_name": "a"}
+    sent = _data("knowledge_load_file", base_id=BASE, purpose="cards", file=chat)
+    assert (sent["published"], sent["errors"]) == (False, [{"line": 7}])
+    assert sent["url"] == f"{ORIGIN}/knowledge/{BASE}/drafts/d1"
+    assert app.requests[1]["json_body"]["url"] == chat["download_url"]
+    options = {"another_document": True, "admins_only": True}
+    _data("knowledge_load_file", base_id=BASE, purpose="original", file=chat, original=options)
+    body = app.requests[2]["json_body"]
+    assert (body["filename"], body["separate"], body["admins_only"]) == ("a", True, True)
+
+    # Another client passes no file: a person is asked to do it.
+    result = _call("knowledge_load_file", base_id=BASE, purpose="cards", file={"file_id": "f"})
+    assert result.is_error and f"{ORIGIN}/knowledge/{BASE}" in result.content[0].text
+    assert len(app.requests) == 3
+
+
+def test_counted_links_wait_for_an_administrator(app) -> None:
+    app.answers = {
+        f"POST /{BASE}/computed-links": {"set_id": "s1", "status": "waiting", "unknown_keys": ["x"]}
+    }
+    links = [{"from": "board-1", "to": "screw-4", "strength": 0.8, "cases": 41}]
+    sent = _data("knowledge_save_links", base_id=BASE, kind="fits", links=links, note="2026")
+    assert app.requests[0]["json_body"] == {
+        "kind": "fits",
+        "links": links,
+        "note": "2026",
+        "to_base_id": "",
+    }
+    assert (sent["status"], sent["published"], sent["unknown_keys"]) == ("waiting", False, ["x"])
+    assert sent["url"] == f"{ORIGIN}/knowledge"
+
+
+def test_a_large_draft_is_read_in_parts_and_answered_shortly(app) -> None:
+    cards = [{"card_id": str(n), "card_key": str(n), "change": "new"} for n in range(150)]
+    app.answers = {
+        f"POST /{BASE}/drafts": {"draft_id": "d1", "base_id": BASE, "revision": 1, "cards": cards},
+        f"GET /{BASE}/drafts/d1": {"id": "d1", "base_id": BASE, "cards": [], "next_after": None},
+    }
+    saved = _data("knowledge_save_draft", base_id=BASE, cards=[{"title": "x"}])
+    assert (len(saved["cards"]), saved["card_count"], saved["counts"]) == (100, 150, {"new": 150})
+    _data("knowledge_get", base_id=BASE, draft_id="d1", after=100)
+    assert "100" in repr(app.requests[-1])

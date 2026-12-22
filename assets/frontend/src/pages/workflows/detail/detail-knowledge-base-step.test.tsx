@@ -58,8 +58,35 @@ describe("the knowledge base step", () => {
     const saved = setUpStep({ action: "save_draft", base_ids: ["u1"], cards: "state.rows.rows", original: { file: "state.inputs.prices" } });
     fireEvent.change(await screen.findByLabelText(/Row of the first card/), { target: { value: "2" } });
     expect(saved).toHaveBeenLastCalledWith(expect.objectContaining({ original: { file: "state.inputs.prices", first_row: 2 } }));
+    fireEvent.change(screen.getByLabelText(/Name of the file/), { target: { value: "prices.xlsx" } });
+    expect(saved).toHaveBeenLastCalledWith(expect.objectContaining({ original: { file: "state.inputs.prices", first_row: 2, name: "prices.xlsx" } }));
     fireEvent.change(screen.getByLabelText("File of the run"), { target: { value: "" } });
     expect(saved).toHaveBeenLastCalledWith(expect.objectContaining({ original: {} }));
+  });
+
+  it("asks what a missing record means before it compares", async () => {
+    const saved = setUpStep({ action: "compare", base_ids: ["u1"], records: "state.rows" });
+    fireEvent.change(await screen.findByLabelText("Column that names a record"), { target: { value: "id" } });
+    fireEvent.click(screen.getByRole("combobox", { name: "What a missing record means" }));
+    fireEvent.click(await screen.findByRole("option", { name: /This is the full list/ }));
+    expect(saved).toHaveBeenLastCalledWith(expect.objectContaining({ record_key: "id", full_list: true }));
+  });
+
+  it("takes the result of a comparison in the place of rows", async () => {
+    const saved = setUpStep({ action: "save_draft", base_ids: ["u1"] });
+    expect(screen.queryByLabelText(/Texts a model wrote/)).not.toBeInTheDocument();
+    fireEvent.change(await screen.findByLabelText("or the result of a Compare step"), { target: { value: "state.changes" } });
+    expect(screen.queryByLabelText("Rows or cards to save")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Texts a model wrote/), { target: { value: "state.texts" } });
+    expect(saved).toHaveBeenLastCalledWith(expect.objectContaining({ comparison: "state.changes", texts: "state.texts" }));
+  });
+
+  it("counts links from a base it updates to one it only reads", async () => {
+    const saved = setUpStep({ action: "save_links", base_ids: ["u1", "r1"], links: "state.pairs" });
+    fireEvent.change(await screen.findByLabelText("Column with the number of cases"), { target: { value: "orders" } });
+    expect(saved).toHaveBeenLastCalledWith(expect.objectContaining({ link: { cases: "orders" } }));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Knowledge base of the other card" })).toHaveTextContent("Read me"));
+    expect(screen.queryByText("This step names a base it may not use")).not.toBeInTheDocument();
   });
 
   it("says that a chosen base may no longer be used", async () => {

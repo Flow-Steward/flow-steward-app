@@ -22,6 +22,15 @@ export async function readFolder(files: readonly File[]): Promise<ChosenFolder> 
   return { name: root[root.length - 1] ?? name, count: own.length - 1, folder: { files: Object.fromEntries(texts) } };
 }
 
+/** Originals an assistant reads. They hold no prepared cards, whatever is inside. */
+const DOCUMENT = /\.(xlsx?|xlsm|ods|csv|tsv|pdf|docx?|odt|rtf|pptx?|png|jpe?g|webp|tiff?|heic)$/i;
+
+/** What a dropped file is: the ZIP file of a description, an original document, or cards. */
+export function fileUse(file: File): "archive" | "document" | "cards" {
+  if (/\.zip$/i.test(file.name)) return "archive";
+  return DOCUMENT.test(file.name) ? "document" : "cards";
+}
+
 export async function readArchive(file: File): Promise<ChosenFolder> {
   const url = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();

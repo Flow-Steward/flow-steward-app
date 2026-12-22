@@ -37,6 +37,7 @@ PACKAGE_SKILLS = {
     "flow-steward-operator": {
         "flow-steward-workflow-authoring",
         "flow-steward-company-knowledge",
+        "flow-steward-load-knowledge",
         "flow-steward-migrate-workflow",
         "flow-steward-publish-workflow",
     }
@@ -415,7 +416,11 @@ def test_every_knowledge_and_query_tool_is_explained_to_the_assistant(
 
     skills = "\n".join(
         path.read_text(encoding="utf-8")
-        for name in ("flow-steward-company-knowledge", "flow-steward-workflow-authoring")
+        for name in (
+            "flow-steward-company-knowledge",
+            "flow-steward-load-knowledge",
+            "flow-steward-workflow-authoring",
+        )
         for path in (SKILLS_DIR / "flow-steward-operator" / "skills" / name).rglob("*.md")
     )
     tools = {
@@ -439,16 +444,19 @@ def test_every_knowledge_and_query_tool_is_explained_to_the_assistant(
 def test_the_rules_for_company_knowledge_are_in_one_skill_only() -> None:
     skills = SKILLS_DIR / "flow-steward-operator" / "skills"
     knowledge = (skills / "flow-steward-company-knowledge" / "SKILL.md").read_text(encoding="utf-8")
+    loading = (skills / "flow-steward-load-knowledge" / "SKILL.md").read_text(encoding="utf-8")
     building = (skills / "flow-steward-workflow-authoring" / "SKILL.md").read_text(encoding="utf-8")
-    for tool in (
-        "knowledge_save_draft",
-        "knowledge_add_file",
-        "knowledge_file",
-        "knowledge_publish",
-    ):
+    for tool in ("knowledge_save_draft", "knowledge_publish"):
         assert f"`{tool}" in knowledge
         assert f"`{tool}" not in building
+    for tool in ("knowledge_add_file", "knowledge_upload_link", "knowledge_load_file"):
+        assert f"`{tool}" in loading
+        assert f"`{tool}" not in knowledge + building
+    assert "`flow-steward-load-knowledge` skill" in knowledge
+    assert "`flow-steward-company-knowledge` skill" in loading
     assert "`flow-steward-company-knowledge` skill" in building
     assert "`flow-steward-workflow-authoring`" in knowledge
-    order = ["**Choose.**", "**Show the plan**", "**Try 5 to 10 rows**", "**Wait**", "**Compare"]
-    assert [knowledge.index(step) for step in order] == sorted(map(knowledge.index, order))
+    assert "`flow-steward-workflow-authoring` skill" in loading
+    order = ["## 1. Look and agree", "## 2. Store", "## 4. Try 5 to 10", "## 5. Load the rest"]
+    order += ["## 6. Compare"]
+    assert [loading.index(step) for step in order] == sorted(map(loading.index, order))

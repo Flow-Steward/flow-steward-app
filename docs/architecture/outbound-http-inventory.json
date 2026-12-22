@@ -16,6 +16,7 @@
     "core/application/extensions/lifecycle.py|_open_url_no_redirect|open_pinned_url": {"count": 1, "owner": "no_retry_control_exchange"},
     "core/application/extensions/remote_runtime_protocol_v2.py|_open_url_no_redirect|open_pinned_url": {"count": 1, "owner": "orchestrator"},
     "core/application/extensions/service_support.py|_http_probe|open_pinned_url": {"count": 1, "owner": "no_retry_control_exchange"},
+    "core/application/knowledge_base/uploads.py|fetch_remote|open_pinned_url": {"count": 1, "owner": "no_retry_control_exchange"},
     "core/application/external_agents/reference_worker.py|_default_transport|urlopen": {"count": 1, "owner": "orchestrator"},
     "core/application/jobs/ops_health_snapshot_runtime.py|fetch_service_health|get": {"count": 1, "owner": "no_retry_control_exchange"},
     "core/application/management/mcp_connector_http.py|_json_rpc_post_with_metadata|open_pinned_url": {"count": 1, "owner": "no_retry_control_exchange"},

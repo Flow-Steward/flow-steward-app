@@ -160,6 +160,8 @@ class CardType:
     base_id: str = ""
     revision: int = 0
     card_count: int = 0
+    #: Proposed with a draft (proposals.py); no published card can have it yet.
+    proposed: bool = False
 
     @property
     def fields(self) -> tuple[TypeField, ...]:
@@ -204,6 +206,10 @@ class TypeSet:
     def __iter__(self):
         return iter(self._by_id.values())
 
+    def propose(self, types: Iterable[CardType]) -> None:
+        """Let the cards of one draft have types that nobody confirmed yet."""
+        self._by_id |= {item.id: item for item in types}
+
     def get(self, type_id: Any) -> CardType | None:
         return self._by_id.get(str(type_id)) if type_id else None
 
@@ -225,6 +231,14 @@ class TypeSet:
             "entity_type": card_type.name if card_type else "",
             "fields": visible_values(card_type, row.get("fields_jsonb")),
         }
+
+
+def no_such_type(types: TypeSet) -> str:
+    """What to do about a type the base does not have, for whoever named it."""
+    return (
+        f"This base has no such type. Types: {types.names()}. "
+        "When none fits, propose a new one in proposals.types"
+    )
 
 
 def load_type(row: Row) -> CardType:

@@ -1,17 +1,18 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { DsAlert, DsBadge, DsPageHeader, DsTable, PageContainer, type DsTableColumn } from "@/components/shared/design-system";
 import { PageLoadingState } from "@/components/shared/page-loading-state";
 import { Button } from "@/components/ui/button";
 import { FileDropzone } from "@/components/workflow-inputs/file-dropzone";
 import { useI18n } from "@/lib/i18n/useI18n";
-import { fetchBase, importSystem, type FolderProblem, type ImportedCard, type SystemImport } from "@/pages/knowledge-base/api";
+import { fetchBase, importSystem, loadCardsFile, type FolderProblem, type ImportedCard, type SystemImport } from "@/pages/knowledge-base/api";
 import { ManifestFacts } from "@/pages/knowledge-base/card-content";
 import { describedTypes } from "@/pages/knowledge-base/standard-model";
-import { basePath, draftPath, errorText } from "@/pages/knowledge-base/labels";
-import { readArchive, readFolder, type ChosenFolder } from "@/pages/knowledge-base/system-folder";
+import { basePath, draftPath, errorText, filesPath } from "@/pages/knowledge-base/labels";
+import { LoadRequest } from "@/pages/knowledge-base/load-request";
+import { fileUse, readArchive, readFolder, type ChosenFolder } from "@/pages/knowledge-base/system-folder";
 
 import "@/pages/knowledge-base/knowledge-base.css";
 
@@ -91,12 +92,16 @@ function Preview({ result, typeName }: Readonly<{ result: SystemImport; typeName
   );
 }
 
-/** The folder of a system description becomes a draft. Nothing is saved before it was shown. */
+/** The one window for files of a base: a file of prepared cards becomes a draft at once, and the
+ * folder of a system description after it was shown. Nothing is published here. */
 export function KnowledgeSystemImportPage() {
   const { t } = useI18n();
   const { baseId = "" } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const [params] = useSearchParams();
+  const draftId = params.get("draft") ?? "";
+  const [original, setOriginal] = useState("");
   const [chosen, setChosen] = useState<ChosenFolder | null>(null);
   const base = useQuery({ queryKey: ["knowledge", "base", baseId], queryFn: () => fetchBase(baseId), retry: false });
   const check = useMutation({
@@ -104,6 +109,14 @@ export function KnowledgeSystemImportPage() {
       const next = await read;
       setChosen(next);
       return importSystem(baseId, next.folder, false);
+    },
+  });
+  const load = useMutation({
+    mutationFn: (file: File) => loadCardsFile(baseId, file, draftId),
+    onSuccess: async (loaded) => {
+      if (!loaded.draft_id) return;
+      await queryClient.invalidateQueries({ queryKey: ["knowledge"], refetchType: "none" });
+      await navigate(draftPath(baseId, loaded.draft_id));
     },
   });
   const save = useMutation({
@@ -115,43 +128,76 @@ export function KnowledgeSystemImportPage() {
   });
   if (base.isPending) return <PageLoadingState label={t("react.knowledge.loading_base", "Opening the knowledge base")} />;
   if (!base.data) return <PageContainer width="wide"><DsAlert title={errorText(base.error, t)} tone="danger" /></PageContainer>;
-  const read = (next: Promise<ChosenFolder>) => {
+  const described = Boolean(base.data.system) && !draftId;
+  const start = () => {
+    setOriginal("");
     setChosen(null);
     save.reset();
+    check.reset();
+    load.reset();
+  };
+  const read = (next: Promise<ChosenFolder>) => {
+    start();
     check.mutate(next);
+  };
+  const take = (file: File) => {
+    start();
+    const use = fileUse(file);
+    if (use === "archive" && described) check.mutate(readArchive(file));
+    else if (use === "document") setOriginal(file.name);
+    else load.mutate(file);
   };
   const result = check.isSuccess ? check.data : null;
   const names = new Map(describedTypes(base.data).map((type) => [type.type, type.name]));
   const errors = result?.problems.filter((problem) => problem.level === "error") ?? [];
   const warnings = result?.problems.filter((problem) => problem.level === "warning") ?? [];
-  const label = t("react.knowledge.import_choose", "Folder or ZIP file of the description");
+  const label = described ? t("react.knowledge.import_choose", "Folder or ZIP file of the description") : t("react.knowledge.load_choose", "File of prepared cards");
+  const busy = check.isPending || save.isPending || load.isPending;
+  let detail = t("react.knowledge.load_detail", "Your assistant reads the original and prepares this file: text with one card in each line. It is checked line by line and becomes a draft. Nothing is published.");
+  if (described) detail = t("react.knowledge.import_detail", "Choose the folder that the skill “flow-steward-describe-system” wrote. It is checked first, and you see what would change. Nothing is published.");
+  if (draftId) detail = t("react.knowledge.load_corrected_detail", "Choose the file with the corrected lines. They are added to the same draft.");
   return (
     <PageContainer className="fs-page-sections" width="wide">
       <DsPageHeader
-        description={t("react.knowledge.import_detail", "Choose the folder that the skill “flow-steward-describe-system” wrote. It is checked first, and you see what would change. Nothing is published.")}
+        description={detail}
         eyebrow={base.data.name}
-        title={t("react.knowledge.import_system", "Import a system description")}
+        title={described ? t("react.knowledge.import_system", "Import a system description") : t("react.knowledge.load_file", "Load a file")}
       />
-      {base.data.system ? (
-        <section className="fs-card">
-          <div className="fs-card-body">
-            <FileDropzone
-              ariaLabel={label}
-              disabled={check.isPending || save.isPending}
-              files={[]}
-              hint={t("react.knowledge.import_hint", "A ZIP file, or the folder with system-knowledge.yaml and cards")}
-              multiple={false}
-              onFiles={([file]) => file && read(readArchive(file))}
-              onFolder={(files) => read(readFolder(files))}
-            />
-            <p aria-live="polite" className="fs-knowledge-meta">
-              {check.isPending ? t("react.knowledge.checking", "Checking…") : null}
-              {!check.isPending && chosen ? t("react.knowledge.import_chosen", "Chosen: {name}", { name: chosen.name }) : null}
-            </p>
-          </div>
-        </section>
-      ) : <DsAlert title={t("react.knowledge.import_other_kind", "This knowledge base does not hold a system description. Create one of the kind “System description”.")} tone="warning" />}
+      <section className="fs-card">
+        <div className="fs-card-body">
+          <FileDropzone
+            ariaLabel={label}
+            disabled={busy}
+            files={[]}
+            hint={described ? t("react.knowledge.import_hint", "A ZIP file, or the folder with system-knowledge.yaml and cards") : t("react.knowledge.load_hint", "A text file such as cards.jsonl, up to 10,000 cards and 50 MB")}
+            multiple={false}
+            onFiles={([file]) => file && take(file)}
+            onFolder={described ? (files) => read(readFolder(files)) : undefined}
+          />
+          <p aria-live="polite" className="fs-knowledge-meta">
+            {check.isPending || load.isPending ? t("react.knowledge.checking", "Checking…") : null}
+            {!check.isPending && chosen ? t("react.knowledge.import_chosen", "Chosen: {name}", { name: chosen.name }) : null}
+          </p>
+        </div>
+      </section>
       {check.isError ? <DsAlert title={errorText(check.error, t)} tone="danger" /> : null}
+      {load.isError ? <DsAlert title={errorText(load.error, t)} tone="danger" /> : null}
+      {load.isSuccess && !load.data.draft_id ? <DsAlert title={t("react.knowledge.import_nothing", "The knowledge base already says the same. There is nothing to save.")} tone="success" /> : null}
+      {original ? (
+        <DsAlert title={t("react.knowledge.load_original", "“{name}” is an original document", { name: original })} tone="warning">
+          <p>
+            {t("react.knowledge.load_original_detail", "Flow Steward does not make cards of it by itself. Give it to your assistant with the request below, and keep it here for the sources of the cards.")}{" "}
+            <Link className="fs-link" to={filesPath(baseId)}>{t("react.knowledge.open_documents", "Open Documents")}</Link>
+          </p>
+        </DsAlert>
+      ) : null}
+      {described || draftId ? null : (
+        <LoadRequest
+          detail={t("react.knowledge.load_request_detail", "Attach the price list, contract or scan to ChatGPT or Claude connected to Flow Steward, and send this request. The assistant hands the cards over itself, or gives you the file for this page.")}
+          name={base.data.name}
+          title={t("react.knowledge.load_by_assistant", "Let your assistant prepare the cards")}
+        />
+      )}
       {errors.length ? (
         <>
           <DsAlert title={t("react.knowledge.import_errors", "The description has errors, so it cannot be imported yet")} tone="danger">

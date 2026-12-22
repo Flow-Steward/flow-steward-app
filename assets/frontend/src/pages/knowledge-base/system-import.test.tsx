@@ -80,7 +80,7 @@ describe("import of a system description", () => {
       "GET /b1": systemBase,
       "GET ": basesView(true),
       "POST /b1/import": (body: Record<string, unknown>) => (body.save ? { ...checked, draft_id: "d1" } : checked),
-      "GET /b1/drafts/d1": { id: "d1", base_id: "b1", base_name: "Services", status: "open", revision: 1, author: "admin", arrived_via: "import", comment: "", updated_at: "2026-12-22T09:00:00Z", can_publish: true, cards: [], proposals: { relation_kinds: [] } },
+      "GET /b1/drafts/d1": { id: "d1", base_id: "b1", base_name: "Services", status: "open", revision: 1, author: "admin", arrived_via: "import", comment: "", updated_at: "2026-12-22T09:00:00Z", can_publish: true, card_count: 0, batch: null, next_after: null, cards: [], proposals: { relation_kinds: [], types: [] } },
     });
     const router = open("/knowledge/b1/import", "admin");
     await user.upload(await screen.findByLabelText("choose a folder"), FOLDER);

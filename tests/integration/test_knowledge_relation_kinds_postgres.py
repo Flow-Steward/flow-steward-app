@@ -126,7 +126,8 @@ def test_a_proposed_kind_is_decided_before_publication(database, instead) -> Non
         database.session, ADMIN, base, draft.draft_id, proposed["kind"], replace_with=instead
     )
     assert get_draft(database.session, ADMIN, base, draft.draft_id)["proposals"] == {
-        "relation_kinds": []
+        "relation_kinds": [],
+        "types": [],
     }
     publication.publish(database.session, ADMIN, base, draft.draft_id, decided["revision"])
     assert database.query("SELECT kind FROM knowledge_relations") == [

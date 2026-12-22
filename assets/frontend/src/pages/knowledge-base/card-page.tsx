@@ -197,6 +197,11 @@ export function KnowledgeCardPage() {
           {card.standard?.absent === "kept" ? <CatalogFact term={t("react.knowledge.in_the_system", "In the system")}>{absentLabel("kept", t)}</CatalogFact> : null}
           <FieldFacts type={base.data?.types.find((type) => type.id === card.type_id)} values={card.fields} />
           <CatalogFact term={t("react.knowledge.owner", "Responsible person")}>{card.owner_name || "—"}</CatalogFact>
+          {card.updated_by ? (
+            <CatalogFact term={t("react.knowledge.updated_by_workflow", "Kept up to date by")}>
+              {permissions.has("knowledge.draft") ? <Link className="fs-link" to={`/registry/workflows/${encodeURIComponent(card.updated_by.workflow_id)}`}>{card.updated_by.name}</Link> : card.updated_by.name}
+            </CatalogFact>
+          ) : null}
           <LinkedCards card={card} />
           {card.workflows.map((workflow) => (
             <CatalogFact key={workflow.workflow_id} term={t("react.knowledge.about_workflow", "Workflow it explains")}>

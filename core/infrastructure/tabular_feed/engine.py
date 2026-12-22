@@ -98,6 +98,7 @@ from core.infrastructure.tabular_feed.engine_snapshots import (
     injected_snapshot_repository,
 )
 from core.infrastructure.tabular_feed.readers import (
+    FeedReadError,
     _format_from_meta,
 )
 from core.infrastructure.tabular_feed.relational import _apply_relational
@@ -116,10 +117,6 @@ _FORMAT_LABELS = {
     "xlsx": "XLSX",
 }
 _READ_FAILURE_DETAIL_CHARS = 300
-
-
-class FeedReadError(Exception):
-    """The input file could not be parsed in the format it was read as."""
 
 
 @contextlib.contextmanager

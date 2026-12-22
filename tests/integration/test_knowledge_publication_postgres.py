@@ -26,7 +26,7 @@ from tests.unit.knowledge_base.knowledge_world import ACCOUNT, OTHER_ACCOUNT, US
 
 pytestmark = pytest.mark.integration
 
-MIGRATIONS = sorted((ROOT / "db/migrations").glob("20261222*_knowledge_*.sql"))
+MIGRATIONS = sorted((ROOT / "db/migrations").glob("*_knowledge_*.sql"))
 ADMIN, OPERATOR, VIEWER = (person(name) for name in ("anna", "oleg", "vera"))
 STRANGER = person("anna", account=OTHER_ACCOUNT)
 
@@ -81,7 +81,7 @@ def test_migration_creates_the_baseline_objects(database) -> None:
         read = lambda: [conn.execute(q).fetchall() for q in (describe, indexes, constraints)]  # noqa: E731
         before = read()
         tables = sorted({row[0] for row in before[0]})
-        assert len(tables) == 21
+        assert len(tables) == 26
         conn.execute(f"DROP TABLE {', '.join(tables)} CASCADE")
         for path in MIGRATIONS:
             if "permissions" not in path.name:

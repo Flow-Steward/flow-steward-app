@@ -74,6 +74,8 @@ PUBLIC_WEBHOOK_PATH_PREFIXES = (
     # The original of a knowledge card, opened by a short-lived one-time link that an
     # assistant gave to its user (ADR 0086). The link itself is the permission.
     "/api/knowledge-files/",
+    # The same the other way: one file for one base, from an assistant with a terminal.
+    "/api/knowledge-uploads/",
 )
 
 PUBLIC_FRONTEND_PATH_PREFIXES = ("/app",)

@@ -7,6 +7,7 @@ import csv
 import io
 import os
 import tempfile
+import zipfile
 from collections.abc import Callable
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -114,6 +115,10 @@ def _parse_rows(body: bytes, meta: dict[str, Any], options: dict[str, Any]) -> d
     }
 
 
+class FeedReadError(Exception):
+    """The input file could not be parsed in the format it was read as."""
+
+
 def _format_from_meta(meta: dict[str, Any], options: dict[str, Any]) -> str:
     explicit = _text(options.get("format")).lower()
     if explicit:
@@ -218,12 +223,16 @@ def _dataframe_from_artifact_path(
     elif fmt == "xlsx":
         import openpyxl
 
-        workbook = openpyxl.load_workbook(
-            path,
-            read_only=True,
-            data_only=True,
-            keep_links=False,
-        )
+        try:
+            workbook = openpyxl.load_workbook(
+                path,
+                read_only=True,
+                data_only=True,
+                keep_links=False,
+            )
+        except (zipfile.BadZipFile, KeyError) as exc:
+            # No archive at all, or an archive that holds no workbook.
+            raise FeedReadError("Could not read the XLSX file: it is no Excel workbook") from exc
         try:
             sheet_name = _text(options.get("sheet")) or _text(options.get("sheet_name"))
             sheet = workbook[sheet_name] if sheet_name else workbook.worksheets[0]
