@@ -34,7 +34,7 @@ import {
   type Person,
 } from "@/pages/knowledge-base/api";
 import { FieldCell } from "@/pages/knowledge-base/card-fields";
-import { GENERAL_FILTERS, filterFields, filterRequest, typeOptions, withType } from "@/pages/knowledge-base/card-filters";
+import { GENERAL_FILTERS, filterFields, filterRequest, typeOptions, useTagHints, withType } from "@/pages/knowledge-base/card-filters";
 import { cardPath, errorText, noticeLabel } from "@/pages/knowledge-base/labels";
 
 const GENERAL_COLUMNS = ["categories", "owner", "review_by", "updated"];
@@ -83,7 +83,8 @@ export function CardTable({ base, linked, people }: Readonly<{ base: KnowledgeBa
   const [chosenSort, setSort] = useState<DsTableSort | null>(null);
   const sort = chosenSort ?? sortOf(type?.list.sort ?? "title");
   const columns = useCardColumns(base, type);
-  const fields = filterFields(base, type, type?.list.filters ?? GENERAL_FILTERS, people, t);
+  const hints = useTagHints(base);
+  const fields = filterFields(hints.base, type, type?.list.filters ?? GENERAL_FILTERS, people, t, hints.onSearch);
   const request = { ...filterRequest(fields, filters), entity_type: chosenType, text: filters.text ?? "", ...(linked ? { linked_to: linked.card_id, link_kind: linked.kinds, link_hops: String(linked.hops) } : {}), sort: `${sort.direction === "desc" ? "-" : ""}${sort.key}` };
   const query = useInfiniteQuery({
     queryKey: ["knowledge", "base", base.id, "cards", request],

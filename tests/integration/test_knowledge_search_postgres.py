@@ -336,8 +336,11 @@ def test_filters_and_facets(database) -> None:
     assert listed(review="due") == {rome}
     assert listed(owner_user_id=USERS["anna"][0]) in ({rome, paris}, set())
     described = describe_base(database.session, VIEWER, base)
-    assert described["categories"] == ["Trips", "Trips / Italy"]
-    assert (described["tags"], [t["name"] for t in described["types"]]) == (["Sun"], ["Trip"])
+    # Rome counts for the branch above its own too.
+    tree = [{"name": "Trips", "cards": 2}, {"name": "Trips / Italy", "cards": 1}]
+    assert (described["categories"], described["more_categories"]) == (tree, 0)
+    assert (described["tags"], described["more_tags"]) == ([{"name": "Sun", "cards": 1}], 0)
+    assert [item["name"] for item in described["types"]] == ["Trip"]
 
 
 def test_a_closed_read_that_cannot_be_recorded_returns_nothing(database) -> None:

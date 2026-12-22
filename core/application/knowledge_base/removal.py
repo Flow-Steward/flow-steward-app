@@ -93,6 +93,7 @@ def erase_card(
                 forget_file(storage, scope, base_id, row["file_id"])
         storage.delete_card_from_drafts(card_id)
         storage.delete_card(card_id)
+        storage.forget_words(base_id)
     return {"card_id": card_id, "status": "erased"}
 
 

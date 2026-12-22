@@ -9,9 +9,15 @@ text with "ar" and "su" in it.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator, Sequence
+from itertools import combinations
+from math import ceil, comb
 
 MAX_QUERY = 500
 MAX_WORDS = 24
+#: A question of so many words is asked for one word less at a time, a longer one in thirds.
+_EVERY_STEP = 8
+_MAX_COMBINATIONS = 70
 
 _WORD = re.compile(r"[^\W_]+(?:[-./'’][^\W_]+)*")
 
@@ -69,4 +75,36 @@ def is_stop_word(language: str, word: str) -> bool:
     return words is not None and (word in words or (len(word) == 1 and word.isalpha()))
 
 
-__all__ = ["MAX_QUERY", "STOP_WORDS", "is_stop_word", "query_words"]
+def steps(words: int, min_share: float) -> Iterator[int]:
+    """How many of the words a passage must have: all of them first, then fewer."""
+    if not words:
+        return
+    least = max(1, ceil(words * min_share))
+    size = 1 if words <= _EVERY_STEP else ceil((words - least) / 2) or 1
+    yield from range(words, least, -size)
+    yield least
+
+
+def at_least(terms: Sequence[str], needed: int) -> str:
+    """A text query for the passages that have at least so many of the terms.
+
+    It names every combination while they are few. Otherwise it may let others through:
+    whoever has ``needed`` of the terms has some of any that are left when fewer than so
+    many are put aside. The shortest words are put aside, because they are the most common.
+    """
+    kept, held = list(terms), needed
+    if comb(len(kept), held) > _MAX_COMBINATIONS:
+        held = max(
+            size
+            for size in range(1, needed + 1)
+            if size == 1 or comb(len(terms) - needed + size, size) <= _MAX_COMBINATIONS
+        )
+        longest = sorted(kept, key=len, reverse=True)[: len(terms) - needed + held]
+        kept = [term for term in terms if term in longest]
+    return " | ".join(
+        "(" + " & ".join(f"({term})" for term in chosen) + ")"
+        for chosen in combinations(kept, held)
+    )
+
+
+__all__ = ["MAX_QUERY", "STOP_WORDS", "at_least", "is_stop_word", "query_words", "steps"]

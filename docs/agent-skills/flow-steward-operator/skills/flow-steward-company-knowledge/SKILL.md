@@ -45,6 +45,9 @@ all of them. `knowledge_get(base_id)` shows the types of the base and the keys o
 then `knowledge_list(base_id, entity_type, fields, sort)` returns every match. `total` is exact;
 follow `next_cursor` until you have them all, or say how many you show.
 
+The categories and tags of a large base are not all listed: `more_categories` and `more_tags`
+count the rest. Try one the user names as a filter before you say that there is none.
+
 `knowledge_list()` without a base lists the bases and what each holds. `text`, `category` and `tag`
 narrow a list too, and `needs_review=true` answers "what should be checked?".
 

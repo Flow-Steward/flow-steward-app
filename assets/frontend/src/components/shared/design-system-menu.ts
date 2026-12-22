@@ -6,7 +6,12 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 
 /** `icon` is a small mark drawn before the label (an extension's logo tile). */
-export type DsOption = { value: string; label: string; description?: string; disabled?: boolean; icon?: ReactNode };
+export type DsOption = { value: string; label: string; description?: string; disabled?: boolean; icon?: ReactNode;
+  /** Its level in a tree, whose options come branch by branch. */
+  depth?: number;
+  /** How many records it stands for. */
+  count?: number;
+};
 
 export function createActiveIndexMover(
   optionCount: number,

@@ -1481,7 +1481,14 @@ return with the field or the type.
 
 **Narrowing.** The search inside a base takes a type, a category with its
 subcategories, tags and field values. Only the cards that fit are searched, by
-words and by meaning.
+words and by meaning. Categories are offered as a tree with the number of cards in
+every branch, and the most used tags first; type to find another tag.
+
+**Large catalogues.** Give a base of goods or offers the kind **Catalogue**. A search
+over all bases then looks in catalogues and in the other bases apart, and keeps places
+among the first five for the other cards it found, so that a thousand paints do not hide
+the rule about returning one. An assistant that opens a large base gets its 300 upper
+categories and its 100 most used tags, with the number of those that are missing.
 
 **Kinds of links.** A card can be linked to a card in any base. Four kinds are
 built in: *Applies to*, *Part of*, *Contradicts* and *Related*. An administrator

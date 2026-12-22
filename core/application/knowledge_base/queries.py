@@ -18,7 +18,12 @@ from core.application.knowledge_base.computed_relations import computed_links, l
 from core.application.knowledge_base.drafts import linked_workflows, visible_content
 from core.application.knowledge_base.file_sources import SourceFiles
 from core.application.knowledge_base.following import linked_view, narrow_to_linked
-from core.application.knowledge_base.models import BaseKind, card_notices, is_uuid
+from core.application.knowledge_base.models import (
+    CATEGORY_SEPARATOR,
+    BaseKind,
+    card_notices,
+    is_uuid,
+)
 from core.application.knowledge_base.narrowing import (
     LIST_FILTER_NAMES,
     parse_filter,
@@ -50,6 +55,9 @@ from core.application.management.scope import ScopeContext
 DEFAULT_PAGE = 50
 MAX_PAGE = 200
 SUMMARY = 280
+#: What the description of a base lists of its categories and tags.
+MAX_CATEGORIES = 300
+MAX_TAGS = 100
 
 
 def today() -> date:
@@ -260,18 +268,23 @@ def _list_item(
 
 
 def describe_base(session: StorageSession, scope: ScopeContext, base_id: str) -> dict[str, Any]:
-    """The base with its types and the categories and tags its cards use. This is what an
-    assistant reads before it fills or filters cards."""
+    """The base with its types and the categories and tags its cards use most. This is what
+    an assistant reads before it fills or filters cards."""
     action = Action.MANAGE if is_manager(scope) else Action.READ
     with session() as storage:
         base, _allowed = open_base(storage, scope, base_id, action)
-        facets = storage.facets(base_id)
+        branches, all_branches = storage.categories(base_id, limit=MAX_CATEGORIES)
+        tags, all_tags = storage.tags(base_id, "", limit=MAX_TAGS)
         types = TypeSet(storage.types(base_id))
         kinds = open_kinds(storage, scope)
         system = storage.system_card(base_id) if base["kind"] == BaseKind.SYSTEM else None
     view = {
         **base_view(base, scope),
-        **facets,
+        # A large catalogue has more than anyone reads: the rest is counted, not listed.
+        "categories": sorted(branches, key=lambda row: row["name"].split(CATEGORY_SEPARATOR)),
+        "more_categories": all_branches - len(branches),
+        "tags": tags,
+        "more_tags": all_tags - len(tags),
         "types": [item.view(manager=is_manager(scope)) for item in types],
         "relation_kinds": [kinds.view(kind) for kind in kinds.open()],
     }
@@ -296,6 +309,16 @@ def describe_base(session: StorageSession, scope: ScopeContext, base_id: str) ->
             for name, kind in KINDS.items()
         ]
     return view
+
+
+def find_tags(
+    session: StorageSession, scope: ScopeContext, base_id: str, text: str
+) -> dict[str, Any]:
+    """Tags of the base for someone who is typing one."""
+    with session() as storage:
+        open_base(storage, scope, base_id, Action.READ)
+        tags, total = storage.tags(base_id, " ".join(text.split()), limit=MAX_TAGS)
+    return {"tags": tags, "more_tags": total - len(tags)}
 
 
 def cards_about_workflow(
@@ -383,6 +406,7 @@ __all__ = [
     "card_history",
     "cards_about_workflow",
     "describe_base",
+    "find_tags",
     "get_card",
     "list_records",
     "list_withdrawn",

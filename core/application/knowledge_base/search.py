@@ -22,7 +22,12 @@ from core.application.knowledge_base.chunking import card_passages
 from core.application.knowledge_base.context import passage_with_neighbours
 from core.application.knowledge_base.file_sources import SourceFiles
 from core.application.knowledge_base.following import narrow_to_linked, pointed_to
-from core.application.knowledge_base.models import FieldError, card_notices, validation_failed
+from core.application.knowledge_base.models import (
+    BaseKind,
+    FieldError,
+    card_notices,
+    validation_failed,
+)
 from core.application.knowledge_base.narrowing import (
     SEARCH_FILTERS,
     CardFilter,
@@ -56,6 +61,9 @@ EXPANDED = 5
 #: given to it: at the end of the first five, and to no more than so many cards.
 SEVERAL = 2
 LIFTED = 2
+#: Beside a large catalogue so many of the first five are kept for other cards that were
+#: found, such as the rule about returns among a thousand paints.
+BESIDE_CATALOGUE = 2
 _RANK_OFFSET = 60
 _WEIGHTS = {"words": 1.0, "meaning": 1.0, "relation": 0.5}
 
@@ -96,7 +104,19 @@ def lift(
     return [*rest[:at], *lifted, *rest[at:]]
 
 
-def _warnings(vector: QueryVector, waiting: int) -> list[dict[str, str]]:
+def beside_catalogue(
+    ranked: Sequence[tuple[str, list[str]]], others: Collection[str]
+) -> list[tuple[str, list[str]]]:
+    """The ranking with some cards that are in no catalogue among the first five."""
+    held = sum(card_id in others for card_id, _signals in ranked[:EXPANDED])
+    kept = [item for item in ranked[EXPANDED:] if item[0] in others]
+    kept = kept[: max(0, BESIDE_CATALOGUE - held)]
+    rest = [item for item in ranked if item not in kept]
+    at = EXPANDED - len(kept)
+    return [*rest[:at], *kept, *rest[at:]]
+
+
+def _warnings(vector: QueryVector, waiting: bool) -> list[dict[str, str]]:
     codes = []
     if vector.state is SemanticState.OFF:
         codes.append("semantic_off")
@@ -136,36 +156,61 @@ def _find(
     question: str,
     vector: QueryVector,
     narrow: CardFilter,
-) -> tuple[list[tuple[str, list[str]]], dict[str, int], int]:
-    """The ranked cards, the passage that was hit in each, and how much is not indexed."""
-    passage: dict[str, int] = {}
-    signals: dict[str, Sequence[str]] = {}
-    where: dict[str, Any] = {
-        "account_id": account_id,
-        "audiences": audiences,
-        "base_ids": base_ids,
-        "narrow": narrow,
-    }
-    waiting = 0
-    if vector.vector is not None:
-        near = storage.search_vectors(
-            **where, vector=vector.vector, min_similarity=MIN_SIMILARITY, limit=CANDIDATES
+) -> tuple[list[tuple[str, list[str]]], dict[str, int], bool]:
+    """The ranked cards, the passage that was hit in each, and whether some text is not
+    indexed. Catalogues are searched apart from the other bases, so that a thousand similar
+    goods leave no other card without a place."""
+    near: list[Row] = []
+    words: list[Row] = []
+    others: set[str] = set()
+    waiting = False
+    asked = query_words(question)
+    for catalogue, group in _groups(storage, account_id, audiences, base_ids).items():
+        where: dict[str, Any] = {
+            "account_id": account_id,
+            "audiences": audiences,
+            "base_ids": group,
+            "narrow": narrow,
+        }
+        found = storage.search_words(
+            **where, words=asked, min_share=MIN_WORD_SHARE, limit=CANDIDATES
         )
-        signals["meaning"] = [row["card_id"] for row in near]
-        passage |= {row["card_id"]: row["ordinal"] for row in near}
-        waiting = int(storage.index_state(**where)["waiting"])
-    words = [
-        row
-        for row in storage.search_words(**where, words=query_words(question), limit=CANDIDATES)
-        if row["share"] >= MIN_WORD_SHARE
-    ]
-    signals["words"] = [row["card_id"] for row in words]
-    for row in words:
-        passage.setdefault(row["card_id"], row["ordinal"])
+        words += found
+        if vector.vector is not None:
+            meant = storage.search_vectors(
+                **where, vector=vector.vector, min_similarity=MIN_SIMILARITY, limit=CANDIDATES
+            )
+            near += meant
+            found = [*found, *meant]
+            waiting = waiting or storage.is_waiting(account_id, audiences, group)
+        if not catalogue:
+            others = {row["card_id"] for row in found}
+    near.sort(key=lambda row: -row["similarity"])
+    words.sort(key=lambda row: (-row["share"], -row["weight"], row["card_id"]))
+    signals: dict[str, Sequence[str]] = {
+        "meaning": [row["card_id"] for row in near],
+        "words": [row["card_id"] for row in words],
+    }
+    passage = {row["card_id"]: row["ordinal"] for row in (*words, *near)}
     best = [card_id for card_id, _signals in fuse(signals)[:EXPANDED]]
     pointed = _linked(storage, account_id, audiences, base_ids, narrow, best)
     signals["relation"] = list(pointed)
-    return lift(fuse(signals), pointed), passage, waiting
+    ranked = beside_catalogue(fuse(signals), others)
+    return lift(ranked, pointed), passage, waiting
+
+
+def _groups(
+    storage: KnowledgeStorage,
+    account_id: str,
+    audiences: Collection[str],
+    base_ids: Collection[str] | None,
+) -> dict[bool, list[str]]:
+    """The bases to search: the catalogues under ``True``, all others under ``False``."""
+    groups: dict[bool, list[str]] = {}
+    for base in storage.bases(account_id, audiences, archived=False):
+        if base_ids is None or base["id"] in base_ids:
+            groups.setdefault(base["kind"] == BaseKind.CATALOGUE, []).append(base["id"])
+    return groups
 
 
 def _columns(card_type: CardType | None, values: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -290,4 +335,12 @@ def search(
     }
 
 
-__all__ = ["DEFAULT_RESULTS", "MAX_RESULTS", "MIN_SIMILARITY", "MIN_WORD_SHARE", "fuse", "search"]
+__all__ = [
+    "DEFAULT_RESULTS",
+    "MAX_RESULTS",
+    "MIN_SIMILARITY",
+    "MIN_WORD_SHARE",
+    "beside_catalogue",
+    "fuse",
+    "search",
+]

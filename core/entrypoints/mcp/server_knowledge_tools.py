@@ -213,8 +213,10 @@ def knowledge_get(
     be published yet, and next_after is the after of the next part. In its batch, problems are
     the lines of a prepared file that still have errors. With base_id alone: the base's language, its types with their
     fields (key, name, kind, whether required, choices), the categories and tags its cards
-    already use, and relation_kinds, what a link between cards can mean. Read this before you
-    fill, list or narrow cards. In a card, relations are its links to other cards: direction
+    already use with the number of cards, and relation_kinds, what a link between cards can
+    mean. A large base has more of them than are listed: more_categories and more_tags say how
+    many are missing, so do not tell the user that such a category or tag does not exist. Read
+    this before you fill, list or narrow cards. In a card, relations are its links to other cards: direction
     out is written on this card, in on the other one. more_relations says how many there are
     when only the first are shown; its linked_to gives knowledge_list the rest. A source with
     a file_id is an original stored in the base: knowledge_file opens it. computed_relations

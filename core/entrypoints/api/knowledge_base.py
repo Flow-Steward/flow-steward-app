@@ -267,6 +267,10 @@ def create_api_knowledge_base_router(
     async def get_base(request: Request, base_id: str):
         return await answer(request, queries.describe_base, base_id)
 
+    @router.get(_BASE + "/tags")
+    async def find_tags(request: Request, base_id: str, text: str = Query("", max_length=100)):
+        return await answer(request, queries.find_tags, base_id, text)
+
     @router.patch(_BASE)
     async def update_base(request: Request, base_id: str, body: dict[str, Any]):
         return await answer(request, bases.update_base, base_id, body)

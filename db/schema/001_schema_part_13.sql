@@ -122,6 +122,24 @@ CREATE INDEX idx_knowledge_card_revisions_snapshot
 CREATE INDEX idx_knowledge_card_revisions_type
     ON public.knowledge_card_revisions (type_id) WHERE type_id IS NOT NULL;
 
+-- The tags of a card and every branch its categories are in, for the filters of lists and
+-- search: "Paints" finds what is in "Paints / Metal" too.
+CREATE FUNCTION public.knowledge_card_labels(content jsonb) RETURNS text[]
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    AS $$
+    SELECT ARRAY(
+        SELECT 'category:' || lower(array_to_string(parts[1:depth], ' / '))
+          FROM jsonb_array_elements_text(content -> 'categories') AS category(path)
+         CROSS JOIN LATERAL string_to_array(category.path, ' / ') AS parts
+         CROSS JOIN LATERAL generate_series(1, cardinality(parts)) AS depth
+         UNION
+        SELECT 'tag:' || lower(tag)
+          FROM jsonb_array_elements_text(content -> 'tags') AS item(tag))
+$$;
+
+CREATE INDEX idx_knowledge_card_revisions_labels
+    ON public.knowledge_card_revisions USING gin (public.knowledge_card_labels(content_jsonb));
+
 -- Kinds of links a company defined itself (ADR 0086 section 5). They belong to the account,
 -- because a link may lead to another base.
 CREATE TABLE public.knowledge_relation_kinds (
@@ -291,14 +309,25 @@ CREATE TABLE public.knowledge_passages (
         REFERENCES public.knowledge_card_revisions(card_id, revision) ON DELETE CASCADE
 );
 
-CREATE INDEX idx_knowledge_passages_words_language ON public.knowledge_passages USING gin (words_language);
-CREATE INDEX idx_knowledge_passages_words_plain ON public.knowledge_passages USING gin (words_plain);
-CREATE INDEX idx_knowledge_passages_body_trgm ON public.knowledge_passages USING gin (body public.gin_trgm_ops);
+-- Both forms of the words in one index, so that PostgreSQL finds the passages with several
+-- words of a question without reading those with only one.
+CREATE INDEX idx_knowledge_passages_words
+    ON public.knowledge_passages USING gin ((words_language || words_plain));
 CREATE INDEX idx_knowledge_passages_embedding
     ON public.knowledge_passages USING hnsw (embedding public.vector_cosine_ops);
 CREATE INDEX idx_knowledge_passages_base ON public.knowledge_passages (base_id);
 CREATE INDEX idx_knowledge_passages_unindexed
     ON public.knowledge_passages (embedding_retry_at) WHERE embedding IS NULL;
+
+-- The words a base uses. A misspelt word is compared with these and not with every text.
+CREATE TABLE public.knowledge_words (
+    base_id uuid NOT NULL REFERENCES public.knowledge_bases(id) ON DELETE CASCADE,
+    word text NOT NULL,
+    PRIMARY KEY (base_id, word)
+);
+
+CREATE INDEX idx_knowledge_words_similar
+    ON public.knowledge_words USING gin (word public.gin_trgm_ops);
 
 -- A reader's report that a published card is wrong.
 CREATE TABLE public.knowledge_card_reports (

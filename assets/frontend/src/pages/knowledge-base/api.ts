@@ -153,9 +153,16 @@ export type KnowledgeBase = {
   warnings?: string[];
 };
 
+/** A category or a tag with the number of cards that have it. */
+export type CountedLabel = { name: string; cards: number };
+
 export type KnowledgeBaseDetail = KnowledgeBase & {
-  categories: string[];
-  tags: string[];
+  /** The tree, every branch after the one it belongs to. */
+  categories: CountedLabel[];
+  more_categories: number;
+  /** The most used ones. */
+  tags: CountedLabel[];
+  more_tags: number;
   types: CardType[];
   relation_kinds: RelationKind[];
   system?: SystemDescription;
@@ -530,6 +537,7 @@ const ofDraft = (baseId: string, draftId: string) => `${of(baseId)}/drafts/${enc
 
 export const fetchBases = (archived = false) => fetchJson<BasesView>(`${ROOT}${archived ? "?archived=true" : ""}`);
 export const fetchBase = (baseId: string) => fetchJson<KnowledgeBaseDetail>(`${ROOT}${of(baseId)}`);
+export const fetchTags = (baseId: string, text: string) => fetchJson<{ tags: CountedLabel[]; more_tags: number }>(`${ROOT}${of(baseId)}/tags?${new URLSearchParams({ text })}`);
 export const createBase = (values: Record<string, unknown>) => send<KnowledgeBase>("POST", "", values);
 export const updateBase = (baseId: string, values: Record<string, unknown>) => send<KnowledgeBase>("PATCH", of(baseId), values);
 /** A workflow with a step that names the base. */

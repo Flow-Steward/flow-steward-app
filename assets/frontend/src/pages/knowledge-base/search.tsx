@@ -8,7 +8,7 @@ import { DsSearchInput } from "@/components/ui/search-input";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { searchKnowledge, type KnowledgeBaseDetail, type LinkedTo, type SearchAnswer, type SearchHit } from "@/pages/knowledge-base/api";
 import { FieldCell } from "@/pages/knowledge-base/card-fields";
-import { filterRequest, searchFilterFields, withType, type FilterValues } from "@/pages/knowledge-base/card-filters";
+import { filterRequest, searchFilterFields, useTagHints, withType, type FilterValues } from "@/pages/knowledge-base/card-filters";
 import { errorText, noticeLabel } from "@/pages/knowledge-base/labels";
 
 function Hit({ hit, showBase }: Readonly<{ hit: SearchHit; showBase: boolean }>) {
@@ -36,7 +36,8 @@ export function KnowledgeSearch({ base, linked = null }: Readonly<{ base?: Knowl
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<FilterValues>({});
-  const fields = base ? searchFilterFields(base, base.types.find((type) => type.id === filters.entity_type), t) : [];
+  const hints = useTagHints(base);
+  const fields = base && hints.base ? searchFilterFields(hints.base, base.types.find((type) => type.id === filters.entity_type), t, hints.onSearch) : [];
   const search = useMutation<SearchAnswer, Error, string>({ mutationFn: (text) => searchKnowledge(text, base?.id, filterRequest(fields, filters), linked) });
   const answer = search.data;
   const warned = (code: string) => answer?.warnings.some((warning) => warning.code === code);

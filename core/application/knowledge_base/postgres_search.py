@@ -6,102 +6,13 @@ only: access is part of the query, so a closed card never leaves the database.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
-from typing import Any
+from collections.abc import Collection, Sequence
 
-from core.application.knowledge_base.models import LANGUAGES
-from core.application.knowledge_base.narrowing import CardFilter, CardSort, FieldFilter
-from core.application.knowledge_base.postgres_catalog import CatalogStorage
+from core.application.knowledge_base.models import CATEGORY_SEPARATOR
+from core.application.knowledge_base.narrowing import CardFilter, CardSort
+from core.application.knowledge_base.postgres_narrowing import READABLE, narrow_sql, sort_key
+from core.application.knowledge_base.postgres_words import WordStorage
 from core.application.knowledge_base.storage import Row
-from core.application.knowledge_base.words import is_stop_word
-
-#: How alike a misspelt word and a word of the text must be.
-WORD_SIMILARITY = 0.7
-
-#: Sort keys as text, so that one comparison continues any list from any row.
-_SORT_KEYS: dict[str, str] = {
-    "title": "lower(r.content_jsonb ->> 'title')",
-    "updated": "to_char(r.published_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US')",
-    "review_by": "COALESCE(NULLIF(r.content_jsonb ->> 'review_by', ''), '9999-12-31')",
-}
-#: The value of one field. The key is a parameter: a definition never becomes SQL.
-_VALUE = "(r.fields_jsonb ->> %({name}_key)s::text)"
-#: The type is checked by the value itself, because PostgreSQL may compute this for a card
-#: of another type before it applies the filter by type.
-_NUMBER = (
-    "(CASE WHEN jsonb_typeof(r.fields_jsonb -> %({name}_key)s::text) = 'number' "
-    "THEN (r.fields_jsonb ->> %({name}_key)s::text)::numeric END)"
-)
-
-
-def _sort_key(sort: CardSort) -> tuple[str, str, dict[str, Any]]:
-    """(expression, the type the last value is compared as, parameters). A card without
-    the value comes last in both directions."""
-    if not sort.field:
-        return _SORT_KEYS[sort.name], "text", {}
-    params = {"sort_key": sort.field}
-    if sort.numeric:
-        end = "-Infinity" if sort.descending else "Infinity"
-        return f"COALESCE({_NUMBER.format(name='sort')}, '{end}'::numeric)", "numeric", params
-    value = f"NULLIF({_VALUE.format(name='sort')}, '')"
-    present, absent = ("1", "0") if sort.descending else ("0", "1")
-    return f"COALESCE('{present}' || lower({value}), '{absent}')", "text", params
-
-
-def _field_sql(item: FieldFilter, name: str) -> tuple[str, dict[str, Any]]:
-    value, params = _VALUE.format(name=name), {f"{name}_key": item.key}
-    if item.test == "contains":
-        params[name] = item.value[0]
-        return f" AND strpos(lower({value}), lower(%({name})s)) > 0", params
-    if item.test == "is":
-        params[name] = "true" if item.value[0] else "false"
-        return f" AND {value} = %({name})s", params
-    if item.test == "any_of":
-        params[name] = list(item.value)
-        held = f"r.fields_jsonb -> %({name}_key)s::text"
-        # One choice is a string and several are a list; both are asked in the same way.
-        return f" AND jsonb_exists_any({held}, %({name})s::text[])", params
-    number = item.test == "numbers"
-    left, cast = (_NUMBER.format(name=name), "numeric") if number else (value, "text")
-    sql = ""
-    for end, compare in zip(("from", "to"), (">=", "<="), strict=True):
-        bound = item.value[0 if end == "from" else 1]
-        if bound is not None:
-            params[f"{name}_{end}"] = str(bound)
-            sql += f" AND {left} {compare} %({name}_{end})s::{cast}"
-    return sql, params
-
-
-def _narrow(narrow: CardFilter | None) -> tuple[str, dict[str, Any]]:
-    """Conditions on a card ``c`` and its revision ``r``."""
-    if not narrow:
-        return "", {}
-    sql, params = "", {}
-    if narrow.type_ids:
-        sql += " AND r.type_id = ANY(%(type_ids)s::uuid[])"
-        params["type_ids"] = list(narrow.type_ids)
-    for name in ("category", "owner_user_id", "review_before", "text"):
-        if value := getattr(narrow, name):
-            sql += _LIST_FILTERS[name]
-            params[name] = value
-    if narrow.tags:
-        sql += _LIST_FILTERS["tags"]
-        params["tags"] = [tag.lower() for tag in narrow.tags]
-    if narrow.card_ids is not None:
-        sql += " AND c.id = ANY(%(linked_ids)s::uuid[])"
-        params["linked_ids"] = list(narrow.card_ids)
-    if narrow.standard_type:
-        sql += " AND r.standard_jsonb ->> 'type' = %(standard_type)s"
-        params["standard_type"] = narrow.standard_type
-    if narrow.marked:
-        same = "=" if narrow.marked == "only" else "IS DISTINCT FROM"
-        sql += f" AND r.standard_jsonb ->> 'absent' {same} 'marked'"
-    for index, item in enumerate(narrow.fields):
-        condition, values = _field_sql(item, f"field{index}")
-        sql += condition
-        params |= values
-    return sql, params
-
 
 _LIST_FROM = """
     FROM knowledge_cards c
@@ -117,36 +28,29 @@ _LIST_FROM = """
             AND j.result_jsonb -> 'cards' @> jsonb_build_array(
                     jsonb_build_object('card_id', c.id::text)))
 """
-_LIST_FILTERS: dict[str, str] = {
-    "category": """ AND EXISTS (
-        SELECT 1 FROM jsonb_array_elements_text(r.content_jsonb -> 'categories') AS item(path)
-         WHERE lower(item.path) = lower(%(category)s)
-            OR starts_with(lower(item.path), lower(%(category)s) || ' / '))""",
-    # Every named tag, in any case.
-    "tags": """ AND %(tags)s::text[] <@ ARRAY(
-        SELECT lower(item.tag)
-          FROM jsonb_array_elements_text(r.content_jsonb -> 'tags') AS item(tag))""",
-    "owner_user_id": " AND c.owner_user_id = %(owner_user_id)s",
-    "review_before": """ AND r.content_jsonb ->> 'review_by' <> ''
-        AND r.content_jsonb ->> 'review_by' < %(review_before)s""",
-    "text": """ AND strpos(lower(concat_ws(E'\\n', r.content_jsonb ->> 'title',
-        r.content_jsonb ->> 'description')), lower(%(text)s)) > 0""",
-}
-#: Joined to passages ``p``: published, in an active base the caller may read.
-_READABLE = """
-    JOIN knowledge_cards c ON c.id = p.card_id AND c.published_revision = p.revision
-    JOIN knowledge_card_revisions r ON r.card_id = p.card_id AND r.revision = p.revision
-    JOIN knowledge_bases b ON b.id = p.base_id AND b.status = 'active'
-     AND b.account_id = %(account_id)s AND b.audience = ANY(%(audiences)s)
-     AND (%(base_ids)s::uuid[] IS NULL OR b.id = ANY(%(base_ids)s::uuid[]))
+
+
+_PUBLISHED = """
+    FROM knowledge_card_revisions r
+    JOIN knowledge_cards c ON c.id = r.card_id AND c.published_revision = r.revision
+     AND c.base_id = %s
 """
+_BRANCH = f" {CATEGORY_SEPARATOR} "
+
+#: So many passages are compared one by one, in a few hundredths of a second.
+EXACT_PASSAGES = 4_000
 
 
 def _vector(values: Sequence[float]) -> str:
     return "[" + ",".join(repr(float(value)) for value in values) + "]"
 
 
-class SearchStorage(CatalogStorage):
+def _with_total(rows: list[Row]) -> tuple[list[Row], int]:
+    total = int(rows[0]["total"]) if rows else 0
+    return [{"name": row["name"], "cards": int(row["cards"])} for row in rows], total
+
+
+class SearchStorage(WordStorage):
     # -- exact lists -------------------------------------------------------------------
 
     def list_page(
@@ -159,12 +63,12 @@ class SearchStorage(CatalogStorage):
         after: tuple[str, str] | None,
         limit: int,
     ) -> tuple[list[Row], int]:
-        condition, values = _narrow(filters)
+        condition, values = narrow_sql(filters)
         where = _LIST_FROM + condition
         params = {"base_id": base_id, "seq": snapshot_seq, "limit": limit, **values}
         total = self._named(f"SELECT count(*) AS total {where}", params)
         direction, compare = ("DESC", "<") if sort.descending else ("ASC", ">")
-        key, key_type, values = _sort_key(sort)
+        key, key_type, values = sort_key(sort)
         params |= values
         if after is not None:
             where += f" AND ({key}, c.id) {compare} (%(after_key)s::{key_type}, %(after_id)s::uuid)"
@@ -181,10 +85,6 @@ class SearchStorage(CatalogStorage):
             params,
         )
         return rows, int(total[0]["total"])
-
-    def _named(self, query: str, params: Mapping[str, Any]) -> list[Row]:
-        self.cur.execute(query, dict(params))
-        return [dict(row) for row in self.cur.fetchall()]
 
     def open_snapshot(
         self, *, base_id: str, snapshot_seq: int, actor: str, query_hash: str, minutes: int
@@ -207,29 +107,43 @@ class SearchStorage(CatalogStorage):
             (minutes, snapshot_id),
         )
 
-    def facets(self, base_id: str) -> dict[str, list[str]]:
-        """The categories and tags the published cards use."""
-        rows = self._all(
-            """
-            SELECT DISTINCT facet.kind, facet.value
-              FROM knowledge_cards c
-              JOIN knowledge_card_revisions r
-                ON r.card_id = c.id AND r.revision = c.published_revision
-             CROSS JOIN LATERAL (
-                   SELECT 'categories' AS kind, value
-                     FROM jsonb_array_elements_text(r.content_jsonb -> 'categories')
-                    UNION ALL
-                   SELECT 'tags', value FROM jsonb_array_elements_text(r.content_jsonb -> 'tags')
-                   ) AS facet
-             WHERE c.base_id = %s AND facet.value <> ''
-             ORDER BY 1, 2
-            """,
-            (base_id,),
+    def categories(self, base_id: str, *, limit: int) -> tuple[list[Row], int]:
+        """The tree with the published cards of every branch, counted with what is below
+        it, and how many branches there are. The upper ones come first."""
+        return _with_total(
+            self._all(
+                f"""
+                SELECT branch.name, count(DISTINCT r.card_id) AS cards, count(*) OVER () AS total
+                  {_PUBLISHED}
+                 CROSS JOIN LATERAL jsonb_array_elements_text(r.content_jsonb -> 'categories')
+                       AS category(path)
+                 CROSS JOIN LATERAL string_to_array(category.path, %s) AS parts
+                 CROSS JOIN LATERAL (
+                       SELECT array_to_string(parts[1:depth], %s) AS name, depth
+                         FROM generate_series(1, cardinality(parts)) AS depth) AS branch
+                 GROUP BY branch.name, branch.depth
+                 ORDER BY branch.depth, cards DESC, branch.name LIMIT %s
+                """,  # nosec B608
+                (base_id, _BRANCH, _BRANCH, limit),
+            )
         )
-        facets: dict[str, list[str]] = {"categories": [], "tags": []}
-        for row in rows:
-            facets[row["kind"]].append(row["value"])
-        return facets
+
+    def tags(self, base_id: str, text: str, *, limit: int) -> tuple[list[Row], int]:
+        """The tags of the published cards that have the text in them, most used first, and
+        how many there are."""
+        return _with_total(
+            self._all(
+                f"""
+                SELECT tag.name, count(*) AS cards, count(*) OVER () AS total
+                  {_PUBLISHED}
+                 CROSS JOIN LATERAL jsonb_array_elements_text(r.content_jsonb -> 'tags')
+                       AS tag(name)
+                 WHERE strpos(lower(tag.name), lower(%s)) > 0
+                 GROUP BY tag.name ORDER BY cards DESC, tag.name LIMIT %s
+                """,  # nosec B608
+                (base_id, text, limit),
+            )
+        )
 
     def withdrawn(self, base_id: str) -> list[Row]:
         return self._all(
@@ -246,87 +160,6 @@ class SearchStorage(CatalogStorage):
 
     # -- search ------------------------------------------------------------------------
 
-    def _scope(
-        self, account_id: str, audiences: Collection[str], base_ids: Collection[str] | None
-    ) -> dict[str, Any]:
-        return {
-            "account_id": account_id,
-            "audiences": sorted(audiences),
-            "base_ids": None if base_ids is None else sorted(base_ids),
-        }
-
-    def search_words(
-        self,
-        *,
-        account_id: str,
-        audiences: Collection[str],
-        base_ids: Collection[str] | None,
-        words: Sequence[str],
-        narrow: CardFilter,
-        limit: int,
-    ) -> list[Row]:
-        """The best passage of each card, by the share of the question's words it holds.
-
-        A word matches by its form in the base's language, exactly and without
-        diacritics, or, for longer words, with a small misspelling.
-        """
-        terms = [
-            (language, config, word)
-            for language, config in LANGUAGES.items()
-            for word in words
-            if not is_stop_word(language, word)
-        ]
-        if not terms:
-            return []
-        self.cur.execute(
-            "SELECT set_config('pg_trgm.word_similarity_threshold', %s, true)",
-            (str(WORD_SIMILARITY),),
-        )
-        condition, values = _narrow(narrow)
-        return self._named(
-            f"""
-            WITH terms AS MATERIALIZED (
-                SELECT term.language, term.word,
-                       plainto_tsquery(term.config::regconfig, term.word) AS form,
-                       plainto_tsquery('simple', public.unaccent(term.word)) AS exact
-                  FROM unnest(%(languages)s::text[], %(configs)s::text[], %(words)s::text[])
-                       AS term(language, config, word)
-                 WHERE term.language IN (
-                           SELECT b.language FROM knowledge_bases b
-                            WHERE b.account_id = %(account_id)s AND b.status = 'active')
-                   AND numnode(plainto_tsquery(term.config::regconfig, term.word)) > 0
-            ), totals AS (
-                SELECT language, count(*) AS words FROM terms GROUP BY language
-            ), hits AS (
-                SELECT p.card_id, p.ordinal, count(DISTINCT t.word)::float / max(n.words) AS share,
-                       sum(ts_rank(p.words_language, t.form) + ts_rank(p.words_plain, t.exact))
-                           AS weight
-                  FROM knowledge_passages p {_READABLE}
-                  JOIN terms t ON t.language = b.language
-                   AND (p.words_language @@ t.form OR p.words_plain @@ t.exact
-                        -- A passage without words is searched by meaning only.
-                        OR (char_length(t.word) >= 5 AND p.words_plain <> ''::tsvector
-                            AND t.word OPERATOR(public.<%%) p.body))
-                  JOIN totals n ON n.language = t.language
-                 WHERE true {condition}
-                 GROUP BY p.card_id, p.ordinal
-            ), best AS (
-                SELECT DISTINCT ON (card_id) card_id, ordinal, share, weight
-                  FROM hits ORDER BY card_id, share DESC, weight DESC, ordinal
-            )
-            SELECT card_id::text, ordinal, share, weight FROM best
-             ORDER BY share DESC, weight DESC, card_id LIMIT %(limit)s
-            """,  # nosec B608
-            {
-                **self._scope(account_id, audiences, base_ids),
-                **values,
-                "languages": [term[0] for term in terms],
-                "configs": [term[1] for term in terms],
-                "words": [term[2] for term in terms],
-                "limit": limit,
-            },
-        )
-
     def search_vectors(
         self,
         *,
@@ -340,28 +173,32 @@ class SearchStorage(CatalogStorage):
     ) -> list[Row]:
         """The nearest passage of each card, nearest first."""
         # The index is approximate and its rows are filtered by access afterwards. With
-        # an iterative scan it goes on until enough permitted rows are found. A narrowed
-        # search compares every passage that is left instead: the index would give up
-        # before it reached the few that fit.
-        condition, values = _narrow(narrow)
+        # an iterative scan it goes on until enough permitted rows are found. When few
+        # passages are left, each of them is compared instead: the index would give up
+        # before it reached them.
+        condition, values = narrow_sql(narrow)
+        where = {**self._scope(account_id, audiences, base_ids), **values}
+        few = self._named(
+            f"""
+            SELECT count(*) <= {EXACT_PASSAGES} AS few FROM (
+                SELECT 1 FROM knowledge_passages p {READABLE}
+                 WHERE p.embedding IS NOT NULL {condition} LIMIT {EXACT_PASSAGES} + 1) AS left_over
+            """,  # nosec B608
+            where,
+        )[0]["few"]
         distance = "p.embedding OPERATOR(public.<=>) %(vector)s::public.vector"
-        order = f"({distance}) + 0" if narrow else distance
+        order = f"({distance}) + 0" if few else distance
         self.cur.execute("SELECT set_config('hnsw.iterative_scan', 'strict_order', true)")
         rows = self._named(
             f"""
             SELECT p.card_id::text, p.ordinal,
                    1 - ({distance}) AS similarity
-              FROM knowledge_passages p {_READABLE}
+              FROM knowledge_passages p {READABLE}
              WHERE p.embedding IS NOT NULL {condition}
              ORDER BY {order}
              LIMIT %(passages)s
             """,  # nosec B608
-            {
-                **self._scope(account_id, audiences, base_ids),
-                **values,
-                "vector": _vector(vector),
-                "passages": limit * 4,
-            },
+            {**where, "vector": _vector(vector), "passages": limit * 4},
         )
         best: dict[str, Row] = {}
         for row in rows:
@@ -374,17 +211,26 @@ class SearchStorage(CatalogStorage):
         account_id: str,
         audiences: Collection[str],
         base_ids: Collection[str] | None,
-        narrow: CardFilter | None = None,
     ) -> Row:
         """How much published text still waits for its vector, and whether it failed."""
-        condition, values = _narrow(narrow)
         return self._named(
             f"""
             SELECT count(*) AS waiting, COALESCE(max(p.embedding_attempts), 0) AS attempts
-              FROM knowledge_passages p {_READABLE} WHERE p.embedding IS NULL {condition}
+              FROM knowledge_passages p {READABLE} WHERE p.embedding IS NULL
             """,  # nosec B608
-            {**self._scope(account_id, audiences, base_ids), **values},
+            self._scope(account_id, audiences, base_ids),
         )[0]
+
+    def is_waiting(
+        self, account_id: str, audiences: Collection[str], base_ids: Collection[str]
+    ) -> bool:
+        return bool(
+            self._named(
+                f"SELECT 1 FROM knowledge_passages p {READABLE} "  # nosec B608
+                "WHERE p.embedding IS NULL LIMIT 1",
+                self._scope(account_id, audiences, base_ids),
+            )
+        )
 
     # -- background indexing -----------------------------------------------------------
 
@@ -457,7 +303,7 @@ class SearchStorage(CatalogStorage):
         narrow: CardFilter | None = None,
     ) -> dict[str, Row]:
         """The published revision of each card the caller may read; others are absent."""
-        condition, values = _narrow(narrow)
+        condition, values = narrow_sql(narrow)
         rows = self._named(
             f"""
             SELECT c.id::text AS card_id, c.card_key, c.base_id::text, b.name AS base_name,

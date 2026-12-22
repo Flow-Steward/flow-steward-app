@@ -195,6 +195,9 @@ class KnowledgeStorage(Protocol):
         ...
 
     def delete_passages(self, card_id: str) -> None: ...
+    def forget_words(self, base_id: str) -> None:
+        """Drop the words of the base that no passage uses any more."""
+        ...
 
     # -- exact lists -------------------------------------------------------------------
     def list_page(
@@ -214,7 +217,15 @@ class KnowledgeStorage(Protocol):
         self, *, base_id: str, snapshot_seq: int, actor: str, query_hash: str, minutes: int
     ) -> str: ...
     def use_snapshot(self, snapshot_id: str, *, minutes: int) -> Row | None: ...
-    def facets(self, base_id: str) -> dict[str, list[str]]: ...
+    def categories(self, base_id: str, *, limit: int) -> tuple[list[Row], int]:
+        """Branches of the tree with their ``cards``, the upper ones first, and how many
+        there are in all."""
+        ...
+
+    def tags(self, base_id: str, text: str, *, limit: int) -> tuple[list[Row], int]:
+        """Tags that have the text in them, the most used first, and how many there are."""
+        ...
+
     def withdrawn(self, base_id: str) -> list[Row]: ...
 
     # -- search ------------------------------------------------------------------------
@@ -226,6 +237,7 @@ class KnowledgeStorage(Protocol):
         base_ids: Collection[str] | None,
         words: Sequence[str],
         narrow: CardFilter,
+        min_share: float,
         limit: int,
     ) -> list[Row]: ...
     def search_vectors(
@@ -244,8 +256,13 @@ class KnowledgeStorage(Protocol):
         account_id: str,
         audiences: Collection[str],
         base_ids: Collection[str] | None,
-        narrow: CardFilter | None = None,
     ) -> Row: ...
+    def is_waiting(
+        self, account_id: str, audiences: Collection[str], base_ids: Collection[str]
+    ) -> bool:
+        """Whether some published text of these bases has no vector yet."""
+        ...
+
     def published_cards(
         self,
         account_id: str,

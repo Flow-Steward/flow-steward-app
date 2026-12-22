@@ -16,6 +16,7 @@ import {
   type KnowledgeBaseDetail,
   type LinkedWorkflow,
   type Person,
+  type CountedLabel,
 } from "@/pages/knowledge-base/api";
 import { fieldMessages, fromFormValues, toFormField } from "@/pages/knowledge-base/card-fields-model";
 import { AddFileDialog, CardSources } from "@/pages/knowledge-base/card-sources";
@@ -186,7 +187,7 @@ export function CardForm({
     (id: string, describedBy: string) => (
       <input aria-describedby={describedBy} className="fs-input" id={id} onChange={(event) => set({ [key]: event.target.value })} placeholder={placeholder} type={type} value={values[key]} />
     );
-  const known = (items: string[]) => (items.length ? t("react.knowledge.already_used", "Already used: {items}", { items: items.slice(0, 8).join(", ") }) : undefined);
+  const known = (items: CountedLabel[]) => (items.length ? t("react.knowledge.already_used", "Already used: {items}", { items: items.slice(0, 8).map((item) => item.name).join(", ") }) : undefined);
   return (
     <div className="fs-dialog-form">
       {base.types.length ? <TypedFields base={base} onChange={set} problems={problems} values={values} /> : null}

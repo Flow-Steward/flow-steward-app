@@ -36,7 +36,7 @@ const rules = (["text", "number", "date", "choice"] as FieldKind[]).map((kind) =
 }));
 const supplier = cardType("t1", "Supplier", [field("city", "City"), field("contract_end", "Contract end", "date"), field("contact", "Contact", "text", { required: true })]);
 const product = cardType("t2", "Product", [field("price", "Price", "number"), field("matt", "Matt", "yes_no")]);
-const typed = { ...base, categories: ["Paints / For metal"], types: [supplier, product], field_kinds: rules };
+const typed = { ...base, categories: [{ name: "Paints", cards: 1250 }, { name: "Paints / For metal", cards: 400 }], tags: [{ name: "sale", cards: 9 }], more_tags: 700, types: [supplier, product], field_kinds: rules };
 
 beforeEach(() => {
   vi.mocked(fetchJson).mockReset();
@@ -167,6 +167,34 @@ describe("cards with a type", () => {
     expect(within(table).queryByRole("columnheader", { name: /Price/ })).not.toBeInTheDocument();
     const asked = vi.mocked(fetchJson).mock.calls.map(([url]) => String(url));
     expect(asked.some((url) => url.includes("entity_type=t2"))).toBe(true);
+  });
+
+  it("offers categories as a counted tree, and tags while one is typed", async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchJson).mockImplementation(async (url) => {
+      const path = String(url);
+      if (path.endsWith("/b1")) return typed;
+      if (path.includes("/tags?")) return { tags: [{ name: "salt-proof", cards: 2 }], more_tags: 0 };
+      if (path.includes("/cards?")) return path.includes("withdrawn") ? { cards: [] } : { total: 0, cards: [], next_cursor: null };
+      return path.endsWith("/drafts") ? { drafts: [] } : basesView(true);
+    });
+    open("/knowledge/b1", "viewer");
+    await screen.findByRole("table", { name: "Cards" });
+    // The search above has the same filters; the last button is that of the list.
+    const addFilter = () => user.click(screen.getAllByRole("button", { name: "Add filter" }).slice(-1)[0]);
+    await addFilter();
+    await user.click(screen.getByRole("menuitem", { name: "Category" }));
+    expect(screen.getByRole("menuitem", { name: "Paints" })).toHaveTextContent("1250");
+    const branch = screen.getByRole("menuitem", { name: "For metal" });
+    expect(branch).toHaveTextContent("For metal400");
+    await user.click(branch);
+    await addFilter();
+    await user.click(screen.getByRole("menuitem", { name: "Tag" }));
+    await user.type(screen.getByRole("searchbox", { name: "Search tag" }), "sal");
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: "salt-proof" }));
+    expect(screen.getByRole("menuitemcheckbox", { name: "sale" })).toHaveTextContent("9");
+    const asked = () => vi.mocked(fetchJson).mock.calls.map(([url]) => decodeURIComponent(String(url)).replaceAll("+", " "));
+    await waitFor(() => expect(asked().some((url) => url.includes("category=Paints / For metal") && url.includes("tag=salt-proof"))).toBe(true));
   });
 
   it("sends zero and no as values and clears what was emptied", async () => {

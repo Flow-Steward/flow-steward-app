@@ -278,6 +278,7 @@ class PostgresKnowledgeStorage(BatchStorage):
                 base_id=base_id,
                 language=language,
             )
+            self.add_words(base_id, ids)
 
     def delete_passages(self, card_id: str) -> None:
         self.cur.execute("DELETE FROM knowledge_passages WHERE card_id = %s", (card_id,))
@@ -298,6 +299,10 @@ def postgres_session(get_logger: Callable[[], Any]) -> StorageSession:
             transaction_connection(bl) as conn,
             conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur,
         ):
+            # Compiling these short queries takes longer than running them, and on today's
+            # disks an index is worth more than PostgreSQL assumes by default.
+            cur.execute("SET LOCAL jit = off")
+            cur.execute("SET LOCAL random_page_cost = 1.1")
             yield PostgresKnowledgeStorage(cur)
 
     return session

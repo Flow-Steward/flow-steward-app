@@ -165,8 +165,10 @@ def test_agent_discovers_bases_and_fields(app) -> None:
         "GET ": {"bases": [{**base, "owner_user_id": "u1"}], "people": [{"username": "rasa"}]},
         f"GET /{BASE}": {
             **base,
-            "categories": ["Pets"],
+            "categories": [{"name": "Pets", "cards": 3}],
+            "more_categories": 40,
             "tags": [],
+            "more_tags": 0,
             "types": [SERVICE],
             "relation_kinds": [SUITS, {**SUITS, "kind": "k2", "hidden": True}],
         },
@@ -177,7 +179,8 @@ def test_agent_discovers_bases_and_fields(app) -> None:
     assert "people" not in listed
 
     described = _data("knowledge_get", base_id=BASE)
-    assert (described["language"], described["categories"]) == ("en", ["Pets"])
+    assert (described["language"], described["more_categories"]) == ("en", 40)
+    assert described["categories"] == [{"name": "Pets", "cards": 3}]
     [service] = described["types"]
     # What is needed to fill and to filter, without how a form draws it.
     assert service["fields"] == [

@@ -835,22 +835,31 @@ class MemoryStorage:
                 rows[card_id] = {**card, **revision, "owner_name": ""}
         return rows
 
-    def search_words(self, *, account_id, audiences, base_ids, words, narrow, limit):
+    def forget_words(self, base_id):
+        self.t["bases"][base_id]["words_forgotten"] = True
+
+    def search_words(self, *, account_id, audiences, base_ids, words, narrow, min_share, limit):
         hits = []
         for card_id in self.published_cards(account_id, audiences, list(self.t["cards"]), narrow):
             if base_ids is not None and self.t["cards"][card_id]["base_id"] not in base_ids:
                 continue
             for ordinal, passage in enumerate(self.t["passages"][card_id]):
                 share = sum(w in passage["search_text"].lower() for w in words) / len(words)
-                if share:
-                    hits.append({"card_id": card_id, "ordinal": ordinal, "share": share})
+                if share >= min_share:
+                    hits.append(
+                        {"card_id": card_id, "ordinal": ordinal, "share": share, "weight": 0}
+                    )
         return sorted(hits, key=lambda hit: -hit["share"])[:limit]
 
-    def search_vectors(self, **_kwargs):
-        return copy.deepcopy(self.near)
+    def search_vectors(self, *, base_ids, **_kwargs):
+        cards = self.t["cards"]
+        return [dict(row) for row in self.near if cards[row["card_id"]]["base_id"] in base_ids]
 
-    def index_state(self, account_id, audiences, base_ids, narrow=None):
+    def index_state(self, account_id, audiences, base_ids):
         return {"waiting": self.waiting, "attempts": 0}
+
+    def is_waiting(self, account_id, audiences, base_ids):
+        return bool(self.waiting)
 
     def record_unanswered(self, account_id, question_hash, question):
         self.t["unanswered"].append({"id": question_hash, "question": question, "times": 1})
@@ -861,8 +870,11 @@ class MemoryStorage:
     def forget_unanswered(self, account_id, question_hash):
         self.t["unanswered"] = [q for q in self.t["unanswered"] if q["id"] != question_hash]
 
-    def facets(self, base_id):
-        return {"categories": [], "tags": []}
+    def categories(self, base_id, *, limit):
+        return [], 0
+
+    def tags(self, base_id, text, *, limit):
+        return [], 0
 
     def withdrawn(self, base_id):
         return [

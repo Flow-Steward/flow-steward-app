@@ -20,6 +20,8 @@ export type DsFilterField = {
    * `from..to` (either side may be empty). `options` is then unused.
    */
   input?: "text" | "number_range" | "date_range";
+  /** `options` are only the first of many: called with what is typed, to bring others. */
+  onSearch?: (text: string) => void;
 };
 
 const FILTER_SEARCH_MIN = 8;
@@ -30,9 +32,9 @@ const FILTER_NAV_KEYS = new Set(["ArrowDown", "ArrowUp", "Home", "End"]);
 /** Inputs whose arrow keys change their value natively (date segments, number steps). */
 const NATIVE_STEP_INPUT_TYPES = new Set(["date", "datetime-local", "time", "month", "week", "number"]);
 
-function FilterMenuText({ option, descriptionId }: Readonly<{ option: Pick<DsOption, "label" | "description">; descriptionId?: string }>) {
+function FilterMenuText({ option, descriptionId }: Readonly<{ option: Pick<DsOption, "label" | "description" | "depth">; descriptionId?: string }>) {
   return (
-    <span className="fs-filter-menu-text">
+    <span className="fs-filter-menu-text" style={option.depth ? { paddingInlineStart: `calc(${option.depth} * var(--fs-space-200))` } : undefined}>
       <span className="fs-filter-menu-label">{option.label}</span>
       {option.description ? <span className="fs-filter-menu-description" id={descriptionId}>{option.description}</span> : null}
     </span>
@@ -397,7 +399,7 @@ export function AdvancedTableFilters({
     return labels.length ? [{ item, labels }] : [];
   });
   const chosen = field?.multiple ? filterFieldValues(values[field.key]) : [field ? values[field.key] : ""];
-  const searchable = Boolean(field && !field.input && field.options.length >= FILTER_SEARCH_MIN);
+  const searchable = Boolean(field && !field.input && (field.onSearch || field.options.length >= FILTER_SEARCH_MIN));
   const searchLabel = field
     ? t("react.shared.search_value1", "Search {value1}", { value1: field.label.toLowerCase() })
     : "";
@@ -727,7 +729,10 @@ export function AdvancedTableFilters({
                     autoComplete="off"
                     data-filter-nav=""
                     data-filter-search=""
-                    onChange={(event) => setQuery(event.target.value)}
+                    onChange={(event) => {
+                      setQuery(event.target.value);
+                      field.onSearch?.(event.target.value.trim());
+                    }}
                     placeholder={searchLabel}
                     tabIndex={-1}
                     type="search"
@@ -758,7 +763,9 @@ export function AdvancedTableFilters({
                         tabIndex={-1}
                         type="button"
                       >
-                        <FilterMenuText descriptionId={descriptionId} option={option} />
+                        {/* A tree shows by itself what a branch belongs to, until a search takes the parents away. */}
+                        <FilterMenuText descriptionId={descriptionId} option={option.depth === undefined ? option : needle ? { ...option, depth: 0 } : { ...option, description: undefined }} />
+                        {option.count === undefined ? null : <span className="fs-filter-field-count">{option.count}</span>}
                         {checked ? <Check className="fs-filter-check" aria-hidden="true" /> : null}
                       </button>
                     );
