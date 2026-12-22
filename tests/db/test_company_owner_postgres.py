@@ -151,10 +151,11 @@ def test_ordinary_promotion_revokes_old_credentials_before_assigning_the_first_o
         UserRolesUpdateInput(user_id=candidate, role="admin", role_account_id=world.b.id)
     )
 
-    assert result.revoked_sessions == 1
+    # A role change keeps the sign-in session (ADR 0085 §4, 2026-12-22).
+    assert result.revoked_sessions == 0
     assert owner_of(world, world.b.id) == candidate
     assert _role(world, candidate, world.b.id) == "admin"
-    assert _credential_status(world, candidate, world.b.id) == (True, True, True)
+    assert _credential_status(world, candidate, world.b.id) == (False, True, True)
     assert _role(world, candidate, world.c.id) == "viewer"
     assert _credential_status(world, candidate, world.c.id) == (False, False, False)
 
@@ -523,7 +524,7 @@ def test_the_installation_administrator_reassigns_a_lost_owner(
     assert reassigned.json()["promoted_to_admin"] is True
     assert owner_of(world, world.a.id) == people.otto
     assert _role(world, people.otto, world.a.id) == "admin"
-    assert _credential_status(world, people.otto, world.a.id) == (True, True, True)
+    assert _credential_status(world, people.otto, world.a.id) == (False, True, True)
     assert _credential_status(world, people.otto, world.c.id) == (False, False, False)
     assert _role(world, people.otto, world.c.id) == "viewer"
     [entry] = _audited(world, "account_owner_reassign")

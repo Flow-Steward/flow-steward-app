@@ -749,9 +749,10 @@ class ScopedRolesPort(_PlaceRolesMixin):
         person may do across the account and the ceiling of a system role granted on a
         place. ``grants`` is then their limit there, as :meth:`replace_user_grants`
         takes it, or ``None`` for no limit (an existing one is lifted as
-        :meth:`lift_limit` lifts it). A changed account role ends what the person holds
-        in that account (sessions, personal access tokens and OAuth grants), as a role
-        change on Users does, and is audited as ``auth_account_role_set``; an unchanged
+        :meth:`lift_limit` lifts it). A changed account role ends the personal access
+        tokens and OAuth grants the person holds in that account and keeps their
+        sign-in sessions, which read the new role from the next request (ADR 0085 §4,
+        2026-12-22), as a role change on Users does, and is audited as ``auth_account_role_set``; an unchanged
         one writes nothing of its own. Refused, with nothing written, as
         :meth:`replace_user_grants` refuses, for an administrator (whose role Users
         changes) and for an account role other than ``operator`` or ``viewer``.
@@ -772,8 +773,14 @@ class ScopedRolesPort(_PlaceRolesMixin):
                 _require_account_places(cur, account, normalised)
             previous = membership_role_keys(cur, user, account)
             if previous != [role]:
+                # ADR 0085 §4 (2026-12-22): the person stays signed in, the new role
+                # applies from their next request; tokens and OAuth grants still end.
                 revoked = revoke_account_access(
-                    cur, user_id=user, account_id=account, reason=ACCOUNT_ROLE_CHANGED_REASON
+                    cur,
+                    user_id=user,
+                    account_id=account,
+                    reason=ACCOUNT_ROLE_CHANGED_REASON,
+                    keep_sessions=True,
                 )
                 set_membership_role(cur, user_id=user, account_id=account, role=role)
                 record_scope_limit_audit(

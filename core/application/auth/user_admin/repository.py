@@ -461,7 +461,9 @@ def update_auth_user(
     password-change requirement or memberships while ``actor_user_id`` is not the owner.
 
     A change of the role alone revokes only what the person holds in that account:
-    its sessions, personal tokens and OAuth grants (ADR 0085, owner decision B).
+    its personal tokens and OAuth grants (ADR 0085, owner decision B); the person's
+    sign-in sessions stay and read the new role from the next request (ADR 0085 §4,
+    2026-12-22).
     A removed membership takes the person off that account's approval steps (ADR
     0085); after the commit ``on_approval_steps_released`` receives those steps for the
     audit, as a member removal records them. Every revoked session is counted once: a
@@ -606,11 +608,14 @@ def update_auth_user(
             roles_before = membership_role_keys(cur, normalized_user_id, role_account)
             if role_only and revoke_sessions:
                 # The membership trigger can assign ownership when the first admin is set.
+                # ADR 0085 §4 (2026-12-22): sessions stay and read the new role from
+                # the next request; tokens and OAuth grants of the account still end.
                 revoked_sessions = revoke_account_access(
                     cur,
                     user_id=normalized_user_id,
                     account_id=role_account,
                     reason="account_role_changed",
+                    keep_sessions=True,
                 )
             try:
                 stored_roles = replace_user_role_assignments(

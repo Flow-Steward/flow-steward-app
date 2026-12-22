@@ -97,6 +97,18 @@ the admin role, in the same transaction that creates the person.
   `AccountsPort.notify_access_granted`; both follow Users & access's rules (the
   caller manages the account; the installation administrator manages every one).
 
+- Role changes keep sign-in sessions (amendment 2026-12-22): a change of a person's
+  role in a company (Users & access, the scoped-roles Access page through
+  `ScopedRolesPort.set_access`, an owner transfer that promotes the new owner to
+  administrator) no longer revokes their sign-in sessions. A session row carries no
+  role: every request reads the role of the session account's membership and
+  computes the permissions from it, so the new role, a downgrade included, applies
+  from the person's next request without signing them out. Personal access tokens
+  and inbound OAuth grants of that company are still revoked, as are external
+  sign-in grants where review fix B already required it; the audit's
+  `revoked_sessions` is then 0. A removed membership or a removed role keeps the
+  behaviour above (sessions move or end).
+
 ### 5. Scoped limits narrow within one account
 
 `scoped_role_users` is keyed `(user_id, account_id)`: a person can be limited in
@@ -236,8 +248,9 @@ and sessions beyond the accounts they manage. The owner chose these defaults.
 
 ### B. A role change revokes only that account's grants
 
-A change of the role alone revokes the person's sessions, personal access tokens and
-inbound OAuth grants bound to that account, not those of their other accounts. Without
+A change of the role alone revokes the person's personal access tokens and inbound
+OAuth grants bound to that account (and, until 2026-12-22, their sessions there; see
+§4), not those of their other accounts. Without
 session revocation (the CLI) it revokes only what external sign-in issued in that
 account. Adding a person as admin revokes only that account's external sign-in
 sessions and tokens. Other changes (password, deactivation, memberships) still revoke

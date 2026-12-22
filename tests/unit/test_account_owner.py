@@ -249,13 +249,14 @@ def test_promoting_an_owner_revokes_only_the_target_accounts_access_before_promo
     writes = [
         (sql.split(" SET ")[0], params) for sql, params in cur.calls if sql.startswith("UPDATE")
     ]
-    assert [table for table, _ in writes[:4]] == [
-        "UPDATE auth_sessions",
+    # A role change keeps the sign-in sessions (ADR 0085 §4, 2026-12-22).
+    assert [table for table, _ in writes[:3]] == [
         "UPDATE personal_access_tokens",
         "UPDATE oauth_grants",
         "UPDATE membership role",
     ]
-    for _, params in writes[:3]:
+    assert not any(table == "UPDATE auth_sessions" for table, _ in writes)
+    for _, params in writes[:2]:
         assert params[-2:] == (FREELANCER, COMPANY)
     assert cur.owners[OTHER] == FREELANCER
 

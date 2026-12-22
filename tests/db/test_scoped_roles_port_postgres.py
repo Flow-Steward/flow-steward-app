@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+from core.application.auth.membership_roles import membership_role_keys
 from core.application.auth.scoped_assignments import ScopeLimit, load_scope_limit
 from core.application.auth.scoped_role_ports import ScopedRolesPort
 
@@ -615,7 +616,9 @@ def test_set_access_without_grants_lifts_the_limit_and_keeps_an_unchanged_role_q
     assert len(_audit_rows(conn, "scoped_roles_lift", a.operator)) == 1
 
 
-def test_a_changed_account_role_ends_the_sessions_held_in_that_account(db) -> None:
+def test_a_changed_account_role_keeps_the_sessions_and_ends_tokens_of_that_account(db) -> None:
+    """ADR 0085 §4 (2026-12-22): the person stays signed in and the new role applies
+    from their next request; personal access tokens of that account still end."""
     conn, a, b, port = db
     conn.execute(
         """INSERT INTO user_account_memberships (user_id, account_id, is_default, role_id)
@@ -628,18 +631,33 @@ def test_a_changed_account_role_ends_the_sessions_held_in_that_account(db) -> No
                VALUES (%s, %s, now() + interval '1 day', %s)""",
             (a.operator, uuid.uuid4().hex, account),
         )
+        conn.execute(
+            """INSERT INTO personal_access_tokens (user_id, account_id, token_hash)
+               VALUES (%s, %s, %s)""",
+            (a.operator, account, uuid.uuid4().hex),
+        )
 
     port.set_access(a.id, a.operator, member_role="viewer", grants=None, created_by="alice")
 
-    revoked = dict(
+    sessions = dict(
         _rows(
             conn,
             "SELECT account_id::text, revoked FROM auth_sessions WHERE user_id = %s",
             (a.operator,),
         )
     )
-    assert revoked == {a.id: True, b.id: False}
-    assert _audit_rows(conn, "account_role_set", a.operator)[0][3]["revoked_sessions"] == 1
+    tokens = dict(
+        _rows(
+            conn,
+            "SELECT account_id::text, revoked FROM personal_access_tokens WHERE user_id = %s",
+            (a.operator,),
+        )
+    )
+    assert sessions == {a.id: False, b.id: False}
+    assert tokens == {a.id: True, b.id: False}
+    # What the next request reads: the downgraded role.
+    assert membership_role_keys(conn.cursor(), a.operator, a.id) == ["viewer"]
+    assert _audit_rows(conn, "account_role_set", a.operator)[0][3]["revoked_sessions"] == 0
 
 
 @pytest.mark.parametrize(

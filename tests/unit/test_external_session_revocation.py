@@ -229,8 +229,9 @@ def test_a_role_change_revokes_external_sign_in_of_that_account_only(roles) -> N
     )
 
 
-def test_a_role_only_change_with_session_revocation_ends_that_accounts_access_only() -> None:
-    """ADR 0085 (B): sessions, tokens and OAuth grants of the account; nothing else."""
+def test_a_role_only_change_keeps_sessions_and_ends_that_accounts_tokens_only() -> None:
+    """ADR 0085 (B), §4 2026-12-22: tokens and OAuth grants of the account end; the
+    person's sign-in sessions stay and read the new role from the next request."""
     cursor = _Cursor(existing_roles=["viewer"])
 
     _update(
@@ -249,7 +250,6 @@ def test_a_role_only_change_with_session_revocation_ends_that_accounts_access_on
         )
     ]
     assert [sql.split(" SET ")[0] for sql, _ in revoking] == [
-        "UPDATE auth_sessions",
         "UPDATE personal_access_tokens",
     ]
     for sql, params in revoking:

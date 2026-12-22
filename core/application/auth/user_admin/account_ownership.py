@@ -257,8 +257,13 @@ def reassign_owner(cur: Any, *, account_id: str, to_user_id: str) -> dict[str, A
     role = _text(_row(member, ("role",)).get("role"))
     promoted = role != ADMIN_ROLE
     if promoted:
+        # A role change keeps the sign-in sessions (ADR 0085 §4, 2026-12-22).
         revoke_account_access(
-            cur, user_id=recipient, account_id=account_id, reason="account_owner_reassigned"
+            cur,
+            user_id=recipient,
+            account_id=account_id,
+            reason="account_owner_reassigned",
+            keep_sessions=True,
         )
         set_membership_role(cur, user_id=recipient, account_id=account_id, role=ADMIN_ROLE)
         cur.execute(
