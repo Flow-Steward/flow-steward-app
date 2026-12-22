@@ -112,6 +112,23 @@ def test_only_prepared_module_registrations_can_contribute_account_admin_labels(
     assert container.metadata[label_key] == labels
 
 
+def test_only_prepared_module_registrations_can_contribute_account_role_labels() -> None:
+    container = Container()
+    views = PlatformModuleViews()
+    label_key = "account_role_labels"
+
+    def resolver(**_kwargs):
+        return {}
+
+    with views.module_view(_module(ENGINE), container) as view:
+        view.metadata[label_key] = resolver
+    assert container.metadata[label_key] is resolver
+    with views.module_view(None, container) as view:
+        assert label_key not in view.metadata
+        view.metadata[label_key] = lambda **_kwargs: {"acc": "Wrong"}
+    assert container.metadata[label_key] is resolver
+
+
 def test_cores_own_port_refuses_the_codec() -> None:
     shared = ExternalSignInPort(lambda: None)
 

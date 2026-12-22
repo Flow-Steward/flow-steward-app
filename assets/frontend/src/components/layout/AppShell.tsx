@@ -303,7 +303,7 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
         // ADR 0085: an account where the person has no role grants nothing, so it is
         // not offered; the current account stays listed whatever its role.
         .filter((membership) => membership.isActive && (!membership.withoutRole || membership.accountId === currentAccountId))
-        .map((membership) => ({ id: membership.accountId, displayName: membership.accountName, role: membership.role || undefined, isOwner: membership.isOwner })),
+        .map((membership) => ({ id: membership.accountId, displayName: membership.accountName, role: membership.role || undefined, roleLabel: membership.roleLabel, isOwner: membership.isOwner })),
     [auth.session?.user?.account_memberships, currentAccountId],
   );
   const canReadApprovals = Boolean(

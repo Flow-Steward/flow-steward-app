@@ -49,6 +49,7 @@ def _build_client(
     entitlement_service: _EntitlementServiceStub | None = None,
     account_memberships: list[dict] | None = None,
     admin_labels: dict | None = None,
+    role_labels: object = None,
     roles: list[str] | None = None,
     auth_source: str = "local",
 ) -> TestClient:
@@ -105,6 +106,7 @@ def _build_client(
                 "path": str(request.url.path),
             },
             account_admin_labels_resolver=lambda: admin_labels,
+            account_role_labels_resolver=lambda: role_labels,
             settings_pages_resolver=lambda auth_user=None, locale=None: [
                 {
                     "page_key": "retention",
@@ -188,6 +190,81 @@ def test_only_active_installation_members_receive_its_account_identity() -> None
         )
     token = _build_client(with_auth=True, auth_source="pat", admin_labels=labels)
     assert "account_admin_labels" not in token.get("/api/app/bootstrap").json()["auth"]
+
+
+_TWO_COMPANIES = [
+    {"account_id": "acc_default", "display_name": "Default", "role": "viewer"},
+    {"account_id": "acc_ops", "display_name": "Ops", "role": "operator"},
+]
+
+
+def test_module_role_labels_are_attached_to_the_matching_memberships() -> None:
+    asked: list[dict] = []
+
+    def resolver(*, user, locale):
+        asked.append({"user": user, "locale": locale})
+        return {"acc_ops": "  Workflow administrator ", "acc_elsewhere": "Ignored"}
+
+    response = _build_client(
+        with_auth=True, account_memberships=_TWO_COMPANIES, role_labels=resolver
+    ).get("/api/app/bootstrap")
+
+    assert response.status_code == 200
+    auth = response.json()["auth"]
+    for memberships in (auth["account_memberships"], auth["user"]["account_memberships"]):
+        assert [item.get("role_label") for item in memberships] == [
+            None,
+            "Workflow administrator",
+        ]
+        assert [item["role"] for item in memberships] == ["viewer", "operator"]
+    assert asked == [{"user": {"id": "7", "account_memberships": _TWO_COMPANIES}, "locale": "en"}]
+
+
+def test_absent_failing_or_invalid_role_label_resolvers_leave_the_session_intact() -> None:
+    def failing(**_kwargs):
+        raise RuntimeError("store down")
+
+    for resolver in (
+        None,
+        {"acc_ops": "Not callable"},
+        failing,
+        lambda **_kwargs: ["acc_ops"],
+        lambda **_kwargs: {
+            "acc_default": "x" * 81,
+            "acc_ops": "Line\nbreak",
+            7: "Not a key",
+        },
+        lambda **_kwargs: {"acc_default": "   ", "acc_ops": 3},
+    ):
+        response = _build_client(
+            with_auth=True, account_memberships=_TWO_COMPANIES, role_labels=resolver
+        ).get("/api/app/bootstrap")
+        assert response.status_code == 200
+        auth = response.json()["auth"]
+        assert auth["account_memberships"] == _TWO_COMPANIES
+        assert auth["user"]["account_memberships"] == _TWO_COMPANIES
+
+
+def test_role_labels_are_only_resolved_for_signed_in_people_with_a_role() -> None:
+    calls: list[str] = []
+
+    def resolver(**_kwargs):
+        calls.append("called")
+        return {"acc_default": "Workflow administrator"}
+
+    for kwargs in (
+        {"with_auth": True, "roles": []},
+        {"with_auth": True, "auth_source": "pat"},
+        {"with_auth": False},
+    ):
+        response = _build_client(
+            account_memberships=_TWO_COMPANIES, role_labels=resolver, **kwargs
+        ).get("/api/app/bootstrap")
+        assert response.status_code == 200
+        assert all(
+            "role_label" not in item for item in response.json()["auth"]["account_memberships"]
+        )
+    assert calls == []
 
 
 def test_api_app_bootstrap_returns_public_payload_for_anonymous_requests() -> None:

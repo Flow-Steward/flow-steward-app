@@ -14,7 +14,10 @@ from core.application.management.approval_assignees import (
 )
 from core.application.management.command_models import ApprovalDecisionInput
 from core.application.management.errors import ServiceConflictError
-from core.application.settings.platform_module_views import ACCOUNT_ADMIN_LABELS_KEY
+from core.application.settings.platform_module_views import (
+    ACCOUNT_ADMIN_LABELS_KEY,
+    ACCOUNT_ROLE_LABELS_KEY,
+)
 from core.application.workflows.workflow_secret_default_service import (
     WorkflowSecretDefaultService,
 )
@@ -337,6 +340,9 @@ def _register_api_route_bindings(current_app: FastAPI) -> None:
         account_admin_labels_resolver=lambda: (
             getattr(_app_container(current_app), "metadata", None) or {}
         ).get(ACCOUNT_ADMIN_LABELS_KEY),
+        account_role_labels_resolver=lambda: (
+            getattr(_app_container(current_app), "metadata", None) or {}
+        ).get(ACCOUNT_ROLE_LABELS_KEY),
         project_create_input_cls=ProjectCreateInput,
         project_update_input_cls=ProjectUpdateInput,
         service_error_cls=ServiceError,

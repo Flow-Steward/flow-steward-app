@@ -71,6 +71,8 @@ export type AccountOption = {
   displayName: string;
   /** The person's role in this account (ADR 0085): admin, operator or viewer. */
   role?: string;
+  /** The person's company role as a module names it; shown instead of the system role. */
+  roleLabel?: string;
   isOwner?: boolean;
 };
 
@@ -333,8 +335,10 @@ function AccountMenu({
   const accountInitials = getInitials(userDisplayName);
   const loggingOutShown = useLoaderDelay(loggingOut);
   const currentAccount = accountAdminLabels ? accountOptions.find((option) => option.id === currentAccountId) : undefined;
-  const roleFor = (option: AccountOption) =>
-    isSystemRole(option.role) ? roleLabel(option.role, t, scopedAdminLabel(accountAdminLabels, option.id, t)) : "";
+  const roleFor = (option: AccountOption) => {
+    if (option.roleLabel) return option.roleLabel;
+    return isSystemRole(option.role) ? roleLabel(option.role, t, scopedAdminLabel(accountAdminLabels, option.id, t)) : "";
+  };
   return (
     <AppShellMenu
       label={t("react.shared.account_menu", "Account menu")}

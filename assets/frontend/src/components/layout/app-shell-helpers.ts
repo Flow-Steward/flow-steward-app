@@ -51,6 +51,8 @@ export type AccountMembership = {
   isActive: boolean;
   isDefault: boolean;
   isOwner?: boolean;
+  /** The person's role in the company as a module names it (a company role), when set. */
+  roleLabel?: string;
 };
 
 export type WorkspaceOption = {
@@ -369,6 +371,7 @@ export function normalizeAccountMemberships(value: unknown): AccountMembership[]
     }
     seen.add(accountId);
     const role = firstStringFromUnknownValue([record.role, record.membership_role, ""]).trim();
+    const roleLabel = typeof record.role_label === "string" ? record.role_label.trim() : "";
     rows.push({
       accountId,
       accountName: firstStringFromUnknownValue([record.account_name, record.display_name, record.name, accountId]).trim(),
@@ -377,6 +380,7 @@ export function normalizeAccountMemberships(value: unknown): AccountMembership[]
       isActive: record.is_active !== false,
       isDefault: Boolean(record.is_default),
       ...(record.is_owner === true ? { isOwner: true } : {}),
+      ...(roleLabel ? { roleLabel } : {}),
     });
   });
   return rows;

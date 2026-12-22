@@ -230,6 +230,7 @@ def register_api_routes(
     external_sign_in_resolver=None,
     feature_endpoints_resolver=None,
     account_admin_labels_resolver=None,
+    account_role_labels_resolver=None,
     project_create_input_cls,
     project_update_input_cls,
     service_error_cls,
@@ -278,6 +279,7 @@ def register_api_routes(
         external_sign_in_resolver=external_sign_in_resolver,
         feature_endpoints_resolver=feature_endpoints_resolver,
         account_admin_labels_resolver=account_admin_labels_resolver,
+        account_role_labels_resolver=account_role_labels_resolver,
         date_time_format_reader=lambda user: session_date_time_format(
             dict(user), get_identity_store
         ),

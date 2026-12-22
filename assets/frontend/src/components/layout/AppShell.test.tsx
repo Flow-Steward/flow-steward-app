@@ -68,6 +68,7 @@ type SessionMembership = {
   account_id: string;
   account_name: string;
   role: string;
+  role_label?: string;
   is_active?: boolean;
   is_default?: boolean;
 };
@@ -559,6 +560,33 @@ describe("AppShell", () => {
     expect(within(within(accounts).getByRole("menuitemradio", { name: "Ops Account" })).getByText("Viewer")).toBeVisible();
     // ADR 0085: no role there means nothing to do there, so it is not offered.
     expect(screen.queryByText("Roleless Account")).not.toBeInTheDocument();
+  });
+
+  it("shows the company role a module names instead of the membership's system role", async () => {
+    mockAuthenticatedSession({
+      switchAccount: vi.fn(async () => undefined),
+      sessionOverrides: { account_admin_labels: {
+        installation: "Installation administrator",
+        account: "Company administrator",
+        installation_account_id: "acct-primary",
+      } },
+      userMemberships: [
+        { account_id: "acct-primary", account_name: "Primary Account", role: "operator", role_label: "Workflow administrator", is_active: true, is_default: true },
+        { account_id: "acct-ops", account_name: "Ops Account", role: "viewer", is_active: true },
+        { account_id: "acct-places", account_name: "Places Account", role: "operator", role_label: "Selected places", is_active: true },
+      ],
+    });
+
+    await renderShell("/projects");
+    fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
+
+    const menu = within(screen.getByRole("menu", { name: "Account menu" }));
+    const accounts = within(menu.getByRole("group", { name: "Accounts" }));
+    // The current company's badge in the header and its entry in the list.
+    expect(menu.getAllByText("Workflow administrator")).toHaveLength(2);
+    expect(within(accounts.getByRole("menuitemradio", { name: "Primary Account" })).queryByText("Operator")).not.toBeInTheDocument();
+    expect(within(accounts.getByRole("menuitemradio", { name: "Ops Account" })).getByText("Viewer")).toBeVisible();
+    expect(within(accounts.getByRole("menuitemradio", { name: "Places Account" })).getByText("Selected places")).toBeVisible();
   });
 
   it("reloads the session when a switch is refused", async () => {

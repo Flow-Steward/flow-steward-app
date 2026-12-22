@@ -42,6 +42,9 @@ MODULE_ROUTE_PERMISSIONS_KEY = "module_route_permissions"
 #: Metadata key of the identity under which Core loaded a platform module.
 PLATFORM_MODULE_METADATA_KEY = "platform_module"
 ACCOUNT_ADMIN_LABELS_KEY = "account_admin_labels"
+#: Metadata key of a module's ``(user=, locale=) -> {account_id: label}`` resolver of
+#: the role each of the person's companies shows in the account menu.
+ACCOUNT_ROLE_LABELS_KEY = "account_role_labels"
 #: Read-only availability, bound to verified HTTP module views.
 _MODULE_MAIL_AVAILABLE_KEY = "system_email_available"
 #: Metadata key of what each loaded platform module registered, for diagnostics.
@@ -185,14 +188,17 @@ def _environment_module_container(container: ContainerT) -> Iterator[ContainerT]
     registries = container.registries
     had_routes = MODULE_ROUTE_PERMISSIONS_KEY in registries
     shared_routes = registries.pop(MODULE_ROUTE_PERMISSIONS_KEY, None)
-    shared_labels = container.metadata.pop(ACCOUNT_ADMIN_LABELS_KEY, None)
+    # Account labels come from prepared (verified) modules only.
+    label_keys = (ACCOUNT_ADMIN_LABELS_KEY, ACCOUNT_ROLE_LABELS_KEY)
+    shared_labels = {key: container.metadata.pop(key, None) for key in label_keys}
     try:
         with page_registration_scope(module_id=None):
             yield container
     finally:
-        container.metadata.pop(ACCOUNT_ADMIN_LABELS_KEY, None)
-        if shared_labels is not None:
-            container.metadata[ACCOUNT_ADMIN_LABELS_KEY] = shared_labels
+        for key, value in shared_labels.items():
+            container.metadata.pop(key, None)
+            if value is not None:
+                container.metadata[key] = value
         if had_routes:
             registries[MODULE_ROUTE_PERMISSIONS_KEY] = shared_routes
         else:
@@ -255,6 +261,7 @@ class PlatformModuleViews:
 
 __all__ = [
     "ACCOUNT_ADMIN_LABELS_KEY",
+    "ACCOUNT_ROLE_LABELS_KEY",
     "MODULE_ROUTE_PERMISSIONS_KEY",
     "PLATFORM_MODULE_METADATA_KEY",
     "PLATFORM_MODULE_REGISTRATIONS_KEY",

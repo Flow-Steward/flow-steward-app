@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -23,6 +24,10 @@ from core.infrastructure.config.workflow_file_limits import (
     file_preview_max_bytes,
     workflow_run_upload_limits,
 )
+
+_logger = logging.getLogger(__name__)
+#: The longest role label a module may give a company in the account menu.
+_ROLE_LABEL_MAX_LENGTH = 80
 
 
 def _normalized_roles(auth_user: Mapping[str, Any] | None) -> list[str]:
@@ -298,6 +303,70 @@ def _account_admin_labels(configured: Any, account_id: str, memberships: Any) ->
     return labels
 
 
+def _account_role_labels(
+    resolver: Any, auth_user: Mapping[str, Any], memberships: list[Any], locale: str
+) -> dict[str, str]:
+    """``{account_id: label}`` from a module's resolver, for the person's companies only.
+
+    A missing or failing resolver, or an answer that is not a mapping of printable
+    labels, gives no labels: the menu then shows the membership's system role.
+    """
+    if not callable(resolver):
+        return {}
+    try:
+        answer = resolver(
+            user={
+                "id": str(auth_user.get("id") or ""),
+                "account_memberships": [dict(item) for item in memberships],
+            },
+            locale=locale,
+        )
+    except Exception as exc:  # a label is a help, never a reason to fail the session
+        _logger.warning("Account role labels unavailable: %s", exc)
+        return {}
+    if answer is None:
+        return {}
+    if not isinstance(answer, Mapping):
+        _logger.warning("Account role labels ignored: the resolver returned no mapping")
+        return {}
+    known = {str(item.get("account_id") or "").strip() for item in memberships}
+    labels: dict[str, str] = {}
+    for account, value in answer.items():
+        if (
+            not isinstance(account, str)
+            or account not in known
+            or not isinstance(value, str)
+            or not value.strip()
+            or len(value) > _ROLE_LABEL_MAX_LENGTH
+            or not value.isprintable()
+        ):
+            _logger.warning("Account role label ignored for account %r", account)
+            continue
+        labels[account] = value.strip()
+    return labels
+
+
+def _labelled_memberships(memberships: list[Any], labels: Mapping[str, str]) -> list[Any]:
+    if not labels:
+        return memberships
+    labelled: list[Any] = []
+    for item in memberships:
+        account = str(item.get("account_id") or "").strip() if isinstance(item, Mapping) else ""
+        labelled.append({**item, "role_label": labels[account]} if account in labels else item)
+    return labelled
+
+
+def _with_memberships(
+    summary: dict[str, Any] | None, labels: Mapping[str, str]
+) -> dict[str, Any] | None:
+    if summary is None or not labels:
+        return summary
+    return {
+        **summary,
+        "account_memberships": _labelled_memberships(summary["account_memberships"], labels),
+    }
+
+
 def create_api_app_bootstrap_router(
     *,
     request_principal: Callable[[Request], Any],
@@ -315,6 +384,7 @@ def create_api_app_bootstrap_router(
     api_error_response: Callable[..., JSONResponse],
     feature_endpoints_resolver: Callable[[], Mapping[str, str]] | None = None,
     account_admin_labels_resolver: Callable[[], Any] | None = None,
+    account_role_labels_resolver: Callable[[], Any] | None = None,
 ) -> APIRouter:
     router = APIRouter(tags=["api-app-bootstrap"])
 
@@ -375,6 +445,12 @@ def create_api_app_bootstrap_router(
                 and callable(account_admin_labels_resolver)
                 else {}
             )
+            labels_allowed = (
+                authenticated
+                and bool(account_id)
+                and not role_less
+                and auth_source in {"local", "external"}
+            )
             client_feature_flags = feature_flags if include_authenticated_metadata else {}
             # ADR 0082: where a module-delivered feature's API lives, for entitled
             # features only; an absent endpoint keeps Core's control hidden.
@@ -393,6 +469,28 @@ def create_api_app_bootstrap_router(
                 auth_user=auth_user if isinstance(auth_user, Mapping) else None,
             )
             locale = str(i18n.get("locale") or "en")
+            memberships = [
+                item
+                for item in (
+                    (auth_user.get("account_memberships") if isinstance(auth_user, Mapping) else [])
+                    or []
+                )
+                if isinstance(item, Mapping)
+            ]
+            # A module may name the person's role in each company (for example a
+            # company role below a membership's system role); the menu shows it.
+            role_labels = (
+                _account_role_labels(
+                    account_role_labels_resolver()
+                    if callable(account_role_labels_resolver)
+                    else None,
+                    auth_user,
+                    memberships,
+                    locale,
+                )
+                if labels_allowed and auth_user is not None and memberships
+                else {}
+            )
             settings_pages = (
                 settings_pages_resolver(auth_user=auth_user, locale=locale)
                 if include_authenticated_metadata and callable(settings_pages_resolver)
@@ -418,19 +516,25 @@ def create_api_app_bootstrap_router(
                     "bootstrap_required": bootstrap_required,
                     "external_auth_enabled": external_enabled,
                     "auth_source": auth_source if authenticated else "",
-                    "user": _user_summary(
-                        auth_user if authenticated else None, date_time_format_reader
+                    "user": _with_memberships(
+                        _user_summary(
+                            auth_user if authenticated else None, date_time_format_reader
+                        ),
+                        role_labels,
                     ),
                     "roles": _normalized_roles(auth_user if authenticated else None),
                     **({"account_admin_labels": admin_labels} if admin_labels else {}),
                     "permissions": permissions,
-                    "account_memberships": list(
-                        (
-                            auth_user.get("account_memberships")
-                            if isinstance(auth_user, Mapping)
-                            else []
-                        )
-                        or []
+                    "account_memberships": _labelled_memberships(
+                        list(
+                            (
+                                auth_user.get("account_memberships")
+                                if isinstance(auth_user, Mapping)
+                                else []
+                            )
+                            or []
+                        ),
+                        role_labels,
                     ),
                     "external_sign_in": external_sign_in,
                     # Reset links and email-change verifications can only be sent when
