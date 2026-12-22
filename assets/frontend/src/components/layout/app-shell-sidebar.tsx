@@ -435,7 +435,7 @@ function AccountMenu({
                 </span>
                 <span className="fs-shell-menu__item-label">{option.displayName}</span>
                 {roleFor(option) ? (
-                  <span className={accountAdminLabels ? "fs-badge" : "fs-shell-menu__item-shortcut"}>{roleFor(option)}</span>
+                  <span className={accountAdminLabels ? "fs-badge" : "fs-shell-menu__item-shortcut"} title={roleFor(option)}>{roleFor(option)}</span>
                 ) : null}
                 {accountAdminLabels && option.isOwner ? <span className="fs-badge green">{t("react.settings.owner", "Owner")}</span> : null}
                 {option.id === currentAccountId ? (

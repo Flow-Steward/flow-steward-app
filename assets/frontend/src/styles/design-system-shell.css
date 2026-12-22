@@ -745,8 +745,26 @@
 }
 
 .fs-app-sidebar__account-option .fs-shell-menu__item-label {
-  overflow-wrap: anywhere;
+  min-width: 6em;
+  overflow-wrap: break-word;
   white-space: normal;
+}
+
+/* A long role name gives way to the company name: it shrinks to an ellipsis (full
+   text in its tooltip) instead of squeezing the name into broken words. */
+.fs-app-sidebar__account-option > .fs-badge,
+.fs-app-sidebar__account-option > .fs-shell-menu__item-shortcut {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 55%;
+  /* A flex badge cannot show an ellipsis; a block one can. */
+  display: block;
+  box-sizing: border-box;
+  padding-block: 0;
+  line-height: calc(var(--fs-badge-height-sm, 20px) - 2px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .fs-shell-menu__item-shortcut {
