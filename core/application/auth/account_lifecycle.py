@@ -224,7 +224,9 @@ class AccountsPort:
     authenticated principal as the keyword ``caller`` and refuses, with
     :class:`InstallationAdminRequiredError` (a ``PermissionError``; the module
     answers 403), anyone who is not an installation administrator, whatever rule
-    guards the module route.
+    guards the module route. ``remove_member`` and ``notify_access_granted`` act on
+    one person of one account and follow Users & access's rules instead: the caller
+    must manage that account (the installation administrator manages every one).
 
     Writes go through the same functions as Core's account routes, so the
     ``accounts`` limit and the lifecycle lock are the same. The port writes the
@@ -255,9 +257,13 @@ class AccountsPort:
         send_setup_email: Callable[..., Mapping[str, Any]] | None = None,
         new_setup_token: Callable[[], str] | None = None,
         set_member_role: Callable[..., Mapping[str, Any]] | None = None,
+        remove_member: Callable[..., Mapping[str, Any]] | None = None,
+        notify_access_granted: Callable[..., int] | None = None,
     ) -> None:
         self._store = store
         self._set_member_role = set_member_role
+        self._remove_member = remove_member
+        self._notify_access_granted = notify_access_granted
         self._entitlement_service = entitlement_service
         self._on_account_created = on_account_created
         self._public_base_url = public_base_url
@@ -579,6 +585,64 @@ class AccountsPort:
                 caller=caller,
             )
             or {}
+        )
+
+    def remove_member(
+        self,
+        account_id: str,
+        user_id: str,
+        /,
+        *,
+        actor: str,
+        caller: Any,
+        keep_only_membership: bool = False,
+    ) -> dict[str, Any]:
+        """Remove a person from an account as Users & access removes them.
+
+        Unlike the other calls this one follows Users & access's own rules rather than
+        requiring the installation administrator: the caller must manage the account
+        (an administrator there, or the installation administrator),
+        nobody removes themselves, the owner and the last administrator stay. What the
+        person held there (place roles, approver assignments, tokens) goes; their
+        sign-in sessions there move to their next company, where the bell tells them
+        (ADR 0085 §4). With ``keep_only_membership`` the person's only membership stays
+        without a role instead of being refused (the answer then carries
+        ``"kept_without_role": true``). Refusals: ``PermissionError``,
+        ``LookupError`` or ``ValueError`` as that service refuses.
+        """
+        who = self._actor(actor, "actor")
+        normalized = self._account_id(account_id)
+        if self._remove_member is None:
+            raise RuntimeError("user administration is not available")
+        return dict(
+            self._remove_member(
+                account_id=normalized,
+                user_id=_text(user_id),
+                actor=who,
+                caller=caller,
+                keep_only_membership=bool(keep_only_membership),
+            )
+            or {}
+        )
+
+    def notify_access_granted(
+        self, account_id: str, user_id: str, /, *, role: str, caller: Any
+    ) -> int:
+        """Tell a person in the bell: "You now have access to <Company> as <Role>."
+
+        For a module that gave the person a role in a company it manages through
+        another port. The caller must manage the account (Users & access's rule);
+        ``role`` is a system role key or a role's own name. Answers how many messages
+        were written; a refusal is a ``PermissionError``.
+        """
+        normalized = self._account_id(account_id)
+        if self._notify_access_granted is None:
+            return 0
+        return int(
+            self._notify_access_granted(
+                account_id=normalized, user_id=_text(user_id), role=_text(role), caller=caller
+            )
+            or 0
         )
 
     def _active_account(self, store: Any, account_id: Any) -> dict[str, Any]:

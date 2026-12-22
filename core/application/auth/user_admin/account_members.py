@@ -17,6 +17,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from core.application.auth.access_notices import notify_access_granted, notify_access_removed
 from core.application.auth.account_owner import require_owner_kept
 from core.application.auth.approver_release import release_approver
 from core.application.auth.audit import log_auth_audit_event
@@ -228,9 +229,16 @@ def _next_home(cur: Any, user_id: str, leaving_account_id: str) -> str:
 
 
 def cleanup_removed_membership(
-    cur: Any, user_id: str, account_id: str
+    cur: Any, user_id: str, account_id: str, *, keep_sessions: bool = False
 ) -> tuple[int, list[dict[str, Any]]]:
-    """Clear account-bound privileges after deleting a membership in this transaction."""
+    """Clear account-bound privileges after deleting a membership in this transaction.
+
+    The person's own sign-in sessions there move to the membership that becomes their
+    next home (ADR 0085 §4, 2026-12-22), and they find "Your access to <Company> was
+    removed" in its bell; with no other membership the sessions end. With
+    ``keep_sessions`` (the membership stays, without a role) the sessions stay and the
+    message is left in that company.
+    """
     cur.execute(
         "DELETE FROM scoped_role_users WHERE user_id::text = %s AND account_id::text = %s",
         (user_id, account_id),
@@ -239,14 +247,26 @@ def cleanup_removed_membership(
         f"DELETE FROM user_roles AS ur WHERE ur.user_id::text = %s AND {ACCOUNT_SCOPED_ROW_PREDICATE}",  # nosec B608 - a constant predicate.
         (user_id, account_id, account_id),
     )
+    landing = "" if keep_sessions else _next_home(cur, user_id, account_id)
     revoked_sessions = revoke_account_access(
-        cur, user_id=user_id, account_id=account_id, reason="account_membership_removed"
+        cur,
+        user_id=user_id,
+        account_id=account_id,
+        reason="account_membership_removed",
+        move_sessions_to=landing,
+        keep_sessions=keep_sessions,
     )
     cur.execute(
         "DELETE FROM external_identities WHERE user_id::text = %s AND account_id::text = %s",
         (user_id, account_id),
     )
-    return revoked_sessions, release_approver(cur, user_id=user_id, account_id=account_id)
+    released = release_approver(cur, user_id=user_id, account_id=account_id)
+    deliver = account_id if keep_sessions else landing
+    if deliver:
+        notify_access_removed(
+            cur, user_id=user_id, removed_account_id=account_id, deliver_in_account_id=deliver
+        )
+    return revoked_sessions, released
 
 
 def remove_member(
@@ -255,8 +275,13 @@ def remove_member(
     user_id: str,
     account_id: str,
     actor_user_id: str,
+    keep_only_membership: bool = False,
 ) -> dict[str, Any]:
     """Remove the person's membership of ``account_id``; returns the person.
+
+    With ``keep_only_membership`` the person's only membership is not refused: it
+    stays without a role, which grants nothing (ADR 0085), and ``person["kept"]``
+    says so; everything they held there goes as with a removal.
 
     Refused for the administrator themselves, for the account's last active
     administrator, for the account's owner (who transfers ownership first) and for
@@ -287,7 +312,21 @@ def remove_member(
     require_owner_kept(cur, user_id=user_id, account_ids=[account_id])
     remaining = [item for item in accounts if item != account_id]
     if not remaining:
-        raise ServiceConflictError("This is the person's only company: delete the person instead")
+        if not keep_only_membership:
+            raise ServiceConflictError(
+                "This is the person's only company: delete the person instead"
+            )
+        cur.execute(
+            """UPDATE user_account_memberships SET role_id = NULL, updated_at = now()
+                WHERE user_id::text = %s AND account_id::text = %s""",
+            (user_id, account_id),
+        )
+        _, person["released_approval_steps"] = cleanup_removed_membership(
+            cur, user_id, account_id, keep_sessions=True
+        )
+        person["cancelled_invitations"] = cancel_invitations_of_former_admins(cur, user_id)
+        person["kept"] = True
+        return person
     if person["account_id"] == account_id:
         home = _next_home(cur, user_id, account_id) or remaining[0]
         cur.execute(
@@ -387,6 +426,7 @@ class AccountMemberService:
                 role=key,
                 managed_account_ids=managed_account_ids,
             )
+            notify_access_granted(cur, user_id=person["id"], account_id=account, role=key)
         self._audit(
             bl,
             action="account_member_add",
@@ -397,6 +437,30 @@ class AccountMemberService:
         )
         return {"user_id": person["id"], "account_id": account, "role": key}
 
+    def notify_granted(
+        self,
+        *,
+        user_id: str,
+        account_id: str,
+        role: str,
+        managed_account_ids: list[str],
+    ) -> int:
+        """Leave "You now have access to <Company> as <Role>." in the person's bell,
+        for an account the caller manages (a role given through another port)."""
+        account = self._require_managed(account_id, managed_account_ids)
+        bl = self._logger()
+        with transaction_connection(bl.conn) as conn, conn.cursor() as cur:
+            cur.execute(
+                """SELECT 1 FROM user_account_memberships
+                    WHERE user_id::text = %s AND account_id::text = %s""",
+                (_text(user_id), account),
+            )
+            if cur.fetchone() is None:
+                raise ServiceNotFoundError("The person is not a member of this company")
+            return notify_access_granted(
+                cur, user_id=_text(user_id), account_id=account, role=_text(role)
+            )
+
     def remove(
         self,
         *,
@@ -405,6 +469,7 @@ class AccountMemberService:
         managed_account_ids: list[str],
         actor_user_id: str,
         actor: str,
+        keep_only_membership: bool = False,
     ) -> dict[str, Any]:
         account = self._require_managed(account_id, managed_account_ids)
         bl = self._logger()
@@ -414,6 +479,7 @@ class AccountMemberService:
                 user_id=_text(user_id),
                 account_id=account,
                 actor_user_id=actor_user_id,
+                keep_only_membership=keep_only_membership,
             )
         self._audit(
             bl,
@@ -424,6 +490,7 @@ class AccountMemberService:
             detail={
                 "user_id": person["id"],
                 "account_id": account,
+                **({"kept_without_role": True} if person.get("kept") else {}),
                 **(
                     {"released_approval_steps": person["released_approval_steps"]}
                     if person.get("released_approval_steps")
@@ -446,7 +513,10 @@ class AccountMemberService:
                     "reason": "inviter_no_longer_admin",
                 },
             )
-        return {"user_id": person["id"], "account_id": account}
+        answer = {"user_id": person["id"], "account_id": account}
+        if person.get("kept"):
+            answer["kept_without_role"] = True
+        return answer
 
 
 __all__ = [

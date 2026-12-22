@@ -531,13 +531,51 @@ def test_removing_a_person_from_this_account_keeps_their_other_accounts(world: W
         (world.dave,),
     ).fetchone()
     assert (home, default) == (world.b, True)
-    revoked = dict(
-        world.conn.execute(
-            "SELECT session_token_hash, revoked FROM auth_sessions WHERE user_id = %s",
+    # The session that worked in A is not signed out: it moves to B (ADR 0085 §4,
+    # 2026-12-22), and B's bell says that A was taken away.
+    sessions = {
+        row[0]: (row[1], row[2])
+        for row in world.conn.execute(
+            """SELECT session_token_hash, account_id::text, revoked FROM auth_sessions
+                WHERE user_id = %s""",
             (world.dave,),
         ).fetchall()
-    )
-    assert revoked == {session_token_hash(token_in_a): True, session_token_hash(token_in_b): False}
+    }
+    assert sessions == {
+        session_token_hash(token_in_a): (world.b, False),
+        session_token_hash(token_in_b): (world.b, False),
+    }
+    notices = world.conn.execute(
+        """SELECT account_id::text, event_type FROM notification_delivery_logs
+            WHERE recipient_user_id = %s""",
+        (world.dave,),
+    ).fetchall()
+    assert [tuple(row) for row in notices] == [(world.b, "account.access_removed")]
+
+
+def test_the_only_company_is_kept_without_a_role_when_asked(world: World) -> None:
+    erin = _person(world.conn, "erin", world.b, {world.b: "viewer"})
+    token = _session(world, erin, world.b)
+    with world.conn.cursor() as cur:
+        person = remove_member(
+            cur,
+            user_id=erin,
+            account_id=world.b,
+            actor_user_id=world.bob,
+            keep_only_membership=True,
+        )
+
+    assert person["kept"] is True
+    role = world.conn.execute(
+        """SELECT role_id FROM user_account_memberships
+            WHERE user_id = %s AND account_id = %s""",
+        (erin, world.b),
+    ).fetchone()[0]
+    assert role is None
+    assert world.conn.execute(
+        "SELECT account_id::text, revoked FROM auth_sessions WHERE session_token_hash = %s",
+        (session_token_hash(token),),
+    ).fetchone() == (world.b, False)
 
 
 def test_removal_is_refused_for_the_last_admin_the_only_account_and_yourself(

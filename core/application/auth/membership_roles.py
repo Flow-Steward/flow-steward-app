@@ -167,7 +167,15 @@ def require_other_admins(cur: Any, *, user_id: str, account_ids: Iterable[str]) 
 _OAUTH_GRANTS_STORAGE_SQL = "SELECT to_regclass('public.oauth_grants') IS NOT NULL AS available"
 
 
-def revoke_account_access(cur: Any, *, user_id: str, account_id: str, reason: str) -> int:
+def revoke_account_access(
+    cur: Any,
+    *,
+    user_id: str,
+    account_id: str,
+    reason: str,
+    move_sessions_to: str = "",
+    keep_sessions: bool = False,
+) -> int:
     """End what the person holds in one account; returns the revoked sessions.
 
     Revokes the person's sessions, personal access tokens and inbound OAuth grants
@@ -175,6 +183,12 @@ def revoke_account_access(cur: Any, *, user_id: str, account_id: str, reason: st
     a removed membership also ends what was issued under the old one there). Their
     sessions, tokens and grants of other accounts stay. The caller owns the
     transaction; ``reason`` is stored on the revoked OAuth grants.
+
+    A removed membership does not sign the person out when they belong elsewhere:
+    with ``move_sessions_to`` their own sign-in sessions there move to that account
+    from the next request on, and only sessions pinned to the account by an external
+    sign-in (ADR 0083) are revoked. ``keep_sessions`` leaves the sessions where they
+    are (the membership stays without a role, which grants nothing).
     """
     user, account = _text(user_id), _text(account_id)
     if not user or not account:
@@ -184,13 +198,23 @@ def revoke_account_access(cur: Any, *, user_id: str, account_id: str, reason: st
     from core.application.auth.account_owner import require_owner_kept
 
     require_owner_kept(cur, user_id=user, account_ids=[account])
-    cur.execute(
-        """UPDATE auth_sessions SET revoked = true, updated_at = now()
-            WHERE CAST(user_id AS TEXT) = %s AND CAST(account_id AS TEXT) = %s
-              AND revoked = false""",
-        (user, account),
-    )
-    revoked_sessions = int(getattr(cur, "rowcount", 0) or 0)
+    target = _text(move_sessions_to)
+    if target and target != account:
+        cur.execute(
+            """UPDATE auth_sessions SET account_id = %s, updated_at = now()
+                WHERE CAST(user_id AS TEXT) = %s AND CAST(account_id AS TEXT) = %s
+                  AND revoked = false AND auth_method <> 'external'""",
+            (target, user, account),
+        )
+    revoked_sessions = 0
+    if not keep_sessions:
+        cur.execute(
+            """UPDATE auth_sessions SET revoked = true, updated_at = now()
+                WHERE CAST(user_id AS TEXT) = %s AND CAST(account_id AS TEXT) = %s
+                  AND revoked = false""",
+            (user, account),
+        )
+        revoked_sessions = int(getattr(cur, "rowcount", 0) or 0)
     cur.execute(
         """UPDATE personal_access_tokens SET revoked = true, updated_at = now()
             WHERE CAST(user_id AS TEXT) = %s AND CAST(account_id AS TEXT) = %s

@@ -768,6 +768,8 @@ def _attach_module_ports(container: Any) -> None:
             runtime._local_auth_enabled() and runtime._password_reset_enabled()
         ),
         set_member_role=_set_member_role,
+        remove_member=_remove_member,
+        notify_access_granted=_notify_access_granted,
     )
 
 
@@ -781,6 +783,30 @@ def _set_member_role(**kwargs: Any) -> dict[str, Any]:
     if service is None:
         raise RuntimeError("user administration is not available")
     return apply_member_role(service, **kwargs)
+
+
+def _account_member_service() -> Any:
+    from core.entrypoints.api.app import app
+
+    router = getattr(app.state, "auth_users_router", None)
+    service = getattr(router, "account_member_service", None)
+    if service is None:
+        raise RuntimeError("user administration is not available")
+    return service
+
+
+def _remove_member(**kwargs: Any) -> dict[str, Any]:
+    """Remove a person through the Users & access service of the running app."""
+    from core.entrypoints.api.auth_users import apply_member_removal
+
+    return apply_member_removal(_account_member_service(), **kwargs)
+
+
+def _notify_access_granted(**kwargs: Any) -> int:
+    """Word a granted access through the Users & access service of the running app."""
+    from core.entrypoints.api.auth_users import apply_access_granted_notice
+
+    return apply_access_granted_notice(_account_member_service(), **kwargs)
 
 
 def _account_within_limit(current_app: FastAPI, bl: Any, account_id: str) -> bool:

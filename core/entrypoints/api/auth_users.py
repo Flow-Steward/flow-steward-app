@@ -976,7 +976,82 @@ def create_auth_users_router(
     # Core's accounts port changes a person's role through this service, so the
     # rules of Users & access apply to it too (``apply_member_role``).
     router.user_command_service = user_command_service  # type: ignore[attr-defined]
+    # The same port removes a person and words a granted access through this one.
+    router.account_member_service = account_member_service  # type: ignore[attr-defined]
     return router
+
+
+def _port_refusal(exc: Exception) -> Exception:
+    if isinstance(exc, ServiceForbiddenError):
+        return PermissionError(str(exc) or "Forbidden")
+    if isinstance(exc, ServiceNotFoundError):
+        return LookupError(str(exc) or "Not found")
+    if isinstance(exc, (ServiceValidationError, ServiceConflictError)):
+        return ValueError(str(exc) or "Invalid request")
+    return exc
+
+
+def _port_managed_account_ids(principal: dict[str, Any], account_id: str) -> list[str]:
+    """The accounts a module route's caller manages through Core's accounts port: an
+    administrator's own (Users & access), and every company for the installation
+    administrator, who already gives access in any company through the port."""
+    from core.application.auth.installation_admin import is_installation_admin
+
+    managed = admin_managed_account_ids(principal)
+    account = str(account_id or "").strip()
+    if account and account not in managed and is_installation_admin(principal):
+        managed.append(account)
+    return managed
+
+
+def apply_member_removal(
+    service: AccountMemberService,
+    *,
+    account_id: str,
+    user_id: str,
+    actor: str,
+    caller: Any,
+    keep_only_membership: bool = False,
+) -> dict[str, Any]:
+    """Remove a person from ``account_id`` as ``DELETE .../membership`` does.
+
+    The caller's managed accounts (every company for the installation administrator),
+    nobody removes themselves, the owner and the last administrator stay. Refusals as
+    :func:`apply_member_role` raises them.
+    """
+    principal = dict(caller) if isinstance(caller, dict) else {}
+    try:
+        return service.remove(
+            user_id=str(user_id or "").strip(),
+            account_id=str(account_id or "").strip(),
+            managed_account_ids=_port_managed_account_ids(principal, account_id),
+            actor_user_id=str(principal.get("id") or "").strip(),
+            actor=actor,
+            keep_only_membership=keep_only_membership,
+        )
+    except Exception as exc:
+        raise _port_refusal(exc) from exc
+
+
+def apply_access_granted_notice(
+    service: AccountMemberService,
+    *,
+    account_id: str,
+    user_id: str,
+    role: str,
+    caller: Any,
+) -> int:
+    """Leave the granted-access message for a person of an account the caller manages."""
+    principal = dict(caller) if isinstance(caller, dict) else {}
+    try:
+        return service.notify_granted(
+            user_id=str(user_id or "").strip(),
+            account_id=str(account_id or "").strip(),
+            role=role,
+            managed_account_ids=_port_managed_account_ids(principal, account_id),
+        )
+    except Exception as exc:
+        raise _port_refusal(exc) from exc
 
 
 def apply_member_role(

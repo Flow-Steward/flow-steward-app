@@ -28,6 +28,7 @@ import logging
 import re
 import uuid
 from collections.abc import Callable, Iterable
+from contextlib import nullcontext, suppress
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
@@ -185,6 +186,56 @@ def notify(
         )
     except Exception as exc:
         logger.warning("In-app notification %r was not written: %s", kind, type(exc).__name__)
+        return 0
+
+
+class _OpenCursor:
+    """The caller's cursor as a connection whose ``cursor()`` never closes it."""
+
+    def __init__(self, cur: Any) -> None:
+        self._cur = cur
+
+    def cursor(self) -> Any:
+        return nullcontext(self._cur)
+
+
+def notify_in_transaction(
+    cur: Any,
+    *,
+    user_ids: Iterable[Any],
+    account_id: Any,
+    kind: str,
+    title: str,
+    body: str = "",
+    link: str | None = None,
+) -> int:
+    """:func:`notify` inside the caller's open transaction, on its cursor.
+
+    The write runs under a savepoint, so a failed message is rolled back alone and
+    never aborts the caller's change. Never raises.
+    """
+    try:
+        cur.execute("SAVEPOINT fs_in_app_notify")
+    except Exception as exc:
+        logger.warning("In-app notification %r was not written: %s", kind, type(exc).__name__)
+        return 0
+    try:
+        written = _notify(
+            _OpenCursor(cur),
+            user_ids=user_ids,
+            account_id=account_id,
+            kind=kind,
+            title=title,
+            body=body,
+            link=link,
+        )
+        cur.execute("RELEASE SAVEPOINT fs_in_app_notify")
+        return written
+    except Exception as exc:
+        logger.warning("In-app notification %r was not written: %s", kind, type(exc).__name__)
+        # The caller's transaction reports its own failure, if any.
+        with suppress(Exception):
+            cur.execute("ROLLBACK TO SAVEPOINT fs_in_app_notify")
         return 0
 
 
@@ -505,5 +556,6 @@ __all__ = [
     "build_user_notification_service",
     "default_user_notification_store",
     "notify",
+    "notify_in_transaction",
     "safe_link",
 ]

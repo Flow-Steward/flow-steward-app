@@ -2129,6 +2129,12 @@ msgstr ""
 "Watchdog scans active jobs for stuck or orphaned conditions and lets an "
 "admin kill or force-retry the affected run."
 
+msgid "notifications.account_access_granted"
+msgstr "You now have access to {company} as {role}."
+
+msgid "notifications.account_access_removed"
+msgstr "Your access to {company} was removed. If this is a mistake, contact your administrator."
+
 msgid "processes.actions.cancel"
 msgstr "Cancel"
 
@@ -14264,6 +14270,9 @@ msgstr "No data contracts match your search."
 
 msgid "react.shared.type_to_narrow_results"
 msgstr "Type to narrow the results."
+
+msgid "react.shell.no_company_access"
+msgstr "You don't have access to any company. Contact your administrator."
 
 msgid "react.workflows.action_invoke_connection"
 msgstr "Connection: {value0}"

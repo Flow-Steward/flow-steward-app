@@ -2162,6 +2162,12 @@ msgstr ""
 "vykdytojo likusių užduočių, ir leidžia administratoriui jas nutraukti arba "
 "priverstinai kartoti."
 
+msgid "notifications.account_access_granted"
+msgstr "Dabar turite prieigą prie {company} kaip {role}."
+
+msgid "notifications.account_access_removed"
+msgstr "Jūsų prieiga prie {company} panaikinta. Jei tai klaida, kreipkitės į administratorių."
+
 msgid "processes.actions.cancel"
 msgstr "Atšaukti"
 
@@ -14471,6 +14477,9 @@ msgstr "Nė viena duomenų sutartis neatitinka paieškos."
 
 msgid "react.shared.type_to_narrow_results"
 msgstr "Įveskite tekstą, kad susiaurintumėte rezultatus."
+
+msgid "react.shell.no_company_access"
+msgstr "Neturite prieigos prie jokios įmonės. Kreipkitės į administratorių."
 
 msgid "react.workflows.action_invoke_connection"
 msgstr "Jungtis: {value0}"

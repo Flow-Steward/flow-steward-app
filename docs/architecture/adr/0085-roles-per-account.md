@@ -75,6 +75,27 @@ the admin role, in the same transaction that creates the person.
   read on every use (already the case for the membership itself).
 - Service accounts and machine tokens: unchanged (already account-bound, no
   `user_roles`).
+- Sign-in sessions (2026-12-22): a removed membership does not sign the person out
+  when they belong to another company. Their own sign-in sessions pointed at the
+  removed company move, in the removal's transaction, to the membership that becomes
+  their next home (an active company where they have a role first, then the default
+  one), so the next request is served from that company and never from the removed
+  one; an open page that names the old company gets `session_account_changed` and
+  reloads its session. Sessions of an external sign-in stay pinned to the company
+  that issued them (ADR 0083) and are revoked, as are personal access tokens and
+  OAuth grants of the removed company. The person finds "Your access to <Company>
+  was removed. If this is a mistake, contact your administrator." in the bell of the
+  company they moved to (`account.access_removed`, shown once above the page), and
+  "You now have access to <Company> as <Role>." when they are given a role in a
+  company (`account.access_granted`). With no other membership the sessions end as
+  before. A person whose only membership is taken away through
+  `AccountsPort.remove_member(..., keep_only_membership=True)` keeps it without a
+  role, which grants nothing; a signed-in person with no company where they have a
+  role sees only "You don't have access to any company. Contact your
+  administrator." and Sign out. Platform modules remove a person with
+  `AccountsPort.remove_member` and word a role they gave with
+  `AccountsPort.notify_access_granted`; both follow Users & access's rules (the
+  caller manages the account; the installation administrator manages every one).
 
 ### 5. Scoped limits narrow within one account
 

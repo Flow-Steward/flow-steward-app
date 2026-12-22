@@ -45,6 +45,8 @@ import { ShellLayout } from "@/components/layout/app-shell-layout";
 import { MaintenanceBanner } from "@/components/layout/maintenance-banner";
 import { CoreUpdateBanner } from "@/components/layout/core-update-banner";
 import { AgentExpiryBanner } from "@/components/layout/agent-expiry-banner";
+import { withoutAnyCompany } from "@/components/layout/account-access";
+import { AccessRemovedBanner, NoCompanyAccess } from "@/components/layout/account-access-notices";
 import {
   readSidebarRailState,
   toggleSidebarRailState,
@@ -747,11 +749,23 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
     />
   );
 
+  if (
+    auth.session?.user
+    && auth.session.installation_admin !== true
+    && withoutAnyCompany(normalizeAccountMemberships(auth.session.user.account_memberships))
+  ) {
+    return (
+      <div className="app-shell-root" data-shell-theme={themeMode}>
+        <NoCompanyAccess loggingOut={loggingOut} onSignOut={handleLogout} />
+      </div>
+    );
+  }
+
   return (
     <div className="app-shell-root" data-shell-theme={themeMode}>
       <ShellLayout
         header={header}
-        maintenance={<><MaintenanceBanner /><CoreUpdateBanner installationAdmin={auth.session?.installation_admin === true} /><AgentExpiryBanner /></>}
+        maintenance={<><MaintenanceBanner /><CoreUpdateBanner installationAdmin={auth.session?.installation_admin === true} /><AgentExpiryBanner /><AccessRemovedBanner items={personalNotifications.items} onDismiss={personalNotifications.markRead} /></>}
         closeMobileNavLabel={t("react.shared.close_menu", "Close menu")}
         mobileNavOpen={mobileNavOpen}
         onCloseMobileNav={closeMobileNav}

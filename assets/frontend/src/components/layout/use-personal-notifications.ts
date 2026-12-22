@@ -9,6 +9,8 @@ import { EXPECTED_SESSION_ACCOUNT_HEADER, fetchJson } from "@/lib/http/client";
 /** One unread personal notification of the account the person works in now. */
 export type PersonalNotification = {
   id: string;
+  /** What happened (Core's `event_type`), e.g. `account.access_removed`. */
+  kind?: string;
   title: string;
   body?: string;
   /** A same-origin path in the product; unsafe links are dropped. */
@@ -25,11 +27,12 @@ function normalizePersonalNotifications(payload: unknown): { items: PersonalNoti
   const items = new Map<string, PersonalNotification>();
   for (const value of payload.items as unknown[]) {
     if (!value || typeof value !== "object") continue;
-    const { id, title, body, link, created_at: createdAt } = value as Record<string, unknown>;
+    const { id, kind, title, body, link, created_at: createdAt } = value as Record<string, unknown>;
     if (typeof id !== "string" || !id.trim() || items.has(id)
       || typeof title !== "string" || !title.trim()) continue;
     items.set(id, {
       id,
+      kind: typeof kind === "string" && kind.trim() ? kind : undefined,
       title,
       body: typeof body === "string" && body.trim() ? body : undefined,
       link: typeof link === "string" && isInternalHref(link) ? link : undefined,

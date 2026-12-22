@@ -2058,6 +2058,12 @@ msgstr ""
 msgid "monitoring.watchdog.what_it_does_description"
 msgstr ""
 
+msgid "notifications.account_access_granted"
+msgstr ""
+
+msgid "notifications.account_access_removed"
+msgstr ""
+
 msgid "processes.actions.cancel"
 msgstr ""
 
@@ -14434,6 +14440,9 @@ msgid "react.shared.workspaces"
 msgstr ""
 
 msgid "react.shared.your_query_and_filters_are_still_here_try_again"
+msgstr ""
+
+msgid "react.shell.no_company_access"
 msgstr ""
 
 msgid "react.trash.actions_for_value1"
