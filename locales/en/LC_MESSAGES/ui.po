@@ -11896,9 +11896,6 @@ msgstr "Previous page"
 msgid "react.settings.choice_grid_reset"
 msgstr "Reset"
 
-msgid "react.settings.choice_grid_type_to_continue"
-msgstr "Type {text} to continue"
-
 msgid "react.settings.choose_the_date_the_token_expires"
 msgstr "Choose the date the token expires."
 

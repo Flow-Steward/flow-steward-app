@@ -12070,9 +12070,6 @@ msgstr "Ankstesnis puslapis"
 msgid "react.settings.choice_grid_reset"
 msgstr "Atstatyti"
 
-msgid "react.settings.choice_grid_type_to_continue"
-msgstr "Įveskite {text}, kad tęstumėte"
-
 msgid "react.settings.choose_the_date_the_token_expires"
 msgstr "Pasirinkite prieigos rakto galiojimo pabaigos datą."
 

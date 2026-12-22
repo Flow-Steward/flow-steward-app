@@ -225,20 +225,8 @@ export type ChoiceGridData = {
   emptyText: string;
   /** Fields above the cells; their values are sent with Save as `fields`. */
   fields: ChoiceGridFormField[];
-  /** A toggle of this grid alone that makes its mode-gated cells and fields available;
-   * with `confirm`, turning it on asks first (`confirm_title` the question's title). */
-  mode: {
-    confirm: string;
-    /** The label of the button that turns the mode on after the question (else Continue). */
-    confirmActionLabel: string;
-    /** `danger` draws the question as a warning with a danger button. */
-    confirmTone: "danger" | "neutral";
-    confirmTitle: string;
-    /** Text the reader must type before the question lets them continue. */
-    confirmTypeToContinue: string;
-    description: string;
-    label: string;
-  } | null;
+  /** A toggle of this grid alone that makes its mode-gated cells and fields available. */
+  mode: { description: string; label: string } | null;
   notices: ChoiceGridNotice[];
   /** Asked before Save sends the changes. */
   saveConfirm: string;
@@ -756,18 +744,7 @@ export function normalizeGridData(payload: unknown): ChoiceGridData {
     description: text(record.description),
     emptyText: text(record.empty_text),
     fields: normalizeFormFields(record.fields),
-    mode:
-      mode && text(mode.label)
-        ? {
-            confirm: text(mode.confirm),
-            confirmActionLabel: text(mode.confirm_action_label),
-            confirmTone: mode.confirm_tone === "danger" ? "danger" : "neutral",
-            confirmTitle: text(mode.confirm_title),
-            confirmTypeToContinue: text(mode.confirm_type_to_continue),
-            description: text(mode.description),
-            label: text(mode.label),
-          }
-        : null,
+    mode: mode && text(mode.label) ? { description: text(mode.description), label: text(mode.label) } : null,
     notices: normalizeNotices(record.notices),
     saveConfirm: text(record.save_confirm),
     saveConfirmWhen: normalizeConfirmCondition(record.save_confirm_when),

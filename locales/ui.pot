@@ -11871,9 +11871,6 @@ msgstr ""
 msgid "react.settings.choice_grid_reset"
 msgstr ""
 
-msgid "react.settings.choice_grid_type_to_continue"
-msgstr ""
-
 msgid "react.settings.choose_the_date_the_token_expires"
 msgstr ""
 

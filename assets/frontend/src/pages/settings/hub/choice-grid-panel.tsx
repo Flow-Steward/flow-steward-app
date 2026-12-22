@@ -366,14 +366,11 @@ function GridCellView({
   column,
   editable,
   inheritedLabel,
-  lockedLook = false,
   onChange,
   options,
   row,
   value,
 }: Readonly<{
-  /** Draw a tick the mode keeps locked as a disabled checkbox (a mode that warns first). */
-  lockedLook?: boolean;
   cell: ChoiceGridCell | undefined;
   column: ChoiceGridColumn;
   editable: boolean;
@@ -393,17 +390,6 @@ function GridCellView({
     return (
       <span className="fs-choice-grid-cell">
         <DsCheckbox checked={value === true} onChange={onChange}>
-          <span className="sr-only">{name}</span>
-        </DsCheckbox>
-        {inherited}
-      </span>
-    );
-  }
-  if (lockedLook && cell.kind === "check" && cell.editable && cell.modeGated && !editable) {
-    // A tick the grid's mode keeps locked: shown as a disabled checkbox.
-    return (
-      <span className="fs-choice-grid-cell is-locked">
-        <DsCheckbox checked={value === true} disabled onChange={onChange}>
           <span className="sr-only">{name}</span>
         </DsCheckbox>
         {inherited}
@@ -684,7 +670,6 @@ function GridTable({
                           column={column}
                           editable={Boolean(cell) && !disabled && cellEditable(cell as ChoiceGridCell, row, column, modeOn || columnModes.has(column.id))}
                           inheritedLabel={cell ? inheritedText(data, source.rows, source.cells, changes, source.key, row, column.id) : ""}
-                          lockedLook={Boolean(data.mode?.confirm)}
                           onChange={(next) => onChange(row, column, next)}
                           options={cell ? data.choices[cell.options] ?? [] : []}
                           row={row}
@@ -818,10 +803,6 @@ function GridSection({
   const [confirmingSave, setConfirmingSave] = useState<{ option: string } | null>(null);
   const [columnModes, setColumnModes] = useState<Set<string>>(new Set());
   const [onlyChanges, setOnlyChanges] = useState(false);
-  // The grid's own mode, when the answer asks before it turns on.
-  const [confirmingMode, setConfirmingMode] = useState(false);
-  const [typedConfirmation, setTypedConfirmation] = useState("");
-  const cancelModeRef = useRef<HTMLButtonElement | null>(null);
   // A choice whose value asks first: the change waits here until it is confirmed.
   const [confirmingChoice, setConfirmingChoice] = useState<{
     column: ChoiceGridColumn;
@@ -906,13 +887,8 @@ function GridSection({
     if (effect?.cells.length) setChanges((current) => effectChanges({ ...data, fields: [field] }, values, current));
   }
 
-  function toggleGridMode(confirmed = false) {
+  function toggleGridMode() {
     if (!data) return;
-    if (!gridMode && !confirmed && data.mode?.confirm) {
-      setTypedConfirmation("");
-      setConfirmingMode(true);
-      return;
-    }
     if (gridMode) {
       // Leaving the mode drops what only the mode allowed: mode-gated fields and edited cells.
       const values = { ...fieldValues };
@@ -1131,7 +1107,7 @@ function GridSection({
       aria-pressed={gridMode}
       className={gridMode ? "fs-button sm primary" : "fs-button sm"}
       disabled={busy}
-      onClick={() => toggleGridMode()}
+      onClick={toggleGridMode}
       title={data.mode.description || undefined}
       type="button"
     >
@@ -1247,7 +1223,7 @@ function GridSection({
               aria-pressed={gridMode}
               className={gridMode ? "fs-button primary" : "fs-button"}
               disabled={busy}
-              onClick={() => toggleGridMode()}
+              onClick={toggleGridMode}
               title={data.mode.description || undefined}
               type="button"
             >
@@ -1335,49 +1311,6 @@ function GridSection({
         title={t("react.settings.choice_grid_save", "Save changes")}
         variant="confirm"
       />
-      <DsDialog
-        closeLabel={t("react.settings.close_action_confirmation", "Close confirmation")}
-        description={data?.mode?.confirmTone === "danger" ? "" : data?.mode?.confirm ?? ""}
-        eyebrow={t("shell.nav.settings", "Settings")}
-        footer={
-          <>
-            <button className="fs-button" onClick={() => setConfirmingMode(false)} ref={cancelModeRef} type="button">
-              {t("common.cancel", "Cancel")}
-            </button>
-            <Button
-              disabled={Boolean(data?.mode?.confirmTypeToContinue) && typedConfirmation !== data?.mode?.confirmTypeToContinue}
-              onClick={() => {
-                setConfirmingMode(false);
-                toggleGridMode(true);
-              }}
-              type="button"
-              variant={data?.mode?.confirmTone === "danger" ? "danger" : "primary"}
-            >
-              {data?.mode?.confirmActionLabel || t("react.settings.choice_grid_continue", "Continue")}
-            </Button>
-          </>
-        }
-        initialFocusRef={cancelModeRef}
-        onClose={() => setConfirmingMode(false)}
-        open={confirmingMode}
-        title={data?.mode?.confirmTitle || data?.mode?.label || ""}
-        variant="confirm"
-      >
-        {data?.mode?.confirmTone === "danger" ? <DsAlert title={data.mode.confirm} tone="danger" /> : null}
-        {data?.mode?.confirmTypeToContinue ? (
-          <label className="fs-field">
-            <span className="fs-field-label">
-              {t("react.settings.choice_grid_type_to_continue", "Type {text} to continue", { text: data.mode.confirmTypeToContinue })}
-            </span>
-            <input
-              autoComplete="off"
-              className="fs-input"
-              onChange={(event) => setTypedConfirmation(event.target.value)}
-              value={typedConfirmation}
-            />
-          </label>
-        ) : null}
-      </DsDialog>
       <DsDialog
         closeLabel={t("react.settings.close_action_confirmation", "Close confirmation")}
         description={confirmingChoice?.question ?? ""}
