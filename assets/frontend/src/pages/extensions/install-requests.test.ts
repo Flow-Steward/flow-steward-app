@@ -1,11 +1,9 @@
-import type { ExtensionRecord } from "@/pages/extensions/api";
 import type { ExtensionCatalogEntry } from "@/pages/extensions/catalog-api";
 import {
   approveExtensionInstallRequest,
   cancelExtensionInstallRequest,
   catalogEntryInstalled,
   declineExtensionInstallRequest,
-  enableableExtensions,
   type ExtensionInstallRequest,
   fetchExtensionInstallRequests,
   type InstallRequestActions,
@@ -41,11 +39,9 @@ function actions(overrides: Partial<InstallRequestActions> = {}): InstallRequest
   return {
     canRequest: true,
     latestById: {},
-    enableableById: {},
     busyById: {},
     onRequest: vi.fn(),
     onCancel: vi.fn(),
-    onEnable: vi.fn(),
     ...overrides,
   };
 }
@@ -81,24 +77,12 @@ test("the newest request of each extension decides its state", () => {
   expect(requestStateFor("acme.crm", actions({ latestById: latest }))).toEqual({
     canRequest: true,
     pending: false,
-    enableable: false,
     declined: true,
     declineReason: "No",
   });
   expect(requestStateFor("acme.mail", actions({ latestById: latest }))?.pending).toBe(true);
   expect(requestStateFor("acme.crm", undefined)).toBeUndefined();
   expect(requestStateFor("acme.crm", actions({ canRequest: false }))).toBeUndefined();
-});
-
-test("an extension installed on the server but off for this company is enabled, not requested", () => {
-  const rows = [
-    { extension_id: "a.not", account_enablement: "not_enabled" },
-    { extension_id: "a.off", account_enablement: "disabled" },
-    { extension_id: "a.on", account_enablement: "enabled" },
-    { extension_id: "a.own" },
-  ] as ExtensionRecord[];
-
-  expect(Object.keys(enableableExtensions(rows)).sort()).toEqual(["a.not", "a.off"]);
 });
 
 test("an installed catalog item only needs approving", () => {
@@ -111,17 +95,13 @@ test("an installed catalog item only needs approving", () => {
 
 test("each request action runs its own handler with plain words", () => {
   const pending = request({});
-  const extension = { extension_id: "acme.crm" } as ExtensionRecord;
-  const handlers = actions({ latestById: { "acme.crm": pending }, enableableById: { "acme.crm": extension } });
+  const handlers = actions({ latestById: { "acme.crm": pending } });
 
   runRequestAction("request", ENTRY, handlers);
   runRequestAction("requested", ENTRY, handlers);
-  runRequestAction("enable", ENTRY, handlers);
 
   expect(handlers.onRequest).toHaveBeenCalledWith(ENTRY);
   expect(handlers.onCancel).toHaveBeenCalledWith(pending);
-  expect(handlers.onEnable).toHaveBeenCalledWith(extension);
   expect(requestActionLabel("request")).toBe("Request installation");
   expect(requestActionLabel("requested")).toBe("Cancel request");
-  expect(requestActionLabel("enable")).toBe("Enable for this company");
 });

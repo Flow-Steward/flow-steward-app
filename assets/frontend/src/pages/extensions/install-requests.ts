@@ -1,14 +1,12 @@
 import { fetchJson } from "@/lib/http/client";
 import { fallbackContext, type I18nContextValue } from "@/lib/i18n/context";
-import type { ExtensionRecord } from "@/pages/extensions/api";
 import type { ExtensionCatalogEntry } from "@/pages/extensions/catalog-api";
 import type { RequestState } from "@/pages/extensions/marketplace-model";
 
 /**
- * Requests to install an extension (ADR 0084): an administrator of a company
- * account asks for a catalog extension; the installation administrator installs
- * it through the catalog's own install call and approves, which turns it on for
- * that company, or declines it with a reason.
+ * Requests to install an extension (ADR 0084): a person whose role allows it asks
+ * for a catalog extension; an administrator of the same company installs it
+ * through the catalog's own install call and approves, or declines with a reason.
  */
 export type ExtensionInstallRequestStatus = "pending" | "approved" | "declined" | "cancelled";
 
@@ -27,12 +25,8 @@ export type ExtensionInstallRequest = {
   created_at: string;
 };
 
-/**
- * `installation`: every pending request, for the installation administrator.
- * `account`: this company's own requests, newest first.
- */
+/** This company's own requests, newest first. */
 export type ExtensionInstallRequestList = {
-  scope: "installation" | "account";
   items: ExtensionInstallRequest[];
 };
 
@@ -80,33 +74,19 @@ export function latestRequestByExtension(
   return latest;
 }
 
-/**
- * Installed on this server but not turned on for this company: offered as
- * "Enable for this company", never requested again.
- */
-export function enableableExtensions(extensions: readonly ExtensionRecord[]): Record<string, ExtensionRecord> {
-  return Object.fromEntries(
-    extensions
-      .filter((extension) => extension.account_enablement === "not_enabled" || extension.account_enablement === "disabled")
-      .map((extension) => [extension.extension_id, extension]),
-  );
-}
-
 /** Whether the catalog item is already on this server, so Install only needs approving. */
 export function catalogEntryInstalled(entry: ExtensionCatalogEntry | undefined): boolean {
   return Boolean(entry && entry.display_state !== "install" && entry.display_state !== "incompatible");
 }
 
-/** What an account administrator can do with one catalog item, besides reading it. */
+/** What a person who asks can do with one catalog item, besides reading it. */
 export type InstallRequestActions = {
-  /** This viewer asks instead of installing (a company account's administrator). */
+  /** This viewer asks instead of installing. */
   canRequest: boolean;
   latestById: Readonly<Record<string, ExtensionInstallRequest>>;
-  enableableById: Readonly<Record<string, ExtensionRecord>>;
   busyById: Readonly<Record<string, boolean>>;
   onRequest: (entry: ExtensionCatalogEntry) => void;
   onCancel: (request: ExtensionInstallRequest) => void;
-  onEnable: (extension: ExtensionRecord) => void;
 };
 
 /** The catalog item's request state for this viewer; none when they install directly. */
@@ -119,22 +99,20 @@ export function requestStateFor(
   return {
     canRequest: true,
     pending: latest?.status === "pending",
-    enableable: Boolean(actions.enableableById[extensionId]),
     declined: latest?.status === "declined",
     declineReason: latest?.decline_reason ?? "",
   };
 }
 
 /** The button's words for a request action. */
-export function requestActionLabel(kind: "request" | "requested" | "enable", t: I18nContextValue["t"] = fallbackContext.t): string {
+export function requestActionLabel(kind: "request" | "requested", t: I18nContextValue["t"] = fallbackContext.t): string {
   if (kind === "requested") return t("react.extensions.cancel_install_request", "Cancel request");
-  if (kind === "enable") return t("react.extensions.enable_for_this_company", "Enable for this company");
   return t("react.extensions.request_installation", "Request installation");
 }
 
 /** Run the request action the item offers. */
 export function runRequestAction(
-  kind: "request" | "requested" | "enable",
+  kind: "request" | "requested",
   entry: ExtensionCatalogEntry,
   actions: InstallRequestActions,
 ): void {
@@ -142,11 +120,6 @@ export function runRequestAction(
     actions.onRequest(entry);
     return;
   }
-  if (kind === "requested") {
-    const latest = actions.latestById[entry.extension_id];
-    if (latest) actions.onCancel(latest);
-    return;
-  }
-  const extension = actions.enableableById[entry.extension_id];
-  if (extension) actions.onEnable(extension);
+  const latest = actions.latestById[entry.extension_id];
+  if (latest) actions.onCancel(latest);
 }

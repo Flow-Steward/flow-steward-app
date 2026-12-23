@@ -2465,10 +2465,10 @@ describe("ExtensionsHubPage", () => {
     await waitFor(() => expect(screen.getByText("0 of 0 · drop a .zip here to install")).toBeInTheDocument());
     expect(screen.getByTestId("extension-install-dropzone")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Install extension from file" })).toBeInTheDocument();
-    expect(screen.queryByText(/Ask your installation administrator/u)).not.toBeInTheDocument();
+    expect(screen.queryByText(/An administrator of your company can install/u)).not.toBeInTheDocument();
   });
 
-  it("tells an account administrator who installs extensions, without any install affordance", async () => {
+  it("tells a company who installs extensions, without the file install", async () => {
     // Since installing code became the installation administrator's alone, an
     // account administrator of another company saw "0 of 0 · drop a .zip here
     // to install" and a drop zone that only produces a refusal.
@@ -2484,7 +2484,7 @@ describe("ExtensionsHubPage", () => {
     renderPage();
 
     await waitFor(() => expect(screen.getByText(
-      "No extensions are installed for this installation yet. Ask your installation administrator to install one; you can then enable it for your company.",
+      "No extensions are installed for your company yet. An administrator of your company can install one from the catalog.",
     )).toBeInTheDocument());
     expect(screen.getByText("No extensions installed yet")).toBeInTheDocument();
     expect(screen.getByText("0 of 0")).toBeInTheDocument();
@@ -2499,7 +2499,7 @@ describe("ExtensionsHubPage", () => {
     expect(mockedInstallExtensionFromFile).not.toHaveBeenCalled();
   });
 
-  it("lets an account administrator enable an installed extension for the company", async () => {
+  it("lets a company administrator turn on and remove the company's own extension", async () => {
     mockedFetchExtensions.mockResolvedValue([
       {
         extension_id: "acme.documents",
@@ -2507,12 +2507,12 @@ describe("ExtensionsHubPage", () => {
         version: "1.0.0",
         state: "disabled",
         active: false,
-        account_enablement: "not_enabled",
       },
     ]);
     mockedFetchExtensionArchiveLifecycleAvailability.mockResolvedValue({
       available: true,
       can_manage_installs: false,
+      can_install_from_catalog: true,
       reason_code: "available",
       message: "",
       remediation: { install_update: [], uninstall: [] },
@@ -2523,11 +2523,11 @@ describe("ExtensionsHubPage", () => {
     fireEvent.click(await screen.findByTestId("extensions-show-disabled"));
     await screen.findByText("Acme Documents");
 
-    expect(screen.getByRole("button", { name: "Enable for this company" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Uninstall" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Enable" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Uninstall" })).toBeInTheDocument();
     expect(screen.getByText("1 of 1")).toBeInTheDocument();
     expect(screen.queryByText(/drop a \.zip/u)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Ask your installation administrator/u)).not.toBeInTheDocument();
+    expect(screen.queryByText(/An administrator of your company can install/u)).not.toBeInTheDocument();
   });
 
   it("keeps OAuth callback guidance independent of the extension catalog record", async () => {

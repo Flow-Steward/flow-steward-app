@@ -264,9 +264,8 @@ export function extensionsViewFilterLabel(filter: ExtensionsViewFilter, t: I18nC
 }
 
 /**
- * Who is looking at the installed list. Installing extension code belongs to the
- * installation administrator; an account administrator of another company only
- * enables what the installation already has, so nothing tells them to install.
+ * Who is looking at the installed list. Only the main account's administrator adds
+ * a package from a file; a company's administrator installs from the catalog.
  */
 export interface ExtensionsEmptyScope {
   canManageInstalls: boolean;
@@ -307,7 +306,7 @@ export function emptyExtensionsDescription(
   if (nothingInstalledForAccount(hasCatalogFilters, scope)) {
     return t(
       "react.extensions.no_extensions_installed_ask_installation_administrator",
-      "No extensions are installed for this installation yet. Ask your installation administrator to install one; you can then enable it for your company.",
+      "No extensions are installed for your company yet. An administrator of your company can install one from the catalog.",
     );
   }
   if (viewFilter === "active") {

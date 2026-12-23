@@ -78,7 +78,6 @@ function Harness({
     extensions,
     installStateById,
     install,
-    onEnable: vi.fn(),
   });
   onReady?.(requests.actions);
   return (
@@ -101,18 +100,17 @@ function renderHarness(props: Parameters<typeof Harness>[0]) {
 beforeEach(() => {
   vi.mocked(fetchExtensionCatalog).mockClear();
   vi.mocked(fetchExtensionInstallRequests).mockClear();
-  vi.mocked(fetchExtensionInstallRequests).mockResolvedValue({ scope: "installation", items: [PENDING] });
+  vi.mocked(fetchExtensionInstallRequests).mockResolvedValue({ items: [PENDING] });
   vi.mocked(approveExtensionInstallRequest).mockClear();
   vi.mocked(declineExtensionInstallRequest).mockClear();
   vi.mocked(requestExtensionInstall).mockClear();
 });
 
-test("the installation administrator sees each pending request with its company, person and note", async () => {
+test("an administrator sees each pending request of their company with its person and note", async () => {
   renderHarness({ canAnswer: true, install: vi.fn() });
 
   const section = await screen.findByTestId("extension-install-requests");
   expect(within(section).getByRole("heading", { name: /Installation requests\s*1/ })).toBeInTheDocument();
-  expect(within(section).getByText("Company A")).toBeInTheDocument();
   expect(within(section).getByText("Acme CRM")).toBeInTheDocument();
   expect(within(section).getByText("Ann")).toBeInTheDocument();
   expect(within(section).getByText("For our orders")).toBeInTheDocument();
@@ -191,8 +189,8 @@ test("Decline asks for an optional reason and sends it", async () => {
   await waitFor(() => expect(declineExtensionInstallRequest).toHaveBeenCalledWith("r-1", "We use another tool"));
 });
 
-test("a company administrator sends a request with an optional note", async () => {
-  vi.mocked(fetchExtensionInstallRequests).mockResolvedValue({ scope: "account", items: [] });
+test("a person whose role allows it sends a request with an optional note", async () => {
+  vi.mocked(fetchExtensionInstallRequests).mockResolvedValue({ items: [] });
   let actions: ReturnType<typeof useExtensionInstallRequests>["actions"];
   renderHarness({ canRequest: true, install: vi.fn(), onReady: (value) => { actions = value; } });
 

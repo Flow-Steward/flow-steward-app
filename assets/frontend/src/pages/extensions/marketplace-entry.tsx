@@ -62,7 +62,7 @@ export function MarketplaceEntry({
   headingRef: RefObject<HTMLHeadingElement | null>;
   onBack: () => void;
   onInstall: (entry: ExtensionCatalogEntry) => void;
-  /** A company account's administrator asks instead of installing (ADR 0084). */
+  /** A person whose role allows it asks instead of installing (ADR 0084). */
   requests?: InstallRequestActions;
 }>) {
   const { t, locale } = useI18n();
@@ -113,7 +113,7 @@ export function MarketplaceEntry({
       {t("react.extensions.open_installed_extension", "Open installed extension")}</Link>
   );
 
-  const requestKind = action.kind === "request" || action.kind === "requested" || action.kind === "enable" ? action.kind : null;
+  const requestKind = action.kind === "request" || action.kind === "requested" ? action.kind : null;
   const canAct = canAdminister || action.kind === "open" || Boolean(requestKind && requests);
   const requestButton = requestKind && requests ? (
     <Button

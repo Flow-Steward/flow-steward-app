@@ -4646,7 +4646,7 @@ msgid "react.extensions.enable_this_extension_to_configure_its_project_scoped_ui
 msgstr "Įjunkite šį plėtinį jo projekto sąsajai konfigūruoti."
 
 msgid "react.extensions.enabled_for_this_company_note"
-msgstr "Šį plėtinį diegia ir atnaujina diegimo administratorius. Įjungus jį čia, jis įjungiamas tik šiai įmonei; jo ryšiai ir nustatymai lieka šioje įmonėje."
+msgstr "Įjungus arba išjungus jį čia, pakeitimas galioja tik šiai įmonei; jo ryšiai ir nustatymai lieka šioje įmonėje."
 
 msgid "react.extensions.extension_action_failed"
 msgstr "Plėtinio veiksmas nepavyko."
@@ -4744,7 +4744,7 @@ msgid "react.extensions.install_or_update_with"
 msgstr "Įdiegti arba atnaujinti naudojant"
 
 msgid "react.extensions.install_request_ask_consequence"
-msgstr "Diegimo administratoriaus bus paprašyta įdiegti jį jūsų įmonei. Prašymą galite atšaukti, kol jis neatsakė."
+msgstr "Jūsų įmonės administratoriaus bus paprašyta jį įdiegti. Prašymą galite atšaukti, kol jis neatsakė."
 
 msgid "react.extensions.install_request_ask_title"
 msgstr "Prašyti įdiegti {name}?"
@@ -4755,9 +4755,6 @@ msgstr "Paprašė"
 msgid "react.extensions.install_request_asked_on"
 msgstr "Paprašyta"
 
-msgid "react.extensions.install_request_company"
-msgstr "Įmonė"
-
 msgid "react.extensions.install_request_decline"
 msgstr "Atmesti"
 
@@ -4765,7 +4762,7 @@ msgid "react.extensions.install_request_decline_confirm"
 msgstr "Atmesti prašymą"
 
 msgid "react.extensions.install_request_decline_consequence"
-msgstr "{company} matys, kad prašymas atmestas, ir jūsų priežastį, jei ją nurodysite. Niekas neįdiegiama."
+msgstr "Paprašęs žmogus matys, kad prašymas atmestas, ir priežastį, jei ją nurodysite. Niekas neįdiegiama."
 
 msgid "react.extensions.install_request_decline_title"
 msgstr "Atmesti prašymą dėl {name}?"
@@ -4779,9 +4776,6 @@ msgstr "Jūsų paskutinis prašymas atmestas: {reason}"
 msgid "react.extensions.install_request_declining"
 msgstr "Atmetama…"
 
-msgid "react.extensions.install_request_enable_note"
-msgstr "Šis plėtinys jau įdiegtas šiame serveryje. Įjunkite jį savo įmonei, kad galėtumėte jį naudoti."
-
 msgid "react.extensions.install_request_failed"
 msgstr "Prašymo išsiųsti nepavyko."
 
@@ -4791,20 +4785,17 @@ msgstr "Prašymo patvirtinti nepavyko."
 msgid "react.extensions.install_request_not_cancelled"
 msgstr "Prašymo atšaukti nepavyko."
 
-msgid "react.extensions.install_request_not_enabled"
-msgstr "Plėtinio įjungti nepavyko."
-
 msgid "react.extensions.install_request_not_installable"
 msgstr "Šiuo metu šio plėtinio negalima įdiegti iš katalogo."
 
 msgid "react.extensions.install_request_note"
-msgstr "Plėtinius diegia tik diegimo administratorius. Paprašykite jo įdiegti šį plėtinį jūsų įmonei."
+msgstr "Plėtinius diegia tik administratorius. Paprašykite savo administratoriaus įdiegti šį jūsų įmonei."
 
 msgid "react.extensions.install_request_note_label"
 msgstr "Pastaba administratoriui (neprivaloma)"
 
 msgid "react.extensions.install_request_pending_note"
-msgstr "Įdiegimo prašymas išsiųstas. Diegimo administratorius plėtinį įdiegs arba atsakys į jūsų prašymą."
+msgstr "Prašymas įdiegti išsiųstas. Jūsų įmonės administratorius jį įdiegs arba atsakys į prašymą."
 
 msgid "react.extensions.install_request_reason_label"
 msgstr "Priežastis (neprivaloma)"
@@ -4822,7 +4813,7 @@ msgid "react.extensions.installation_requests"
 msgstr "Įdiegimo prašymai"
 
 msgid "react.extensions.installation_requests_description"
-msgstr "Šio serverio įmonės paprašė šių plėtinių. „Įdiegti“ įdiegia plėtinį serveryje ir įjungia jį paprašiusiai įmonei."
+msgstr "Jūsų įmonės žmonės paprašė šių plėtinių. „Įdiegti“ prideda plėtinį tik jūsų įmonei."
 
 msgid "react.extensions.installed"
 msgstr "Įdiegta"
@@ -5072,9 +5063,7 @@ msgid "react.extensions.no_extensions_in_this_view"
 msgstr "Šiame rodinyje plėtinių nėra"
 
 msgid "react.extensions.no_extensions_installed_ask_installation_administrator"
-msgstr ""
-"Šiame diegime dar neįdiegta jokių plėtinių. Paprašykite diegimo "
-"administratoriaus įdiegti plėtinį; tada galėsite jį įjungti savo įmonei."
+msgstr "Jūsų įmonei dar neįdiegta jokių plėtinių. Jūsų įmonės administratorius gali įdiegti plėtinį iš katalogo."
 
 msgid "react.extensions.no_extensions_installed_yet"
 msgstr "Plėtinių dar neįdiegta"

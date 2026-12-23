@@ -4602,9 +4602,6 @@ msgstr ""
 msgid "react.extensions.install_request_asked_on"
 msgstr ""
 
-msgid "react.extensions.install_request_company"
-msgstr ""
-
 msgid "react.extensions.install_request_decline"
 msgstr ""
 
@@ -4626,9 +4623,6 @@ msgstr ""
 msgid "react.extensions.install_request_declining"
 msgstr ""
 
-msgid "react.extensions.install_request_enable_note"
-msgstr ""
-
 msgid "react.extensions.install_request_failed"
 msgstr ""
 
@@ -4636,9 +4630,6 @@ msgid "react.extensions.install_request_not_approved"
 msgstr ""
 
 msgid "react.extensions.install_request_not_cancelled"
-msgstr ""
-
-msgid "react.extensions.install_request_not_enabled"
 msgstr ""
 
 msgid "react.extensions.install_request_not_installable"

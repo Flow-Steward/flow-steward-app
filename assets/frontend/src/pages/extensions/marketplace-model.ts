@@ -366,12 +366,10 @@ export function describeEntry(entry: ExtensionCatalogEntry, context: BrowseConte
 
 export type MainAction =
   | { kind: "install"; disabled: boolean; note: string }
-  /** A company account's administrator asks the installation administrator instead. */
+  /** A person who may not install asks their company's administrator. */
   | { kind: "request"; note: string }
   /** Asked and waiting; the request can be cancelled. */
   | { kind: "requested"; note: string }
-  /** On this server already, not turned on for this company. */
-  | { kind: "enable"; note: string }
   /** Update to the catalog release; "Open installed extension" stays beside it. */
   | { kind: "update"; disabled: boolean; note: string; addedPermissions: string[] }
   | { kind: "open"; note: string };
@@ -390,16 +388,13 @@ export function canInstallFromResults(install?: { canAdminister: boolean; instal
   return Boolean(install?.canAdminister && !install.installBlockedReason);
 }
 
-/** What a company account's administrator has asked for, for one catalog item. */
-export type RequestState = { canRequest: boolean; pending: boolean; enableable: boolean; declined: boolean; declineReason: string };
+/** What has been asked for, for one catalog item. */
+export type RequestState = { canRequest: boolean; pending: boolean; declined: boolean; declineReason: string };
 
-/** Request installation, Installation requested, or Enable for this company. */
+/** Request installation, or Installation requested. */
 function requestAction(request: RequestState, t: I18nContextValue["t"]): MainAction {
-  if (request.enableable) {
-    return { kind: "enable", note: t("react.extensions.install_request_enable_note", "It is installed on this server. Turn it on for your company to use it.") };
-  }
   if (request.pending) {
-    return { kind: "requested", note: t("react.extensions.install_request_pending_note", "Installation requested. The installation administrator will install it or answer your request.") };
+    return { kind: "requested", note: t("react.extensions.install_request_pending_note", "Installation requested. The administrator of your company will install it or answer your request.") };
   }
   if (request.declined) {
     return {
@@ -409,7 +404,7 @@ function requestAction(request: RequestState, t: I18nContextValue["t"]): MainAct
         : t("react.extensions.install_request_declined", "Your last request was declined. You can ask again."),
     };
   }
-  return { kind: "request", note: t("react.extensions.install_request_note", "Only the installation administrator installs extensions. Ask them to install this one for your company.") };
+  return { kind: "request", note: t("react.extensions.install_request_note", "Only an administrator installs extensions. Ask yours to install this one for your company.") };
 }
 
 export function mainAction(

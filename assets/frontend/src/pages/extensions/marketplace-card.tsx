@@ -59,7 +59,7 @@ export type ResultContext = BrowseContext & {
     installBlockedReason: string;
     stateById: Readonly<Record<string, ExtensionCatalogInstallState>>;
     onInstall: (entry: ExtensionCatalogEntry) => void;
-    /** A company account's administrator asks instead of installing (ADR 0084). */
+    /** A person whose role allows it asks instead of installing (ADR 0084). */
     request?: InstallRequestActions;
   };
 };
@@ -77,7 +77,7 @@ function quickAction(entry: ExtensionCatalogEntry, context: ResultContext, t: I1
     installationVersion: context.installationVersion,
     request: requestStateFor(entry.extension_id, install.request),
   }, t);
-  if (action.kind === "request" || action.kind === "requested" || action.kind === "enable") return action.kind;
+  if (action.kind === "request" || action.kind === "requested") return action.kind;
   if ((action.kind !== "install" && action.kind !== "update") || action.disabled) return null;
   return action.kind;
 }
@@ -94,7 +94,7 @@ function QuickInstall({ entry, context }: Readonly<{ entry: ExtensionCatalogEntr
   const kind = quickAction(entry, context, t);
   const install = context.install;
   if (!kind || !install) return null;
-  if (kind === "request" || kind === "requested" || kind === "enable") {
+  if (kind === "request" || kind === "requested") {
     const requests = install.request;
     if (!requests) return null;
     const label = requestActionLabel(kind, t);

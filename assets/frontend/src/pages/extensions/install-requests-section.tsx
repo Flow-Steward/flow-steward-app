@@ -21,7 +21,6 @@ import {
   cancelExtensionInstallRequest,
   catalogEntryInstalled,
   declineExtensionInstallRequest,
-  enableableExtensions,
   EXTENSION_INSTALL_REQUESTS_QUERY_KEY,
   type ExtensionInstallRequest,
   fetchExtensionInstallRequests,
@@ -40,8 +39,8 @@ type Dialog =
 /**
  * Requests to install an extension (ADR 0084), on the Extensions page.
  *
- * A company account's administrator asks from the catalog (`actions`); the
- * installation administrator answers in the "Installation requests" section.
+ * A person whose role allows it asks from the catalog (`actions`); their
+ * company's administrator answers in the "Installation requests" section.
  * Install there is the catalog's own install (`install`), approvals and errors
  * included, and the request is approved only after it succeeded.
  */
@@ -51,16 +50,14 @@ export function useExtensionInstallRequests({
   extensions,
   installStateById,
   install,
-  onEnable,
 }: Readonly<{
-  /** An administrator of a company account: asks instead of installing. */
+  /** A person whose role allows it: asks instead of installing. */
   canRequest: boolean;
-  /** The installation administrator: answers every company's requests. */
+  /** An administrator: answers their own company's requests. */
   canAnswer: boolean;
   extensions: readonly ExtensionRecord[];
   installStateById: Readonly<Record<string, ExtensionCatalogInstallState>>;
   install: (entry: ExtensionCatalogEntry, secretUpdateRepository?: string, onInstalled?: () => void) => void;
-  onEnable: (extension: ExtensionRecord) => Promise<void> | void;
 }>): { actions?: InstallRequestActions; section: ReactNode; dialog: ReactNode } {
   const { t } = useI18n();
   const queryClient = useQueryClient();
@@ -140,11 +137,9 @@ export function useExtensionInstallRequests({
     ? {
         canRequest: true,
         latestById: latestRequestByExtension(items),
-        enableableById: enableableExtensions(extensions),
         busyById,
         onRequest: (entry) => openDialog({ kind: "ask", entry }),
         onCancel: (request) => ignoreAsyncResult(busy(request.extension_id, "", () => cancelExtensionInstallRequest(request.id), t("react.extensions.install_request_not_cancelled", "The request could not be cancelled."))),
-        onEnable: (extension) => ignoreAsyncResult(busy(extension.extension_id, "", async () => onEnable(extension), t("react.extensions.install_request_not_enabled", "The extension could not be turned on."))),
       }
     : undefined;
 
@@ -165,7 +160,6 @@ export function useExtensionInstallRequests({
   }
 
   const columns: DsTableColumn<ExtensionInstallRequest>[] = [
-    { key: "company", header: t("react.extensions.install_request_company", "Company"), cell: (request) => request.account_name || request.account_id },
     {
       key: "extension",
       header: t("extension_page.extension_fallback", "Extension"),
@@ -228,7 +222,7 @@ export function useExtensionInstallRequests({
           <DsBadge tone="orange">{pending.length}</DsBadge>
         </h2>
         <p className="fs-card-description">
-          {t("react.extensions.installation_requests_description", "Companies on this server asked for these extensions. Install adds the extension to the server and turns it on for the company that asked.")}
+          {t("react.extensions.installation_requests_description", "People in your company asked for these extensions. Install adds the extension for your company only.")}
         </p>
       </header>
       <DsTable
@@ -253,8 +247,8 @@ export function useExtensionInstallRequests({
       confirmLabel={asking ? t("react.extensions.install_request_send", "Send request") : t("react.extensions.install_request_decline_confirm", "Decline request")}
       confirmTone={asking ? "primary" : "danger"}
       consequence={asking
-        ? t("react.extensions.install_request_ask_consequence", "The installation administrator is asked to install it for your company. You can cancel the request until they answer.")
-        : t("react.extensions.install_request_decline_consequence", "{company} sees that the request was declined, with your reason if you give one. Nothing is installed.", { company: declining?.account_name || "" })}
+        ? t("react.extensions.install_request_ask_consequence", "The administrator of your company is asked to install it. You can cancel the request until they answer.")
+        : t("react.extensions.install_request_decline_consequence", "The person who asked sees that the request was declined, with your reason if you give one. Nothing is installed.")}
       error={dialogError}
       eyebrow={subject || t("extension_page.extension_fallback", "Extension")}
       irreversible={false}

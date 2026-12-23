@@ -222,13 +222,15 @@ export function useExtensionsHubState() {
   const archiveLifecycleUnavailable = archiveLifecycleQuery.isSuccess
     && !archiveLifecycleAvailable;
   const archiveLifecycleVerificationFailed = archiveLifecycleQuery.isError;
-  // Another account's administrator enables what the installation installed;
-  // only the installation administrator installs, updates and removes. The
-  // install affordances stay hidden until the server confirms the capability:
+  // Uploading a package and removing the code from the server are the main
+  // account's administrator's. The install affordances stay hidden until the server confirms the capability:
   // while it loads or when it cannot be read, nobody is offered them.
   const canManageInstalls = archiveLifecycleQuery.isSuccess
     && archiveLifecycleQuery.data?.can_manage_installs !== false;
-  // A company account's administrator asks for an install instead (ADR 0084).
+  // Each company's administrator installs from the catalog for that company; a
+  // person whose role allows it asks them instead (ADR 0084).
+  const canInstallFromCatalog = archiveLifecycleQuery.isSuccess
+    && archiveLifecycleQuery.data?.can_install_from_catalog === true;
   const canRequestInstalls = archiveLifecycleQuery.isSuccess
     && archiveLifecycleQuery.data?.can_request_installs === true;
 
@@ -953,6 +955,7 @@ export function useExtensionsHubState() {
     disabledExtensionCount,
     canAdministerPlatform,
     canManageInstalls,
+    canInstallFromCatalog,
     canRequestInstalls,
     catalogInstallById,
     uninstallError,

@@ -381,9 +381,9 @@ describe("update notices", () => {
 describe("requesting an installation (ADR 0084)", () => {
   const notInstalled = entry({ extension_id: "acme.crm", name: "Acme CRM" });
   const base = { canAdminister: false, installBlockedReason: "", installationVersion: "1.0.0" };
-  const state = { canRequest: true, pending: false, enableable: false, declined: false, declineReason: "" };
+  const state = { canRequest: true, pending: false, declined: false, declineReason: "" };
 
-  it("offers Request installation where the installation administrator sees Install", () => {
+  it("offers Request installation where an administrator sees Install", () => {
     expect(mainAction(notInstalled, { ...base, request: state }).kind).toBe("request");
     expect(mainAction(notInstalled, { ...base, canAdminister: true, request: state }).kind).toBe("install");
   });
@@ -397,9 +397,8 @@ describe("requesting an installation (ADR 0084)", () => {
     expect(mainAction(notInstalled, { ...base, request: { ...state, canRequest: false } }).kind).toBe("install");
   });
 
-  it("shows a waiting request, an installed extension to enable, and a declined one", () => {
+  it("shows a waiting request and a declined one", () => {
     expect(mainAction(notInstalled, { ...base, request: { ...state, pending: true } }).kind).toBe("requested");
-    expect(mainAction(notInstalled, { ...base, request: { ...state, enableable: true, pending: true } }).kind).toBe("enable");
     expect(mainAction(notInstalled, { ...base, request: { ...state, declined: true, declineReason: "Not this year" } })).toEqual({
       kind: "request",
       note: "Your last request was declined: Not this year",

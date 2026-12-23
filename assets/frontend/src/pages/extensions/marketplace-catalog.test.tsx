@@ -8,7 +8,6 @@ import {
   type ExtensionCatalogInstallState,
   type ExtensionCatalogListing,
 } from "@/pages/extensions/catalog-api";
-import type { ExtensionRecord } from "@/pages/extensions/api";
 import type { ExtensionInstallRequest, InstallRequestActions } from "@/pages/extensions/install-requests";
 import { ExtensionMarketplaceCatalog } from "@/pages/extensions/marketplace-catalog";
 import { fetchInstallationVersion } from "@/pages/workflows/catalog/api";
@@ -884,7 +883,7 @@ test("the sort offers A–Z and Recently added only", async () => {
   expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["A–Z", "Recently added"]);
 });
 
-describe("a company administrator asks for an install (ADR 0084)", () => {
+describe("a person whose role allows it asks for an install (ADR 0084)", () => {
   const pending: ExtensionInstallRequest = {
     id: "r-1",
     account_id: "a",
@@ -904,11 +903,9 @@ describe("a company administrator asks for an install (ADR 0084)", () => {
     return {
       canRequest: true,
       latestById: {},
-      enableableById: {},
       busyById: {},
       onRequest: vi.fn(),
       onCancel: vi.fn(),
-      onEnable: vi.fn(),
       ...overrides,
     };
   }
@@ -945,18 +942,6 @@ describe("a company administrator asks for an install (ADR 0084)", () => {
     expect(actions.onRequest).toHaveBeenCalled();
   });
 
-  test("an extension already on the server is enabled for the company, not requested", async () => {
-    mockedFetchCatalog.mockResolvedValue(listing([CRM]));
-    const extension = { extension_id: "acme.crm", account_enablement: "not_enabled" } as ExtensionRecord;
-    const actions = requests({ enableableById: { "acme.crm": extension } });
-    renderMarketplace({ canAdminister: false, requests: actions });
-
-    const card = await screen.findByRole("article", { name: "Acme CRM" });
-    expect(within(card).queryByRole("button", { name: /Request installation/ })).not.toBeInTheDocument();
-    fireEvent.click(within(card).getByRole("button", { name: "Enable for this company: Acme CRM" }));
-    expect(actions.onEnable).toHaveBeenCalledWith(extension);
-  });
-
   test("a viewer who may not ask sees no request button", async () => {
     mockedFetchCatalog.mockResolvedValue(listing([CRM]));
     renderMarketplace({ canAdminister: false });
@@ -964,6 +949,5 @@ describe("a company administrator asks for an install (ADR 0084)", () => {
     const card = await screen.findByRole("article", { name: "Acme CRM" });
     expect(within(card).queryByRole("button", { name: /Request installation/ })).not.toBeInTheDocument();
     expect(within(card).queryByRole("button", { name: /^Install/ })).not.toBeInTheDocument();
-    expect(within(card).queryByRole("button", { name: /Enable for this company/ })).not.toBeInTheDocument();
   });
 });

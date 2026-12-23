@@ -252,6 +252,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockedFetchExtensions.mockResolvedValue([] as never);
   mockedArchiveLifecycle.mockResolvedValue({
+    can_install_from_catalog: true,
     available: true,
     reason_code: "available",
     message: "",
@@ -384,6 +385,7 @@ test("a cancelled install leaves nothing behind once it later succeeds", async (
 
 test("an administrator on an installation without archive installs reads why Install is off", async () => {
   mockedArchiveLifecycle.mockResolvedValue({
+    can_install_from_catalog: true,
     available: false,
     reason_code: "unavailable",
     message: "",

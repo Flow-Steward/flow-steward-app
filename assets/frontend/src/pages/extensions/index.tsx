@@ -24,7 +24,6 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { CatalogIcon } from "@/components/shared/catalog-browse";
 import type { ExtensionRecord } from "@/pages/extensions/api";
-import { isAccountEnablementRow } from "@/pages/extensions/account-enablement";
 import {
   EXTENSION_CATALOG_QUERY_KEY,
   EXTENSION_UPDATES_QUERY_KEY,
@@ -241,9 +240,10 @@ function createExtensionColumns({
   busyById,
   archiveLifecycleAvailable,
   canManageInstalls,
+  canInstallFromCatalog,
   canAdministerPlatform,
 }: Pick<ReturnType<typeof useExtensionsHubState>,
-  "rememberedProjectId" | "statusById" | "busyById" | "archiveLifecycleAvailable" | "canManageInstalls" | "canAdministerPlatform"
+  "rememberedProjectId" | "statusById" | "busyById" | "archiveLifecycleAvailable" | "canManageInstalls" | "canInstallFromCatalog" | "canAdministerPlatform"
 >, {
   handleToggle,
   handleHealthCheck,
@@ -330,18 +330,12 @@ function createExtensionColumns({
       cell: (extension) => {
         const extId = extension.extension_id;
         const pending = busyById[extId];
-        // Another account turns the installation's extension on for itself only;
-        // installing and removing the code is the installation administrator's.
-        const forThisCompany = isAccountEnablementRow(extension);
-        // A role that asks for extensions only turns one on for its company; turning
-        // it off and its health stay the administrator's (ADR 0076 §8c).
-        const canToggle = canAdministerPlatform || (forThisCompany && !extension.active);
+        // A role that asks for extensions turns nothing on or off itself (ADR 0084).
+        const canToggle = canAdministerPlatform;
         const toggleLabel = choose(
           Boolean(extension.active),
           t("react.extensions.display_disable", "Disable"),
-          forThisCompany
-            ? t("react.extensions.enable_for_this_company", "Enable for this company")
-            : t("react.extensions.display_enable", "Enable"),
+          t("react.extensions.display_enable", "Enable"),
         );
         return (
           <div className="fs-extensions-actions">
@@ -369,7 +363,8 @@ function createExtensionColumns({
               label={t("react.extensions.extension_runtime_health", "Extension runtime health")}
               onClick={() => { if (!pending) ignoreAsyncResult(handleHealthCheck(extension)); }}
             />)}
-            {renderWhen(canManageInstalls && !forThisCompany, (
+            {/* Each company's administrator removes the company's own extensions. */}
+            {renderWhen(canManageInstalls || canInstallFromCatalog, (
               <IconButton
                 aria-busy={pending === "uninstall" || undefined}
                 className="fs-extensions-uninstall"
@@ -466,6 +461,7 @@ export function ExtensionsHubPage() {
     disabledExtensionCount,
     canAdministerPlatform,
     canManageInstalls,
+    canInstallFromCatalog,
     canRequestInstalls,
     catalogInstallById,
     uninstallPlan,
@@ -494,9 +490,9 @@ export function ExtensionsHubPage() {
     confirmUninstall,
     confirmBrowserAuthorityApproval,
   } = lifecycleActions;
-  // Requests to install from a company account and their answers (ADR 0084).
-  const installRequests = useExtensionInstallRequests({ canRequest: !detailMode && canRequestInstalls, canAnswer: !detailMode && canAdministerPlatform && canManageInstalls,
-    extensions, installStateById: catalogInstallById, install: installCatalogExtension, onEnable: handleToggle });
+  // Requests to install and the company administrator's answers (ADR 0084).
+  const installRequests = useExtensionInstallRequests({ canRequest: !detailMode && canRequestInstalls, canAnswer: !detailMode && canAdministerPlatform && canInstallFromCatalog,
+    extensions, installStateById: catalogInstallById, install: installCatalogExtension });
   const {
     handleCallbackSetup,
     handleExternalResourcePickerBootstrap,
@@ -559,7 +555,7 @@ export function ExtensionsHubPage() {
   const extensionUpdates: ExtensionUpdates = {
     byId: Object.fromEntries((updatesQuery.data?.items ?? []).map((entry) => [entry.extension_id, entry])),
     installStateById: catalogInstallById,
-    canAdminister: canAdministerPlatform && canManageInstalls,
+    canAdminister: canAdministerPlatform && canInstallFromCatalog,
     installBlockedReason: archiveInstallBlockedReason,
     permissionLabels: updatesQuery.data?.permission_labels ?? {},
     onUpdate: installCatalogExtension,
@@ -780,7 +776,7 @@ export function ExtensionsHubPage() {
             handleToggle={handleToggle}
             handleUninstall={handleUninstall}
             archiveLifecycleAvailable={archiveLifecycleAvailable}
-            canManageInstalls={canManageInstalls}
+            canManageInstalls={canManageInstalls || canInstallFromCatalog}
             manifestPages={manifestPages}
             manifestQuery={manifestQuery}
             oauthConnectionTypes={oauthConnectionTypes}
@@ -863,7 +859,7 @@ export function ExtensionsHubPage() {
         ))}
 
         {renderWhen(!detailMode, (
-          // Only the installation administrator installs code, so only their
+          // Only the main account's administrator uploads a package, so only their
           // list is a drop target; everyone else sees the same card without it.
           <article
             className={choose(canManageInstalls && installDropActive, "fs-card fs-table-card is-drop-target", "fs-card fs-table-card")}
@@ -934,7 +930,7 @@ export function ExtensionsHubPage() {
           // Both preconditions the installer itself enforces for an uploaded
           // archive, each with its own visible reason; offering the action to
           // anyone else only produces a refusal.
-          canAdminister={canAdministerPlatform && canManageInstalls}
+          canAdminister={canAdministerPlatform && canInstallFromCatalog}
           installBlockedReason={archiveInstallBlockedReason}
           installStateById={catalogInstallById}
           onInstall={installCatalogExtension}
