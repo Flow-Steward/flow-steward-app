@@ -93,10 +93,12 @@ def test_postgres_mark_finalizing_preserves_nonterminal_timestamps(
         assert meta["workflow_outputs"] == expected_outputs
         assert meta["unrelated"] == {"keep": True}
         if final_status == "completed":
-            assert (
-                build_public_result({"id": job_id, "meta": meta}, final_status).model_dump()
-                == expected_outputs
-            )
+            # The public result also names the workflow's report output; this
+            # workflow selects none (ADR 0059).
+            assert build_public_result({"id": job_id, "meta": meta}, final_status).model_dump() == {
+                **expected_outputs,
+                "report_output": None,
+            }
         assert not repository.mark_finalizing(
             job_id=job_id,
             resume_revision=6,

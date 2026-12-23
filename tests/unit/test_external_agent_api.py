@@ -354,20 +354,34 @@ class _FakeExternalAgentLogger:
         job = self.jobs.get(int(job_id))
         return copy.deepcopy(job) if isinstance(job, dict) else None
 
-    def get_jobs(self, project_id: int, *, limit: int = 25, offset: int = 0) -> list[dict]:
-        rows = [
-            copy.deepcopy(job)
+    def _project_jobs(
+        self,
+        project_id: int,
+        *,
+        status: list[str] | None = None,
+        workflow_id: str | None = None,
+        workflow_ids: list[str] | None = None,
+    ) -> list[dict]:
+        """The store filters the page and the total by status and workflow alike."""
+        return [
+            job
             for job in sorted(self.jobs.values(), key=lambda item: int(item.get("id") or 0))
             if int(job.get("project_id") or 0) == int(project_id)
+            and (not status or str(job.get("status") or "") in status)
+            and (not workflow_id or job.get("selected_workflow") == workflow_id)
+            and (not workflow_ids or job.get("selected_workflow") in workflow_ids)
         ]
+
+    def get_jobs(
+        self, project_id: int, *, limit: int = 25, offset: int = 0, **filters
+    ) -> list[dict]:
+        rows = copy.deepcopy(self._project_jobs(project_id, **filters))
         start = max(0, int(offset or 0))
         stop = start + max(1, int(limit or 25))
         return rows[start:stop]
 
-    def count_jobs(self, project_id: int) -> int:
-        return len(
-            [1 for job in self.jobs.values() if int(job.get("project_id") or 0) == int(project_id)]
-        )
+    def count_jobs(self, project_id: int, **filters) -> int:
+        return len(self._project_jobs(project_id, **filters))
 
     def get_pending_jobs(self, project_id: int) -> list[dict]:
         return [

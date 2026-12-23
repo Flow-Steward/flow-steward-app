@@ -2,8 +2,10 @@
 
 The ancestry is read from committed job rows only: the child's
 ``invoke_parent_job_id`` and the parent's ``invoke_children`` link written in
-the creating transaction. Each waiting ancestor gets one projection; a cancel
-request on the link or a decided approval stops the walk.
+the creating transaction. The child pauses through the worker's own write, so
+its approval is read back from the durable public state, never guessed from the
+status. Each waiting ancestor gets one projection; a cancel request on the link
+or a decided approval stops the walk.
 """
 
 from __future__ import annotations
@@ -18,12 +20,18 @@ from core.application.jobs.invoke_child_link_repository import (
     link_child_in_transaction,
     mark_child,
 )
+from core.application.jobs.workflow_run_projection import approval_notification_payload_from_state
 from core.application.workflows.approval_waiting_propagation import (
     pending_child_approval_event,
     propagate_approval_waiting,
 )
+from core.infrastructure.runtime.worker.worker_execution_adapters import (
+    _persist_awaiting_approval_state,
+)
 
 pytestmark = pytest.mark.integration
+
+WORKER = "approval-propagation-worker"
 
 
 @pytest.fixture
@@ -118,6 +126,51 @@ def _park_on_child(conn, parent_id: str, child_id: str, execution: str) -> None:
     conn.commit()
 
 
+def _approval_state() -> SimpleNamespace:
+    """The checkpoint of a run paused on its authored Approval step."""
+    return SimpleNamespace(
+        values={
+            "pending_wait": {
+                "kind": "approval",
+                "wait_id": "w-1",
+                "approval_id": "exec-approval",
+                "step_id": "approve",
+                "step_execution_id": "child-exec",
+            }
+        },
+        tasks=[
+            SimpleNamespace(
+                interrupts=[
+                    SimpleNamespace(
+                        id="interrupt-1",
+                        value={
+                            "gate_kind": "approval",
+                            "approval_id": "exec-approval",
+                            "step_id": "approve",
+                            "step_execution_id": "child-exec",
+                            "allowed_actions": ["approve", "reject"],
+                        },
+                    )
+                ]
+            )
+        ],
+    )
+
+
+def _pause_on_approval(db, job_id: str, project_id: str, workflow_id: str) -> None:
+    with db.conn.cursor() as cur:
+        cur.execute("UPDATE jobs SET worker_id = %s WHERE id = %s", (WORKER, job_id))
+    db.conn.commit()
+    _persist_awaiting_approval_state(
+        bl=db.logger,
+        expected_worker_id=WORKER,
+        job_id=job_id,
+        project_id=project_id,
+        selected_workflow_id=workflow_id,
+        pending_interrupt_state=_approval_state(),
+    )
+
+
 def _chain(db) -> SimpleNamespace:
     project = _project(db.conn)
     root = _job(db.conn, project, status="in_progress", meta={"selected_workflow_id": "wf-root"})
@@ -131,20 +184,11 @@ def _chain(db) -> SimpleNamespace:
     child = _job(
         db.conn,
         project,
-        status="awaiting_approval",
-        meta={
-            "selected_workflow_id": "wf-child",
-            "invoke_parent_job_id": parent,
-            "workflow_wait": {
-                "kind": "approval",
-                "wait_id": "w-1",
-                "approval_id": "exec-approval",
-                "step_id": "approve",
-                "step_execution_id": "child-exec",
-            },
-        },
+        status="in_progress",
+        meta={"selected_workflow_id": "wf-child", "invoke_parent_job_id": parent},
     )
     _link(db.conn, parent, child, "parent-exec")
+    _pause_on_approval(db, child, project, "wf-child")
     _park_on_child(db.conn, root, parent, "root-exec")
     _park_on_child(db.conn, parent, child, "parent-exec")
     return SimpleNamespace(root=root, parent=parent, child=child)
@@ -155,12 +199,7 @@ def _origin(child: str) -> dict:
         "job_id": child,
         "workflow_id": "wf-child",
         "event_id": "origin",
-        "payload": {
-            "wait_id": "w-1",
-            "approval_id": "gate-1",
-            "reason": "authored",
-            "step_execution_id": "child-exec",
-        },
+        "payload": approval_notification_payload_from_state(_approval_state()),
     }
 
 
@@ -181,6 +220,7 @@ def test_every_waiting_ancestor_gets_one_projection_from_the_host_lineage(db):
     assert {event["payload"]["approval_job_id"] for event in events} == {chain.child}
     assert events[0]["payload"]["step_execution_id"] == "parent-exec"
     assert events[1]["payload"]["step_execution_id"] == "root-exec"
+    assert {event["payload"]["approval_id"] for event in events} == {"exec-approval"}
     assert events[0]["event_id"] == f"wf-event:{chain.parent}:job.approval_waiting:w-1:propagated"
 
 
@@ -224,3 +264,4 @@ def test_the_root_parking_late_finds_the_pending_grandchild_approval(db):
     assert origin is not None
     assert origin["job_id"] == chain.child
     assert origin["payload"]["wait_id"] == "w-1"
+    assert origin["payload"]["approval_id"] == "exec-approval"
