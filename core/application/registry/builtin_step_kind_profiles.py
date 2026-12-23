@@ -697,7 +697,11 @@ _BUILTIN_STEP_KIND_PROFILES: tuple[dict[str, Any], ...] = (
                         "unpublishes the cards of missing records. It returns counts, to_write "
                         "(key, record) with only new and changed records, gone and seen. earlier is "
                         "the same list read a moment before: a record that differs is left for the "
-                        "next run, as a file that is still being written. save_draft "
+                        "next run, as a file that is still being written. as_of is when the "
+                        "source was like that: a run that comes late then answers late: true and "
+                        "saves nothing. replace_waiting: true, with full_list: false, says that the "
+                        "records are everything that differs from the published cards, so what else "
+                        "waits in the draft was taken back and leaves it. save_draft "
                         "then takes comparison instead of cards, and texts, an object with the title "
                         "and description a model wrote per key. "
                         "save_links replaces the links that data shows: links are rows of a "
@@ -778,6 +782,8 @@ _BUILTIN_STEP_KIND_PROFILES: tuple[dict[str, Any], ...] = (
                         "full_list": {"type": "boolean"},
                         "seen": {"type": ["string", "array"]},
                         "earlier": {"type": ["string", "array"]},
+                        "as_of": {"type": "string"},
+                        "replace_waiting": {"type": "boolean"},
                         "comparison": {"type": ["string", "object"]},
                         "texts": {"type": ["string", "object"]},
                         "completes": {"type": ["string", "object"]},

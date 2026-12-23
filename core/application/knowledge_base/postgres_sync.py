@@ -112,5 +112,16 @@ class SyncStorage(FileStorage):
             (base_id, workflow_id),
         )
 
+    def newest_sync(self, base_id: str, workflow_id: str, sync_set: str) -> str:
+        rows = self._all(
+            """
+            SELECT max(sync_jsonb ->> 'as_of') AS as_of FROM knowledge_drafts
+             WHERE base_id = %s AND sync_jsonb ->> 'workflow_id' = %s
+               AND sync_jsonb ->> 'set' = %s
+            """,
+            (base_id, workflow_id, sync_set),
+        )
+        return str(rows[0]["as_of"] or "")
+
 
 __all__ = ["SyncStorage"]

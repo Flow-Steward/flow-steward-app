@@ -43,7 +43,7 @@ from core.application.knowledge_base.relation_kinds import KindSet, open_kinds
 from core.application.knowledge_base.run_access import NamedBasesScope
 from core.application.knowledge_base.schema import TypeSet, publication_problems
 from core.application.knowledge_base.storage import KnowledgeStorage, Row, StorageSession
-from core.application.knowledge_base.sync_records import gone_cards
+from core.application.knowledge_base.sync_records import emptied, gone_cards
 from core.application.knowledge_base.system_cards import (
     named_keys,
     standard_problems,
@@ -112,15 +112,15 @@ def _change_draft(
         require_open(draft, expected_revision)
         storage.update_draft(draft_id, values)
         if values["status"] == "discarded":
-            _empty(storage, draft_id)
+            _empty(storage, draft_id, draft["sync_jsonb"])
     return {"draft_id": draft_id, "revision": draft["revision"], "status": values["status"]}
 
 
-def _empty(storage: KnowledgeStorage, draft_id: str) -> None:
+def _empty(storage: KnowledgeStorage, draft_id: str, sync: Mapping[str, Any] | None) -> None:
     """What a discarded draft no longer needs. Its records count as not read."""
     storage.delete_draft_cards(draft_id)
     storage.delete_batch(draft_id)
-    storage.update_draft(draft_id, {"sync_jsonb": {}})
+    storage.update_draft(draft_id, {"sync_jsonb": emptied(sync or {})})
 
 
 def submit_draft(
@@ -213,7 +213,7 @@ def remove_from_draft(
         if sync and len(rows) == 1 and not sync.get("gone"):
             # An empty draft would keep its file as waiting, and nobody would read it again.
             status = "discarded"
-            _empty(storage, draft_id)
+            _empty(storage, draft_id, sync)
         storage.update_draft(draft_id, {"revision": revision, "status": status})
     return {"draft_id": draft_id, "revision": revision, "status": status}
 

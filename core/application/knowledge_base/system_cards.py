@@ -25,6 +25,7 @@ from core.application.knowledge_base.system_standard import (
     latest_standard,
     links_of,
     load_standards,
+    missing_in_manifest,
     missing_values,
     read_manifest,
     read_values,
@@ -289,6 +290,9 @@ def standard_problems(row: Row, known_keys: Collection[str]) -> list[FieldError]
     if card_type.key == "system" and not stored.get("manifest"):
         message = "The card of the system says what was studied. Import the folder it is from"
         errors.append(FieldError("standard.manifest", "required", message))
+    for path, label in missing_in_manifest(standard, stored.get("manifest") or {}):
+        message = f"“{label}” is missing in this row"
+        errors.append(FieldError(f"standard.manifest.{path}", "required", message))
     return errors
 
 

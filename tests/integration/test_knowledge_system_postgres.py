@@ -7,7 +7,7 @@ import base64
 import pytest
 
 from core.application.knowledge_base import publication
-from core.application.knowledge_base.bases import create_base
+from core.application.knowledge_base.bases import create_base, list_bases
 from core.application.knowledge_base.export import export_base
 from core.application.knowledge_base.queries import describe_base, get_card, list_records
 from core.application.knowledge_base.search import search
@@ -61,6 +61,8 @@ def test_a_description_lives_in_the_database(database, base: str) -> None:
     view = describe_base(database.session, VIEWER, base)["system"]
     system = get_card(database.session, VIEWER, base, view["card_id"])
     assert view["manifest"] == system["standard"]["manifest"]
+    [listed] = list_bases(database.session, VIEWER)
+    assert listed["system_card"] == {"card_id": view["card_id"], "card_key": system["card_key"]}
     assert view["manifest"]["system"] == "system.quillmere-shop"
     assert _keys(database, base, entity_type="entity") == {"entity.order", "entity.customer"}
     assert _keys(database, base, entity_type="Measure or rule") == {"rule.weekly-sales"}

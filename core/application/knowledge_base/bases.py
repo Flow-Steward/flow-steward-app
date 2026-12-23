@@ -107,6 +107,8 @@ def base_view(row: Row, scope: ScopeContext) -> dict[str, Any]:
         "place_name": row["place_name"] or "",
         "card_count": int(row["card_count"]),
         "updated_at": row["updated_at"],
+        # The published card of the system a base describes. Others name the system by its key.
+        "system_card": row["system_card"],
     }
     if is_manager(scope):
         view["owner_user_id"] = row["owner_user_id"]

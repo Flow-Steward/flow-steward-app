@@ -34950,6 +34950,9 @@ msgstr "Ieškoma…"
 msgid "react.knowledge.second_link"
 msgstr "Toliau"
 
+msgid "react.knowledge.seen_on"
+msgstr "matyta {date}"
+
 msgid "react.knowledge.select"
 msgstr "Pasirinkti: {name}"
 
@@ -35135,6 +35138,9 @@ msgstr "Grąžinta jums"
 
 msgid "react.knowledge.status_submitted"
 msgstr "Laukia peržiūros"
+
+msgid "react.knowledge.studied_from"
+msgstr "Kur ieškoti pakeitimų"
 
 msgid "react.knowledge.studied_on"
 msgstr "Ištirta"
@@ -35358,8 +35364,17 @@ msgstr "Ką daryti"
 msgid "react.workflows.knowledge_addition"
 msgstr "Tai papildymas: kitų kortelių neliesti"
 
+msgid "react.workflows.knowledge_all_changes"
+msgstr "Tai visi pakeitimai nuo paskelbimo: kiti juodraštyje laukiantys buvo atšaukti"
+
 msgid "react.workflows.knowledge_any_type"
 msgstr "Nepasirinkta"
+
+msgid "react.workflows.knowledge_as_of"
+msgstr "Kada šaltinis buvo toks"
+
+msgid "react.workflows.knowledge_as_of_hint"
+msgstr "Data ir laikas. Tuomet vėluojantis vykdymas neatšaukia naujesnės būsenos."
 
 msgid "react.workflows.knowledge_base"
 msgstr "Žinių bazė"

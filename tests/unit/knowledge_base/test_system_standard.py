@@ -180,12 +180,57 @@ def test_the_folder_may_lie_deeper_and_nothing_else_in_it_is_read() -> None:
         (ORDER, "key: entity.order\n", "key: entity.orders\n", (ORDER, "key", "invalid")),
         (ORDER, "key: entity.order\n", "key: table.order\n", (ORDER, "key", "invalid")),
         (ORDER, "title: Order\n", "", (ORDER, "title", "required")),
+        # Another system is named by its key, and every place to look at has an address.
+        (SYSTEM, "system: system.brindle-books", "system: Brindle Books",
+         (SYSTEM, "exchanges[0].system", "invalid")),
+        (SYSTEM, "    what: Every paid order, which becomes an invoice there\n", "",
+         (SYSTEM, "exchanges[0].what", "required")),
+        (MANIFEST, "    place: The folder shop-folder, from the online shop team\n", "",
+         (MANIFEST, "studied_from[0].place", "required")),
+        (MANIFEST, "https://docs.quillmere.example/", "https://reader" + ":pw@docs.quillmere.example/",
+         (MANIFEST, "studied_from[1].place", "secret")),
+        (MANIFEST, "/order-statuses", "/order-statuses?sig=bXlzaWduYXR1cmU",
+         (MANIFEST, "studied_from[1].place", "secret")),
     ],
 )  # fmt: skip
 def test_a_mistake_is_named_by_file_and_field(
     file: str, old: str, new: str, expected: tuple[str, str, str]
 ) -> None:
     assert expected in _found(changed(example(), file, old, new))
+
+
+def test_an_operation_lists_its_inputs_and_results_as_rows() -> None:
+    export = "cards/operation.weekly-orders-export.md"
+    rows = (
+        "inputs:\n"
+        "  - {name: week, place: query, type: date, required: yes, meaning: The first day}\n"
+        "  - name: Accept-Language\n    place: header\n    required: no\n"
+        "    meaning: One of en and lt\nreturns:\n"
+    )
+    files = changed(example(), export, "returns:\n", rows)
+    files = changed(files, export, "[purpose, effect,", "[purpose, effect, inputs,")
+
+    description = read_description(files)
+
+    assert description.problems == ()
+    card = next(card for card in description.cards if card.file == export)
+    assert card.values["inputs"] == [
+        {
+            "name": "week",
+            "place": "query",
+            "type": "date",
+            "required": "yes",
+            "meaning": "The first day",
+        },
+        {
+            "name": "Accept-Language",
+            "place": "header",
+            "required": "no",
+            "meaning": "One of en and lt",
+        },
+    ]
+    written = write_description(description.standard, description.manifest, description.cards)
+    assert read_description(written).cards == description.cards
 
 
 def test_what_is_not_known_is_a_question_and_not_an_error() -> None:

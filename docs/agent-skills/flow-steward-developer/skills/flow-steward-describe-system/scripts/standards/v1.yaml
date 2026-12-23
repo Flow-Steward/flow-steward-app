@@ -42,6 +42,28 @@ manifest:
     kind: list
     required: true
     hint: What was left out and why. Without it a reader takes a gap for "there is no such thing".
+  - key: studied_from
+    label: Where to look for changes
+    kind: rows
+    hint: Every place to look at when the description is brought up to date.
+    fields:
+      - key: kind
+        label: Kind
+        kind: choice
+        required: true
+        options: [repository, documentation, file, API specification, documentation service, schema snapshot, other]
+      - key: place
+        label: Where
+        kind: text
+        required: true
+        hint: The address, the name of the file in this base, or the name in the service. Never a password or a token.
+      - key: version
+        label: Version seen
+        kind: text
+        hint: The commit, version or number that was read. Left out when it is the revision studied.
+      - key: seen_on
+        label: Seen on
+        kind: date
 
 # On a card of any type, beside its own fields.
 common:
@@ -125,6 +147,49 @@ types:
         kind: text
         required: true
         hint: The name of the approved set of tables or views that queries may read.
+      - key: exchanges
+        label: Exchanges data with
+        kind: rows
+        hint: One row for each thing that goes to another system or comes from it.
+        fields:
+          - key: system
+            label: Other system
+            kind: text
+            required: true
+            names: system
+            hint: The key of its card, for example system.support. It is described in a base of its own, now or later.
+          - key: name
+            label: Its name
+            kind: text
+          - key: what
+            label: What is passed
+            kind: text
+            required: true
+          - key: direction
+            label: Direction
+            kind: choice
+            required: true
+            options: [sends, receives, both]
+            hint: Seen from the system of this card.
+          - key: through
+            label: Through
+            kind: text
+            hint: A workflow, an API, a file or a shared table.
+          - key: how_often
+            label: How often
+            kind: text
+          - key: field_here
+            label: Matching field here
+            kind: text
+            hint: The table and field that says which record it is. Several fields are separated by commas.
+          - key: field_there
+            label: Matching field there
+            kind: text
+            hint: The fields of the other system, in the same order.
+          - key: right_value
+            label: Which system is right
+            kind: text
+            hint: Where the right value is when the two differ.
       - key: looked_after_by
         label: Looked after by
         kind: text
@@ -303,14 +368,49 @@ types:
         hint: The extension with its action, or the API method with its path.
       - key: inputs
         label: What it needs
-        kind: long_text
+        kind: rows
+        hint: How the caller signs in is part of the connection and not of this list.
+        fields:
+          - key: name
+            label: Name
+            kind: text
+            required: true
+          - key: place
+            label: Where it goes
+            kind: choice
+            options: [path, query, header, body]
+            hint: Left out for the action of an extension.
+          - key: type
+            label: Type
+            kind: text
+          - key: required
+            label: Required
+            kind: choice
+            options: ["yes", "no"]
+          - key: meaning
+            label: Meaning
+            kind: text
+            required: true
+            hint: With the values it may have.
       - key: returns
         label: What it returns
-        kind: long_text
+        kind: rows
+        fields:
+          - key: name
+            label: Name
+            kind: text
+            required: true
+          - key: type
+            label: Type
+            kind: text
+          - key: meaning
+            label: Meaning
+            kind: text
+            required: true
       - key: limits
         label: Limits and errors
         kind: long_text
-        hint: The page size, the rate limit, and what happens when the call is repeated.
+        hint: How to read the next page, the rate limit, and what happens when the call is repeated.
       - key: entities
         label: Entities
         kind: rows

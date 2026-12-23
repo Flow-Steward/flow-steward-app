@@ -39,7 +39,17 @@ _VALUES = {
     SEARCH: ("query", "filters", "limit"),
     GET: ("card_id", "card_key"),
     LIST: ("filters", "sort", "limit"),
-    COMPARE: ("records", "sync_set", "record_key", "full_list", "compare_by", "seen", "earlier"),
+    COMPARE: (
+        "records",
+        "sync_set",
+        "record_key",
+        "full_list",
+        "compare_by",
+        "seen",
+        "earlier",
+        "as_of",
+        "replace_waiting",
+    ),
     SAVE_DRAFT: ("cards", "comparison", "texts", "completes"),
     PUBLISH: ("draft",),
     SAVE_LINKS: ("links", "link_kind", "min_strength"),
@@ -384,13 +394,18 @@ def step_summary(result: Mapping[str, Any]) -> str:
             f"{'card' if cards == 1 else 'cards'}" + (f", {left} left out" if left else "")
         )
     if action == COMPARE:
+        if value["late"]:
+            return "Nothing to do: a newer state of the source was handled before"
         waiting = f", {counts['waiting']} wait in a draft" if counts["waiting"] else ""
         return (
             f"{len(value['to_write'])} records to write ({counts['new']} new, "
             f"{counts['changed']} changed), {counts['unchanged']} unchanged, "
             f"{counts['gone']} gone{waiting}"
             + (f", {counts['unfinished']} still being written" if counts["unfinished"] else "")
+            + (f", {counts['taken_back']} taken back" if counts["taken_back"] else "")
         )
+    if value.get("status") == "late":
+        return "Nothing to do: a newer state of the source was handled before"
     if value.get("status") == "nothing":
         return "Nothing to do: the source has not changed"
     if value.get("status") == "held" and action == PUBLISH:

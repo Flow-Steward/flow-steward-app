@@ -158,6 +158,33 @@ def test_a_text_the_source_took_back_does_not_return_on_the_next_page(
     assert following() == without
 
 
+def test_a_change_that_was_taken_back_and_one_that_comes_late(database, source: Source) -> None:
+    source.run()
+    source.publishes = False
+    source.compare |= {"full_list": False, "replace_waiting": True, "as_of": "2026-12-22T10:00:00Z"}
+    source.rows = [hotel(1, price_eur=1), hotel(2, price_eur=2)]
+    assert source.run()["counts"]["changed"] == 2
+
+    source.compare["as_of"] = "2026-12-22T09:00:00Z"
+    source.rows = [hotel(1, price_eur=9)]
+    assert source.run()["status"] == "late"
+
+    source.compare["as_of"] = "2026-12-22T11:00:00Z"
+    source.rows = [hotel(1, price_eur=1)]
+    counts = source.run()["counts"]
+    assert (counts["changed"], counts["unchanged"], counts["unpublished"]) == (1, 0, 0)
+    source.rows = []
+    assert source.run()["status"] == "nothing"
+    assert (
+        database.query("SELECT DISTINCT status FROM knowledge_drafts WHERE status = 'open'") == []
+    )
+
+    # The discarded draft still says how new it was.
+    source.compare["as_of"] = "2026-12-22T10:30:00Z"
+    source.rows = [hotel(2, price_eur=2)]
+    assert source.run()["status"] == "late"
+
+
 def test_a_broken_source_leaves_one_draft(database, source: Source) -> None:
     source.run()
     kept, source.rows = source.rows, source.rows[:5]

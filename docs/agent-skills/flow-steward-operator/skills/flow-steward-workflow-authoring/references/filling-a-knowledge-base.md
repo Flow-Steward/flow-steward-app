@@ -80,6 +80,10 @@ for; no prices or dates in the text, they are in the fields.
 - Only cards this workflow made are unpublished. A card that people or another workflow made
   is not taken away. Two workflows cannot fill the same card: change the workflow you have
   instead of adding a second one. Once the first is deleted, another may take its cards over.
+- For a source that gives everything that differs from the published cards, such as the changes since
+  the published release, add `replace_waiting: true` to `compare` with `full_list: false`: what waits in
+  the draft and is not among the records was taken back and leaves it. For events that may come late
+  add `as_of`, the date and time of the source: `state.changes.late` is then true, and nothing is saved.
 - What people add, such as tags and links, stays. A corrected text is replaced when its
   record changes: correct the source instead.
 - To write every card again, for example after you changed the agent, add a constant to the

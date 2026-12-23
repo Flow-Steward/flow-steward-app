@@ -12,7 +12,9 @@ Without them in `tools/list`, say that an administrator prepares the query.
 1. Company definitions: `knowledge_search` for every term in the request. What
    is one arrival? Which bookings count? Whose country?
 2. The system: `knowledge_list(project_id=...)`, then the cards of the base with
-   `kind: system` for the database: its tables, statuses and links.
+   `kind: system` for the database: its tables, statuses and links. Its `system_card`
+   names under `exchanges` the systems it is connected with. When the figure needs
+   another system as well, take the matching fields from there, and read that system too.
    Something the card lists as `unknown` is not confirmed: ask. Do not build on a card
    with the notice `absent_from_system`.
 3. A term that fits two meanings is a question to the user **before** any SQL.

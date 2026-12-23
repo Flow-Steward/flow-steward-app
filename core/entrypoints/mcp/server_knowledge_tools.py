@@ -226,7 +226,11 @@ def knowledge_get(
     was made from: offer to read it and to prepare a corrected draft.
     A base that describes a system also has system: what was studied (manifest) and the
     standard with its card types. The values of such a card are in standard.fields: unknown
-    lists what nobody has confirmed, so ask instead of guessing. The notice
+    lists what nobody has confirmed, so ask instead of guessing. exchanges, on the card of the
+    system, says which other systems it is connected with and by which fields the records
+    match; the other one is named by its card_key and may be in another base, in one the user
+    cannot read, or not described yet. studied_from of the manifest lists where to look for
+    changes. The notice
     absent_from_system means that the system no longer has it: do not build on that card.
     """
     tool, base = "knowledge_get", _base_path(base_id)
@@ -332,7 +336,8 @@ def knowledge_list(
     """List every matching card of a base, page by page, or the bases open to the user.
 
     Without base_id: the knowledge bases the user can read, with what each holds (kind:
-    general knowledge, system description or catalogue) and what it belongs to. project_id
+    general knowledge, system description or catalogue) and what it belongs to. system_card
+    is the card of the system a base describes: read it with knowledge_get first. project_id
     leaves the bases that concern one project: of the company, of its workspace and its own.
     workflow_id lists the cards about one workflow, from every base: read them before you
     change it. With base_id: all published cards that match the filters; total is exact, and
@@ -387,6 +392,7 @@ _BASE_FIELDS = (
     "name",
     "description",
     "kind",
+    "system_card",
     "belongs_to",
     "place_id",
     "place_name",

@@ -15,6 +15,7 @@ from core.application.knowledge_base.semantic import QueryVector, SemanticState
 from core.application.knowledge_base.system_import import import_system
 from core.application.knowledge_base.workflow_access import change_workflow_access
 from core.application.orchestration import knowledge_base_step_runtime as runtime
+from core.application.workflows.workflow_knowledge_step import validate_knowledge_base_config
 from tests.unit.knowledge_base.knowledge_world import ACCOUNT, PROJECT, World, person
 from tests.unit.knowledge_base.system_example import example
 
@@ -39,16 +40,20 @@ class Shop:
     def read(self, key: str) -> dict:
         return self.step("get", card_key=key)
 
-    def save(self, *cards: dict) -> dict:
-        """What the workflow does with the cards its model wrote."""
-        changes = self.step(
+    def compare(self, *cards: dict, **more) -> dict:
+        return self.step(
             "compare",
             {"cards": list(cards)},
             records="state.cards",
             sync_set="release",
             record_key="card_key",
             full_list=False,
+            **more,
         )
+
+    def save(self, *cards: dict, **more) -> dict:
+        """What the workflow does with the cards its model wrote."""
+        changes = self.compare(*cards, **more)
         return self.step("save_draft", {"changes": changes}, comparison="state.changes")
 
     def release(self, revision: str) -> dict:
@@ -159,6 +164,149 @@ def test_what_a_person_wrote_into_the_waiting_draft_stays(shop: Shop) -> None:
     row = shop.drafted(saved["draft_id"])[ORDER]
     assert row["content_jsonb"]["description"] == "Written by hand."
     assert row["standard_jsonb"]["fields"]["stored_in"] == "Table orders3"
+
+
+def _by_hand(shop: Shop, draft_id: str, key: str, **parts) -> None:
+    row = shop.drafted(draft_id)[key]
+    view = get_draft(shop.world.session, ADMIN, shop.base, draft_id)
+    card = {"card_id": str(row["card_id"]), "title": row["content_jsonb"]["title"], **parts}
+    save_draft(
+        shop.world.session,
+        ADMIN,
+        shop.base,
+        [{**card, "base_revision": 1}],
+        draft_id=draft_id,
+        expected_revision=view["revision"],
+        via="ui",
+    )
+
+
+def test_a_change_that_was_taken_back_leaves_the_draft(shop: Shop) -> None:
+    whole = {"replace_waiting": True}
+    first = shop.save(
+        _card(shop, ORDER, stored_in="Table orders2"),
+        _card(shop, CUSTOMER, stored_in="Table customers2"),
+        shop.release("v2"),
+        **whole,
+    )
+    # The next release has the old customers again.
+    second = shop.save(_card(shop, ORDER, stored_in="Table orders2"), shop.release("v3"), **whole)
+    assert second["draft_id"] == first["draft_id"]
+    drafted = shop.drafted(first["draft_id"])
+    assert set(drafted) == {ORDER, SYSTEM}
+    assert drafted[SYSTEM]["standard_jsonb"]["manifest"]["revision"] == "v3"
+    assert second["counts"]["changed"] == 2 and second["counts"]["unpublished"] == 0
+
+    # The one after it is what was published: nothing waits any more.
+    changes = shop.compare(**whole)
+    assert changes["counts"]["taken_back"] == 2 and changes["taken_back"] == [ORDER, SYSTEM]
+    last = shop.step("save_draft", {"changes": changes}, comparison="state.changes")
+    assert last["status"] == "nothing" and review_queue(shop.world.session, ADMIN) == []
+    assert "orders2" not in shop.read(ORDER)["standard"]["fields"]["stored_in"]
+
+    # And when the change comes for good, it is written again.
+    again = shop.save(_card(shop, ORDER, stored_in="Table orders2"), shop.release("v5"), **whole)
+    assert set(shop.drafted(again["draft_id"])) == {ORDER, SYSTEM}
+
+
+def test_a_correction_stays_when_its_change_was_taken_back(shop: Shop) -> None:
+    whole = {"replace_waiting": True}
+    changed = _card(shop, ORDER, stored_in="Table orders2")
+    draft = shop.save(changed, shop.release("v2"), **whole)["draft_id"]
+    _by_hand(shop, draft, ORDER, description="Written by hand.")
+    last = shop.save(**whole)
+    assert last["kept"] == [{"card_key": ORDER, "parts": ["description"]}]
+    drafted = shop.drafted(draft)
+    assert set(drafted) == {ORDER}
+    stored = drafted[ORDER]
+    assert stored["content_jsonb"]["description"] == "Written by hand."
+    published = shop.read(ORDER)["standard"]["fields"]
+    assert stored["standard_jsonb"]["fields"] == published
+
+    # The same change once more: it is written again, beside the correction.
+    shop.save(changed, shop.release("v4"), **whole)
+    stored = shop.drafted(draft)[ORDER]
+    assert stored["content_jsonb"]["description"] == "Written by hand."
+    assert stored["standard_jsonb"]["fields"]["stored_in"] == "Table orders2"
+
+
+def test_what_a_person_says_about_the_study_stays(shop: Shop) -> None:
+    draft = shop.save(shop.release("v2"))["draft_id"]
+    manifest = shop.drafted(draft)[SYSTEM]["standard_jsonb"]["manifest"]
+    wider = {**manifest, "not_covered": ["The old till"]}
+    _by_hand(shop, draft, SYSTEM, standard={"manifest": wider})
+    later = shop.save(shop.release("v3"))
+    assert later["kept"] == [{"card_key": SYSTEM, "parts": ["manifest.not_covered"]}]
+    manifest = shop.drafted(draft)[SYSTEM]["standard_jsonb"]["manifest"]
+    assert (manifest["not_covered"], manifest["revision"]) == (["The old till"], "v3")
+
+
+def test_a_late_event_does_not_replace_a_newer_one(shop: Shop) -> None:
+    whole = {"replace_waiting": True}
+    newer, older = "2026-12-22T10:00:00+02:00", "2026-12-22 07:59:59 UTC"
+    changed = _card(shop, ORDER, stored_in="Table orders2")
+    # Read before the newer one was saved, and saved after it.
+    slow = shop.compare(shop.release("v2"), as_of=older, **whole)
+    saved = shop.save(changed, shop.release("v3"), as_of=newer, **whole)
+    assert not slow["late"] and saved["status"] == "saved"
+    before = shop.drafted(saved["draft_id"])
+
+    done = shop.step("save_draft", {"changes": slow}, comparison="state.changes")
+    assert done["status"] == "late"
+    assert shop.step("publish", {"saved": done}, draft="state.saved")["status"] == "late"
+    assert shop.compare(shop.release("v2"), as_of=older, **whole)["late"]
+    assert shop.drafted(saved["draft_id"]) == before
+    # The same event again is not late, and changes nothing.
+    repeated = shop.compare(changed, shop.release("v3"), as_of="2026-12-22 10:00:00 +0200", **whole)
+    assert not repeated["late"] and repeated["to_write"] == []
+
+    # A closed draft still says how new it was.
+    shop.save(as_of="2026-12-23", **whole)
+    assert review_queue(shop.world.session, ADMIN) == []
+    assert shop.compare(changed, as_of=newer, **whole)["late"]
+    view = shop.save(changed, as_of="2026-12-24", **whole)
+    publish(shop.world.session, ADMIN, shop.base, view["draft_id"], view["revision"])
+    assert shop.compare(changed, as_of="2026-12-23", **whole)["late"]
+
+
+def test_the_settings_of_a_comparison_are_checked() -> None:
+    config = {
+        "action": "compare",
+        "base_ids": [],
+        "result_target": "state.changes",
+        "records": [],
+        "sync_set": "release",
+        "record_key": "card_key",
+        "full_list": False,
+        "replace_waiting": True,
+    }
+    check = lambda **more: [  # noqa: E731
+        issue["path"].rpartition(".")[2]
+        for issue in validate_knowledge_base_config({**config, **more}, path_prefix="step")
+    ]
+    assert check() == []
+    assert check(full_list=True) == ["replace_waiting"]
+    assert check(replace_waiting="yes") == ["replace_waiting"]
+    assert check(records="") == ["records"]
+
+
+def test_a_moment_that_is_no_date_is_refused(shop: Shop) -> None:
+    refused = runtime.execute_knowledge_base_step(
+        {
+            "action": "compare",
+            "base_ids": [shop.base],
+            "records": "state.cards",
+            "sync_set": "release",
+            "record_key": "card_key",
+            "full_list": False,
+            "as_of": "yesterday",
+            "result_target": "state.done",
+        },
+        {"job_id": "job-1", "cards": []},
+        step_id="compare",
+        step_execution_id="compare",
+    )
+    assert refused["errors"][0]["details"][0]["path"] == "as_of"
 
 
 def test_a_commit_that_gives_orders_changes_nothing_that_is_published(shop: Shop) -> None:

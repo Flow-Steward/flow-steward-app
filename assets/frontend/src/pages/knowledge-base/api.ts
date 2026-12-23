@@ -78,6 +78,8 @@ export type SystemManifest = {
   studied_on: string;
   covered: string[];
   not_covered: string[];
+  /** Where to look when the description is brought up to date. */
+  studied_from?: { kind: string; place: string; version?: string; seen_on?: string }[];
 };
 /** A type of card that the standard of system descriptions fixes. */
 export type StandardType = { type: string; name: string; text: { label: string; hint: string }; fields: TypeField[] };
@@ -149,6 +151,8 @@ export type KnowledgeBase = {
   /** Empty for the whole company, and once the workspace or project was deleted. */
   place_id: string | null;
   place_name: string;
+  /** The published card of the system the base describes. */
+  system_card?: { card_id: string; card_key: string } | null;
   card_count: number;
   updated_at: string;
   /** Only for administrators. */

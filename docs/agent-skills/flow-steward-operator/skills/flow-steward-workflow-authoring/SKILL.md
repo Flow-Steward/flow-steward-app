@@ -51,8 +51,16 @@ anything, also for a change to an existing workflow.
    knowledge: say so and go on. What `kind` tells you:
    - `general`: look here first for the terms, rules and constraints the request
      touches.
-   - `system`: how a system works. Read its cards before you design for that
-     system.
+   - `system`: how one system works. First read the `system_card` of every such
+     base, with `knowledge_get(base_id, card_id)`: what each system is for and its
+     `exchanges`, the systems it passes data to or gets data from. Start with the
+     systems the request names and follow their exchanges to those it touches as
+     well: a question about a support ticket may need the order in the shop. Then
+     read the other cards of these systems only. `field_here` and `field_there` say
+     how a record of one is found in the other, `right_value` which one to believe;
+     never join two systems by a field nobody named. An exchange with a system that
+     is not in the list means that it is not described or not open to the user: say
+     that, and ask. Say in your proposal which systems you used and why.
    - `catalogue`: many cards of one kind, such as products. Use its types and
      fields (`knowledge_get(base_id)`) to design inputs and lookups. Read a
      single card only when the request names it, and never copy the cards into

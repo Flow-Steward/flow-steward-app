@@ -210,17 +210,22 @@ export function KnowledgeBaseStepSetup({ ctx, inputClass }: Readonly<{ ctx: Work
             <DsSelect
               ariaLabel={missingLabel}
               className="mt-1"
-              onChange={(value) => set("full_list", value === "full")}
+              onChange={(value) => {
+                set("full_list", value === "full");
+                set("replace_waiting", value === "changes");
+              }}
               options={[
                 { value: "full", label: t("react.workflows.knowledge_full_list", "This is the full list: unpublish the cards of missing records") },
                 { value: "part", label: t("react.workflows.knowledge_addition", "This is an addition: leave other cards as they are") },
+                { value: "changes", label: t("react.workflows.knowledge_all_changes", "These are all changes since the publication: others that wait in the draft were taken back") },
               ]}
               placeholder={t("react.workflows.knowledge_choose_missing", "Choose")}
               required
-              value={typeof stepKindConfig.full_list === "boolean" ? (stepKindConfig.full_list ? "full" : "part") : ""}
+              value={typeof stepKindConfig.full_list === "boolean" ? (stepKindConfig.full_list ? "full" : stepKindConfig.replace_waiting === true ? "changes" : "part") : ""}
             />
           </div>
           {variable("earlier", t("react.workflows.knowledge_earlier", "The same list, read a moment before"), "state.first_look.files", { hint: t("react.workflows.knowledge_earlier_hint", "For a folder: a file that changed in between is still being written and waits for the next run.") })}
+          {variable("as_of", t("react.workflows.knowledge_as_of", "When the source was like that"), "state.inputs.released_at", { hint: t("react.workflows.knowledge_as_of_hint", "A date and time. A run that comes late then does not undo a newer state.") })}
           {variable("seen", t("react.workflows.knowledge_seen", "Records seen in earlier parts"), "state.changes.seen", { hint: t("react.workflows.knowledge_seen_hint", "Only when a long source is read in parts.") })}
         </>
       ) : null}

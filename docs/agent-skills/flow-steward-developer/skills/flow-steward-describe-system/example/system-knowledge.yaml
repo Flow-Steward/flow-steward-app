@@ -8,6 +8,13 @@ covered:
   - "statuses.md: every order status"
   - "weekly-report-notes.md: how the weekly sales are counted"
   - README.md
+studied_from:
+  - kind: other
+    place: The folder shop-folder, from the online shop team
+  - kind: documentation
+    place: https://docs.quillmere.example/shop/order-statuses
+    version: page of 2026-12-02
+    seen_on: 2026-12-21
 not_covered:
   - "The tables order_lines and stock: they are in schema.sql, and no card describes them yet"
   - The source code of the shop, which was not given

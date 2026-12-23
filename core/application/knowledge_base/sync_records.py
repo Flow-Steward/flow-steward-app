@@ -57,7 +57,14 @@ def settle(storage: KnowledgeStorage, base_id: str, draft: Row, published: Colle
     )
     remember(storage, base_id, workflow, sync.get("completes") or ())
     # A long source leaves many entries here, and nobody reads them any more.
-    storage.update_draft(str(draft["id"]), {"sync_jsonb": {}})
+    storage.update_draft(str(draft["id"]), {"sync_jsonb": emptied(sync)})
+
+
+def emptied(sync: Mapping[str, Any]) -> dict[str, Any]:
+    """What a closed draft still says: how new the source was, so that a late run does not
+    bring an older state back."""
+    kept = {name: sync[name] for name in ("workflow_id", "set", "as_of") if sync.get(name)}
+    return kept if "as_of" in kept else {}
 
 
 def updated_by(storage: KnowledgeStorage, card_id: str) -> dict[str, str] | None:
@@ -68,4 +75,4 @@ def updated_by(storage: KnowledgeStorage, card_id: str) -> dict[str, str] | None
     return {"workflow_id": str(source["workflow_id"]), "name": str(source["workflow_name"])}
 
 
-__all__ = ["gone_cards", "remember", "settle", "updated_by", "withdrawn_by_person"]
+__all__ = ["emptied", "gone_cards", "remember", "settle", "updated_by", "withdrawn_by_person"]

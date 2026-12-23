@@ -72,6 +72,17 @@ describe("the knowledge base step", () => {
     expect(saved).toHaveBeenLastCalledWith(expect.objectContaining({ record_key: "id", full_list: true }));
   });
 
+  it("says that the records are all changes since the publication", async () => {
+    const saved = setUpStep({ action: "compare", base_ids: ["u1"], records: "state.rows", full_list: false, replace_waiting: true });
+    const missing = await screen.findByRole("combobox", { name: "What a missing record means" });
+    expect(missing).toHaveTextContent("These are all changes since the publication");
+    fireEvent.change(screen.getByLabelText(/When the source was like that/), { target: { value: "state.released_at" } });
+    expect(saved).toHaveBeenLastCalledWith(expect.objectContaining({ as_of: "state.released_at", replace_waiting: true }));
+    fireEvent.click(missing);
+    fireEvent.click(await screen.findByRole("option", { name: /This is the full list/ }));
+    expect(saved).toHaveBeenLastCalledWith(expect.objectContaining({ full_list: true, replace_waiting: false }));
+  });
+
   it("takes the result of a comparison in the place of rows", async () => {
     const saved = setUpStep({ action: "save_draft", base_ids: ["u1"] });
     expect(screen.queryByLabelText(/Texts a model wrote/)).not.toBeInTheDocument();

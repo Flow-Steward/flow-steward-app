@@ -34522,6 +34522,9 @@ msgstr "Searching…"
 msgid "react.knowledge.second_link"
 msgstr "Then"
 
+msgid "react.knowledge.seen_on"
+msgstr "seen on {date}"
+
 msgid "react.knowledge.select"
 msgstr "Select {name}"
 
@@ -34707,6 +34710,9 @@ msgstr "Returned to you"
 
 msgid "react.knowledge.status_submitted"
 msgstr "Waiting for review"
+
+msgid "react.knowledge.studied_from"
+msgstr "Where to look for changes"
 
 msgid "react.knowledge.studied_on"
 msgstr "Studied on"
@@ -34930,8 +34936,17 @@ msgstr "What to do"
 msgid "react.workflows.knowledge_addition"
 msgstr "This is an addition: leave other cards as they are"
 
+msgid "react.workflows.knowledge_all_changes"
+msgstr "These are all changes since the publication: others that wait in the draft were taken back"
+
 msgid "react.workflows.knowledge_any_type"
 msgstr "Not chosen"
+
+msgid "react.workflows.knowledge_as_of"
+msgstr "When the source was like that"
+
+msgid "react.workflows.knowledge_as_of_hint"
+msgstr "A date and time. A run that comes late then does not undo a newer state."
 
 msgid "react.workflows.knowledge_base"
 msgstr "Knowledge base"

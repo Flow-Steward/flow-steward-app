@@ -29,6 +29,17 @@ import anything outside the Python standard library, so that the copy runs witho
 
 - The key `MUST` stay the same when a thing gets another name. An import finds the card by its key,
   so a renamed entity is the same card and not a second one.
+- `exchanges` on the card of the system says which other systems it passes data to or gets data
+  from: what, in which direction, through what, how often, which fields match on both sides and
+  which system is right when they differ. The other system has a base of its own and is named by the
+  key of its card. It `MAY` be not described yet, or closed to the reader: nothing checks that it is
+  there, and nothing tells a reader about a base they cannot open.
+- An operation lists its inputs and what it returns as rows: the name, where the value goes, the
+  type, whether it is required, and the meaning with the allowed values. `limits` says how to read the
+  next page. The way to sign in is never written. A whole specification is kept as a file of the
+  base, and the source of the card names the file and the operation in it.
+- Nothing compares an HTTP step of a workflow with the specification. Whoever builds the step
+  reads the card, and tests the step.
 - A field that names another card holds its key. The links between cards in the knowledge base
   follow these fields.
 - An administrator cannot change the fields. Tags, categories, an own card type, links and review
@@ -57,6 +68,13 @@ cards/entity.booking.md     one file per card, named by its key
 The manifest has the version of the standard, the system, the one environment that was studied, the
 revision and the day, what was studied and what was not. A card is its fields between two `---`
 lines, and then its text.
+
+`studied_from` in the manifest lists the places to look at when the description is brought up to date:
+a repository, a page of the documentation, a file of the base, an API specification, a
+documentation service, a snapshot of the structure. It is not the `sources` of the cards, which prove
+single statements. The `revision` of the manifest is that of the main source. A row without a
+`version` follows it, so a workflow that only moves `revision` leaves the list correct. An
+address with a password, a token or a signature is refused.
 
 The files are the part of YAML that the module reads: maps, lists, quoted and plain text, `|` and
 `>` blocks, and short `[lists]`. Every value is text, so a status `010` stays `010`. What Flow

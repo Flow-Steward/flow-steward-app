@@ -403,6 +403,24 @@ def test_a_report_is_prepared_in_order_and_asked_for_by_its_workflow() -> None:
         assert rule in chat, rule
 
 
+def test_the_skills_follow_a_request_from_one_system_to_the_next() -> None:
+    describe = (DESCRIBE_SKILL / "SKILL.md").read_text(encoding="utf-8")
+    update = describe[describe.index("## Bring it up to date") :]
+    for kind in ("repository", "API specification", "documentation service", "schema snapshot"):
+        assert f"| {kind}" in update or f"{kind} |" in update, kind
+    assert "`studied_from`" in update and "never the card of the other system" in update
+
+    author = SKILLS_DIR / "flow-steward-operator" / "skills" / "flow-steward-workflow-authoring"
+    text = (author / "SKILL.md").read_text(encoding="utf-8")
+    order = (
+        "`system_card` of every such",
+        "`exchanges`",
+        "`field_there`",
+        "which systems you used",
+    )
+    assert [text.index(part) for part in order] == sorted(text.index(part) for part in order)
+
+
 #: How long a page is, and which page comes next: the same everywhere.
 _PAGING = {"limit", "cursor"}
 

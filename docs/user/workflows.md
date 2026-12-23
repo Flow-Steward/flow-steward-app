@@ -933,7 +933,7 @@ happened.
 | `search` | Finds the cards that answer a question, in one or more bases. | `query`, `filters`, `limit` (up to 20) | `status`, `results` |
 | `get` | Reads one card. | `card_id` or `card_key` | the card with its `fields` |
 | `list` | All cards that match. | `filters`, `sort`, `limit` (up to 1000) | `cards`, `total`, `complete` |
-| `compare` | Finds what changed in another system since its cards were made. | `records`, `sync_set`, `record_key`, `full_list`, `compare_by`, `seen` | `counts`, `to_write`, `gone`, `seen` |
+| `compare` | Finds what changed in another system since its cards were made. | `records`, `sync_set`, `record_key`, `full_list`, `compare_by`, `seen`, `as_of`, `replace_waiting` | `counts`, `to_write`, `gone`, `taken_back`, `late`, `seen` |
 | `save_draft` | Prepares new or changed cards. | `cards`, `card`, `entity_type`; or `comparison`, `card`, `texts` | `draft_id`, `revision`, `counts`, `cards` |
 | `publish` | Publishes that draft, all cards or none. | `draft`: the result of `save_draft` | `counts`, `cards` |
 | `save_links` | Replaces the links between cards that data shows. | `links`, `link`, `link_kind`, `min_strength` | `counts`, `unknown_keys` |
@@ -1034,6 +1034,13 @@ override:
   the run stops and says why. When more than 20% of the cards would go at once, the draft
   waits for an administrator under **Company knowledge** and `publish` returns the status
   `held`. Add a condition on it when somebody should get a message.
+- `replace_waiting: true`, with `full_list: false`, says that the records are everything
+  that differs from the published cards. What else waits in the draft of this workflow was
+  taken back in the source and leaves the draft; what a person corrected there stays, and
+  nothing is unpublished. A draft with nothing left is discarded.
+- `as_of` says when the source was like that, as a date and time. When a newer state was
+  handled before, `compare` returns `late: true`, `save_draft` returns the status `late`, and
+  nothing changes. An event that arrives late or out of order then does no harm.
 - To read a long source in parts, compare each part with `full_list: false` and pass
   `seen` of the result before. After the last part compare an empty list with
   `full_list: true` and that `seen`.

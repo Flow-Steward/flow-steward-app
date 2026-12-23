@@ -398,6 +398,8 @@ class StandardField:
     #: The type of the card this value names, and how the two cards are then linked.
     links: str = ""
     linked_as: str = ""
+    #: The type of a card in another base. Nobody asks whether it is there.
+    names: str = ""
 
 
 @dataclass(frozen=True)
@@ -441,6 +443,7 @@ def _load_field(raw: Mapping[str, Any], names: tuple[tuple[str, str], ...] = ())
         fields=tuple(_load_field(item, names) for item in raw.get("fields") or ()),
         links=raw.get("links", ""),
         linked_as=raw.get("as", ""),
+        names=raw.get("names", ""),
     )
 
 
@@ -585,6 +588,9 @@ class _Values:
             except ValueError:
                 self.wrong(path, "A date is expected, for example 2027-01-31")
                 return None
+        if item.names and not (text.startswith(f"{item.names}.") and _CARD_KEY.fullmatch(text)):
+            self.wrong(path, f"The key of a card is expected, for example {item.names}.support")
+            return None
         return text
 
 
@@ -611,6 +617,15 @@ def _missing_inside(item: StandardField, value: Any, path: str) -> Iterable[tupl
         for entry in item.fields:
             if entry.required and _is_empty(row.get(entry.key)):
                 yield f"{where}.{entry.key}", entry.label
+
+
+def missing_in_manifest(
+    standard: Standard, manifest: Mapping[str, Any]
+) -> Iterable[tuple[str, str]]:
+    """The required parts of its rows, such as the address of a source."""
+    for item in standard.manifest:
+        if not _is_empty(manifest.get(item.key)):
+            yield from _missing_inside(item, manifest[item.key], item.key)
 
 
 def missing_values(
@@ -703,6 +718,8 @@ _SECRETS = (
     re.compile(r"\b(?:sk|pk|rk)[-_](?:live|test|proj|ant)?[-_]?[A-Za-z0-9_-]{16,}"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}|\bglpat-[A-Za-z0-9_-]{16,}"),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b|\bxox[abpr]-[A-Za-z0-9-]{10,}"),
+    # a signature or a key among the parameters of an address
+    re.compile(r"[?&](?:key|sig|signature|auth|x-amz-signature)=[^\s&<>{}$]{8,}", re.IGNORECASE),
     re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\."),
 )
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -884,6 +901,10 @@ def _check(
         Problem(MANIFEST_FILE, item.key, "required", f"“{item.label}” is missing")
         for item in standard.manifest
         if item.required and _is_empty(manifest.get(item.key))
+    ]
+    problems += [
+        Problem(MANIFEST_FILE, path, "required", f"“{label}” is missing in this row")
+        for path, label in missing_in_manifest(standard, manifest)
     ]
     problems += _named_cards(standard, manifest, cards)
     problems += forbidden_content(manifest, MANIFEST_FILE)

@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Collection, Mapping, Sequence
+from datetime import UTC, datetime
 from typing import Any, NoReturn
 
 from core.application.knowledge_base.access import Action
@@ -30,13 +32,15 @@ from core.application.knowledge_base.models import (
 from core.application.knowledge_base.run_access import RunScope
 from core.application.knowledge_base.storage import KnowledgeStorage, Row, StorageSession
 from core.application.knowledge_base.sync_originals import move_originals, with_newer
-from core.application.knowledge_base.sync_records import remember, withdrawn_by_person
+from core.application.knowledge_base.sync_records import emptied, remember, withdrawn_by_person
 
 MAX_RECORD_KEY = 500
 #: More missing records than this, in percent of the set, look like a broken source. The
 #: draft then waits for an administrator.
 MAX_GONE_PERCENT = 20
 VIA = "workflow"
+#: Which state of the system was read is what the workflow says, not a text to correct.
+_READ = frozenset({"revision", "studied_on"})
 #: The column with the row of the sheet, which a table step adds when it is asked to.
 ROW_NUMBER = "_row"
 
@@ -61,24 +65,31 @@ def _parts(card: Mapping[str, Any]) -> list[str]:
     parts = [name for name in ("title", "description", "categories", "tags") if name in card]
     parts += [f"fields.{key}" for key in card.get("fields") or {}]
     described = card.get("standard")
-    values = described.get("fields") if isinstance(described, Mapping) else None
-    return parts + [f"standard.{key}" for key in values or {}]
+    described = described if isinstance(described, Mapping) else {}
+    parts += [f"standard.{key}" for key in described.get("fields") or {}]
+    return parts + [
+        f"manifest.{key}" for key in described.get("manifest") or {} if key not in _READ
+    ]
+
+
+def _part(row: Row, part: str) -> Any:
+    """What a stored card says there."""
+    group, _, key = part.partition(".")
+    if group in {"standard", "manifest"}:
+        inside = "fields" if group == "standard" else group
+        return ((row.get("standard_jsonb") or {}).get(inside) or {}).get(key)
+    if key:
+        return (row.get("fields_jsonb") or {}).get(key)
+    return row["content_jsonb"].get(part)
 
 
 def _part_hash(row: Row, part: str) -> str:
-    """What the draft says there now."""
-    group, _, key = part.partition(".")
-    if group == "standard":
-        value = ((row.get("standard_jsonb") or {}).get("fields") or {}).get(key)
-    elif key:
-        value = (row.get("fields_jsonb") or {}).get(key)
-    else:
-        value = row["content_jsonb"].get(part)
+    value = _part(row, part)
     text = json.dumps(value, sort_keys=True, ensure_ascii=False, default=str)
     return hashlib.sha256(text.encode()).hexdigest()[:12]
 
 
-def _without(card: Mapping[str, Any], parts: Collection[str]) -> dict[str, Any]:
+def _without(card: Mapping[str, Any], parts: Collection[str], row: Row) -> dict[str, Any]:
     """The card without these parts, so that they stay as they are in the draft."""
     left = {name: value for name, value in card.items() if name not in parts}
     for name in ("fields", "standard"):
@@ -88,7 +99,49 @@ def _without(card: Mapping[str, Any], parts: Collection[str]) -> dict[str, Any]:
         values = inside if name == "fields" else inside.get("fields") or {}
         values = {key: value for key, value in values.items() if f"{name}.{key}" not in parts}
         left[name] = values if name == "fields" else {**inside, "fields": values}
+    studied = [part for part in parts if part.startswith("manifest.")]
+    if studied:
+        # A manifest is saved as a whole.
+        now = {part.partition(".")[2]: _part(row, part) for part in studied}
+        left["standard"] = {**left["standard"], "manifest": {**left["standard"]["manifest"], **now}}
     return left
+
+
+def _as_published(before: Row, row: Row, parts: Collection[str], edited: Collection[str]) -> Row:
+    """The card that puts these parts of a draft back to what is published."""
+    card: dict[str, Any] = {}
+    for part in parts:
+        group, _, key = part.partition(".")
+        if group == "manifest" or part in edited:
+            continue
+        if group == "standard":
+            card.setdefault("standard", {}).setdefault("fields", {})[key] = _part(before, part)
+        elif key:
+            card.setdefault("fields", {})[key] = _part(before, part)
+        else:
+            card[part] = _part(before, part)
+    studied = (before.get("standard_jsonb") or {}).get("manifest")
+    if studied:
+        by_hand = [part for part in edited if part.startswith("manifest.")]
+        now = {part.partition(".")[2]: _part(row, part) for part in by_hand}
+        card.setdefault("standard", {})["manifest"] = {**studied, **now}
+    return card
+
+
+def _moment(value: Any) -> str:
+    """When the source was like that, in one form that can be compared as text."""
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    # “2026-12-22 10:00:00 UTC” and “… +0200” are how some services write it.
+    text = re.sub(r"\s+UTC$", "+00:00", text)
+    text = re.sub(r"\s+(?=[+-]\d\d:?\d\d$)", "", text)
+    try:
+        moment = datetime.fromisoformat(text)
+    except ValueError:
+        _refuse("as_of", "invalid", "This is not a date and time, such as 2026-12-22T10:00:00Z")
+    moment = moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+    return moment.astimezone(UTC).isoformat(timespec="microseconds")
 
 
 def _keyed(
@@ -196,6 +249,8 @@ def compare(
             reason="knowledge_source_empty",
         )
     workflow = scope.run.workflow_id
+    as_of = _moment(request.get("as_of"))
+    replaces = request.get("replace_waiting") is True and not full
     with session() as storage:
         open_base(storage, scope, base_id, Action.WRITE_DRAFT)
         rows = storage.sync_records(base_id, workflow, sync_set, None if full else list(by_key))
@@ -203,6 +258,7 @@ def compare(
         cards = {str(row["card_id"]) for row in (*rows, *waiting.values()) if row["card_id"]}
         from_files = storage.cards_from_files(cards)
         files = {} if in_parts else storage.sets_of_files(base_id, workflow, sync_set)
+        late = as_of < storage.newest_sync(base_id, workflow, sync_set) if as_of else False
     known = {str(row["record_key"]): row for row in rows}
     counts = dict.fromkeys(
         ("new", "changed", "unchanged", "gone", "returned", "waiting", "withdrawn", "unfinished"),
@@ -236,6 +292,10 @@ def compare(
         }
         gone = (published | {key for key, row in waiting.items() if row["card_id"]}) - set(seen)
         counts["gone"] = len(gone)
+    taken_back = sorted(
+        key for key, row in waiting.items() if replaces and row["card_id"] and key not in seen
+    )
+    counts["taken_back"] = len(taken_back)
     return {
         "base_id": base_id,
         "sync_set": sync_set,
@@ -248,6 +308,12 @@ def compare(
         # Cards that name a file: when its newer version is saved, their reference moves to it.
         "unchanged": unchanged,
         "gone": sorted(gone),
+        # They wait in the draft and the source differs there no more.
+        "taken_back": taken_back,
+        "replace_waiting": replaces,
+        # When the source was like that, and whether a newer state was handled before.
+        "as_of": as_of,
+        "late": late,
         # Given to the next Compare when a long source is read in parts.
         "seen": seen,
         # One of these parts: only the comparison after them knows that a file was read whole.
@@ -255,6 +321,11 @@ def compare(
         # Changed between two readings. The next run looks at them again.
         "unfinished": unfinished,
     }
+
+
+def _by_hand(row: Row, written: Mapping[str, str]) -> dict[str, str]:
+    """The parts a person changed since the workflow wrote them, with its marks."""
+    return {part: was for part, was in written.items() if _part_hash(row, part) != was}
 
 
 class _Changes:
@@ -286,6 +357,8 @@ class _Changes:
         drafts = storage.sync_drafts(self.base_id, self.workflow)
         self.draft = next((row for row in drafts if row["sync_jsonb"].get("set") == self.set), None)
         sync = (self.draft or {}).get("sync_jsonb") or {}
+        self.as_of = _moment(comparison.get("as_of"))
+        self.newest = storage.newest_sync(self.base_id, self.workflow, self.set)
         self.records: dict[str, dict[str, Any]] = dict(sync.get("records") or {})
         self.gone: dict[str, str] = dict(sync.get("gone") or {})
         self.completes: list[dict[str, Any]] = list(sync.get("completes") or ())
@@ -308,12 +381,69 @@ class _Changes:
             card_id = drafted.get(item["key"], "")
             row = self.rows.get(card_id)
             written = dict(self.records.get(card_id, {}).get("written") or {}) if row else {}
-            edited = {part: was for part, was in written.items() if _part_hash(row, part) != was}
+            edited = _by_hand(row, written)
             item["written"], item["edited"] = written, edited
             if edited:
-                item["card"] = _without(item["card"], edited)
+                item["card"] = _without(item["card"], edited, row)
                 kept.append({"card_key": row["card_key"], "parts": sorted(edited)})
         return kept
+
+    def _taken_back(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """What waits here and the source has as it is published. It leaves the draft, and
+        only what a person changed in it stays: the cards to save for that, and their names."""
+        if not self.comparison.get("replace_waiting"):
+            return [], []
+        seen = set(self.comparison.get("seen") or ())
+        waiting = {
+            card_id: record
+            for card_id, record in self.records.items()
+            if record["key"] not in seen and card_id in self.rows
+        }
+        cards = self.storage.cards_by_id(str(self.scope.account_id), set(waiting))
+        published = self.storage.revisions_of(
+            {
+                card_id: int(card["published_revision"])
+                for card_id, card in cards.items()
+                if card["published_revision"]
+            }
+        )
+        back: list[dict[str, Any]] = []
+        kept: list[dict[str, Any]] = []
+        for card_id, record in waiting.items():
+            row, before = self.rows[card_id], published.get(card_id)
+            written = record.get("written") or {}
+            edited = _by_hand(row, written)
+            if edited:
+                kept.append({"card_key": row["card_key"], "parts": sorted(edited)})
+            if before is None:
+                if not edited:
+                    self._leave(card_id)
+                continue
+            # The hash of no record: when the source differs there again, it is written again.
+            again = {"key": record["key"], "hash": "taken-back", "index": 0, "authored": {}}
+            card = _as_published(before, row, {*written, *record.get("sent", ())}, edited)
+            back.append({**again, "card": card, "written": edited, "edited": edited})
+        return back, kept
+
+    def _leave(self, card_id: str) -> None:
+        assert self.draft
+        self.storage.delete_draft_cards(self.draft["id"], {card_id})
+        self.rows.pop(card_id, None)
+        self.records.pop(card_id, None)
+
+    def _drop_unchanged(self, back: Sequence[Mapping[str, Any]]) -> set[str]:
+        """Those of them in which nobody had changed anything."""
+        keys = {item["key"] for item in back}
+        ids = {card_id for card_id, record in self.records.items() if record["key"] in keys}
+        rows = {str(row["card_id"]): row for row in self.storage.draft_cards(self.draft["id"])}
+        cards = self.storage.cards_by_id(str(self.scope.account_id), ids)
+        published = self.storage.revisions_of(
+            {card_id: int(card["published_revision"]) for card_id, card in cards.items()}
+        )
+        same = {card_id for card_id in ids if same_card(published[card_id], rows[card_id])}
+        for card_id in same:
+            self._leave(card_id)
+        return same
 
     def _remember_texts(self, items: Sequence[dict[str, Any]], draft_id: str) -> None:
         """What a model wrote, to see later whether a person changed it. A correction stays
@@ -555,10 +685,15 @@ class _Changes:
         skipped: Sequence[str],
         moved: Mapping[str, Mapping[str, Any]],
     ) -> dict[str, Any]:
+        if self.as_of and self.as_of < self.newest:
+            # Meanwhile another run saved a newer state of the source.
+            return self._nothing(len(skipped), late=True)
         self.given_up = {str(name) for name in (completes or {}).get("given_up") or ()}
         self._drop_gone()
         self._move(moved)
-        kept = self._edited(items)
+        back, kept = self._taken_back()
+        kept = [*self._edited(items), *kept]
+        items = [*items, *back]
         self._take_back(items)
         raws = self._raw(items)
         returned = self._returned()
@@ -584,7 +719,13 @@ class _Changes:
                     "hash": item["hash"],
                     "owned": item["owned"],
                 }
+                if self.comparison.get("replace_waiting"):
+                    # So that all of it can be taken back, also what is no text.
+                    self.records[card["card_id"]]["sent"] = _parts(item["card"])
             self._remember_texts(items, saved.draft_id)
+            if back:
+                same = self._drop_unchanged(back)
+                cards = tuple(card for card in cards if card["card_id"] not in same)
         if self.draft:
             self._refresh({card["card_id"] for card in cards})
         if raws:
@@ -600,7 +741,9 @@ class _Changes:
         counts = self._counts(draft_id, len(skipped))
         if not self.gone and not any(counts[name] for name in ("new", "changed", "unchanged")):
             # All that waited here is gone from the source, or is back as it was.
-            self.storage.update_draft(draft_id, {"status": "discarded", "sync_jsonb": {}})
+            sync = {"workflow_id": self.workflow, "set": self.set, "as_of": self._as_of()}
+            values = {"status": "discarded", "sync_jsonb": emptied(sync)}
+            self.storage.update_draft(draft_id, values)
             return self._nothing(len(skipped))
         held = self._held()
         self.storage.update_draft(
@@ -617,6 +760,7 @@ class _Changes:
                     "completes": self.completes,
                     "moved": self.moved,
                     "held": held,
+                    "as_of": self._as_of(),
                 },
             },
         )
@@ -631,6 +775,9 @@ class _Changes:
             # Corrected by a person in the waiting draft, and left like that.
             "kept": kept,
         }
+
+    def _as_of(self) -> str:
+        return max(self.as_of, self.newest)
 
     def _complete(self, item: Mapping[str, Any]) -> None:
         record = {
@@ -648,14 +795,15 @@ class _Changes:
         ]
         self.completes = [*others, record]
 
-    def _nothing(self, skipped: int) -> dict[str, Any]:
+    def _nothing(self, skipped: int, *, late: bool = False) -> dict[str, Any]:
         """Nothing to review, but a file that was read is remembered, and cards that are the
-        same in its newer version name that version."""
-        move_originals(self.storage, self.base, self.moved)
-        remember(self.storage, self.base_id, self.workflow, self.completes)
+        same in its newer version name that version. A late state of the source leaves all."""
+        if not late:
+            move_originals(self.storage, self.base, self.moved)
+            remember(self.storage, self.base_id, self.workflow, self.completes)
         counts = dict.fromkeys(("new", "changed", "unchanged", "unpublished"), 0)
         return {
-            "status": "nothing",
+            "status": "late" if late else "nothing",
             "draft_id": "",
             "base_id": self.base_id,
             "revision": 0,

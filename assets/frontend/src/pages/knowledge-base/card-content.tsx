@@ -47,6 +47,10 @@ function manifestParts(manifest: Partial<SystemManifest>, t: I18nContextValue["t
     [t("react.knowledge.studied_on", "Studied on"), [manifest.studied_on ? formatCalendarDay(manifest.studied_on) : ""]],
     [t("react.knowledge.covered", "What was studied"), manifest.covered ?? []],
     [t("react.knowledge.not_covered", "What was not studied"), manifest.not_covered ?? []],
+    [t("react.knowledge.studied_from", "Where to look for changes"), (manifest.studied_from ?? []).map((source) => {
+      const seen = source.seen_on ? t("react.knowledge.seen_on", "seen on {date}", { date: formatCalendarDay(source.seen_on) }) : "";
+      return [source.place, source.kind, source.version, seen].filter(Boolean).join(" · ");
+    })],
     [t("react.knowledge.standard", "Standard"), [manifest.standard ?? ""]],
   ];
 }

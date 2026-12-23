@@ -20,7 +20,14 @@ _BASE_COLUMNS = """
     ARRAY(SELECT r.key FROM user_roles ur JOIN roles r ON r.id = ur.role_id
            WHERE ur.user_id = u.id AND r.is_system) AS owner_roles,
     (SELECT count(*) FROM knowledge_cards c
-      WHERE c.base_id = b.id AND c.published_revision IS NOT NULL) AS card_count
+      WHERE c.base_id = b.id AND c.published_revision IS NOT NULL) AS card_count,
+    CASE WHEN b.kind = 'system' THEN (
+        SELECT jsonb_build_object('card_id', c.id, 'card_key', c.card_key)
+          FROM knowledge_cards c
+          JOIN knowledge_card_revisions r
+            ON r.card_id = c.id AND r.revision = c.published_revision
+         WHERE c.base_id = b.id AND r.standard_jsonb -> 'manifest' IS NOT NULL
+         ORDER BY c.id LIMIT 1) END AS system_card
 """
 #: A workspace or project in the trash counts as deleted: the administrator chooses again.
 _BASE_FROM = """

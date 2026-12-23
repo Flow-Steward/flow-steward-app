@@ -16,13 +16,16 @@ Flow Steward installation, no Docker and no connection to the database.
 
 ## Agree on the system and the sources
 
-Find out these two things, and ask only for what the user has not already said:
+Find out these things, and ask only for what the user has not already said:
 
 1. **Which system, and which environment** (production, test). One description is about one
    system in one environment.
 2. **Which sources are there.** Any one of them is enough to begin: the code with its migrations,
    a schema export (structure only, without rows), documents, a dataset snapshot, the API
    description. More sources give fewer open questions.
+3. **Which other systems it exchanges data with**: what goes where, through what, how often, by which
+   fields the records match on both sides, and which system is right when the two differ. The owner
+   often knows this, and the code of one system rarely shows both ends.
 
 Never ask for a password, a key or a copy of the data. If a schema export is missing, say how the
 user can make one with their own access, for example `pg_dump --schema-only`, and carry on with
@@ -116,9 +119,24 @@ new name: a later import finds the card by it.
    includes one record that is left out. Work the answer out from the definition, step by step.
    While a part of the rule is an open question, choose a case that does not depend on it. A rule
    without a period, such as who may cancel, has `time_zone` under `not_applicable`.
-6. **Describe operations** when there is an API or an extension. When nobody may read the database
+6. **Write the exchanges** on the card of the system, one row for each thing that is passed. `system` is
+   the key the other system has or will have, such as `system.support`. It is described in a base of
+   its own and may not be described yet: the row then still says that it is there. When you know
+   only your own side, leave `field_there` out and ask. Describe nothing else of the other system here.
+7. **Describe operations** when there is an API or an extension. When nobody may read the database
    directly, they are the only way in: describe reading as well as changing, `dataset` does not
-   apply, and `stored_in` names the API resource.
+   apply, and `stored_in` names the API resource. `inputs` has one row for each value the caller gives
+   (where it goes, its type, whether it is required, the allowed values), `returns` one for each value
+   that comes back and is used. How to read the next page belongs in `limits`. How the caller signs in
+   is part of the connection and is never written here.
+8. **Keep the API specification**, when there is one, beside the description and later as a file of the
+   base, and let the source name the file and the operation in it: `shop-api-2.4.json, POST /orders`.
+   Describe the operations the business uses; the file has the rest.
+9. **List the sources in the manifest**, under `studied_from`: every place to look at when the description
+   is brought up to date, with the version you read and the day. The repository, an address in the
+   documentation, a file of the base, an API specification, a snapshot of the structure. For the
+   documentation service Context7 write the kind `documentation service` and the name of the library
+   there. Leave `version` out where it is the `revision` of the manifest, as for the main repository.
 
 ## What may be written
 
@@ -170,7 +188,8 @@ Tell the user, briefly:
 - where the folder is, how many cards it has, and what was not covered;
 - the open questions, grouped, the ones that change numbers first. Answers go into the cards with
   the source `kind: owner` and the role of the person as `place`, and the question is removed;
-- any place where sources disagree, or where a password was found.
+- any place where sources disagree, or where a password was found;
+- the other systems it exchanges data with, and which of them have no description yet.
 
 The folder can be kept in the repository of the system, and it is imported in Flow Steward: a
 knowledge base of the kind "A system", then **Import a system description**. The import shows what
@@ -197,6 +216,21 @@ tables are unrelated.
 Study only what changed. Start from the folder of the description. When the user has none, an
 administrator gets it from the menu of the base: **Export as a folder**.
 
+Go through `studied_from` of the manifest, row by row, and not only through Git. When the list is missing,
+make it first from the `sources` of the cards and ask whether a place is missing.
+
+| Kind | How to find what changed |
+| --- | --- |
+| repository | `find_changes.py`, steps 1 to 4 below. A second repository: `--from <version of its row>` |
+| documentation, file | Read it again. Compare it with the version kept in the base, or else with the cards that name it |
+| API specification | Compare the operations, their inputs and what they return with the specification kept in the base. For a public service take its official specification of the version that is in use, not simply the newest |
+| documentation service | When it is connected, such as Context7, read the pages for the version in use. When it is not, say so and use the official documentation |
+| schema snapshot | Compare the tables, columns and types with the cards; see "Without Git" below |
+
+Only the cards of a source that changed are read again. A source you could not open is named to the
+user and keeps its old version in the list. Then write the new version and day into its row, and keep
+the new specification or document as a newer version of the file in the base.
+
 1. **Agree on the target.** It is the revision that runs in production, not the newest commit: a
    description ahead of the real database makes queries that fail. When the user does not say which
    one it is, ask, for example for the tag of the last release.
@@ -218,9 +252,15 @@ administrator gets it from the menu of the base: **Export as a folder**.
    exists: then add the migration to its sources.
 5. **Keep every key**, also of a renamed table: change `stored_in`. Delete the file of a thing the
    system no longer has: the import marks its card and leaves the decision to the owner.
-6. **Move the revision last.** Write the full commit into `revision`, and `studied_on`, when every
+6. **Compare the exchanges.** With a Flow Steward connection, `knowledge_list` shows the descriptions the
+   user may read, each with its `system_card`. Read the card of every system your `exchanges` name,
+   and look there for the same exchange from the other side. Name each difference, such as another
+   matching field or another system that is right. Correct your own card when a source proves it, and
+   never the card of the other system: that is for its owner. A system that is not in the list is
+   not described or not open to the user: say only that it could not be compared.
+7. **Move the revision last.** Write the full commit into `revision`, and `studied_on`, when every
    listed card was read. Run the check.
-7. **Tell the user** what changed: for each card, what is different, why, and in which commit. When no
+8. **Tell the user** what changed: for each card, what is different, why, and in which commit. When no
    card had to change, say so; there is nothing to import.
 
 The import then makes a draft of the changed cards only, and a person publishes it. Saved queries

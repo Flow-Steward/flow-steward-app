@@ -152,9 +152,9 @@ def _publish(
     session: StorageSession, scope: RunScope, base_id: str, request: Mapping[str, Any]
 ) -> dict[str, Any]:
     draft = request.get("draft")
-    if isinstance(draft, Mapping) and draft.get("status") == "nothing":
+    if isinstance(draft, Mapping) and draft.get("status") in {"nothing", "late"}:
         return {
-            "status": "nothing",
+            "status": draft["status"],
             "base_id": base_id,
             "counts": dict(draft.get("counts") or {}),
             "cards": [],

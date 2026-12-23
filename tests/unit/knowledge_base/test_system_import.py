@@ -9,7 +9,7 @@ import zipfile
 import pytest
 
 from core.application.knowledge_base import draft_saving, drafts, publication
-from core.application.knowledge_base.bases import create_base
+from core.application.knowledge_base.bases import create_base, list_bases
 from core.application.knowledge_base.export import export_base
 from core.application.knowledge_base.queries import describe_base, get_card, list_records
 from core.application.knowledge_base.relation_kinds import create_kind
@@ -503,6 +503,50 @@ def _zip(files: dict[str, str]) -> str:
         for path, text in files.items():
             archive.writestr(path, text)
     return base64.b64encode(out.getvalue()).decode()
+
+
+def test_systems_name_each_other_across_their_bases(world: World, base: str) -> None:
+    """The other system is not described yet, and nobody is told that a base is closed."""
+    _publish(world, base, example())
+    [listed] = list_bases(world.session, VIEWER)
+    card = get_card(world.session, VIEWER, base, listed["system_card"]["card_id"])
+    assert listed["system_card"]["card_key"] == "system.quillmere-shop"
+    [exchange] = card["standard"]["fields"]["exchanges"]
+    assert (exchange["system"], exchange["field_here"]) == ("system.brindle-books", "orders.id")
+    assert card["relations"] == []
+    found = search(world.session, VIEWER, "Brindle", embed=lambda *_args: OFF, base_ids=[base])
+    assert "system.quillmere-shop" in {hit["card_key"] for hit in found["results"]}
+
+    raw = {"name": "Books", "audience": "administrators", "kind": "system"}
+    books = create_base(world.session, ADMIN, raw)["id"]
+    cards = {item["name"]: item["system_card"] for item in list_bases(world.session, ADMIN)}
+    assert cards == {"Books": None, "The shop": listed["system_card"]}
+    _publish(world, books, {k: v.replace("quillmere-shop", "books") for k, v in _books().items()})
+    assert [item["id"] for item in list_bases(world.session, VIEWER)] == [base]
+    assert get_card(world.session, VIEWER, base, card["card_id"]) == card
+
+
+def test_a_place_to_look_at_needs_its_address(world: World, base: str) -> None:
+    made = _import(world, base, example())
+    [row] = [
+        row
+        for row in world.storage.draft_cards(made["draft_id"])
+        if row["card_key"] == "system.quillmere-shop"
+    ]
+    manifest = {**row["standard_jsonb"]["manifest"], "studied_from": [{"kind": "file"}]}
+    card = {"card_id": str(row["card_id"]), "standard": {"manifest": manifest}}
+    saved = draft_saving.save_draft(
+        world.session, ADMIN, base, [card], draft_id=made["draft_id"], expected_revision=1
+    )
+    with pytest.raises(ServiceValidationError) as refused:
+        publication.publish(world.session, ADMIN, base, saved.draft_id, saved.revision)
+    path = "cards[system.quillmere-shop].standard.manifest.studied_from[0].place"
+    assert (path, "required") in _codes(refused)
+
+
+def _books() -> dict[str, str]:
+    files = example()
+    return {path.replace("quillmere-shop", "books"): text for path, text in files.items()}
 
 
 def test_an_archive_is_the_same_as_its_folder(world: World, base: str) -> None:

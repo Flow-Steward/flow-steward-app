@@ -29,7 +29,7 @@ const entity = {
     }),
   ],
 };
-const manifest = { standard: "system-knowledge/v1", system: "system.shop", environment: "production", revision: "4f2c", studied_on: "2026-12-22", covered: ["The schema"], not_covered: ["The website"] };
+const manifest = { standard: "system-knowledge/v1", system: "system.shop", environment: "production", revision: "4f2c", studied_on: "2026-12-22", covered: ["The schema"], not_covered: ["The website"], studied_from: [{ kind: "documentation", place: "https://docs.example.test", version: "2.4", seen_on: "2026-12-20" }] };
 const systemBase = {
   ...base,
   kind: "system",
@@ -92,6 +92,7 @@ describe("import of a system description", () => {
     expect(within(row("entity.customer")).getByText("No changes")).toBeInTheDocument();
     expect(screen.getByText(/They are not deleted/)).toBeInTheDocument();
     expect(screen.getByText("The website")).toBeInTheDocument();
+    expect(screen.getByText(/^https:\/\/docs.example.test · documentation · 2.4 · seen on /)).toBeInTheDocument();
     expect(sent("POST", "/b1/import").map((body) => body.save)).toEqual([false]);
 
     await user.click(screen.getByRole("button", { name: "Create a draft" }));

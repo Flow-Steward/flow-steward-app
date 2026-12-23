@@ -2,13 +2,15 @@
 key: operation.weekly-orders-export
 title: Weekly export of the orders
 effect: reads
-inputs: Nothing. It runs at 05:00 on Monday, after the copy is refreshed at 04:30
-returns: The orders of the week, which are the input of the weekly sales report
+returns:
+  - name: The orders of the week
+    meaning: The input of the weekly sales report
+limits: It runs at 05:00 on Monday, after the copy is refreshed at 04:30
 entities: [entity.order]
 sources:
   - place: weekly-report-notes.md
     kind: document
-    about: [purpose, effect, inputs, returns, entities]
+    about: [purpose, effect, returns, limits, entities]
 unknown:
   - field: through
     question: What makes this export, an extension or an API?

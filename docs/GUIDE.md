@@ -1617,7 +1617,10 @@ system description**: the folder is checked, you see which cards are new, change
 or missing, and then it becomes a draft. An administrator publishes the draft as a
 whole. A card that a newer description no longer has is not deleted: it is marked,
 and assistants do not use it until somebody unpublishes or keeps it. The menu of
-the base exports the same folder back. The cards and their fields follow
+the base exports the same folder back. Describe every system in a base of its own.
+The card of a system says which other systems it exchanges data with and by which
+fields the records match, so that an assistant that builds a workflow finds the
+second system by itself. The other system may be described later. The cards and their fields follow
 [one standard](standards/system-knowledge-standard.md).
 
 **From an extension.** An extension can bring a knowledge base, for example about

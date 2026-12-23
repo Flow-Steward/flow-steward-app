@@ -33469,6 +33469,9 @@ msgstr ""
 msgid "react.knowledge.second_link"
 msgstr ""
 
+msgid "react.knowledge.seen_on"
+msgstr ""
+
 msgid "react.knowledge.select"
 msgstr ""
 
@@ -33653,6 +33656,9 @@ msgid "react.knowledge.status_returned"
 msgstr ""
 
 msgid "react.knowledge.status_submitted"
+msgstr ""
+
+msgid "react.knowledge.studied_from"
 msgstr ""
 
 msgid "react.knowledge.studied_on"
@@ -33877,7 +33883,16 @@ msgstr ""
 msgid "react.workflows.knowledge_addition"
 msgstr ""
 
+msgid "react.workflows.knowledge_all_changes"
+msgstr ""
+
 msgid "react.workflows.knowledge_any_type"
+msgstr ""
+
+msgid "react.workflows.knowledge_as_of"
+msgstr ""
+
+msgid "react.workflows.knowledge_as_of_hint"
 msgstr ""
 
 msgid "react.workflows.knowledge_base"

@@ -433,6 +433,11 @@ class KnowledgeStorage(Protocol):
         """The unfinished drafts of a workflow that were made from a comparison."""
         ...
 
+    def newest_sync(self, base_id: str, workflow_id: str, sync_set: str) -> str:
+        """The newest state of the source a draft of this set was made from, or nothing. Closed
+        drafts count too."""
+        ...
+
     # links that follow from data
     def replace_computed_set(
         self, values: Mapping[str, Any], links: Sequence[tuple[str, str, float, int]]

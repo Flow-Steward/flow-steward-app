@@ -15,7 +15,10 @@ Config (``override.knowledge_base``):
   missing is gone. ``compare_by`` names the columns that decide whether a record changed,
   otherwise the whole row does. ``seen`` is that of the Compare before, when the source is
   read in parts. ``earlier`` is the same list read a moment before: a record that differs
-  there, such as a file somebody still writes, is left for the next run.
+  there, such as a file somebody still writes, is left for the next run. ``as_of`` is when
+  the source was like that: a run that comes late does not undo a newer state.
+  ``replace_waiting`` says that the records are everything that differs from the published
+  cards: what else waits in the draft was taken back and leaves it, without unpublishing.
 - Save Draft of what Compare found: ``comparison``, its result, in the place of ``cards``;
   ``texts``, what a model wrote for the records, by the key of the record; ``completes``, the
   record of another Compare, such as a file, that this draft settles.
@@ -59,6 +62,8 @@ RESULT_FIELDS: dict[str, tuple[tuple[str, str], ...]] = {
         ("counts", "object"),
         ("to_write", "array"),
         ("gone", "array"),
+        ("taken_back", "array"),
+        ("late", "boolean"),
         ("seen", "array"),
         ("unfinished", "array"),
     ),
@@ -96,6 +101,7 @@ def without_bases(override: Mapping[str, Any]) -> dict[str, Any]:
 KNOWLEDGE_STEP_CONFIG_KEYS = frozenset(
     {
         "action",
+        "as_of",
         "base_ids",
         "card",
         "card_id",
@@ -118,6 +124,7 @@ KNOWLEDGE_STEP_CONFIG_KEYS = frozenset(
         "query",
         "record_key",
         "records",
+        "replace_waiting",
         "result_target",
         "seen",
         "sort",
@@ -139,6 +146,7 @@ KNOWLEDGE_STEP_VALUES = (
     "sync_set",
     "seen",
     "earlier",
+    "as_of",
     "comparison",
     "texts",
     "completes",
@@ -238,7 +246,9 @@ def validate_knowledge_base_config(config: Mapping[str, Any], *, path_prefix: st
     if not _text(config.get("result_target")):
         issue("result_target", "result_target_missing", "Say where the result goes")
     for needed in _REQUIRED.get(action, ()):
-        if not config.get(needed) and not (needed == "cards" and config.get("comparison")):
+        # An empty list of records is a value: nothing differs, or a long source was read.
+        none = needed == "records" and config.get(needed) == []
+        if not (config.get(needed) or none or (needed == "cards" and config.get("comparison"))):
             issue(needed, f"{needed}_missing", f"This action needs {needed}")
     if action == SAVE_LINKS:
         columns = config.get("link")
@@ -255,6 +265,12 @@ def validate_knowledge_base_config(config: Mapping[str, Any], *, path_prefix: st
                 "missing record unpublishes its card"
             )
             issue("full_list", "full_list_missing", message)
+        if config.get("replace_waiting") not in (None, True, False):
+            message = "Say true when what waits in the draft and is not among them was taken back"
+            issue("replace_waiting", "replace_waiting_invalid", message)
+        elif config.get("replace_waiting") and config.get("full_list"):
+            message = "A full list already says what is gone, so leave out replace_waiting"
+            issue("replace_waiting", "replace_waiting_invalid", message)
         columns = config.get("compare_by")
         if columns not in (None, []) and not (
             isinstance(columns, list) and all(isinstance(item, str) and item for item in columns)

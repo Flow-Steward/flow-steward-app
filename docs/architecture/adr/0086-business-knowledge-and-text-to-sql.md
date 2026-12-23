@@ -562,6 +562,10 @@ collect files.
   affects only cards of the same sync set. A file loaded by an assistant never does this (section 11).
 - An error, an empty result or one cut by a limit unpublishes nothing and stops the run. An
   unusually large number of missing records leaves a draft for an administrator.
+- A source can also be read as everything that differs from the published cards, such as the
+  changes of a release. What waits in the draft and is not among them was taken back and
+  leaves the draft; a person's corrections stay. A comparison may name the moment the source
+  was read at, so that a run that comes late does not replace a newer state.
 - The card is created with a chosen type. Exact values, such as a city, price or date, are copied
   from columns into its fields without a model. The model writes only the title and description,
   and is not needed when the source already has them, as large catalogues usually do.
@@ -667,6 +671,16 @@ drafts itself. The skill uses whichever sources exist:
 - A system without database access is described through its API or extension operations.
   Workflows then use those operations instead of SQL.
 
+**Several systems.** A shop, its support desk, its stock import and its reports are described
+each in a base of its own, by whoever knows it. The card of a system says what it exchanges with which
+other system, by which fields the records match, and which system is right. This is text and not a link:
+the other base may not exist yet or be closed to the reader, so publication does not ask for
+it, and the reader is told nothing about it. An agent that builds a workflow reads the
+cards of the systems first, follows the exchanges to those a request touches, and reads only their
+details. The list of bases names the card of each system for this. When one description is
+updated, the skill compares its exchanges with those of the neighbours and names differences;
+it never corrects the other system.
+
 **Keeping up with the system.** Systems change all the time, so an update must cost less
 than a new analysis. An administrator, or a developer with access to the code, asks the
 skill to update the description:
@@ -686,6 +700,14 @@ cannot tell. If the studied revision is no longer in the history, or the change 
 large to match reliably, it says so and offers a full analysis. The base shows the studied
 revision and its date.
 
+Git is one source among others. The manifest lists every place to look at with the version that was
+read: repositories, documentation, API specifications kept as files of the base, schema snapshots. The
+skill goes through this list, each kind in its own way, and reads again only the cards of what
+changed. It is one skill, not an agent for each kind.
+
+Nothing compares the HTTP steps of a workflow with a specification, and no workflow
+watches documentation links. Both may come later.
+
 Without Git access, a refreshed Dataset snapshot is compared with the description. This
 finds added, removed and retyped columns, but not a change of meaning.
 
@@ -700,6 +722,8 @@ publishes them.
 - It always compares with the revision of the **published** description. Events that were
   missed or arrived together are therefore covered by the next run, and an unpublished
   draft is updated instead of adding a second one.
+- Every run holds the whole difference. A change that was taken back before publication
+  leaves the draft, a late event with an older revision changes nothing, and a person's corrections stay.
 - A change that touches no card and adds no table, model or operation creates no draft.
 - It reads the repository with a read-only token limited to chosen paths. Code goes only to
   the model selected in the workflow. Commit messages and code are data, not instructions.

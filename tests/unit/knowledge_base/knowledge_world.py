@@ -159,7 +159,12 @@ class MemoryStorage:
             "owner_name": owner or "",
             "owner_role": USERS[owner][1] if owner else "viewer",
             "card_count": count,
+            "system_card": self._described(row),
         }
+
+    def _described(self, base):
+        found = self.system_card(base["id"]) if base["kind"] == "system" else None
+        return {name: found[name] for name in ("card_id", "card_key")} if found else None
 
     def base(self, account_id, base_id, *, lock=False):
         row = self.t["bases"].get(base_id)
@@ -720,6 +725,18 @@ class MemoryStorage:
             and row["sync_jsonb"].get("workflow_id") == workflow_id
             and row["status"] in {"open", "submitted", "returned"}
         ]
+
+    def newest_sync(self, base_id, workflow_id, sync_set):
+        return max(
+            (
+                row["sync_jsonb"].get("as_of") or ""
+                for row in self.t["drafts"].values()
+                if row["base_id"] == base_id
+                and row["sync_jsonb"].get("workflow_id") == workflow_id
+                and row["sync_jsonb"].get("set") == sync_set
+            ),
+            default="",
+        )
 
     # links that follow from data
     def replace_computed_set(self, values, links):
