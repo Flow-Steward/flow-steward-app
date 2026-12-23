@@ -6,6 +6,7 @@ from typing import Any, Literal
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from core.application.auth.auth_http_place_lift import workflow_lifted_within_places
 from core.application.management.guards import workflow_has_place_limit
 from core.application.workflows.workflow_kept_test_outputs import (
     KeptTestOutputError,
@@ -14,6 +15,7 @@ from core.application.workflows.workflow_kept_test_outputs import (
 from core.entrypoints.admin.workflows_common import _get_db, router
 from core.entrypoints.admin.workflows_scope import (
     _assert_workflow_mutation_allowed,
+    _place_manageable_workflow_ids,
     _request_scope,
     _require_registry_workflow_read,
     _resolve_active_workflow_scope_target,
@@ -41,14 +43,31 @@ def _step_kind(workflow: dict[str, Any], step_id: str) -> str | None:
     return None
 
 
+def _kept_outputs_readable_within_places(db: Any, request: Request, workflow_id: str) -> bool:
+    """Whether a person limited to places reads this workflow's kept test outputs.
+
+    The middleware lifted the read for exactly this workflow within the person's
+    places, or (a person whose own role allows the read, so nothing was lifted) every
+    place of the workflow holds ``workflows.manage`` for them.
+    """
+    if workflow_lifted_within_places(request, workflow_id):
+        return True
+    return workflow_id in _place_manageable_workflow_ids(db, request, _request_scope(request))
+
+
 @contextmanager
 def _kept_output_request(request: Request, workflow_id: str, *, write: bool = False):
     db = _get_db()
     if not write:
-        # Kept outputs can contain values from runs and have no project partition.
-        if workflow_has_place_limit(_request_scope(request)):
-            raise HTTPException(404, "Workflow not found.")
-        _require_registry_workflow_read(db, request, workflow_id)
+        scope = _request_scope(request)
+        if workflow_has_place_limit(scope):
+            # Kept outputs can contain values from runs and have no project partition:
+            # a person limited to places reads them only for a workflow they may change
+            # in every one of its places (ADR 0076 section 8c), as PUT and DELETE.
+            if not _kept_outputs_readable_within_places(db, request, workflow_id):
+                raise HTTPException(404, "Workflow not found.")
+        else:
+            _require_registry_workflow_read(db, request, workflow_id)
     workflow, scope = _resolve_active_workflow_scope_target(db, request, workflow_id)
     if not workflow:
         raise HTTPException(404, "Workflow not found.")

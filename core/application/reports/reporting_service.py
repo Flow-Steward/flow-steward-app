@@ -757,11 +757,14 @@ class ReportingService(ReportPresentationMixin):
     ) -> None:
         """A limited person needs ``permission`` where the report's job ran.
 
-        The run's workflow decides: a workflow grant, then the project's.
+        The run's workflow decides: a workflow grant, then the project's. The job is
+        read through the job query service, with its access checks: the reporting store
+        holds no jobs, so reading it there left every job without a project and refused
+        a role of a place its own job (ADR 0076 section 8c).
         """
-        bl = self._logger_or_raise()
-        getter = getattr(bl, "get_job", None)
-        job = getter(str(params.get("job_id") or "")) if callable(getter) else None
+        job = self._job_query_service().validate_job_diagnostic_report_access(
+            str(params.get("job_id") or ""), scope=scope
+        )
         project_id = (job or {}).get("project_id") if isinstance(job, dict) else None
         workflow_id = resolve_job_workflow_id(job) if isinstance(job, dict) else ""
         require_project_permission(

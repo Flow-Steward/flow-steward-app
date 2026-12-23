@@ -137,6 +137,15 @@ PLACE_ROUTES: tuple[PlaceRoute, ...] = (
         "workflows.run",
         "project",
     ),
+    # The workflows a project links, which the builder of a workflow of the place reads;
+    # changing the links stays the administrator's.
+    _route(
+        _GET,
+        rf"/api/projects/{_SEG}/workflows",
+        "workflows.manage",
+        "workflows.manage",
+        "project",
+    ),
     _route(
         _POST,
         rf"/api/projects/{_SEG}/notifications/dispatch",

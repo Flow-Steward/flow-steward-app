@@ -380,6 +380,43 @@ def test_the_gate_assignment_refusal_keeps_the_review_read_only(monkeypatch):
     assert view["access"] == "read"
 
 
+def _workflow_grant_person(project: set[str], workflow: set[str]) -> ScopeContext:
+    """A person limited to places with a grant on the gate's own workflow (the child)."""
+    return ScopeContext(
+        account_id=ACCOUNT,
+        actor_id="person-1",
+        principal_type="user",
+        permissions=frozenset({"jobs.read"}),
+        project_permissions={PROJECT: frozenset({"jobs.read", *project})},
+        workflow_permissions={PROJECT: {CHILD_WORKFLOW: frozenset({"jobs.read", *workflow})}},
+    )
+
+
+def test_a_grant_on_the_gate_workflow_decides_the_review(monkeypatch):
+    # The most specific grant decides: approvals.decide on the workflow of the job that
+    # holds the gate counts though the project's role lacks it.
+    from core.application.management import query_services_approval as approval_module
+
+    monkeypatch.setattr(approval_module, "_gate_assignment", lambda *_args: None)
+
+    scope = _workflow_grant_person(set(), {"approvals.decide"})
+    view = _approvals().get_review("a", scope=scope, can_decide=False).dump()
+
+    assert view["review_job_id"] == "c"
+    assert view["access"] == "decide"
+
+
+def test_a_grant_on_the_gate_workflow_without_decide_only_reads(monkeypatch):
+    from core.application.management import query_services_approval as approval_module
+
+    monkeypatch.setattr(approval_module, "_gate_assignment", lambda *_args: None)
+
+    scope = _workflow_grant_person({"approvals.decide"}, set())
+    view = _approvals().get_review("a", scope=scope, can_decide=True).dump()
+
+    assert view["access"] == "read"
+
+
 def test_a_reader_gets_fields_and_values_without_the_right_to_decide():
     view = _approvals().get_review("a", scope=_person(), can_decide=False).dump()
 

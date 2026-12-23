@@ -268,8 +268,12 @@ class JobQueryServiceStatusMixin:
         job_id: str,
         *,
         scope: ScopeContext | None = None,
-    ) -> None:
-        """Authorize a report download before its response headers are sent."""
+    ) -> dict[str, Any]:
+        """Authorize a report download before its response headers are sent.
+
+        Returns the job row, so a caller checks the place it ran in without a second
+        read through a store that may not hold jobs.
+        """
         _, job, _ = self._job_context(job_id, scope=scope)
         resolved = self._scope(scope)
         scoped_job = {
@@ -279,6 +283,7 @@ class JobQueryServiceStatusMixin:
         }
         if not job_row_in_scope(resolved, scoped_job):
             raise ServiceForbiddenError(ACCESS_DENIED_MESSAGE)
+        return job
 
     async def get_job_diagnostic_report(
         self,

@@ -182,6 +182,13 @@ def create_workflow(body: WorkflowSave, request: Request):
             scope,
             body.project_id or getattr(scope, "project_id", None),
         )
+        if scope.project_permissions is not None and not normalized_project_id:
+            # A person limited to places reaches a workflow only through its projects:
+            # one created without a project would be out of their reach at once.
+            raise HTTPException(
+                status_code=400,
+                detail="Choose a project of yours to create the workflow in.",
+            )
         payload["account_id"] = scope.account_id
         # User-facing workflow creation is account-local. Platform-owned
         # registry records are provisioned outside this endpoint.

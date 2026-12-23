@@ -504,9 +504,16 @@ def test_a_run_in_x_passes_the_project_check(scope) -> None:
 
 
 def _reports(job_project: str | None = PROJECT_X) -> ReportingService:
-    bl = MagicMock()
-    bl.get_job.return_value = {"id": "7", "project_id": job_project}
-    service = ReportingService(get_logger_only=lambda: bl, job_query_service=lambda: MagicMock())
+    # The reporting store holds no jobs: the job is read through the job query service,
+    # with its access checks, as in production.
+    bl = MagicMock(spec=["conn"])
+    jobs = MagicMock()
+    jobs.validate_job_diagnostic_report_access.return_value = {
+        "id": "7",
+        "project_id": job_project,
+        "selected_workflow": "acme.review",
+    }
+    service = ReportingService(get_logger_only=lambda: bl, job_query_service=lambda: jobs)
     service._build_report = MagicMock(return_value={"summary_text": "ok", "payload": {}})
     return service
 
@@ -546,6 +553,44 @@ def test_a_report_in_x_is_generated(scope) -> None:
     service.report_generate("job_summary", {"job_id": "7"}, scope=scope, persist=False)
 
     assert service._build_report.call_count == 2
+
+
+def _place_report_writer() -> ScopeContext:
+    """A viewer whose role of the place X writes reports; their own role does not."""
+    return ScopeContext(
+        account_id=ACCOUNT,
+        user_id=PERSON,
+        actor_id="pat",
+        principal_type="viewer",
+        auth_source="local",
+        allowed_project_ids=frozenset({PROJECT_X, PROJECT_Y}),
+        permissions=VIEWER_PERMISSIONS,
+        project_permissions={
+            PROJECT_X: VIEWER_PERMISSIONS | {"reports.write", "jobs.write"},
+            PROJECT_Y: VIEWER_PERMISSIONS,
+        },
+    )
+
+
+@pytest.mark.parametrize(("job_project", "allowed"), [(PROJECT_X, True), (PROJECT_Y, False)])
+def test_a_role_of_a_place_writes_a_job_report_only_where_the_job_ran(
+    job_project, allowed
+) -> None:
+    # ADR 0076 section 8c: reports.write held only through a role of the place X
+    # generates the report of a job of X, never of a job of another project.
+    service = _reports(job_project)
+
+    if allowed:
+        service.report_generate(
+            "job_summary", {"job_id": "7"}, scope=_place_report_writer(), persist=False
+        )
+        service._build_report.assert_called_once()
+    else:
+        with pytest.raises(ServiceForbiddenError):
+            service.report_generate(
+                "job_summary", {"job_id": "7"}, scope=_place_report_writer(), persist=False
+            )
+        service._build_report.assert_not_called()
 
 
 def _report_reader(*, reads_in_y: bool = False) -> ScopeContext:

@@ -331,3 +331,95 @@ def test_unlinked_editor_workflow_reads_for_account_wide_admin_and_workflow_only
         assert stats.status_code == 200, stats.text
         assert stats.json() == {"total_runs": 1}
     registry.bindings.assert_not_called()
+
+
+# --- kept test outputs read by a role of a place (ADR 0076 section 8c) ----------------------
+
+
+@pytest.fixture
+def kept_outputs(monkeypatch):
+    from core.entrypoints.admin import workflows_kept_test_output_routes as kept_routes
+
+    listed = Mock(return_value={"outputs": []})
+
+    class _Service:
+        def __init__(self, *_args, **_kwargs):
+            self.list = listed
+
+    manageable: set[str] = set()
+    monkeypatch.setattr(kept_routes, "WorkflowKeptTestOutputService", _Service)
+    monkeypatch.setattr(
+        kept_routes,
+        "_place_manageable_workflow_ids",
+        lambda *_args: frozenset(manageable),
+    )
+    return SimpleNamespace(listed=listed, manageable=manageable)
+
+
+def _place_client(scope, *, lifted: str = ""):
+    from core.application.auth.auth_http_place_lift import PLACE_WORKFLOW_STATE
+
+    app = FastAPI()
+    app.include_router(workflows.router)
+
+    @app.middleware("http")
+    async def bind_scope(request, call_next):
+        request.state.scope_context = scope
+        request.state.auth_user = {"account_id": scope.account_id, "roles": ["viewer"]}
+        if lifted:
+            setattr(request.state, PLACE_WORKFLOW_STATE, lifted)
+        return await call_next(request)
+
+    return TestClient(app)
+
+
+def _place_viewer():
+    return ScopeContext(
+        account_id=DEFAULT_ACCOUNT_ID,
+        auth_source="local",
+        principal_type="viewer",
+        permissions=VIEWER_PERMISSIONS,
+        allowed_project_ids=frozenset({"101"}),
+        allowed_workspace_ids=frozenset({"home"}),
+        project_permissions={"101": VIEWER_PERMISSIONS | {"workflows.manage"}},
+    )
+
+
+def test_a_place_author_reads_kept_outputs_of_a_workflow_lifted_within_their_places(
+    registry, kept_outputs
+):
+    response = _place_client(_place_viewer(), lifted=_ALLOWED).get(
+        f"/api/workflows/{_ALLOWED}/kept-test-outputs"
+    )
+
+    assert response.status_code == 200
+    kept_outputs.listed.assert_called_once_with(
+        account_id=DEFAULT_ACCOUNT_ID, workflow_id=_ALLOWED
+    )
+
+
+def test_an_unlifted_place_author_reads_kept_outputs_of_a_place_manageable_workflow(
+    registry, kept_outputs, limited_operator
+):
+    kept_outputs.manageable.add(_ALLOWED)
+
+    response = _place_client(limited_operator).get(f"/api/workflows/{_ALLOWED}/kept-test-outputs")
+
+    assert response.status_code == 200
+    kept_outputs.listed.assert_called_once()
+
+
+@pytest.mark.parametrize("lifted", ["", _VIEWER_ONLY])
+def test_other_limited_persons_still_get_no_kept_outputs(
+    registry, kept_outputs, limited_operator, lifted
+):
+    kept_outputs.manageable.add(_VIEWER_ONLY)
+
+    response = _place_client(limited_operator, lifted=lifted).get(
+        f"/api/workflows/{_ALLOWED}/kept-test-outputs"
+    )
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Workflow not found."}
+    kept_outputs.listed.assert_not_called()
+    registry.db.get_workflow.assert_not_called()

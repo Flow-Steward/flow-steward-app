@@ -517,6 +517,9 @@ def _admin_places():
             None,
         ),
         ("POST", f"/api/projects/{PROJECT_X}/workflow-imports", "workflows.manage", None),
+        # The builder reads a project's workflow links; changing them stays the admin's.
+        ("GET", f"/api/projects/{PROJECT_X}/workflows", "workflows.manage", "project"),
+        ("PUT", f"/api/projects/{PROJECT_X}/workflows", "workflows.manage", None),
         ("PUT", f"/api/projects/{PROJECT_X}", "projects.write", None),
         ("POST", "/api/agents", "registry.manage", None),
         ("GET", "/api/agents", "registry.manage", "catalogue"),
@@ -702,6 +705,115 @@ def test_creating_a_workflow_needs_a_project_of_the_places_in_the_body() -> None
         assert refused.status_code == 403 and calls == []
 
 
+def _operator_with_company_admin(*, project_grant: bool):
+    """An operator whose company grant is a workflow administrator, overridden to the
+    operator system role on the workspace; optionally a workflow administrator grant on
+    PROJECT_X itself (the narrowest grant decides)."""
+    from core.application.auth.scoped_assignments import _Builder
+
+    builder = _Builder()
+    builder.account_roles.add(OPERATE)
+    builder.add({"role_key": "operator", "workspace_id": WORKSPACE})
+    if project_grant:
+        builder.add(
+            {"role_key": OPERATE, "project_id": PROJECT_X, "project_workspace_id": WORKSPACE}
+        )
+    builder.fold_account_role([WORKSPACE])
+    limit = builder.build(
+        {WORKSPACE: {PROJECT_X: WORKSPACE}}, {OPERATE: WORKFLOW_ADMINISTRATOR}
+    )
+    return scoped_places(
+        OPERATOR_PERMISSIONS, limit, STORED, place_role_cap=PLACE_LEVEL_PERMISSION_KEYS
+    )
+
+
+@pytest.mark.parametrize("project_grant", [False, True])
+def test_create_reads_and_the_bootstrap_follow_the_narrowest_grant(project_grant) -> None:
+    import json as _json
+
+    places = _operator_with_company_admin(project_grant=project_grant)
+    # The bootstrap's per-project keys are the same function the checks read.
+    assert ("workflows.manage" in places.project_permissions[PROJECT_X]) is project_grant
+    assert _user_summary_places(places)[PROJECT_X] == sorted(
+        places.project_permissions[PROJECT_X]
+    )
+
+    created = place_only_route_allowed("POST", "/api/workflows", "workflows.manage", places)
+    if not project_grant:
+        # The workspace override takes workflows.manage out of every place: nothing
+        # lifts the create, so the person's own role (an operator) refuses it.
+        assert created is None
+        return
+    assert created is not None and created.kind == "create"
+    response, calls = _run_lifted(
+        created, places, body=_json.dumps({"project_id": PROJECT_X}).encode()
+    )
+    # A project grant holding workflows.manage (narrower than the workspace) allows it.
+    assert response == "ok" and calls == ["route"]
+
+
+def _user_summary_places(places) -> dict[str, list[str]]:
+    return principal_places_payload(places)["project_permissions"]
+
+
+def _run_own_role_read(places, guard):
+    import asyncio
+
+    from core.application.auth.auth_http_place_lift import lifted_place_request
+
+    calls: list[str] = []
+
+    async def call_next(_request):
+        calls.append("route")
+        return "ok"
+
+    async def own_role():
+        calls.append("own-role")
+        return "own"
+
+    lifted = place_only_route_allowed("GET", "/api/workflows/invoices", "registry.read", places)
+    state = SimpleNamespace()
+    response = asyncio.run(
+        lifted_place_request(
+            SimpleNamespace(headers={}, state=state),
+            call_next,
+            lifted,
+            places,
+            decoded_path="/api/workflows/invoices",
+            account_id="acc",
+            place_workflow_guard_fn=guard,
+            own_role_fallback=own_role,
+        )
+    )
+    return response, calls, state
+
+
+def test_a_read_the_own_role_allows_is_served_within_the_places_when_it_is() -> None:
+    # An operator (registry.read of their own) who created a workflow through a role of
+    # a place reads it as that role: the route serves it (ADR 0076 section 8c).
+    from contextlib import contextmanager
+
+    places = _operator_with_company_admin(project_grant=True)
+
+    def guard(answer):
+        @contextmanager
+        def hold(*_args):
+            yield answer
+
+        return hold
+
+    response, calls, state = _run_own_role_read(places, guard(True))
+    assert response == "ok" and calls == ["route"]
+    assert workflow_lifted_within_places(SimpleNamespace(state=state), "invoices")
+
+    # Not within the places: the person's own role decides, never a refusal here.
+    response, calls, state = _run_own_role_read(places, guard(False))
+    assert response == "own" and calls == ["own-role"]
+    assert not workflow_lifted_within_places(SimpleNamespace(state=state), "invoices")
+    response, calls, _state = _run_own_role_read(places, None)
+    assert response == "own" and calls == ["own-role"]
+
+
 def test_the_workflow_list_goes_on_without_a_places_lock_or_a_body() -> None:
     lifted = place_only_route_allowed("GET", "/api/workflows", "registry.read", _admin_places())
     assert lifted is not None and lifted.kind == "list"
@@ -852,6 +964,9 @@ _W = "/api/workflows/{workflow_id}"
 PLACE_SAFE_ROUTES: dict[tuple[str, str], tuple[str, str]] = {
     # The work in a project (the middleware checks the project or workflow).
     ("POST", "/api/projects/{project_id}/workflow-preview"): ("workflows.run", "project"),
+    # The workflows a project links, read by the builder; the links are changed by an
+    # administrator only (PUT stays unlisted).
+    ("GET", "/api/projects/{project_id}/workflows"): ("workflows.manage", "project"),
     ("POST", "/api/projects/{project_id}/notifications/dispatch"): ("notify.dispatch", "project"),
     (
         "POST",

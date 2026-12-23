@@ -132,7 +132,9 @@ def test_clone_cannot_upsert_over_a_concurrent_create():
 def test_admin_create_cannot_upsert_over_a_concurrent_create(monkeypatch, concurrent_create):
     db = MagicMock()
     db.get_workflow.return_value = None
-    scope = MagicMock(account_id="account", actor_name="admin", project_id=None)
+    scope = MagicMock(
+        account_id="account", actor_name="admin", project_id=None, project_permissions=None
+    )
     portability = MagicMock()
     portability.public_create_payload.side_effect = lambda value: value
     body = writes.WorkflowSave(
@@ -160,6 +162,78 @@ def test_admin_create_cannot_upsert_over_a_concurrent_create(monkeypatch, concur
     else:
         writes.create_workflow(body, MagicMock())
     assert db.save_workflow.call_args.kwargs.get("create_only") is True
+
+
+def _create_route(monkeypatch, scope, *, bind=None):
+    db = MagicMock()
+    db.get_workflow.return_value = None
+    portability = MagicMock()
+    portability.public_create_payload.side_effect = lambda value: value
+    monkeypatch.setattr(writes, "_get_db", lambda: db)
+    monkeypatch.setattr(writes, "_request_scope", lambda request: scope)
+    monkeypatch.setattr(writes, "_get_workflow_portability_service", lambda db: portability)
+    monkeypatch.setattr(writes, "_enforce_project_scope", lambda _db, _scope, project: project)
+    monkeypatch.setattr(
+        writes, "_bind_workflow_to_project_if_requested", bind or (lambda *args, **kwargs: None)
+    )
+    monkeypatch.setattr(
+        writes,
+        "_get_workflow_validation",
+        lambda *args, **kwargs: {"valid": True, "errors": [], "warnings": []},
+    )
+    monkeypatch.setattr(writes, "_reload_registry_after_workflow_mutation", lambda **kwargs: [])
+    return db
+
+
+def test_a_person_limited_to_places_never_creates_a_workflow_without_a_project(monkeypatch):
+    scope = MagicMock(
+        account_id="account", actor_name="p", project_id=None, project_permissions={}
+    )
+    db = _create_route(monkeypatch, scope)
+
+    with pytest.raises(writes.HTTPException) as error:
+        writes.create_workflow(writes.WorkflowSave(workflow_id="wf_orphan", display_name="Orphan"), MagicMock())
+
+    assert error.value.status_code == 400
+    db.save_workflow.assert_not_called()
+
+
+def test_a_failed_project_link_fails_the_create_inside_its_transaction(monkeypatch):
+    # The insert and the link run in one transaction: a link that fails raises out of
+    # it, so the insert is rolled back and no workflow is left without its project.
+    scope = MagicMock(
+        account_id="account", actor_name="p", project_id=None, project_permissions={}
+    )
+    events: list[str] = []
+
+    def bind(*_args, **_kwargs):
+        events.append("bind")
+        raise RuntimeError("link refused")
+
+    db = _create_route(monkeypatch, scope, bind=bind)
+
+    @contextmanager
+    def transaction():
+        events.append("begin")
+        try:
+            yield MagicMock()
+        except BaseException:
+            events.append("rollback")
+            raise
+        events.append("commit")
+
+    db._transaction = transaction
+    db.save_workflow.side_effect = lambda *args, **kwargs: events.append("insert")
+
+    with pytest.raises(RuntimeError):
+        writes.create_workflow(
+            writes.WorkflowSave(workflow_id="wf_linked", display_name="Linked", project_id="p1"), MagicMock()
+        )
+
+    # The insert and the link both ran inside the transaction, which rolled back.
+    assert events[0] == "begin"
+    assert events.index("insert") < events.index("bind") < events.index("rollback")
+    assert events[-1] == "rollback"
 
 
 def test_generic_registry_restore_refuses_a_workflow():

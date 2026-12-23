@@ -747,21 +747,51 @@ async def local_auth_middleware(
                 account_id=str(principal.account_id or ""),
                 place_workflow_guard_fn=place_workflow_guard_fn,
             )
-        if places is not None:
-            refusal = scope_limit_route_refusal(
+
+        async def own_role_request() -> Any:
+            if places is not None:
+                refusal = scope_limit_route_refusal(
+                    method,
+                    path,
+                    lifted.lifted_by
+                    if lifted is not None
+                    else (permission if isinstance(permission, str) else None),
+                    places.project_permissions,
+                    places.workflow_permissions,
+                    places.project_workflow_ids,
+                    body_workflow_id=await _request_body_workflow_id(request, method, path),
+                )
+                if refusal is not None:
+                    return JSONResponse({"error": refusal}, status_code=403)
+            return await call_next(request)
+
+        # ADR 0076 §8c: the narrowest grant decides a workflow's reads as its changes. A
+        # person whose own role allows a read of a workflow (an operator's
+        # registry.read) still reads it as a role of a place when that workflow is within
+        # their places for the route's lifted_by, so the route serves a workflow they
+        # just created there; any other workflow goes on under their own role.
+        own_role_place = (
+            place_only_route_allowed(
                 method,
-                path,
-                lifted.lifted_by
-                if lifted is not None
-                else (permission if isinstance(permission, str) else None),
-                places.project_permissions,
-                places.workflow_permissions,
-                places.project_workflow_ids,
-                body_workflow_id=await _request_body_workflow_id(request, method, path),
+                _decoded_scope_path(request, path),
+                permission if isinstance(permission, str) else None,
+                places,
             )
-            if refusal is not None:
-                return JSONResponse({"error": refusal}, status_code=403)
-        return await call_next(request)
+            if lifted is None and places is not None and isinstance(permission, str)
+            else None
+        )
+        if own_role_place is not None and own_role_place.kind == "workflow":
+            return await lifted_place_request(
+                request,
+                call_next,
+                own_role_place,
+                places,
+                decoded_path=_decoded_scope_path(request, path),
+                account_id=str(principal.account_id or ""),
+                place_workflow_guard_fn=place_workflow_guard_fn,
+                own_role_fallback=own_role_request,
+            )
+        return await own_role_request()
 
     if module_tree:
         machine_refusal = await _module_machine_refusal(

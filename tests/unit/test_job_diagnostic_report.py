@@ -429,7 +429,8 @@ def test_report_access_preflight_uses_project_port_without_rendering(
     )
     service, scope, _project, reads = report_access_service
 
-    assert service.validate_job_diagnostic_report_access("job-42", scope=scope) is None
+    job = service.validate_job_diagnostic_report_access("job-42", scope=scope)
+    assert isinstance(job, dict)
     assert reads == ["job", "project"]
 
 

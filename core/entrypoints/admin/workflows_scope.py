@@ -372,22 +372,6 @@ def _workflow_row_manageable(
     return _normalize_text(row.get("workflow_id")) in place_manageable
 
 
-def _require_lifted_project_permission(request: Request, workflow_id: str, project_id: str) -> None:
-    """A change lifted by a role of a place acts in a project holding workflows.manage.
-
-    The middleware found every place of the workflow among the person's; a test run
-    also names the project it runs in, which must be one of those places.
-    """
-    if not workflow_lifted_within_places(request, workflow_id):
-        return
-    scope = _request_scope(request)
-    held = (scope.project_permissions or {}).get(str(project_id or "").strip())
-    if held is None or WORKFLOW_MANAGE_PERMISSION not in held:
-        raise HTTPException(
-            status_code=403, detail="Your role in this project does not allow this action"
-        )
-
-
 def _list_registry_workflow_rows(db: Any, visible_ids: frozenset[str] | None, **kwargs: Any):
     if visible_ids is None:
         return db.list_workflows(**kwargs)
@@ -554,7 +538,6 @@ __all__ = [
     "_place_manageable_workflow_ids",
     "_holds_account_workflow_manage",
     "_workflow_row_manageable",
-    "_require_lifted_project_permission",
     "_list_registry_workflow_rows",
     "_get_workflow_portability_service",
     "_raise_portability_http_error",

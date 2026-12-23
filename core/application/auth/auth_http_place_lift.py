@@ -47,6 +47,7 @@ async def lifted_place_request(
     decoded_path: str,
     account_id: str,
     place_workflow_guard_fn: Callable[..., Any] | None,
+    own_role_fallback: Callable[[], Any] | None = None,
 ) -> Any:
     """Check the place of a lifted workflow, create or catalogue request, then run it.
 
@@ -59,6 +60,12 @@ async def lifted_place_request(
       The check runs under the workflow's places lock, which stays held until the
       request has run, so no new place is linked in between. Fails closed: no guard,
       a failing guard or a workflow linked to no project is refused.
+
+    ``own_role_fallback``: the person's own role already allows this ``workflow``
+    read. The workflow is still checked within their places, so the route serves a
+    workflow a role of a place lets them change exactly as for a lifted request (the
+    narrowest grant decides, as for a change); a workflow not within their places
+    goes on under their own role (the fallback) instead of being refused.
     """
     if places is None:
         return JSONResponse({"error": PLACE_NOT_HELD_MESSAGE}, status_code=403)
@@ -82,6 +89,8 @@ async def lifted_place_request(
         lifted.lifted_by,
     )
     if place_workflow_guard_fn is None or not workflow_id or not allowed:
+        if own_role_fallback is not None:
+            return await own_role_fallback()
         return JSONResponse({"error": WORKFLOW_SHARED_MESSAGE}, status_code=403)
     try:
         holder = _HeldPlaces(place_workflow_guard_fn(request, account_id, workflow_id, allowed))
@@ -90,6 +99,8 @@ async def lifted_place_request(
         return JSONResponse({"error": LIMIT_UNAVAILABLE_MESSAGE}, status_code=503)
     try:
         if not within:
+            if own_role_fallback is not None:
+                return await own_role_fallback()
             return JSONResponse({"error": WORKFLOW_SHARED_MESSAGE}, status_code=403)
         # The route may then serve the workflow without asking for a project in its
         # path: its places were just checked and stay locked until it has run.

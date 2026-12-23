@@ -164,13 +164,13 @@ def test_a_job_report_is_checked_in_the_run_s_workflow() -> None:
     from core.application.reports.reporting_service import ReportingService
 
     service = ReportingService.__new__(ReportingService)
-    bl = MagicMock()
-    bl.get_job.return_value = _job(PAYROLL, PAYSLIP)
-    service._logger_or_raise = lambda: bl  # type: ignore[method-assign]
+    jobs = MagicMock()
+    jobs.validate_job_diagnostic_report_access.return_value = _job(PAYROLL, PAYSLIP)
+    service._job_query_service = lambda: jobs
 
     with pytest.raises(ServiceForbiddenError, match="role in this project"):
         service._require_report_permission(_scope(), "job_summary", {"job_id": "job-1"})
-    bl.get_job.return_value = _job(PAYROLL, "wf-other")
+    jobs.validate_job_diagnostic_report_access.return_value = _job(PAYROLL, "wf-other")
     service._require_report_permission(_scope(), "job_summary", {"job_id": "job-1"})
 
 

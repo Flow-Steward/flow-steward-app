@@ -458,6 +458,36 @@ through the person's own role (a viewer holds every read but `registry.read`):
   right, notifications with `notify.read` or `notify.dispatch`, the project's secrets
   with `secrets.read`); their sections menu reaches it.
 
+**The builder's reads of a place (2026-12-23).** Two reads the builder of a workflow
+within the person's places makes were still refused:
+
+- `GET /api/projects/<id>/workflows` (the workflows a project links) is lifted as kind
+  `project` by `workflows.manage` held in that project. Changing the links
+  (`PUT /api/projects/<id>/workflows`) stays the administrator's: the builder hides
+  Link project for Test Run and the Projects tab of a workflow is read-only for such a
+  person, listing only the projects where they hold `workflows.manage`; hooks of a
+  workflow (where-used) are not asked for.
+- `GET /api/workflows/<id>/kept-test-outputs` answers a person limited to places when
+  the middleware lifted the read for that workflow within their places, or, when their
+  own role let it through, when every place of the workflow holds `workflows.manage`
+  for them (`place_manageable_workflow_ids`), as their changes of kept outputs already
+  do; every other person limited to places still gets 404. This replaces "statistics
+  and kept test outputs stay closed to them" for kept test outputs; statistics stay
+  closed.
+- A job report (`POST /api/reports/generate`, `job_summary` and
+  `job_usage_breakdown`, and reading a stored one) checks `reports.write`
+  (`reports.read`) in the place of the job read through the job query service, with
+  its access checks. It used to read the job through the reporting store, which holds
+  no jobs, so a person limited to places was refused the report of every job.
+- The narrowest grant decides a workflow's reads as its changes (workflow, project,
+  workspace, company). A person whose own role allows a `workflow` read (an
+  operator's `registry.read`) has that read checked within their places too: when
+  every place of the workflow holds the route's `lifted_by` for them the request is
+  marked like a lifted one and the route serves the workflow (a workflow they just
+  created through a role of a place); otherwise their own role decides as before.
+  Creating a workflow without a project is refused (400) to a person limited to
+  places; the insert and the project link stay in one transaction.
+
 Every "may do this somewhere" gate of a person limited to places (the Registry →
 Workflows entry, Create workflow and its project picker, the Jobs list's Cancel)
 counts only the projects of the selected workspace: the bootstrap names the workspace

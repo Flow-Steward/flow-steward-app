@@ -41,14 +41,22 @@ def job_in_section(job: dict[str, Any], *, project_id: str | None, workflow_id: 
     )
 
 
-def _review_decide_allowed(scope: ScopeContext, gate: Any, account_may_decide: bool) -> bool:
+def _review_decide_allowed(
+    scope: ScopeContext,
+    gate: Any,
+    account_may_decide: bool,
+    *,
+    workflow_id: str | None = None,
+) -> bool:
     """Whether the caller decides the review this gate holds (ADR 0076 section 8c).
 
     The gate's own ``can_decide`` (assigned approvers, and for a person limited to
     places the permission in the run's workflow) refuses first. A person limited to
     places then decides by ``approvals.decide`` in the gate's place, which a role of a
-    place may hold above their own role, exactly as the decision check does; anybody
-    else by their own right (``account_may_decide``).
+    place may hold above their own role, exactly as the decision check does; the most
+    specific grant decides, so a grant on the gate's workflow (``workflow_id``, the
+    workflow of the job holding the gate) counts. Anybody else decides by their own
+    right (``account_may_decide``).
     """
     verdict = getattr(gate, "can_decide", None)
     if verdict is False:
@@ -56,7 +64,12 @@ def _review_decide_allowed(scope: ScopeContext, gate: Any, account_may_decide: b
     if scope.project_permissions is not None:
         if verdict is True:
             return True
-        return place_holds_permission(scope, getattr(gate, "project_id", None), DECIDE_PERMISSION)
+        return place_holds_permission(
+            scope,
+            getattr(gate, "project_id", None),
+            DECIDE_PERMISSION,
+            workflow_id=workflow_id or None,
+        )
     return bool(account_may_decide)
 
 
@@ -374,10 +387,17 @@ class ApprovalQueryService:
             view.waiting = False
             return view
         view.review_job_id = target_id
+        # The workflow of the job holding the gate: a grant on it decides there.
+        get_job = getattr(bl, "get_job", None)
+        gate_job = job if target_id == str(job_id) else (get_job(target_id) if get_job else None)
+        gate_workflow_id = resolve_job_workflow_id(gate_job) if gate_job else None
         view.access = (
             "decide"
             if _review_decide_allowed(
-                self._scope(scope, project_id=gate.project_id), gate, can_decide
+                self._scope(scope, project_id=gate.project_id),
+                gate,
+                can_decide,
+                workflow_id=gate_workflow_id,
             )
             else "read"
         )
