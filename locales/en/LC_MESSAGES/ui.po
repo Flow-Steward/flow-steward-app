@@ -33641,3 +33641,33 @@ msgstr "Stay"
 
 msgid "react.settings.choice_grid_leave_confirm"
 msgstr "Leave without saving"
+
+msgid "react.settings.company"
+msgstr "Company"
+
+msgid "react.settings.company_here"
+msgstr "Here"
+
+msgid "react.settings.more_companies"
+msgstr "+{count} more"
+
+msgid "react.settings.edit_user_and_access"
+msgstr "Edit user and access"
+
+msgid "react.settings.user_section"
+msgstr "User"
+
+msgid "react.settings.save_user"
+msgstr "Save user"
+
+msgid "react.settings.user_details_saved"
+msgstr "Details of {name} were saved."
+
+msgid "react.settings.loading_user"
+msgstr "Loading user"
+
+msgid "react.settings.user_not_in_company"
+msgstr "This person is not in this company."
+
+msgid "react.settings.owner_page_protected"
+msgstr "Only the company owner changes their own details and access."

@@ -163,6 +163,7 @@ def test_built_frontend_shell_favicon_serves_svg_instead_of_html(path: str) -> N
         "/settings",
         "/settings/retention",
         "/settings/users",
+        "/settings/users/00000000-0000-0000-0000-000000000005",
         "/monitoring",
         "/trash",
         "/registry",

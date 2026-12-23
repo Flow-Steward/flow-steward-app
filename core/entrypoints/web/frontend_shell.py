@@ -192,6 +192,8 @@ def create_frontend_shell_router(
         @router.get("/settings/general", include_in_schema=False)
         @router.get("/settings/account", include_in_schema=False)
         @router.get("/settings/users", include_in_schema=False)
+        # One person's page: Edit user (and access, where a module contributes it).
+        @router.get("/settings/users/{user_id}", include_in_schema=False)
         @router.get("/settings/providers", include_in_schema=False)
         @router.get("/settings/secret-storage", include_in_schema=False)
         @router.get("/settings/service-accounts", include_in_schema=False)
@@ -199,7 +201,8 @@ def create_frontend_shell_router(
         @router.get("/settings/email", include_in_schema=False)
         @router.get("/settings/retention", include_in_schema=False)
         @router.get("/settings/notifications", include_in_schema=False)
-        async def public_settings_shell():
+        async def public_settings_shell(user_id: str = ""):
+            _ = user_id
             return _shell_response()
 
     if "monitoring" in enabled_public_groups:

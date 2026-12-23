@@ -1,4 +1,4 @@
-import { isSystemRole, roleLabel, scopedAdminLabel } from "@/lib/auth/account-role-labels";
+import { companyRoleLabel } from "@/lib/auth/account-role-labels";
 import type { AccountAdminLabels } from "@/lib/auth/AuthProvider";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { useId, useState, type ReactNode } from "react";
@@ -336,8 +336,7 @@ function AccountMenu({
   const loggingOutShown = useLoaderDelay(loggingOut);
   const currentAccount = accountAdminLabels ? accountOptions.find((option) => option.id === currentAccountId) : undefined;
   const roleFor = (option: AccountOption) => {
-    if (option.roleLabel) return option.roleLabel;
-    return isSystemRole(option.role) ? roleLabel(option.role, t, scopedAdminLabel(accountAdminLabels, option.id, t)) : "";
+    return companyRoleLabel({ accountId: option.id, role: option.role, roleLabel: option.roleLabel }, accountAdminLabels, t);
   };
   return (
     <AppShellMenu

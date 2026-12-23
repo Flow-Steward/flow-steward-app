@@ -1,4 +1,5 @@
-import { roleLabel, scopedAdminLabel } from "@/lib/auth/account-role-labels";
+import { companyRoleLabel, roleLabel, scopedAdminLabel } from "@/lib/auth/account-role-labels";
+import type { AccountAdminLabels } from "@/lib/auth/AuthProvider";
 import { DsSearchInput } from "@/components/ui/search-input";
 import { useFilterSearchParams } from "@/lib/filters/use-filter-search-params";
 import { Link, useLocation, useNavigate } from "react-router";
@@ -63,15 +64,17 @@ import {
 } from "@/components/shared/design-system";
 import { DsLoader } from "@/components/shared/ds-loader";
 import { useLoaderDelay } from "@/components/shared/use-loader-delay";
-import type { UserFilters, UserRecord } from "@/pages/settings/shared/types";
+import type { UserCompany, UserFilters, UserRecord } from "@/pages/settings/shared/types";
 import {
   EMPTY_EDITOR,
   initials,
   userStatusLabel,
-  editorForUser,
   editorValidationError,
   persistUserEditor,
 } from "./user-editor-helpers";
+import { userAccessSection } from "./user-access-section";
+import { userPagePath } from "./user-page-path";
+import { COMPANY_LINES_SHOWN, rowCompanies } from "./user-companies";
 
 
 type UserFilterUpdate = Partial<UserFilters> & { userView?: string };
@@ -121,20 +124,47 @@ function UsersFeedback({
   );
 }
 
-/** The app path of a person's access page, or "" without one. */
-function accessPageOf(path: string, userId: string): string {
-  return path ? `${path}?item=${encodeURIComponent(userId)}` : "";
+function CompanyRoleBadges({
+  adminLabels,
+  company,
+  here,
+  owner,
+  roleSummary,
+  user,
+}: Readonly<{
+  adminLabels?: AccountAdminLabels;
+  company: UserCompany;
+  here: boolean;
+  owner: boolean;
+  roleSummary?: UserRoleSummary;
+  user: UserRecord;
+}>) {
+  const { t } = useI18n();
+  // Here, a module's summary keeps its "· N exceptions" hint (not for an administrator).
+  const summary = here && roleSummary && !user.roles.includes("admin") ? roleSummary : undefined;
+  const label = summary?.label || companyRoleLabel({ accountId: company.account_id, role: company.role, roleLabel: company.role_label ?? undefined }, adminLabels, t);
+  return (
+    <span className="fs-user-company-line" data-testid="user-company-role">
+      <span className="fs-badge" title={summary?.title || undefined}>
+        {label || t("react.settings.no_role_here", "No role here")}
+      </span>
+      {owner ? (
+        <span className="fs-badge green" data-testid="user-owner-badge">{t("react.settings.owner", "Owner")}</span>
+      ) : null}
+    </span>
+  );
 }
 
 function UserInventoryRow({
-  accessPath,
+  accountId,
+  adminLabels,
+  companyName,
+  hasAccessSection,
   roleSummary,
-  adminRoleLabel,
   authUserId,
   busyUserId,
   focused,
   onConfirmAction,
-  onEdit,
   onImmediateAction,
   onPassword,
   onTransfer,
@@ -144,16 +174,18 @@ function UserInventoryRow({
   user,
   viewStatusLabel,
 }: Readonly<{
-  /** A module's page for the person's access (its app path), or "". */
-  accessPath: string;
+  /** The company the viewer acts in: its line comes first and is marked. */
+  accountId: string;
+  adminLabels?: AccountAdminLabels;
+  companyName: string;
+  /** A module contributes the access block: the person's page is "Edit user and access". */
+  hasAccessSection: boolean;
   /** How a module words the person's role here (with its exceptions), if it does. */
   roleSummary?: UserRoleSummary;
-  adminRoleLabel?: string;
   authUserId?: string;
   busyUserId: string;
   focused: boolean;
   onConfirmAction: (kind: ConfirmActionKind, user: UserRecord) => void;
-  onEdit: (user: UserRecord) => void;
   onImmediateAction: (kind: "unlock" | "activate", user: UserRecord) => void;
   onPassword: (user: UserRecord) => void;
   onTransfer: (user: UserRecord) => void;
@@ -175,6 +207,12 @@ function UserInventoryRow({
   const protectedOwner = isOwner && user.id !== authUserId;
   const canManageAuthenticator = Boolean(authUserId && user.id !== authUserId && !user.deleted_at) && !isOwner;
   const canReceiveOwnership = owner.viewerIsOwner && !isOwner && user.is_active && user.roles.includes("admin");
+  const companies = rowCompanies(user, accountId, companyName);
+  const shownCompanies = companies.length > COMPANY_LINES_SHOWN + 1 ? companies.slice(0, COMPANY_LINES_SHOWN) : companies;
+  const hiddenCount = companies.length - shownCompanies.length;
+  const pageLabel = hasAccessSection
+    ? t("react.settings.edit_user_and_access", "Edit user and access")
+    : t("react.settings.edit_user", "Edit user");
   return (
     <tr aria-current={focused || undefined}>
       <td>
@@ -192,47 +230,67 @@ function UserInventoryRow({
         </span>
       </td>
       <td>
-        <span className="fs-badge-row">
-          {roleSummary && !user.roles.includes("admin") ? (
-            <span className="fs-badge" title={roleSummary.title || undefined}>
-              {roleSummary.label}
+        <span className="fs-user-company-lines" data-testid="user-companies">
+          {shownCompanies.map((company) => {
+            const here = company.account_id === accountId;
+            return (
+              <span className="fs-user-company-line" data-here={here || undefined} data-testid="user-company" key={company.account_id}>
+                <span className="fs-user-company-name" title={company.name}>{company.name}</span>
+                {here && companies.length > 1 ? <span className="fs-badge">{t("react.settings.company_here", "Here")}</span> : null}
+              </span>
+            );
+          })}
+          {hiddenCount > 0 ? (
+            <span className="fs-user-company-line">
+              <Link className="fs-link" to={userPagePath(user.id)}>
+                {t("react.settings.more_companies", "+{count} more", { count: hiddenCount })}
+              </Link>
             </span>
-          ) : user.roles.length ? user.roles.map((role) => (
-            <span className="fs-badge" key={role}>
-              {roleLabel(role, t, adminRoleLabel)}
-            </span>
-          )) : (
-            <span className="fs-badge">{t("react.settings.no_role_here", "No role here")}</span>
-          )}
-          {isOwner ? (
-            <span className="fs-badge green" data-testid="user-owner-badge">{t("react.settings.owner", "Owner")}</span>
           ) : null}
+        </span>
+      </td>
+      <td>
+        <span className="fs-user-company-lines">
+          {shownCompanies.map((company) => {
+            const here = company.account_id === accountId;
+            return (
+              <CompanyRoleBadges
+                adminLabels={adminLabels}
+                company={company}
+                here={here}
+                key={company.account_id}
+                owner={here ? isOwner : Boolean(company.is_owner)}
+                roleSummary={roleSummary}
+                user={user}
+              />
+            );
+          })}
         </span>
       </td>
       <td>{user.must_change_password ? t("react.settings.change_required", "Change required") : t("monitoring.table.current", "Current")}</td>
       <td className="fs-table-action-cell">
-        {accessPath && !protectedOwner ? (
-          <Link className="fs-button sm ghost" to={accessPageOf(accessPath, user.id)}>
-            {t("settings.access.keys.columns.access", "Access")}
+        {protectedOwner ? null : (
+          <Link className="fs-button sm ghost" to={userPagePath(user.id)}>
+            {pageLabel}
             <span className="sr-only">{`: ${userLabel(user)}`}</span>
           </Link>
-        ) : null}
+        )}
         {protectedOwner ? null : (
         <RowActionMenu
           label={t("react.settings.actions_for_value1", "Actions for {value1}", { value1: String(userLabel(user)) })}
           onOpenChange={(open) => setRowMenu(open ? user : null)}
           open={rowMenu?.id === user.id}
         >
-          <div className="fs-row-menu-group">
-            <span className="fs-row-menu-label">{t("settings.access.keys.columns.access", "Access")}</span>
-            <button onClick={() => onEdit(user)} role="menuitem" type="button">
-              {accessPath ? t("react.settings.edit_user", "Edit user") : t("react.settings.edit_access", "Edit access")} </button>
-            {canReceiveOwnership ? (
-              <button onClick={() => onTransfer(user)} role="menuitem" type="button">
-                {t("react.settings.transfer_ownership", "Transfer ownership")} </button>
-            ) : null}
-          </div>
-          <div className="fs-row-menu-separator" />
+          {canReceiveOwnership ? (
+            <>
+              <div className="fs-row-menu-group">
+                <span className="fs-row-menu-label">{t("settings.access.keys.columns.access", "Access")}</span>
+                <button onClick={() => onTransfer(user)} role="menuitem" type="button">
+                  {t("react.settings.transfer_ownership", "Transfer ownership")} </button>
+              </div>
+              <div className="fs-row-menu-separator" />
+            </>
+          ) : null}
           <div className="fs-row-menu-group">
             <span className="fs-row-menu-label">{t("react.settings.sign_in", "Sign-in")}</span>
             <button
@@ -363,7 +421,10 @@ function UserTableState({
 }
 
 function UsersInventory({
-  accessPath,
+  accountId,
+  adminLabels,
+  companyName,
+  hasAccessSection,
   roleSummaries,
   adminRoleLabel,
   authUserId,
@@ -375,7 +436,6 @@ function UsersInventory({
   isFetching,
   isLoading,
   onConfirmAction,
-  onEdit,
   onImmediateAction,
   onPassword,
   onTransfer,
@@ -389,7 +449,10 @@ function UsersInventory({
   users,
   viewRequested,
 }: Readonly<{
-  accessPath: string;
+  accountId: string;
+  adminLabels?: AccountAdminLabels;
+  companyName: string;
+  hasAccessSection: boolean;
   roleSummaries: Readonly<Record<string, UserRoleSummary>>;
   adminRoleLabel?: string;
   authUserId?: string;
@@ -401,7 +464,6 @@ function UsersInventory({
   isFetching: boolean;
   isLoading: boolean;
   onConfirmAction: (kind: ConfirmActionKind, user: UserRecord) => void;
-  onEdit: (user: UserRecord) => void;
   onImmediateAction: (kind: "unlock" | "activate", user: UserRecord) => void;
   onPassword: (user: UserRecord) => void;
   onTransfer: (user: UserRecord) => void;
@@ -477,22 +539,24 @@ function UsersInventory({
         >
           <thead>
             <tr>
-              <th>{t("trash.type.user", "User")}</th><th>{t("account_settings.card.status", "Status")}</th><th>{t("react.settings.role_here", "Role here")}</th>
+              <th>{t("trash.type.user", "User")}</th><th>{t("account_settings.card.status", "Status")}</th>
+              <th>{t("react.settings.company", "Company")}</th><th>{t("react.settings.role", "Role")}</th>
               <th>{t("auth.common.password", "Password")}</th><th aria-label={t("monitoring.table.actions", "Actions")} />
             </tr>
           </thead>
           <tbody>
             {users.map((user) => (
               <UserInventoryRow
-                accessPath={accessPath}
+                accountId={accountId}
+                adminLabels={adminLabels}
+                companyName={companyName}
+                hasAccessSection={hasAccessSection}
                 roleSummary={roleSummaries[user.id]}
-                adminRoleLabel={adminRoleLabel}
                 authUserId={authUserId}
                 busyUserId={busyUserId}
                 focused={user.id === focusedUserId}
                 key={user.id}
                 onConfirmAction={onConfirmAction}
-                onEdit={onEdit}
                 onImmediateAction={onImmediateAction}
                 onPassword={onPassword}
                 onTransfer={onTransfer}
@@ -552,6 +616,8 @@ export function SettingsUsersPage() {
     : [];
   // A module may add roles to Add user and a page for each person's access.
   const accessExtension = isAdmin ? userAccessExtension(auth.session?.settings_pages ?? []) : null;
+  // ...whose access block Core's "Edit user and access" page then embeds.
+  const accessSection = isAdmin ? userAccessSection(auth.session) : null;
   const navigate = useNavigate();
   const companyName = normalizeAccountMemberships(auth.session?.user?.account_memberships).find((row) => row.accountId === accountId)?.accountName ?? "";
   const globalAdminOffered = Boolean(auth.session?.installation_admin);
@@ -626,7 +692,6 @@ export function SettingsUsersPage() {
   });
 
   function openAdd() { setEditorMode("add"); setEditingUser(null); setEditor({ ...EMPTY_EDITOR }); setEditorError(""); setFeedback(null); }
-  function openEdit(user: UserRecord) { setEditorMode("edit"); setEditingUser(user); setEditor(editorForUser(user)); setEditorError(""); setFeedback(null); setRowMenu(null); }
   function closeEditor() { if (!saving) { setEditorMode("closed"); setEditingUser(null); setEditorError(""); } }
 
   async function refreshUsers() { await queryClient.invalidateQueries({ queryKey: ["settings", "users"] }); }
@@ -646,8 +711,7 @@ export function SettingsUsersPage() {
       setInvitationLink(link);
       if (link) ignoreAsyncResult(queryClient.invalidateQueries({ queryKey: SENT_INVITATIONS_QUERY_KEY }));
       setEditorMode("closed"); setEditingUser(null); await refreshUsers();
-      const accessPage = setUpAccess && createdId ? accessPageOf(accessExtension?.accessPagePath ?? "", createdId) : "";
-      if (accessPage) ignoreAsyncResult(navigate(accessPage));
+      if (setUpAccess && createdId && accessSection) ignoreAsyncResult(navigate(userPagePath(createdId)));
     } catch (error) { setEditorError(error instanceof Error ? error.message : t("react.settings.the_user_update_was_not_saved", "The user update was not saved.")); }
     finally { setSaving(false); }
   }
@@ -778,7 +842,10 @@ export function SettingsUsersPage() {
         title={t("react.settings.invitation_link", "Invitation link")}
       />
       <UsersInventory
-        accessPath={accessExtension?.accessPagePath ?? ""}
+        accountId={accountId}
+        adminLabels={auth.session?.account_admin_labels}
+        companyName={companyName}
+        hasAccessSection={Boolean(accessSection)}
         roleSummaries={roleSummaryQuery.data ?? {}}
         adminRoleLabel={adminRoleLabel}
         authUserId={auth.session?.user?.id}
@@ -790,7 +857,6 @@ export function SettingsUsersPage() {
         isFetching={usersQuery.isFetching}
         isLoading={usersQuery.isLoading}
         onConfirmAction={openConfirmation}
-        onEdit={openEdit}
         onImmediateAction={(kind, user) =>
           ignoreAsyncResult(runImmediateAction(kind, user))
         }
@@ -828,10 +894,10 @@ export function SettingsUsersPage() {
         editorMode={editorMode}
         globalAdminOffered={globalAdminOffered}
         onClose={closeEditor}
-        onSetUpAccess={accessExtension?.accessPagePath ? () => ignoreAsyncResult(saveEditor(null, true)) : undefined}
+        onSetUpAccess={accessSection ? () => ignoreAsyncResult(saveEditor(null, true)) : undefined}
         onSubmit={(event) => ignoreAsyncResult(saveEditor(event))}
         roleChoices={roleChoices}
-        rolesElsewhere={Boolean(accessExtension?.accessPagePath)}
+        rolesElsewhere={Boolean(accessSection)}
         saving={saving}
         setEditor={setEditor}
       />

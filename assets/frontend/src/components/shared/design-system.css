@@ -1168,6 +1168,12 @@ code.fs-code-value { font-family: var(--ff-code); font-size: var(--fs-type-code-
 .fs-management-table .fs-badge-row { align-items: center; flex-wrap: nowrap; justify-content: flex-start; }
 .fs-table-action-cell { position: sticky; overflow: visible; }
 .fs-table-action-cell .fs-row-menu { position: absolute; top: calc(100% + var(--fs-popup-offset)); right: var(--fs-form-dialog-select-menu-padding); left: auto; }
+/* Users & access: a person's companies and their role in each, one company per
+   line; line N of the Company column sits beside line N of the Role column. */
+.fs-user-company-lines { display: grid; gap: var(--fs-space-050); min-width: 0; }
+.fs-user-company-line { display: flex; align-items: center; gap: var(--fs-space-075); min-height: var(--fs-badge-height-sm); white-space: nowrap; }
+.fs-user-company-line .fs-user-company-name { overflow: hidden; max-width: 220px; text-overflow: ellipsis; }
+.fs-user-company-line[data-here="true"] .fs-user-company-name { color: var(--fs-text-primary); font-weight: var(--fs-type-weight-medium); }
 .fs-user-cell { display: inline-flex; align-items: center; gap: var(--fs-space-100); min-width: 0; }
 .fs-user-copy { display: grid; min-width: 0; line-height: 1.25; }
 .fs-user-copy strong { overflow: hidden; color: var(--fs-text-primary); font-size: var(--fs-type-field-label-size); font-weight: var(--fs-type-weight-medium); text-overflow: ellipsis; }

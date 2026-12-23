@@ -32573,3 +32573,33 @@ msgstr ""
 
 msgid "react.settings.choice_grid_leave_confirm"
 msgstr ""
+
+msgid "react.settings.company"
+msgstr ""
+
+msgid "react.settings.company_here"
+msgstr ""
+
+msgid "react.settings.more_companies"
+msgstr ""
+
+msgid "react.settings.edit_user_and_access"
+msgstr ""
+
+msgid "react.settings.user_section"
+msgstr ""
+
+msgid "react.settings.save_user"
+msgstr ""
+
+msgid "react.settings.user_details_saved"
+msgstr ""
+
+msgid "react.settings.loading_user"
+msgstr ""
+
+msgid "react.settings.user_not_in_company"
+msgstr ""
+
+msgid "react.settings.owner_page_protected"
+msgstr ""

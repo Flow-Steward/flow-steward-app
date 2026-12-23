@@ -476,13 +476,24 @@ A module's settings tab may declare `user_access` to extend Users & access:
 `role_options_path` (GET `{"options": [{"value", "label", "description"?,
 "base_role"?}]}`, further roles the Add user dialog offers in the acting company),
 `role_apply_path` (POST `{"user_id", "role"}`, called once Core created the person
-with `base_role`, `viewer` or `operator`) and `access_page_path` (an app path that
-opens one person with `?item=<user id>`; each row of Users & access then links to
-it, Add user offers "Add and set up access", and Edit user no longer changes the
-role). Both API paths lie in the module's API tree. Without such a module the Add
-user dialog offers Core's roles only and Edit user keeps the role.
+with `base_role`, `viewer` or `operator`) and `access_page_path` (the app path of a
+`choice_grid` page whose grids open one person with `item_from_query`). Amended
+2026-12-23: that page is the **access block** of Core's own page of the person,
+`/settings/users/<user id>`. Core embeds its grids below Core's User block (the
+fields of the former Edit user dialog, saved through `PUT /api/auth/users/{id}` with
+Users & access's checks), titles the page "Edit user and access", drops the role
+field from the User block, and forwards the module page's own address
+(`?item=<user id>`) there; Add user offers "Add and set up access". The two blocks
+save separately. Core names no module: any provider of the contract contributes the
+block this way. Both API paths lie in the module's API tree. Without such a module
+the person's page is "Edit user" with Core's role field, and the Add user dialog
+offers Core's roles only.
 `role_summary_path` (GET `{"items": {"<user id>": {"label", "title"?}}}`) words
-each person's role in the users list, its `title` shown on hover.
+each person's role in the acting company in the users list (its line of the Role
+column), its `title` shown on hover. The other companies' lines use the
+`account_role_labels` resolver of the account menu (ADR 0085, 2026-12-23), asked
+once per page of people through its optional `for_users(users=, locale=)` form
+(`{user_id: {account_id: label}}`); a resolver without it is asked once per person.
 
 Core registers its own pages, loads the modules and then seals the page
 registries; a registration after that point is refused. A page key or path that

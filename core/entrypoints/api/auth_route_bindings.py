@@ -9,6 +9,7 @@ from typing import Any
 from fastapi import FastAPI
 
 from core.application.settings.account_storage_quota import initialize_managed_account_storage
+from core.application.settings.platform_module_views import ACCOUNT_ROLE_LABELS_KEY
 from core.entrypoints.api.auth_mfa import create_auth_mfa_router
 from core.entrypoints.api.auth_passwords import create_auth_passwords_router
 from core.entrypoints.api.auth_sessions import create_auth_sessions_router
@@ -23,6 +24,13 @@ def _app_entitlement_service(app: FastAPI) -> Any:
     registries = getattr(container, "registries", None)
     contracts = registries.get("platform_contracts") if isinstance(registries, Mapping) else None
     return contracts.get("entitlement_service") if isinstance(contracts, Mapping) else None
+
+
+def _app_account_role_labels(app: FastAPI) -> Any:
+    """A module's ``account_role_labels`` resolver (the account menu's), or ``None``."""
+    container = getattr(app.state, "runtime_container", None)
+    metadata = getattr(container, "metadata", None)
+    return metadata.get(ACCOUNT_ROLE_LABELS_KEY) if isinstance(metadata, Mapping) else None
 
 
 def register_auth_routes(
@@ -133,6 +141,7 @@ def register_auth_routes(
         auth_csrf_cookie_name=auth_csrf_cookie_name,
         csrf_request_valid=csrf_request_valid,
         get_discovery_project_store=get_discovery_project_store,
+        account_role_labels_resolver=lambda: _app_account_role_labels(app),
     )
     app.include_router(auth_users_router)
 

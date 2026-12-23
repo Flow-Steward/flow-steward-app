@@ -308,6 +308,18 @@ class AuthAccountMembershipView(ViewModel):
     role: str = ""
 
 
+class AuthUserCompanyView(ViewModel):
+    """A company of a listed person as the viewing administrator may see it."""
+
+    account_id: str = ""
+    name: str = ""
+    #: The person's system role there; empty: no role.
+    role: str = ""
+    #: A platform module's name for the person's role there, when it gives one.
+    role_label: str | None = None
+    is_owner: bool = False
+
+
 class AuthUserView(ViewModel):
     id: str = ""
     email: str = ""
@@ -317,6 +329,8 @@ class AuthUserView(ViewModel):
     account_id: str = ""
     account_ids: list[str] = Field(default_factory=list)
     account_memberships: list[AuthAccountMembershipView] = Field(default_factory=list)
+    #: Users & access only: the person's companies, acting company first.
+    companies: list[AuthUserCompanyView] | None = None
     is_active: bool = True
     must_change_password: bool = False
     timezone: str = ""
