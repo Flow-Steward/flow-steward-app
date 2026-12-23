@@ -188,6 +188,28 @@ def test_two_workers_do_not_take_the_same_passage(database) -> None:
             assert second.claim_passages(ACCOUNT, limit=10, seconds=60) == []
 
 
+def test_indexing_does_not_wait_for_a_card_that_is_being_published(database) -> None:
+    """Both change many passages at once: whoever waited while holding some would stop the
+    other, and a publication of many cards would fail."""
+    first, second = _publish(database, _base(database), {"card_key": "a"}, {"card_key": "b"})
+    with database.session() as indexer:
+        passages = indexer.claim_passages(ACCOUNT, limit=10, seconds=60)
+    assert {row["card_id"] for row in passages} == {first, second}
+    vectors = [
+        (row["card_id"], row["ordinal"], row["embedding_input_hash"], stand_in(["Dogs"])[0])
+        for row in passages
+    ]
+    with database.session() as publisher:
+        publisher.delete_passages(second)
+        with database.session() as indexer:
+            indexer.cur.execute("SET LOCAL lock_timeout = '3s'")
+            indexer.postpone_passages(passages, max_seconds=60)
+            assert retry_failed_passages(indexer.cur.connection, account_id=ACCOUNT) == 1
+            assert indexer.store_vectors(vectors) == 1
+    kept = database.query("SELECT card_id::text, embedding IS NOT NULL FROM knowledge_passages")
+    assert kept == [(first, True)]
+
+
 def test_a_narrow_scope_loses_nothing_to_the_vector_index(database) -> None:
     crowded, small = _base(database, audience="administrators"), _base(database, name="Small")
     _publish(

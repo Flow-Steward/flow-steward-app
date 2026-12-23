@@ -268,12 +268,15 @@ class SearchStorage(WordStorage):
         )
 
     def store_vectors(self, vectors: Sequence[tuple[str, int, str, Sequence[float]]]) -> int:
+        """Store what was computed. A passage that is being published again right now is left
+        out: waiting for it while holding others could stop that publication."""
         stored = 0
         for card_id, ordinal, input_hash, vector in vectors:
             self.cur.execute(
                 "UPDATE knowledge_passages SET embedding = %s::public.vector, "
-                "embedding_attempts = 0 "
-                "WHERE card_id = %s AND ordinal = %s AND embedding_input_hash = %s",
+                "embedding_attempts = 0 WHERE (card_id, ordinal) = ("
+                "SELECT card_id, ordinal FROM knowledge_passages WHERE card_id = %s "
+                "AND ordinal = %s AND embedding_input_hash = %s FOR UPDATE SKIP LOCKED)",
                 (_vector(vector), card_id, ordinal, input_hash),
             )
             stored += int(self.cur.rowcount)
@@ -288,7 +291,10 @@ class SearchStorage(WordStorage):
                    SET embedding_attempts = embedding_attempts + 1,
                        embedding_retry_at = now() + make_interval(
                            secs => LEAST(%s, 30 * power(2, LEAST(embedding_attempts, 10))))
-                 WHERE card_id = %s AND ordinal = %s AND embedding IS NULL
+                 WHERE (card_id, ordinal) = (
+                       SELECT card_id, ordinal FROM knowledge_passages
+                        WHERE card_id = %s AND ordinal = %s AND embedding IS NULL
+                          FOR UPDATE SKIP LOCKED)
                 """,
                 (max_seconds, passage["card_id"], passage["ordinal"]),
             )

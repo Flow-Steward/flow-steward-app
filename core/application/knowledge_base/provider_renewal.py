@@ -45,11 +45,16 @@ def retry_failed_passages(conn: Any, *, account_id: str) -> int:
     with conn.cursor() as cur:
         cur.execute(
             """
+            WITH failed AS (
+                SELECT p.card_id, p.ordinal FROM knowledge_passages p
+                  JOIN knowledge_bases b ON b.id = p.base_id AND b.account_id = %s
+                 WHERE p.embedding IS NULL AND p.embedding_attempts > 0
+                   FOR UPDATE OF p SKIP LOCKED
+            )
             UPDATE knowledge_passages p
                SET embedding_attempts = 0, embedding_retry_at = now()
-              FROM knowledge_bases b
-             WHERE b.id = p.base_id AND b.account_id = %s
-               AND p.embedding IS NULL AND p.embedding_attempts > 0
+              FROM failed
+             WHERE p.card_id = failed.card_id AND p.ordinal = failed.ordinal
             """,
             (account_id,),
         )
