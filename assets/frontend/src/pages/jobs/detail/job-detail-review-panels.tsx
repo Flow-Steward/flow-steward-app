@@ -3,6 +3,7 @@ import { fallbackContext, type I18nContextValue } from "@/lib/i18n/context";
 /* eslint-disable react-refresh/only-export-components */
 import { useId, useLayoutEffect, useState } from "react";
 
+import { readReport } from "@/components/report";
 import { DsLoader } from "@/components/shared/ds-loader";
 import { useLoaderDelay } from "@/components/shared/use-loader-delay";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,7 @@ import {
 import type { CanonicalJobDetailView } from "@/pages/jobs/detail/job-detail-view-model";
 import { firstStringFromUnknownValue, isTruthy, stringFromUnknownValue } from "@/lib/utils/unknown-values";
 import { ignoreAsyncResult } from "@/lib/utils/async";
-import { ReadableDataFields } from "./readable-data-fields";
+import { ResultDataFields } from "./readable-data-fields";
 import { archivedApprovalDestinations } from "./job-definition-graph";
 
 function reviewWorkspaceKind(gateKind: string, stage: string): string {
@@ -236,7 +237,7 @@ export function ReviewTextBlock({ label, value }: Readonly<{ label: string; valu
   return (
     <div className="min-w-0 fs-surface-radius border border-subtle fs-surface-inset px-3 py-3 text-sm fs-ink-primary">
       <p className="text-xs uppercase tracking-[0.14em] fs-ink-tertiary">{label}</p>
-      {typeof content === "object" ? <div className="mt-2"><ReadableDataFields value={Array.isArray(content) || !Object.keys(objectOrEmpty(content)).length ? { value: content } : content} /></div>
+      {typeof content === "object" ? <div className="mt-2"><ResultDataFields value={Array.isArray(content) || readReport(content).status === "ok" || !Object.keys(objectOrEmpty(content)).length ? { value: content } : content} /></div>
         : <p className="mt-2 whitespace-pre-wrap break-words leading-6">{stringFromUnknownValue(content)}</p>}
     </div>
   );

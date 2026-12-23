@@ -390,12 +390,25 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: var(--fs-sidebar-nav-item-height);
+  min-height: var(--fs-sidebar-nav-item-height);
   padding: 0 8px;
   border-radius: var(--fs-sidebar-item-radius);
   color: var(--fs-sidebar-text-secondary);
   font-size: var(--fs-sidebar-menu-text-size);
   text-decoration: none;
+}
+
+.fs-app-sidebar__item > svg {
+  flex: none;
+}
+
+/* A section carries the name an administrator gave it: a long one wraps and its
+   row grows, so it never runs over its neighbours. */
+.fs-app-sidebar__label {
+  min-width: 0;
+  padding-block: var(--fs-space-075);
+  line-height: 20px;
+  overflow-wrap: anywhere;
 }
 
 .fs-app-sidebar__item:hover {

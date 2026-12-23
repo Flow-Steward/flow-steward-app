@@ -30,8 +30,9 @@ error and not a lost value.
 - Values are written as the type asks: a number without a currency or a thousands separator, a
   date as `2027-01-31`, yes or no as `true` or `false`. A code such as an article number is a
   text in quotes. `"00071"` and `"71"` are two different codes.
-- A field the original says nothing about is left out. In a card that exists already, a name
-  that is left out stays as it is, and `null` empties it.
+- A field the original says nothing about is left out. In a card that exists already, every
+  part that is left out, such as `tags` or one of the `fields`, stays as it is, and one sent
+  empty (`null`, `""` or `[]`) is emptied. A list is replaced as a whole.
 - `sources` names the stored original by its `file_id`, with the `page`, `sheet` or `row`.
 - `relations` may name other cards of the file by the `card_key` those lines have.
 - `line` is only for corrections, see below.

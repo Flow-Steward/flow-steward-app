@@ -87,6 +87,11 @@ class Source:
         rows = list_records(self.world.session, ADMIN, self.base, limit=100)["cards"]
         return {row["title"]: row for row in rows}
 
+    def discard(self, draft_id: str) -> None:
+        revision = self.revision(draft_id)
+        session, base = self.world.session, self.base
+        discard_draft(session, ADMIN, base, draft_id, expected_revision=revision)
+
     def revision(self, draft_id: str) -> int:
         return self.world.storage.t["drafts"][draft_id]["revision"]
 
@@ -327,7 +332,7 @@ def test_the_first_load_may_wait_and_is_not_written_twice(source: Source) -> Non
     source.publishes = False
     source.rows[1] = hotel(2, price_eur=1)
     again = source.run()
-    discard_draft(source.world.session, ADMIN, source.base, again["draft_id"])
+    source.discard(again["draft_id"])
     source.described.clear()
     source.run()
     assert source.described == [2]

@@ -157,5 +157,7 @@ def test_what_a_draft_knows_about_its_file_goes_with_it(database, base) -> None:
     answer = load(database, base, body([line(1, 1), line(2, "?")]))
     count = "SELECT count(*) FROM knowledge_batches WHERE draft_id = %s"
     assert database.query(count, (answer["draft_id"],)) == [(1,)]
-    drafts.discard_draft(database.session, OPERATOR, base, answer["draft_id"])
+    drafts.discard_draft(
+        database.session, OPERATOR, base, answer["draft_id"], expected_revision=answer["revision"]
+    )
     assert database.query(count, (answer["draft_id"],)) == [(0,)]

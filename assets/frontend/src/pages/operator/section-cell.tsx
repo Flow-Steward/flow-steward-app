@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 
+import { isReport } from "@/components/report";
 import { BlankCell, DsBadge } from "@/components/shared/design-system";
 import { DsPopover } from "@/components/shared/popover";
 import { useI18n } from "@/lib/i18n/useI18n";
@@ -121,6 +122,9 @@ export function OperatorCell({
     const author = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
     const name = String(author.name ?? author.display_name ?? author.id ?? "");
     shown = author.kind === "service_account" ? t("react.operator.author_api", "{name} (API)", { name }) : name;
+  } else if (isReport(value)) {
+    // The whole report is on the job's page; a cell names it.
+    shown = String((value as { title?: unknown }).title ?? "");
   } else if (typeof value === "object") {
     shown = JSON.stringify(value);
   } else if (format === "status" || (column.source === "job" && column.path === "status")) {

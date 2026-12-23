@@ -100,7 +100,8 @@ CREATE TABLE public.knowledge_cards (
     CONSTRAINT knowledge_cards_base_fkey FOREIGN KEY (base_id, account_id)
         REFERENCES public.knowledge_bases(id, account_id) ON DELETE CASCADE,
     CONSTRAINT knowledge_cards_base_card_key UNIQUE (base_id, card_key),
-    CONSTRAINT knowledge_cards_id_account_key UNIQUE (id, account_id)
+    CONSTRAINT knowledge_cards_id_account_key UNIQUE (id, account_id),
+    CONSTRAINT knowledge_cards_id_base_key UNIQUE (id, base_id)
 );
 
 CREATE INDEX idx_knowledge_cards_owner ON public.knowledge_cards (account_id, owner_user_id);
@@ -108,7 +109,7 @@ CREATE INDEX idx_knowledge_cards_owner ON public.knowledge_cards (account_id, ow
 -- Published revisions only. A revision is valid from published_from up to, not
 -- including, published_until, both numbers of the base's snapshot_seq.
 CREATE TABLE public.knowledge_card_revisions (
-    card_id uuid NOT NULL REFERENCES public.knowledge_cards(id) ON DELETE CASCADE,
+    card_id uuid NOT NULL,
     revision integer NOT NULL CHECK (revision > 0),
     base_id uuid NOT NULL REFERENCES public.knowledge_bases(id) ON DELETE CASCADE,
     content_jsonb jsonb NOT NULL CHECK (jsonb_typeof(content_jsonb) = 'object'::text),
@@ -128,7 +129,10 @@ CREATE TABLE public.knowledge_card_revisions (
     published_at timestamp with time zone DEFAULT now() NOT NULL,
     -- How the revision arrived: interface, mcp, restore.
     arrived_via text DEFAULT 'interface'::text NOT NULL,
-    PRIMARY KEY (card_id, revision)
+    PRIMARY KEY (card_id, revision),
+    CONSTRAINT knowledge_card_revisions_card_fkey FOREIGN KEY (card_id, base_id)
+        REFERENCES public.knowledge_cards(id, base_id) ON DELETE CASCADE,
+    CONSTRAINT knowledge_card_revisions_validity_check CHECK (published_until > published_from)
 );
 
 CREATE UNIQUE INDEX ux_knowledge_card_revisions_current

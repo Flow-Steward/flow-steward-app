@@ -41,7 +41,7 @@ class LeaveOutRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     lines: list[int] = Field(max_length=10_000)
-    expected_revision: int | None = None
+    expected_revision: int
 
 
 async def _bounded(request: Request, limit: int) -> bytes:

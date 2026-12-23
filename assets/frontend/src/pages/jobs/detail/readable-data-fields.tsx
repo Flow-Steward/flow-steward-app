@@ -1,3 +1,5 @@
+import { readReport, ReportView } from "@/components/report";
+import { useReportLabels } from "@/components/report/use-report-labels";
 import { useI18n } from "@/lib/i18n/useI18n";
 import "./job-detail.css";
 import { useState } from "react";
@@ -248,6 +250,27 @@ export function ReadableDataFields({
         );
       })}
     </dl>
+  );
+}
+
+/** Values people read as a result: a whole report is shown as a report, the rest as fields. */
+export function ResultDataFields({ value }: Readonly<{ value: unknown }>) {
+  const { t } = useI18n();
+  const labels = useReportLabels();
+  const entries = Object.entries(objectOrEmpty(value));
+  // A bounded preview can hold a cut report, which stays a field.
+  const reports = entries.filter(([, item]) => readReport(item).status === "ok");
+  if (!reports.length) return <ReadableDataFields value={value} />;
+  const fields = entries.filter((entry) => !reports.includes(entry));
+  return (
+    <>
+      {reports.map(([key, report]) => (
+        <section aria-label={t("react.jobs.report", "Report")} className="mb-3" key={key}>
+          <ReportView labels={labels} report={report} />
+        </section>
+      ))}
+      {fields.length ? <ReadableDataFields value={Object.fromEntries(fields)} /> : null}
+    </>
   );
 }
 

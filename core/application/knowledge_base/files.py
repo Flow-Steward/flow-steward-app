@@ -571,11 +571,20 @@ def delete_file(
     scope: ScopeContext,
     base_id: str,
     file_id: str,
+    *,
+    expected_version: int | None = None,
 ) -> dict[str, Any]:
-    """Remove a file with all its versions. Its cards keep the name and say it is gone."""
+    """Remove a file with all its versions. Its cards keep the name and say it is gone.
+    With ``expected_version`` a version added since the person looked is not lost."""
     with session() as storage:
         open_base(storage, scope, base_id, Action.CHANGE_CONTENT, lock=True)
-        _latest(storage, scope, base_id, file_id)
+        latest = _latest(storage, scope, base_id, file_id)
+        if expected_version is not None and expected_version != int(latest["latest_version"]):
+            raise conflict(
+                "Someone added a newer version of this document. Look at it first",
+                "knowledge_file_changed",
+                version=int(latest["latest_version"]),
+            )
         versions = storage.file_versions(base_id, {file_id})
         forget_file(storage, scope, base_id, file_id)
     remove_unneeded(session, plane, [row["artifact_id"] for row in versions])

@@ -1,8 +1,9 @@
 /* eslint-disable testing-library/no-node-access -- form fields are addressed by their data-field frame. */
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router";
 
+import toolsReport from "@/components/report/__fixtures__/tools-report-snapshot.json";
 import type { FormFieldView } from "@/components/workflow-inputs/form-field";
 import type { RunUploadLimits } from "@/lib/auth/AuthProvider";
 import type * as RunUploadLimitsModule from "@/lib/auth/run-upload-limits";
@@ -198,6 +199,49 @@ describe("OperatorSectionPage", () => {
     expect(jobRequests().at(-1)?.searchParams.has("filters")).toBe(false);
     // The panel shows it as a built-in status option.
     await waitFor(() => expect(screen.getByText("Status · Awaiting review")).toBeInTheDocument());
+  });
+
+  it("names a report in a cell instead of printing its data", async () => {
+    mockedFetchJson.mockImplementation(async (input) => {
+      if (String(input).startsWith("/api/v2/jobs")) {
+        return { jobs: [{ ...JOB_ROW, operator_values: { "output.supplier": toolsReport } }], page: 1, per_page: 25, total: 1, total_pages: 1 } as never;
+      }
+      return section("bulk") as never;
+    });
+    renderPage();
+    await waitFor(() => expect(screen.getByRole("cell", { name: "Tools brought back, by group" })).toBeInTheDocument());
+    expect(screen.queryByText(/schema_version/)).not.toBeInTheDocument();
+  });
+
+  it("follows a run by itself until it ends, and then asks no more", async () => {
+    let status = "in_progress";
+    mockedFetchJson.mockImplementation(async (input) => {
+      if (String(input).startsWith("/api/v2/jobs")) return { jobs: [{ ...JOB_ROW, status }], page: 1, per_page: 25, total: 1, total_pages: 1 } as never;
+      return section("bulk") as never;
+    });
+    vi.useFakeTimers();
+    const view = renderPage();
+    const table = () => screen.getByRole("table");
+    const pass = (time: number) => act(async () => { await vi.advanceTimersByTimeAsync(time); });
+    try {
+      // The section, then its list, then the end of the loader.
+      for (let step = 0; step < 5; step += 1) await pass(200);
+      expect(table()).toHaveTextContent("In progress");
+      const before = jobRequests().length;
+      await pass(5_000);
+      expect(jobRequests().length).toBe(before + 1);
+      expect(table()).toHaveTextContent("In progress");
+      status = "completed";
+      await pass(5_000);
+      expect(within(table()).getByText("Completed", { selector: "td *" })).toBeInTheDocument();
+      expect(table()).not.toHaveTextContent("In progress");
+      const after = jobRequests().length;
+      await pass(30_000);
+      expect(jobRequests()).toHaveLength(after);
+    } finally {
+      view.unmount();
+      vi.useRealTimers();
+    }
   });
 
   it("filters by how runs started, from the address", async () => {

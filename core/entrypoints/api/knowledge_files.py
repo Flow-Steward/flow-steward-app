@@ -142,10 +142,13 @@ def register_knowledge_file_routes(
         )
 
     @router.delete(one)
-    async def delete_file(request: Request, base_id: str, file_id: str):
+    async def delete_file(request: Request, base_id: str, file_id: str, version: int):
+        """``version`` is the latest one the person saw."""
         return await answer(
             request,
-            lambda opened, scope: files.delete_file(opened, plane, scope, base_id, file_id),
+            lambda opened, scope: files.delete_file(
+                opened, plane, scope, base_id, file_id, expected_version=version
+            ),
         )
 
     @router.get(one + "/cards")

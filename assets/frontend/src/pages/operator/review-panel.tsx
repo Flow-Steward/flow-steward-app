@@ -4,6 +4,8 @@ import { Link } from "react-router";
 
 import { FilePreview } from "@/components/file-preview/file-preview";
 import { filePreviewKind, filePreviewUrl, previewTooLarge } from "@/components/file-preview/file-preview-model";
+import { isReport, ReportView } from "@/components/report";
+import { useReportLabels } from "@/components/report/use-report-labels";
 import { DsAlert, DsBadge, DsCard } from "@/components/shared/design-system";
 import type { FormFieldView, FormValues } from "@/components/workflow-inputs/form-field";
 import { WorkflowInputFields } from "@/components/workflow-inputs/workflow-input-fields";
@@ -125,6 +127,15 @@ export function JobValueFiles({ jobId, files }: Readonly<{ jobId: string; files:
 /** A field the form cannot edit: its value, read-only. */
 function ReadOnlyReviewValue({ field, value, jobId }: Readonly<{ field: ReviewField; value: unknown; jobId: string }>) {
   const files = reviewFieldFiles(field, value);
+  const reportLabels = useReportLabels();
+  if (isReport(value)) {
+    return (
+      <section aria-label={field.label || field.name} className="fs-field fs-workflow-field" data-field={field.name}>
+        <span className="fs-field-label">{field.label || field.name}</span>
+        <ReportView labels={reportLabels} report={value} />
+      </section>
+    );
+  }
   return (
     <div className="fs-field fs-workflow-field" data-field={field.name}>
       <span className="fs-field-label">{field.label || field.name}</span>
@@ -188,7 +199,7 @@ export function OperatorReviewPanel({
     const other: ReviewField[] = [];
     for (const field of fields) {
       const form = reviewFormField(field);
-      if (form && (field.editable || !reviewFieldFiles(field, capturedValues[field.name]).length)) shown.push(form);
+      if (form && !isReport(capturedValues[field.name]) && (field.editable || !reviewFieldFiles(field, capturedValues[field.name]).length)) shown.push(form);
       else other.push(field);
     }
     return { shown, other };

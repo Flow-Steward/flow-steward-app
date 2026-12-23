@@ -1,0 +1,25 @@
+{
+  "kind": "fs.report",
+  "schema_version": 1,
+  "title": "Tools brought back, by group",
+  "locale": "en-US",
+  "time_zone": "Europe/Vilnius",
+  "summary_text": "Tools brought back, by group\nHires returned in the month, by tool group: 3 rows",
+  "datasets": [
+    { "id": "hires", "fields": ["tool_group", "hires", "paid_eur"], "rows": [["Drills", 3, 71], ["Ladders", 1, 18], ["Saws", 2, 64]] }
+  ],
+  "components": [
+    {
+      "id": "hires_table",
+      "type": "table",
+      "caption": "Hires returned in the month, by tool group",
+      "dataset": "hires",
+      "columns": [
+        { "id": "tool_group", "field": "tool_group", "label": "Tool group", "format": { "type": "text" } },
+        { "id": "hires", "field": "hires", "label": "Tools brought back", "format": { "type": "number" } },
+        { "id": "paid_eur", "field": "paid_eur", "label": "Paid by customers", "format": { "type": "currency", "currency": "EUR" } }
+      ],
+      "empty_text": "No tools were brought back in this month."
+    }
+  ]
+}

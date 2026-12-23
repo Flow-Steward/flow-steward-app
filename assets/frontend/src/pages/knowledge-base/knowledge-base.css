@@ -7,6 +7,8 @@
 
 .fs-knowledge-search { display: flex; flex-wrap: wrap; gap: var(--fs-space-100); align-items: center; }
 .fs-knowledge-search .fs-search { flex: 1 1 16rem; width: auto; margin: 0; }
+/* On a touch screen a button keeps free space around it; at the sides it would stand off the edge of the field above. */
+.fs-knowledge-search > .fs-button { margin-inline: 0; }
 
 .fs-knowledge-layout { display: grid; gap: var(--fs-dashboard-section-gap); grid-template-columns: minmax(0, 1fr); align-items: start; }
 .fs-knowledge-layout > * { min-width: 0; }
@@ -54,6 +56,11 @@
 .fs-knowledge-layout .fs-kv .fs-table td:last-child,
 .fs-knowledge-data .fs-table th:last-child,
 .fs-knowledge-data .fs-table td:last-child { position: static; width: auto; }
+
+/* Wide enough for the whole hint; a narrow toolbar gives the field its full width. */
+@media (width > 720px) {
+  .fs-knowledge-data .fs-table-toolbar .fs-search { width: min(18rem, 100%); }
+}
 
 @media (min-width: 64rem) {
   .fs-knowledge-layout { grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr); }

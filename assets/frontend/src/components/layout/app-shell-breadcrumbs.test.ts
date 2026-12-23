@@ -31,11 +31,34 @@ describe("breadcrumbsForPath", () => {
     expect(breadcrumbsForPath("/registry/workflows/import", labels).at(-1)).toEqual({ label: "Import" });
     expect(breadcrumbsForPath("/custom/import", labels, t)).toEqual([{ label: "Import" }]);
   });
-  it.each([["cards/new", "New card"], ["types", "Card types"], ["types/new", "New type"], ["cards/ce42aa88-9a3f-46fd-be1f-720b5e12a7d8/history", "History"], ["", "Knowledge base"], ["cards/ce42aa88-9a3f-46fd-be1f-720b5e12a7d8", "Card"], ["types/ce42aa88-9a3f-46fd-be1f-720b5e12a7d8", "Type"]])("names the knowledge base screen %s", (path, expected) => {
-    const knowledge = new Map([["/knowledge", "Company knowledge"]]);
-    expect(breadcrumbsForPath(`/knowledge/ce42aa88-9a3f-46fd-be1f-720b5e12a7d8/${path}`, knowledge)).toEqual([
-      { label: "Company knowledge", to: "/knowledge" }, { label: expected },
-    ]);
+  describe("in a knowledge base", () => {
+    const root = "/knowledge/ce42aa88-9a3f-46fd-be1f-720b5e12a7d8";
+    const item = "0b8d1c9e-1111-4222-8333-444455557777";
+    const known = new Map([["/knowledge", "Company knowledge"]]);
+    const start = { label: "Company knowledge", to: "/knowledge" };
+
+    it.each([
+      ["", [{ label: "Knowledge base" }]],
+      ["/files", [{ label: "Knowledge base", to: root }, { label: "Documents" }]],
+      ["/cards/new", [{ label: "Knowledge base", to: root }, { label: "New card" }]],
+      ["/types", [{ label: "Knowledge base", to: root }, { label: "Card types" }]],
+      ["/types/new", [{ label: "Knowledge base", to: root }, { label: "Card types", to: `${root}/types` }, { label: "New type" }]],
+      [`/types/${item}`, [{ label: "Knowledge base", to: root }, { label: "Card types", to: `${root}/types` }, { label: "Type" }]],
+      [`/cards/${item}`, [{ label: "Knowledge base", to: root }, { label: "Card" }]],
+      [`/cards/${item}/history`, [{ label: "Knowledge base", to: root }, { label: "Card", to: `${root}/cards/${item}` }, { label: "History" }]],
+      [`/drafts/${item}`, [{ label: "Knowledge base", to: root }, { label: "Draft" }]],
+    ])("says the general words at %s until the names arrive", (path, expected) => {
+      expect(breadcrumbsForPath(`${root}${path}`, known)).toEqual([start, ...expected]);
+    });
+
+    it.each([
+      ["", [{ label: "Day trips" }]],
+      [`/cards/${item}`, [{ label: "Day trips", to: root }, { label: "Trakai weekend" }]],
+      [`/cards/${item}/edit`, [{ label: "Day trips", to: root }, { label: "Trakai weekend", to: `${root}/cards/${item}` }, { label: "Edit" }]],
+      [`/drafts/${item}`, [{ label: "Day trips", to: root }, { label: "Trakai weekend" }]],
+    ])("shows the names at %s", (path, expected) => {
+      expect(breadcrumbsForPath(`${root}${path}`, known, undefined, { base: "Day trips", item: "Trakai weekend" })).toEqual([start, ...expected]);
+    });
   });
   it.each([["", "Kinds of links"], ["/new", "New kind of link"], ["/ce42aa88-9a3f-46fd-be1f-720b5e12a7d8", "Kind of link"]])("names the kinds of links screen %s", (path, expected) => {
     expect(breadcrumbsForPath(`/knowledge/relation-kinds${path}`, new Map([["/knowledge", "Company knowledge"]])).at(-1)).toEqual({ label: expected });

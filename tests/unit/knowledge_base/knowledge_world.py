@@ -867,11 +867,12 @@ class MemoryStorage:
         for card in self.t["cards"].values():
             if card["base_id"] != base_id or card["published_revision"] is None:
                 continue
+            own = [row for (owner, _n), row in self.t["revisions"].items() if owner == card["id"]]
+            begun = {row["published_from"] for row in own}
             if any(
-                row["kind"] == "unpublish"
-                and row["snapshot_seq"] > snapshot_seq
-                and row["result"]["cards"][0]["card_id"] == card["id"]
-                for row in self.t["publications"]
+                (row["published_until"] or 0) > snapshot_seq
+                for row in own
+                if row["published_until"] not in begun
             ):
                 continue
             for (owner, _n), row in self.t["revisions"].items():
@@ -965,20 +966,24 @@ class MemoryStorage:
 
     def withdrawn(self, base_id):
         return [
-            {"id": c["id"], "card_key": c["card_key"], "title": self._card_row(c)["title"]}
+            {**self._card_row(c), "card_key": c["card_key"]}
             for c in self.t["cards"].values()
             if c["base_id"] == base_id and c["published_revision"] is None
         ]
 
     def insert_report(self, card_id, revision, message, reporter):
-        self.t["reports"].append({"card_id": card_id, "message": message, "reported_by": reporter})
+        report = {"card_id": card_id, "message": message, "reported_by": reporter}
+        self.t["reports"].append({"id": str(uuid.uuid4()), **report})
 
     def open_reports(self, account_id):
         return copy.deepcopy(self.t["reports"])
 
-    def resolve_reports(self, card_id, actor):
-        self.t["reports"] = [r for r in self.t["reports"] if r["card_id"] != card_id]
-        return 1
+    def resolve_reports(self, card_id, report_ids, actor):
+        before = self.t["reports"]
+        self.t["reports"] = [
+            r for r in before if r["card_id"] != card_id or r["id"] not in report_ids
+        ]
+        return len(before) - len(self.t["reports"])
 
     # original files; the real queries and the cleanup are tested on PostgreSQL
     def insert_file_object(self, artifact_id, account_id, base_id):

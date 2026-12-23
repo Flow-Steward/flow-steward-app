@@ -44,7 +44,7 @@ def _admin_caller(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(server_api_tool, "_caller_bearer", lambda: "caller-token")
     monkeypatch.setattr(
         "mcp.server.auth.middleware.auth_context.get_access_token",
-        lambda: SimpleNamespace(scopes=["admin:all"], token="caller-token"),
+        lambda: SimpleNamespace(scopes=["admin:all", "knowledge.publish"], token="caller-token"),
     )
 
 

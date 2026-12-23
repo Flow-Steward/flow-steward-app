@@ -32893,6 +32893,15 @@ msgstr "All types"
 msgid "react.knowledge.already_used"
 msgstr "Already used: {items}"
 
+msgid "react.knowledge.answer_filters"
+msgstr "Filters of this answer:"
+
+msgid "react.knowledge.answer_no_filters"
+msgstr "This answer used no filters."
+
+msgid "react.knowledge.answer_to"
+msgstr "Answer to “{question}”"
+
 msgid "react.knowledge.answers_question"
 msgstr "Answers the question: {question}"
 
@@ -33012,6 +33021,12 @@ msgstr "Published again since"
 
 msgid "react.knowledge.card_incomplete"
 msgstr "Not complete"
+
+msgid "react.knowledge.card_list"
+msgstr "List of cards"
+
+msgid "react.knowledge.card_list_detail"
+msgstr "Shows every card that fits the filters below. A question you ask above does not change it."
 
 msgid "react.knowledge.card_text"
 msgstr "Text"
@@ -33319,6 +33334,9 @@ msgstr "This knowledge base does not exist, or you do not have access to it."
 msgid "react.knowledge.error_card"
 msgstr "This card does not exist."
 
+msgid "react.knowledge.error_card_changed"
+msgstr "Someone published this card again after you opened it, so it was not deleted. Reload the page and look at it first."
+
 msgid "react.knowledge.error_cards_file"
 msgstr "This is not a file of prepared cards. Ask your assistant to prepare one: text with one card in each line."
 
@@ -33340,11 +33358,17 @@ msgstr "The draft has changed since you opened it. Reload the page and check it 
 msgid "react.knowledge.error_draft_closed"
 msgstr "This draft was already published or discarded."
 
+msgid "react.knowledge.error_draft_newer"
+msgstr "Someone changed this draft after you looked at it, so nothing was done. The page now shows the new version. Look at it and decide again."
+
 msgid "react.knowledge.error_file"
 msgstr "This document does not exist any more."
 
 msgid "react.knowledge.error_file_admins"
 msgstr "Only administrators can open this document."
+
+msgid "react.knowledge.error_file_changed"
+msgstr "Someone added a newer version of this document, so it was not deleted. Close this and look at it first."
 
 msgid "react.knowledge.error_file_close"
 msgstr "This base already has this document as “{name}”, and everybody who reads the base can open it. Ask an administrator to close it."
@@ -34476,6 +34500,9 @@ msgstr "Saving…"
 
 msgid "react.knowledge.search"
 msgstr "Search"
+
+msgid "react.knowledge.search_detail"
+msgstr "Finds the cards that answer your question."
 
 msgid "react.knowledge.search_inside"
 msgstr "Search only inside"

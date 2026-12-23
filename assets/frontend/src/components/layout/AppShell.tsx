@@ -56,6 +56,7 @@ import {
   buildProjectSectionNavigation,
   withKnowledge,
 } from "@/components/layout/project-section-navigation";
+import { useKnowledgeNames } from "@/pages/knowledge-base/crumb-names";
 import { fetchOperatorSections } from "@/pages/operator/api";
 import { queryKeys } from "@/lib/query/keys";
 import { AdvancedSearchDialog } from "@/components/search/advanced-search-dialog";
@@ -601,9 +602,10 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
     },
     [auth.session?.registered_pages, auth.session?.settings_pages, sidebarSections],
   );
+  const knowledgeNames = useKnowledgeNames(location.pathname);
   const breadcrumbs = useMemo(
-    () => breadcrumbsForPath(location.pathname, routeLabels, t),
-    [location.pathname, routeLabels, t],
+    () => breadcrumbsForPath(location.pathname, routeLabels, t, knowledgeNames),
+    [knowledgeNames, location.pathname, routeLabels, t],
   );
 
   const pendingApprovals = approvalJobs.length;

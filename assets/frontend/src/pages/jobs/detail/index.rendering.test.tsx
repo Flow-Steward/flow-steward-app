@@ -17,6 +17,7 @@ import {
   renderPage,
 } from "./index.test-helpers";
 import salesReport from "@/components/report/__fixtures__/sales-report-snapshot.json";
+import toolsReport from "@/components/report/__fixtures__/tools-report-snapshot.json";
 import { submitApprovalDecision } from "@/pages/jobs/detail/api";
 import { stringFromUnknownValue } from "@/lib/utils/unknown-values";
 
@@ -1100,6 +1101,20 @@ describe("workflow report output", () => {
     expect(within(panel).queryByText(/schema_version/)).not.toBeInTheDocument();
   });
 
+  it("shows a report the workflow did not select as a report too", async () => {
+    primeApi({
+      ...jobPayload({ status: "completed", execution_steps: [] }),
+      workflow_run: null,
+      workflow_result: { outputs: { tools: toolsReport, repository: "Hello-World" }, artifacts: {}, report_output: "" },
+    });
+    renderPage();
+    const panel = await screen.findByTestId("job-result-panel");
+    const report = within(panel).getByRole("region", { name: "Report" });
+    for (const name of ["Drills 3 €71.00", "Ladders 1 €18.00", "Saws 2 €64.00"]) expect(within(report).getByRole("row", { name })).toBeInTheDocument();
+    expect(within(panel).getByText("Hello-World")).toBeInTheDocument();
+    expect(within(panel).queryByText(/schema_version/)).not.toBeInTheDocument();
+  });
+
   it("shows no report when the selection names no output of this run", async () => {
     primeApi({
       ...jobPayload({ status: "completed", execution_steps: [] }),
@@ -1169,6 +1184,13 @@ describe("Approval Review public context parity", () => {
     expect(mockedFetchJobDefinition).toHaveBeenCalledWith("42");
     expect(within(body).queryByRole("textbox", { name: /destination/i })).not.toBeInTheDocument();
     expect(submitApprovalDecision).not.toHaveBeenCalled();
+  });
+
+  it.each(["raw", "canonical"])("shows a report to decide on with its rows in the %s Review consumer", async (mode) => {
+    primeReview(mode, JSON.stringify(toolsReport));
+    const body = await screen.findByTestId("job-review-workspace-body");
+    await waitFor(() => expect(within(body).getByRole("row", { name: "Drills 3 €71.00" })).toBeInTheDocument());
+    expect(body).not.toHaveTextContent("schema_version");
   });
 
   it.each(["raw", "canonical"])("keeps a public JSON array with arbitrary nested values in the %s Review consumer", async (mode) => {

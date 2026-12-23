@@ -13,7 +13,7 @@ from core.application.knowledge_base import publication
 from core.application.knowledge_base.bases import create_base, get_base, list_bases, update_base
 from core.application.knowledge_base.package_templates import list_templates
 from core.application.knowledge_base.packages import base_id_of, card_id_of
-from core.application.knowledge_base.queries import get_card
+from core.application.knowledge_base.queries import get_card, list_records
 from core.application.knowledge_base.search import search
 from core.application.knowledge_base.semantic import QueryVector, SemanticState
 from core.application.management.command_services import ExtensionBindingService
@@ -233,6 +233,36 @@ def _workflow(database) -> None:
             "jsonb_build_object('action', 'search', 'base_ids', jsonb_build_array(%s::text))))",
             (GUIDE,),
         )
+
+
+def test_a_text_the_publisher_took_back_does_not_return_on_the_next_page(
+    database, extensions
+) -> None:
+    first, second = "first-setup", "no-signal"
+    old = {first: card_file(), second: card_file("A wrong price.", title="No signal")}
+    more = {"other": card_file("Clean it.", title="Other care")}
+    _install(extensions, _package("2.0.0", base_files({**old, **more})))
+    page = list_records(database.session, ADMIN, GUIDE, limit=1)
+    following = lambda: [  # noqa: E731
+        (card["title"], card["revision"])
+        for card in list_records(
+            database.session, ADMIN, GUIDE, limit=9, cursor=page["next_cursor"]
+        )["cards"]
+    ]
+    before = following()
+    assert [title for title, _revision in before] == ["No signal", "Other care"]
+    # An edit in the same package does not hide its card.
+    edited = {"other": card_file("Clean it twice.", title="Other care")}
+    _install(extensions, _package("2.1.0", base_files({first: old[first], **edited})))
+    assert following() == before[1:]
+    again = {second: card_file("A right price.", title="No signal")}
+    _install(extensions, _package("2.2.0", base_files({first: old[first], **edited, **again})))
+    assert following() == before[1:]
+    fresh = list_records(database.session, ADMIN, GUIDE)["cards"]
+    assert [card["title"] for card in fresh] == ["First setup", "No signal", "Other care"]
+
+    plan = extensions.preview_extension_uninstall(EXTENSION_ID, scope=ADMIN)
+    extensions.uninstall_extension(EXTENSION_ID, scope=ADMIN, plan_revision=plan["revision"])
 
 
 def test_the_upgrade_makes_the_same_columns(database) -> None:

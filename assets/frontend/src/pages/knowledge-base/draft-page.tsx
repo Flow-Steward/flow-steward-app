@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { PageLoadingState } from "@/components/shared/page-loading-state";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth/useAuth";
+import type { I18nContextValue } from "@/lib/i18n/context";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { formatCalendarDay } from "@/lib/time/calendar-days";
 import { ignoreAsyncResult } from "@/lib/utils/async";
@@ -27,7 +28,7 @@ import { DraftFile } from "@/pages/knowledge-base/draft-file";
 import { GoneCards } from "@/pages/knowledge-base/gone-cards";
 import { FieldCell } from "@/pages/knowledge-base/card-fields";
 import { toFormValues } from "@/pages/knowledge-base/card-values";
-import { authorName, basePath, errorText, noticeLabel } from "@/pages/knowledge-base/labels";
+import { authorName, basePath, errorCode, errorText, noticeLabel } from "@/pages/knowledge-base/labels";
 import { Proposals } from "@/pages/knowledge-base/proposals";
 import type { NewCardState } from "@/pages/knowledge-base/review";
 import { useEditorBase } from "@/pages/knowledge-base/use-editor-base";
@@ -61,10 +62,17 @@ function CardState({ card }: Readonly<{ card: DraftCard }>) {
   return <DsBadge>{t("react.knowledge.change_none", "No changes")}</DsBadge>;
 }
 
-function ReturnDialog({ draft, onClose, onReturned }: Readonly<{ draft: Draft; onClose: () => void; onReturned: () => Promise<void> }>) {
+/** Why an answer about the draft was refused. The page has loaded the newer version by then. */
+function draftErrorText(error: unknown, t: I18nContextValue["t"]): string {
+  return errorCode(error) === "knowledge_draft_changed"
+    ? t("react.knowledge.error_draft_newer", "Someone changed this draft after you looked at it, so nothing was done. The page now shows the new version. Look at it and decide again.")
+    : errorText(error, t);
+}
+
+function ReturnDialog({ draft, revision, onClose, onFailed, onReturned }: Readonly<{ draft: Draft; revision: number; onClose: () => void; onFailed: (error: unknown) => unknown; onReturned: () => Promise<void> }>) {
   const { t } = useI18n();
   const [comment, setComment] = useState("");
-  const send = useMutation({ mutationFn: () => returnDraft(draft.base_id, draft.id, draft.revision, comment), onSuccess: onReturned });
+  const send = useMutation({ mutationFn: () => returnDraft(draft.base_id, draft.id, revision, comment), onSuccess: onReturned, onError: onFailed });
   const label = t("react.knowledge.return_comment", "What should the author change?");
   return (
     <DsDialog
@@ -85,7 +93,7 @@ function ReturnDialog({ draft, onClose, onReturned }: Readonly<{ draft: Draft; o
         <span className="fs-field-label">{label}</span>
         <textarea className="fs-textarea" maxLength={2000} onChange={(event) => setComment(event.target.value)} value={comment} />
       </label>
-      {send.isError ? <DsAlert title={errorText(send.error, t)} tone="danger" /> : null}
+      {send.isError ? <DsAlert title={draftErrorText(send.error, t)} tone="danger" /> : null}
     </DsDialog>
   );
 }
@@ -102,7 +110,9 @@ export function KnowledgeDraftPage() {
   const [editing, setEditing] = useState("");
   const [unsaved, setUnsaved] = useState(false);
   const [closing, setClosing] = useState(false);
-  const [asking, setAsking] = useState<"return" | "discard" | "older" | null>(null);
+  // What is asked, about the version on the page at that moment. The page may load a newer one
+  // behind the question, and the answer must not be about cards nobody looked at.
+  const [asking, setAsking] = useState<{ what: "return" | "discard" | "older"; revision: number } | null>(null);
   const query = useInfiniteQuery({
     queryKey: ["knowledge", "base", baseId, "draft", draftId],
     queryFn: ({ pageParam }) => fetchDraft(baseId, draftId, pageParam),
@@ -117,13 +127,22 @@ export function KnowledgeDraftPage() {
   };
   const draft = query.data?.pages[0];
   const revision = draft?.revision ?? 0;
-  const publish = useMutation({ mutationFn: (olderConfirmed: boolean) => publishDraft(baseId, draftId, revision, olderConfirmed), onSuccess: leave });
-  const submit = useMutation({ mutationFn: () => submitDraft(baseId, draftId, revision), onSuccess: leave });
-  const discard = useMutation({ mutationFn: () => discardDraft(baseId, draftId), onSuccess: leave });
+  // The question stays with the reason, and the page behind it already shows the new state.
+  const showNewer = (error: unknown) => (errorCode(error) === "knowledge_draft_changed" ? query.refetch() : undefined);
+  const ask = (what: "return" | "discard" | "older") => setAsking({ what, revision });
+  const close = () => {
+    setAsking(null);
+    discard.reset();
+    publish.reset();
+  };
+  const publish = useMutation({ mutationFn: (olderConfirmed: boolean) => publishDraft(baseId, draftId, olderConfirmed ? (asking?.revision ?? revision) : revision, olderConfirmed), onSuccess: leave, onError: showNewer });
+  const submit = useMutation({ mutationFn: () => submitDraft(baseId, draftId, revision), onSuccess: leave, onError: showNewer });
+  const discard = useMutation({ mutationFn: () => discardDraft(baseId, draftId, asking?.revision ?? revision), onSuccess: leave, onError: showNewer });
   const remove = useMutation({
     mutationFn: (cardId: string) => removeDraftCard(baseId, draftId, revision, cardId),
     // Without its last card a draft of a workflow is closed.
     onSuccess: ({ status }) => (status === "discarded" ? leave() : query.refetch()),
+    onError: showNewer,
   });
   if (query.isPending || editor.pending) return <PageLoadingState label={t("react.knowledge.loading_draft", "Opening the draft")} />;
   if (!draft || !editor.base) {
@@ -176,12 +195,12 @@ export function KnowledgeDraftPage() {
         action={
           <span className="fs-knowledge-actions">
             <Button asChild variant="secondary"><Link to={basePath(baseId)}>{t("react.knowledge.open_base", "Open the knowledge base")}</Link></Button>
-            <Button onClick={() => setAsking("discard")} type="button" variant="ghost-danger">{t("react.knowledge.discard", "Discard draft")}</Button>
+            <Button onClick={() => ask("discard")} type="button" variant="ghost-danger">{t("react.knowledge.discard", "Discard draft")}</Button>
             {draft.can_publish && draft.status === "submitted" && draft.author !== username && draft.arrived_via !== "workflow" ? (
-              <Button onClick={() => setAsking("return")} type="button" variant="secondary">{t("react.knowledge.return", "Return")}</Button>
+              <Button onClick={() => ask("return")} type="button" variant="secondary">{t("react.knowledge.return", "Return")}</Button>
             ) : null}
             {!single && !card && draft.can_publish ? (
-              <Button busy={publish.isPending} busyLabel={t("react.knowledge.publishing", "Publishing…")} disabled={waits || !(draft.card_count || goneCount)} onClick={() => (batch?.older_cards ? setAsking("older") : publish.mutate(false))} type="button">
+              <Button busy={publish.isPending} busyLabel={t("react.knowledge.publishing", "Publishing…")} disabled={waits || !(draft.card_count || goneCount)} onClick={() => (batch?.older_cards ? ask("older") : publish.mutate(false))} type="button">
                 {goneCount || draft.card_count === 1 ? t("react.knowledge.publish", "Publish") : t("react.knowledge.publish_all", "Publish {count} cards", { count: draft.card_count })}
               </Button>
             ) : null}
@@ -195,7 +214,7 @@ export function KnowledgeDraftPage() {
         title={title}
       />
       {draft.comment ? <DsAlert title={t("react.knowledge.returned_with", "The administrator returned this draft")} tone="warning">{draft.comment}</DsAlert> : null}
-      {failure ? <DsAlert title={errorText(failure, t)} tone="danger" /> : null}
+      {failure ? <DsAlert title={draftErrorText(failure, t)} tone="danger" /> : null}
       <GoneCards draft={draft} />
       <Proposals base={editor.base} draft={draft} onDecided={() => query.refetch()} unsaved={unsaved} />
       {card ? (
@@ -244,12 +263,12 @@ export function KnowledgeDraftPage() {
         confirmLabel={t("react.knowledge.publish_older", "Publish older data")}
         confirmTone="primary"
         consequence={t("react.knowledge.publish_older_consequence", "The file is from {date}. Cards that were changed after that: {count}. They get the values of the file.", { date: batch ? formatCalendarDay(batch.exported_on) : "", count: batch?.older_cards ?? 0 })}
-        error={publish.isError ? errorText(publish.error, t) : ""}
+        error={publish.isError ? draftErrorText(publish.error, t) : ""}
         eyebrow={draft.base_name}
         irreversible={false}
-        onCancel={() => setAsking(null)}
+        onCancel={close}
         onConfirm={() => publish.mutate(true)}
-        open={asking === "older"}
+        open={asking?.what === "older"}
         pending={publish.isPending}
         pendingLabel={t("react.knowledge.publishing", "Publishing…")}
         title={t("react.knowledge.publish_older_question", "Is the older file right?")}
@@ -266,15 +285,15 @@ export function KnowledgeDraftPage() {
         open={closing}
         title={t("react.knowledge.leave_title", "Leave without saving?")}
       />
-      {asking === "return" ? <ReturnDialog draft={draft} onClose={() => setAsking(null)} onReturned={leave} /> : null}
+      {asking?.what === "return" ? <ReturnDialog draft={draft} onClose={close} onFailed={showNewer} onReturned={leave} revision={asking.revision} /> : null}
       <ConfirmActionDialog
         confirmLabel={t("react.knowledge.discard", "Discard draft")}
         consequence={t("react.knowledge.discard_consequence", "What is written in this draft is lost. Published cards do not change.")}
-        error={discard.isError ? errorText(discard.error, t) : ""}
+        error={discard.isError ? draftErrorText(discard.error, t) : ""}
         eyebrow={draft.base_name}
-        onCancel={() => setAsking(null)}
+        onCancel={close}
         onConfirm={() => discard.mutate()}
-        open={asking === "discard"}
+        open={asking?.what === "discard"}
         pending={discard.isPending}
         pendingLabel={t("react.knowledge.discarding", "Discarding…")}
         title={t("react.knowledge.discard_question", "Discard this draft?")}

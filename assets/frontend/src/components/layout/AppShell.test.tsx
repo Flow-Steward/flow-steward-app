@@ -131,14 +131,11 @@ function mockAuthenticatedSession({
   });
 }
 
-async function renderShell(initialEntry = "/") {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: false,
-      },
-    },
-  });
+function createQueryClient() {
+  return new QueryClient({ defaultOptions: { queries: { retry: false } } });
+}
+
+async function renderShell(initialEntry = "/", queryClient = createQueryClient()) {
   const view = render(
     createElement(
       QueryClientProvider,
@@ -922,6 +919,20 @@ describe("AppShell", () => {
     expect(
       screen.getByRole("navigation", { name: "Breadcrumb" }),
     ).toHaveTextContent("Custom Model Providers");
+  });
+
+  it("names the knowledge base and the card once their page has loaded them", async () => {
+    mockAuthenticatedSession({ switchAccount: vi.fn(async () => undefined) });
+    const client = createQueryClient();
+    await renderShell("/knowledge/b1/cards/c1", client);
+    const path = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(within(path).getByRole("link", { name: "Knowledge base" })).toHaveAttribute("href", "/knowledge/b1");
+    act(() => {
+      client.setQueryData(["knowledge", "base", "b1", "card", "c1", ""], { title: "Trakai weekend", base_name: "Day trips" });
+    });
+    await waitFor(() => expect(within(path).getByRole("link", { name: "Day trips" })).toHaveAttribute("href", "/knowledge/b1"));
+    expect(within(path).getByText("Trakai weekend")).toHaveAttribute("aria-current", "page");
+    expect(within(path).queryByText("Card")).not.toBeInTheDocument();
   });
 
   it("uses the breakpoint rail default and persists an explicit toggle", async () => {

@@ -269,6 +269,10 @@ export function errorText(error: unknown, t: Translate): string {
       return t("react.knowledge.error_draft_closed", "This draft was already published or discarded.");
     case "knowledge_draft_changed":
       return t("react.knowledge.error_draft_changed", "The draft has changed since you opened it. Reload the page and check it again.");
+    case "knowledge_card_changed":
+      return t("react.knowledge.error_card_changed", "Someone published this card again after you opened it, so it was not deleted. Reload the page and look at it first.");
+    case "knowledge_file_changed":
+      return t("react.knowledge.error_file_changed", "Someone added a newer version of this document, so it was not deleted. Close this and look at it first.");
     case "knowledge_card_conflict":
       return t("react.knowledge.error_conflict", "Someone published another version while you were editing. Check the differences and publish again.");
     case "knowledge_card_incomplete":

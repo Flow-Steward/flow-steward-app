@@ -83,7 +83,9 @@ def test_from_an_empty_account_to_a_published_card(call) -> None:
     assert [row["id"] for row in call("anna", "GET", "/review")["drafts"]] == [draft["draft_id"]]
     refused = call("anna", "POST", f"{where}/publish", {"expected_revision": 1}, 400)
     assert refused["code"] == "knowledge_card_incomplete"
-    call("anna", "POST", f"{where}/return", {"comment": "Describe the rule"})
+    call(
+        "anna", "POST", f"{where}/return", {"comment": "Describe the rule", "expected_revision": 1}
+    )
     [mine] = call("oleg", "GET", f"/{base}/drafts")["drafts"]
     assert (mine["status"], mine["comment"]) == ("returned", "Describe the rule")
     card = {"title": "Pets", "description": "Dogs stay free"}
@@ -94,6 +96,27 @@ def test_from_an_empty_account_to_a_published_card(call) -> None:
     found = call("vera", "POST", "/search", {"query": "dogs"})
     assert (found["status"], found["warnings"][0]["code"]) == ("found", "semantic_off")
     assert "people" not in repr(call("vera", "GET", "")["people"])
+
+
+def test_a_removal_names_what_the_person_saw(call) -> None:
+    base = call("anna", "POST", "", {"name": "Services", "audience": "all_employees"})["id"]
+    draft = call("oleg", "POST", f"/{base}/drafts", {"cards": [{"title": "Pets"}]})["draft_id"]
+    where = f"/{base}/drafts/{draft}"
+    more = {"draft_id": draft, "expected_revision": 1, "cards": [{"title": "An hour of work"}]}
+    call("oleg", "POST", f"/{base}/drafts", more)
+    call("anna", "POST", f"{where}/discard", expect=422)
+    refused = call("anna", "POST", f"{where}/discard", {"expected_revision": 1}, 409)
+    assert (refused["code"], refused["revision"]) == ("knowledge_draft_changed", 2)
+    assert call("oleg", "GET", where)["card_count"] == 2
+    call("anna", "POST", f"{where}/discard", {"expected_revision": 2})
+
+    done = call("anna", "POST", f"/{base}/publish", {"cards": [{"title": "A", "description": "B"}]})
+    card = f"/{base}/cards/{done['cards'][0]['card_id']}"
+    call("anna", "DELETE", card, expect=422)
+    assert call("anna", "DELETE", f"{card}?revision=7", expect=409)["code"] == (
+        "knowledge_card_changed"
+    )
+    call("anna", "DELETE", f"{card}?revision=1")
 
 
 def test_a_viewer_reads_and_reports_but_changes_nothing(call) -> None:
@@ -110,8 +133,8 @@ def test_a_viewer_reads_and_reports_but_changes_nothing(call) -> None:
         ("POST", f"/{base}/publish", {"cards": [card]}),
         ("POST", f"/{base}/drafts", {"cards": [card]}),
         ("POST", f"/{base}/cards/{card_id}/unpublish", None),
-        ("DELETE", f"/{base}/cards/{card_id}", None),
-        ("DELETE", f"/{base}/cards/{card_id}/report", None),
+        ("DELETE", f"/{base}/cards/{card_id}?revision=1", None),
+        ("DELETE", f"/{base}/cards/{card_id}/report?report={card_id}", None),
         ("GET", "/review", None),
         ("GET", "/unanswered", None),
         ("GET", f"/{base}/cards?withdrawn=true", None),
@@ -120,7 +143,12 @@ def test_a_viewer_reads_and_reports_but_changes_nothing(call) -> None:
     call("vera", "POST", f"/{base}/cards/{card_id}/report", {"message": "Cats too"})
     [report] = call("anna", "GET", "/review")["reports"]
     assert (report["message"], report["reported_by"]) == ("Cats too", "vera")
-    call("anna", "DELETE", f"/{base}/cards/{card_id}/report")
+    call("vera", "POST", f"/{base}/cards/{card_id}/report", {"message": "And birds"})
+    call("anna", "DELETE", f"/{base}/cards/{card_id}/report", expect=422)
+    call("anna", "DELETE", f"/{base}/cards/{card_id}/report?report={report['id']}")
+    [later] = call("anna", "GET", "/review")["reports"]
+    assert later["message"] == "And birds"
+    call("anna", "DELETE", f"/{base}/cards/{card_id}/report?report={later['id']}")
     assert call("anna", "GET", "/review")["reports"] == []
 
 
@@ -220,7 +248,7 @@ def test_a_proposed_kind_is_confirmed_with_its_draft(call) -> None:
     draft = call("oleg", "POST", f"/{base}/drafts", body)
     [proposal] = draft["proposals"]["relation_kinds"]
     path = f"/{base}/drafts/{draft['draft_id']}/relation-kinds/{proposal['kind']}"
-    call("oleg", "POST", path, {}, 403)
+    call("oleg", "POST", path, {"expected_revision": 1}, 403)
     call("anna", "POST", path, {"expected_revision": 1})
     names = [kind["name"] for kind in call("vera", "GET", "/relation-kinds")["kinds"]]
     assert names[-1] == "Suits"
@@ -236,7 +264,7 @@ def test_a_proposed_type_is_confirmed_with_its_draft(call) -> None:
     draft = call("oleg", "POST", f"/{base}/drafts", body)
     [proposal] = draft["proposals"]["types"]
     path = f"/{base}/drafts/{draft['draft_id']}/types/{proposal['type_id']}"
-    call("oleg", "POST", path, {}, 403)
+    call("oleg", "POST", path, {"expected_revision": 1}, 403)
     call("anna", "POST", path, {"expected_revision": 1})
     assert [item["name"] for item in call("vera", "GET", f"/{base}")["types"]] == ["Tour"]
 
@@ -374,7 +402,7 @@ def test_every_change_of_a_publishers_base_is_refused_to_everyone(world, call) -
         ("POST", f"/{base}/types", {"name": "Mine"}),
         ("POST", f"{card}/unpublish", None),
         ("POST", f"{card}/restore", {"revision": 1}),
-        ("DELETE", card, None),
+        ("DELETE", f"{card}?revision=1", None),
         ("DELETE", f"/{base}", None),
         ("PUT", f"/{base}/workflow-access", {"read": True, "update": True}),
     ):

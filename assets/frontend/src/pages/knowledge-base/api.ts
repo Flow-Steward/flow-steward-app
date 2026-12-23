@@ -626,18 +626,21 @@ export function fetchCards(baseId: string, filters: Record<string, string | stri
   return fetchJson<CardPage>(`${ROOT}${of(baseId)}/cards?${query}`);
 }
 export const fetchWithdrawn = (baseId: string) =>
-  fetchJson<{ cards: { card_id: string; card_key: string; title: string }[] }>(`${ROOT}${of(baseId)}/cards?withdrawn=true`);
+  fetchJson<{ cards: { card_id: string; card_key: string; title: string; revision: number }[] }>(`${ROOT}${of(baseId)}/cards?withdrawn=true`);
 export const fetchCard = (baseId: string, cardId: string, revision = "") =>
   fetchJson<CardView>(`${ROOT}${ofCard(baseId, cardId)}${revision ? `?revision=${encodeURIComponent(revision)}` : ""}`);
 export const fetchHistory = (baseId: string, cardId: string) => fetchJson<CardHistory>(`${ROOT}${ofCard(baseId, cardId)}/revisions`);
 export const reportCard = (baseId: string, cardId: string, message: string) =>
   send<unknown>("POST", `${ofCard(baseId, cardId)}/report`, { message });
-export const resolveReports = (baseId: string, cardId: string) => send<unknown>("DELETE", `${ofCard(baseId, cardId)}/report`);
+/** Closes the reports the person read; one that came since stays. */
+export const resolveReports = (baseId: string, cardId: string, reports: string[]) =>
+  send<unknown>("DELETE", `${ofCard(baseId, cardId)}/report?${new URLSearchParams(reports.map((id) => ["report", id]))}`);
 export const unpublishCard = (baseId: string, cardId: string) => send<unknown>("POST", `${ofCard(baseId, cardId)}/unpublish`);
 export const restoreCard = (baseId: string, cardId: string, revision?: number) =>
   send<unknown>("POST", `${ofCard(baseId, cardId)}/restore`, { revision: revision ?? null });
-export const eraseCard = (baseId: string, cardId: string, withFiles = false) =>
-  send<unknown>("DELETE", `${ofCard(baseId, cardId)}${withFiles ? "?with_files=true" : ""}`);
+/** `revision` is the last one the person saw; a text published since is not erased unseen. */
+export const eraseCard = (baseId: string, cardId: string, revision: number, withFiles = false) =>
+  send<unknown>("DELETE", `${ofCard(baseId, cardId)}?revision=${revision}${withFiles ? "&with_files=true" : ""}`);
 
 const ofFile = (baseId: string, fileId: string) => `${of(baseId)}/files/${encodeURIComponent(fileId)}`;
 export const fetchFiles = (baseId: string) => fetchJson<FilesView>(`${ROOT}${of(baseId)}/files`);
@@ -653,7 +656,8 @@ export function addFile(baseId: string, input: NewFileInput): Promise<StoredFile
   return fetchJson<StoredFile>(`${ROOT}${of(baseId)}/files`, { method: "POST", body });
 }
 export const setFileAccess = (baseId: string, fileId: string, adminsOnly: boolean) => send<unknown>("PATCH", ofFile(baseId, fileId), { admins_only: adminsOnly });
-export const deleteFile = (baseId: string, fileId: string) => send<unknown>("DELETE", ofFile(baseId, fileId));
+/** `version` is the latest one the person saw; a newer one is not lost unseen. */
+export const deleteFile = (baseId: string, fileId: string, version: number) => send<unknown>("DELETE", `${ofFile(baseId, fileId)}?version=${version}`);
 /** The documents of one card, and how many other cards need each of them. */
 export const fetchCardFiles = (baseId: string, cardId: string) =>
   fetchJson<{ files: { file_id: string; name: string; other_cards: number }[] }>(`${ROOT}${ofCard(baseId, cardId)}/files`);
@@ -687,7 +691,9 @@ export const leaveOutLines = (baseId: string, draftId: string, revision: number,
   send<unknown>("POST", `${ofDraft(baseId, draftId)}/leave-out`, { lines, expected_revision: revision });
 export const submitDraft = (baseId: string, draftId: string, revision: number) =>
   send<unknown>("POST", `${ofDraft(baseId, draftId)}/submit`, { expected_revision: revision });
-export const discardDraft = (baseId: string, draftId: string) => send<unknown>("POST", `${ofDraft(baseId, draftId)}/discard`);
+/** Throws away the version the person looked at, and never one written since. */
+export const discardDraft = (baseId: string, draftId: string, revision: number) =>
+  send<unknown>("POST", `${ofDraft(baseId, draftId)}/discard`, { expected_revision: revision });
 export const returnDraft = (baseId: string, draftId: string, revision: number, comment: string) =>
   send<unknown>("POST", `${ofDraft(baseId, draftId)}/return`, { expected_revision: revision, comment });
 export const removeDraftCard = (baseId: string, draftId: string, revision: number, cardId: string) =>

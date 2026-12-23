@@ -7,7 +7,7 @@ import pytest
 
 from core.application.extensions.artifact_dataset_plane_v2 import ArtifactDatasetPlane
 from core.application.extensions.artifact_storage import create_storage_adapter
-from core.application.knowledge_base.drafts import discard_draft, remove_from_draft
+from core.application.knowledge_base.drafts import remove_from_draft
 from core.application.knowledge_base.publication import publish, publish_cards, unpublish
 from core.application.knowledge_base.queries import get_card
 from core.application.orchestration import knowledge_base_step_runtime as runtime
@@ -205,7 +205,7 @@ def test_a_finished_draft_keeps_no_list_of_its_records(source: Source) -> None:
     source.publishes = False
     source.rows[0] = hotel(1, price_eur=5)
     discarded = source.run()["draft_id"]
-    discard_draft(source.world.session, ADMIN, source.base, discarded)
+    source.discard(discarded)
     drafts = source.world.storage.t["drafts"]
     assert drafts[published]["sync_jsonb"] == drafts[discarded]["sync_jsonb"] == {}
 

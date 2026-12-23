@@ -117,7 +117,9 @@ export function KnowledgeCardPage() {
   const queryClient = useQueryClient();
   const permissions = usePermissions();
   const opensWorkflows = useHasCapability("read_registry");
-  const [dialog, setDialog] = useState<"report" | "unpublish" | "erase" | null>(null);
+  const [dialog, setDialog] = useState<"report" | "unpublish" | null>(null);
+  // The version on the page when the question was asked, not one loaded behind it.
+  const [erasing, setErasing] = useState<number | null>(null);
   const [message, setMessage] = useState("");
   const query = useQuery({
     queryKey: ["knowledge", "base", baseId, "card", cardId, revision],
@@ -133,7 +135,7 @@ export function KnowledgeCardPage() {
     await queryClient.invalidateQueries({ queryKey: ["knowledge"] });
   };
   const unpublish = useMutation({ mutationFn: () => unpublishCard(baseId, cardId), onSuccess: leave });
-  const erase = useMutation({ mutationFn: (withFiles: boolean) => eraseCard(baseId, cardId, withFiles), onSuccess: leave });
+  const erase = useMutation({ mutationFn: (withFiles: boolean) => eraseCard(baseId, cardId, erasing ?? 0, withFiles), onSuccess: leave });
   if (query.isPending || (typed && base.isPending)) return <PageLoadingState label={t("react.knowledge.loading_card", "Opening the card")} />;
   const card = query.data;
   if (!card || card.status === "replaced") {
@@ -171,7 +173,7 @@ export function KnowledgeCardPage() {
             {mayEdit && !readOnly ? (
               <Button asChild><Link to={`${cardPath(baseId, cardId)}/edit`}>{t("react.knowledge.edit", "Edit")}</Link></Button>
             ) : null}
-            {permissions.has("knowledge.manage") ? <CardMenu card={card} readOnly={readOnly} onErase={() => setDialog("erase")} onUnpublish={() => setDialog("unpublish")} /> : null}
+            {permissions.has("knowledge.manage") ? <CardMenu card={card} readOnly={readOnly} onErase={() => setErasing(card.revision)} onUnpublish={() => setDialog("unpublish")} /> : null}
           </span>
         }
         description={t("react.knowledge.published_on", "Published {date}, version {revision}", { date: formatUserDateTime(card.published_at, timezone), revision: card.revision })}
@@ -240,11 +242,14 @@ export function KnowledgeCardPage() {
       />
       <EraseCardDialog
         error={erase.isError ? errorText(erase.error, t) : ""}
-        onCancel={() => setDialog(null)}
+        onCancel={() => {
+          setErasing(null);
+          erase.reset();
+        }}
         onConfirm={(withFiles) => erase.mutate(withFiles)}
         pending={erase.isPending}
-        target={dialog === "erase" ? { baseId, cardId } : null}
-        title={dialog === "erase" ? card.title : null}
+        target={erasing === null ? null : { baseId, cardId }}
+        title={erasing === null ? null : card.title}
       />
     </PageContainer>
   );

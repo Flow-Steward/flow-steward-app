@@ -2,7 +2,7 @@ import type { DrawerGeometry } from "@/components/shared/design-system-overlays"
 import { JobDecisionActor, JobDecisionEntries } from "./job-decision-entries";
 import { decisionForStep } from "./job-detail-view-model";
 import { StepInspectorPanel } from "./job-step-inspector-panel";
-import { ReadableDataFields, ReadableFileList } from "./readable-data-fields";
+import { ReadableDataFields, ReadableFileList, ResultDataFields } from "./readable-data-fields";
 import { usageAgentLabel } from "./job-usage-label";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { fallbackContext, type I18nContextValue } from "@/lib/i18n/context";
@@ -428,7 +428,7 @@ function JobResultCard({ detail, executionSteps }: Readonly<JobDetailPrimaryCont
           <ReportView labels={reportLabels} report={report.value} />
         </section>
       ) : null}
-      {Object.keys(fields).length ? <ReadableDataFields value={fields} /> : null}
+      {Object.keys(fields).length ? <ResultDataFields value={fields} /> : null}
       {hasArtifacts ? (
         <section aria-label={t("react.workflows.final_artifacts", "Final artifacts")} className="mt-3 space-y-2">
           <h3 className="text-sm font-semibold fs-ink-primary">{t("react.workflows.final_artifacts", "Final artifacts")}</h3>

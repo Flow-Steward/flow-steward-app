@@ -5,10 +5,10 @@ import { CatalogFact } from "@/components/shared/catalog-browse";
 import { DsAlert, DsSelect } from "@/components/shared/design-system";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/useI18n";
-import { fetchCards, type CardView, type ComputedLinks, type KnowledgeBaseDetail, type LinkedCard, type LinkedTo } from "@/pages/knowledge-base/api";
+import type { CardView, ComputedLinks, KnowledgeBaseDetail, LinkedCard, LinkedTo } from "@/pages/knowledge-base/api";
 import { formatUserDateTime, useUserTimezone } from "@/lib/time/user-timezone";
 import { relationLabel } from "@/pages/knowledge-base/labels";
-import { ANY_LINK, linkChoices, linkSteps, linkedPath } from "@/pages/knowledge-base/linked-to";
+import { ANY_LINK, linkChoices, linkedCardQuery, linkSteps, linkedPath } from "@/pages/knowledge-base/linked-to";
 
 /** What the company's data links to a card, with how often and when it was counted. */
 function CountedLinks({ card, group }: Readonly<{ card: CardView; group: ComputedLinks }>) {
@@ -81,11 +81,7 @@ export function LinkedCards({ card }: Readonly<{ card: CardView }>) {
 /** Which links the list and the search of a base follow, and from which card. */
 export function LinkedCondition({ base, linked, onChange }: Readonly<{ base: KnowledgeBaseDetail; linked: LinkedTo; onChange: (linked: LinkedTo | null) => void }>) {
   const { t } = useI18n();
-  const query = useQuery({
-    queryKey: ["knowledge", "base", base.id, "linked-to", linked.card_id],
-    queryFn: () => fetchCards(base.id, { linked_to: linked.card_id, limit: "1" }),
-    retry: false,
-  });
+  const query = useQuery(linkedCardQuery(base.id, linked));
   const clear = <Button onClick={() => onChange(null)} size="sm" type="button" variant="secondary">{t("react.knowledge.show_all_cards", "Show all cards")}</Button>;
   if (query.isError) {
     return <DsAlert title={t("react.knowledge.linked_gone", "The card these links start from is not available")} tone="warning">{clear}</DsAlert>;

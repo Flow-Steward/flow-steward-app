@@ -10,7 +10,7 @@ import pytest
 from core.application.knowledge_base import postgres, semantic
 from core.application.knowledge_base.bases import create_base
 from core.application.knowledge_base.publication import publish_cards, restore
-from core.application.knowledge_base.queries import get_card
+from core.application.knowledge_base.queries import get_card, list_records
 from core.application.knowledge_base.removal import erase_card
 from core.application.knowledge_base.search import search
 from core.application.knowledge_base.semantic import QueryVector, SemanticState
@@ -126,6 +126,36 @@ def test_gone_and_back(database, source: Source) -> None:
     erase_card(database.session, ADMIN, source.base, erased)
     source.run()
     assert source.card_id("Hotel 1") != erased
+
+
+def test_a_text_the_source_took_back_does_not_return_on_the_next_page(
+    database, source: Source
+) -> None:
+    """An open list keeps its moment, but not what was withdrawn since, also when the
+    withdrawal is one of many changes of a publication and the record came back."""
+    source.run()
+    page = list_records(database.session, ADMIN, source.base, limit=1)
+    following = lambda: {  # noqa: E731
+        card["title"]: card["fields"]["price"]
+        for card in list_records(
+            database.session, ADMIN, source.base, limit=50, cursor=page["next_cursor"]
+        )["cards"]
+    }
+    before = following()
+    assert {"Hotel 5", "Hotel 6"} <= set(before) and len(before) == 9
+
+    lost = source.rows.pop(4)
+    source.rows[4] = hotel(6, price_eur=500)
+    done = source.run()
+    assert (done["counts"]["unpublished"], done["counts"]["changed"]) == (1, 1)
+    # An ordinary edit in the same publication does not hide its card.
+    without = {title: price for title, price in before.items() if title != "Hotel 5"}
+    assert following() == without
+
+    source.rows.append({**lost, "price_eur": 700})
+    source.run()
+    assert source.cards()["Hotel 5"]["fields"]["price"] == 700
+    assert following() == without
 
 
 def test_a_broken_source_leaves_one_draft(database, source: Source) -> None:

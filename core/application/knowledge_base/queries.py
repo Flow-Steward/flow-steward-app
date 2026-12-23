@@ -395,7 +395,12 @@ def list_withdrawn(
         open_base(storage, scope, base_id, Action.MANAGE)
         rows = storage.withdrawn(base_id)
     return [
-        {"card_id": row["id"], "card_key": row["card_key"], "title": row["title"] or ""}
+        {
+            "card_id": row["id"],
+            "card_key": row["card_key"],
+            "title": row["title"] or "",
+            "revision": row["last_revision"],
+        }
         for row in rows
     ]
 

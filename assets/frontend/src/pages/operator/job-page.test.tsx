@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 
+import toolsReport from "@/components/report/__fixtures__/tools-report-snapshot.json";
 import { useHasCapability } from "@/lib/auth/capabilities";
 import { fetchArrayBuffer, fetchJson } from "@/lib/http/client";
 import { HttpError } from "@/lib/http/errors";
@@ -25,6 +26,16 @@ vi.mock("@/pages/jobs/detail", () => ({
 }));
 
 const mockedFetchJson = vi.mocked(fetchJson);
+
+/** What the workflow contract says about a report: of its parts, only the summary. */
+const REPORT_SCHEMA = { title: "Flow Steward ReportSnapshot v1", type: "object", properties: { summary_text: { type: "string" } } };
+
+function expectReportRows(region: HTMLElement) {
+  expect(within(region).getByRole("heading", { name: "Tools brought back, by group" })).toBeVisible();
+  const rows = within(within(region).getByRole("table")).getAllByRole("row").map((row) => within(row).queryAllByRole("cell").map((cell) => cell.textContent));
+  expect(rows.slice(1).map((row) => row.join(" "))).toEqual(["Drills 3 €71.00", "Ladders 1 €18.00", "Saws 2 €64.00"]);
+  expect(region).not.toHaveTextContent("ReportSnapshot");
+}
 
 const FIELDS: ReviewField[] = [
   { name: "supplier", label: "Supplier", type: "string", required: true, editable: true },
@@ -483,6 +494,16 @@ describe("OperatorJobPage review", () => {
     expect(reads.every((url) => url.searchParams.get("project_id") === "p1" && url.searchParams.get("workflow_id") === "wf.contracts")).toBe(true);
     await waitFor(() => expect(document.head.querySelector('link[rel="prefetch"][href="/api/jobs/j4-child/artifacts/art-1/preview"]')).not.toBeNull());
   });
+
+  it("shows a report under review with every row, not as fields to fill in", async () => {
+    const waiting = review("j3");
+    const gate = waiting.gate!;
+    const field: ReviewField = { name: "report", label: "Count to check", type: "object", editable: true, properties: [{ name: "summary_text", type: "string" }] } as unknown as ReviewField;
+    reviews = { j3: { ...waiting, gate: { ...gate, review: { ...gate.review!, fields: [...FIELDS, field], values: { ...gate.review!.values, report: toolsReport } } } } };
+    renderPage();
+    expectReportRows(await screen.findByRole("region", { name: "Count to check" }));
+    expect(screen.queryByDisplayValue(/Hires returned in the month/)).not.toBeInTheDocument();
+  });
 });
 
 describe("OperatorJobPage finished job", () => {
@@ -596,6 +617,60 @@ describe("OperatorJobPage finished job", () => {
 
     expect(screen.queryByTestId("job-detail")).not.toBeInTheDocument();
     expect(screen.queryByTestId("operator-job-details-link")).not.toBeInTheDocument();
+  });
+
+  it("shows a report with every row, and nothing of a hidden one", async () => {
+    const whole = finished();
+    const section = {
+      ...withForm,
+      operator: {
+        ...withForm.operator,
+        settings: { published: true, result: { fields: { costs: { hidden: true }, internal: { hidden: true } } } },
+        output_schema: { properties: { report: REPORT_SCHEMA, costs: REPORT_SCHEMA, internal: { type: "string" }, supplier: { title: "Supplier" } } },
+      },
+    } as unknown as OperatorSectionDetail;
+    serveFinished({
+      ...whole,
+      decision: null,
+      job_values: { ...whole.job_values, outputs: { report: toolsReport, costs: { ...toolsReport, title: "What it cost us" }, internal: "for us only", supplier: "ACME" } },
+    }, section);
+    renderPage();
+
+    const result = await screen.findByTestId("operator-job-outputs");
+    expectReportRows(result);
+    expect(within(result).getAllByRole("table")).toHaveLength(1);
+    expect(within(result).getByText("ACME")).toBeVisible();
+    expect(document.body).not.toHaveTextContent("What it cost us");
+    expect(document.body).not.toHaveTextContent("for us only");
+  });
+
+  it("keeps the label an administrator gave a report", async () => {
+    const whole = finished();
+    const section = {
+      ...withForm,
+      operator: { ...withForm.operator, settings: { published: true, result: { fields: { report: { label: "Monthly count" } } } }, output_schema: { properties: { report: REPORT_SCHEMA } } },
+    } as unknown as OperatorSectionDetail;
+    serveFinished({ ...whole, decision: null, job_values: { ...whole.job_values, outputs: { report: toolsReport } } }, section);
+    renderPage();
+    const result = await screen.findByTestId("operator-job-outputs");
+    expect(within(result).getByText("Monthly count")).toBeVisible();
+    expectReportRows(result);
+  });
+
+  it("shows a report among the decided values of a review", async () => {
+    const whole = finished();
+    serveFinished({
+      ...whole,
+      decision: {
+        access: "read", job_id: "j3-child", approved: true,
+        fields: [{ name: "report", label: "Count to check", type: "object", properties: [{ name: "summary_text", type: "string" }] }],
+        values: { report: toolsReport },
+      },
+    });
+    renderPage();
+    const decided = await screen.findByTestId("operator-job-review-values");
+    expect(within(decided).getByText("Count to check")).toBeVisible();
+    expectReportRows(decided);
   });
 
   it("says why a run that used a closed knowledge base shows only its result", async () => {

@@ -8,19 +8,23 @@ from typing import Any
 from core.entrypoints.mcp.server_tool_annotations import tool_annotations
 from core.entrypoints.mcp.server_tool_scopes import MCP_TOOL_SCOPES
 
+#: Scopes nothing but an exact grant satisfies. The rule is that of
+#: ``core.application.auth.scope_contracts``, which the MCP image does not ship; a test
+#: pins both to the same answers.
+EXACT_ONLY_SCOPES = frozenset({"secrets:bind", "secrets:write", "knowledge.publish"})
 
-def _presentation_scope_granted(scopes: set[str], required_scope: str) -> bool:
-    """Match discovery metadata only; the application API still authorizes calls."""
+
+def _scope_granted(scopes: set[str], required_scope: str) -> bool:
     required = str(required_scope or "").strip().lower()
-    if not required:
+    if not required or required in scopes:
         return True
-    if required in scopes or "admin:all" in scopes:
+    if required in EXACT_ONLY_SCOPES:
+        return False
+    if "admin:all" in scopes:
         return True
-    separator = ":" if ":" in required else ""
-    if not separator and "." in required:
-        separator = "."
+    separator = ":" if ":" in required else "." if "." in required else ""
     if not separator:
-        return required in scopes
+        return False
     domain, _, action = required.partition(separator)
     return f"{domain}:*" in scopes or f"*:{action}" in scopes or "*:*" in scopes
 
@@ -30,7 +34,8 @@ def visible_mcp_tool_names(
     *,
     auth_enabled: bool,
 ) -> set[str]:
-    """Return presentation-visible tools; the app API remains authoritative."""
+    """The tools these scopes can call, by the rule the application API decides with. A
+    tool that needs an exact grant is not offered to a token that would be refused."""
     if not auth_enabled:
         return set(MCP_TOOL_SCOPES)
     granted = {
@@ -41,7 +46,7 @@ def visible_mcp_tool_names(
     return {
         tool
         for tool, required in MCP_TOOL_SCOPES.items()
-        if any(_presentation_scope_granted(granted, candidate) for candidate in required)
+        if any(_scope_granted(granted, candidate) for candidate in required)
     }
 
 

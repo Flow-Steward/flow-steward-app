@@ -31840,6 +31840,15 @@ msgstr ""
 msgid "react.knowledge.already_used"
 msgstr ""
 
+msgid "react.knowledge.answer_filters"
+msgstr ""
+
+msgid "react.knowledge.answer_no_filters"
+msgstr ""
+
+msgid "react.knowledge.answer_to"
+msgstr ""
+
 msgid "react.knowledge.answers_question"
 msgstr ""
 
@@ -31958,6 +31967,12 @@ msgid "react.knowledge.card_conflict"
 msgstr ""
 
 msgid "react.knowledge.card_incomplete"
+msgstr ""
+
+msgid "react.knowledge.card_list"
+msgstr ""
+
+msgid "react.knowledge.card_list_detail"
 msgstr ""
 
 msgid "react.knowledge.card_text"
@@ -32266,6 +32281,9 @@ msgstr ""
 msgid "react.knowledge.error_card"
 msgstr ""
 
+msgid "react.knowledge.error_card_changed"
+msgstr ""
+
 msgid "react.knowledge.error_cards_file"
 msgstr ""
 
@@ -32287,10 +32305,16 @@ msgstr ""
 msgid "react.knowledge.error_draft_closed"
 msgstr ""
 
+msgid "react.knowledge.error_draft_newer"
+msgstr ""
+
 msgid "react.knowledge.error_file"
 msgstr ""
 
 msgid "react.knowledge.error_file_admins"
+msgstr ""
+
+msgid "react.knowledge.error_file_changed"
 msgstr ""
 
 msgid "react.knowledge.error_file_close"
@@ -33422,6 +33446,9 @@ msgid "react.knowledge.saving"
 msgstr ""
 
 msgid "react.knowledge.search"
+msgstr ""
+
+msgid "react.knowledge.search_detail"
 msgstr ""
 
 msgid "react.knowledge.search_inside"

@@ -309,6 +309,18 @@
   max-width: 20rem;
 }
 
+/* A report brings its own title and tables, so it takes the whole width; a wide
+   table scrolls in its own box. */
+.fs-operator-value-row[data-report],
+.fs-operator-value-row[data-report] .fs-operator-decided-value {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.fs-operator-value-row[data-report] + .fs-operator-value-row {
+  margin-top: var(--fs-space-150);
+}
+
 /* A value shown with the form's own layout, read-only (ADR 0075): no row
    actions, and the field's label is the row's label beside it. */
 .fs-operator-readonly-form {

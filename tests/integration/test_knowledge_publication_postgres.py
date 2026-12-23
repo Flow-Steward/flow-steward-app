@@ -18,7 +18,7 @@ from core.application.knowledge_base.bases import (
     transfer_cards,
     update_base,
 )
-from core.application.knowledge_base.types import create_type
+from core.application.knowledge_base.types import create_type, delete_type
 from core.application.management.errors import ServiceConflictError, ServiceNotFoundError
 from core.application.tooling.ops import retention_knowledge
 from tests.integration._knowledge_world import ROOT, knowledge_database
@@ -230,6 +230,68 @@ def test_card_retention_counts_revisions_per_card(database, base: str) -> None:
     _clean(database, keep=5)
     assert [row[0] for row in _revisions(database, old)] == [1]
     assert [row[0] for row in _revisions(database, busy)] == [3, 4, 5, 6, 7]
+
+
+def _disorder(database) -> list[tuple]:
+    """What no reference of the database refuses, and no action may leave behind."""
+    return database.query(
+        """
+        SELECT 'the published revision is not there or has ended', c.id::text
+          FROM knowledge_cards c LEFT JOIN knowledge_card_revisions r
+            ON r.card_id = c.id AND r.revision = c.published_revision
+         WHERE c.published_revision IS NOT NULL
+           AND (r.card_id IS NULL OR r.published_until IS NOT NULL)
+        UNION ALL
+        SELECT 'a revision is valid that the card does not name', r.card_id::text
+          FROM knowledge_card_revisions r JOIN knowledge_cards c ON c.id = r.card_id
+         WHERE r.published_until IS NULL AND r.published_from IS NOT NULL
+           AND r.revision IS DISTINCT FROM c.published_revision
+        UNION ALL
+        SELECT 'the type is of another base or gone', r.card_id::text
+          FROM knowledge_card_revisions r JOIN knowledge_cards c ON c.id = r.card_id
+          LEFT JOIN knowledge_types t ON t.id = r.type_id
+         WHERE r.type_id IS NOT NULL AND r.revision = COALESCE(c.published_revision, c.last_revision)
+           AND t.base_id IS DISTINCT FROM r.base_id
+        """
+    )
+
+
+def test_every_action_leaves_revisions_in_order(database, base: str) -> None:
+    tour = create_type(database.session, ADMIN, base, {"name": "Tour"})["id"]
+    spare = create_type(database.session, ADMIN, base, {"name": "Spare"})["id"]
+    card_id = _publish(database, base, entity_type="Spare")
+    steps = [
+        lambda: _publish(database, base, card_id=card_id, entity_type="Tour", description="2"),
+        lambda: publication.unpublish(database.session, ADMIN, base, card_id),
+        lambda: publication.restore(database.session, ADMIN, base, card_id, 2),
+        lambda: _publish(database, base, card_id=card_id, description="3"),
+        # Only an earlier version has this type.
+        lambda: delete_type(database.session, ADMIN, base, spare),
+        lambda: _clean(database, keep=1),
+        lambda: _publish(database, base, card_id=card_id, description="4"),
+        lambda: publication.unpublish(database.session, ADMIN, base, card_id),
+        lambda: _clean(database, keep=1),
+    ]
+    for number, step in enumerate(steps):
+        step()
+        assert _disorder(database) == [], number
+    with pytest.raises(ServiceConflictError):
+        delete_type(database.session, ADMIN, base, tour)
+
+
+def test_the_database_refuses_a_revision_of_another_base(database, base: str) -> None:
+    raw = {"name": "Other", "language": "en", "audience": "all_employees"}
+    other = create_base(database.session, ADMIN, raw)["id"]
+    card_id = _publish(database, base)
+    for change, refused in (
+        (f"base_id = '{other}'", psycopg.errors.ForeignKeyViolation),
+        ("published_until = published_from", psycopg.errors.CheckViolation),
+        ("published_until = published_from - 1", psycopg.errors.CheckViolation),
+    ):
+        with pytest.raises(refused):
+            database.query(
+                f"UPDATE knowledge_card_revisions SET {change} WHERE card_id = %s", (card_id,)
+            )
 
 
 def test_draft_saves_do_not_evict_publications(database, base: str) -> None:

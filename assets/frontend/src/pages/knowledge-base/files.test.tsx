@@ -130,13 +130,13 @@ describe("the documents of a base", () => {
 
   it("deletes a document only after naming how many cards it made", async () => {
     const user = userEvent.setup();
-    serve({ "GET /b1": base, "GET /b1/files": files, "DELETE /b1/files/f1": {} });
+    serve({ "GET /b1": base, "GET /b1/files": files, "DELETE /b1/files/f1?version=2": {} });
     open("/knowledge/b1/files", "admin");
     await user.click(await screen.findByRole("button", { name: "Actions for gate-enamel.pdf" }));
     await user.click(screen.getByRole("menuitem", { name: "Delete" }));
     expect(screen.getByText(/2 cards were made from it/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Delete document" }));
-    await waitFor(() => expect(sent("DELETE", "/b1/files/f1")).toHaveLength(1));
+    await waitFor(() => expect(sent("DELETE", "/b1/files/f1?version=2")).toHaveLength(1));
   });
 });
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 from core.application.knowledge_base.access import (
@@ -53,13 +54,20 @@ def report_card(
 
 
 def resolve_reports(
-    session: StorageSession, scope: ScopeContext, base_id: str, card_id: str
+    session: StorageSession,
+    scope: ScopeContext,
+    base_id: str,
+    card_id: str,
+    report_ids: Sequence[str],
 ) -> dict[str, Any]:
+    """Close the reports the person read. One that came since stays open."""
     with session() as storage:
         open_base(storage, scope, base_id, Action.MANAGE)
         if not is_uuid(card_id) or storage.card(base_id, card_id) is None:
             raise card_not_found()
-        resolved = storage.resolve_reports(card_id, actor_of(scope)[1])
+        resolved = storage.resolve_reports(
+            card_id, [item for item in report_ids if is_uuid(item)], actor_of(scope)[1]
+        )
     return {"card_id": card_id, "resolved": resolved}
 
 

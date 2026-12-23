@@ -247,7 +247,9 @@ def test_loading_needs_the_right_to_draft_and_leaves_no_file(world, base) -> Non
         load(world, base, line("1"), who=VIEWER)
     answer = load(world, base, line("1"), line("2", "secret-price"))
     assert "secret-price" not in world.text_everywhere()
-    drafts.discard_draft(world.session, OPERATOR, base, answer["draft_id"])
+    drafts.discard_draft(
+        world.session, OPERATOR, base, answer["draft_id"], expected_revision=answer["revision"]
+    )
     assert world.storage.t["batches"] == {}
 
 

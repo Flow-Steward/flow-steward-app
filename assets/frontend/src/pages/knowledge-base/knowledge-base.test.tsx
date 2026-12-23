@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { fetchJson } from "@/lib/http/client";
@@ -121,7 +121,7 @@ describe("company knowledge", () => {
       "GET ": basesView(true),
       "GET /review": { drafts: [], reports: [report("r1", "The fee is 20 EUR.", "Jonas"), report("r2", "Cats too?", "Ona")] },
       "GET /unanswered": { questions: [] },
-      "DELETE /b1/cards/c1/report": () => {
+      "DELETE /b1/cards/c1/report?report=r1&report=r2": () => {
         throw new HttpError({ status: 403, url: "", payload: { code: "knowledge_permission_missing" } });
       },
     });
@@ -266,10 +266,22 @@ describe("company knowledge", () => {
     serve({ "GET /b1": base, "GET ": basesView(true) });
     const router = open("/knowledge/b1/cards/new", "admin");
     await user.type(await screen.findByLabelText("Title"), "Parking");
-    void router.navigate("/knowledge");
-    await waitFor(() => expect(screen.getByText("Leave without saving?")).toBeInTheDocument());
-    await user.click(screen.getByRole("button", { name: "Stay" }));
+    const leave = () => act(async () => {
+      await router.navigate("/knowledge");
+    });
+    await leave();
+    const question = await screen.findByRole("dialog", { name: "Leave without saving?" });
+    await user.click(within(question).getByRole("button", { name: "Stay" }));
+    await waitFor(() => expect(screen.queryByText("Leave without saving?")).not.toBeInTheDocument());
+    expect(router.state.location.pathname).toBe("/knowledge/b1/cards/new");
+    // Back in the field the person was writing in.
     expect(screen.getByLabelText("Title")).toHaveValue("Parking");
+    await waitFor(() => expect(screen.getByLabelText("Title")).toHaveFocus());
+    await leave();
+    await user.click(await screen.findByRole("button", { name: "Leave and discard" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/knowledge"));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Company knowledge" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("link", { name: "Services" })).toBeInTheDocument());
   });
 
   it("shows what differs after a conflict and publishes over the version the person has seen", async () => {

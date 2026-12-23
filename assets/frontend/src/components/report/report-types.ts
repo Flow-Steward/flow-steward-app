@@ -234,6 +234,11 @@ function checkDatasets(value: unknown): void {
   }
 }
 
+/** A stored report among a run's values, whatever its version: shown as a report, never as raw fields. */
+export function isReport(value: unknown): boolean {
+  return isRecord(value) && value.kind === REPORT_KIND;
+}
+
 /**
  * Dispatch on kind and version, then check the whole v1 shape before anything
  * renders: an unknown version or component type is "unsupported", a malformed
@@ -241,7 +246,7 @@ function checkDatasets(value: unknown): void {
  * page from crashing on, or silently dropping part of, a value it cannot read.
  */
 export function readReport(value: unknown): ReportReadResult {
-  if (!isRecord(value) || value.kind !== REPORT_KIND) return { status: "invalid" };
+  if (!isRecord(value) || !isReport(value)) return { status: "invalid" };
   const version = value.schema_version;
   if (typeof version !== "number" || !SUPPORTED_REPORT_VERSIONS.includes(version)) {
     return { status: "unsupported" };

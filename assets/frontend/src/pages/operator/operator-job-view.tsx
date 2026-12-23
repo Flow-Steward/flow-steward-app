@@ -2,6 +2,8 @@ import { RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
+import { isReport, ReportView } from "@/components/report";
+import { useReportLabels } from "@/components/report/use-report-labels";
 import { DsAlert, DsBadge, DsCard } from "@/components/shared/design-system";
 import { RestrictedRunNote } from "@/components/shared/restricted-run-note";
 import { Button } from "@/components/ui/button";
@@ -21,7 +23,13 @@ import { OperatorCell } from "./section-cell";
 import { OperatorSubmitDialog, type SubmissionPrefill } from "./submit-dialog";
 import type { OperatorListColumn, OperatorResultFieldConfig, OperatorReviewDecision, OperatorSectionDetail } from "./types";
 
-type Row = { label: string; value: ReactNode; name: string };
+type Row = {
+  label: string;
+  value: ReactNode;
+  name: string;
+  /** A report takes the full width; its own title stands in for a label nobody configured. */
+  report?: "titled" | "labelled";
+};
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -47,6 +55,12 @@ function FormattedText({ text }: Readonly<{ text: string }>) {
       {renderMarkdownBlocks(text)}
     </div>
   );
+}
+
+/** A report as Job Details shows it; its tables scroll in their own box. */
+function JobReport({ value }: Readonly<{ value: unknown }>) {
+  const labels = useReportLabels();
+  return <ReportView labels={labels} report={value} />;
 }
 
 /**
@@ -94,8 +108,8 @@ function ValueList({ rows, testId }: Readonly<{ rows: Row[]; testId: string }>) 
   return (
     <dl className="fs-operator-values" data-testid={testId}>
       {rows.map((row) => (
-        <div className="fs-operator-value-row" data-value={row.name} key={row.name}>
-          <dt>{row.label}</dt>
+        <div className="fs-operator-value-row" data-report={row.report} data-value={row.name} key={row.name}>
+          <dt className={row.report === "titled" ? "sr-only" : undefined}>{row.label}</dt>
           <dd>{row.value}</dd>
         </div>
       ))}
@@ -116,6 +130,7 @@ function renderSubmittedValue(field: FormFieldView, value: unknown, jobId: strin
   if (field.widget === "textarea" && typeof value === "string" && value !== "") {
     return <span className="whitespace-pre-wrap">{value}</span>;
   }
+  if (isReport(value)) return <JobReport value={value} />;
   if (isStructured(field, value)) return <StructuredValue field={field} value={value} />;
   return <ValueCell jobId={jobId} name={field.name} source="input" value={shownInput(field, value)} />;
 }
@@ -176,7 +191,7 @@ const RESULT_FORMATS: Record<string, string> = {
 };
 
 /** Result outputs in the configured order, then the contract's, without hidden ones. */
-function resultRows(section: OperatorSectionDetail, outputs: Record<string, unknown>, jobId: string): Row[] {
+function resultRows(section: OperatorSectionDetail, outputs: Record<string, unknown>, jobId: string, reportLabel: string): Row[] {
   const result = section.operator.settings?.result;
   const configs: Record<string, OperatorResultFieldConfig> = result?.fields ?? {};
   const properties = record(record(section.operator.output_schema).properties);
@@ -189,6 +204,11 @@ function resultRows(section: OperatorSectionDetail, outputs: Record<string, unkn
     const config = configs[name];
     const value = outputs[name];
     if (config?.hidden || value === undefined || value === null) continue;
+    if (isReport(value)) {
+      // The contract's title names the report format, not this result.
+      rows.push({ name, label: config?.label || reportLabel, value: <JobReport value={value} />, report: config?.label ? "labelled" : "titled" });
+      continue;
+    }
     const label = config?.label || String(record(properties[name]).title ?? "") || name;
     const structure = schemaFormField(name, label, properties[name]);
     const files = reviewFileValues(value);
@@ -278,7 +298,10 @@ function ReviewDecisionCard({ decision }: Readonly<{ decision: OperatorReviewDec
       const structure = reviewFormField(field);
       const files = reviewFieldFiles(field, values[field.name]);
       let value: ReactNode;
-      if (files.length) {
+      const report = isReport(values[field.name]);
+      if (report) {
+        value = <JobReport value={values[field.name]} />;
+      } else if (files.length) {
         value = <JobValueFiles files={files} jobId={holder} />;
       } else if (structure && isStructured(structure, formValues[field.name])) {
         value = <StructuredValue field={structure} value={formValues[field.name]} />;
@@ -288,6 +311,7 @@ function ReviewDecisionCard({ decision }: Readonly<{ decision: OperatorReviewDec
       return {
         name: field.name,
         label: field.label || field.name,
+        report: report ? "labelled" : undefined,
         value: (
           <div className="fs-operator-decided-value">
             {value}
@@ -375,7 +399,7 @@ export function OperatorJobView({
   const outputs = values?.outputs ?? null;
   // Every uploaded file in one previewer, paged; its fields leave the value list.
   const originals = submittedOriginals(section.operator.form_fields, { ...inputs, ...artifacts });
-  const result = outputs ? resultRows(section, outputs, jobId) : [];
+  const result = outputs ? resultRows(section, outputs, jobId, t("react.jobs.report", "Report")) : [];
   const by = record(values?.submitted_by);
   const byName = String(by.name ?? by.display_name ?? by.id ?? "");
   const author = byName && by.kind === "service_account" ? t("react.operator.author_api", "{name} (API)", { name: byName }) : byName;

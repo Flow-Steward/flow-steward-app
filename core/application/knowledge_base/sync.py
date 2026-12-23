@@ -20,7 +20,6 @@ from core.application.knowledge_base.draft_saving import (
     create_draft,
     save_into_draft,
 )
-from core.application.knowledge_base.drafts import can_see_card
 from core.application.knowledge_base.models import (
     FieldError,
     file_references,
@@ -395,33 +394,15 @@ class _Changes:
             row = cards.get(card_id or "")
             current = int((row or {}).get("published_revision") or 0)
             before = self.rows.get(card_id or "") or published.get(card_id or "")
-            kept = {
-                name: value
-                for name, value in ((before or {}).get("content_jsonb") or {}).items()
-                if name != "entity_type"
-            }
-            if "relations" in kept:
-                # Links to cards a run cannot see stay by themselves.
-                kept["relations"] = self._visible(kept["relations"])
             if item.get("original"):
                 # The file is what the workflow says; a link that a person added stays.
-                links = [link for link in kept.get("sources") or () if not link.get("file_id")]
+                kept = ((before or {}).get("content_jsonb") or {}).get("sources") or ()
+                links = [link for link in kept if not link.get("file_id")]
                 card["sources"] = [*card["sources"], *links]
             identity = {"card_id": card_id} if card_id else {"card_key": key}
-            raws.append({**kept, **card, **identity, "base_revision": current})
+            raws.append({**card, **identity, "base_revision": current})
             item["owned"] = owned  # type: ignore[index]
         return raws
-
-    def _visible(self, links: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
-        targets = self.storage.cards_by_id(
-            str(self.scope.account_id), {str(link["card_id"]) for link in links}
-        )
-        return [
-            link
-            for link in links
-            if str(link["card_id"]) in targets
-            and can_see_card(self.scope, targets[str(link["card_id"])])
-        ]
 
     def _made_key(self, record_key: str) -> str:
         """The key of a card whose author named no column for it."""

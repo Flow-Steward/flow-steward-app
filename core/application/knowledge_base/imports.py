@@ -293,15 +293,11 @@ class _Import:
         return single
 
     def _over_existing(self, raw: dict[str, Any], renamed: Mapping[str, str]) -> dict[str, Any]:
-        """The line over what the card says already: a price list changes the price and
-        leaves the description a person wrote."""
-        row = self.save.rows_by_key.get(str(raw.get("card_key") or ""))
+        """The line with the version it changes. What it does not name stays, as in every
+        correction: a price list leaves the description a person wrote."""
         published = self._published(raw)
-        if row is None and published is not None:
+        if published is not None and str(raw.get("card_key") or "") not in self.save.rows_by_key:
             raw.setdefault("base_revision", int(published["published_revision"]))
-            row = self.storage.revision(str(published["id"]), int(published["published_revision"]))
-        content = dict((row or {}).get("content_jsonb") or {})
-        content.pop("entity_type", None)
         links = raw.get("relations")
         if renamed and isinstance(links, list):
             raw["relations"] = [
@@ -310,7 +306,7 @@ class _Import:
                 else link
                 for link in links
             ]
-        return {**content, **raw}
+        return raw
 
     def _published(self, raw: Mapping[str, Any]) -> Row | None:
         """The published card the line is about."""

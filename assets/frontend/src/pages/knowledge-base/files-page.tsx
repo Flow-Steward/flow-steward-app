@@ -64,7 +64,7 @@ export function KnowledgeFilesPage() {
     },
   });
   const remove = useMutation({
-    mutationFn: (file: KnowledgeFile) => deleteFile(baseId, file.file_id),
+    mutationFn: (file: KnowledgeFile) => deleteFile(baseId, file.file_id, file.latest_version),
     onSuccess: async () => {
       setAsked(null);
       await refresh();

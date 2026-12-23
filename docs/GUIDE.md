@@ -1464,11 +1464,11 @@ assistants read them through MCP with the rights of the person who asks:
 | `knowledge_list` | List all matching cards page by page, filtered and sorted by the fields of a type; without a base, the bases themselves. |
 | `knowledge_file` | List the original documents of a base, or get a link that opens one of them once, within ten minutes. The text of a small text file or CSV comes with it. |
 | `knowledge_add_file` | Store the original that cards are made from. An assistant first says who will be able to open it. |
-| `knowledge_save_draft` | Prepare new or corrected cards. A person publishes them in Flow Steward. |
+| `knowledge_save_draft` | Prepare new or corrected cards. In a correction only the parts that are sent change, and a part sent empty is emptied. A person publishes the draft in Flow Steward. |
 | `knowledge_upload_link` | Get an address that takes one file, once, within ten minutes: prepared cards or an original document. For an assistant with a terminal. |
 | `knowledge_load_file` | Hand over a file of the conversation. For ChatGPT, which passes files to tools. |
 | `knowledge_save_links` | Send links counted from data, such as an Excel file. An administrator confirms them. |
-| `knowledge_publish` | Publish a saved draft. Only for a connection that an administrator gave the `knowledge.publish` permission; no access preset includes it. |
+| `knowledge_publish` | Publish a saved draft. A person normally does this in Flow Steward, so the tool is offered only to a connection that was given exactly the `knowledge.publish` permission. No access preset, not even full access, includes it. Such a connection publishes the drafts of its own user; with full access and an administrator as its user, also those of other people. |
 | `search`, `fetch` | The same search and card in the format OpenAI expects for company knowledge and deep research. They need `FS_PUBLIC_BASE_URL`. |
 
 **Types.** An administrator gives cards their own fields under **Card types** in a
@@ -1511,7 +1511,8 @@ not read spreadsheets itself. A few cards arrive directly; up to 10,000 arrive a
 you into **Load a file** of the base. The result is one draft: how many cards are new or
 changed, which published cards the file does not name, and the lines with errors. It is
 published as a whole once every such line is corrected or left out. Nothing is deleted
-because it is missing from a file, and a file older than the published cards needs your
+because it is missing from a file: neither a card that has no line, nor a part of a card,
+such as its tags, that the lines do not have. A file older than the published cards needs your
 confirmation.
 
 **Following links.** A card that at least two of the best results lead to, such

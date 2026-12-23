@@ -114,7 +114,9 @@ def test_the_same_request_later_is_a_new_draft(world: World, base: str) -> None:
     )
     second = save()
     assert second.draft_id != first.draft_id and not second.repeated
-    drafts.discard_draft(world.session, OPERATOR, base, second.draft_id)
+    drafts.discard_draft(
+        world.session, OPERATOR, base, second.draft_id, expected_revision=second.revision
+    )
     third = save()
     assert third.draft_id not in (first.draft_id, second.draft_id) and third.cards
 

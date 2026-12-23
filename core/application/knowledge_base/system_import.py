@@ -25,7 +25,6 @@ from core.application.knowledge_base.system_cards import (
     MARKED,
     SYSTEM_PREFIX,
     is_marked,
-    linked_keys,
     standard_of,
 )
 from core.application.knowledge_base.system_standard import (
@@ -101,33 +100,13 @@ def _same_system(description: Description, base: Row, current: Row | None) -> li
     return problems
 
 
-def _own_links(row: Row, ids: Mapping[str, str]) -> list[dict[str, str]]:
-    """The links people made. Those the described values make follow the new values."""
-    made = {(kind, ids.get(key)) for kind, key in linked_keys(row["standard_jsonb"])}
-    return [
-        item
-        for item in row["content_jsonb"].get("relations") or ()
-        if (item["kind"], item["card_id"]) not in made
-    ]
-
-
-def _content(row: Row | None, ids: Mapping[str, str]) -> dict[str, Any]:
-    """What a published card says beside its description; an import never touches it."""
-    if row is None:
-        return {}
-    content = {key: value for key, value in row["content_jsonb"].items() if key != "entity_type"}
-    return {**content, "relations": _own_links(row, ids)}
-
-
-def _described(
-    description: Description, card: DescribedCard, row: Row | None, ids: Mapping[str, str]
-) -> dict[str, Any]:
+def _described(description: Description, card: DescribedCard) -> dict[str, Any]:
+    """What the folder says of a card. What it does not name, such as tags, stays."""
     assert description.standard is not None
     card_type = description.standard.type_of(card.key)
     assert card_type is not None
     standard = card_standard(description.standard, card, description.manifest)
     return {
-        **_content(row, ids),
         "card_key": card.key,
         "title": card.title,
         "description": card.text,
@@ -140,9 +119,8 @@ def _described(
     }
 
 
-def _marked(row: Row, ids: Mapping[str, str]) -> dict[str, Any]:
+def _marked(row: Row) -> dict[str, Any]:
     return {
-        **_content(row, ids),
         "card_key": row["card_key"],
         "standard": {"absent": MARKED},
     }
@@ -167,10 +145,7 @@ def _compare(
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Every card with what the import does to it, and the rows of the draft."""
     published = {str(row["card_key"]): row for row in storage.published(str(base["id"]))}
-    ids = {key: str(row["card_id"]) for key, row in published.items()}
-    raws = [
-        _described(description, card, published.get(card.key), ids) for card in description.cards
-    ]
+    raws = [_described(description, card) for card in description.cards]
     named = {card.key for card in description.cards}
     gone = {
         key: row
@@ -178,7 +153,7 @@ def _compare(
         if key not in named and standard_of(row["standard_jsonb"])
     }
     marking = {key for key, row in gone.items() if not row["standard_jsonb"].get("absent")}
-    raws += [_marked(gone[key], ids) for key in sorted(marking)]
+    raws += [_marked(gone[key]) for key in sorted(marking)]
     rows = {str(row["card_key"]): row for row in prepare_cards(storage, scope, base, raws, via=VIA)}
     entries = [
         _entry(card.key, card.title, str(rows[card.key]["change"]), published.get(card.key))

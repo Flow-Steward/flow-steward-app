@@ -373,6 +373,20 @@ def test_a_draft_is_saved_once_and_is_not_published(app) -> None:
     assert "proposals" not in app.requests[0]["json_body"]
 
 
+def test_only_the_parts_an_assistant_sends_reach_the_service(app) -> None:
+    """``null`` empties a part, and a part nobody named is not sent as an empty one."""
+    saved = {"draft_id": "d1", "base_id": BASE, "revision": 1, "cards": []}
+    app.answers = {f"POST /{BASE}/drafts": saved}
+    named = {"card_id": CARD, "base_revision": 2}
+    emptied = {"tags": None, "sources": None, "relations": None, "valid_to": None, "fields": None}
+    _data("knowledge_save_draft", base_id=BASE, cards=[{**named, "fields": {"price": 5}}])
+    _data("knowledge_save_draft", base_id=BASE, cards=[{**named, **emptied}])
+    first, second = (request["json_body"]["cards"][0] for request in app.requests)
+    assert first == {**named, "fields": {"price": 5}}
+    assert set(second) == {*named, *emptied}
+    assert not any(second[part] for part in emptied)
+
+
 def test_an_assistant_hears_why_a_publishers_base_is_not_changed(app) -> None:
     told = {"error": "It comes with an extension", "code": "knowledge_base_read_only"}
     app.answers = {

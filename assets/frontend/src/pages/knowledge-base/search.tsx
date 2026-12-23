@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "react-router";
 
+import { appliedFilters } from "@/components/shared/applied-filters";
 import { AdvancedTableFilters, DsAlert, DsBadge } from "@/components/shared/design-system";
 import { Button } from "@/components/ui/button";
 import { DsSearchInput } from "@/components/ui/search-input";
@@ -10,6 +11,10 @@ import { searchKnowledge, type KnowledgeBaseDetail, type LinkedTo, type SearchAn
 import { FieldCell } from "@/pages/knowledge-base/card-fields";
 import { filterRequest, searchFilterFields, useTagHints, withType, type FilterValues } from "@/pages/knowledge-base/card-filters";
 import { errorText, noticeLabel } from "@/pages/knowledge-base/labels";
+import { useLinkedText } from "@/pages/knowledge-base/linked-to";
+
+/** What was asked and where, kept with its answer: the filters on the page may change afterwards. */
+type Asked = { text: string; request: ReturnType<typeof filterRequest>; linked: LinkedTo | null; filters: string[] };
 
 function Hit({ hit, showBase }: Readonly<{ hit: SearchHit; showBase: boolean }>) {
   const { t } = useI18n();
@@ -30,6 +35,26 @@ function Hit({ hit, showBase }: Readonly<{ hit: SearchHit; showBase: boolean }>)
   );
 }
 
+/** What the results below answer, and which filters they were found with. */
+function AnswerHeading({ asked, base }: Readonly<{ asked: Asked; base?: KnowledgeBaseDetail }>) {
+  const { t } = useI18n();
+  const linked = useLinkedText(base, asked.linked);
+  const filters = [linked, ...asked.filters].filter(Boolean);
+  return (
+    <div className="fs-knowledge-result">
+      <h3 className="text-sm font-semibold fs-ink-primary">{t("react.knowledge.answer_to", "Answer to “{question}”", { question: asked.text })}</h3>
+      {base ? (
+        <div aria-label={t("react.knowledge.answer_filters", "Filters of this answer:")} className="fs-knowledge-badges" role="group">
+          <span className="fs-knowledge-meta">
+            {filters.length ? t("react.knowledge.answer_filters", "Filters of this answer:") : t("react.knowledge.answer_no_filters", "This answer used no filters.")}
+          </span>
+          {filters.map((filter) => <DsBadge key={filter}>{filter}</DsBadge>)}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** The same search ChatGPT and Claude use. It runs on Enter, not on every letter: a question
  * without an answer is kept for the administrator. Inside one base it can be narrowed. */
 export function KnowledgeSearch({ base, linked = null }: Readonly<{ base?: KnowledgeBaseDetail; linked?: LinkedTo | null }>) {
@@ -38,17 +63,29 @@ export function KnowledgeSearch({ base, linked = null }: Readonly<{ base?: Knowl
   const [filters, setFilters] = useState<FilterValues>({});
   const hints = useTagHints(base);
   const fields = base && hints.base ? searchFilterFields(hints.base, base.types.find((type) => type.id === filters.entity_type), t, hints.onSearch) : [];
-  const search = useMutation<SearchAnswer, Error, string>({ mutationFn: (text) => searchKnowledge(text, base?.id, filterRequest(fields, filters), linked) });
+  const search = useMutation<SearchAnswer, Error, Asked>({ mutationFn: (asked) => searchKnowledge(asked.text, base?.id, asked.request, asked.linked) });
+  const ask = (text: string) => search.mutate({
+    text,
+    request: filterRequest(fields, filters),
+    linked,
+    filters: appliedFilters(fields, filters).map(({ item, labels }) => `${item.label} · ${labels.join(", ")}`),
+  });
   const answer = search.data;
   const warned = (code: string) => answer?.warnings.some((warning) => warning.code === code);
   return (
     <section className="fs-card">
+      {base ? (
+        <header className="fs-card-header">
+          <h2 className="fs-card-title">{t("react.knowledge.search_label", "Ask the knowledge base")}</h2>
+          <p className="fs-card-description">{t("react.knowledge.search_detail", "Finds the cards that answer your question.")}</p>
+        </header>
+      ) : null}
       <div className="fs-card-body">
         <form
           className="fs-knowledge-search"
           onSubmit={(event) => {
             event.preventDefault();
-            if (query.trim()) search.mutate(query.trim());
+            if (query.trim()) ask(query.trim());
           }}
           role="search"
         >
@@ -78,6 +115,7 @@ export function KnowledgeSearch({ base, linked = null }: Readonly<{ base?: Knowl
           </div>
         ) : null}
         {search.isError ? <DsAlert title={errorText(search.error, t)} tone="danger" /> : null}
+        {answer && search.variables ? <AnswerHeading asked={search.variables} base={base} /> : null}
         {answer?.status === "not_found" && answer.narrowed ? (
           <DsAlert title={t("react.knowledge.nothing_found", "Nothing found")}>
             {t("react.knowledge.nothing_found_inside", "There is nothing about this in the part you chose. Remove the filters to search the whole knowledge base.")}

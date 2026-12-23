@@ -12,7 +12,7 @@ from typing import Any
 from core.application.knowledge_base.access import Action
 from core.application.knowledge_base.bases import actor_of, open_base
 from core.application.knowledge_base.files import forget_file
-from core.application.knowledge_base.models import is_uuid
+from core.application.knowledge_base.models import conflict, is_uuid
 from core.application.knowledge_base.publication import card_not_found
 from core.application.knowledge_base.storage import KnowledgeStorage, StorageSession
 from core.application.management.scope import ScopeContext
@@ -80,13 +80,22 @@ def erase_card(
     card_id: str,
     *,
     with_files: bool = False,
+    expected_revision: int | None = None,
 ) -> dict[str, Any]:
     """Erase one card everywhere: revisions, drafts, passages, relations and reports.
-    ``with_files`` also deletes the originals that no other card needs."""
+    ``with_files`` also deletes the originals that no other card needs. With
+    ``expected_revision`` a text published since the person looked is not erased unseen."""
     with session() as storage:
         open_base(storage, scope, base_id, Action.CHANGE_CONTENT, lock=True)
-        if not is_uuid(card_id) or storage.card(base_id, card_id) is None:
+        card = storage.card(base_id, card_id) if is_uuid(card_id) else None
+        if card is None:
             raise card_not_found()
+        if expected_revision is not None and expected_revision != card["last_revision"]:
+            raise conflict(
+                "Someone published this card again since you opened it. Look at it first",
+                "knowledge_card_changed",
+                revision=card["last_revision"],
+            )
         _record(storage, scope, base_id, card_id)
         for row in storage.files_of_card(card_id) if with_files else ():
             if not row["other_cards"]:

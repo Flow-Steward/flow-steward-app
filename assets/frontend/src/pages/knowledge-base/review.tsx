@@ -40,8 +40,10 @@ function WaitingDrafts({ drafts }: Readonly<{ drafts: DraftSummary[] }>) {
   const timezone = useUserTimezone();
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [asking, setAsking] = useState(false);
-  const chosen = drafts.filter((draft) => selected.has(draft.id));
+  // The drafts as they were listed when the question was asked: a version saved since is not
+  // published unseen, also when the list was loaded again behind the question.
+  const [asked, setAsked] = useState<DraftSummary[] | null>(null);
+  const chosen = asked ?? drafts.filter((draft) => selected.has(draft.id));
   const unpublished = chosen.reduce((sum, draft) => sum + (draft.gone_count ?? 0), 0);
   const publish = useMutation({
     mutationFn: async () => {
@@ -56,7 +58,7 @@ function WaitingDrafts({ drafts }: Readonly<{ drafts: DraftSummary[] }>) {
       return failed;
     },
     onSettled: async () => {
-      setAsking(false);
+      setAsked(null);
       setSelected(new Set());
       await queryClient.invalidateQueries({ queryKey: ["knowledge"] });
     },
@@ -96,7 +98,7 @@ function WaitingDrafts({ drafts }: Readonly<{ drafts: DraftSummary[] }>) {
       />
       {chosen.length ? (
         <footer className="fs-card-footer">
-          <Button onClick={() => setAsking(true)} type="button">{t("react.knowledge.publish_selected", "Publish selected ({count})", { count: chosen.length })}</Button>
+          <Button onClick={() => setAsked(chosen)} type="button">{t("react.knowledge.publish_selected", "Publish selected ({count})", { count: chosen.length })}</Button>
         </footer>
       ) : null}
       {publish.data?.length ? (
@@ -111,9 +113,9 @@ function WaitingDrafts({ drafts }: Readonly<{ drafts: DraftSummary[] }>) {
         eyebrow={t("react.knowledge.title", "Company knowledge")}
         irreversible={false}
         objects={chosen.map((draft) => draftTitle(draft, t))}
-        onCancel={() => setAsking(false)}
+        onCancel={() => setAsked(null)}
         onConfirm={() => publish.mutate()}
-        open={asking}
+        open={asked !== null}
         pending={publish.isPending}
         pendingLabel={t("react.knowledge.publishing", "Publishing…")}
         title={t("react.knowledge.publish_selected_question", "Publish {count} drafts?", { count: chosen.length })}
@@ -132,7 +134,7 @@ function ReportedErrors({ reports }: Readonly<{ reports: CardReport[] }>) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const resolve = useMutation({
-    mutationFn: (report: CardReport) => resolveReports(report.base_id, report.card_id),
+    mutationFn: (seen: CardReport[]) => resolveReports(seen[0].base_id, seen[0].card_id, seen.map((report) => report.id)),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["knowledge", "review"] }),
   });
   const title = t("react.knowledge.reports", "Reported errors ({count})", { count: reports.length });
@@ -147,8 +149,8 @@ function ReportedErrors({ reports }: Readonly<{ reports: CardReport[] }>) {
       key: "actions",
       header: "",
       ariaLabel: t("react.knowledge.actions", "Actions"),
-      cell: ([report]) => (
-        <Button disabled={resolve.isPending} onClick={() => resolve.mutate(report)} size="sm" type="button" variant="secondary">
+      cell: (row) => (
+        <Button disabled={resolve.isPending} onClick={() => resolve.mutate(row)} size="sm" type="button" variant="secondary">
           {t("react.knowledge.resolved", "Resolved")}
         </Button>
       ),

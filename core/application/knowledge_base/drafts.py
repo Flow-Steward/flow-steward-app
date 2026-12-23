@@ -143,9 +143,17 @@ def submit_draft(
 
 
 def discard_draft(
-    session: StorageSession, scope: ScopeContext, base_id: str, draft_id: str
+    session: StorageSession,
+    scope: ScopeContext,
+    base_id: str,
+    draft_id: str,
+    *,
+    expected_revision: int,
 ) -> dict[str, Any]:
-    return _change_draft(session, scope, base_id, draft_id, None, {"status": "discarded"})
+    """Throw away the version the person looked at, and never one written since."""
+    return _change_draft(
+        session, scope, base_id, draft_id, expected_revision, {"status": "discarded"}
+    )
 
 
 def return_draft(

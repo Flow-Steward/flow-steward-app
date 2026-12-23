@@ -196,6 +196,18 @@ ALLOWED_TOOLKIT_DOCUMENTATION_LINES = {
             "utf-8"
         ),
     },
+    # The page says which external clients can write the description of a system, and the
+    # release notes how to replace a plugin installed there. Nothing runs them.
+    Path("assets/frontend/src/pages/knowledge-base/base-page.tsx"): {
+        f': t("react.knowledge.system_first", "A coding agent such as {_EXTERNAL_CODE_CLIENT} or {_EXTERNAL_AGENT_RUNTIME.title()} studies the code, the database structure and the documents of the system and writes a folder with its description. It uses the skill “flow-steward-describe-system” from the Flow Steward Developer plugin. Import the folder here: you see every card before anything is published.")}}'.lower().encode(
+            "utf-8"
+        ),
+    },
+    Path("docs/releases/0.9.43.md"): {
+        f"- Update installed agent plugins to Operator 1.4.2 and Developer 1.1.0. Download the plugin again on **Settings → Account → AI agents**, replace the unpacked folder and follow the steps on that page. In {_EXTERNAL_CODE_CLIENT}, first run `claude plugin marketplace remove flow-steward-operator`. The older plugin keeps working, but does not know about company knowledge.".lower().encode(
+            "utf-8"
+        ),
+    },
     Path("docs/superpowers/specs/2026-10-06-developer-toolkit-workflow-authoring-design.md"): {
         f"installation in {_EXTERNAL_AGENT_RUNTIME.title()} and {_EXTERNAL_CODE_CLIENT}. Validate loading in both clients using".lower().encode(
             "utf-8"

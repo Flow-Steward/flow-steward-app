@@ -99,6 +99,10 @@ export function CardTable({ base, linked, people }: Readonly<{ base: KnowledgeBa
   const set = (key: string, value: string) => setFilters((current) => ({ ...current, [key]: value }));
   return (
     <article className="fs-card fs-table-card fs-knowledge-table fs-knowledge-data">
+      <header className="fs-card-header">
+        <h2 className="fs-card-title">{t("react.knowledge.card_list", "List of cards")}</h2>
+        <p className="fs-card-description">{t("react.knowledge.card_list_detail", "Shows every card that fits the filters below. A question you ask above does not change it.")}</p>
+      </header>
       <div className="fs-table-toolbar">
         {types.length ? (
           <DsSelect
@@ -143,7 +147,7 @@ export function CardTable({ base, linked, people }: Readonly<{ base: KnowledgeBa
   );
 }
 
-type Withdrawn = { card_id: string; title: string };
+type Withdrawn = { card_id: string; title: string; revision: number };
 
 /** Unpublished cards. They can come back, or go for good. */
 export function WithdrawnCards({ baseId }: Readonly<{ baseId: string }>) {
@@ -154,7 +158,7 @@ export function WithdrawnCards({ baseId }: Readonly<{ baseId: string }>) {
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["knowledge"] });
   const restore = useMutation({ mutationFn: (card: Withdrawn) => restoreCard(baseId, card.card_id), onSuccess: refresh });
   const erase = useMutation({
-    mutationFn: ({ card, withFiles }: { card: Withdrawn; withFiles: boolean }) => eraseCard(baseId, card.card_id, withFiles),
+    mutationFn: ({ card, withFiles }: { card: Withdrawn; withFiles: boolean }) => eraseCard(baseId, card.card_id, card.revision, withFiles),
     onSuccess: async () => {
       setErasing(null);
       await refresh();

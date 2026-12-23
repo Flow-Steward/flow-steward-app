@@ -157,26 +157,6 @@ def test_release_check_excludes_checksum_drift_from_migration_signal(monkeypatch
 def test_database_status_reports_the_migration_as_pending_despite_a_stamped_fingerprint() -> None:
     status = upgrade_db.inspect_database_upgrade()
 
-    assert status["pending_migrations"] == [
-        MIGRATION,
-        "20261103090000_retired_agent_type.sql",
-        "20261103090000_secret_catalog.sql",
-        "20261104120000_secret_catalog_installation_wide.sql",
-        "20261109150000_user_date_time_format.sql",
-        "20261113073401_webhook_signature_auth_mode.sql",
-        "20261114090000_workflow_connection_slot_choices.sql",
-        "20261114150000_scheduled_job_name.sql",
-        "20261114160000_workflow_wait_events.sql",
-        "20261114190000_raw_body_callback_auth.sql",
-        "20261120090000_role_permissions.sql",
-        "20261120140000_agent_expiry_reminders.sql",
-        "20261120160000_local_auth_credentials.sql",
-        "20261120160100_local_password_history.sql",
-        "20261122120000_user_authenticator_policy.sql",
-        "20261122130000_connection_poll_delivery.sql",
-        "20261122140000_system_email_sender.sql",
-        "20261122150000_connection_credentials_from.sql",
-        "20261203120000_jobs_queue_delivery_count_columns.sql",
-        "20261204180000_jobs_resume_claim_and_attention_order.sql",
-    ]
+    shipped = sorted(path.name for path in (ROOT / "db/migrations").glob("*.sql"))
+    assert status["pending_migrations"] == shipped[shipped.index(MIGRATION) :]
     assert status["needs_upgrade"] is True

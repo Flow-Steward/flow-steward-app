@@ -28,6 +28,7 @@ from core.application.knowledge_base.models import (
     Card,
     FieldError,
     Relation,
+    card_from_row,
     file_references,
     is_uuid,
     parse_card,
@@ -64,6 +65,20 @@ from core.application.knowledge_base.system_cards import (
 from core.application.management.scope import ScopeContext
 
 MAX_CARDS_PER_SAVE = 100
+#: The parts of a card, beside its links, type and values, which follow the same rule below.
+_PARTS = (
+    "title",
+    "description",
+    "sources",
+    "categories",
+    "tags",
+    "review_by",
+    "valid_from",
+    "valid_to",
+    "workflows",
+)
+#: What empties a part that was sent.
+_EMPTY: tuple[Any, ...] = (None, "", [])
 MAX_CARDS_PER_DRAFT = 10_000
 
 
@@ -97,6 +112,15 @@ def _hidden_relations(
 def _stored_relations(row: Row | None) -> list[Relation]:
     content = (row or {}).get("content_jsonb") or {}
     return [Relation(item["kind"], item["card_id"]) for item in content.get("relations") or ()]
+
+
+def _with_stored(raw: Mapping[str, Any], card: Card, before: Row) -> Card:
+    """The one rule for every correction of a card, whoever sends it: a part that is not
+    sent stays as it is, and one that is sent empty is emptied."""
+    if not before:
+        return card
+    stored = card_from_row(before)
+    return replace(card, **{part: getattr(stored, part) for part in _PARTS if part not in raw})
 
 
 def _new_id() -> str:
@@ -204,6 +228,12 @@ class Save:
             return current
         return named
 
+    def _stored_links(self, known: Mapping[str, Any]) -> list[Relation]:
+        """The links the card has, without those to cards that were deleted since."""
+        links = self._previous(known)
+        there = self.storage.cards_by_id(str(self.scope.account_id), {item.card for item in links})
+        return [item for item in links if item.card in there or item.card in self.drafted]
+
     def _link(self, card: Card, known: Mapping[str, Any], path: str) -> list[Relation]:
         links: dict[Relation, None] = {}
         before = set(self._previous(known))
@@ -310,6 +340,8 @@ class Save:
     ) -> dict[str, Any]:
         """The fields the standard of system descriptions fixes. Not sent, they stay."""
         stored: dict[str, Any] = before.get("standard_jsonb") or {}
+        if raw.get("standard", stored) in _EMPTY:
+            return {}
         if not raw.get("standard"):
             return stored
         key = str(known["card_key"])
@@ -354,6 +386,7 @@ class Save:
 
     def _relations(
         self,
+        raw: Mapping[str, Any],
         card: Card,
         known: Mapping[str, Any],
         before: Row,
@@ -361,7 +394,7 @@ class Save:
         path: str,
     ) -> tuple[Relation, ...]:
         """The author's links and those of the described values, which follow the values."""
-        links = self._link(card, known, path)
+        links = self._link(card, known, path) if "relations" in raw else self._stored_links(known)
         gone = set(self._described_links(before.get("standard_jsonb") or {}))
         named = [item for item in self._described_links(standard) if item.card != known["card_id"]]
         kept = [item for item in links if item not in gone]
@@ -398,12 +431,11 @@ class Save:
         )
         self.storage.workflows(account_id, {item for card in parsed for item in card.workflows})
         self.storage.cards_by_key(base_id, named_keys(before))
-        files = {
-            str(source["file_id"])
-            for card in parsed
-            for source in card.sources
-            if source.get("file_id")
-        }
+        sources = [source for card in parsed for source in card.sources]
+        sources += [
+            source for row in before for source in row["content_jsonb"].get("sources") or ()
+        ]
+        files = {str(source["file_id"]) for source in sources if source.get("file_id")}
         seen = readable_files(self.storage, self.scope, sorted(files))
         if seen:
             self.storage.lock_files(seen)
@@ -419,7 +451,6 @@ class Save:
         for index, (raw, (card, errors)) in enumerate(zip(cards, read, strict=True)):
             path = f"cards[{index}]"
             self.errors += [error.under(path) for error in errors]
-            self.errors += [error.under(path) for error in validate_card(card, publishing=False)]
             known = self._identity(raw, path)
             if known is None:
                 continue
@@ -459,17 +490,22 @@ class Save:
             else None
         )
         before = row or current or {}
+        card = _with_stored(raw, card, before)
+        self.errors += [error.under(path) for error in validate_card(card, publishing=False)]
         card_type = self._type(raw, before, path)
         fields = for_type(
             before.get("fields_jsonb"), before.get("type_id"), card_type.id if card_type else None
         )
-        if raw.get("fields"):
-            fields, errors = change_values(card_type, fields, raw["fields"])
+        sent = raw.get("fields", {})
+        if sent in _EMPTY:
+            sent = {item.key: None for item in card_type.fields} if card_type else {}
+        if sent:
+            fields, errors = change_values(card_type, fields, sent)
             self.errors += [error.under(path) for error in errors]
         standard = self._standard(raw, known, before, path)
         card = replace(
             card,
-            relations=self._relations(card, known, before, standard, path),
+            relations=self._relations(raw, card, known, before, standard, path),
             workflows=self._workflows(card, before, path),
             sources=self._sources(card, before, path),
             type_id=card_type.id if card_type else "",

@@ -242,6 +242,14 @@ describe("ShellLayout", () => {
     );
   });
 
+  it("lets the row of a long section name grow instead of running over its neighbours", () => {
+    const item = /\n\.fs-app-sidebar__item\s*\{([^}]*)\}/.exec(shellStyles)?.[1] ?? "";
+    expect(item).toMatch(/min-height: var\(--fs-sidebar-nav-item-height\);/);
+    expect(item).not.toMatch(/(?:^|\s)height:/);
+    expect(shellStyles).toMatch(/\n\.fs-app-sidebar__label\s*\{[^}]*min-width: 0;[^}]*overflow-wrap: anywhere;/);
+    expect(shellStyles).toMatch(/\.fs-app-sidebar__item > svg\s*\{[^}]*flex: none;/);
+  });
+
   it("restores readable collapsed controls and contained menus below 768px", () => {
     expect(shellStyles).toMatch(
       /@media \(width < theme\(--breakpoint-md\)\)\s*\{[\s\S]*\.fs-app-sidebar\[data-rail-state="collapsed"\] \.fs-app-sidebar__group-label,[\s\S]*\{[^}]*position: static;[^}]*width: auto;[^}]*height: auto;[^}]*overflow: visible;[^}]*clip-path: none;/,

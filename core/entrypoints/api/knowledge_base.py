@@ -96,7 +96,9 @@ class ImportRequest(_Body):
 
 
 class DraftRevisionRequest(_Body):
-    expected_revision: int | None = None
+    #: The version of the draft the person looked at, so that nobody decides about
+    #: cards that somebody else saved into it meanwhile.
+    expected_revision: int
 
 
 class PublishRequest(_Body):
@@ -424,8 +426,10 @@ def create_api_knowledge_base_router(
         return await answer(request, feedback.report_card, base_id, card_id, body.message)
 
     @router.delete(_CARD + "/report")
-    async def resolve_reports(request: Request, base_id: str, card_id: str):
-        return await answer(request, feedback.resolve_reports, base_id, card_id)
+    async def resolve_reports(
+        request: Request, base_id: str, card_id: str, report: Annotated[list[str], Query()]
+    ):
+        return await answer(request, feedback.resolve_reports, base_id, card_id, report)
 
     @router.post(_CARD + "/unpublish")
     async def unpublish_card(request: Request, base_id: str, card_id: str):
@@ -436,8 +440,18 @@ def create_api_knowledge_base_router(
         return await answer(request, publication.restore, base_id, card_id, body.revision)
 
     @router.delete(_CARD)
-    async def erase_card(request: Request, base_id: str, card_id: str, with_files: bool = False):
-        return await answer(request, removal.erase_card, base_id, card_id, with_files=with_files)
+    async def erase_card(
+        request: Request, base_id: str, card_id: str, revision: int, with_files: bool = False
+    ):
+        """``revision`` is the last one the person saw."""
+        return await answer(
+            request,
+            removal.erase_card,
+            base_id,
+            card_id,
+            with_files=with_files,
+            expected_revision=revision,
+        )
 
     @router.get(_CARD + "/files")
     async def files_of_card(request: Request, base_id: str, card_id: str):
@@ -533,8 +547,16 @@ def create_api_knowledge_base_router(
         )
 
     @router.post(_DRAFT + "/discard")
-    async def discard_draft(request: Request, base_id: str, draft_id: str):
-        return await answer(request, drafts.discard_draft, base_id, draft_id)
+    async def discard_draft(
+        request: Request, base_id: str, draft_id: str, body: DraftRevisionRequest
+    ):
+        return await answer(
+            request,
+            drafts.discard_draft,
+            base_id,
+            draft_id,
+            expected_revision=body.expected_revision,
+        )
 
     @router.post(_DRAFT + "/remove-card")
     async def remove_card(request: Request, base_id: str, draft_id: str, body: RemoveCardRequest):

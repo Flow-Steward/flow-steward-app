@@ -1,3 +1,4 @@
+import sharedStyles from "@/components/shared/design-system.css?raw";
 import repeaterStyles from "@/components/workflow-inputs/workflow-input-fields.css?raw";
 import operatorStyles from "@/pages/operator/operator.css?raw";
 
@@ -20,6 +21,13 @@ describe("operator job view at narrow width", () => {
     expect(operatorStyles).toMatch(/\.fs-operator-value-row dd\s*\{[^}]*min-width:\s*0;/);
     expect(operatorStyles).toMatch(/@media \(width <= 640px\)\s*\{\s*\.fs-operator-value-row\s*\{\s*grid-template-columns:\s*minmax\(0, 1fr\);/);
     expect(operatorStyles).toMatch(/\.fs-operator-readonly-form\s*\{[^}]*min-width:\s*0;[^}]*max-width:\s*100%;/);
+  });
+});
+
+describe("operator report", () => {
+  it("takes the full width of the result, and its wide table scrolls in its own box", () => {
+    expect(operatorStyles).toMatch(/\.fs-operator-value-row\[data-report\],\s*\.fs-operator-value-row\[data-report\] \.fs-operator-decided-value\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/);
+    expect(sharedStyles).toMatch(/\.fs-table-scroll\s*\{[^}]*overflow-x:\s*auto;/);
   });
 });
 

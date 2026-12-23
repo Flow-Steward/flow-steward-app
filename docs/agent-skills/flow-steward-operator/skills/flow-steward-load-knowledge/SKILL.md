@@ -118,7 +118,8 @@ published cards needs the user's confirmation on the page of the draft.
 ## A newer edition of the same list
 
 Load it in the same way with the same `key`: earlier cards are found by it and only what differs
-enters the draft. Store the new file as a newer version of the original. Cards with the notice
+enters the draft. What the file does not have, such as a column of tags, stays as it is; only an empty
+value in a line empties that part. Store the new file as a newer version of the original. Cards with the notice
 `newer_source` still rest on the older version.
 
 ## Fill in from the originals
@@ -129,5 +130,14 @@ When a type gets a new field, the files are already there:
    the sources and the revision of each.
 2. `knowledge_file(base_id, file_id, version)` gives the text of a short text file, or a `one_time_url`
    that opens the document once. When you cannot open it, ask the user for the page.
-3. Save only the new field, with `card_id`, `base_revision` and the source. A value the document does
-   not have stays empty, and you list those cards.
+3. Save only the new field with `card_id` and `base_revision`. Everything you do not send stays: title,
+   text, tags, links, dates and sources. When the value comes from a document the card does not
+   name yet, send `sources` with the ones it has and this one, because a list is replaced as a whole:
+
+   ```json
+   {"card_id": "…", "base_revision": 3, "fields": {"shelf": "B-12"}}
+   ```
+
+4. Read the draft back with `knowledge_get(base_id, draft_id=...)` and compare it with the published
+   card: only the new field may differ. Say what changes. A value the document does not have
+   stays empty, and you list those cards.

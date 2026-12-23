@@ -210,6 +210,79 @@ def test_mcp_allows_a_system_role_exactly_what_http_allows(role, kind) -> None:
     assert differences == {}
 
 
+def test_the_mcp_image_decides_about_a_scope_as_the_api_does() -> None:
+    from core.application.auth import scope_contracts
+    from core.entrypoints.mcp import server_discovery
+
+    assert server_discovery.EXACT_ONLY_SCOPES == scope_contracts.EXACT_ONLY_SCOPES
+    asked = {scope for scopes in MCP_TOOL_SCOPES.values() for scope in scopes}
+    asked |= {*scope_contracts.EXACT_ONLY_SCOPES, "", "plain"}
+    held = [set(), *({item} for item in (*asked, "*:*", "*:read", "secrets:*", "*:bind"))]
+    held += [{f"{scope.partition('.')[0]}:*"} for scope in asked]
+    for required in asked:
+        for scopes in held:
+            assert server_discovery._scope_granted(
+                scopes, required
+            ) is scope_contracts.scope_granted(scopes, required), (scopes, required)
+
+
+_KNOWLEDGE_RIGHTS = ["knowledge.read", "knowledge.draft", "knowledge.publish"]
+
+
+@pytest.mark.parametrize(
+    ("role", "scopes", "publishes"),
+    [
+        ("admin", ["admin:all"], False),
+        ("operator", ["read:*", "command:*"], False),
+        ("viewer", ["read:*"], False),
+        ("admin", _KNOWLEDGE_RIGHTS, True),
+        ("admin", ["admin:all", "knowledge.publish"], True),
+        ("admin", ["*:*"], False),
+        ("admin", ["knowledge.*"], False),
+    ],
+    ids=["full", "operator", "viewer", "three rights", "full and publish", "any", "knowledge"],
+)
+def test_the_list_offers_what_a_call_would_not_refuse(role, scopes, publishes, monkeypatch) -> None:
+    """``tools/list`` against the answer of the real API to the same token."""
+    from mcp.types import ListToolsResult, Tool
+
+    from core.application.auth.permissions import SYSTEM_ROLE_PERMISSIONS
+    from core.application.auth.principal import principal_has_required_scopes
+    from core.entrypoints.mcp.server_tool_scopes import MCP_TOOL_PERMISSIONS
+    from tests.unit.test_route_permission_parity import _principal, middleware_decision
+
+    monkeypatch.setattr(
+        "mcp.server.auth.middleware.auth_context.get_access_token",
+        lambda: SimpleNamespace(scopes=scopes),
+    )
+    result = ListToolsResult(tools=[Tool(name=name, inputSchema={}) for name in MCP_TOOL_ROUTES])
+    listed = asyncio.run(
+        McpToolDiscoveryMiddleware(auth_enabled=True)(
+            SimpleNamespace(method="tools/list"), lambda _ctx: _async_value(result)
+        )
+    )
+    offered = {tool.name for tool in listed.tools}
+
+    person = {**_principal("pat", role), "scopes": scopes}
+    allowed = set()
+    for tool, route in MCP_TOOL_ROUTES.items():
+        path, needed = route.path.format(**_ROUTE_IDENTIFIERS), []
+        passed, _state = middleware_decision(
+            path, route.method, person, public=False, recorded=needed
+        )
+        if passed and all(principal_has_required_scopes(person, item) for item in needed):
+            allowed.add(tool)
+    assert allowed <= offered
+    knowledge = {name for name in MCP_TOOL_ROUTES if name.startswith("knowledge_")}
+    knowledge |= {"search", "fetch"}
+    assert offered & knowledge == allowed & knowledge
+    # The list knows the token and not the role: the rest is refused only for the role's sake.
+    # An administrator holds every permission, so nothing is left there.
+    held = SYSTEM_ROLE_PERMISSIONS.get(role, set(MCP_TOOL_PERMISSIONS.values()))
+    assert all(MCP_TOOL_PERMISSIONS[tool] not in held for tool in offered - allowed)
+    assert ("knowledge_publish" in offered) is publishes
+
+
 def test_an_unknown_tool_needs_the_admins_permission() -> None:
     from core.application.auth.permissions import OPERATOR_PERMISSIONS
     from core.entrypoints.mcp.server_tool_scopes import (

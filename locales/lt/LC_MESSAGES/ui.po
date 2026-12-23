@@ -33321,6 +33321,15 @@ msgstr "Visi tipai"
 msgid "react.knowledge.already_used"
 msgstr "Jau naudojama: {items}"
 
+msgid "react.knowledge.answer_filters"
+msgstr "Šio atsakymo filtrai:"
+
+msgid "react.knowledge.answer_no_filters"
+msgstr "Šiam atsakymui filtrai nenaudoti."
+
+msgid "react.knowledge.answer_to"
+msgstr "Atsakymas į „{question}“"
+
 msgid "react.knowledge.answers_question"
 msgstr "Atsako į klausimą: {question}"
 
@@ -33440,6 +33449,12 @@ msgstr "Nuo to laiko paskelbta iš naujo"
 
 msgid "react.knowledge.card_incomplete"
 msgstr "Neužpildyta"
+
+msgid "react.knowledge.card_list"
+msgstr "Kortelių sąrašas"
+
+msgid "react.knowledge.card_list_detail"
+msgstr "Rodo visas korteles, atitinkančias žemiau esančius filtrus. Viršuje užduotas klausimas sąrašo nekeičia."
 
 msgid "react.knowledge.card_text"
 msgstr "Tekstas"
@@ -33616,7 +33631,7 @@ msgid "react.knowledge.delete_base"
 msgstr "Ištrinti žinių bazę"
 
 msgid "react.knowledge.delete_base_consequence"
-msgstr "Ištrinamos visos kortelės (paskelbtų: {count}), taip pat ir nepaskelbtos, jų istorija, juodraščiai ir dokumentai. Jei paskelbtų kortelių dar reikės, pirmiausia jas eksportuokite."
+msgstr "Visos kortelės ({count}), jų istorija ir juodraščiai ištrinami, taip pat ir iš vėliau atkuriamų atsarginių kopijų. Jei teksto dar reikės, pirmiausia jį eksportuokite."
 
 msgid "react.knowledge.delete_base_question"
 msgstr "Ištrinti „{name}“?"
@@ -33625,7 +33640,7 @@ msgid "react.knowledge.delete_card"
 msgstr "Ištrinti kortelę"
 
 msgid "react.knowledge.delete_card_consequence"
-msgstr "Kortelė ištrinama su visa istorija, taip pat ir iš juodraščių."
+msgstr "Kortelė ir visa jos istorija ištrinama, taip pat ir iš vėliau atkuriamų atsarginių kopijų."
 
 msgid "react.knowledge.delete_card_files"
 msgstr "Ištrinti ir jos dokumentus, juose gali būti tų pačių asmens duomenų: {names}"
@@ -33747,6 +33762,9 @@ msgstr "Tokios žinių bazės nėra arba neturite prieigos prie jos."
 msgid "react.knowledge.error_card"
 msgstr "Tokios kortelės nėra."
 
+msgid "react.knowledge.error_card_changed"
+msgstr "Po to, kai atidarėte šią kortelę, kas nors ją vėl paskelbė, todėl ji neištrinta. Įkelkite puslapį iš naujo ir pirmiausia ją peržiūrėkite."
+
 msgid "react.knowledge.error_cards_file"
 msgstr "Tai nėra paruoštų kortelių failas. Paprašykite asistento jį paruošti: tekstas, kurio kiekvienoje eilutėje viena kortelė."
 
@@ -33768,11 +33786,17 @@ msgstr "Juodraštis pasikeitė po to, kai jį atvėrėte. Įkelkite puslapį iš
 msgid "react.knowledge.error_draft_closed"
 msgstr "Šis juodraštis jau paskelbtas arba atmestas."
 
+msgid "react.knowledge.error_draft_newer"
+msgstr "Kas nors pakeitė šį juodraštį po to, kai jį peržiūrėjote, todėl nieko nepadaryta. Dabar puslapyje rodoma nauja versija. Peržiūrėkite ją ir nuspręskite iš naujo."
+
 msgid "react.knowledge.error_file"
 msgstr "Šio dokumento nebėra."
 
 msgid "react.knowledge.error_file_admins"
 msgstr "Šį dokumentą gali atidaryti tik administratoriai."
+
+msgid "react.knowledge.error_file_changed"
+msgstr "Kas nors pridėjo naujesnę šio dokumento versiją, todėl jis neištrintas. Užverkite šį langą ir pirmiausia ją peržiūrėkite."
 
 msgid "react.knowledge.error_file_close"
 msgstr "Šioje bazėje jau yra šis dokumentas pavadinimu „{name}“, ir jį gali atverti visi bazės skaitytojai. Paprašykite administratoriaus jį uždaryti."
@@ -34905,6 +34929,9 @@ msgstr "Įrašoma…"
 msgid "react.knowledge.search"
 msgstr "Ieškoti"
 
+msgid "react.knowledge.search_detail"
+msgstr "Randa korteles, kurios atsako į jūsų klausimą."
+
 msgid "react.knowledge.search_inside"
 msgstr "Ieškoti tik čia"
 
@@ -35188,7 +35215,7 @@ msgid "react.knowledge.unanswered"
 msgstr "Klausimai be atsakymo ({count})"
 
 msgid "react.knowledge.unanswered_detail"
-msgstr "Ko žmonės ir asistentai klausė per pastarąsias 30 dienų ir į ką neatsakė nei kortelė, nei darbo eiga."
+msgstr "Ko žmonės ir asistentai klausė per pastarąsias 30 dienų ir į ką neatsakė nė viena kortelė."
 
 msgid "react.knowledge.unarchive"
 msgstr "Grąžinti iš archyvo"
@@ -35299,7 +35326,7 @@ msgid "react.knowledge.workflow_deleted"
 msgstr "Ištrinta darbo eiga ({id})"
 
 msgid "react.knowledge.workflows_closed"
-msgstr "Išsamiai tokius vykdymus mato tik administratoriai"
+msgstr "Visus tokius vykdymus mato tik administratoriai"
 
 msgid "react.knowledge.workflows_closed_detail"
 msgstr "Kiti mato vykdymo, kuris naudoja šią bazę, būseną, darbo eigos paskelbtus rezultatus ir peržiūros laukus. El. laiškai, modeliai ir kitos sistemos gauna tai, ką joms siunčia darbo eiga."
@@ -35494,7 +35521,7 @@ msgid "react.workflows.knowledge_refused_detail"
 msgstr "Bazė uždaryta darbo eigoms, archyvuota arba ištrinta. Vėl leiskite ją naudoti jos nustatymuose arba pasirinkite kitą."
 
 msgid "react.workflows.knowledge_restricted"
-msgstr "Išsamiai šiuos vykdymus mato tik administratoriai"
+msgstr "Visus šiuos vykdymus mato tik administratoriai"
 
 msgid "react.workflows.knowledge_restricted_detail"
 msgstr "Ne visi darbuotojai gali skaityti {names}. Kiti mato vykdymo būseną, šios darbo eigos paskelbtus rezultatus ir peržiūros laukus."

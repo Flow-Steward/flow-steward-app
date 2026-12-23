@@ -14,7 +14,7 @@ from typing import Annotated, Any, Literal, TypedDict
 from urllib.parse import quote
 from uuid import uuid4
 
-from pydantic import ConfigDict, Field
+from pydantic import BeforeValidator, ConfigDict, Field
 
 from core.entrypoints.mcp.server_api_client import MCP_TOOL_ROUTES, AppApiClient, AppApiError
 from core.entrypoints.mcp.server_api_tool import (
@@ -463,27 +463,36 @@ class KnowledgeProposals(TypedDict, total=False):
     types: list[KnowledgeProposedType]
 
 
+# null empties a part like "" and [] do, and the schema an assistant reads stays plain.
+_Text = Annotated[str, BeforeValidator(lambda value: "" if value is None else value)]
+_Words = Annotated[list[str], BeforeValidator(lambda value: [] if value is None else value)]
+
+
 class KnowledgeCard(TypedDict, total=False):
     # An unknown field, such as a status that would publish the card, reaches the
     # application, which refuses it by name; it is never dropped in silence.
     __pydantic_config__ = ConfigDict(extra="allow")  # type: ignore[misc]
 
-    title: str
-    description: str
-    sources: list[KnowledgeSource]
-    categories: list[str]
-    tags: list[str]
+    title: _Text
+    description: _Text
+    sources: Annotated[
+        list[KnowledgeSource], BeforeValidator(lambda value: [] if value is None else value)
+    ]
+    categories: _Words
+    tags: _Words
     #: The name of one of the base's types, and the values of its fields by key.
-    entity_type: str
-    fields: dict[str, Any]
+    entity_type: _Text
+    fields: dict[str, Any] | None
     #: A card of a system description, as check_description.py --json prints it.
-    standard: dict[str, Any]
+    standard: dict[str, Any] | None
     #: IDs of the workflows this card explains.
-    workflows: list[str]
-    review_by: str
-    valid_from: str
-    valid_to: str
-    relations: list[KnowledgeRelation]
+    workflows: _Words
+    review_by: _Text
+    valid_from: _Text
+    valid_to: _Text
+    relations: Annotated[
+        list[KnowledgeRelation], BeforeValidator(lambda value: [] if value is None else value)
+    ]
     card_id: str
     card_key: str
     #: The revision of the published card that was read and is being corrected.
@@ -508,8 +517,10 @@ def knowledge_save_draft(
     facts into fields by key, as knowledge_get with the base_id lists them; a field the
     source says nothing about stays out, never guessed. A wrong value is refused by the name
     of its field. To correct a published card, read it with knowledge_get and send its
-    card_id, its revision as base_revision, and the whole new content; of fields only the
-    changed ones, null empties a field. A card that explains one workflow, such as why it is
+    card_id, its revision as base_revision, and only the parts that change: a part you leave
+    out stays as it is, and one you send empty is emptied. A list, such as sources or tags,
+    is sent whole; of fields only the changed ones, null empties a field. Then read the draft
+    back and tell the user what changes. A card that explains one workflow, such as why it is
     built that way, names it in workflows and belongs in the base of its project.
     A card that describes a system has a card_key such as entity.booking and its values in
     standard.fields; knowledge_get with the base_id lists them under system.
@@ -718,8 +729,9 @@ def knowledge_save_links(
 def knowledge_publish(base_id: _ID, draft_id: _ID, expected_revision: int) -> McpToolResult:
     """Publish a saved draft of the knowledge base, all its cards together.
 
-    Only for a connection an administrator gave this very permission; others give the user
-    the draft's url instead. Ask the user before you publish: every reader sees the new text
+    Only a connection that was given exactly this right has this tool. It publishes the drafts
+    of its own user, and those of other people only for an administrator with full access; for
+    any other draft give the user its url. Ask the user before you publish: every reader sees the new text
     at once. Pass the revision the user agreed to as expected_revision: a draft that changed
     since is refused, and the same call again changes nothing more.
     """

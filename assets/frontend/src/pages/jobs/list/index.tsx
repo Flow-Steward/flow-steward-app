@@ -24,6 +24,7 @@ import {
   jobStatusGroup,
   jobStatusGroupLabel,
   jobStatusGroupTone,
+  type JobStatusGroupKey,
 } from "@/pages/jobs/status-groups";
 import {
   workflowFilterOptions as buildWorkflowFilterOptions,
@@ -137,6 +138,11 @@ export type JobsListScope = {
 
 const NO_FILTER_FIELDS: DsFilterField[] = [];
 
+/** How often a section's list asks again while a run on it is not finished; its job page asks as often. */
+const FOLLOW_REFRESH_MS = 5_000;
+/** Runs that go on by themselves or after somebody's decision; a stuck one waits for an administrator. */
+const FOLLOWED_GROUPS = new Set<JobStatusGroupKey | null>(["in_progress", "waiting", "awaiting_approval", "interrupted"]);
+
 const SCOPED_HIDDEN_COLUMNS = new Set(["_workflow_display", "project_name", "_started_by", "_approved_by"]);
 
 export function JobsListPage({ scope }: Readonly<{ scope?: JobsListScope }> = {}) {
@@ -214,6 +220,8 @@ export function JobsListPage({ scope }: Readonly<{ scope?: JobsListScope }> = {}
   const rebuildStatusFilterRef = useRef<() => void>(() => undefined);
   const syncFiltersAndGridRef = useRef<() => void>(() => undefined);
   const refreshJobsRef = useRef<() => Promise<void>>(async () => undefined);
+  // Only the latest request may change the list: a slow answer for older filters is dropped.
+  const refreshSequence = useRef(0);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -459,6 +467,8 @@ export function JobsListPage({ scope }: Readonly<{ scope?: JobsListScope }> = {}
   }
 
   async function refreshJobs() {
+    const sequence = refreshSequence.current + 1;
+    refreshSequence.current = sequence;
     let errorMessage = "";
     try {
       const payload = await fetchJobsList({
@@ -476,10 +486,12 @@ export function JobsListPage({ scope }: Readonly<{ scope?: JobsListScope }> = {}
         fromDate,
         toDate,
       });
+      if (refreshSequence.current !== sequence) return;
       applyJobsData(payload);
       setLoadError("");
       return;
     } catch (error) {
+      if (refreshSequence.current !== sequence) return;
       const message = error instanceof Error ? error.message : "request_failed";
       errorMessage = `Could not refresh jobs. Showing last available data. (${message})`;
     }
@@ -554,6 +566,22 @@ export function JobsListPage({ scope }: Readonly<{ scope?: JobsListScope }> = {}
   useEffect(() => {
     ignoreAsyncResult(refreshJobsRef.current());
   }, [deferredSearch, hideAcknowledged, page, perPage, projectFilter, selectedWorkspaceId, statusFilter, workflowFilter, fromDate, toDate, operatorFiltersKey, runSource]);
+
+  // A section's list follows its runs until each has ended, then asks no more.
+  const following = Boolean(scope) && displayRows.some((row) => FOLLOWED_GROUPS.has(jobStatusGroup(row.status)));
+  useEffect(() => {
+    if (!following) return undefined;
+    let asking = false;
+    const timer = globalThis.setInterval(() => {
+      // A tab nobody looks at asks nothing, as the other polling queries do.
+      if (asking || document.visibilityState === "hidden") return;
+      asking = true;
+      ignoreAsyncResult(refreshJobsRef.current().finally(() => {
+        asking = false;
+      }));
+    }, FOLLOW_REFRESH_MS);
+    return () => globalThis.clearInterval(timer);
+  }, [following]);
 
   useEffect(() => {
     setSelectedJobs(new Set());

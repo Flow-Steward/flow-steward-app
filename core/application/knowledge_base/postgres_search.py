@@ -21,12 +21,15 @@ _LIST_FROM = """
      AND (r.published_until IS NULL OR r.published_until > %(seq)s)
     LEFT JOIN users u ON u.id = c.owner_user_id
    WHERE c.base_id = %(base_id)s AND c.published_revision IS NOT NULL
-     -- Withdrawn since, even if a corrected text was published again afterwards.
+     -- Withdrawn since, even if a corrected text was published again afterwards: a version
+     -- ended and no other began in its place. That is so whoever withdrew the card, a person,
+     -- a source that lost the record or a newer package of a publisher.
      AND NOT EXISTS (
-         SELECT 1 FROM knowledge_publications j
-          WHERE j.base_id = c.base_id AND j.snapshot_seq > %(seq)s AND j.kind = 'unpublish'
-            AND j.result_jsonb -> 'cards' @> jsonb_build_array(
-                    jsonb_build_object('card_id', c.id::text)))
+         SELECT 1 FROM knowledge_card_revisions ended
+          WHERE ended.card_id = c.id AND ended.published_until > %(seq)s
+            AND NOT EXISTS (
+                SELECT 1 FROM knowledge_card_revisions next
+                 WHERE next.card_id = c.id AND next.published_from = ended.published_until))
 """
 
 
@@ -148,7 +151,8 @@ class SearchStorage(WordStorage):
     def withdrawn(self, base_id: str) -> list[Row]:
         return self._all(
             """
-            SELECT c.id::text, c.card_key, r.content_jsonb ->> 'title' AS title
+            SELECT c.id::text, c.card_key, c.last_revision,
+                   r.content_jsonb ->> 'title' AS title
               FROM knowledge_cards c
               LEFT JOIN knowledge_card_revisions r
                 ON r.card_id = c.id AND r.revision = c.last_revision
@@ -383,11 +387,11 @@ class SearchStorage(WordStorage):
             (account_id,),
         )
 
-    def resolve_reports(self, card_id: str, actor: str) -> int:
+    def resolve_reports(self, card_id: str, report_ids: Collection[str], actor: str) -> int:
         self.cur.execute(
             "UPDATE knowledge_card_reports SET resolved_at = now(), resolved_by = %s "
-            "WHERE card_id = %s AND resolved_at IS NULL",
-            (actor, card_id),
+            "WHERE card_id = %s AND id = ANY(%s::uuid[]) AND resolved_at IS NULL",
+            (actor, card_id, sorted(report_ids)),
         )
         return int(self.cur.rowcount)
 

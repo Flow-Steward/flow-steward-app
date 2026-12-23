@@ -1,6 +1,7 @@
 
 import { fallbackContext, type I18nContextValue } from "@/lib/i18n/context";
 import { trimRepeatedEnd } from "@/lib/utils/string-normalization";
+import type { KnowledgeNames } from "@/pages/knowledge-base/crumb-names";
 
 export type ShellBreadcrumb = { label: string; to?: string };
 
@@ -75,9 +76,33 @@ function singular(label: string) {
   return label.endsWith("s") ? label.slice(0, -1) : label;
 }
 
+/** The screens under /knowledge that belong to no base. */
+const OUTSIDE_BASES = new Set(["sites", "relation-kinds"]);
+
+/**
+ * A page inside a knowledge base leads back to the base, and a page about one
+ * card or type to that card or to the list of types. A name that has not
+ * arrived yet is the general word.
+ */
+function knowledgeBreadcrumbs(tail: readonly string[], names: KnowledgeNames, t: I18nContextValue["t"]): ShellBreadcrumb[] {
+  const labels = getSectionSegmentLabels(t).get("/knowledge");
+  const word = (key: string) => labels?.get(key) ?? humanize(key, t);
+  const [baseId, part, itemId, action] = tail;
+  const path = (...segments: string[]) => ["/knowledge", baseId, ...segments].join("/");
+  const crumbs: ShellBreadcrumb[] = [{ label: names.base || word("*"), to: path() }];
+  if (part === "types") crumbs.push({ label: word("types"), to: path("types") });
+  else if (part && !itemId) crumbs.push({ label: word(part), to: path(part) });
+  if (part && itemId === "new") crumbs.push({ label: word(part === "types" ? "types/new" : "new"), to: path(part, itemId) });
+  else if (part && itemId) crumbs.push({ label: names.item || word(`${part}/*`), to: path(part, itemId) });
+  if (action) crumbs.push({ label: word(action) });
+  // The last one is the page itself.
+  return crumbs.map((crumb, index) => (index === crumbs.length - 1 ? { label: crumb.label } : crumb));
+}
+
 export function breadcrumbsForPath(
   pathname: string,
   routeLabels: ReadonlyMap<string, string>, t: I18nContextValue["t"] = fallbackContext.t,
+  knowledgeNames: KnowledgeNames = {},
 ): ShellBreadcrumb[] {
   const normalized = trimRepeatedEnd(pathname, "/") || "/";
   const exact = routeLabels.get(normalized);
@@ -90,6 +115,9 @@ export function breadcrumbsForPath(
     const label =
       routeLabels.get(parent) ?? humanize(parent.split("/").at(-1) ?? "", t);
     const tail = normalized.slice(parent.length + 1).split("/").filter(Boolean);
+    if (parent === "/knowledge" && tail[0] && !OUTSIDE_BASES.has(tail[0])) {
+      return [{ label, to: parent }, ...knowledgeBreadcrumbs(tail, knowledgeNames, t)];
+    }
     const last = tail.at(-1) ?? "";
     const sectionLabels = getSectionSegmentLabels(t).get(parent);
     const known = OPAQUE_SEGMENT.test(last) ? "*" : last;

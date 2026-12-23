@@ -3,6 +3,7 @@ import { Check, ChevronDown, ChevronLeft, ChevronRight, Plus, Search, X } from "
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
+import { appliedFilters, filterFieldValues } from "@/components/shared/applied-filters";
 import { filterRangeParts, filterRangeValue } from "@/components/shared/filter-range";
 import { useAnchoredMenuPosition, type DsOption } from "@/components/shared/design-system-menu";
 
@@ -39,14 +40,6 @@ function FilterMenuText({ option, descriptionId }: Readonly<{ option: Pick<DsOpt
       {option.description ? <span className="fs-filter-menu-description" id={descriptionId}>{option.description}</span> : null}
     </span>
   );
-}
-
-/** How an applied typed filter reads in its chip: the text, `a – b`, `≥ a` or `≤ b`. */
-function typedFilterLabel(field: DsFilterField, value: string): string {
-  if (field.input === "text") return value;
-  const [from, to] = filterRangeParts(value);
-  if (from && to) return `${from} – ${to}`;
-  return from ? `≥ ${from}` : `≤ ${to}`;
 }
 
 /**
@@ -104,11 +97,6 @@ function FilterInputStage({
 
 function filterMenuTitle(option: Pick<DsOption, "label" | "description">): string {
   return option.description ? `${option.label} · ${option.description}` : option.label;
-}
-
-/** The values a filter field holds; a `multiple` field keeps a comma list. */
-function filterFieldValues(value: string | undefined): string[] {
-  return (value || "").split(",").map((item) => item.trim()).filter(Boolean);
 }
 
 export function DsSelect({
@@ -389,15 +377,7 @@ export function AdvancedTableFilters({
   const tipKey = useRef<string | null>(null);
   const pointerFocus = useRef(false);
   const field = fields.find((item) => item.key === fieldKey);
-  const applied = fields.flatMap((item) => {
-    const value = values[item.key];
-    if (!value) return [];
-    const chosen = item.multiple ? filterFieldValues(value) : [value];
-    const labels = item.input
-      ? [typedFilterLabel(item, value)]
-      : chosen.map((selected) => item.options.find((option) => option.value === selected)?.label || selected);
-    return labels.length ? [{ item, labels }] : [];
-  });
+  const applied = appliedFilters(fields, values);
   const chosen = field?.multiple ? filterFieldValues(values[field.key]) : [field ? values[field.key] : ""];
   const searchable = Boolean(field && !field.input && (field.onSearch || field.options.length >= FILTER_SEARCH_MIN));
   const searchLabel = field

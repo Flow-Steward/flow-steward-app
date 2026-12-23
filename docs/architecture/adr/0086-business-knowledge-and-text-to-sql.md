@@ -122,9 +122,13 @@ Administrators can publish drafts from the review queue or return them with
 a comment. Workflow actions follow the separate access rules in section 3.
 
 `knowledge.publish` is matched exactly: `admin:all` does not grant it and no access
-preset contains it, so an administrator's assistant cannot publish on its own. In the
-first version, service accounts and tokens limited to projects or workflows are refused,
-because a base belongs to the account and such a token would open all of it.
+preset contains it, so an administrator's assistant cannot publish on its own. The list of
+tools follows the same rule, so `knowledge_publish` is offered only to a connection that holds
+the right. There is no setting for it in the interface: an administrator creates such a token
+through the API. It publishes the drafts of its own user, and those of other people only when
+the user is an administrator and the token also holds `admin:all`. In the first version,
+service accounts and tokens limited to projects or workflows are refused, because a base
+belongs to the account and such a token would open all of it.
 
 **A website or an app.** Later in the delivery the company's own website or app may search the
 same base for its visitors. An administrator creates a service-account key and names the bases it opens. The key only reads
@@ -316,14 +320,28 @@ fields, so that an agent takes the value and not a similar passage.
 - Every draft row also records the published revision it was made from. If another
   publication has replaced that revision, publishing the row is a conflict. Otherwise an
   older draft would silently undo a newer publication.
-- Saving to an existing draft adds or replaces the named cards. Dropping a row from the
+- Saving to an existing draft adds or changes the named cards. Dropping a row from the
   draft is a separate action.
+- One rule holds for every correction, whether it comes from an assistant, a file, a workflow
+  or a system description: a part of the card that is **absent** stays as it is, in the draft
+  when the card is already there and as published otherwise. A part that is sent **empty**
+  (`""`, `[]` or `null`) is emptied. A list, such as sources or tags, is replaced as a whole.
+  The editor in the browser sends every part. A publisher's package replaces the whole card.
+- Whoever publishes, returns or discards a draft names the revision they looked at, and it is
+  checked under the lock before anything is emptied. Erasing a card and deleting a document
+  name the last revision and version seen in the same way, so nobody removes the fresh work of
+  a colleague unseen.
 - A status inside card content never publishes anything.
 - Core numbers publications per base (`snapshot_seq`). A published revision is valid
   from its number up to, not including, the number that replaced it. An exact list
   fixes the number at its first page and uses it for all pages.
 - Permissions and unpublishing are checked on every page. A snapshot never preserves
-  revoked access.
+  revoked access. A card was withdrawn when one of its revisions ended and no other began at
+  that number, whoever withdrew it: a person, a source that lost the record, or a package.
+- The database keeps a revision in the base of its card and its validity in order. The
+  published revision a card names, and that the type of a revision is of the same base, are
+  not enforced there, because both sides are written and deleted in turn. Tests of
+  publication, restoring, type deletion and history cleanup check them.
 - An import batch is one draft and is published as a whole or not at all. Rows with errors
   are corrected or removed from the batch first.
 - `content_hash` decides whether a card changed. `embedding_input_hash` decides
