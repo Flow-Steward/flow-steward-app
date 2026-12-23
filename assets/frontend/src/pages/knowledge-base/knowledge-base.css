@@ -51,6 +51,11 @@
 .fs-knowledge-names li { display: flex; gap: var(--fs-space-050); align-items: center; }
 .fs-knowledge-names li > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
+/* Headings wrap, so that a table with many columns shows more of them before it scrolls. */
+.fs-knowledge-layout .fs-kv .fs-table th { white-space: normal; }
+.fs-knowledge-layout .fs-kv .fs-table th,
+.fs-knowledge-layout .fs-kv .fs-table td { padding-inline-start: var(--fs-space-150); }
+
 /* A last column with data is no action column: fixed, it covers the columns before it. */
 .fs-knowledge-layout .fs-kv .fs-table th:last-child,
 .fs-knowledge-layout .fs-kv .fs-table td:last-child,

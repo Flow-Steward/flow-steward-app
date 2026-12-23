@@ -90,6 +90,11 @@ describe("knowledge base page layout", () => {
     expect(knowledgeStyles).toMatch(/@media \(width > 720px\)\s*\{\s*\.fs-knowledge-data \.fs-table-toolbar \.fs-search\s*\{\s*width:\s*min\(18rem, 100%\);/);
   });
 
+  it("wraps the headings of a table inside a card", () => {
+    // Shared headings stay on one line, which pushed the matching fields of two systems out of sight.
+    expect(knowledgeStyles).toMatch(/\.fs-knowledge-layout \.fs-kv \.fs-table th\s*\{\s*white-space:\s*normal;/);
+  });
+
   it("keeps the Search button in line with the field above it on a touch screen", () => {
     // The shared margin of a button on a touch screen is what pushed it aside.
     expect(sharedStyles).toMatch(/@media \(pointer: coarse\)\s*\{\s*\.fs-button\s*\{\s*margin:/);

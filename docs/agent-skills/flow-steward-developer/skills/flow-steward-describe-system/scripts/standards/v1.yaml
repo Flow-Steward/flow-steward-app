@@ -165,12 +165,6 @@ types:
             label: What is passed
             kind: text
             required: true
-          - key: direction
-            label: Direction
-            kind: choice
-            required: true
-            options: [sends, receives, both]
-            hint: Seen from the system of this card.
           - key: field_here
             label: Matching field here
             kind: text
@@ -183,6 +177,12 @@ types:
             label: Which system is right
             kind: text
             hint: Where the right value is when the two differ.
+          - key: direction
+            label: Direction
+            kind: choice
+            required: true
+            options: [sends, receives, both]
+            hint: Seen from the system of this card.
           - key: through
             label: Through
             kind: text
