@@ -60,3 +60,39 @@ export function useBuildsWorkflowsInPlaces(): boolean {
   const workspaceId = useSelectedWorkspaceId();
   return useMemo(() => sessionBuildsWorkflowsInPlaces(session, workspaceId), [session, workspaceId]);
 }
+
+/**
+ * Whether the person is limited to places and not an administrator. For such a person
+ * a workflow's project links (`PUT /api/projects/{id}/workflows`), its hooks and its
+ * connection slots stay the administrator's (ADR 0076 §8c): the builder hides them
+ * and does not ask for what the server refuses.
+ */
+export function sessionLimitedToPlaces(session: Pick<AuthSession, "user"> | null | undefined): boolean {
+  return sessionHasProjectLimit(session) && !sessionPermissions(session).has("settings.manage");
+}
+
+/**
+ * Whether the person reads a project's workflow links (`GET /api/projects/{id}/workflows`):
+ * their own role without a limit, or `workflows.manage` in that project for a person
+ * limited to places (a role of a place lifts the read there, ADR 0076 §8c).
+ */
+export function sessionReadsProjectWorkflowLinks(
+  session: Pick<AuthSession, "user"> | null | undefined,
+  projectId: string | null | undefined,
+): boolean {
+  if (!sessionLimitedToPlaces(session)) return true;
+  const id = String(projectId ?? "").trim();
+  return Boolean(id) && sessionProjectPermissions(session, id).has(WORKFLOWS_MANAGE);
+}
+
+/** {@link sessionLimitedToPlaces} for the current person. */
+export function useLimitedToPlaces(): boolean {
+  const session = useContext(AuthContext)?.session;
+  return useMemo(() => sessionLimitedToPlaces(session), [session]);
+}
+
+/** {@link sessionReadsProjectWorkflowLinks} for the current person. */
+export function useReadsProjectWorkflowLinks(projectId: string | null | undefined): boolean {
+  const session = useContext(AuthContext)?.session;
+  return useMemo(() => sessionReadsProjectWorkflowLinks(session, projectId), [session, projectId]);
+}

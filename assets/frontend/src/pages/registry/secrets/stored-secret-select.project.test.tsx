@@ -14,7 +14,7 @@ import { StoredSecretSelect } from "./stored-secret-select";
 vi.mock("@/lib/http/client", () => ({ fetchJson: vi.fn() }));
 const mockedFetchJson = vi.mocked(fetchJson);
 
-function renderSelect(auth: AuthContextValue, readOnly = false) {
+function mountSelect(auth: AuthContextValue, readOnly = false) {
   const onChange = vi.fn();
   render(
     <AuthContext.Provider value={auth}>
@@ -41,7 +41,7 @@ beforeEach(() => {
 });
 
 it("lists and creates the project's own secrets for a limited person who manages them", async () => {
-  const onChange = renderSelect(placeViewer(["secrets.project.manage"]));
+  const onChange = mountSelect(placeViewer(["secrets.project.manage"]));
 
   await waitFor(() => expect(mockedFetchJson).toHaveBeenCalledWith("/api/projects/p1/secrets"));
   expect(mockedFetchJson).not.toHaveBeenCalledWith("/api/secrets");
@@ -55,13 +55,13 @@ it("lists and creates the project's own secrets for a limited person who manages
 });
 
 it("offers no New secret to a limited person without secrets.project.manage, nor in read-only mode", async () => {
-  renderSelect(placeViewer([]));
+  mountSelect(placeViewer([]));
   await waitFor(() => expect(mockedFetchJson).toHaveBeenCalled());
   expect(screen.queryByRole("button", { name: "New secret for api_key" })).not.toBeInTheDocument();
 });
 
 it("keeps the company catalogue for a person without a limit", async () => {
-  renderSelect({ session: { user: sessionUser("admin") } } as AuthContextValue);
+  mountSelect({ session: { user: sessionUser("admin") } } as AuthContextValue);
   await waitFor(() => expect(mockedFetchJson).toHaveBeenCalledWith("/api/secrets"));
   expect(screen.getByRole("button", { name: "New secret for api_key" })).toBeInTheDocument();
 });

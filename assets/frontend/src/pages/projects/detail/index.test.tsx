@@ -12,6 +12,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 
 import { fetchProjectDetail, updateProject } from "@/pages/projects/detail/api";
 import { useHasCapability } from "@/lib/auth/capabilities";
+import { HttpError } from "@/lib/http/errors";
 import { fallbackContext, I18nContext } from "@/lib/i18n/context";
 import { interpolate } from "@/lib/i18n/interpolate";
 import { ProjectsDetailPage } from "@/pages/projects/detail";
@@ -1173,5 +1174,31 @@ describe("ProjectsDetailPage", () => {
     expect(
       within(screen.getByTestId("page-container")).getByText("Loading project settings…"),
     ).toBe(loadingText);
+  });
+});
+
+describe("ProjectsDetailPage outside the person's places", () => {
+  beforeEach(() => {
+    mockedUseHasCapability.mockReset();
+    mockedUseHasCapability.mockReturnValue(false);
+    mockedFetchWorkspaces.mockReset();
+    mockedFetchWorkspaces.mockResolvedValue([] as never);
+    mockedFetchProjectWorkflowBindings.mockReset();
+  });
+
+  it.each([403, 404])("shows the project as unavailable, without a form or tabs, on %i", async (status) => {
+    mockedFetchProjectDetail.mockReset();
+    mockedFetchProjectDetail.mockRejectedValue(
+      new HttpError({ status, url: "/api/projects/project-123", payload: { error: "Access denied" } }),
+    );
+
+    renderProjectPage("/projects/project-123");
+
+    await waitFor(() => expect(screen.getByTestId("project-unavailable")).toBeInTheDocument());
+    expect(screen.getByRole("link", { name: "Back to projects" })).toHaveAttribute("href", "/projects");
+    expect(screen.queryByText("Project #project-123")).not.toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /save/i })).not.toBeInTheDocument();
+    expect(mockedFetchProjectWorkflowBindings).not.toHaveBeenCalled();
   });
 });

@@ -387,7 +387,7 @@ describe("RegistrySecretsPage", () => {
     vi.mocked(useHasCapability).mockReturnValue(false);
     renderPage();
 
-    expect(await screen.findByText("Shop token")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("Shop token")).toBeInTheDocument());
     expect(screen.getByText("Mail key")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "New secret" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Actions for Shop token" })).not.toBeInTheDocument();

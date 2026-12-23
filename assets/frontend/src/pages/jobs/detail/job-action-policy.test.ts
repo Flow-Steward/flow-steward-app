@@ -1,6 +1,6 @@
 import { ROLE_PERMISSIONS } from "@/test/role-permissions";
 
-import { canMutateJob, isCancellableJobStatus } from "./job-action-policy";
+import { canMutateJob, isAcknowledgeableJobStatus, isCancellableJobStatus, isTerminalJobStatus } from "./job-action-policy";
 
 // ADR 0076: cancel, restart and acknowledge need jobs.write; the role lists are the
 // catalogue matrix, so admin and operator keep the authority and a viewer has none.
@@ -23,4 +23,18 @@ it.each([
   ["unknown", false], [null, false],
 ])("preserves cancellability for recorded status %s", (status, expected) => {
   expect(isCancellableJobStatus(status)).toBe(expected);
+});
+
+it.each([
+  ["failed", true], ["completed", true], ["cancelled", true], ["max_iterations", true],
+  ["running", false], ["awaiting_approval", false], ["stuck", false], [null, false],
+])("offers Restart on a finished run only: %s", (status, expected) => {
+  expect(isTerminalJobStatus(status)).toBe(expected);
+});
+
+it.each([
+  ["failed", true], ["max_iterations", true], ["triage_needed", true], ["stuck", true], ["orphaned", true],
+  ["completed", false], ["cancelled", false], ["running", false], ["", false],
+])("offers Acknowledge on a failed or stuck run: %s", (status, expected) => {
+  expect(isAcknowledgeableJobStatus(status)).toBe(expected);
 });

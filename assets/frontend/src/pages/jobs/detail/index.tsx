@@ -17,7 +17,7 @@ import { JobRunBadges } from "./job-run-badges";
 import { useJobReportDownload } from "@/pages/jobs/detail/use-job-report-download";
 import { useJobDetailController } from "@/pages/jobs/detail/use-job-detail-controller";
 import { verifiesJobDetailOwner } from "./job-detail-owner";
-import { jobStatusGroup } from "@/pages/jobs/status-groups";
+import { isAcknowledgeableJobStatus } from "@/pages/jobs/detail/job-action-policy";
 import type { JobExecutionSnapshot } from "./api";
 import { useJobExecutionSnapshot } from "./job-execution-snapshot";
 import { executionStepKey } from "./job-detail-execution";
@@ -39,7 +39,6 @@ function jobWorkflowTitle(
 }
 
 /** Acknowledge is for a run that broke and waits for nobody but an operator. */
-const ACKNOWLEDGEABLE_GROUPS = new Set(["failed", "stuck"]);
 
 
 function JobQueryNotices({
@@ -368,7 +367,7 @@ export function JobsDetailPage({
         </div>
       ) : (
         <DsPageHeader
-        action={<JobPageActions acknowledged={Boolean(canonicalDetail.job.acknowledged_at)} acknowledgePending={acknowledgeMutation.isPending} canAcknowledge={ACKNOWLEDGEABLE_GROUPS.has(jobStatusGroup(canonicalDetail.statusCode) || "")} requestAcknowledgeJob={requestAcknowledgeJob} canMutate={canMutate} cancelPending={cancelMutation.isPending} isCancellable={isCancellable} isTerminal={isTerminal} reportDownload={reportDownload} requestCancelJob={requestCancelJob} requestRestartJob={requestRestartJob} restartAllowed={!isActionRun(canonicalDetail.job)} restartPending={restartMutation.isPending} />}
+        action={<JobPageActions acknowledged={Boolean(canonicalDetail.job.acknowledged_at)} acknowledgePending={acknowledgeMutation.isPending} canAcknowledge={isAcknowledgeableJobStatus(canonicalDetail.statusCode)} requestAcknowledgeJob={requestAcknowledgeJob} canMutate={canMutate} cancelPending={cancelMutation.isPending} isCancellable={isCancellable} isTerminal={isTerminal} reportDownload={reportDownload} requestCancelJob={requestCancelJob} requestRestartJob={requestRestartJob} restartAllowed={!isActionRun(canonicalDetail.job)} restartPending={restartMutation.isPending} />}
         description={pageDescription}
         eyebrow={t("jobs.page_title", "Jobs")}
         title={runTitle || workflowTitle}

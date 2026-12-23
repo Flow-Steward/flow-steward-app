@@ -3,7 +3,7 @@ import { textFilterSchema } from "@/lib/filters/filter-schemas";
 import { useFilterState } from "@/lib/filters/use-filter-state";
 import { useI18n } from "@/lib/i18n/useI18n";
 import type { I18nContextValue } from "@/lib/i18n/context";
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
@@ -27,6 +27,8 @@ import { WorkflowHeaderMutationDialogs } from "@/pages/workflows/shared/header-m
 import { WorkflowSummaryHeader } from "@/pages/workflows/shared/header";
 import { workflowPageTabsForDetail } from "@/pages/workflows/shared/workflow-page-tabs";
 import { useIsAdmin } from "@/lib/auth/use-is-admin";
+import { AuthContext } from "@/lib/auth/context";
+import { sessionLimitedToPlaces, sessionReadsProjectWorkflowLinks } from "@/lib/auth/workflow-authoring";
 import { firstStringFromUnknownValue, isTruthy, stringFromUnknownValue } from "@/lib/utils/unknown-values";
 import { ignoreAsyncResult } from "@/lib/utils/async";
 
@@ -101,11 +103,18 @@ function WorkflowProjectBindingsPanel({ workflowId }: Readonly<{ workflowId: str
   const [projectStatusFilter, setProjectStatusFilter] = useFilterState<ProjectBindingStatusFilter>(`workflows/${workflowId}/projects/status`, z.enum(["all", "linked", "available", "default"]), "all");
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
+  // A person limited to places reads the links of the projects where they hold
+  // workflows.manage and changes none: linking stays the administrator's (ADR 0076 §8c).
+  const session = useContext(AuthContext)?.session;
+  const readOnly = sessionLimitedToPlaces(session);
+  const accessKey = readOnly ? "places" : "own";
 
   const projectBindingsQuery = useQuery({
-    queryKey: ["workflows", workflowId, "project-bindings"],
+    queryKey: ["workflows", workflowId, "project-bindings", accessKey],
     queryFn: async (): Promise<WorkflowProjectBindingRow[]> => {
-      const projects = await fetchAllProjectsForWorkflowBindings();
+      const projects = (await fetchAllProjectsForWorkflowBindings()).filter((project) =>
+        sessionReadsProjectWorkflowLinks(session, firstStringFromUnknownValue([project.id, ""]).trim()),
+      );
       const rows = await Promise.all(
         projects.map(async (project) => {
           const projectId = firstStringFromUnknownValue([project.id, ""]).trim();
@@ -262,7 +271,9 @@ function WorkflowProjectBindingsPanel({ workflowId }: Readonly<{ workflowId: str
       <header className="fs-card-header flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="fs-card-title">{t("shell.nav.projects", "Projects")}</h2>
-          <p className="fs-card-description">{t("react.workflows.bind_this_workflow_to_projects_that_can_run_it", "Bind this workflow to projects that can run it.")}</p>
+          <p className="fs-card-description">{readOnly
+            ? t("react.workflows.projects_linking_admin_only", "The projects of yours that run this workflow. An administrator links it to projects.")
+            : t("react.workflows.bind_this_workflow_to_projects_that_can_run_it", "Bind this workflow to projects that can run it.")}</p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <DsBadge>{linkedProjectCount} {" "}{t("react.workflows.linked_variant_2272bea6", "linked")}</DsBadge>
@@ -278,7 +289,8 @@ function WorkflowProjectBindingsPanel({ workflowId }: Readonly<{ workflowId: str
           loadingLabel={t("react.workflows.loading_projects", "Loading projects...")}
           message={message}
           onFilterChange={(value) => setProjectStatusFilter(value as ProjectBindingStatusFilter)}
-          onSave={() => ignoreAsyncResult(saveProjectBindings())}
+          onSave={readOnly ? undefined : () => ignoreAsyncResult(saveProjectBindings())}
+          readOnly={readOnly}
           onSearchChange={setProjectSearch}
           onToggleRow={toggleProject}
           renderRowAction={(row) => (

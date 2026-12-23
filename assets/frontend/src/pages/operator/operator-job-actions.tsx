@@ -10,13 +10,9 @@ import { fetchJson } from "@/lib/http/client";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { formatDateTime } from "@/lib/time/date-time-format";
 import { acknowledgeJob, cancelJob, restartJob, unacknowledgeJob } from "@/pages/jobs/detail/api";
-import { isCancellableJobStatus } from "@/pages/jobs/detail/job-action-policy";
+import { canMutateJob, isAcknowledgeableJobStatus, isCancellableJobStatus, isTerminalJobStatus } from "@/pages/jobs/detail/job-action-policy";
 import { JobReportDownloadButton } from "@/pages/jobs/detail/job-report-download-button";
 import { useJobReportDownload } from "@/pages/jobs/detail/use-job-report-download";
-import { jobStatusGroup } from "@/pages/jobs/status-groups";
-
-const TERMINAL_STATUSES = new Set(["failed", "completed", "cancelled", "max_iterations"]);
-const ACKNOWLEDGEABLE_GROUPS = new Set(["failed", "stuck"]);
 
 /** The answer of POST /api/reports/generate, as far as this page shows it. */
 type GeneratedReport = { id?: string | null; summary_text?: string; created_at?: string; status?: string };
@@ -56,7 +52,7 @@ export function useOperatorJobActions({
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const held = useWorkflowPermissions(projectId, workflowId);
-  const canWrite = held.has("jobs.write");
+  const canWrite = canMutateJob(held);
   const canGenerate = held.has("reports.write");
   const canDownload = held.has("reports.read");
   const [error, setError] = useState("");
@@ -103,7 +99,7 @@ export function useOperatorJobActions({
           {t("react.operator_job.generate_report", "Generate report")}
         </Button>
       ) : null}
-      {canWrite && ACKNOWLEDGEABLE_GROUPS.has(jobStatusGroup(status) || "") ? (
+      {canWrite && isAcknowledgeableJobStatus(status) ? (
         <Button
           busy={acknowledge.isPending}
           busyLabel={t("react.settings.updating", "Updating…")}
@@ -129,7 +125,7 @@ export function useOperatorJobActions({
           {t("registry.workflow_detail.automation.action.cancel_job", "Cancel job")}
         </Button>
       ) : null}
-      {canWrite && TERMINAL_STATUSES.has(status) ? (
+      {canWrite && isTerminalJobStatus(status) ? (
         <Button
           busy={restart.isPending}
           busyLabel={t("react.jobs.restarting", "Restarting…")}

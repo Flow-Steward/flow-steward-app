@@ -111,7 +111,7 @@ it("acts on a failed job through a role of the place", async () => {
   await waitFor(() => expect(mockedFetchJson).toHaveBeenCalledWith("/api/jobs/j1/acknowledge", expect.objectContaining({ method: "POST" })));
 
   fireEvent.click(screen.getByTestId("operator-job-generate-report"));
-  expect(await screen.findByTestId("operator-job-report-summary")).toHaveTextContent("Job j1 failed at step OCR.");
+  await waitFor(() => expect(screen.getByTestId("operator-job-report-summary")).toHaveTextContent("Job j1 failed at step OCR."));
   const generate = mockedFetchJson.mock.calls.find(([input]) => String(input) === "/api/reports/generate");
   expect(JSON.parse(String(generate?.[1]?.body))).toEqual({ report_type: "job_summary", params: { job_id: "j1" }, persist: true });
 });

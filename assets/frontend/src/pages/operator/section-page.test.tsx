@@ -188,10 +188,10 @@ describe("OperatorSectionPage", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "Contracts" })).toBeInTheDocument());
     await waitFor(() => expect(mockedFetchJson.mock.calls.some(([input]) => String(input).startsWith("/api/workflows?"))).toBe(true));
     if (shown) {
-      expect(await screen.findByRole("link", { name: "Open builder" })).toHaveAttribute(
+      await waitFor(() => expect(screen.getByRole("link", { name: "Open builder" })).toHaveAttribute(
         "href",
         "/registry/workflows/wf.contracts/builder?project_id=p1",
-      );
+      ));
     } else {
       await waitFor(() => expect(screen.getByRole("button", { name: "New" })).toBeInTheDocument());
       expect(screen.queryByRole("link", { name: "Open builder" })).not.toBeInTheDocument();

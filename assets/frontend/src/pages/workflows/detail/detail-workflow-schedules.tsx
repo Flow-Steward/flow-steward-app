@@ -9,6 +9,7 @@ import { DsLoader } from "@/components/shared/ds-loader";
 import { DsSwitch } from "@/components/shared/ds-switch";
 import { useLoaderDelay } from "@/components/shared/use-loader-delay";
 import { Button } from "@/components/ui/button";
+import { useReadsProjectWorkflowLinks } from "@/lib/auth/workflow-authoring";
 import { browserTimezone, formatUserDateTime, useUserTimezone } from "@/lib/time/user-timezone";
 import { fetchWorkflowContract, type WorkflowContractField } from "@/pages/projects/detail/api";
 import { fetchProjectWorkflowBindings } from "@/pages/projects/workflows/api";
@@ -71,7 +72,10 @@ function ProjectWorkflowSchedules({ projectId, workflowId, projectName, onTurnOn
   const [rowError, setRowError] = useState("");
   const queryClient = useQueryClient();
   const scheduledJobsKey = ["projects", "scheduled-jobs", projectId];
-  const bindings = useQuery({ queryKey: ["projects", "workflow-bindings", projectId], queryFn: () => fetchProjectWorkflowBindings(projectId), retry: false });
+  // A person limited to places reads the project's links only where they hold
+  // workflows.manage (ADR 0076 §8c); elsewhere nothing is asked for.
+  const readsLinks = useReadsProjectWorkflowLinks(projectId);
+  const bindings = useQuery({ queryKey: ["projects", "workflow-bindings", projectId], queryFn: () => fetchProjectWorkflowBindings(projectId), enabled: readsLinks, retry: false });
   const contract = useQuery({ queryKey: ["workflows", "contract", workflowId], queryFn: () => fetchWorkflowContract(workflowId), retry: false });
   const linked = workflowIdList(bindings.data).includes(workflowId);
   const schedules = useQuery({ queryKey: scheduledJobsKey, queryFn: () => fetchProjectScheduledJobs(projectId), enabled: linked, retry: false });
@@ -89,6 +93,7 @@ function ProjectWorkflowSchedules({ projectId, workflowId, projectName, onTurnOn
   });
   const loadingVisible = useLoaderDelay(bindings.isPending || contract.isPending || (linked && schedules.isPending));
   const place = projectName || projectId;
+  if (!readsLinks) return <DsAlert title={t("project_detail.scheduled.fields.schedule", "Schedule")}>{t("react.workflows.this_workflow_is_not_linked_to_the_selected_project", "This workflow is not linked to the selected project.")}</DsAlert>;
   if (bindings.isError || contract.isError || schedules.isError) return <DsAlert title={t("react.workflows.schedules_could_not_be_loaded", "Schedules could not be loaded")} tone="danger">{String(bindings.error?.message || contract.error?.message || schedules.error?.message)}</DsAlert>;
   if (bindings.isPending || contract.isPending) return loadingVisible ? <DsLoader variant="wide-block" label={t("react.workflows.loading_schedule_context", "Loading schedule context…")} /> : null;
   if (!linked) return <DsAlert title={t("project_detail.scheduled.fields.schedule", "Schedule")}>{t("react.workflows.this_workflow_is_not_linked_to_the_selected_project", "This workflow is not linked to the selected project.")}</DsAlert>;

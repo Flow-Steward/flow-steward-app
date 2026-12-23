@@ -571,6 +571,18 @@ export function createWorkflowVariableSuggestionRenderers(
         </label>
       );
     }
+    if (ctx.canLinkProject === false) {
+      // A person limited to places runs a test in a project the workflow is already
+      // linked to; linking it to another project is the administrator's.
+      return (
+        <div className="fs-form-section">
+          <p className="fs-field-label">{t("react.workflows.project_context", "Project context")}</p>
+          <p className="fs-field-helper">
+            {t("react.workflows.link_project_admin_only", "This workflow is not linked to a project you can test in. Ask an administrator to link it to one of your projects.")}
+          </p>
+        </div>
+      );
+    }
     return (
       <div className="fs-form-section">
         <p className="fs-field-label">{t("react.workflows.project_context", "Project context")}</p>

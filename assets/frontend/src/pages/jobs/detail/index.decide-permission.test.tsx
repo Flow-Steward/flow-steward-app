@@ -29,7 +29,7 @@ function signIn(permissions: string[]) {
   } as never);
 }
 
-function awaitingApproval() {
+function awaitingApproval(canDecide = true) {
   primeApi(
     jobPayload({
       status: "awaiting_approval",
@@ -43,7 +43,8 @@ function awaitingApproval() {
   mockedFetchJobApproval.mockResolvedValue({
     job_id: "42",
     approval_id: "gate-1",
-    can_decide: true,
+    can_decide: canDecide,
+    approvers: canDecide ? [] : [{ username: "ann", display_name: "Ann" }],
     payload: { approval_id: "gate-1", gate_kind: "autonomy_gate", stage: "Review" },
   } as never);
 }
@@ -53,12 +54,22 @@ it("lets approvals.decide decide without jobs.write", async () => {
   awaitingApproval();
   renderPage();
 
-  expect(await screen.findByRole("button", { name: "Approve and continue" })).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Approve and continue" })).toBeInTheDocument());
 });
 
 it("does not let jobs.write decide without approvals.decide", async () => {
   signIn(["jobs.read", "jobs.write"]);
   awaitingApproval();
+  renderPage();
+
+  await screen.findByText(/Status: Waiting for approval/i);
+  await waitFor(() => expect(mockedFetchJobApproval).toHaveBeenCalled());
+  expect(screen.queryByRole("button", { name: "Approve and continue" })).not.toBeInTheDocument();
+});
+
+it("offers no decision to a holder of approvals.decide who is not an assigned approver", async () => {
+  signIn(["jobs.read", "approvals.decide"]);
+  awaitingApproval(false);
   renderPage();
 
   await screen.findByText(/Status: Waiting for approval/i);

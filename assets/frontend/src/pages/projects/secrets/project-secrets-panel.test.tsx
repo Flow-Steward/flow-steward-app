@@ -45,7 +45,7 @@ beforeEach(() => {
 it("lists the names of the project's own secrets for secrets.read, with nothing to change", async () => {
   renderPanel(placeViewer([]));
 
-  expect(await screen.findByText("Shop key")).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByText("Shop key")).toBeInTheDocument());
   expect(mockedFetchJson).toHaveBeenCalledWith(`/api/projects/${P1}/secrets`);
   expect(screen.queryByTestId("project-secret-new")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Replace value" })).not.toBeInTheDocument();

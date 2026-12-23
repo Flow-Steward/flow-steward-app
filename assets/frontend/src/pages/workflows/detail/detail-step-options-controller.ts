@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useQuery } from "@tanstack/react-query";
 import { useI18n } from "@/lib/i18n/useI18n";
+import { useLimitedToPlaces } from "@/lib/auth/workflow-authoring";
 import { distinctLabelOptions, readableMetadata } from "./detail-usage-labels";
 import { connectorToolCategory } from "./detail-tool-categories";
 
@@ -50,6 +51,9 @@ import {
 
 export function useWorkflowStepOptionsController(ctx: Record<string, any>) {
   const { t } = useI18n();
+  // Linking a workflow to a project stays the administrator's (ADR 0076 §8c): a person
+  // limited to places is offered no link control and reads no project's links for it.
+  const canLinkProject = !useLimitedToPlaces();
   const {
     availableProjectsQuery,
     definitionRows,
@@ -843,6 +847,7 @@ export function useWorkflowStepOptionsController(ctx: Record<string, any>) {
   async function handleLinkProjectForBuilder() {
     const normalizedWorkflowId = textOrEmpty(workflowId);
     const normalizedProjectId = textOrEmpty(projectLinkDraft);
+    if (!canLinkProject) return false;
     if (!normalizedWorkflowId || !normalizedProjectId) {
       setProjectLinkMessage(t("react.workflows.choose_a_project_before_linking_this_workflow", "Choose a project before linking this workflow."));
       return false;
@@ -893,6 +898,7 @@ export function useWorkflowStepOptionsController(ctx: Record<string, any>) {
     activeWorkflowSuggestionPanelId,
     availableProjectsQuery,
     availableWorkflowVariableSuggestionCount,
+    canLinkProject,
     expandedWorkflowSuggestionKeys,
     handleLinkProjectForBuilder,
     projectLinkDraft,

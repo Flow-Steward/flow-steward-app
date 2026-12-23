@@ -92,9 +92,6 @@ export function useJobDetailController(jobIdOverride = "", detailQueryEnabled = 
     detailSelectedWorkflowId(detailEntity, runtimeEntity),
   );
   const canMutate = canMutateJob(jobPlacePermissions);
-  // Deciding an approval is approvals.decide in the job's place (ADR 0076 §8c), not
-  // jobs.write: either may be held without the other.
-  const canDecide = jobPlacePermissions.has("approvals.decide");
   const canonicalDetail = buildCanonicalJobDetailView({
     detail,
     detailEntity,
@@ -180,6 +177,11 @@ export function useJobDetailController(jobIdOverride = "", detailQueryEnabled = 
     ],
   );
   const approvalGate = withApprovalDecisionAuthority(displayGate, approvalQuery.data?.approval, currentJobId);
+  // Deciding an approval is approvals.decide in the job's place (ADR 0076 §8c), not
+  // jobs.write: either may be held without the other. The server's verdict on this
+  // gate (assigned approvers, ADR 0082) refuses first: a person who is not among the
+  // step's approvers gets no decision controls.
+  const canDecide = jobPlacePermissions.has("approvals.decide") && approvalGate.can_decide !== false;
   // A submitted decision is refreshing only while its own gate is still active.
   // The embedded controller survives new runs, including late mutation responses.
   const submittedApproval = approvalMutation.variables;

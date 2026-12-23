@@ -1,4 +1,5 @@
 
+import { isTerminalJobStatus } from "@/pages/jobs/detail/job-action-policy";
 import { fallbackContext, type I18nContextValue } from "@/lib/i18n/context";
 import type { JobDetail } from "@/pages/jobs/detail/api";
 import {
@@ -337,9 +338,7 @@ export function detailIsTerminal(detailEntity: Entity, detail?: JobDetail): bool
   if (typeof lifecycleStatus.terminal === "boolean") {
     return lifecycleStatus.terminal;
   }
-  return ["failed", "completed", "cancelled", "max_iterations"].includes(
-    detailStatusCode(detailEntity, detail),
-  );
+  return isTerminalJobStatus(detailStatusCode(detailEntity, detail));
 }
 
 export function jobDetailPollingInterval(

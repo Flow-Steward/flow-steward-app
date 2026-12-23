@@ -1,4 +1,4 @@
-import { projectTabsFor } from "@/pages/projects/detail";
+import { projectTabsFor } from "@/pages/projects/detail/project-tabs";
 import type { ProjectTabKey } from "@/pages/projects/detail/project-edit-helpers";
 
 const ALL: Array<{ key: ProjectTabKey; label: string }> = [

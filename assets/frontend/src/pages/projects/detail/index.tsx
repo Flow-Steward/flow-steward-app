@@ -6,13 +6,14 @@ import { fallbackContext, type I18nContextValue } from "@/lib/i18n/context";
 import { useContext, useEffect, useMemo, useState } from "react";
 
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useParams, useSearchParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 
 import type { AssignmentSelectorRow } from "@/components/shared/assignment-selector";
 import { DsAlert, DsPageHeader, PageContainer } from "@/components/shared/design-system";
 import { DsLoader } from "@/components/shared/ds-loader";
 import { useLoaderDelay } from "@/components/shared/use-loader-delay";
 import { useHasCapability } from "@/lib/auth/capabilities";
+import { isHttpError } from "@/lib/http/errors";
 import { AuthContext } from "@/lib/auth/context";
 import { usePermissions } from "@/lib/auth/permissions";
 import { useProjectLimitAllows, useProjectPermissions } from "@/lib/auth/project-permissions";
@@ -38,6 +39,7 @@ import {
   type ProjectTabKey,
   type WorkflowStatusFilter,
 } from "@/pages/projects/detail/project-edit-helpers";
+import { projectTabsFor } from "@/pages/projects/detail/project-tabs";
 import { fetchProjectWorkflowBindings } from "@/pages/projects/workflows/api";
 import { fetchWorkspaces } from "@/pages/registry/workspaces/api";
 import { fetchWorkflowDetail, fetchWorkflows } from "@/pages/workflows/shared/api";
@@ -126,49 +128,25 @@ function buildProjectEditPayload({
 }
 
 /**
- * The tabs a person may use on the project page. The administrator and an editor of
- * the project (`projects.write` there) keep every tab of the form, an editor who is
- * not the administrator gaining the project's own secrets with `secrets.read`.
- * Anyone else gets only what their role in the project lets them use (ADR 0076
- * §8c): the overview and history with `projects.read`, the workflows' secrets with
- * `secrets.bind` or `secrets.project.manage`, notifications with `notify.read` or
- * `notify.dispatch` and the project's own secrets with `secrets.read`.
+ * A project the person may not open (outside their places: 403) or that does not
+ * exist (404): no form and no tabs, only what happened and the way back.
  */
-export function projectTabsFor<T extends { key: ProjectTabKey; label: string }>(
-  tabs: readonly T[],
-  {
-    isAdmin,
-    canMutate,
-    ownPermissions,
-    placePermissions,
-    secretsLabel,
-  }: Readonly<{
-    isAdmin: boolean;
-    canMutate: boolean;
-    ownPermissions: ReadonlySet<string>;
-    placePermissions: ReadonlySet<string>;
-    secretsLabel: string;
-  }>,
-): Array<T | { key: ProjectTabKey; label: string }> {
-  if (isAdmin) return [...tabs];
-  const secretsTab = placePermissions.has("secrets.read") ? [{ key: "secrets" as const, label: secretsLabel }] : [];
-  if (canMutate) {
-    const historyAt = tabs.findIndex((tab) => tab.key === "history");
-    const before = historyAt < 0 ? [...tabs] : tabs.slice(0, historyAt);
-    const after = historyAt < 0 ? [] : tabs.slice(historyAt);
-    return [...before, ...secretsTab, ...after];
-  }
-  const allowed = new Set<ProjectTabKey>();
-  if (placePermissions.has("projects.read")) {
-    allowed.add("overview");
-    allowed.add("history");
-  }
-  if (ownPermissions.has("secrets.bind") || placePermissions.has("secrets.project.manage")) allowed.add("workflows");
-  if (placePermissions.has("notify.read") || placePermissions.has("notify.dispatch")) allowed.add("notifications");
-  const shown: Array<T | { key: ProjectTabKey; label: string }> = tabs.filter((tab) => allowed.has(tab.key) && tab.key !== "history");
-  shown.push(...secretsTab);
-  shown.push(...tabs.filter((tab) => tab.key === "history" && allowed.has("history")));
-  return shown;
+function ProjectUnavailable() {
+  const { t } = useI18n();
+  return (
+    <PageContainer width="standard">
+      <section className="fs-project-header" data-testid="project-unavailable">
+        <DsPageHeader
+          description={t("react.projects.unavailable_body", "This project does not exist or is outside the places your role reaches. Ask an administrator if you need access.")}
+          eyebrow={t("monitoring.stat.projects.label", "Projects")}
+          title={t("react.projects.unavailable_title", "Project not available")}
+        />
+        <Link className="fs-button" to="/projects">
+          {t("react.projects.back_to_projects", "Back to projects")}
+        </Link>
+      </section>
+    </PageContainer>
+  );
 }
 
 /**
@@ -986,6 +964,10 @@ export function ProjectsDetailPage() {
   const pageTitle = textOrEmpty(project.name) || t("react.projects.project_value1", "Project #{value1}", { value1: String(projectId) });
   const pageDescription =
     t("react.projects.project_details_workflow_bindings_data_connections_policies_model_routing_and_history_in_one_place", "Project details, workflow bindings, data connections, policies, model routing and history in one place.");
+
+  if (detailQuery.isError && isHttpError(detailQuery.error) && [403, 404].includes(detailQuery.error.status)) {
+    return <ProjectUnavailable />;
+  }
 
   const pageBody = detailQuery.isLoading || detailLoaderShown ? (
     <section className="fs-project-header">

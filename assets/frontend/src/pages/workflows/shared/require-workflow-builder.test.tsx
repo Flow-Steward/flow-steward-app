@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 
@@ -76,7 +76,7 @@ it("opens the builder for an administrator as before, without asking which workf
   vi.mocked(useIsAdmin).mockReturnValue(true);
   renderBuilder(auth("admin", false), "sales_report");
 
-  expect(await screen.findByText("Builder canvas")).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByText("Builder canvas")).toBeInTheDocument());
   expect(fetchWorkflows).not.toHaveBeenCalled();
 });
 
@@ -84,14 +84,14 @@ it("opens the builder for a role of a place only on a workflow it may change", a
   vi.mocked(useIsAdmin).mockReturnValue(false);
   renderBuilder(auth("viewer", true), "finance_intake");
 
-  expect(await screen.findByText("Builder canvas")).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByText("Builder canvas")).toBeInTheDocument());
 });
 
 it("sends a role of a place from any other workflow's builder to its page", async () => {
   vi.mocked(useIsAdmin).mockReturnValue(false);
   renderBuilder(auth("viewer", true), "sales_report");
 
-  expect(await screen.findByTestId("location")).toHaveTextContent("/registry/workflows/sales_report");
+  await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/registry/workflows/sales_report"));
   expect(screen.queryByText("Builder canvas")).not.toBeInTheDocument();
 });
 
@@ -99,6 +99,6 @@ it("sends a person without a place role from the builder, as before", async () =
   vi.mocked(useIsAdmin).mockReturnValue(false);
   renderBuilder(auth("operator", false), "finance_intake");
 
-  expect(await screen.findByTestId("location")).toHaveTextContent("/registry/workflows/finance_intake");
+  await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/registry/workflows/finance_intake"));
   expect(fetchWorkflows).not.toHaveBeenCalled();
 });

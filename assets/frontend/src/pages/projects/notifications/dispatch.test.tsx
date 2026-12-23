@@ -36,7 +36,7 @@ it("sends an event about one job through the project's routes and says why nothi
   renderForm(placeViewer(["notify.dispatch"]));
 
   fireEvent.click(screen.getByTestId("project-notification-dispatch-send"));
-  expect(await screen.findByText("Enter the job the notification is about.")).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByText("Enter the job the notification is about.")).toBeInTheDocument());
   expect(mockedFetchJson).not.toHaveBeenCalled();
 
   fireEvent.change(screen.getByRole("textbox", { name: /^Job ID/ }), { target: { value: "job-7" } });
@@ -52,5 +52,5 @@ it("sends an event about one job through the project's routes and says why nothi
     job_id: "job-7",
     payload: { message: "Check the invoice" },
   });
-  expect(await screen.findByText("No notification was sent: no route.")).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByText("No notification was sent: no route.")).toBeInTheDocument());
 });

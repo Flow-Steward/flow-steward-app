@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { consumerPresentationKey, workflowConsumerLabels } from "./detail-usage-labels";
 
 import { useI18n } from "@/lib/i18n/useI18n";
+import { useLimitedToPlaces } from "@/lib/auth/workflow-authoring";
 import { fetchWorkflowWhereUsed, workflowWhereUsedQueryKey } from "@/pages/workflows/shared/hook-api";
 import { workflowIdsFromProjectBindingPayload } from "@/pages/workflows/shared/project-context";
 import { fetchProjectWorkflowBindings } from "@/pages/projects/workflows/api";
@@ -11,18 +12,20 @@ import { fetchProjectWorkflowBindings } from "@/pages/projects/workflows/api";
 /**
  * Compact extension/hook context over the builder of a workflow a
  * project connects to a hook (B14), linking back to that hook in the author's
- * builder. Nothing renders for a workflow no hook uses.
+ * builder. Nothing renders for a workflow no hook uses, nor for a person limited to
+ * places: hooks stay the administrator's (ADR 0076 §8c), so nothing is asked for.
  */
 export function WorkflowHookOfLinks({ projectId, workflowId }: Readonly<{ projectId: string; workflowId: string }>) {
   const { t, locale } = useI18n();
+  const limitedToPlaces = useLimitedToPlaces();
   const linkedProjects = useQuery({
     queryKey: ["workflows", workflowId, "linked-project-id", "hook-of-context", projectId],
     queryFn: () => fetchProjectWorkflowBindings(projectId),
-    enabled: Boolean(projectId && workflowId),
+    enabled: Boolean(projectId && workflowId) && !limitedToPlaces,
     retry: false,
     staleTime: 30_000,
   });
-  const contextReady = linkedProjects.isSuccess && workflowIdsFromProjectBindingPayload(linkedProjects.data).includes(workflowId);
+  const contextReady = !limitedToPlaces && linkedProjects.isSuccess && workflowIdsFromProjectBindingPayload(linkedProjects.data).includes(workflowId);
   const whereUsedQuery = useQuery({
     queryKey: workflowWhereUsedQueryKey(projectId, workflowId, locale),
     queryFn: () => fetchWorkflowWhereUsed(projectId, workflowId, locale),

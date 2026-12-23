@@ -1,15 +1,21 @@
-import { useContext } from "react";
+import { useContext, useMemo } from "react";
 
-import { useQuery } from "@tanstack/react-query";
+import { hashKey, useQuery } from "@tanstack/react-query";
 
 import { AuthContext } from "@/lib/auth/context";
+import { sessionAccessKey } from "@/lib/auth/session-state";
 import { useIsAdmin } from "@/lib/auth/use-is-admin";
 import { useBuildsWorkflowsInPlaces } from "@/lib/auth/workflow-authoring";
+import { useSelectedWorkspaceId } from "@/lib/utils/use-selected-workspace-id";
 import { fetchWorkflows } from "@/pages/workflows/shared/api";
 
-/** The query key of the workflows a role of a place lets the person change. */
-export function manageableWorkflowsQueryKey(accountId: string) {
-  return ["workflows", "manageable", accountId] as const;
+/**
+ * The query key of the workflows a role of a place lets the person change: per account,
+ * selected workspace and session grants, so a switch of either, or a changed role,
+ * never reuses an answer given for other grants.
+ */
+export function manageableWorkflowsQueryKey(accountId: string, workspaceId = "", accessKey = "") {
+  return ["workflows", "manageable", accountId, workspaceId, accessKey] as const;
 }
 
 /** The ids of the listed workflows the server marks `can_manage` for the caller. */
@@ -41,14 +47,24 @@ export type WorkflowAuthoring = {
 export function useWorkflowAuthoring(workflowId: string | null | undefined): WorkflowAuthoring {
   const isAdmin = useIsAdmin();
   const placeAuthor = useBuildsWorkflowsInPlaces();
-  const accountId = useContext(AuthContext)?.session?.user?.account_id || "";
+  const session = useContext(AuthContext)?.session;
+  const accountId = session?.user?.account_id || "";
+  const workspaceId = useSelectedWorkspaceId() || "";
+  // The session's grants, the place-only keys included: a role changed on the server
+  // reaches the session and so a new key, never a can_manage read for the old role.
+  const accessKey = useMemo(
+    () => `${sessionAccessKey(session)}:${hashKey([session?.user?.place_only_permissions])}`,
+    [session],
+  );
   const id = String(workflowId ?? "").trim();
   const query = useQuery({
-    queryKey: manageableWorkflowsQueryKey(accountId),
+    queryKey: manageableWorkflowsQueryKey(accountId, workspaceId, accessKey),
     queryFn: fetchManageableWorkflowIds,
     enabled: !isAdmin && placeAuthor && Boolean(id),
     retry: false,
-    staleTime: 30_000,
+    // No grace period: can_manage is read again whenever a page asks, so a permission
+    // taken away is not kept for another page.
+    staleTime: 0,
   });
   if (isAdmin) return { canAuthor: true, isAdmin: true, pending: false };
   if (!placeAuthor || !id) return { canAuthor: false, isAdmin: false, pending: false };
