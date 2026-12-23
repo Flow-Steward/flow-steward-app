@@ -478,6 +478,124 @@ def test_saving_settings_names_why_verified_models_went_stale(
     assert reasons == [reason]
 
 
+# What the Ollama provider's subprocess answers when Ollama refuses a request that does not
+# fit the model's context window (ext-llm-ollama 1.2.6): one failed envelope, exit code 2.
+_CONTEXT_OVERFLOW_ENVELOPE = {
+    "ok": False,
+    "error_code": "upstream_error",
+    "error": "Ollama refused the request because it does not fit the model's context window.",
+    "errors": [{"code": "context_length_exceeded", "message": "does not fit"}],
+    "retryable": False,
+    "definitely_no_external_effect": True,
+    "provider_error_code": "context_length_exceeded",
+    "context_overflow": {"prompt_tokens": 7238, "context_tokens": 4096},
+}
+
+
+def _failed_invocation(response):
+    return {"status": "failed", "detail": "exit_code=2", "response": response}
+
+
+class TestContextOverflow:
+    def _invoke(self, monkeypatch, response):
+        _stub_in_process(monkeypatch, invocation=_failed_invocation(response))
+        return svc.invoke_llm_provider_operation(
+            {"install_id": _INSTALL_ID, "runtime_mode": "subprocess"},
+            op_kind="action",
+            op_id="llm.chat_structured",
+            payload={},
+            account_id="acc-1",
+        )
+
+    def test_a_context_overflow_keeps_its_category_and_both_counts(self, monkeypatch):
+        result = self._invoke(monkeypatch, _CONTEXT_OVERFLOW_ENVELOPE)
+
+        assert result == {
+            "status": "failed",
+            "detail": "context_length_exceeded",
+            "response": {"context_overflow": {"prompt_tokens": 7238, "context_tokens": 4096}},
+        }
+
+    @pytest.mark.parametrize(
+        "counts",
+        [
+            {"prompt_tokens": 7238},
+            {"prompt_tokens": "7238", "context_tokens": 4096},
+            {"prompt_tokens": True, "context_tokens": 4096},
+            {"prompt_tokens": 0, "context_tokens": 4096},
+            {"prompt_tokens": 7238, "context_tokens": 10**12},
+            "7238/4096",
+        ],
+    )
+    def test_malformed_counts_never_cross_the_boundary(self, monkeypatch, counts):
+        result = self._invoke(
+            monkeypatch, {**_CONTEXT_OVERFLOW_ENVELOPE, "context_overflow": counts}
+        )
+
+        assert result == {"status": "failed", "detail": "context_length_exceeded", "response": {}}
+
+    def test_counts_are_not_read_for_any_other_category(self, monkeypatch):
+        envelope = {
+            **_CONTEXT_OVERFLOW_ENVELOPE,
+            "errors": [{"code": "rate_limited", "message": "slow down"}],
+        }
+
+        result = self._invoke(monkeypatch, envelope)
+
+        assert result == {"status": "failed", "detail": "rate_limited", "response": {}}
+
+    def test_a_structured_chat_is_sent_once_and_the_step_error_names_both_counts(self, monkeypatch):
+        from core.application.orchestration import extension_chat_model as mod
+
+        monkeypatch.setattr(
+            mod.ExtensionChatModel,
+            "_runtime_extension",
+            lambda self: {
+                "install_id": _INSTALL_ID,
+                "runtime_mode": "subprocess",
+                "llm_credentials": {},
+                "llm_connection_config": {"upstream_base_url": "http://ollama.local:11434"},
+            },
+        )
+        _stub_in_process(
+            monkeypatch,
+            invocation=_failed_invocation(_CONTEXT_OVERFLOW_ENVELOPE),
+            allow_private=True,
+        )
+        requests: list[str] = []
+
+        def run_action(_extension, *, action_id, **_kwargs):
+            requests.append(action_id)  # one entry per request Ollama would receive
+            return _failed_invocation(copy.deepcopy(_CONTEXT_OVERFLOW_ENVELOPE))
+
+        monkeypatch.setattr(f"{_ENTRYPOINTS}.run_extension_action", run_action)
+        model = mod.ExtensionChatModel(
+            account_id="acc-1",
+            provider_key="llmext_acme",
+            model_id="acme-1",
+            chat_action_id="llm.chat",
+            structured_chat_action_id="llm.chat_structured",
+            extension_install_id=_INSTALL_ID,
+            extension_id=_EXTENSION_ID,
+            max_retries=2,
+        )
+        schema = {
+            "title": "answer",
+            "type": "object",
+            "properties": {"status": {"type": "string"}},
+            "required": ["status"],
+        }
+
+        with pytest.raises(mod.ExtensionLLMError) as caught:
+            model.with_structured_output(schema).invoke("Summarise the ticket.")
+
+        assert requests == ["llm.chat_structured"]
+        message = str(caught.value)
+        assert "context_length_exceeded" in message
+        assert "7238 tokens" in message
+        assert "4096 tokens" in message
+
+
 class TestChatModelRouting:
     def test_chat_model_calls_the_install_runtime_with_its_decrypted_settings(self, monkeypatch):
         from core.application.orchestration import extension_chat_model as mod

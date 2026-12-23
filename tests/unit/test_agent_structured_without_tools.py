@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from unittest.mock import Mock
 
 import pytest
 from langchain_core.exceptions import OutputParserException
@@ -10,6 +11,11 @@ from langchain_core.messages import AIMessage, HumanMessage
 
 from core.application.orchestration.agents import common
 from core.application.orchestration.agents import common_runtime_helpers as helpers
+from core.application.orchestration.extension_chat_model import (
+    ExtensionChatModel,
+    ExtensionLLMContextOverflowError,
+)
+from core.application.settings import llm_provider_extension_service
 
 PHASE_RESULT = {
     "schema_version": "phase_result_v2",
@@ -137,6 +143,43 @@ def test_a_provider_error_reaches_the_retry_policy_unchanged(monkeypatch):
 
     with pytest.raises(RateLimitError, match="insufficient_quota"):
         _run(monkeypatch, model)
+
+
+@pytest.mark.parametrize("prompt_tokens", [4290, 5290])
+def test_an_agent_does_not_retry_a_context_overflow(monkeypatch, prompt_tokens):
+    model = ExtensionChatModel(
+        account_id="acc-1",
+        provider_key="llmext_ollama",
+        model_id="test-model",
+        structured_chat_action_id="llm.chat_structured",
+        max_retries=2,
+    )
+    monkeypatch.setattr(ExtensionChatModel, "_runtime_extension", lambda self: {})
+    invoke_provider = Mock(
+        return_value={
+            "status": "failed",
+            "detail": "context_length_exceeded",
+            "response": {
+                "context_overflow": {"prompt_tokens": prompt_tokens, "context_tokens": 4096}
+            },
+        }
+    )
+    monkeypatch.setattr(
+        llm_provider_extension_service, "invoke_llm_provider_operation", invoke_provider
+    )
+    sleep = Mock()
+    monkeypatch.setattr(helpers.time, "sleep", sleep)
+
+    with pytest.raises(
+        ExtensionLLMContextOverflowError, match=rf"{prompt_tokens} tokens.*4096 tokens"
+    ) as error:
+        _run(monkeypatch, model)
+
+    assert invoke_provider.call_count == 1
+    assert invoke_provider.call_args.kwargs["op_id"] == "llm.chat_structured"
+    sleep.assert_not_called()
+    assert error.value.code == "context_length_exceeded"
+    assert error.value.retryable is False
 
 
 def test_the_one_call_uses_the_steps_own_timeout_and_retries(monkeypatch):
