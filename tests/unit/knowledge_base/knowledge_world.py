@@ -72,6 +72,7 @@ class MemoryStorage:
             reports=[],
             run_cards=[],
             reading_runs=[],
+            restricted_runs=[],
             #: The versions of files, and (file, version, card, revision or draft) of their uses.
             files=[],
             file_uses=set(),
@@ -207,6 +208,9 @@ class MemoryStorage:
             for _base, c, r in cards
             if c in self.t["cards"]
         ]
+
+    def restrict_run(self, job_id):
+        self.t["restricted_runs"].append(job_id)
 
     def mark_reading_run(self, job_id):
         self.t["reading_runs"].append(job_id)

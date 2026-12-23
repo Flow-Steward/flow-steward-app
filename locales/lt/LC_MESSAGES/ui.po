@@ -6060,6 +6060,12 @@ msgstr "Paleidimo iš naujo užklausa nepavyko."
 msgid "react.jobs.restart_request_sent_refreshing_job_state"
 msgstr "Paleidimo iš naujo užklausa išsiųsta. Atnaujinama užduoties būsena…"
 
+msgid "react.jobs.restricted_detail"
+msgstr "Jis naudojo žinių bazę, kurią skaityti gali ne visi darbuotojai. Matote jo būseną, rezultatą ir peržiūros laukus."
+
+msgid "react.jobs.restricted_title"
+msgstr "Visą šį vykdymą mato tik administratorius"
+
 msgid "react.jobs.restarting"
 msgstr "Paleidžiama iš naujo…"
 
@@ -35218,10 +35224,10 @@ msgid "react.knowledge.workflow_deleted"
 msgstr "Ištrinta darbo eiga ({id})"
 
 msgid "react.knowledge.workflows_closed"
-msgstr "Darbo eigos šios bazės dar negali naudoti"
+msgstr "Visus tokius vykdymus mato tik administratoriai"
 
 msgid "react.knowledge.workflows_closed_detail"
-msgstr "Kol kas darbo eiga gali naudoti tik bazę, kurią gali skaityti visi darbuotojai. Ką perskaito vykdymas, mato visi, kas mato patį vykdymą."
+msgstr "Kiti mato vykdymo, kuris naudoja šią bazę, būseną, darbo eigos paskelbtus rezultatus ir peržiūros laukus. El. laiškai, modeliai ir kitos sistemos gauna tai, ką joms siunčia darbo eiga."
 
 msgid "react.knowledge.workflows_read"
 msgstr "Darbo eigos gali ją skaityti"
@@ -35352,6 +35358,12 @@ msgstr "Nėra žinių bazės, kurią darbo eigos galėtų skaityti"
 msgid "react.workflows.knowledge_none_update"
 msgstr "Nėra žinių bazės, kurią darbo eigos galėtų atnaujinti"
 
+msgid "react.workflows.knowledge_open_output"
+msgstr "Rezultatas rodo kortelę tokią, kokia ji yra"
+
+msgid "react.workflows.knowledge_open_output_detail"
+msgstr "Visi, kas mato vykdymą, gali perskaityti {outputs}. Skelbkite tik tai, ką kiti gali žinoti, pavyzdžiui, kainą, kurią apskaičiuoja vėlesnis žingsnis."
+
 msgid "react.workflows.knowledge_original"
 msgstr "Išsaugoti failą, iš kurio paimtos eilutės"
 
@@ -35382,6 +35394,9 @@ msgstr "Skelbti: paskelbti įrašytą juodraštį"
 msgid "react.workflows.knowledge_query"
 msgstr "Ko ieškoti"
 
+msgid "react.workflows.knowledge_receivers"
+msgstr "Šie žingsniai gauna tai, ką šis žingsnis perskaito: {steps}."
+
 msgid "react.workflows.knowledge_record_key"
 msgstr "Stulpelis, pagal kurį atpažįstamas įrašas"
 
@@ -35396,6 +35411,12 @@ msgstr "Žingsnyje nurodyta bazė, kurios jis negali naudoti"
 
 msgid "react.workflows.knowledge_refused_detail"
 msgstr "Bazė uždaryta darbo eigoms, archyvuota arba ištrinta. Vėl leiskite ją naudoti jos nustatymuose arba pasirinkite kitą."
+
+msgid "react.workflows.knowledge_restricted"
+msgstr "Visus šiuos vykdymus mato tik administratoriai"
+
+msgid "react.workflows.knowledge_restricted_detail"
+msgstr "Ne visi darbuotojai gali skaityti {names}. Kiti mato vykdymo būseną, šios darbo eigos paskelbtus rezultatus ir peržiūros laukus."
 
 msgid "react.workflows.knowledge_same_base"
 msgstr "Ta pati"

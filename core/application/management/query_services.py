@@ -13,8 +13,10 @@ from .query_services_approval import ApprovalQueryService
 from .query_services_event import EventQueryService
 from core.application.extensions.query_service import ExtensionQueryService
 from .query_services_tool import ToolQueryService
+from core.application.knowledge_base.restricted_run import guard_run_queries
 
 
+@guard_run_queries
 class JobQueryService(
     JobQueryServiceCoreMixin,
     JobQueryServiceQueueMixin,

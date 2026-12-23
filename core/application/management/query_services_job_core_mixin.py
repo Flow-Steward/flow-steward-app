@@ -8,6 +8,12 @@ from typing import cast
 
 from core.application.jobs.query_scope import job_row_in_scope
 from core.application.jobs.workflow_identity import resolve_job_workflow_id
+from core.application.knowledge_base.restricted_run import (
+    for_viewer,
+    hidden_among,
+    open_rows,
+    sees_whole_runs,
+)
 from core.application.management.errors import ACCESS_DENIED_MESSAGE
 from core.application.management.query_services_approval import ApprovalQueryService
 from core.application.observability_vocabulary import job_status_filter_statuses
@@ -236,7 +242,7 @@ class JobQueryServiceCoreMixin(JobQueryServiceStatusMixin):
         else:
             require_account_access(resolved_scope, job)
         require_workflow_access(resolved_scope, resolve_job_workflow_id(job))
-        return bl, job, resolved_scope
+        return (*for_viewer(bl, job, resolved_scope), resolved_scope)
 
     @staticmethod
     def _json_obj(value: Any) -> Any:
@@ -335,9 +341,8 @@ class JobQueryServiceCoreMixin(JobQueryServiceStatusMixin):
             logger.warning("bootstrap_attention_jobs failed: %s", exc)
             return []
         return [
-            AttentionJobView.model_validate(self._serialize_attention_job_row(dict(row)))
-            for row in (rows or [])
-            if isinstance(row, dict)
+            AttentionJobView.model_validate(self._serialize_attention_job_row(row))
+            for row in open_rows(bl, resolved, [row for row in rows or [] if isinstance(row, dict)])
         ]
 
     def _operator_list(
@@ -404,10 +409,9 @@ class JobQueryServiceCoreMixin(JobQueryServiceStatusMixin):
         operator: Any,
     ) -> list[AttentionJobView]:
         """The page's rows; in the operator list, with its column values from one batch read."""
+        shown = open_rows(bl, resolved, [row for row in rows if isinstance(row, dict)])
         views = [
-            AttentionJobView.model_validate(self._serialize_attention_job_row(dict(row)))
-            for row in rows
-            if isinstance(row, dict)
+            AttentionJobView.model_validate(self._serialize_attention_job_row(row)) for row in shown
         ]
         if operator is None:
             return views
@@ -422,10 +426,16 @@ class JobQueryServiceCoreMixin(JobQueryServiceStatusMixin):
             if callable(reader) and job_ids
             else {}
         )
+        # Asked after the values were read, as everywhere.
+        hidden = hidden_among(bl, resolved, job_ids)
         targets = self._review_targets(bl, resolved, rows)
-        for view, row in zip(views, rows, strict=False):
+        for view, row in zip(views, shown, strict=False):
             job_id = str(row.get("id") or row.get("job_id") or "")
             payload = payloads.get(job_id)
+            if job_id in hidden and payload:
+                # The declared result and who started it, nothing else.
+                kept = ("outputs", "output_files", "submitted_by")
+                payload = {key: payload.get(key) for key in kept}
             values = operator_row_values(columns, row, payload)
             view.operator_values = cast(dict[str, Any], redact(values))
             view.submitted_by = (payload or {}).get("submitted_by") or view.submitted_by
@@ -596,6 +606,11 @@ class JobQueryServiceCoreMixin(JobQueryServiceStatusMixin):
                 filters["value_filters"] = [*filters.get("value_filters", []), review_status_filter]
             if normalized_search:
                 filters["search"] = normalized_search
+            if (normalized_search or filters.get("value_filters")) and not sees_whole_runs(
+                resolved
+            ):
+                # What a restricted run worked with cannot be guessed by searching for it.
+                filters["closed_to_search"] = True
             if hide_acknowledged:
                 filters["hide_acknowledged"] = True
             if started_after is not None:
@@ -810,8 +825,8 @@ class JobQueryServiceCoreMixin(JobQueryServiceStatusMixin):
             row for row in fetched if self._scope_allows_project_id(resolved, row.get("project_id"))
         ]
         groups = AttentionGroupsView()
-        for row in rows:
-            payload = AttentionJobView.model_validate(self._serialize_attention_job_row(dict(row)))
+        for row in open_rows(bl, resolved, rows):
+            payload = AttentionJobView.model_validate(self._serialize_attention_job_row(row))
             group_key = self._job_attention_group(
                 str(row.get("status") or ""),
                 row.get("acknowledged_at"),

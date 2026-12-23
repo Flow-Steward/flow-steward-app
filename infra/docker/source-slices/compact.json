@@ -466,6 +466,7 @@
     "core/application/knowledge_base/relation_kinds.py",
     "core/application/knowledge_base/relations.py",
     "core/application/knowledge_base/removal.py",
+    "core/application/knowledge_base/restricted_run.py",
     "core/application/knowledge_base/run_access.py",
     "core/application/knowledge_base/run_actions.py",
     "core/application/knowledge_base/run_cards.py",
@@ -1565,6 +1566,7 @@
     "core/infrastructure/db/job_error_store.py",
     "core/infrastructure/db/job_operator_values_store.py",
     "core/infrastructure/db/job_queries_store.py",
+    "core/infrastructure/db/job_restriction_store.py",
     "core/infrastructure/db/job_review_chain_store.py",
     "core/infrastructure/db/job_scope_contract.py",
     "core/infrastructure/db/job_thread_store.py",
@@ -2161,6 +2163,10 @@
     },
     {
       "path": "db/migrations/20261223030000_knowledge_sites.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261223040000_restricted_runs.sql",
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {

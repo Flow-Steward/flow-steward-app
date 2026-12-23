@@ -2,6 +2,7 @@
 # mypy: ignore-errors
 from __future__ import annotations
 
+from core.application.knowledge_base.restricted_run import RestrictedRunError, is_hidden
 from core.application.orchestration.agent_message_projection import (
     public_replay_outcome,
 )
@@ -639,6 +640,9 @@ class JobCommandService:
         bl = self._logger()
         resolved = _service_scope(scope, project_id=None)
         job = self._require_job_in_scope(bl, str(job_id), resolved)
+        if is_hidden(bl, resolved, job_id):
+            # A replay answers with the prompts of the step and what it returned.
+            raise RestrictedRunError
         message_row = self._replay_message_row(
             bl,
             job_id=str(job_id),

@@ -14,8 +14,11 @@ def get_active_jobs(*, conn) -> list[dict]:
                 j.project_id,
                 p.name AS project_name,
                 j.task_id,
-                j.task_summary,
-                j.meta ->> 'run_title' AS run_title,
+                -- This list is for whoever looks after the server: a restricted run
+                -- shows its workflow and its state, and no text (ADR 0086 §4).
+                CASE WHEN j.restricted THEN j.selected_workflow ELSE j.task_summary END
+                    AS task_summary,
+                CASE WHEN NOT j.restricted THEN j.meta ->> 'run_title' END AS run_title,
                 j.status,
                 j.started_at,
                 j.queued_at,
@@ -25,8 +28,9 @@ def get_active_jobs(*, conn) -> list[dict]:
                 j.current_group_id,
                 j.current_agent,
                 j.heartbeat_at,
-                j.last_error,
-                j.last_response_excerpt
+                CASE WHEN NOT j.restricted THEN j.last_error END AS last_error,
+                CASE WHEN NOT j.restricted THEN j.last_response_excerpt END
+                    AS last_response_excerpt
             FROM jobs j
             JOIN projects p ON p.id = j.project_id
             WHERE j.status IN (

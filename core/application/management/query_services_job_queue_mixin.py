@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from core.application.jobs.query_scope import job_row_in_scope
+from core.application.knowledge_base.restricted_run import open_rows
 from core.application.observability_vocabulary import job_status_filter_statuses
 from core.application.workflows.workflow_run_title import job_run_title
 
@@ -52,9 +53,16 @@ class JobQueryServiceQueueMixin:
             logger.warning("list_awaiting_approval_jobs failed: %s", exc)
             raise ServiceUnavailableError("Approvals queue unavailable") from exc
         rows = [
-            self._serialize_awaiting_approval_job_row(dict(job))
-            for job in (jobs or [])
-            if isinstance(job, dict) and job_row_in_scope(resolved, job)
+            self._serialize_awaiting_approval_job_row(job)
+            for job in open_rows(
+                bl,
+                resolved,
+                [
+                    job
+                    for job in jobs or []
+                    if isinstance(job, dict) and job_row_in_scope(resolved, job)
+                ],
+            )
         ]
         roots = _review_roots(bl, [str(row.get("id") or "") for row in rows])
         for row in rows:
@@ -141,11 +149,8 @@ class JobQueryServiceQueueMixin:
         )
 
         serialized_rows: list[ProjectJobRowView] = []
-        for row in rows or []:
-            payload = {
-                key: self._serialize_project_job_value(value)
-                for key, value in self._project_job_row_payload(row).items()
-            }
+        for row in open_rows(bl, resolved, [self._project_job_row_payload(r) for r in rows or []]):
+            payload = {key: self._serialize_project_job_value(value) for key, value in row.items()}
             run_title = job_run_title(payload)
             display_summary = run_title or self._build_display_summary(payload.get("task_summary"))
             payload["display_summary"] = display_summary or str(payload.get("task_summary") or "")

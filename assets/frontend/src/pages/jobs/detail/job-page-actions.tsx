@@ -25,7 +25,8 @@ export function JobPageActions({
   cancelPending: boolean;
   isCancellable: boolean;
   isTerminal: boolean;
-  reportDownload: ReturnType<typeof useJobReportDownload>;
+  /** Not given when the viewer may not read the report. */
+  reportDownload?: ReturnType<typeof useJobReportDownload>;
   requestCancelJob: () => void;
   requestRestartJob: () => void;
   requestAcknowledgeJob: (acknowledged: boolean) => void;
@@ -36,7 +37,7 @@ export function JobPageActions({
   const { t } = useI18n();
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
-      <JobReportDownloadButton className="fs-button secondary" controller={reportDownload} testId="job-download-report" />
+      {reportDownload ? <JobReportDownloadButton className="fs-button secondary" controller={reportDownload} testId="job-download-report" /> : null}
       {canMutate && canAcknowledge ? (
         <Button busy={acknowledgePending} busyLabel={t("react.settings.updating", "Updating…")} data-testid="job-acknowledge-button" onClick={() => requestAcknowledgeJob(!acknowledged)} type="button" variant="secondary">
           {acknowledged ? t("react.jobs.unacknowledge", "Unacknowledge") : t("react.jobs.acknowledge", "Acknowledge")}

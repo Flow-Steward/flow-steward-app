@@ -150,6 +150,9 @@ def _append_soft_delete_conditions(
 ) -> None:
     if bool(filters.get("_jobs_has_deleted_at")):
         conditions.append("j.deleted_at IS NULL")
+    if filters.get("whole_runs") is False:
+        # A hit would say what a restricted run worked with (ADR 0086 §4).
+        conditions.append("NOT j.restricted")
     if bool(filters.get("_projects_has_deleted_at")):
         conditions.append("p.deleted_at IS NULL")
 

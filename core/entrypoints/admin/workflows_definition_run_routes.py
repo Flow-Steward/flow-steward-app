@@ -13,8 +13,10 @@ from core.application.jobs.workflow_definition_snapshot_repository import (
     WorkflowDefinitionPinError,
     WorkflowRevisionChangedError,
 )
+from core.application.knowledge_base.restricted_run import is_hidden
 from core.application.management.errors import ServiceForbiddenError
 from core.application.management.guards import require_project_access, require_workflow_access
+from core.application.workflows.test_run_query_service import open_test_run
 from core.entrypoints.admin.workflows_definition_common import (
     SIMULATE_REQUEST_BODY,
     SIMULATE_RESPONSE_EXAMPLE,
@@ -415,6 +417,12 @@ def register_run_routes(router, ctx) -> None:
                 detail=f"Workflow test run '{thread_id}' not found",
             )
         _enforce_test_run_payload_scope(request, payload)
+        dsn = str(getattr(get_db(), "dsn", "") or "").strip()
+        if dsn and payload.get("job_id"):
+            from core.infrastructure.runtime.entrypoint_db_adapters import create_project_store
+
+            if is_hidden(create_project_store(dsn), _request_scope(request), payload["job_id"]):
+                return open_test_run(payload)
         return payload
 
     @router.post(

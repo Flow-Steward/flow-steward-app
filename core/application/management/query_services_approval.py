@@ -9,6 +9,13 @@ from core.application.jobs.public_approval_serializer import (
     serialize_token_approval_payload,
 )
 from core.application.jobs.workflow_identity import resolve_job_workflow_id
+from core.application.knowledge_base.restricted_run import (
+    is_hidden,
+    open_approval,
+    open_decision,
+    open_values,
+    run_name,
+)
 from core.application.reports.ui_projection_artifacts import project_artifact_handle_values
 from core.application.workflows.approval_review import REVIEW_PAYLOAD_KEY
 
@@ -163,8 +170,11 @@ class ApprovalQueryService:
             if isinstance(payload, dict)
             else None
         )
-        if _is_token_principal(resolved):
+        restricted = is_hidden(bl, resolved, job_id)
+        if _is_token_principal(resolved) or restricted:
             payload = serialize_token_approval_payload(payload)
+        if restricted:
+            payload = open_approval(payload)
 
         approval_id = (
             str(
@@ -183,7 +193,7 @@ class ApprovalQueryService:
         return ApprovalGateView(
             job_id=str(job_id),
             thread_id=thread_id,
-            task_summary=str(job.get("task_summary") or ""),
+            task_summary=run_name(job) if restricted else str(job.get("task_summary") or ""),
             project_id=str(job.get("project_id") or "").strip() or None,
             approval_id=approval_id,
             expires_at=expires_at,
@@ -303,6 +313,8 @@ class ApprovalQueryService:
         redacted = redact(operator_job_values(job, payload if isinstance(payload, dict) else None))
         if not isinstance(redacted, dict):
             return {}
+        if is_hidden(bl, resolved, job_id):
+            redacted = {**open_values(redacted), "restricted": True}
         project_id = job.get("project_id")
         inputs = redacted.get("inputs")
         if isinstance(inputs, dict):
@@ -354,6 +366,8 @@ class ApprovalQueryService:
                 job_id=decision["job_id"],
                 role="review",
             )
+            if is_hidden(bl, scope, decision["job_id"]):
+                return open_decision(decision)
         return decision
 
     def list_history(
@@ -385,14 +399,12 @@ class ApprovalQueryService:
         if not isinstance(approvals, list):
             approvals = []
         safe_limit = max(1, min(int(limit or 100), 500))
-        return ApprovalHistoryView(
-            job_id=str(job_id),
-            approvals=[
-                serialize_approval_history_entry(item)
-                for item in approvals
-                if isinstance(item, dict)
-            ][-safe_limit:],
-        )
+        entries = [
+            serialize_approval_history_entry(item) for item in approvals if isinstance(item, dict)
+        ][-safe_limit:]
+        if is_hidden(bl, resolved, job_id):
+            entries = [open_decision(entry) for entry in entries]
+        return ApprovalHistoryView(job_id=str(job_id), approvals=entries)
 
 
 __all__ = [

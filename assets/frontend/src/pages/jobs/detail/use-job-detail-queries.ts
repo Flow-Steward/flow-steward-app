@@ -21,6 +21,8 @@ type QueryOptions = {
   isTerminal: boolean;
   jobId: string;
   needsApproval: boolean;
+  /** The viewer sees only the state and the result of this run (ADR 0086). */
+  restricted: boolean;
   reconcileRestApproval: (snapshot: RestApprovalSnapshot | undefined) => void;
 };
 
@@ -34,24 +36,25 @@ export function useJobDetailQueries(options: QueryOptions) {
     jobId,
     needsApproval,
     reconcileRestApproval,
+    restricted,
   } = options;
   const active = Boolean(jobId);
   const incidentQuery = useQuery({
     queryKey: ["jobs", "detail", jobId, "incident"],
     queryFn: () => fetchJobIncident(jobId),
-    enabled: active && hasFailureSummary,
+    enabled: active && !restricted && hasFailureSummary,
     refetchInterval: isTerminal ? false : 15_000,
   });
   const decisionOverridesQuery = useQuery({
     queryKey: ["jobs", "detail", jobId, "decision-overrides"],
     queryFn: () => fetchJobDecisionOverrides(jobId),
-    enabled: active,
+    enabled: active && !restricted,
     refetchInterval: isTerminal ? false : 15_000,
   });
   const usageBreakdownQuery = useQuery({
     queryKey: ["jobs", "detail", jobId, "usage-breakdown"],
     queryFn: () => fetchJobUsageBreakdown(jobId),
-    enabled: active,
+    enabled: active && !restricted,
     refetchInterval: isTerminal ? false : 20_000,
   });
   const approvalQuery = useQuery({

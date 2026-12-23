@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import { DsAlert, DsBadge, DsCard } from "@/components/shared/design-system";
+import { RestrictedRunNote } from "@/components/shared/restricted-run-note";
 import { Button } from "@/components/ui/button";
 import { isFileField, optionLabel, type FormFieldView, type FormFiles, type FormValues } from "@/components/workflow-inputs/form-field";
 import { WorkflowInputFields } from "@/components/workflow-inputs/workflow-input-fields";
@@ -417,7 +418,7 @@ export function OperatorJobView({
                 {t("react.operator_job.full_details", "Full job details")}
               </Link>
             ) : null}
-            {canRun && runnable ? (
+            {canRun && runnable && !values?.restricted ? (
               <Button
                 busy={preparing}
                 busyLabel={t("react.operator_job.loading_files", "Loading the files…")}
@@ -451,6 +452,7 @@ export function OperatorJobView({
         submitted={<SubmittedValues artifacts={artifacts} fields={section.operator.form_fields} inputs={inputs} jobId={jobId} originals={originals} />}
         testId="operator-job"
       >
+        {values?.restricted ? <RestrictedRunNote /> : null}
         {review?.waiting && review.access === "none" ? (
           <DsAlert title={t("react.operator_review.waiting_elsewhere", "This job waits for a decision by people who have access to it.")} tone="neutral" />
         ) : null}

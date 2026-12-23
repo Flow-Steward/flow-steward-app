@@ -13,6 +13,12 @@ from core.application.jobs.workflow_run_projection import (
     ArtifactResolverUnavailable,
     build_public_result,
 )
+from core.application.knowledge_base.restricted_run import (
+    OpenStore,
+    RestrictedRunError,
+    file_is_open,
+    open_state,
+)
 from core.application.management.errors import ACCESS_DENIED_MESSAGE
 from core.application.reports.job_trigger import job_trigger
 from core.application.security.credential_redaction import redact
@@ -92,7 +98,8 @@ class JobQueryServiceStatusMixin:
                 else None
             )
         usage = bl.get_job_usage_summary(job_id)
-        runtime = await self._build_runtime_payload_for_api(job, bl)
+        restricted = isinstance(bl, OpenStore)
+        runtime = {} if restricted else await self._build_runtime_payload_for_api(job, bl)
         terminal_job = str(job.get("status") or "").strip().lower() in _TERMINAL_JOB_STATUSES
         persisted_step = str(job.get("current_step_id") or "").strip()
         persisted_group = str(job.get("current_group_id") or "").strip()
@@ -107,7 +114,7 @@ class JobQueryServiceStatusMixin:
         # The step and its group are one scope: take both from the same source.
         # A running job's scope is the checkpoint cursor (in a parallel group the
         # step is empty); a finished job keeps the last persisted step.
-        if terminal_job:
+        if terminal_job or restricted:
             current_step_id, current_group_id = persisted_step, persisted_group
         else:
             current_step_id = str((runtime or {}).get("current_step_id") or "").strip()
@@ -179,6 +186,7 @@ class JobQueryServiceStatusMixin:
                 llm_calls=int((usage or {}).get("llm_calls") or 0),
             ),
             failure_summary=build_job_failure_summary(job=job, runtime=runtime or {}),
+            restricted=restricted,
         )
 
     def extension_display_names(
@@ -230,7 +238,13 @@ class JobQueryServiceStatusMixin:
         """Authorize one job-owned artifact without reading its body."""
         from core.application.jobs.job_artifact_access import resolve_job_artifact_download
 
-        _, job, _ = self._job_context(job_id, scope=scope)
+        bl, job, _ = self._job_context(job_id, scope=scope)
+        if isinstance(bl, OpenStore) and not file_is_open(
+            self._logger_or_raise().get_job(job_id) or {},
+            self.get_workflow_run(job_id, scope=scope),
+            str(artifact_id).strip(),
+        ):
+            raise RestrictedRunError
         return resolve_job_artifact_download(
             job=job,
             artifact_id=artifact_id,
@@ -379,13 +393,19 @@ class JobQueryServiceStatusMixin:
         workflow_id = self._job_workflow_metadata(job, {}).get("selected_workflow") or ""
         if workflow_id:
             require_workflow_access(resolved_scope, workflow_id)
-        return PublicWorkflowSnapshotQuery(
+        restricted = isinstance(bl, OpenStore)
+        if restricted:
+            # The state is made from everything the run holds, and then cut to what is open.
+            bl, approval_gate, job_errors = self._logger_or_raise(), None, None
+            job = bl.get_job(job_id)
+        state = PublicWorkflowSnapshotQuery(
             bl,
             get_thread_state_snapshot=self._get_thread_state_snapshot,
             to_json_obj=self._json_obj,
             resolve_artifact=self._resolve_artifact,
             get_committed_checkpoint_values=self._get_committed_checkpoint_values,
         ).get(job, approval_gate=approval_gate, job_errors=job_errors)
+        return open_state(state) if restricted else state
 
     def get_trace(
         self,

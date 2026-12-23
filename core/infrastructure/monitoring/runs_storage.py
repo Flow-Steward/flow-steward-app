@@ -39,7 +39,9 @@ def list_recent_runs_rows(
     try:
         with bl.conn.cursor() as cur:
             query = (
-                "SELECT j.id, p.name AS project_name, j.task_id, j.task_summary, "
+                "SELECT j.id, p.name AS project_name, j.task_id, "
+                "CASE WHEN j.restricted THEN j.selected_workflow ELSE j.task_summary END "
+                "AS task_summary, "
                 "j.status, j.started_at, j.finished_at "
                 "FROM jobs j JOIN projects p ON p.id = j.project_id"
             )

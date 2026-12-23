@@ -62,7 +62,13 @@ RESULT_FIELDS: dict[str, tuple[tuple[str, str], ...]] = {
         ("seen", "array"),
         ("unfinished", "array"),
     ),
-    SAVE_DRAFT: (("status", "text"), ("draft_id", "text"), ("revision", "number"), *_CHANGES),
+    SAVE_DRAFT: (
+        ("status", "text"),
+        ("draft_id", "text"),
+        ("revision", "number"),
+        ("kept", "array"),
+        *_CHANGES,
+    ),
     PUBLISH: (("status", "text"), *_CHANGES),
     SAVE_LINKS: (("counts", "object"), ("unknown_keys", "array")),
 }

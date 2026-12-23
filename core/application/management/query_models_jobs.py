@@ -92,6 +92,8 @@ class JobStatusView(ViewModel):
     usage: JobUsageSummaryView = Field(default_factory=JobUsageSummaryView)
     failure_summary: dict[str, Any] = Field(default_factory=dict)
     workflow_result: PublicWorkflowResultV1 | None = None
+    #: The caller sees only its status, its declared result and its review fields.
+    restricted: bool = False
 
 
 class JobDetailContractView(ViewModel):

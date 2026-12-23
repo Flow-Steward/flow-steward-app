@@ -29,10 +29,13 @@ class MemoryJobStoreMixin:
         )
 
     def job_read_knowledge(self, *, job_id: ScopeId) -> bool:
-        """Whether the run, or a run it invoked, read a company knowledge base."""
+        """Whether the run, or a run it invoked, read a company knowledge base or used one
+        that not everybody can read."""
         return bool(
             self._fetchone(
-                "SELECT 1 AS found FROM knowledge_runs WHERE job_id = %s", [_db_scope_id(job_id)]
+                "SELECT 1 AS found FROM knowledge_runs WHERE job_id = %s "
+                "UNION ALL SELECT 1 FROM jobs WHERE id = %s AND restricted",
+                [_db_scope_id(job_id), _db_scope_id(job_id)],
             )
         )
 

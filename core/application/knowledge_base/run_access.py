@@ -30,6 +30,8 @@ class WorkflowRun:
     invoked_by: tuple[str, ...] = ()
     #: A Test Run reads as usual and shows what it would write.
     test_run: bool = False
+    #: It is marked as restricted, so it may use a base that not everybody can read (§4).
+    restricted: bool = False
 
 
 #: (run, base ID, "read" or "update") -> whether it stays allowed.

@@ -35,6 +35,7 @@ from core.application.jobs.public_workflow_stream_preflight import (
 )
 from core.application.jobs.public_workflow_stream_service import PublicWorkflowStreamService
 from core.application.jobs.workflow_run_models import WorkflowRunStateV1
+from core.application.knowledge_base.restricted_run import open_records
 from core.application.management import ServiceError
 from core.application.management.guards import (
     require_event_access,
@@ -171,10 +172,9 @@ async def _event_generator(
             rows = []
 
         emitted = False
-        for raw_row in rows:
-            if not isinstance(raw_row, dict):
-                continue
-            row = dict(raw_row)
+        for row in await run_in_threadpool(
+            open_records, bl, scope, [row for row in rows if isinstance(row, dict)]
+        ):
             row.setdefault("account_id", scope.account_id)
             if scope.allowed_workflow_ids:
                 workflow_id = str(row.get("workflow_id") or "").strip()

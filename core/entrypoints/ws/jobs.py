@@ -12,6 +12,7 @@ from typing import Any
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from core.application.jobs.public_approval_serializer import serialize_approval_history_entry
+from core.application.knowledge_base.restricted_run import FAILED_MESSAGE, is_hidden
 from core.application.management.errors import ServiceForbiddenError
 from core.application.management.guards import require_project_access
 from core.application.management.scope import scope_from_principal
@@ -43,6 +44,15 @@ def _project_access_denied(bl: Any, principal: Any, job: dict[str, Any]) -> bool
     return False
 
 
+def _hidden(bl: Any, principal: Any, job: dict[str, Any]) -> bool:
+    """Whether ``principal`` sees only the state of ``job`` (a restricted run)."""
+    project_id = str(job.get("project_id") or "").strip()
+    scope = scope_from_principal(
+        principal if isinstance(principal, dict) else None, project_id=project_id
+    )
+    return is_hidden(bl, scope, job.get("id"))
+
+
 async def _send_frame(websocket: WebSocket, payload: dict[str, Any]) -> bool:
     """Send one frame unless the client has already closed the socket."""
     try:
@@ -56,10 +66,12 @@ async def _send_frame(websocket: WebSocket, payload: dict[str, Any]) -> bool:
         raise
 
 
-def _status_frame_data(job: dict[str, Any], status: str, ws_terminal: set[str]) -> dict[str, Any]:
+def _status_frame_data(
+    job: dict[str, Any], status: str, ws_terminal: set[str], hidden: bool
+) -> dict[str, Any]:
     status_data: dict[str, Any] = {"status": status}
     if status in ws_terminal and job.get("error"):
-        status_data["error"] = job["error"]
+        status_data["error"] = FAILED_MESSAGE if hidden else job["error"]
     return status_data
 
 
@@ -136,7 +148,9 @@ def create_jobs_websocket_router(
 
                 status = str(job.get("status") or "unknown")
                 if first_poll and status in ws_terminal:
-                    status_data = _status_frame_data(job, status, ws_terminal)
+                    status_data = _status_frame_data(
+                        job, status, ws_terminal, _hidden(bl, principal, job)
+                    )
                     last_status = status
                     if not await _send_frame(websocket, {"type": "status", "data": status_data}):
                         return
@@ -144,20 +158,25 @@ def create_jobs_websocket_router(
                     break
 
                 new_logs = bl.get_logs(job_id, since_id=last_log_id)
+                new_events = bl.get_events(job_id, since_id=last_event_id)
+                new_messages = bl.get_agent_messages(job_id, since_id=last_message_id)
+                # Asked after the rows were read: the run is marked before it reads what not
+                # everybody may see, so rows of an unmarked run hold none of it.
+                hidden = _hidden(bl, principal, job)
+                if hidden:
+                    new_logs, new_events, new_messages = [], [], []
                 for row in new_logs:
                     row_data = serialize_log_row(dict(row), job_id)
                     if not await _send_frame(websocket, {"type": "log", "data": row_data}):
                         return
                     last_log_id = str(row_data.get("id") or last_log_id)
 
-                new_events = bl.get_events(job_id, since_id=last_event_id)
                 for ev in new_events:
                     ev_data = serialize_event_row(dict(ev))
                     if not await _send_frame(websocket, {"type": "event", "data": ev_data}):
                         return
                     last_event_id = str(ev_data.get("id") or last_event_id)
 
-                new_messages = bl.get_agent_messages(job_id, since_id=last_message_id)
                 for msg in new_messages:
                     msg_data = serialize_agent_message_row(dict(msg))
                     if not await _send_frame(websocket, {"type": "message", "data": msg_data}):
@@ -166,14 +185,23 @@ def create_jobs_websocket_router(
 
                 if status != last_status:
                     last_status = status
-                    status_data = _status_frame_data(job, status, ws_terminal)
+                    status_data = _status_frame_data(job, status, ws_terminal, hidden)
                     if not await _send_frame(websocket, {"type": "status", "data": status_data}):
                         return
+
+                if hidden:
+                    # Its page reads the review and the result where they are reduced.
+                    if status in ws_terminal:
+                        await _send_frame(websocket, {"type": "done", "data": {"status": status}})
+                        break
+                    first_poll = False
+                    await asyncio.sleep(2)
+                    continue
 
                 if status == "awaiting_approval":
                     payload = ws_get_approval_payload(job) or approval_fallback_payload(job)
                     approval_key = json.dumps(payload, sort_keys=True, default=str)
-                    if approval_key != last_approval_key:
+                    if approval_key != last_approval_key and not _hidden(bl, principal, job):
                         last_approval_key = approval_key
                         if not await _send_frame(websocket, {"type": "approval", "data": payload}):
                             return
@@ -183,7 +211,7 @@ def create_jobs_websocket_router(
                 try:
                     runtime_payload = build_runtime_payload(job, bl)
                     runtime_key = json.dumps(runtime_payload, sort_keys=True, default=str)
-                    if runtime_key != last_runtime_key:
+                    if runtime_key != last_runtime_key and not _hidden(bl, principal, job):
                         last_runtime_key = runtime_key
                         if not await _send_frame(
                             websocket, {"type": "runtime", "data": runtime_payload}

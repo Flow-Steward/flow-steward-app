@@ -63,6 +63,12 @@ class PlatformLoggerCoreMixin:
         self._lifecycle_starts = {}
         self._prepare_storage_once()
 
+    def restricted_job_ids(self, job_ids: list[str]) -> frozenset[str]:
+        """Which of these runs only administrators see in full (ADR 0086 §4)."""
+        from core.infrastructure.db.job_restriction_store import restricted_job_ids
+
+        return restricted_job_ids(self.conn, job_ids)
+
     def _prepare_storage_once(self) -> None:
         ready = PlatformLoggerCoreMixin._storage_ready_dsns
         if self.dsn and self.dsn in ready:

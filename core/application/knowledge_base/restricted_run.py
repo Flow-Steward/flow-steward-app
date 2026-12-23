@@ -1,0 +1,505 @@
+"""Restricted runs (ADR 0086 §4).
+
+A run that reads or updates a base which not all employees can read is marked before it does
+so, together with the runs that invoked it. From then on only administrators see it in full.
+Everybody else sees its status, timing and progress, the outputs its workflow declares, the
+review fields of an Approval step and a neutral word about a failure. What is not listed here
+as open is withheld, so a field that is added later stays closed until somebody decides.
+
+The rule holds where the data of a run leaves the application layer: the queries of one run
+(``guard_run_queries``), rows of lists (``open_rows``), the public state of a run
+(``open_state``), stored events (``open_records``) and what automations and notifications are
+told (``open_event_payload``).
+"""
+
+from __future__ import annotations
+
+import functools
+import inspect
+import json
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import replace
+from typing import Any, TypeVar
+
+from core.application.knowledge_base.access import (
+    READ_PERMISSION,
+    Audience,
+    readable_audiences,
+    require_permission,
+)
+from core.application.knowledge_base.run_access import NamedBasesScope, WorkflowRun
+from core.application.knowledge_base.storage import StorageSession
+from core.application.management.errors import ServiceForbiddenError
+from core.application.management.scope import ScopeContext
+
+RESTRICTED_CODE = "run_restricted"
+RESTRICTED_MESSAGE = (
+    "This run worked with a knowledge base that is not open to all employees. "
+    "Only an administrator can see its details"
+)
+#: What everybody else reads about a failure.
+FAILED_MESSAGE = "The run did not finish. An administrator can see the reason"
+
+#: Columns of a run that say nothing about what it worked with.
+_OPEN_COLUMNS = frozenset(
+    {
+        "id",
+        "job_id",
+        "tenant_id",
+        "account_id",
+        "workspace_id",
+        "project_id",
+        "project_name",
+        "task_source",
+        "status",
+        "queued_at",
+        "started_at",
+        "finished_at",
+        "heartbeat_at",
+        "updated_at",
+        "duration_ms",
+        "selected_workflow",
+        "selected_workflow_id",
+        "selected_workflow_key",
+        "selected_workflow_display_name",
+        "hook_storage",
+        "hook_author_workflow_display_name",
+        "current_step_id",
+        "current_group_id",
+        "acknowledged_at",
+        "acknowledged_by",
+        "approved_by",
+        "submitted_by",
+        "test_run_actor",
+        "deleted_at",
+        "deleted_by",
+        "restricted",
+    }
+)
+#: Parts of ``jobs.meta``: the declared result, and which runs belong together.
+_OPEN_META = frozenset(
+    {
+        "workflow_outputs",
+        "submitted_by",
+        "parent_job_id",
+        "invoke_parent_job_id",
+        "invoke_parent_step_id",
+        "invoke_children",
+        "workflow_test_run",
+    }
+)
+
+
+class RestrictedRunError(ServiceForbiddenError):
+    def __init__(self) -> None:
+        super().__init__(
+            RESTRICTED_MESSAGE, payload={"error": RESTRICTED_MESSAGE, "code": RESTRICTED_CODE}
+        )
+
+
+# -- the mark ------------------------------------------------------------------------------
+def enter_bases(session: StorageSession, run: WorkflowRun, base_ids: Iterable[str]) -> WorkflowRun:
+    """The run as it goes on with these bases. The mark is stored before anything is read, in
+    a transaction of its own: whoever looks at the run a moment later finds it."""
+    with session() as storage:
+        rows = [storage.base(run.account_id, str(base_id)) for base_id in base_ids]
+        closed = any(
+            row
+            and row["audience"] != Audience.ALL_EMPLOYEES.value
+            and (row["workflow_read"] or row["workflow_update"])
+            for row in rows
+        )
+        if closed:
+            storage.restrict_run(run.job_id)
+    return replace(run, restricted=True) if closed else run
+
+
+# -- who sees what -------------------------------------------------------------------------
+def sees_whole_runs(scope: ScopeContext | None) -> bool:
+    """Whoever may read the most closed base: an administrator, and with a token only when it
+    gives access to knowledge. A service account never."""
+    if scope is None or isinstance(scope, NamedBasesScope):
+        return False
+    try:
+        require_permission(scope, READ_PERMISSION)
+    except ServiceForbiddenError:
+        return False
+    return Audience.ADMINISTRATORS.value in readable_audiences(scope)
+
+
+def restricted_among(store: Any, job_ids: Iterable[Any]) -> frozenset[str]:
+    ids = [str(job_id) for job_id in job_ids if job_id]
+    read = getattr(store, "restricted_job_ids", None)
+    if not ids or not callable(read):
+        return frozenset()
+    found = read(ids)
+    return found if isinstance(found, frozenset) else frozenset()
+
+
+def hidden_among(store: Any, scope: ScopeContext | None, job_ids: Iterable[Any]) -> frozenset[str]:
+    """The restricted ones, for a caller who does not see them in full. Ask after the data was
+    read: a run may have been marked in between."""
+    ids = [job_id for job_id in job_ids if job_id]
+    return frozenset() if not ids or sees_whole_runs(scope) else restricted_among(store, ids)
+
+
+def is_hidden(store: Any, scope: ScopeContext | None, job_id: Any) -> bool:
+    return bool(hidden_among(store, scope, [job_id]))
+
+
+# -- what stays open -----------------------------------------------------------------------
+def run_name(row: Mapping[str, Any]) -> str:
+    """What a restricted run is called: its workflow, not the text it was started with."""
+    name = row.get("selected_workflow_display_name") or row.get("selected_workflow")
+    return str(name or "Workflow run")
+
+
+def open_row(row: Mapping[str, Any]) -> dict[str, Any]:
+    """The row of a restricted run for everybody else."""
+    shown = {key: value for key, value in row.items() if key in _OPEN_COLUMNS}
+    shown["task_summary"] = run_name(row)
+    failed = row.get("error") or row.get("last_error")
+    if failed:
+        shown["error"] = shown["last_error"] = FAILED_MESSAGE
+    meta = _meta(row)
+    shown["meta"] = {key: value for key, value in meta.items() if key in _OPEN_META}
+    if meta.get("approvals"):
+        # That somebody decided. What they decided is read from the approvals themselves.
+        shown["meta"]["approvals"] = [{} for _entry in meta["approvals"]]
+    shown["restricted"] = True
+    return shown
+
+
+def open_run_meta(store: Any, row: Mapping[str, Any], keep: str) -> dict[str, Any]:
+    """``jobs.meta`` for an outside worker: of a restricted run only its own part."""
+    meta = _meta(row)
+    if not restricted_among(store, [row.get("id")]):
+        return meta
+    return {key: value for key, value in meta.items() if key == keep}
+
+
+def _meta(row: Mapping[str, Any]) -> dict[str, Any]:
+    meta = row.get("meta")
+    if isinstance(meta, str):
+        try:
+            meta = json.loads(meta)
+        except ValueError:
+            return {}
+    return dict(meta) if isinstance(meta, Mapping) else {}
+
+
+def _names(value: Any, text: str) -> bool:
+    if isinstance(value, Mapping):
+        return any(_names(item, text) for item in value.values())
+    if isinstance(value, (list, tuple)):
+        return any(_names(item, text) for item in value)
+    return value == text
+
+
+def file_is_open(row: Mapping[str, Any], state: Any, artifact_id: str) -> bool:
+    """Whether a file of a restricted run belongs to what is open: its declared result, the
+    review that waits now, or a review that was decided."""
+    meta = _meta(row)
+    reviews = [entry.get("review") for entry in meta.get("approvals") or [] if entry]
+    waiting = state.approval.review if state is not None and state.approval else None
+    return _names([meta.get("workflow_outputs"), reviews, waiting], artifact_id)
+
+
+#: Fields of a runtime event that say what happened to a run, and not with which data.
+_OPEN_EVENT = frozenset(
+    {
+        "status",
+        "task_source",
+        "step_id",
+        "step_execution_id",
+        "attempt",
+        "outcome",
+        "group_id",
+        "group_execution_id",
+        "for_each_id",
+        "step_label",
+        "group_label",
+        "for_each_label",
+        "approval_id",
+        "wait_id",
+        "reason",
+        "allowed_actions",
+        "expires_at",
+        "due_at",
+        "duration_ms",
+        "propagated",
+        "origin_job_id",
+        "origin_workflow_id",
+        "origin_step_id",
+        "origin_step_execution_id",
+        "child_job_id",
+        "approval_job_id",
+        "source_event_type",
+        "reaction_source",
+        "route_keys",
+        "severity",
+    }
+)
+
+
+def open_event_payload(store: Any, job_id: Any, payload: Mapping[str, Any]) -> dict[str, Any]:
+    """What automations and notifications learn about an event of a run. Nobody knows who
+    reads them, so a restricted run is reduced for everyone."""
+    if not restricted_among(store, [job_id]):
+        return dict(payload)
+    shown = {key: value for key, value in payload.items() if key in _OPEN_EVENT}
+    if payload.get("error"):
+        shown["error"] = FAILED_MESSAGE
+    if payload.get("approval_id"):
+        shown["message"] = "Approval required"
+    return shown
+
+
+#: Columns of a stored event, log or delivery without its text and its data.
+_OPEN_RECORD = frozenset(
+    {
+        "id",
+        "event_id",
+        "event_type",
+        "occurred_at",
+        "timestamp",
+        "created_at",
+        "updated_at",
+        "tenant_id",
+        "account_id",
+        "project_id",
+        "workflow_id",
+        "job_id",
+        "group_id",
+        "for_each_id",
+        "step_id",
+        "step_execution_id",
+        "severity",
+        "phase",
+        "status",
+        "source",
+        "aggregate_type",
+        "dispatch_count",
+        "last_dispatch_at",
+    }
+)
+
+
+def open_records(
+    store: Any, scope: ScopeContext | None, rows: Sequence[Mapping[str, Any]]
+) -> list[dict[str, Any]]:
+    """Events as the caller may see them: of a restricted run only that they happened."""
+    hidden = hidden_among(store, scope, [row.get("job_id") for row in rows])
+    return [
+        {key: value for key, value in row.items() if key in _OPEN_RECORD}
+        if str(row.get("job_id")) in hidden
+        else dict(row)
+        for row in rows
+    ]
+
+
+def open_rows(
+    store: Any, scope: ScopeContext | None, rows: Sequence[Mapping[str, Any]], key: str = "id"
+) -> list[dict[str, Any]]:
+    """Rows of runs as the caller may see them."""
+    hidden = hidden_among(store, scope, [row.get(key) for row in rows])
+    return [open_row(row) if str(row.get(key)) in hidden else dict(row) for row in rows]
+
+
+#: What the workflow wrote for the person who decides, outside its review fields.
+_AUTHORED = frozenset({"message", "content", "summary"})
+#: A decision without what was asked and written around the review fields.
+_OPEN_DECISION = frozenset(
+    {
+        "access",
+        "job_id",
+        "approval_id",
+        "step_execution_id",
+        "stage",
+        "action",
+        "approved",
+        "actor",
+        "actor_type",
+        "external_actor",
+        "timestamp",
+        "retry_ordinal",
+        "review",
+        "review_changes",
+        "fields",
+        "values",
+        "changes",
+    }
+)
+#: What the list and the job page of a section show of a run.
+_OPEN_VALUES = frozenset(
+    {"status", "submitted_by", "created_at", "finished_at", "duration_ms", "outputs"}
+)
+
+
+def open_approval(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """The public payload of an approval without its authored text."""
+    return {key: value for key, value in payload.items() if key not in _AUTHORED}
+
+
+def open_decision(decision: Mapping[str, Any]) -> dict[str, Any]:
+    """Who decided what about the review fields, without the text around it."""
+    return {key: value for key, value in decision.items() if key in _OPEN_DECISION}
+
+
+def open_values(values: Mapping[str, Any]) -> dict[str, Any]:
+    """What a run returned and when, without what it was started with."""
+    return {key: value for key, value in values.items() if key in _OPEN_VALUES} | {"inputs": {}}
+
+
+def open_state(state: Any) -> Any:
+    """The public state of a run (``WorkflowRunStateV1``) without the authored message and
+    content of an approval, the text of an error and the way it took through its steps."""
+    change: dict[str, Any] = {"run_trace": None, "container_progress": None}
+    if state.approval is not None:
+        change["approval"] = state.approval.model_copy(update={"message": "", "content": {}})
+    if state.error is not None:
+        change["error"] = type(state.error)(
+            code=RESTRICTED_CODE,
+            message=FAILED_MESSAGE,
+            category=RESTRICTED_CODE,
+            retryable=False,
+        )
+    return state.model_copy(update=change)
+
+
+class OpenStore:
+    """The store as a query of a restricted run gets it: what is not named here is refused."""
+
+    _PASSED = frozenset({"get_project", "get_project_workflows", "restricted_job_ids"})
+
+    def __init__(self, store: Any) -> None:
+        self._store = store
+
+    def get_job(self, job_id: str) -> dict[str, Any] | None:
+        job = self._store.get_job(job_id)
+        return open_row(job) if job else None
+
+    def get_job_usage_summary(self, _job_id: str) -> dict[str, Any]:
+        return {}
+
+    def __getattr__(self, name: str) -> Any:
+        if name in self._PASSED:
+            return getattr(self._store, name)
+        raise RestrictedRunError
+
+
+# -- queries of one run --------------------------------------------------------------------
+#: Queries that answer about a restricted run with what is open. All others refuse it.
+OPEN_QUERIES = frozenset(
+    {
+        "get_job_status",
+        "get_job_detail_contract",
+        "get_workflow_run",
+        "get_child_invocations",
+        "get_job_definition",
+        "get_job_artifact_download",
+    }
+)
+Service = TypeVar("Service", bound=type)
+
+
+def _guarded(name: str, method: Callable[..., Any]) -> Callable[..., Any]:
+    signature = inspect.signature(method)
+
+    def hidden(service: Any, call: inspect.BoundArguments) -> bool:
+        store = service._get_logger()
+        return is_hidden(store, call.arguments.get("scope"), call.arguments["job_id"])
+
+    def ask_again(service: Any, call: inspect.BoundArguments, before: bool) -> bool:
+        # The access checks of the query itself came first: whoever may not see the run at
+        # all is told so, and not that it is restricted.
+        if not hidden(service, call):
+            return False
+        if name not in OPEN_QUERIES:
+            raise RestrictedRunError
+        return not before
+
+    if inspect.iscoroutinefunction(method):
+
+        @functools.wraps(method)
+        async def asynchronous(self: Any, *args: Any, **kwargs: Any) -> Any:
+            call = signature.bind(self, *args, **kwargs)
+            before = hidden(self, call)
+            result = await method(self, *args, **kwargs)
+            if ask_again(self, call, before):
+                result = await method(self, *args, **kwargs)
+            return result
+
+        return asynchronous
+
+    @functools.wraps(method)
+    def synchronous(self: Any, *args: Any, **kwargs: Any) -> Any:
+        call = signature.bind(self, *args, **kwargs)
+        before = hidden(self, call)
+        result = method(self, *args, **kwargs)
+        if ask_again(self, call, before):
+            result = method(self, *args, **kwargs)
+        return result
+
+    return synchronous
+
+
+def guard_run_queries(service: Service) -> Service:
+    """Every public query of one run (it takes ``job_id`` and ``scope``) is checked after it
+    has read: an open one is asked again when the run was marked meanwhile, any other refuses
+    a restricted run. The query takes its store and row from ``for_viewer``, which closes a
+    restricted run from the start."""
+    for name, method in inspect.getmembers(service, inspect.isfunction):
+        if name.startswith("_") or not {"job_id", "scope"} <= set(
+            inspect.signature(method).parameters
+        ):
+            continue
+        setattr(service, name, _guarded(name, method))
+    return service
+
+
+class OpenRunQueries:
+    """What the job detail may ask about a restricted run: the rest of it stays empty."""
+
+    def __init__(self, service: Any) -> None:
+        self.get_job_status = service.get_job_status
+        self.get_workflow_run = service.get_workflow_run
+        self.extension_display_names = service.extension_display_names
+
+
+def for_viewer(
+    store: Any, job: dict[str, Any], scope: ScopeContext | None
+) -> tuple[Any, dict[str, Any]]:
+    """The store and the row a query of this run may go on with."""
+    if is_hidden(store, scope, job.get("id")):
+        return OpenStore(store), open_row(job)
+    return store, job
+
+
+__all__ = [
+    "FAILED_MESSAGE",
+    "OPEN_QUERIES",
+    "RESTRICTED_CODE",
+    "RESTRICTED_MESSAGE",
+    "OpenRunQueries",
+    "OpenStore",
+    "RestrictedRunError",
+    "enter_bases",
+    "file_is_open",
+    "for_viewer",
+    "guard_run_queries",
+    "hidden_among",
+    "is_hidden",
+    "open_approval",
+    "open_decision",
+    "open_event_payload",
+    "open_records",
+    "open_row",
+    "open_rows",
+    "open_run_meta",
+    "open_state",
+    "open_values",
+    "restricted_among",
+    "run_name",
+    "sees_whole_runs",
+]

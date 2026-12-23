@@ -20,6 +20,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
 
+from core.application.knowledge_base.restricted_run import hidden_among
 from core.application.management.errors import ServiceForbiddenError
 from core.application.management.guards import require_project_access
 from core.application.management.scope import scope_from_principal
@@ -88,6 +89,10 @@ def _scope_for_request(request: Request, *, project_id: str | None = None):
     return scope_from_principal(principal, project_id=project_id)
 
 
+#: Fragments of the text a scanner looked at.
+_FOUND_TEXT = frozenset({"redacted_preview", "redacted_snippet", "context"})
+
+
 def _load_project_stub(project_id: str) -> dict | None:
     """Best-effort load of minimal project record for scope checks."""
     try:
@@ -130,6 +135,21 @@ def _require_security_telemetry_access(request: Request, project_id: str | None)
     if not project:
         raise KeyError(PROJECT_NOT_FOUND_MESSAGE)
     require_project_access(_scope_for_request(request, project_id=project_id), project)
+
+
+def _without_run_text(request: Request, project_id: str | None, rows: list[dict]) -> list[dict]:
+    """What a scanner found in a restricted run, without the fragment it found."""
+    hidden = hidden_among(
+        deps.get_logger_only(),
+        _scope_for_request(request, project_id=project_id),
+        [row.get("job_id") for row in rows],
+    )
+    return [
+        {key: value for key, value in row.items() if key not in _FOUND_TEXT}
+        if str(row.get("job_id")) in hidden
+        else row
+        for row in rows
+    ]
 
 
 def _error(msg: str, status: int = 400) -> JSONResponse:
@@ -443,6 +463,7 @@ def list_events(
             limit=per_page,
             offset=offset,
         )
+        events = _without_run_text(request, project_id, events)
         # Serialize datetimes
         for e in events:
             if "created_at" in e and hasattr(e["created_at"], "isoformat"):
@@ -488,6 +509,7 @@ def list_findings(
             limit=per_page,
             offset=offset,
         )
+        findings = _without_run_text(request, project_id, findings)
         for f in findings:
             if "created_at" in f and hasattr(f["created_at"], "isoformat"):
                 f["created_at"] = f["created_at"].isoformat()

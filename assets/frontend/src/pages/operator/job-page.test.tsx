@@ -598,6 +598,16 @@ describe("OperatorJobPage finished job", () => {
     expect(screen.queryByTestId("operator-job-details-link")).not.toBeInTheDocument();
   });
 
+  it("says why a run that used a closed knowledge base shows only its result", async () => {
+    const whole = finished();
+    serveFinished({ ...whole, job_values: { ...whole.job_values, inputs: {}, restricted: true } }, { ...withForm, runnable: true } as OperatorSectionDetail);
+    renderPage();
+    await waitFor(() => expect(screen.getByText("Only an administrator can see this run in full")).toBeInTheDocument());
+    expect(within(screen.getByTestId("operator-job-outputs")).getByText("ACME")).toBeInTheDocument();
+    // Without its values it cannot be sent again.
+    expect(screen.queryByTestId("operator-job-send-again")).not.toBeInTheDocument();
+  });
+
   it("offers a projected document for preview and download from each job that owns it", async () => {
     const document = {
       artifact_id: "art-document",

@@ -321,6 +321,7 @@ class PlatformLoggerAdminQueriesMixin(PlatformLoggerCommandAuditMixin):
         started_before: datetime | None = None,
         exclude_task_source: str | None = None,
         value_filters: list[dict[str, Any]] | None = None,
+        closed_to_search: bool = False,
     ) -> list[dict]:
         """Return recent jobs with project metadata for operator job views."""
         return job_queries_store.list_jobs_for_attention(
@@ -336,6 +337,7 @@ class PlatformLoggerAdminQueriesMixin(PlatformLoggerCommandAuditMixin):
             task_source=task_source,
             exclude_task_source=exclude_task_source,
             value_filters=value_filters,
+            closed_to_search=closed_to_search,
             search=search,
             account_id=account_id,
             workspace_id=workspace_id,
@@ -365,6 +367,7 @@ class PlatformLoggerAdminQueriesMixin(PlatformLoggerCommandAuditMixin):
         started_before: datetime | None = None,
         exclude_task_source: str | None = None,
         value_filters: list[dict[str, Any]] | None = None,
+        closed_to_search: bool = False,
     ) -> int:
         """Return total jobs count for operator job views."""
         return job_queries_store.count_jobs_for_attention(
@@ -378,6 +381,7 @@ class PlatformLoggerAdminQueriesMixin(PlatformLoggerCommandAuditMixin):
             task_source=task_source,
             exclude_task_source=exclude_task_source,
             value_filters=value_filters,
+            closed_to_search=closed_to_search,
             search=search,
             account_id=account_id,
             workspace_id=workspace_id,
@@ -406,6 +410,7 @@ class PlatformLoggerAdminQueriesMixin(PlatformLoggerCommandAuditMixin):
         started_before: datetime | None = None,
         exclude_task_source: str | None = None,
         value_filters: list[dict[str, Any]] | None = None,
+        closed_to_search: bool = False,
     ) -> dict[str, Any] | None:
         """Position and neighbours of one job in the jobs list with these filters."""
         return job_queries_store.job_list_neighbours(
@@ -420,6 +425,7 @@ class PlatformLoggerAdminQueriesMixin(PlatformLoggerCommandAuditMixin):
             task_source=task_source,
             exclude_task_source=exclude_task_source,
             value_filters=value_filters,
+            closed_to_search=closed_to_search,
             search=search,
             account_id=account_id,
             workspace_id=workspace_id,

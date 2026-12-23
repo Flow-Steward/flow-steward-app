@@ -11,6 +11,7 @@ import logging
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from core.application.knowledge_base.restricted_run import enter_bases
 from core.application.knowledge_base.run_access import WorkflowRun, run_scope
 from core.application.knowledge_base.run_actions import run_action
 from core.application.knowledge_base.run_cards import record_run_cards
@@ -183,6 +184,8 @@ def _of_comparison(
                 "index": int(item.get("index") or 0),
                 "record": item["record"],
                 "card": {**card, **written},
+                # Without columns the record is a card that a model wrote.
+                "authored": written if columns else {**card, **written},
             }
         )
     return items, skipped
@@ -296,6 +299,7 @@ def execute_knowledge_base_step(
         if run is None:
             return _failure("knowledge_run_unknown", "The record of this run was not found")
         session = postgres_session(_store)
+        run = enter_bases(session, run, config["base_ids"])
         scope = run_scope(run, config["base_ids"])
         if original and config["base_ids"]:
             kept = keep_original(

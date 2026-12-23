@@ -910,10 +910,23 @@ are true:
   browser;
 - the step names the base in `base_ids`. A base ID is never a value of the run.
 
-For now a workflow can use only a base that all employees can read, because what
-a run reads is visible to everyone who sees the run. The rights of the person who
-starts the run play no part. Every step checks again: a base that was closed or
-switched off during a pause is refused.
+The rights of the person who starts the run play no part. Every step checks again:
+a base that was switched off during a pause is refused.
+
+A base that not all employees can read makes the whole run **restricted**, together
+with the runs that started it and the runs it starts. Only administrators see such a
+run in full, also when an operator may read the base itself. Everyone else sees:
+
+- its status, times and progress, and that it failed, without the reason;
+- the outputs the workflow declares, and files among them;
+- the review fields of an Approval step, without the text written around them.
+
+The page of the run says so. Declare as outputs only what everyone may know: a price
+that was calculated, not the card it came from. The editor warns when an output takes
+the card as it is, and names the steps that hand the data on: an email, a request to
+another system and a model still get what you map to them. Outputs of a restricted Test
+Run cannot be kept, and automations and notifications learn only that something
+happened.
 
 | Action | What it does | Values | Result |
 |---|---|---|---|
@@ -1023,6 +1036,11 @@ override:
   `full_list: true` and that `seen`.
 - Without a `publish` step the draft waits for a person. A later run adds to the same
   draft, so nothing is described twice.
+- A text a model wrote and a person corrected in the waiting draft stays as corrected; a
+  later run still updates the values copied from the source. The result names such cards
+  and their parts in `kept`.
+- When a model writes the whole card, for example one of a system description, leave `card`
+  out. Each record is then a card with its `card_key`, texts and values.
 - What people add to a card, such as tags and links, stays. The title, the text and the
   values that come from the source are replaced when the record changes; the card and its
   editor name the workflow. A card a person unpublished is not brought back.

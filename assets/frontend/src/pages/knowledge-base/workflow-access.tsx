@@ -53,8 +53,8 @@ export function WorkflowAccessDialog({ base, onClose, onSaved }: Readonly<{ base
           <span><strong>{t("react.knowledge.workflows_update", "Workflows can update it")}</strong>: {t("react.knowledge.workflows_update_detail", "save drafts and publish cards. A workflow that may only update never sees the text of a card.")}</span>
         </DsCheckbox>}
         {base.audience === "all_employees" ? null : (
-          <DsAlert title={t("react.knowledge.workflows_closed", "Workflows cannot use this base yet")} tone="warning">
-            <p>{t("react.knowledge.workflows_closed_detail", "For now a workflow can use only a base that all employees can read. What a run reads is visible to everyone who sees the run.")}</p>
+          <DsAlert title={t("react.knowledge.workflows_closed", "Only administrators see such runs in full")} tone="neutral">
+            <p>{t("react.knowledge.workflows_closed_detail", "Others see the status of a run that uses this base, the outputs its workflow declares and the fields of a review. Emails, models and other systems receive what the workflow sends them.")}</p>
           </DsAlert>
         )}
         {stopped.length ? (

@@ -5964,6 +5964,12 @@ msgstr ""
 msgid "react.jobs.restart_request_sent_refreshing_job_state"
 msgstr ""
 
+msgid "react.jobs.restricted_detail"
+msgstr ""
+
+msgid "react.jobs.restricted_title"
+msgstr ""
+
 msgid "react.jobs.restarting"
 msgstr ""
 
@@ -33871,6 +33877,12 @@ msgstr ""
 msgid "react.workflows.knowledge_none_update"
 msgstr ""
 
+msgid "react.workflows.knowledge_open_output"
+msgstr ""
+
+msgid "react.workflows.knowledge_open_output_detail"
+msgstr ""
+
 msgid "react.workflows.knowledge_original"
 msgstr ""
 
@@ -33901,6 +33913,9 @@ msgstr ""
 msgid "react.workflows.knowledge_query"
 msgstr ""
 
+msgid "react.workflows.knowledge_receivers"
+msgstr ""
+
 msgid "react.workflows.knowledge_record_key"
 msgstr ""
 
@@ -33914,6 +33929,12 @@ msgid "react.workflows.knowledge_refused"
 msgstr ""
 
 msgid "react.workflows.knowledge_refused_detail"
+msgstr ""
+
+msgid "react.workflows.knowledge_restricted"
+msgstr ""
+
+msgid "react.workflows.knowledge_restricted_detail"
 msgstr ""
 
 msgid "react.workflows.knowledge_same_base"

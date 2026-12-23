@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from core.application.knowledge_base.restricted_run import FAILED_MESSAGE
 from core.infrastructure.security.prompt_safety import (
     redact_sensitive_structure,
     redact_text_for_persistence,
@@ -35,6 +37,41 @@ def _as_object(value: Any) -> dict[str, Any]:
             return {}
         return dict(loaded) if isinstance(loaded, dict) else {}
     return {}
+
+
+#: What a test run of a restricted run still tells: which run it is and how it goes.
+_OPEN_STATE = frozenset(
+    {
+        "status",
+        "final_status",
+        "job_id",
+        "thread_id",
+        "execution_id",
+        "workflow_id",
+        "project_id",
+        "project_name",
+        "mode",
+        "test_mode",
+        "needs_user_approval",
+        "approval_id",
+        "step_id",
+        "step_kind",
+    }
+)
+
+
+def open_test_run(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """The state of a restricted test run for whoever does not see it in full: the outputs
+    its workflow declares, and nothing about its steps (ADR 0086 §4)."""
+    shown = {key: value for key, value in payload.items() if key in _OPEN_STATE}
+    declared = _as_object(payload.get("workflow_outputs"))
+    shown["workflow_outputs"] = declared
+    shown["outputs"] = _as_object(declared.get("outputs"))
+    shown["artifacts"] = _as_object(declared.get("artifacts"))
+    if payload.get("error"):
+        shown["error"] = FAILED_MESSAGE
+    shown["restricted"] = True
+    return shown
 
 
 @dataclass(frozen=True)

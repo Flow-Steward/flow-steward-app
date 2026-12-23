@@ -8,6 +8,7 @@ from collections.abc import Sequence
 
 from core.application.knowledge_base.postgres_relations import RelationStorage
 from core.application.knowledge_base.storage import Row
+from core.infrastructure.db.job_restriction_store import CHAIN_SQL, restrict_run
 
 
 class RunStorage(RelationStorage):
@@ -57,17 +58,15 @@ class RunStorage(RelationStorage):
 
     def mark_reading_run(self, job_id: str) -> None:
         self.cur.execute(
-            """
-            WITH RECURSIVE chain (id, parent) AS (
-                SELECT j.id, j.meta ->> 'parent_job_id' FROM jobs j WHERE j.id = %s
-                UNION
-                SELECT j.id, j.meta ->> 'parent_job_id'
-                  FROM chain JOIN jobs j ON j.id::text = chain.parent
-            )
+            CHAIN_SQL
+            + """
             INSERT INTO knowledge_runs (job_id) SELECT id FROM chain ON CONFLICT DO NOTHING
             """,
             (job_id,),
         )
+
+    def restrict_run(self, job_id: str) -> None:
+        restrict_run(self.cur, job_id)
 
     def runs_of_card(self, card_id: str, limit: int) -> list[Row]:
         return self._all(

@@ -20,6 +20,8 @@ from typing import Any
 
 from psycopg.rows import dict_row
 
+from core.infrastructure.db.job_restriction_store import restricted_job_ids
+
 KEPT_OUTPUT_MAX_BYTES = 256_000
 KEPT_OUTPUT_MAX_KEYS = 50
 KEPT_OUTPUT_SOURCE_KINDS = frozenset({"run", "manual"})
@@ -207,6 +209,14 @@ class WorkflowKeptTestOutputService:
             raise KeptTestOutputError("A kept test output comes from a run or is written by hand.")
         values = normalize_kept_outputs(outputs)
         with self.db._transaction() as cur:
+            if kind == "run" and restricted_job_ids(cur.connection, [source_job_id]):
+                # Everybody who tests the workflow would read it, and the test runs that use
+                # it would not be restricted.
+                raise KeptTestOutputError(
+                    "This run used a knowledge base that is not open to all employees, so its "
+                    "outputs cannot be kept. Write a test output by hand instead.",
+                    status_code=409,
+                )
             return WorkflowKeptTestOutputRepository(cur.connection).save(
                 _text(account_id),
                 _text(workflow_id),

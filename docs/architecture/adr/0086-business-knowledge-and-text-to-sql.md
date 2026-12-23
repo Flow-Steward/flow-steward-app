@@ -196,8 +196,8 @@ succeeds as a disabled draft. The result names the missing permission and return
 ### 4. Restricted runs [5.32]
 
 A run that reads or updates a closed base becomes a restricted run. The mark is
-set on the whole run, because later steps carry the same data, and it passes up to
-the invoking run. For everyone except administrators a restricted run shows only:
+set on the whole run before anything is read, because later steps carry the same data. It
+passes up to the invoking runs and down to runs started or repeated from it. For everyone except administrators a restricted run shows only:
 
 - status, timing and progress;
 - the workflow's declared outputs, and the review fields an administrator
@@ -210,14 +210,18 @@ easier to explain than a check per base and per person.
 The rule is applied where run data leaves the application layer, so that every
 surface gets it: job API and MCP tools, live updates, event streams, reports,
 downloads, search and notifications. A restricted run is not curated into agent
-memory. Unknown fields are withheld, not shown.
+memory. Unknown fields are withheld, not shown. Every surface reads its data first and asks
+about the mark afterwards, so a run that is marked meanwhile leaks nothing.
+
+What a run was started with is withheld from its starter as well: a repeated run may carry
+data of the first one. Automations and notifications get the event without its data, for
+everyone, because nobody knows who reads them. Emails, HTTP requests and models of the
+workflow get what its author maps to them; the editor names these steps.
 
 Only administrators author workflows (`workflows.manage`), and they can read these
 bases already. Choosing which outputs to declare is therefore their decision, and no
 separate approval of the calculation is needed. The editor warns when a declared
 output is mapped directly from a card of a closed base.
-
-Until restricted runs exist, a workflow can use only bases open to all employees.
 
 ### 5. The card [5.8, 5.9, 5.24, 5.25]
 

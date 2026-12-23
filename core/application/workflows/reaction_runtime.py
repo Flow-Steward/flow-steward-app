@@ -661,6 +661,7 @@ def dispatch_notification_from_reaction(
             route_ids=route_ids or None,
             direct_routes=direct_routes,
             ignore_filters=bool(route_ids or direct_routes),
+            authored_message=bool(explicit_message),
         )
     except ValueError as exc:
         return {"status": "failed", "reason": str(exc), "executed": False}

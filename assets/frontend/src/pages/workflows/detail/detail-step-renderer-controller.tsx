@@ -414,6 +414,8 @@ export function useWorkflowStepRendererController(ctx: Record<string, any>) {
     secretCatalogWorkflowId: ctx.secretCatalogWorkflowId,
     secretInputsEditable: Boolean(ctx.secretInputsEditable),
     workflowInterfaceInputsDraft: ctx.workflowInterfaceInputsDraft,
+    workflowInterfaceOutputsDraft,
+    workflowStepRows: ctx.workflowStepRows,
     setWorkflowInterfaceInputsDraft: ctx.setWorkflowInterfaceInputsDraft,
     handleSaveWorkflowSettings: ctx.handleSaveWorkflowSettings,
     registerStepSecretTask: ctx.registerStepSecretTask,

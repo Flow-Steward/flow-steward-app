@@ -316,6 +316,9 @@ class KnowledgeStorage(Protocol):
     ) -> None:
         """Which cards a step used, as (base, card, revision)."""
 
+    def restrict_run(self, job_id: str) -> None:
+        """Only administrators see this run in full from now on, and those that invoked it."""
+
     def mark_reading_run(self, job_id: str) -> None:
         """This run and the runs that invoked it have company knowledge in them."""
 

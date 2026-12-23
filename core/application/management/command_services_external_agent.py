@@ -2,6 +2,8 @@
 # mypy: ignore-errors
 from __future__ import annotations
 
+from core.application.knowledge_base.restricted_run import open_run_meta
+
 from .command_services_common import *  # NOSONAR
 
 # FS-DEEP-CAND-004: An `agent:claim` service account is a low-privilege remote
@@ -286,7 +288,7 @@ class ExternalAgentCommandService:
                 if isinstance(external_meta.get("input"), dict)
                 else {},
             },
-            job_meta=meta,
+            job_meta=open_run_meta(bl, claimed_job, keep="external_agent"),
         )
         return ExternalAgentClaimResponseV1(
             claimed=True,

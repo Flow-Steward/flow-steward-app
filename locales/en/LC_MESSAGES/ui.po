@@ -5956,6 +5956,12 @@ msgstr "Restart request failed."
 msgid "react.jobs.restart_request_sent_refreshing_job_state"
 msgstr "Restart request sent. Refreshing job state…"
 
+msgid "react.jobs.restricted_detail"
+msgstr "It worked with a knowledge base that is not open to all employees. You see its status, its result and the fields of a review."
+
+msgid "react.jobs.restricted_title"
+msgstr "Only an administrator can see this run in full"
+
 msgid "react.jobs.restarting"
 msgstr "Restarting…"
 
@@ -34790,10 +34796,10 @@ msgid "react.knowledge.workflow_deleted"
 msgstr "Deleted workflow ({id})"
 
 msgid "react.knowledge.workflows_closed"
-msgstr "Workflows cannot use this base yet"
+msgstr "Only administrators see such runs in full"
 
 msgid "react.knowledge.workflows_closed_detail"
-msgstr "For now a workflow can use only a base that all employees can read. What a run reads is visible to everyone who sees the run."
+msgstr "Others see the status of a run that uses this base, the outputs its workflow declares and the fields of a review. Emails, models and other systems receive what the workflow sends them."
 
 msgid "react.knowledge.workflows_read"
 msgstr "Workflows can read it"
@@ -34924,6 +34930,12 @@ msgstr "No knowledge base can be read by workflows"
 msgid "react.workflows.knowledge_none_update"
 msgstr "No knowledge base can be updated by workflows"
 
+msgid "react.workflows.knowledge_open_output"
+msgstr "An output shows the card as it is"
+
+msgid "react.workflows.knowledge_open_output_detail"
+msgstr "Everybody who sees the run can read {outputs}. Declare only what others may know, for example a price that a later step calculates."
+
 msgid "react.workflows.knowledge_original"
 msgstr "Keep the file the rows came from"
 
@@ -34954,6 +34966,9 @@ msgstr "Publish: publish a saved draft"
 msgid "react.workflows.knowledge_query"
 msgstr "What to look for"
 
+msgid "react.workflows.knowledge_receivers"
+msgstr "These steps receive what this step reads: {steps}."
+
 msgid "react.workflows.knowledge_record_key"
 msgstr "Column that names a record"
 
@@ -34968,6 +34983,12 @@ msgstr "This step names a base it may not use"
 
 msgid "react.workflows.knowledge_refused_detail"
 msgstr "The base was closed to workflows, archived or deleted. Allow it again in its settings, or choose another one."
+
+msgid "react.workflows.knowledge_restricted"
+msgstr "Only administrators see these runs in full"
+
+msgid "react.workflows.knowledge_restricted_detail"
+msgstr "Not all employees can read {names}. Others see the status of a run, the outputs this workflow declares and the fields of a review."
 
 msgid "react.workflows.knowledge_same_base"
 msgstr "The same one"

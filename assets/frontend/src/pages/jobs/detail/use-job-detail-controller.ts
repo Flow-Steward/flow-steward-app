@@ -128,6 +128,8 @@ export function useJobDetailController(jobIdOverride = "", detailQueryEnabled = 
     jobId,
     needsApproval,
     reconcileRestApproval,
+    // Not known until the run itself is read, so nothing that could be refused is asked before.
+    restricted: !detailQuery.data || canonicalDetail.job.restricted === true,
   });
 
   useJobDetailRealtime({

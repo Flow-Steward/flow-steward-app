@@ -360,6 +360,11 @@ and `capability_describe` the actions, types and field keys of one. Put its id i
 is closed to workflows. You cannot change that: save the draft anyway, and give
 the user the reason and the `setup_url` from the issues.
 
+`restricted_runs: true` in its metadata means that not all employees can read the base. Only
+administrators then see the runs in full; everyone else sees the declared outputs and the
+review fields. Tell the user, and declare only the calculated result as an output, never the
+card or the text of a model that read it.
+
 - To fill a base from a table: a `tabular_feed` step reads the file
   (`read`, then `read_rows`), `save_draft` takes `state.<rows>.rows` with
   `card` naming the column for `card_key`, `title`, `description` and each field,

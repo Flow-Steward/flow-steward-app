@@ -198,6 +198,8 @@ def require_permission(scope: ScopeContext, permission: str) -> None:
 
 def readable_audiences(scope: ScopeContext) -> frozenset[str]:
     """The audiences whose bases the caller's role reads, for lists and search."""
+    if isinstance(scope, RunScope) and scope.run.restricted:
+        return frozenset(audience.value for audience in Audience)
     if isinstance(scope, NamedBasesScope):
         return frozenset({Audience.ALL_EMPLOYEES.value})
     level = role_level(_role(scope))
@@ -229,16 +231,17 @@ def _authorize_run(scope: RunScope, base: BaseAccess | None, action: Action) -> 
         raise ServiceConflictError(
             message, payload={"error": message, "code": "knowledge_base_archived"}
         )
-    if base.closed:
-        raise _refuse(
-            "Workflows can use only a knowledge base that all employees can read",
-            "knowledge_base_closed_to_workflows",
-        )
     use = "read" if action is Action.READ else "update"
     if not (base.workflow_read if use == "read" else base.workflow_update):
         raise _refuse(
             f"An administrator has not allowed workflows to {use} this knowledge base",
             f"knowledge_workflow_{use}_off",
+        )
+    if base.closed and not scope.run.restricted:
+        # The step marks its run first (`enter_bases`), so the base was closed just now.
+        raise _refuse(
+            "This knowledge base was closed while the step was running. Run the step again",
+            "knowledge_base_closed_meanwhile",
         )
     if use == "update" and base.read_only:
         raise _read_only()

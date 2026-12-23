@@ -40,6 +40,8 @@ _TOP_LEVEL_JOB_FIELDS = (
     # Set while an operator has acknowledged a failed or stuck run.
     "acknowledged_at",
     "acknowledged_by",
+    # This caller sees only what is open of a restricted run.
+    "restricted",
 )
 _TOP_LEVEL_PROJECTION_FIELDS = (
     "header",

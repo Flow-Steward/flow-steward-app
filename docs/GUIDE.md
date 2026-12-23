@@ -1563,7 +1563,9 @@ both off at first: **Workflows can read it** and **Workflows can update it**. On
 an administrator changes them, in the browser. A workflow then uses the base only
 in the steps where it is chosen; see
 [Knowledge Base Steps](user/workflows.md#knowledge-base-steps). Before you switch
-one off, the page names the workflows that stop working.
+one off, the page names the workflows that stop working. Of a run that used a base
+which not all employees can read, only administrators see everything; the others see
+its status, its declared outputs and the fields of a review.
 
 A scheduled workflow can also keep a base the same as a database: it writes only the
 records that changed and unpublishes the card of a record that is gone. The card names that

@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "rea
 import { Link } from "react-router";
 
 import { DsAlert, DsPageHeader, PageContainer } from "@/components/shared/design-system";
+import { RestrictedRunNote } from "@/components/shared/restricted-run-note";
 import { DsLoader } from "@/components/shared/ds-loader";
 import { useLoaderDelay } from "@/components/shared/use-loader-delay";
 import {
@@ -204,6 +205,7 @@ export function JobsDetailPage({
     ? `/api/jobs/${encodeURIComponent(jobId)}/report`
     : "";
   const reportDownload = useJobReportDownload(reportDownloadUrl);
+  const restricted = canonicalDetail.job.restricted === true;
   const workflowMismatch = Boolean(
     expectedWorkflowId &&
       selectedWorkflow &&
@@ -360,7 +362,7 @@ export function JobsDetailPage({
         </div>
       ) : (
         <DsPageHeader
-        action={<JobPageActions acknowledged={Boolean(canonicalDetail.job.acknowledged_at)} acknowledgePending={acknowledgeMutation.isPending} canAcknowledge={ACKNOWLEDGEABLE_GROUPS.has(jobStatusGroup(canonicalDetail.statusCode) || "")} requestAcknowledgeJob={requestAcknowledgeJob} canMutate={canMutate} cancelPending={cancelMutation.isPending} isCancellable={isCancellable} isTerminal={isTerminal} reportDownload={reportDownload} requestCancelJob={requestCancelJob} requestRestartJob={requestRestartJob} restartAllowed={!isActionRun(canonicalDetail.job)} restartPending={restartMutation.isPending} />}
+        action={<JobPageActions acknowledged={Boolean(canonicalDetail.job.acknowledged_at)} acknowledgePending={acknowledgeMutation.isPending} canAcknowledge={ACKNOWLEDGEABLE_GROUPS.has(jobStatusGroup(canonicalDetail.statusCode) || "")} requestAcknowledgeJob={requestAcknowledgeJob} canMutate={canMutate} cancelPending={cancelMutation.isPending} isCancellable={isCancellable} isTerminal={isTerminal} reportDownload={restricted ? undefined : reportDownload} requestCancelJob={requestCancelJob} requestRestartJob={requestRestartJob} restartAllowed={!isActionRun(canonicalDetail.job)} restartPending={restartMutation.isPending} />}
         description={pageDescription}
         eyebrow={t("jobs.page_title", "Jobs")}
         title={runTitle || workflowTitle}
@@ -369,6 +371,8 @@ export function JobsDetailPage({
 
       <JobRunBadges canonicalDetail={canonicalDetail} selectedWorkflow={selectedWorkflow} selectedWorkflowLabel={selectedWorkflowLabel} statusLabel={statusLabel} stepLabel={stepLabel} userTimezone={userTimezone} />
       <JobQueryNotices approvalError={approvalQuery.error} approvalIsError={approvalQuery.isError} detailError={detailQuery.error} detailIsError={detailQuery.isError} detailIsLoading={detailQuery.isLoading} jobActionError={jobActionError} jobActionMessage={jobActionMessage} />
+
+      {restricted ? <RestrictedRunNote /> : null}
 
       {workflowMismatch ? (
         <DsAlert

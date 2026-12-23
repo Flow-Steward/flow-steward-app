@@ -295,6 +295,7 @@ CREATE TABLE public.jobs (
     deleted_at timestamp with time zone,
     deleted_by text,
     workflow_definition_snapshot_id uuid,
+    restricted boolean DEFAULT false NOT NULL,
     CONSTRAINT jobs_duration_ms_check CHECK (((duration_ms IS NULL) OR (duration_ms >= 0)))
 );
 

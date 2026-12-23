@@ -19,6 +19,7 @@ import logging
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from core.application.knowledge_base.restricted_run import open_event_payload
 from core.application.workflows import reaction_runtime
 from core.application.workflows.reaction_service_runtime import (
     build_worker_inbound_reaction_evaluator,
@@ -141,6 +142,7 @@ def run_job_lifecycle_reactions(
     public_type = public_reaction_event_type(event_type)
     if bl is None or public_type not in PUBLIC_REACTION_EVENTS:
         return []
+    payload = open_event_payload(bl, job_id, payload)
     evaluate = build_lifecycle_reaction_evaluator(bl, to_json_obj=to_json_obj)
     event = build_lifecycle_reaction_event(
         event_type=public_type,

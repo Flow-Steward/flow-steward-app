@@ -1,6 +1,12 @@
 # ruff: noqa: F403, F405
 from __future__ import annotations
 
+from core.application.knowledge_base.restricted_run import (
+    RestrictedRunError,
+    is_hidden,
+    open_records,
+)
+
 from .query_services_common import *  # NOSONAR
 
 
@@ -267,10 +273,7 @@ class EventQueryService:
 
         project_name_cache: dict[str, str] = {}
         events = []
-        for raw_row in rows:
-            if not isinstance(raw_row, dict):
-                continue
-            row = dict(raw_row)
+        for row in open_records(bl, resolved_scope, [r for r in rows if isinstance(r, dict)]):
             project_name = self._event_project_name(bl, row.get("project_id"), project_name_cache)
             events.append(
                 DomainEventSummaryView.model_validate(
@@ -450,6 +453,8 @@ class EventQueryService:
         event_id = str(event.get("event_id") or "").strip()
         if not event_id:
             raise ServiceNotFoundError("Event not found")
+        if is_hidden(bl, resolved_scope, event.get("job_id")):
+            raise RestrictedRunError
 
         project_name_cache: dict[str, str] = {}
         project_name = self._event_project_name(bl, event.get("project_id"), project_name_cache)

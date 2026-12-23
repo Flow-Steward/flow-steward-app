@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from core.application.knowledge_base.restricted_run import open_event_payload
 from core.application.notifications import sensitive_payload
 from core.application.notifications.contracts import (
     _as_dict,
@@ -41,9 +42,13 @@ def dispatch_project_notification_event(
     direct_routes: list[dict[str, Any]] | None = None,
     ignore_filters: bool = False,
     payload_sensitive: bool = False,
+    authored_message: bool = False,
 ) -> list[dict]:
     """
     Deliver one normalized event through DB-configured notification routes.
+
+    ``authored_message``: the message is the text of an automation, not of the run. A
+    restricted run keeps it and loses the rest of its data (ADR 0086 §4).
 
     Returns persisted delivery rows when available; otherwise best-effort in-memory rows.
     """
@@ -55,6 +60,10 @@ def dispatch_project_notification_event(
     normalized_severity = _normalize_severity(severity)
     normalized_workflow_id = _as_str(workflow_id) or None
     normalized_payload = _as_dict(payload)
+    own_message = normalized_payload.get("message") if authored_message else None
+    normalized_payload = open_event_payload(bl, job_id, normalized_payload)
+    if own_message:
+        normalized_payload["message"] = own_message
     normalized_project_id = _as_str(project_id)
     normalized_job_id = _as_str(job_id) or None
     normalized_account_id = _resolve_authoritative_account_id(bl, normalized_project_id, account_id)

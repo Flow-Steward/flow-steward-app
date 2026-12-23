@@ -9,6 +9,8 @@ from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
+from core.application.knowledge_base.restricted_run import is_hidden, open_state
+
 
 @dataclass(frozen=True)
 class PublicWorkflowStreamEvent:
@@ -84,6 +86,11 @@ def read_public_snapshot_marker(
     raise RuntimeError("public projection unavailable")
 
 
+def _shown(bl: Any, scope: Any, job_id: str, snapshot: Any) -> Any:
+    """Asked after the snapshot was read: a run is marked before it reads a closed base."""
+    return open_state(snapshot) if is_hidden(bl, scope, job_id) else snapshot
+
+
 async def stream_public_workflow(
     bl: Any,
     scope: Any,
@@ -113,7 +120,8 @@ async def stream_public_workflow(
         if not marker_id:
             raise RuntimeError("public snapshot has no durable marker")
         if not current_cursor or marker_id != current_cursor or bool(snapshot.terminal):
-            yield PublicWorkflowStreamEvent("state", marker_id, snapshot)
+            shown = await asyncio.to_thread(_shown, bl, scope, job_id, snapshot)
+            yield PublicWorkflowStreamEvent("state", marker_id, shown)
             current_cursor = marker_id
             if bool(snapshot.terminal):
                 return
@@ -145,7 +153,8 @@ async def stream_public_workflow(
             if not marker_id or marker_id == current_cursor:
                 yield PublicWorkflowStreamEvent("keepalive")
                 continue
-            yield PublicWorkflowStreamEvent("state", marker_id, snapshot)
+            shown = await asyncio.to_thread(_shown, bl, scope, job_id, snapshot)
+            yield PublicWorkflowStreamEvent("state", marker_id, shown)
             current_cursor = marker_id
             if bool(snapshot.terminal):
                 return

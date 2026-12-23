@@ -298,7 +298,10 @@ class WorkflowAuthoringCatalog:
                 "summary": base["description"],
                 "why_matched": "An administrator allows workflows to use this knowledge base.",
                 "confidence": 1.0,
-                "metadata": {"knowledge_actions": base["actions"]},
+                "metadata": {
+                    "knowledge_actions": base["actions"],
+                    "restricted_runs": base["restricted_runs"],
+                },
             }
             for base in bases
         ]
@@ -314,7 +317,7 @@ class WorkflowAuthoringCatalog:
             "id": base_id,
             "display_name": base["display_name"],
             "description": base["description"],
-            "metadata": {},
+            "metadata": {"restricted_runs": base["restricted_runs"]},
             "step_kind": "knowledge_base",
             "knowledge_actions": base["actions"],
             "types": base["types"],

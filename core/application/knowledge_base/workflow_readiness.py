@@ -11,6 +11,7 @@ from core.application.knowledge_base.access import (
     READ_PERMISSION,
     Audience,
     holds,
+    readable_audiences,
     require_knowledge_principal,
 )
 from core.application.knowledge_base.schema import TypeSet
@@ -32,7 +33,7 @@ def base_url(base_id: str) -> str:
 
 def allowed_actions(base: Row) -> tuple[str, ...]:
     """What workflows can do with the base now."""
-    if base["status"] != "active" or base["audience"] != Audience.ALL_EMPLOYEES:
+    if base["status"] != "active":
         return ()
     return (
         *(READ_ACTIONS if base["workflow_read"] else ()),
@@ -92,13 +93,15 @@ def offered_bases(storage: KnowledgeStorage, scope: ScopeContext) -> list[dict[s
     not read knowledge learns of none."""
     if not _reads_knowledge(scope):
         return []
-    rows = storage.bases(str(scope.account_id), {Audience.ALL_EMPLOYEES.value}, archived=False)
+    rows = storage.bases(str(scope.account_id), readable_audiences(scope), archived=False)
     return [
         {
             "id": row["id"],
             "display_name": row["name"],
             "description": row["description"],
             "actions": list(actions),
+            #: Only administrators see the runs that use it in full.
+            "restricted_runs": row["audience"] != Audience.ALL_EMPLOYEES,
         }
         for row in rows
         if (actions := allowed_actions(row))

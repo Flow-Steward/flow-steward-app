@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+from core.application.knowledge_base.restricted_run import RestrictedRunError, is_hidden
 from core.application.observability_vocabulary import job_status_meta, normalize_job_status
 from core.application.registry.workflow_secret_defaults import strip_workflow_secret_authority
 from core.application.workflows.workflow_contract_summary import archived_contract_summary
@@ -96,8 +97,8 @@ class JobQueryServiceDetailsMixin:
             WorkflowDefinitionSnapshotRepository,
         )
 
-        bl, _, _ = self._job_context(job_id, scope=scope)
-        conn = getattr(bl, "conn", None)
+        self._job_context(job_id, scope=scope)
+        conn = getattr(self._logger_or_raise(), "conn", None)
         row = (
             WorkflowDefinitionSnapshotRepository(conn).load_for_job(str(job_id))
             if conn is not None
@@ -279,7 +280,9 @@ class JobQueryServiceDetailsMixin:
             raise ServiceNotFoundError(_MESSAGE_NOT_FOUND)
         job_id = str((row or {}).get("job_id") or "").strip()
         if job_id:
-            _, _, _ = self._job_context(job_id, scope=scope)
+            self._job_context(job_id, scope=scope)
+            if is_hidden(bl, scope, job_id):
+                raise RestrictedRunError
         else:
             require_account_access(self._scope(scope), dict(row))
         return JobMessageDetailView(message=self._serialize_agent_message_row(dict(row)))

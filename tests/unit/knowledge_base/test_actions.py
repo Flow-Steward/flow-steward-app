@@ -143,8 +143,9 @@ def test_a_base_closed_after_it_was_chosen(world: World) -> None:
     base_id = _base(world, read=True, update=True)
     _fill(world, base_id)
     update_base(world.session, ADMIN, base_id, {"audience": "operators"})
-    _refused("knowledge_base_closed_to_workflows", world, base_id, "list")
-    _refused("knowledge_base_closed_to_workflows", world, base_id, "save_draft", cards=_rows())
+    # Only a step marks its run; a run that goes on without the mark reads nothing.
+    _refused("knowledge_base_closed_meanwhile", world, base_id, "list")
+    _refused("knowledge_base_closed_meanwhile", world, base_id, "save_draft", cards=_rows())
     removal.archive_base(world.session, ADMIN, base_id, archived=True)
     _refused("knowledge_base_archived", world, base_id, "list")
 
@@ -342,11 +343,16 @@ def test_a_step_is_offered_only_what_it_may_use(world: World) -> None:
     _base(world, "Neither")
     closed = _base(world, "Closed", read=True)
     update_base(world.session, ADMIN, closed, {"audience": "administrators"})
+    # Whoever may not read a base does not learn that it exists.
     offered = {item["id"]: item["actions"] for item in offered_bases(world.storage, OPERATOR)}
     assert offered == {
         reads: ["search", "get", "list"],
         updates: ["compare", "save_draft", "publish", "save_links"],
     }
+    marked = {item["id"] for item in offered_bases(world.storage, ADMIN) if item["restricted_runs"]}
+    assert marked == {closed}
+    config = {"action": "search", "base_ids": [closed]}
+    assert step_issues(world.storage, ACCOUNT, config, "s") == []
     limited = OPERATOR.model_copy(
         update={"auth_source": "pat", "token_scopes": frozenset({"workflows:write"})}
     )

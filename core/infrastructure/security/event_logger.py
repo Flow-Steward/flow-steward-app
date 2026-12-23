@@ -424,7 +424,8 @@ class SecurityEventLogger:
                 query = psycopg_sql.SQL(
                     """
                     SELECT sf.id, sf.event_id, sf.scanner, sf.rule_id, sf.severity,
-                           sf.confidence, sf.context, sf.redacted_snippet, sf.created_at
+                           sf.confidence, sf.context, sf.redacted_snippet, sf.created_at,
+                           se.job_id
                       FROM security_findings sf
                       JOIN security_events se ON se.id = sf.event_id
                       {where_clause}

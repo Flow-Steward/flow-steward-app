@@ -14,12 +14,13 @@ const reads = { ...base, id: "r1", name: "Read me", workflow_read: true, types: 
 const updates = { ...base, id: "u1", name: "Update me", workflow_update: true, types: [paint] };
 const closed = { ...base, id: "c1", name: "Closed one", audience: "operators", workflow_read: true, workflow_update: true };
 
-function setUpStep(initial: Record<string, unknown>, bases: object[] = [reads, updates, closed]) {
+function setUpStep(initial: Record<string, unknown>, bases: object[] = [reads, updates], workflow: object = {}) {
   serve({ "GET ": basesView(false, bases), "GET /u1": updates, "GET /r1": reads });
   const saved = vi.fn();
   function Harness() {
     const [config, setConfig] = useState(initial);
     const ctx = {
+      ...workflow,
       stepKindConfig: config,
       replaceStepKindConfigField: (_kind: string, field: string, value: unknown) => setConfig((current) => {
         const next = { ...current, [field]: value };
@@ -41,7 +42,6 @@ describe("the knowledge base step", () => {
     const saved = setUpStep({ action: "search", base_ids: [] });
     fireEvent.click(await screen.findByRole("checkbox", { name: "Read me" }));
     expect(screen.queryByText("Update me")).not.toBeInTheDocument();
-    expect(screen.queryByText("Closed one")).not.toBeInTheDocument();
     expect(saved).toHaveBeenLastCalledWith({ action: "search", base_ids: ["r1"] });
   });
 
@@ -100,5 +100,27 @@ describe("the knowledge base step", () => {
     setUpStep({ action: "publish", base_ids: [] }, [reads]);
     await waitFor(() => expect(screen.getByText("No knowledge base can be updated by workflows")).toBeInTheDocument());
     expect(screen.getByRole("link", { name: "Company knowledge" })).toHaveAttribute("href", "/knowledge");
+  });
+
+  it("says who sees the runs that use a closed base, and where its cards go", async () => {
+    const step = (step_id: string, step_kind: string, more: object = {}) => ({ step_id, step_kind, display_name: step_id, ...more });
+    setUpStep({ action: "get", base_ids: ["c1"], card_key: "state.inputs.sku", result_target: "state.card" }, [reads, closed], {
+      workflowStepRows: [
+        step("Write the offer", "agent", { input_mapping_jsonb: { cost: "state.cost" } }),
+        step("Remember the cost", "set_variable", { override: { set_variable: { assignments: { "state.cost": { source: "state.card.card.fields.cost" } } } } }),
+        step("Tell the shop", "http_request", { override: { http_request: { body: "{{ state.cardinal }}" } } }),
+      ],
+      workflowInterfaceOutputsDraft: [{ name: "price" }, { name: "cost" }],
+    });
+    await waitFor(() => expect(screen.getByText("Only administrators see these runs in full")).toBeInTheDocument());
+    expect(screen.getByText("These steps receive what this step reads: Write the offer.")).toBeInTheDocument();
+    expect(screen.getByText(/^Everybody who sees the run can read cost\./)).toBeInTheDocument();
+  });
+
+  it("says nothing of the kind about a base of all employees", async () => {
+    setUpStep({ action: "get", base_ids: ["r1"], result_target: "state.card" }, [reads, closed], { workflowInterfaceOutputsDraft: [{ name: "card" }] });
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Knowledge base" })).toHaveTextContent("Read me"));
+    expect(screen.queryByText("Only administrators see these runs in full")).not.toBeInTheDocument();
+    expect(screen.queryByText("An output shows the card as it is")).not.toBeInTheDocument();
   });
 });

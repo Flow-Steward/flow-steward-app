@@ -187,6 +187,7 @@ def _build_attention_where(
     task_source: str | None = None,
     exclude_task_source: str | None = None,
     value_filters: Sequence[Mapping[str, Any]] | None = None,
+    closed_to_search: bool = False,
 ) -> tuple[str, list[Any]]:
     where, params = (
         (list(scope_conditions[0]), list(scope_conditions[1])) if scope_conditions else ([], [])
@@ -263,21 +264,30 @@ def _build_attention_where(
         params.append(exclude_task_source)
     for spec in value_filters or ():
         predicate, predicate_params = _value_filter_sql(spec)
+        if closed_to_search and spec.get("source") == "input":
+            predicate = f"(NOT j.restricted AND {predicate})"
         where.append(predicate)
         params.extend(predicate_params)
 
     normalized_search = " ".join(str(search or "").split())
     if normalized_search:
         pattern = f"%{normalized_search}%"
-        searchable_columns = (
-            "j.id::text",
+        # What a restricted run is about is not found by whoever does not see it (ADR 0086 §4).
+        closed_columns = (
             "COALESCE(j.task_id, '')",
             "COALESCE(j.task_summary, '')",
             "COALESCE(j.meta ->> 'run_title', '')",
+            "COALESCE(j.current_agent, '')",
+        )
+        searchable_columns = (
+            "j.id::text",
+            *(
+                f"CASE WHEN j.restricted THEN '' ELSE {column} END" if closed_to_search else column
+                for column in closed_columns
+            ),
             "COALESCE(j.status, '')",
             "COALESCE(j.current_step_id, '')",
             "COALESCE(j.current_group_id, '')",
-            "COALESCE(j.current_agent, '')",
             "COALESCE(j.selected_workflow, '')",
             "COALESCE(rw.display_name, '')",
             "COALESCE(p.name, '')",
@@ -364,6 +374,7 @@ def list_jobs_for_attention(
     started_before: datetime | None = None,
     exclude_task_source: str | None = None,
     value_filters: Sequence[Mapping[str, Any]] | None = None,
+    closed_to_search: bool = False,
 ) -> list[dict]:
     where_sql, params = _build_attention_where(
         column_exists=column_exists,
@@ -375,6 +386,7 @@ def list_jobs_for_attention(
         task_source=task_source,
         exclude_task_source=exclude_task_source,
         value_filters=value_filters,
+        closed_to_search=closed_to_search,
         search=search,
         account_id=account_id,
         workspace_id=workspace_id,
@@ -475,6 +487,7 @@ def count_jobs_for_attention(
     started_before: datetime | None = None,
     exclude_task_source: str | None = None,
     value_filters: Sequence[Mapping[str, Any]] | None = None,
+    closed_to_search: bool = False,
 ) -> int:
     where_sql, params = _build_attention_where(
         column_exists=column_exists,
@@ -486,6 +499,7 @@ def count_jobs_for_attention(
         task_source=task_source,
         exclude_task_source=exclude_task_source,
         value_filters=value_filters,
+        closed_to_search=closed_to_search,
         search=search,
         account_id=account_id,
         workspace_id=workspace_id,
@@ -538,6 +552,7 @@ def job_list_neighbours(
     started_before: datetime | None = None,
     exclude_task_source: str | None = None,
     value_filters: Sequence[Mapping[str, Any]] | None = None,
+    closed_to_search: bool = False,
 ) -> dict[str, Any] | None:
     """Position of one job in a jobs list and its neighbours there, by keyset.
 
@@ -578,6 +593,7 @@ def job_list_neighbours(
             task_source=task_source,
             exclude_task_source=exclude_task_source,
             value_filters=value_filters,
+            closed_to_search=closed_to_search,
             search=search,
             account_id=account_id,
             workspace_id=workspace_id,

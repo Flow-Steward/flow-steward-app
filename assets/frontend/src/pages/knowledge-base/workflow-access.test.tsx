@@ -41,12 +41,12 @@ describe("what workflows may do with a base", () => {
     await waitFor(() => expect(sent("PUT", "/b1/workflow-access")).toEqual([{ read: false, update: false }]));
   });
 
-  it("says that a closed base waits", async () => {
+  it("says who sees the runs that use a closed base", async () => {
     serve({ ...page({ ...base, audience: "operators" }), "GET /b1/workflow-access": { read: false, update: false, workflows: [] } });
     const user = userEvent.setup();
     open("/knowledge/b1", "admin");
     const dialog = await openDialog(user);
-    expect(within(dialog).getByText("Workflows cannot use this base yet")).toBeInTheDocument();
+    expect(within(dialog).getByText("Only administrators see such runs in full")).toBeInTheDocument();
   });
 });
 

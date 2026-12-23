@@ -6,6 +6,7 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
+from core.application.knowledge_base.restricted_run import OpenRunQueries
 from core.application.management.errors import ServiceError
 from core.application.management.scope import ScopeContext
 from core.application.reports.job_detail_lifecycle import (
@@ -329,6 +330,8 @@ async def _build_job_detail_contract(
             default={},
         )
     )
+    if status_payload.get("restricted"):
+        job_query_service, get_thread_state_values = OpenRunQueries(job_query_service), None
     if compact_detail:
         compact_message_view: dict[str, Any] = {}
         if not summary_only:
@@ -753,6 +756,8 @@ async def build_job_execution_steps_page(
             default={},
         )
     )
+    if status_payload.get("restricted"):
+        job_query_service = OpenRunQueries(job_query_service)
     workflow_run_view = await _invoke_service_method(
         job_query_service,
         "get_workflow_run",

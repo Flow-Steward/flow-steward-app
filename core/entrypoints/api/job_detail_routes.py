@@ -12,6 +12,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse, Response
 
+from core.application.knowledge_base.restricted_run import RestrictedRunError
 from core.application.management import ServiceError
 from core.entrypoints.api.artifact_responses import (
     artifact_download_response,
@@ -299,10 +300,12 @@ def register_job_detail_routes(router: APIRouter, dependencies: JobDetailRouteDe
     async def api_job_attachment_download(request: Request, job_id: str, attachment_id: str):
         """Download a persisted job attachment after normal job read authorization."""
         try:
-            await job_query_service().get_job_status(
+            status = await job_query_service().get_job_status(
                 job_id,
                 scope=request_scope(request),
             )
+            if status.restricted:
+                raise RestrictedRunError
         except ServiceError as e:
             return service_error_response(e)
         except Exception as e:

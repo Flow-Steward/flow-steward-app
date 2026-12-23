@@ -8,6 +8,7 @@ from typing import Any
 
 from core.application.auth.config import DEFAULT_ACCOUNT_ID, DEFAULT_TENANT_ID, DEFAULT_WORKSPACE_ID
 from core.infrastructure.db import psycopg_runtime as psycopg_runtime
+from core.infrastructure.db.job_restriction_store import inherits_restriction
 
 
 def _json_dumps(value: Any) -> str:
@@ -127,6 +128,10 @@ def create_job(
     )
 
     with conn.cursor() as cur:
+        if column_exists("jobs", "restricted") and inherits_restriction(cur, meta):
+            columns.append("restricted")
+            values.append(True)
+            placeholders.append("%s")
         columns_sql = f"({', '.join(columns)})"  # nosec B608
         placeholders_sql = f"({', '.join(placeholders)})"  # nosec B608
         statement = f"INSERT INTO jobs {columns_sql} VALUES {placeholders_sql} RETURNING id"  # nosec B608

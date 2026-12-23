@@ -711,13 +711,14 @@ export function useWorkflowStepOptionsController(ctx: Record<string, any>) {
       ) || {},
     [callableWorkflowsQuery.data, stepKindConfig.workflow_id],
   );
+  const workflowStepRows = useMemo(() => [...listFromUnknown(objectOrEmpty(workflow).steps), ...stepRows], [stepRows, workflow]);
   const availableWorkflowVariableSuggestions = useMemo(() => {
     const contractData = scopedContractQuery.data;
     const scopedContract = contractData && contractData.workflow_id === workflowId
       ? objectOrEmpty(contractData.interface) : {};
     const producerLabels: Record<string, string> = {};
     const producerMembers: Record<string, Array<Record<string, unknown>>> = Object.create(null);
-    for (const row of [...listFromUnknown(objectOrEmpty(workflow).steps), ...stepRows]) {
+    for (const row of workflowStepRows) {
       const id = textOrEmpty(row.step_id || row.id);
       if (!id) continue;
       producerLabels[id] = textOrEmpty(row.display_name) || id;
@@ -777,7 +778,7 @@ export function useWorkflowStepOptionsController(ctx: Record<string, any>) {
         return { ...option, description: [option.description, source].filter(Boolean).join(" · ") };
       }),
     });
-  }, [availableWorkflowVariablesPayload, scopedContractQuery.data, stepRows, t, verifiedHook, workflow, workflowId]);
+  }, [availableWorkflowVariablesPayload, scopedContractQuery.data, t, verifiedHook, workflowId, workflowStepRows]);
   const workflowDestinationOptions = useMemo(() => {
     const contractData = scopedContractQuery.data;
     const contract = contractData && contractData.workflow_id === workflowId
@@ -922,6 +923,7 @@ export function useWorkflowStepOptionsController(ctx: Record<string, any>) {
     stepToolCategory,
     activeWorkflowSuggestionPanelId,
     availableWorkflowVariableSuggestions,
+    workflowStepRows,
     workflowVariablePositionUnknown,
     callableWorkflowOptions,
     callableWorkflows: listFromUnknown(callableWorkflowsQuery.data?.workflows),

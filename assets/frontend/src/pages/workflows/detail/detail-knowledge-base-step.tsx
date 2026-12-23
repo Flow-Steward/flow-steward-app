@@ -6,6 +6,7 @@ import { useI18n } from "@/lib/i18n/useI18n";
 import type { I18nContextValue } from "@/lib/i18n/context";
 import { fetchBase, fetchBases, fetchRelationKinds, type KnowledgeBase } from "@/pages/knowledge-base/api";
 import { errorText, kindReads } from "@/pages/knowledge-base/labels";
+import { usesOfResult } from "@/pages/workflows/detail/detail-closed-knowledge";
 import { objectOrEmpty, textOrEmpty } from "@/pages/workflows/detail/detail-helpers";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -26,9 +27,9 @@ const actionLabel = (action: KnowledgeAction, t: I18nContextValue["t"]) => ({
   save_links: t("react.workflows.knowledge_save_links", "Save Links: links counted from data"),
 })[action];
 
-/** A base workflows may use for this action. Until runs can be restricted, only an open one. */
+/** A base workflows may use for this action. */
 const usableBase = (base: KnowledgeBase, action: string) =>
-  base.audience === "all_employees" && Boolean(UPDATES.includes(action) ? base.workflow_update && !base.read_only : base.workflow_read);
+  Boolean(UPDATES.includes(action) ? base.workflow_update && !base.read_only : base.workflow_read);
 
 /** The other card of a link may be in any base this workflow may read or update. */
 const holdsOther = (base: KnowledgeBase) => usableBase(base, "search") || usableBase(base, "save_links");
@@ -47,6 +48,8 @@ export function KnowledgeBaseStepSetup({ ctx, inputClass }: Readonly<{ ctx: Work
   const set = (field: string, value: unknown) => replaceStepKindConfigField(KIND, field, value);
   const others = (bases.data?.bases ?? []).filter(holdsOther);
   const refused = chosen.filter((id, at) => bases.data && !(action === "save_links" && at ? others : offered).some((base) => base.id === id));
+  const closed = (bases.data?.bases ?? []).filter((base) => chosen.includes(base.id) && base.audience !== "all_employees").map((base) => base.name);
+  const uses = closed.length ? usesOfResult(ctx.workflowStepRows, ctx.workflowInterfaceOutputsDraft, stepKindConfig.result_target) : null;
   const kinds = useQuery({ queryKey: ["knowledge", "relation-kinds"], queryFn: fetchRelationKinds, enabled: action === "save_links" });
 
   const variable = (field: string, label: string, placeholder: string, options: { required?: boolean; hint?: string } = {}) => (
@@ -153,6 +156,17 @@ export function KnowledgeBaseStepSetup({ ctx, inputClass }: Readonly<{ ctx: Work
         </DsAlert>
       ) : null}
       {bases.isError ? <DsAlert title={errorText(bases.error, t)} tone="danger" /> : null}
+      {uses ? (
+        <DsAlert title={t("react.workflows.knowledge_restricted", "Only administrators see these runs in full")} tone="neutral">
+          <p>{t("react.workflows.knowledge_restricted_detail", "Not all employees can read {names}. Others see the status of a run, the outputs this workflow declares and the fields of a review.", { names: closed.join(", ") })}</p>
+          {uses.receivers.length ? <p>{t("react.workflows.knowledge_receivers", "These steps receive what this step reads: {steps}.", { steps: uses.receivers.join(", ") })}</p> : null}
+        </DsAlert>
+      ) : null}
+      {uses?.outputs.length ? (
+        <DsAlert title={t("react.workflows.knowledge_open_output", "An output shows the card as it is")} tone="warning">
+          <p>{t("react.workflows.knowledge_open_output_detail", "Everybody who sees the run can read {outputs}. Declare only what others may know, for example a price that a later step calculates.", { outputs: uses.outputs.join(", ") })}</p>
+        </DsAlert>
+      ) : null}
 
       {action === "search" ? variable("query", t("react.workflows.knowledge_query", "What to look for"), "state.inputs.question", { required: true }) : null}
       {action === "get" ? (
