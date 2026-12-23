@@ -81,9 +81,10 @@ installation with others. The word "tenant" is not used in Core.
 **Installation-wide** (one copy, managed by the installation administrator or
 the operator):
 
-- Code: the Core image and its release line, platform modules and their settings,
-  and the code of every extension (one install per extension; install, update,
-  scan, uninstall and turning the install on or off).
+- Code: the Core image and its release line, platform modules and their settings.
+  Extension code is not: every account installs its own (section 12, amendment
+  2026-12-23). Uploading a raw extension package or importing a descriptor stays
+  the installation administrator's, in the installation account.
 - Supply: extension catalog sources, their tokens and update checks.
 - Platform objects: agents, skills, tools and published blocks that have no
   account. Every account may read and use them; their fields and contracts are
@@ -107,10 +108,11 @@ the operator):
   the account.
 - History (`registry_changelog`), trash and restore, retention, search and the
   workflow choices offered to a project.
-- Extensions: enablement of an installed extension "for this company", the
-  account's non-secret extension settings, connections, extension state, usage
-  and job artifacts. An account that did not enable an extension resolves it as
-  absent.
+- Extensions (section 12, amendment 2026-12-23): the account's own installs from the
+  catalog, each with its own version, release, code directory, settings, OAuth
+  client configurations, connections, extension state, projections, usage and job
+  artifacts, and its own update, turning on or off and uninstall. An account that did
+  not install an extension resolves it as absent, whoever else installed it.
 - Secrets: catalog secrets and stored references, secret backend configurations
   and locators, all within what the operator policy allows that account.
 - Sign-in: external identity links, sign-in options that name the account, and
@@ -218,45 +220,32 @@ The guard `require_default_registry_account` is gone. A route that still serves
 only the installation account does so through the installation administrator
 predicate, because the resource it serves is installation-wide.
 
-### 7. Requesting an extension (amendment, 2026-11-27)
+### 7. Requesting an extension (amendment, 2026-11-27, revised 2026-12-23)
 
-Extension code stays installation-wide (section 2): only the installation
-administrator installs it. An account administrator of a company account asks for
-it in the product instead of outside it.
+Each account's administrator installs catalog extensions for that account (section
+12). A person who may not install asks that administrator in the product.
 
-- **Ask.** In the catalog, where the installation administrator sees Install, an
-  account administrator of a company account sees **Request installation** with an
-  optional short note. The item then shows "Installation requested" and **Cancel
-  request**. One pending request per account and extension (a partial unique key in
-  `extension_install_requests`). An extension the installation already installed is
-  not requested: the item offers "Enable for this company", the enablement of
-  section 2. The installation administrator installs directly and never requests.
-- **Ask through a role (2026-12-23).** A person whose role holds `extensions.request`
-  in one of their places (ADR 0076 section 8c, "company sections") sees the same
-  catalog and asks the same way for their company; an extension the server already
-  has they turn on for the company, and turning it off, its settings and its health
-  stay an administrator's. Such a person asks in the installation account too, whose
-  administrators install directly; approving that request enables nothing, since that
-  account owns the install. The outcome is also told to the person who asked, and in
-  the installation account only to them.
-- **Answer.** The installation administrator sees **Installation requests** on the
-  Extensions page with a count: company, extension, who asked, when and the note.
-  **Install** runs the existing catalog install call for that item (the Install
-  button's own flow, approvals and errors included, and in a Compact deployment its
-  installer process); only after it succeeded does the page approve the request,
-  which enables the extension for the asking account through the existing
-  enablement service. An install that fails leaves the request pending. An
-  extension installed meanwhile by other means is only enabled. **Decline** closes the
-  request with an optional reason.
-- **Outcome.** The asking account sees its requests on the catalog items: installed
-  and enabled, or declined with the reason, after which it may ask again.
-- **Rules.** `core/application/extensions/install_requests.py` decides; the routes
-  under `/api/extensions/install-requests` (list, create, cancel, approve, decline)
-  are controllers and need `extensions.manage` (a token needs `admin:all`). Only an
-  account administrator of the request's account, or a role holding
-  `extensions.request` there, creates, cancels and lists that account's requests; only the installation administrator lists every pending one,
-  approves and declines. Another account's request is answered as missing. Every
-  request, cancellation, approval and decline goes to the action audit trail
+- **Ask.** A person whose role holds `extensions.request` in one of their places (ADR
+  0076 section 8c, "company sections") sees **Request installation** in the catalog
+  where an administrator sees Install, with an optional short note. The item then shows
+  "Installation requested" and **Cancel request**. One pending request per account and
+  extension (a partial unique key in `extension_install_requests`). An extension the
+  account already installed is not requested. An administrator installs directly and
+  never requests. The person turns nothing on or off themselves.
+- **Answer.** The administrators of the same account are told and see **Installation
+  requests** on the Extensions page: extension, who asked, when and the note.
+  **Install** runs the catalog install call for that item in that account (the Install
+  button's own flow, approvals and errors included); only after it succeeded does the
+  page approve the request, which checks that the account's own install exists. An
+  install that fails, or an install of another account, leaves the request pending.
+  **Decline** closes the request with an optional reason.
+- **Outcome.** The person who asked is told and sees the result on the catalog item;
+  after a decline they may ask again.
+- **Rules.** `core/application/extensions/install_requests.py` decides; the routes under
+  `/api/extensions/install-requests` (list, create, cancel, approve, decline) are
+  controllers. Every one of them acts on the caller's own account only: another
+  account's request is answered as missing, to the installation administrator as well.
+  Every request, cancellation, approval and decline goes to the action audit trail
   (`extension_install_request_*`, audit category `extensions`).
 - **Upgrade and rollback.** The table arrives with
   `20261205001400_extension_install_requests.sql` (and the same block at the end of
@@ -322,6 +311,12 @@ Evidence: `tests/unit/test_platform_standard_tools.py`,
 `tests/db/test_platform_standard_tools_postgres.py`.
 
 ### 10. Extension projections in every account that enabled the extension (amendment, 2026-12-14)
+
+Superseded by section 12 (2026-12-23): every account installs its own extensions, so
+an account's projections are its own installs' projections. The listings below still
+accept the enablement flag and read only the account's own rows; anchors that named an
+enabled install in `derived_from_ref` were moved to the account's own install by the
+migration of section 12.
 
 Extension code is installed once, in the installation account (section 2), and its
 registry projections (workflows, agents, skills, tools, datasets) are stored once,
@@ -398,6 +393,82 @@ accounts share an id; the owner keys and rules of the first migration can stay.
 Evidence: `tests/db/test_registry_ids_per_account_postgres.py`,
 `tests/unit/test_catalog_owner.py`.
 
+### 12. Every account installs its own extensions (amendment, 2026-12-23)
+
+Decision (owner, 2026-12-23): extensions are isolated per account. Every account,
+the installation account included, installs catalog extensions for itself and sees,
+resolves and runs only its own. This supersedes ADR 0020 step C6 (one install of the
+code per installation, enabled per account) and the sharing of section 10.
+
+- **Install, update, turn on or off, uninstall** are an administrator's of the account
+  the caller acts in (`require_account_extension_lifecycle_scope`). The installation
+  administrator, switched into a company where they are an administrator, acts there
+  exactly like that company's administrator; entering a company still needs
+  membership. Nobody installs into another account.
+- **Raw packages stay with the installation administrator.** Uploading an archive
+  (`POST /api/extensions/install`, `flow-steward extensions install --archive`) and
+  importing a descriptor from a server path or URL put code nobody reviewed on the
+  shared runtime; they stay installation-administrator actions in the installation
+  account (`require_extension_package_upload_scope`). A catalog release, fetched and
+  verified against the digest the installation's catalog published, is installed by
+  any account's administrator (`install_from_catalog` passes `_from_catalog`).
+- **Own versions.** Two accounts may run the same extension in different versions;
+  updating in one changes nothing in another. Package identity (the source lineage
+  check of ADR 0013) and release ids are per account: a release of another account is
+  never installed by release id (`allow_marketplace_public=False`).
+- **Own code directory.** Every account has its own managed tree with the layout the
+  installer always used (`core/infrastructure/extension_runtime/account_roots.py`):
+  the installation account's tree is the extensions root itself, where its installs
+  already were, and every other account's is `<root>/.accounts/<account_id>/`, so a
+  scan of the root never discovers another account's code. Every release directory,
+  with the install id it records, belongs to one install; bytes are copied, not
+  shared, so removing one account's install never touches another's files.
+  Install, update, uninstall and scan run in the caller's tree
+  (`acting_extension_account`); a request is bound to its caller's account and a
+  worker to the account of its work (`workflow_account_scope`). Runtime resolution,
+  icons, browser authority, activation checks, OAuth client lookups and connection
+  schemas read the account's own tree. Startup, database initialization and a scan
+  reconcile every tree (`account_tree_maintenance.py`).
+- **Own rows.** `extension_bundles` is unique per `(extension_key, account_id)` and the
+  release snapshot key includes the account. Install lists, install-id lookups,
+  catalog state, search, connection checks, notification bindings and projections read
+  the account's own installs only; `visibility = 'global'` no longer shares anything.
+  A rollback or uninstall removes only the account's own rows and files.
+- **Own settings and OAuth clients.** An install keeps its configuration (a model
+  provider's connection included) and its OAuth client configurations under its own
+  account; the existing foreign keys `(install_id, account_id, extension_id)` hold
+  them there, so no OAuth migration is needed.
+- **Enablement removed.** `extension_account_enablements` is no longer read or written
+  and its routes (`/api/extensions/{id}/account-enablement*`) are gone; the table stays
+  as deprecated and a later release drops it.
+
+**Migration of existing data**
+(`20261223180000_extensions_installed_per_account.sql`, also the schema block at the
+end of `db/schema/001_schema_part_12.sql`): every enablement row becomes an install of
+the account's own at the same release: install, release (path moved into the
+account's tree), artifact snapshots, registry projections, entitlement and the bundle,
+version and enabled rows. A turned-off enablement gives a disabled install. The
+account's references to the installation install (connections, extension state,
+provider sources, usage, effects, wait events, runtime dependencies, slot choices and
+`derived_from_ref` anchors) move to its own install, and the enablement row is deleted.
+An enablement whose release is not a managed release directory is left in place with
+a notice (reinstall from the catalog). The process that writes the managed root (the
+application on Scalable, the extension installer on Compact) then copies each missing
+release directory into the account's tree at startup, with the account's install id,
+and links it; a missing source is logged and left for a reinstall. The SQL is
+idempotent; it was run twice inside one rolled-back transaction on the acceptance
+stand's database.
+
+**Rollback.** Uninstall the company installs (or delete their rows) and their trees
+under `<root>/.accounts/`, recreate enablement rows if the previous release is
+restored, and restore `extension_bundles_extension_key_key` and
+`ux_extension_releases_source_snapshot` only while no two accounts share a key.
+
+Evidence: `tests/unit/test_extensions_installed_per_account.py`,
+`tests/unit/test_extension_install_requests.py`,
+`tests/unit/test_extension_account_access_callers.py`,
+`tests/db/test_extensions_per_account_postgres.py`.
+
 ## Known gaps
 
 These are deliberate and recorded so that nobody reads more into the guarantees
@@ -414,12 +485,11 @@ than section 5 states:
   normalisation, provider runtime configuration, principal scope normalisation)
   still fill in the installation account for a caller without one, and a request
   scope without a session still gets it.
-- **Extensions.** Registry projections of an extension's steps and blocks are
-  built for the installation account; another account's runs of them are refused
-  unless it enabled the extension. OAuth client configurations of an extension
-  stay owned by the install's account. Projected extension artifacts and
-  connection validation still name the installation account where a caller gives
-  none.
+- **Extensions.** Code without a bound account (a helper called outside a request,
+  a worker or a lifecycle call) reads the installation account's tree and bundle
+  rows. Extension catalog sources stay installation-wide; an account cannot add its
+  own catalog. The legacy `enabled_extensions` and `extension_bundles` rows are kept
+  per account only for the scan path.
 - **Invoke children** are not checked by a database key, because a draft or an
   import may name a child that does not exist yet; every resolver reads the child
   in the step's account.

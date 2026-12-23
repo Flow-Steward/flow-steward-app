@@ -477,9 +477,9 @@ every project of the company. An administrator who gives such a role accepts tha
   reaches, links only such projects, and leaves the dataset's other projects as they
   are. It turns off or deletes only a dataset no other project uses, and one for every
   project of a workspace needs `datasets.manage` in that workspace.
-- `extensions.request` reads the extension catalog, asks for an install and turns on
-  for the company an extension the server already has (ADR 0084 section 7). Installing,
-  updating, removing, turning off and settings stay the administrator's.
+- `extensions.request` reads the extension catalog and asks the company's own
+  administrator for an install (ADR 0084 section 7). Installing, updating, removing,
+  turning on or off and settings stay the administrator's.
 - The interface shows Jobs to a person who builds workflows, and each section and
   Extensions to a person whose role holds its permission, whatever workspace is
   selected.

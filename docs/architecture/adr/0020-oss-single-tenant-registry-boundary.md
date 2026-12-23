@@ -492,6 +492,14 @@ Fences and defaults kept after C5, and why:
 
 ### Step C6 — extensions per account (2026-11-27)
 
+> **Superseded (2026-12-23)** by [ADR 0084](0084-multiple-accounts-in-one-installation.md)
+> section 12: every account installs its own extensions, with its own version, code
+> directory, settings and OAuth clients, and sees only its own. The one installation
+> install enabled per account below is gone; migration
+> `20261223180000_extensions_installed_per_account.sql` turns every enablement into an
+> install of the account's own, and `extension_account_enablements` stays only as a
+> deprecated table. The text below records the earlier decision.
+
 Decision. Three things that were one ("the extension is installed in an account")
 are separated:
 
