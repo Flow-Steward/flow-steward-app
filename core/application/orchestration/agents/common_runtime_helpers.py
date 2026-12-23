@@ -30,6 +30,7 @@ from core.application.orchestration.agents.common_runtime_tool_classifiers impor
     _RESEARCH_TOOLS,
     _max_tool_result_chars,
 )
+from core.application.orchestration.extension_chat_model import ExtensionLLMContextOverflowError
 from core.application.orchestration.input_sanitization import (
     resolve_security_scope as _resolve_security_scope,
 )
@@ -408,6 +409,9 @@ def _llm_invoke_with_retry(
         try:
             with file_provider_call_scope(messages) as carries_files:
                 return _invoke_with_hard_deadline(llm, messages, invoke_kwargs, timeout_seconds)
+        except ExtensionLLMContextOverflowError:
+            # Token counts in the host-generated message can contain 429 or 529.
+            raise
         except Exception as e:
             err_str = str(e)
             is_rate_limit = "rate_limit_error" in err_str or (

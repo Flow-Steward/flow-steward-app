@@ -46,6 +46,13 @@ class ExtensionLLMError(RuntimeError):
     """Raised when an extension-backed LLM call cannot be completed."""
 
 
+class ExtensionLLMContextOverflowError(ExtensionLLMError):
+    """The host classified an extension failure as a context-window refusal."""
+
+    code = "context_length_exceeded"
+    retryable = False
+
+
 def _normalize_tool(tool: Any) -> dict[str, Any]:
     """Convert supported host/LangChain tools to canonical function wire."""
     args_schema = getattr(tool, "args_schema", None)
@@ -519,7 +526,12 @@ class ExtensionChatModel(BaseChatModel):
             )
             if last_detail not in _RETRYABLE_FAILURES or attempt + 1 >= attempts:
                 break
-        raise ExtensionLLMError(
+        error_type = (
+            ExtensionLLMContextOverflowError
+            if last_detail == ExtensionLLMContextOverflowError.code
+            else ExtensionLLMError
+        )
+        raise error_type(
             f"extension provider '{self.provider_key}' call to '{op_id}' failed: "
             f"{last_detail}{_context_overflow_suffix(last_detail, last_facts)}"
         )
@@ -527,7 +539,9 @@ class ExtensionChatModel(BaseChatModel):
 
 def _context_overflow_suffix(detail: str, facts: dict[str, Any]) -> str:
     """Both token counts of a context-size refusal, so the step error says why."""
-    counts = facts.get("context_overflow") if detail == "context_length_exceeded" else None
+    counts = (
+        facts.get("context_overflow") if detail == ExtensionLLMContextOverflowError.code else None
+    )
     if not isinstance(counts, dict):
         return ""
     return (
