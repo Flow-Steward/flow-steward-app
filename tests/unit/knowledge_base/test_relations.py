@@ -117,6 +117,23 @@ def test_card_linked_from_best_hits(trade: str) -> None:
     assert page["total"] == 30 and page["linked_to"]["title"] == TRADES[trade][2]
 
 
+def test_a_link_between_two_results_puts_neither_above_the_better_answer() -> None:
+    """Pine and the screw both have a word of the question and lead to each other."""
+    world = World()
+    create_kind(world.session, ADMIN, {"name": "Fixed with", "meaning": "The screw for it"})
+    base = create_base(world.session, ADMIN, {"name": "Wood", "audience": "all_employees"})["id"]
+    fixed = [{"kind": "Fixed with", "card_key": "screw"}]
+    cards = [
+        {"title": "Screw", "description": "Does not split a soft board", "card_key": "screw"},
+        {"title": "Pine board", "description": "Soft and light", "relations": fixed},
+        {"title": "Oak board", "description": "Solid oak"},
+    ]
+    publication.publish_cards(world.session, ADMIN, base, cards)
+    found = search(world.session, VIEWER, "oak board", embed=OFF)["results"]
+    assert found[0]["title"] == "Oak board"
+    assert {hit["title"] for hit in found} == {"Oak board", "Pine board", "Screw"}
+
+
 def test_one_link_does_not_outrank_the_results() -> None:
     world, _base, target = _trade("workshop", linked=1)
     found = search(world.session, VIEWER, "oak board", embed=OFF, limit=20)["results"]

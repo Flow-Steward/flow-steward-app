@@ -195,7 +195,8 @@ def _find(
     passage = {row["card_id"]: row["ordinal"] for row in (*words, *near)}
     best = [card_id for card_id, _signals in fuse(signals)[:EXPANDED]]
     pointed = _linked(storage, account_id, audiences, base_ids, narrow, best)
-    signals["relation"] = list(pointed)
+    # A link brings a card the question did not find. It puts no card above a better answer.
+    signals["relation"] = [card_id for card_id in pointed if card_id not in passage]
     ranked = beside_catalogue(fuse(signals), others)
     return lift(ranked, pointed), passage, waiting
 
