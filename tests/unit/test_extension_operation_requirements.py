@@ -1146,6 +1146,10 @@ def test_normal_action_allows_safe_result_after_secret_leak_check(
 
 
 @pytest.mark.parametrize(
+    "stored_contract",
+    ["top_level_normalized", "runtime_normalized", "runtime_as_installed"],
+)
+@pytest.mark.parametrize(
     (
         "install_release_id",
         "configuration_overrides",
@@ -1171,6 +1175,7 @@ def test_normal_action_allows_safe_result_after_secret_leak_check(
 )
 def test_browser_picker_action_projects_only_current_declared_oauth_configuration(
     monkeypatch: pytest.MonkeyPatch,
+    stored_contract: str,
     install_release_id: str,
     configuration_overrides: dict[str, str],
     expected_configuration: dict[str, str],
@@ -1191,6 +1196,12 @@ def test_browser_picker_action_projects_only_current_declared_oauth_configuratio
                 ],
             }
         ]
+    }
+    stored_manifests = {
+        "top_level_normalized": {"extension_contract_v2_normalized": contract},
+        "runtime_normalized": {"runtime": {"extension_contract_v2_normalized": contract}},
+        # What a release installed from an archive or the catalog really stores.
+        "runtime_as_installed": {"runtime": {"extension_contract_v2": contract}},
     }
     extension = {
         "extension_id": "fixture.browser-oauth",
@@ -1249,7 +1260,7 @@ def test_browser_picker_action_projects_only_current_declared_oauth_configuratio
             return {
                 "extension_id": "fixture.browser-oauth",
                 "release_id": install_release_id,
-                "compiled_manifest": {"extension_contract_v2_normalized": contract},
+                "compiled_manifest": stored_manifests[stored_contract],
             }
 
     repository_calls: list[dict] = []
