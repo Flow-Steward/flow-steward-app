@@ -1,7 +1,7 @@
 """A large catalogue beside a few company rules, on real PostgreSQL (ADR 0086 §10).
 
 The usual run is small and guards the answers and the way they are found. Set
-FS_KNOWLEDGE_SCALE_CARDS=100000 to measure: the times are printed and must stay below the
+KNOWLEDGE_SCALE_CARDS=100000 to measure: the times are printed and must stay below the
 goal. The vectors are artificial, so no provider is asked.
 """
 
@@ -26,7 +26,7 @@ from tests.unit.knowledge_base.knowledge_world import person
 pytestmark = pytest.mark.integration
 
 ADMIN, OPERATOR, VIEWER = (person(name) for name in ("anna", "oleg", "vera"))
-CARDS = int(os.environ.get("FS_KNOWLEDGE_SCALE_CARDS", "600"))
+CARDS = int(os.environ.get("KNOWLEDGE_SCALE_CARDS", "600"))
 #: Seconds, without the answer of the provider.
 GOAL = 1.0
 

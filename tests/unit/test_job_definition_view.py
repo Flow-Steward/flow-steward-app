@@ -18,6 +18,9 @@ class _Service(JobQueryServiceDetailsMixin):
     def _job_context(self, job_id, *, scope=None):
         return SimpleNamespace(conn=self._conn), {"id": job_id}, None
 
+    def _logger_or_raise(self):
+        return SimpleNamespace(conn=self._conn)
+
 
 def _view(row):
     with patch(

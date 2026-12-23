@@ -385,6 +385,12 @@ def report_access_service():
                 "tenant_id": "00000000-0000-0000-0000-000000000001",
             }
 
+        def restricted_job_ids(self, _job_ids):
+            return set()
+
+        def hidden_result_fields(self, _job_ids):
+            return {}
+
         def __getattr__(self, name):
             raise AssertionError(f"Unexpected aggregate or rendering read: {name}")
 
