@@ -34057,3 +34057,33 @@ msgstr "Likti"
 
 msgid "react.settings.choice_grid_leave_confirm"
 msgstr "Išeiti neišsaugojus"
+
+msgid "react.settings.company"
+msgstr "Įmonė"
+
+msgid "react.settings.company_here"
+msgstr "Čia"
+
+msgid "react.settings.more_companies"
+msgstr "+{count} daugiau"
+
+msgid "react.settings.edit_user_and_access"
+msgstr "Redaguoti naudotoją ir prieigą"
+
+msgid "react.settings.user_section"
+msgstr "Naudotojas"
+
+msgid "react.settings.save_user"
+msgstr "Išsaugoti naudotoją"
+
+msgid "react.settings.user_details_saved"
+msgstr "Naudotojo {name} duomenys išsaugoti."
+
+msgid "react.settings.loading_user"
+msgstr "Įkeliamas naudotojas"
+
+msgid "react.settings.user_not_in_company"
+msgstr "Šio asmens šioje įmonėje nėra."
+
+msgid "react.settings.owner_page_protected"
+msgstr "Savo duomenis ir prieigą keičia tik pats įmonės savininkas."

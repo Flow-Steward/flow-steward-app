@@ -12,6 +12,8 @@ import { hasCapability } from "@/lib/auth/capabilities";
 import { sessionPermissions } from "@/lib/auth/permissions";
 import type { RegisteredPageRecord } from "@/lib/auth/AuthProvider";
 import { useAuth } from "@/lib/auth/useAuth";
+import { userAccessExtension } from "@/lib/auth/module-settings-metadata";
+import { userPagePath } from "@/pages/settings/users/user-page-path";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { BootstrapPage } from "@/pages/auth/bootstrap";
 import { LoginPage } from "@/pages/auth/login";
@@ -118,6 +120,7 @@ const SettingsAccountPage = lazyNamed(() => import("@/pages/settings/account"), 
 const SettingsHubPage = lazyNamed(() => import("@/pages/settings/hub"), "SettingsHubPage");
 const SettingsSecurityPage = lazyNamed(() => import("@/pages/settings/security"), "SettingsSecurityPage");
 const SettingsUsersPage = lazyNamed(() => import("@/pages/settings/users"), "SettingsUsersPage");
+const SettingsUserPage = lazyNamed(() => import("@/pages/settings/users/user-page"), "SettingsUserPage");
 const TrashPage = lazyNamed(() => import("@/pages/trash"), "TrashPage");
 const WorkflowsImportPage = lazyNamed(() => import("@/pages/workflows/import"), "WorkflowsImportPage");
 const WorkflowsListPage = lazyNamed(() => import("@/pages/workflows/list"), "WorkflowsListPage");
@@ -242,6 +245,13 @@ function SettingsDynamicRoute() {
   const settingsPage = (auth.session?.settings_pages || []).find(
     (candidate) => normalizeRoutePath(candidate.path) === currentPath,
   );
+  // A module's page of a person's access is the access block of Core's user page:
+  // its address (deep links, links of the module) forwards there.
+  const accessPagePath = userAccessExtension(auth.session?.settings_pages ?? [])?.accessPagePath ?? "";
+  if (accessPagePath && normalizeRoutePath(accessPagePath) === currentPath) {
+    const item = new URLSearchParams(location.search).get("item")?.trim() ?? "";
+    return <Navigate replace to={item ? userPagePath(item) : "/settings/users"} />;
+  }
   // A compiled page wins; a host-rendered settings tab stays inside the hub.
   const registeredComponentKey = firstStringFromUnknownValue([registeredPage?.component_key, ""]).trim();
   if (registeredPage && (registeredComponentKey || !settingsPage?.settings_tab)) {
@@ -353,6 +363,8 @@ function AppRoutes() {
             </Route>
             <Route path="account" element={<SettingsAccountPage />} />
             <Route path="users" element={<RequireCapability capability="manage_users"><SettingsUsersPage /></RequireCapability>} />
+            {/* One person: Edit user, with a module's access block "Edit user and access". */}
+            <Route path="users/:userId" element={<RequireCapability capability="manage_users"><SettingsUserPage /></RequireCapability>} />
             {/* A module page declares its own permission; built-in tabs stay admin-only. */}
             <Route path=":settingsPageKey" element={<RequireSettingsPage><SettingsDynamicRoute /></RequireSettingsPage>} />
           </Route>

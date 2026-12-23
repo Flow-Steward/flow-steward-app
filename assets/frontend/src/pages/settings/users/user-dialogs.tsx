@@ -114,7 +114,7 @@ function confirmUserActionLabel(kind: ConfirmActionKind, t: I18nContextValue["t"
   return kind === "delete" ? t("react.settings.delete_user", "Delete user") : t("react.settings.deactivate_user", "Deactivate user");
 }
 
-function UserIdentityFields({
+export function UserIdentityFields({
   addingUser,
   editor,
   setEditor,
@@ -189,6 +189,77 @@ function UserIdentityFields({
         </div>
       ) : null}
     </>
+  );
+}
+
+/** The person's one system role in this company (Edit user without a module's access block). */
+export function UserRoleFieldset({
+  adminRoleLabel,
+  editingSelf,
+  editor,
+  setEditor,
+}: Readonly<{
+  adminRoleLabel?: string;
+  editingSelf: boolean;
+  editor: EditorState;
+  setEditor: Dispatch<SetStateAction<EditorState>>;
+}>) {
+  const { t } = useI18n();
+  return (
+    <fieldset className="fs-field">
+      <legend className="fs-field-label fs-required-label">
+        {t("react.settings.role", "Role")}<span aria-hidden="true" className="fs-required">*</span>
+      </legend>
+      <UserRoleField
+        adminRoleLabel={adminRoleLabel}
+        name="user-role"
+        onChange={(role) => setEditor((value) => ({ ...value, role }))}
+        role={editor.role}
+      />
+      <span className="fs-field-helper">
+        {t("react.settings.the_role_applies_in_this_company_only", "The role applies in this company only.")} </span>
+      {editingSelf ? (
+        <span className="fs-field-helper">
+          {t("react.settings.changing_your_own_administrator_role_can_remove_access_to_this_page", "Changing your own administrator role can remove access to this page.")} </span>
+      ) : null}
+    </fieldset>
+  );
+}
+
+/** Whether the person can sign in, and whether they must change their password. */
+export function UserControlsFields({
+  editor,
+  setEditor,
+}: Readonly<{
+  editor: EditorState;
+  setEditor: Dispatch<SetStateAction<EditorState>>;
+}>) {
+  const { t } = useI18n();
+  return (
+    <fieldset className="fs-field">
+      <legend className="fs-field-label">{t("react.settings.initial_controls", "Initial controls")}</legend>
+      <div className="fs-control-grid">
+        <DsCheckbox
+          checked={editor.active}
+          onChange={(active) =>
+            setEditor((value) => ({ ...value, active }))
+          }
+        >
+          <strong>{t("account_settings.status.active", "Active")}</strong>
+          <small>{t("react.settings.user_can_sign_in_immediately", "User can sign in immediately.")}</small>
+        </DsCheckbox>
+        <DsCheckbox
+          checked={editor.mustChangePassword}
+          onChange={(mustChangePassword) =>
+            setEditor((value) => ({ ...value, mustChangePassword }))
+          }
+        >
+          <strong>{t("react.settings.require_password_change", "Require password change")}</strong>
+          <small>
+            {t("react.settings.user_must_replace_the_temporary_password_at_next_sign_in", "User must replace the temporary password at next sign-in.")} </small>
+        </DsCheckbox>
+      </div>
+    </fieldset>
   );
 }
 
@@ -311,50 +382,9 @@ export function UserEditorDialog({
             ) : null}
           </div>
         ) : rolesElsewhere ? null : (
-        <fieldset className="fs-field">
-          <legend className="fs-field-label fs-required-label">
-            {t("react.settings.role", "Role")}<span aria-hidden="true" className="fs-required">*</span>
-          </legend>
-          <UserRoleField
-            adminRoleLabel={adminRoleLabel}
-            name="user-role"
-            onChange={(role) => setEditor((value) => ({ ...value, role }))}
-            role={editor.role}
-          />
-          {addingUser ? null : (
-            <span className="fs-field-helper">
-              {t("react.settings.the_role_applies_in_this_company_only", "The role applies in this company only.")} </span>
-          )}
-          {editingUser?.id === authUserId ? (
-            <span className="fs-field-helper">
-              {t("react.settings.changing_your_own_administrator_role_can_remove_access_to_this_page", "Changing your own administrator role can remove access to this page.")} </span>
-          ) : null}
-        </fieldset>
+          <UserRoleFieldset adminRoleLabel={adminRoleLabel} editingSelf={editingUser?.id === authUserId} editor={editor} setEditor={setEditor} />
         )}
-        <fieldset className="fs-field">
-          <legend className="fs-field-label">{t("react.settings.initial_controls", "Initial controls")}</legend>
-          <div className="fs-control-grid">
-            <DsCheckbox
-              checked={editor.active}
-              onChange={(active) =>
-                setEditor((value) => ({ ...value, active }))
-              }
-            >
-              <strong>{t("account_settings.status.active", "Active")}</strong>
-              <small>{t("react.settings.user_can_sign_in_immediately", "User can sign in immediately.")}</small>
-            </DsCheckbox>
-            <DsCheckbox
-              checked={editor.mustChangePassword}
-              onChange={(mustChangePassword) =>
-                setEditor((value) => ({ ...value, mustChangePassword }))
-              }
-            >
-              <strong>{t("react.settings.require_password_change", "Require password change")}</strong>
-              <small>
-                {t("react.settings.user_must_replace_the_temporary_password_at_next_sign_in", "User must replace the temporary password at next sign-in.")} </small>
-            </DsCheckbox>
-          </div>
-        </fieldset>
+        <UserControlsFields editor={editor} setEditor={setEditor} />
         {editorError ? (
           <DsAlert
             tone="danger"

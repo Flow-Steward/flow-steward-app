@@ -1738,9 +1738,18 @@ function queryItem(): string {
 }
 
 export function ChoiceGridPanel({
+  embedded = false,
+  item: givenItem,
   surface,
   title,
 }: Readonly<{
+  /**
+   * Drawn as a block of another page (a module's access block on Core's user page):
+   * no card of its own; the page texts the module answers are one line above the grids.
+   */
+  embedded?: boolean;
+  /** The item a grid with `item_from_query` opens; the page address's `item` otherwise. */
+  item?: string;
   surface: ChoiceGridSurface;
   title: string;
 }>) {
@@ -1759,26 +1768,25 @@ export function ChoiceGridPanel({
   const mode = surface.mode;
   const description = texts.description || surface.description;
   const link: ChoiceGridLink | null = texts.link;
+  const pageText = description || link ? (
+    <>
+      {description}
+      {link ? (
+        <>
+          {" "}
+          <AppLink className="fs-link" path={link.path}>
+            {link.label}
+          </AppLink>
+        </>
+      ) : null}
+    </>
+  ) : undefined;
   return (
     <>
-      <DsCard
-        description={
-          description || link ? (
-            <>
-              {description}
-              {link ? (
-                <>
-                  {" "}
-                  <AppLink className="fs-link" path={link.path}>
-                    {link.label}
-                  </AppLink>
-                </>
-              ) : null}
-            </>
-          ) : undefined
-        }
-        title={title}
-      >
+      {embedded ? (
+        pageText ? <p className="fs-ink-secondary">{pageText}</p> : null
+      ) : (
+      <DsCard description={pageText} title={title}>
         {mode ? (
           <div className="fs-panel-heading">
             <span className="fs-ink-secondary">{texts.modeDescription || mode.description}</span>
@@ -1788,11 +1796,12 @@ export function ChoiceGridPanel({
           </div>
         ) : null}
       </DsCard>
+      )}
       {surface.grids.map((grid) => {
         if (grid.list) return <GridListSection declaration={grid} key={grid.key} modeOn={modeOn} onPageTexts={rememberTexts} />;
         if (grid.itemFromQuery) {
           // The page opens one item named in its address (`?item=`).
-          const id = queryItem();
+          const id = (givenItem ?? queryItem()).trim();
           if (!id) return <DsAlert key={grid.key} title={t("react.settings.choice_grid_no_item", "Nothing was chosen to open.")} tone="warning" />;
           const item: ChoiceGridItem = { actions: [], description: "", filterValues: {}, group: "", id, label: "", openable: true, values: {} };
           return <GridSection declaration={grid} item={item} key={`${grid.key}:${id}`} modeOn={modeOn} onPageTexts={rememberTexts} />;

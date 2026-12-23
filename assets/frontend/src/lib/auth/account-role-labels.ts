@@ -35,3 +35,17 @@ export function roleLabel(
   if (role === "viewer") return t("react.settings.role_viewer", "Viewer");
   return role;
 }
+
+/**
+ * A person's role in one company as the account menu words it: a module's label for
+ * that company when it gives one, else the system role (an administrator named as the
+ * company's administrators are, see `scopedAdminLabel`). Empty without a role.
+ */
+export function companyRoleLabel(
+  company: Readonly<{ accountId: string; role?: string; roleLabel?: string }>,
+  labels: AccountAdminLabels | undefined,
+  t: I18nContextValue["t"] = fallbackContext.t,
+): string {
+  if (company.roleLabel) return company.roleLabel;
+  return isSystemRole(company.role) ? roleLabel(company.role, t, scopedAdminLabel(labels, company.accountId, t)) : "";
+}

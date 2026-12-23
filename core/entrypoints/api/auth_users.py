@@ -13,6 +13,7 @@ from core.application.auth import user_profile_repository
 from core.application.auth.account_memberships import normalize_membership_account_ids
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
 from core.application.auth.csrf import csrf_request_valid as default_csrf_request_valid
+from core.application.auth.installation_admin import is_installation_admin
 from core.application.auth.permissions import ADMIN_ROLE
 from core.application.auth.principal import is_token_scoped_principal
 from core.application.auth.rate_limit import ClearUserLoginFailures
@@ -34,6 +35,11 @@ from core.application.auth.user_admin.contracts import (
 from core.application.auth.user_admin.member_lookup_throttle import LookupThrottledError
 from core.application.auth.user_admin.projection import limit_view_to_accounts
 from core.application.auth.user_admin.query_service import UserAdminQueryService
+from core.application.auth.user_admin.user_companies import (
+    company_role_labels,
+    visible_companies,
+    with_role_labels,
+)
 from core.application.extensions.system_email import (
     send_signup_notification_email,
 )
@@ -166,6 +172,7 @@ def create_auth_users_router(
     account_member_service: AccountMemberService | None = None,
     account_invitation_service: AccountInvitationService | None = None,
     account_ownership_service: AccountOwnershipService | None = None,
+    account_role_labels_resolver: Callable[[], Any] | None = None,
 ) -> APIRouter:
     del auth_user_column_exists
     router = APIRouter(tags=["auth-users"])
@@ -464,14 +471,34 @@ def create_auth_users_router(
         except Exception as e:
             return _user_service_error(e)
 
+        views = [user.model_dump(mode="json") for user in result.users]
         users = [
-            limit_view_to_accounts(
-                user.model_dump(mode="json"),
-                managed_account_ids,
-                role_account_id=acting_account_id,
-            )
-            for user in result.users
+            limit_view_to_accounts(view, managed_account_ids, role_account_id=acting_account_id)
+            for view in views
         ]
+        # Each person's companies with their role there, as this administrator may
+        # see them (ADR 0085 amendment 2026-12-23): one company per line.
+        sees_every_company = (
+            is_installation_admin(admin_user)
+            and not is_token_scoped_principal(admin_user)
+            and not _external_session(request, admin_user)
+        )
+        shown = {
+            str(view.get("id") or ""): visible_companies(
+                view.get("account_memberships") or [],
+                visible_account_ids=None if sees_every_company else managed_account_ids,
+                acting_account_id=acting_account_id or "",
+            )
+            for view in views
+        }
+        labels = company_role_labels(
+            account_role_labels_resolver() if callable(account_role_labels_resolver) else None,
+            shown,
+            locale=resolve_ui_locale(request, auth_user=admin_user),
+        )
+        for user in users:
+            user_id = str(user.get("id") or "")
+            user["companies"] = with_role_labels(shown.get(user_id, []), labels.get(user_id, {}))
         return {
             "users": users,
             "total": int(result.total),

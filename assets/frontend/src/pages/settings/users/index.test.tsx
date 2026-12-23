@@ -22,7 +22,6 @@ import {
   removeAccountMember,
   searchAccountMemberCandidates,
   unlockUser,
-  updateUser,
   updateUserAuthenticator,
 } from "@/pages/settings/shared/api";
 import {
@@ -71,7 +70,6 @@ const mockedDeleteUser = vi.mocked(deleteUser);
 const mockedFetchAccountsCollection = vi.mocked(fetchAccountsCollection);
 const mockedFetchUsersCollection = vi.mocked(fetchUsersCollection);
 const mockedUnlockUser = vi.mocked(unlockUser);
-const mockedUpdateUser = vi.mocked(updateUser);
 const mockedUpdateUserAuthenticator = vi.mocked(updateUserAuthenticator);
 const mockedAddAccountMember = vi.mocked(addAccountMember);
 const mockedRemoveAccountMember = vi.mocked(removeAccountMember);
@@ -88,6 +86,19 @@ function ownerState(state: Partial<AccountOwnerState> = {}): AccountOwnerState {
 }
 
 const mayaRecord = { id: "u1", email: "maya@example.com", username: "maya@example.com", display_name: "Maya Chen", roles: ["operator"], is_active: true, must_change_password: false, account_id: "acc-1", account_ids: ["acc-1"] };
+
+/** A module's page of a person's access: Core embeds it in "Edit user and access". */
+const ACCESS_PAGE = {
+  key: "user_access",
+  page_key: "user_access",
+  label: "Access",
+  title: "Access",
+  path: "/settings/person-access",
+  control_surface: {
+    kind: "choice_grid",
+    grids: [{ key: "access", title: "Access", item_from_query: true, data_path: "/api/modules/fixture/editor/access/{item}" }],
+  },
+};
 
 function userPage(users: UserRecord[] = [mayaRecord]) {
   return { users, total: users.length, page: 1, per_page: 5, total_pages: 1 };
@@ -610,56 +621,22 @@ describe("SettingsUsersPage", () => {
     renderUsersPage(undefined, undefined, { ...auth, session });
 
     const table = await screen.findByRole("table", { name: "Users and access" });
-    expect(within(table).getByRole("columnheader", { name: "Role here" })).toBeInTheDocument();
+    expect(within(table).getByRole("columnheader", { name: "Company" })).toBeInTheDocument();
+    expect(within(table).getByRole("columnheader", { name: "Role" })).toBeInTheDocument();
     expect(within(table).queryByRole("columnheader", { name: "Project access" })).not.toBeInTheDocument();
+    // Without a module's access block the person's page is Core's "Edit user".
+    const row = await screen.findByRole("row", { name: /Maya Chen/ });
+    expect(within(row).getByRole("link", { name: /^Edit user/ })).toHaveAttribute("href", "/settings/users/u1");
+    expect(within(row).queryByRole("link", { name: /Edit user and access/ })).not.toBeInTheDocument();
     await user.click(await within(table).findByRole("button", { name: "Actions for Maya Chen" }));
-    await user.click(screen.getByRole("menuitem", { name: "Edit access" }));
-    const dialog = screen.getByRole("dialog", { name: "Edit access for Maya Chen" });
-    expect(within(dialog).getByRole("button", { name: "Save changes" })).toBeInTheDocument();
-    expect(within(dialog).queryByText("Project access", { exact: true })).not.toBeInTheDocument();
+    // The row menu no longer opens an editor: the button above is the one entry point.
+    expect(screen.queryByRole("menuitem", { name: /Edit user|Edit access/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Set temporary password" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Remove from this company" })).toBeInTheDocument();
   });
 
-  it("keeps edit open for a blank name and only succeeds when the returned name matches", async () => {
+  it("hides tenant inventory and controls in the list and Add user", async () => {
     const user = userEvent.setup();
-    mockedUpdateUser.mockResolvedValue({
-      user: { display_name: "Maya Chen" },
-    });
-    renderUsersPage();
-
-    await user.click(await screen.findByRole("button", { name: "Actions for Maya Chen" }));
-    await user.click(screen.getByRole("menuitem", { name: "Edit access" }));
-    const dialog = screen.getByRole("dialog", { name: "Edit access for Maya Chen" });
-    const name = within(dialog).getByRole("textbox", { name: /Display name/ });
-    await user.clear(name);
-    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
-
-    expect(within(dialog).getByText("Display name is required.")).toBeInTheDocument();
-    expect(mockedUpdateUser).not.toHaveBeenCalled();
-
-    await user.type(name, "Maya Updated");
-    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
-
-    await waitFor(() => expect(within(dialog).getByText("The saved display name did not match the submitted value.")).toBeInTheDocument());
-    expect(screen.queryByText("Access for Maya Chen was updated.")).not.toBeInTheDocument();
-  });
-
-  it("does not report persisted success when edit access has no changes", async () => {
-    const user = userEvent.setup();
-    renderUsersPage();
-
-    await user.click(await screen.findByRole("button", { name: "Actions for Maya Chen" }));
-    await user.click(screen.getByRole("menuitem", { name: "Edit access" }));
-    const dialog = screen.getByRole("dialog", { name: "Edit access for Maya Chen" });
-    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
-
-    await waitFor(() => expect(within(dialog).getByText("Change at least one setting before saving.")).toBeInTheDocument());
-    expect(mockedUpdateUser).not.toHaveBeenCalled();
-    expect(screen.queryByText("Access for Maya Chen was updated.")).not.toBeInTheDocument();
-  });
-
-  it("hides tenant inventory and controls while editing access without changing memberships", async () => {
-    const user = userEvent.setup();
-    mockedUpdateUser.mockResolvedValue({ user: { display_name: "Maya Updated", account_id: "acc-1", account_ids: ["acc-1"] } });
     renderUsersPage();
     const table = await screen.findByRole("table", { name: "Users and access" });
     expect(within(table).queryByRole("columnheader", { name: "Accounts" })).not.toBeInTheDocument();
@@ -670,19 +647,6 @@ describe("SettingsUsersPage", () => {
     const addDialog = screen.getByRole("dialog", { name: "Add user" });
     expect(within(addDialog).queryByRole("combobox", { name: "Account memberships" })).not.toBeInTheDocument();
     expect(within(addDialog).queryByRole("combobox", { name: "Primary account" })).not.toBeInTheDocument();
-    await user.click(within(addDialog).getByRole("button", { name: "Cancel" }));
-
-    await user.click(screen.getByRole("button", { name: "Actions for Maya Chen" }));
-    await user.click(screen.getByRole("menuitem", { name: "Edit access" }));
-    const dialog = screen.getByRole("dialog", { name: "Edit access for Maya Chen" });
-    expect(within(dialog).queryByRole("combobox", { name: "Account memberships" })).not.toBeInTheDocument();
-    expect(within(dialog).queryByRole("combobox", { name: "Primary account" })).not.toBeInTheDocument();
-    const name = within(dialog).getByRole("textbox", { name: /Display name/ });
-    await user.clear(name);
-    await user.type(name, "Maya Updated");
-    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
-    await waitFor(() => expect(mockedUpdateUser).toHaveBeenCalledWith("u1", { display_name: "Maya Updated" }));
-    await waitFor(() => expect(screen.getByText("Access for Maya Chen was updated.")).toBeInTheDocument());
   });
   // ADR 0076 §7: a user holds one system role; the form offers one of three.
   it.each([true, false])("keeps ownership independent and uses the scoped label when configured (%s)", async (optedIn) => {
@@ -767,10 +731,11 @@ describe("SettingsUsersPage", () => {
             user_access: {
               role_options_path: "/api/modules/fixture/role-options",
               role_apply_path: "/api/modules/fixture/role-apply",
-              access_page_path: "/settings/user-access",
+              access_page_path: "/settings/person-access",
             },
           },
         ],
+        registered_pages: [ACCESS_PAGE],
       },
     });
     mockedCreateUser.mockResolvedValue({ user: { id: "new-1" } } as never);
@@ -789,7 +754,7 @@ describe("SettingsUsersPage", () => {
     try {
       renderUsersPage();
       const row = await screen.findByRole("row", { name: /Maya Chen/ });
-      expect(within(row).getByRole("link", { name: /Access/ })).toHaveAttribute("href", "/settings/user-access?item=u1");
+      expect(within(row).getByRole("link", { name: /Edit user and access/ })).toHaveAttribute("href", "/settings/users/u1");
 
       await user.click(screen.getByRole("button", { name: "Add user" }));
       const dialog = screen.getByRole("dialog", { name: "Add user" });
@@ -811,40 +776,110 @@ describe("SettingsUsersPage", () => {
     }
   });
 
-  it("changes a user's role by sending the one chosen role", async () => {
-    const user = userEvent.setup();
-    mockedUpdateUser.mockResolvedValue({ user: { display_name: "Maya Chen" } });
-    renderUsersPage();
-    await user.click(await screen.findByRole("button", { name: "Actions for Maya Chen" }));
-    await user.click(screen.getByRole("menuitem", { name: "Edit access" }));
-    const dialog = screen.getByRole("dialog", { name: "Edit access for Maya Chen" });
-
-    expect(within(dialog).getByRole("radio", { name: /Operator/ })).toBeChecked();
-    await user.click(within(dialog).getByText("Admin"));
-    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
-
-    await waitFor(() => expect(mockedUpdateUser).toHaveBeenCalledWith("u1", { role: "admin" }));
-  });
-
-  it("shows a user who still holds several roles with the highest one chosen", async () => {
-    const user = userEvent.setup();
-    mockedFetchUsersCollection.mockResolvedValue({
-      users: [{ id: "u1", email: "maya@example.com", username: "maya@example.com", display_name: "Maya Chen", roles: ["viewer", "operator"], is_active: true, must_change_password: false, account_id: "acc-1", account_ids: ["acc-1"] }],
-      total: 1, page: 1, per_page: 5, total_pages: 1,
-    });
-    renderUsersPage();
-    await user.click(await screen.findByRole("button", { name: "Actions for Maya Chen" }));
-    await user.click(screen.getByRole("menuitem", { name: "Edit access" }));
-    const dialog = screen.getByRole("dialog", { name: "Edit access for Maya Chen" });
-
-    expect(within(dialog).getByRole("radio", { name: /Operator/ })).toBeChecked();
-    expect(within(dialog).getByRole("radio", { name: /Viewer/ })).not.toBeChecked();
-  });
   it("lists each person with their role in this company", async () => {
     renderUsersPage();
     const table = await screen.findByRole("table", { name: "Users and access" });
-    expect(within(table).getByRole("columnheader", { name: "Role here" })).toBeInTheDocument();
+    expect(within(table).getByRole("columnheader", { name: "Role" })).toBeInTheDocument();
     await waitFor(() => expect(within(table).getByText("Operator")).toBeInTheDocument());
+  });
+
+  it("lists a person's companies one per line, beside their role in each, this company first", async () => {
+    const original = authValue();
+    mockedUseAuth.mockReturnValue({
+      ...original,
+      session: {
+        ...original.session,
+        account_admin_labels: { installation: "Global Admin", account: "Tenant Admin", installation_account_id: "acc-main" },
+      },
+    });
+    mockedFetchUsersCollection.mockResolvedValue(userPage([{
+      ...mayaRecord,
+      companies: [
+        { account_id: "acc-main", name: "Main account", role: "admin", is_owner: true },
+        { account_id: "acc-b", name: "Beta", role: "viewer", role_label: "Finance clerk" },
+        { account_id: "acc-1", name: "Flow Steward", role: "operator" },
+      ],
+    }]));
+    renderUsersPage();
+
+    const row = await screen.findByRole("row", { name: /Maya Chen/ });
+    const cells = within(row).getAllByRole("cell");
+    const companyLines = within(cells[2]).getAllByTestId("user-company").map((line) => line.textContent);
+    const roleLines = within(cells[3]).getAllByTestId("user-company-role").map((line) => line.textContent);
+    // Line N of Company is the company of line N of Role.
+    expect(companyLines).toEqual(["Flow StewardHere", "Main account", "Beta"]);
+    expect(roleLines).toEqual(["Operator", "Global AdminOwner", "Finance clerk"]);
+    expect(within(cells[2]).getAllByTestId("user-company")[0]).toHaveAttribute("data-here", "true");
+  });
+
+  it("shows three companies and a +N more link to the person's page", async () => {
+    const companies = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta"].map((name, index) => ({
+      account_id: index === 0 ? "acc-1" : `acc-${name}`,
+      name,
+      role: "viewer",
+    }));
+    mockedFetchUsersCollection.mockResolvedValue(userPage([{ ...mayaRecord, companies }]));
+    renderUsersPage();
+
+    const row = await screen.findByRole("row", { name: /Maya Chen/ });
+    const cells = within(row).getAllByRole("cell");
+    expect(within(cells[3]).getAllByTestId("user-company-role")).toHaveLength(3);
+    expect(within(cells[2]).queryByText("Delta")).not.toBeInTheDocument();
+    expect(within(cells[2]).getByRole("link", { name: "+3 more" })).toHaveAttribute("href", "/settings/users/u1");
+  });
+
+  it("lists four companies without a +1 more line", async () => {
+    const companies = ["Alpha", "Beta", "Gamma", "Delta"].map((name, index) => ({
+      account_id: index === 0 ? "acc-1" : `acc-${name}`,
+      name,
+      role: "viewer",
+    }));
+    mockedFetchUsersCollection.mockResolvedValue(userPage([{ ...mayaRecord, companies }]));
+    renderUsersPage();
+
+    const row = await screen.findByRole("row", { name: /Maya Chen/ });
+    expect(within(row).getByText("Delta")).toBeInTheDocument();
+    expect(within(row).queryByRole("link", { name: /more/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps a module's exceptions hint on this company's line only", async () => {
+    const original = authValue();
+    mockedUseAuth.mockReturnValue({
+      ...original,
+      session: {
+        ...original.session,
+        settings_pages: [
+          { page_key: "roles", path: "/settings/roles", title: "Roles", user_access: { role_summary_path: "/api/modules/fixture/role-summary" } },
+        ],
+      },
+    });
+    mockedFetchUsersCollection.mockResolvedValue(userPage([{
+      ...mayaRecord,
+      companies: [
+        { account_id: "acc-b", name: "Beta", role: "operator", role_label: "Selected places" },
+        { account_id: "acc-1", name: "Flow Steward", role: "operator", role_label: "Operator" },
+      ],
+    }]));
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ items: { u1: { label: "Operator · 2 exceptions", title: "Finance — Viewer" } } })));
+    try {
+      renderUsersPage();
+      const row = await screen.findByRole("row", { name: /Maya Chen/ });
+      await waitFor(() => expect(within(row).getAllByTestId("user-company-role").map((line) => line.textContent)).toEqual([
+        "Operator · 2 exceptions",
+        "Selected places",
+      ]));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("shows one company as before, with its name and no Here mark", async () => {
+    mockedFetchUsersCollection.mockResolvedValue(userPage([{ ...mayaRecord, companies: [{ account_id: "acc-1", name: "Flow Steward", role: "operator" }] }]));
+    renderUsersPage();
+    const row = await screen.findByRole("row", { name: /Maya Chen/ });
+    expect(within(row).getByText("Flow Steward")).toBeInTheDocument();
+    expect(within(row).queryByText("Here")).not.toBeInTheDocument();
+    expect(within(row).getByText("Operator")).toBeInTheDocument();
   });
 
   it("says when a listed person has no role in this company", async () => {

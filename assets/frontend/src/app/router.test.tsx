@@ -24,6 +24,7 @@ vi.mock("@/lib/auth/guards", async () => {
     RequireCapability: ({ children }: { children: ReactNode }) => React.createElement(React.Fragment, null, children),
     RequireWorkflowRegistry: ({ children }: { children: ReactNode }) => React.createElement(React.Fragment, null, children),
     RequireSecretsPage: ({ children }: { children: ReactNode }) => React.createElement(React.Fragment, null, children),
+    RequireSection: ({ children }: { children: ReactNode }) => React.createElement(React.Fragment, null, children),
     // The real gate: a module settings page opens by its own declared permission.
     RequireSettingsPage: (await vi.importActual<typeof AuthGuards>("@/lib/auth/guards")).RequireSettingsPage,
   };
@@ -65,6 +66,13 @@ vi.mock("@/pages/projects/detail", () => ({
 vi.mock("@/pages/operator/section-page", () => ({
   OperatorSectionPage: () => <div>Operator section rendered</div>,
 }));
+
+vi.mock("@/pages/settings/users/user-page", async () => {
+  const { useParams } = await import("react-router");
+  return {
+    SettingsUserPage: () => <div>User page of {useParams().userId}</div>,
+  };
+});
 
 vi.mock("@/pages/settings/hub", () => ({
   SettingsHubPage: () => <div>Settings hub</div>,
@@ -493,6 +501,27 @@ describe("AppRouter", () => {
       });
       render(createElement(AppRouter));
     }
+
+    it("forwards a module's access page to Core's user page of the same person", async () => {
+      const accessPage = {
+        key: "user_access",
+        page_key: "user_access",
+        label: "Access",
+        title: "Access",
+        path: "/settings/person-access",
+        control_surface: { kind: "choice_grid", grids: [{ key: "access", item_from_query: true, data_path: "/api/modules/fixture/access/{item}" }] },
+      };
+      renderAt("/settings/person-access?item=u-7", {
+        registered_pages: [accessPage],
+        settings_pages: [
+          { page_key: "roles", title: "Roles", path: "/settings/roles", settings_tab: true, user_access: { access_page_path: "/settings/person-access" } },
+          { page_key: "user_access", title: "Access", path: "/settings/person-access", settings_tab: false },
+        ],
+      });
+
+      await waitFor(() => expect(screen.getByText("User page of u-7")).toBeInTheDocument());
+      expect(globalThis.location.pathname).toBe("/settings/users/u-7");
+    });
 
     it("renders a keyless resource_admin page outside settings with the host renderer", async () => {
       renderAt("/modules/records", {

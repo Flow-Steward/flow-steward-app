@@ -98,8 +98,8 @@ the admin role, in the same transaction that creates the person.
   caller manages the account; the installation administrator manages every one).
 
 - Role changes keep sign-in sessions (amendment 2026-12-22): a change of a person's
-  role in a company (Users & access, the scoped-roles Access page through
-  `ScopedRolesPort.set_access`, an owner transfer that promotes the new owner to
+  role in a company (Users & access, a platform module's access block on the
+  person's page through `ScopedRolesPort.set_access`, an owner transfer that promotes the new owner to
   administrator) no longer revokes their sign-in sessions. A session row carries no
   role: every request reads the role of the session account's membership and
   computes the permissions from it, so the new role, a downgrade included, applies
@@ -262,6 +262,21 @@ User views returned by `GET/POST/PUT /api/auth/users` list only the memberships 
 account ids) of accounts the administrator manages; a home account outside them is
 shown as the first visible one.
 Their `roles` are recomputed for one visible account (re-review C3).
+
+Amendment 2026-12-23 (Company and Role columns): `GET /api/auth/users` also gives
+each listed person `companies`, `[{account_id, name, role, role_label?,
+is_owner}]`, one line per company of the Company and Role columns of Users &
+access, the acting company first. An administrator sees only the companies they
+manage; the installation administrator (an administrator acting in the
+installation account, in an interactive session, not a token or external
+sign-in) sees every active company of the person, as on the person's access block
+and Companies. A company where the person holds no role is listed only when it is
+the acting one. `role_label` is a platform module's name for the person's role
+there (the account menu's `account_role_labels` resolver, asked once for the page
+and only for the listed companies); without it the line shows the system role.
+`account_memberships` and `roles` keep the rule above. The row's single entry is
+the person's page, `/settings/users/<user id>` ("Edit user", or "Edit user and
+access" with a module's access block, ADR 0082); the row menu no longer edits.
 
 ### D. Tokens manage their own account
 

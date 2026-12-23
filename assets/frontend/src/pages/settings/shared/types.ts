@@ -79,6 +79,21 @@ export type AccountMembership = {
   name?: string;
 };
 
+/**
+ * A company of a listed person, as the viewing administrator may see it (Users &
+ * access): the acting company first, then the others the viewer administers (every
+ * company for the installation administrator).
+ */
+export type UserCompany = {
+  account_id: string;
+  name: string;
+  /** The person's system role there; "" is no role. */
+  role: string;
+  /** A module's name for the person's role there (the account menu's label). */
+  role_label?: string | null;
+  is_owner?: boolean;
+};
+
 export type UserRecord = {
   id: string;
   email: string;
@@ -92,6 +107,8 @@ export type UserRecord = {
   must_change_password: boolean;
   authenticator_required?: boolean;
   deleted_at?: string | null;
+  /** Users & access only: the person's companies with their role in each. */
+  companies?: UserCompany[];
 };
 
 export type UserAuthenticatorAction = "require" | "unrequire" | "reset";
