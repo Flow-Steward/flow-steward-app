@@ -1041,6 +1041,8 @@ override:
 - `as_of` says when the source was like that, as a date and time. When a newer state was
   handled before, `compare` returns `late: true`, `save_draft` returns the status `late`, and
   nothing changes. An event that arrives late or out of order then does no harm.
+  A time more than an hour in the future is refused, and nothing is saved: it would make
+  every later run late. A time without a time zone counts as UTC.
 - To read a long source in parts, compare each part with `full_list: false` and pass
   `seen` of the result before. After the last part compare an empty list with
   `full_list: true` and that `seen`.

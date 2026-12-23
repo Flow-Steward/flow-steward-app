@@ -565,7 +565,8 @@ collect files.
 - A source can also be read as everything that differs from the published cards, such as the
   changes of a release. What waits in the draft and is not among them was taken back and
   leaves the draft; a person's corrections stay. A comparison may name the moment the source
-  was read at, so that a run that comes late does not replace a newer state.
+  was read at, so that a run that comes late does not replace a newer state. A moment in the
+  future is refused, because it would make every later run late.
 - The card is created with a chosen type. Exact values, such as a city, price or date, are copied
   from columns into its fields without a model. The model writes only the title and description,
   and is not needed when the source already has them, as large catalogues usually do.

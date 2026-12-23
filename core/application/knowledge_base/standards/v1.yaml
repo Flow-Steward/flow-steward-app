@@ -171,13 +171,6 @@ types:
             required: true
             options: [sends, receives, both]
             hint: Seen from the system of this card.
-          - key: through
-            label: Through
-            kind: text
-            hint: A workflow, an API, a file or a shared table.
-          - key: how_often
-            label: How often
-            kind: text
           - key: field_here
             label: Matching field here
             kind: text
@@ -190,6 +183,13 @@ types:
             label: Which system is right
             kind: text
             hint: Where the right value is when the two differ.
+          - key: through
+            label: Through
+            kind: text
+            hint: A workflow, an API, a file or a shared table.
+          - key: how_often
+            label: How often
+            kind: text
       - key: looked_after_by
         label: Looked after by
         kind: text

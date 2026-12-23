@@ -14,9 +14,9 @@ exchanges:
     name: Brindle Books, the accounting system
     what: Every paid order, which becomes an invoice there
     direction: sends
-    how_often: Once an hour
     field_here: orders.id
     right_value: The shop for the order, Brindle Books for the invoice
+    how_often: Once an hour
 looked_after_by: The online shop team. Changes go live on Wednesdays
 sources:
   - place: README.md

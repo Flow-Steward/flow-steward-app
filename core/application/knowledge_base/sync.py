@@ -12,7 +12,7 @@ import hashlib
 import json
 import re
 from collections.abc import Collection, Mapping, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, NoReturn
 
 from core.application.knowledge_base.access import Action
@@ -39,6 +39,9 @@ MAX_RECORD_KEY = 500
 #: draft then waits for an administrator.
 MAX_GONE_PERCENT = 20
 VIA = "workflow"
+#: How far the clock of a source may be ahead of ours. A state from the future would make
+#: every later run late, and nobody could take that back.
+CLOCK_DIFFERENCE = timedelta(hours=1)
 #: Which state of the system was read is what the workflow says, not a text to correct.
 _READ = frozenset({"revision", "studied_on"})
 #: The column with the row of the sheet, which a table step adds when it is asked to.
@@ -138,10 +141,18 @@ def _moment(value: Any) -> str:
     text = re.sub(r"\s+(?=[+-]\d\d:?\d\d$)", "", text)
     try:
         moment = datetime.fromisoformat(text)
-    except ValueError:
+        moment = (moment if moment.tzinfo else moment.replace(tzinfo=UTC)).astimezone(UTC)
+    except (ValueError, OverflowError):
         _refuse("as_of", "invalid", "This is not a date and time, such as 2026-12-22T10:00:00Z")
-    moment = moment if moment.tzinfo else moment.replace(tzinfo=UTC)
-    return moment.astimezone(UTC).isoformat(timespec="microseconds")
+    if moment > datetime.now(UTC) + CLOCK_DIFFERENCE:
+        when = moment.isoformat(sep=" ", timespec="minutes").replace("+00:00", " UTC")
+        _refuse(
+            "as_of",
+            "in_future",
+            f"The source gave a time in the future, {when}. Nothing was compared or saved. "
+            "Check the clock of the source, and send the time with its time zone",
+        )
+    return moment.isoformat(timespec="microseconds")
 
 
 def _keyed(

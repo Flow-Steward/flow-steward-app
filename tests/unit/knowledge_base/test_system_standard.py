@@ -62,6 +62,23 @@ def test_the_standard_has_the_five_card_types_and_what_each_must_say() -> None:
     }
 
 
+def test_the_matching_fields_stand_before_the_details_of_an_exchange() -> None:
+    """The page shows the columns in this order, and the last ones only after scrolling."""
+    system = next(kind for kind in latest_standard().types if kind.key == "system")
+    exchanges = next(field for field in system.fields if field.key == "exchanges")
+    assert [column.key for column in exchanges.fields] == [
+        "system",
+        "name",
+        "what",
+        "direction",
+        "field_here",
+        "field_there",
+        "right_value",
+        "through",
+        "how_often",
+    ]
+
+
 def test_any_yaml_reader_sees_the_same_standard() -> None:
     def as_text(value: object) -> object:
         if isinstance(value, dict):

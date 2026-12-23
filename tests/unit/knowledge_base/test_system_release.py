@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -243,7 +244,7 @@ def test_what_a_person_says_about_the_study_stays(shop: Shop) -> None:
 
 def test_a_late_event_does_not_replace_a_newer_one(shop: Shop) -> None:
     whole = {"replace_waiting": True}
-    newer, older = "2026-12-22T10:00:00+02:00", "2026-12-22 07:59:59 UTC"
+    newer, older = "2026-11-22T10:00:00+02:00", "2026-11-22 07:59:59 UTC"
     changed = _card(shop, ORDER, stored_in="Table orders2")
     # Read before the newer one was saved, and saved after it.
     slow = shop.compare(shop.release("v2"), as_of=older, **whole)
@@ -257,16 +258,16 @@ def test_a_late_event_does_not_replace_a_newer_one(shop: Shop) -> None:
     assert shop.compare(shop.release("v2"), as_of=older, **whole)["late"]
     assert shop.drafted(saved["draft_id"]) == before
     # The same event again is not late, and changes nothing.
-    repeated = shop.compare(changed, shop.release("v3"), as_of="2026-12-22 10:00:00 +0200", **whole)
+    repeated = shop.compare(changed, shop.release("v3"), as_of="2026-11-22 10:00:00 +0200", **whole)
     assert not repeated["late"] and repeated["to_write"] == []
 
     # A closed draft still says how new it was.
-    shop.save(as_of="2026-12-23", **whole)
+    shop.save(as_of="2026-11-23", **whole)
     assert review_queue(shop.world.session, ADMIN) == []
     assert shop.compare(changed, as_of=newer, **whole)["late"]
-    view = shop.save(changed, as_of="2026-12-24", **whole)
+    view = shop.save(changed, as_of="2026-11-24", **whole)
     publish(shop.world.session, ADMIN, shop.base, view["draft_id"], view["revision"])
-    assert shop.compare(changed, as_of="2026-12-23", **whole)["late"]
+    assert shop.compare(changed, as_of="2026-11-23", **whole)["late"]
 
 
 def test_the_settings_of_a_comparison_are_checked() -> None:
@@ -290,7 +291,43 @@ def test_the_settings_of_a_comparison_are_checked() -> None:
     assert check(records="") == ["records"]
 
 
-def test_a_moment_that_is_no_date_is_refused(shop: Shop) -> None:
+def test_a_time_from_the_future_stops_no_later_release(shop: Shop) -> None:
+    def ahead(**more: float) -> str:
+        return (datetime.now(UTC) + timedelta(**more)).isoformat()
+
+    whole = {"replace_waiting": True}
+    changed = _card(shop, ORDER, stored_in="Table orders2")
+    good = shop.compare(changed, shop.release("v2"), **whole)
+    wrong = [
+        _step(shop, "compare", records="state.changes", **_RELEASE, as_of="2036-12-23T10:00:00Z"),
+        _step(shop, "compare", records="state.changes", **_RELEASE, as_of=ahead(hours=2)),
+        _step(shop, "save_draft", {**good, "as_of": ahead(hours=2)}, comparison="state.changes"),
+    ]
+    for refused in wrong:
+        [detail] = refused["errors"][0]["details"]
+        assert (detail["path"], detail["code"]) == ("as_of", "in_future")
+        assert "time in the future" in detail["message"]
+    assert review_queue(shop.world.session, ADMIN) == []
+
+    # Nothing of it was remembered, and a clock that is a little ahead does no harm.
+    normal = shop.save(changed, shop.release("v2"), as_of=ahead(), **whole)
+    assert normal["status"] == "saved"
+    assert shop.save(shop.release("v3"), as_of=ahead(minutes=30), **whole)["status"] == "saved"
+
+
+_RELEASE = {"sync_set": "release", "record_key": "card_key", "full_list": False}
+
+
+def _step(shop: Shop, action: str, value: object = (), **config: object) -> dict:
+    config |= {"action": action, "base_ids": [shop.base], "result_target": "state.done"}
+    state = {"job_id": "job-1", "changes": value or []}
+    return runtime.execute_knowledge_base_step(
+        config, state, step_id=action, step_execution_id=action
+    )
+
+
+@pytest.mark.parametrize("value", ["yesterday", "9999-12-31T23:59:59-05:00"])
+def test_a_moment_that_is_no_date_is_refused(shop: Shop, value: str) -> None:
     refused = runtime.execute_knowledge_base_step(
         {
             "action": "compare",
@@ -299,7 +336,7 @@ def test_a_moment_that_is_no_date_is_refused(shop: Shop) -> None:
             "sync_set": "release",
             "record_key": "card_key",
             "full_list": False,
-            "as_of": "yesterday",
+            "as_of": value,
             "result_target": "state.done",
         },
         {"job_id": "job-1", "cards": []},
