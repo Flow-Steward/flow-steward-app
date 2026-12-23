@@ -699,7 +699,11 @@ def execute_dataset_query_step(*, step: dict[str, Any], state: dict[str, Any]) -
 
     # The workflow's own extension versions its queries; every other step runs the version
     # it was saved with (ADR 0086 section 16).
-    from core.application.datasets.query_versions import query_result_about, rows_may_be_missing
+    from core.application.datasets.query_versions import (
+        missing_rows_message,
+        query_result_about,
+        rows_may_be_missing,
+    )
 
     names_version = config.get("query_version") not in (None, "")
     if not source_install_id:
@@ -866,20 +870,16 @@ def execute_dataset_query_step(*, step: dict[str, Any], state: dict[str, Any]) -
         )
 
     envelope = _response_envelope(dict(invocation or {}))
+    answer = _as_dict(envelope.get("result"))
+    incomplete = (
+        _text((invocation or {}).get("status")) == "succeeded"
+        and bool(envelope.get("ok"))
+        and rows_may_be_missing(template, answer, row_limit)
+    )
     # A step saved with a version never passes on part of the answer. Steps from before the
-    # versions keep the behaviour their authors know.
-    if (
-        names_version
-        and _text((invocation or {}).get("status")) == "succeeded"
-        and envelope.get("ok")
-        and rows_may_be_missing(template, _as_dict(envelope.get("result")), row_limit)
-    ):
-        return _failure(
-            "query_result_incomplete",
-            f"The saved query reached the limit of {row_limit} rows, so some rows may be missing "
-            "from its figures. Raise the row limit of the step or narrow the query. For a deliberate "
-            "'top N', write LIMIT N in the query itself.",
-        )
+    # versions and queries of an extension go on, but the next steps see that rows may be missing.
+    if incomplete and names_version:
+        return _failure("query_result_incomplete", missing_rows_message(answer, row_limit))
 
     if isinstance(invocation, dict):
         _process_project_state_updates(
@@ -898,6 +898,8 @@ def execute_dataset_query_step(*, step: dict[str, Any], state: dict[str, Any]) -
     if ok:
         if names_version and isinstance(result, dict):
             result["about"] = query_result_about(template)
+        if incomplete and isinstance(result, dict):
+            result["truncated"] = True
         target = _text(config.get("result_target") or step.get("result_target"))
         _set_path(
             state_patch,

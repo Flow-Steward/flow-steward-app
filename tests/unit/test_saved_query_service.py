@@ -94,7 +94,7 @@ def answer(monkeypatch) -> dict[str, Any]:
 
     def run(_db, query, action_id, **values):
         box.update(query=query, action=action_id, **values)
-        return {"ok": box["ok"], "result": box["result"], "errors": []}
+        return {"ok": box["ok"], "result": box["result"], "errors": box.get("errors", [])}
 
     monkeypatch.setattr(saved_query_service, "run_saved_query_action", run)
     return box
@@ -225,6 +225,50 @@ def test_a_failed_trial_says_nothing_about_rows(db, answer) -> None:
     result = _preview(db)
 
     assert "returned_rows" not in result and "total_rows" not in result
+
+
+def test_a_preview_never_promises_more_rows_than_connectors_return(db, answer) -> None:
+    answer["result"] = {"rows": [{"n": n} for n in range(100)], "truncated": False}
+
+    result = _preview(db, row_limit=1000)
+
+    assert answer["row_limit"] == 100
+    assert (result["complete"], result["total_rows"]) == (False, None)
+
+
+def test_a_query_with_a_high_limit_can_be_tried(db, answer) -> None:
+    answer["result"] = {"rows": [{"n": n} for n in range(100)], "truncated": False}
+
+    result = _preview(db, sql=f"{SQL} LIMIT 1000")
+
+    assert answer["query"]["query_definition_jsonb"]["sql"] == f"{SQL} LIMIT 100"
+    assert (result["complete"], result["query_limit"]) == (False, None)
+
+
+@pytest.mark.parametrize("result", [{}, None], ids=["empty", "no result"])
+@pytest.mark.parametrize(
+    ("message", "told"),
+    [
+        ('invalid input syntax for type integer: "anna@example.com"', "type the query expects"),
+        ("Conversion failed when converting anna@example.com to int", "type the query expects"),
+        ('column "arrivalz" does not exist', "names a column that does not exist."),
+        ("Key (email)=(anna@example.com) is broken", "The database refused the query"),
+        ('column "bookings" does not exist', "does not exist: bookings."),
+    ],
+)
+def test_the_reason_of_a_failure_carries_no_data(db, answer, message, told, result) -> None:
+    """A database quotes the value it could not use."""
+    errors = [{"code": "query_failed", "message": message, "detail": message}]
+    answer.update(ok=False, result=result, errors=errors)
+    queries = SavedQueries(db, TOKEN)
+
+    refused = queries.run(queries.unsaved(DRAFT), "preview_query")
+
+    assert refused["ok"] is False
+    assert told in refused["errors"][0]["message"]
+    assert "anna" not in str(refused) and "arrivalz" not in str(refused)
+    shown = SavedQueries(db, BROWSER).run(queries.unsaved(DRAFT), "preview_query")
+    assert shown["errors"] == errors
 
 
 # --- saving and approving ---------------------------------------------------------------

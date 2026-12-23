@@ -37,11 +37,14 @@ from core.application.knowledge_base.drafts import (
 )
 from core.application.knowledge_base.matching import LineError, Matcher
 from core.application.knowledge_base.models import (
+    NOT_STORABLE,
     FieldError,
     card_from_row,
+    has_nul,
     is_uuid,
     validate_card,
     validation_failed,
+    without_nul,
 )
 from core.application.knowledge_base.proposals import proposal_views, stored_proposals
 from core.application.knowledge_base.schema import publication_problems
@@ -93,6 +96,8 @@ def _read_line(number: int, text: str) -> Line:
         return Line(number, error="The line is not valid JSON")
     if not isinstance(value, dict):
         return Line(number, error="A card is expected: one JSON object in the line")
+    if has_nul(value):
+        return Line(number, without_nul(value), NOT_STORABLE)
     return Line(number, value)
 
 

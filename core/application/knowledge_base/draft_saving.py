@@ -35,6 +35,7 @@ from core.application.knowledge_base.models import (
     valid_card_key,
     validate_card,
     validation_failed,
+    without_nul,
 )
 from core.application.knowledge_base.proposals import (
     Proposals,
@@ -411,6 +412,7 @@ class Save:
     def check(self, cards: Sequence[Mapping[str, Any]]) -> dict[int, dict[str, Any]]:
         """The rows of the cards by index. What is wrong with them is in ``errors``, by path."""
         read = [parse_card(raw) for raw in cards]
+        cards = [without_nul(raw) for raw in cards]
         self._warm(cards, [card for card, _errors in read])
         prepared: dict[int, tuple[Mapping[str, Any], Card, dict[str, Any], str]] = {}
         sent: set[str] = set()

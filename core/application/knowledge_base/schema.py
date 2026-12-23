@@ -13,7 +13,7 @@ import re
 import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -176,6 +176,18 @@ class CardType:
             return self.chosen_list
         named = [FIELD_PREFIX + item.key for item in self.fields if "filter" in item.settings]
         return CardList(tuple(named), ("category", "tag", *named))
+
+    def searched(self) -> tuple[Any, ...]:
+        """What the text for search is made from, so that no other change of the type writes
+        that text again."""
+        return (
+            self.name,
+            *(
+                replace(item, required=False, options=(), settings=item.settings & _FOUND)
+                for item in self.fields
+                if item.settings & _FOUND
+            ),
+        )
 
     def definition(self) -> dict[str, Any]:
         value: dict[str, Any] = {"fields": [item.stored() for item in self.all_fields]}
@@ -484,7 +496,8 @@ def _scalar(field: TypeField, raw: Any) -> tuple[Any, str]:
         return None, f"At most {limit} characters"
     if field.kind == "date":
         try:
-            return date.fromisoformat(text).isoformat(), ""
+            # A database and a spreadsheet give a moment where people mean its day.
+            return datetime.fromisoformat(text).date().isoformat(), ""
         except ValueError:
             return None, "A date is expected, for example 2027-01-31"
     if field.kind == "link" and not _web_link(text):

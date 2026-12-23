@@ -58,3 +58,16 @@ def test_dates_of_a_typed_file_can_be_written_as_json() -> None:
     frame = pl.DataFrame({"day": [date(2027, 1, 31)], "at": [datetime(2027, 1, 31, 10, 30)]})
 
     assert _df_rows(frame) == [{"day": "2027-01-31", "at": "2027-01-31T10:30:00"}]
+
+
+def test_a_read_can_name_the_row_of_the_sheet(tmp_path) -> None:
+    """An empty row is left out, so the place in the list is not the row."""
+    path = tmp_path / "gaps.xlsx"
+    workbook = openpyxl.Workbook()
+    for row in [["Price list"], ["Code"], ["a"], [None], ["b"]]:
+        workbook.active.append(row)
+    workbook.save(path)
+    options = {"header_row": 2, "row_numbers": True}
+    frame, _info = _dataframe_from_artifact_path(str(path), {"filename": path.name}, options)
+
+    assert _df_rows(frame) == [{"Code": "a", "_row": 3}, {"Code": "b", "_row": 5}]

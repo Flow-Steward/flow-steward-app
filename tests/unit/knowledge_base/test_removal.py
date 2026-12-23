@@ -65,7 +65,7 @@ def test_erasing_a_card_removes_its_content_everywhere(world: World) -> None:
     assert SECRET not in world.text_everywhere()
     assert "Second version" not in world.text_everywhere()
     assert world.storage.t["relations"] == []
-    assert world.storage.t["erasures"] == [(base, card_id)]
+    assert world.storage.t["erasures"] == [(base, card_id, None)]
     assert get_base(world.session, VIEWER, base)["card_count"] == 1
 
 
@@ -75,7 +75,7 @@ def test_erasing_a_base_removes_everything_but_the_record(world: World) -> None:
     draft_saving.save_draft(world.session, OPERATOR, base, [{"title": f"{SECRET} draft"}])
     removal.delete_base(world.session, ADMIN, base)
     assert SECRET not in world.text_everywhere()
-    assert world.storage.t["erasures"] == [(base, None)]
+    assert world.storage.t["erasures"] == [(base, None, None)]
     with pytest.raises(ServiceNotFoundError):
         get_base(world.session, ADMIN, base)
 

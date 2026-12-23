@@ -36,7 +36,7 @@ describe("what workflows may do with a base", () => {
     await user.click(within(dialog).getByText("Workflows can read it"));
     expect(within(dialog).getByRole("checkbox", { name: /Workflows can read it/ })).not.toBeChecked();
     expect(within(dialog).getByText("These workflows will stop working with this base")).toBeInTheDocument();
-    expect(within(dialog).getByRole("link", { name: "Answer guests" })).toHaveAttribute("href", "/workflows/answers");
+    expect(within(dialog).getByRole("link", { name: "Answer guests" })).toHaveAttribute("href", "/registry/workflows/answers");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(sent("PUT", "/b1/workflow-access")).toEqual([{ read: false, update: false }]));
   });

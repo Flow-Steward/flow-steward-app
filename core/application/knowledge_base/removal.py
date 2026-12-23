@@ -42,7 +42,7 @@ def _record(
     storage: KnowledgeStorage, scope: ScopeContext, base_id: str, card_id: str | None
 ) -> None:
     actor = actor_of(scope)
-    storage.record_erasure(str(scope.account_id), base_id, card_id, actor[1])
+    storage.record_erasure(str(scope.account_id), base_id, actor[1], card_id=card_id)
     storage.audit(
         account_id=str(scope.account_id),
         command="base.erase" if card_id is None else "card.erase",

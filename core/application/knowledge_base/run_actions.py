@@ -123,6 +123,7 @@ def _save(
             request["items"],
             completes=request.get("completes"),
             skipped=request.get("skipped") or (),
+            moved=request.get("moved"),
         )
     cards = request.get("cards")
     if not isinstance(cards, list) or not cards:

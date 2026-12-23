@@ -2,7 +2,7 @@
 
 Which AI clients can use the **Flow Steward Operator** (`flow-steward-operator`)
 and **Flow Steward Developer** (`flow-steward-developer`) packages, in which
-format, with which setup and limits. Operator package version 1.4.0; Developer
+format, with which setup and limits. Operator package version 1.4.1; Developer
 package version 1.1.0. Client documentation checked on 2026-10-31.
 
 Every setup connects to **your own** Flow Steward installation. No released

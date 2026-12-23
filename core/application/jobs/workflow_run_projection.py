@@ -335,7 +335,7 @@ def build_public_error(
             if selector
             else "Tabular input references missing workflow state."
         )
-    elif diagnostic_kind == "dataset_query":
+    elif diagnostic_kind in {"dataset_query", "knowledge_base"}:
         candidate_message = str(source.get("error_message") or "").strip()
         message = (
             candidate_message
@@ -345,6 +345,8 @@ def build_public_error(
             and not contains_public_secret(candidate_message)
             and not _SENSITIVE_VALUE_RE.search(candidate_message)
             else "Dataset query failed"
+            if diagnostic_kind == "dataset_query"
+            else "The knowledge base step failed"
         )
     elif diagnostic_kind == "workflow_output_contract":
         message = "The run reached a successful end without an output its contract requires"
@@ -361,7 +363,7 @@ def build_public_error(
         else:
             details[key] = value
     occurrence = source.get("occurrence", source_context.get("occurrence"))
-    if diagnostic_kind in {"transform", "tabular_feed"} and selector:
+    if diagnostic_kind in {"transform", "tabular_feed", "knowledge_base"} and selector:
         details["selector"] = selector
     if diagnostic_kind == "workflow_output_contract":
         output_path = str(source.get("path") or source_context.get("path") or "").strip()

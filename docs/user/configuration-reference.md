@@ -271,7 +271,7 @@ Provider defaults:
 - `FS_DEFAULT_PROVIDER`;
 - `FS_DEFAULT_MODEL`;
 - `FS_DEFAULT_TEMPERATURE`;
-- Semantic search. Choose the OpenAI provider for it in **Settings → Chat Models**. It is off until you do, and search then matches words only. Turning it on sends the indexed texts to OpenAI. It needs an OpenAI API key, and stops when the provider's 30-day verification expires; select **Verify** to renew it.
+- Semantic search. Choose the OpenAI provider for it in **Settings → Chat Models**. It is off until you do, and search then matches words only. Turning it on sends the indexed texts to OpenAI. It needs an OpenAI API key. The provider's verification holds for 30 days and is renewed by itself after 27. When OpenAI refuses the renewal, for example because the key was deleted, search by meaning stops and the pages that use it say so; correct the key and select **Verify**.
 - LLM provider credentials. Add and rotate these in **Providers Settings**; they are encrypted and account-scoped rather than environment variables.
 
 ## Notifications

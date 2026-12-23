@@ -495,6 +495,46 @@ def test_a_file_is_settled_with_the_rows_it_had(source: Source) -> None:
     assert len(source.cards()) == 10
 
 
+def test_a_file_that_is_read_in_parts_counts_as_read_after_the_last_one(source: Source) -> None:
+    """A run that stops between two parts would otherwise leave the rest out for ever."""
+    folder = {"sync_set": "files", "record_key": "path", "full_list": False}
+
+    def waiting_files() -> list[dict]:
+        files = [{"path": "/in/prices.xlsx", "size": 10}]
+        return source.step("compare", {"f": files}, records="state.f", **folder)["result"][
+            "to_write"
+        ]
+
+    def save(rows: list, more: int | None, seen: list) -> list:
+        page = {"rows": rows, "next_offset": more}
+        changes = source.step(
+            "compare", {"p": page, "seen": seen}, records="state.p", seen="state.seen",
+            **source.compare,
+        )["result"]  # fmt: skip
+        [file] = waiting_files()
+        done = source.step(
+            "save_draft",
+            {"file": file, "changes": changes, "texts": source.describe(changes)},
+            comparison="state.changes",
+            texts="state.texts",
+            completes="state.file",
+            **source.save,
+        )
+        assert done["ok"], done
+        done = source.step("publish", {"s": done["result"]}, draft="state.s")
+        assert done["ok"], done
+        return changes["seen"]
+
+    source.compare["full_list"] = False
+    seen = save(source.rows[:5], 5, [])
+    seen = save(source.rows[5:], None, seen)
+    assert len(source.cards()) == 10
+    assert len(waiting_files()) == 1
+    source.compare["full_list"] = True
+    save([], None, seen)
+    assert waiting_files() == []
+
+
 def test_a_file_that_is_still_written_waits_and_a_cut_folder_stops_the_run(
     source: Source,
 ) -> None:

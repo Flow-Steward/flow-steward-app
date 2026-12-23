@@ -151,7 +151,7 @@ def update_type(
                 "actor": actor_of(scope)[1],
             },
         )
-        if (wanted.name, wanted.fields) != (before.name, before.fields):
+        if wanted.searched() != before.searched():
             reindex_base(storage, base_id, str(base["language"]), type_id=type_id)
         _audit(storage, scope, "type.update", base_id, type_id)
         return _saved(storage, base_id, type_id)

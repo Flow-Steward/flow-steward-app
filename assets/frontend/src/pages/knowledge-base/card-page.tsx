@@ -7,6 +7,7 @@ import { ConfirmActionDialog } from "@/components/shared/confirm-action-dialog";
 import { DsAlert, DsBadge, DsDialog, DsPageHeader, PageContainer, RowActionMenu } from "@/components/shared/design-system";
 import { PageLoadingState } from "@/components/shared/page-loading-state";
 import { Button } from "@/components/ui/button";
+import { useHasCapability } from "@/lib/auth/capabilities";
 import { usePermissions } from "@/lib/auth/permissions";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { formatUserDateTime, useUserTimezone } from "@/lib/time/user-timezone";
@@ -115,6 +116,7 @@ export function KnowledgeCardPage() {
   const timezone = useUserTimezone();
   const queryClient = useQueryClient();
   const permissions = usePermissions();
+  const opensWorkflows = useHasCapability("read_registry");
   const [dialog, setDialog] = useState<"report" | "unpublish" | "erase" | null>(null);
   const [message, setMessage] = useState("");
   const query = useQuery({
@@ -164,6 +166,7 @@ export function KnowledgeCardPage() {
       <DsPageHeader
         action={
           <span className="fs-knowledge-actions">
+            <Button asChild variant="secondary"><Link to={basePath(baseId)}>{t("react.knowledge.open_base", "Open the knowledge base")}</Link></Button>
             <Button onClick={() => setDialog("report")} type="button" variant="secondary">{t("react.knowledge.report", "Report an error")}</Button>
             {mayEdit && !readOnly ? (
               <Button asChild><Link to={`${cardPath(baseId, cardId)}/edit`}>{t("react.knowledge.edit", "Edit")}</Link></Button>
@@ -201,13 +204,13 @@ export function KnowledgeCardPage() {
           <CatalogFact term={t("react.knowledge.owner", "Responsible person")}>{card.owner_name || "—"}</CatalogFact>
           {card.updated_by ? (
             <CatalogFact term={t("react.knowledge.updated_by_workflow", "Kept up to date by")}>
-              {permissions.has("knowledge.draft") ? <Link className="fs-link" to={`/registry/workflows/${encodeURIComponent(card.updated_by.workflow_id)}`}>{card.updated_by.name}</Link> : card.updated_by.name}
+              {opensWorkflows ? <Link className="fs-link" to={`/registry/workflows/${encodeURIComponent(card.updated_by.workflow_id)}`}>{card.updated_by.name}</Link> : card.updated_by.name}
             </CatalogFact>
           ) : null}
           <LinkedCards card={card} />
           {card.workflows.map((workflow) => (
             <CatalogFact key={workflow.workflow_id} term={t("react.knowledge.about_workflow", "Workflow it explains")}>
-              {workflow.missing ? workflowName(workflow, t) : <Link className="fs-link" to={`/registry/workflows/${encodeURIComponent(workflow.workflow_id)}`}>{workflowName(workflow, t)}</Link>}
+              {workflow.missing || !opensWorkflows ? workflowName(workflow, t) : <Link className="fs-link" to={`/registry/workflows/${encodeURIComponent(workflow.workflow_id)}`}>{workflowName(workflow, t)}</Link>}
             </CatalogFact>
           ))}
         </CardFacts>

@@ -438,6 +438,8 @@ _BUILTIN_STEP_KIND_PROFILES: tuple[dict[str, Any], ...] = (
                         "read returns a dataset_handle; transform returns the transformed dataset_handle; "
                         "read_rows accepts limit from 1 to 1000 and materializes a bounded page "
                         "under result_target.rows, not necessarily the full feed. "
+                        "options.row_numbers true, for an Excel file, adds a column _row with the "
+                        "row of the sheet. "
                         "column_map maps source column names to destination names (string values). "
                         "Each action uses action and target, with optional params and when; "
                         "consult the canonical actions and action_fields in this description."
@@ -688,11 +690,14 @@ _BUILTIN_STEP_KIND_PROFILES: tuple[dict[str, Any], ...] = (
                         "complete. save_draft takes a list in cards; card maps parts of the card "
                         "to column names and entity_type names the type. original keeps the file "
                         "the rows came from: file is a run file, first_row the row of the first "
-                        "card or row a column with its number, sheet its sheet. publish takes the result of save_draft. "
+                        "card or row a column with its number, sheet its sheet; rows read with "
+                        "row_numbers name their own row. publish takes the result of save_draft. "
                         "compare takes all records of another system with record_key, the "
                         "column that names a record, sync_set, a name for them, and full_list: true "
                         "unpublishes the cards of missing records. It returns counts, to_write "
-                        "(key, record) with only new and changed records, gone and seen. save_draft "
+                        "(key, record) with only new and changed records, gone and seen. earlier is "
+                        "the same list read a moment before: a record that differs is left for the "
+                        "next run, as a file that is still being written. save_draft "
                         "then takes comparison instead of cards, and texts, an object with the title "
                         "and description a model wrote per key. "
                         "save_links replaces the links that data shows: links are rows of a "
@@ -772,9 +777,23 @@ _BUILTIN_STEP_KIND_PROFILES: tuple[dict[str, Any], ...] = (
                         "compare_by": {"type": "array", "items": {"type": "string"}},
                         "full_list": {"type": "boolean"},
                         "seen": {"type": ["string", "array"]},
+                        "earlier": {"type": ["string", "array"]},
                         "comparison": {"type": ["string", "object"]},
                         "texts": {"type": ["string", "object"]},
                         "completes": {"type": ["string", "object"]},
+                        "original": {
+                            "type": "object",
+                            "properties": {
+                                "file": {"type": "string"},
+                                "name": {"type": "string"},
+                                "first_row": {"type": "integer", "minimum": 1},
+                                "row": {"type": "string"},
+                                "page": {"type": "string"},
+                                "sheet": {"type": "string"},
+                            },
+                            "required": ["file"],
+                            "additionalProperties": False,
+                        },
                         "card": {"type": "object"},
                         "entity_type": {"type": "string"},
                         "draft": {"type": ["string", "object"]},

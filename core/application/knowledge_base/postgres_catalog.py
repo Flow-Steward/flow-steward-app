@@ -331,10 +331,11 @@ class CatalogStorage:
             rows,
         )
 
-    def set_published(self, card_id: str, revision: int | None) -> None:
+    def unpublish_cards(self, card_ids: Collection[str]) -> None:
         self.cur.execute(
-            "UPDATE knowledge_cards SET published_revision = %s, updated_at = now() WHERE id = %s",
-            (revision, card_id),
+            "UPDATE knowledge_cards SET published_revision = NULL, updated_at = now() "
+            "WHERE id = ANY(%s::uuid[])",
+            (sorted(card_ids),),
         )
 
     def set_owner(self, card_id: str, user_id: str) -> None:
@@ -373,9 +374,6 @@ class CatalogStorage:
             """,
             rows,
         )
-
-    def close_revision(self, card_id: str, snapshot_seq: int) -> None:
-        self.close_revisions([card_id], snapshot_seq)
 
     def close_revisions(self, card_ids: Collection[str], snapshot_seq: int) -> None:
         self.cur.execute(
@@ -501,6 +499,25 @@ class CatalogStorage:
             ON CONFLICT DO NOTHING
             """,
             (account_id, author, *wanted, account_id),
+        )
+
+    def restore_relations(self, account_id: str, base_id: str, card_ids: Collection[str]) -> None:
+        self.cur.execute(
+            """
+            INSERT INTO knowledge_relations (
+                account_id, source_card_id, target_card_id, kind, author)
+            SELECT c.account_id, c.id, t.id, link.item ->> 'kind', r.author
+              FROM knowledge_cards c
+              JOIN knowledge_card_revisions r
+                ON r.card_id = c.id AND r.revision = c.published_revision
+             CROSS JOIN LATERAL
+                   jsonb_array_elements(r.content_jsonb -> 'relations') AS link(item)
+              JOIN knowledge_cards t ON t.id::text = link.item ->> 'card_id'
+             WHERE c.account_id = %s AND c.base_id <> %s AND t.id = ANY(%s::uuid[])
+               AND t.account_id = c.account_id
+            ON CONFLICT DO NOTHING
+            """,
+            (account_id, base_id, list(card_ids)),
         )
 
 

@@ -1,5 +1,6 @@
 # ruff: noqa: F405, RUF100
 # mypy: ignore-errors
+from core.application.workflows.workflow_knowledge_step import KNOWLEDGE_STEP_VALUES
 from core.application.workflows.workflow_step_kinds import STEP_KIND_COLLECT, STEP_KIND_WAIT
 
 from .boundary_contracts import boundary_entry_inspection
@@ -177,7 +178,7 @@ class IOResolverPreviewMixin:
             )
         elif step_kind == STEP_KIND_KNOWLEDGE_BASE:
             config = self._to_object(override.get(STEP_KIND_KNOWLEDGE_BASE))
-            for field in ("query", "card_id", "card_key", "cards", "draft"):
+            for field in KNOWLEDGE_STEP_VALUES:
                 source = str(config.get(field) or "").strip()
                 if not source.startswith("state."):
                     continue

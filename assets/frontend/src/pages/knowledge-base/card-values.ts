@@ -5,7 +5,13 @@ import { standardType, type Fielded } from "@/pages/knowledge-base/standard-mode
 
 /** The card while it is edited: lists of words are typed with commas, and `fields` holds
  * what the inputs hold, here and in `standard`. */
-export type CardFormValues = Omit<CardContent, "categories" | "tags"> & { categories: string; tags: string; owner_user_id: string };
+export type CardFormValues = Omit<CardContent, "categories" | "tags"> & {
+  categories: string;
+  tags: string;
+  /** Labels the card came with that have a comma inside; each stays one label. */
+  commaLabels: string[];
+  owner_user_id: string;
+};
 
 export const EMPTY_CARD: CardContent = {
   title: "",
@@ -33,11 +39,23 @@ export function toFormValues(content: CardContent, base: Fielded, owner: string 
     ...(content.standard ? { standard: { ...content.standard, fields: toFormFieldValues(standardType(base, content.standard)?.fields ?? [], content.standard.fields) } } : {}),
     categories: content.categories.join(", "),
     tags: content.tags.join(", "),
+    commaLabels: [...content.categories, ...content.tags].filter((label) => label.includes(",") && parts(label).length),
     owner_user_id: owner ?? "",
   };
 }
 
-const words = (value: string) => value.split(",").map((item) => item.trim()).filter(Boolean);
+const parts = (value: string) => value.split(",").map((item) => item.trim()).filter(Boolean);
+
+function words(value: string, whole: readonly string[]): string[] {
+  const typed = parts(value);
+  const labels: string[] = [];
+  for (let at = 0; at < typed.length; ) {
+    const label = whole.find((item) => parts(item).every((part, index) => typed[at + index] === part));
+    labels.push(label ?? typed[at]);
+    at += label ? parts(label).length : 1;
+  }
+  return labels;
+}
 
 export function toContent(values: CardFormValues, base: Fielded): CardContent {
   const type = typeOf(base.types, values.type_id);
@@ -45,8 +63,8 @@ export function toContent(values: CardFormValues, base: Fielded): CardContent {
     title: values.title.trim(),
     description: values.description.trim(),
     sources: values.sources.filter((source) => source.file_id || source.title.trim() || source.url.trim()),
-    categories: words(values.categories),
-    tags: words(values.tags),
+    categories: words(values.categories, values.commaLabels),
+    tags: words(values.tags, values.commaLabels),
     type_id: values.type_id,
     entity_type: type?.name ?? "",
     fields: fromFormValues(type?.fields ?? [], values.fields),

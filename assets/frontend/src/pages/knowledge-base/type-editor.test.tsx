@@ -169,6 +169,25 @@ describe("cards with a type", () => {
     expect(asked.some((url) => url.includes("entity_type=t2"))).toBe(true);
   });
 
+  it("asks for the cards of the chosen responsible person", async () => {
+    const user = userEvent.setup();
+    const types = typed.types.map((type) => ({ ...type, list: { ...type.list, filters: ["owner"] } }));
+    vi.mocked(fetchJson).mockImplementation(async (url) => {
+      const path = String(url);
+      if (path.endsWith("/b1")) return { ...typed, types };
+      if (path.includes("/cards?")) return path.includes("withdrawn") ? { cards: [] } : { total: 0, cards: [], next_cursor: null };
+      return path.endsWith("/drafts") ? { drafts: [] } : basesView(true);
+    });
+    open("/knowledge/b1", "admin");
+    await choose(user, "Which cards to show", "Product");
+    await screen.findByRole("table", { name: "Cards" });
+    await user.click(screen.getAllByRole("button", { name: "Add filter" }).slice(-1)[0]);
+    await user.click(await screen.findByRole("menuitem", { name: "Responsible person" }));
+    await user.click(screen.getByRole("menuitem", { name: "Rasa" }));
+    const asked = () => vi.mocked(fetchJson).mock.calls.map(([url]) => new URLSearchParams(String(url).split("?")[1]).get("owner"));
+    await waitFor(() => expect(asked()).toContain("u1"));
+  });
+
   it("offers categories as a counted tree, and tags while one is typed", async () => {
     const user = userEvent.setup();
     vi.mocked(fetchJson).mockImplementation(async (url) => {

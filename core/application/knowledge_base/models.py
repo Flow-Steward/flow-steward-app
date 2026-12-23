@@ -339,9 +339,37 @@ def _structured(value: Any, path: str, errors: list[FieldError]) -> dict[str, An
     return {str(key): item for key, item in value.items()}
 
 
+NOT_STORABLE = "There is a character that cannot be stored"
+
+
+def has_nul(value: Any) -> bool:
+    """Text cut from a damaged file may hold a character the database cannot store."""
+    if isinstance(value, str):
+        return "\x00" in value
+    if isinstance(value, Mapping):
+        return any(has_nul(key) or has_nul(item) for key, item in value.items())
+    return isinstance(value, (list, tuple)) and any(has_nul(item) for item in value)
+
+
+def without_nul(value: Any) -> Any:
+    if isinstance(value, str):
+        return value.replace("\x00", "")
+    if isinstance(value, Mapping):
+        return {without_nul(key): without_nul(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [without_nul(item) for item in value]
+    return value
+
+
 def parse_card(raw: Mapping[str, Any]) -> tuple[Card, list[FieldError]]:
     """Read what a client sent. The errors here stop even a draft from being saved."""
-    errors: list[FieldError] = []
+    errors = [
+        FieldError(without_nul(str(name)), "invalid", NOT_STORABLE)
+        for name, value in raw.items()
+        if has_nul(name) or has_nul(value)
+    ]
+    if errors:
+        raw = without_nul(raw)
     for name in sorted(set(raw) - _CARD_FIELDS - IDENTITY_FIELDS):
         message = (
             "A status in a card never publishes it. An administrator publishes the draft"
@@ -512,6 +540,7 @@ def parse_base(raw: Mapping[str, Any], *, current: BaseSpec | None = None) -> Ba
 __all__ = [
     "IDENTITY_FIELDS",
     "LANGUAGES",
+    "NOT_STORABLE",
     "BaseKind",
     "BaseSpec",
     "BelongsTo",
@@ -522,6 +551,7 @@ __all__ = [
     "card_notices",
     "conflict",
     "file_references",
+    "has_nul",
     "is_uuid",
     "parse_base",
     "parse_card",
@@ -529,4 +559,5 @@ __all__ = [
     "valid_card_key",
     "validate_card",
     "validation_failed",
+    "without_nul",
 ]

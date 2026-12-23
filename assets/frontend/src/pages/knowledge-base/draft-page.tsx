@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 
 import { DsAlert, DsBadge, DsDialog, DsPageHeader, DsTable, PageContainer, type DsTableColumn } from "@/components/shared/design-system";
 import { ConfirmActionDialog } from "@/components/shared/confirm-action-dialog";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { PageLoadingState } from "@/components/shared/page-loading-state";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth/useAuth";
@@ -28,6 +29,7 @@ import { FieldCell } from "@/pages/knowledge-base/card-fields";
 import { toFormValues } from "@/pages/knowledge-base/card-values";
 import { authorName, basePath, errorText, noticeLabel } from "@/pages/knowledge-base/labels";
 import { Proposals } from "@/pages/knowledge-base/proposals";
+import type { NewCardState } from "@/pages/knowledge-base/review";
 import { useEditorBase } from "@/pages/knowledge-base/use-editor-base";
 
 import "@/pages/knowledge-base/knowledge-base.css";
@@ -96,7 +98,10 @@ export function KnowledgeDraftPage() {
   const queryClient = useQueryClient();
   const username = useAuth().session?.user?.username ?? "";
   const editor = useEditorBase(baseId);
+  const question = (useLocation().state as NewCardState | null)?.question;
   const [editing, setEditing] = useState("");
+  const [unsaved, setUnsaved] = useState(false);
+  const [closing, setClosing] = useState(false);
   const [asking, setAsking] = useState<"return" | "discard" | "older" | null>(null);
   const query = useInfiniteQuery({
     queryKey: ["knowledge", "base", baseId, "draft", draftId],
@@ -115,7 +120,11 @@ export function KnowledgeDraftPage() {
   const publish = useMutation({ mutationFn: (olderConfirmed: boolean) => publishDraft(baseId, draftId, revision, olderConfirmed), onSuccess: leave });
   const submit = useMutation({ mutationFn: () => submitDraft(baseId, draftId, revision), onSuccess: leave });
   const discard = useMutation({ mutationFn: () => discardDraft(baseId, draftId), onSuccess: leave });
-  const remove = useMutation({ mutationFn: (cardId: string) => removeDraftCard(baseId, draftId, revision, cardId), onSuccess: () => query.refetch() });
+  const remove = useMutation({
+    mutationFn: (cardId: string) => removeDraftCard(baseId, draftId, revision, cardId),
+    // Without its last card a draft of a workflow is closed.
+    onSuccess: ({ status }) => (status === "discarded" ? leave() : query.refetch()),
+  });
   if (query.isPending || editor.pending) return <PageLoadingState label={t("react.knowledge.loading_draft", "Opening the draft")} />;
   if (!draft || !editor.base) {
     return <PageContainer width="wide"><DsAlert title={errorText(query.error ?? editor.error, t)} tone="danger" /></PageContainer>;
@@ -166,6 +175,7 @@ export function KnowledgeDraftPage() {
       <DsPageHeader
         action={
           <span className="fs-knowledge-actions">
+            <Button asChild variant="secondary"><Link to={basePath(baseId)}>{t("react.knowledge.open_base", "Open the knowledge base")}</Link></Button>
             <Button onClick={() => setAsking("discard")} type="button" variant="ghost-danger">{t("react.knowledge.discard", "Discard draft")}</Button>
             {draft.can_publish && draft.status === "submitted" && draft.author !== username && draft.arrived_via !== "workflow" ? (
               <Button onClick={() => setAsking("return")} type="button" variant="secondary">{t("react.knowledge.return", "Return")}</Button>
@@ -187,10 +197,10 @@ export function KnowledgeDraftPage() {
       {draft.comment ? <DsAlert title={t("react.knowledge.returned_with", "The administrator returned this draft")} tone="warning">{draft.comment}</DsAlert> : null}
       {failure ? <DsAlert title={errorText(failure, t)} tone="danger" /> : null}
       <GoneCards draft={draft} />
-      <Proposals base={editor.base} draft={draft} onDecided={() => query.refetch()} />
+      <Proposals base={editor.base} draft={draft} onDecided={() => query.refetch()} unsaved={unsaved} />
       {card ? (
         <>
-          {single ? null : <div><Button onClick={() => setEditing("")} type="button" variant="ghost">{t("react.knowledge.back_to_draft", "Back to all cards of the draft")}</Button></div>}
+          {single ? null : <div><Button onClick={() => (unsaved ? setClosing(true) : setEditing(""))} type="button" variant="ghost">{t("react.knowledge.back_to_draft", "Back to all cards of the draft")}</Button></div>}
           <CardEditor
             base={editor.base}
             cardId={card.card_id}
@@ -203,9 +213,11 @@ export function KnowledgeDraftPage() {
               await query.refetch();
               setEditing("");
             }}
+            onUnsaved={setUnsaved}
             partOfDraft={!single}
             people={editor.people}
             published={card.published ? { revision: card.published_revision, content: card.published } : null}
+            question={question}
           />
         </>
       ) : (
@@ -241,6 +253,18 @@ export function KnowledgeDraftPage() {
         pending={publish.isPending}
         pendingLabel={t("react.knowledge.publishing", "Publishing…")}
         title={t("react.knowledge.publish_older_question", "Is the older file right?")}
+      />
+      <ConfirmDialog
+        body={t("react.knowledge.leave_body", "What you changed in this card will be lost.")}
+        cancelLabel={t("react.workflows.leave_builder_stay", "Stay")}
+        confirmLabel={t("react.workflows.leave_and_discard", "Leave and discard")}
+        onCancel={() => setClosing(false)}
+        onConfirm={() => {
+          setClosing(false);
+          setEditing("");
+        }}
+        open={closing}
+        title={t("react.knowledge.leave_title", "Leave without saving?")}
       />
       {asking === "return" ? <ReturnDialog draft={draft} onClose={() => setAsking(null)} onReturned={leave} /> : null}
       <ConfirmActionDialog

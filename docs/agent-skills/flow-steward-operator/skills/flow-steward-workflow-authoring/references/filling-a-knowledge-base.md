@@ -2,7 +2,7 @@
 
 A scheduled workflow reads a database, a price list or a folder and keeps cards for its
 records. An unchanged record costs no model call. A record that is gone takes its card out
-of the base. To load a file once, use the `flow-steward-company-knowledge` skill instead.
+of the base. To load a file once, use the `flow-steward-load-knowledge` skill instead.
 
 ## 1. Ask before you build
 
@@ -19,8 +19,10 @@ of the base. To load a file once, use the `flow-steward-company-knowledge` skill
 
 Tell the user, before you save:
 
-- Every employee can read these cards. Purchase prices, margins and personal data of
-  customers do not belong there: leave such columns out of the query.
+- Everybody who may read the base can read these cards, and for most bases that is every
+  employee. Purchase prices, margins and personal data of customers do not belong there: leave
+  such columns out of the query. What only some people may see needs a base of its own that an
+  administrator limits to them.
 - Stock, free places and sums that change all the time do not belong in cards. A workflow
   reads them from the database when they are asked for
   ([dataset-queries.md](dataset-queries.md)).
@@ -71,8 +73,10 @@ for; no prices or dates in the text, they are in the fields.
 ## What the run does by itself
 
 - A failed, empty or cut answer stops the run and unpublishes nothing.
-- When more than a fifth of the cards would go at once, `publish` returns `held` and an
-  administrator decides.
+- When more than a fifth of the cards would go at once, `publish` returns `status: held` and
+  the draft waits under **Company knowledge** for an administrator. Nobody gets a message by
+  itself: when the user wants one, add an `if` with `state.published.status == held` and a step
+  that sends it.
 - Only cards this workflow made are unpublished. A card that people or another workflow made
   is not taken away. Two workflows cannot fill the same card: change the workflow you have
   instead of adding a second one. Once the first is deleted, another may take its cards over.
@@ -88,8 +92,7 @@ number of cards; `save_draft` says when it is full.
 
 1. Start with `state.changes: {seen: []}` and `state.after: 0`.
 2. The query takes `after` and ends with `WHERE id > :after ORDER BY id LIMIT 500`; the
-   step's `row_limit` is larger, for example 501. A preview refuses a `LIMIT` above 100: try
-   it with 100 and save it with 500.
+   step's `row_limit` is larger, for example 501. A preview shows at most 100 rows of it.
 3. `compare` with `full_list: false` and `seen: state.changes.seen`; then the For each and
    `save_draft` as above, and `publish` when the parts together do not fit into one draft.
 4. `set_variable`: `state.after: {source: state.hotels.rows.499.id}`. It is empty when the
@@ -106,7 +109,7 @@ more is unpublished) or an **addition** (delivery notes of the day: nothing is u
 
 The server cannot see a folder on somebody's computer. Suggest to synchronise it with Google
 Drive, OneDrive or Dropbox. Otherwise the user's own assistant can load the files, with the
-`flow-steward-company-knowledge` skill, while the computer is on.
+`flow-steward-load-knowledge` skill, while the computer is on.
 
 Look for the source with `capability_search`. All of them list a folder and fetch a file:
 
@@ -131,19 +134,27 @@ schedule → list folder → wait 1 minute → list folder again → compare the
    folder unpublishes nothing. Files stay where they are.
 2. For each over `state.new_files.to_write`, `item_name: file`. Inside it:
    - **Excel, CSV:** `tabular_feed` `read` with `options: {format: xlsx}` or `csv`, since a
-     fetched file has no name of its own, then `read_rows`. No model.
+     fetched file has no name of its own, then `read_rows`. No model. `read_rows` gives at most
+     1,000 rows. A longer file is read in parts as above: `offset: state.offset` in `read_rows`,
+     then `state.offset` from `state.rows.next_offset`, which is empty after the last part. Give
+     `completes` to every `save_draft` of the file: it counts as read with the last one, that of
+     the comparison with `full_list: true`.
    - **PDF, scan:** a document extension gives the text, then an agent returns a list of
      records with the fields of the type and a unique code. Tell it to copy values and to
      leave out what it cannot read. Keep these cards as a draft until an administrator has
      checked some.
 3. `compare` the rows: `sync_set: "prices in {{ state.file.key }}"`, `full_list` as the user
-   said. When every new file replaces the last one under another name, as `prices-03.xlsx`
-   after `prices-02.xlsx`, use one name for all: `sync_set: prices`.
+   said. A new file with the same codes, as `prices-03.xlsx` after `prices-02.xlsx`, continues
+   the cards once the old file is gone from the folder; while both are there, it fails, since
+   two lists would change the same cards in turn. Cards of rows that the new file does not name
+   stay published. When they should disappear, use one name for all files: `sync_set: prices`.
 4. `save_draft` with `comparison`, `card`, and
    - `completes: state.file`: the file counts as read once its cards are published;
    - `original: {file: <the fetched artifact>, name: "{{ state.file.record.name }}"}` with
      `first_row: 2` for a table with one heading row, or `page` naming the column with the
-     page. The file is stored with its cards; the same name is its next version.
+     page. When an Excel file may have empty rows, or is read in parts, leave `first_row` out
+     and read it with `options: {format: xlsx, row_numbers: true}`: every row then brings its
+     number. The file is stored with its cards; the same name is its next version.
 5. Give every step in the For each `error_policy: {on_error: route_to_step}` and send its
    `error` outcome to a `collect` that appends `state.file.key` to `state.failed`, and from
    there to the end of the item. The other files go on, and the next run takes the failed one

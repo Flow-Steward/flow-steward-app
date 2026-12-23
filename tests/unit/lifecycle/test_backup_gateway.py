@@ -123,7 +123,7 @@ def test_compose_clone_restore_reuses_confined_backup_transport(tmp_path: Path) 
 class _ErasingDatabase(_ComposeRestoreRunner):
     """Answers the questions about erased knowledge, and keeps the scripts it was sent."""
 
-    ROW = b"11111111-1111-4111-8111-111111111111\t\\N\ta\tanna\t2026-12-22 09:00:00+00"
+    ROW = b"11111111-1111-4111-8111-111111111111\t\\N\ta\tanna\t2026-12-22 09:00:00+00\t\\N"
 
     def __init__(self) -> None:
         super().__init__()

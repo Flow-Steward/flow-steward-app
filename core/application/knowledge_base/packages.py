@@ -22,7 +22,7 @@ from core.application.knowledge_base.package_format import (
     read_package,
 )
 from core.application.knowledge_base.publication import publish_package
-from core.application.knowledge_base.schema import CardType
+from core.application.knowledge_base.schema import CardType, load_type
 from core.application.knowledge_base.storage import KnowledgeStorage, Row
 from core.application.management.errors import ServiceValidationError
 
@@ -66,10 +66,11 @@ def _read(artifact_id: str, snapshot: Mapping[str, Any]) -> PackagedBase:
 
 def _set_types(
     storage: KnowledgeStorage, base_id: str, wanted: Sequence[CardType], actor: str
-) -> dict[str, str]:
-    """Give the base exactly these types. A type keeps its ID while it keeps its name."""
+) -> tuple[dict[str, str], bool]:
+    """Give the base exactly these types. A type keeps its ID while it keeps its name.
+    Also says whether cards that did not change are now searched by another text."""
     before = {str(row["name"]).casefold(): row for row in storage.types(base_id)}
-    ids = {}
+    ids, searched = {}, False
     for card_type in wanted:
         name = card_type.name.casefold()
         values = {"name": card_type.name, "definition": card_type.definition(), "actor": actor}
@@ -82,9 +83,10 @@ def _set_types(
         ids[name] = str(row["id"])
         if (row["name"], row["definition_jsonb"]) != (values["name"], values["definition"]):
             storage.update_type(ids[name], values)
+            searched |= load_type(row).searched() != card_type.searched()
     for row in before.values():
         storage.delete_type(str(row["id"]))
-    return ids
+    return ids, searched
 
 
 def _card_rows(
@@ -157,11 +159,11 @@ def _put_base(
         storage.update_base(base_id, about)
     base = storage.base(package.account_id, base_id)
     assert base is not None
-    type_ids = _set_types(storage, base_id, found.types, package.publisher)
+    type_ids, searched = _set_types(storage, base_id, found.types, package.publisher)
     publish_package(
         storage, base, _card_rows(base_id, found.cards, type_ids), publisher=package.publisher
     )
-    if before is not None:
+    if before is not None and (searched or before["language"] != found.language):
         # Cards that did not change are found by the language and the types as they are now.
         reindex_base(storage, base_id, found.language)
     _audit(storage, package, "base.install" if before is None else "base.update", base_id)

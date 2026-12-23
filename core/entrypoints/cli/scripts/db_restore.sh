@@ -205,7 +205,7 @@ save_knowledge_erasures() {
   fi
   [[ "$present" == "t" ]] || return 0
   recorded="$(fs_compose exec -T pg-fs psql -At -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$DB_NAME" \
-    -c "COPY (SELECT base_id, card_id, account_id, erased_by, erased_at FROM public.knowledge_erasures) TO STDOUT" < /dev/null)"
+    -c "COPY (SELECT base_id, card_id, account_id, erased_by, erased_at, file_id FROM public.knowledge_erasures) TO STDOUT" < /dev/null)"
   [[ -n "$recorded" ]] || return 0
   mkdir -p "$(dirname "$erasures_file")"
   { [[ ! -f "$erasures_file" ]] || cat "$erasures_file"; printf '%s\n' "$recorded"; } |
@@ -220,7 +220,7 @@ reapply_knowledge_erasures() {
   echo "[restore] erasing again the knowledge that was erased after this backup was made"
   {
     echo "CREATE TEMP TABLE erased (LIKE public.knowledge_erasures);"
-    echo "COPY erased (base_id, card_id, account_id, erased_by, erased_at) FROM STDIN;"
+    echo "COPY erased (base_id, card_id, account_id, erased_by, erased_at, file_id) FROM STDIN;"
     cat "$erasures_file"
     echo "\\."
     cat -- "${SCRIPT_DIR}/knowledge_erasures_reapply.sql"

@@ -7068,7 +7068,7 @@ class TestJobEndpoints:
         except Exception as e:
             pytest.fail(f"api_runtime not importable: {e}")
 
-        payload = MagicMock()
+        payload = MagicMock(restricted=False)
         payload.dump.return_value = {"id": 42, "status": "completed"}
         mock_service = MagicMock()
         mock_service.get_job_status = AsyncMock(return_value=payload)

@@ -370,6 +370,7 @@
     "core/application/knowledge_base/snapshots.py",
     "core/application/knowledge_base/storage.py",
     "core/application/knowledge_base/sync.py",
+    "core/application/knowledge_base/sync_originals.py",
     "core/application/knowledge_base/sync_records.py",
     "core/application/knowledge_base/system_cards.py",
     "core/application/knowledge_base/system_standard.py",
@@ -1477,6 +1478,18 @@
     },
     {
       "path": "db/migrations/20261223040000_restricted_runs.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261223050000_knowledge_file_erasures.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261223060000_knowledge_sync_rows_set.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261223070000_knowledge_file_senders.sql",
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {

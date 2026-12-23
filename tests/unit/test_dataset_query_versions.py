@@ -274,11 +274,44 @@ def test_a_deliberate_top_ten_is_the_whole_answer(sql, missing) -> None:
     assert rows_may_be_missing(query, answer, 10) is missing
 
 
-def test_a_step_from_before_the_versions_keeps_its_behaviour(monkeypatch) -> None:
-    result, _captured = _answer(monkeypatch, rows=100, version=None, truncated=True)
+def test_a_connector_that_lowers_the_limit_in_silence_stops(monkeypatch) -> None:
+    """Asked for 1000 rows, some connectors return 100 and say nothing is missing."""
+    result, _captured = _answer(monkeypatch, rows=100, limit=1000, truncated=False)
+
+    assert _error(result)["code"] == "query_result_incomplete"
+    assert "exactly 100 rows although 1000 were allowed" in _error(result)["message"]
+    for rows in (99, 101):
+        assert _answer(monkeypatch, rows=rows, limit=1000)[0]["ok"] is True
+
+
+@pytest.mark.parametrize(
+    ("sql", "stated"),
+    [("SELECT id FROM t LIMIT 1000", {}), ("SELECT id FROM t", {"row_limit": 1000})],
+    ids=["the query names a limit", "the connector names its limit"],
+)
+def test_a_report_of_exactly_a_hundred_groups_can_be_whole(sql, stated) -> None:
+    query = {"query_definition_jsonb": {"sql": sql}}
+    answer = {"rows": [{"id": n} for n in range(100)], "truncated": False, **stated}
+
+    assert rows_may_be_missing(query, answer, 1000) is False
+
+
+def test_the_limit_a_connector_names_counts() -> None:
+    answer = {"rows": [{"id": n} for n in range(50)], "truncated": False, "row_limit": 50}
+
+    assert rows_may_be_missing({}, answer, 1000) is True
+
+
+@pytest.mark.parametrize("flags", [{"truncated": True}, {"truncated": False}], ids=["says", "no"])
+def test_a_step_from_before_the_versions_goes_on_and_says_that_rows_may_be_missing(
+    monkeypatch, flags
+) -> None:
+    result, _captured = _answer(monkeypatch, rows=100, version=None, **flags)
 
     assert result["ok"] is True
     assert len(result["result"]["rows"]) == 100
+    assert result["result"]["truncated"] is True
+    assert result["state_patch"]["dataset_query_result"]["truncated"] is True
 
 
 # --- the content of a version --------------------------------------------------------

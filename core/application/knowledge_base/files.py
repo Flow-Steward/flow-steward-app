@@ -192,6 +192,8 @@ def _already_here(
             message,
             payload={"error": message, "code": "knowledge_file_close_forbidden", "name": name},
         )
+    # Whoever has the document may name it as the original of a card.
+    storage.add_sender(known["file_id"], actor_of(scope)[1])
     if closing:
         _change_access(storage, scope, base_id, known["file_id"], admins_only=True)
         known = {**known, "admins_only": True}
@@ -224,6 +226,15 @@ def _target(
         if not isinstance(scope, RunScope):
             # A person or an assistant is asked. A workflow takes the same name for the
             # same document: a folder has one file of a name.
+            if found["file_id"] not in readable_files(storage, scope, [found["file_id"]]):
+                # The caller may not know this file, so nothing is said about it.
+                raise conflict(
+                    f"“{new.name}” is taken by a file you cannot see. Add yours as another "
+                    "document, or ask an administrator",
+                    "knowledge_file_name_exists",
+                    name=new.name,
+                    can_add_version=False,
+                )
             raise conflict(
                 f"This base already has a file named “{found['name']}” with other content. "
                 "Is this a newer version of it, or another document?",
@@ -281,8 +292,10 @@ def add_file(
         return _record(session, scope, base_id, new, artifact_id, sha256, document_date)
     except Exception as exc:
         with session() as storage:
-            storage.drop_file_object(artifact_id)
-        remove_unneeded(session, plane, [artifact_id])
+            # The version may be stored and only the answer lost. Then its content stays.
+            unneeded = storage.drop_file_object(artifact_id)
+        if unneeded:
+            remove_unneeded(session, plane, [artifact_id])
         if isinstance(exc, (OSError, RuntimeError)) and not hasattr(exc, "payload"):
             raise _storage_unavailable() from exc
         raise
@@ -570,11 +583,14 @@ def delete_file(
 
 
 def forget_file(storage: KnowledgeStorage, scope: ScopeContext, base_id: str, file_id: str) -> None:
+    actor = actor_of(scope)
+    # An older backup still knows the file, and the storage may still have it.
+    storage.record_erasure(str(scope.account_id), base_id, actor[1], file_id=file_id)
     storage.delete_file(file_id)
     storage.audit(
         account_id=str(scope.account_id),
         command="file.delete",
-        actor=actor_of(scope),
+        actor=actor,
         target={"base_id": base_id, "file_id": file_id},
         payload={},
     )

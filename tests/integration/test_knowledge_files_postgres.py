@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 
 import psycopg
 import pytest
@@ -18,7 +19,7 @@ from core.application.knowledge_base.queries import card_history, get_card
 from core.application.knowledge_base.removal import delete_base, erase_card
 from core.application.management.errors import ServiceError
 from core.application.tooling.ops import retention_knowledge
-from tests.integration._knowledge_world import knowledge_database
+from tests.integration._knowledge_world import ROOT, knowledge_database
 from tests.unit.knowledge_base.knowledge_world import ACCOUNT, person
 
 pytestmark = pytest.mark.integration
@@ -169,6 +170,28 @@ def test_interrupted_upload_and_failed_delete_leave_no_file(database, plane, bas
     assert plane.artifact_is_absent(artifact_id)
 
 
+def test_a_stored_file_keeps_its_content_when_only_the_answer_is_lost(
+    database, plane, base
+) -> None:
+    calls = []
+
+    @contextmanager
+    def session():
+        calls.append(1)
+        with database.session() as storage:
+            yield storage
+        if len(calls) == 2:
+            raise OSError("the connection was lost after the commit")
+
+    new = files.NewFile(name="prices.pdf", content_type="application/pdf", body=b"%PDF-1.4 one")
+    with pytest.raises(ServiceError):
+        files.add_file(session, plane, ADMIN, base, new)
+    assert _versions(database) == [1]
+    assert _clean(database, plane) == (0, (0, 0))
+    [artifact_id] = _objects(database)
+    assert not plane.artifact_is_absent(artifact_id)
+
+
 def test_nothing_is_left_of_an_erased_card_and_a_deleted_base(database, plane, base) -> None:
     own = _add(database, plane, base)["file_id"]
     shared = _add(database, plane, base, b"%PDF-1.4 list", name="list.pdf")["file_id"]
@@ -184,6 +207,36 @@ def test_nothing_is_left_of_an_erased_card_and_a_deleted_base(database, plane, b
     database.query("UPDATE knowledge_file_objects SET created_at = now() - interval '2 hours'")
     _clean(database, plane)
     assert _objects(database) == []
+
+
+def test_an_erased_original_does_not_come_back_with_a_backup(database, plane, base) -> None:
+    with_card = _add(database, plane, base)["file_id"]
+    alone = _add(database, plane, base, b"%PDF-1.4 list", name="list.pdf")["file_id"]
+    kept = _add(database, plane, base, b"%PDF-1.4 kept", name="kept.pdf")["file_id"]
+    publish_cards(database.session, ADMIN, base, [_card(with_card, "client"), _card(kept)])
+    tables = ("knowledge_file_objects", "knowledge_files", "knowledge_file_versions")
+    backup = {name: database.query(f"SELECT to_jsonb(t) FROM {name} t") for name in tables}
+    [(client,)] = database.query("SELECT id::text FROM knowledge_cards WHERE card_key = 'client'")
+    erase_card(database.session, ADMIN, base, client, with_files=True)
+    files.delete_file(database.session, plane, ADMIN, base, alone)
+
+    with psycopg.connect(database.dsn) as conn:
+        for name, rows in backup.items():
+            for (row,) in rows:
+                conn.execute(
+                    f"INSERT INTO {name} SELECT * FROM jsonb_populate_record(NULL::{name}, %s) "
+                    "ON CONFLICT DO NOTHING",
+                    (psycopg.types.json.Jsonb(row),),
+                )
+        conn.execute("CREATE TEMP TABLE erased AS SELECT * FROM knowledge_erasures")
+        script = ROOT / "core/entrypoints/cli/scripts/knowledge_erasures_reapply.sql"
+        conn.execute(script.read_text(encoding="utf-8"))
+
+    assert database.query("SELECT id::text FROM knowledge_files") == [(kept,)]
+    # The base itself stays, and the cleanup removes the stored files for good.
+    assert database.query("SELECT count(*) FROM knowledge_bases") == [(1,)]
+    _clean(database, plane)
+    assert len(_objects(database)) == 1
 
 
 def test_a_new_card_keeps_the_version_it_names(database, plane, base) -> None:

@@ -126,6 +126,27 @@ KNOWLEDGE_STEP_CONFIG_KEYS = frozenset(
     }
 )
 
+#: Settings that may name a value of the run.
+KNOWLEDGE_STEP_VALUES = (
+    "query",
+    "card_id",
+    "card_key",
+    "cards",
+    "draft",
+    "filters",
+    "limit",
+    "records",
+    "sync_set",
+    "seen",
+    "earlier",
+    "comparison",
+    "texts",
+    "completes",
+    "original",
+    "links",
+    "min_strength",
+)
+
 #: What Save Draft needs to keep the file its rows came from.
 ORIGINAL_KEYS = frozenset({"file", "first_row", "name", "page", "row", "sheet"})
 

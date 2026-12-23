@@ -14,7 +14,7 @@ import { formatUserDateTime, useUserTimezone } from "@/lib/time/user-timezone";
 import { sizeLabel } from "@/pages/extensions/marketplace-model";
 import { deleteFile, fetchBase, fetchFileCards, fetchFiles, setFileAccess, type FileVersion, type KnowledgeFile } from "@/pages/knowledge-base/api";
 import { AddFileDialog, FileDialog, OwnCopies, type OpenedFile } from "@/pages/knowledge-base/card-sources";
-import { arrivedLabel, authorName, basePath, cardPath, errorText } from "@/pages/knowledge-base/labels";
+import { arrivedLabel, audienceLabel, authorName, basePath, cardPath, errorText } from "@/pages/knowledge-base/labels";
 
 import "@/pages/knowledge-base/knowledge-base.css";
 
@@ -39,7 +39,7 @@ function FileCardsDialog({ baseId, file, onClose }: Readonly<{ baseId: string; f
 }
 
 type Row = { file: KnowledgeFile; version: FileVersion };
-type Asked = { action: "version" | "cards" | "delete"; file: KnowledgeFile } | null;
+type Asked = { action: "version" | "cards" | "delete" | "open"; file: KnowledgeFile } | null;
 
 /** The original documents of one base with all kept versions. */
 export function KnowledgeFilesPage() {
@@ -56,7 +56,13 @@ export function KnowledgeFilesPage() {
   const base = useQuery({ queryKey: ["knowledge", "base", baseId], queryFn: () => fetchBase(baseId), retry: false });
   const query = useQuery({ queryKey: ["knowledge", "base", baseId, "files"], queryFn: () => fetchFiles(baseId), retry: false });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["knowledge"] });
-  const access = useMutation({ mutationFn: (file: KnowledgeFile) => setFileAccess(baseId, file.file_id, !file.admins_only), onSuccess: refresh });
+  const access = useMutation({
+    mutationFn: (file: KnowledgeFile) => setFileAccess(baseId, file.file_id, !file.admins_only),
+    onSuccess: async () => {
+      setAsked(null);
+      await refresh();
+    },
+  });
   const remove = useMutation({
     mutationFn: (file: KnowledgeFile) => deleteFile(baseId, file.file_id),
     onSuccess: async () => {
@@ -123,7 +129,7 @@ export function KnowledgeFilesPage() {
               <button onClick={choose(() => setAsked({ action: "cards", file }))} role="menuitem" type="button">{t("react.knowledge.file_cards", "Cards made from this document")}</button>
               {writable && view.can_add_version ? <button onClick={choose(() => setAsked({ action: "version", file }))} role="menuitem" type="button">{t("react.knowledge.add_version", "Add a newer version")}</button> : null}
               {manager ? (
-                <button onClick={choose(() => access.mutate(file))} role="menuitem" type="button">
+                <button onClick={choose(() => (file.admins_only ? setAsked({ action: "open", file }) : access.mutate(file)))} role="menuitem" type="button">
                   {file.admins_only ? t("react.knowledge.file_open_to_readers", "Let all readers open it") : t("react.knowledge.file_only_admins", "Let only administrators open it")}
                 </button>
               ) : null}
@@ -148,7 +154,7 @@ export function KnowledgeFilesPage() {
         eyebrow={base.data.name}
         title={title}
       />
-      {access.isError ? <DsAlert title={errorText(access.error, t)} tone="danger" /> : null}
+      {access.isError && asked?.action !== "open" ? <DsAlert title={errorText(access.error, t)} tone="danger" /> : null}
       {size && rows.length ? (
         <p>
           {t("react.knowledge.files_size", "They take {total}: earlier versions {earlier}, not used {unused}.", {
@@ -177,6 +183,22 @@ export function KnowledgeFilesPage() {
       {asked?.action === "version" ? <AddFileDialog audience={base.data.audience} baseId={baseId} manager={manager} onAdded={() => setAsked(null)} onClose={() => setAsked(null)} target={asked.file} /> : null}
       {asked?.action === "cards" ? <FileCardsDialog baseId={baseId} file={asked.file} onClose={() => setAsked(null)} /> : null}
       {opened ? <FileDialog baseId={baseId} file={opened} onClose={() => setOpened(null)} /> : null}
+      <ConfirmActionDialog
+        confirmLabel={t("react.knowledge.file_open_to_readers", "Let all readers open it")}
+        confirmTone="primary"
+        consequence={t("react.knowledge.file_open_consequence", "Everybody who can read this knowledge base will be able to open every version of the document. Who can read it now: {audience}.", { audience: audienceLabel(base.data.audience, t) })}
+        error={access.isError ? errorText(access.error, t) : ""}
+        eyebrow={base.data.name}
+        irreversible={false}
+        onCancel={() => setAsked(null)}
+        onConfirm={() => asked && access.mutate(asked.file)}
+        open={asked?.action === "open"}
+        pending={access.isPending}
+        pendingLabel={t("react.knowledge.saving", "Saving…")}
+        title={t("react.knowledge.file_open_question", "Let all readers open “{name}”?", { name: asked?.file.name ?? "" })}
+      >
+        <p>{t("react.knowledge.file_open_detail", "A document often holds more than its cards, for example a purchase price.")}</p>
+      </ConfirmActionDialog>
       <ConfirmActionDialog
         confirmLabel={t("react.knowledge.delete_file", "Delete document")}
         consequence={t("react.knowledge.delete_file_consequence", "All its versions are removed. {count} cards were made from it: they stay and say that the document was removed.", { count: asked?.file.card_count ?? 0 })}

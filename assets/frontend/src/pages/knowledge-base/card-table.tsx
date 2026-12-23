@@ -208,7 +208,7 @@ export function EraseCardDialog({
   return (
     <ConfirmActionDialog
       confirmLabel={t("react.knowledge.delete_card", "Delete card")}
-      consequence={t("react.knowledge.delete_card_consequence", "The card and its whole history are erased, also from backups that are restored later.")}
+      consequence={t("react.knowledge.delete_card_consequence", "The card is erased with its whole history, also from drafts.")}
       error={error}
       eyebrow={t("react.knowledge.title", "Company knowledge")}
       onCancel={onCancel}
@@ -218,6 +218,7 @@ export function EraseCardDialog({
       pendingLabel={t("react.knowledge.deleting", "Deleting…")}
       title={t("react.knowledge.delete_card_question", "Delete “{name}”?", { name: title ?? "" })}
     >
+      <p>{t("react.knowledge.delete_backups", "Backup files made before this still contain the text. When such a backup is restored, the text is erased again.")}</p>
       {own.length ? (
         <DsCheckbox checked={withFiles} onChange={setWithFiles}>
           {t("react.knowledge.delete_card_files", "Delete its documents too, they can hold the same personal data: {names}", { names: own.map((file) => file.name).join(", ") })}

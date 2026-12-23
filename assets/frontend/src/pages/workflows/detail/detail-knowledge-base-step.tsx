@@ -44,6 +44,8 @@ export function KnowledgeBaseStepSetup({ ctx, inputClass }: Readonly<{ ctx: Work
   const offered = (bases.data?.bases ?? []).filter((base) => usableBase(base, action));
   const one = action === "search" ? "" : chosen[0] ?? "";
   const known = offered.some((base) => base.id === one);
+  // A step saved with more bases than its action takes has to choose again.
+  const tooMany = action !== "search" && chosen.length > (action === "save_links" ? 2 : 1);
   const detail = useQuery({ queryKey: ["knowledge", "base", one], queryFn: () => fetchBase(one), enabled: known && (action === "save_draft" || action === "list") });
   const set = (field: string, value: unknown) => replaceStepKindConfigField(KIND, field, value);
   const others = (bases.data?.bases ?? []).filter(holdsOther);
@@ -117,6 +119,15 @@ export function KnowledgeBaseStepSetup({ ctx, inputClass }: Readonly<{ ctx: Work
     if (!value) return [];
     return action === "save_links" && chosen[1] && chosen[1] !== value ? [value, chosen[1]] : [value];
   };
+  const changeAction = (next: string) => {
+    if (next === action) return;
+    set("action", next);
+    if (next === "search" || chosen.length < 2) return;
+    // Every other action works with one base, so the first it may use stays.
+    const usable = chosen.find((id) => bases.data?.bases.some((base) => base.id === id && usableBase(base, next)));
+    set("base_ids", [usable ?? chosen[0]]);
+  };
+  const refusedName = (id: string) => bases.data?.bases.find((base) => base.id === id)?.name ?? t("react.workflows.knowledge_base_gone", "Archived or deleted knowledge base");
   const kindLabel = t("react.workflows.knowledge_link_kind", "Kind of link");
   const otherLabel = t("react.workflows.knowledge_other_base", "Knowledge base of the other card");
   const baseLabel = action === "search" ? t("react.workflows.knowledge_bases", "Knowledge bases") : t("react.workflows.knowledge_base", "Knowledge base");
@@ -128,7 +139,7 @@ export function KnowledgeBaseStepSetup({ ctx, inputClass }: Readonly<{ ctx: Work
       <p className="text-xs font-medium uppercase tracking-[0.12em] text-[var(--fs-text-tertiary)]">{t("react.workflows.knowledge_base", "Knowledge base")}</p>
       <div className="block text-xs text-[var(--fs-text-secondary)]">
         <RequiredLabel>{actionName}</RequiredLabel>
-        <DsSelect ariaLabel={actionName} className="mt-1" onChange={(value) => set("action", value)} options={KNOWLEDGE_ACTIONS.map((item) => ({ value: item, label: actionLabel(item, t) }))} value={action} />
+        <DsSelect ariaLabel={actionName} className="mt-1" onChange={changeAction} options={KNOWLEDGE_ACTIONS.map((item) => ({ value: item, label: actionLabel(item, t) }))} value={action} />
       </div>
       <div className="block text-xs text-[var(--fs-text-secondary)]">
         <RequiredLabel>{baseLabel}</RequiredLabel>
@@ -140,9 +151,15 @@ export function KnowledgeBaseStepSetup({ ctx, inputClass }: Readonly<{ ctx: Work
                 <span>{base.name}</span>
               </label>
             ))}
+            {refused.map((id) => (
+              <label className="flex items-center gap-2 text-[var(--fs-text-primary)]" key={id}>
+                <input checked className="h-4 w-4 accent-[var(--fs-action-primary)]" onChange={() => set("base_ids", chosen.filter((item) => item !== id))} type="checkbox" />
+                <span>{t("react.workflows.knowledge_base_refused", "{name} (may not be used)", { name: refusedName(id) })}</span>
+              </label>
+            ))}
           </div>
         ) : (
-          <DsSelect ariaLabel={baseLabel} className="mt-1" onChange={(value) => set("base_ids", chooseFirst(value))} options={offered.map((base) => ({ value: base.id, label: base.name }))} placeholder={t("react.workflows.knowledge_choose_base", "Choose a knowledge base")} required searchable value={known ? one : ""} />
+          <DsSelect ariaLabel={baseLabel} className="mt-1" onChange={(value) => set("base_ids", chooseFirst(value))} options={offered.map((base) => ({ value: base.id, label: base.name }))} placeholder={t("react.workflows.knowledge_choose_base", "Choose a knowledge base")} required searchable value={known && !tooMany ? one : ""} />
         )}
       </div>
       {bases.data && !offered.length ? (
@@ -217,7 +234,7 @@ export function KnowledgeBaseStepSetup({ ctx, inputClass }: Readonly<{ ctx: Work
           <div className="grid gap-2 sm:grid-cols-2">
             {column(t("react.workflows.knowledge_key_column", "Key that never changes"), card.card_key, setPart("card_key"))}
             {column(t("react.knowledge.card_title", "Title"), card.title, setPart("title"))}
-            {column(t("react.knowledge.description", "Description"), card.description, setPart("description"))}
+            {column(t("react.knowledge.card_text", "Text"), card.description, setPart("description"))}
             {column(t("react.knowledge.categories", "Categories"), card.categories, setPart("categories"))}
             {(types.find((type) => type.name === typeName)?.fields ?? []).filter((field) => !field.fields.length).map((field) => column(field.label, fields[field.key], setField(field.key)))}
           </div>

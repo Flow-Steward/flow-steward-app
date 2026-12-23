@@ -9,8 +9,18 @@ from core.application.knowledge_base.bases import create_base, get_base, list_ba
 from core.application.knowledge_base.queries import cards_about_workflow, get_card
 from core.application.knowledge_base.search import search
 from core.application.knowledge_base.semantic import QueryVector, SemanticState
-from core.application.management.errors import ServiceNotFoundError, ServiceValidationError
-from tests.unit.knowledge_base.knowledge_world import PROJECT, WORKSPACE, World, person
+from core.application.management.errors import (
+    ServiceForbiddenError,
+    ServiceNotFoundError,
+    ServiceValidationError,
+)
+from tests.unit.knowledge_base.knowledge_world import (
+    PROJECT,
+    WORKSPACE,
+    World,
+    person,
+    token_of,
+)
 
 ADMIN, OPERATOR, VIEWER = (person(name) for name in ("anna", "oleg", "vera"))
 OFF = lambda _account, _text: QueryVector(SemanticState.OFF)  # noqa: E731
@@ -45,6 +55,21 @@ def test_neither_choice_changes_who_reads(world: World) -> None:
         update_base(world.session, ADMIN, base, {"audience": "administrators"})
         with pytest.raises(ServiceNotFoundError):
             get_base(world.session, VIEWER, base)
+
+
+def test_only_a_person_in_the_browser_opens_a_closed_base(world: World) -> None:
+    raw = {"name": "Prices we pay", "audience": "administrators"}
+    base = create_base(world.session, ADMIN, raw)["id"]
+    token = token_of(ADMIN)
+    for audience in ("operators", "all_employees"):
+        with pytest.raises(ServiceForbiddenError) as refused:
+            update_base(world.session, token, base, {"audience": audience})
+        assert refused.value.payload["code"] == "knowledge_audience_browser_only"
+    assert update_base(world.session, token, base, {"name": "Costs"})["name"] == "Costs"
+    assert update_base(world.session, ADMIN, base, {"audience": "operators"})
+    # Closing it further opens nothing.
+    closed = update_base(world.session, token, base, {"audience": "administrators"})
+    assert closed["audience"] == "administrators"
 
 
 def test_an_employee_searches_every_base(world: World) -> None:

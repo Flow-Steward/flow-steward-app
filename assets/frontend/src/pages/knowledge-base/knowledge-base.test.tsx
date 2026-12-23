@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 
 import { fetchJson } from "@/lib/http/client";
 import { HttpError } from "@/lib/http/errors";
+import { toContent, toFormValues } from "@/pages/knowledge-base/card-values";
 import { changedLines } from "@/pages/knowledge-base/changed-lines";
 import { base, basesView, card, content, history, open, revision, sent, serve } from "@/test/knowledge-base";
 
@@ -71,6 +72,137 @@ describe("company knowledge", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "Parking" })).toBeInTheDocument());
     expect(sent("POST", "/b1/publish")[0].cards[0]).toMatchObject({ title: "Parking", description: "Free for guests." });
     expect(sent("DELETE", "/unanswered/q1")).toHaveLength(1);
+  });
+
+  it("keeps the question on the list until the card that answers it is published", async () => {
+    const user = userEvent.setup();
+    const row = { card_id: "c9", card_key: "card-1", owner_user_id: null, base_revision: 0, published_revision: 0, conflict: false, change: "new", content: { ...content, title: "Parking" }, published: null, errors: [] };
+    serve({
+      "GET ": basesView(true),
+      "GET /b1": base,
+      "GET /b1/drafts": { drafts: [] },
+      "POST /b1/drafts": { draft_id: "d1", revision: 1, status: "open", cards: [{ card_id: "c9" }] },
+      "GET /b1/drafts/d1": { id: "d1", base_id: "b1", base_name: "Services", status: "open", revision: 1, author: "rasa", arrived_via: "web", comment: "", updated_at: "2026-12-22T09:00:00Z", can_publish: true, card_count: 1, batch: null, next_after: null, proposals: { relation_kinds: [], types: [] }, cards: [row] },
+      "POST /b1/publish": { cards: [{ card_id: "c9", revision: 1, change: "new" }] },
+      "DELETE /unanswered/q1": {},
+      "GET /b1/cards/c9": { ...card, card_id: "c9", title: "Parking" },
+    });
+    const router = open("/knowledge/b1/cards/new", "admin", { question: { id: "q1", text: "Is there parking?" } });
+    await user.type(await screen.findByLabelText("Title"), "Parking");
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/knowledge/b1/drafts/d1"));
+    expect(sent("DELETE", "/unanswered/q1")).toHaveLength(0);
+    await user.click(await screen.findByRole("button", { name: "Publish" }));
+    await waitFor(() => expect(sent("DELETE", "/unanswered/q1")).toHaveLength(1));
+  });
+
+  it("says how many cards the chosen drafts unpublish before it publishes them", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const waiting = (id: string, first_title: string, card_count: number, gone_count: number) => ({ id, base_id: "b1", base_name: "Services", status: "submitted", revision: 2, author: "jonas", arrived_via: "workflow", comment: "", updated_at: "2026-12-22T09:00:00Z", card_count, first_title, gone_count });
+    serve({
+      "GET ": basesView(true),
+      "GET /review": { drafts: [waiting("d1", "Parking", 2, 40), waiting("d2", "Breakfast", 1, 0)], reports: [] },
+      "GET /unanswered": { questions: [] },
+    });
+    open("/knowledge", "admin");
+    await waitFor(() => expect(screen.getByText("Unpublishes cards: 40")).toBeInTheDocument());
+    expect(screen.queryByText("Unpublishes cards: 0")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Select Parking and 1 more" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select Breakfast" }));
+    await user.click(screen.getByRole("button", { name: /^Publish selected/ }));
+    const question = await screen.findByRole("alertdialog");
+    expect(within(question).getByText("Cards that this unpublishes: 40")).toBeInTheDocument();
+  });
+
+  it("shows every report that Resolved closes in one row, and says when closing failed", async () => {
+    const user = userEvent.setup();
+    const report = (id: string, message: string, reported_by: string) => ({ id, base_id: "b1", base_name: "Services", card_id: "c1", title: "Stay with a dog", message, reported_by, created_at: "2026-12-22T09:00:00Z" });
+    serve({
+      "GET ": basesView(true),
+      "GET /review": { drafts: [], reports: [report("r1", "The fee is 20 EUR.", "Jonas"), report("r2", "Cats too?", "Ona")] },
+      "GET /unanswered": { questions: [] },
+      "DELETE /b1/cards/c1/report": () => {
+        throw new HttpError({ status: 403, url: "", payload: { code: "knowledge_permission_missing" } });
+      },
+    });
+    open("/knowledge", "admin");
+    const row = await screen.findByRole("row", { name: /The fee is 20 EUR\./ });
+    expect(within(row).getByText("Cats too?")).toBeInTheDocument();
+    expect(within(row).getByText("Jonas, Ona")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Resolved" }));
+    await waitFor(() => expect(screen.getByText("Your role does not allow this.")).toBeInTheDocument());
+  });
+
+  it("asks before a base opens to more people, and names the documents that open with it", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const closed = { ...base, audience: "administrators" };
+    const document = (name: string, admins_only: boolean) => ({ file_id: name, name, admins_only, latest_version: 1, can_open: true, card_count: 0, older_card_count: 0, versions: [] });
+    serve({
+      "GET ": basesView(true, [closed]),
+      "GET /b1": closed,
+      "GET /b1/drafts": { drafts: [] },
+      "GET /b1/cards?sort=title&limit=50": { cards: [{ ...card, summary: "", relations: undefined }], total: 1, next_cursor: null },
+      "GET /relation-kinds": { kinds: [], types: [] },
+      "GET /b1/files": { files: [document("price-list.pdf", false), document("margins.xlsx", true)], unused_days: 30, can_add_version: true },
+      "PATCH /b1": closed,
+    });
+    open("/knowledge/b1", "admin");
+    await user.click(await screen.findByRole("button", { name: "Actions for Services" }));
+    await user.click(screen.getByRole("menuitem", { name: "Knowledge base settings" }));
+    const settings = await screen.findByRole("dialog", { name: "Knowledge base settings" });
+    await user.click(within(settings).getByRole("radio", { name: "Operators and administrators" }));
+    await user.click(within(settings).getByRole("button", { name: "Save" }));
+    const question = await screen.findByRole("alertdialog", { name: "Open “Services” to operators?" });
+    await waitFor(() => expect(within(question).getByText("Documents that open too: 1")).toBeInTheDocument());
+    expect(within(question).getByText("price-list.pdf")).toBeInTheDocument();
+    expect(within(question).queryByText("margins.xlsx")).not.toBeInTheDocument();
+    expect(sent("PATCH", "/b1")).toHaveLength(0);
+    await user.click(within(question).getByRole("button", { name: "Open to operators" }));
+    await waitFor(() => expect(sent("PATCH", "/b1")).toEqual([expect.objectContaining({ audience: "operators" })]));
+  });
+
+  it("says truly what stays in backups when a base is deleted", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    serve({
+      "GET ": basesView(true),
+      "GET /b1": base,
+      "GET /b1/drafts": { drafts: [] },
+      "GET /b1/cards?sort=title&limit=50": { cards: [{ ...card, summary: "", relations: undefined }], total: 1, next_cursor: null },
+      "GET /relation-kinds": { kinds: [], types: [] },
+    });
+    open("/knowledge/b1", "admin");
+    await user.click(await screen.findByRole("button", { name: "Actions for Services" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete" }));
+    const question = await screen.findByRole("alertdialog", { name: "Delete “Services”?" });
+    expect(within(question).getByText(/also the unpublished ones, with their history, drafts and documents/)).toBeInTheDocument();
+    expect(within(question).getByText(/^Backup files made before this still contain the text/)).toBeInTheDocument();
+  });
+
+  it("says why the settings of a base do not open", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    serve({
+      "GET ": () => {
+        throw new HttpError({ status: 403, url: "", payload: { code: "knowledge_permission_missing" } });
+      },
+      "GET /b1": base,
+      "GET /b1/drafts": { drafts: [] },
+      "GET /b1/cards?sort=title&limit=50": { cards: [{ ...card, summary: "", relations: undefined }], total: 1, next_cursor: null },
+      "GET /relation-kinds": { kinds: [], types: [] },
+    });
+    open("/knowledge/b1", "admin");
+    await user.click(await screen.findByRole("button", { name: "Actions for Services" }));
+    await user.click(screen.getByRole("menuitem", { name: "Knowledge base settings" }));
+    const dialog = await screen.findByRole("dialog", { name: "Knowledge base settings" });
+    await waitFor(() => expect(within(dialog).getByText("Your role does not allow this.")).toBeInTheDocument());
+  });
+
+  it("links a card to its workflows only for people who can open them", async () => {
+    const used = { ...card, updated_by: { workflow_id: "nightly", name: "Nightly update" }, workflows: [{ workflow_id: "answers", name: "Answer guests" }] };
+    serve({ "GET /b1/cards/c1": used, "GET /b1": base });
+    open("/knowledge/b1/cards/c1", "operator");
+    await waitFor(() => expect(screen.getByText(/Answer guests/)).toBeInTheDocument());
+    expect(screen.queryByRole("link", { name: /Answer guests|Nightly update/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open the knowledge base" })).toHaveAttribute("href", "/knowledge/b1");
   });
 
   it("shows the most frequent questions first and the rest on request", async () => {
@@ -272,6 +404,16 @@ describe("company knowledge", () => {
     await user.click(screen.getByRole("button", { name: "Publish this version again" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/knowledge/b1/cards/c1"));
     expect(sent("POST", "/b1/cards/c1/restore")).toEqual([{ revision: 1 }]);
+  });
+});
+
+describe("tags with a comma", () => {
+  it("stay whole when something else is edited", () => {
+    const typed = { types: [] };
+    const values = toFormValues({ ...content, tags: ["Vilnius, old town", "dogs"] }, typed);
+    expect(toContent({ ...values, title: "New" }, typed).tags).toEqual(["Vilnius, old town", "dogs"]);
+    expect(toContent({ ...values, tags: `${values.tags}, cats` }, typed).tags).toEqual(["Vilnius, old town", "dogs", "cats"]);
+    expect(toContent({ ...values, tags: "dogs, cats" }, typed).tags).toEqual(["dogs", "cats"]);
   });
 });
 

@@ -96,6 +96,23 @@ describe("the knowledge base step", () => {
     await waitFor(() => expect(screen.getByText("This step names a base it may not use")).toBeInTheDocument());
   });
 
+  it("lets a base be unticked that a search may no longer use", async () => {
+    const saved = setUpStep({ action: "search", base_ids: ["r1", "u1", "gone"] });
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Update me (may not be used)" }));
+    expect(saved).toHaveBeenLastCalledWith({ action: "search", base_ids: ["r1", "gone"] });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Archived or deleted knowledge base (may not be used)" }));
+    expect(saved).toHaveBeenLastCalledWith({ action: "search", base_ids: ["r1"] });
+    expect(screen.queryByText("This step names a base it may not use")).not.toBeInTheDocument();
+  });
+
+  it("keeps one base when a search becomes an action with one base", async () => {
+    const saved = setUpStep({ action: "search", base_ids: ["r1", "u1"] }, [reads, { ...updates, workflow_read: true }]);
+    await screen.findByRole("checkbox", { name: "Read me" });
+    fireEvent.click(screen.getByRole("combobox", { name: "What to do" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Save Draft: prepare cards" }));
+    expect(saved).toHaveBeenLastCalledWith(expect.objectContaining({ base_ids: ["u1"] }));
+  });
+
   it("says where to allow a base when there is none", async () => {
     setUpStep({ action: "publish", base_ids: [] }, [reads]);
     await waitFor(() => expect(screen.getByText("No knowledge base can be updated by workflows")).toBeInTheDocument());

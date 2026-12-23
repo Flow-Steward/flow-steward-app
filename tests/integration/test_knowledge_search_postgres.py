@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import threading
+from unittest.mock import patch
 
 import pytest
 
@@ -200,7 +201,7 @@ def test_indexing_does_not_wait_for_a_card_that_is_being_published(database) -> 
         for row in passages
     ]
     with database.session() as publisher:
-        publisher.delete_passages(second)
+        publisher.delete_passages([second])
         with database.session() as indexer:
             indexer.cur.execute("SET LOCAL lock_timeout = '3s'")
             indexer.postpone_passages(passages, max_seconds=60)
@@ -255,7 +256,10 @@ def test_relations_come_from_the_graph_and_from_rows_without_it(database) -> Non
     )
     assert _found(database, "vilnius") == [trip, deposit]
     assert _sync_graph(database) is True
-    assert _sync_graph(database) is False
+    with patch.object(knowledge_graph_store, "_links") as read:
+        # Asked every few seconds: without a publication the links are not even read.
+        assert _sync_graph(database) is False
+    read.assert_not_called()
     with database.session() as storage:
         links = [(deposit, trip, "applies_to")]
         assert knowledge_graph_store.links(storage.cur, ACCOUNT, [trip]) == links

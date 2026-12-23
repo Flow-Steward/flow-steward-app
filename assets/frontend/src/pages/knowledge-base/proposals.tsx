@@ -9,7 +9,7 @@ import { decideProposedKind, decideProposedType, type Draft, type KnowledgeBaseD
 import { errorText, fieldKindLabel, kindMeaning, kindReads } from "@/pages/knowledge-base/labels";
 
 type Known = { value: string; label: string; name: string };
-type OfDraft<T> = Readonly<{ base: KnowledgeBaseDetail; draft: Draft; proposed: T; onDecided: () => Promise<unknown> }>;
+type OfDraft<T> = Readonly<{ base: KnowledgeBaseDetail; draft: Draft; proposed: T; unsaved: boolean; onDecided: () => Promise<unknown> }>;
 
 type ProposalProps = Readonly<{
   draft: Draft;
@@ -25,10 +25,12 @@ type ProposalProps = Readonly<{
   /** What choosing this one means. */
   hint: (chosen: string) => string;
   decide: (replaceWith: string) => Promise<unknown>;
+  /** The open card has text that is not saved; a decision opens the changed card anew. */
+  unsaved: boolean;
   onDecided: () => Promise<unknown>;
 }>;
 
-function Proposal({ draft, title, detail, children, confirm, known, name, choose, hint, decide, onDecided }: ProposalProps) {
+function Proposal({ draft, title, detail, children, confirm, known, name, choose, hint, decide, unsaved, onDecided }: ProposalProps) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
   // Another draft may have brought the same one, and it is confirmed already.
@@ -52,13 +54,14 @@ function Proposal({ draft, title, detail, children, confirm, known, name, choose
         <dl className="fs-kv">{children}</dl>
         {draft.can_publish ? (
           <>
-            <div><Button disabled={decision.isPending} onClick={() => decision.mutate("")} type="button">{confirm}</Button></div>
+            <div><Button disabled={unsaved || decision.isPending} onClick={() => decision.mutate("")} type="button">{confirm}</Button></div>
+            {unsaved ? <span className="fs-field-helper">{t("react.knowledge.save_before_deciding", "Save the open card first: this decision changes the draft, and text that is not saved would be lost.")}</span> : null}
             {known.length ? (
               <div className="fs-field">
                 <span className="fs-field-label">{other}</span>
                 <span className="fs-knowledge-actions">
                   <DsSelect ariaLabel={other} onChange={setInstead} options={known} placeholder={choose} value={instead} />
-                  <Button disabled={!instead || decision.isPending} onClick={() => decision.mutate(instead)} type="button" variant="secondary">{t("react.knowledge.use_kind", "Use it instead")}</Button>
+                  <Button disabled={!instead || unsaved || decision.isPending} onClick={() => decision.mutate(instead)} type="button" variant="secondary">{t("react.knowledge.use_kind", "Use it instead")}</Button>
                 </span>
                 {said ? <span className="fs-field-helper">{said}</span> : null}
               </div>
@@ -71,7 +74,7 @@ function Proposal({ draft, title, detail, children, confirm, known, name, choose
   );
 }
 
-function KindProposal({ base, draft, proposed, onDecided }: OfDraft<ProposedKind>) {
+function KindProposal({ base, draft, proposed, unsaved, onDecided }: OfDraft<ProposedKind>) {
   const { t } = useI18n();
   const known = base.relation_kinds.filter((item) => !item.hidden);
   return (
@@ -87,6 +90,7 @@ function KindProposal({ base, draft, proposed, onDecided }: OfDraft<ProposedKind
       known={known.map((item) => ({ value: item.kind, label: kindReads(item, false, t), name: item.name }))}
       name={proposed.name}
       onDecided={onDecided}
+      unsaved={unsaved}
       title={t("react.knowledge.proposed_kind", "New kind of link: {name}", { name: proposed.name })}
     >
       <CatalogFact term={t("react.knowledge.kind_meaning", "What it means")}>{proposed.meaning}</CatalogFact>
@@ -95,7 +99,7 @@ function KindProposal({ base, draft, proposed, onDecided }: OfDraft<ProposedKind
   );
 }
 
-function TypeProposal({ base, draft, proposed, onDecided }: OfDraft<ProposedType>) {
+function TypeProposal({ base, draft, proposed, unsaved, onDecided }: OfDraft<ProposedType>) {
   const { t } = useI18n();
   const hint = (chosen: string) => {
     const fields = base.types.find((item) => item.id === chosen)?.fields ?? [];
@@ -116,6 +120,7 @@ function TypeProposal({ base, draft, proposed, onDecided }: OfDraft<ProposedType
       known={base.types.map((item) => ({ value: item.id, label: item.name, name: item.name }))}
       name={proposed.name}
       onDecided={onDecided}
+      unsaved={unsaved}
       title={t("react.knowledge.proposed_type", "New card type: {name}", { name: proposed.name })}
     >
       {proposed.fields.map((field) => (
@@ -133,11 +138,11 @@ function TypeProposal({ base, draft, proposed, onDecided }: OfDraft<ProposedType
 }
 
 /** What an assistant proposed with the draft. Until it is decided about, the cards wait. */
-export function Proposals({ base, draft, onDecided }: Readonly<{ base: KnowledgeBaseDetail; draft: Draft; onDecided: () => Promise<unknown> }>) {
+export function Proposals({ base, draft, unsaved, onDecided }: Readonly<{ base: KnowledgeBaseDetail; draft: Draft; unsaved: boolean; onDecided: () => Promise<unknown> }>) {
   return (
     <>
-      {draft.proposals.types.map((item) => <TypeProposal base={base} draft={draft} key={item.type_id} onDecided={onDecided} proposed={item} />)}
-      {draft.proposals.relation_kinds.map((item) => <KindProposal base={base} draft={draft} key={item.kind} onDecided={onDecided} proposed={item} />)}
+      {draft.proposals.types.map((item) => <TypeProposal base={base} draft={draft} key={item.type_id} onDecided={onDecided} proposed={item} unsaved={unsaved} />)}
+      {draft.proposals.relation_kinds.map((item) => <KindProposal base={base} draft={draft} key={item.kind} onDecided={onDecided} proposed={item} unsaved={unsaved} />)}
     </>
   );
 }

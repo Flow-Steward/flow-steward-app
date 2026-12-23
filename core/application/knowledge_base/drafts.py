@@ -112,9 +112,15 @@ def _change_draft(
         require_open(draft, expected_revision)
         storage.update_draft(draft_id, values)
         if values["status"] == "discarded":
-            storage.delete_draft_cards(draft_id)
-            storage.delete_batch(draft_id)
+            _empty(storage, draft_id)
     return {"draft_id": draft_id, "revision": draft["revision"], "status": values["status"]}
+
+
+def _empty(storage: KnowledgeStorage, draft_id: str) -> None:
+    """What a discarded draft no longer needs. Its records count as not read."""
+    storage.delete_draft_cards(draft_id)
+    storage.delete_batch(draft_id)
+    storage.update_draft(draft_id, {"sync_jsonb": {}})
 
 
 def submit_draft(
@@ -195,6 +201,11 @@ def remove_from_draft(
             raise _draft_not_found()
         revision = int(draft["revision"]) + 1
         status = draft["status"] if is_manager(scope) else "open"
+        sync = draft["sync_jsonb"] or {}
+        if sync and len(rows) == 1 and not sync.get("gone"):
+            # An empty draft would keep its file as waiting, and nobody would read it again.
+            status = "discarded"
+            _empty(storage, draft_id)
         storage.update_draft(draft_id, {"revision": revision, "status": status})
     return {"draft_id": draft_id, "revision": revision, "status": status}
 

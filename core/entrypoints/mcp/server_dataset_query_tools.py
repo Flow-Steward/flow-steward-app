@@ -160,7 +160,7 @@ def dataset_query_preview(
     sql: _SQL = "",
     parameters: _PARAMETERS | None = None,
     values: _VALUES | None = None,
-    row_limit: Annotated[int, Field(ge=1, le=1000)] = 100,
+    row_limit: Annotated[int, Field(ge=1, le=100)] = 100,
     project_name: str = "",
     query_template_id: _ID = "",
     version: _VERSION | None = None,
@@ -171,7 +171,7 @@ def dataset_query_preview(
     Takes the same arguments as dataset_query_validate. The rows themselves are hidden
     (rows_hidden) unless an administrator allowed sample rows for this dataset. returned_rows
     is what came back; total_rows is set only when that is the whole answer. complete false
-    means there are more rows: total or group in the query, or raise row_limit. query_limit
+    means there may be more rows: total or group in the query. query_limit
     means the query's own LIMIT cut the answer. Never present a preview as the answer to a
     business question: figures come from a workflow run.
     """

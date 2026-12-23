@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocation, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DsAlert, DsPageHeader, PageContainer } from "@/components/shared/design-system";
@@ -49,7 +49,9 @@ export function CardEditor({
   conflict = false,
   draft,
   partOfDraft = false,
+  question,
   onSaved,
+  onUnsaved,
 }: Readonly<{
   base: KnowledgeBaseDetail;
   people: Person[];
@@ -60,6 +62,10 @@ export function CardEditor({
   conflict?: boolean;
   draft?: { id: string; revision: number };
   partOfDraft?: boolean;
+  /** The question without an answer that this card answers. */
+  question?: NewCardState["question"];
+  /** Tells the page whether the form has text that is not saved. */
+  onUnsaved?: (unsaved: boolean) => void;
   /** Runs instead of opening the next page. */
   onSaved?: (action: Action, ids: { draftId?: string; cardId?: string }) => Promise<void> | void;
 }>) {
@@ -83,10 +89,15 @@ export function CardEditor({
     title: t("react.knowledge.leave_title", "Leave without saving?"),
     body: t("react.knowledge.leave_body", "What you changed in this card will be lost."),
   });
-  // The guard has to see the saved state before the page changes.
   useEffect(() => {
-    if (next) ignoreAsyncResult(navigate(next));
-  }, [navigate, next]);
+    onUnsaved?.(dirty);
+    return () => onUnsaved?.(false);
+  }, [dirty, onUnsaved]);
+  // The guard has to see the saved state before the page changes. A saved draft takes its
+  // question along, because only a published card answers it.
+  useEffect(() => {
+    if (next) ignoreAsyncResult(navigate(next, { state: question ? { question } : null }));
+  }, [navigate, next, question]);
 
   const save = useMutation({
     mutationFn: async (action: Action) => {
@@ -108,6 +119,7 @@ export function CardEditor({
       return { action, draftId: saved.draft_id };
     },
     onSuccess: async ({ action, ...ids }: { action: Action; draftId?: string; cardId?: string }) => {
+      if (action === "publish" && question) await forgetQuestion(question.id).catch(() => undefined);
       await onSaved?.(action, ids);
       await queryClient.invalidateQueries({ queryKey: ["knowledge"], refetchType: "none" });
       if (partOfDraft) return;
@@ -160,6 +172,9 @@ export function CardEditor({
       </div>
       <footer className="fs-card-footer fs-knowledge-actions">
         {partOfDraft ? button("draft", t("react.knowledge.save_card", "Save card"), savingLabel, "primary") : null}
+        {partOfDraft || draft ? null : (
+          <Button asChild variant="secondary"><Link to={cardId ? cardPath(base.id, cardId) : basePath(base.id)}>{t("react.knowledge.cancel", "Cancel")}</Link></Button>
+        )}
         {!partOfDraft && publisher ? (
           <>
             {button("draft", t("react.knowledge.save_draft", "Save draft"), savingLabel, "secondary")}
@@ -212,12 +227,9 @@ export function KnowledgeCardEditorPage() {
         base={editor.base}
         cardId={cardId}
         initial={toFormValues(current?.content ?? EMPTY_CARD, editor.base, history.data?.owner_user_id)}
-        onSaved={async () => {
-          // The question is answered; it leaves the list with the card that answers it.
-          if (question) await forgetQuestion(question.id).catch(() => undefined);
-        }}
         people={editor.people}
         published={current ? { revision: current.revision, content: current.content } : null}
+        question={question}
       />
     </PageContainer>
   );

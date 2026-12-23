@@ -178,6 +178,17 @@ def test_the_whole_life_of_the_bases_of_an_extension(database, extensions) -> No
     partners = create_base(database.session, ADMIN, {"name": "Partners", "template": chosen})
     assert partners["starting_categories"] == ["Hotels", "Hotels / Pets"]
 
+    [(own,)] = database.query("SELECT id::text FROM knowledge_cards WHERE base_id = %s", (ours,))
+    setup = card_id_of(GUIDE, "first-setup")
+    linked = {
+        "card_id": own,
+        "title": "No signal",
+        "description": "Our kit works in the garage only.",
+        "relations": [{"kind": "related", "card_id": setup}],
+    }
+    publication.publish_cards(database.session, ADMIN, ours, [linked])
+    links = "SELECT target_card_id::text FROM knowledge_relations WHERE source_card_id = %s"
+
     _workflow(database)
     plan = extensions.preview_extension_uninstall(EXTENSION_ID, scope=ADMIN)
     assert {
@@ -202,8 +213,11 @@ def test_the_whole_life_of_the_bases_of_an_extension(database, extensions) -> No
     # The workflow is still there: it is the company's.
     assert database.query("SELECT 1 FROM registry_workflows WHERE workflow_id = 'nightly'")
 
+    # Our own card still names the publisher's one: installed again, they are linked again.
+    assert database.query(links, (own,)) == []
     _install(extensions, _package())
     assert get_base(database.session, ADMIN, GUIDE)["card_count"] == 2
+    assert database.query(links, (own,)) == [(setup,)]
 
 
 def _workflow(database) -> None:

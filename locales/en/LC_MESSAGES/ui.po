@@ -33181,11 +33181,14 @@ msgstr "current"
 msgid "react.knowledge.delete"
 msgstr "Delete"
 
+msgid "react.knowledge.delete_backups"
+msgstr "Backup files made before this still contain the text. When such a backup is restored, the text is erased again."
+
 msgid "react.knowledge.delete_base"
 msgstr "Delete knowledge base"
 
 msgid "react.knowledge.delete_base_consequence"
-msgstr "All {count} cards, their history and drafts are erased, also from backups that are restored later. To keep the text, export it first."
+msgstr "All its cards are erased (published: {count}), also the unpublished ones, with their history, drafts and documents. To keep the published cards, export them first."
 
 msgid "react.knowledge.delete_base_question"
 msgstr "Delete “{name}”?"
@@ -33194,7 +33197,7 @@ msgid "react.knowledge.delete_card"
 msgstr "Delete card"
 
 msgid "react.knowledge.delete_card_consequence"
-msgstr "The card and its whole history are erased, also from backups that are restored later."
+msgstr "The card is erased with its whole history, also from drafts."
 
 msgid "react.knowledge.delete_card_files"
 msgstr "Delete its documents too, they can hold the same personal data: {names}"
@@ -33370,6 +33373,9 @@ msgstr "This archive is not safe to store."
 msgid "react.knowledge.error_file_version"
 msgstr "Only an administrator adds a newer version of a document."
 
+msgid "react.knowledge.error_filter"
+msgstr "One of the filters cannot be used. Clear the filters and try again."
+
 msgid "react.knowledge.error_import"
 msgstr "This description cannot be read. Choose its folder, or a ZIP file of it."
 
@@ -33391,8 +33397,35 @@ msgstr "Someone changed this kind of link while you were editing. Reload the pag
 msgid "react.knowledge.error_kind_in_use"
 msgstr "Cards, or their older versions, have links of this kind, so it stays. You can stop offering it for new links."
 
+msgid "react.knowledge.error_links"
+msgstr "Someone has already deleted or replaced these links. Reload the page."
+
 msgid "react.knowledge.error_not_recorded"
 msgstr "This read could not be recorded, so it was refused. Try again."
+
+msgid "react.knowledge.error_older"
+msgstr "The file of this draft is older than some published cards. Open the draft and confirm that the file is right."
+
+msgid "react.knowledge.error_owner"
+msgstr "This person has no access to this company any more. Choose another one."
+
+msgid "react.knowledge.error_permission"
+msgstr "Your role does not allow this."
+
+msgid "react.knowledge.error_proposal"
+msgstr "Someone has already decided about this. Reload the page."
+
+msgid "react.knowledge.error_read_only"
+msgstr "This knowledge base comes with an extension, so it cannot be changed here."
+
+msgid "react.knowledge.error_site"
+msgstr "Someone has already deleted this key."
+
+msgid "react.knowledge.error_site_closed"
+msgstr "A website can only read knowledge bases that all employees can read. One you chose was closed meanwhile."
+
+msgid "react.knowledge.error_structure"
+msgstr "This structure is not available any more. Choose another one, or none."
 
 msgid "react.knowledge.error_type"
 msgstr "This type does not exist."
@@ -33558,6 +33591,15 @@ msgstr "Compare these cards. Publishing brings back the older values."
 
 msgid "react.knowledge.file_only_admins"
 msgstr "Let only administrators open it"
+
+msgid "react.knowledge.file_open_consequence"
+msgstr "Everybody who can read this knowledge base will be able to open every version of the document. Who can read it now: {audience}."
+
+msgid "react.knowledge.file_open_detail"
+msgstr "A document often holds more than its cards, for example a purchase price."
+
+msgid "react.knowledge.file_open_question"
+msgstr "Let all readers open “{name}”?"
 
 msgid "react.knowledge.file_open_to_readers"
 msgstr "Let all readers open it"
@@ -34051,6 +34093,9 @@ msgstr "Not valid yet"
 msgid "react.knowledge.notice_review"
 msgstr "Due for review"
 
+msgid "react.knowledge.open_base"
+msgstr "Open the knowledge base"
+
 msgid "react.knowledge.open_card"
 msgstr "Open the card"
 
@@ -34063,11 +34108,26 @@ msgstr "Open the current version"
 msgid "react.knowledge.open_documents"
 msgstr "Open Documents"
 
+msgid "react.knowledge.open_documents_detail"
+msgstr "If others must not open one of them, cancel, and under Documents let only administrators open it."
+
+msgid "react.knowledge.open_documents_too"
+msgstr "Documents that open too: {count}"
+
+msgid "react.knowledge.open_documents_unknown"
+msgstr "Its documents open too, except those only administrators can open."
+
 msgid "react.knowledge.open_draft"
 msgstr "Open the earlier draft"
 
 msgid "react.knowledge.open_linked_list"
 msgstr "Open as a list"
+
+msgid "react.knowledge.open_operators_consequence"
+msgstr "Operators will be able to read all published cards, here and through ChatGPT and Claude."
+
+msgid "react.knowledge.open_operators_question"
+msgstr "Open “{name}” to operators?"
 
 msgid "react.knowledge.open_provider_settings"
 msgstr "Open Chat Models"
@@ -34077,6 +34137,9 @@ msgstr "Open “{name}” to all employees?"
 
 msgid "react.knowledge.open_to_all"
 msgstr "Open to all employees"
+
+msgid "react.knowledge.open_to_operators"
+msgstr "Open to operators"
 
 msgid "react.knowledge.own_connection"
 msgstr "This connection is yours alone. Whoever uses it reads everything you can, including knowledge bases only administrators may open. Colleagues connect with their own Flow Steward accounts."
@@ -34243,6 +34306,12 @@ msgstr "Everyone who can read these knowledge bases will see the new text at onc
 msgid "react.knowledge.publish_selected_question"
 msgstr "Publish {count} drafts?"
 
+msgid "react.knowledge.publish_selected_unpublishes"
+msgstr "Cards that this unpublishes: {count}"
+
+msgid "react.knowledge.publish_selected_unpublishes_detail"
+msgstr "Their records are gone from the source. If the source was only incomplete, do not publish. Open a draft to see which cards these are."
+
 msgid "react.knowledge.publish_version"
 msgstr "Publish this version again"
 
@@ -34386,6 +34455,9 @@ msgstr "It is a newer version of that document (only an administrator adds it)"
 
 msgid "react.knowledge.save"
 msgstr "Save"
+
+msgid "react.knowledge.save_before_deciding"
+msgstr "Save the open card first: this decision changes the draft, and text that is not saved would be lost."
 
 msgid "react.knowledge.save_card"
 msgstr "Save card"
@@ -34711,6 +34783,9 @@ msgstr "The card disappears from search, from lists and from old links at once. 
 msgid "react.knowledge.unpublish_question"
 msgstr "Unpublish “{name}”?"
 
+msgid "react.knowledge.unpublishes"
+msgstr "Unpublishes cards: {count}"
+
 msgid "react.knowledge.untitled"
 msgstr "Untitled"
 
@@ -34833,6 +34908,12 @@ msgstr "Not chosen"
 
 msgid "react.workflows.knowledge_base"
 msgstr "Knowledge base"
+
+msgid "react.workflows.knowledge_base_gone"
+msgstr "Archived or deleted knowledge base"
+
+msgid "react.workflows.knowledge_base_refused"
+msgstr "{name} (may not be used)"
 
 msgid "react.workflows.knowledge_bases"
 msgstr "Knowledge bases"

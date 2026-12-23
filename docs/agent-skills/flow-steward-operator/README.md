@@ -81,7 +81,7 @@ codex plugin marketplace add .
 The CLI has no install command: in an interactive session open `/plugins`,
 choose the `flow-steward-local` marketplace and install `flow-steward-operator`,
 or install it from the Plugins tab of the ChatGPT desktop app. Start a new
-session and find the five skills in its skills listing. To update, replace
+session and find the six skills in its skills listing. To update, replace
 the plugin directory, run
 `codex plugin marketplace upgrade flow-steward-local`; the client runs a cached
 copy, so compare the installed files with the new ones before relying on the
@@ -114,7 +114,7 @@ claude plugin install flow-steward-operator@flow-steward
 claude plugin details flow-steward-operator@flow-steward
 ```
 
-`details` lists the five skills. In a session they appear as
+`details` lists the six skills. In a session they appear as
 `/flow-steward-operator:flow-steward-workflow-authoring` and so on. For one
 session without installing, start the client with
 `claude --plugin-dir /absolute/path/to/flow-steward-operator`; the option also
@@ -158,7 +158,7 @@ its `references/` folder. Do not install the same skill both ways.
 
 ## Check that it works
 
-1. The client lists the five skills.
+1. The client lists the six skills.
 2. The Flow Steward MCP server is connected and its tool list contains the
    tools your token allows, for example `project_list` and `workflow_list`.
 3. Ask: "List my Flow Steward projects and their enabled workflows." The agent

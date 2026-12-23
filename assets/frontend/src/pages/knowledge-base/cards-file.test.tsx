@@ -131,6 +131,25 @@ describe("a file of prepared cards", () => {
     expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
   });
 
+  it("does not let a decision about a type drop text that is not saved", async () => {
+    const user = userEvent.setup();
+    const proposed = { type_id: "t9", name: "Tour", card_count: 1, fields: [field("price", "Price")] };
+    serve({
+      ...pages(draft({ batch: null, card_count: 1, cards: [row(1)], proposals: { relation_kinds: [], types: [proposed] } })),
+      "GET /b1": { ...base, types: [trip([field("cost", "Cost")])] },
+    });
+    open("/knowledge/b1/drafts/d1", "admin");
+    const region = await screen.findByRole("region", { name: "New card type: Tour" });
+    await user.click(within(region).getByRole("combobox", { name: "Or use one you have" }));
+    await user.click(screen.getByRole("option", { name: "Trip" }));
+    expect(within(region).getByRole("button", { name: "Use it instead" })).toBeEnabled();
+    await user.type(screen.getByLabelText("Title"), " XL");
+    expect(within(region).getByRole("button", { name: "Use it instead" })).toBeDisabled();
+    expect(within(region).getByRole("button", { name: "Add this type" })).toBeDisabled();
+    expect(within(region).getByText(/^Save the open card first/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Title")).toHaveValue("Drill 1 XL");
+  });
+
   it("brings a proposed type, which an administrator adds or replaces", async () => {
     const user = userEvent.setup();
     const proposed = { type_id: "t9", name: "Tour", card_count: 2, fields: [field("price", "Price"), field("stars", "Stars")] };

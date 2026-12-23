@@ -26,11 +26,14 @@ class FileStorage(RunStorage):
             (artifact_id, account_id, base_id),
         )
 
-    def drop_file_object(self, artifact_id: str) -> None:
+    def drop_file_object(self, artifact_id: str) -> bool:
         self.cur.execute(
-            "UPDATE knowledge_file_objects SET removing = true WHERE artifact_id = %s",
+            "UPDATE knowledge_file_objects o SET removing = true WHERE o.artifact_id = %s "
+            "AND NOT EXISTS (SELECT 1 FROM knowledge_file_versions v "
+            "WHERE v.artifact_id = o.artifact_id)",
             (artifact_id,),
         )
+        return bool(self.cur.rowcount)
 
     def forget_file_object(self, artifact_id: str) -> None:
         """The storage confirmed the removal. An object with a version is never forgotten."""
@@ -158,7 +161,7 @@ class FileStorage(RunStorage):
             """
             SELECT f.id::text AS id FROM knowledge_files f
              WHERE f.id = ANY(%s::uuid[]) AND (
-                 f.created_by = %s
+                 f.created_by = %s OR %s = ANY(f.sent_by)
                  OR EXISTS (SELECT 1 FROM knowledge_file_uses u
                               JOIN knowledge_cards c ON c.id = u.card_id
                              WHERE u.file_id = f.id AND c.published_revision = u.revision)
@@ -166,9 +169,16 @@ class FileStorage(RunStorage):
                               JOIN knowledge_drafts d ON d.id = u.draft_id
                              WHERE u.file_id = f.id AND d.author = %s))
             """,
-            (sorted(file_ids), author, author),
+            (sorted(file_ids), author, author, author),
         )
         return {row["id"] for row in rows}
+
+    def add_sender(self, file_id: str, author: str) -> None:
+        self.cur.execute(
+            "UPDATE knowledge_files SET sent_by = array_append(sent_by, %s) "
+            "WHERE id = %s AND created_by <> %s AND NOT %s = ANY(sent_by)",
+            (author, file_id, author, author),
+        )
 
     def lock_files(self, file_ids: Collection[str]) -> None:
         self.cur.execute(
@@ -236,6 +246,19 @@ class FileStorage(RunStorage):
                 for card, revision, sources in moved
             ],
         )
+
+    def cards_from_files(self, card_ids: Collection[str]) -> set[str]:
+        rows = self._all(
+            """
+            SELECT DISTINCT u.card_id::text AS id
+              FROM knowledge_file_uses u
+              LEFT JOIN knowledge_cards c ON c.id = u.card_id
+             WHERE u.card_id = ANY(%s::uuid[])
+               AND (u.draft_id IS NOT NULL OR u.revision = c.published_revision)
+            """,
+            (sorted(card_ids),),
+        )
+        return {row["id"] for row in rows}
 
     def delete_file(self, file_id: str) -> None:
         """The file with its versions. Cards keep the name and the place."""

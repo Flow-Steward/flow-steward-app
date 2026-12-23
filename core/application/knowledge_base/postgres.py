@@ -166,6 +166,19 @@ class PostgresKnowledgeStorage(SiteStorage):
 
     def delete_card_from_drafts(self, card_id: str) -> None:
         self.cur.execute("DELETE FROM knowledge_draft_cards WHERE card_id = %s", (card_id,))
+        # A line of a file that could not be read keeps its title too.
+        self.cur.execute(
+            """
+            UPDATE knowledge_batches b
+               SET problems_jsonb = COALESCE((
+                   SELECT jsonb_agg(line.item ORDER BY line.place)
+                     FROM jsonb_array_elements(b.problems_jsonb)
+                          WITH ORDINALITY AS line(item, place)
+                    WHERE line.item ->> 'card_id' IS DISTINCT FROM %s), '[]'::jsonb)
+             WHERE b.problems_jsonb @> jsonb_build_array(jsonb_build_object('card_id', %s::text))
+            """,
+            (card_id, card_id),
+        )
 
     # -- journals ----------------------------------------------------------------------
 
@@ -195,12 +208,18 @@ class PostgresKnowledgeStorage(SiteStorage):
         )
 
     def record_erasure(
-        self, account_id: str, base_id: str, card_id: str | None, actor: str
+        self,
+        account_id: str,
+        base_id: str,
+        actor: str,
+        *,
+        card_id: str | None = None,
+        file_id: str | None = None,
     ) -> None:
         self.cur.execute(
-            "INSERT INTO knowledge_erasures (base_id, card_id, account_id, erased_by) "
-            "VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING",
-            (base_id, card_id, account_id, actor),
+            "INSERT INTO knowledge_erasures (base_id, card_id, file_id, account_id, erased_by) "
+            "VALUES (%s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+            (base_id, card_id, file_id, account_id, actor),
         )
 
     def audit(
@@ -280,8 +299,10 @@ class PostgresKnowledgeStorage(SiteStorage):
             )
             self.add_words(base_id, ids)
 
-    def delete_passages(self, card_id: str) -> None:
-        self.cur.execute("DELETE FROM knowledge_passages WHERE card_id = %s", (card_id,))
+    def delete_passages(self, card_ids: Collection[str]) -> None:
+        self.cur.execute(
+            "DELETE FROM knowledge_passages WHERE card_id = ANY(%s::uuid[])", (sorted(card_ids),)
+        )
 
 
 def postgres_session(get_logger: Callable[[], Any]) -> StorageSession:

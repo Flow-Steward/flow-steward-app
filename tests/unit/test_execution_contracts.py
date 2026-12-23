@@ -92,3 +92,13 @@ def test_terminal_failure_context_preserves_dataset_path_and_correlation() -> No
         "diagnostic_kind": "dataset_query",
         "correlation_id": "corr-dataset-1",
     }
+
+
+def test_terminal_failure_context_keeps_the_reason_of_a_knowledge_step() -> None:
+    failure = {
+        "step_id": "cards",
+        "error_code": "state_reference_missing",
+        "diagnostic_kind": "knowledge_base",
+        "selector": "state.rows",
+    }
+    assert terminal_failure_context({"unresolved_step_failure": failure}) == failure

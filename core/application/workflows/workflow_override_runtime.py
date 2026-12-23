@@ -116,7 +116,7 @@ def validate_explicit_workflow_override(
         and registry.workflows.get_workflow(workflow_id) is None
     ):
         registry.reload_all()
-    validation = validate_workflow_readiness(registry.db_store, workflow_id)
+    validation = validate_workflow_readiness(registry.db_store, workflow_id, starting=True)
     if not validation.get("valid", False):
         issues = [
             str(item.get("message") or "").strip() for item in (validation.get("errors") or [])

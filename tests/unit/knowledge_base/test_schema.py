@@ -5,12 +5,20 @@ from __future__ import annotations
 import csv
 import io
 import re
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from core.application.knowledge_base import draft_saving, drafts, export, publication, removal
+from core.application.knowledge_base import (
+    draft_saving,
+    drafts,
+    export,
+    publication,
+    removal,
+    types,
+)
 from core.application.knowledge_base.bases import create_base
 from core.application.knowledge_base.chunking import card_passages
 from core.application.knowledge_base.queries import (
@@ -165,6 +173,26 @@ def test_only_an_administrator_changes_types(world: World, base: str) -> None:
         assert seen["name"] == "Supplier" and "removed_fields" not in seen
 
 
+def test_only_a_change_that_search_reads_writes_the_search_text_again(
+    world: World, base: str, monkeypatch
+) -> None:
+    fields = [
+        {"key": "city", "label": "City", "kind": "text", "search": True},
+        {"key": "note", "label": "Note", "kind": "text", "search": False, "meaning": False},
+    ]
+    view = create_type(world.session, ADMIN, base, {"name": "Supplier", "fields": fields})
+    written: list[str] = []
+    monkeypatch.setattr(types, "reindex_base", lambda *_a, **more: written.append(more["type_id"]))
+    fields[0] |= {"filter": True, "required": True}
+    fields[1] |= {"label": "Remark"}
+    view = _change(world, base, view, fields=fields)
+    assert written == []
+    fields[0] |= {"label": "Town"}
+    view = _change(world, base, view, fields=fields)
+    _change(world, base, view, name="Partner")
+    assert written == [view["id"]] * 2
+
+
 def test_required_is_asked_when_publishing_and_zero_is_a_value(world: World, base: str) -> None:
     fields = [
         {"label": "Price", "kind": "number", "required": True},
@@ -220,6 +248,16 @@ def test_each_wrong_value_is_named(world: World, base: str) -> None:
     with pytest.raises(ServiceValidationError) as refused:
         draft_saving.save_draft(world.session, OPERATOR, base, [{"entity_type": "Tour"}])
     assert "Types: All" in refused.value.message
+
+
+@pytest.mark.parametrize(
+    "given",
+    ["2026-12-23", "2026-12-23T14:30:00+00:00", "2026-12-23 00:00:00", datetime(2026, 12, 23)],
+)
+def test_a_date_field_takes_the_day_of_a_moment(world: World, base: str, given) -> None:
+    _type(world, base, {"name": "Tour", "fields": [{"label": "Starts", "kind": "date"}]})
+    card_id = _publish(world, base, entity_type="Tour", fields={"starts": given})
+    assert get_card(world.session, VIEWER, base, card_id)["fields"] == {"starts": "2026-12-23"}
 
 
 def test_groups_and_rows_keep_their_fields(world: World, base: str) -> None:

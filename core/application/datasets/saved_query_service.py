@@ -18,11 +18,13 @@ from core.application.datasets.catalog_scope import (
     _template_matches_dataset,
 )
 from core.application.datasets.identifier_repository import _query_template_id
+from core.application.datasets.query_error_reasons import reasons_without_data
 from core.application.datasets.query_versions import (
     VERSION_CONTENT_FIELDS,
     may_approve_queries,
     query_own_limit,
     query_owned_by_extension,
+    query_with_own_limit_at_most,
     require_query_approval,
     rows_may_be_missing,
 )
@@ -44,6 +46,9 @@ DATASET_NOT_FOUND = "Dataset not found"
 QUERY_NOT_FOUND = "Saved query not found"
 #: Dataset metadata: an administrator lets assistants see sample rows of this dataset.
 SAMPLE_ROWS_METADATA_KEY = "assistant_sample_rows"
+
+#: SQL connectors return no more for a short look, whatever is asked for.
+MAX_PREVIEW_ROWS = 100
 
 #: What an answer may tell a caller who does not see rows. Anything a connector adds is
 #: left out until it is known to carry no data.
@@ -258,27 +263,35 @@ class SavedQueries:
         *,
         params: dict[str, Any] | None = None,
         project_id: str | None = None,
-        row_limit: int = 100,
+        row_limit: int = MAX_PREVIEW_ROWS,
     ) -> dict[str, Any]:
         """Check or try a query in its database and say how much of the answer came back."""
-        limit = max(1, min(int(row_limit or 100), 1000))
+        limit = max(1, min(int(row_limit or MAX_PREVIEW_ROWS), MAX_PREVIEW_ROWS))
         started = time.monotonic()
         response = run_saved_query_action(
             self._db,
-            query,
+            query_with_own_limit_at_most(query, limit),
             action_id,
             scope=self._scope,
             params=params or {},
             project_id=project_id,
             row_limit=limit,
         )
+        sees_rows = self._sees_rows(query)
+        if not sees_rows:
+            # A database quotes the data it could not use in its message.
+            response = {
+                "ok": bool(response.get("ok")),
+                "result": response.get("result"),
+                "errors": reasons_without_data(response.get("errors"), query),
+            }
         result = response.get("result")
         if not isinstance(result, dict):
-            return response
+            return response if sees_rows else {**response, "result": {}}
         result = {**result, "duration_ms": int((time.monotonic() - started) * 1000)}
         if action_id == "preview_query" and response.get("ok"):
             result.update(_completeness(query, result, limit))
-        if not self._sees_rows(query):
+        if not sees_rows:
             kept = (*_ROWLESS_RESULT_FIELDS, "duration_ms", *_COMPLETENESS_FIELDS)
             hidden = any(isinstance(result.get(key), list) for key in result if key not in kept)
             result = {key: result[key] for key in kept if key in result}

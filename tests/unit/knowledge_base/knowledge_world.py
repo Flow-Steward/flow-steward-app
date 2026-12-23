@@ -44,6 +44,16 @@ def person(name: str, *, account: str = ACCOUNT, role: str | None = None) -> Sco
     )
 
 
+def token_of(scope: ScopeContext) -> ScopeContext:
+    """The person's own token, with every access to knowledge a token can have."""
+    return scope.model_copy(
+        update={
+            "auth_source": "pat",
+            "token_scopes": frozenset({"read:*", "command:*", "admin:all", "knowledge.publish"}),
+        }
+    )
+
+
 class MemoryStorage:
     def __init__(self) -> None:
         self.t: dict[str, Any] = {
@@ -363,8 +373,9 @@ class MemoryStorage:
             "published_revision": values["revision"],
         }
 
-    def set_published(self, card_id, revision):
-        self.t["cards"][card_id]["published_revision"] = revision
+    def unpublish_cards(self, card_ids):
+        for card_id in card_ids:
+            self.t["cards"][card_id]["published_revision"] = None
 
     def set_owner(self, card_id, user_id):
         self.t["cards"][card_id]["owner_user_id"] = user_id
@@ -404,12 +415,9 @@ class MemoryStorage:
 
     def close_revisions(self, card_ids, snapshot_seq):
         for card_id in card_ids:
-            self.close_revision(card_id, snapshot_seq)
-
-    def close_revision(self, card_id, snapshot_seq):
-        for (owner, _number), row in self.t["revisions"].items():
-            if owner == card_id and row["published_until"] is None:
-                row["published_until"] = snapshot_seq
+            for (owner, _number), row in self.t["revisions"].items():
+                if owner == card_id and row["published_until"] is None:
+                    row["published_until"] = snapshot_seq
 
     def revision(self, card_id, revision):
         return copy.deepcopy(self.t["revisions"].get((card_id, revision)))
@@ -466,6 +474,19 @@ class MemoryStorage:
     def replace_relations(self, account_id, relations, author):
         for card_id, links in relations.items():
             self._replace_relations(card_id, links, author)
+
+    def restore_relations(self, account_id, base_id, card_ids):
+        for card in self.t["cards"].values():
+            if card["base_id"] == base_id or card["published_revision"] is None:
+                continue
+            content = self.t["revisions"][card["id"], card["published_revision"]]["content_jsonb"]
+            known = {(r["source"], r["kind"], r["target"]) for r in self.t["relations"]}
+            for link in content["relations"]:
+                found = (card["id"], link["kind"], link["card_id"])
+                if link["card_id"] in card_ids and found not in known:
+                    self.t["relations"].append(
+                        {"source": found[0], "kind": found[1], "target": found[2], "author": ""}
+                    )
 
     def _replace_relations(self, card_id, relations, author):
         old = {(r["kind"], r["target"]): r for r in self.t["relations"] if r["source"] == card_id}
@@ -651,19 +672,35 @@ class MemoryStorage:
         }
 
     def put_sync_records(self, base_id, workflow_id, sync_set, records):
-        cards = {card for _k, _h, card, _o in records if card}
+        cards = {card for _k, _h, card, _o, _s in records if card}
         self.t["sync_records"] = {
             place: row
             for place, row in self.t["sync_records"].items()
             if row["card_id"] not in cards
         }
-        for key, value, card_id, owned in records:
+        for key, value, card_id, owned, rows_set in records:
             self.t["sync_records"][base_id, workflow_id, sync_set, key] = {
                 "source_hash": value,
                 "card_id": card_id,
                 "owned": owned,
+                "rows_set": rows_set,
                 "gone_at": None,
             }
+
+    def sets_of_files(self, base_id, workflow_id, sync_set):
+        rows = self.t["sync_records"]
+        filled = {
+            (base, workflow, name)
+            for (base, workflow, name, _key), row in rows.items()
+            if self.t["cards"].get(row["card_id"], {}).get("published_revision")
+        }
+        return {
+            key: row["rows_set"]
+            for (base, workflow, name, key), row in rows.items()
+            if (base, workflow, name) == (base_id, workflow_id, sync_set)
+            and row["rows_set"] not in (None, sync_set)
+            and (base, workflow, row["rows_set"]) in filled
+        }
 
     def mark_sync_gone(self, card_ids):
         for row in self.t["sync_records"].values():
@@ -817,8 +854,8 @@ class MemoryStorage:
             None,
         )
 
-    def record_erasure(self, account_id, base_id, card_id, actor):
-        self.t["erasures"].append((base_id, card_id))
+    def record_erasure(self, account_id, base_id, actor, *, card_id=None, file_id=None):
+        self.t["erasures"].append((base_id, card_id, file_id))
 
     def audit(self, *, account_id, command, actor, target, payload):
         self._maybe_fail("audit")
@@ -949,6 +986,7 @@ class MemoryStorage:
 
     def drop_file_object(self, artifact_id):
         self.t["file_objects"][artifact_id] = True
+        return True
 
     def forget_file_object(self, artifact_id):
         self.t["file_objects"].pop(artifact_id, None)
@@ -1027,8 +1065,17 @@ class MemoryStorage:
             for use in self.t["file_uses"]
             if self.t["drafts"].get(use[3], {}).get("author") == author
         }
-        own = {row["file_id"] for row in self.t["files"] if row["created_by"] == author}
+        own = {
+            row["file_id"]
+            for row in self.t["files"]
+            if author in (row["created_by"], *row.get("sent_by", ()))
+        }
         return set(file_ids) & (published | drafted | own)
+
+    def add_sender(self, file_id, author):
+        for row in self.t["files"]:
+            if row["file_id"] == file_id:
+                row.setdefault("sent_by", []).append(author)
 
     def lock_files(self, file_ids):
         pass
@@ -1052,6 +1099,17 @@ class MemoryStorage:
     def move_sources(self, moved):
         for card_id, revision, sources in moved:
             self.t["revisions"][card_id, revision]["content_jsonb"]["sources"] = list(sources)
+
+    def cards_from_files(self, card_ids):
+        return {
+            card
+            for _file, _version, card, holder in self.t["file_uses"]
+            if card in card_ids
+            and (
+                holder in self.t["drafts"]
+                or holder == self.t["cards"].get(card, {}).get("published_revision")
+            )
+        }
 
     def delete_file(self, file_id):
         for row in self.t["files"]:
@@ -1078,8 +1136,9 @@ class MemoryStorage:
         for card_id, revision, passages in cards:
             self.t["passages"][card_id] = [dict(p, revision=revision) for p in passages]
 
-    def delete_passages(self, card_id):
-        self.t["passages"].pop(card_id, None)
+    def delete_passages(self, card_ids):
+        for card_id in card_ids:
+            self.t["passages"].pop(card_id, None)
 
     # files of prepared cards
     def batch(self, draft_id):

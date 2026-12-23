@@ -114,6 +114,20 @@ describe("the documents of a base", () => {
     await waitFor(() => expect(screen.getByText(/already has this document as “price-list.pdf”.*Ask an administrator to close it/)).toBeInTheDocument());
   });
 
+  it("asks before all readers can open a document of administrators", async () => {
+    const user = userEvent.setup();
+    serve({ "GET /b1": base, "GET /b1/files": { ...files, files: [{ ...file, admins_only: true }] }, "PATCH /b1/files/f1": {} });
+    open("/knowledge/b1/files", "admin");
+    await user.click(await screen.findByRole("button", { name: "Actions for gate-enamel.pdf" }));
+    await user.click(screen.getByRole("menuitem", { name: "Let all readers open it" }));
+    const question = await screen.findByRole("alertdialog", { name: "Let all readers open “gate-enamel.pdf”?" });
+    expect(within(question).getByText(/Who can read it now: All employees/)).toBeInTheDocument();
+    expect(sent("PATCH", "/b1/files/f1")).toHaveLength(0);
+    await user.click(within(question).getByRole("button", { name: "Let all readers open it" }));
+    await waitFor(() => expect(sent("PATCH", "/b1/files/f1")).toEqual([{ admins_only: false }]));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  });
+
   it("deletes a document only after naming how many cards it made", async () => {
     const user = userEvent.setup();
     serve({ "GET /b1": base, "GET /b1/files": files, "DELETE /b1/files/f1": {} });

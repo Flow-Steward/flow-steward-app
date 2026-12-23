@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -16,6 +17,10 @@ import pytest
 from psycopg.types.json import Jsonb
 
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
+from core.application.jobs.public_progress_repository import PublicProgressRepository
+from core.application.jobs.public_progress_service import PublicProgressService
+from core.entrypoints.mcp.server_api_client import MCP_TOOL_ROUTES
+from core.infrastructure.db import psycopg_runtime
 from tests._db_env import resolve_test_db_dsn
 from tests.integration._inbound_oauth_world import CSRF, ORIGIN, build_world, oauth_environment
 
@@ -270,6 +275,33 @@ def world(pg_conn, default_account, monkeypatch):
                 store._direct_conn.close()
 
 
+def _progress(*runs: dict[str, str]) -> None:
+    """The public state of a run, as the runtime stores it with every step."""
+    connection = psycopg_runtime.connect(resolve_test_db_dsn())
+    progress = PublicProgressService(PublicProgressRepository(connection))
+    for run in runs:
+        progress.record_transition(
+            job_id=run["job_id"],
+            project_id=run["project_id"],
+            workflow_id=WORKFLOW,
+            job_status="failed",
+            occurred_at=datetime.now(UTC),
+            finished_at=datetime.now(UTC),
+            step={
+                "step_id": "quote",
+                "step_execution_id": run["step_execution_id"],
+                "occurrence": 1,
+                # From the workflow, not from the run.
+                "display_name": "Write the quote",
+                "step_kind": "agent",
+                "status": "failed",
+            },
+            error={"code": "x", "message": SECRET, "category": "contract", "retryable": False},
+        )
+    connection.commit()
+    connection.close()
+
+
 def _leaks(text: str) -> bool:
     return COST in text or SUPPLIER in text
 
@@ -277,7 +309,13 @@ def _leaks(text: str) -> bool:
 def _addresses(app, ids: dict[str, str]) -> tuple[list[tuple[str, str]], list[str]]:
     """Every GET route with the ids of the run in its place, and the routes of one run whose
     other parameter nobody has named here yet."""
-    known = {**ids, "workflow_id": WORKFLOW, "step_id": "quote", "thread_id": ids["job_id"]}
+    known = {
+        **ids,
+        "workflow_id": WORKFLOW,
+        "step_id": "quote",
+        "thread_id": ids["job_id"],
+        "artifact_id": "art_of_no_declared_result",
+    }
     asked, unknown = [], []
     for route in app.routes:
         path = getattr(route, "path", "")
@@ -286,12 +324,65 @@ def _addresses(app, ids: dict[str, str]) -> tuple[list[tuple[str, str]], list[st
         names = re.findall(r"\{(\w+)(?::\w+)?\}", path)
         if all(name in known for name in names):
             asked.append((path, re.sub(r"\{(\w+)(?::\w+)?\}", lambda match: known[match[1]], path)))
-        elif "job_id" in names and not {"artifact_id"} & set(names):
+        elif "job_id" in names:
             unknown.append(path)
     return asked, unknown
 
 
+def _answers(client, addresses: list[tuple[str, str]]) -> dict[str, tuple[int, bool]]:
+    """By route of one run or of what belongs to it: its status, and whether it says that the
+    run is restricted."""
+    answers = {}
+    for path, address in addresses:
+        if re.search(
+            r"\{(job|log|message|event|step_execution|report|attachment|approval)_id", path
+        ):
+            answer = client.get(address, timeout=60)
+            answers[path] = (answer.status_code, "run_restricted" in answer.text)
+    return answers
+
+
+def test_a_route_of_a_restricted_run_answers_or_says_why_not(world) -> None:
+    """Otherwise a route that is broken, or finds nothing, would pass for one that hides."""
+    _progress(world.plain, world.closed)
+    plain, _ = _addresses(world.app, world.plain)
+    closed, unknown = _addresses(world.app, world.closed)
+    assert unknown == [], "say in this test what the other parameter of these routes is"
+    client = world.browser("operator")
+    ordinary, restricted = _answers(client, plain), _answers(client, closed)
+    assert sum(status == 200 for status, _said in ordinary.values()) > 15, ordinary
+    broken = {path: found for path, found in ordinary.items() if found[0] >= 500 or found[1]}
+    assert broken == {}, [client.get(dict(plain)[path]).text for path in broken]
+    wrong = {
+        path: (ordinary[path][0], found[0])
+        for path, found in restricted.items()
+        if found[0] != ordinary[path][0] and found != (403, True)
+    }
+    assert wrong == {}
+    file = "/api/jobs/{job_id}/artifacts/{artifact_id}"
+    assert (ordinary[file][0], restricted[file]) == (404, (403, True))
+
+
+def test_every_tool_of_an_assistant_reads_a_run_from_a_route_that_is_asked_here(world) -> None:
+    asked = {path for path, _address in _addresses(world.app, world.closed)[0]}
+    reading = {
+        route.path
+        for route in MCP_TOOL_ROUTES.values()
+        if route.method == "GET" and "job_id" in route.path
+    }
+    assert len(reading) > 10 and reading <= asked
+    # The one tool that reads a run with a POST.
+    body = {"report_type": "job", "job_id": world.closed["job_id"]}
+    body["project_id"] = world.closed["project_id"]
+    for who in ("operator", "viewer"):
+        answer = world.browser(who).post(
+            "/api/reports/generate", json=body, headers={"X-CSRF-Token": CSRF, "origin": ORIGIN}
+        )
+        assert answer.status_code < 500 and not _leaks(answer.text), answer.text
+
+
 def test_no_route_tells_an_operator_or_a_viewer_what_a_restricted_run_worked_with(world) -> None:
+    _progress(world.closed)
     # The other run holds the same words and everybody may read it.
     for table in _NOT_CASCADED:
         world.sql(f"DELETE FROM {table} WHERE job_id = %s", (world.plain["job_id"],))

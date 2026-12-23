@@ -142,6 +142,30 @@ def test_the_same_name_is_asked_about_and_never_guessed(world, plane, base):
     assert (other["file_id"] != first["file_id"], other["version"]) == (True, 1)
 
 
+def test_who_sends_a_stored_document_may_name_it_on_a_card(world, plane, base):
+    """The document was there, on no published card, and an operator has it too."""
+    stored = add(world, plane, base)
+    source = {"file_id": stored["file_id"]}
+    with pytest.raises(ServiceError):
+        save_draft(world.session, OLEG, base, [card(source)])
+    again = add(world, plane, base, OLEG, name="copy.pdf")
+    assert (again["file_id"], again["repeated"]) == (stored["file_id"], True)
+    assert save_draft(world.session, OLEG, base, [card(source)]).draft_id
+
+
+def test_a_hidden_file_of_the_same_name_is_not_described(world, plane, base):
+    stored = add(world, plane, base)
+    with pytest.raises(ServiceError) as failure:
+        add(world, plane, base, OLEG, body=b"%PDF-1.4 two")
+    assert code(failure) == "knowledge_file_name_exists"
+    assert failure.value.payload["name"] == "gate-enamel.pdf"
+    assert failure.value.payload["can_add_version"] is False
+    assert not {"file_id", "latest_version"} & set(failure.value.payload)
+    assert stored["file_id"] not in str(failure.value.payload)
+    other = add(world, plane, base, OLEG, body=b"%PDF-1.4 two", separate=True)
+    assert other["file_id"] != stored["file_id"]
+
+
 def test_an_operator_adds_a_document_and_no_newer_version(world, plane, base):
     mine = add(world, plane, base, OLEG)
     with pytest.raises(ServiceError) as failure:

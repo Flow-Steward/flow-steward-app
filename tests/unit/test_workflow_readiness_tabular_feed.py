@@ -24,6 +24,7 @@ agent fallback.
 from __future__ import annotations
 
 from contextlib import nullcontext
+from unittest.mock import Mock
 
 import pytest
 
@@ -61,7 +62,7 @@ class FakeDb:
 
     # The knowledge base step looks its bases up in one transaction; it names none here.
     def cursor(self, **_kwargs):
-        return nullcontext()
+        return nullcontext(Mock())
 
     def commit(self):
         """Nothing was written."""

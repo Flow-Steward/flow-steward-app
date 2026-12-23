@@ -116,13 +116,13 @@ def sync_account(conn: Any, account_id: str) -> bool:
         cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (_LOCK,))
         # Read before the links: they may then be newer than the version says, never older.
         version = _version(cur, account_id)
-        links = _links(cur, account_id)
-        digest = hashlib.sha256(json.dumps(links).encode()).hexdigest()
         _enter(cur)
         _ensure_graph(cur)
         built = _built(cur, account_id)
-        if built == [digest, version]:
+        if built[1:] == [version]:
             return False
+        links = _links(cur, account_id)
+        digest = hashlib.sha256(json.dumps(links).encode()).hexdigest()
         if built[:1] == [digest]:
             _cypher(
                 cur,

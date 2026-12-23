@@ -22,7 +22,7 @@ schedule → dataset_query (all cases) → dataset_query (pairs) → save_links 
    the base. `knowledge_list` shows them.
 
 The orders stay in the database. Do not load them as cards: they are personal data of
-customers, and every employee could read them. Only pairs of cards are stored.
+customers, and everybody who may read the base could read them. Only pairs of cards are stored.
 
 ## 2. Two queries
 

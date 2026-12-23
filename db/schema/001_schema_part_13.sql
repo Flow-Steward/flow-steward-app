@@ -291,18 +291,22 @@ CREATE TABLE public.knowledge_list_snapshots (
 CREATE INDEX idx_knowledge_list_snapshots_base ON public.knowledge_list_snapshots (base_id, expires_at);
 CREATE INDEX idx_knowledge_list_snapshots_expiry ON public.knowledge_list_snapshots (expires_at);
 
--- What was erased, by ID. Applied again after a backup is restored, so there is no
--- foreign key: the erased base or card is gone.
+-- What was erased, by ID: a card, a file or, without either, the whole base. Applied again
+-- after a backup is restored, so there is no foreign key: what was erased is gone.
 CREATE TABLE public.knowledge_erasures (
     base_id uuid NOT NULL,
     card_id uuid,
     account_id uuid NOT NULL,
     erased_by text DEFAULT ''::text NOT NULL,
-    erased_at timestamp with time zone DEFAULT now() NOT NULL
+    erased_at timestamp with time zone DEFAULT now() NOT NULL,
+    file_id uuid
 );
 
 CREATE UNIQUE INDEX ux_knowledge_erasures_target
-    ON public.knowledge_erasures (base_id, COALESCE(card_id, '00000000-0000-0000-0000-000000000000'::uuid));
+    ON public.knowledge_erasures (
+        base_id,
+        COALESCE(card_id, '00000000-0000-0000-0000-000000000000'::uuid),
+        COALESCE(file_id, '00000000-0000-0000-0000-000000000000'::uuid));
 
 -- The searchable text of the published revision of each card, cut into passages.
 -- Written with the publication; the vector is added later, in the background.
@@ -446,7 +450,9 @@ CREATE TABLE public.knowledge_files (
     admins_only boolean DEFAULT false NOT NULL,
     latest_version integer DEFAULT 1 NOT NULL CHECK (latest_version > 0),
     created_by text DEFAULT ''::text NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    -- Who sent the same content again: they have the document, so they may name it on a card.
+    sent_by text[] DEFAULT '{}'::text[] NOT NULL
 );
 
 CREATE INDEX idx_knowledge_files_base ON public.knowledge_files (base_id, name);
@@ -529,6 +535,8 @@ CREATE TABLE public.knowledge_sync_records (
     -- The card was unpublished because the record was gone, not by a person.
     gone_at timestamp with time zone,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    -- For a file: the set of its rows. When the file is gone, another may continue their cards.
+    rows_set text,
     PRIMARY KEY (base_id, workflow_id, sync_set, record_key)
 );
 

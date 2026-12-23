@@ -640,7 +640,7 @@ class TestGraphBuilderWithMockRegistry:
             SimpleNamespace(workflow_id="draft_legacy_workflow", enabled=True),
         ]
 
-        def _workflow_validation(_db, workflow_id):
+        def _workflow_validation(_db, workflow_id, *, starting):
             if workflow_id == "draft_legacy_workflow":
                 return {
                     "valid": False,
@@ -664,7 +664,9 @@ class TestGraphBuilderWithMockRegistry:
             )
 
         assert errors == []
-        validate_workflow.assert_called_once_with(registry.db_store, "selected_workflow")
+        validate_workflow.assert_called_once_with(
+            registry.db_store, "selected_workflow", starting=True
+        )
 
     def test_step_test_graph_validation_ignores_unrelated_step_issue(self):
         from core.application.orchestration.graph.builder import _validate_graph_contracts

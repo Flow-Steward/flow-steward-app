@@ -39,6 +39,8 @@ from core.application.workflows.workflow_portability import WorkflowPortabilityS
 MAX_RESULTS = 50
 DISCOVERY_CANDIDATE_LIMIT = 100
 MAX_QUERY_LENGTH = 2000
+#: Bases shown with the results of a search in several kinds.
+MAX_ADDED_BASES = 3
 CATALOG_KINDS = frozenset({"workflow", "agent", "skill", "tool", "dataset", "knowledge_base"})
 
 
@@ -172,7 +174,7 @@ class WorkflowAuthoringCatalog:
             project_id=project_id,
             candidate_limit=DISCOVERY_CANDIDATE_LIMIT,
         )
-        capabilities = self._knowledge_bases(resolved) if "knowledge_base" in selected else []
+        capabilities: list[dict[str, Any]] = []
         for candidate in discovered["candidates"][:DISCOVERY_CANDIDATE_LIMIT]:
             if len(capabilities) >= limit:
                 break
@@ -197,11 +199,20 @@ class WorkflowAuthoringCatalog:
                     "metadata": self._public_metadata(row),
                 }
             )
+        # A base is not found by the words of a request, so it says nothing about a match and
+        # leaves the room to what was found, unless only bases are asked for.
+        only_bases = selected == {"knowledge_base"}
+        matched = bool(capabilities)
+        if "knowledge_base" in selected:
+            room = limit if only_bases else min(limit - len(capabilities), MAX_ADDED_BASES)
+            bases = self._knowledge_bases(resolved)[:room]
+            capabilities += bases
+            matched = matched or (only_bases and bool(bases))
         status = dict(discovered.get("workflow_knowledge") or {})
         status.pop("error", None)
         return {
-            "capabilities": capabilities[:limit],
-            "no_match": not capabilities,
+            "capabilities": capabilities,
+            "no_match": not matched,
             "workflow_knowledge": status,
         }
 

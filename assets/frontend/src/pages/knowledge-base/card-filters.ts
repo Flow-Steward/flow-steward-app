@@ -91,8 +91,7 @@ export function filterRequest(fields: readonly DsFilterField[], values: FilterVa
   for (const field of fields) {
     const value = values[field.key];
     if (!value) continue;
-    const name = field.key === "owner" ? "owner_user_id" : field.key;
-    request[name] = field.multiple ? value.split(",").filter(Boolean).map(decodeURIComponent) : value;
+    request[field.key] = field.multiple ? value.split(",").filter(Boolean).map(decodeURIComponent) : value;
   }
   return request;
 }

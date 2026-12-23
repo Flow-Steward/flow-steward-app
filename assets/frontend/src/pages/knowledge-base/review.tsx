@@ -3,8 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router";
 
 import { ConfirmActionDialog } from "@/components/shared/confirm-action-dialog";
-import { DsAlert, DsDialog, DsSelect, DsTable, type DsTableColumn } from "@/components/shared/design-system";
+import { DsAlert, DsBadge, DsDialog, DsSelect, DsTable, type DsTableColumn } from "@/components/shared/design-system";
 import { Button } from "@/components/ui/button";
+import type { I18nContextValue } from "@/lib/i18n/context";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { formatUserDateTime, useUserTimezone } from "@/lib/time/user-timezone";
 import { ignoreAsyncResult } from "@/lib/utils/async";
@@ -25,6 +26,14 @@ import { authorName, basePath, cardPath, draftPath, errorText } from "@/pages/kn
 /** What opens the editor for a question the base could not answer. */
 export type NewCardState = { question?: { id: string; text: string } };
 
+function draftTitle(draft: DraftSummary, t: I18nContextValue["t"]): string {
+  if (draft.card_count > 1) return t("react.knowledge.first_and_more", "{title} and {count} more", { title: draft.first_title, count: draft.card_count - 1 });
+  if (draft.first_title) return draft.first_title;
+  return draft.gone_count && !draft.card_count
+    ? t("react.knowledge.gone_in_source", "Gone from the source ({count})", { count: draft.gone_count })
+    : t("react.knowledge.untitled", "Untitled");
+}
+
 /** Drafts sent for review. It is on the page only while something waits. */
 function WaitingDrafts({ drafts }: Readonly<{ drafts: DraftSummary[] }>) {
   const { t } = useI18n();
@@ -33,6 +42,7 @@ function WaitingDrafts({ drafts }: Readonly<{ drafts: DraftSummary[] }>) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [asking, setAsking] = useState(false);
   const chosen = drafts.filter((draft) => selected.has(draft.id));
+  const unpublished = chosen.reduce((sum, draft) => sum + (draft.gone_count ?? 0), 0);
   const publish = useMutation({
     mutationFn: async () => {
       const failed: { title: string; reason: string }[] = [];
@@ -40,7 +50,7 @@ function WaitingDrafts({ drafts }: Readonly<{ drafts: DraftSummary[] }>) {
         try {
           await publishDraft(draft.base_id, draft.id, draft.revision);
         } catch (error) {
-          failed.push({ title: draft.first_title, reason: errorText(error, t) });
+          failed.push({ title: draftTitle(draft, t), reason: errorText(error, t) });
         }
       }
       return failed;
@@ -56,13 +66,10 @@ function WaitingDrafts({ drafts }: Readonly<{ drafts: DraftSummary[] }>) {
       key: "title",
       header: t("react.knowledge.draft", "Draft"),
       cell: (draft) => (
-        <Link className="fs-link" to={draftPath(draft.base_id, draft.id)}>
-          {draft.card_count > 1
-            ? t("react.knowledge.first_and_more", "{title} and {count} more", { title: draft.first_title, count: draft.card_count - 1 })
-            : draft.first_title || (draft.gone_count
-              ? t("react.knowledge.gone_in_source", "Gone from the source ({count})", { count: draft.gone_count })
-              : t("react.knowledge.untitled", "Untitled"))}
-        </Link>
+        <span className="fs-knowledge-badges">
+          <Link className="fs-link" to={draftPath(draft.base_id, draft.id)}>{draftTitle(draft, t)}</Link>
+          {draft.gone_count ? <DsBadge tone="orange">{t("react.knowledge.unpublishes", "Unpublishes cards: {count}", { count: draft.gone_count })}</DsBadge> : null}
+        </span>
       ),
     },
     { key: "base", header: t("react.knowledge.base", "Knowledge base"), cell: (draft) => draft.base_name },
@@ -85,7 +92,7 @@ function WaitingDrafts({ drafts }: Readonly<{ drafts: DraftSummary[] }>) {
         rows={drafts}
         selectable
         selectedKeys={selected}
-        selectionLabel={(draft) => t("react.knowledge.select", "Select {name}", { name: draft.first_title })}
+        selectionLabel={(draft) => t("react.knowledge.select", "Select {name}", { name: draftTitle(draft, t) })}
       />
       {chosen.length ? (
         <footer className="fs-card-footer">
@@ -103,14 +110,20 @@ function WaitingDrafts({ drafts }: Readonly<{ drafts: DraftSummary[] }>) {
         consequence={t("react.knowledge.publish_selected_consequence", "Everyone who can read these knowledge bases will see the new text at once.")}
         eyebrow={t("react.knowledge.title", "Company knowledge")}
         irreversible={false}
-        objects={chosen.map((draft) => draft.first_title)}
+        objects={chosen.map((draft) => draftTitle(draft, t))}
         onCancel={() => setAsking(false)}
         onConfirm={() => publish.mutate()}
         open={asking}
         pending={publish.isPending}
         pendingLabel={t("react.knowledge.publishing", "Publishing…")}
         title={t("react.knowledge.publish_selected_question", "Publish {count} drafts?", { count: chosen.length })}
-      />
+      >
+        {unpublished ? (
+          <DsAlert title={t("react.knowledge.publish_selected_unpublishes", "Cards that this unpublishes: {count}", { count: unpublished })} tone="warning">
+            {t("react.knowledge.publish_selected_unpublishes_detail", "Their records are gone from the source. If the source was only incomplete, do not publish. Open a draft to see which cards these are.")}
+          </DsAlert>
+        ) : null}
+      </ConfirmActionDialog>
     </article>
   );
 }
@@ -123,15 +136,18 @@ function ReportedErrors({ reports }: Readonly<{ reports: CardReport[] }>) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["knowledge", "review"] }),
   });
   const title = t("react.knowledge.reports", "Reported errors ({count})", { count: reports.length });
-  const columns: DsTableColumn<CardReport>[] = [
-    { key: "card", header: t("react.knowledge.card", "Card"), cell: (report) => <Link className="fs-link" to={cardPath(report.base_id, report.card_id)}>{report.title}</Link> },
-    { key: "message", header: t("react.knowledge.what_is_wrong", "What is wrong"), cell: (report) => report.message },
-    { key: "by", header: t("react.knowledge.reported_by", "Reported by"), cell: (report) => report.reported_by },
+  // "Resolved" closes every report of a card, so all of them are in one row.
+  const byCard = new Map<string, CardReport[]>();
+  reports.forEach((report) => byCard.set(report.card_id, [...(byCard.get(report.card_id) ?? []), report]));
+  const columns: DsTableColumn<CardReport[]>[] = [
+    { key: "card", header: t("react.knowledge.card", "Card"), cell: ([report]) => <Link className="fs-link" to={cardPath(report.base_id, report.card_id)}>{report.title}</Link> },
+    { key: "message", header: t("react.knowledge.what_is_wrong", "What is wrong"), cell: (row) => row.map((report) => <div key={report.id}>{report.message}</div>) },
+    { key: "by", header: t("react.knowledge.reported_by", "Reported by"), cell: (row) => [...new Set(row.map((report) => report.reported_by))].join(", ") },
     {
       key: "actions",
       header: "",
       ariaLabel: t("react.knowledge.actions", "Actions"),
-      cell: (report) => (
+      cell: ([report]) => (
         <Button disabled={resolve.isPending} onClick={() => resolve.mutate(report)} size="sm" type="button" variant="secondary">
           {t("react.knowledge.resolved", "Resolved")}
         </Button>
@@ -141,7 +157,8 @@ function ReportedErrors({ reports }: Readonly<{ reports: CardReport[] }>) {
   return (
     <article className="fs-card fs-table-card fs-knowledge-table">
       <header className="fs-card-header"><h2 className="fs-card-title">{title}</h2></header>
-      <DsTable ariaLabel={title} columns={columns} rowKey={(report) => report.id} rows={reports} />
+      <DsTable ariaLabel={title} columns={columns} rowKey={([report]) => report.card_id} rows={[...byCard.values()]} />
+      {resolve.isError ? <DsAlert title={errorText(resolve.error, t)} tone="danger" /> : null}
     </article>
   );
 }

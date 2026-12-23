@@ -27,7 +27,7 @@ export function WorkflowAccessDialog({ base, onClose, onSaved }: Readonly<{ base
   const stopped = workflows.filter((item) => (item.reads && !read && base.workflow_read) || (item.updates && !update && base.workflow_update));
   const names = (items: WorkflowUse[]) => (
     <ul className="fs-knowledge-rows">
-      {items.map((item) => <li key={item.workflow_id}><Link to={`/workflows/${encodeURIComponent(item.workflow_id)}`}>{item.name}</Link></li>)}
+      {items.map((item) => <li key={item.workflow_id}><Link className="fs-link" to={`/registry/workflows/${encodeURIComponent(item.workflow_id)}`}>{item.name}</Link></li>)}
     </ul>
   );
   return (

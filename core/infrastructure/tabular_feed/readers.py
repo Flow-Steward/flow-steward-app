@@ -23,6 +23,8 @@ from core.infrastructure.tabular_feed.constants import (
 )
 
 DEFAULT_XLSX_BATCH_ROWS = 5_000
+#: The row of the sheet, given with ``row_numbers`` in the options of a read.
+ROW_NUMBER_COLUMN = "_row"
 
 
 def _decode_feed(body: bytes, encoding: str = "") -> tuple[str, str]:
@@ -243,10 +245,13 @@ def _dataframe_from_artifact_path(
                 next(rows_iter, None)
             raw_headers = list(next(rows_iter, []) or [])
             headers, warnings = _dedupe_headers([_text(item) for item in raw_headers])
+            numbered = options.get("row_numbers") is True
+            if numbered and ROW_NUMBER_COLUMN in headers:
+                raise FeedReadError(f"The sheet has a column {ROW_NUMBER_COLUMN} of its own")
             parquet_paths: list[str] = []
             batch: list[dict[str, Any]] = []
             row_count = 0
-            for values in rows_iter:
+            for number, values in enumerate(rows_iter, start=header_row + 1):
                 row = {
                     headers[index]: _xlsx_value(value)
                     for index, value in enumerate(values[: len(headers)])
@@ -255,6 +260,9 @@ def _dataframe_from_artifact_path(
                     continue
                 if row_count >= max_rows:
                     raise OverflowError("too_many_rows")
+                if numbered:
+                    # Empty rows are left out, so the place in the list is not the row.
+                    row[ROW_NUMBER_COLUMN] = number
                 batch.append(row)
                 row_count += 1
                 if len(batch) >= batch_rows:

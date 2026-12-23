@@ -308,7 +308,7 @@ def _validate_graph_contracts(
         workflow_id = str(getattr(workflow, "workflow_id", "") or "").strip()
         if not workflow_id:
             continue
-        validation = validate_workflow_readiness(db, workflow_id)
+        validation = validate_workflow_readiness(db, workflow_id, starting=True)
         if step_target is not None:
             from core.application.registry.active_workflow_dependencies import (
                 workflow_registry_tool_issues,

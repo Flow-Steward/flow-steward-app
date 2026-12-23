@@ -32128,6 +32128,9 @@ msgstr ""
 msgid "react.knowledge.delete"
 msgstr ""
 
+msgid "react.knowledge.delete_backups"
+msgstr ""
+
 msgid "react.knowledge.delete_base"
 msgstr ""
 
@@ -32317,6 +32320,9 @@ msgstr ""
 msgid "react.knowledge.error_file_version"
 msgstr ""
 
+msgid "react.knowledge.error_filter"
+msgstr ""
+
 msgid "react.knowledge.error_import"
 msgstr ""
 
@@ -32338,7 +32344,34 @@ msgstr ""
 msgid "react.knowledge.error_kind_in_use"
 msgstr ""
 
+msgid "react.knowledge.error_links"
+msgstr ""
+
 msgid "react.knowledge.error_not_recorded"
+msgstr ""
+
+msgid "react.knowledge.error_older"
+msgstr ""
+
+msgid "react.knowledge.error_owner"
+msgstr ""
+
+msgid "react.knowledge.error_permission"
+msgstr ""
+
+msgid "react.knowledge.error_proposal"
+msgstr ""
+
+msgid "react.knowledge.error_read_only"
+msgstr ""
+
+msgid "react.knowledge.error_site"
+msgstr ""
+
+msgid "react.knowledge.error_site_closed"
+msgstr ""
+
+msgid "react.knowledge.error_structure"
 msgstr ""
 
 msgid "react.knowledge.error_type"
@@ -32504,6 +32537,15 @@ msgid "react.knowledge.file_older_detail"
 msgstr ""
 
 msgid "react.knowledge.file_only_admins"
+msgstr ""
+
+msgid "react.knowledge.file_open_consequence"
+msgstr ""
+
+msgid "react.knowledge.file_open_detail"
+msgstr ""
+
+msgid "react.knowledge.file_open_question"
 msgstr ""
 
 msgid "react.knowledge.file_open_to_readers"
@@ -32998,6 +33040,9 @@ msgstr ""
 msgid "react.knowledge.notice_review"
 msgstr ""
 
+msgid "react.knowledge.open_base"
+msgstr ""
+
 msgid "react.knowledge.open_card"
 msgstr ""
 
@@ -33010,10 +33055,25 @@ msgstr ""
 msgid "react.knowledge.open_documents"
 msgstr ""
 
+msgid "react.knowledge.open_documents_detail"
+msgstr ""
+
+msgid "react.knowledge.open_documents_too"
+msgstr ""
+
+msgid "react.knowledge.open_documents_unknown"
+msgstr ""
+
 msgid "react.knowledge.open_draft"
 msgstr ""
 
 msgid "react.knowledge.open_linked_list"
+msgstr ""
+
+msgid "react.knowledge.open_operators_consequence"
+msgstr ""
+
+msgid "react.knowledge.open_operators_question"
 msgstr ""
 
 msgid "react.knowledge.open_provider_settings"
@@ -33023,6 +33083,9 @@ msgid "react.knowledge.open_question"
 msgstr ""
 
 msgid "react.knowledge.open_to_all"
+msgstr ""
+
+msgid "react.knowledge.open_to_operators"
 msgstr ""
 
 msgid "react.knowledge.own_connection"
@@ -33190,6 +33253,12 @@ msgstr ""
 msgid "react.knowledge.publish_selected_question"
 msgstr ""
 
+msgid "react.knowledge.publish_selected_unpublishes"
+msgstr ""
+
+msgid "react.knowledge.publish_selected_unpublishes_detail"
+msgstr ""
+
 msgid "react.knowledge.publish_version"
 msgstr ""
 
@@ -33332,6 +33401,9 @@ msgid "react.knowledge.same_name_version_admin"
 msgstr ""
 
 msgid "react.knowledge.save"
+msgstr ""
+
+msgid "react.knowledge.save_before_deciding"
 msgstr ""
 
 msgid "react.knowledge.save_card"
@@ -33658,6 +33730,9 @@ msgstr ""
 msgid "react.knowledge.unpublish_question"
 msgstr ""
 
+msgid "react.knowledge.unpublishes"
+msgstr ""
+
 msgid "react.knowledge.untitled"
 msgstr ""
 
@@ -33779,6 +33854,12 @@ msgid "react.workflows.knowledge_any_type"
 msgstr ""
 
 msgid "react.workflows.knowledge_base"
+msgstr ""
+
+msgid "react.workflows.knowledge_base_gone"
+msgstr ""
+
+msgid "react.workflows.knowledge_base_refused"
 msgstr ""
 
 msgid "react.workflows.knowledge_bases"

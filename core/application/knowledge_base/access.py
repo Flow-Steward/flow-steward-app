@@ -122,6 +122,18 @@ def _refuse(message: str, code: str) -> ServiceForbiddenError:
     return ServiceForbiddenError(message, payload={"error": message, "code": code})
 
 
+def require_browser(scope: ScopeContext, code: str) -> None:
+    """Refuse a credential of an assistant or a program, whatever access it was given: a
+    person decides this and sees what it changes."""
+    if is_token_scoped_principal(scope):
+        raise _refuse("Only an administrator can change this, in the browser", code)
+
+
+def opens_to_more(current: Audience, wanted: Audience) -> bool:
+    """Whether people who cannot read the base now could read it afterwards."""
+    return role_level(_LOWEST_READER[wanted]) < role_level(_LOWEST_READER[current])
+
+
 def _not_found() -> ServiceNotFoundError:
     return ServiceNotFoundError(
         BASE_NOT_FOUND, payload={"error": BASE_NOT_FOUND, "code": "knowledge_base_not_found"}
@@ -320,8 +332,10 @@ __all__ = [
     "BaseAccess",
     "authorize",
     "holds",
+    "opens_to_more",
     "owner_can_read",
     "readable_audiences",
+    "require_browser",
     "require_knowledge_principal",
     "require_permission",
 ]

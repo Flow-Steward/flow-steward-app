@@ -18,8 +18,19 @@ from core.application.knowledge_base.types import create_type
 from core.application.knowledge_base.workflow_access import change_workflow_access
 from core.application.orchestration import knowledge_base_step_runtime as runtime
 from tests.integration._knowledge_world import knowledge_database
+from tests.integration.test_knowledge_workflows_postgres import _job, project  # noqa: F401
 from tests.unit.knowledge_base.knowledge_world import ACCOUNT, person
 from tests.unit.knowledge_base.test_sync import COLUMNS, Source, hotel
+
+# The same stories with real tables; ``source`` is the one of this module.
+from tests.unit.knowledge_base.test_sync_originals import (  # noqa: F401
+    prices,
+    test_a_card_withdrawn_while_it_waited_does_not_come_back,
+    test_a_file_with_the_same_rows_moves_all_references_and_publishes_nothing,
+    test_a_list_that_replaces_a_file_that_is_gone_continues_its_cards,
+    test_a_record_that_comes_back_changed_keeps_what_people_added,
+    test_an_unchanged_row_names_the_newer_file_without_a_new_revision,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -33,10 +44,9 @@ def database():
 
 
 @pytest.fixture
-def source(database, monkeypatch) -> Source:
-    [(project,)] = database.query("SELECT gen_random_uuid()::text")
+def source(database, project, monkeypatch) -> Source:  # noqa: F811
     job = {
-        "id": "10000000-0000-0000-0000-00000000000a",
+        "id": _job(database, project),
         "account_id": ACCOUNT,
         "project_id": project,
         "selected_workflow": "nightly",
@@ -62,6 +72,7 @@ def source(database, monkeypatch) -> Source:
     change_workflow_access(database.session, ADMIN, base, read=False, update=True)
     yield Source(SimpleNamespace(session=database.session, job=job), base)
     database.query("DELETE FROM knowledge_bases")
+    database.query("DELETE FROM jobs")
     database.query("DELETE FROM registry_workflows")
 
 
@@ -79,13 +90,13 @@ def test_a_thousand_records_then_ten_changes_and_five_deletions(database, source
     assert source.described == list(range(1, 11))
     assert (done["counts"]["changed"], done["counts"]["unpublished"]) == (10, 5)
     assert source.run()["status"] == "nothing"
-    prices = database.query(
+    highest = database.query(
         "SELECT (r.fields_jsonb ->> 'price')::numeric FROM knowledge_cards c "
         "JOIN knowledge_card_revisions r ON r.card_id = c.id AND r.revision = c.published_revision "
         "WHERE c.base_id = %s ORDER BY 1 DESC LIMIT 2",
         (source.base,),
     )
-    assert [int(price) for (price,) in prices] == [1075, 1074]
+    assert [int(price) for (price,) in highest] == [1075, 1074]
     found = search(database.session, ADMIN, "Hotel 998", embed=OFF, base_ids=[source.base])
     assert "Hotel 998" not in [row["title"] for row in found["results"]]
     assert database.query("SELECT count(*) FROM knowledge_sync_records WHERE gone_at IS NOT NULL")[

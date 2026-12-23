@@ -266,6 +266,10 @@ REQUIRED_RUNTIME_COLUMNS: tuple[tuple[str, str], ...] = (
     ("scheduled_jobs", "name"),
     # Queue-delivery counts read these instead of jobs.meta
     # (migration 20261203120000).
+    ("knowledge_erasures", "file_id"),
+    ("knowledge_files", "sent_by"),
+    ("knowledge_sync_records", "rows_set"),
+    ("jobs", "restricted"),
     ("jobs", "meta_queue_delivery_state"),
     ("jobs", "meta_queue_delivery_succeeded"),
     # Resume claims and queue attention ordering (migration 20261204180000).

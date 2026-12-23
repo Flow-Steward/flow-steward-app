@@ -282,15 +282,34 @@ def _everything(database) -> str:
 def test_erasure_leaves_no_content_and_survives_a_restore(database, base: str) -> None:
     card_id = _publish(database, base, title="Quartz-7731")
     _publish(database, base, title="Other", relations=[{"kind": "related", "card_id": card_id}])
-    draft_saving.save_draft(
+    draft = draft_saving.save_draft(
         database.session, OPERATOR, base, [{"card_id": card_id, "title": "Quartz-7731 draft"}]
     )
+    # A line of a file that could not be read, and the words people may misspell.
+    lines = [
+        {"line": 1, "card_id": card_id, "card_key": "q", "title": "Quartz-7731", "errors": []},
+        {"line": 2, "card_id": None, "card_key": "o", "title": "Another", "errors": []},
+    ]
+
+    def bring_back(conn) -> None:
+        conn.execute(
+            "INSERT INTO knowledge_batches (draft_id, problems_jsonb) VALUES (%s, %s) "
+            "ON CONFLICT (draft_id) DO UPDATE SET problems_jsonb = EXCLUDED.problems_jsonb",
+            (draft.draft_id, psycopg.types.json.Jsonb(lines)),
+        )
+        conn.execute(
+            "INSERT INTO knowledge_words (base_id, word) VALUES (%s, 'quartzite')", (base,)
+        )
+
+    with psycopg.connect(database.dsn) as conn:
+        bring_back(conn)
     copied = {
         table: database.query(f"SELECT to_jsonb(t) FROM {table} t WHERE {column} = %s", (card_id,))
         for table, column in (("knowledge_cards", "id"), ("knowledge_card_revisions", "card_id"))
     }
     removal.erase_card(database.session, ADMIN, base, card_id)
-    assert "Quartz-7731" not in _everything(database)
+    left = _everything(database)
+    assert "Quartz-7731" not in left and "quartzite" not in left and "Another" in left
 
     # An older backup brings the rows back; the restore erases them again.
     with psycopg.connect(database.dsn) as conn:
@@ -300,6 +319,7 @@ def test_erasure_leaves_no_content_and_survives_a_restore(database, base: str) -
                     f"INSERT INTO {table} SELECT * FROM jsonb_populate_record(NULL::{table}, %s)",
                     (psycopg.types.json.Jsonb(row),),
                 )
+        bring_back(conn)
         assert conn.execute("SELECT 1 FROM knowledge_cards WHERE id = %s", (card_id,)).fetchone()
         conn.execute("CREATE TEMP TABLE erased AS SELECT * FROM knowledge_erasures")
         conn.execute(
@@ -307,7 +327,8 @@ def test_erasure_leaves_no_content_and_survives_a_restore(database, base: str) -
                 encoding="utf-8"
             )
         )
-    assert "Quartz-7731" not in _everything(database)
+    left = _everything(database)
+    assert "Quartz-7731" not in left and "quartzite" not in left and "Another" in left
     assert get_base(database.session, ADMIN, base)["card_count"] == 1
 
 

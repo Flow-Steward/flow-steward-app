@@ -30,13 +30,16 @@ from core.application.knowledge_base.models import (
 )
 from core.application.knowledge_base.run_access import RunScope
 from core.application.knowledge_base.storage import KnowledgeStorage, Row, StorageSession
-from core.application.knowledge_base.sync_records import remember
+from core.application.knowledge_base.sync_originals import move_originals, with_newer
+from core.application.knowledge_base.sync_records import remember, withdrawn_by_person
 
 MAX_RECORD_KEY = 500
 #: More missing records than this, in percent of the set, look like a broken source. The
 #: draft then waits for an administrator.
 MAX_GONE_PERCENT = 20
 VIA = "workflow"
+#: The column with the row of the sheet, which a table step adds when it is asked to.
+ROW_NUMBER = "_row"
 
 
 def _refuse(
@@ -47,7 +50,9 @@ def _refuse(
 
 def source_hash(record: Mapping[str, Any], columns: Sequence[str] = ()) -> str:
     """Whether a record changed in its system, by the whole row or by the named columns."""
-    values = {name: record.get(name) for name in columns} if columns else dict(record)
+    # A row that only moved in its sheet is the same record.
+    names = columns or [name for name in record if name != ROW_NUMBER]
+    values = {name: record.get(name) for name in names}
     text = json.dumps(values, sort_keys=True, ensure_ascii=False, default=str)
     return hashlib.sha256(text.encode()).hexdigest()
 
@@ -122,16 +127,26 @@ def _waiting(drafts: Sequence[Row], sync_set: str) -> dict[str, dict[str, Any]]:
 
 
 def _state(known: Row | None, waits: Mapping[str, Any] | None, now: str) -> str:
+    if known is not None and withdrawn_by_person(known):
+        # The source does not bring the card back, also not in a draft that was waiting.
+        return "withdrawn"
     if waits:
         return "waiting" if waits["hash"] == now else "changed"
     if known is None:
         return "new"
-    if known["card_id"] and known["published_revision"] is None and not known["gone_at"]:
-        # A person withdrew this card. The source does not bring it back.
-        return "withdrawn"
     if known["source_hash"] != now:
         return "changed"
     return "returned" if known["gone_at"] and not known["published_revision"] else "unchanged"
+
+
+def _whole_numbers(record: Mapping[str, Any]) -> dict[str, Any]:
+    """Those of a row's values that can be its row or page in a file."""
+    return {
+        name: value
+        for name, value in record.items()
+        if (isinstance(value, int) and not isinstance(value, bool))
+        or (isinstance(value, str) and value.isdecimal() and len(value) <= 7)
+    }
 
 
 def compare(
@@ -186,12 +201,18 @@ def compare(
         open_base(storage, scope, base_id, Action.WRITE_DRAFT)
         rows = storage.sync_records(base_id, workflow, sync_set, None if full else list(by_key))
         waiting = _waiting(storage.sync_drafts(base_id, workflow), sync_set)
+        cards = {str(row["card_id"]) for row in (*rows, *waiting.values()) if row["card_id"]}
+        from_files = storage.cards_from_files(cards)
+        files = {} if in_parts else storage.sets_of_files(base_id, workflow, sync_set)
     known = {str(row["record_key"]): row for row in rows}
     counts = dict.fromkeys(
         ("new", "changed", "unchanged", "gone", "returned", "waiting", "withdrawn", "unfinished"),
         0,
     )
-    to_write, returned = [], []
+    to_write, returned, unchanged = [], [], []
+    # The rows of files that are in the folder no more: a file that replaces one of them, such
+    # as the list of the next month, may continue their cards.
+    given_up = sorted(rows_set for file, rows_set in files.items() if file not in seen)
     for key, item in by_key.items():
         if key in unfinished:
             counts["unfinished"] += 1
@@ -200,8 +221,15 @@ def compare(
         counts[state] += 1
         if state in {"new", "changed"}:
             to_write.append({"key": key, "sync_set": sync_set, "change": state, **item})
+            if given_up:
+                to_write[-1]["given_up"] = given_up
         elif state == "returned":
             returned.append(key)
+        elif state in {"unchanged", "waiting"}:
+            card_id = (waiting.get(key) or known[key])["card_id"]
+            if card_id and str(card_id) in from_files:
+                numbers = _whole_numbers(item["record"])
+                unchanged.append({"key": key, "index": item["index"], "record": numbers})
     gone: set[str] = set()
     if full:
         published = {
@@ -218,9 +246,13 @@ def compare(
         # How many records a step with a model would have to describe.
         "to_write": to_write,
         "returned": returned,
+        # Cards that name a file: when its newer version is saved, their reference moves to it.
+        "unchanged": unchanged,
         "gone": sorted(gone),
         # Given to the next Compare when a long source is read in parts.
         "seen": seen,
+        # One of these parts: only the comparison after them knows that a file was read whole.
+        "part": "seen" in request and not full,
         # Changed between two readings. The next run looks at them again.
         "unfinished": unfinished,
     }
@@ -258,6 +290,11 @@ class _Changes:
         self.records: dict[str, dict[str, Any]] = dict(sync.get("records") or {})
         self.gone: dict[str, str] = dict(sync.get("gone") or {})
         self.completes: list[dict[str, Any]] = list(sync.get("completes") or ())
+        #: Sets of this workflow whose file is gone. Their cards may continue in this one.
+        self.given_up: set[str] = set()
+        self.part = comparison.get("part") is True
+        #: Where the unchanged row of a published card is in the newer original.
+        self.moved: dict[str, dict[str, Any]] = dict(sync.get("moved") or {})
         self.rows = {
             str(row["card_id"]): row
             for row in (storage.draft_cards(self.draft["id"]) if self.draft else ())
@@ -294,10 +331,14 @@ class _Changes:
             record["written"] = {**item["written"], **now, **item["edited"]}
 
     def _drop_gone(self) -> None:
-        """Take out what the source has no more, and what it has again."""
+        """Take out what the source has no more, what it has again, and what a person
+        withdrew while it waited here."""
         seen = set(self.comparison.get("seen") or ())
         missing = set(self.comparison.get("gone") or ())
-        doomed = {card for card, record in self.records.items() if record["key"] in missing}
+        withdrawn = {key for key, row in self.known.items() if withdrawn_by_person(row)}
+        doomed = {
+            card for card, record in self.records.items() if record["key"] in missing | withdrawn
+        }
         if doomed and self.draft:
             self.storage.delete_draft_cards(self.draft["id"], doomed)
         for card_id in doomed:
@@ -332,6 +373,13 @@ class _Changes:
             str(self.scope.account_id),
             {*of_key.values(), *(str(r["id"]) for r in existing.values())},
         )
+        published = self.storage.revisions_of(
+            {
+                card_id: int(row["published_revision"])
+                for card_id, row in cards.items()
+                if row["published_revision"] and card_id not in self.rows
+            }
+        )
         raws = []
         for index, item in enumerate(items):
             card = {**item["card"]}
@@ -346,9 +394,7 @@ class _Changes:
                 owned = self._takes_over(sources.get(card_id), key, f"cards[{index}].card_key")
             row = cards.get(card_id or "")
             current = int((row or {}).get("published_revision") or 0)
-            before = self.rows.get(card_id or "") or (
-                self.storage.revision(str(card_id), current) if current else None
-            )
+            before = self.rows.get(card_id or "") or published.get(card_id or "")
             kept = {
                 name: value
                 for name, value in ((before or {}).get("content_jsonb") or {}).items()
@@ -357,6 +403,10 @@ class _Changes:
             if "relations" in kept:
                 # Links to cards a run cannot see stay by themselves.
                 kept["relations"] = self._visible(kept["relations"])
+            if item.get("original"):
+                # The file is what the workflow says; a link that a person added stays.
+                links = [link for link in kept.get("sources") or () if not link.get("file_id")]
+                card["sources"] = [*card["sources"], *links]
             identity = {"card_id": card_id} if card_id else {"card_key": key}
             raws.append({**kept, **card, **identity, "base_revision": current})
             item["owned"] = owned  # type: ignore[index]
@@ -382,7 +432,10 @@ class _Changes:
         """Whether this set may also unpublish a card that existed before."""
         if source is None:
             return False
-        same = (source["workflow_id"], source["sync_set"]) == (self.workflow, self.set)
+        same = source["workflow_id"] == self.workflow and source["sync_set"] in {
+            self.set,
+            *self.given_up,
+        }
         # A source that has the record no more gives its card up.
         if source["workflow_name"] is not None and not same and not source["gone_at"]:
             message = (
@@ -392,33 +445,87 @@ class _Changes:
             _refuse(path, "other_source", message, reason="knowledge_card_of_another_source")
         return bool(source["owned"])
 
-    def _returned(self) -> list[Row]:
-        """The last text of the cards whose record came back as it was."""
-        rows = []
-        for key in self.comparison.get("returned") or ():
-            known = self.known.get(str(key))
-            if not known or not known["card_id"] or known["published_revision"]:
-                continue
+    def _last_texts(self, keys: Sequence[str]) -> dict[str, Row]:
+        """The last text, by record, of the cards that were unpublished with their record."""
+        gone = {
+            key: self.known[key]
+            for key in keys
+            if key in self.known
+            and self.known[key]["card_id"]
+            and self.known[key]["gone_at"]
+            and not self.known[key]["published_revision"]
+        }
+        wanted = {str(row["card_id"]): int(row["last_revision"] or 0) for row in gone.values()}
+        texts = self.storage.revisions_of(wanted)
+        cards = self.storage.cards_by_id(str(self.scope.account_id), set(wanted))
+        found = {}
+        for key, known in gone.items():
             card_id = str(known["card_id"])
-            card = self.storage.card(self.base_id, card_id)
-            row = self.storage.revision(card_id, int(known["last_revision"]))
-            if card is None or row is None:
-                continue
-            rows.append(
-                {
-                    **row,
-                    "card_key": card["card_key"],
+            if card_id in texts and card_id in cards:
+                found[key] = {
+                    **texts[card_id],
+                    "card_key": cards[card_id]["card_key"],
                     "base_revision": 0,
-                    "owner_user_id": card["owner_user_id"],
+                    "owner_user_id": cards[card_id]["owner_user_id"],
                     "change": "new",
                 }
+        return found
+
+    def _store_texts(self, draft_id: str, rows: Sequence[Row]) -> None:
+        if rows:
+            self.storage.upsert_draft_cards(draft_id, rows)
+            self.storage.set_files_of_draft(
+                draft_id,
+                {
+                    str(row["card_id"]): file_references(row["content_jsonb"]["sources"])
+                    for row in rows
+                },
             )
-            self.records[card_id] = {
-                "key": str(key),
+
+    def _take_back(self, items: Sequence[Mapping[str, Any]]) -> None:
+        """A record that came back with other values continues the card it had, with all that
+        people had added to it, and does not start a new one from its columns."""
+        rows = [
+            row
+            for row in self._last_texts([item["key"] for item in items]).values()
+            if str(row["card_id"]) not in self.rows
+        ]
+        if not rows:
+            return
+        if self.draft is None:
+            made = create_draft(self.storage, self.scope, self.base, [], via=VIA)
+            self.draft = self.storage.draft(self.base_id, made.draft_id)
+        assert self.draft
+        self._store_texts(str(self.draft["id"]), rows)
+        self.rows.update({str(row["card_id"]): row for row in rows})
+
+    def _returned(self) -> list[Row]:
+        """The last text of the cards whose record came back as it was."""
+        rows = self._last_texts([str(key) for key in self.comparison.get("returned") or ()])
+        for key, row in rows.items():
+            known = self.known[key]
+            self.records[str(row["card_id"])] = {
+                "key": key,
                 "hash": known["source_hash"],
                 "owned": known["owned"],
             }
-        return rows
+        return list(rows.values())
+
+    def _move(self, moved: Mapping[str, Mapping[str, Any]]) -> None:
+        """The original has a newer version in which these records are as they were."""
+        drafted = {record["key"]: card_id for card_id, record in self.records.items()}
+        waiting = []
+        for key, original in moved.items():
+            row = self.rows.get(drafted.get(key, ""))
+            if row is not None:
+                sources = with_newer(row["content_jsonb"].get("sources") or (), original)
+                if sources:
+                    row["content_jsonb"] = {**row["content_jsonb"], "sources": sources}
+                    waiting.append(row)
+            elif (self.known.get(key) or {}).get("published_revision"):
+                self.moved[str(self.known[key]["card_id"])] = dict(original)
+        if self.draft:
+            self._store_texts(str(self.draft["id"]), waiting)
 
     def _refresh(self, sent: Collection[str]) -> None:
         """What waits in the draft is made for the present cards: a correction published
@@ -444,10 +551,16 @@ class _Changes:
         cards = self.storage.cards_by_id(
             str(self.scope.account_id), {str(row["card_id"]) for row in rows}
         )
+        published = self.storage.revisions_of(
+            {
+                card_id: int(card["published_revision"])
+                for card_id, card in cards.items()
+                if card["published_revision"]
+            }
+        )
         counts = dict.fromkeys(("new", "changed", "unchanged"), 0)
         for row in rows:
-            current = (cards.get(str(row["card_id"])) or {}).get("published_revision")
-            before = self.storage.revision(row["card_id"], int(current)) if current else None
+            before = published.get(str(row["card_id"]))
             change = (
                 "new" if before is None else "unchanged" if same_card(before, row) else "changed"
             )
@@ -459,12 +572,16 @@ class _Changes:
         items: list[dict[str, Any]],
         completes: Mapping[str, Any] | None,
         skipped: Sequence[str],
+        moved: Mapping[str, Mapping[str, Any]],
     ) -> dict[str, Any]:
+        self.given_up = {str(name) for name in (completes or {}).get("given_up") or ()}
         self._drop_gone()
+        self._move(moved)
         kept = self._edited(items)
+        self._take_back(items)
         raws = self._raw(items)
         returned = self._returned()
-        if completes and not skipped:
+        if completes and not skipped and not self.part:
             # A file whose rows are not all written is read again the next time.
             self._complete(completes)
         cards: tuple[dict[str, str], ...] = ()
@@ -498,14 +615,11 @@ class _Changes:
             draft_id, revision = made.draft_id, made.revision
         else:
             return self._nothing(len(skipped))
-        for row in returned:
-            self.storage.upsert_draft_card(draft_id, row)
-            files = file_references(row["content_jsonb"]["sources"])
-            self.storage.set_draft_files(draft_id, str(row["card_id"]), files)
+        self._store_texts(draft_id, returned)
         counts = self._counts(draft_id, len(skipped))
         if not self.gone and not any(counts[name] for name in ("new", "changed", "unchanged")):
             # All that waited here is gone from the source, or is back as it was.
-            self.storage.update_draft(draft_id, {"status": "discarded"})
+            self.storage.update_draft(draft_id, {"status": "discarded", "sync_jsonb": {}})
             return self._nothing(len(skipped))
         held = self._held()
         self.storage.update_draft(
@@ -520,6 +634,7 @@ class _Changes:
                     "records": self.records,
                     "gone": self.gone,
                     "completes": self.completes,
+                    "moved": self.moved,
                     "held": held,
                 },
             },
@@ -541,6 +656,7 @@ class _Changes:
             "set": str(item.get("sync_set") or ""),
             "key": str(item.get("key") or ""),
             "hash": str(item.get("hash") or ""),
+            "rows_set": self.set,
         }
         if not all(record.values()):
             _refuse("completes", "invalid", "Give one record of another Compare")
@@ -552,7 +668,9 @@ class _Changes:
         self.completes = [*others, record]
 
     def _nothing(self, skipped: int) -> dict[str, Any]:
-        """Nothing to review, but a file that was read is remembered."""
+        """Nothing to review, but a file that was read is remembered, and cards that are the
+        same in its newer version name that version."""
+        move_originals(self.storage, self.base, self.moved)
         remember(self.storage, self.base_id, self.workflow, self.completes)
         counts = dict.fromkeys(("new", "changed", "unchanged", "unpublished"), 0)
         return {
@@ -576,9 +694,11 @@ def save_changes(
     *,
     completes: Mapping[str, Any] | None = None,
     skipped: Sequence[str] = (),
+    moved: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Save the difference. ``items`` are the records to write, each with its ``card``;
     ``skipped`` are those a model gave no text for, which the next run tries again.
+    ``moved`` says by record where an unchanged one is in the newer original.
 
     A set has one unfinished draft, which always holds everything that is not published yet:
     a later run adds to it, so a record is never described twice."""
@@ -586,7 +706,9 @@ def save_changes(
         _refuse("comparison", "invalid", "Give the result of Compare")
     with session() as storage:
         base, _allowed = open_base(storage, scope, base_id, Action.WRITE_DRAFT, lock=True)
-        return _Changes(storage, scope, base, comparison).write(items, completes, skipped)
+        return _Changes(storage, scope, base, comparison).write(
+            items, completes, skipped, moved or {}
+        )
 
 
 def held_draft(session: StorageSession, base_id: str, draft_id: str) -> bool:
@@ -598,6 +720,7 @@ def held_draft(session: StorageSession, base_id: str, draft_id: str) -> bool:
 
 __all__ = [
     "MAX_GONE_PERCENT",
+    "ROW_NUMBER",
     "compare",
     "held_draft",
     "save_changes",

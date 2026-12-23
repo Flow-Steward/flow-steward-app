@@ -43,8 +43,8 @@ same name and another meaning is not the same query.
      `DISTINCT`, or total each side before you join.
    - Take "today" as a parameter, so that a repeated run gives the same dates.
    - Group in SQL. A report shows groups, not the raw rows.
-   - `LIMIT` belongs in the query only for a deliberate "top 10", and then its
-     name says so.
+   - `LIMIT` belongs in the query for a deliberate "top 10", and then its name says so, or
+     well above the number of groups, when there can be 100 or more of them.
 2. `dataset_query_validate(dataset_id, sql, parameters, values)`.
 3. `dataset_query_preview` with the same arguments. It gives columns, size and
    time; rows stay hidden unless an administrator allowed samples. `ok: false`
@@ -75,7 +75,9 @@ version. Workflows keep the version they name until someone moves them.
    `query_template_id`, `query_version`, `params`, `row_limit` and
    `result_target`. Set `row_limit` above the number of groups you expect. If
    the answer reaches it, the step stops with `query_result_incomplete` and nothing
-   after it runs, so a cut table is never sent.
+   after it runs, so a cut table is never sent. It also stops at exactly 100 rows below a
+   higher limit, because some connectors return no more and do not say so. When a report can
+   really have that many groups, end the query with a `LIMIT` above the number you expect.
 2. The period and the filters are workflow inputs with plain names, such as
    `from_date` and `country`. One workflow then answers many similar questions.
    A name and a description a manager understands decide whether it is found:

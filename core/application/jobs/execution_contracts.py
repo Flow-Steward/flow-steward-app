@@ -44,7 +44,7 @@ def terminal_failure_context(
         context["occurrence"] = occurrence
     diagnostic_kind = str(handled.get("diagnostic_kind") or "").strip()
     selector = str(handled.get("selector") or "").strip()
-    if diagnostic_kind in {"transform", "tabular_feed", "dataset_query"}:
+    if diagnostic_kind in {"transform", "tabular_feed", "dataset_query", "knowledge_base"}:
         context["diagnostic_kind"] = diagnostic_kind
         if len(selector) <= 256 and (selector == "state" or selector.startswith("state.")):
             context["selector"] = selector

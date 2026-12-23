@@ -251,6 +251,9 @@ function cardsFileError(error: unknown, t: Translate): string {
   }
 }
 
+const serverText = (error: unknown, t: Translate): string =>
+  error instanceof Error && error.message ? error.message : t("react.knowledge.error_unknown", "Something went wrong. Try again.");
+
 /** The server's refusal in the reader's language; an unknown one keeps the server's words. */
 export function errorText(error: unknown, t: Translate): string {
   switch (errorCode(error)) {
@@ -319,12 +322,35 @@ export function errorText(error: unknown, t: Translate): string {
       return t("react.knowledge.error_whole", "A system description is published as a whole. Correct the card, or discard the draft.");
     case "knowledge_base_archived":
       return t("react.knowledge.error_archived", "This knowledge base is archived.");
+    case "knowledge_base_read_only":
+      return t("react.knowledge.error_read_only", "This knowledge base comes with an extension, so it cannot be changed here.");
+    case "knowledge_permission_missing":
+      return t("react.knowledge.error_permission", "Your role does not allow this.");
+    case "knowledge_owner_unknown":
+      return t("react.knowledge.error_owner", "This person has no access to this company any more. Choose another one.");
+    case "knowledge_batch_older":
+      return t("react.knowledge.error_older", "The file of this draft is older than some published cards. Open the draft and confirm that the file is right.");
+    case "knowledge_proposal_not_found":
+      return t("react.knowledge.error_proposal", "Someone has already decided about this. Reload the page.");
+    case "knowledge_links_not_found":
+      return t("react.knowledge.error_links", "Someone has already deleted or replaced these links. Reload the page.");
+    case "knowledge_template_not_found":
+      return t("react.knowledge.error_structure", "This structure is not available any more. Choose another one, or none.");
+    case "knowledge_site_not_found":
+      return t("react.knowledge.error_site", "Someone has already deleted this key.");
+    case "knowledge_site_invalid":
+      return fieldProblems(error)[0]?.code === "closed"
+        ? t("react.knowledge.error_site_closed", "A website can only read knowledge bases that all employees can read. One you chose was closed meanwhile.")
+        : serverText(error, t);
+    case "knowledge_filter_invalid":
+      return t("react.knowledge.error_filter", "One of the filters cannot be used. Clear the filters and try again.");
+    case "knowledge_cursor_invalid":
     case "knowledge_cursor_expired":
       return t("react.knowledge.error_cursor", "This list is out of date. Reload the page.");
     case "knowledge_read_not_recorded":
       return t("react.knowledge.error_not_recorded", "This read could not be recorded, so it was refused. Try again.");
     default:
-      return error instanceof Error && error.message ? error.message : t("react.knowledge.error_unknown", "Something went wrong. Try again.");
+      return serverText(error, t);
   }
 }
 

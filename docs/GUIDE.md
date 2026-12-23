@@ -2921,8 +2921,8 @@ their own. How to make it depends on the storage chosen at installation:
 | Local folder (`local_fs`) | Docker volume `<project>_fs-compact-data`, folder `artifacts` | Copy the folder: `docker run --rm -v <project>_fs-compact-data:/data:ro -v /srv/backup/flow-steward-files:/backup rclone/rclone:1 sync /data/artifacts /backup/current --backup-dir "/backup/removed/$(date +%F)"` |
 
 Keep old versions and removed files for a limited time only. A card erased because
-of personal data is gone from Flow Steward at once, and stays in the copies until
-that time is over.
+of personal data, or a deleted document, is gone from Flow Steward at once, and stays
+in the copies until that time is over.
 
 **Bundled SeaweedFS.** Save this as `/usr/local/bin/flow-steward-files-copy`, make
 it executable, and set the first two paths. The target should be another disk or a

@@ -13,6 +13,8 @@ import { AUDIENCES, BASE_KINDS, BELONGS_TO, audienceLabel, baseKindLabel, belong
 import { PackageSelection } from "@/pages/knowledge-base/package-selection";
 
 const FORM_ID = "knowledge-base-form";
+/** Documents a question names; the rest are counted. */
+const NAMED_DOCUMENTS = 5;
 
 /** Create a base, or change its settings. */
 export function BaseFormDialog({
@@ -75,7 +77,10 @@ export function BaseFormDialog({
     catalogue: t("react.knowledge.kind_catalogue_detail", "many similar cards, such as products or suppliers. An agent uses the types and fields, and opens a card only when you name it."),
   };
   const placeLabelText = belongsTo === "workspace" ? t("react.knowledge.which_workspace", "Which workspace") : t("react.knowledge.which_project", "Which project");
-  const opens = Boolean(base) && base?.audience !== "all_employees" && audience === "all_employees";
+  // The audiences go from the widest to the narrowest.
+  const opens = base !== undefined && AUDIENCES.indexOf(audience) < AUDIENCES.indexOf(base.audience);
+  const toAll = audience === "all_employees";
+  const openDocuments = files.data?.files.filter((file) => !file.admins_only).map((file) => file.name);
   const title = base ? t("react.knowledge.base_settings", "Knowledge base settings") : t("react.knowledge.new_base", "New knowledge base");
   const eyebrow = t("react.knowledge.title", "Company knowledge");
   return (
@@ -221,9 +226,11 @@ export function BaseFormDialog({
         </form>
       </DsDialog>
       <ConfirmActionDialog
-        confirmLabel={t("react.knowledge.open_to_all", "Open to all employees")}
+        confirmLabel={toAll ? t("react.knowledge.open_to_all", "Open to all employees") : t("react.knowledge.open_to_operators", "Open to operators")}
         confirmTone="primary"
-        consequence={t("react.knowledge.open_consequence", "Every employee will be able to read all published cards, here and through ChatGPT and Claude.")}
+        consequence={toAll
+          ? t("react.knowledge.open_consequence", "Every employee will be able to read all published cards, here and through ChatGPT and Claude.")
+          : t("react.knowledge.open_operators_consequence", "Operators will be able to read all published cards, here and through ChatGPT and Claude.")}
         eyebrow={eyebrow}
         irreversible={false}
         onCancel={() => setConfirmOpening(false)}
@@ -231,8 +238,20 @@ export function BaseFormDialog({
         open={confirmOpening}
         pending={save.isPending}
         pendingLabel={t("react.knowledge.saving", "Saving…")}
-        title={t("react.knowledge.open_question", "Open “{name}” to all employees?", { name })}
-      />
+        title={toAll ? t("react.knowledge.open_question", "Open “{name}” to all employees?", { name }) : t("react.knowledge.open_operators_question", "Open “{name}” to operators?", { name })}
+      >
+        {openDocuments ? null : <p>{t("react.knowledge.open_documents_unknown", "Its documents open too, except those only administrators can open.")}</p>}
+        {openDocuments?.length ? (
+          <DsAlert title={t("react.knowledge.open_documents_too", "Documents that open too: {count}", { count: openDocuments.length })} tone="warning">
+            <ul>
+              {openDocuments.slice(0, NAMED_DOCUMENTS).map((document, index) => <li key={index}>{document}</li>)}
+              {openDocuments.length > NAMED_DOCUMENTS ? <li>{t("react.shared.additional_objects_count", "and {count} more", { count: openDocuments.length - NAMED_DOCUMENTS })}</li> : null}
+            </ul>
+            <p>{t("react.knowledge.open_documents_detail", "If others must not open one of them, cancel, and under Documents let only administrators open it.")}</p>
+          </DsAlert>
+        ) : null}
+        {toAll && readers.length ? <p>{t("react.knowledge.base_sites", "Visitors of these websites see all its published cards while all employees can read it: {names}.", { names: readers.join(", ") })}</p> : null}
+      </ConfirmActionDialog>
     </>
   );
 }

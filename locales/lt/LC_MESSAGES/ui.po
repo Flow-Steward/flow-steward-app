@@ -33609,11 +33609,14 @@ msgstr "dabartinė"
 msgid "react.knowledge.delete"
 msgstr "Ištrinti"
 
+msgid "react.knowledge.delete_backups"
+msgstr "Anksčiau padarytose atsarginėse kopijose tekstas lieka. Atkūrus tokią kopiją, jis vėl ištrinamas."
+
 msgid "react.knowledge.delete_base"
 msgstr "Ištrinti žinių bazę"
 
 msgid "react.knowledge.delete_base_consequence"
-msgstr "Visos kortelės ({count}), jų istorija ir juodraščiai ištrinami, taip pat ir iš vėliau atkuriamų atsarginių kopijų. Jei teksto dar reikės, pirmiausia jį eksportuokite."
+msgstr "Ištrinamos visos kortelės (paskelbtų: {count}), taip pat ir nepaskelbtos, jų istorija, juodraščiai ir dokumentai. Jei paskelbtų kortelių dar reikės, pirmiausia jas eksportuokite."
 
 msgid "react.knowledge.delete_base_question"
 msgstr "Ištrinti „{name}“?"
@@ -33622,7 +33625,7 @@ msgid "react.knowledge.delete_card"
 msgstr "Ištrinti kortelę"
 
 msgid "react.knowledge.delete_card_consequence"
-msgstr "Kortelė ir visa jos istorija ištrinama, taip pat ir iš vėliau atkuriamų atsarginių kopijų."
+msgstr "Kortelė ištrinama su visa istorija, taip pat ir iš juodraščių."
 
 msgid "react.knowledge.delete_card_files"
 msgstr "Ištrinti ir jos dokumentus, juose gali būti tų pačių asmens duomenų: {names}"
@@ -33798,6 +33801,9 @@ msgstr "Šio archyvo saugoti nesaugu."
 msgid "react.knowledge.error_file_version"
 msgstr "Naujesnę dokumento versiją prideda tik administratorius."
 
+msgid "react.knowledge.error_filter"
+msgstr "Vieno iš filtrų pritaikyti negalima. Išvalykite filtrus ir bandykite dar kartą."
+
 msgid "react.knowledge.error_import"
 msgstr "Šio aprašymo nepavyksta perskaityti. Pasirinkite jo aplanką arba ZIP failą."
 
@@ -33819,8 +33825,35 @@ msgstr "Kol redagavote, kažkas pakeitė šią ryšio rūšį. Įkelkite puslap�
 msgid "react.knowledge.error_kind_in_use"
 msgstr "Šios rūšies ryšių turi kortelės arba senesnės jų versijos, todėl ji lieka. Galite jos nebesiūlyti naujiems ryšiams."
 
+msgid "react.knowledge.error_links"
+msgstr "Šiuos ryšius jau kažkas ištrynė arba pakeitė. Įkelkite puslapį iš naujo."
+
 msgid "react.knowledge.error_not_recorded"
 msgstr "Nepavyko įrašyti šio skaitymo, todėl jis atmestas. Bandykite dar kartą."
+
+msgid "react.knowledge.error_older"
+msgstr "Šio juodraščio failas senesnis už kai kurias paskelbtas korteles. Atidarykite juodraštį ir patvirtinkite, kad failas tinkamas."
+
+msgid "react.knowledge.error_owner"
+msgstr "Šis asmuo nebeturi prieigos prie šios įmonės. Pasirinkite kitą."
+
+msgid "react.knowledge.error_permission"
+msgstr "Jūsų vaidmuo to neleidžia."
+
+msgid "react.knowledge.error_proposal"
+msgstr "Dėl to jau kažkas nusprendė. Įkelkite puslapį iš naujo."
+
+msgid "react.knowledge.error_read_only"
+msgstr "Ši žinių bazė yra plėtinio dalis, todėl čia jos keisti negalima."
+
+msgid "react.knowledge.error_site"
+msgstr "Šį raktą jau kažkas ištrynė."
+
+msgid "react.knowledge.error_site_closed"
+msgstr "Svetainė gali skaityti tik tas žinių bazes, kurias gali skaityti visi darbuotojai. Viena iš pasirinktų per tą laiką buvo uždaryta."
+
+msgid "react.knowledge.error_structure"
+msgstr "Šios struktūros nebėra. Pasirinkite kitą arba kurkite be jos."
 
 msgid "react.knowledge.error_type"
 msgstr "Tokio tipo nėra."
@@ -33986,6 +34019,15 @@ msgstr "Palyginkite šias korteles. Paskelbus grįš senesnės reikšmės."
 
 msgid "react.knowledge.file_only_admins"
 msgstr "Leisti atidaryti tik administratoriams"
+
+msgid "react.knowledge.file_open_consequence"
+msgstr "Kiekvienas, kas gali skaityti šią žinių bazę, galės atidaryti visas dokumento versijas. Dabar ją gali skaityti: {audience}."
+
+msgid "react.knowledge.file_open_detail"
+msgstr "Dokumente dažnai yra daugiau nei jo kortelėse, pavyzdžiui, pirkimo kaina."
+
+msgid "react.knowledge.file_open_question"
+msgstr "Leisti visiems skaitytojams atidaryti „{name}“?"
 
 msgid "react.knowledge.file_open_to_readers"
 msgstr "Leisti atidaryti visiems skaitytojams"
@@ -34479,6 +34521,9 @@ msgstr "Dar negalioja"
 msgid "react.knowledge.notice_review"
 msgstr "Laikas patikrinti"
 
+msgid "react.knowledge.open_base"
+msgstr "Atidaryti žinių bazę"
+
 msgid "react.knowledge.open_card"
 msgstr "Atverti kortelę"
 
@@ -34491,11 +34536,26 @@ msgstr "Atverti dabartinę versiją"
 msgid "react.knowledge.open_documents"
 msgstr "Atverti dokumentus"
 
+msgid "react.knowledge.open_documents_detail"
+msgstr "Jei kurio nors iš jų kiti neturi matyti, atšaukite ir dokumentų puslapyje leiskite jį atidaryti tik administratoriams."
+
+msgid "react.knowledge.open_documents_too"
+msgstr "Kartu atveriami dokumentai: {count}"
+
+msgid "react.knowledge.open_documents_unknown"
+msgstr "Kartu atveriami ir jos dokumentai, išskyrus tuos, kuriuos gali atidaryti tik administratoriai."
+
 msgid "react.knowledge.open_draft"
 msgstr "Atverti ankstesnį juodraštį"
 
 msgid "react.knowledge.open_linked_list"
 msgstr "Atverti kaip sąrašą"
+
+msgid "react.knowledge.open_operators_consequence"
+msgstr "Operatoriai galės skaityti visas paskelbtas korteles čia ir per ChatGPT bei Claude."
+
+msgid "react.knowledge.open_operators_question"
+msgstr "Atverti „{name}“ operatoriams?"
 
 msgid "react.knowledge.open_provider_settings"
 msgstr "Atidaryti pokalbių modelius"
@@ -34505,6 +34565,9 @@ msgstr "Atverti „{name}“ visiems darbuotojams?"
 
 msgid "react.knowledge.open_to_all"
 msgstr "Atverti visiems darbuotojams"
+
+msgid "react.knowledge.open_to_operators"
+msgstr "Atverti operatoriams"
 
 msgid "react.knowledge.own_connection"
 msgstr "Šis prisijungimas skirtas tik jums. Kas juo naudojasi, skaito viską, ką galite skaityti jūs, taip pat ir žinių bazes, kurias gali atverti tik administratoriai. Kolegos jungiasi savo Flow Steward paskyromis."
@@ -34671,6 +34734,12 @@ msgstr "Visi, kas gali skaityti šias žinių bazes, iškart matys naują tekst�
 msgid "react.knowledge.publish_selected_question"
 msgstr "Paskelbti juodraščius ({count})?"
 
+msgid "react.knowledge.publish_selected_unpublishes"
+msgstr "Kartu bus nebeskelbiama kortelių: {count}"
+
+msgid "react.knowledge.publish_selected_unpublishes_detail"
+msgstr "Jų įrašų šaltinyje nebėra. Jei šaltinis tik buvo nepilnas, neskelbkite. Kurios tai kortelės, matysite atidarę juodraštį."
+
 msgid "react.knowledge.publish_version"
 msgstr "Vėl paskelbti šią versiją"
 
@@ -34814,6 +34883,9 @@ msgstr "Tai naujesnė to dokumento versija (ją prideda tik administratorius)"
 
 msgid "react.knowledge.save"
 msgstr "Įrašyti"
+
+msgid "react.knowledge.save_before_deciding"
+msgstr "Pirmiausia įrašykite atidarytą kortelę: šis sprendimas pakeičia juodraštį, todėl neįrašytas tekstas dingtų."
 
 msgid "react.knowledge.save_card"
 msgstr "Įrašyti kortelę"
@@ -35116,7 +35188,7 @@ msgid "react.knowledge.unanswered"
 msgstr "Klausimai be atsakymo ({count})"
 
 msgid "react.knowledge.unanswered_detail"
-msgstr "Ko žmonės ir asistentai klausė per pastarąsias 30 dienų ir į ką neatsakė nė viena kortelė."
+msgstr "Ko žmonės ir asistentai klausė per pastarąsias 30 dienų ir į ką neatsakė nei kortelė, nei darbo eiga."
 
 msgid "react.knowledge.unarchive"
 msgstr "Grąžinti iš archyvo"
@@ -35138,6 +35210,9 @@ msgstr "Kortelė iškart dings iš paieškos, sąrašų ir nebeatsivers per sena
 
 msgid "react.knowledge.unpublish_question"
 msgstr "Nebeskelbti „{name}“?"
+
+msgid "react.knowledge.unpublishes"
+msgstr "Bus nebeskelbiama kortelių: {count}"
 
 msgid "react.knowledge.untitled"
 msgstr "Be pavadinimo"
@@ -35224,7 +35299,7 @@ msgid "react.knowledge.workflow_deleted"
 msgstr "Ištrinta darbo eiga ({id})"
 
 msgid "react.knowledge.workflows_closed"
-msgstr "Visus tokius vykdymus mato tik administratoriai"
+msgstr "Išsamiai tokius vykdymus mato tik administratoriai"
 
 msgid "react.knowledge.workflows_closed_detail"
 msgstr "Kiti mato vykdymo, kuris naudoja šią bazę, būseną, darbo eigos paskelbtus rezultatus ir peržiūros laukus. El. laiškai, modeliai ir kitos sistemos gauna tai, ką joms siunčia darbo eiga."
@@ -35261,6 +35336,12 @@ msgstr "Nepasirinkta"
 
 msgid "react.workflows.knowledge_base"
 msgstr "Žinių bazė"
+
+msgid "react.workflows.knowledge_base_gone"
+msgstr "Archyvuota arba ištrinta žinių bazė"
+
+msgid "react.workflows.knowledge_base_refused"
+msgstr "{name} (naudoti negalima)"
 
 msgid "react.workflows.knowledge_bases"
 msgstr "Žinių bazės"
@@ -35413,7 +35494,7 @@ msgid "react.workflows.knowledge_refused_detail"
 msgstr "Bazė uždaryta darbo eigoms, archyvuota arba ištrinta. Vėl leiskite ją naudoti jos nustatymuose arba pasirinkite kitą."
 
 msgid "react.workflows.knowledge_restricted"
-msgstr "Visus šiuos vykdymus mato tik administratoriai"
+msgstr "Išsamiai šiuos vykdymus mato tik administratoriai"
 
 msgid "react.workflows.knowledge_restricted_detail"
 msgstr "Ne visi darbuotojai gali skaityti {names}. Kiti mato vykdymo būseną, šios darbo eigos paskelbtus rezultatus ir peržiūros laukus."

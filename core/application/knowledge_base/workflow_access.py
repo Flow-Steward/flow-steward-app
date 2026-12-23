@@ -6,22 +6,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from core.application.auth.principal import is_token_scoped_principal
-from core.application.knowledge_base.access import Action
+from core.application.knowledge_base.access import Action, require_browser
 from core.application.knowledge_base.bases import actor_of, open_base
 from core.application.knowledge_base.storage import KnowledgeStorage, Row, StorageSession
-from core.application.management.errors import ServiceForbiddenError
 from core.application.management.scope import ScopeContext
 from core.application.workflows.workflow_knowledge_step import READ_ACTIONS
-
-
-def _in_the_browser(scope: ScopeContext) -> None:
-    """An assistant never opens a base to workflows, with any access it was given."""
-    if is_token_scoped_principal(scope):
-        message = "Only an administrator can change this, in the browser"
-        raise ServiceForbiddenError(
-            message, payload={"error": message, "code": "knowledge_workflow_access_browser_only"}
-        )
 
 
 def _using(storage: KnowledgeStorage, base: Row) -> list[dict[str, Any]]:
@@ -55,7 +44,8 @@ def change_workflow_access(
     session: StorageSession, scope: ScopeContext, base_id: str, *, read: bool, update: bool
 ) -> dict[str, Any]:
     """Takes effect at the next access of any run, also of one that is waiting."""
-    _in_the_browser(scope)
+    # An assistant never opens a base to workflows, with any access it was given.
+    require_browser(scope, "knowledge_workflow_access_browser_only")
     with session() as storage:
         # Updating is a change of the cards: no one allows it for a publisher's base.
         action = Action.CHANGE_CONTENT if update else Action.MANAGE

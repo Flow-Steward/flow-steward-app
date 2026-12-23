@@ -175,7 +175,8 @@ They apply to every workflow of the account. Three conditions hold for every ope
 The editor and the agent that designs workflows are offered only the bases allowed for the
 chosen action. This prevents a simple mistake: an author, who may not be the administrator
 who set the base up, cannot pick one that was never meant for workflows. Only an
-administrator signed in to the interface can change the switches; a token cannot.
+administrator signed in to the interface can change the switches; a token cannot. The same
+holds for opening a base to more people; a token may only limit it further.
 
 **Why two switches.** With a single switch, a base that a workflow only keeps up to date
 would become readable by every workflow, and in time all bases would be. An update therefore returns IDs, counts and
@@ -197,7 +198,8 @@ succeeds as a disabled draft. The result names the missing permission and return
 
 A run that reads or updates a closed base becomes a restricted run. The mark is
 set on the whole run before anything is read, because later steps carry the same data. It
-passes up to the invoking runs and down to runs started or repeated from it. For everyone except administrators a restricted run shows only:
+passes up to the invoking runs and down to runs started or repeated from it. Runs from the time
+before a base was closed are not marked afterwards. For everyone except administrators a restricted run shows only:
 
 - status, timing and progress;
 - the workflow's declared outputs, and the review fields an administrator
@@ -234,9 +236,6 @@ output is mapped directly from a card of a closed base.
 | System | IDs, a stable key unique in the base, revision, status, author, time, how the revision arrived |
 | Structure | The fields of the card's type, as typed JSON |
 
-The first version shows no fields of a type: a type is only a label there. Storage has them
-from the start.
-
 `review_by` says when to check a card. `valid_from` and `valid_to` say when the rule
 applies. Neither is derived from the publication date. A relation is authored, published
 with its card and never crosses accounts. Relations calculated by a workflow are kept apart
@@ -255,10 +254,12 @@ The original is therefore kept with the base, and a reader can open it and check
 - When a type gains a field, its values can be read from the stored originals.
 - Whoever reads the base can open its originals. A file may hold more than its cards, such as a
   purchase price, so one checkbox limits it to administrators. A website key never opens files.
+- A link for uploading a file is good for 10 minutes and one file. A role that is lowered in
+  that time does not stop it.
 - Files use the existing artifact storage and preview (ADR 0080). Core does not search their
   text and sends them to no model.
-
-The first version has no files.
+- Whoever sends the same document again may name it on a card, as if it had been stored for
+  them. A document of the same name that the sender may not open is mentioned only by that name.
 
 **Kinds of relation.** Core cannot know what a company needs to connect: a board and the screw
 that fits it, a tour and a walk that suits its group, a fault and its usual repair. An
@@ -268,7 +269,7 @@ the account, because cards of different bases may be linked. The four built-in k
 table and one graph hold every kind, and a new kind changes no schema. Core gives no special
 meaning to a product, an order or a purchase; such words appear only in examples. A group of
 customers, or anything else worth linking to, is itself a card; a relation has no conditions
-of its own. An assistant may propose a new kind with its draft; an administrator confirms it. The first version has only the built-in kinds.
+of its own. An assistant may propose a new kind with its draft; an administrator confirms it.
 
 **Types.** An administrator gives a base its structure by creating types, such as Supplier or
 Service, and declaring the fields of each. Title, description and the system fields belong to
@@ -353,7 +354,7 @@ revision, draft, vector and relation, at once and without a trash
 stage. Deleting a base deletes its files. Erasing a card also asks about its original, which may
 hold the same personal data. Deletion is final; archiving is the reversible step. Metadata without content may remain for
 audit. Earlier database backups still contain the content. The person is told so, and
-recorded erasures are applied again after a restore. Deleting a project or workflow removes its
+recorded erasures, also those of single documents, are applied again after a restore. Deleting a project or workflow removes its
 selection of bases.
 
 **Use does not affect survival.** Knowledge is never archived, demoted or deleted
@@ -419,13 +420,12 @@ because their scores are not comparable:
 
 Core already combines the three for its workflow index. The approach is reused, not its
 tables, which know nothing of drafts, publication or closed bases. Relation rows are the
-source of truth and the graph is built from them. The first version follows one hop;
-stage 2 uses paths between entities to choose joins.
+source of truth and the graph is built from them. Search follows one hop; a list can follow
+a chain of relations, and an agent that prepares a query uses such paths to choose joins.
 
-In the first version a card found only through a relation always ranks below every card found
-by meaning or words, so in a large base it is rarely seen. Stage 3 corrects this: a card that
-several of the best results point to belongs among the first. The weight is tuned on the
-question set, like the threshold below.
+A card that several of the best results point to belongs among the first, also when neither
+its words nor its meaning match. The weight of relations is tuned on the question set, like the
+threshold below.
 
 - **Not found.** Vectors always return something. A result below a similarity threshold is
   dropped, so that "nothing was found" stays honest. The threshold is tuned on part of the
@@ -551,8 +551,9 @@ collect files.
   through an existing file, cloud drive or mail extension, skips the files Compare already knows,
   and reads the rest with the existing table and document steps. The author says whether a file
   is the full list or an addition; only a full list unpublishes what is missing from it, and a
-  file that left the folder unpublishes nothing. Each loaded file is kept as an original, and a
-  changed one becomes its new version. Loading once is the assistant's job (section 11).
+  file that left the folder unpublishes nothing. A new file may continue the cards of one that is
+  gone, such as the price list of the next month; cards of rows it does not name stay published.
+  Each loaded file is kept as an original, and a changed one becomes its new version. Loading once is the assistant's job (section 11).
 - The model uses only facts present in the record. Figures that change all the time are read by
   a workflow when needed (section 16), not copied into cards.
 
@@ -712,6 +713,8 @@ that was already agreed. Only an administrator signed in to the interface approv
 carries that right, as with `secrets.approve`. A version created by a token, an import or a
 copy is unapproved. Only that administrator can execute it, in a Test Run. A Test Run started
 through MCP is refused, because its result would hand the hidden rows to the assistant.
+The administrator's own Test Run is an ordinary run: whoever may read its result, an
+administrator's assistant included, sees the rows in it.
 Approval shows the query next to a plain description: the measure, period, time zone,
 exclusions, system, output columns and a control figure.
 
@@ -828,8 +831,3 @@ assistant. If the base is not better, stage 2 does not start.
 - **Recommendations for a particular customer.** They would bring purchase histories into the
   base.
 - **Grouping of unanswered questions.** Postponed.
-
-## Open questions
-
-- Whether the extension lifecycle accepts a package that contains only knowledge. To
-  be verified before stage 5.

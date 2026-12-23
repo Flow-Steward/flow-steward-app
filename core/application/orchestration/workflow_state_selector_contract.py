@@ -14,6 +14,7 @@ from typing import Any
 
 from core.application.orchestration.state_paths import StatePathError, parse_state_path
 from core.application.orchestration.step_templating import _split_default_filter
+from core.application.workflows.workflow_knowledge_step import KNOWLEDGE_STEP_VALUES
 from core.application.workflows.workflow_step_kinds import (
     STEP_KIND_AGENT,
     STEP_KIND_BATCH,
@@ -316,7 +317,7 @@ def discover_step_state_selectors(
             references.extend(_template_references(config.get(field), f"{field_root}.{field}"))
     elif kind == STEP_KIND_KNOWLEDGE_BASE:
         field_root = f"{step_path}.override.{STEP_KIND_KNOWLEDGE_BASE}"
-        for field in ("query", "card_id", "card_key", "cards", "draft", "filters", "limit"):
+        for field in KNOWLEDGE_STEP_VALUES:
             references.extend(_tabular_value_references(config.get(field), f"{field_root}.{field}"))
     elif kind == STEP_KIND_TEMPLATE:
         # The template text names local inputs, not state paths: only the

@@ -691,7 +691,7 @@ export const discardDraft = (baseId: string, draftId: string) => send<unknown>("
 export const returnDraft = (baseId: string, draftId: string, revision: number, comment: string) =>
   send<unknown>("POST", `${ofDraft(baseId, draftId)}/return`, { expected_revision: revision, comment });
 export const removeDraftCard = (baseId: string, draftId: string, revision: number, cardId: string) =>
-  send<unknown>("POST", `${ofDraft(baseId, draftId)}/remove-card`, { expected_revision: revision, card_id: cardId });
+  send<{ status: string }>("POST", `${ofDraft(baseId, draftId)}/remove-card`, { expected_revision: revision, card_id: cardId });
 /** Confirms the proposed kind, or gives its links the one named instead. */
 export const decideProposedKind = (baseId: string, draftId: string, revision: number, kind: string, replaceWith: string) =>
   send<unknown>("POST", `${ofDraft(baseId, draftId)}/relation-kinds/${encodeURIComponent(kind)}`, { expected_revision: revision, replace_with: replaceWith });

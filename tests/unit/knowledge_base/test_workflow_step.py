@@ -11,6 +11,7 @@ from core.application.extensions.artifact_storage import create_storage_adapter
 from core.application.knowledge_base import postgres, semantic
 from core.application.knowledge_base.bases import create_base
 from core.application.knowledge_base.semantic import QueryVector, SemanticState
+from core.application.knowledge_base.sync import source_hash
 from core.application.knowledge_base.types import create_type
 from core.application.knowledge_base.workflow_access import change_workflow_access
 from core.application.orchestration import knowledge_base_step_runtime as runtime
@@ -229,6 +230,38 @@ def test_values_come_from_the_run(world: World, base: str) -> None:
     assert missing["errors"][0]["code"] == "state_reference_missing"
     text = _step(base, "save_draft", cards="state.question")
     assert text["errors"][0]["code"] == "rows_not_array"
+
+
+def test_a_comparison_of_another_form_is_named_and_not_a_crash(world: World, base: str) -> None:
+    for wrong in ({"to_write": [{"name": "Enamel"}]}, {"to_write": ["Enamel"]}, {}, "text"):
+        failed = _step(
+            base,
+            "save_draft",
+            comparison="state.c",
+            card=COLUMNS,
+            entity_type="Paint",
+            _={"c": wrong},
+        )
+        assert failed["errors"][0]["code"] == "knowledge_step_invalid", failed
+
+
+def test_a_card_names_the_row_of_the_sheet_when_empty_rows_were_left_out(
+    world: World, base: str, price_list: dict
+) -> None:
+    rows = [{**row, "_row": number} for row, number in zip(ROWS, (2, 9), strict=True)]
+    saved = _step(
+        base,
+        "save_draft",
+        **{**ORIGINAL, "cards": "state.numbered"},
+        _={"file": {"artifact_id": price_list["artifact_id"]}, "numbered": rows},
+    )
+    places = {
+        row["card_key"]: row["content_jsonb"]["sources"][0]["row"]
+        for row in world.storage.draft_cards(saved["result"]["draft_id"])
+    }
+    assert places == {"P-1": 2, "P-2": 9}
+    # A row that only moved is the same record.
+    assert source_hash(rows[0]) == source_hash({**rows[0], "_row": 7}) == source_hash(ROWS[0])
 
 
 def test_a_failure_names_its_reason(world: World, base: str) -> None:

@@ -962,7 +962,7 @@ override:
 - `card_key` is the identity of a card. The same rows sent again change nothing;
   a new row makes a new card; a card that is missing from the rows stays.
 - A wrong value stops the step and names the row and the field. Nothing is saved
-  then. One step takes up to 1000 cards.
+  then. One draft holds up to 10,000 cards.
 - A workflow publishes only the draft it saved itself, and only while the draft
   is as it was saved. To let a person check first, leave Publish out: the draft
   waits under **Company knowledge**.
@@ -970,7 +970,9 @@ override:
   source. `file` is a file of the run, for example `state.inputs.price_list`.
   `first_row` is the row of the first card when the step gets every row of the file
   in its order (2 below a header, when the file has no empty rows between); `row`
-  names a column that holds the row number instead; `sheet` names the sheet. The same
+  names a column that holds the row number instead; `sheet` names the sheet. Rows of an
+  Excel file read with `options: {row_numbers: true}` bring their own number, in the column
+  `_row`, and need neither. The same
   content is stored once, and another file of the same name becomes a newer version.
   Everybody who reads the base can open the file. A Test Run stores none.
 - An action that only updates never returns the text of a published card.
@@ -1030,7 +1032,8 @@ override:
   created are unpublished. With `false` other cards stay as they are.
 - Nothing is unpublished when the source fails, is empty or gives only a part of its rows:
   the run stops and says why. When more than 20% of the cards would go at once, the draft
-  waits for an administrator under **Company knowledge** and `publish` returns `held`.
+  waits for an administrator under **Company knowledge** and `publish` returns the status
+  `held`. Add a condition on it when somebody should get a message.
 - To read a long source in parts, compare each part with `full_list: false` and pass
   `seen` of the result before. After the last part compare an empty list with
   `full_list: true` and that `seen`.

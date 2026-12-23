@@ -16,6 +16,7 @@ from core.application.knowledge_base.run_access import WorkflowRun, run_scope
 from core.application.knowledge_base.run_actions import run_action
 from core.application.knowledge_base.run_cards import record_run_cards
 from core.application.knowledge_base.run_original import keep_original, with_original
+from core.application.knowledge_base.sync import ROW_NUMBER
 from core.application.management.errors import ServiceError
 from core.application.orchestration.step_templating import _render_value, _resolve_path
 from core.application.workflows.workflow_knowledge_step import (
@@ -80,7 +81,8 @@ def _card(row: Any, columns: Mapping[str, Any], entity_type: str) -> Any:
     if not isinstance(row, Mapping):
         return row
     if not columns:
-        return {**row, "entity_type": entity_type} if entity_type else dict(row)
+        values = {name: value for name, value in row.items() if name != ROW_NUMBER}
+        return {**values, "entity_type": entity_type} if entity_type else values
 
     def cell(column: Any) -> Any:
         value = row.get(str(column))
@@ -199,7 +201,7 @@ def _places(
     places = []
     first, column = original.get("first_row"), _text(original.get("row"))
     for index, row in zip(order or range(len(rows)), rows, strict=True):
-        number = row.get(column) if column and isinstance(row, Mapping) else None
+        number = row.get(column or ROW_NUMBER) if isinstance(row, Mapping) else None
         if number is None and not column and first not in (None, ""):
             number = int(first) + index
         page = row.get(_text(original.get("page"))) if isinstance(row, Mapping) else None
@@ -262,34 +264,45 @@ def execute_knowledge_base_step(
     places: list[dict[str, Any]] = []
     columns = config.get("card") or {}
     entity_type = _text(config.get("entity_type"))
-    if action == COMPARE:
-        request["records"], request["incomplete"] = _all_records(
-            request["records"], config["records"], state
-        )
-        if "earlier" in request:
-            request["earlier"], _cut = _all_records(request["earlier"], config["earlier"], state)
-    elif action == SAVE_LINKS:
-        rows, request["incomplete"] = _all_links(request["links"], config["links"], state)
-        if not isinstance(rows, list):
-            return _failure("rows_not_array", "The links to save are not a list")
-        request["links"] = [_link(row, config["link"]) for row in rows]
-        request["bases"] = list(config["base_ids"])
-    elif "comparison" in request:
-        try:
+    try:
+        if action == COMPARE:
+            request["records"], request["incomplete"] = _all_records(
+                request["records"], config["records"], state
+            )
+            if "earlier" in request:
+                request["earlier"], _cut = _all_records(
+                    request["earlier"], config["earlier"], state
+                )
+        elif action == SAVE_LINKS:
+            rows, request["incomplete"] = _all_links(request["links"], config["links"], state)
+            if not isinstance(rows, list):
+                return _failure("rows_not_array", "The links to save are not a list")
+            request["links"] = [_link(row, config["link"]) for row in rows]
+            request["bases"] = list(config["base_ids"])
+        elif "comparison" in request:
             items, request["skipped"] = _of_comparison(
                 request["comparison"], request.get("texts"), columns, entity_type
             )
-        except _WrongText as wrong:
-            return _failure("knowledge_step_invalid", str(wrong))
-        request["items"] = items
-        places = _places(
-            [item["record"] for item in items], original, [item["index"] for item in items]
+            request["items"] = items
+            places = _places(
+                [item["record"] for item in items], original, [item["index"] for item in items]
+            )
+            same = [item for item in request["comparison"].get("unchanged") or () if original]
+            same_places = _places(
+                [item["record"] for item in same], original, [item["index"] for item in same]
+            )
+        elif action == SAVE_DRAFT:
+            if not isinstance(request["cards"], list):
+                return _failure("rows_not_array", "The cards to save are not a list")
+            places = _places(request["cards"], original)
+            request["cards"] = [_card(row, columns, entity_type) for row in request["cards"]]
+    except _WrongText as wrong:
+        return _failure("knowledge_step_invalid", str(wrong))
+    except (AttributeError, KeyError, TypeError, ValueError):
+        # A value of the run that is not what the step before should have given.
+        return _failure(
+            "knowledge_step_invalid", "The step got a value of another form than it expects"
         )
-    elif action == SAVE_DRAFT:
-        if not isinstance(request["cards"], list):
-            return _failure("rows_not_array", "The cards to save are not a list")
-        places = _places(request["cards"], original)
-        request["cards"] = [_card(row, columns, entity_type) for row in request["cards"]]
 
     from core.application.knowledge_base.postgres import postgres_session
     from core.application.knowledge_base.semantic import SemanticIndex
@@ -313,7 +326,13 @@ def execute_knowledge_base_step(
             if kept and "items" in request:
                 cards = with_original([item["card"] for item in items], kept, places)
                 for item, card in zip(items, cards, strict=True):
+                    # Given by the workflow and not by the row: the only source it names.
+                    item["original"] = not item["card"].get("sources")
                     item["card"] = card
+                request["moved"] = {
+                    item["key"]: {**kept, **place}
+                    for item, place in zip(same, same_places, strict=True)
+                }
             elif kept:
                 request["cards"] = with_original(request["cards"], kept, places)
         result = run_action(

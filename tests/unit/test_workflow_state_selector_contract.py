@@ -371,6 +371,36 @@ def test_readiness_accepts_valid_selector_syntax_independent_of_runtime_value(
     )
 
 
+@pytest.mark.parametrize(
+    ("place", "config"),
+    [
+        ("records", {"action": "compare", "records": "state.rows[abc]"}),
+        ("seen", {"action": "compare", "records": "state.rows", "seen": "state.done[abc]"}),
+        ("links", {"action": "save_links", "links": "state.rows[abc]"}),
+        ("comparison", {"action": "save_draft", "comparison": "state.changes[abc]"}),
+        (
+            "original.file",
+            {
+                "action": "save_draft",
+                "comparison": "state.changes",
+                "original": {"file": "state.files[abc]"},
+            },
+        ),
+    ],
+)
+def test_the_paths_of_a_knowledge_step_are_checked_before_a_run(place, config) -> None:
+    from core.application.orchestration.workflow_state_selector_contract import (
+        validate_workflow_state_selectors,
+    )
+
+    workflow = _base_workflow()
+    _step(workflow).update(step_kind="knowledge_base", override={"knowledge_base": config})
+    issues = validate_workflow_state_selectors(workflow)
+    assert [issue["path"] for issue in issues] == [
+        f"workflow.steps.shape.override.knowledge_base.{place}"
+    ]
+
+
 def test_selector_preflight_rejects_object_member_on_known_batch_array_target() -> None:
     from core.application.orchestration.workflow_state_selector_contract import (
         IMPOSSIBLE_SELECTOR_CODE,

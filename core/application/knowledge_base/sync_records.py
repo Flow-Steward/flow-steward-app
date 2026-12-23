@@ -9,13 +9,21 @@ from typing import Any
 from core.application.knowledge_base.storage import KnowledgeStorage, Row
 
 
+def withdrawn_by_person(known: Row) -> bool:
+    """The card was unpublished, and not because its record had gone."""
+    return bool(known["card_id"] and known["published_revision"] is None and not known["gone_at"])
+
+
 def remember(
     storage: KnowledgeStorage, base_id: str, workflow_id: str, records: Sequence[Mapping[str, Any]]
 ) -> None:
     """Write down records that have no card of their own."""
     for record in records:
         storage.put_sync_records(
-            base_id, workflow_id, record["set"], [(record["key"], record["hash"], None, True)]
+            base_id,
+            workflow_id,
+            record["set"],
+            [(record["key"], record["hash"], None, True, record.get("rows_set"))],
         )
 
 
@@ -42,12 +50,14 @@ def settle(storage: KnowledgeStorage, base_id: str, draft: Row, published: Colle
         workflow,
         str(sync["set"]),
         [
-            (record["key"], record["hash"], card_id, bool(record["owned"]))
+            (record["key"], record["hash"], card_id, bool(record["owned"]), None)
             for card_id, record in (sync.get("records") or {}).items()
             if card_id in published
         ],
     )
     remember(storage, base_id, workflow, sync.get("completes") or ())
+    # A long source leaves many entries here, and nobody reads them any more.
+    storage.update_draft(str(draft["id"]), {"sync_jsonb": {}})
 
 
 def updated_by(storage: KnowledgeStorage, card_id: str) -> dict[str, str] | None:
@@ -58,4 +68,4 @@ def updated_by(storage: KnowledgeStorage, card_id: str) -> dict[str, str] | None
     return {"workflow_id": str(source["workflow_id"]), "name": str(source["workflow_name"])}
 
 
-__all__ = ["gone_cards", "remember", "settle", "updated_by"]
+__all__ = ["gone_cards", "remember", "settle", "updated_by", "withdrawn_by_person"]

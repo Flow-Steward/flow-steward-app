@@ -11,6 +11,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
+from core.application.auth.principal import is_token_scoped_principal
 from core.application.knowledge_base.access import Action
 from core.application.knowledge_base.bases import actor_of, open_base
 from core.application.knowledge_base.batches import check_batch
@@ -37,6 +38,7 @@ from core.application.knowledge_base.proposals import (
 from core.application.knowledge_base.relation_kinds import KindSet, open_kinds
 from core.application.knowledge_base.schema import TypeSet, publication_problems
 from core.application.knowledge_base.storage import KnowledgeStorage, Row, StorageSession
+from core.application.knowledge_base.sync_originals import move_originals, store_sources
 from core.application.knowledge_base.sync_records import gone_cards, settle
 from core.application.knowledge_base.system_cards import SYSTEM_PREFIX, standard_problems
 from core.application.management.errors import ServiceNotFoundError
@@ -116,22 +118,6 @@ def _write_revisions(
     keys = {item["card_id"]: item["card_key"] for item in items}
     named = [{**row, "card_key": keys[row["card_id"]]} for row in rows]
     index_cards(storage, base_id, str(base["language"]), types, named)
-
-
-def _move_sources(storage: KnowledgeStorage, moved: Sequence[tuple[Row, Row]]) -> None:
-    """A newer original left these cards as they were: their references move, with no new
-    revision. Each is the drafted card and the published one."""
-    changed = [
-        (row["card_id"], int(published["revision"]), row["content_jsonb"].get("sources") or [])
-        for row, published in moved
-        if (row["content_jsonb"].get("sources") or [])
-        != (published["content_jsonb"].get("sources") or [])
-    ]
-    if changed:
-        storage.move_sources(changed)
-        storage.set_revision_files(
-            [(card, revision, file_references(sources)) for card, revision, sources in changed]
-        )
 
 
 def _described_system(
@@ -300,14 +286,17 @@ def _publish_draft(
                 "change": "changed" if before else "new",
             }
         )
-    _move_sources(storage, unchanged)
+    store_sources(
+        storage, [(before, row["content_jsonb"].get("sources") or []) for row, before in unchanged]
+    )
+    move_originals(storage, base, (draft["sync_jsonb"] or {}).get("moved") or {})
     if written:
         _write_revisions(storage, base, types, seq, written, publisher=actor[1])
     # After every card of the draft exists, so that they may link to one another.
     _write_relations(
         storage, base, {row["card_id"]: card_from_row(row) for row in rows}, str(draft["author"])
     )
-    result += [_unpublish_gone(storage, card, seq) for card in gone]
+    result += _unpublish_gone(storage, gone, seq)
     settle(storage, str(base["id"]), draft, {str(row["card_id"]) for row in rows})
     storage.insert_publication(
         {
@@ -344,16 +333,12 @@ def publish_package(
     seq = storage.next_snapshot(base_id)
     result: list[dict[str, Any]] = []
     # First, so that a base may describe another system than before.
-    for gone in storage.published(base_id):
-        if str(gone["card_id"]) not in named:
-            _withdraw(storage, str(gone["card_id"]), seq)
-            result.append(
-                {
-                    "card_id": gone["card_id"],
-                    "revision": int(gone["revision"]),
-                    "change": "unpublished",
-                }
-            )
+    gone = [row for row in storage.published(base_id) if str(row["card_id"]) not in named]
+    _withdraw(storage, [str(row["card_id"]) for row in gone], seq)
+    result += [
+        {"card_id": row["card_id"], "revision": int(row["revision"]), "change": "unpublished"}
+        for row in gone
+    ]
     known = storage.cards_by_id(account_id, named)
     types = TypeSet(storage.types(base_id))
     current = [
@@ -387,6 +372,9 @@ def publish_package(
     _write_relations(
         storage, base, {row["card_id"]: card_from_row(row) for row in current}, publisher
     )
+    if new := [item["card_id"] for item in result if item["change"] == "new"]:
+        # Cards of the company may name one of them already, from before it was gone.
+        storage.restore_relations(account_id, base_id, new)
     storage.insert_publication(
         {
             "base_id": base_id,
@@ -419,17 +407,23 @@ def _without_dead_links(storage: KnowledgeStorage, base: Row, rows: Sequence[Row
     return result
 
 
-def _withdraw(storage: KnowledgeStorage, card_id: str, seq: int) -> None:
-    storage.close_revision(card_id, seq)
-    storage.set_published(card_id, None)
-    storage.delete_passages(card_id)
+def _withdraw(storage: KnowledgeStorage, card_ids: Sequence[str], seq: int) -> None:
+    if card_ids:
+        storage.close_revisions(card_ids, seq)
+        storage.unpublish_cards(card_ids)
+        storage.delete_passages(card_ids)
 
 
-def _unpublish_gone(storage: KnowledgeStorage, card: Row, seq: int) -> dict[str, Any]:
-    card_id = str(card["id"])
-    _withdraw(storage, card_id, seq)
-    storage.mark_sync_gone([card_id])
-    return {"card_id": card_id, "revision": int(card["last_revision"]), "change": "unpublished"}
+def _unpublish_gone(
+    storage: KnowledgeStorage, cards: Sequence[Row], seq: int
+) -> list[dict[str, Any]]:
+    card_ids = [str(card["id"]) for card in cards]
+    _withdraw(storage, card_ids, seq)
+    storage.mark_sync_gone(card_ids)
+    return [
+        {"card_id": card_id, "revision": int(card["last_revision"]), "change": "unpublished"}
+        for card_id, card in zip(card_ids, cards, strict=True)
+    ]
 
 
 def _audited(cards: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
@@ -463,7 +457,8 @@ def publish(
 ) -> Publication:
     """Publish exactly the revision that was reviewed. Repeating it changes nothing.
     ``older_confirmed`` says that a person agreed to replace cards that were published after
-    the file with the draft's data was made."""
+    the file with the draft's data was made. An assistant cannot say so for them."""
+    older_confirmed = older_confirmed and not is_token_scoped_principal(scope)
     with session() as storage:
         base, _allowed = open_base(storage, scope, base_id, Action.PUBLISH, lock=True)
         return _publish_draft(
@@ -534,7 +529,7 @@ def unpublish(
         revision = int(card["last_revision"])
         if card["published_revision"] is not None:
             seq = storage.next_snapshot(base_id)
-            _withdraw(storage, card_id, seq)
+            _withdraw(storage, [card_id], seq)
             _journal(
                 storage, scope, base, seq, "unpublish", {"card_id": card_id, "revision": revision}
             )

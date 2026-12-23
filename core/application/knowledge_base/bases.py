@@ -16,8 +16,10 @@ from core.application.knowledge_base.access import (
     BaseAccess,
     authorize,
     holds,
+    opens_to_more,
     owner_can_read,
     readable_audiences,
+    require_browser,
     require_permission,
 )
 from core.application.knowledge_base.indexing import reindex_base
@@ -306,6 +308,9 @@ def update_base(
         )
         spec = parse_base(raw, current=current)
         _keep_published_description(row, current, spec)
+        if opens_to_more(current.audience, spec.audience):
+            # Everything in the base opens with it, so a person who sees what decides.
+            require_browser(scope, "knowledge_audience_browser_only")
         if spec.owner_user_id and spec.owner_user_id != current.owner_user_id:
             require_person(storage, scope, spec.owner_user_id)
         if spec.place_id and spec.place_id != current.place_id:

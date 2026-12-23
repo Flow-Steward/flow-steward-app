@@ -16,7 +16,7 @@ from core.application.management.errors import (
     ServiceValidationError,
 )
 from tests.unit.knowledge_base import knowledge_world
-from tests.unit.knowledge_base.knowledge_world import World, person
+from tests.unit.knowledge_base.knowledge_world import World, person, token_of
 
 ADMIN, OPERATOR, VIEWER = (person(name) for name in ("anna", "oleg", "vera"))
 FIELDS = [
@@ -57,9 +57,9 @@ def load(world, base, *lines, draft_id=None, who=OPERATOR, **settings) -> dict:
     return imports.prepare_batch(world.session, who, base, file, draft_id=draft_id)
 
 
-def publish(world, base, answer, **options):
+def publish(world, base, answer, scope=ADMIN, **options):
     return publication.publish(
-        world.session, ADMIN, base, answer["draft_id"], answer["revision"], **options
+        world.session, scope, base, answer["draft_id"], answer["revision"], **options
     )
 
 
@@ -193,6 +193,16 @@ def test_links_between_lines_also_to_one_with_an_error(world, base) -> None:
     assert (keys[link["source"]], keys[link["target"]]) == ("2", "1")
 
 
+def test_a_character_the_database_refuses_is_an_error_of_its_line(world, base) -> None:
+    answer = load(world, base, line("1"), line("2", description="cut\x00text"))
+    [problem] = answer["errors"]
+    assert (problem["line"], problem["title"]) == (3, "Product 2")
+    assert "cannot be stored" in problem["errors"][0]["message"]
+    with pytest.raises(ServiceValidationError, match="cannot be stored"):
+        cards = [{"card_key": "a\x00b", "title": "One"}]
+        draft_saving.save_draft(world.session, ADMIN, base, cards)
+
+
 def test_a_missing_line_deletes_no_card(world, base) -> None:
     publish(world, base, load(world, base, line("1"), line("2"), line("3")))
     answer = load(world, base, line("1", 5), exported_on="2026-01-20")
@@ -212,6 +222,10 @@ def test_a_file_older_than_the_published_cards_needs_a_word(world, base, monkeyp
     with pytest.raises(ServiceConflictError) as refused:
         publish(world, base, answer)
     assert refused.value.payload["code"] == "knowledge_batch_older"
+    # An assistant cannot give the word for the person, whatever it was allowed.
+    token = token_of(ADMIN)
+    with pytest.raises(ServiceConflictError):
+        publish(world, base, answer, scope=token, older_confirmed=True)
     publish(world, base, answer, older_confirmed=True)
     assert values(world, base)["1"]["price"] == 5
     same_day = load(world, base, line("1", 6), exported_on="2026-11-30")

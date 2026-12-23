@@ -413,7 +413,7 @@ git checkout <the older revision>
 
 `db_restore.sh` checks the backup before anything is changed, then stops every service that writes to the database and is still running (`compact-runtime` on Compact; `fs-app`, `fs-worker`, `control-plane`, `fs-mcp` and `fs-extension-installer` on Scalable), starts the database alone and replaces it from the backup. What it stopped it leaves stopped, and says so: `./install.sh --from-source` starts it again and verifies the installation, which the script cannot. It is deliberately not part of the public CLI.
 
-Company knowledge that was deleted for good is erased again after a restore: the script saves the IDs of what was erased to `.flow-steward/knowledge-erasures.tsv` (IDs and times, no text) before it replaces the database, and applies them to the restored one. Restoring a Clone does the same. Keep that file when you move an installation or restore an old backup on another host.
+Company knowledge that was deleted for good, cards, whole bases and single documents, is erased again after a restore: the script saves the IDs of what was erased to `.flow-steward/knowledge-erasures.tsv` (IDs and times, no text) before it replaces the database, and applies them to the restored one. Restoring a Clone does the same. Keep that file when you move an installation or restore an old backup on another host.
 
 For an existing embedded/native volume backup, first copy the exact encrypted
 artifact from `/data/backups` into host `backups/` while the runtime is available,

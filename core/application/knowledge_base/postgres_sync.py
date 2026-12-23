@@ -45,11 +45,11 @@ class SyncStorage(FileStorage):
         base_id: str,
         workflow_id: str,
         sync_set: str,
-        records: Sequence[tuple[str, str, str | None, bool]],
+        records: Sequence[tuple[str, str, str | None, bool, str | None]],
     ) -> None:
         if not records:
             return
-        keys, hashes, cards, owned = (list(column) for column in zip(*records, strict=True))
+        keys, hashes, cards, owned, sets = (list(column) for column in zip(*records, strict=True))
         # A card has one source: it leaves the one it had.
         self.cur.execute(
             "DELETE FROM knowledge_sync_records WHERE card_id = ANY(%s::uuid[])",
@@ -58,17 +58,34 @@ class SyncStorage(FileStorage):
         self.cur.execute(
             """
             INSERT INTO knowledge_sync_records (
-                base_id, workflow_id, sync_set, record_key, source_hash, card_id, owned
+                base_id, workflow_id, sync_set, record_key, source_hash, card_id, owned, rows_set
             )
-            SELECT %s, %s, %s, r.key, r.hash, r.card, r.owned
-              FROM unnest(%s::text[], %s::text[], %s::uuid[], %s::boolean[])
-                   AS r (key, hash, card, owned)
+            SELECT %s, %s, %s, r.key, r.hash, r.card, r.owned, r.rows_set
+              FROM unnest(%s::text[], %s::text[], %s::uuid[], %s::boolean[], %s::text[])
+                   AS r (key, hash, card, owned, rows_set)
             ON CONFLICT (base_id, workflow_id, sync_set, record_key) DO UPDATE
                SET source_hash = EXCLUDED.source_hash, card_id = EXCLUDED.card_id,
-                   owned = EXCLUDED.owned, gone_at = NULL, updated_at = now()
+                   owned = EXCLUDED.owned, rows_set = EXCLUDED.rows_set, gone_at = NULL,
+                   updated_at = now()
             """,
-            (base_id, workflow_id, sync_set, keys, hashes, cards, owned),
+            (base_id, workflow_id, sync_set, keys, hashes, cards, owned, sets),
         )
+
+    def sets_of_files(self, base_id: str, workflow_id: str, sync_set: str) -> dict[str, str]:
+        rows = self._all(
+            """
+            SELECT s.record_key, s.rows_set FROM knowledge_sync_records s
+             WHERE s.base_id = %s AND s.workflow_id = %s
+               AND s.sync_set = %s AND s.rows_set <> s.sync_set
+               AND EXISTS (
+                   SELECT 1 FROM knowledge_sync_records r
+                     JOIN knowledge_cards c ON c.id = r.card_id AND c.published_revision IS NOT NULL
+                    WHERE r.base_id = s.base_id AND r.workflow_id = s.workflow_id
+                      AND r.sync_set = s.rows_set)
+            """,
+            (base_id, workflow_id, sync_set),
+        )
+        return {row["record_key"]: row["rows_set"] for row in rows}
 
     def mark_sync_gone(self, card_ids: Collection[str]) -> None:
         self.cur.execute(

@@ -98,6 +98,18 @@ def test_a_step_without_a_usable_version_is_not_ready(query, config, code) -> No
     assert _codes(result["errors"]) == [code]
 
 
+def test_a_deleted_query_stops_enabling_and_not_a_run_that_may_never_need_it() -> None:
+    """A workflow enabled before its query was deleted goes on; the step itself fails."""
+    db = _QueryDB()
+    _readiness(db, _step(query_template_id="gone"))
+    code = ["workflow.step_dataset_query_not_found"]
+
+    enabling = validate_workflow_readiness(db, "wf")
+    assert (enabling["valid"], _codes(enabling["errors"])) == (False, code)
+    run = validate_workflow_readiness(db, "wf", starting=True)
+    assert (run["valid"], _codes(run["errors"]), _codes(run["warnings"])) == (True, [], code)
+
+
 def test_a_version_waiting_for_approval_is_a_warning_and_its_parameters_are_checked() -> None:
     result = _readiness(_QueryDB(), _step(query_version=2))
 

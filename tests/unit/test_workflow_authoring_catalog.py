@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from copy import deepcopy
 
 import pytest
@@ -9,6 +10,7 @@ import yaml
 
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
 from core.application.management.errors import ServiceNotFoundError
+from core.application.workflows.authoring import catalog as catalog_module
 from core.application.workflows.authoring.catalog import WorkflowAuthoringCatalog
 from core.application.workflows.discovery import capability_discovery as discovery_module
 from core.application.workflows.discovery.capability_discovery import (
@@ -106,6 +108,38 @@ def test_search_without_any_workflow_uses_permitted_catalog_and_limit():
     )
     assert [item["ref"] for item in result["capabilities"]] == ["tool:publish"]
     assert db.workflow_reads == []
+
+
+def test_bases_leave_the_room_to_what_was_found(monkeypatch):
+    db = CatalogDB()
+    db.tools = {f"publish{number}": tool(f"publish{number}") for number in range(4)}
+    bases = [
+        {
+            "id": f"base-{number}",
+            "display_name": f"Base {number}",
+            "description": "",
+            "actions": ["search"],
+            "restricted_runs": False,
+        }
+        for number in range(12)
+    ]
+    monkeypatch.setattr(catalog_module, "offered_bases", lambda _storage, _scope: bases)
+    monkeypatch.setattr(
+        catalog_module, "postgres_session", lambda _db: lambda: contextlib.nullcontext(None)
+    )
+
+    def search(query, limit, kinds=("tool", "knowledge_base")):
+        found = WorkflowAuthoringCatalog(db).search(
+            scope=SCOPE, project_id="project", query=query, kinds=list(kinds), limit=limit
+        )
+        return [item["type"] for item in found["capabilities"]], found["no_match"]
+
+    assert search("publish", 12) == (["tool"] * 4 + ["knowledge_base"] * 3, False)
+    assert search("publish", 4) == (["tool"] * 4, False)
+    # A base is offered, but it is no answer to the words that were asked.
+    db.tools = {}
+    assert search("zebra", 12) == (["knowledge_base"] * 3, True)
+    assert search("zebra", 12, ["knowledge_base"]) == (["knowledge_base"] * 12, False)
 
 
 def test_discovery_does_not_read_current_workflow_canvas():

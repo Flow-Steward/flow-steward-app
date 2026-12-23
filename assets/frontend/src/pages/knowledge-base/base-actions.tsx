@@ -93,6 +93,7 @@ export function BaseActions({ base, manager, writable, onDone }: Readonly<{ base
       onClick={() => {
         setMenu(false);
         setOpen(action);
+        if (settings.isError) ignoreAsyncResult(settings.refetch());
       }}
       role="menuitem"
       type="button"
@@ -123,6 +124,18 @@ export function BaseActions({ base, manager, writable, onDone }: Readonly<{ base
           </div>
         ) : null}
       </RowActionMenu>
+      {(open === "settings" || open === "transfer") && settings.isError ? (
+        <DsDialog
+          description={base.name}
+          eyebrow={eyebrow}
+          footer={<Button onClick={() => setOpen(null)} type="button" variant="secondary">{t("react.knowledge.cancel", "Cancel")}</Button>}
+          onClose={() => setOpen(null)}
+          open
+          title={open === "settings" ? t("react.knowledge.base_settings", "Knowledge base settings") : t("react.knowledge.transfer", "Hand over cards")}
+        >
+          <DsAlert title={errorText(settings.error, t)} tone="danger" />
+        </DsDialog>
+      ) : null}
       {open === "settings" && settings.data ? (
         <BaseFormDialog
           base={base}
@@ -178,7 +191,7 @@ export function BaseActions({ base, manager, writable, onDone }: Readonly<{ base
       />
       <ConfirmActionDialog
         confirmLabel={t("react.knowledge.delete_base", "Delete knowledge base")}
-        consequence={t("react.knowledge.delete_base_consequence", "All {count} cards, their history and drafts are erased, also from backups that are restored later. To keep the text, export it first.", { count: base.card_count })}
+        consequence={t("react.knowledge.delete_base_consequence", "All its cards are erased (published: {count}), also the unpublished ones, with their history, drafts and documents. To keep the published cards, export them first.", { count: base.card_count })}
         error={remove.isError ? errorText(remove.error, t) : ""}
         eyebrow={eyebrow}
         onCancel={() => setOpen(null)}
@@ -187,7 +200,9 @@ export function BaseActions({ base, manager, writable, onDone }: Readonly<{ base
         pending={remove.isPending}
         pendingLabel={t("react.knowledge.deleting", "Deleting…")}
         title={t("react.knowledge.delete_base_question", "Delete “{name}”?", { name: base.name })}
-      />
+      >
+        <p>{t("react.knowledge.delete_backups", "Backup files made before this still contain the text. When such a backup is restored, the text is erased again.")}</p>
+      </ConfirmActionDialog>
     </>
   );
 }

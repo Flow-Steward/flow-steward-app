@@ -225,21 +225,69 @@ def query_own_limit(query: dict[str, Any]) -> int | None:
     return int(match.group(1)) if match else None
 
 
+def query_with_own_limit_at_most(query: dict[str, Any], row_limit: int) -> dict[str, Any]:
+    """The query for a short look: connectors refuse a LIMIT above the rows asked for."""
+    own_limit = query_own_limit(query)
+    if own_limit is None or own_limit <= row_limit:
+        return query
+    definition = query["query_definition_jsonb"]
+    sql = str(definition["sql"])
+    number = _QUERY_LIMIT_RE.search(sql)
+    assert number is not None  # nosec B101 - query_own_limit has just found it
+    shortened = f"{sql[: number.start(1)]}{row_limit}{sql[number.end(1) :]}"
+    return {**query, "query_definition_jsonb": {**definition, "sql": shortened}}
+
+
+#: Some connectors lower a higher limit to this many rows and do not say so.
+UNSTATED_ROW_LIMIT = 100
+
+
+def _applied_row_limit(result: dict[str, Any], own_limit: int | None, row_limit: int) -> set[int]:
+    """The sizes at which this answer may have been cut."""
+    stated = result.get("row_limit")
+    if isinstance(stated, int) and not isinstance(stated, bool) and stated > 0:
+        return {min(stated, row_limit)}
+    # A connector refuses a query whose own LIMIT is above the limit it applies, so an answer
+    # to a query with a LIMIT was not cut at a lower number.
+    return {row_limit} if own_limit is not None else {row_limit, UNSTATED_ROW_LIMIT}
+
+
 def rows_may_be_missing(query: dict[str, Any], result: dict[str, Any], row_limit: int) -> bool:
-    """Whether ``row_limit`` may have cut the answer.
+    """Whether a limit may have cut the answer.
 
     A SQL connector puts the limit into the statement, so it cannot see that rows were left
     behind and reports ``truncated: false``. Only its ``true`` is taken as said; an answer that
-    reaches the limit counts as cut unless the query's own LIMIT explains its size.
+    reaches the limit counts as cut unless the query's own LIMIT explains its size. A connector
+    may name the limit it applied as ``row_limit`` of the result; without it, exactly
+    ``UNSTATED_ROW_LIMIT`` rows below a higher limit count as cut too.
     """
     if result.get("truncated"):
         return True
     rows = result.get("rows")
     returned = len(rows) if isinstance(rows, list) else int(result.get("row_count") or 0)
-    if returned < row_limit:
-        return False
     own_limit = query_own_limit(query)
-    return own_limit is None or own_limit > row_limit
+    if returned < row_limit and returned not in _applied_row_limit(result, own_limit, row_limit):
+        return False
+    return own_limit is None or own_limit > returned
+
+
+def missing_rows_message(result: dict[str, Any], row_limit: int) -> str:
+    """What the author of a query can do about an answer that may be cut."""
+    rows = result.get("rows")
+    returned = len(rows) if isinstance(rows, list) else int(result.get("row_count") or 0)
+    top = "For a deliberate 'top N', write LIMIT N in the query itself."
+    if returned < row_limit:
+        return (
+            f"The saved query returned exactly {returned} rows although {row_limit} were allowed. "
+            "Some connectors stop there, so some rows may be missing from its figures. Total or "
+            "group in the query, or narrow it. If the answer can really have that many rows, end "
+            "the query with a LIMIT above the number you expect, such as LIMIT 1000: a connector "
+            f"that cannot return so many then says so. {top}"
+        )
+    return (
+        f"The saved query reached the limit of {row_limit} rows, so some rows may be missing "
+        f"from its figures. Raise the row limit of the step or narrow the query. {top}"
+    )
 
 
 def query_result_about(query: dict[str, Any]) -> dict[str, Any]:

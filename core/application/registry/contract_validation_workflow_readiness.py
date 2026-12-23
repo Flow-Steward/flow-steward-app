@@ -271,8 +271,16 @@ def _child_definition_loader(db):
     return load
 
 
-def validate_workflow_readiness(db, workflow_id: str) -> dict:
+#: What only the step itself needs. Enabling a workflow refuses it; a workflow that is
+#: enabled still runs, and fails when it reaches the step.
+_FAILS_AT_THE_STEP = frozenset({"workflow.step_dataset_query_not_found"})
+
+
+def validate_workflow_readiness(db, workflow_id: str, *, starting: bool = False) -> dict:
     """Whether the workflow can be enabled, tested or run; every issue found.
+
+    ``starting`` asks for a run of a workflow as it is: its saved query may have been deleted
+    since it was enabled, in a branch this run never takes.
 
     Each extension install's contract is resolved once for the whole run: a
     large workflow calls the same installed extension from many steps.
@@ -282,7 +290,13 @@ def validate_workflow_readiness(db, workflow_id: str) -> dict:
     )
 
     with shared_install_contracts():
-        return _validate_workflow_readiness(db, workflow_id)
+        found = _validate_workflow_readiness(db, workflow_id)
+    if not starting:
+        return found
+    late = [item for item in found["errors"] if item.get("code") in _FAILS_AT_THE_STEP]
+    errors = [item for item in found["errors"] if item not in late]
+    warnings = [*found["warnings"], *({**item, "severity": "warning"} for item in late)]
+    return {"valid": found["valid"] or not errors, "errors": errors, "warnings": warnings}
 
 
 def _knowledge_base_issues(db, wf: dict, step: dict, step_path: str) -> list[dict]:

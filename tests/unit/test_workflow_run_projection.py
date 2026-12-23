@@ -626,6 +626,22 @@ def test_failure_projection_exposes_safe_dataset_query_diagnostic() -> None:
     }
 
 
+def test_failure_projection_says_why_a_knowledge_step_failed() -> None:
+    message = "An administrator does not allow workflows to read this base"
+    state = WorkflowRunProjectionService(_Logger(), now=lambda: NOW).get(
+        job=_job(status="failed", finished_at=NOW),
+        job_errors=[
+            {
+                "error_code": "knowledge_workflow_read_off",
+                "error_message": message,
+                "context_jsonb": {"diagnostic_kind": "knowledge_base"},
+            }
+        ],
+    )
+    assert state.error is not None
+    assert (state.error.code, state.error.message) == ("knowledge_workflow_read_off", message)
+
+
 def test_failure_projection_redacts_secret_bearing_dataset_provider_error() -> None:
     raw_error = "postgresql://user:password@db/orders token=raw-token"  # pragma: allowlist secret - redaction fixture
     state = WorkflowRunProjectionService(_Logger(), now=lambda: NOW).get(
