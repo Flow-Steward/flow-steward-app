@@ -52,7 +52,7 @@ const checked = {
   upgrade: [],
   cards: [change("entity.order", "Order", "changed", true), change("entity.refund", "Refund", "new"), change("entity.basket", "Basket", "absent"), change("entity.customer", "Customer", "unchanged")],
   to_save: 4,
-  seen: { draft: "none", changes: "a1" },
+  seen: { draft: "none", changes: "a1", folder: "f1" },
   draft_id: null,
 };
 
@@ -104,7 +104,7 @@ describe("import of a system description", () => {
 
   it("explains a draft that appeared meanwhile, shows the changes again and asks once more", async () => {
     const user = userEvent.setup();
-    const now = { ...checked, cards: [change("entity.order", "Order of a client", "changed")], to_save: 1, seen: { draft: { draft_id: "d7", revision: 2, status: "open" }, changes: "b2" } };
+    const now = { ...checked, cards: [change("entity.order", "Order of a client", "changed")], to_save: 1, seen: { draft: { draft_id: "d7", revision: 2, status: "open" }, changes: "b2", folder: "f1" } };
     let shown: object = checked;
     serve({
       "GET /b1": systemBase,

@@ -195,11 +195,26 @@ def _earlier_import(
     return storage.draft(base_id, str(draft["id"]), lock=True) if draft and lock else draft
 
 
+def _digest(value: Any) -> str:
+    text = json.dumps(value, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def _contents(description: Description) -> str:
+    """Every card and the manifest as they were read. How the files are packed, their order
+    and their times do not count, and neither does anything in the base."""
+    cards = sorted(description.cards, key=lambda card: card.key)
+    return _digest([description.manifest, [_described(description, card) for card in cards]])
+
+
 def _seen(
-    earlier: Row | None, entries: Sequence[Mapping[str, Any]], rows: Sequence[Row]
+    description: Description,
+    earlier: Row | None,
+    entries: Sequence[Mapping[str, Any]],
+    rows: Sequence[Row],
 ) -> dict[str, Any]:
-    """What a person decides about: the draft the import would replace, and every change with
-    the published version it is made from. Saving sends it back."""
+    """What a person decides about: the folder, the draft the import would replace, and every
+    change with the published version it is made from. Saving sends it back."""
     made_from = {str(row["card_key"]): int(row["base_revision"]) for row in rows}
     changes = [
         [item["card_key"], item["change"], item["corrected_here"], made_from.get(item["card_key"])]
@@ -216,7 +231,8 @@ def _seen(
         }
         if waits and earlier is not None
         else NO_DRAFT,
-        "changes": hashlib.sha256(json.dumps(changes).encode()).hexdigest() if changes else "",
+        "changes": _digest(changes) if changes else "",
+        "folder": _contents(description) if entries else "",
     }
 
 
@@ -225,13 +241,21 @@ def _require_seen(seen: Mapping[str, Any] | None, now: Mapping[str, Any]) -> Non
     if seen is None:
         message = "Send back what the check of the folder said would be replaced"
         raise _refused("seen", "required", message)
-    if seen != now:
-        what = "draft" if seen.get("draft") != now["draft"] else "cards"
+    if seen == now:
+        return
+    if seen.get("folder") and seen["folder"] != now["folder"]:
+        # Only the folder itself decides this value, so nothing else can have changed it.
         raise conflict(
-            "Something changed after the folder was checked. Check it again before you save",
+            "This folder is not the one that was checked. Check it before you save",
             "knowledge_import_changed",
-            changed=what,
+            changed="folder",
         )
+    what = "draft" if seen.get("draft") != now["draft"] else "cards"
+    raise conflict(
+        "Something changed after the folder was checked. Check it again before you save",
+        "knowledge_import_changed",
+        changed=what,
+    )
 
 
 def _replace_earlier(storage: KnowledgeStorage, earlier: Row | None) -> None:
@@ -256,7 +280,8 @@ def import_system(
 ) -> dict[str, Any]:
     """What the folder would change in the base; with ``save``, the draft of it as well.
     A folder with errors is described and never saved. ``seen`` is what the check before the
-    save answered: when a draft or a card is another one by now, nothing is saved."""
+    save answered: when the folder, a draft or a card is another one by now, nothing is
+    saved."""
     description = read_description(unpack(archive) if archive else files or {})
     with session() as storage:
         base, _allowed = open_base(storage, scope, base_id, Action.WRITE_DRAFT, lock=save)
@@ -274,7 +299,7 @@ def import_system(
                 code="knowledge_import_invalid",
             )
         earlier = _earlier_import(storage, scope, base, lock=save)
-        now = _seen(earlier, entries, rows)
+        now = _seen(description, earlier, entries, rows)
         draft = None
         if save:
             _require_seen(seen, now)

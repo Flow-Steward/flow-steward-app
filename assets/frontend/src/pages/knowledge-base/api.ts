@@ -514,8 +514,8 @@ export type SystemImport = {
   seen: SeenImport;
   draft_id: string | null;
 };
-/** What the check showed, for the server to compare: the draft that would be replaced, and the changes. */
-export type SeenImport = { draft: { draft_id: string; revision: number; status: string } | "none"; changes: string };
+/** What the check showed, for the server to compare: the folder, the draft that would be replaced, and the changes. */
+export type SeenImport = { draft: { draft_id: string; revision: number; status: string } | "none"; changes: string; folder: string };
 
 export type SearchHit = {
   card_id: string;

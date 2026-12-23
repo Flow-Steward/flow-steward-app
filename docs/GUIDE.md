@@ -1658,7 +1658,9 @@ Knowledge bases answer what a rule or a term means. Figures, reports and actions
 from ready workflows, so the same question always gives the same figures. Asked "How many
 tourists arrive from Germany in July?", an assistant finds the workflow by its name and
 description, says which one it will run and with which values, runs it and shows the result.
-It asks first when the workflow sends or changes something outside. Administrators and
+It takes figures only from the outputs the workflow declares. A workflow that returns just a
+report gives an assistant the report's summary: it then shows the report or its link and says
+that it does not have the exact figures. It asks first when the workflow sends or changes something outside. Administrators and
 operators run workflows; viewers read finished runs.
 
 When no workflow fits, the assistant says so, and the question appears under **Questions
@@ -1867,7 +1869,7 @@ External webhook invocation belongs to CRM/ERP, forms, and other event providers
 | Workflows | `workflow_trigger(project_name, workflow_id, payload=null, client_context=null, test_mode=false, files=null)` | Start the selected workflow after required inputs are collected; actual files use the bounded `files` upload array. Returns a job ID for status and human approval. |
 | Jobs | `job_list(project_id="", workflow_id="", status="", group_by="", search="", page=1, per_page=25)` | Find scoped jobs without knowing job IDs; `group_by="attention"` groups one page of jobs for triage (`has_more` marks an incomplete answer). Status group keys select their whole group. |
 | Approvals | `job_approvals_pending(page=1, per_page=25)` | List one page (at most 200) of jobs awaiting approval in the current scope, with `total` and `has_more`. Queue failures return errors. |
-| Jobs | `job_result(job_id, include_messages_limit=100, include_logs_limit=50)` | Return an agent-friendly status/result/findings/artifacts bundle from the newest messages and logs; when an administrator keeps a part of the run closed to the caller, only its status and the open part of its result. `completed` is true only for success; `terminal`, `outcome` and `truncated` qualify it. Both limits accept 1–2000; zero does not disable inclusion. |
+| Jobs | `job_result(job_id, include_messages_limit=100, include_logs_limit=50)` | Return an agent-friendly status/result/findings/artifacts bundle from the newest messages and logs; when an administrator keeps a part of the run closed to the caller, only its status and the open part of its result. `completed` is true only for success; `terminal`, `outcome` and `truncated` qualify it. `workflow_result.outputs` is whole whatever the limits are, with a report as its summary, and is the only place to take figures from. Both limits accept 1–2000; zero does not disable inclusion. |
 | Jobs | `job_status(job_id)` | Return bounded polling progress, current step/group, durable wait and token usage. Active steps are capped at 32 and scalar text at 512 characters; counts and truncation indicators are included. Use the dedicated result, approval, errors and trace tools for detail. |
 | Jobs | `job_runtime_journal(job_id)` | Return runtime journal entries. |
 | Jobs | `job_decision_overrides(job_id, active_only=false, domain="", limit=200)` | List deterministic decision overrides. |

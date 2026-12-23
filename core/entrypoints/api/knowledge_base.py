@@ -96,6 +96,9 @@ class SeenImport(_Body):
     #: The unfinished import that the new draft would replace, or that there was none.
     draft: SeenDraft | Literal["none"]
     changes: str = Field(max_length=200)
+    #: What stood in the folder. A page from before the upgrade does not send it, and has
+    #: to check the folder again.
+    folder: str = Field(default="", max_length=200)
 
 
 class ImportRequest(_Body):

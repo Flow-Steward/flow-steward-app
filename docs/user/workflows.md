@@ -1045,7 +1045,8 @@ override:
   changed. So always end with `save_draft`, and use its `taken_back` and `status` to decide
   what to say. A run that failed, `seen` without `full_list`, a record without its text and a
   file that is still being written do not count when nothing was saved. Two states with the
-  same time are both handled, and the one saved last stays. The same state again changes nothing.
+  same time are both handled, and the one saved last stays, even if it is the older one; the
+  next run puts that right. The same state again changes nothing.
   A time more than an hour in the future is refused, and nothing is saved: it would make
   every later run late. A time without a time zone counts as UTC.
 - To read a long source in parts, compare each part with `full_list: false` and pass
@@ -1965,6 +1966,16 @@ stored. Job events, step messages and the job diagnostics an AI agent reads show
 only a short summary of the report (title, summary text and row counts), never
 its rows. Clients without a report viewer get `summary_text`: the authored
 `summary`, or a generated list of the metrics and table sizes.
+
+When people will ask an assistant about the figures of a report, return them as
+an output of their own beside it. A Transform step after the last calculation
+writes the final rows with what is measured, the period, the time zone, the
+units, what is left out and the time of calculation, and the report is built
+from those rows, so both say the same. `job_result` gives this output whole,
+whatever its limits for messages and logs are. An assistant takes figures from
+the outputs only: the rows an earlier step read may differ from the result. The
+example `report_with_figures` of `workflow_authoring_schema` is a whole
+workflow. A field hidden **For operators** is hidden from their assistants too.
 
 The job page shows the report in the run's Result, with the other outputs
 below it. In an AI chat connected over MCP, the `workflow_run_report` tool shows

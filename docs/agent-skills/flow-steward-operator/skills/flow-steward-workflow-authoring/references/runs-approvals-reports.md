@@ -22,11 +22,13 @@ the user asked for, and never widen a query because a narrow one failed.
 ## Inspect one run
 
 - `job_status` for a bounded current summary; `job_result` for the final or
-  partial result bundle. Judge success by the job's status, not by a generic
+  partial result bundle. Its `workflow_result.outputs` are the result, and the only
+  place to take a figure from; `artifacts`, `findings` and `raw` show steps on the way. Judge success by the job's status, not by a generic
   completion flag, and note when messages or logs in the bundle are cut.
 - `workflow_run_report(job_id, wait_seconds)` shows the report a workflow
   returns (its Interface report output) to the user in the host's report
-  viewer. You receive only its title, summary text and counts, never its rows.
+  viewer. You receive only its title, summary text and counts, never its rows: figures come
+  from another output of the workflow, or not at all.
   `wait_seconds` (0-30) waits for a running job; state `pending` means call
   again, `no_report` means the run returned none.
 - On failure: `job_errors`, `job_incident`, `job_trace`; for detail,

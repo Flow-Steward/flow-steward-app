@@ -175,7 +175,14 @@ def test_discovery_uses_current_change_envelope_schema_without_claiming_operatio
 
 @pytest.mark.parametrize(
     "example_id",
-    ["group_sequence", "group_lanes", "for_each_sequence", "for_each_lanes", "hook_unbound"],
+    [
+        "group_sequence",
+        "group_lanes",
+        "for_each_sequence",
+        "for_each_lanes",
+        "report_with_figures",
+        "hook_unbound",
+    ],
 )
 def test_discovery_examples_satisfy_current_shared_definition_contract(monkeypatch, example_id):
     # Hook examples are offered only where a new Hook declaration is accepted.

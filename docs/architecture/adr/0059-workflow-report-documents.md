@@ -201,6 +201,15 @@ the spike selects (currently tool-result `_meta`, which hosts do not show to
 the model). A failed boundary validation reports error codes and paths for the
 report output, not its values.
 
+*Clarification (2026-12-23):* the invariant is about the report. Figures a model
+may answer with are another declared output of the workflow, beside the report:
+the author chooses the rows, and says what they measure, for which period and in
+which units. That output reaches a model whole, like any output that is not a
+report. The rows of intermediate steps, which `job_result` also carries in
+messages and artifacts within its limits, are not an answer: the report may
+filter and calculate after them, and the limits may cut them. The texts for
+assistants name `workflow_result.outputs` as the only source of a figure.
+
 ## Verified against code
 
 Checked in `claude/workflow-reports-20261106` at public main `5764b4ddb0`; the

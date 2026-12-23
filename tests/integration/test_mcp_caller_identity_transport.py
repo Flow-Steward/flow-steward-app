@@ -16,11 +16,17 @@ class _RecordingClient:
         return {"projects": []}
 
 
-def _call_tool(client: TestClient, name: str) -> dict:
+def call_tool(
+    client: TestClient,
+    name: str,
+    arguments: dict | None = None,
+    *,
+    bearer: str = "transport-caller-token",
+) -> dict:
     response = client.post(
         "/mcp",
         headers={
-            "Authorization": "Bearer transport-caller-token",
+            "Authorization": f"Bearer {bearer}",
             "Accept": "application/json, text/event-stream",
             "Content-Type": "application/json",
             "MCP-Protocol-Version": "2026-07-28",
@@ -33,7 +39,7 @@ def _call_tool(client: TestClient, name: str) -> dict:
             "method": "tools/call",
             "params": {
                 "name": name,
-                "arguments": {},
+                "arguments": arguments or {},
                 "_meta": {
                     "io.modelcontextprotocol/protocolVersion": "2026-07-28",
                     "io.modelcontextprotocol/clientInfo": {
@@ -75,7 +81,7 @@ def test_auth_disabled_transport_delegates_explicit_bearer_to_api_backed_project
         transport_security=TransportSecuritySettings(allowed_hosts=["localhost"]),
     )
     with TestClient(app, base_url="http://localhost") as client:
-        payload = _call_tool(client, "project_list")
+        payload = call_tool(client, "project_list")
 
     result = payload["result"]
     text = next(item["text"] for item in result["content"] if item["type"] == "text")
@@ -119,7 +125,7 @@ def test_identity_middleware_is_outermost_for_mutation_maintenance_and_handler()
         transport_security=TransportSecuritySettings(allowed_hosts=["localhost"]),
     )
     with TestClient(app, base_url="http://localhost") as client:
-        payload = _call_tool(client, "identity_probe")
+        payload = call_tool(client, "identity_probe")
 
     assert payload["result"]["isError"] is False
     assert observed == [

@@ -213,7 +213,7 @@ def test_instructions_send_figures_to_a_ready_workflow_and_rules_to_the_knowledg
     assert "only after the user's clear yes" in text
     assert "no_workflow=true" in text
     # A report shows its figures to the user, not to the model.
-    assert "from job_result" in text
+    assert "only from workflow_result.outputs of job_result, never from its" in text
     # What the instructions name exists: a client follows them literally.
     search = mcp._tool_manager._tools["knowledge_search"]
     assert search.parameters["properties"]["no_workflow"]["default"] is False

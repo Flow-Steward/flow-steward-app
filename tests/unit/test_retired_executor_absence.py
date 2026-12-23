@@ -204,7 +204,7 @@ ALLOWED_TOOLKIT_DOCUMENTATION_LINES = {
         ),
     },
     Path("docs/releases/0.9.43.md"): {
-        f"- Update installed agent plugins to Operator 1.4.3 and Developer 1.1.1. Download the plugin again on **Settings → Account → AI agents**, replace the unpacked folder and follow the steps on that page. In {_EXTERNAL_CODE_CLIENT}, first run `claude plugin marketplace remove flow-steward-operator`. The older plugin keeps working, but does not know about company knowledge.".lower().encode(
+        f"- Update installed agent plugins to Operator 1.4.4 and Developer 1.1.1. Download the plugin again on **Settings → Account → AI agents**, replace the unpacked folder and follow the steps on that page. In {_EXTERNAL_CODE_CLIENT}, first run `claude plugin marketplace remove flow-steward-operator`. The older plugin keeps working, but does not know about company knowledge.".lower().encode(
             "utf-8"
         ),
     },

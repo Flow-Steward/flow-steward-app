@@ -386,6 +386,16 @@ def test_a_system_description_is_imported_and_exported_as_its_folder(call) -> No
     call("vera", "POST", f"/{base}/import", {"files": files}, 403)
     call("oleg", "POST", f"/{base}/import", {"files": files, "save": True}, 400)
     seen = {"files": files, "save": True, "seen": shown["seen"]}
+    # Another folder with the same cards, and a page that does not say which one it checked.
+    other = {**files, ORDER: files[ORDER].replace("title: Order\n", "title: Orders\n")}
+    assert other != files
+    old_page = {name: value for name, value in shown["seen"].items() if name != "folder"}
+    for body, changed in (
+        ({**seen, "files": other}, "folder"),
+        ({**seen, "seen": old_page}, "cards"),
+    ):
+        refused = call("oleg", "POST", f"/{base}/import", body, 409)
+        assert (refused["code"], refused["changed"]) == ("knowledge_import_changed", changed)
     draft = call("oleg", "POST", f"/{base}/import", seen)["draft_id"]
     assert call("oleg", "POST", f"/{base}/import", seen, 409)["code"] == "knowledge_import_changed"
     call("anna", "POST", f"/{base}/drafts/{draft}/publish", {"expected_revision": 1})

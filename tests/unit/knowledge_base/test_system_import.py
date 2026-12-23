@@ -35,6 +35,7 @@ from tests.unit.knowledge_base.system_example import (
     changed,
     example,
     import_seen,
+    zipped,
 )
 
 ADMIN, OPERATOR, VIEWER = person("anna"), person("oleg"), person("vera")
@@ -399,6 +400,46 @@ def test_a_save_says_what_the_check_showed(world: World, base: str) -> None:
         import_system(world.session, ADMIN, base, files=files, save=True)
     assert _codes(refused) == {("seen", "required")}
     assert world.storage.t["drafts"] == {}
+
+
+@pytest.mark.parametrize("part", ["title", "text", "field", "manifest", "unchanged card"])
+def test_another_folder_is_not_saved_with_this_check(world: World, base: str, part: str) -> None:
+    published = example()
+    _publish(world, base, published)
+    checked = changed(published, ORDER, "title: Order\n", "title: Purchase\n")
+    seen = _import(world, base, checked, save=False)["seen"]
+    other = {
+        "title": lambda: changed(checked, ORDER, "title: Purchase\n", "title: Sale\n"),
+        "text": lambda: {**checked, ORDER: checked[ORDER].rstrip() + "\n\nOne more sentence.\n"},
+        "field": lambda: changed(checked, ORDER, "shop_reports, table orders", "shop, table o"),
+        "manifest": lambda: changed(checked, MANIFEST, "shop-folder of 2026-12-14", "another one"),
+        "unchanged card": lambda: changed(checked, CUSTOMER, "title: Customer\n", "title: Buyer\n"),
+    }[part]()
+
+    with pytest.raises(ServiceConflictError) as refused:
+        import_system(world.session, ADMIN, base, files=other, save=True, seen=seen)
+    assert refused.value.payload["code"] == "knowledge_import_changed"
+    assert refused.value.payload["changed"] == "folder"
+    assert "not the one that was checked" in refused.value.message
+    assert drafts.list_drafts(world.session, ADMIN, base) == []
+    # A check from before the folder was compared cannot say what changed.
+    del seen["folder"]
+    with pytest.raises(ServiceConflictError) as unknown:
+        import_system(world.session, ADMIN, base, files=other, save=True, seen=seen)
+    assert unknown.value.payload["changed"] == "cards"
+
+
+def test_the_same_folder_packed_in_another_way_is_saved(world: World, base: str) -> None:
+    files = example()
+    ways = [
+        {"files": dict(reversed(files.items()))},
+        {"archive": zipped(files)},
+        {"archive": zipped(dict(reversed(files.items())), "copy/", year=2001)},
+    ]
+    shown = [import_system(world.session, ADMIN, base, **way)["seen"] for way in ways]
+    assert shown[0] == shown[1] == shown[2]
+    saved = import_system(world.session, ADMIN, base, **ways[2], save=True, seen=shown[0])
+    assert saved["draft_id"]
 
 
 def test_a_description_is_published_as_a_whole(world: World, base: str) -> None:

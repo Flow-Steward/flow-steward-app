@@ -98,14 +98,22 @@ version. Workflows keep the version they name until someone moves them.
    `result_target` in the Interface output named by `report_output`
    (`workflow_authoring_schema("template")` has an example). It looks the same in
    the application, ChatGPT and Claude.
-5. Show how the figures were made. The query's result carries `about` with
+5. When people will ask an assistant about these figures, return them as an output of
+   their own beside the report. An assistant is given only the report's summary, and it may
+   not take figures from the steps. After the last filter and calculation, a Transform step
+   writes `state.outputs.figures` with the final `rows`, what is measured, the period and its
+   dates, the time zone, the units, what is left out, `calculated_at` and `truncated`; the
+   Template step then builds the report from those rows, so both say the same. Declare
+   `figures` as a required output of type `object`. The example `report_with_figures` of
+   `workflow_authoring_schema()` is a whole workflow. Keep it to the groups the report shows.
+   A field an administrator hides **For operators** is hidden from their assistants too.
+6. Show how the figures were made. The query's result carries `about` with
    `measure`, `period`, `time_zone`, `exclusions`, `system`, `query_version` and
    `calculated_at`; bind them in a text component of the report. Bind the period
    from the workflow's inputs.
-6. "No data" is an answer: give the table an `empty_text`. A database that does
+7. "No data" is an answer: give the table an `empty_text`. A database that does
    not answer fails the run.
-
-7. "Every Monday" is a schedule. No tool here creates one: add `schedule` to the
+8. "Every Monday" is a schedule. No tool here creates one: add `schedule` to the
    workflow's `trigger_channels`, and tell the user that an administrator sets the day, time
    and time zone on the **Schedules** tab of the workflow's page.
 

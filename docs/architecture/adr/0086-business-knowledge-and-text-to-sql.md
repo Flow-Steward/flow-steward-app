@@ -336,8 +336,9 @@ fields, so that an agent takes the value and not a similar passage.
   a colleague unseen.
 - An import into a draft and a corrected file of prepared cards name the draft they
   replace in the same way. The check of a folder returns which draft waits, in which revision
-  and status, or that there is none, and what would change; saving sends it back and is
-  refused when it is no longer so.
+  and status, or that there is none, what would change, and a hash of the folder: of every
+  card and the manifest as they were read, whatever way the files are packed. Saving sends it
+  back and is refused when it is no longer so, or when the folder is not the checked one.
 - A status inside card content never publishes anything.
 - Core numbers publications per base (`snapshot_seq`). A published revision is valid
   from its number up to, not including, the number that replaced it. An exact list
@@ -581,7 +582,9 @@ collect files.
 - The newest moment is kept per base, workflow and sync set, also when nothing had changed, and
   is compared under the lock of the base when a run saves. A run that failed, that read only a
   part, or that left a record without its text is not counted when it saved nothing. Of two
-  states with the same moment the one saved last stays.
+  states with the same moment the one saved last stays: the moment alone cannot say which is
+  newer. Two commits of one second that are handled in the wrong order therefore leave the
+  older state in the draft, which names its revision, until the next run compares again.
 - The card is created with a chosen type. Exact values, such as a city, price or date, are copied
   from columns into its fields without a model. The model writes only the title and description,
   and is not needed when the source already has them, as large catalogues usually do.
@@ -804,6 +807,10 @@ result. It neither calculates the figure itself nor writes SQL for the answer.
 - The author makes the period and filters inputs, so that one workflow answers many similar
   questions. The result states the definition of the measure, the period, time zone,
   exclusions and the time of calculation.
+- The assistant takes figures only from the outputs the workflow declares. It reads a report
+  as its summary (ADR 0059 decision 11), so a workflow people will ask about returns the
+  final rows of the report as an output of their own. Without one the assistant gives the link
+  to the report and says that it does not have the exact figures.
 - The assistant names the workflow and its inputs before running it, and asks for consent when
   the workflow has an external effect. Approval steps apply as usual.
 - When no workflow fits, the assistant says so and the question joins the list of unanswered

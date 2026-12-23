@@ -25,6 +25,7 @@ from tests.unit.knowledge_base.system_example import (
     changed,
     example,
     import_seen,
+    zipped,
 )
 
 pytestmark = pytest.mark.integration
@@ -217,6 +218,30 @@ def test_nothing_changed_so_the_new_draft_takes_the_place(database, base: str) -
     # The same request once more would empty the draft it has just made.
     assert _refused(database, base, files, seen) == "draft"
     assert len(_titles(database, base, second)) == 6
+
+
+def test_only_the_folder_that_was_checked_is_saved(database, base: str) -> None:
+    """The same cards change in both folders, so only what they say tells them apart."""
+    published = example()
+    _publish(database, base, published)
+    checked = changed(published, CUSTOMER, "title: Customer\n", "title: Buyer\n")
+    waiting = _save(database, base, checked, _check(database, base, checked))["draft_id"]
+    left = _titles(database, base, waiting)
+    seen = _check(database, base, checked)
+
+    other = changed(published, CUSTOMER, "title: Customer\n", "title: Client\n")
+    assert _refused(database, base, other, seen) == "folder"
+    assert _titles(database, base, waiting) == left
+    assert left["entity.customer"] == "Buyer"
+    [only] = drafts.list_drafts(database.session, ADMIN, base)
+    assert (only["id"], only["status"]) == (waiting, "open")
+
+    # The order of the files and the way they are packed say nothing about what is in them.
+    archive = zipped(dict(reversed(checked.items())), "copy/")
+    saved = import_system(database.session, ADMIN, base, archive=archive, save=True, seen=seen)[
+        "draft_id"
+    ]
+    assert _titles(database, base, saved) == left
 
 
 def test_a_card_published_after_the_check_is_shown_before_it_is_replaced(

@@ -165,24 +165,28 @@ def hidden(world):  # noqa: F811
         ),
     )
     _hide(world, "margin", "calculation", "photo")
-    tokens = {}
+    _give_tokens(world)
+    _seed_what_was_sent(world, run)
+    yield world
+    for table in _ALSO:
+        world.sql(f"DELETE FROM {table} WHERE job_id = %s", (run["job_id"],))
+
+
+def _give_tokens(world) -> None:  # noqa: F811
+    """A personal token for everybody, as an assistant has one."""
+    world.tokens = {}
     for who in ("admin", "operator", "viewer"):
-        tokens[who] = f"fixture-{secrets.token_urlsafe(24)}"
+        world.tokens[who] = f"fixture-{secrets.token_urlsafe(24)}"
         world.sql(
             "INSERT INTO personal_access_tokens "
             "(user_id, account_id, label, scopes_jsonb, token_hash) "
             "SELECT s.user_id, s.account_id, 'hidden', '[\"read:*\"]', %s FROM auth_sessions s "
             "WHERE s.session_token_hash = %s",
             (
-                session_token_hash(tokens[who]),
+                session_token_hash(world.tokens[who]),
                 session_token_hash(world.browser(who).cookies["fs_session"]),
             ),
         )
-    world.tokens = tokens
-    _seed_what_was_sent(world, run)
-    yield world
-    for table in _ALSO:
-        world.sql(f"DELETE FROM {table} WHERE job_id = %s", (run["job_id"],))
 
 
 def _hide(world, *names: str) -> None:  # noqa: F811
@@ -203,24 +207,42 @@ def _client(world, who: str):  # noqa: F811
     return client
 
 
-def _told(world, who: str, run: dict[str, str]) -> list[str]:  # noqa: F811
+def _walk(world, who: str, run: dict[str, str]) -> dict[str, tuple[int, bool, bool]]:  # noqa: F811
+    """By route: its status, and whether it tells the hidden and the permitted value."""
     client = _client(world, who)
     addresses, unknown = runs._addresses(world.app, run)
     assert unknown == [] and len(addresses) > 150
-    told = []
+    walked = {}
     for path, address in addresses:
         for query in ("", f"?job_id={run['job_id']}&project_id={run['project_id']}"):
             answer = client.get(address + query, timeout=60)
-            if SECRET in answer.text or HIDDEN_FILE in answer.text:
-                told.append(f"{path}{query and '?job_id'} {answer.status_code}")
-    return told
+            walked[f"{path}{query and '?job_id'}"] = (
+                answer.status_code,
+                SECRET in answer.text or HIDDEN_FILE in answer.text,
+                SHOWN in answer.text,
+            )
+    return walked
+
+
+def _told(world, who: str, run: dict[str, str]) -> list[str]:  # noqa: F811
+    walked = _walk(world, who, run)
+    return [f"{path} {status}" for path, (status, told, _shown) in walked.items() if told]
 
 
 @pytest.mark.parametrize("who", PEOPLE)
 def test_no_route_tells_a_hidden_field(hidden, who: str) -> None:
     runs._progress(hidden.plain)
-    told = _told(hidden, who, hidden.plain)
+    walked = _walk(hidden, who, hidden.plain)
+    told = [path for path, (_status, secret, _shown) in walked.items() if secret]
     assert not told, "\n".join(told)
+    # A route that answers and leaves out more than the hidden field would pass for one that
+    # hides: what an administrator reads there of the other field is there as well.
+    everything = _walk(hidden, "admin", hidden.plain)
+    shown = {path for path, (status, _secret, seen) in everything.items() if status == 200 and seen}
+    answered = {path for path in shown if walked[path][0] == 200}
+    assert len(answered) > 3, answered
+    lost = {path for path in answered if not walked[path][2]}
+    assert not lost, "\n".join(sorted(lost))
 
 
 def test_the_same_routes_tell_it_to_an_administrator_and_when_it_is_not_hidden(hidden) -> None:

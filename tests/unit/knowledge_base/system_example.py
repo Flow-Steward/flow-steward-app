@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import base64
+import io
+import zipfile
 from pathlib import Path
 
 from core.application.knowledge_base.system_import import import_system
@@ -32,3 +35,12 @@ def import_seen(session, who, base: str, **folder) -> dict:
 def changed(files: dict[str, str], file: str, old: str, new: str) -> dict[str, str]:
     assert files[file].count(old) == 1, f"{old!r} in {file}"
     return {**files, file: files[file].replace(old, new)}
+
+
+def zipped(files: dict[str, str], folder: str = "", *, year: int = 2026) -> str:
+    """The files as a ZIP archive, the way a browser sends it."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, text in files.items():
+            archive.writestr(zipfile.ZipInfo(folder + name, (year, 1, 2, 3, 4, 6)), text)
+    return base64.b64encode(out.getvalue()).decode()

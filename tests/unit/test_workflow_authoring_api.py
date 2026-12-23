@@ -264,6 +264,7 @@ def test_schema_discovery_is_serialized_without_project_or_mutation(monkeypatch)
         "group_lanes",
         "for_each_sequence",
         "for_each_lanes",
+        "report_with_figures",
         "hook_unbound",
     }
     assert {row["id"] for row in guidance["change_set"]["partial_examples"]} == {

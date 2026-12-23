@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from itertools import pairwise
 from typing import Any, TypedDict
 
 import yaml
 
 from core.application.management.errors import ServiceNotFoundError
 from core.application.registry.builtin_step_kind_profiles import builtin_step_kind_profiles
-from core.application.workflow_documents.report_examples import TEMPLATE_REPORT_EXAMPLE
+from core.application.workflow_documents.report_examples import (
+    FIGURES_INTERFACE_EXAMPLE,
+    FIGURES_STEPS_EXAMPLE,
+    TEMPLATE_REPORT_EXAMPLE,
+)
 from core.application.workflows.execution_graph import OUTCOME_ERROR
 from core.application.workflows.workflow_authoring_requests import WorkflowChangeSet
 from core.application.workflows.workflow_definition_changes import OPERATION_KINDS
@@ -332,6 +337,15 @@ class WorkflowAuthoringSchema:
             ]
             entry = cls._node("step", "review")
             edges.append(cls._edge("step", "review", cls._node("step", "done")))
+        elif example_id == "report_with_figures":
+            workflow["settings"] = {"callable": deepcopy(FIGURES_INTERFACE_EXAMPLE)}
+            workflow["steps"] = [*deepcopy(FIGURES_STEPS_EXAMPLE), done]
+            order = [str(step["step_id"]) for step in workflow["steps"]]
+            entry = cls._node("step", order[0])
+            edges += [
+                cls._edge("step", step, cls._node("step", following))
+                for step, following in pairwise(order)
+            ]
         else:
             is_group = example_id.startswith("group_")
             is_lanes = example_id.endswith("_lanes")
@@ -517,6 +531,7 @@ class WorkflowAuthoringSchema:
             "group_lanes": "Run one Group body with two parallel lanes.",
             "for_each_sequence": "Visit a collection with a sequence For each body.",
             "for_each_lanes": "Visit a collection with two For each lanes.",
+            "report_with_figures": "Answer a question about figures: a report for people, and its final rows with what they mean as an output of their own, because an assistant is given only the report's summary.",
         }
         if hooks_allowed:
             purposes["hook_unbound"] = (
@@ -555,7 +570,7 @@ class WorkflowAuthoringSchema:
                 },
                 "interface": {
                     "persisted_location": "workflow.settings.callable",
-                    "description": "The public boundary: trigger_channels, expected_inputs and expected_outputs. A field may also declare its shape: items for an array element {type, options?, format?, properties?} (several files: type array with items.type file), properties for an object (sub-fields in the same model, at most 3 levels deep), min_items/max_items for an array, and format (date, date-time, time, email, uri) for string or paragraph; each is checked only when declared. report_output names one required output of type object that holds a report snapshot written by a Template step in format report (ADR 0059). Change it with the update_interface operation (a shallow patch; null removes a key), never with a raw settings write.",
+                    "description": "The public boundary: trigger_channels, expected_inputs and expected_outputs. A field may also declare its shape: items for an array element {type, options?, format?, properties?} (several files: type array with items.type file), properties for an object (sub-fields in the same model, at most 3 levels deep), min_items/max_items for an array, and format (date, date-time, time, email, uri) for string or paragraph; each is checked only when declared. report_output names one required output of type object that holds a report snapshot written by a Template step in format report (ADR 0059). A model reads only the summary of that report: when people will ask an assistant about its figures, declare them as another output, as the example report_with_figures does. Change it with the update_interface operation (a shallow patch; null removes a key), never with a raw settings write.",
                 },
                 "hook": {
                     "persisted_location": "steps[].override.invoke_workflow.hook",

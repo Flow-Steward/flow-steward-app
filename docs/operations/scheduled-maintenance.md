@@ -45,11 +45,33 @@ Revisions are kept by count, not age, so an item that has not changed for months
 still shows its last revisions and who made them. Trash and restore markers are
 not counted as revisions and are never removed by this setting.
 
+Published revisions of company knowledge cards follow the same number, with two
+additions. The revision that is published now is never removed. For five minutes
+after a publication, and while somebody still pages through a list that was opened
+earlier, the revisions that were replaced stay, so that the list does not change
+under its reader. After a large batch the database may therefore hold more
+revisions than the setting says. The next daily run removes them; nothing has to be
+done by hand.
+
 An account that never saved a policy uses the environment defaults:
 `FS_RETENTION_LOGS_DAYS`, `FS_RETENTION_MESSAGES_DAYS`, `FS_RETENTION_TRASH_DAYS`,
 `FS_RETENTION_TERMINAL_JOB_CHECKPOINTS_DAYS` and `FS_RETENTION_REVISIONS_KEEP`.
 Platform-wide windows have no setting in the UI: `FS_RETENTION_JOBS_DAYS` (30),
 `FS_RETENTION_EVENTS_DAYS` (30) and `FS_RETENTION_RETRY_QUEUE_DAYS` (14).
+
+### The record of the newest state of a knowledge source
+
+The table `knowledge_sync_records` holds what the **Compare** action knows about the
+records of a source. One row per workflow and sync set is not a record of the
+source: its `sync_set` is ` as_of`, with a leading space, its `record_key` is the
+name of the sync set, and its `source_hash` holds a date and time instead of a hash.
+It says how new the newest state was that a run handled, so that an event which
+arrives late does not bring an older state back.
+
+Do not delete this row and do not change it. Without it a late event can put an
+older state into the waiting draft. It has no card, it is no part of an export of a
+base to CSV or Markdown, and a database backup contains it. It is deleted together
+with its base.
 
 ## What you have to schedule
 

@@ -291,6 +291,28 @@ def test_an_update_that_changed_nothing_still_makes_an_older_one_late(shop: Shop
     assert shop.save(change, shop.release("v3"), as_of=c, **whole)["status"] == "saved"
 
 
+def test_of_two_commits_with_one_time_the_one_saved_last_stays(shop: Shop) -> None:
+    """The time cannot say which of them is newer, so an older one that is saved last takes the
+    place of the newer one, and the next release brings that one back."""
+    whole = {"replace_waiting": True, "as_of": "2026-11-22T10:00:00Z"}
+    newer = [_card(shop, ORDER, stored_in="Table orders2"), shop.release("v3")]
+    slow = shop.compare(shop.release("v2"), **whole)
+    first = shop.save(*newer, **whole)
+
+    last = shop.step("save_draft", {"changes": slow}, comparison="state.changes")
+    assert (slow["late"], last["status"]) == (False, "saved")
+    assert last["draft_id"] == first["draft_id"] and last["taken_back"] == [ORDER]
+    waiting = shop.drafted(last["draft_id"])
+    assert set(waiting) == {SYSTEM}
+    # Whoever reviews the draft sees which revision it describes.
+    assert waiting[SYSTEM]["standard_jsonb"]["manifest"]["revision"] == "v2"
+
+    again = shop.save(*newer, **{**whole, "as_of": "2026-11-22T10:00:01Z"})
+    waiting = shop.drafted(again["draft_id"])
+    assert set(waiting) == {ORDER, SYSTEM}
+    assert waiting[SYSTEM]["standard_jsonb"]["manifest"]["revision"] == "v3"
+
+
 @pytest.mark.parametrize("unfinished", ["never saved", "in parts", "without a text"])
 def test_an_update_that_was_not_finished_is_not_remembered(shop: Shop, unfinished: str) -> None:
     whole = {"replace_waiting": True}
