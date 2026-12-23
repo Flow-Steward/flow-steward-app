@@ -151,6 +151,29 @@ with a format, date, WYSIWYG as formatted text, files as download
 links, repeater as a table). The run page shows the submitted inputs
 and the received result according to these settings.
 
+**Hidden result field.** The server withholds the value of a hidden field from operators and
+viewers, in the browser and with a personal token, over the API and MCP. An administrator
+gets it as before. The settings as they are now count, also for runs of the past; a run of a
+deleted or an extension's workflow follows the settings it was started with.
+
+- The field and a file that only it names are left out of the result, of a review and of the
+  list with its columns and filters. A list refuses a filter on a hidden field.
+- Messages, logs, events, steps, reports, diagnostics and attachments of such a run can hold
+  the value under any name, so operators and viewers are refused them. Live updates and
+  notifications give the state only, and a search does not look into these parts. The same
+  holds for a run that invoked it, whose steps hold its result, and for what its steps
+  returned in tests. A run it invoked works for it and shows them its state and review only.
+- What the run was started with, the rest of its result and its review stay open.
+- An operator who approves keeps the value of a hidden review field. A decision that names one
+  is refused, and so is a result of the operator's own in place of the reviewed one. If the
+  hidden value is not valid, only an administrator can approve.
+
+A field is hidden as a whole and by its name; the review field of the same name is hidden with
+it. A value the author puts into another field, an email, a knowledge base or the input of a
+separate run is not followed there. Service accounts, extensions, webhooks and automations
+keep their own rights: they do not read as an operator. The rule lives beside the one for
+restricted runs ([ADR 0086](0086-business-knowledge-and-text-to-sql.md)) and is applied in the same places.
+
 ### List: columns and filters
 
 **Columns.** The admin adds a column by choosing a field from three

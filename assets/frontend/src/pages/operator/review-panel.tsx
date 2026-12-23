@@ -388,6 +388,11 @@ export function OperatorReviewPanel({
           </p>
         </DsAlert>
       ) : null}
+      {captured.hidden_fields ? (
+        <DsAlert title={t("react.operator_review.hidden_fields", "An administrator hid a field of this review")} tone="neutral">
+          <p>{t("react.operator_review.hidden_fields_detail", "Its value stays as it is when you decide. Ask an administrator if you need to know it.")}</p>
+        </DsAlert>
+      ) : null}
       <DsCard className="min-w-0" description={message || undefined} title={t("react.operator_review.fields", "Check and correct")}>
         <WorkflowInputFields
           disabled={locked}

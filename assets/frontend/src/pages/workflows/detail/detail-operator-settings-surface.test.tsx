@@ -290,6 +290,7 @@ it("edits the list's columns and filters, offering only filter types that fit", 
 it("sets the result's labels, display and order", async () => {
   const { payload, user } = renderSurface();
   await user.click(screen.getByRole("tab", { name: "Result" }));
+  expect(screen.getByText(/The value of a hidden field is not sent to operators and viewers\./)).toBeInTheDocument();
   const total = screen.getByTestId("operator-result-row-total");
   await user.type(within(total).getByRole("textbox"), "Total");
   await user.clear(within(total).getByRole("spinbutton"));

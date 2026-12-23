@@ -132,7 +132,7 @@ function ResultEditor({ view, draft, setDraft, issues }: Readonly<{ view: Operat
   if (!order.length) return <p className="workflow-contract-empty">{t("react.workflows.operator.no_outputs", "The workflow declares no outputs or returned files.")}</p>;
   return (
     <div className="space-y-2" data-testid="operator-result-editor">
-      <p className="fs-field-helper">{t("react.workflows.operator.result_help", "How a finished run shows its outputs and returned files to the operator.")}</p>
+      <p className="fs-field-helper">{t("react.workflows.operator.result_help", "How a finished run shows its outputs and returned files to the operator.")}{" "}{t("react.workflows.operator.result_hidden_help", "The value of a hidden field is not sent to operators and viewers.")}</p>
       <IssueLines issues={issuesUnder(issues, `${OPERATOR_SETTINGS_PATH}.result`)} />
       {order.map((name, index) => {
         const node = nodes[name] ?? {};

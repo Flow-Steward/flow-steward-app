@@ -6060,6 +6060,21 @@ msgstr "Paleidimo iš naujo užklausa nepavyko."
 msgid "react.jobs.restart_request_sent_refreshing_job_state"
 msgstr "Paleidimo iš naujo užklausa išsiųsta. Atnaujinama užduoties būsena…"
 
+msgid "react.jobs.hidden_fields_title"
+msgstr "Administratorius paslėpė dalį šio rezultato"
+
+msgid "react.jobs.hidden_fields_detail"
+msgstr "Paslėptus laukus ir šio vykdymo detales mato tik administratorius."
+
+msgid "react.operator_review.hidden_fields"
+msgstr "Administratorius paslėpė šios peržiūros lauką"
+
+msgid "react.operator_review.hidden_fields_detail"
+msgstr "Jums priėmus sprendimą, jo reikšmė nesikeičia. Jei reikia ją žinoti, kreipkitės į administratorių."
+
+msgid "react.workflows.operator.result_hidden_help"
+msgstr "Paslėpto lauko reikšmė operatoriams ir peržiūrėtojams nesiunčiama."
+
 msgid "react.jobs.restricted_detail"
 msgstr "Jis naudojo žinių bazę, kurią skaityti gali ne visi darbuotojai. Matote jo būseną, rezultatą ir peržiūros laukus."
 

@@ -372,13 +372,13 @@ def test_every_tool_of_an_assistant_reads_a_run_from_a_route_that_is_asked_here(
     }
     assert len(reading) > 10 and reading <= asked
     # The one tool that reads a run with a POST.
-    body = {"report_type": "job", "job_id": world.closed["job_id"]}
-    body["project_id"] = world.closed["project_id"]
-    for who in ("operator", "viewer"):
+    body = {"report_type": "job_summary", "params": {"job_id": world.closed["job_id"]}}
+    for who, expected in (("admin", 200), ("operator", 403), ("viewer", 403)):
         answer = world.browser(who).post(
             "/api/reports/generate", json=body, headers={"X-CSRF-Token": CSRF, "origin": ORIGIN}
         )
-        assert answer.status_code < 500 and not _leaks(answer.text), answer.text
+        assert answer.status_code == expected, (who, answer.text)
+        assert who == "admin" or not _leaks(answer.text)
 
 
 def test_no_route_tells_an_operator_or_a_viewer_what_a_restricted_run_worked_with(world) -> None:

@@ -194,6 +194,17 @@ beforeEach(() => {
 });
 
 describe("OperatorJobPage review", () => {
+  it("says that a field of the review is hidden, and sends nothing about it", async () => {
+    const shown = review("j3");
+    reviews.j3 = { ...shown, gate: { ...shown.gate!, review: { ...shown.gate!.review!, hidden_fields: true } } };
+    renderPage();
+    await screen.findByTestId("operator-review");
+    expect(screen.getByText("An administrator hid a field of this review")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("review-approve"));
+    await waitFor(() => expect(decisions()).toHaveLength(1));
+    expect(decisions()[0].body).not.toHaveProperty("values");
+  });
+
   it("shows the original beside the fields, each with the default widget of its type", async () => {
     const { container } = renderPage();
     await screen.findByTestId("operator-review");
@@ -674,6 +685,7 @@ describe("OperatorJobPage finished job", () => {
   });
 
   it("says why a run that used a closed knowledge base shows only its result", async () => {
+    vi.mocked(useHasCapability).mockReturnValue(true);
     const whole = finished();
     serveFinished({ ...whole, job_values: { ...whole.job_values, inputs: {}, restricted: true } }, { ...withForm, runnable: true } as OperatorSectionDetail);
     renderPage();
@@ -681,6 +693,16 @@ describe("OperatorJobPage finished job", () => {
     expect(within(screen.getByTestId("operator-job-outputs")).getByText("ACME")).toBeInTheDocument();
     // Without its values it cannot be sent again.
     expect(screen.queryByTestId("operator-job-send-again")).not.toBeInTheDocument();
+  });
+
+  it("says that an administrator hid a part of the result, and still sends the run again", async () => {
+    vi.mocked(useHasCapability).mockReturnValue(true);
+    const whole = finished();
+    serveFinished({ ...whole, job_values: { ...whole.job_values, restricted: true, restricted_by: "hidden_fields" } }, { ...withForm, runnable: true } as OperatorSectionDetail);
+    renderPage();
+    await waitFor(() => expect(screen.getByText("An administrator hid a part of this result")).toBeInTheDocument());
+    expect(screen.queryByText(/knowledge base/)).not.toBeInTheDocument();
+    expect(screen.getByTestId("operator-job-send-again")).toBeInTheDocument();
   });
 
   it("offers a projected document for preview and download from each job that owns it", async () => {

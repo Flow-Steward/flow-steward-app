@@ -224,6 +224,9 @@ data of the first one. Automations and notifications get the event without its d
 everyone, because nobody knows who reads them. Emails, HTTP requests and models of the
 workflow get what its author maps to them; the editor names these steps.
 
+Result fields an administrator hides from operators are withheld in the same places
+([ADR 0075](0075-project-user-sections.md#result-output-fields)).
+
 Only administrators author workflows (`workflows.manage`), and they can read these
 bases already. Choosing which outputs to declare is therefore their decision, and no
 separate approval of the calculation is needed. The editor warns when a declared

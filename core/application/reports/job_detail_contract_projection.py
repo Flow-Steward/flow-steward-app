@@ -42,6 +42,7 @@ _TOP_LEVEL_JOB_FIELDS = (
     "acknowledged_by",
     # This caller sees only what is open of a restricted run.
     "restricted",
+    "restricted_by",
 )
 _TOP_LEVEL_PROJECTION_FIELDS = (
     "header",

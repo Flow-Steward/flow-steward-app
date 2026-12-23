@@ -5956,6 +5956,21 @@ msgstr "Restart request failed."
 msgid "react.jobs.restart_request_sent_refreshing_job_state"
 msgstr "Restart request sent. Refreshing job state…"
 
+msgid "react.jobs.hidden_fields_title"
+msgstr "An administrator hid a part of this result"
+
+msgid "react.jobs.hidden_fields_detail"
+msgstr "Only an administrator can see the hidden fields and the details of this run."
+
+msgid "react.operator_review.hidden_fields"
+msgstr "An administrator hid a field of this review"
+
+msgid "react.operator_review.hidden_fields_detail"
+msgstr "Its value stays as it is when you decide. Ask an administrator if you need to know it."
+
+msgid "react.workflows.operator.result_hidden_help"
+msgstr "The value of a hidden field is not sent to operators and viewers."
+
 msgid "react.jobs.restricted_detail"
 msgstr "It worked with a knowledge base that is not open to all employees. You see its status, its result and the fields of a review."
 

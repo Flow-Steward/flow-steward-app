@@ -321,7 +321,7 @@ class PlatformLoggerAdminQueriesMixin(PlatformLoggerCommandAuditMixin):
         started_before: datetime | None = None,
         exclude_task_source: str | None = None,
         value_filters: list[dict[str, Any]] | None = None,
-        closed_to_search: bool = False,
+        closed_to_search: frozenset[str] = frozenset(),
     ) -> list[dict]:
         """Return recent jobs with project metadata for operator job views."""
         return job_queries_store.list_jobs_for_attention(
@@ -367,7 +367,7 @@ class PlatformLoggerAdminQueriesMixin(PlatformLoggerCommandAuditMixin):
         started_before: datetime | None = None,
         exclude_task_source: str | None = None,
         value_filters: list[dict[str, Any]] | None = None,
-        closed_to_search: bool = False,
+        closed_to_search: frozenset[str] = frozenset(),
     ) -> int:
         """Return total jobs count for operator job views."""
         return job_queries_store.count_jobs_for_attention(
@@ -410,7 +410,7 @@ class PlatformLoggerAdminQueriesMixin(PlatformLoggerCommandAuditMixin):
         started_before: datetime | None = None,
         exclude_task_source: str | None = None,
         value_filters: list[dict[str, Any]] | None = None,
-        closed_to_search: bool = False,
+        closed_to_search: frozenset[str] = frozenset(),
     ) -> dict[str, Any] | None:
         """Position and neighbours of one job in the jobs list with these filters."""
         return job_queries_store.job_list_neighbours(

@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from core.application.knowledge_base.restricted_run import (
     RestrictedRunError,
-    is_hidden,
     open_records,
+    run_view,
 )
 
 from .query_services_common import *  # NOSONAR
@@ -453,8 +453,9 @@ class EventQueryService:
         event_id = str(event.get("event_id") or "").strip()
         if not event_id:
             raise ServiceNotFoundError("Event not found")
-        if is_hidden(bl, resolved_scope, event.get("job_id")):
-            raise RestrictedRunError
+        view = run_view(bl, resolved_scope, event.get("job_id"))
+        if view is not None:
+            raise RestrictedRunError(view)
 
         project_name_cache: dict[str, str] = {}
         project_name = self._event_project_name(bl, event.get("project_id"), project_name_cache)

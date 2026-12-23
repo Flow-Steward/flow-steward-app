@@ -6,6 +6,7 @@ from contextlib import suppress
 from typing import Any
 
 from core.infrastructure.db import psycopg_runtime as psycopg_runtime
+from core.infrastructure.db.hidden_result_store import hidden_result_sql
 from core.infrastructure.db.psycopg_runtime import sql as psycopg_sql
 
 from .search_timeout import (
@@ -150,9 +151,12 @@ def _append_soft_delete_conditions(
 ) -> None:
     if bool(filters.get("_jobs_has_deleted_at")):
         conditions.append("j.deleted_at IS NULL")
-    if filters.get("whole_runs") is False:
-        # A hit would say what a restricted run worked with (ADR 0086 §4).
+    # A hit would say what is kept back of a run (ADR 0086 §4, ADR 0075).
+    closed = filters.get("closed_to_search") or ()
+    if "restricted" in closed:
         conditions.append("NOT j.restricted")
+    if "hidden_fields" in closed:
+        conditions.append(f"NOT {hidden_result_sql('j')}")
     if bool(filters.get("_projects_has_deleted_at")):
         conditions.append("p.deleted_at IS NULL")
 

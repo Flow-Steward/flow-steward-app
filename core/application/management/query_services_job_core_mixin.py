@@ -6,13 +6,15 @@ from dataclasses import asdict
 from datetime import date
 from typing import cast
 
+from core.application.jobs.hidden_result import hides_fields, open_settings
 from core.application.jobs.query_scope import job_row_in_scope
 from core.application.jobs.workflow_identity import resolve_job_workflow_id
 from core.application.knowledge_base.restricted_run import (
+    closed_to_search,
     for_viewer,
-    hidden_among,
+    open_payload,
     open_rows,
-    sees_whole_runs,
+    run_views,
 )
 from core.application.management.errors import ACCESS_DENIED_MESSAGE
 from core.application.management.query_services_approval import ApprovalQueryService
@@ -389,6 +391,8 @@ class JobQueryServiceCoreMixin(JobQueryServiceStatusMixin):
         if loaded.row.get("account_id") or loaded.row.get("scope_kind") != "system":
             require_account_access(resolved, loaded.row)
         settings, _view = loaded.runtime()
+        if hides_fields(resolved):
+            settings = open_settings(settings)
         try:
             value_filters = operator_filters(
                 parse_filters_param(filters), settings, loaded.contract
@@ -427,15 +431,13 @@ class JobQueryServiceCoreMixin(JobQueryServiceStatusMixin):
             else {}
         )
         # Asked after the values were read, as everywhere.
-        hidden = hidden_among(bl, resolved, job_ids)
+        hidden = run_views(bl, resolved, job_ids)
         targets = self._review_targets(bl, resolved, rows)
         for view, row in zip(views, shown, strict=False):
             job_id = str(row.get("id") or row.get("job_id") or "")
             payload = payloads.get(job_id)
             if job_id in hidden and payload:
-                # The declared result and who started it, nothing else.
-                kept = ("outputs", "output_files", "submitted_by")
-                payload = {key: payload.get(key) for key in kept}
+                payload = open_payload(payload, hidden[job_id])
             values = operator_row_values(columns, row, payload)
             view.operator_values = cast(dict[str, Any], redact(values))
             view.submitted_by = (payload or {}).get("submitted_by") or view.submitted_by
@@ -606,11 +608,10 @@ class JobQueryServiceCoreMixin(JobQueryServiceStatusMixin):
                 filters["value_filters"] = [*filters.get("value_filters", []), review_status_filter]
             if normalized_search:
                 filters["search"] = normalized_search
-            if (normalized_search or filters.get("value_filters")) and not sees_whole_runs(
-                resolved
-            ):
-                # What a restricted run worked with cannot be guessed by searching for it.
-                filters["closed_to_search"] = True
+            closed = closed_to_search(resolved)
+            if closed and (normalized_search or filters.get("value_filters")):
+                # What is kept back of a run cannot be guessed by searching for it.
+                filters["closed_to_search"] = closed
             if hide_acknowledged:
                 filters["hide_acknowledged"] = True
             if started_after is not None:

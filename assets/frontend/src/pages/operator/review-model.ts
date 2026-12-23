@@ -33,6 +33,8 @@ export type ApprovalReview = {
   values: Record<string, unknown>;
   invalid: Record<string, string>;
   original: ReviewFile[];
+  /** An administrator hid a field of this review from the person who looks at it. */
+  hidden_fields?: boolean;
 };
 
 export type ReviewGate = {

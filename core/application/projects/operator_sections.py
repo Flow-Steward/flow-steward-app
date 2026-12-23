@@ -15,6 +15,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from core.application.auth.principal import principal_type_has_minimum_role
+from core.application.jobs.hidden_result import hides_fields, open_settings
 from core.application.management.errors import ServiceForbiddenError
 from core.application.management.guards import (
     require_account_access,
@@ -214,6 +215,22 @@ def operator_sections(
     )
 
 
+def _without_hidden(
+    settings: OperatorSettings | None, view: OperatorRuntimeView
+) -> OperatorRuntimeView:
+    """The list a person below admin gets has no column or filter of a hidden result field."""
+    shown = open_settings(settings)
+    if shown is None:
+        return view
+    filters = {row.id for row in shown.list.filters}
+    return view.model_copy(
+        update={
+            "settings": {**(view.settings or {}), "list": shown.list.model_dump(mode="json")},
+            "filters": [row for row in view.filters if row.id in filters],
+        }
+    )
+
+
 def operator_section_detail(
     binding: dict[str, Any],
     scope: ScopeContext,
@@ -236,6 +253,8 @@ def operator_section_detail(
     settings, view = loaded.runtime()
     if not _shown_in_menu(settings, loaded.contract):
         return None
+    if hides_fields(scope):
+        view = _without_hidden(settings, view)
     brief = _section_view(binding, loaded, view)
     return OperatorSectionDetailView(
         **brief.model_dump(),

@@ -396,6 +396,8 @@ export function OperatorJobView({
   const status = values?.status || review?.status || "";
   const inputs = values?.inputs ?? {};
   const artifacts = values?.input_artifacts ?? {};
+  // Without what it was started with, a run cannot be sent again.
+  const startShown = !values?.restricted || (values.restricted_by === "hidden_fields" && Object.keys(inputs).length > 0);
   const outputs = values?.outputs ?? null;
   // Every uploaded file in one previewer, paged; its fields leave the value list.
   const originals = submittedOriginals(section.operator.form_fields, { ...inputs, ...artifacts });
@@ -442,7 +444,7 @@ export function OperatorJobView({
                 {t("react.operator_job.full_details", "Full job details")}
               </Link>
             ) : null}
-            {canRun && runnable && !values?.restricted ? (
+            {canRun && runnable && startShown ? (
               <Button
                 busy={preparing}
                 busyLabel={t("react.operator_job.loading_files", "Loading the files…")}
@@ -476,7 +478,7 @@ export function OperatorJobView({
         submitted={<SubmittedValues artifacts={artifacts} fields={section.operator.form_fields} inputs={inputs} jobId={jobId} originals={originals} />}
         testId="operator-job"
       >
-        {values?.restricted ? <RestrictedRunNote /> : null}
+        {values?.restricted ? <RestrictedRunNote reason={values.restricted_by} /> : null}
         {review?.waiting && review.access === "none" ? (
           <DsAlert title={t("react.operator_review.waiting_elsewhere", "This job waits for a decision by people who have access to it.")} tone="neutral" />
         ) : null}

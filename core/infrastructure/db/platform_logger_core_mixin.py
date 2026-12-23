@@ -69,6 +69,12 @@ class PlatformLoggerCoreMixin:
 
         return restricted_job_ids(self.conn, job_ids)
 
+    def hidden_result_fields(self, job_ids: list[str]) -> dict[str, tuple[frozenset[str], bool]]:
+        """The result fields of these runs that operators must not be told (ADR 0075)."""
+        from core.infrastructure.db.hidden_result_store import hidden_result_fields
+
+        return hidden_result_fields(self.conn, job_ids)
+
     def _prepare_storage_once(self) -> None:
         ready = PlatformLoggerCoreMixin._storage_ready_dsns
         if self.dsn and self.dsn in ready:

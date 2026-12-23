@@ -2,7 +2,7 @@
 # mypy: ignore-errors
 from __future__ import annotations
 
-from core.application.knowledge_base.restricted_run import RestrictedRunError, is_hidden
+from core.application.knowledge_base.restricted_run import RestrictedRunError, run_view
 from core.application.orchestration.agent_message_projection import (
     public_replay_outcome,
 )
@@ -525,6 +525,10 @@ class JobCommandService:
         bl = self._logger()
         resolved = _service_scope(scope)
         job = self._require_job_in_scope(bl, str(job_id), resolved)
+        view = run_view(bl, resolved, job_id)
+        if view is not None:
+            # The answer repeats what the step found.
+            raise RestrictedRunError(view)
         if not hasattr(bl, "create_job_decision_override"):
             raise ServiceUnavailableError("Decision override storage is unavailable")
 
@@ -640,9 +644,10 @@ class JobCommandService:
         bl = self._logger()
         resolved = _service_scope(scope, project_id=None)
         job = self._require_job_in_scope(bl, str(job_id), resolved)
-        if is_hidden(bl, resolved, job_id):
+        view = run_view(bl, resolved, job_id)
+        if view is not None:
             # A replay answers with the prompts of the step and what it returned.
-            raise RestrictedRunError
+            raise RestrictedRunError(view)
         message_row = self._replay_message_row(
             bl,
             job_id=str(job_id),

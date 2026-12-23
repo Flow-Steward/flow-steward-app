@@ -187,6 +187,7 @@ class JobQueryServiceStatusMixin:
             ),
             failure_summary=build_job_failure_summary(job=job, runtime=runtime or {}),
             restricted=restricted,
+            restricted_by=bl.view.reason if restricted else None,
         )
 
     def extension_display_names(
@@ -243,8 +244,9 @@ class JobQueryServiceStatusMixin:
             self._logger_or_raise().get_job(job_id) or {},
             self.get_workflow_run(job_id, scope=scope),
             str(artifact_id).strip(),
+            bl.view,
         ):
-            raise RestrictedRunError
+            raise RestrictedRunError(bl.view)
         return resolve_job_artifact_download(
             job=job,
             artifact_id=artifact_id,
@@ -393,8 +395,8 @@ class JobQueryServiceStatusMixin:
         workflow_id = self._job_workflow_metadata(job, {}).get("selected_workflow") or ""
         if workflow_id:
             require_workflow_access(resolved_scope, workflow_id)
-        restricted = isinstance(bl, OpenStore)
-        if restricted:
+        view = bl.view if isinstance(bl, OpenStore) else None
+        if view is not None:
             # The state is made from everything the run holds, and then cut to what is open.
             bl, approval_gate, job_errors = self._logger_or_raise(), None, None
             job = bl.get_job(job_id)
@@ -405,7 +407,7 @@ class JobQueryServiceStatusMixin:
             resolve_artifact=self._resolve_artifact,
             get_committed_checkpoint_values=self._get_committed_checkpoint_values,
         ).get(job, approval_gate=approval_gate, job_errors=job_errors)
-        return open_state(state) if restricted else state
+        return state if view is None else open_state(state, view)
 
     def get_trace(
         self,

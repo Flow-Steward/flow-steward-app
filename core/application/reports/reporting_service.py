@@ -9,7 +9,7 @@ from typing import Any
 from uuid import UUID
 
 from core.application.auth.principal import coerce_optional_project_id
-from core.application.knowledge_base.restricted_run import RestrictedRunError, is_hidden
+from core.application.knowledge_base.restricted_run import RestrictedRunError, run_view
 from core.application.management.errors import (
     ACCESS_DENIED_MESSAGE,
     ServiceError,
@@ -939,9 +939,10 @@ class ReportingService:
         if not isinstance(row, dict):
             raise ServiceNotFoundError(REPORT_NOT_FOUND_MESSAGE)
         self._enforce_report_scope(resolved_scope, row)
-        if is_hidden(bl, resolved_scope, _json_obj(row.get("params_jsonb")).get("job_id")):
+        view = run_view(bl, resolved_scope, _json_obj(row.get("params_jsonb")).get("job_id"))
+        if view is not None:
             # An administrator made it from everything the run holds.
-            raise RestrictedRunError
+            raise RestrictedRunError(view)
         report_type = str(row.get("report_type") or "").strip().lower()
         if report_type in _LEGACY_ACCOUNTING_REPORT_TYPES and not _json_obj(
             row.get("payload_jsonb")

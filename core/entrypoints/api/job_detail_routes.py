@@ -12,7 +12,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse, Response
 
-from core.application.knowledge_base.restricted_run import RestrictedRunError
+from core.application.knowledge_base.restricted_run import RestrictedRunError, RunView
 from core.application.management import ServiceError
 from core.entrypoints.api.artifact_responses import (
     artifact_download_response,
@@ -305,7 +305,9 @@ def register_job_detail_routes(router: APIRouter, dependencies: JobDetailRouteDe
                 scope=request_scope(request),
             )
             if status.restricted:
-                raise RestrictedRunError
+                raise RestrictedRunError(
+                    RunView(restricted=status.restricted_by == "knowledge_base")
+                )
         except ServiceError as e:
             return service_error_response(e)
         except Exception as e:

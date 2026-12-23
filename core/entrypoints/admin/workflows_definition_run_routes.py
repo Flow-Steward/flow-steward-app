@@ -13,7 +13,7 @@ from core.application.jobs.workflow_definition_snapshot_repository import (
     WorkflowDefinitionPinError,
     WorkflowRevisionChangedError,
 )
-from core.application.knowledge_base.restricted_run import is_hidden
+from core.application.knowledge_base.restricted_run import run_view
 from core.application.management.errors import ServiceForbiddenError
 from core.application.management.guards import require_project_access, require_workflow_access
 from core.application.workflows.test_run_query_service import open_test_run
@@ -421,8 +421,9 @@ def register_run_routes(router, ctx) -> None:
         if dsn and payload.get("job_id"):
             from core.infrastructure.runtime.entrypoint_db_adapters import create_project_store
 
-            if is_hidden(create_project_store(dsn), _request_scope(request), payload["job_id"]):
-                return open_test_run(payload)
+            view = run_view(create_project_store(dsn), _request_scope(request), payload["job_id"])
+            if view is not None:
+                return open_test_run(payload, view)
         return payload
 
     @router.post(

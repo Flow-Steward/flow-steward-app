@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
+from core.application.jobs.hidden_result import check_decision
 from core.application.jobs.public_approval_serializer import serialize_approval_history_entry
 from core.application.jobs.workflow_resume_state import (
     RESUME_REASON_APPROVAL,
@@ -17,6 +18,7 @@ from core.application.jobs.workflow_resume_state import (
     WorkflowResumeQueueRow,
     workflow_resume_revision,
 )
+from core.application.knowledge_base.restricted_run import open_decision, run_view
 from core.application.workflows.approval_review import (
     ReviewDecisionError,
     captured_review,
@@ -70,13 +72,15 @@ def build_approval_resume_value(
 
 
 def checked_review_decision(
-    payload: Mapping[str, Any], decision: ApprovalDecisionInput
+    payload: Mapping[str, Any],
+    decision: ApprovalDecisionInput,
+    hidden: frozenset[str] = frozenset(),
 ) -> tuple[dict[str, Any], list[dict[str, Any]]] | None:
     """Check a decision against the review captured when its gate opened.
 
     ``None`` for a gate without a captured review, which is decided the way it
     always was; ``values`` on such a gate are refused. A refused value names
-    its field.
+    its field, unless it is one of the ``hidden`` ones the person does not see.
     """
     review = captured_review(payload)
     if review is None:
@@ -94,6 +98,16 @@ def checked_review_decision(
     try:
         return decide_review(review, decision.values, approved=approved)
     except ReviewDecisionError as exc:
+        if exc.field in hidden:
+            message = (
+                "A field that an administrator hid has no valid value, "
+                "so only an administrator can approve this"
+            )
+            raise ServiceError(
+                message,
+                status_code=422,
+                payload={"error": message, "code": "approval_review_hidden_field_invalid"},
+            ) from None
         payload_body: dict[str, Any] = {"error": exc.message, "code": exc.code}
         if exc.field:
             payload_body["field"] = exc.field
@@ -219,16 +233,19 @@ class ApprovalRepository:
                 isinstance(existing, Mapping)
                 and str(existing.get("approval_id") or "").strip() == approval_id
             ):
+                view = run_view(bl, scope, row.get("id"))
+                decided = serialize_approval_history_entry(existing)
                 raise ServiceConflictError(
                     "Approval gate was already resolved",
                     payload={
                         "error": "Approval gate was already resolved",
                         "code": "approval_already_resolved",
                         "approval_id": approval_id,
-                        "decision": serialize_approval_history_entry(existing),
+                        "decision": decided if view is None else open_decision(decided, view),
                     },
                 )
-        review = checked_review_decision(payload, decision)
+        hidden = check_decision(bl, scope, row.get("id"), decision)
+        review = checked_review_decision(payload, decision, hidden)
         resolution_ref = None
         if (
             state_values is not None

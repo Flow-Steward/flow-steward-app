@@ -5964,6 +5964,21 @@ msgstr ""
 msgid "react.jobs.restart_request_sent_refreshing_job_state"
 msgstr ""
 
+msgid "react.jobs.hidden_fields_title"
+msgstr ""
+
+msgid "react.jobs.hidden_fields_detail"
+msgstr ""
+
+msgid "react.operator_review.hidden_fields"
+msgstr ""
+
+msgid "react.operator_review.hidden_fields_detail"
+msgstr ""
+
+msgid "react.workflows.operator.result_hidden_help"
+msgstr ""
+
 msgid "react.jobs.restricted_detail"
 msgstr ""
 

@@ -94,6 +94,8 @@ class JobStatusView(ViewModel):
     workflow_result: PublicWorkflowResultV1 | None = None
     #: The caller sees only its status, its declared result and its review fields.
     restricted: bool = False
+    #: Why: ``knowledge_base`` or ``hidden_fields`` (an administrator hid result fields).
+    restricted_by: str | None = None
 
 
 class JobDetailContractView(ViewModel):

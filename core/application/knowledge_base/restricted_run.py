@@ -6,6 +6,9 @@ Everybody else sees its status, timing and progress, the outputs its workflow de
 review fields of an Approval step and a neutral word about a failure. What is not listed here
 as open is withheld, so a field that is added later stays closed until somebody decides.
 
+A run with result fields an administrator hid from operators (ADR 0075) is shown the same way,
+without those fields and with what it was started with (``jobs.hidden_result``).
+
 The rule holds where the data of a run leaves the application layer: the queries of one run
 (``guard_run_queries``), rows of lists (``open_rows``), the public state of a run
 (``open_state``), stored events (``open_records``) and what automations and notifications are
@@ -21,6 +24,17 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
 from typing import Any, TypeVar
 
+from core.application.jobs.hidden_result import (
+    HIDDEN_FIELDS_MESSAGE,
+    RunView,
+    hidden_results,
+    hides_fields,
+    open_changes,
+    open_outputs,
+    open_payload,
+    open_result,
+    open_review,
+)
 from core.application.knowledge_base.access import (
     READ_PERMISSION,
     Audience,
@@ -90,11 +104,28 @@ _OPEN_META = frozenset(
 )
 
 
+#: The view of a restricted run that hides nothing else.
+RESTRICTED = RunView(restricted=True)
+#: What a run was started with, for whoever does not see it because of a hidden field.
+_START_COLUMNS = frozenset(
+    {
+        "task_id",
+        "thread_id",
+        "mode",
+        "task_summary",
+        "task_summary_key",
+        "task_summary_params",
+        "display_summary",
+        "run_title",
+    }
+)
+_START_META = frozenset({"run_title", "inputs", "invocation", "selected_workflow_id"})
+
+
 class RestrictedRunError(ServiceForbiddenError):
-    def __init__(self) -> None:
-        super().__init__(
-            RESTRICTED_MESSAGE, payload={"error": RESTRICTED_MESSAGE, "code": RESTRICTED_CODE}
-        )
+    def __init__(self, view: RunView = RESTRICTED) -> None:
+        message = RESTRICTED_MESSAGE if view.restricted else HIDDEN_FIELDS_MESSAGE
+        super().__init__(message, payload={"error": message, "code": RESTRICTED_CODE})
 
 
 # -- the mark ------------------------------------------------------------------------------
@@ -136,15 +167,35 @@ def restricted_among(store: Any, job_ids: Iterable[Any]) -> frozenset[str]:
     return found if isinstance(found, frozenset) else frozenset()
 
 
-def hidden_among(store: Any, scope: ScopeContext | None, job_ids: Iterable[Any]) -> frozenset[str]:
-    """The restricted ones, for a caller who does not see them in full. Ask after the data was
-    read: a run may have been marked in between."""
+def run_views(store: Any, scope: ScopeContext | None, job_ids: Iterable[Any]) -> dict[str, RunView]:
+    """The runs this caller does not see in full, and what is kept back. Ask after the data was
+    read: a run may have been marked, or a field hidden, in between."""
     ids = [job_id for job_id in job_ids if job_id]
-    return frozenset() if not ids or sees_whole_runs(scope) else restricted_among(store, ids)
+    if not ids:
+        return {}
+    views = hidden_results(store, ids) if hides_fields(scope) else {}
+    for job_id in frozenset() if sees_whole_runs(scope) else restricted_among(store, ids):
+        views[job_id] = replace(views.get(job_id, RESTRICTED), restricted=True)
+    return views
+
+
+def run_view(store: Any, scope: ScopeContext | None, job_id: Any) -> RunView | None:
+    """``None``: the caller sees all of it."""
+    return run_views(store, scope, [job_id]).get(str(job_id))
+
+
+def hidden_among(store: Any, scope: ScopeContext | None, job_ids: Iterable[Any]) -> frozenset[str]:
+    return frozenset(run_views(store, scope, job_ids))
 
 
 def is_hidden(store: Any, scope: ScopeContext | None, job_id: Any) -> bool:
-    return bool(hidden_among(store, scope, [job_id]))
+    return run_view(store, scope, job_id) is not None
+
+
+def closed_to_search(scope: ScopeContext | None) -> frozenset[str]:
+    """Which runs a search of this caller must not find by what they hold."""
+    rules = {"restricted": not sees_whole_runs(scope), "hidden_fields": hides_fields(scope)}
+    return frozenset(rule for rule, applies in rules.items() if applies)
 
 
 # -- what stays open -----------------------------------------------------------------------
@@ -154,19 +205,24 @@ def run_name(row: Mapping[str, Any]) -> str:
     return str(name or "Workflow run")
 
 
-def open_row(row: Mapping[str, Any]) -> dict[str, Any]:
-    """The row of a restricted run for everybody else."""
-    shown = {key: value for key, value in row.items() if key in _OPEN_COLUMNS}
-    shown["task_summary"] = run_name(row)
+def open_row(row: Mapping[str, Any], view: RunView = RESTRICTED) -> dict[str, Any]:
+    """The row of a run for whoever does not see it in full."""
+    columns = _OPEN_COLUMNS | _START_COLUMNS if view.start_is_open else _OPEN_COLUMNS
+    shown = {key: value for key, value in row.items() if key in columns}
+    if not view.start_is_open:
+        shown["task_summary"] = run_name(row)
     failed = row.get("error") or row.get("last_error")
     if failed:
         shown["error"] = shown["last_error"] = FAILED_MESSAGE
     meta = _meta(row)
-    shown["meta"] = {key: value for key, value in meta.items() if key in _OPEN_META}
+    parts = _OPEN_META | _START_META if view.start_is_open else _OPEN_META
+    shown["meta"] = {key: value for key, value in meta.items() if key in parts}
+    if "workflow_outputs" in meta:
+        shown["meta"]["workflow_outputs"] = open_outputs(meta["workflow_outputs"], view)
     if meta.get("approvals"):
         # That somebody decided. What they decided is read from the approvals themselves.
         shown["meta"]["approvals"] = [{} for _entry in meta["approvals"]]
-    shown["restricted"] = True
+    shown["restricted"], shown["restricted_by"] = True, view.reason
     return shown
 
 
@@ -196,13 +252,20 @@ def _names(value: Any, text: str) -> bool:
     return value == text
 
 
-def file_is_open(row: Mapping[str, Any], state: Any, artifact_id: str) -> bool:
-    """Whether a file of a restricted run belongs to what is open: its declared result, the
-    review that waits now, or a review that was decided."""
+def file_is_open(
+    row: Mapping[str, Any], state: Any, artifact_id: str, view: RunView = RESTRICTED
+) -> bool:
+    """Whether a file belongs to what is open: the declared result, the review that waits now,
+    a review that was decided or, with a hidden field, what the run was started with."""
     meta = _meta(row)
-    reviews = [entry.get("review") for entry in meta.get("approvals") or [] if entry]
+    reviews = [
+        open_review(entry.get("review"), view) for entry in meta.get("approvals") or [] if entry
+    ]
     waiting = state.approval.review if state is not None and state.approval else None
-    return _names([meta.get("workflow_outputs"), reviews, waiting], artifact_id)
+    open_parts = [open_outputs(meta.get("workflow_outputs"), view), reviews, waiting]
+    if view.start_is_open:
+        open_parts += [meta.get("inputs"), meta.get("invocation")]
+    return _names(open_parts, artifact_id)
 
 
 #: Fields of a runtime event that say what happened to a run, and not with which data.
@@ -242,16 +305,22 @@ _OPEN_EVENT = frozenset(
 )
 
 
-def open_event_payload(store: Any, job_id: Any, payload: Mapping[str, Any]) -> dict[str, Any]:
+def open_event_payload(
+    store: Any, job_id: Any, payload: Mapping[str, Any], *, for_people: bool = False
+) -> dict[str, Any]:
     """What automations and notifications learn about an event of a run. Nobody knows who
-    reads them, so a restricted run is reduced for everyone."""
-    if not restricted_among(store, [job_id]):
+    reads them, so a restricted run is reduced for everyone. ``for_people``: a notification,
+    which must not tell a hidden result field either."""
+    restricted = bool(restricted_among(store, [job_id]))
+    if not restricted and not (for_people and hidden_results(store, [job_id])):
         return dict(payload)
     shown = {key: value for key, value in payload.items() if key in _OPEN_EVENT}
     if payload.get("error"):
         shown["error"] = FAILED_MESSAGE
     if payload.get("approval_id"):
-        shown["message"] = "Approval required"
+        # What the author of an Approval step asks is no value of the run.
+        asked = "" if restricted or payload.get("reason") != "authored" else payload.get("message")
+        shown["message"] = asked or "Approval required"
     return shown
 
 
@@ -289,21 +358,50 @@ def open_records(
     store: Any, scope: ScopeContext | None, rows: Sequence[Mapping[str, Any]]
 ) -> list[dict[str, Any]]:
     """Events as the caller may see them: of a restricted run only that they happened."""
+    return _reduced(store, scope, rows, _OPEN_RECORD)
+
+
+def _reduced(
+    store: Any,
+    scope: ScopeContext | None,
+    rows: Sequence[Mapping[str, Any]],
+    keep: frozenset[str],
+) -> list[dict[str, Any]]:
     hidden = hidden_among(store, scope, [row.get("job_id") for row in rows])
     return [
-        {key: value for key, value in row.items() if key in _OPEN_RECORD}
+        {key: value for key, value in row.items() if key in keep}
         if str(row.get("job_id")) in hidden
         else dict(row)
         for row in rows
     ]
 
 
+#: A delivery without what was sent, what came back and why it failed.
+_OPEN_DELIVERY = _OPEN_RECORD | {
+    "delivery_id",
+    "route_id",
+    "provider_id",
+    "provider_key",
+    "external_effect_id",
+}
+
+
+def open_deliveries(
+    store: Any, scope: ScopeContext | None, rows: Sequence[Mapping[str, Any]]
+) -> list[dict[str, Any]]:
+    """Sent notifications as the caller may see them."""
+    return _reduced(store, scope, rows, _OPEN_DELIVERY)
+
+
 def open_rows(
     store: Any, scope: ScopeContext | None, rows: Sequence[Mapping[str, Any]], key: str = "id"
 ) -> list[dict[str, Any]]:
     """Rows of runs as the caller may see them."""
-    hidden = hidden_among(store, scope, [row.get(key) for row in rows])
-    return [open_row(row) if str(row.get(key)) in hidden else dict(row) for row in rows]
+    views = run_views(store, scope, [row.get(key) for row in rows])
+    return [
+        open_row(row, views[str(row.get(key))]) if str(row.get(key)) in views else dict(row)
+        for row in rows
+    ]
 
 
 #: What the workflow wrote for the person who decides, outside its review fields.
@@ -336,27 +434,53 @@ _OPEN_VALUES = frozenset(
 )
 
 
-def open_approval(payload: Mapping[str, Any]) -> dict[str, Any]:
-    """The public payload of an approval without its authored text."""
-    return {key: value for key, value in payload.items() if key not in _AUTHORED}
+def open_approval(payload: Mapping[str, Any], view: RunView = RESTRICTED) -> dict[str, Any]:
+    """The public payload of an approval without the text the run wrote. What the author of the
+    step asks is his own text and stays where only fields are hidden."""
+    asked = not view.restricted and payload.get("gate_kind") == "approval"
+    closed = _AUTHORED - {"message"} if asked else _AUTHORED
+    return {key: value for key, value in payload.items() if key not in closed}
 
 
-def open_decision(decision: Mapping[str, Any]) -> dict[str, Any]:
-    """Who decided what about the review fields, without the text around it."""
-    return {key: value for key, value in decision.items() if key in _OPEN_DECISION}
+def open_decision(decision: Mapping[str, Any], view: RunView = RESTRICTED) -> dict[str, Any]:
+    """Who decided what about the review fields, without the text around it. A hidden field does
+    not take the comment of the person who decided."""
+    keys = _OPEN_DECISION if view.restricted else _OPEN_DECISION | {"comment"}
+    shown = {key: value for key, value in decision.items() if key in keys}
+    if not view.fields:
+        return shown
+    if "review" in shown:
+        shown["review"] = open_review(shown["review"], view)
+    if "fields" in shown:
+        shown |= open_review({key: shown.get(key) for key in ("fields", "values")}, view)
+    for key in ("review_changes", "changes"):
+        if key in shown:
+            shown[key] = open_changes(shown[key], view)
+    return shown
 
 
-def open_values(values: Mapping[str, Any]) -> dict[str, Any]:
+def open_values(values: Mapping[str, Any], view: RunView = RESTRICTED) -> dict[str, Any]:
     """What a run returned and when, without what it was started with."""
+    if view.start_is_open:
+        return dict(values)
     return {key: value for key, value in values.items() if key in _OPEN_VALUES} | {"inputs": {}}
 
 
-def open_state(state: Any) -> Any:
+def open_state(state: Any, view: RunView = RESTRICTED) -> Any:
     """The public state of a run (``WorkflowRunStateV1``) without the authored message and
     content of an approval, the text of an error and the way it took through its steps."""
     change: dict[str, Any] = {"run_trace": None, "container_progress": None}
     if state.approval is not None:
-        change["approval"] = state.approval.model_copy(update={"message": "", "content": {}})
+        asked = not view.restricted and state.approval.reason == "authored"
+        change["approval"] = state.approval.model_copy(
+            update={
+                "message": state.approval.message if asked else "",
+                "content": {},
+                "review": open_review(state.approval.review, view),
+            }
+        )
+    if state.result is not None:
+        change["result"] = open_result(state.result, view)
     if state.error is not None:
         change["error"] = type(state.error)(
             code=RESTRICTED_CODE,
@@ -370,14 +494,17 @@ def open_state(state: Any) -> Any:
 class OpenStore:
     """The store as a query of a restricted run gets it: what is not named here is refused."""
 
-    _PASSED = frozenset({"get_project", "get_project_workflows", "restricted_job_ids"})
+    _PASSED = frozenset(
+        {"get_project", "get_project_workflows", "restricted_job_ids", "hidden_result_fields"}
+    )
 
-    def __init__(self, store: Any) -> None:
+    def __init__(self, store: Any, view: RunView = RESTRICTED) -> None:
         self._store = store
+        self.view = view
 
     def get_job(self, job_id: str) -> dict[str, Any] | None:
         job = self._store.get_job(job_id)
-        return open_row(job) if job else None
+        return open_row(job, self.view) if job else None
 
     def get_job_usage_summary(self, _job_id: str) -> dict[str, Any]:
         return {}
@@ -385,7 +512,7 @@ class OpenStore:
     def __getattr__(self, name: str) -> Any:
         if name in self._PASSED:
             return getattr(self._store, name)
-        raise RestrictedRunError
+        raise RestrictedRunError(self.view)
 
 
 # -- queries of one run --------------------------------------------------------------------
@@ -406,18 +533,19 @@ Service = TypeVar("Service", bound=type)
 def _guarded(name: str, method: Callable[..., Any]) -> Callable[..., Any]:
     signature = inspect.signature(method)
 
-    def hidden(service: Any, call: inspect.BoundArguments) -> bool:
+    def hidden(service: Any, call: inspect.BoundArguments) -> RunView | None:
         store = service._get_logger()
-        return is_hidden(store, call.arguments.get("scope"), call.arguments["job_id"])
+        return run_view(store, call.arguments.get("scope"), call.arguments["job_id"])
 
-    def ask_again(service: Any, call: inspect.BoundArguments, before: bool) -> bool:
+    def ask_again(service: Any, call: inspect.BoundArguments, before: RunView | None) -> bool:
         # The access checks of the query itself came first: whoever may not see the run at
         # all is told so, and not that it is restricted.
-        if not hidden(service, call):
+        view = hidden(service, call)
+        if view is None:
             return False
         if name not in OPEN_QUERIES:
-            raise RestrictedRunError
-        return not before
+            raise RestrictedRunError(view)
+        return view != before
 
     if inspect.iscoroutinefunction(method):
 
@@ -471,19 +599,21 @@ def for_viewer(
     store: Any, job: dict[str, Any], scope: ScopeContext | None
 ) -> tuple[Any, dict[str, Any]]:
     """The store and the row a query of this run may go on with."""
-    if is_hidden(store, scope, job.get("id")):
-        return OpenStore(store), open_row(job)
-    return store, job
+    view = run_view(store, scope, job.get("id"))
+    return (store, job) if view is None else (OpenStore(store, view), open_row(job, view))
 
 
 __all__ = [
     "FAILED_MESSAGE",
     "OPEN_QUERIES",
+    "RESTRICTED",
     "RESTRICTED_CODE",
     "RESTRICTED_MESSAGE",
     "OpenRunQueries",
     "OpenStore",
     "RestrictedRunError",
+    "RunView",
+    "closed_to_search",
     "enter_bases",
     "file_is_open",
     "for_viewer",
@@ -492,8 +622,11 @@ __all__ = [
     "is_hidden",
     "open_approval",
     "open_decision",
+    "open_deliveries",
     "open_event_payload",
+    "open_payload",
     "open_records",
+    "open_review",
     "open_row",
     "open_rows",
     "open_run_meta",
@@ -501,5 +634,7 @@ __all__ = [
     "open_values",
     "restricted_among",
     "run_name",
+    "run_view",
+    "run_views",
     "sees_whole_runs",
 ]

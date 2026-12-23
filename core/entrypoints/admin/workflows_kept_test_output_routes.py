@@ -6,6 +6,11 @@ from typing import Any, Literal
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from core.application.jobs.hidden_result import (
+    HIDDEN_FIELDS_MESSAGE,
+    hides_fields,
+    workflow_hides_fields,
+)
 from core.application.workflows.workflow_kept_test_outputs import (
     KeptTestOutputError,
     WorkflowKeptTestOutputService,
@@ -13,6 +18,7 @@ from core.application.workflows.workflow_kept_test_outputs import (
 from core.entrypoints.admin.workflows_common import _get_db, router
 from core.entrypoints.admin.workflows_scope import (
     _assert_workflow_mutation_allowed,
+    _request_scope,
     _resolve_active_workflow_scope_target,
 )
 
@@ -58,7 +64,10 @@ def _kept_output_request(request: Request, workflow_id: str, *, write: bool = Fa
 
 @router.get("/{workflow_id}/kept-test-outputs")
 def list_kept_test_outputs(workflow_id: str, request: Request):
-    with _kept_output_request(request, workflow_id) as (service, _workflow, account_id):
+    with _kept_output_request(request, workflow_id) as (service, workflow, account_id):
+        if hides_fields(_request_scope(request)) and workflow_hides_fields(workflow):
+            # What a step returned in a test holds the hidden values too (ADR 0075).
+            raise HTTPException(403, HIDDEN_FIELDS_MESSAGE)
         return service.list(account_id=account_id, workflow_id=workflow_id)
 
 

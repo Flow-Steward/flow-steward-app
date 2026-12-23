@@ -11,7 +11,7 @@ from core.application.auth.principal import (
     coerce_optional_project_id,
     principal_type_has_minimum_role,
 )
-from core.application.knowledge_base.restricted_run import sees_whole_runs
+from core.application.knowledge_base.restricted_run import closed_to_search
 from core.application.management.errors import ServiceUnavailableError, ServiceValidationError
 from core.application.management.guards import require_project_access
 from core.application.management.scope import ScopeContext, normalize_scope
@@ -513,7 +513,7 @@ class GlobalSearchService:
         resolved_scope = _resolve_scope(scope)
         safe_limit = _normalize_limit(limit)
         normalized_filters = _normalize_filters(filters, resolved_scope)
-        normalized_filters["whole_runs"] = sees_whole_runs(resolved_scope)
+        normalized_filters["closed_to_search"] = closed_to_search(resolved_scope)
         groups = tuple(normalized_filters["result_groups"])
         authorized_groups = _authorized_result_groups(groups, resolved_scope)
         group_item_limit = _normalize_group_item_limit(filters)

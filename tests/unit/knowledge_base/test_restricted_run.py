@@ -172,6 +172,7 @@ def test_every_store_knows_the_mark() -> None:
     stores = [getattr(platform_stores, name) for name in names if name.endswith("Store")]
     assert len(stores) > 4
     assert [store.__name__ for store in stores if not hasattr(store, "restricted_job_ids")] == []
+    assert [store.__name__ for store in stores if not hasattr(store, "hidden_result_fields")] == []
 
 
 ROW = {

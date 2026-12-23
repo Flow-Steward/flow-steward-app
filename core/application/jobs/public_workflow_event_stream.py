@@ -9,7 +9,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
-from core.application.knowledge_base.restricted_run import is_hidden, open_state
+from core.application.knowledge_base.restricted_run import open_state, run_view
 
 
 @dataclass(frozen=True)
@@ -88,7 +88,8 @@ def read_public_snapshot_marker(
 
 def _shown(bl: Any, scope: Any, job_id: str, snapshot: Any) -> Any:
     """Asked after the snapshot was read: a run is marked before it reads a closed base."""
-    return open_state(snapshot) if is_hidden(bl, scope, job_id) else snapshot
+    view = run_view(bl, scope, job_id)
+    return snapshot if view is None else open_state(snapshot, view)
 
 
 async def stream_public_workflow(

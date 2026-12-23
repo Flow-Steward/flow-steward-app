@@ -2,6 +2,8 @@
 # mypy: ignore-errors
 from __future__ import annotations
 
+from core.application.knowledge_base.restricted_run import open_deliveries
+
 from .query_services_common import *  # NOSONAR
 
 
@@ -245,7 +247,10 @@ class ProjectQueryServiceOpsMixin:
         return ProjectNotificationDeliveriesView(
             project_id=str(project_id),
             job_id=normalized_job_id,
-            notification_deliveries=[dict(row) for row in (rows or []) if isinstance(row, dict)],
+            # What was sent about a run may tell more than this caller sees of it.
+            notification_deliveries=open_deliveries(
+                bl, resolved, [row for row in rows or [] if isinstance(row, dict)]
+            ),
         )
 
     def get_workflow_preview(

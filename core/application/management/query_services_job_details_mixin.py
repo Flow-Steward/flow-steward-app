@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from core.application.knowledge_base.restricted_run import RestrictedRunError, is_hidden
+from core.application.knowledge_base.restricted_run import RestrictedRunError, run_view
 from core.application.observability_vocabulary import job_status_meta, normalize_job_status
 from core.application.registry.workflow_secret_defaults import strip_workflow_secret_authority
 from core.application.workflows.workflow_contract_summary import archived_contract_summary
@@ -281,8 +281,9 @@ class JobQueryServiceDetailsMixin:
         job_id = str((row or {}).get("job_id") or "").strip()
         if job_id:
             self._job_context(job_id, scope=scope)
-            if is_hidden(bl, scope, job_id):
-                raise RestrictedRunError
+            view = run_view(bl, scope, job_id)
+            if view is not None:
+                raise RestrictedRunError(view)
         else:
             require_account_access(self._scope(scope), dict(row))
         return JobMessageDetailView(message=self._serialize_agent_message_row(dict(row)))

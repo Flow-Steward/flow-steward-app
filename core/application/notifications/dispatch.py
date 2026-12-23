@@ -48,7 +48,8 @@ def dispatch_project_notification_event(
     Deliver one normalized event through DB-configured notification routes.
 
     ``authored_message``: the message is the text of an automation, not of the run. A
-    restricted run keeps it and loses the rest of its data (ADR 0086 §4).
+    restricted run, and one with hidden result fields, keeps it and loses the rest of its
+    data (ADR 0086 §4, ADR 0075).
 
     Returns persisted delivery rows when available; otherwise best-effort in-memory rows.
     """
@@ -61,7 +62,7 @@ def dispatch_project_notification_event(
     normalized_workflow_id = _as_str(workflow_id) or None
     normalized_payload = _as_dict(payload)
     own_message = normalized_payload.get("message") if authored_message else None
-    normalized_payload = open_event_payload(bl, job_id, normalized_payload)
+    normalized_payload = open_event_payload(bl, job_id, normalized_payload, for_people=True)
     if own_message:
         normalized_payload["message"] = own_message
     normalized_project_id = _as_str(project_id)

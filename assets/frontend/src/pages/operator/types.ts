@@ -92,8 +92,10 @@ export type OperatorJobValues = {
   input_artifacts?: Record<string, unknown>;
   /** Only once the run succeeded. */
   outputs?: Record<string, unknown> | null;
-  /** The run used a closed knowledge base: what it was started with is left out. */
+  /** This viewer does not see the run in full. */
   restricted?: boolean;
+  /** Why: a closed knowledge base (what it was started with is left out) or hidden result fields. */
+  restricted_by?: "knowledge_base" | "hidden_fields";
 };
 
 /** One correction of a decided review: what the application found and what the person made of it. */

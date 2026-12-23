@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from core.infrastructure.db import psycopg_runtime as psycopg_runtime
+from core.infrastructure.db.hidden_result_store import hidden_result_sql
 from core.infrastructure.db.job_review_chain_store import (
     AWAITING_REVIEW_STATUS,
     DEFAULT_REVIEW_CHAIN_DEPTH,
@@ -187,7 +188,7 @@ def _build_attention_where(
     task_source: str | None = None,
     exclude_task_source: str | None = None,
     value_filters: Sequence[Mapping[str, Any]] | None = None,
-    closed_to_search: bool = False,
+    closed_to_search: frozenset[str] = frozenset(),
 ) -> tuple[str, list[Any]]:
     where, params = (
         (list(scope_conditions[0]), list(scope_conditions[1])) if scope_conditions else ([], [])
@@ -262,29 +263,34 @@ def _build_attention_where(
         # The operator list of a workflow (ADR 0075) leaves Test Runs out.
         where.append("j.task_source IS DISTINCT FROM %s")
         params.append(exclude_task_source)
+    # What is kept back of a run is not found by whoever does not see it: all a restricted run
+    # was started with (ADR 0086 §4), and all of one that works for a run with a hidden result
+    # field (ADR 0075).
+    closed = ["j.restricted"] if "restricted" in closed_to_search else []
+    invoked = hidden_result_sql("j", invoked_only=True)
+    if "hidden_fields" in closed_to_search:
+        closed.append(invoked)
+    closed_sql = f"({' OR '.join(closed)})"
     for spec in value_filters or ():
         predicate, predicate_params = _value_filter_sql(spec)
-        if closed_to_search and spec.get("source") == "input":
-            predicate = f"(NOT j.restricted AND {predicate})"
+        if closed and spec.get("source") == "input":
+            predicate = f"({predicate} AND NOT {closed_sql})"
+        elif "hidden_fields" in closed_to_search and spec.get("source") == "output":
+            predicate = f"({predicate} AND NOT {invoked})"
         where.append(predicate)
         params.extend(predicate_params)
 
     normalized_search = " ".join(str(search or "").split())
     if normalized_search:
         pattern = f"%{normalized_search}%"
-        # What a restricted run is about is not found by whoever does not see it (ADR 0086 §4).
         closed_columns = (
             "COALESCE(j.task_id, '')",
             "COALESCE(j.task_summary, '')",
             "COALESCE(j.meta ->> 'run_title', '')",
             "COALESCE(j.current_agent, '')",
         )
-        searchable_columns = (
+        open_columns = (
             "j.id::text",
-            *(
-                f"CASE WHEN j.restricted THEN '' ELSE {column} END" if closed_to_search else column
-                for column in closed_columns
-            ),
             "COALESCE(j.status, '')",
             "COALESCE(j.current_step_id, '')",
             "COALESCE(j.current_group_id, '')",
@@ -292,8 +298,14 @@ def _build_attention_where(
             "COALESCE(rw.display_name, '')",
             "COALESCE(p.name, '')",
         )
-        where.append("(" + " OR ".join(f"{column} ILIKE %s" for column in searchable_columns) + ")")
-        params.extend([pattern] * len(searchable_columns))
+        named, about = (
+            " OR ".join(f"{column} ILIKE %s" for column in columns)
+            for columns in (open_columns, closed_columns)
+        )
+        if closed:
+            about = f"({about}) AND NOT {closed_sql}"
+        where.append(f"({named} OR ({about}))")
+        params.extend([pattern] * (len(open_columns) + len(closed_columns)))
 
     where_sql = f"WHERE {SQL_AND.join(where)}" if where else ""
     return where_sql, params
@@ -374,7 +386,7 @@ def list_jobs_for_attention(
     started_before: datetime | None = None,
     exclude_task_source: str | None = None,
     value_filters: Sequence[Mapping[str, Any]] | None = None,
-    closed_to_search: bool = False,
+    closed_to_search: frozenset[str] = frozenset(),
 ) -> list[dict]:
     where_sql, params = _build_attention_where(
         column_exists=column_exists,
@@ -487,7 +499,7 @@ def count_jobs_for_attention(
     started_before: datetime | None = None,
     exclude_task_source: str | None = None,
     value_filters: Sequence[Mapping[str, Any]] | None = None,
-    closed_to_search: bool = False,
+    closed_to_search: frozenset[str] = frozenset(),
 ) -> int:
     where_sql, params = _build_attention_where(
         column_exists=column_exists,
@@ -552,7 +564,7 @@ def job_list_neighbours(
     started_before: datetime | None = None,
     exclude_task_source: str | None = None,
     value_filters: Sequence[Mapping[str, Any]] | None = None,
-    closed_to_search: bool = False,
+    closed_to_search: frozenset[str] = frozenset(),
 ) -> dict[str, Any] | None:
     """Position of one job in a jobs list and its neighbours there, by keyset.
 

@@ -7,7 +7,12 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from core.application.knowledge_base.restricted_run import FAILED_MESSAGE
+from core.application.jobs.hidden_result import open_outputs
+from core.application.knowledge_base.restricted_run import (
+    FAILED_MESSAGE,
+    RESTRICTED,
+    RunView,
+)
 from core.infrastructure.security.prompt_safety import (
     redact_sensitive_structure,
     redact_text_for_persistence,
@@ -60,17 +65,17 @@ _OPEN_STATE = frozenset(
 )
 
 
-def open_test_run(payload: Mapping[str, Any]) -> dict[str, Any]:
+def open_test_run(payload: Mapping[str, Any], view: RunView = RESTRICTED) -> dict[str, Any]:
     """The state of a restricted test run for whoever does not see it in full: the outputs
     its workflow declares, and nothing about its steps (ADR 0086 §4)."""
     shown = {key: value for key, value in payload.items() if key in _OPEN_STATE}
-    declared = _as_object(payload.get("workflow_outputs"))
+    declared = open_outputs(_as_object(payload.get("workflow_outputs")), view)
     shown["workflow_outputs"] = declared
     shown["outputs"] = _as_object(declared.get("outputs"))
     shown["artifacts"] = _as_object(declared.get("artifacts"))
     if payload.get("error"):
         shown["error"] = FAILED_MESSAGE
-    shown["restricted"] = True
+    shown["restricted"], shown["restricted_by"] = True, view.reason
     return shown
 
 

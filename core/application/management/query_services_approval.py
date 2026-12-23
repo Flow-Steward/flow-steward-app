@@ -10,11 +10,13 @@ from core.application.jobs.public_approval_serializer import (
 )
 from core.application.jobs.workflow_identity import resolve_job_workflow_id
 from core.application.knowledge_base.restricted_run import (
-    is_hidden,
     open_approval,
     open_decision,
+    open_payload,
+    open_review,
     open_values,
     run_name,
+    run_view,
 )
 from core.application.reports.ui_projection_artifacts import project_artifact_handle_values
 from core.application.workflows.approval_review import REVIEW_PAYLOAD_KEY
@@ -170,11 +172,11 @@ class ApprovalQueryService:
             if isinstance(payload, dict)
             else None
         )
-        restricted = is_hidden(bl, resolved, job_id)
-        if _is_token_principal(resolved) or restricted:
+        view = run_view(bl, resolved, job_id)
+        if _is_token_principal(resolved) or view is not None:
             payload = serialize_token_approval_payload(payload)
-        if restricted:
-            payload = open_approval(payload)
+        if view is not None:
+            payload, review = open_approval(payload, view), open_review(review, view)
 
         approval_id = (
             str(
@@ -193,7 +195,9 @@ class ApprovalQueryService:
         return ApprovalGateView(
             job_id=str(job_id),
             thread_id=thread_id,
-            task_summary=run_name(job) if restricted else str(job.get("task_summary") or ""),
+            task_summary=run_name(job)
+            if view is not None and not view.start_is_open
+            else str(job.get("task_summary") or ""),
             project_id=str(job.get("project_id") or "").strip() or None,
             approval_id=approval_id,
             expires_at=expires_at,
@@ -259,6 +263,7 @@ class ApprovalQueryService:
         if not target_id:
             return view
         view.waiting = True
+        shown = run_view(bl, resolved, job_id)
         try:
             gate = self.get_current_gate(target_id, scope=scope)
         except ServiceForbiddenError:
@@ -271,6 +276,9 @@ class ApprovalQueryService:
         view.review_job_id = target_id
         view.access = "decide" if can_decide else "read"
         view.gate = gate
+        if gate.review and shown is not None:
+            # A child asks: what the run it works for hides stays hidden here as well.
+            gate.review = open_review(gate.review, shown)
         if gate.review:
             fields = gate.review["fields"]
             values = gate.review["values"]
@@ -310,11 +318,19 @@ class ApprovalQueryService:
             reader(job_ids=[job_id], account_id=resolved.account_id) if callable(reader) else {}
         )
         payload = payloads.get(job_id) if isinstance(payloads, dict) else None
-        redacted = redact(operator_job_values(job, payload if isinstance(payload, dict) else None))
+        payload = payload if isinstance(payload, dict) else None
+        view = run_view(bl, resolved, job_id)
+        if view is not None:
+            payload = open_payload(payload, view)
+        redacted = redact(operator_job_values(job, payload))
         if not isinstance(redacted, dict):
             return {}
-        if is_hidden(bl, resolved, job_id):
-            redacted = {**open_values(redacted), "restricted": True}
+        if view is not None:
+            redacted = {
+                **open_values(redacted, view),
+                "restricted": True,
+                "restricted_by": view.reason,
+            }
         project_id = job.get("project_id")
         inputs = redacted.get("inputs")
         if isinstance(inputs, dict):
@@ -366,8 +382,10 @@ class ApprovalQueryService:
                 job_id=decision["job_id"],
                 role="review",
             )
-            if is_hidden(bl, scope, decision["job_id"]):
-                return open_decision(decision)
+            for shown_job in dict.fromkeys((decision["job_id"], job_id)):
+                view = run_view(bl, scope, shown_job)
+                if view is not None:
+                    decision = open_decision(decision, view)
         return decision
 
     def list_history(
@@ -402,8 +420,9 @@ class ApprovalQueryService:
         entries = [
             serialize_approval_history_entry(item) for item in approvals if isinstance(item, dict)
         ][-safe_limit:]
-        if is_hidden(bl, resolved, job_id):
-            entries = [open_decision(entry) for entry in entries]
+        view = run_view(bl, resolved, job_id)
+        if view is not None:
+            entries = [open_decision(entry, view) for entry in entries]
         return ApprovalHistoryView(job_id=str(job_id), approvals=entries)
 
 

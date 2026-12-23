@@ -372,7 +372,7 @@ export function JobsDetailPage({
       <JobRunBadges canonicalDetail={canonicalDetail} selectedWorkflow={selectedWorkflow} selectedWorkflowLabel={selectedWorkflowLabel} statusLabel={statusLabel} stepLabel={stepLabel} userTimezone={userTimezone} />
       <JobQueryNotices approvalError={approvalQuery.error} approvalIsError={approvalQuery.isError} detailError={detailQuery.error} detailIsError={detailQuery.isError} detailIsLoading={detailQuery.isLoading} jobActionError={jobActionError} jobActionMessage={jobActionMessage} />
 
-      {restricted ? <RestrictedRunNote /> : null}
+      {restricted ? <RestrictedRunNote reason={canonicalDetail.job.restricted_by} /> : null}
 
       {workflowMismatch ? (
         <DsAlert
