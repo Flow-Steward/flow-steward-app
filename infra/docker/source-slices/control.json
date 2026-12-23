@@ -87,7 +87,6 @@
     "core/application/datasets/saved_query_errors.py",
     "core/application/datasets/structured_query_contract.py",
     "core/application/extensions/__init__.py",
-    "core/application/extensions/account_enablement.py",
     "core/application/extensions/artifact_dataset_operations.py",
     "core/application/extensions/artifact_dataset_plane_v2.py",
     "core/application/extensions/artifact_plane_storage_bodies.py",
@@ -629,6 +628,7 @@
     "core/infrastructure/db/system_settings_store.py",
     "core/infrastructure/db/worker/__init__.py",
     "core/infrastructure/db/worker/job_execution_repository.py",
+    "core/infrastructure/extension_runtime/account_roots.py",
     "core/infrastructure/extension_runtime/artifact_plane_storage_quota.py",
     "core/infrastructure/extension_runtime/atomic_publish.py",
     "core/infrastructure/extension_runtime/boundary.py",
@@ -663,6 +663,7 @@
     "core/infrastructure/extension_runtime/python_dependencies.py",
     "core/infrastructure/extension_runtime/python_requirement_contract.py",
     "core/infrastructure/extension_runtime/runtime_target.py",
+    "core/infrastructure/extension_runtime/tree_modes.py",
     "core/infrastructure/extension_sdk/public/flowsteward_extension_sdk/__init__.py",
     "core/infrastructure/extension_sdk/public/flowsteward_extension_sdk/artifact_plane.py",
     "core/infrastructure/extension_sdk/public/flowsteward_extension_sdk/artifact_storage.py",
@@ -971,6 +972,10 @@
     },
     {
       "path": "db/migrations/20261216120000_place_roles_without_extension_details.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261223180000_extensions_installed_per_account.sql",
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {
