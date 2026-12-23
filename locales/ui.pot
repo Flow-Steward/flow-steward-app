@@ -7302,6 +7302,24 @@ msgstr ""
 msgid "react.monitoring.yes"
 msgstr ""
 
+msgid "react.operator.project_page"
+msgstr ""
+
+msgid "react.operator_job.generate_report"
+msgstr ""
+
+msgid "react.operator_job.generating_report"
+msgstr ""
+
+msgid "react.operator_job.report"
+msgstr ""
+
+msgid "react.operator_job.report_empty"
+msgstr ""
+
+msgid "react.operator_job.report_failed"
+msgstr ""
+
 msgid "react.projects.a_route_is_a_provider_plus_the_channel_or_recipient_it_delivers_to"
 msgstr ""
 
@@ -7363,6 +7381,9 @@ msgid "react.projects.autonomy_mode_supervised"
 msgstr ""
 
 msgid "react.projects.available"
+msgstr ""
+
+msgid "react.projects.back_to_projects"
 msgstr ""
 
 msgid "react.projects.before_saving_project_changes"
@@ -7896,6 +7917,48 @@ msgstr ""
 msgid "react.projects.notification_routes"
 msgstr ""
 
+msgid "react.projects.notify_dispatch.description"
+msgstr ""
+
+msgid "react.projects.notify_dispatch.event_required"
+msgstr ""
+
+msgid "react.projects.notify_dispatch.event_type"
+msgstr ""
+
+msgid "react.projects.notify_dispatch.failed"
+msgstr ""
+
+msgid "react.projects.notify_dispatch.job"
+msgstr ""
+
+msgid "react.projects.notify_dispatch.job_help"
+msgstr ""
+
+msgid "react.projects.notify_dispatch.job_required"
+msgstr ""
+
+msgid "react.projects.notify_dispatch.message"
+msgstr ""
+
+msgid "react.projects.notify_dispatch.nothing_sent"
+msgstr ""
+
+msgid "react.projects.notify_dispatch.send"
+msgstr ""
+
+msgid "react.projects.notify_dispatch.sending"
+msgstr ""
+
+msgid "react.projects.notify_dispatch.sent"
+msgstr ""
+
+msgid "react.projects.notify_dispatch.severity"
+msgstr ""
+
+msgid "react.projects.notify_dispatch.title"
+msgstr ""
+
 msgid "react.projects.object_input_duplicate_key"
 msgstr ""
 
@@ -8172,6 +8235,30 @@ msgstr ""
 msgid "react.projects.search_projects_2"
 msgstr ""
 
+msgid "react.projects.secrets.add_description"
+msgstr ""
+
+msgid "react.projects.secrets.delete_body"
+msgstr ""
+
+msgid "react.projects.secrets.delete_failed"
+msgstr ""
+
+msgid "react.projects.secrets.delete_title"
+msgstr ""
+
+msgid "react.projects.secrets.description"
+msgstr ""
+
+msgid "react.projects.secrets.empty"
+msgstr ""
+
+msgid "react.projects.secrets.tab"
+msgstr ""
+
+msgid "react.projects.secrets.title"
+msgstr ""
+
 msgid "react.projects.select"
 msgstr ""
 
@@ -8245,6 +8332,12 @@ msgid "react.projects.tuesday"
 msgstr ""
 
 msgid "react.projects.unable_to_load_workspaces"
+msgstr ""
+
+msgid "react.projects.unavailable_body"
+msgstr ""
+
+msgid "react.projects.unavailable_title"
 msgstr ""
 
 msgid "react.projects.unnamed_workspace"
@@ -11071,6 +11164,9 @@ msgid "react.registry.search_workspaces_variant_c0cd6bdf"
 msgstr ""
 
 msgid "react.registry.secondary_skills"
+msgstr ""
+
+msgid "react.registry.secrets.empty_read_only"
 msgstr ""
 
 msgid "react.registry.section"
@@ -16463,6 +16559,12 @@ msgid "react.workflows.display_apply_inline_draft"
 msgstr ""
 
 msgid "react.workflows.display_artifact_handle"
+msgstr ""
+
+msgid "react.workflows.link_project_admin_only"
+msgstr ""
+
+msgid "react.workflows.projects_linking_admin_only"
 msgstr ""
 
 msgid "react.workflows.shared_workflows"

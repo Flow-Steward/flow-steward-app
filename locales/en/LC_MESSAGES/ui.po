@@ -7170,6 +7170,24 @@ msgstr "Workflow not recorded"
 msgid "react.monitoring.yes"
 msgstr "yes"
 
+msgid "react.operator.project_page"
+msgstr "Project"
+
+msgid "react.operator_job.generate_report"
+msgstr "Generate report"
+
+msgid "react.operator_job.generating_report"
+msgstr "Generating…"
+
+msgid "react.operator_job.report"
+msgstr "Report"
+
+msgid "react.operator_job.report_empty"
+msgstr "The report has no summary."
+
+msgid "react.operator_job.report_failed"
+msgstr "The report was not generated"
+
 msgid "react.projects.a_route_is_a_provider_plus_the_channel_or_recipient_it_delivers_to"
 msgstr "A route is a provider plus the channel or recipient it delivers to."
 
@@ -7222,6 +7240,9 @@ msgstr "Autonomy mode"
 
 msgid "react.projects.available"
 msgstr "Available"
+
+msgid "react.projects.back_to_projects"
+msgstr "Back to projects"
 
 msgid "react.projects.before_saving_project_changes"
 msgstr "before saving project changes."
@@ -7741,6 +7762,50 @@ msgstr "Notification route updated."
 msgid "react.projects.notification_routes"
 msgstr "Notification routes"
 
+msgid "react.projects.notify_dispatch.description"
+msgstr ""
+"Send an event about one run through this project's notification routes. "
+"Each route whose event type, severity and workflow accept it delivers it."
+
+msgid "react.projects.notify_dispatch.event_required"
+msgstr "Enter the event type."
+
+msgid "react.projects.notify_dispatch.event_type"
+msgstr "Event type"
+
+msgid "react.projects.notify_dispatch.failed"
+msgstr "Not sent"
+
+msgid "react.projects.notify_dispatch.job"
+msgstr "Job ID"
+
+msgid "react.projects.notify_dispatch.job_help"
+msgstr "The run of this project the notification is about."
+
+msgid "react.projects.notify_dispatch.job_required"
+msgstr "Enter the job the notification is about."
+
+msgid "react.projects.notify_dispatch.message"
+msgstr "Message"
+
+msgid "react.projects.notify_dispatch.nothing_sent"
+msgstr "Nothing was sent"
+
+msgid "react.projects.notify_dispatch.send"
+msgstr "Send notification"
+
+msgid "react.projects.notify_dispatch.sending"
+msgstr "Sending…"
+
+msgid "react.projects.notify_dispatch.sent"
+msgstr "Sent through {count} route(s)."
+
+msgid "react.projects.notify_dispatch.severity"
+msgstr "Severity"
+
+msgid "react.projects.notify_dispatch.title"
+msgstr "Send notification"
+
 msgid "react.projects.object_input_duplicate_key"
 msgstr "Duplicate object key: {key}."
 
@@ -8020,6 +8085,34 @@ msgstr "Search projects"
 msgid "react.projects.search_projects_2"
 msgstr "Search projects…"
 
+msgid "react.projects.secrets.add_description"
+msgstr ""
+"Store a value for this project. Its workflows may use it; it is never "
+"shown again."
+
+msgid "react.projects.secrets.delete_body"
+msgstr "The secret and its value are deleted. Nothing uses it."
+
+msgid "react.projects.secrets.delete_failed"
+msgstr "Not deleted"
+
+msgid "react.projects.secrets.delete_title"
+msgstr "Delete {value0}?"
+
+msgid "react.projects.secrets.description"
+msgstr ""
+"Secrets that belong to this project. Only their names are shown; a stored"
+" value is never shown again."
+
+msgid "react.projects.secrets.empty"
+msgstr "This project has no secrets of its own yet."
+
+msgid "react.projects.secrets.tab"
+msgstr "Secrets"
+
+msgid "react.projects.secrets.title"
+msgstr "Project secrets"
+
 msgid "react.projects.select"
 msgstr "Select"
 
@@ -8108,6 +8201,14 @@ msgstr "Tuesday"
 
 msgid "react.projects.unable_to_load_workspaces"
 msgstr "Unable to load workspaces."
+
+msgid "react.projects.unavailable_body"
+msgstr ""
+"This project does not exist or is outside the places your role reaches. "
+"Ask an administrator if you need access."
+
+msgid "react.projects.unavailable_title"
+msgstr "Project not available"
 
 msgid "react.projects.unnamed_workspace"
 msgstr "Unnamed workspace"
@@ -11040,6 +11141,9 @@ msgstr "Search workspaces"
 
 msgid "react.registry.secondary_skills"
 msgstr "Secondary skills"
+
+msgid "react.registry.secrets.empty_read_only"
+msgstr "No secrets yet."
 
 msgid "react.registry.section"
 msgstr "Section"
@@ -14587,6 +14691,11 @@ msgstr "A group runs its steps one after another."
 msgid "react.workflows.legend_inside_groups"
 msgstr "Inside groups"
 
+msgid "react.workflows.link_project_admin_only"
+msgstr ""
+"This workflow is not linked to a project you can test in. Ask an "
+"administrator to link it to one of your projects."
+
 msgid "react.workflows.new_id_for_value0"
 msgstr "New id for {value0}"
 
@@ -14652,6 +14761,11 @@ msgstr "This project is not available in the current workspace. Choose a project
 
 msgid "react.workflows.project_membership_invalid"
 msgstr "The selected project's workflows could not be verified. Choose a project or retry."
+
+msgid "react.workflows.projects_linking_admin_only"
+msgstr ""
+"The projects of yours that run this workflow. An administrator links it "
+"to projects."
 
 msgid "react.workflows.recently_added"
 msgstr "Recently added"

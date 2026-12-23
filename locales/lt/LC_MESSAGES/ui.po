@@ -7290,6 +7290,24 @@ msgstr "Darbo eiga neužregistruota"
 msgid "react.monitoring.yes"
 msgstr "taip"
 
+msgid "react.operator.project_page"
+msgstr "Projektas"
+
+msgid "react.operator_job.generate_report"
+msgstr "Sukurti ataskaitą"
+
+msgid "react.operator_job.generating_report"
+msgstr "Kuriama…"
+
+msgid "react.operator_job.report"
+msgstr "Ataskaita"
+
+msgid "react.operator_job.report_empty"
+msgstr "Ataskaitoje nėra santraukos."
+
+msgid "react.operator_job.report_failed"
+msgstr "Ataskaita nebuvo sukurta"
+
 msgid "react.projects.a_route_is_a_provider_plus_the_channel_or_recipient_it_delivers_to"
 msgstr "Maršrutą sudaro tiekėjas ir kanalas arba gavėjas, kuriam jis pristato."
 
@@ -7342,6 +7360,9 @@ msgstr "Savarankiškumo režimas"
 
 msgid "react.projects.available"
 msgstr "Prieinama"
+
+msgid "react.projects.back_to_projects"
+msgstr "Atgal į projektus"
 
 msgid "react.projects.before_saving_project_changes"
 msgstr "prieš išsaugodami projekto pakeitimus."
@@ -7858,6 +7879,51 @@ msgstr "Pranešimų maršrutas atnaujintas."
 msgid "react.projects.notification_routes"
 msgstr "Pranešimų maršrutai"
 
+msgid "react.projects.notify_dispatch.description"
+msgstr ""
+"Siųskite įvykį apie vieną vykdymą per šio projekto pranešimų maršrutus. "
+"Jį pristato kiekvienas maršrutas, kurio įvykio tipas, svarba ir darbo "
+"eiga jį priima."
+
+msgid "react.projects.notify_dispatch.event_required"
+msgstr "Įveskite įvykio tipą."
+
+msgid "react.projects.notify_dispatch.event_type"
+msgstr "Įvykio tipas"
+
+msgid "react.projects.notify_dispatch.failed"
+msgstr "Neišsiųsta"
+
+msgid "react.projects.notify_dispatch.job"
+msgstr "Užduoties ID"
+
+msgid "react.projects.notify_dispatch.job_help"
+msgstr "Šio projekto vykdymas, apie kurį pranešama."
+
+msgid "react.projects.notify_dispatch.job_required"
+msgstr "Įveskite užduotį, apie kurią pranešama."
+
+msgid "react.projects.notify_dispatch.message"
+msgstr "Žinutė"
+
+msgid "react.projects.notify_dispatch.nothing_sent"
+msgstr "Nieko neišsiųsta"
+
+msgid "react.projects.notify_dispatch.send"
+msgstr "Siųsti pranešimą"
+
+msgid "react.projects.notify_dispatch.sending"
+msgstr "Siunčiama…"
+
+msgid "react.projects.notify_dispatch.sent"
+msgstr "Išsiųsta per maršrutų: {count}."
+
+msgid "react.projects.notify_dispatch.severity"
+msgstr "Svarba"
+
+msgid "react.projects.notify_dispatch.title"
+msgstr "Siųsti pranešimą"
+
 msgid "react.projects.object_input_duplicate_key"
 msgstr "Pasikartojantis objekto raktas: {key}."
 
@@ -8141,6 +8207,34 @@ msgstr "Ieškoti projektų"
 msgid "react.projects.search_projects_2"
 msgstr "Ieškoti projektų…"
 
+msgid "react.projects.secrets.add_description"
+msgstr ""
+"Išsaugokite reikšmę šiam projektui. Jo darbo eigos gali ją naudoti; ji "
+"daugiau niekada nerodoma."
+
+msgid "react.projects.secrets.delete_body"
+msgstr "Paslaptis ir jos reikšmė bus ištrintos. Niekas jos nenaudoja."
+
+msgid "react.projects.secrets.delete_failed"
+msgstr "Neištrinta"
+
+msgid "react.projects.secrets.delete_title"
+msgstr "Ištrinti {value0}?"
+
+msgid "react.projects.secrets.description"
+msgstr ""
+"Šiam projektui priklausančios paslaptys. Rodomi tik jų pavadinimai; "
+"išsaugota reikšmė daugiau niekada nerodoma."
+
+msgid "react.projects.secrets.empty"
+msgstr "Šis projektas dar neturi savų paslapčių."
+
+msgid "react.projects.secrets.tab"
+msgstr "Paslaptys"
+
+msgid "react.projects.secrets.title"
+msgstr "Projekto paslaptys"
+
 msgid "react.projects.select"
 msgstr "Pasirinkti"
 
@@ -8231,6 +8325,14 @@ msgstr "Antradienis"
 
 msgid "react.projects.unable_to_load_workspaces"
 msgstr "Nepavyko įkelti darbo erdvių."
+
+msgid "react.projects.unavailable_body"
+msgstr ""
+"Šio projekto nėra arba jis yra už jūsų vaidmens pasiekiamų vietų ribų. "
+"Jei reikia prieigos, kreipkitės į administratorių."
+
+msgid "react.projects.unavailable_title"
+msgstr "Projektas nepasiekiamas"
 
 msgid "react.projects.unnamed_workspace"
 msgstr "Darbo sritis be pavadinimo"
@@ -11206,6 +11308,9 @@ msgstr "Ieškoti darbo sričių"
 
 msgid "react.registry.secondary_skills"
 msgstr "Papildomi įgūdžiai"
+
+msgid "react.registry.secrets.empty_read_only"
+msgstr "Paslapčių dar nėra."
 
 msgid "react.registry.section"
 msgstr "Skyrius"
@@ -14794,6 +14899,11 @@ msgstr "Grupė vykdo savo žingsnius vieną po kito."
 msgid "react.workflows.legend_inside_groups"
 msgstr "Grupių viduje"
 
+msgid "react.workflows.link_project_admin_only"
+msgstr ""
+"Ši darbo eiga nesusieta su projektu, kuriame galite ją išbandyti. "
+"Paprašykite administratoriaus susieti ją su vienu iš jūsų projektų."
+
 msgid "react.workflows.new_id_for_value0"
 msgstr "Naujas ID objektui {value0}"
 
@@ -14859,6 +14969,11 @@ msgstr "Šis projektas nepasiekiamas dabartinėje darbo srityje. Pasirinkite pro
 
 msgid "react.workflows.project_membership_invalid"
 msgstr "Nepavyko patikrinti pasirinkto projekto darbo eigų. Pasirinkite projektą arba bandykite dar kartą."
+
+msgid "react.workflows.projects_linking_admin_only"
+msgstr ""
+"Jūsų projektai, kuriuose vykdoma ši darbo eiga. Su projektais ją susieja "
+"administratorius."
 
 msgid "react.workflows.recently_added"
 msgstr "Neseniai pridėti"
