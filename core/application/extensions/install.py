@@ -31,20 +31,6 @@ def _install_table_identifier() -> psycopg_sql.Identifier:
     return psycopg_sql.Identifier(_INSTALL_TABLE)
 
 
-#: Another account reaches an installation's install only through its own enabled
-#: row (ADR 0020, step C6). Takes the account id as its one parameter; ``ei`` is the
-#: install row.
-_ENABLED_FOR_ACCOUNT = psycopg_sql.SQL(
-    """EXISTS (
-        SELECT 1 FROM extension_account_enablements AS ae
-         WHERE ae.install_id = ei.install_id
-           AND ae.extension_id = ei.extension_id
-           AND ae.account_id = %s
-           AND ae.state = 'enabled'
-    )"""
-)
-
-
 def _generate_install_id() -> str:
     return f"pi_{uuid.uuid4().hex[:24]}"
 
@@ -115,9 +101,6 @@ class ExtensionInstallStore:
 
     def __init__(self) -> None:
         self._records: dict[tuple[str, str], ExtensionInstallRecord] = {}
-        #: Per-account enablements (ADR 0020, C6); an
-        #: ``InMemoryExtensionAccountEnablementStore`` when a test needs them.
-        self.account_enablements: Any = None
 
     @staticmethod
     def participates_in_transaction(_transaction_connection: Any) -> bool:
@@ -204,32 +187,19 @@ class ExtensionInstallStore:
         include_global: bool = True,
         include_inactive_owned: bool = False,
     ) -> list[ExtensionInstallRecord]:
-        """List extensions visible to an account.
+        """List the account's own installs (ADR 0084 section 12).
 
-        Returns extensions installed directly into this account, plus
-        global-visibility extensions from any account if ``include_global``.
+        Every account installs its own extensions; another account's install is never
+        listed, whatever its visibility. ``include_global`` is accepted for callers
+        that still pass it and changes nothing.
         """
-        results: list[ExtensionInstallRecord] = []
-        for record in self._records.values():
-            if record.account_id == account_id:
-                if record.state == InstallState.active or include_inactive_owned:
-                    results.append(record)
-                continue
-            if record.state != InstallState.active:
-                continue
-            if not include_global:
-                continue
-            if record.visibility == InstallVisibility.global_:
-                results.append(record)
-                continue
-            if self.account_enablements is not None:
-                from core.application.extensions.account_enablement import (
-                    install_reaches_account,
-                )
-
-                if install_reaches_account(record, account_id, self.account_enablements):
-                    results.append(record)
-        return results
+        del include_global
+        return [
+            record
+            for record in self._records.values()
+            if record.account_id == account_id
+            and (record.state == InstallState.active or include_inactive_owned)
+        ]
 
     def list_all_installs(self, extension_id: str) -> list[ExtensionInstallRecord]:
         """List all install records for a extension across accounts."""
@@ -402,15 +372,6 @@ class DBExtensionInstallStore:
 
     def __init__(self, conn: Any) -> None:
         self._conn = conn
-
-    @property
-    def account_enablements(self) -> Any:
-        """The per-account enablements on the same connection (ADR 0020, C6)."""
-        from core.application.extensions.account_enablement import (
-            DBExtensionAccountEnablementStore,
-        )
-
-        return DBExtensionAccountEnablementStore(self._conn)
 
     def participates_in_transaction(self, transaction_connection: Any) -> bool:
         from core.infrastructure.db.db_pool import connection_participates_in_transaction
@@ -606,68 +567,32 @@ class DBExtensionInstallStore:
         include_global: bool = True,
         include_inactive_owned: bool = False,
     ) -> list[ExtensionInstallRecord]:
+        # Only the account's own installs (ADR 0084 section 12); include_global is
+        # accepted for callers that still pass it and changes nothing.
+        del include_global
         with self._conn.cursor() as cur:
-            if include_global:
-                if include_inactive_owned:
-                    cur.execute(
-                        psycopg_sql.SQL(
-                            """
-                        SELECT * FROM {table} AS ei
-                        WHERE ei.account_id = %s
-                           OR (
-                               ei.state = 'active'
-                               AND (ei.visibility = 'global' OR {enabled_for_account})
-                           )
-                        ORDER BY ei.extension_id
+            if include_inactive_owned:
+                cur.execute(
+                    psycopg_sql.SQL(
                         """
-                        ).format(
-                            table=_install_table_identifier(),
-                            enabled_for_account=_ENABLED_FOR_ACCOUNT,
-                        ),
-                        (account_id, account_id),
-                    )
-                else:
-                    cur.execute(
-                        psycopg_sql.SQL(
-                            """
-                        SELECT * FROM {table} AS ei
-                        WHERE ei.state = 'active'
-                          AND (
-                              ei.account_id = %s
-                              OR ei.visibility = 'global'
-                              OR {enabled_for_account}
-                          )
-                        ORDER BY ei.extension_id
-                        """
-                        ).format(
-                            table=_install_table_identifier(),
-                            enabled_for_account=_ENABLED_FOR_ACCOUNT,
-                        ),
-                        (account_id, account_id),
-                    )
+                    SELECT * FROM {table}
+                    WHERE account_id = %s
+                    ORDER BY extension_id
+                    """
+                    ).format(table=_install_table_identifier()),
+                    (account_id,),
+                )
             else:
-                if include_inactive_owned:
-                    cur.execute(
-                        psycopg_sql.SQL(
-                            """
-                        SELECT * FROM {table}
-                        WHERE account_id = %s
-                        ORDER BY extension_id
+                cur.execute(
+                    psycopg_sql.SQL(
                         """
-                        ).format(table=_install_table_identifier()),
-                        (account_id,),
-                    )
-                else:
-                    cur.execute(
-                        psycopg_sql.SQL(
-                            """
-                        SELECT * FROM {table}
-                        WHERE state = 'active' AND account_id = %s
-                        ORDER BY extension_id
-                        """
-                        ).format(table=_install_table_identifier()),
-                        (account_id,),
-                    )
+                    SELECT * FROM {table}
+                    WHERE state = 'active' AND account_id = %s
+                    ORDER BY extension_id
+                    """
+                    ).format(table=_install_table_identifier()),
+                    (account_id,),
+                )
             rows = cur.fetchall()
             return [_row_to_record(_cursor_row_to_dict(r, cur.description)) for r in rows]
 

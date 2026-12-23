@@ -15,16 +15,15 @@ def select_notification_install(
 
     if connection is None:
         raise RuntimeError("Notification install store is not available")
-    from .account_enablement import install_reaches_account
-
     store = DBExtensionInstallStore(connection)
     records = store.list_for_account(account_id, include_global=True, include_inactive_owned=False)
+    # Only the account's own install (ADR 0084 section 12).
     candidates = [
         record
         for record in records
         if record.extension_id == extension_id
         and record.state == "active"
-        and install_reaches_account(record, account_id, store.account_enablements)
+        and record.account_id == account_id
     ]
     if len(candidates) != 1:
         raise ValueError("Notification provider requires one active visible install")

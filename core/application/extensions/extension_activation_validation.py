@@ -14,18 +14,17 @@ def validate_managed_release_artifact(
     descriptor: dict[str, Any],
     *,
     active_root: Path | None = None,
+    account_id: str = "",
 ) -> None:
     descriptor_root = _normalize_text(descriptor.get("bundle_root"))
     if not descriptor_root:
         return
     from core.application.extensions.identity import extension_folder_name, managed_extension_dir
-    from core.infrastructure.extension_runtime.extension_runtime import (
-        compile_extension_bundle,
-        default_extensions_root,
-    )
+    from core.infrastructure.extension_runtime.account_roots import account_extensions_root
+    from core.infrastructure.extension_runtime.extension_runtime import compile_extension_bundle
 
     resolved_active_root = active_root or managed_extension_dir(
-        default_extensions_root(), extension_id
+        account_extensions_root(account_id), extension_id
     )
     managed_releases_root = resolved_active_root.parent / ".releases" / resolved_active_root.name
     try:
@@ -85,6 +84,7 @@ def validate_extension_activation(record: Any, release: Any | None) -> None:
     validate_managed_release_artifact(
         _normalize_text(getattr(record, "extension_id", "")),
         descriptor,
+        account_id=_normalize_text(getattr(record, "account_id", "")),
     )
     contract = extract_llm_provider_contract(descriptor)
     if contract is None:

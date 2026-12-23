@@ -78,7 +78,7 @@ def _build_release_record(
             release_version=release_version,
             source_kind=request.source_kind,
             source_ref=request.source_ref,
-            descriptor_sha256=descriptor_sha256,
+            descriptor_sha256=_account_release_identity(descriptor_sha256, request.account_id),
         ),
         extension_id=extension_id,
         release_version=release_version,
@@ -97,6 +97,20 @@ def _build_release_record(
     )
 
 
+def _account_release_identity(descriptor_sha256: str, account_id: str | None) -> str:
+    """A release is its installing account's (ADR 0084 section 12).
+
+    Another account's release of the same descriptor gets its own id; the installation
+    account keeps the ids it always had.
+    """
+    from core.application.auth.config import DEFAULT_ACCOUNT_ID
+
+    owner = _normalize_text(account_id)
+    if not owner or owner == DEFAULT_ACCOUNT_ID:
+        return descriptor_sha256
+    return f"{descriptor_sha256}|{owner}"
+
+
 def _ensure_source_lineage_available(
     runtime_store: ReleasePersistenceStore,
     candidate: ExtensionReleaseRecord,
@@ -104,8 +118,13 @@ def _ensure_source_lineage_available(
     list_releases = getattr(runtime_store, "list_releases", None)
     if not callable(list_releases):
         return
+    # Package identity is per account (ADR 0084 section 12): every account installs its
+    # own extensions, so only the same account's releases can collide.
     existing_releases = list_releases(extension_id=candidate.extension_id) or []
+    candidate_account = _normalize_text(candidate.account_id)
     for existing in existing_releases:
+        if _normalize_text(getattr(existing, "account_id", "")) != candidate_account:
+            continue
         existing_lineage = (
             _normalize_text(getattr(existing, "source_kind", "")),
             _normalize_text(getattr(existing, "source_ref", "")),

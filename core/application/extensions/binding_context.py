@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import Callable, Iterator
-from pathlib import Path
 from typing import Any, Protocol, TypeAlias
 
 from core.application.management.errors import (
@@ -272,15 +271,12 @@ class ExtensionLifecycleContext:
                 or active_transaction_connection(conn) is not None
             ):
                 return
-        from core.infrastructure.extension_runtime.extension_runtime import default_extensions_root
-        from core.infrastructure.extension_runtime.publication_recovery import (
-            recover_managed_release_publications,
+        from core.infrastructure.extension_runtime.account_tree_maintenance import (
+            recover_account_publications,
         )
 
-        recover_managed_release_publications(
-            extensions_root=Path(default_extensions_root()),
-            extensions=bl.list_extensions(enabled_only=False) or [],
-        )
+        # Every account's own tree (ADR 0084 section 12).
+        recover_account_publications(bl.list_extensions(enabled_only=False) or [])
 
     def _extension_install_store(self, bl: Any) -> ExtensionInstallStoreType:
         if self._get_extension_install_store is not None:

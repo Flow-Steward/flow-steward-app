@@ -487,19 +487,6 @@ _INTERNAL_OPENAPI_SUCCESS_MODEL_OVERRIDES: dict[tuple[str, str], Any] = {
     ("POST", "/api/extensions/generated-jobs"): ExtensionGeneratedJobResultView,
     ("POST", "/api/extensions/{extension_id}/enable"): ExtensionToggleResultView,
     ("POST", "/api/extensions/{extension_id}/disable"): ExtensionToggleResultView,
-    ("GET", "/api/extensions/{extension_id}/account-enablement"): ExtensionAccountEnablementView,
-    (
-        "POST",
-        "/api/extensions/{extension_id}/account-enablement/enable",
-    ): ExtensionAccountEnablementView,
-    (
-        "POST",
-        "/api/extensions/{extension_id}/account-enablement/disable",
-    ): ExtensionAccountEnablementView,
-    (
-        "PUT",
-        "/api/extensions/{extension_id}/account-enablement/settings",
-    ): ExtensionAccountEnablementView,
     ("GET", "/api/workspaces"): WorkspacesListView,
     ("POST", "/api/workspaces"): WorkspaceRecordView,
     ("GET", "/api/workspaces/{workspace_id}"): WorkspaceRecordView,

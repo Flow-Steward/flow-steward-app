@@ -235,10 +235,6 @@ class ExtensionSummaryView(ViewModel):
     #: The bundle's ``icon.png``: whether there is one, and where Core serves it.
     has_icon: bool = False
     icon_url: str = ""
-    #: For an extension installed by the installation and seen from another account
-    #: (ADR 0020, C6): ``enabled``, ``disabled`` or ``not_enabled`` for that account.
-    #: Empty for the installation account, which owns the install.
-    account_enablement: str = ""
 
 
 class ExtensionListView(ViewModel):

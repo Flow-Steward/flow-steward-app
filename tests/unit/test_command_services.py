@@ -8393,9 +8393,10 @@ class TestExtensionCommandServices:
             == dependent
         )
 
-    def test_uninstall_dependency_keeps_projection_available_when_another_install_matches_range(
+    def test_another_accounts_install_never_satisfies_a_dependency(
         self,
     ):
+        """Every account installs its own extensions (ADR 0084 section 12)."""
         from core.application.extensions.install import ExtensionInstallStore
         from core.application.extensions.uninstall_plan_service import (
             _dependency_has_available_alternative_install,
@@ -8416,7 +8417,7 @@ class TestExtensionCommandServices:
             visibility="global",
         )
 
-        assert _dependency_has_available_alternative_install(
+        assert not _dependency_has_available_alternative_install(
             install_store=store,
             account_id=DEFAULT_ACCOUNT_ID,
             removed_install_id=removed.install_id,

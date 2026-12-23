@@ -1,14 +1,9 @@
-"""Telling administrators about extension install requests (ADR 0084).
+"""Telling people about extension install requests (ADR 0084).
 
-When a company asks for an extension, every active administrator of the installation
-account (the only people who may install it) is told: in-app, in the installation
-account, with a link to the requests, and by system email. When the installation
-administrator approves or declines it, every active administrator of the account that
-asked gets the outcome the same way, and so does the person who asked when their role, not
-administration, let them ask (ADR 0076 section 8c). In the installation account, whose
-administrators answer themselves, only that person is told. An approval names the
-extension that is now available, with a link to its page; a decline carries the reason
-when one was given.
+When a person asks for an extension, every active administrator of their own account is
+told: in-app, with a link to the requests, and by system email. When an administrator
+approves or declines it, the person who asked gets the outcome the same way: an approval
+links to the extension's page, a decline carries the reason when one was given.
 No other account is told.
 
 The in-app notification is written whether or not system email is configured.
@@ -234,7 +229,7 @@ class _AdminNotifier:
 
 @dataclass
 class InstallRequestDecisionNotifier(_AdminNotifier):
-    """Tell the asking account's administrators, and who asked, about one decided request."""
+    """Tell the person who asked about one decided request."""
 
     find_requester: Callable[[str, str], list[AccountAdmin]] | None = None
 
@@ -278,18 +273,12 @@ class InstallRequestDecisionNotifier(_AdminNotifier):
         )
 
     def _told(self, account_id: str, requested_by: str) -> list[AccountAdmin]:
-        from core.application.auth.installation_admin import is_installation_account
-
-        admins = [] if is_installation_account(account_id) else self.list_admins(account_id)
         if self.find_requester is None or not _text(requested_by):
-            return admins
-        known = {admin.user_id for admin in admins if admin.user_id}
-        if _text(requested_by) in known:
-            return admins
-        return [*admins, *self.find_requester(account_id, requested_by)]
+            return []
+        return self.find_requester(account_id, requested_by)
 
 
-#: Where the installation administrator answers install requests.
+#: Where an administrator answers their account's install requests.
 REQUESTS_PAGE_PATH = "/extensions"
 
 
@@ -309,11 +298,11 @@ def requests_page_url() -> str:
 
 
 def in_app_request_message(
-    *, company: str, extension_id: str, extension_name: str, note: str = ""
+    *, requester: str, extension_id: str, extension_name: str, note: str = ""
 ) -> dict[str, Any]:
     """The in-app notification of one new request: kind, title, body and link."""
     name = _text(extension_name) or _text(extension_id)
-    who = _text(company) or "A company"
+    who = _text(requester) or "A person in your company"
     return {
         "kind": REQUESTED_KIND,
         "title": f"{who} asks to install {name}.",
@@ -324,11 +313,7 @@ def in_app_request_message(
 
 @dataclass
 class InstallRequestCreatedNotifier(_AdminNotifier):
-    """Tell the installation administrators that a company asks for an extension.
-
-    They are the administrators of the installation account, the only people who may
-    install it; the message is theirs in that account.
-    """
+    """Tell an account's administrators that a person there asks for an extension."""
 
     send_email: Callable[..., Mapping[str, Any]] = _default_send_requested
     requests_url: Callable[[], str] = requests_page_url
@@ -336,14 +321,13 @@ class InstallRequestCreatedNotifier(_AdminNotifier):
     def __call__(
         self,
         *,
+        account_id: str,
         company: str,
         requester: str,
         extension_id: str,
         extension_name: str,
         note: str = "",
     ) -> dict[str, int]:
-        from core.application.auth.installation_admin import INSTALLATION_ACCOUNT_ID
-
         name = _text(extension_name) or _text(extension_id)
 
         def send_one(admin: AccountAdmin) -> Mapping[str, Any]:
@@ -359,9 +343,12 @@ class InstallRequestCreatedNotifier(_AdminNotifier):
             )
 
         return self._deliver(
-            INSTALLATION_ACCOUNT_ID,
+            account_id,
             in_app=in_app_request_message(
-                company=company, extension_id=extension_id, extension_name=extension_name, note=note
+                requester=requester,
+                extension_id=extension_id,
+                extension_name=extension_name,
+                note=note,
             ),
             send_one=send_one,
             what="Extension install request",

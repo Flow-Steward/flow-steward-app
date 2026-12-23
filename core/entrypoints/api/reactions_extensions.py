@@ -12,7 +12,10 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from core.application.auth.installation_admin import is_installation_admin
 from core.application.extensions.browser_assets import resolve_authorized_browser_asset
 from core.application.extensions.direct_effect_recovery_models import DirectEffectDecisionRequest
-from core.application.extensions.install_requests import can_request_extension_installs
+from core.application.extensions.install_requests import (
+    can_install_from_catalog,
+    can_request_extension_installs,
+)
 from core.application.management import ServiceError
 from core.application.management.command_models import (
     CommandBatchInput,
@@ -225,7 +228,9 @@ def create_reactions_extensions_router(
             # (ADR 0020, C6); another account's administrator enables what is installed.
             scope = request_scope(request)
             body["can_manage_installs"] = is_installation_admin(scope)
-            # A company account's administrator asks for an install instead (ADR 0084).
+            # Each account's administrator installs from the catalog for that account; a
+            # person whose role allows it asks them instead (ADR 0084).
+            body["can_install_from_catalog"] = can_install_from_catalog(scope)
             body["can_request_installs"] = can_request_extension_installs(scope)
         except ServiceError as e:
             return service_error_response(e, request)

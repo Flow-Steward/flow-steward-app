@@ -1,12 +1,10 @@
-"""Administrators are told about extension install requests (ADR 0084).
+"""People are told about extension install requests (ADR 0084).
 
-A new request tells the installation administrators, in the installation account.
-
-Approving or declining emails the active administrators of the account that asked and
-leaves each of them an in-app notification, and nobody else; a decline carries the
-reason when one was given. Without system email no email is sent but the in-app
-notification is still written, and a failure to tell anyone never fails or undoes the
-decision.
+A new request tells the active administrators of the account it was made in. Approving
+or declining tells the person who asked, by email and in-app, and nobody else; a decline
+carries the reason when one was given. Without system email no email is sent but the
+in-app notification is still written, and a failure to tell anyone never fails or undoes
+the decision.
 """
 
 from __future__ import annotations
@@ -16,10 +14,6 @@ from typing import Any
 import pytest
 
 from core.application.auth.installation_admin import INSTALLATION_ACCOUNT_ID
-from core.application.extensions.account_enablement import (
-    ExtensionAccountEnablementService,
-    InMemoryExtensionAccountEnablementStore,
-)
 from core.application.extensions.install import ExtensionInstallStore
 from core.application.extensions.install_request_notifications import (
     AccountAdmin,
@@ -46,6 +40,12 @@ INSTALLER = "cccccccc-cccc-cccc-cccc-cccccccccccc"
 ANA = "a0000000-0000-0000-0000-00000000000a"
 BOB = "b0000000-0000-0000-0000-00000000000b"
 CID = "c0000000-0000-0000-0000-00000000000c"
+DAN = "d0000000-0000-0000-0000-00000000000d"
+EVE = "e0000000-0000-0000-0000-00000000000e"
+PEOPLE = (
+    AccountAdmin(email="dan@a.example", display_name="Dan", locale="lt", user_id=DAN),
+    AccountAdmin(email="eve@b.example", display_name="Eve", user_id=EVE),
+)
 ADMINS = {
     ACCOUNT_A: [
         AccountAdmin(email="ana@a.example", display_name="Ana", locale="lt", user_id=ANA),
@@ -61,6 +61,22 @@ ADMINS = {
 def _scope(account_id: str) -> ScopeContext:
     user = INSTALLER if account_id == INSTALLATION_ACCOUNT_ID else USER_A
     return ScopeContext(account_id=account_id, principal_type="admin", actor_id="ana", user_id=user)
+
+
+def _asker(account_id: str) -> ScopeContext:
+    """A person whose role in one of the account's places lets them ask."""
+    return ScopeContext(
+        account_id=account_id,
+        principal_type="viewer",
+        actor_id="dan",
+        user_id=DAN if account_id == ACCOUNT_A else EVE,
+        permissions=frozenset({"registry.read"}),
+        project_permissions={"project-x": frozenset({"extensions.request"})},
+    )
+
+
+def _find_requester(_account_id: str, user_id: str) -> list[AccountAdmin]:
+    return [person for person in PEOPLE if person.user_id == user_id]
 
 
 class _Mailer:
@@ -87,6 +103,7 @@ class _Mailer:
             send_email=self.send,
             email_available=lambda: self.available,
             extension_url=lambda extension_id: f"https://fs.example/extensions/{extension_id}",
+            find_requester=_find_requester,
         )
 
     def notifier_with_in_app(self, write_in_app: Any = None) -> InstallRequestDecisionNotifier:
@@ -120,15 +137,10 @@ def _created_notifier(mailer: _Mailer) -> InstallRequestCreatedNotifier:
 
 def _world(notify: Any, notify_request: Any = None) -> dict[str, Any]:
     installs = ExtensionInstallStore()
-    installs.account_enablements = InMemoryExtensionAccountEnablementStore()
     requests = InMemoryExtensionInstallRequestStore()
     service = ExtensionInstallRequestService(
         get_store=lambda: requests,
         get_install_store=lambda: installs,
-        get_enablement_service=lambda: ExtensionAccountEnablementService(
-            get_install_store=lambda: installs,
-            get_enablement_store=lambda: installs.account_enablements,
-        ),
         catalog_name={EXTENSION: "CRM sync"}.get,
         notify_decision=notify,
         notify_request=notify_request,
@@ -137,40 +149,38 @@ def _world(notify: Any, notify_request: Any = None) -> dict[str, Any]:
 
 
 def _installed(world: dict[str, Any]) -> None:
-    world["installs"].install(
-        extension_id=EXTENSION, version="1.0.0", account_id=INSTALLATION_ACCOUNT_ID
-    )
+    """Each asking company's administrator installed it for that company (section 12)."""
+    for account_id in (ACCOUNT_A, ACCOUNT_B, INSTALLATION_ACCOUNT_ID):
+        world["installs"].install(extension_id=EXTENSION, version="1.0.0", account_id=account_id)
 
 
-def test_approving_tells_only_the_asking_companys_administrators() -> None:
+def test_approving_tells_only_the_person_who_asked() -> None:
     mailer = _Mailer()
     world = _world(mailer.notifier())
-    request = world["service"].create(EXTENSION, scope=_scope(ACCOUNT_A))
-    world["service"].create(EXTENSION, scope=_scope(ACCOUNT_B))
+    request = world["service"].create(EXTENSION, scope=_asker(ACCOUNT_A))
+    world["service"].create(EXTENSION, scope=_asker(ACCOUNT_B))
     _installed(world)
 
-    world["service"].approve(request["id"], scope=_scope(INSTALLATION_ACCOUNT_ID))
+    world["service"].approve(request["id"], scope=_scope(ACCOUNT_A))
 
-    assert mailer.admin_lookups == [ACCOUNT_A]
-    assert [mail["recipient"] for mail in mailer.sent] == ["ana@a.example", "bob@a.example"]
+    assert mailer.admin_lookups == []
+    assert [mail["recipient"] for mail in mailer.sent] == ["dan@a.example"]
     assert all(mail["approved"] is True for mail in mailer.sent)
     assert {mail["extension"] for mail in mailer.sent} == {"CRM sync"}
     assert {mail["extension_url"] for mail in mailer.sent} == {
         f"https://fs.example/extensions/{EXTENSION}"
     }
-    assert [mail["locale"] for mail in mailer.sent] == ["lt", ""]
+    assert [mail["locale"] for mail in mailer.sent] == ["lt"]
 
 
 def test_declining_carries_the_reason() -> None:
     mailer = _Mailer()
     world = _world(mailer.notifier())
-    request = world["service"].create(EXTENSION, scope=_scope(ACCOUNT_A))
+    request = world["service"].create(EXTENSION, scope=_asker(ACCOUNT_A))
 
-    world["service"].decline(
-        request["id"], reason="Not this year", scope=_scope(INSTALLATION_ACCOUNT_ID)
-    )
+    world["service"].decline(request["id"], reason="Not this year", scope=_scope(ACCOUNT_A))
 
-    assert [mail["recipient"] for mail in mailer.sent] == ["ana@a.example", "bob@a.example"]
+    assert [mail["recipient"] for mail in mailer.sent] == ["dan@a.example"]
     assert {(mail["approved"], mail["reason"]) for mail in mailer.sent} == {
         (False, "Not this year")
     }
@@ -237,10 +247,10 @@ def test_the_sender_picks_the_reason_kind_only_when_one_was_given(monkeypatch) -
 def test_without_system_email_nothing_is_sent() -> None:
     mailer = _Mailer(available=False)
     world = _world(mailer.notifier())
-    request = world["service"].create(EXTENSION, scope=_scope(ACCOUNT_A))
+    request = world["service"].create(EXTENSION, scope=_asker(ACCOUNT_A))
     _installed(world)
 
-    approved = world["service"].approve(request["id"], scope=_scope(INSTALLATION_ACCOUNT_ID))
+    approved = world["service"].approve(request["id"], scope=_scope(ACCOUNT_A))
 
     assert approved["status"] == "approved"
     assert mailer.sent == []
@@ -249,12 +259,11 @@ def test_without_system_email_nothing_is_sent() -> None:
 
 def test_a_failing_email_still_tells_the_other_administrators() -> None:
     mailer = _Mailer(fail_for="ana@a.example")
-    world = _world(mailer.notifier())
-    request = world["service"].create(EXTENSION, scope=_scope(ACCOUNT_A))
+    world = _world(None, _created_notifier(mailer))
 
-    declined = world["service"].decline(request["id"], scope=_scope(INSTALLATION_ACCOUNT_ID))
+    created = world["service"].create(EXTENSION, scope=_asker(ACCOUNT_A))
 
-    assert declined["status"] == "declined"
+    assert created["status"] == "pending"
     assert [mail["recipient"] for mail in mailer.sent] == ["bob@a.example"]
 
 
@@ -264,32 +273,27 @@ def test_a_failing_notification_does_not_fail_or_undo_the_decision(decision) -> 
         raise RuntimeError("database gone")
 
     world = _world(broken)
-    request = world["service"].create(EXTENSION, scope=_scope(ACCOUNT_A))
+    request = world["service"].create(EXTENSION, scope=_asker(ACCOUNT_A))
     _installed(world)
 
-    decided = getattr(world["service"], decision)(
-        request["id"], scope=_scope(INSTALLATION_ACCOUNT_ID)
-    )
+    decided = getattr(world["service"], decision)(request["id"], scope=_scope(ACCOUNT_A))
 
     listed = world["service"].list_requests(scope=_scope(ACCOUNT_A))["items"]
     expected = "approved" if decision == "approve" else "declined"
     assert decided["status"] == expected
     assert [item["status"] for item in listed] == [expected]
     if decision == "approve":
-        row = world["installs"].account_enablements.get(
-            account_id=ACCOUNT_A, extension_id=EXTENSION
-        )
-        assert row is not None and row.enabled
+        assert world["installs"].get(extension_id=EXTENSION, account_id=ACCOUNT_A) is not None
 
 
-def test_approving_leaves_an_in_app_notification_for_the_asking_companys_admins_only() -> None:
+def test_approving_leaves_an_in_app_notification_for_who_asked_only() -> None:
     mailer = _Mailer()
     world = _world(mailer.notifier_with_in_app())
-    request = world["service"].create(EXTENSION, scope=_scope(ACCOUNT_A))
-    world["service"].create(EXTENSION, scope=_scope(ACCOUNT_B))
+    request = world["service"].create(EXTENSION, scope=_asker(ACCOUNT_A))
+    world["service"].create(EXTENSION, scope=_asker(ACCOUNT_B))
     _installed(world)
 
-    world["service"].approve(request["id"], scope=_scope(INSTALLATION_ACCOUNT_ID))
+    world["service"].approve(request["id"], scope=_scope(ACCOUNT_A))
 
     message = (
         "extension_install_request_approved",
@@ -297,24 +301,22 @@ def test_approving_leaves_an_in_app_notification_for_the_asking_companys_admins_
         "The extension is ready to use.",
         f"/extensions/{EXTENSION}",
     )
-    assert mailer.in_app_rows() == [(ANA, ACCOUNT_A, *message), (BOB, ACCOUNT_A, *message)]
-    assert [mail["recipient"] for mail in mailer.sent] == ["ana@a.example", "bob@a.example"]
+    assert mailer.in_app_rows() == [(DAN, ACCOUNT_A, *message)]
+    assert [mail["recipient"] for mail in mailer.sent] == ["dan@a.example"]
 
 
 def test_declining_leaves_the_reason_in_the_in_app_notification() -> None:
     mailer = _Mailer()
     world = _world(mailer.notifier_with_in_app())
-    request = world["service"].create(EXTENSION, scope=_scope(ACCOUNT_A))
-    other = world["service"].create(EXTENSION, scope=_scope(ACCOUNT_B))
+    request = world["service"].create(EXTENSION, scope=_asker(ACCOUNT_A))
+    other = world["service"].create(EXTENSION, scope=_asker(ACCOUNT_B))
 
-    world["service"].decline(
-        request["id"], reason="Not this year", scope=_scope(INSTALLATION_ACCOUNT_ID)
-    )
-    world["service"].decline(other["id"], scope=_scope(INSTALLATION_ACCOUNT_ID))
+    world["service"].decline(request["id"], reason="Not this year", scope=_scope(ACCOUNT_A))
+    world["service"].decline(other["id"], scope=_scope(ACCOUNT_B))
 
     assert mailer.in_app_rows() == [
         (
-            ANA,
+            DAN,
             ACCOUNT_A,
             "extension_install_request_declined",
             "Your request for CRM sync was declined.",
@@ -322,15 +324,7 @@ def test_declining_leaves_the_reason_in_the_in_app_notification() -> None:
             f"/extensions/{EXTENSION}",
         ),
         (
-            BOB,
-            ACCOUNT_A,
-            "extension_install_request_declined",
-            "Your request for CRM sync was declined.",
-            "Reason: Not this year",
-            f"/extensions/{EXTENSION}",
-        ),
-        (
-            CID,
+            EVE,
             ACCOUNT_B,
             "extension_install_request_declined",
             "Your request for CRM sync was declined.",
@@ -343,14 +337,13 @@ def test_declining_leaves_the_reason_in_the_in_app_notification() -> None:
 def test_without_system_email_the_in_app_notification_is_still_written() -> None:
     mailer = _Mailer(available=False)
     world = _world(mailer.notifier_with_in_app())
-    request = world["service"].create(EXTENSION, scope=_scope(ACCOUNT_A))
+    request = world["service"].create(EXTENSION, scope=_asker(ACCOUNT_A))
     _installed(world)
 
-    world["service"].approve(request["id"], scope=_scope(INSTALLATION_ACCOUNT_ID))
+    world["service"].approve(request["id"], scope=_scope(ACCOUNT_A))
 
     assert mailer.sent == []
-    assert mailer.admin_lookups == [ACCOUNT_A]
-    assert [row[0] for row in mailer.in_app_rows()] == [ANA, BOB]
+    assert [row[0] for row in mailer.in_app_rows()] == [DAN]
 
 
 @pytest.mark.parametrize("decision", ["approve", "decline"])
@@ -360,64 +353,59 @@ def test_a_failing_in_app_write_keeps_the_decision_and_the_email(decision) -> No
 
     mailer = _Mailer()
     world = _world(mailer.notifier_with_in_app(broken))
-    request = world["service"].create(EXTENSION, scope=_scope(ACCOUNT_A))
+    request = world["service"].create(EXTENSION, scope=_asker(ACCOUNT_A))
     _installed(world)
 
-    decided = getattr(world["service"], decision)(
-        request["id"], scope=_scope(INSTALLATION_ACCOUNT_ID)
-    )
+    decided = getattr(world["service"], decision)(request["id"], scope=_scope(ACCOUNT_A))
 
     assert decided["status"] == ("approved" if decision == "approve" else "declined")
-    assert [mail["recipient"] for mail in mailer.sent] == ["ana@a.example", "bob@a.example"]
+    assert [mail["recipient"] for mail in mailer.sent] == ["dan@a.example"]
 
 
-# --- a new request tells the installation administrators -------------------------------
+# --- a new request tells the administrators of its own account -------------------------------
 
 
-def test_a_new_request_tells_the_installation_administrators_only() -> None:
+def test_a_new_request_tells_only_the_administrators_of_its_own_account() -> None:
     mailer = _Mailer()
     world = _world(None, _created_notifier(mailer))
 
-    world["service"].create(EXTENSION, note="please", scope=_scope(ACCOUNT_A))
+    world["service"].create(EXTENSION, note="please", scope=_asker(ACCOUNT_A))
 
-    assert mailer.admin_lookups == [INSTALLATION_ACCOUNT_ID]
-    (row,) = mailer.in_app_rows()
-    user_id, account_id, kind, title, body, link = row
-    assert (user_id, account_id, kind, body, link) == (
-        INSTALLER,
-        INSTALLATION_ACCOUNT_ID,
-        "extension_install_requested",
-        "Note: please",
-        "/extensions",
-    )
-    assert "asks to install CRM sync." in title
-    (mail,) = mailer.sent
-    assert mail["recipient"] == "owner@fs.example"
-    assert (mail["extension"], mail["note"], mail["requests_url"]) == (
-        "CRM sync",
-        "please",
-        "https://fs.example/extensions",
-    )
+    assert mailer.admin_lookups == [ACCOUNT_A]
+    rows = mailer.in_app_rows()
+    assert [(row[0], row[1]) for row in rows] == [(ANA, ACCOUNT_A), (BOB, ACCOUNT_A)]
+    assert {row[2:] for row in rows} == {
+        (
+            "extension_install_requested",
+            "A person in your company asks to install CRM sync.",
+            "Note: please",
+            "/extensions",
+        )
+    }
+    assert [mail["recipient"] for mail in mailer.sent] == ["ana@a.example", "bob@a.example"]
+    assert {(mail["extension"], mail["note"], mail["requests_url"]) for mail in mailer.sent} == {
+        ("CRM sync", "please", "https://fs.example/extensions")
+    }
 
 
 def test_a_repeated_request_tells_nobody_again() -> None:
     mailer = _Mailer()
     world = _world(None, _created_notifier(mailer))
-    world["service"].create(EXTENSION, scope=_scope(ACCOUNT_A))
+    world["service"].create(EXTENSION, scope=_asker(ACCOUNT_A))
 
     with pytest.raises(ServiceConflictError):
-        world["service"].create(EXTENSION, scope=_scope(ACCOUNT_A))
+        world["service"].create(EXTENSION, scope=_asker(ACCOUNT_A))
 
-    assert len(mailer.in_app_rows()) == 1
+    assert [row[0] for row in mailer.in_app_rows()] == [ANA, BOB]
 
 
 def test_without_system_email_the_new_request_is_still_in_the_bell() -> None:
     mailer = _Mailer(available=False)
     world = _world(None, _created_notifier(mailer))
 
-    world["service"].create(EXTENSION, scope=_scope(ACCOUNT_A))
+    world["service"].create(EXTENSION, scope=_asker(ACCOUNT_A))
 
-    assert len(mailer.in_app_rows()) == 1
+    assert [row[0] for row in mailer.in_app_rows()] == [ANA, BOB]
     assert mailer.sent == []
 
 
@@ -427,7 +415,7 @@ def test_a_failing_new_request_notice_does_not_fail_the_request() -> None:
 
     world = _world(None, broken)
 
-    request = world["service"].create(EXTENSION, scope=_scope(ACCOUNT_A))
+    request = world["service"].create(EXTENSION, scope=_asker(ACCOUNT_A))
 
     assert request["status"] == "pending"
 
@@ -449,35 +437,15 @@ def test_the_request_email_names_the_company_and_the_note() -> None:
     assert "Note: please" in body
 
 
-# --- a person whose role let them ask (ADR 0076 §8c) --------------------------------------
-
-_ASKED = AccountAdmin(email="dan@a.example", display_name="Dan", user_id=USER_A)
-
-
-def _decide(mailer: _Mailer, account_id: str, requested_by: str) -> list[str]:
+def test_a_person_who_left_the_account_is_not_told() -> None:
+    mailer = _Mailer()
     notifier = mailer.notifier()
-    notifier.find_requester = lambda _account, user: [_ASKED] if user == USER_A else []
     notifier(
-        account_id=account_id,
+        account_id=ACCOUNT_A,
         extension_id=EXTENSION,
         extension_name="CRM sync",
         approved=True,
-        requested_by=requested_by,
+        requested_by=USER_A,
     )
-    return [mail["recipient"] for mail in mailer.sent]
 
-
-def test_who_asked_is_told_beside_the_administrators() -> None:
-    assert _decide(_Mailer(), ACCOUNT_A, USER_A) == [
-        "ana@a.example",
-        "bob@a.example",
-        "dan@a.example",
-    ]
-
-
-def test_an_administrator_who_asked_is_told_once() -> None:
-    assert _decide(_Mailer(), ACCOUNT_A, ANA) == ["ana@a.example", "bob@a.example"]
-
-
-def test_in_the_installation_account_only_who_asked_is_told() -> None:
-    assert _decide(_Mailer(), INSTALLATION_ACCOUNT_ID, USER_A) == ["dan@a.example"]
+    assert mailer.sent == []

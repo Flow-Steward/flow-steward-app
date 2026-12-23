@@ -5,7 +5,6 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from core.application.auth.config import DEFAULT_ACCOUNT_ID
 from core.application.extensions.provider_registration import (
     provider_descriptor_for_extension,
     provider_state_snapshot,
@@ -32,11 +31,13 @@ from .extension_activation_validation import (
     validate_managed_release_artifact,
 )
 from .health_gate import require_extension_health_ready
-from .lifecycle_ports import require_global_extension_lifecycle_scope
+from .lifecycle_ports import require_account_extension_lifecycle_scope
 from .service_support import _normalize_text, _service_scope
 
 
-def sync_legacy_enabled_projection(bl: Any, extension_id: str, *, enabled: bool) -> bool:
+def sync_legacy_enabled_projection(
+    bl: Any, extension_id: str, *, enabled: bool, account_id: str = ""
+) -> bool:
     """Keep the legacy enabled_extensions projection aligned with install state.
 
     Runtime invocation still gates on the legacy enabled flag, so lifecycle
@@ -47,14 +48,19 @@ def sync_legacy_enabled_projection(bl: Any, extension_id: str, *, enabled: bool)
         and hasattr(bl, "extension_lifecycle_transaction")
     ):
         return False
+    from core.infrastructure.extension_runtime.account_roots import acting_extension_account_id
+
     from .extension_scan_lifecycle import _apply_llm_lifecycle_changes
 
+    # The account's own legacy rows (ADR 0084 section 12).
+    resolved_account_id = _normalize_text(account_id) or acting_extension_account_id()
     try:
         with bl.extension_lifecycle_transaction() as transaction_conn:
             result = bl.sync_enabled_extension_record(
                 transaction_conn,
                 extension_id,
                 enabled=enabled,
+                config={"account_id": resolved_account_id},
                 preserve_existing_install=True,
                 lifecycle_state_authoritative=True,
             )
@@ -70,7 +76,7 @@ def sync_legacy_enabled_projection(bl: Any, extension_id: str, *, enabled: bool)
                     install_id = resolve_install_id_for_disable(
                         transaction_conn,
                         extension_id=normalized_extension_id,
-                        account_id=DEFAULT_ACCOUNT_ID,
+                        account_id=resolved_account_id,
                     )
 
                     if install_id:
@@ -78,7 +84,7 @@ def sync_legacy_enabled_projection(bl: Any, extension_id: str, *, enabled: bool)
                             transaction_conn,
                             install_id=install_id,
                             extension_id=normalized_extension_id,
-                            account_id=DEFAULT_ACCOUNT_ID,
+                            account_id=resolved_account_id,
                         )
                 return True
     except ValueError as exc:
@@ -178,7 +184,7 @@ class ExtensionLifecycleActivationOperations:
                 account_id=account_id,
             )
             state_synced = sync_legacy_enabled_projection(
-                self._context.logger(), extension_id, enabled=True
+                self._context.logger(), extension_id, enabled=True, account_id=account_id
             )
             if state_synced and hasattr(store, "get"):
                 updated = store.get(extension_id=extension_id, account_id=account_id)
@@ -251,7 +257,7 @@ class ExtensionLifecycleActivationOperations:
         validate_activation: bool = True,
     ) -> tuple[ScopeContext, str, Any, Any, Any, Any]:
         scope = _service_scope(scope)
-        require_global_extension_lifecycle_scope(scope)
+        require_account_extension_lifecycle_scope(scope)
         account_id = scope.account_id or "acc_default"
         store = self._context.install_store()
         record = store.get(extension_id=extension_id, account_id=account_id)
@@ -419,6 +425,7 @@ class ExtensionLifecycleActivationOperations:
             self._context.logger(),
             record.extension_id,
             enabled=previous_state == "active",
+            account_id=account_id,
         )
 
 

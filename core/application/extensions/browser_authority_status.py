@@ -32,13 +32,13 @@ def _resolve_authority_release(
 ) -> tuple[Any | None, dict[str, Any] | None]:
     if release is not None:
         return release, None
-    from core.infrastructure.extension_runtime.extension_runtime import (
-        compile_extension_bundle,
-        default_extensions_root,
-    )
+    from core.infrastructure.extension_runtime.account_roots import account_extensions_root
+    from core.infrastructure.extension_runtime.extension_runtime import compile_extension_bundle
 
     try:
-        bundle_root = managed_extension_dir(default_extensions_root(), record.extension_id)
+        bundle_root = managed_extension_dir(
+            account_extensions_root(record.account_id), record.extension_id
+        )
     except ValueError:
         bundle_root = None
     if bundle_root is None or not bundle_root.exists():

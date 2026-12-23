@@ -289,7 +289,6 @@ def _company_routes() -> tuple[PlaceRoute, ...]:
             (_GET, "/install-requests", "extensions.manage"),
             (_POST, "/install-requests", "extensions.manage"),
             (_POST, rf"/install-requests/{_SEG}/cancel", "extensions.manage"),
-            (_POST, rf"/{_SEG}/account-enablement/enable", "extensions.manage"),
         )
     ]
     return tuple(routes)

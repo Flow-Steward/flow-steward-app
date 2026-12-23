@@ -45,7 +45,8 @@ from .catalog_secret_update import CatalogSecretUpdate, require_catalog_update_t
 from .extension_state_service import ExtensionStateService
 from .lifecycle_ports import (
     ERR_DATABASE_NOT_CONFIGURED,
-    require_global_extension_lifecycle_scope,
+    require_account_extension_lifecycle_scope,
+    require_extension_package_upload_scope,
     service_scope,
 )
 from .managed_release_service import ManagedReleaseService
@@ -99,7 +100,7 @@ class ExtensionArchiveInstallService:
         approved_browser_authority_impact_hash: str = "",
     ) -> ExtensionArchiveInstallResultView:
         resolved_scope = service_scope(scope)
-        require_global_extension_lifecycle_scope(resolved_scope)
+        require_extension_package_upload_scope(resolved_scope)
         path = Path(archive_path)
         open_flags = os.O_RDONLY
         for flag_name in ("O_NOFOLLOW", "O_NONBLOCK", "O_CLOEXEC"):
@@ -155,9 +156,42 @@ class ExtensionArchiveInstallService:
         scope: ScopeContext | None = None,
         approved_browser_authority_impact_hash: str = "",
         _catalog_secret_update: CatalogSecretUpdate | None = None,
+        _from_catalog: bool = False,
     ) -> ExtensionArchiveInstallResultView:
+        """Install or update an extension in the caller's own account (ADR 0084 section 12).
+
+        A release from a configured catalog (``_from_catalog``, verified by the catalog
+        install) is installed by an administrator of the account the caller acts in. A
+        raw uploaded package stays the installation administrator's, in the
+        installation account.
+        """
         resolved_scope = service_scope(scope)
-        require_global_extension_lifecycle_scope(resolved_scope)
+        if _from_catalog:
+            require_account_extension_lifecycle_scope(resolved_scope)
+        else:
+            require_extension_package_upload_scope(resolved_scope)
+        from core.infrastructure.extension_runtime.account_roots import acting_extension_account
+
+        with acting_extension_account(resolved_scope.account_id):
+            return self._install_extension_archive_in_account(
+                filename=filename,
+                content=content,
+                resolved_scope=resolved_scope,
+                scope=scope,
+                approved_browser_authority_impact_hash=approved_browser_authority_impact_hash,
+                catalog_secret_update=_catalog_secret_update,
+            )
+
+    def _install_extension_archive_in_account(
+        self,
+        *,
+        filename: str,
+        content: bytes,
+        resolved_scope: ScopeContext,
+        scope: ScopeContext | None,
+        approved_browser_authority_impact_hash: str,
+        catalog_secret_update: CatalogSecretUpdate | None,
+    ) -> ExtensionArchiveInstallResultView:
         bl = self._get_logger()
         if not bl:
             raise ServiceUnavailableError(ERR_DATABASE_NOT_CONFIGURED)
@@ -167,13 +201,14 @@ class ExtensionArchiveInstallService:
             max_archive_bytes=_MAX_EXTENSION_ARCHIVE_BYTES,
         )
         self._context.archive_transaction_is_caller_owned(bl)
-        from core.infrastructure.extension_runtime.extension_runtime import default_extensions_root
+        from core.infrastructure.extension_runtime.account_roots import (
+            ensure_managed_extensions_root,
+        )
         from core.infrastructure.extension_runtime.extension_runtime_common import (
             EXTENSION_INSTALL_METADATA_FILENAME,
         )
 
-        extensions_root = Path(default_extensions_root()).resolve()
-        extensions_root.mkdir(parents=True, exist_ok=True)
+        extensions_root = ensure_managed_extensions_root().resolve()
         with self._extraction.extract(
             upload=upload,
             max_uncompressed_bytes=_MAX_EXTENSION_ARCHIVE_UNCOMPRESSED_BYTES,
@@ -191,7 +226,7 @@ class ExtensionArchiveInstallService:
                 resolved_scope=resolved_scope,
                 scope=scope,
                 approved_browser_authority_impact_hash=(approved_browser_authority_impact_hash),
-                catalog_secret_update=_catalog_secret_update,
+                catalog_secret_update=catalog_secret_update,
             )
 
     def _install_validated_bundle(

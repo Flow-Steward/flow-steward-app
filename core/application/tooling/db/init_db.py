@@ -389,8 +389,10 @@ def init_extension_catalog() -> None:
 
     from core.application.extensions.install import DBExtensionInstallStore
     from core.infrastructure.db.platform_stores import PlatformIdentityStore
-    from core.infrastructure.extension_runtime.bundle_cleanup import (
-        reconcile_cleanup_journal,
+    from core.infrastructure.extension_runtime.account_tree_maintenance import (
+        reconcile_account_cleanups,
+        recover_account_publications,
+        scan_account_trees,
     )
     from core.infrastructure.extension_runtime.extension_runtime import (
         default_extensions_root,
@@ -398,9 +400,6 @@ def init_extension_catalog() -> None:
     )
     from core.infrastructure.extension_runtime.lifecycle_lock import (
         extension_lifecycle_lock,
-    )
-    from core.infrastructure.extension_runtime.publication_recovery import (
-        recover_managed_release_publications,
     )
 
     root = str(default_extensions_root() or "").strip()
@@ -417,18 +416,16 @@ def init_extension_catalog() -> None:
             raise RuntimeError("Extension catalog lifecycle reconciliation is already in progress")
         install_store = DBExtensionInstallStore(conn)
         extensions = logger.list_extensions(enabled_only=False) or []
-        recovered = recover_managed_release_publications(
-            extensions_root=Path(root),
-            extensions=extensions,
-        )
-        scanned = scan_extensions(root)
+        # Every account's own tree (ADR 0084 section 12).
+        recovered = recover_account_publications(extensions, root=Path(root))
+        scanned = scan_account_trees(scan_extensions, root=root)
         from core.application.extensions.extension_scan_lifecycle import (
             sync_extension_scan_with_llm_lifecycle,
         )
 
         synced = sync_extension_scan_with_llm_lifecycle(logger, scanned)
-        cleanup = reconcile_cleanup_journal(
-            extensions_root=Path(root),
+        cleanup = reconcile_account_cleanups(
+            root=Path(root),
             discard_installed_intents=True,
             discovered_extension_ids={
                 str(item.get("extension_key") or "").strip()

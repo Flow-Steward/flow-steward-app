@@ -98,18 +98,19 @@ def test_connectionless_notification_rejects_missing_ambiguous_or_unscoped_insta
     assert store.calls == []
 
 
-def test_global_notification_install_preserves_event_account_lookup():
+def test_another_accounts_global_install_is_never_used():
+    # Every account installs its own extensions (ADR 0084 section 12).
     store = Store(account_id="account-owner")
     installs = Mock()
     installs.list_for_account.return_value = [
         _install(account_id="account-owner", visibility="global")
     ]
-    with patch(
-        "core.application.extensions.install.DBExtensionInstallStore", return_value=installs
+    with (
+        patch("core.application.extensions.install.DBExtensionInstallStore", return_value=installs),
+        pytest.raises(ValueError),
     ):
-        resolved = _resolve(store)
-    assert resolved["install_id"] == "install-selected"
-    assert store.calls == [("install-selected", "account-event")]
+        _resolve(store)
+    assert store.calls == []
 
 
 @pytest.mark.parametrize(
@@ -189,7 +190,7 @@ def test_legacy_extension_classification_does_not_hide_binding_failure(test_mode
     invoke.assert_not_called()
 
 
-@pytest.mark.parametrize("binding", ["explicit", "implicit", "own", "global"])
+@pytest.mark.parametrize("binding", ["explicit", "implicit", "own"])
 def test_delivery_uses_bound_install_and_event_account_through_real_claim(binding):
     from core.application.notifications.delivery import _deliver_via_extension
 

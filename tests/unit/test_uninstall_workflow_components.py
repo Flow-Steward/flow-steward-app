@@ -432,6 +432,7 @@ def test_last_install_removes_every_unreferenced_release_for_extension(monkeypat
     queries = ExtensionUninstallCleanupQueries()
     context = MagicMock()
     context.extension_id = "acme.demo"
+    context.account_id = "account-a"
     context.bl._table_exists.return_value = True
     state = RemovalTransactionState(
         install_id="install-current",
@@ -453,8 +454,9 @@ def test_last_install_removes_every_unreferenced_release_for_extension(monkeypat
     )
 
     sql, params = cursor.execute.call_args.args
-    assert "er.extension_id = %s" in sql
-    assert params == ("acme.demo",)
+    # Only the account's own releases (ADR 0084 section 12).
+    assert "er.extension_id = %s AND er.account_id::text = %s" in sql
+    assert params == ("acme.demo", "account-a")
     assert removed_data == ["release_runtime_records"]
 
 

@@ -22,8 +22,13 @@ def load_extension_from_filesystem(
     extension_id: str,
     *,
     canonical_folder_name: str = "",
+    extensions_root: str | Path | None = None,
 ) -> dict | None:
-    """Compile and return the installed bundle matching ``extension_id``."""
+    """Compile and return the installed bundle matching ``extension_id``.
+
+    *extensions_root* is the account tree to look in (ADR 0084 section 12); without it
+    the extensions root itself, the installation account's tree.
+    """
     normalized_id = str(extension_id or "").strip()
     if not normalized_id:
         return None
@@ -31,7 +36,9 @@ def load_extension_from_filesystem(
     from .extension_runtime_compile import compile_extension_bundle
     from .extension_runtime_manifest import default_extensions_root, extension_host_metadata
 
-    extensions_root = Path(default_extensions_root()).resolve()
+    extensions_root = Path(
+        extensions_root if extensions_root is not None else default_extensions_root()
+    ).resolve()
     if not extensions_root.exists():
         return None
 

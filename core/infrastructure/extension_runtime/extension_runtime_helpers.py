@@ -149,8 +149,17 @@ def merge_extension_runtime_rows(
     return merged
 
 
-def load_extension_from_filesystem(extension_id: str) -> dict | None:
+def load_extension_from_filesystem(extension_id: str, *, account_id: str = "") -> dict | None:
+    """Compile the extension installed in *account_id*'s own tree (ADR 0084 section 12).
+
+    Without an account the bound one (the request's, else the installation account)
+    is used. Only the installation account's tree also holds unmanaged bundles.
+    """
     from core.application.extensions.identity import extension_folder_name
+    from core.infrastructure.extension_runtime.account_roots import (
+        account_extensions_root,
+        acting_extension_account_id,
+    )
     from core.infrastructure.extension_runtime.extension_filesystem_loader import (
         load_extension_from_filesystem as load_installed_extension,
     )
@@ -158,6 +167,9 @@ def load_extension_from_filesystem(extension_id: str) -> dict | None:
     return load_installed_extension(
         extension_id,
         canonical_folder_name=extension_folder_name(extension_id),
+        extensions_root=account_extensions_root(
+            str(account_id or "").strip() or acting_extension_account_id()
+        ),
     )
 
 
@@ -198,7 +210,7 @@ def resolve_extension_runtime_record(
     if not normalized_account_id:
         return None, bl
 
-    lookup_account_id, access = extension_install_account(bl, normalized_id, normalized_account_id)
+    lookup_account_id, _access = extension_install_account(bl, normalized_id, normalized_account_id)
     if lookup_account_id is None:
         return None, bl
 
@@ -214,14 +226,18 @@ def resolve_extension_runtime_record(
             resolved_extension_id = extension_identifier(db_extension) or normalized_id
 
     fs_lookup_id = resolved_extension_id or normalized_id
-    fs_extension = load_extension_from_filesystem(fs_lookup_id)
-    if (
-        not fs_extension
-        and normalized_id
-        and resolved_extension_id
-        and resolved_extension_id != normalized_id
-    ):
-        fs_extension = load_extension_from_filesystem(normalized_id)
+    from core.infrastructure.extension_runtime.account_roots import acting_extension_account
+
+    # The account's own tree (ADR 0084 section 12).
+    with acting_extension_account(lookup_account_id):
+        fs_extension = load_extension_from_filesystem(fs_lookup_id)
+        if (
+            not fs_extension
+            and normalized_id
+            and resolved_extension_id
+            and resolved_extension_id != normalized_id
+        ):
+            fs_extension = load_extension_from_filesystem(normalized_id)
 
     if db_extension or fs_extension:
         from core.infrastructure.extension_runtime.extension_runtime import (
@@ -239,12 +255,6 @@ def resolve_extension_runtime_record(
                 extension_id=resolved_extension_id or normalized_id,
                 account_id=lookup_account_id,
             )
-        if merged is not None and lookup_account_id != normalized_account_id:
-            merged["account_id"] = normalized_account_id
-            merged["install_account_id"] = lookup_account_id
-            merged["account_settings"] = dict(access.get("account_settings") or {})
-            if access.get("install_state") != "active":
-                merged["enabled"] = False
         return merged, bl
     return None, bl
 
@@ -306,13 +316,12 @@ def _account_access(bl: Any, extension_id: str, account_id: str) -> dict | None:
 def extension_install_account(
     bl: Any, extension_id: str, account_id: str
 ) -> tuple[str | None, dict | None]:
-    """The account whose install of *extension_id* the caller's account uses (C6).
+    """Whether the caller's account may resolve *extension_id* (ADR 0084 section 12).
 
-    Returns ``(lookup_account_id, access)``. ``lookup_account_id`` is ``None`` when
-    the account may not use the extension: another account's install it has not
-    enabled, or (without any install) an uncatalogued bundle only the installation
-    account may resolve. An account that enabled an installation (or global) install
-    uses the owner's install under its own account. A failed access lookup raises
+    Returns ``(lookup_account_id, access)``. Every account uses only its own install:
+    ``lookup_account_id`` is the account itself when it has one, and ``None`` when it
+    has none, except for the installation account, which may still resolve an
+    uncatalogued bundle in its own tree. A failed access lookup raises
     :class:`ExtensionAccessUnavailableError` unless the account owns an install.
     """
     normalized_account_id = str(account_id or "").strip()
@@ -323,16 +332,13 @@ def extension_install_account(
         if _installation_only_fallback(bl, normalized_account_id):
             return None, None
         return normalized_account_id, None
-    if access["access"] == "not_enabled":
-        logger.info(
-            "extension %s is not enabled for account %s; resolved as absent",
-            extension_id,
-            normalized_account_id,
-        )
+    if _text_value(access.get("owner_account_id")) not in {"", normalized_account_id}:
         return None, access
-    if access["access"] in {"enabled", "global"}:
-        return access["owner_account_id"] or normalized_account_id, access
     return normalized_account_id, access
+
+
+def _text_value(value: Any) -> str:
+    return str(value or "").strip()
 
 
 def _installation_only_fallback(bl: Any, account_id: str) -> bool:

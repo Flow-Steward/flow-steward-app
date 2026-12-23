@@ -108,7 +108,7 @@ class ExtensionQueryService:
             filters=filters,
         )
         return listed.model_copy(
-            update={"extensions": [_with_icon(row) for row in listed.extensions]}
+            update={"extensions": [_with_icon(row, scope) for row in listed.extensions]}
         )
 
     def list_marketplace(
@@ -137,7 +137,7 @@ class ExtensionQueryService:
             )
         else:
             detail = self._presentation.enrich(detail, scope=scope)
-        return _with_icon(detail)
+        return _with_icon(detail, scope)
 
     def get_extension_icon(
         self,
@@ -160,7 +160,10 @@ class ExtensionQueryService:
                 selected_project_id=None,
                 scope=scope,
             ).extension_id
-        data = installed_extension_icon(visible_id or extension_id)
+        from core.infrastructure.extension_runtime.account_roots import acting_extension_account
+
+        with acting_extension_account(scope.account_id):
+            data = installed_extension_icon(visible_id or extension_id)
         if data is None:
             raise ServiceNotFoundError("Extension icon not found")
         return data
@@ -182,7 +185,7 @@ class ExtensionQueryService:
     ) -> ExtensionDetailView:
         scope = normalize_scope(scope)
         detail = self._details.get_install_detail(install_id, scope=scope)
-        return _with_icon(self._presentation.enrich(detail, scope=scope))
+        return _with_icon(self._presentation.enrich(detail, scope=scope), scope)
 
     def get_compiled_manifest(
         self,
@@ -401,8 +404,12 @@ class ExtensionQueryService:
 _View = TypeVar("_View", bound=ExtensionSummaryView)
 
 
-def _with_icon(row: _View) -> _View:
-    icon_url = installed_extension_icon_url(row.extension_id, version=row.version)
+def _with_icon(row: _View, scope: ScopeContext) -> _View:
+    from core.infrastructure.extension_runtime.account_roots import acting_extension_account
+
+    # The logo of the caller's own install (ADR 0084 section 12).
+    with acting_extension_account(scope.account_id):
+        icon_url = installed_extension_icon_url(row.extension_id, version=row.version)
     return row.model_copy(update={"has_icon": bool(icon_url), "icon_url": icon_url})
 
 

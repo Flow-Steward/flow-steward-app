@@ -68,7 +68,7 @@ def test_startup_app_skips_control_threads_when_disabled(monkeypatch) -> None:
 def test_sync_extensions_delegates_scanned_records_to_injected_coordinator() -> None:
     logger = MagicMock()
     bl = MagicMock()
-    scanned = [MagicMock(), MagicMock()]
+    scanned = [{"extension_key": "acme.one"}, {"extension_key": "acme.two"}]
     sync_extension_scan = MagicMock()
 
     app_lifecycle_runtime._sync_extensions(

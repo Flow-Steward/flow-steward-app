@@ -22,14 +22,10 @@ class ProjectConnectionServiceReadsMixin:
         return ExtensionInstallStore()
 
     def _install_reaches_account(self, bl: Any, install_record: Any, account_id: str) -> bool:
-        """The account owns the install, it is shared, or the account enabled it (C6)."""
-        from core.application.extensions.account_enablement import install_reaches_account
-
-        enablements = getattr(self._extension_install_store(bl), "account_enablements", None)
-        try:
-            return install_reaches_account(install_record, account_id, enablements)
-        except Exception:
-            return False
+        """Only the account's own install (ADR 0084 section 12)."""
+        del bl
+        owner = str(getattr(install_record, "account_id", "") or "").strip()
+        return bool(owner) and owner == str(account_id or "").strip()
 
     def _extension_runtime_store(self, bl: Any) -> Any:
         if self._get_extension_runtime_store is not None:

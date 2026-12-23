@@ -216,8 +216,7 @@ _CATALOGUE: tuple[Permission, ...] = (
     ),
     Permission(
         "extensions.request",
-        "Read the extension catalog, ask for an extension to be installed and turn on for "
-        "the company one that is already installed",
+        "Read the extension catalog and ask the company's administrator to install an extension",
         exact_match=True,
         token_scopes=(_ADMIN_ALL,),
     ),

@@ -13,7 +13,7 @@ from .binding_context import ExtensionLifecycleContext
 from .extension_state_service import ExtensionStateService
 from .lifecycle_ports import (
     ERR_DATABASE_NOT_CONFIGURED,
-    require_global_extension_lifecycle_scope,
+    require_account_extension_lifecycle_scope,
     service_scope,
 )
 from .uninstall_inventory_repository import (
@@ -227,7 +227,7 @@ class ExtensionUninstallPlanService:
         scope: ScopeContext | None = None,
     ) -> dict[str, Any]:
         resolved_scope = service_scope(scope)
-        require_global_extension_lifecycle_scope(resolved_scope)
+        require_account_extension_lifecycle_scope(resolved_scope)
         bl = self._get_logger()
         if not bl:
             raise ServiceUnavailableError(ERR_DATABASE_NOT_CONFIGURED)
@@ -238,9 +238,7 @@ class ExtensionUninstallPlanService:
             raise ServiceNotFoundError(f"Extension '{extension_id}' not found")
         install_id = str(getattr(install, "install_id", "") or "").strip()
         release_id = str(getattr(install, "release_id", "") or "").strip()
-        include_consumers = _install_visibility(install) == "global" or (
-            _enabled_by_other_accounts(install, self._context.install_store(bl))
-        )
+        include_consumers = _install_visibility(install) == "global"
         runtime_store = self._context.runtime_store(bl)
         account_id = resolved_scope.account_id or DEFAULT_ACCOUNT_ID
         subject = PlanSubject(
@@ -310,15 +308,3 @@ class ExtensionUninstallPlanService:
 
 
 __all__ = ["ExtensionUninstallPlanService"]
-
-
-def _enabled_by_other_accounts(install: Any, install_store: Any) -> bool:
-    """Other accounts enabled the install (ADR 0020, C6): their use is in the plan."""
-    from .account_enablement import install_serves_other_accounts
-
-    try:
-        return install_serves_other_accounts(
-            install, getattr(install_store, "account_enablements", None)
-        )
-    except Exception:
-        return False

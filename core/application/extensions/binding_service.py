@@ -6,6 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from core.application.auth.installation_admin import acts_in_installation_account
 from core.application.management.command_models import (
     ExtensionActionResultView,
     ExtensionArchiveInstallResultView,
@@ -46,7 +47,7 @@ from .direct_effect_recovery_models import (
     DirectEffectListView,
 )
 from .extension_state_service import ExtensionStateService
-from .lifecycle_ports import require_installation_extension_scope
+from .lifecycle_ports import require_account_extension_lifecycle_scope, service_scope
 from .managed_release_service import ManagedReleaseService
 from .operation_service import ExtensionOperationHandlerMode, ExtensionOperationService
 from .operation_support import (
@@ -194,9 +195,14 @@ class ExtensionBindingService:
         scope: ScopeContext | None = None,
         _bl: Any | None = None,
     ) -> ExtensionScanResultView:
-        # The managed extensions root is installation-wide.
-        require_installation_extension_scope(scope)
-        result = self._state_service.scan_extensions(root=root, scope=scope, _bl=_bl)
+        # Each account scans its own managed tree (ADR 0084 section 12).
+        resolved_scope = service_scope(scope)
+        if not acts_in_installation_account(resolved_scope):
+            require_account_extension_lifecycle_scope(resolved_scope)
+        from core.infrastructure.extension_runtime.account_roots import acting_extension_account
+
+        with acting_extension_account(resolved_scope.account_id):
+            result = self._state_service.scan_extensions(root=root, scope=scope, _bl=_bl)
         refresh_browser_permissions_for_lifecycle(
             bl=_bl if _bl is not None else self._get_logger(),
             lifecycle_context=self._context,
@@ -247,6 +253,7 @@ class ExtensionBindingService:
         scope: ScopeContext | None = None,
         approved_browser_authority_impact_hash: str = "",
         _catalog_secret_update: CatalogSecretUpdate | None = None,
+        _from_catalog: bool = False,
     ) -> ExtensionArchiveInstallResultView:
         self.require_archive_lifecycle_available(operation="install_update")
         try:
@@ -256,6 +263,7 @@ class ExtensionBindingService:
                 scope=scope,
                 approved_browser_authority_impact_hash=approved_browser_authority_impact_hash,
                 _catalog_secret_update=_catalog_secret_update,
+                _from_catalog=_from_catalog,
             )
         except OSError as exc:
             self._archive_lifecycle_capability.translate_managed_root_error(

@@ -385,7 +385,7 @@ class CommandDispatchService:
 
             extension = None
             if bl and hasattr(bl, "get_extension"):
-                extension = bl.get_extension(ext_id)
+                extension = bl.get_extension(ext_id, account_id=_scope_account_id(scope))
             if not extension:
                 raise ServiceNotFoundError(f"Extension '{ext_id}' not found")
             self._assert_extension_scope(extension, scope)
@@ -826,7 +826,7 @@ class CommandDispatchService:
             if not bl or not hasattr(bl, "get_extension"):
                 raise ServiceUnavailableError("Extension discovery is not available")
 
-            extension = bl.get_extension(ext_id)
+            extension = bl.get_extension(ext_id, account_id=_scope_account_id(scope))
             if not extension:
                 raise ServiceNotFoundError(f"Extension '{ext_id}' not found")
             self._assert_extension_scope(extension, scope)
@@ -948,3 +948,8 @@ class CommandDispatchService:
 
 
 __all__ = [name for name in globals() if not name.startswith("__")]
+
+
+def _scope_account_id(scope: Any) -> str | None:
+    """The account whose own install an extension call uses (ADR 0084 section 12)."""
+    return str(getattr(scope, "account_id", "") or "").strip() or None

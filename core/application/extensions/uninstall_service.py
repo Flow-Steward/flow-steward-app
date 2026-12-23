@@ -22,7 +22,7 @@ from .extension_state_service import ExtensionStateService
 from .lifecycle_ports import (
     ERR_DATABASE_NOT_CONFIGURED,
     ERR_EXTENSION_NOT_FOUND,
-    require_global_extension_lifecycle_scope,
+    require_account_extension_lifecycle_scope,
     service_scope,
 )
 from .managed_release_service import ManagedReleaseService
@@ -30,7 +30,6 @@ from .uninstall_models import UninstallContext, UninstallTarget
 from .uninstall_persistence_service import ExtensionUninstallPersistenceService
 from .uninstall_plan_service import (
     ExtensionUninstallPlanService,
-    _enabled_by_other_accounts,
     _install_visibility,
 )
 from .uninstall_target_removal import remove_resolved_uninstall_target
@@ -70,7 +69,13 @@ class ExtensionUninstallService:
         bl = self._get_logger()
         if not bl:
             raise ServiceUnavailableError(ERR_DATABASE_NOT_CONFIGURED)
-        with self._context.update_lock(bl=bl, extension_id=extension_id):
+        from core.infrastructure.extension_runtime.account_roots import acting_extension_account
+
+        # Only the caller's own account's install and tree (ADR 0084 section 12).
+        with (
+            acting_extension_account(service_scope(scope).account_id),
+            self._context.update_lock(bl=bl, extension_id=extension_id),
+        ):
             return self._uninstall_extension_locked(
                 extension_id,
                 scope=scope,
@@ -102,7 +107,7 @@ class ExtensionUninstallService:
         plan_revision: str,
     ) -> UninstallContext:
         resolved_scope = service_scope(scope)
-        require_global_extension_lifecycle_scope(resolved_scope)
+        require_account_extension_lifecycle_scope(resolved_scope)
         bl = self._get_logger()
         if not bl:
             raise ServiceUnavailableError(ERR_DATABASE_NOT_CONFIGURED)
@@ -387,10 +392,10 @@ class ExtensionUninstallService:
         release_id = str(getattr(current_install, "release_id", "") or "").strip()
         if not release_id:
             release_id = str(extension.get("release_id") or "").strip()
-        # Shared with every account, or enabled by another account (ADR 0020, C6).
-        include_consumer_accounts = current_install is not None and (
-            _install_visibility(current_install) == "global"
-            or _enabled_by_other_accounts(current_install, self._context.install_store(context.bl))
+        # Only an install shared with every account (an old ``global`` one) has other
+        # accounts' consumers; every other install is the account's own (section 12).
+        include_consumer_accounts = (
+            current_install is not None and _install_visibility(current_install) == "global"
         )
         return UninstallTarget(
             extension=extension,

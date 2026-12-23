@@ -475,14 +475,6 @@ class ExtensionScanRequest(BaseModel):
     root: str = ""
 
 
-class ExtensionAccountSettingsRequest(BaseModel):
-    """This account's non-secret settings of an enabled extension (ADR 0020, C6)."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    settings: dict[str, Any] = Field(default_factory=dict)
-
-
 class ExtensionEnableRequest(BaseModel):
     version: str | None = None
     enabled: bool = True

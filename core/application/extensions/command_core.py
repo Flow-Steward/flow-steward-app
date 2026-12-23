@@ -28,6 +28,7 @@ from .extension_runtime import (
     ExtensionArtifactSnapshotRecord,
     ExtensionReleaseRecord,
 )
+from .lifecycle_ports import require_extension_package_upload_scope
 from .lifecycle_ports import require_role as _require_role
 from .service_support import (
     _descriptor_validation_status_code,
@@ -234,7 +235,7 @@ class ExtensionCommandCore:
         # FS-DEEP-CAND-042: descriptor import persists releases (and may install
         # them) and must require lifecycle (admin) authorization, not plain
         # operator write access. Releases remain account-scoped to the caller.
-        _require_role(scope, "admin")
+        _require_descriptor_import_scope(scope, source_kind_override=source_kind_override)
         command = ExtensionDescriptorImportFileInput.model_validate(inp)
         platform_version = _runtime_platform_version()
         validation = self.validate_descriptor(
@@ -309,7 +310,7 @@ class ExtensionCommandCore:
         # FS-DEEP-CAND-042: descriptor import persists releases (and may install
         # them) and must require lifecycle (admin) authorization, not plain
         # operator write access. Releases remain account-scoped to the caller.
-        _require_role(scope, "admin")
+        _require_descriptor_import_scope(scope, source_kind_override="")
         command = ExtensionDescriptorImportUrlInput.model_validate(inp)
         platform_version = _runtime_platform_version()
         validation = self.validate_descriptor(
@@ -362,6 +363,17 @@ class ExtensionCommandCore:
             install=install_payload,
             errors=[],
         )
+
+
+def _require_descriptor_import_scope(scope: ScopeContext, *, source_kind_override: str) -> None:
+    """An administrator; a descriptor from a server path or URL is a raw package.
+
+    Only the installation administrator imports a raw package (ADR 0084 section 12);
+    the archive installer's own import names its source and passes.
+    """
+    _require_role(scope, "admin")
+    if not _normalize_text(source_kind_override):
+        require_extension_package_upload_scope(scope)
 
 
 __all__ = [name for name in globals() if not (name.startswith("__") and name.endswith("__"))]

@@ -23,10 +23,11 @@ from core.infrastructure.static_catalog.settings import MAX_CATALOG_ICON_BYTES
 
 
 def installed_extension_bundle_dir(extension_id: str) -> Path | None:
-    from core.infrastructure.extension_runtime.extension_runtime import default_extensions_root
+    """The bound account's installed folder of the extension (ADR 0084 section 12)."""
+    from core.infrastructure.extension_runtime.account_roots import managed_extensions_root
 
     try:
-        return managed_extension_dir(default_extensions_root(), str(extension_id or "").strip())
+        return managed_extension_dir(managed_extensions_root(), str(extension_id or "").strip())
     except (ValueError, OSError):
         return None
 

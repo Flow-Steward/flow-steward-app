@@ -294,10 +294,14 @@ class ExtensionCommandLifecycle:
             approved_browser_authority_impact_hash=approved_browser_authority_impact_hash,
         )
 
-    def _sync_legacy_enabled_projection(self, extension_id: str, *, enabled: bool) -> bool:
+    def _sync_legacy_enabled_projection(
+        self, extension_id: str, *, enabled: bool, account_id: str = ""
+    ) -> bool:
         from .command_lifecycle_activation import sync_legacy_enabled_projection
 
-        return sync_legacy_enabled_projection(self._context.logger(), extension_id, enabled=enabled)
+        return sync_legacy_enabled_projection(
+            self._context.logger(), extension_id, enabled=enabled, account_id=account_id
+        )
 
     def disable_extension(
         self,
@@ -330,7 +334,9 @@ class ExtensionCommandLifecycle:
         descriptor, previous_provider = self._provider_rollback_state(existing)
         self._sync_provider_registration(existing, enabled=False)
         try:
-            state_synced = self._sync_legacy_enabled_projection(extension_id, enabled=False)
+            state_synced = self._sync_legacy_enabled_projection(
+                extension_id, enabled=False, account_id=account_id
+            )
             record = (
                 store.get(extension_id=extension_id, account_id=account_id)
                 if state_synced and hasattr(store, "get")

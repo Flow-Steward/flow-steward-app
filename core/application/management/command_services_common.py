@@ -633,15 +633,6 @@ def _require_role(scope: ScopeContext, minimum_role: str) -> None:
     raise ServiceForbiddenError("Viewer role required")
 
 
-def _require_global_extension_lifecycle_scope(scope: ScopeContext) -> None:
-    """Extension installs are installation-wide: only an installation administrator."""
-    _require_role(scope, "admin")
-    if not acts_in_installation_account(scope):
-        raise ServiceValidationError(
-            "Extension install/uninstall is deployment-scoped and is only supported for the default account"
-        )
-
-
 def _external_agent_principal(
     principal: ResolvedPrincipal | dict[str, Any] | None,
     *,

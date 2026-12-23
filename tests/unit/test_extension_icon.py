@@ -303,8 +303,9 @@ def installed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         "core.infrastructure.extension_runtime.extension_runtime.default_extensions_root",
         lambda: str(tmp_path),
     )
-    bundle = tmp_path / extension_folder_name(EXTENSION_ID)
-    bundle.mkdir()
+    # The account's own tree (ADR 0084 section 12).
+    bundle = tmp_path / ".accounts" / ACCOUNT / extension_folder_name(EXTENSION_ID)
+    bundle.mkdir(parents=True)
     write_extension_icon(bundle)
     installs = ExtensionInstallStore()
     runtime = ExtensionRuntimeStore()

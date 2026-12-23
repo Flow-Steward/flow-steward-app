@@ -796,7 +796,7 @@ class TestScopedInstall:
         assert [r.extension_id for r in store.list_for_account("acct_A")] == ["private_a"]
         assert [r.extension_id for r in store.list_for_account("acct_B")] == ["private_b"]
 
-    def test_global_visibility_visible_to_all_accounts(self):
+    def test_global_visibility_is_not_shared_with_other_accounts(self):
         store = ExtensionInstallStore()
         store.install(
             extension_id="platform_extension",
@@ -808,13 +808,13 @@ class TestScopedInstall:
             extension_id="my_extension", version="1.0.0", account_id="acct_A", visibility="account"
         )
 
+        # Every account sees only its own installs (ADR 0084 section 12); a global
+        # install of another account is not shared.
         visible_a = {r.extension_id for r in store.list_for_account("acct_A")}
-        assert "platform_extension" in visible_a
-        assert "my_extension" in visible_a
+        assert visible_a == {"my_extension"}
 
         visible_b = {r.extension_id for r in store.list_for_account("acct_B")}
-        assert "platform_extension" in visible_b
-        assert "my_extension" not in visible_b
+        assert visible_b == set()
 
     def test_uninstall_one_account_does_not_affect_another(self):
         store = ExtensionInstallStore()
@@ -941,8 +941,8 @@ class TestDBExtensionInstallStore:
         assert params[:2] == ("fs.extension_release_membership", "release-membership-lock")
         assert statement.index("pg_advisory_xact_lock") < statement.index("INSERT INTO")
 
-    def test_db_store_list_for_account_includes_global(self):
-        """list_for_account SQL filters by account_id OR global visibility."""
+    def test_db_store_list_for_account_lists_only_its_own(self):
+        """list_for_account SQL filters by the account only."""
         from core.application.extensions.install import DBExtensionInstallStore
 
         mock_conn = MagicMock()
@@ -974,10 +974,12 @@ class TestDBExtensionInstallStore:
 
         store = DBExtensionInstallStore(mock_conn)
 
-        results = store.list_for_account("acct_A", include_global=True)
-        assert len(results) == 2
+        store.list_for_account("acct_A", include_global=True)
         sql = composable_to_debug_sql(mock_cursor.execute.call_args[0][0])
-        assert "visibility = 'global'" in sql
+        # Only the account's own installs (ADR 0084 section 12).
+        assert "visibility = 'global'" not in sql
+        assert "account_id = %s" in sql
+        assert mock_cursor.execute.call_args[0][1] == ("acct_A",)
 
     def test_db_row_parser_ignores_noncanonical_config_alias(self):
         """Clean-slate DB rows use config_jsonb only; config is not a compatibility alias."""

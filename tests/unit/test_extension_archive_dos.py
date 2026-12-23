@@ -414,8 +414,8 @@ class TestExtensionServiceArchiveGuards:
         from core.application.management.errors import ServiceValidationError
 
         with (
-            patch.object(mod, "service_scope", return_value=MagicMock()),
-            patch.object(mod, "require_global_extension_lifecycle_scope"),
+            patch.object(mod, "service_scope", return_value=MagicMock(account_id="acc_test")),
+            patch.object(mod, "require_extension_package_upload_scope"),
             patch.object(Path, "write_bytes") as write_mock,
             pytest.raises(ServiceValidationError),
         ):
@@ -432,8 +432,8 @@ class TestExtensionServiceArchiveGuards:
         bomb = _make_zip({"payload.bin": b"\x00" * (5 * 1024 * 1024)})
 
         with (
-            patch.object(mod, "service_scope", return_value=MagicMock()),
-            patch.object(mod, "require_global_extension_lifecycle_scope"),
+            patch.object(mod, "service_scope", return_value=MagicMock(account_id="acc_test")),
+            patch.object(mod, "require_extension_package_upload_scope"),
             patch.object(Path, "write_bytes") as write_mock,
             pytest.raises(ServiceValidationError) as exc,
         ):
@@ -467,8 +467,8 @@ class TestExtensionServiceArchiveGuards:
             raise RuntimeError("stop-after-write")
 
         with (
-            patch.object(mod, "service_scope", return_value=MagicMock()),
-            patch.object(mod, "require_global_extension_lifecycle_scope"),
+            patch.object(mod, "service_scope", return_value=MagicMock(account_id="acc_test")),
+            patch.object(mod, "require_extension_package_upload_scope"),
             patch.object(zg_mod, "validate_zip_safe", side_effect=_tracking_validate),
             patch.object(Path, "write_bytes", _tracking_write),
             pytest.raises(RuntimeError, match="stop-after-write"),

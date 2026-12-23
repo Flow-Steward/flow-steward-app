@@ -5,9 +5,9 @@ from types import SimpleNamespace
 from typing import Any
 
 from core.application.management.scope import ScopeContext
+from core.infrastructure.extension_runtime.account_roots import account_extensions_root
 from core.infrastructure.extension_runtime.extension_runtime import (
     compile_extension_bundle,
-    default_extensions_root,
 )
 
 from .browser_authority_approval import (
@@ -40,7 +40,7 @@ def authorize_extension_enable_browser_authority(
     authority_release = release
     if authority_release is None:
         try:
-            bundle_root = managed_extension_dir(default_extensions_root(), extension_id)
+            bundle_root = managed_extension_dir(account_extensions_root(account_id), extension_id)
         except ValueError:
             bundle_root = None
         if bundle_root is not None and bundle_root.exists():

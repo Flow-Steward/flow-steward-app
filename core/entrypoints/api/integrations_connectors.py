@@ -8,8 +8,6 @@ from typing import Any
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from core.application.auth.config import DEFAULT_ACCOUNT_ID
-from core.application.extensions.account_enablement import install_reaches_account
 from core.application.management import ServiceConflictError, ServiceError, ServiceValidationError
 from core.application.management.command_models import (
     ProjectConnectionCreateInput,
@@ -70,14 +68,8 @@ def create_integrations_connectors_router(
         if connection_install_id:
             return connection_install_id
         store = get_extension_install_store()
+        # Only the account's own install (ADR 0084 section 12).
         record = store.get(extension_id=extension_id, account_id=account_id)
-        if record is None and account_id != DEFAULT_ACCOUNT_ID:
-            candidate = store.get(extension_id=extension_id, account_id=DEFAULT_ACCOUNT_ID)
-            # Shared with every account, or enabled by this one (ADR 0020, C6).
-            if install_reaches_account(
-                candidate, account_id, getattr(store, "account_enablements", None)
-            ):
-                record = candidate
         install_id = str(getattr(record, "install_id", "") or "").strip()
         if not install_id:
             raise ServiceValidationError("extension is not installed for this account")

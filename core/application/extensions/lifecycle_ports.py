@@ -51,22 +51,35 @@ def require_role(scope: ScopeContext, minimum_role: str) -> None:
 
 
 def require_installation_extension_scope(scope: ScopeContext | None) -> None:
-    """Refuse an extension lifecycle change made from an account other than the installation's.
+    """Refuse an upload of a raw extension package made from another account.
 
-    Extension installs and the managed extensions root are installation-wide
-    (``core.application.auth.installation_admin``).
+    A package that did not come from a catalog the installation configured is code
+    nobody else reviewed; only the installation administrator puts it on the server,
+    in the installation account (ADR 0084 section 12).
     """
     if not acts_in_installation_account(normalize_scope(scope)):
         raise ServiceValidationError(
-            "Extension install/uninstall is deployment-scoped and is only supported "
-            "for the default account"
+            "Uploading an extension package is deployment-scoped and only supported for "
+            "the installation account; install extensions from the catalog"
         )
 
 
-def require_global_extension_lifecycle_scope(scope: ScopeContext) -> None:
-    """Extension installs are installation-wide: only an installation administrator."""
+def require_extension_package_upload_scope(scope: ScopeContext) -> None:
+    """A raw package upload or descriptor import: only the installation administrator."""
     require_role(scope, "admin")
     require_installation_extension_scope(scope)
+
+
+def require_account_extension_lifecycle_scope(scope: ScopeContext) -> None:
+    """Install, update, turn on or off and uninstall an account's own extensions.
+
+    Every account installs its own extensions (ADR 0084 section 12): an administrator of
+    the account the caller acts in, the installation administrator included when they
+    act in that account as its administrator.
+    """
+    require_role(scope, "admin")
+    if not str(normalize_scope(scope).account_id or "").strip():
+        raise ServiceForbiddenError("An account is required to manage its extensions")
 
 
 def require_project_access(scope: ScopeContext, project: dict[str, Any]) -> None:
@@ -220,7 +233,8 @@ __all__ = [
     "ERR_EXTENSION_NOT_FOUND",
     "ExtensionCommandServicePort",
     "ExtensionQueryServicePort",
-    "require_global_extension_lifecycle_scope",
+    "require_account_extension_lifecycle_scope",
+    "require_extension_package_upload_scope",
     "require_installation_extension_scope",
     "require_project_access",
     "require_role",

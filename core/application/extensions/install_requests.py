@@ -1,32 +1,22 @@
-"""Requests to install an extension, from a company account (ADR 0084).
+"""Requests to install an extension, from a person to their own company (ADR 0084).
 
-Extension code is installed once per installation, and only the installation
-administrator installs it (``core.application.auth.installation_admin``). An account
-administrator of any other account asks for a catalog extension here instead of outside
-the product:
+The administrator of each account installs catalog extensions for that account
+(``extension_catalog_install``). A person whose role holds ``extensions.request`` in one
+of the account's places (ADR 0076 section 8c) asks here instead: one pending request per
+account and extension, which they may cancel, and whose outcome they see.
 
-* the account administrator, or a person whose role holds ``extensions.request`` in one
-  of its places (ADR 0076 section 8c), requests it (one pending request per account and
-  extension), may cancel it, and sees the outcome of the account's requests; in the
-  installation account only such a person asks, its administrators install directly;
-* the installation administrator lists every pending request, and either installs the
-  extension and approves the request, which enables it for the asking account, or
-  declines it with an optional reason.
+The administrator of the same account lists the account's requests and either installs the
+extension for the account through the catalog install call and approves, or declines with
+an optional reason. No other account's administrator takes part, the installation's
+included. :meth:`approve` checks that the account's own install exists and records the
+decision, so a failed install leaves the request pending.
 
-Installing is not done here. The installation administrator installs the catalog
-release through the existing catalog install call, the one an Install button already
-uses (and which a Compact deployment hands to its installer process); :meth:`approve`
-then only checks that the extension is installed, enables it for the account through
-:class:`ExtensionAccountEnablementService` and records the decision. A failed install
-therefore leaves the request pending.
-
-When a request is approved or declined, the administrators of the asking account are
-told by system email (``install_request_notifications``); a failure to tell them never
-undoes the decision.
+The administrators are told of a new request and the person who asked is told the
+decision (``install_request_notifications``); a failure to tell them undoes nothing.
 
 Every change is written to the action audit trail. Authorization fails closed: a caller
-without an account, a non-administrator, or an administrator of another account is
-refused, and another account's request is answered as missing.
+without an account or without the right is refused, and another account's request is
+answered as missing.
 """
 
 from __future__ import annotations
@@ -39,14 +29,8 @@ from datetime import UTC, datetime
 from threading import RLock
 from typing import Any
 
-from core.application.auth.installation_admin import (
-    INSTALLATION_ACCOUNT_ID,
-    INSTALLATION_ADMIN_REQUIRED_CODE,
-    INSTALLATION_ADMIN_REQUIRED_MESSAGE,
-    is_installation_account,
-    is_installation_admin,
-)
 from core.application.auth.principal import principal_type_has_minimum_role
+from core.application.extensions.install import InstallState
 from core.application.management.errors import (
     ServiceConflictError,
     ServiceForbiddenError,
@@ -72,14 +56,12 @@ MAX_REASON_CHARS = 500
 MAX_NAME_CHARS = 200
 #: How many of its own requests an account sees: the latest ones, newest first.
 ACCOUNT_LIST_LIMIT = 200
-#: How many pending requests the installation administrator sees at once.
-PENDING_LIST_LIMIT = 500
 
 ALREADY_INSTALLED_CODE = "extension_already_installed"
 ALREADY_REQUESTED_CODE = "extension_install_already_requested"
 NOT_INSTALLED_CODE = "extension_not_installed"
 NOT_PENDING_CODE = "extension_install_request_not_pending"
-INSTALLATION_ACCOUNT_CODE = "extension_install_request_installation_account"
+INSTALLS_DIRECTLY_CODE = "extension_install_request_administrator"
 
 #: The place-level permission that lets a role ask (ADR 0076 section 8c).
 REQUEST_PERMISSION = "extensions.request"
@@ -236,14 +218,6 @@ class DBExtensionInstallRequestStore:
         )
         return [_row_to_request(row) for row in rows]
 
-    def list_pending(self) -> list[ExtensionInstallRequest]:
-        rows = self._rows(
-            f"SELECT {_COLUMNS}, {_NAMES}{_JOINS}"
-            " WHERE r.status = 'pending' ORDER BY r.created_at, r.id LIMIT %s",
-            (PENDING_LIST_LIMIT,),
-        )
-        return [_row_to_request(row) for row in rows]
-
     def decide(
         self,
         request_id: str,
@@ -343,10 +317,6 @@ class InMemoryExtensionInstallRequestStore:
             :ACCOUNT_LIST_LIMIT
         ]
 
-    def list_pending(self) -> list[ExtensionInstallRequest]:
-        rows = [self._rows[key] for key in self._order]
-        return [self._named(row) for row in rows if row.status == PENDING][:PENDING_LIST_LIMIT]
-
     def decide(
         self,
         request_id: str,
@@ -397,16 +367,20 @@ def _admin_scope(scope: Any) -> bool:
 def can_request_extension_installs(scope: Any) -> bool:
     """Whether the caller asks for an install instead of installing.
 
-    An administrator of a company account, or, in any account, a person whose role
-    holds ``extensions.request`` in one of its places. The installation administrator
-    installs directly.
+    A person whose role holds ``extensions.request`` in one of the account's places; an
+    administrator installs directly for the account they act in.
     """
     account_id = _text(getattr(scope, "account_id", "")) if scope is not None else ""
     if not account_id:
         return False
     if _admin_scope(scope):
-        return not is_installation_account(account_id)
+        return False
     return holds_in_some_place(scope, REQUEST_PERMISSION)
+
+
+def can_install_from_catalog(scope: Any) -> bool:
+    """Whether the caller installs catalog extensions for the account they act in."""
+    return bool(_text(getattr(scope, "account_id", ""))) and _admin_scope(scope)
 
 
 def _bounded(value: Any, *, limit: int, label: str) -> str:
@@ -461,7 +435,6 @@ class ExtensionInstallRequestService:
         *,
         get_store: Callable[[], Any],
         get_install_store: Callable[[], Any],
-        get_enablement_service: Callable[[], Any],
         catalog_name: Callable[[str], str | None],
         get_audit_logger: Callable[[], Any] | None = None,
         notify_decision: Callable[..., Any] | None = None,
@@ -469,7 +442,6 @@ class ExtensionInstallRequestService:
     ) -> None:
         self._get_store = get_store
         self._get_install_store = get_install_store
-        self._get_enablement_service = get_enablement_service
         self._catalog_name = catalog_name
         self._get_audit_logger = get_audit_logger
         self._notify_decision = notify_decision
@@ -481,32 +453,25 @@ class ExtensionInstallRequestService:
     def _requester(scope: ScopeContext | None) -> ScopeContext:
         if scope is not None and can_request_extension_installs(scope):
             return scope
-        if scope is None or not _text(scope.account_id) or not _admin_scope(scope):
-            raise ServiceForbiddenError(
-                "Only an account administrator, or a person whose role allows asking for"
-                " extensions, can do this"
-            )
-        if is_installation_account(scope.account_id):
+        if scope is not None and can_install_from_catalog(scope):
+            message = "An administrator installs extensions directly"
             raise ServiceValidationError(
-                "The installation administrator installs extensions directly",
-                payload={
-                    "error": "The installation administrator installs extensions directly",
-                    "code": INSTALLATION_ACCOUNT_CODE,
-                },
+                message, payload={"error": message, "code": INSTALLS_DIRECTLY_CODE}
             )
-        return scope
+        raise ServiceForbiddenError(
+            "Only a person whose role allows asking for extensions can do this"
+        )
 
     @staticmethod
-    def _installation_admin(scope: ScopeContext | None) -> ScopeContext:
-        if scope is None or not is_installation_admin(scope):
-            raise ServiceForbiddenError(
-                INSTALLATION_ADMIN_REQUIRED_MESSAGE,
-                payload={
-                    "error": INSTALLATION_ADMIN_REQUIRED_MESSAGE,
-                    "code": INSTALLATION_ADMIN_REQUIRED_CODE,
-                },
-            )
+    def _administrator(scope: ScopeContext | None) -> ScopeContext:
+        if scope is None or not can_install_from_catalog(scope):
+            raise ServiceForbiddenError("Only an administrator of this account can do this")
         return scope
+
+    def _own(self, request_id: Any, scope: ScopeContext) -> ExtensionInstallRequest | None:
+        """The request, or nothing when another account made it."""
+        row = self._get_store().get(_text(request_id))
+        return row if row is not None and row.account_id == _text(scope.account_id) else None
 
     @staticmethod
     def _actor(scope: ScopeContext) -> str:
@@ -525,8 +490,7 @@ class ExtensionInstallRequestService:
         return name or _text(row.extension_name) or row.extension_id
 
     def _notify(self, row: ExtensionInstallRequest) -> None:
-        """Tell the asking account's administrators and who asked; a failure leaves the
-        decision."""
+        """Tell the person who asked; a failure leaves the decision."""
         if self._notify_decision is None:
             return
         try:
@@ -546,11 +510,12 @@ class ExtensionInstallRequestService:
             )
 
     def _notify_new(self, row: ExtensionInstallRequest) -> None:
-        """Tell the installation administrators; a failure leaves the request."""
+        """Tell the account's administrators; a failure leaves the request."""
         if self._notify_request is None:
             return
         try:
             self._notify_request(
+                account_id=row.account_id,
                 company=row.account_name or row.account_id,
                 requester=row.requested_by_name,
                 extension_id=row.extension_id,
@@ -559,15 +524,18 @@ class ExtensionInstallRequestService:
             )
         except Exception as exc:
             logger.warning(
-                "A new extension install request could not be told to the installation "
+                "A new extension install request could not be told to the account's "
                 "administrators: %s",
                 type(exc).__name__,
             )
 
-    def _installation_install(self, extension_id: str) -> Any:
-        return self._get_install_store().get(
-            extension_id=extension_id, account_id=INSTALLATION_ACCOUNT_ID
-        )
+    def _own_install(self, extension_id: str, account_id: str) -> Any:
+        """The account's own install of the extension (ADR 0084 section 12)."""
+        return self._get_install_store().get(extension_id=extension_id, account_id=account_id)
+
+    def _in_use(self, extension_id: str, account_id: str) -> bool:
+        """Whether the account already has the extension installed."""
+        return self._own_install(extension_id, account_id) is not None
 
     @staticmethod
     def _answered() -> ServiceConflictError:
@@ -592,14 +560,8 @@ class ExtensionInstallRequestService:
         if not CANONICAL_EXTENSION_ID_RE.fullmatch(normalized_id):
             raise ServiceValidationError("Choose an extension from the catalog")
         normalized_note = _bounded(note, limit=MAX_NOTE_CHARS, label="The note")
-        install = self._installation_install(normalized_id)
-        if install is not None:
-            message = (
-                "This extension is already installed; an administrator turns it on or off"
-                if is_installation_account(account_id)
-                else "This extension is already installed on this server; enable it for your"
-                " company"
-            )
+        if self._in_use(normalized_id, account_id):
+            message = "This extension is already installed"
             raise ServiceConflictError(
                 message, payload={"error": message, "code": ALREADY_INSTALLED_CODE}
             )
@@ -626,11 +588,7 @@ class ExtensionInstallRequestService:
     def cancel(self, request_id: Any, *, scope: ScopeContext | None) -> dict[str, Any]:
         resolved = self._requester(scope)
         store = self._get_store()
-        row = store.get(_text(request_id))
-        # Another account's request is answered exactly like a missing one.
-        if row is not None and row.account_id != _text(resolved.account_id):
-            row = None
-        self._pending(row)
+        self._pending(self._own(request_id, resolved))
         cancelled = store.decide(
             _text(request_id), status=CANCELLED, decided_by=_uuid_or_none(resolved.user_id)
         )
@@ -640,39 +598,36 @@ class ExtensionInstallRequestService:
         return cancelled.view()
 
     def list_requests(self, *, scope: ScopeContext | None) -> dict[str, Any]:
-        """Every pending request for the installation administrator; otherwise the
-        caller's own account's requests, newest first."""
-        if scope is not None and is_installation_admin(scope):
-            rows = self._get_store().list_pending()
-            return {"scope": "installation", "items": [row.view() for row in rows]}
-        resolved = self._requester(scope)
-        rows = self._get_store().list_for_account(_text(resolved.account_id))
-        return {"scope": "account", "items": [row.view() for row in rows]}
+        """The caller's own account's requests, newest first."""
+        if scope is None or not can_install_from_catalog(scope):
+            scope = self._requester(scope)
+        rows = self._get_store().list_for_account(_text(scope.account_id))
+        return {"items": [row.view() for row in rows]}
 
-    # --- the installation administrator -----------------------------------------------
+    # --- the account's administrator --------------------------------------------------
 
     def approve(self, request_id: Any, *, scope: ScopeContext | None) -> dict[str, Any]:
-        """Enable the installed extension for the asking account and approve.
+        """Approve once the account's own install exists.
 
-        The extension must already be installed: the page installs it first through the
-        catalog install call. Without an install the request stays pending.
+        The page installs the extension for the account first, through the catalog
+        install call. Without that install the request stays pending.
         """
-        resolved = self._installation_admin(scope)
+        resolved = self._administrator(scope)
         store = self._get_store()
         normalized_id = _text(request_id)
+        self._pending(self._own(normalized_id, resolved))
 
         def enable(row: ExtensionInstallRequest) -> None:
-            if self._installation_install(row.extension_id) is None:
+            install = self._own_install(row.extension_id, row.account_id)
+            if install is None:
                 message = "The extension is not installed yet; install it first"
                 raise ServiceConflictError(
                     message, payload={"error": message, "code": NOT_INSTALLED_CODE}
                 )
-            if is_installation_account(row.account_id):
-                # The installation account owns the install: nothing to enable for it.
-                return
-            self._get_enablement_service().enable_on_request(
-                row.extension_id, account_id=row.account_id, scope=resolved
-            )
+            if install.state != InstallState.active:
+                raise ServiceValidationError(
+                    "The extension is installed but turned off; turn it on first"
+                )
 
         approved = store.approve(
             normalized_id, decided_by=_uuid_or_none(resolved.user_id), enable=enable
@@ -687,10 +642,10 @@ class ExtensionInstallRequestService:
     def decline(
         self, request_id: Any, *, reason: Any = "", scope: ScopeContext | None
     ) -> dict[str, Any]:
-        resolved = self._installation_admin(scope)
+        resolved = self._administrator(scope)
         normalized_reason = _bounded(reason, limit=MAX_REASON_CHARS, label="The reason")
         store = self._get_store()
-        row = self._pending(store.get(_text(request_id)))
+        row = self._pending(self._own(request_id, resolved))
         declined = store.decide(
             row.request_id,
             status=DECLINED,
@@ -739,26 +694,14 @@ def build_install_request_service(
     get_store: Callable[[], Any] | None = None,
 ) -> ExtensionInstallRequestService:
     """The service on the platform stores, as the API composes it."""
-    from core.application.extensions.account_enablement import (
-        ExtensionAccountEnablementService,
-        default_enablement_store,
-    )
     from core.application.extensions.install_request_notifications import (
         build_decision_notifier,
         build_request_notifier,
     )
 
-    def _enablements() -> Any:
-        return getattr(get_install_store(), "account_enablements", None) or (
-            default_enablement_store(get_logger)
-        )
-
     return ExtensionInstallRequestService(
         get_store=get_store or (lambda: default_install_request_store(get_logger)),
         get_install_store=get_install_store,
-        get_enablement_service=lambda: ExtensionAccountEnablementService(
-            get_install_store=get_install_store, get_enablement_store=_enablements
-        ),
         catalog_name=catalog_name,
         get_audit_logger=get_logger,
         notify_decision=build_decision_notifier(get_logger),

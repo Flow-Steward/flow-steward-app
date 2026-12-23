@@ -547,6 +547,7 @@ class ExtensionCatalogInstallService:
             content=archive,
             scope=scope,
             approved_browser_authority_impact_hash=approved_browser_authority_impact_hash,
+            _from_catalog=True,
             **secret_update,
         )
 

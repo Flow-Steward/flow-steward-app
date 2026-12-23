@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from contextlib import AbstractContextManager, nullcontext
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi import FastAPI, Request
@@ -156,33 +156,43 @@ def test_system_email_settings_route_refuses_an_account_admin(
 # --- extension lifecycle and the global registry ------------------------------------------
 
 
-def test_extension_lifecycle_fences_refuse_an_account_admin() -> None:
+def test_a_raw_extension_package_stays_the_installation_administrators() -> None:
     from core.application.extensions.lifecycle_ports import (
-        require_global_extension_lifecycle_scope,
+        require_extension_package_upload_scope,
         require_installation_extension_scope,
-    )
-    from core.application.management.command_services_common import (
-        _require_global_extension_lifecycle_scope,
     )
 
-    for fence in (
-        require_global_extension_lifecycle_scope,
-        _require_global_extension_lifecycle_scope,
-        require_installation_extension_scope,
-    ):
+    for fence in (require_extension_package_upload_scope, require_installation_extension_scope):
         with pytest.raises(ServiceValidationError, match="deployment-scoped"):
             fence(_scope(OTHER_ACCOUNT))
         fence(_scope(DEFAULT_ACCOUNT_ID))
 
 
-def test_extension_scan_refuses_an_account_admin() -> None:
+def test_every_account_administrator_manages_the_accounts_own_extensions() -> None:
+    from core.application.extensions.lifecycle_ports import (
+        require_account_extension_lifecycle_scope,
+    )
+
+    require_account_extension_lifecycle_scope(_scope(OTHER_ACCOUNT))
+    require_account_extension_lifecycle_scope(_scope(DEFAULT_ACCOUNT_ID))
+
+
+def test_extension_scan_scans_the_account_administrators_own_tree() -> None:
     from core.application.extensions.binding_service import ExtensionBindingService
+    from core.infrastructure.extension_runtime.account_roots import acting_extension_account_id
 
     service = ExtensionBindingService.__new__(ExtensionBindingService)
     service._state_service = MagicMock()
-    with pytest.raises(ServiceValidationError, match="deployment-scoped"):
+    seen: list[str] = []
+    service._state_service.scan_extensions.side_effect = lambda **_kwargs: seen.append(
+        acting_extension_account_id()
+    )
+    service._context = MagicMock()
+    with patch(
+        "core.application.extensions.binding_service.refresh_browser_permissions_for_lifecycle"
+    ):
         service.scan_extensions(scope=_scope(OTHER_ACCOUNT), _bl=MagicMock())
-    service._state_service.scan_extensions.assert_not_called()
+    assert seen == [OTHER_ACCOUNT]
 
 
 def test_trash_lists_every_accounts_own_rows_after_the_fence_was_lifted() -> None:

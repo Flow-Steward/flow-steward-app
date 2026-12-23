@@ -666,7 +666,7 @@ def send_extension_install_requested_email(
     locale: str = "",
     bl: Any = None,
 ) -> dict[str, Any]:
-    """Tell an installation administrator that a company asks for an extension (ADR 0084)."""
+    """Tell a company's administrator that a person there asks for an extension (ADR 0084)."""
     kind = "extension_install_requested_with_note" if _text(note) else "extension_install_requested"
     return _send(
         kind,

@@ -73,9 +73,18 @@ def workflow_account_scope(account_id: Any) -> Iterator[str]:
     owner = _clean(account_id)
     if not owner:
         raise WorkflowAccountMissingError("an account scope was opened without an account")
+    from contextlib import ExitStack, suppress
+
+    from core.infrastructure.extension_runtime.account_roots import acting_extension_account
+
     token = _BOUND_WORKFLOW_ACCOUNT.set(owner)
     try:
-        yield owner
+        with ExitStack() as stack:
+            # The account's own installed extensions too (ADR 0084 section 12); an id
+            # that is no account path binds none.
+            with suppress(ValueError):
+                stack.enter_context(acting_extension_account(owner))
+            yield owner
     finally:
         _BOUND_WORKFLOW_ACCOUNT.reset(token)
 

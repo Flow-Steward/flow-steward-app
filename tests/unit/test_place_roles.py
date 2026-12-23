@@ -1182,7 +1182,6 @@ PLACE_SAFE_ROUTES: dict[tuple[str, str], tuple[str, str]] = {
             ("GET", "/api/extensions/install-requests"),
             ("POST", "/api/extensions/install-requests"),
             ("POST", "/api/extensions/install-requests/{request_id}/cancel"),
-            ("POST", "/api/extensions/{extension_id}/account-enablement/enable"),
             ("GET", "/api/extensions/{extension_id}/icon"),
         ),
         ("extensions.request", "company"),

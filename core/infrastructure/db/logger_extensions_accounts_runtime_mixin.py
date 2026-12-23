@@ -33,10 +33,13 @@ class PlatformLoggerExtensionsAccountsRuntimeMixin:
         *,
         normalized_key: str,
         version: str | None,
+        account_id: str = "",
     ) -> tuple[str, str, str]:
+        # A bundle row belongs to one account (ADR 0084 section 12).
         cur.execute(
-            "SELECT id, latest_version FROM extension_bundles WHERE extension_key = %s",
-            (normalized_key,),
+            "SELECT id, latest_version FROM extension_bundles"
+            " WHERE extension_key = %s AND account_id::text = %s",
+            (normalized_key, str(account_id or _default_account_id())),
         )
         bundle_row = cur.fetchone()
         if not bundle_row:
@@ -190,11 +193,18 @@ class PlatformLoggerExtensionsAccountsRuntimeMixin:
         if not normalized_key:
             raise ValueError("extension_key is required")
         normalized_config = _as_dict(config)
+        if not str(normalized_config.get("account_id") or "").strip():
+            from core.infrastructure.extension_runtime.account_roots import (
+                acting_extension_account_id,
+            )
+
+            normalized_config["account_id"] = acting_extension_account_id()
         with transaction_conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur:
             bundle_id, version_id, version_value = self._resolve_extension_bundle_version(
                 cur,
                 normalized_key=normalized_key,
                 version=version,
+                account_id=str(normalized_config.get("account_id") or ""),
             )
             self._assert_extension_version_quality(
                 cur,

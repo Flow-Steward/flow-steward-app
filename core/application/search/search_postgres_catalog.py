@@ -124,18 +124,12 @@ def _catalog_query(
               FROM extension_installs ei
          LEFT JOIN extension_releases er ON er.release_id = ei.release_id
              WHERE ei.state = 'active'
-               AND (CAST(ei.account_id AS TEXT) = %s OR ei.visibility = 'global'
-                    OR EXISTS (
-                        SELECT 1 FROM extension_account_enablements ae
-                         WHERE ae.install_id = ei.install_id
-                           AND ae.extension_id = ei.extension_id
-                           AND CAST(ae.account_id AS TEXT) = %s
-                           AND ae.state = 'enabled'))
+               AND CAST(ei.account_id AS TEXT) = %s
                AND (ei.extension_id ILIKE %s ESCAPE '\\'
                     OR COALESCE(er.descriptor_jsonb->>'display_name', '') ILIKE %s ESCAPE '\\'
                     OR COALESCE(er.descriptor_jsonb->>'description', '') ILIKE %s ESCAPE '\\')
             """,
-            [account_id, account_id, contains, contains, contains],
+            [account_id, contains, contains, contains],
             "/extensions",
         )
 

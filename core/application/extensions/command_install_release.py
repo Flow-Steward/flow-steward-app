@@ -29,7 +29,7 @@ from .install_release_models import (
     RemoteUrlValidator,
 )
 from .lifecycle_ports import (
-    require_global_extension_lifecycle_scope as _require_global_extension_lifecycle_scope,
+    require_account_extension_lifecycle_scope as _require_account_extension_lifecycle_scope,
 )
 from .oauth_release_upgrade_integration import prepare_oauth_release_transition
 from .semver import normalize_semver
@@ -109,7 +109,7 @@ class ExtensionReleaseInstallWorkflow:
     ) -> PreparedInstall:
         command = ExtensionReleaseInstallInput.model_validate(inp)
         normalized_scope = _service_scope(scope)
-        _require_global_extension_lifecycle_scope(normalized_scope)
+        _require_account_extension_lifecycle_scope(normalized_scope)
         account_id = normalized_scope.account_id or "acc_default"
         install_store = self._context.install_store()
         lock_release_membership = getattr(install_store, "lock_release_membership", None)
@@ -174,10 +174,12 @@ class ExtensionReleaseInstallWorkflow:
         release = (
             runtime_store.get_release(release_id) if hasattr(runtime_store, "get_release") else None
         )
+        # An account installs only its own releases (ADR 0084 section 12): a release of
+        # another account, the installation's included, names that account's code.
         if not release or not _release_visible_to_account(
             release,
             account_id=account_id,
-            allow_marketplace_public=True,
+            allow_marketplace_public=False,
         ):
             raise ServiceNotFoundError(f"Release '{release_id}' not found")
         return release

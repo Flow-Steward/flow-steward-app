@@ -90,6 +90,7 @@ from core.application.auth.route_permissions import (
 from core.application.auth.scoped_assignments import PLACE_ROLES_FEATURE
 from core.application.registry.workflow_account import bind_workflow_account
 from core.infrastructure.config.runtime_env import runtime_env as _runtime_env
+from core.infrastructure.extension_runtime.account_roots import bind_extension_account
 from core.infrastructure.mcp_dev_proxy import MCP_DEV_AUTH_HEADER, mcp_dev_proxy_enabled
 
 _LOG = logging.getLogger(__name__)
@@ -568,6 +569,9 @@ async def local_auth_middleware(
     # Workflow identity is account-qualified (ADR 0020, C4b): every workflow read
     # and write of this request that names no account works on the caller's own.
     bind_workflow_account(principal.account_id)
+    # Extensions are installed per account (ADR 0084 section 12): the caller's own
+    # account's tree and installs, for every extension read of this request.
+    bind_extension_account(principal.account_id)
 
     oauth_refusal = _oauth_request_refusal(
         request, principal=principal, path=path, method=method, token_source=token_source

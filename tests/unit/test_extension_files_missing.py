@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from core.application.auth.config import DEFAULT_ACCOUNT_ID
 from core.application.extensions.install import ExtensionInstallRecord
 from core.application.extensions.query_list import (
     FILES_MISSING_REASON,
@@ -37,7 +38,7 @@ def _record(state: str = "disabled") -> ExtensionInstallRecord:
     return ExtensionInstallRecord(
         extension_id="acme.file-sync",
         version="1.0.0",
-        account_id="acc-1",
+        account_id=DEFAULT_ACCOUNT_ID,  # its tree is the extensions root (ADR 0084 s. 12)
         install_id="pi_ft",
         state=state,
     )
@@ -48,12 +49,10 @@ def test_a_folder_holding_only_a_dependency_cache_is_not_an_extension(
 ) -> None:
     from core.infrastructure.extension_runtime.extension_runtime import scan_extensions
 
-    (extensions_root / "acme_file_sync" / ".fs-python" / "3.12" / "lib").mkdir(
-        parents=True
+    (extensions_root / "acme_file_sync" / ".fs-python" / "3.12" / "lib").mkdir(parents=True)
+    (extensions_root / "acme_file_sync" / ".fs-python" / "3.12" / "lib" / "x.py").write_text(
+        "", encoding="utf-8"
     )
-    (
-        extensions_root / "acme_file_sync" / ".fs-python" / "3.12" / "lib" / "x.py"
-    ).write_text("", encoding="utf-8")
 
     assert scan_extensions(str(extensions_root)) == []
 
@@ -80,7 +79,7 @@ def test_the_installed_row_names_the_install_and_says_what_to_do(extensions_root
         get_runtime_store=lambda: None,
     ).summary_from_install_record(
         record=_record(),
-        viewer_account_id="acc-1",
+        viewer_account_id=DEFAULT_ACCOUNT_ID,
         release=None,
         entitlement=None,
         release_artifacts=[],

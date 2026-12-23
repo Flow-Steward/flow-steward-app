@@ -3,7 +3,8 @@
 The routes are controllers: they pass the request's scope to the service and turn its
 refusals into the platform's error responses. The route table lets only holders of
 ``extensions.manage`` (administrators) reach them, and a token needs ``admin:all``;
-the service then decides account administrator versus installation administrator.
+a role that holds ``extensions.request`` reaches the asking ones as a place route
+(ADR 0076 section 8c). The service then decides who asks and who answers.
 """
 
 from __future__ import annotations
@@ -22,7 +23,6 @@ from core.application.auth.route_permissions import (
     route_allowed,
     route_permission,
 )
-from core.application.extensions.account_enablement import InMemoryExtensionAccountEnablementStore
 from core.application.extensions.install import ExtensionInstallStore
 from core.application.extensions.install_requests import (
     InMemoryExtensionInstallRequestStore,
@@ -80,7 +80,6 @@ class _Logger:
 @pytest.fixture
 def client() -> tuple[TestClient, dict[str, Any]]:
     installs = ExtensionInstallStore()
-    installs.account_enablements = InMemoryExtensionAccountEnablementStore()
     requests = InMemoryExtensionInstallRequestStore()
     audit = _Logger()
     state: dict[str, Any] = {"scope": None, "installs": installs, "audit": audit}
@@ -117,9 +116,19 @@ def _scope(account_id: str, role: str = "admin") -> ScopeContext:
     return ScopeContext(account_id=account_id, principal_type=role, actor_id="ana")
 
 
+def _asker(account_id: str) -> ScopeContext:
+    return ScopeContext(
+        account_id=account_id,
+        principal_type="viewer",
+        actor_id="dan",
+        permissions=frozenset({"registry.read"}),
+        project_permissions={"project-x": frozenset({"extensions.request"})},
+    )
+
+
 def test_the_whole_cycle_through_the_routes(client) -> None:
     http, state = client
-    state["scope"] = _scope(ACCOUNT_A)
+    state["scope"] = _asker(ACCOUNT_A)
 
     created = http.post(
         "/api/extensions/install-requests", json={"extension_id": EXTENSION, "note": "please"}
@@ -128,21 +137,19 @@ def test_the_whole_cycle_through_the_routes(client) -> None:
     request_id = created.json()["id"]
     assert http.get("/api/extensions/install-requests").json()["items"][0]["status"] == "pending"
 
-    state["scope"] = _scope(INSTALLATION_ACCOUNT_ID)
+    state["scope"] = _scope(ACCOUNT_A)
     refused = http.post(f"/api/extensions/install-requests/{request_id}/approve")
     assert refused.status_code == 409
     assert refused.json()["code"] == "extension_not_installed"
+    # The installation account's install does not answer company A's request.
     state["installs"].install(
         extension_id=EXTENSION, version="1.0.0", account_id=INSTALLATION_ACCOUNT_ID
     )
+    assert http.post(f"/api/extensions/install-requests/{request_id}/approve").status_code == 409
+    state["installs"].install(extension_id=EXTENSION, version="1.0.0", account_id=ACCOUNT_A)
     approved = http.post(f"/api/extensions/install-requests/{request_id}/approve")
     assert approved.status_code == 200, approved.text
     assert approved.json()["status"] == "approved"
-    assert (
-        state["installs"]
-        .account_enablements.get(account_id=ACCOUNT_A, extension_id=EXTENSION)
-        .enabled
-    )
     assert [row["action_type"] for row in state["audit"].actions] == [
         "extension_install_request_created",
         "extension_install_request_approved",
@@ -151,13 +158,13 @@ def test_the_whole_cycle_through_the_routes(client) -> None:
 
 def test_cancel_and_decline_through_the_routes(client) -> None:
     http, state = client
-    state["scope"] = _scope(ACCOUNT_A)
+    state["scope"] = _asker(ACCOUNT_A)
     first = http.post("/api/extensions/install-requests", json={"extension_id": EXTENSION}).json()
     cancelled = http.post(f"/api/extensions/install-requests/{first['id']}/cancel")
     assert cancelled.json()["status"] == "cancelled"
     second = http.post("/api/extensions/install-requests", json={"extension_id": EXTENSION}).json()
 
-    state["scope"] = _scope(INSTALLATION_ACCOUNT_ID)
+    state["scope"] = _scope(ACCOUNT_A)
     declined = http.post(
         f"/api/extensions/install-requests/{second['id']}/decline", json={"reason": "Not now"}
     )
@@ -170,7 +177,7 @@ def test_refusals_keep_their_status(client) -> None:
     http, state = client
     state["scope"] = _scope(ACCOUNT_A, "operator")
     assert http.get("/api/extensions/install-requests").status_code == 403
-    state["scope"] = _scope(ACCOUNT_A)
+    state["scope"] = _asker(ACCOUNT_A)
     assert (
         http.post(
             "/api/extensions/install-requests", json={"extension_id": EXTENSION, "x": 1}
@@ -188,3 +195,5 @@ def test_refusals_keep_their_status(client) -> None:
         "/api/extensions/install-requests", json={"extension_id": EXTENSION}
     ).json()["id"]
     assert http.post(f"/api/extensions/install-requests/{request_id}/approve").status_code == 403
+    state["scope"] = _scope(INSTALLATION_ACCOUNT_ID)
+    assert http.post(f"/api/extensions/install-requests/{request_id}/approve").status_code == 404

@@ -147,12 +147,15 @@ class ExtensionStateService:
         if not bl:
             raise ServiceUnavailableError(ERR_DATABASE_NOT_CONFIGURED)
 
-        from core.infrastructure.extension_runtime.extension_runtime import (
-            default_extensions_root,
-            scan_extensions,
+        from core.infrastructure.extension_runtime.account_roots import (
+            acting_extension_account_id,
+            managed_extensions_root,
         )
+        from core.infrastructure.extension_runtime.extension_runtime import scan_extensions
 
-        default_root_text = str(default_extensions_root())
+        # The acting account's own tree (ADR 0084 section 12).
+        scan_account_id = acting_extension_account_id()
+        default_root_text = str(managed_extensions_root())
         requested_root_text = str(root or "").strip() or default_root_text
         if os.path.realpath(requested_root_text) != os.path.realpath(default_root_text):
             raise ServiceValidationError("Extension scan root must be the managed extensions root")
@@ -170,6 +173,12 @@ class ExtensionStateService:
             self._managed_release.reconcile_managed_extension_staging(extensions_root=managed_root)
             self._context.recover_managed_release_publications(bl=bl)
             scanned = scan_extensions(str(managed_root))
+            if scan_account_id != DEFAULT_ACCOUNT_ID:
+                scanned = [
+                    {**item, "account_id": scan_account_id}
+                    for item in scanned
+                    if isinstance(item, dict)
+                ]
             if not hasattr(bl, "sync_extension_scan_records"):
                 raise ServiceUnavailableError("Extension scan synchronization is not available")
             from .extension_scan_lifecycle import sync_extension_scan_with_llm_lifecycle
@@ -430,7 +439,40 @@ class ExtensionStateService:
         _install_store: Any | None = None,
         _runtime_store: Any | None = None,
     ) -> ExtensionEnableResultView:
-        _ = service_scope(scope)
+        from core.infrastructure.extension_runtime.account_roots import acting_extension_account
+
+        account_id = service_scope(scope).account_id or DEFAULT_ACCOUNT_ID
+        # The account's own install, tree and legacy rows (ADR 0084 section 12).
+        with acting_extension_account(account_id):
+            return self._set_enabled_state_in_account(
+                extension_id,
+                bl=bl,
+                version=version,
+                enabled=enabled,
+                config=config,
+                scope=scope,
+                approved_browser_authority_impact_hash=approved_browser_authority_impact_hash,
+                _skip_rescan=_skip_rescan,
+                _skip_browser_authority_gate=_skip_browser_authority_gate,
+                _install_store=_install_store,
+                _runtime_store=_runtime_store,
+            )
+
+    def _set_enabled_state_in_account(
+        self,
+        extension_id: str,
+        *,
+        bl: Any,
+        version: str | None,
+        enabled: bool,
+        config: dict[str, Any],
+        scope: ScopeContext | None = None,
+        approved_browser_authority_impact_hash: str = "",
+        _skip_rescan: bool = False,
+        _skip_browser_authority_gate: bool = False,
+        _install_store: Any | None = None,
+        _runtime_store: Any | None = None,
+    ) -> ExtensionEnableResultView:
         resolved_install_store = (
             _install_store if _install_store is not None else self._context.install_store(bl)
         )
@@ -439,15 +481,17 @@ class ExtensionStateService:
         )
         extension_row = bl.get_extension(extension_id) if hasattr(bl, "get_extension") else None
         if enabled:
+            from core.infrastructure.extension_runtime.account_roots import (
+                managed_extensions_root,
+            )
             from core.infrastructure.extension_runtime.extension_runtime import (
-                default_extensions_root,
                 extension_broken_reason,
             )
 
             if not _skip_rescan:
                 try:
                     self.scan_extensions(
-                        root=str(default_extensions_root()),
+                        root=str(managed_extensions_root()),
                         scope=scope,
                         approved_browser_authority_impact_hash=(
                             approved_browser_authority_impact_hash

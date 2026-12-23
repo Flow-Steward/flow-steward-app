@@ -294,9 +294,11 @@ class ManagedReleaseService:
     @staticmethod
     def _managed_simple_extension_root(extension_id: str) -> Path:
         from core.application.extensions.identity import extension_folder_name
-        from core.infrastructure.extension_runtime.extension_runtime import default_extensions_root
+        from core.infrastructure.extension_runtime.account_roots import managed_extensions_root
 
-        extensions_root = Path(default_extensions_root()).resolve()
+        # Every account has its own tree (ADR 0084 section 12); lifecycle code runs
+        # inside ``acting_extension_account``.
+        extensions_root = managed_extensions_root().resolve()
         bundle_root = extensions_root / extension_folder_name(extension_id)
         if extensions_root != bundle_root.parent:
             raise ServiceValidationError("extension_id must identify a managed extension directory")

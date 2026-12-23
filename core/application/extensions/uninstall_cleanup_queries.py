@@ -405,12 +405,15 @@ class ExtensionUninstallCleanupQueries:
             context.bl,
             release_id=state.release_id,
             extension_id=context.extension_id,
+            account_id=context.account_id,
             remove_all_unreferenced=state.remove_shared_runtime_package,
             cur=cur,
             removed_data=removed_data,
         )
         if state.remove_shared_runtime_package:
-            self._cleanup_shared_runtime_rows(context.bl, context.extension_id, cur, removed_data)
+            self._cleanup_shared_runtime_rows(
+                context.bl, context.extension_id, context.account_id, cur, removed_data
+            )
 
     def _cleanup_install_record(
         self,
@@ -427,9 +430,9 @@ class ExtensionUninstallCleanupQueries:
             (context.account_id, state.install_id),
         )
         self._record_removed(cur, removed_data, "install_runtime_records")
-        cur.execute(
-            "SELECT 1 FROM extension_installs WHERE extension_id = %s LIMIT 1",
-            (context.extension_id,),
+        cur.execute(  # the account's own rows go with its last install (ADR 0084 section 12)
+            "SELECT 1 FROM extension_installs WHERE extension_id = %s AND account_id::text = %s LIMIT 1",
+            (context.extension_id, str(context.account_id or "")),
         )
         remaining = cur.fetchone()
         if isinstance(remaining, dict):
@@ -449,13 +452,14 @@ class ExtensionUninstallCleanupQueries:
         remove_all_unreferenced: bool,
         cur: Any,
         removed_data: list[str],
+        account_id: str = "",
     ) -> None:
         if not getattr(bl, "_table_exists", lambda *_args: False)("extension_releases"):
             return
         if remove_all_unreferenced:
             cur.execute(
-                "DELETE FROM extension_releases er WHERE er.extension_id = %s AND NOT EXISTS (SELECT 1 FROM extension_installs ei WHERE ei.release_id = er.release_id)",
-                (extension_id,),
+                "DELETE FROM extension_releases er WHERE er.extension_id = %s AND er.account_id::text = %s AND NOT EXISTS (SELECT 1 FROM extension_installs ei WHERE ei.release_id = er.release_id)",
+                (extension_id, str(account_id or "")),
             )
         else:
             cur.execute(
@@ -469,32 +473,27 @@ class ExtensionUninstallCleanupQueries:
         self,
         bl: Any,
         extension_id: str,
+        account_id: str,
         cur: Any,
         removed_data: list[str],
     ) -> None:
+        # Bundle rows are per account (ADR 0084 section 12): only this account's go.
+        of_bundle = " WHERE bundle_id IN (SELECT id FROM extension_bundles WHERE extension_key = %s AND account_id::text = %s)"
         queries = (
-            (
-                "enabled_extensions",
-                "DELETE FROM enabled_extensions WHERE bundle_id IN (SELECT id FROM extension_bundles WHERE extension_key = %s)",
-                "enabled_state",
-            ),
+            ("enabled_extensions", "DELETE FROM enabled_extensions" + of_bundle, "enabled_state"),
             (
                 "extension_invocation_logs",
-                "DELETE FROM extension_invocation_logs WHERE bundle_id IN (SELECT id FROM extension_bundles WHERE extension_key = %s)",
+                "DELETE FROM extension_invocation_logs" + of_bundle,
                 "runtime_metadata",
             ),
-            (
-                "extension_versions",
-                "DELETE FROM extension_versions WHERE bundle_id IN (SELECT id FROM extension_bundles WHERE extension_key = %s)",
-                "version_records",
-            ),
+            ("extension_versions", "DELETE FROM extension_versions" + of_bundle, "version_records"),
             (
                 "extension_bundles",
-                "DELETE FROM extension_bundles WHERE extension_key = %s",
+                "DELETE FROM extension_bundles WHERE extension_key = %s AND account_id::text = %s",
                 "bundle_records",
             ),
         )
         for table, query, kind in queries:
             if getattr(bl, "_table_exists", lambda *_args: False)(table):
-                cur.execute(query, (extension_id,))
+                cur.execute(query, (extension_id, str(account_id or "")))
                 self._record_removed(cur, removed_data, kind)

@@ -79,8 +79,12 @@ class PlatformLoggerExtensionsAccountsSyncMixin:
             not self._table_exists("accounts") or not self.get_account(_default_account_id())
         ):
             return [], []
+        # A bundle row belongs to one account (ADR 0084 section 12).
         scanned_extension_keys = {
-            str(item.get("extension_key") or "").strip()
+            (
+                str(item.get("extension_key") or "").strip(),
+                str(item.get("account_id") or _default_account_id()).strip(),
+            )
             for item in scanned_extensions or []
             if isinstance(item, dict) and str(item.get("extension_key") or "").strip()
         }
@@ -176,7 +180,7 @@ class PlatformLoggerExtensionsAccountsSyncMixin:
                     INSERT INTO extension_bundles (
                         {", ".join(bundle_columns)}
                     ) VALUES ({", ".join(["%s"] * len(bundle_columns))})
-                    ON CONFLICT (extension_key) DO UPDATE SET
+                    ON CONFLICT (extension_key, account_id) DO UPDATE SET
                         {", ".join(bundle_updates)}
                     RETURNING id
                     """,
@@ -331,7 +335,7 @@ class PlatformLoggerExtensionsAccountsSyncMixin:
 
             cur.execute(
                 """
-                SELECT extension_key, bundle_root, manifest_path
+                SELECT extension_key, account_id::text AS account_id, bundle_root, manifest_path
                 FROM extension_bundles
                 """
             )
@@ -339,7 +343,11 @@ class PlatformLoggerExtensionsAccountsSyncMixin:
             for existing in existing_rows:
                 payload = _as_dict(existing)
                 extension_key = str(payload.get("extension_key") or "").strip()
-                if not extension_key or extension_key in scanned_extension_keys:
+                bundle_account_id = str(payload.get("account_id") or "").strip()
+                if (
+                    not extension_key
+                    or (extension_key, bundle_account_id) in scanned_extension_keys
+                ):
                     continue
                 bundle_root = str(payload.get("bundle_root") or "").strip()
                 manifest_path = str(payload.get("manifest_path") or "").strip()
@@ -363,7 +371,7 @@ class PlatformLoggerExtensionsAccountsSyncMixin:
                     "last_scan_error = %s",
                     "updated_at = now()",
                 ]
-                stale_params: list[Any] = [missing_message, extension_key]
+                stale_params: list[Any] = [missing_message, extension_key, bundle_account_id]
                 if has_bundle_compile_status:
                     stale_updates.append("latest_compile_status = 'failed'")
                 if has_bundle_validation_status:
@@ -372,7 +380,7 @@ class PlatformLoggerExtensionsAccountsSyncMixin:
                     f"""
                     UPDATE extension_bundles
                     SET {", ".join(stale_updates)}
-                    WHERE extension_key = %s
+                    WHERE extension_key = %s AND account_id::text = %s
                     """,
                     tuple(stale_params),
                 )
@@ -396,8 +404,9 @@ class PlatformLoggerExtensionsAccountsSyncMixin:
                             FROM extension_bundles eb
                             WHERE ee.bundle_id = eb.id
                               AND eb.extension_key = %s
+                              AND eb.account_id::text = %s
                             """,
-                            (extension_key,),
+                            (extension_key, bundle_account_id),
                         )
                 lifecycle_changes.append({"kind": "invalid", "extension_id": extension_key})
 
@@ -414,6 +423,7 @@ class PlatformLoggerExtensionsAccountsSyncMixin:
                           SELECT 1
                           FROM extension_bundles AS bundle
                           WHERE bundle.extension_key = install.extension_id
+                            AND bundle.account_id = install.account_id
                             AND bundle.status = 'valid'
                       )
                     """

@@ -177,7 +177,6 @@ from core.application.management.command_models import (
     DatasetProjectAssignmentUpdateResultView,
     DatasetQueryTemplateMutationResultView,
     EventRedriveResultView,
-    ExtensionAccountEnablementView,
     ExtensionActionResultView,
     ExtensionArchiveInstallResultView,
     ExtensionBuildResultView,

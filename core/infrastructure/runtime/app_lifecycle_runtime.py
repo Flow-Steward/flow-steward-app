@@ -44,8 +44,13 @@ def _sync_extensions(
     scan_extensions,
     sync_extension_scan,
 ) -> set[str]:
+    from core.infrastructure.extension_runtime.account_tree_maintenance import (
+        scan_account_trees,
+    )
+
     ext_root = default_extensions_root()
-    scanned = scan_extensions(ext_root)
+    # Every account's own tree (ADR 0084 section 12), each bundle with its account.
+    scanned = scan_account_trees(scan_extensions, root=ext_root)
     if not bl or not hasattr(bl, "sync_extension_scan_records"):
         raise RuntimeError("Startup extension scan synchronization is unavailable")
     sync_extension_scan(bl, scanned)
@@ -71,10 +76,12 @@ def _reconcile_extension_cleanup(
 ) -> bool:
     """Finish committed cleanup using database install state as authoritative."""
     try:
-        from core.infrastructure.extension_runtime.bundle_cleanup import reconcile_cleanup_journal
+        from core.infrastructure.extension_runtime.account_tree_maintenance import (
+            reconcile_account_cleanups,
+        )
 
-        result = reconcile_cleanup_journal(
-            extensions_root=Path(default_extensions_root()),
+        result = reconcile_account_cleanups(
+            root=Path(default_extensions_root()),
             discard_installed_intents=True,
             discovered_extension_ids=discovered_extension_ids,
             is_installed=lambda extension_id, account_id: extension_install_is_installed_fn(
@@ -105,18 +112,40 @@ def _reconcile_extension_cleanup(
         return False
 
 
+def _materialize_account_releases(*, bl, logger, default_extensions_root) -> None:
+    """Give migrated company installs their own release copies (ADR 0084 section 12).
+
+    Runs in the process that writes the managed root: the application on Scalable, the
+    extension installer on Compact. Any other process leaves it to that one.
+    """
+    from core.infrastructure.extension_runtime.account_tree_maintenance import (
+        installs_to_materialize,
+        managed_root_is_writable,
+        materialize_account_releases,
+    )
+
+    root = Path(default_extensions_root())
+    conn = getattr(bl, "conn", None)
+    if conn is None or not managed_root_is_writable(root):
+        return
+    try:
+        created = materialize_account_releases(installs_to_materialize(conn), root=root)
+    except Exception as exc:
+        logger.warning("Startup extension release materialization failed: %s", exc)
+        return
+    if created:
+        logger.info("Startup created %d account extension release(s)", created)
+
+
 def _recover_extension_publications(*, bl, logger, default_extensions_root) -> None:
-    from core.infrastructure.extension_runtime.publication_recovery import (
-        recover_managed_release_publications,
+    from core.infrastructure.extension_runtime.account_tree_maintenance import (
+        recover_account_publications,
     )
 
     if not bl or not hasattr(bl, "list_extensions"):
         raise RuntimeError("Startup extension publication recovery is unavailable")
     extensions = bl.list_extensions(enabled_only=False) or []
-    recovered = recover_managed_release_publications(
-        extensions_root=Path(default_extensions_root()),
-        extensions=extensions,
-    )
+    recovered = recover_account_publications(extensions, root=Path(default_extensions_root()))
     if recovered:
         logger.info("Startup recovered %d committed extension publication(s)", recovered)
 
@@ -215,6 +244,9 @@ async def startup_app(
     with extension_lifecycle_lock(connection=getattr(bl, "conn", None), blocking=True) as acquired:
         if not acquired:
             raise RuntimeError("Startup extension lifecycle reconciliation is already in progress")
+        _materialize_account_releases(
+            bl=bl, logger=logger, default_extensions_root=default_extensions_root
+        )
         if not compact_profile:
             _recover_extension_publications(
                 bl=bl,

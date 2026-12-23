@@ -2064,3 +2064,24 @@ CREATE INDEX IF NOT EXISTS idx_catalog_secrets_project
     ON public.catalog_secrets USING btree (project_id, account_id)
     WHERE (project_id IS NOT NULL);
 -- End of block: migration 20261215140000_workflow_places_lock.sql.
+
+-- Every account installs its own extensions (ADR 0084 section 12, 2026-12-23): a
+-- scanned bundle row and a release snapshot belong to one account, so two accounts may
+-- each have the same extension, in the same or another version. The per-account
+-- enablement of an installation install (extension_account_enablements, ADR 0020 C6)
+-- is no longer read or written; the table stays until a later release drops it.
+-- Migration 20261223180000_extensions_installed_per_account.sql makes the same change
+-- and moves every enablement into an install of the account's own.
+ALTER TABLE ONLY public.extension_bundles
+    DROP CONSTRAINT IF EXISTS extension_bundles_extension_key_key;
+ALTER TABLE ONLY public.extension_bundles
+    ADD CONSTRAINT extension_bundles_extension_key_account_key UNIQUE (extension_key, account_id);
+ALTER TABLE ONLY public.extension_releases
+    DROP CONSTRAINT IF EXISTS extension_releases_extension_id_release_version_source_kind_source_re_key;
+DROP INDEX IF EXISTS public.ux_extension_releases_source_snapshot;
+CREATE UNIQUE INDEX ux_extension_releases_account_source_snapshot
+    ON public.extension_releases USING btree
+    (extension_id, release_version, source_kind, source_ref, descriptor_sha256, account_id);
+COMMENT ON TABLE public.extension_account_enablements IS
+    'Deprecated (ADR 0084 section 12): every account installs its own extensions.';
+-- End of block: migration 20261223180000_extensions_installed_per_account.sql.

@@ -106,8 +106,14 @@ def test_single_extension_lookup_binds_untrusted_key(lookup) -> None:
     assert lookup.normalized == []
 
 
-def test_single_extension_lookup_retains_unscoped_and_disabled_reads(lookup) -> None:
-    row = lookup.get_extension("acme.beta")
+def test_single_extension_lookup_without_an_account_reads_the_bound_one(lookup) -> None:
+    from core.infrastructure.extension_runtime.account_roots import acting_extension_account
+
+    # A bundle row is one account's (ADR 0084 section 12): an unscoped read is the
+    # bound account's, the installation account's when nothing is bound.
+    assert lookup.get_extension("acme.beta") is None
+    with acting_extension_account("account-a"):
+        row = lookup.get_extension("acme.beta")
     assert row is not None
     assert row["account_id"] == "account-a"
     assert not row["enabled"]

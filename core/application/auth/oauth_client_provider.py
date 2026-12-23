@@ -231,9 +231,18 @@ def oauth_auth_config_for_connection(bl: Any, connection: dict[str, Any]) -> dic
             normalize_extension_id(extension_id)
         except ValueError:
             return {}
+        from core.infrastructure.extension_runtime.account_roots import (
+            account_extensions_root,
+            acting_extension_account_id,
+        )
+
+        # The connection's own account's installed code (ADR 0084 section 12).
         candidate = load_extension_from_filesystem(
             extension_id,
             canonical_folder_name=extension_folder_name(extension_id),
+            extensions_root=account_extensions_root(
+                _as_text(connection.get("account_id")) or acting_extension_account_id()
+            ),
         )
         if isinstance(candidate, dict):
             extension_row = dict(candidate)

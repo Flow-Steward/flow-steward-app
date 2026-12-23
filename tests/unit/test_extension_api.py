@@ -1151,15 +1151,13 @@ class TestExtensionInstall:
                 ]
             },
         )
-        depender = cmd_svc.import_descriptor_file(
-            ExtensionDescriptorImportFileInput(descriptor_path=str(depender_path)),
-            scope=_OTHER_ADMIN_SCOPE,
-        )
-        _raises_input_1136_1 = ExtensionReleaseInstallInput(
-            release_id=depender.release_id, runtime_mode="local"
-        )
+        # A raw descriptor stays the installation administrator's (ADR 0084 section 12),
+        # and no other account reaches the installation's install.
         with pytest.raises(ServiceValidationError, match="deployment-scoped"):
-            cmd_svc.install_release(_raises_input_1136_1, scope=_OTHER_ADMIN_SCOPE)
+            cmd_svc.import_descriptor_file(
+                ExtensionDescriptorImportFileInput(descriptor_path=str(depender_path)),
+                scope=_OTHER_ADMIN_SCOPE,
+            )
 
         cmd_svc.disable_extension("acme.notification-provider", scope=_ADMIN_SCOPE)
 
@@ -1895,7 +1893,8 @@ class TestExtensionInstall:
 
         assert requested_accounts == [DEFAULT_ACCOUNT_ID]
 
-    def test_foreign_account_global_detail_redacts_owner_install_state(self):
+    def test_another_account_never_sees_a_global_install(self):
+        """Every account installs its own extensions (ADR 0084 section 12)."""
         store = _make_install_store()
         runtime_store = _make_runtime_store()
         release = runtime_store.create_release(
@@ -1975,7 +1974,9 @@ class TestExtensionInstall:
             get_install_store=lambda: store,
             get_runtime_store=lambda: runtime_store,
             resolve_extension_runtime_record=lambda extension_id, *, account_id=None: (
-                {
+                None
+                if account_id != DEFAULT_ACCOUNT_ID
+                else {
                     "extension_key": extension_id,
                     "bundle_root": "/private/owner/extensions/global-public",
                     "manifest_path": "/private/owner/extensions/global-public/extension.yaml",
@@ -1998,71 +1999,21 @@ class TestExtensionInstall:
             query_service=service,
         )
 
-        response = client.get(
-            "/api/extensions/acme.global-public",
-            headers={"x-test-account-id": _OTHER_ADMIN_SCOPE.account_id},
-        )
+        headers = {"x-test-account-id": _OTHER_ADMIN_SCOPE.account_id}
+        response = client.get("/api/extensions/acme.global-public", headers=headers)
 
-        assert response.status_code == 200
-        detail = response.json()
-        assert detail["extension_id"] == "acme.global-public"
-        assert detail["display_name"] == "Global Public"
-        assert detail["visibility"] == "global"
-        assert detail["config"] == {}
-        assert detail["entitlement"] is None
-        assert detail["connections"] == []
-        assert detail["projections"] == []
-        assert detail["install_id"] == ""
-        assert detail["remote_base_url"] == ""
-        assert detail["health_status"] == ""
-        assert detail["runtime_status"] == ""
-        assert detail["handshake_status"] == ""
-        public_release = detail["metadata"]["release"]
-        assert "account_id" not in public_release
-        assert "created_by" not in public_release
-        assert "source_ref" not in public_release
-        serialized = json.dumps(detail, sort_keys=True)
-        assert "secret://owner/token" not in serialized
-        assert "cus_owner_private" not in serialized
-        assert "owner-only failure detail" not in serialized
-        assert "descriptor-owner-secret" not in serialized
-        assert "artifact-owner-secret" not in serialized
-        assert "identity-owner-secret" not in serialized
-        assert "listing-owner-secret" not in serialized
-        assert "nested-tag-owner-secret" not in serialized
-        assert "artifact_ref" not in serialized
-        assert "snapshot" not in serialized
-        assert "entrypoint" not in serialized
-        assert "health_command" not in serialized
-        assert "/private/owner" not in serialized
+        assert response.status_code == 404
         for suffix in ("compiled-manifest", "preview", "health"):
-            projected = client.get(
-                f"/api/extensions/acme.global-public/{suffix}",
-                headers={"x-test-account-id": _OTHER_ADMIN_SCOPE.account_id},
-            )
-            assert projected.status_code == 200
-            projected_json = json.dumps(projected.json(), sort_keys=True)
-            assert "/private/owner" not in projected_json
-            assert "manifest-owner-secret" not in projected_json
-            assert "runtime-owner-secret" not in projected_json
-            assert "descriptor-owner-secret" not in projected_json
-            assert "artifact-owner-secret" not in projected_json
-            assert "artifact_ref" not in projected_json
-            assert "snapshot" not in projected_json
-            assert "entrypoint" not in projected_json
-            assert "health_command" not in projected_json
+            projected = client.get(f"/api/extensions/acme.global-public/{suffix}", headers=headers)
+            assert projected.status_code == 404
+            assert "/private/owner" not in projected.text
         preview_compiler.assert_not_called()
         governance_reader.assert_not_called()
-        list_response = client.get(
-            "/api/extensions",
-            headers={"x-test-account-id": _OTHER_ADMIN_SCOPE.account_id},
-        )
+        list_response = client.get("/api/extensions", headers=headers)
         assert list_response.status_code == 200
-        summary = list_response.json()["extensions"][0]
-        assert summary["install_id"] == ""
-        assert summary["remote_base_url"] == ""
-        assert summary["health_status"] == ""
-        assert "secret://owner/token" not in json.dumps(summary, sort_keys=True)
+        listed = [row["extension_id"] for row in list_response.json()["extensions"]]
+        assert "acme.global-public" not in listed
+        assert "secret://owner/token" not in list_response.text
 
     def test_api_detail_and_manifest_use_same_fully_configured_query_provider(self):
         store = _make_install_store()
@@ -4881,10 +4832,16 @@ class TestExtensionQueryFilters:
             execution_modes=["local"],
             channel="private_byo",
         )
-        imported = cmd_svc.import_descriptor_file(
-            ExtensionDescriptorImportFileInput(descriptor_path=str(descriptor_path)),
-            scope=ScopeContext(actor_id="admin", principal_type="admin", account_id="acc_alpha"),
-        )
+        # The account's own release, seeded past the raw-package rule (ADR 0084 s. 12).
+        with patch(
+            "core.application.extensions.command_core.require_extension_package_upload_scope"
+        ):
+            imported = cmd_svc.import_descriptor_file(
+                ExtensionDescriptorImportFileInput(descriptor_path=str(descriptor_path)),
+                scope=ScopeContext(
+                    actor_id="admin", principal_type="admin", account_id="acc_alpha"
+                ),
+            )
         assert imported.release_id
 
         alpha_marketplace = query_svc.list_marketplace(scope=ScopeContext(account_id="acc_alpha"))
@@ -4911,10 +4868,16 @@ class TestExtensionQueryFilters:
             execution_modes=["local"],
             channel="marketplace_managed",
         )
-        imported = cmd_svc.import_descriptor_file(
-            ExtensionDescriptorImportFileInput(descriptor_path=str(descriptor_path)),
-            scope=ScopeContext(actor_id="admin", principal_type="admin", account_id="acc_alpha"),
-        )
+        # The account's own release, seeded past the raw-package rule (ADR 0084 s. 12).
+        with patch(
+            "core.application.extensions.command_core.require_extension_package_upload_scope"
+        ):
+            imported = cmd_svc.import_descriptor_file(
+                ExtensionDescriptorImportFileInput(descriptor_path=str(descriptor_path)),
+                scope=ScopeContext(
+                    actor_id="admin", principal_type="admin", account_id="acc_alpha"
+                ),
+            )
         assert imported.release_id
 
         alpha_marketplace = query_svc.list_marketplace(scope=ScopeContext(account_id="acc_alpha"))
@@ -4930,7 +4893,8 @@ class TestExtensionQueryFilters:
             release_id=imported.release_id, runtime_mode="local"
         )
         _raises_input_5049_2 = ScopeContext(principal_type="admin", account_id="acc_beta")
-        with pytest.raises(ServiceValidationError, match="deployment-scoped"):
+        # An account installs only its own releases (ADR 0084 section 12).
+        with pytest.raises(ServiceNotFoundError):
             cmd_svc.install_release(_raises_input_5049_1, scope=_raises_input_5049_2)
 
     def test_marketplace_keeps_default_account_marketplace_releases_public(self, tmp_path):
@@ -4961,7 +4925,8 @@ class TestExtensionQueryFilters:
             release_id=imported.release_id, runtime_mode="local"
         )
         _raises_input_5082_2 = ScopeContext(principal_type="admin", account_id="acc_beta")
-        with pytest.raises(ServiceValidationError, match="deployment-scoped"):
+        # An account installs only its own releases (ADR 0084 section 12).
+        with pytest.raises(ServiceNotFoundError):
             cmd_svc.install_release(_raises_input_5082_1, scope=_raises_input_5082_2)
 
     def test_install_release_rejects_cross_account_private_release_id(self, tmp_path):
@@ -4977,16 +4942,23 @@ class TestExtensionQueryFilters:
             execution_modes=["local"],
             channel="private_byo",
         )
-        imported = cmd_svc.import_descriptor_file(
-            ExtensionDescriptorImportFileInput(descriptor_path=str(descriptor_path)),
-            scope=ScopeContext(actor_id="admin", principal_type="admin", account_id="acc_alpha"),
-        )
+        # The account's own release, seeded past the raw-package rule (ADR 0084 s. 12).
+        with patch(
+            "core.application.extensions.command_core.require_extension_package_upload_scope"
+        ):
+            imported = cmd_svc.import_descriptor_file(
+                ExtensionDescriptorImportFileInput(descriptor_path=str(descriptor_path)),
+                scope=ScopeContext(
+                    actor_id="admin", principal_type="admin", account_id="acc_alpha"
+                ),
+            )
 
         _raises_input_5106_1 = ExtensionReleaseInstallInput(
             release_id=imported.release_id, runtime_mode="local"
         )
         _raises_input_5106_2 = ScopeContext(principal_type="admin", account_id="acc_beta")
-        with pytest.raises(ServiceValidationError, match="deployment-scoped"):
+        # An account installs only its own releases (ADR 0084 section 12).
+        with pytest.raises(ServiceNotFoundError):
             cmd_svc.install_release(_raises_input_5106_1, scope=_raises_input_5106_2)
 
     def test_list_extensions_fails_closed_when_runtime_store_lookup_raises(self):

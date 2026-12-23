@@ -21,7 +21,6 @@ from .query_catalog import (
     _descriptor_catalog_fields,
     _has_runtime_module,
 )
-from .query_list_account_view import with_account_enablement, with_account_view
 from .query_ports import ExtensionInstallStorePort, ExtensionRuntimeStorePort
 from .service_support import (
     _entitlement_status_value,
@@ -55,12 +54,13 @@ def extension_files_missing(record: Any) -> bool:
     if state == "active":
         return False
     from core.application.extensions.identity import managed_extension_dir
-    from core.infrastructure.extension_runtime.extension_runtime import default_extensions_root
+    from core.infrastructure.extension_runtime.account_roots import account_extensions_root
     from core.infrastructure.extension_runtime.extension_runtime_common import MANIFEST_FILENAMES
 
     try:
         folder = managed_extension_dir(
-            default_extensions_root(), _normalize_text(getattr(record, "extension_id", ""))
+            account_extensions_root(getattr(record, "account_id", "")),
+            _normalize_text(getattr(record, "extension_id", "")),
         )
     except (ValueError, OSError):
         return False
@@ -139,7 +139,6 @@ class ExtensionQueryList:
             )
         except Exception as exc:
             raise ServiceUnavailableError("Extension install store is unavailable") from exc
-        records, account_enablement = with_account_enablement(store, records, scope)
 
         runtime_store = self.runtime_store()
         install_ids = _record_ids(records, "install_id")
@@ -164,21 +163,14 @@ class ExtensionQueryList:
             )
 
         extensions = [
-            with_account_view(
-                self.summary_from_install_record(
-                    record=row,
-                    viewer_account_id=account_id,
-                    release=release_map.get(_normalize_text(getattr(row, "release_id", ""))),
-                    entitlement=entitlement_map.get(
-                        _normalize_text(getattr(row, "install_id", ""))
-                    ),
-                    release_artifacts=artifacts_by_release.get(
-                        _normalize_text(getattr(row, "release_id", "")), []
-                    ),
-                    connected_count=connected(row),
-                ),
+            self.summary_from_install_record(
                 record=row,
-                enablement=account_enablement.get(_normalize_text(row.extension_id), ""),
+                viewer_account_id=account_id,
+                release=release_map.get(_normalize_text(getattr(row, "release_id", ""))),
+                entitlement=entitlement_map.get(_normalize_text(getattr(row, "install_id", ""))),
+                release_artifacts=artifacts_by_release.get(
+                    _normalize_text(getattr(row, "release_id", "")), []
+                ),
                 connected_count=connected(row),
             )
             for row in records

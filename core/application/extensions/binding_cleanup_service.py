@@ -167,7 +167,11 @@ class ExtensionCleanupService:
                 return True
         except (AttributeError, TypeError):
             pass
-        row = bl.get_extension(extension_id) if hasattr(bl, "get_extension") else None
+        row = (
+            bl.get_extension(extension_id, account_id=account_id)
+            if hasattr(bl, "get_extension")
+            else None
+        )
         return bool(row)
 
     def _prepare_extension_cleanup(
@@ -178,10 +182,10 @@ class ExtensionCleanupService:
         plan_revision: str,
         bundle_roots: Iterable[Path],
     ) -> Path | None:
+        from core.infrastructure.extension_runtime.account_roots import managed_extensions_root
         from core.infrastructure.extension_runtime.bundle_cleanup import prepare_cleanup_intent
-        from core.infrastructure.extension_runtime.extension_runtime import default_extensions_root
 
-        managed_root = Path(default_extensions_root()).resolve()
+        managed_root = managed_extensions_root().resolve()
         managed_bundle_roots = [
             Path(item)
             for item in bundle_roots
@@ -207,11 +211,11 @@ class ExtensionCleanupService:
         discard_installed_intents: bool = False,
         discovered_extension_ids: Iterable[str] = (),
     ) -> Any:
+        from core.infrastructure.extension_runtime.account_roots import managed_extensions_root
         from core.infrastructure.extension_runtime.bundle_cleanup import reconcile_cleanup_journal
-        from core.infrastructure.extension_runtime.extension_runtime import default_extensions_root
 
         return reconcile_cleanup_journal(
-            extensions_root=Path(default_extensions_root()),
+            extensions_root=managed_extensions_root(),
             intent_path=intent_path,
             discard_installed_intents=discard_installed_intents,
             discovered_extension_ids=discovered_extension_ids,
@@ -281,6 +285,7 @@ class ExtensionCleanupService:
         normalized_version = str(failed_version or "").strip()
         if not normalized_version:
             return
+        account_id = _acting_account_id()
         with contextlib.suppress(Exception), conn.cursor() as cur:
             cur.execute(
                 """
@@ -288,10 +293,11 @@ class ExtensionCleanupService:
                 FROM extension_bundles eb
                 JOIN extension_versions ev ON ev.bundle_id = eb.id
                 WHERE eb.extension_key = %s
+                  AND eb.account_id::text = %s
                   AND ev.version = %s
                 LIMIT 1
                 """,
-                (extension_id, normalized_version),
+                (extension_id, account_id, normalized_version),
             )
             version_row = cur.fetchone()
             if isinstance(version_row, dict):
@@ -326,43 +332,55 @@ class ExtensionCleanupService:
         conn = getattr(bl, "conn", None)
         if conn is None:
             return
+        # Only the acting account's rows (ADR 0084 section 12): a failed install in one
+        # account never touches another account's install of the same extension.
+        account_id = _acting_account_id()
         with conn.cursor() as cur:
             if getattr(bl, "_table_exists", lambda *_args: False)("project_connections"):
                 cur.execute(
                     """
                     DELETE FROM project_connections
-                    WHERE extension_id = %s
-                       OR extension_install_id IN (
-                            SELECT install_id
-                            FROM extension_installs
-                            WHERE extension_id = %s
-                       )
+                    WHERE account_id::text = %s
+                      AND (
+                          extension_id = %s
+                          OR extension_install_id IN (
+                              SELECT install_id
+                              FROM extension_installs
+                              WHERE extension_id = %s AND account_id::text = %s
+                          )
+                      )
                     """,
-                    (extension_id, extension_id),
+                    (account_id, extension_id, extension_id, account_id),
                 )
             if getattr(bl, "_table_exists", lambda *_args: False)(
                 "extension_callback_registrations"
             ):
                 cur.execute(
-                    "DELETE FROM extension_callback_registrations WHERE extension_id = %s",
-                    (extension_id,),
+                    "DELETE FROM extension_callback_registrations WHERE extension_id = %s"
+                    " AND project_id IN (SELECT id FROM projects WHERE account_id::text = %s)",
+                    (extension_id, account_id),
                 )
             if getattr(bl, "_table_exists", lambda *_args: False)("llm_provider_sources"):
                 cur.execute(
-                    "DELETE FROM llm_provider_sources WHERE extension_id = %s", (extension_id,)
+                    "DELETE FROM llm_provider_sources"
+                    " WHERE extension_id = %s AND account_id::text = %s",
+                    (extension_id, account_id),
                 )
             if getattr(bl, "_table_exists", lambda *_args: False)("extension_installs"):
                 cur.execute(
-                    "DELETE FROM extension_installs WHERE extension_id = %s", (extension_id,)
+                    "DELETE FROM extension_installs WHERE extension_id = %s AND account_id::text = %s",
+                    (extension_id, account_id),
                 )
             if getattr(bl, "_table_exists", lambda *_args: False)("extension_releases"):
                 cur.execute(
-                    "DELETE FROM extension_releases WHERE extension_id = %s AND source_kind = %s",
-                    (extension_id, "extension_scan"),
+                    "DELETE FROM extension_releases"
+                    " WHERE extension_id = %s AND source_kind = %s AND account_id::text = %s",
+                    (extension_id, "extension_scan", account_id),
                 )
             cur.execute(
-                "SELECT id FROM extension_bundles WHERE extension_key = %s LIMIT 1",
-                (extension_id,),
+                "SELECT id FROM extension_bundles"
+                " WHERE extension_key = %s AND account_id::text = %s LIMIT 1",
+                (extension_id, account_id),
             )
             row = cur.fetchone()
             if isinstance(row, dict):
@@ -387,8 +405,9 @@ class ExtensionCleanupService:
         with contextlib.suppress(Exception), conn.cursor() as cur:
             if getattr(bl, "_table_exists", lambda *_args: False)("extension_bundles"):
                 cur.execute(
-                    "SELECT 1 FROM extension_bundles WHERE extension_key = %s LIMIT 1",
-                    (extension_id,),
+                    "SELECT 1 FROM extension_bundles"
+                    " WHERE extension_key = %s AND account_id::text = %s LIMIT 1",
+                    (extension_id, _acting_account_id()),
                 )
                 if cur.fetchone():
                     return True
@@ -399,9 +418,10 @@ class ExtensionCleanupService:
                     FROM extension_releases
                     WHERE extension_id = %s
                       AND source_kind = %s
+                      AND account_id::text = %s
                     LIMIT 1
                     """,
-                    (extension_id, "extension_scan"),
+                    (extension_id, "extension_scan", _acting_account_id()),
                 )
                 if cur.fetchone():
                     return True
@@ -409,3 +429,10 @@ class ExtensionCleanupService:
 
 
 __all__ = ["ExtensionCleanupService"]
+
+
+def _acting_account_id() -> str:
+    """The account whose install the lifecycle call changes (ADR 0084 section 12)."""
+    from core.infrastructure.extension_runtime.account_roots import acting_extension_account_id
+
+    return acting_extension_account_id()

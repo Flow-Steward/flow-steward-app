@@ -205,5 +205,6 @@ def test_database_status_reports_the_migration_as_pending_despite_a_stamped_fing
         "20261215130000_place_roles.sql",
         "20261215140000_workflow_places_lock.sql",
         "20261216120000_place_roles_without_extension_details.sql",
+        "20261223180000_extensions_installed_per_account.sql",
     ]
     assert status["needs_upgrade"] is True

@@ -148,7 +148,7 @@ class ExtensionUninstallPersistenceService:
         install_id = str(locked.get("install_id") or target.install_id).strip()
         release_id = str(locked.get("release_id") or target.release_id).strip()
         remove_shared = self._is_last_runtime_install(
-            context.bl, cur, context.extension_id, install_id
+            context.bl, cur, context.extension_id, install_id, account_id=context.account_id
         )
         cleanup_intent, file_notes = self._prepare_bundle_cleanup(
             context, bundle_root, remove_shared
@@ -172,12 +172,20 @@ class ExtensionUninstallPersistenceService:
         )
 
     @staticmethod
-    def _is_last_runtime_install(bl: Any, cur: Any, extension_id: str, install_id: str) -> bool:
+    def _is_last_runtime_install(
+        bl: Any, cur: Any, extension_id: str, install_id: str, *, account_id: str
+    ) -> bool:
+        """Whether the account's files and bundle rows of the extension go too.
+
+        Every account has its own tree and rows (ADR 0084 section 12): another account's
+        install of the same extension keeps nothing of this account's alive.
+        """
         if not getattr(bl, "_table_exists", lambda *_args: False)("extension_installs"):
             return True
         cur.execute(
-            "SELECT 1 FROM extension_installs WHERE extension_id = %s AND install_id <> %s LIMIT 1",
-            (extension_id, install_id),
+            "SELECT 1 FROM extension_installs"
+            " WHERE extension_id = %s AND account_id::text = %s AND install_id <> %s LIMIT 1",
+            (extension_id, str(account_id or ""), install_id),
         )
         return cur.fetchone() is None
 
