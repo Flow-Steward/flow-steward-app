@@ -410,6 +410,10 @@ def test_the_skills_follow_a_request_from_one_system_to_the_next() -> None:
         assert f"| {kind}" in update or f"{kind} |" in update, kind
     assert "`studied_from`" in update and "never the card of the other system" in update
 
+    assert "`standard.manifest`: after an update always send that card too" in " ".join(
+        describe.split()
+    )
+
     author = SKILLS_DIR / "flow-steward-operator" / "skills" / "flow-steward-workflow-authoring"
     text = (author / "SKILL.md").read_text(encoding="utf-8")
     order = (

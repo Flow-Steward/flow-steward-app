@@ -529,7 +529,8 @@ def knowledge_save_draft(
     back and tell the user what changes. A card that explains one workflow, such as why it is
     built that way, names it in workflows and belongs in the base of its project.
     A card that describes a system has a card_key such as entity.booking and its values in
-    standard.fields; knowledge_get with the base_id lists them under system.
+    standard.fields; knowledge_get with the base_id lists them under system. The card of the
+    system itself also takes standard.manifest: what was studied, in which revision and where.
     Cards link to each other through relations: kind is one of relation_kinds of
     knowledge_get, chosen by its meaning and read from this card to the other, and the other
     card is named by card_id, or by a card_key you choose, also within one call. An unknown

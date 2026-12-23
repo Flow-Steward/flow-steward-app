@@ -203,7 +203,9 @@ is new, changed and missing, and publishes nothing by itself.
 2. Run the check with `--json`. It prints the cards as `knowledge_save_draft` takes them: at most
    100 in one call, then the rest into the same draft with `draft_id` and
    `expected_revision`. For a card that is already published, read it with `knowledge_get` and add its
-   `card_id` and its revision as `base_revision`.
+   `card_id` and its revision as `base_revision`. The manifest goes with the system card, as
+   `standard.manifest`: after an update always send that card too, or the base keeps the old
+   revision and the old list of sources.
 3. Give the user the address of the draft. A person reads and publishes it.
 
 If the connection has tools for datasets, the snapshot of the approved dataset is a good source: use
