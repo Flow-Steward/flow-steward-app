@@ -244,12 +244,14 @@ def _meta(row: Mapping[str, Any]) -> dict[str, Any]:
     return dict(meta) if isinstance(meta, Mapping) else {}
 
 
-def _names(value: Any, text: str) -> bool:
+def _names_file(value: Any, artifact_id: str) -> bool:
+    """Whether a file is named in it, by its id or as ``artifact:<id>``, the way a run
+    declares a file it returns."""
     if isinstance(value, Mapping):
-        return any(_names(item, text) for item in value.values())
+        return any(_names_file(item, artifact_id) for item in value.values())
     if isinstance(value, (list, tuple)):
-        return any(_names(item, text) for item in value)
-    return value == text
+        return any(_names_file(item, artifact_id) for item in value)
+    return isinstance(value, str) and value.strip().removeprefix("artifact:") == artifact_id
 
 
 def file_is_open(
@@ -265,7 +267,7 @@ def file_is_open(
     open_parts = [open_outputs(meta.get("workflow_outputs"), view), reviews, waiting]
     if view.start_is_open:
         open_parts += [meta.get("inputs"), meta.get("invocation")]
-    return _names(open_parts, artifact_id)
+    return _names_file(open_parts, artifact_id)
 
 
 #: Fields of a runtime event that say what happened to a run, and not with which data.

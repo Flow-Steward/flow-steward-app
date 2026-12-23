@@ -234,6 +234,10 @@ def test_only_a_declared_file_is_open() -> None:
     row = {"meta": {"workflow_outputs": {"artifacts": {"offer": {"artifact_id": "f-1"}}}}}
     assert file_is_open(row, None, "f-1")
     assert not file_is_open(row, None, "f-2")
+    # A run declares a file it returns as a handle.
+    handle = {"id": "job-1", "meta": {"workflow_outputs": {"artifacts": {"offer": "artifact:f-3"}}}}
+    assert file_is_open(handle, None, "f-3")
+    assert not file_is_open(handle, None, "f-2")
 
 
 # -- the queries of one run ----------------------------------------------------------------

@@ -42,10 +42,11 @@ REVIEW = {"fields": FIELDS, "values": {"price": SHOWN, "margin": SECRET}}
 RESULT = {
     "outputs": {"price": SHOWN, "margin": SECRET},
     "artifacts": {
-        "offer": {"artifact_id": SHOWN_FILE, "filename": "offer.pdf"},
+        # The way a run declares a file, and the way older data names one.
+        "offer": f"artifact:{SHOWN_FILE}",
         "calculation": {"artifact_id": HIDDEN_FILE, "filename": f"{SECRET}.pdf"},
         "photo": {"artifact_id": BOTH_FILE},
-        "source": {"artifact_id": BOTH_FILE},
+        "source": f"artifact:{BOTH_FILE}",
     },
     "interface": {"report_output": "margin"},
 }
