@@ -28,6 +28,7 @@ from core.application.auth.permissions import (
     ALL_PERMISSION_KEYS,
     SYSTEM_ROLE_PERMISSIONS,
 )
+from core.application.auth.place_routes import PLACE_ROUTES
 from core.application.auth.principal import ResolvedPrincipal
 from core.application.auth.request_principal_runtime import roles_intersect
 from core.application.auth.route_permissions import (
@@ -572,6 +573,11 @@ def test_every_permission_the_table_names_is_in_the_catalogue() -> None:
     # middleware checks itself: account.profile.write gates an external sign-in
     # session's writes to its own account (auth_http_runtime), not a route.
     checked_outside_the_table = {"account.profile.write"}
+    # Nor those only a role of a place holds: they lift routes of registry.manage and the
+    # extension catalog (PLACE_ROUTES, ADR 0076 section 8c, "company sections").
+    checked_outside_the_table |= {
+        route.lifted_by for route in PLACE_ROUTES if route.lifted_by != route.permission
+    }
     assert named | checked_outside_the_table >= ALL_PERMISSION_KEYS
 
 
