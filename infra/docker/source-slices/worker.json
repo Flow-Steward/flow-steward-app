@@ -329,6 +329,7 @@
     "core/application/knowledge_base/context.py",
     "core/application/knowledge_base/draft_saving.py",
     "core/application/knowledge_base/drafts.py",
+    "core/application/knowledge_base/file_retention.py",
     "core/application/knowledge_base/file_sources.py",
     "core/application/knowledge_base/files.py",
     "core/application/knowledge_base/following.py",

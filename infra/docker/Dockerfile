@@ -248,6 +248,7 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/application/registry/db_store_connection_mixin.py \
     core/application/registry/db_store_contracts_mixin.py \
     core/application/registry/db_store_dataset_catalog_mixin.py \
+    core/application/registry/db_store_dataset_query_versions_mixin.py \
     core/application/registry/db_store_datasets_mixin.py \
     core/application/registry/db_store_guardrails_mixin.py \
     core/application/registry/db_store_projected_skills_mixin.py \
@@ -290,6 +291,7 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/infrastructure/db/job_error_store.py \
     core/infrastructure/db/job_queries_store.py \
     core/infrastructure/db/job_operator_values_store.py \
+    core/infrastructure/db/job_restriction_store.py \
     core/infrastructure/db/job_review_chain_store.py \
     core/infrastructure/db/job_scope_contract.py \
     core/infrastructure/db/logger_dashboard_rollups_mixin.py \
@@ -344,6 +346,9 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/infrastructure/security/stored_secrets.py \
     core/infrastructure/security/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs core/application/projects/connection_repository.py core/application/projects/connection_config_repository.py core/application/projects/
+COPY --chmod=u=rwX,go=rX --chown=fs:fs core/application/datasets/query_versions.py core/application/datasets/saved_query_errors.py core/application/datasets/
+COPY --chmod=u=rwX,go=rX --chown=fs:fs core/application/secrets/authority.py core/application/secrets/
+COPY --chmod=u=rwX,go=rX --chown=fs:fs core/application/knowledge_base/file_retention.py core/application/knowledge_base/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs core/application/notifications/repository.py core/application/notifications/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs core/application/workflows/workflow_reaction_scope_repository.py core/application/workflows/
 COPY --chmod=u=rwX,go=rX --chown=fs:fs core/infrastructure/db/psycopg_runtime/ core/infrastructure/db/psycopg_runtime/

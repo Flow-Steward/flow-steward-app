@@ -17,6 +17,7 @@ from uuid import uuid4
 from core.application.knowledge_base.access import Action
 from core.application.knowledge_base.bases import actor_of, is_manager, open_base
 from core.application.knowledge_base.draft_saving import arrived_via
+from core.application.knowledge_base.file_retention import UNUSED_DAYS
 from core.application.knowledge_base.file_sources import (
     can_add_versions,
     may_open,
@@ -43,8 +44,6 @@ from core.application.management.staged_attachment_service import (
 
 FILE_PURPOSE = "knowledge_file"
 MAX_FILE_NAME = 255
-#: Days a file that no card ever used is kept.
-UNUSED_DAYS = 30
 LINK_MINUTES = 10
 #: Bytes of a text file that are given together with the link.
 MAX_INLINE_TEXT = 100_000

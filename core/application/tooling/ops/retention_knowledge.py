@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from core.application.knowledge_base.files import UNUSED_DAYS
+from core.application.knowledge_base.file_retention import UNUSED_DAYS
 from core.application.tooling.ops.retention_repository import _table_exists
 
 UNANSWERED_DAYS = 30

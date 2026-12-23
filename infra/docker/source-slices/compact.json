@@ -433,6 +433,7 @@
     "core/application/knowledge_base/drafts.py",
     "core/application/knowledge_base/export.py",
     "core/application/knowledge_base/feedback.py",
+    "core/application/knowledge_base/file_retention.py",
     "core/application/knowledge_base/file_sources.py",
     "core/application/knowledge_base/files.py",
     "core/application/knowledge_base/following.py",
