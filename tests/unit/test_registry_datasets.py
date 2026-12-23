@@ -2655,3 +2655,124 @@ def test_saved_query_write_maps_store_connector_rejection_to_validation_error(mo
     assert response.status_code == 422
     assert response.json()["detail"]["path"] == "query_language"
     assert db.saved_query_writes == []
+
+
+# --- a role that opens the datasets of its places (ADR 0076 §8c) --------------------------
+
+
+def _place_client(
+    db: FakeDatasetDB, monkeypatch, *projects: str, whole_workspace: bool = False
+) -> TestClient:
+    held = frozenset({"datasets.manage", "projects.read"})
+    return _client(
+        db,
+        monkeypatch,
+        scope_context=normalize_scope(
+            tenant_id="tenant-1",
+            account_id="account-1",
+            user_id="user-1",
+            principal_type="viewer",
+            allowed_project_ids=list(projects),
+            permissions=frozenset({"projects.read"}),
+            project_permissions=dict.fromkeys(projects, held),
+            workspace_permissions={"ws-1": held if whole_workspace else frozenset()},
+        ),
+    )
+
+
+def _linked_dataset(*projects: str, **extra) -> dict:
+    return {
+        "dataset_id": "orders",
+        "display_name": "Orders",
+        "workspace_id": "ws-1",
+        "account_id": "account-1",
+        "tenant_id": "tenant-1",
+        "availability_mode": "specific_projects_only",
+        "connector_id": "extension.install_1.warehouse_sql",
+        "connector_kind": "extension",
+        "runtime_kind": "local_extension",
+        "query_language": "sql",
+        "read_only": True,
+        "enabled": True,
+        "metadata_jsonb": {"connection_id": "warehouse-primary"},
+        "project_ids": list(projects),
+        **extra,
+    }
+
+
+def test_a_role_sees_only_the_datasets_of_its_projects(monkeypatch) -> None:
+    db = FakeDatasetDB()
+    db.rows["orders"] = _linked_dataset("3")
+
+    assert [
+        row["dataset_id"]
+        for row in _place_client(db, monkeypatch, "3").get("/api/datasets").json()["datasets"]
+    ] == ["orders"]
+    outside = _place_client(db, monkeypatch, "7")
+    assert outside.get("/api/datasets").json()["datasets"] == []
+    assert outside.get("/api/datasets/orders").status_code == 404
+    assert outside.delete("/api/datasets/orders").status_code == 404
+    assert "orders" in db.rows
+
+
+def test_a_role_links_only_its_own_projects_and_keeps_the_others(monkeypatch) -> None:
+    db = FakeDatasetDB()
+    for project in ("5", "9"):
+        db.projects[project] = {**db.projects["3"], "project_id": project}
+    db.rows["orders"] = _linked_dataset("3", "9")
+    client = _place_client(db, monkeypatch, "3", "5")
+
+    def put(*projects: str):
+        return client.put("/api/datasets/orders/projects", json={"project_ids": list(projects)})
+
+    assert put("3", "8").status_code == 403
+    assert put("9").status_code == 400
+    assert put("5").status_code == 200
+    assert sorted(db.rows["orders"]["project_ids"]) == ["5", "9"]
+
+
+def test_a_role_creates_a_dataset_only_for_one_of_its_projects(monkeypatch) -> None:
+    db = FakeDatasetDB()
+    client = _place_client(db, monkeypatch, "3")
+    body = {
+        "display_name": "Customer Orders",
+        "workspace_id": "ws-1",
+        "availability_mode": "specific_projects_only",
+        "connection_id": "warehouse-primary",
+    }
+
+    assert client.post("/api/datasets", json=body).status_code == 400
+    assert client.post("/api/datasets", json={**body, "project_ids": ["8"]}).status_code == 403
+    assert client.post("/api/datasets", json={**body, "project_ids": ["3"]}).status_code == 200
+
+
+def test_a_dataset_of_a_whole_workspace_needs_the_role_in_that_workspace(monkeypatch) -> None:
+    db = FakeDatasetDB()
+    body = {
+        "display_name": "Customer Orders",
+        "workspace_id": "ws-1",
+        "availability_mode": "all_workspace_projects",
+        "connection_id": "warehouse-primary",
+    }
+
+    assert _place_client(db, monkeypatch, "3").post("/api/datasets", json=body).status_code == 403
+    whole = _place_client(db, monkeypatch, "3", whole_workspace=True)
+    assert whole.post("/api/datasets", json=body).status_code == 200
+    # Nor does a role of one project take it away from the workspace's other projects.
+    narrowed = _place_client(db, monkeypatch, "3").patch(
+        "/api/datasets/customer_orders",
+        json={"availability_mode": "specific_projects_only", "project_ids": ["3"]},
+    )
+    assert narrowed.status_code == 403
+
+
+def test_a_role_never_turns_off_or_deletes_a_dataset_others_use(monkeypatch) -> None:
+    db = FakeDatasetDB()
+    db.rows["orders"] = _linked_dataset("3", "9")
+    client = _place_client(db, monkeypatch, "3")
+
+    assert client.patch("/api/datasets/orders/toggle").status_code == 403
+    assert client.delete("/api/datasets/orders").status_code == 403
+
+    db.rows["orders"]["project_ids"] = ["3"]
+    assert client.delete("/api/datasets/orders").status_code == 200

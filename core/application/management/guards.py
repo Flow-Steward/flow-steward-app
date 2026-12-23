@@ -235,6 +235,20 @@ def require_permission_in_every_project(scope: ScopeContext, permission: str) ->
         raise ServiceForbiddenError(PROJECT_ROLE_REFUSAL_MESSAGE)
 
 
+def holds_in_some_place(scope: ScopeContext | None, permission: str) -> bool:
+    """Whether a person limited to places holds ``permission`` in one of them.
+
+    For a permission that opens a section of the whole company (ADR 0076 section 8c,
+    "company sections"). False for everyone else: their own role decides.
+    """
+    if scope is None or scope.project_permissions is None:
+        return False
+    held = [*scope.project_permissions.values(), *(scope.workspace_permissions or {}).values()]
+    for flows in (scope.workflow_permissions or {}).values():
+        held.extend(flows.values())
+    return any(permission in keys for keys in held)
+
+
 def require_permission_for_optional_project(
     scope: ScopeContext, project_id: Any, permission: str, *, workflow_id: str | None = None
 ) -> None:

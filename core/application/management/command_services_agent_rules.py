@@ -68,14 +68,19 @@ def require_row_writable(row: Any, scope: Any) -> None:
 
     A row without an account is a platform object every account reads and uses
     (ADR 0020, C4c). Reading it is not owning it: changing, disabling or deleting
-    it would change it for every account, so only the installation account may.
+    it would change it for every account, so only the installation account may, and
+    there only an administrator: a role that opens a registry section for the company
+    (ADR 0076 section 8c) changes the company's own objects, never a shared one.
     Call after the row was found visible; an account-owned row is unaffected.
     """
     if not isinstance(row, Mapping) or str(row.get("account_id") or "").strip():
         return
     from core.application.auth.installation_admin import acts_in_installation_account
 
-    if not acts_in_installation_account(scope):
+    permissions = getattr(scope, "permissions", None)
+    if not acts_in_installation_account(scope) or (
+        permissions is not None and "registry.manage" not in permissions
+    ):
         raise ServiceForbiddenError(PLATFORM_OBJECT_WRITE_MESSAGE)
 
 

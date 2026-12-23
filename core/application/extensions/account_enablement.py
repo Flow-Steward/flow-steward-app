@@ -30,6 +30,7 @@ from core.application.management.errors import (
     ServiceUnavailableError,
     ServiceValidationError,
 )
+from core.application.management.guards import holds_in_some_place
 from core.application.management.scope import ScopeContext, normalize_scope
 
 from .lifecycle_ports import require_role
@@ -338,9 +339,12 @@ class ExtensionAccountEnablementService:
         self._get_enablement_store = get_enablement_store
 
     @staticmethod
-    def _admin_scope(scope: ScopeContext | None) -> ScopeContext:
+    def _admin_scope(scope: ScopeContext | None, *, role_may: bool = False) -> ScopeContext:
+        """The caller's scope: an administrator, or with ``role_may`` also a person whose
+        role holds ``extensions.request`` in one of the account's places."""
         resolved = normalize_scope(scope)
-        require_role(resolved, "admin")
+        if not (role_may and holds_in_some_place(resolved, "extensions.request")):
+            require_role(resolved, "admin")
         account_id = _text(resolved.account_id)
         if not account_id:
             raise ServiceForbiddenError("Authentication required")
@@ -387,7 +391,9 @@ class ExtensionAccountEnablementService:
         state: str | None = None,
         settings: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        resolved = self._admin_scope(scope)
+        # Turning on is what a role asks for; turning off and the settings, which touch
+        # what the company already uses, stay the administrator's.
+        resolved = self._admin_scope(scope, role_may=state == ENABLED and settings is None)
         account_id = _text(resolved.account_id)
         normalized_id = _text(extension_id)
         if self._own_install(normalized_id, account_id) is not None:

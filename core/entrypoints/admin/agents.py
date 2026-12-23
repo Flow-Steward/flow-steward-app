@@ -13,7 +13,10 @@ if TYPE_CHECKING:
 
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 
-from core.application.auth.auth_http_place_lift import place_catalogue_lifted
+from core.application.auth.auth_http_place_lift import (
+    place_catalogue_lifted,
+    place_company_lifted,
+)
 from core.application.auth.enforce import require_roles
 from core.application.management import AgentCommandService
 from core.application.management.command_models import AgentMutationResultView
@@ -166,11 +169,12 @@ def list_agents(
     """List all agents — admin role required when auth is enforced.
 
     A person whose role of a place builds workflows (ADR 0076 section 8c) reads the
-    list as the step editor's pick list: identity and naming only.
+    list as the step editor's pick list: identity and naming only. One whose role
+    opens the company's agents (``agents.manage``) reads the list itself.
     """
     auth_user = getattr(request.state, "auth_user", None)
     pick_list = place_catalogue_lifted(request)
-    if auth_user is not None and not pick_list:
+    if auth_user is not None and not pick_list and not place_company_lifted(request):
         # Auth middleware ran and authenticated a user — enforce admin-only access.
         try:
             require_roles(auth_user, {"admin"})

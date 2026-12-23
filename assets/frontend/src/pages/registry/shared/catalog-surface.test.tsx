@@ -15,9 +15,9 @@ import {
   fetchRegistryList,
   toggleRegistryEntity,
 } from "@/pages/registry/shared/api";
-import { useHasCapability } from "@/lib/auth/capabilities";
+import { useChangesRegistry } from "@/lib/auth/company-sections";
 
-vi.mock("@/lib/auth/capabilities", () => ({ useHasCapability: vi.fn() }));
+vi.mock("@/lib/auth/company-sections", () => ({ useChangesRegistry: vi.fn() }));
 
 vi.mock("@/pages/registry/shared/api", () => ({
   createRegistryEntity: vi.fn(),
@@ -39,7 +39,7 @@ const mockedFetchRegistryList = vi.mocked(fetchRegistryList);
 const mockedFetchMcpProjectedToolDeletePlan = vi.mocked(fetchMcpProjectedToolDeletePlan);
 const mockedToggleRegistryEntity = vi.mocked(toggleRegistryEntity);
 const mockedFetchJson = vi.mocked(fetchJson);
-const mockedUseHasCapability = vi.mocked(useHasCapability);
+const mockedUseChangesRegistry = vi.mocked(useChangesRegistry);
 
 type RenderCatalogOptions = {
   locale?: "en" | "lt";
@@ -143,7 +143,7 @@ describe("guardrail Create paused enumeration", () => {
     const agentRows = [{ agent_id: "writer", display_name: "Writer" }];
     const queryKey = ["registry", "guardrail-create-agents", undefined] as const;
     mockedCreateRegistryEntity.mockReset();
-    mockedUseHasCapability.mockReturnValue(true);
+    mockedUseChangesRegistry.mockReturnValue(true);
     mockedFetchRegistryList.mockReset();
     mockedFetchRegistryList.mockImplementation(async (endpoint) =>
       endpoint === "/api/agents?usage=guardrail" ? agentRows : [],
@@ -198,7 +198,7 @@ describe("RegistryCatalogSurface", () => {
   });
 
   beforeEach(() => {
-    mockedUseHasCapability.mockReturnValue(true);
+    mockedUseChangesRegistry.mockReturnValue(true);
     mockedCreateRegistryEntity.mockReset();
     mockedDeleteRegistryEntity.mockReset();
     mockedDeleteMcpProjectedToolConfirmed.mockReset();
@@ -282,7 +282,7 @@ describe("RegistryCatalogSurface", () => {
   });
 
   it("keeps operator-readable catalogs read-only", async () => {
-    mockedUseHasCapability.mockReturnValue(false);
+    mockedUseChangesRegistry.mockReturnValue(false);
     renderCatalogSurface({ createLabel: "Skill", endpoint: "/api/skills" });
 
     expect(screen.queryByRole("button", { name: "+ New Skill" })).not.toBeInTheDocument();
@@ -1019,7 +1019,7 @@ describe("guardrail Create enumeration authority", () => {
   it("retains a selection removed by refetch until explicit removal and blocks cached choices on error", async () => {
     let reads = 0;
     mockedCreateRegistryEntity.mockReset();
-    mockedUseHasCapability.mockReturnValue(true);
+    mockedUseChangesRegistry.mockReturnValue(true);
     mockedFetchRegistryList.mockReset();
     mockedFetchRegistryList.mockImplementation(async (endpoint) => {
       if (endpoint === "/api/agents?usage=guardrail") {
@@ -1053,7 +1053,7 @@ describe("guardrail Create enumeration authority", () => {
 
 describe("registry create id conflict", () => {
   it("shows the visible match of a skill create that conflicts, without asking for an ID", async () => {
-    mockedUseHasCapability.mockReturnValue(true);
+    mockedUseChangesRegistry.mockReturnValue(true);
     mockedCreateRegistryEntity.mockReset();
     mockedFetchRegistryList.mockReset();
     mockedFetchRegistryList.mockResolvedValue([]);

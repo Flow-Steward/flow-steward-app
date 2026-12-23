@@ -6,7 +6,7 @@ import { holdForLoader } from "@/components/shared/loader-clock";
 import { PageLoadingState } from "@/components/shared/page-loading-state";
 import { PagePlaceholder } from "@/components/shared/page-placeholder";
 import { registeredPageComponents } from "@/app/extensions";
-import { RequireAdmin, RequireAuth, RequireCapability, RequireSecretsPage, RequireSettingsPage, RequireWorkflowRegistry } from "@/lib/auth/guards";
+import { RequireAdmin, RequireAuth, RequireCapability, RequireSecretsPage, RequireSection, RequireSettingsPage, RequireWorkflowRegistry } from "@/lib/auth/guards";
 import { RequireWorkflowBuilder } from "@/pages/workflows/shared/require-workflow-builder";
 import { hasCapability } from "@/lib/auth/capabilities";
 import { sessionPermissions } from "@/lib/auth/permissions";
@@ -315,7 +315,7 @@ function AppRoutes() {
           {/* ADR 0066 amendment: an operator replaces secret values (a changed
               mailbox password) without the registry; binding stays the admin's. */}
           <Route path="secrets" element={<RequireSecretsPage><RegistrySecretsPage /></RequireSecretsPage>} />
-          <Route path="extensions" element={<RequireCapability capability="administer_platform"><ExtensionsHubPage /></RequireCapability>} />
+          <Route path="extensions" element={<RequireSection section="extensions"><ExtensionsHubPage /></RequireSection>} />
           <Route path="extensions/:extensionId" element={<ExtensionsHubPage />} />
           <Route path="security" element={<RequireCapability capability="administer_platform"><SettingsSecurityPage /></RequireCapability>} />
           <Route path="security/projects/:projectId" element={<RequireCapability capability="administer_platform"><SettingsSecurityPage /></RequireCapability>} />
@@ -363,20 +363,10 @@ function AppRoutes() {
           <Route path="registry" element={<RequireCapability capability="read_registry"><Outlet /></RequireCapability>}>
             <Route index element={<Navigate replace to="agents" />} />
             <Route path="changelog" element={<RegistryChangelogPage />} />
-            <Route path="agents" element={<RegistryAgentsPage />} />
-            <Route path="agents/:agentId" element={<RegistryAgentsDetailPage />} />
             <Route path="mcp" element={<RegistryMcpPage />} />
             <Route path="mcp/:connectorId" element={<RegistryMcpDetailPage />} />
-            <Route path="tools" element={<RegistryToolsPage />} />
-            <Route path="tools/:toolId" element={<RegistryToolsDetailPage />} />
-            <Route path="skills" element={<RegistrySkillsPage />} />
-            <Route path="skills/:skillId" element={<RegistrySkillsDetailPage />} />
-            <Route path="guardrails" element={<RegistryGuardrailsPage />} />
-            <Route path="guardrails/:guardrailId" element={<RegistryGuardrailsDetailPage />} />
             <Route path="data-connections" element={<RegistryDataConnectionsPage />} />
             <Route path="secrets" element={<RegistrySecretsPage />} />
-            <Route path="datasets" element={<RegistryDatasetsPage />} />
-            <Route path="datasets/:datasetId" element={<RequireCapability capability="administer_platform"><RegistryDatasetsDetailPage /></RequireCapability>} />
             <Route path="workspaces" element={<RegistryWorkspacesPage />} />
             <Route path="workspaces/:workspaceId" element={<RequireCapability capability="administer_platform"><RegistryWorkspacesDetailPage /></RequireCapability>} />
             <Route path="data-contracts" element={<RegistryDataContractsPage />} />
@@ -385,6 +375,28 @@ function AppRoutes() {
             <Route path="fields/:fieldKey" element={<RegistryFieldsDetailPage />} />
             <Route path="published-blocks" element={<RegistryPublishedBlocksPage />} />
             <Route path="published-blocks/:blockKey" element={<RegistryPublishedBlocksDetailPage />} />
+          </Route>
+
+          {/* ADR 0076 §8c: a role of a place may open these sections for the company. */}
+          <Route path="registry/agents" element={<RequireSection section="agents"><Outlet /></RequireSection>}>
+            <Route index element={<RegistryAgentsPage />} />
+            <Route path=":agentId" element={<RegistryAgentsDetailPage />} />
+          </Route>
+          <Route path="registry/tools" element={<RequireSection section="tools"><Outlet /></RequireSection>}>
+            <Route index element={<RegistryToolsPage />} />
+            <Route path=":toolId" element={<RegistryToolsDetailPage />} />
+          </Route>
+          <Route path="registry/skills" element={<RequireSection section="skills"><Outlet /></RequireSection>}>
+            <Route index element={<RegistrySkillsPage />} />
+            <Route path=":skillId" element={<RegistrySkillsDetailPage />} />
+          </Route>
+          <Route path="registry/guardrails" element={<RequireSection section="guardrails"><Outlet /></RequireSection>}>
+            <Route index element={<RegistryGuardrailsPage />} />
+            <Route path=":guardrailId" element={<RegistryGuardrailsDetailPage />} />
+          </Route>
+          <Route path="registry/datasets" element={<RequireSection section="datasets"><Outlet /></RequireSection>}>
+            <Route index element={<RegistryDatasetsPage />} />
+            <Route path=":datasetId" element={<RegistryDatasetsDetailPage />} />
           </Route>
 
           <Route path="registry/workflows" element={<RequireWorkflowRegistry><Outlet /></RequireWorkflowRegistry>}>

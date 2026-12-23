@@ -29,9 +29,10 @@ import {
   datasetGridConfig,
 } from "@/pages/registry/datasets/dataset-grid";
 
-import { fetchWorkspaceProjects, fetchWorkspaces } from "@/pages/registry/workspaces/api";
+import { fetchReachableProjects, fetchWorkspaceProjects, fetchWorkspaces } from "@/pages/registry/workspaces/api";
 
-import { useHasCapability } from "@/lib/auth/capabilities";
+import { useOpensSection } from "@/lib/auth/company-sections";
+import { useHasPermission } from "@/lib/auth/permissions";
 
 import { firstStringFromUnknownValue, isTruthy } from "@/lib/utils/unknown-values";
 
@@ -57,7 +58,8 @@ import {
 
 export function useDatasetsState() {
   const { t } = useI18n();
-  const canAdministerPlatform = useHasCapability("administer_platform");
+  const canChangeDatasets = useOpensSection("datasets");
+  const readsWorkspaces = useHasPermission("workspaces.manage");
   const queryClient = useQueryClient();
   const [createOpen, setCreateOpen] = useState(false);
   const [draft, setDraft] = useState<DatasetDraft>(EMPTY_DRAFT);
@@ -105,7 +107,7 @@ export function useDatasetsState() {
   });
   const workspaceProjectsQuery = useQuery({
     queryKey: ["registry", "workspaces", draft.workspace_id, "datasets", "projects"],
-    queryFn: () => fetchWorkspaceProjects(draft.workspace_id),
+    queryFn: () => (readsWorkspaces ? fetchWorkspaceProjects : fetchReachableProjects)(draft.workspace_id),
     enabled: Boolean(draft.workspace_id),
   });
 
@@ -544,7 +546,7 @@ export function useDatasetsState() {
   );
   return {
     refreshDatasets,
-    canAdministerPlatform,
+    canChangeDatasets,
     openCreate,
     loadError,
     message,

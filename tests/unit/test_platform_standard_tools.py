@@ -126,6 +126,20 @@ def test_a_platform_row_is_changed_only_from_the_installation_account():
     require_row_writable({**_platform_tool(), "account_id": COMPANY}, _admin(COMPANY))
 
 
+def test_a_role_of_the_installation_account_changes_only_its_own_rows():
+    """ADR 0076 §8c: a role opens the company's tools, never the platform's."""
+    role = ScopeContext(
+        account_id=DEFAULT_ACCOUNT_ID,
+        actor_id="ana",
+        principal_type="viewer",
+        permissions=frozenset({"registry.read"}),
+        project_permissions={"project-x": frozenset({"tools.manage"})},
+    )
+    with pytest.raises(ServiceForbiddenError):
+        require_row_writable(_platform_tool(), role)
+    require_row_writable({**_platform_tool(), "account_id": DEFAULT_ACCOUNT_ID}, role)
+
+
 def _tool_service(db) -> ToolCommandService:
     return ToolCommandService(
         get_db=lambda: db,

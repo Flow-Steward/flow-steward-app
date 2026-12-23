@@ -1,3 +1,4 @@
+import { useHasPermission } from "@/lib/auth/permissions";
 import { fallbackContext, type I18nContextValue } from "@/lib/i18n/context";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { useEffect, useMemo, useState } from "react";
@@ -178,10 +179,14 @@ function ChangelogDiffContent({
 }>) {
   const { t } = useI18n();
   const diffLoaderVisible = useLoaderDelay(diffLoading);
+  // Restoring a registry object stays the administrator's; a workflow's history is
+  // shown only to someone its own route already checked (ADR 0076 §8c).
+  const restoresRegistry = useHasPermission("registry.manage");
+  const mayRestore = restoresRegistry || entityType === "workflow";
   return (
     <div className="fs-changelog__drawer-body">
       <p className="fs-changelog__compare">{revisionPresentation.explanation || (previousEntryId ? changelogComparisonLabel(entityType, previousEntry, selectedEntry, previousEntryId, selectedEntryRef || "", t) : t("react.registry.no_previous_revision_available_for_the_selected_entry", "No previous revision available for the selected entry."))}</p>
-      {revisionPresentation.canRestore ? <div className="fs-changelog__restore-bar">
+      {revisionPresentation.canRestore && mayRestore ? <div className="fs-changelog__restore-bar">
         <span className="fs-changelog__restore-note">{restoreDisabledReason || restoreNote || <>{t("react.registry.restore_applies_the_selected_revision_to", "Restore applies the selected revision to")}{" "}{entityType}/{entityId}.</>}</span>
         <Button busy={restoring} busyLabel={t("react.registry.restoring", "Restoring…")} disabled={!selectedEntryRef || Boolean(restoreDisabledReason)} onClick={onRestore} type="button" variant="primary">{t("react.registry.restore_this_revision", "Restore this revision")}</Button>
       </div> : null}

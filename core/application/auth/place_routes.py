@@ -23,7 +23,14 @@ that lifts it (``lifted_by``) and how its place is checked (``kind``):
   never a secret value; it needs ``lifted_by`` held in some place, and the route
   limits what it answers to the person's places.
 
-A test classifies every route of the application against :data:`PLACE_ROUTES`.
+* ``company``: a section of the company's registry (agents, skills, tools,
+  guardrails, datasets) or its extension catalog. These objects belong to the whole
+  company, so ``lifted_by`` held in any place opens the route, and the service holds
+  the request to the company (and datasets to the person's projects).
+
+A route may have several entries; the first one whose ``lifted_by`` the person holds
+decides. A test classifies every route of the application against
+:data:`PLACE_ROUTES`.
 """
 
 from __future__ import annotations
@@ -128,7 +135,169 @@ _WORKFLOW_WRITES = (
     (_DELETE, rf"/triggers/providers/{_SEG}"),
 )
 
+#: Registry sections a role opens for the company: the reads and the changes of each.
+#: Not here: restoring a revision (the administrator's), categories, fields and
+#: contracts' changes, data connections' changes, MCP connectors and published blocks.
+_ID = _SEG
+_SECTION_READS: dict[str, tuple[tuple[str, str], ...]] = {
+    "agents": (
+        (_GET, ""),
+        (_GET, rf"/{_ID}"),
+        (_POST, "/contract-validation/batch"),
+        (
+            _GET,
+            rf"/{_ID}/(?:contract-validation|history|diff|performance|inputs|outputs"
+            r"|own-inputs|own-outputs|effective-io|template-variables|skills|tools"
+            r"|effective-tools)",
+        ),
+        (_GET, rf"/{_ID}/history/{_SEG}"),
+    ),
+    "skills": (
+        (_GET, ""),
+        (_GET, rf"/{_ID}"),
+        (_POST, "/contract-validation/batch"),
+        (_GET, rf"/{_ID}/(?:contract-validation|agents|history|diff|inputs|outputs)"),
+        (_GET, rf"/{_ID}/history/{_SEG}"),
+    ),
+    "tools": (
+        (_GET, ""),
+        (_GET, rf"/{_ID}"),
+        (_GET, rf"/{_ID}/(?:contract-validation|agents|history|diff)"),
+        (_GET, rf"/{_ID}/history/{_SEG}"),
+    ),
+    "guardrails": (
+        (_GET, ""),
+        (_GET, rf"/{_ID}"),
+        (_GET, rf"/{_ID}/(?:history|diff)"),
+        (_GET, rf"/{_ID}/history/{_SEG}"),
+    ),
+    "datasets": (
+        (_GET, ""),
+        (_GET, r"/(?:connectors|query-templates)"),
+        (_GET, rf"/(?!data-connections$){_ID}"),
+        (_GET, rf"/{_ID}/projects"),
+    ),
+}
+_SECTION_CHANGES: dict[str, tuple[tuple[str, str], ...]] = {
+    "agents": (
+        (_POST, ""),
+        (_PUT, rf"/{_ID}"),
+        (_PATCH, rf"/{_ID}"),
+        (_PATCH, rf"/{_ID}/toggle"),
+        (_DELETE, rf"/{_ID}"),
+        (_POST, rf"/{_ID}/(?:clone|generate-output-format|skills|tools)"),
+        (
+            _PUT,
+            rf"/{_ID}/(?:inputs|outputs|own-inputs|own-outputs|relationships|skills/reorder)",
+        ),
+        (_PUT, rf"/{_ID}/skills/{_SEG}/prompt"),
+        (_DELETE, rf"/{_ID}/(?:skills|tools)/{_SEG}"),
+    ),
+    "skills": (
+        (_POST, ""),
+        (_PUT, rf"/{_ID}"),
+        (_PATCH, rf"/{_ID}"),
+        (_PATCH, rf"/{_ID}/toggle"),
+        (_DELETE, rf"/{_ID}"),
+        (_POST, rf"/{_ID}/clone"),
+        (_PUT, rf"/{_ID}/(?:inputs|outputs)"),
+    ),
+    "tools": (
+        (_POST, ""),
+        (_PUT, rf"/{_ID}"),
+        (_PATCH, rf"/{_ID}"),
+        (_PATCH, rf"/{_ID}/toggle"),
+        (_DELETE, rf"/{_ID}"),
+        (_GET, rf"/{_ID}/delete-plan"),
+        (_POST, rf"/{_ID}/(?:delete|clone)"),
+    ),
+    "guardrails": (
+        (_POST, ""),
+        (_PUT, rf"/{_ID}"),
+        (_PATCH, rf"/{_ID}"),
+        (_PATCH, rf"/{_ID}/toggle"),
+        (_DELETE, rf"/{_ID}"),
+        (_PUT, rf"/{_ID}/agents"),
+    ),
+    "datasets": (
+        (_POST, ""),
+        (_PUT, rf"/{_ID}"),
+        (_PATCH, rf"/{_ID}"),
+        (_PATCH, rf"/{_ID}/toggle"),
+        (_DELETE, rf"/{_ID}"),
+        (_PUT, rf"/{_ID}/projects"),
+        (_POST, rf"/data-connections/{_SEG}/introspect"),
+        (_POST, "/query-templates"),
+        (_PUT, rf"/query-templates/{_SEG}"),
+        (_PATCH, rf"/query-templates/{_SEG}/toggle"),
+        (_DELETE, rf"/query-templates/{_SEG}"),
+        (_POST, rf"/query-templates/{_SEG}/(?:validate|preview|infer-output-schema)"),
+    ),
+}
+#: Lists a section's pages choose from or name things by, beside the section itself:
+#: the path, its route permission, the sections that read it and the kind.
+_SECTION_SUPPORT: tuple[tuple[str, str, tuple[str, ...], str], ...] = (
+    (r"/api/catalog-categories", "registry.manage", ("agents", "skills", "tools"), "company"),
+    (r"/api/(?:fields|data-contracts)", "registry.manage", ("agents", "skills"), "company"),
+    (r"/api/(?:skills|tools)", "registry.manage", ("agents",), "company"),
+    (r"/api/model-selection/options", "registry.read", ("agents",), "company"),
+    # Cut to the fields a choice needs, as for the step editor.
+    (r"/api/agents", "registry.manage", ("guardrails",), "catalogue"),
+    (r"/api/datasets/data-connections", "registry.manage", ("datasets",), "catalogue"),
+)
+#: The changelog names an entity by its type; a section reads only its own.
+_CHANGELOG_TYPES = {
+    "agents": "agent",
+    "skills": "skill",
+    "tools": "tool",
+    "guardrails": "guardrail",
+}
+
+
+def _company_routes() -> tuple[PlaceRoute, ...]:
+    """The registry sections and the extension catalog."""
+    routes: list[PlaceRoute] = []
+    for area, reads in _SECTION_READS.items():
+        routes += [
+            _route(method, rf"/api/{area}{suffix}", "registry.manage", f"{area}.manage", "company")
+            for method, suffix in (*reads, *_SECTION_CHANGES[area])
+        ]
+        if area in _CHANGELOG_TYPES:
+            routes.append(
+                _route(
+                    _GET,
+                    rf"/api/changelog/{_CHANGELOG_TYPES[area]}/{_SEG}/(?:history|diff)",
+                    "registry.read",
+                    f"{area}.manage",
+                    "company",
+                )
+            )
+    routes += [
+        _route(_GET, path, permission, f"{area}.manage", kind)
+        for path, permission, areas, kind in _SECTION_SUPPORT
+        for area in areas
+    ]
+    routes += [
+        _route(method, rf"/api/extensions{suffix}", permission, "extensions.request", "company")
+        for method, suffix, permission in (
+            (_GET, "", "registry.read"),
+            (_GET, "/catalog", "extensions.read"),
+            (_GET, "/catalog/(?:updates|availability)", "registry.read"),
+            (_GET, rf"/catalog/{_SEG}/icon", "registry.read"),
+            (_GET, rf"/{_SEG}/icon", "registry.read"),
+            (_GET, "/capabilities/archive-lifecycle", "registry.read"),
+            (_GET, "/install-requests", "extensions.manage"),
+            (_POST, "/install-requests", "extensions.manage"),
+            (_POST, rf"/install-requests/{_SEG}/cancel", "extensions.manage"),
+            (_POST, rf"/{_SEG}/account-enablement/enable", "extensions.manage"),
+        )
+    ]
+    return tuple(routes)
+
+
 PLACE_ROUTES: tuple[PlaceRoute, ...] = (
+    # --- the company's registry sections and extension catalog --------------------------
+    *_company_routes(),
     # --- the work in a project ----------------------------------------------------------
     _route(
         _POST,
@@ -259,16 +428,21 @@ PLACE_ROUTES: tuple[PlaceRoute, ...] = (
 )
 
 
-def place_route(method: str, path: str, permission: str | None) -> PlaceRoute | None:
+def place_route(
+    method: str, path: str, permission: str | None, held: frozenset[str] | None = None
+) -> PlaceRoute | None:
     """The entry for this request and its route permission, or ``None``.
 
-    A path holding ``?`` or ``#`` once decoded never matches.
+    With ``held`` only an entry whose ``lifted_by`` is among them counts. A path
+    holding ``?`` or ``#`` once decoded never matches.
     """
     text = str(path or "")
     if not permission or "?" in text or "#" in text:
         return None
     upper = str(method or "").upper()
     for route in PLACE_ROUTES:
+        if held is not None and route.lifted_by not in held:
+            continue
         if route.method == upper and route.permission == permission and route.pattern.match(text):
             return route
     return None

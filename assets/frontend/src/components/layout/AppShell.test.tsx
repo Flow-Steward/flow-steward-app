@@ -938,11 +938,49 @@ describe("AppShell", () => {
       const sidebar = await screen.findByTestId("app-shell-sidebar");
       const links = within(sidebar).queryAllByRole("link").map((link) => link.getAttribute("href"));
       expect(links).toContain("/registry/workflows");
+      expect(links).toContain("/jobs");
+      expect(links).not.toContain("/extensions");
       for (const adminOnly of ["/registry/agents", "/registry/mcp", "/registry/tools", "/registry/skills", "/registry/guardrails", "/registry/workspaces", "/registry/datasets", "/registry/data-connections", "/registry/secrets", "/monitoring"]) {
         expect(links).not.toContain(adminOnly);
       }
     },
   );
+
+  // ADR 0076 §8c "company sections": what a workflow is built from, as the admin sees it.
+  it("shows a workflow administrator the sections a workflow is built from", async () => {
+    mockAuthenticatedSession({
+      switchAccount: vi.fn(async () => undefined),
+      sessionOverrides: {
+        roles: ["viewer"],
+        user: {
+          id: "7",
+          account_id: "acct-primary",
+          roles: ["viewer"],
+          permissions: permissionsForRoles(["viewer"]),
+          project_permissions: { "project-finance": ["projects.read", "workflows.read", "workflows.manage"] },
+          place_only_permissions: [
+            "workflows.manage", "agents.manage", "skills.manage", "tools.manage",
+            "guardrails.manage", "datasets.manage", "extensions.request",
+          ],
+        },
+      },
+    });
+    mockedUseIsAdmin.mockReturnValue(false);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter><AppShell>content</AppShell></MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const sidebar = await screen.findByTestId("app-shell-sidebar");
+    const links = within(sidebar).queryAllByRole("link").map((link) => link.getAttribute("href"));
+    for (const shown of ["/jobs", "/registry/agents", "/registry/tools", "/registry/skills", "/registry/workflows", "/registry/guardrails", "/registry/datasets", "/extensions"]) {
+      expect(links).toContain(shown);
+    }
+    for (const adminOnly of ["/registry/mcp", "/registry/workspaces", "/registry/data-connections", "/registry/secrets", "/monitoring", "/trash"]) {
+      expect(links).not.toContain(adminOnly);
+    }
+  });
 
   it("keeps the Workflows registry page from a person whose place role does not build workflows", async () => {
     mockAuthenticatedSession({

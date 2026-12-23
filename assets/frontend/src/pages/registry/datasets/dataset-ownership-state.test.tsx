@@ -6,7 +6,8 @@ import * as api from "./api";
 import { useDatasetDetailState } from "./detail/dataset-detail-state";
 import { useDatasetsState } from "./datasets-state";
 
-vi.mock("@/lib/auth/capabilities", () => ({ useHasCapability: () => true }));
+vi.mock("@/lib/auth/company-sections", () => ({ useOpensSection: () => true }));
+vi.mock("@/lib/auth/permissions", () => ({ useHasPermission: () => true }));
 vi.mock("@/pages/registry/workspaces/api", () => ({ fetchWorkspaces: async () => [], fetchWorkspaceProjects: async () => [] }));
 vi.mock("./api", async (original) => ({
   ...await original<typeof api>(),

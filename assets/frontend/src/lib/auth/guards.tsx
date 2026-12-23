@@ -10,6 +10,7 @@ import {
   hasCapability,
   useHasCapability,
 } from "@/lib/auth/capabilities";
+import { type CompanySection, useOpensSection } from "@/lib/auth/company-sections";
 import { sessionPermissions, useHasPermission } from "@/lib/auth/permissions";
 import { sessionAccessKey } from "@/lib/auth/session-state";
 import { useAuth } from "@/lib/auth/useAuth";
@@ -154,6 +155,21 @@ export function RequireWorkflowRegistry({ children }: Readonly<PropsWithChildren
   }
 
   return <>{children}</>;
+}
+
+/**
+ * Gate a registry section or the extension catalog: the administrator, or a person
+ * whose role opens that section for the company (ADR 0076 §8c).
+ */
+export function RequireSection({ section, children }: Readonly<PropsWithChildren<{ section: CompanySection }>>) {
+  const auth = useAuth();
+  const allowed = useOpensSection(section);
+
+  if (auth.status === "loading") {
+    return null;
+  }
+
+  return allowed ? <>{children}</> : <AccessDenied />;
 }
 
 function AccessDenied() {

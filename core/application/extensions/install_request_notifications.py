@@ -4,8 +4,11 @@ When a company asks for an extension, every active administrator of the installa
 account (the only people who may install it) is told: in-app, in the installation
 account, with a link to the requests, and by system email. When the installation
 administrator approves or declines it, every active administrator of the account that
-asked gets the outcome the same way: an approval names the extension that is now
-available, with a link to its page; a decline carries the reason when one was given.
+asked gets the outcome the same way, and so does the person who asked when their role, not
+administration, let them ask (ADR 0076 section 8c). In the installation account, whose
+administrators answer themselves, only that person is told. An approval names the
+extension that is now available, with a link to its page; a decline carries the reason
+when one was given.
 No other account is told.
 
 The in-app notification is written whether or not system email is configured.
@@ -41,6 +44,19 @@ _ADMINS_SQL = f"""
        AND {ACCOUNT_ADMIN_PREDICATE}
      ORDER BY u.username
 """  # nosec B608 - a constant predicate.
+#: The person who asked, while they are active and still belong to the account.
+_REQUESTER_SQL = """
+    SELECT u.username, u.display_name, u.locale, u.id
+      FROM users AS u
+     WHERE CAST(u.id AS TEXT) = %s
+       AND u.deleted_at IS NULL
+       AND u.is_active
+       AND EXISTS (
+           SELECT 1
+             FROM user_account_memberships AS m
+            WHERE m.user_id = u.id
+              AND CAST(m.account_id AS TEXT) = %s)
+"""
 
 
 def _text(value: Any) -> str:
@@ -68,6 +84,20 @@ def account_admins(conn: Any, account_id: str) -> list[AccountAdmin]:
     with transaction_connection(conn) as tx, tx.cursor() as cur:
         cur.execute(_ADMINS_SQL, (_text(account_id),))
         rows = cur.fetchall() or ()
+    return _recipients(rows)
+
+
+def account_requester(conn: Any, account_id: str, user_id: str) -> list[AccountAdmin]:
+    """The person who asked, or nobody when they left the account."""
+    if not _text(account_id) or not _text(user_id):
+        return []
+    with transaction_connection(conn) as tx, tx.cursor() as cur:
+        cur.execute(_REQUESTER_SQL, (_text(user_id), _text(account_id)))
+        rows = cur.fetchall() or ()
+    return _recipients(rows)
+
+
+def _recipients(rows: Any) -> list[AccountAdmin]:
     admins = []
     for row in rows:
         email = _text(_row_value(row, 0, "username"))
@@ -153,12 +183,13 @@ class _AdminNotifier:
         in_app: Mapping[str, Any],
         send_one: Callable[[AccountAdmin], Mapping[str, Any]],
         what: str,
+        told: Callable[[], list[AccountAdmin]] | None = None,
     ) -> dict[str, int]:
         summary = {"recipients": 0, "sent": 0, "failed": 0, "in_app": 0}
         email_available = self.email_available()
         if not email_available and self.write_in_app is None:
             return summary
-        admins = self.list_admins(account_id)
+        admins = self.list_admins(account_id) if told is None else told()
         summary["recipients"] = len(admins)
         if not admins:
             return summary
@@ -203,7 +234,9 @@ class _AdminNotifier:
 
 @dataclass
 class InstallRequestDecisionNotifier(_AdminNotifier):
-    """Tell the asking account's administrators about one decided request."""
+    """Tell the asking account's administrators, and who asked, about one decided request."""
+
+    find_requester: Callable[[str, str], list[AccountAdmin]] | None = None
 
     send_email: Callable[..., Mapping[str, Any]] = _default_send
     extension_url: Callable[[str], str] = extension_page_url
@@ -216,6 +249,7 @@ class InstallRequestDecisionNotifier(_AdminNotifier):
         extension_name: str,
         approved: bool,
         reason: str = "",
+        requested_by: str = "",
     ) -> dict[str, int]:
         name = _text(extension_name) or _text(extension_id)
 
@@ -240,7 +274,19 @@ class InstallRequestDecisionNotifier(_AdminNotifier):
             ),
             send_one=send_one,
             what="Extension install request outcome",
+            told=lambda: self._told(account_id, requested_by),
         )
+
+    def _told(self, account_id: str, requested_by: str) -> list[AccountAdmin]:
+        from core.application.auth.installation_admin import is_installation_account
+
+        admins = [] if is_installation_account(account_id) else self.list_admins(account_id)
+        if self.find_requester is None or not _text(requested_by):
+            return admins
+        known = {admin.user_id for admin in admins if admin.user_id}
+        if _text(requested_by) in known:
+            return admins
+        return [*admins, *self.find_requester(account_id, requested_by)]
 
 
 #: Where the installation administrator answers install requests.
@@ -332,6 +378,16 @@ def _platform_admins(get_logger: Callable[[], Any]) -> Callable[[str], list[Acco
     return _admins
 
 
+def _platform_requester(
+    get_logger: Callable[[], Any],
+) -> Callable[[str, str], list[AccountAdmin]]:
+    def _requester(account_id: str, user_id: str) -> list[AccountAdmin]:
+        conn = getattr(get_logger(), "conn", None)
+        return [] if conn is None else account_requester(conn, account_id, user_id)
+
+    return _requester
+
+
 def _platform_in_app(get_logger: Callable[[], Any]) -> Callable[..., int]:
     def _in_app(**values: Any) -> int:
         from core.application.notifications.in_app import notify
@@ -347,7 +403,9 @@ def _platform_in_app(get_logger: Callable[[], Any]) -> Callable[..., int]:
 def build_decision_notifier(get_logger: Callable[[], Any]) -> InstallRequestDecisionNotifier:
     """The decision notifier on the platform database, as the API composes it."""
     return InstallRequestDecisionNotifier(
-        list_admins=_platform_admins(get_logger), write_in_app=_platform_in_app(get_logger)
+        list_admins=_platform_admins(get_logger),
+        write_in_app=_platform_in_app(get_logger),
+        find_requester=_platform_requester(get_logger),
     )
 
 
@@ -368,6 +426,7 @@ __all__ = [
     "InstallRequestCreatedNotifier",
     "InstallRequestDecisionNotifier",
     "account_admins",
+    "account_requester",
     "build_decision_notifier",
     "build_request_notifier",
     "extension_page_path",

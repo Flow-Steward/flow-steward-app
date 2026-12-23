@@ -231,6 +231,17 @@ export async function restoreWorkspace(workspaceId: string) {
   );
 }
 
+/**
+ * The projects of the workspace the person reaches (`GET /api/projects`), for a role
+ * that may not read the workspace's own project list.
+ */
+export async function fetchReachableProjects(workspaceId: string) {
+  const query = new URLSearchParams({ per_page: "200", workspace_id: workspaceId });
+  const payload = await fetchJson<unknown>(`/api/projects?${query}`);
+  if (!isRecord(payload) || !Array.isArray(payload.projects)) return [];
+  return payload.projects.filter(isRecord);
+}
+
 export async function fetchWorkspaceProjects(workspaceId: string) {
   const payload = await fetchJson<unknown>(`/api/workspaces/${encodeURIComponent(workspaceId)}/projects`);
   if (!isRecord(payload) || !Array.isArray(payload.projects)) return [];

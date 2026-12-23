@@ -230,8 +230,15 @@ it in the product instead of outside it.
   request**. One pending request per account and extension (a partial unique key in
   `extension_install_requests`). An extension the installation already installed is
   not requested: the item offers "Enable for this company", the enablement of
-  section 2. The installation account never requests, so a single-account
-  installation shows no request at all.
+  section 2. The installation administrator installs directly and never requests.
+- **Ask through a role (2026-12-23).** A person whose role holds `extensions.request`
+  in one of their places (ADR 0076 section 8c, "company sections") sees the same
+  catalog and asks the same way for their company; an extension the server already
+  has they turn on for the company, and turning it off, its settings and its health
+  stay an administrator's. Such a person asks in the installation account too, whose
+  administrators install directly; approving that request enables nothing, since that
+  account owns the install. The outcome is also told to the person who asked, and in
+  the installation account only to them.
 - **Answer.** The installation administrator sees **Installation requests** on the
   Extensions page with a count: company, extension, who asked, when and the note.
   **Install** runs the existing catalog install call for that item (the Install
@@ -246,8 +253,8 @@ it in the product instead of outside it.
 - **Rules.** `core/application/extensions/install_requests.py` decides; the routes
   under `/api/extensions/install-requests` (list, create, cancel, approve, decline)
   are controllers and need `extensions.manage` (a token needs `admin:all`). Only an
-  account administrator of the request's account creates, cancels and lists that
-  account's requests; only the installation administrator lists every pending one,
+  account administrator of the request's account, or a role holding
+  `extensions.request` there, creates, cancels and lists that account's requests; only the installation administrator lists every pending one,
   approves and declines. Another account's request is answered as missing. Every
   request, cancellation, approval and decline goes to the action audit trail
   (`extension_install_request_*`, audit category `extensions`).

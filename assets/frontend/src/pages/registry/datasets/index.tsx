@@ -36,7 +36,7 @@ export function RegistryDatasetsPage() {
   const { t } = useI18n();
   const {
     refreshDatasets,
-    canAdministerPlatform,
+    canChangeDatasets,
     openCreate,
     loadError,
     message,
@@ -108,7 +108,7 @@ export function RegistryDatasetsPage() {
             >
               <RefreshCw aria-hidden="true" />
               {t("trash.refresh", "Refresh")}</button>
-            {canAdministerPlatform ? (
+            {canChangeDatasets ? (
               <button className="fs-button primary" onClick={openCreate} type="button">
                 <Plus aria-hidden="true" />
                 {t("react.registry.new_dataset", "New Dataset")}</button>
@@ -181,7 +181,7 @@ export function RegistryDatasetsPage() {
         }
         initialFocusRef={displayNameRef}
         onClose={closeCreate}
-        open={createOpen && canAdministerPlatform}
+        open={createOpen && canChangeDatasets}
         title={t("react.registry.create_dataset", "Create dataset")}
       >
         <form className="fs-dialog-form" id={CREATE_FORM_ID} noValidate onSubmit={handleCreate}>

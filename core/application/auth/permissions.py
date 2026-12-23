@@ -196,6 +196,31 @@ _CATALOGUE: tuple[Permission, ...] = (
         token_scopes=(_ADMIN_ALL,),
         place_level=False,
     ),
+    # What building a workflow needs of the company's registry (ADR 0076 section 8c,
+    # "company sections"). The objects belong to the whole company, so holding one of
+    # these in any place opens that section, its reads and its changes, for the company;
+    # the routes themselves keep ``registry.manage`` for everyone else. A token needs
+    # ``admin:all``, as for them.
+    *(
+        Permission(f"{area}.manage", description, exact_match=True, token_scopes=(_ADMIN_ALL,))
+        for area, description in (
+            ("agents", "See, create, change and delete the company's agents"),
+            ("skills", "See, create, change and delete the company's skills"),
+            ("tools", "See, create, change and delete the company's tools"),
+            ("guardrails", "See, create, change and delete the company's guardrails"),
+            (
+                "datasets",
+                "See, create, change and delete the datasets of the places and their saved queries",
+            ),
+        )
+    ),
+    Permission(
+        "extensions.request",
+        "Read the extension catalog, ask for an extension to be installed and turn on for "
+        "the company one that is already installed",
+        exact_match=True,
+        token_scopes=(_ADMIN_ALL,),
+    ),
     Permission(
         "extensions.manage",
         "Install, configure, enable and remove extensions",

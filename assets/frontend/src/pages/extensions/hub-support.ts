@@ -63,11 +63,11 @@ export function errorMessage(error: unknown, fallback: string): string {
 }
 
 export function extensionDetailBackLink(
-  canAdministerPlatform: boolean,
+  opensExtensions: boolean,
   selectedProjectId: string,
   t: (key: string, defaultText?: string) => string = (_key, defaultText = "") => defaultText,
 ): { label: string; target: string } {
-  if (canAdministerPlatform) {
+  if (opensExtensions) {
     return { label: t("extensions.detail.back_to_extensions", "Back to extensions"), target: "/extensions" };
   }
   if (selectedProjectId) {

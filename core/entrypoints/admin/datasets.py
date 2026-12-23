@@ -86,6 +86,22 @@ from core.entrypoints.admin.datasets_models import (
 from core.entrypoints.admin.datasets_secret_choices import save_error, with_secret_choices
 
 _MESSAGE_WORKSPACE_NOT_FOUND = "Workspace not found"
+#: What a role that opens the datasets reads of a data connection (ADR 0076 §8c): what
+#: choosing one needs, never its settings or the secrets it uses.
+DATA_CONNECTION_PICK_LIST_KEYS = (
+    "connection_id",
+    "display_name",
+    "description",
+    "workspace_id",
+    "workspace_display_name",
+    "source_kind",
+    "environment",
+    "enabled",
+    "health_status",
+    "query_capable",
+    "query_capability_issue",
+    "connector_ref_jsonb",
+)
 #: What the step editor of a role of a place reads of a saved query (ADR 0076 §8c):
 #: its identity and parameters, never its query text.
 QUERY_TEMPLATE_PICK_LIST_KEYS = (
@@ -148,6 +164,62 @@ def _assert_scoped_row(row: dict | None, scope, detail: str) -> dict:
     return row
 
 
+def _limited_to_places(scope) -> bool:
+    """A person whose role opens the datasets of their places (ADR 0076 section 8c)."""
+    return getattr(scope, "project_permissions", None) is not None
+
+
+def _keep_within_places(payload: dict, scope, *, existing: dict | None = None) -> dict:
+    """``payload`` with the projects a person limited to places may link.
+
+    They link and unlink only projects they reach: the dataset's other projects are
+    kept as they are. A dataset for chosen projects must stay in one they reach, or
+    they could no longer see it. One for every project of a workspace is theirs to make
+    or change only with ``datasets.manage`` in that workspace. Everybody else gets
+    ``payload`` unchanged.
+    """
+    if not _limited_to_places(scope):
+        return payload
+    whole = "all_workspace_projects"
+    shared = str(payload.get("availability_mode") or "") == whole
+    if shared or str((existing or {}).get("availability_mode") or "") == whole:
+        workspace_id = str(payload.get("workspace_id") or "").strip()
+        if "datasets.manage" not in (scope.workspace_permissions or {}).get(workspace_id, ()):
+            raise HTTPException(status_code=403, detail="Access denied")
+    if shared:
+        return payload
+    reach = set(scope.allowed_project_ids or ())
+    chosen = _normalize_project_ids(payload.get("project_ids"))
+    before: list[str] = []
+    if (
+        existing is not None
+        and str(existing.get("availability_mode") or "") != "all_workspace_projects"
+    ):
+        before = _normalize_project_ids(existing.get("project_ids"))
+    if any(project_id not in reach and project_id not in before for project_id in chosen):
+        raise HTTPException(status_code=403, detail="Access denied")
+    if not reach & set(chosen):
+        raise HTTPException(
+            status_code=400, detail="Choose at least one of your projects for this dataset"
+        )
+    kept = [project_id for project_id in before if project_id not in reach]
+    return {**payload, "project_ids": list(dict.fromkeys([*chosen, *kept]))}
+
+
+def _refuse_shared_dataset(dataset: dict, scope) -> None:
+    """A person limited to places turns off or deletes only a dataset of their projects,
+    never one that projects outside their places use too."""
+    if not _limited_to_places(scope):
+        return
+    _keep_within_places(dataset, scope, existing=dataset)
+    linked = set(_normalize_project_ids(dataset.get("project_ids")))
+    chosen = str(dataset.get("availability_mode") or "") != "all_workspace_projects"
+    if chosen and linked - set(scope.allowed_project_ids or ()):
+        raise HTTPException(
+            status_code=403, detail="This dataset is also used by projects outside your places"
+        )
+
+
 def _assert_scoped_dataset(db, dataset_id: str, scope) -> dict:
     row = projection_aware_catalog_row(
         db,
@@ -157,7 +229,12 @@ def _assert_scoped_dataset(db, dataset_id: str, scope) -> dict:
         db.get_dataset(dataset_id),
         account_id=scope.account_id,
     )
-    return _assert_scoped_row(row, scope, DATASET_NOT_FOUND_MESSAGE)
+    scoped = _assert_scoped_row(row, scope, DATASET_NOT_FOUND_MESSAGE)
+    if _limited_to_places(scope) and not _dataset_visible_to_project_restricted_scope(
+        scoped, scope
+    ):
+        raise HTTPException(status_code=404, detail=DATASET_NOT_FOUND_MESSAGE)
+    return scoped
 
 
 def _assert_dataset_reachable(db, dataset_id: str, scope) -> dict:
@@ -302,7 +379,15 @@ def list_datasets(
         account_id=scope.account_id,
         enabled_only=enabled_only,
     )
-    datasets = [row for row in datasets if _scope_matches_row(row, scope)]
+    datasets = [
+        row
+        for row in datasets
+        if _scope_matches_row(row, scope)
+        and (
+            not _limited_to_places(scope)
+            or _dataset_visible_to_project_restricted_scope(row, scope)
+        )
+    ]
     return {"datasets": datasets}
 
 
@@ -341,7 +426,11 @@ def list_workspace_data_connections(
     rows = [row for row in rows if _scope_matches_row(row, scope)]
     connector_catalog = _connector_catalog_by_id(db, scope=scope)
     rows = [{**row, **_data_connection_query_capability(row, connector_catalog)} for row in rows]
-    rows = with_secret_choices(db, scope, rows)
+    # A role that opens the datasets chooses a connection by name; it never reads the
+    # connection's settings or which secrets it uses (ADR 0076 section 8c).
+    rows = place_pick_list(
+        request, with_secret_choices(db, scope, rows), DATA_CONNECTION_PICK_LIST_KEYS
+    )
     return {"connections": rows, "count": len(rows)}
 
 
@@ -839,8 +928,11 @@ def update_dataset_project_assignment(
             str(item or "").strip() for item in body.project_ids if str(item or "").strip()
         ],
     }
-    for project_id in payload["project_ids"]:
-        _assert_scoped_project(db, project_id, scope)
+    if _limited_to_places(scope):
+        payload = _keep_within_places(payload, scope, existing=existing)
+    else:
+        for project_id in payload["project_ids"]:
+            _assert_scoped_project(db, project_id, scope)
     payload = _validate_dataset_payload(
         {**payload, "connection_id": _dataset_connection_id(payload)},
         db=db,
@@ -888,7 +980,7 @@ def create_dataset(request: Request, body: DatasetSave):
     if db.get_dataset(dataset_id, include_trashed=True):
         raise HTTPException(status_code=409, detail=f"Dataset '{dataset_id}' already exists")
     payload = _validate_dataset_payload(
-        raw_payload,
+        _keep_within_places(raw_payload, scope),
         db=db,
         connector_catalog=_connector_catalog_by_id(db, scope=scope),
     )
@@ -927,6 +1019,9 @@ def update_dataset(request: Request, dataset_id: str, body: DatasetSave):
             status_code=400,
             detail="workspace_id cannot be changed after dataset creation",
         )
+    if _limited_to_places(scope) and "project_ids" not in body.model_fields_set:
+        payload["project_ids"] = existing.get("project_ids") or []
+    payload = _keep_within_places(payload, scope, existing=existing)
     payload = _validate_dataset_payload(
         payload, db=db, connector_catalog=_connector_catalog_by_id(db, scope=scope)
     )
@@ -969,6 +1064,7 @@ def patch_dataset(request: Request, dataset_id: str, body: DatasetPatch):
         "connection_id": str(updates.get("connection_id") or "").strip()
         or _dataset_connection_id(existing),
     }
+    merged = _keep_within_places(merged, scope, existing=existing)
     payload = _validate_dataset_payload(
         merged, db=db, connector_catalog=_connector_catalog_by_id(db, scope=scope)
     )
@@ -990,7 +1086,8 @@ def patch_dataset(request: Request, dataset_id: str, body: DatasetPatch):
 )
 def toggle_dataset(request: Request, dataset_id: str):
     db = _get_db()
-    _assert_scoped_dataset(db, dataset_id, _request_scope(request))
+    scope = _request_scope(request)
+    _refuse_shared_dataset(_assert_scoped_dataset(db, dataset_id, scope), scope)
     with dataset_mutation_errors():
         enabled = db.toggle_dataset(dataset_id)
     return {"status": "updated", "dataset_id": dataset_id, "enabled": enabled}
@@ -1007,7 +1104,8 @@ def toggle_dataset(request: Request, dataset_id: str):
 )
 def delete_dataset(request: Request, dataset_id: str):
     db = _get_db()
-    _assert_scoped_dataset(db, dataset_id, _request_scope(request))
+    scope = _request_scope(request)
+    _refuse_shared_dataset(_assert_scoped_dataset(db, dataset_id, scope), scope)
     with dataset_mutation_errors():
-        db.delete_dataset(dataset_id, author=_request_scope(request).actor_name)
+        db.delete_dataset(dataset_id, author=scope.actor_name)
     return {"status": "deleted", "dataset_id": dataset_id}

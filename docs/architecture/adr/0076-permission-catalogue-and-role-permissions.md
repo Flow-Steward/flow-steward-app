@@ -458,6 +458,33 @@ through the person's own role (a viewer holds every read but `registry.read`):
   right, notifications with `notify.read` or `notify.dispatch`, the project's secrets
   with `secrets.read`); their sections menu reaches it.
 
+**Company sections (2026-12-23).** Building a workflow needs the agents, skills, tools,
+guardrails and datasets it is made of, and the extensions they come from. Six
+place-level permissions open them: `agents.manage`, `skills.manage`, `tools.manage`,
+`guardrails.manage`, `datasets.manage` and `extensions.request`. They are place level
+only in who may hold them: the objects belong to the whole company, so each one held in
+any place opens its section for the company (`kind` `company`), and a change is seen by
+every project of the company. An administrator who gives such a role accepts that.
+
+- A section covers its list, detail, create, change, enable, clone and delete routes
+  and its history. Restoring a revision, categories, fields and data contracts, data
+  connections, MCP connectors, published blocks, secrets and workspaces stay the
+  administrator's. The lists a section's pages choose from are read with it; a data
+  connection and an agent are then answered as a pick list, never with settings.
+- Platform objects (no account) stay read only to a role, in the installation account
+  too: only its administrator changes what every company uses.
+- Datasets belong to projects, so a role sees and changes those of the projects it
+  reaches, links only such projects, and leaves the dataset's other projects as they
+  are. It turns off or deletes only a dataset no other project uses, and one for every
+  project of a workspace needs `datasets.manage` in that workspace.
+- `extensions.request` reads the extension catalog, asks for an install and turns on
+  for the company an extension the server already has (ADR 0084 section 7). Installing,
+  updating, removing, turning off and settings stay the administrator's.
+- The interface shows Jobs to a person who builds workflows, and each section and
+  Extensions to a person whose role holds its permission, whatever workspace is
+  selected.
+- A token needs `admin:all`, as for `registry.manage`.
+
 **The builder's reads of a place (2026-12-23).** Two reads the builder of a workflow
 within the person's places makes were still refused:
 

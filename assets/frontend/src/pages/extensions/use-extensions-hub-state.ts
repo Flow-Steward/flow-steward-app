@@ -5,6 +5,7 @@ import { useQueryClient, useQuery, useQueries } from "@tanstack/react-query";
 import { useParams, useLocation, useNavigate } from "react-router";
 import { useAuth } from "@/lib/auth/useAuth";
 import { useHasCapability } from "@/lib/auth/capabilities";
+import { useOpensSection } from "@/lib/auth/company-sections";
 import { useHasPermission } from "@/lib/auth/permissions";
 import { useProjectPermissions } from "@/lib/auth/project-permissions";
 import { useLatestSearchParams } from "@/lib/routing/use-latest-search-params";
@@ -132,6 +133,8 @@ export function useExtensionsHubState() {
   // Reads of the registry (the archive capability, OAuth callbacks): the
   // administrator's; a person without registry.read never asks for them.
   const canReadRegistry = useHasPermission("registry.read");
+  // The administrator, or a role that opens the extension catalog (ADR 0076 §8c).
+  const opensExtensions = useOpensSection("extensions");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pendingManifestActionIntentRef = useRef<PendingManifestActionIntent | null>(null);
   const [activeTab, setActiveTab] = useState<"installed" | "marketplace">(
@@ -211,7 +214,7 @@ export function useExtensionsHubState() {
   const archiveLifecycleQuery = useQuery({
     queryKey: ["extensions", "archive-lifecycle-capability"],
     queryFn: fetchExtensionArchiveLifecycleAvailability,
-    enabled: canReadRegistry,
+    enabled: canReadRegistry || opensExtensions,
     refetchOnMount: "always",
   });
   const archiveLifecycleAvailable = archiveLifecycleQuery.isSuccess
@@ -282,7 +285,7 @@ export function useExtensionsHubState() {
   useEffect(() => {
     if (!urlProjectId) setProjectWorkspaceId(workspaceId);
   }, [urlProjectId, workspaceId]);
-  const detailBackLink = extensionDetailBackLink(canAdministerPlatform, selectedProjectId, t);
+  const detailBackLink = extensionDetailBackLink(opensExtensions, selectedProjectId, t);
   const selectedExtension = useMemo(
     () => extensions.find((item) => item.extension_id === extensionId),
     [extensionId, extensions],

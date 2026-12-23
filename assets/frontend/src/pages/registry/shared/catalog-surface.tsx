@@ -59,7 +59,7 @@ import { ignoreAsyncResult } from "@/lib/utils/async";
 import { DsLoader } from "@/components/shared/ds-loader";
 import { useLoaderDelay } from "@/components/shared/use-loader-delay";
 import { Button } from "@/components/ui/button";
-import { useHasCapability } from "@/lib/auth/capabilities";
+import { useChangesRegistry } from "@/lib/auth/company-sections";
 import { AuthContext } from "@/lib/auth/context";
 
 type CatalogPendingAction = "clone" | "create" | "delete" | "delete-plan" | "mcp-delete";
@@ -124,8 +124,8 @@ export function RegistryCatalogSurface({
 }: Readonly<RegistryCatalogSurfaceProps>) {
   const { t } = useI18n();
   const accountId = useContext(AuthContext)?.session?.user?.account_id;
-  const canAdministerPlatform = useHasCapability("administer_platform");
-  const effectiveReadOnly = readOnly || !canAdministerPlatform;
+  const canChange = useChangesRegistry(endpoint);
+  const effectiveReadOnly = readOnly || !canChange;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [createForm, setCreateForm] = useState<EntityForm>(EMPTY_FORM);

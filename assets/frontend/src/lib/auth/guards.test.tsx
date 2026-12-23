@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 
 import { AuthContext, type AuthContextValue } from "@/lib/auth/context";
-import { RequireAdmin, RequireAuth, RequireCapability, RequireSettingsPage } from "@/lib/auth/guards";
+import { RequireAdmin, RequireAuth, RequireCapability, RequireSection, RequireSettingsPage } from "@/lib/auth/guards";
 import { I18nContext, fallbackContext } from "@/lib/i18n/context";
 import { permissionsForRoles } from "@/test/role-permissions";
 
@@ -75,6 +75,28 @@ describe("RequireCapability", () => {
       expect(screen.getByRole("heading", { name: "Access denied" })).toBeInTheDocument();
       expect(screen.queryByText("Registry inventory")).not.toBeInTheDocument();
     }
+  });
+});
+
+describe("RequireSection", () => {
+  // ADR 0076 §8c "company sections": the key held in any place opens only its section.
+  it.each([
+    ["admin", [], "agents", true],
+    ["viewer", ["agents.manage"], "agents", true],
+    ["viewer", ["agents.manage"], "tools", false],
+    ["viewer", ["workflows.manage"], "extensions", false],
+    ["operator", ["extensions.request"], "extensions", true],
+  ] as const)("for %s with %j opens %s: %s", (role, placeOnly, section, allowed) => {
+    const value = authValue(role);
+    value.session!.user!.place_only_permissions = [...placeOnly];
+    render(
+      <AuthContext.Provider value={value}>
+        <MemoryRouter>
+          <RequireSection section={section}><div>Section</div></RequireSection>
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    );
+    expect(Boolean(screen.queryByText("Section"))).toBe(allowed);
   });
 });
 

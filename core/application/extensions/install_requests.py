@@ -5,8 +5,10 @@ administrator installs it (``core.application.auth.installation_admin``). An acc
 administrator of any other account asks for a catalog extension here instead of outside
 the product:
 
-* the account administrator requests it (one pending request per account and
-  extension), may cancel it, and sees the outcome of their account's requests;
+* the account administrator, or a person whose role holds ``extensions.request`` in one
+  of its places (ADR 0076 section 8c), requests it (one pending request per account and
+  extension), may cancel it, and sees the outcome of the account's requests; in the
+  installation account only such a person asks, its administrators install directly;
 * the installation administrator lists every pending request, and either installs the
   extension and approves the request, which enables it for the asking account, or
   declines it with an optional reason.
@@ -52,6 +54,7 @@ from core.application.management.errors import (
     ServiceUnavailableError,
     ServiceValidationError,
 )
+from core.application.management.guards import holds_in_some_place
 from core.application.management.scope import ScopeContext
 from core.infrastructure.db.db_pool import transaction_connection
 from core.infrastructure.extension_runtime.package_identity import CANONICAL_EXTENSION_ID_RE
@@ -77,6 +80,9 @@ ALREADY_REQUESTED_CODE = "extension_install_already_requested"
 NOT_INSTALLED_CODE = "extension_not_installed"
 NOT_PENDING_CODE = "extension_install_request_not_pending"
 INSTALLATION_ACCOUNT_CODE = "extension_install_request_installation_account"
+
+#: The place-level permission that lets a role ask (ADR 0076 section 8c).
+REQUEST_PERMISSION = "extensions.request"
 
 _AUDIT_TASK = "extension_install_requests"
 
@@ -389,13 +395,18 @@ def _admin_scope(scope: Any) -> bool:
 
 
 def can_request_extension_installs(scope: Any) -> bool:
-    """Whether the caller is an account administrator of a company account.
+    """Whether the caller asks for an install instead of installing.
 
-    Only they request installation; the installation administrator installs directly,
-    so a single-account installation (only the installation account) never offers it.
+    An administrator of a company account, or, in any account, a person whose role
+    holds ``extensions.request`` in one of its places. The installation administrator
+    installs directly.
     """
     account_id = _text(getattr(scope, "account_id", "")) if scope is not None else ""
-    return bool(account_id) and not is_installation_account(account_id) and _admin_scope(scope)
+    if not account_id:
+        return False
+    if _admin_scope(scope):
+        return not is_installation_account(account_id)
+    return holds_in_some_place(scope, REQUEST_PERMISSION)
 
 
 def _bounded(value: Any, *, limit: int, label: str) -> str:
@@ -467,9 +478,14 @@ class ExtensionInstallRequestService:
     # --- who may do what --------------------------------------------------------------
 
     @staticmethod
-    def _account_admin(scope: ScopeContext | None) -> ScopeContext:
+    def _requester(scope: ScopeContext | None) -> ScopeContext:
+        if scope is not None and can_request_extension_installs(scope):
+            return scope
         if scope is None or not _text(scope.account_id) or not _admin_scope(scope):
-            raise ServiceForbiddenError("Only an account administrator can do this")
+            raise ServiceForbiddenError(
+                "Only an account administrator, or a person whose role allows asking for"
+                " extensions, can do this"
+            )
         if is_installation_account(scope.account_id):
             raise ServiceValidationError(
                 "The installation administrator installs extensions directly",
@@ -509,7 +525,8 @@ class ExtensionInstallRequestService:
         return name or _text(row.extension_name) or row.extension_id
 
     def _notify(self, row: ExtensionInstallRequest) -> None:
-        """Tell the asking account's administrators; a failure leaves the decision."""
+        """Tell the asking account's administrators and who asked; a failure leaves the
+        decision."""
         if self._notify_decision is None:
             return
         try:
@@ -519,6 +536,7 @@ class ExtensionInstallRequestService:
                 extension_name=self._display_name(row),
                 approved=row.status == APPROVED,
                 reason=row.decline_reason,
+                requested_by=row.requested_by,
             )
         except Exception as exc:
             logger.warning(
@@ -563,12 +581,12 @@ class ExtensionInstallRequestService:
             raise self._answered()
         return row
 
-    # --- the account administrator ----------------------------------------------------
+    # --- the account that asks --------------------------------------------------------
 
     def create(
         self, extension_id: Any, *, note: Any = "", scope: ScopeContext | None
     ) -> dict[str, Any]:
-        resolved = self._account_admin(scope)
+        resolved = self._requester(scope)
         account_id = _text(resolved.account_id)
         normalized_id = _text(extension_id)
         if not CANONICAL_EXTENSION_ID_RE.fullmatch(normalized_id):
@@ -577,7 +595,10 @@ class ExtensionInstallRequestService:
         install = self._installation_install(normalized_id)
         if install is not None:
             message = (
-                "This extension is already installed on this server; enable it for your company"
+                "This extension is already installed; an administrator turns it on or off"
+                if is_installation_account(account_id)
+                else "This extension is already installed on this server; enable it for your"
+                " company"
             )
             raise ServiceConflictError(
                 message, payload={"error": message, "code": ALREADY_INSTALLED_CODE}
@@ -603,7 +624,7 @@ class ExtensionInstallRequestService:
         return row.view()
 
     def cancel(self, request_id: Any, *, scope: ScopeContext | None) -> dict[str, Any]:
-        resolved = self._account_admin(scope)
+        resolved = self._requester(scope)
         store = self._get_store()
         row = store.get(_text(request_id))
         # Another account's request is answered exactly like a missing one.
@@ -624,7 +645,7 @@ class ExtensionInstallRequestService:
         if scope is not None and is_installation_admin(scope):
             rows = self._get_store().list_pending()
             return {"scope": "installation", "items": [row.view() for row in rows]}
-        resolved = self._account_admin(scope)
+        resolved = self._requester(scope)
         rows = self._get_store().list_for_account(_text(resolved.account_id))
         return {"scope": "account", "items": [row.view() for row in rows]}
 
@@ -646,6 +667,9 @@ class ExtensionInstallRequestService:
                 raise ServiceConflictError(
                     message, payload={"error": message, "code": NOT_INSTALLED_CODE}
                 )
+            if is_installation_account(row.account_id):
+                # The installation account owns the install: nothing to enable for it.
+                return
             self._get_enablement_service().enable_on_request(
                 row.extension_id, account_id=row.account_id, scope=resolved
             )

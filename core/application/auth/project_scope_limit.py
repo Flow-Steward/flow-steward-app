@@ -441,8 +441,8 @@ def place_only_route_allowed(
     """
     if places is None:
         return None
-    route = place_route(method, path, permission)
-    if route is None or route.lifted_by not in places.place_only_permissions:
+    route = place_route(method, path, permission, places.place_only_permissions)
+    if route is None:
         return None
     if route.kind == "project" and project_id_from_path(str(path or "")) is None:
         return None

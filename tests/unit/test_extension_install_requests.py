@@ -424,3 +424,85 @@ def test_enable_on_request_is_the_installation_admins_only(world) -> None:
         EXTENSION, account_id=ACCOUNT_B, scope=_scope(INSTALLATION_ACCOUNT_ID)
     )
     assert enabled["enabled"] is True
+
+
+# --- a role that opens the extension catalog (ADR 0076 §8c, "company sections") ------------
+
+
+def _role(account_id: str, *permissions: str, **extra: Any) -> ScopeContext:
+    """A person limited to places whose role in one of them holds ``permissions``."""
+    return _scope(
+        account_id,
+        "viewer",
+        user_id=USER_A,
+        permissions=frozenset({"registry.read"}),
+        project_permissions={"project-x": frozenset(permissions)},
+        **extra,
+    )
+
+
+def test_a_role_that_opens_the_catalog_requests_lists_and_cancels(world) -> None:
+    service = world["service"]
+    role = _role(ACCOUNT_A, "extensions.request")
+
+    created = service.create(EXTENSION, scope=role)
+
+    assert can_request_extension_installs(role) is True
+    assert created["requested_by"] == USER_A
+    assert service.list_requests(scope=role)["scope"] == "account"
+    assert service.cancel(created["id"], scope=role)["status"] == "cancelled"
+
+
+def test_a_role_never_answers_a_request(world) -> None:
+    service = world["service"]
+    for account in (ACCOUNT_A, INSTALLATION_ACCOUNT_ID):
+        role = _role(account, "extensions.request")
+        request = service.create(EXTENSION, scope=role)
+        with pytest.raises(ServiceForbiddenError):
+            service.approve(request["id"], scope=role)
+        with pytest.raises(ServiceForbiddenError):
+            service.decline(request["id"], scope=role)
+
+
+def test_a_role_without_the_permission_requests_nothing(world) -> None:
+    role = _role(ACCOUNT_A, "extensions.use", "workflows.manage")
+
+    assert can_request_extension_installs(role) is False
+    with pytest.raises(ServiceForbiddenError):
+        world["service"].create(EXTENSION, scope=role)
+
+
+def test_a_role_of_the_installation_account_asks_and_the_install_answers_it(world) -> None:
+    service = world["service"]
+    role = _role(INSTALLATION_ACCOUNT_ID, "extensions.request")
+    request = service.create(EXTENSION, scope=role)
+    _install(world)
+
+    approved = service.approve(request["id"], scope=_scope(INSTALLATION_ACCOUNT_ID))
+
+    # The installation account owns the install; there is nothing to enable for it.
+    assert approved["status"] == "approved"
+    assert (
+        world["installs"].account_enablements.get(
+            account_id=INSTALLATION_ACCOUNT_ID, extension_id=EXTENSION
+        )
+        is None
+    )
+
+
+def test_a_role_turns_an_installed_extension_on_for_its_company_but_not_off(world) -> None:
+    _install(world)
+    enablement = ExtensionAccountEnablementService(
+        get_install_store=lambda: world["installs"],
+        get_enablement_store=lambda: world["installs"].account_enablements,
+    )
+    role = _role(ACCOUNT_A, "extensions.request")
+
+    enablement.enable(EXTENSION, scope=role)
+
+    row = world["installs"].account_enablements.get(account_id=ACCOUNT_A, extension_id=EXTENSION)
+    assert row is not None and row.enabled
+    with pytest.raises(ServiceForbiddenError):
+        enablement.disable(EXTENSION, scope=role)
+    with pytest.raises(ServiceForbiddenError):
+        enablement.enable(EXTENSION, scope=_role(ACCOUNT_B, "extensions.use"))

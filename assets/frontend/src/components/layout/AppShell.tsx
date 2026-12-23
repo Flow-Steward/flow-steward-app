@@ -26,6 +26,7 @@ import { useLocation, useNavigate } from "react-router";
 import { useAuth } from "@/lib/auth/useAuth";
 import { hasCapability } from "@/lib/auth/capabilities";
 import { sessionPermissions } from "@/lib/auth/permissions";
+import { type CompanySection, sessionOpensSection } from "@/lib/auth/company-sections";
 import { sessionProjectPermissions } from "@/lib/auth/project-permissions";
 import { sessionBuildsWorkflowsInPlaces } from "@/lib/auth/workflow-authoring";
 import { fetchJson } from "@/lib/http/client";
@@ -554,17 +555,43 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
     .filter((section): section is NavSection => section !== null)
     .filter((section) => section.items.length > 0);
   // ADR 0076 §8c: a person who builds the workflows of their places through a role
-  // of a place gets the Workflows page of the registry, and no other registry page.
-  const placeWorkflowSection = useMemo<NavSection | null>(
+  // of a place gets Jobs and the Workflows page of the registry; every other registry
+  // section shows when their role opens it for the company.
+  const buildsWorkflows = useMemo(
+    () => sessionBuildsWorkflowsInPlaces(auth.session, selectedWorkspaceId),
+    [auth.session, selectedWorkspaceId],
+  );
+  const placeJobsSection = useMemo<NavSection | null>(
     () =>
-      sessionBuildsWorkflowsInPlaces(auth.session, selectedWorkspaceId)
+      buildsWorkflows
         ? {
-            key: "registry",
-            label: t("shell.nav.registry", "Registry"),
-            items: [{ key: "registry_workflows", to: "/registry/workflows", label: t("shell.nav.workflows", "Workflows"), icon: Workflow }],
+            key: "main",
+            label: t("shell.nav.main", "Main"),
+            items: [{ key: "jobs", to: "/jobs", label: t("shell.nav.jobs", "Jobs"), icon: Network }],
           }
         : null,
-    [auth.session, selectedWorkspaceId, t],
+    [buildsWorkflows, t],
+  );
+  const placeRegistrySection = useMemo<NavSection | null>(() => {
+    const opens = (section: CompanySection) => sessionOpensSection(auth.session, section);
+    const items = [
+      ...(opens("agents") ? [{ key: "registry_agents", to: "/registry/agents", label: t("shell.nav.agents", "Agents"), icon: Bot }] : []),
+      ...(opens("tools") ? [{ key: "registry_tools", to: "/registry/tools", label: t("shell.nav.tools", "Tools"), icon: Wrench }] : []),
+      ...(opens("skills") ? [{ key: "registry_skills", to: "/registry/skills", label: t("shell.nav.skills", "Skills"), icon: Waypoints }] : []),
+      ...(buildsWorkflows ? [{ key: "registry_workflows", to: "/registry/workflows", label: t("shell.nav.workflows", "Workflows"), icon: Workflow }] : []),
+      ...(opens("guardrails") ? [{ key: "registry_guardrails", to: "/registry/guardrails", label: t("shell.nav.guardrails", "Guardrails"), icon: ShieldCheck }] : []),
+      ...(opens("datasets") ? [{ key: "registry_datasets", to: "/registry/datasets", label: t("shell.nav.datasets", "Datasets"), icon: Database }] : []),
+    ];
+    return items.length ? { key: "registry", label: t("shell.nav.registry", "Registry"), items } : null;
+  }, [auth.session, buildsWorkflows, t]);
+  const placeSystemItems = useMemo(
+    () => [
+      ...(sessionOpensSection(auth.session, "extensions")
+        ? [{ key: "extensions", to: "/extensions", label: t("shell.nav.extensions", "Extensions"), icon: FileCode2 }]
+        : []),
+      ...injectedSystem,
+    ],
+    [auth.session, injectedSystem, t],
   );
   // An operator also replaces secret values (a changed mailbox password); a person
   // with secrets.read alone reads the names of the stored secrets.
@@ -598,17 +625,18 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
                 };
               },
             }),
-            ...(placeWorkflowSection ? [placeWorkflowSection] : []),
+            ...(placeJobsSection ? [placeJobsSection] : []),
+            ...(placeRegistrySection ? [placeRegistrySection] : []),
             ...(operatorSettingsSection ? [operatorSettingsSection] : []),
-            ...(injectedSystem.length ? [{
+            ...(placeSystemItems.length ? [{
               key: "system",
               label: t("shell.nav.system", "System"),
-              items: dedupeEntries(injectedSystem),
+              items: dedupeEntries(placeSystemItems),
             }] : []),
             ...injectedSections,
           ]
         : adminSidebarSections,
-    [sectionsView, sectionNavigationQuery.data, t, placeWorkflowSection, operatorSettingsSection, injectedSystem, injectedSections, adminSidebarSections, auth.session],
+    [sectionsView, sectionNavigationQuery.data, t, placeJobsSection, placeRegistrySection, operatorSettingsSection, placeSystemItems, injectedSections, adminSidebarSections, auth.session],
   );
   const routeLabels = useMemo(
     () => {

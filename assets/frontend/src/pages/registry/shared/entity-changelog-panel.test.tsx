@@ -12,6 +12,9 @@ vi.mock("@/pages/registry/changelog/api", () => ({
   restoreChangelogEntry: vi.fn(async () => ({ ok: true })),
 }));
 
+const mayRestore = vi.hoisted(() => ({ value: true }));
+vi.mock("@/lib/auth/permissions", () => ({ useHasPermission: () => mayRestore.value }));
+
 function renderPanel(
   rows: Array<Record<string, unknown>>,
   props: Partial<Parameters<typeof RegistryEntityChangelogPanel>[0]> = {},
@@ -88,6 +91,18 @@ describe("RegistryEntityChangelogPanel", () => {
     expect(secondEntryButton).toHaveAttribute("aria-current", "true");
     expect(screen.getByRole("heading", { name: /Revision diff/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Restore this revision/i })).toBeEnabled();
+  });
+
+  // ADR 0076 §8c: a role that opens the section reads the history; restoring is the admin's.
+  it("offers Restore of a registry object only to who manages the registry", () => {
+    mayRestore.value = false;
+    try {
+      renderPanel([{ entry_id: 123, action: "update", revision_kind: "content", author: "admin", created_at: "2026-04-17T04:00:00Z" }]);
+      fireEvent.click(screen.getByRole("button", { name: /Entry #123/i }));
+      expect(screen.queryByRole("button", { name: /Restore this revision/i })).not.toBeInTheDocument();
+    } finally {
+      mayRestore.value = true;
+    }
   });
 
   it("restores a revision only after the accessible application dialog is confirmed", async () => {

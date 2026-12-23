@@ -447,3 +447,37 @@ def test_the_request_email_names_the_company_and_the_note() -> None:
     assert subject == "company D asks to install CRM sync"
     assert "Ana of company D asks to install CRM sync." in body
     assert "Note: please" in body
+
+
+# --- a person whose role let them ask (ADR 0076 §8c) --------------------------------------
+
+_ASKED = AccountAdmin(email="dan@a.example", display_name="Dan", user_id=USER_A)
+
+
+def _decide(mailer: _Mailer, account_id: str, requested_by: str) -> list[str]:
+    notifier = mailer.notifier()
+    notifier.find_requester = lambda _account, user: [_ASKED] if user == USER_A else []
+    notifier(
+        account_id=account_id,
+        extension_id=EXTENSION,
+        extension_name="CRM sync",
+        approved=True,
+        requested_by=requested_by,
+    )
+    return [mail["recipient"] for mail in mailer.sent]
+
+
+def test_who_asked_is_told_beside_the_administrators() -> None:
+    assert _decide(_Mailer(), ACCOUNT_A, USER_A) == [
+        "ana@a.example",
+        "bob@a.example",
+        "dan@a.example",
+    ]
+
+
+def test_an_administrator_who_asked_is_told_once() -> None:
+    assert _decide(_Mailer(), ACCOUNT_A, ANA) == ["ana@a.example", "bob@a.example"]
+
+
+def test_in_the_installation_account_only_who_asked_is_told() -> None:
+    assert _decide(_Mailer(), INSTALLATION_ACCOUNT_ID, USER_A) == ["dan@a.example"]

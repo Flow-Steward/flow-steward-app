@@ -14,9 +14,10 @@ import {
 } from "@/pages/registry/datasets/api";
 import { RegistryDatasetsPage } from "@/pages/registry/datasets";
 import { fetchWorkspaceProjects, fetchWorkspaces } from "@/pages/registry/workspaces/api";
-import { useHasCapability } from "@/lib/auth/capabilities";
+import { useOpensSection } from "@/lib/auth/company-sections";
 
-vi.mock("@/lib/auth/capabilities", () => ({ useHasCapability: vi.fn() }));
+vi.mock("@/lib/auth/company-sections", () => ({ useOpensSection: vi.fn() }));
+vi.mock("@/lib/auth/permissions", () => ({ useHasPermission: () => true }));
 
 vi.mock("@/pages/registry/datasets/api", () => ({
   createDataset: vi.fn(),
@@ -41,7 +42,7 @@ const mockedFetchDatasets = vi.mocked(fetchDatasets);
 const mockedIntrospectDataConnection = vi.mocked(introspectDataConnection);
 const mockedFetchWorkspaceProjects = vi.mocked(fetchWorkspaceProjects);
 const mockedFetchWorkspaces = vi.mocked(fetchWorkspaces);
-const mockedUseHasCapability = vi.mocked(useHasCapability);
+const mockedUseOpensSection = vi.mocked(useOpensSection);
 
 /** Two rows that differ in every dimension the toolbar can filter on. */
 const DATASET_ROWS = [
@@ -97,7 +98,7 @@ function renderPage(locale: "en" | "lt" = "en") {
 
 describe("RegistryDatasetsPage", () => {
   beforeEach(() => {
-    mockedUseHasCapability.mockReturnValue(true);
+    mockedUseOpensSection.mockReturnValue(true);
     mockedCreateDataset.mockReset();
     mockedDeleteDataset.mockReset();
     mockedFetchDataConnections.mockReset();
@@ -162,7 +163,7 @@ describe("RegistryDatasetsPage", () => {
   });
 
   it("keeps an operator dataset catalog read-only", async () => {
-    mockedUseHasCapability.mockReturnValue(false);
+    mockedUseOpensSection.mockReturnValue(false);
     renderPage();
 
     expect(screen.queryByRole("button", { name: "New Dataset" })).not.toBeInTheDocument();

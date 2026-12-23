@@ -9,6 +9,7 @@ and the migration. The scenarios on a real database are in
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -110,6 +111,9 @@ def test_only_the_work_in_a_place_and_its_reads_are_place_level() -> None:
         "reports.write",
         "notify.dispatch",
         "extensions.use",
+        # The company sections a workflow is built from, and its extension catalog.
+        "extensions.request",
+        *COMPANY_SECTION_KEYS,
         "workflows.manage",
         "secrets.project.manage",
     } == PLACE_LEVEL_PERMISSION_KEYS
@@ -719,9 +723,7 @@ def _operator_with_company_admin(*, project_grant: bool):
             {"role_key": OPERATE, "project_id": PROJECT_X, "project_workspace_id": WORKSPACE}
         )
     builder.fold_account_role([WORKSPACE])
-    limit = builder.build(
-        {WORKSPACE: {PROJECT_X: WORKSPACE}}, {OPERATE: WORKFLOW_ADMINISTRATOR}
-    )
+    limit = builder.build({WORKSPACE: {PROJECT_X: WORKSPACE}}, {OPERATE: WORKFLOW_ADMINISTRATOR})
     return scoped_places(
         OPERATOR_PERMISSIONS, limit, STORED, place_role_cap=PLACE_LEVEL_PERMISSION_KEYS
     )
@@ -734,9 +736,7 @@ def test_create_reads_and_the_bootstrap_follow_the_narrowest_grant(project_grant
     places = _operator_with_company_admin(project_grant=project_grant)
     # The bootstrap's per-project keys are the same function the checks read.
     assert ("workflows.manage" in places.project_permissions[PROJECT_X]) is project_grant
-    assert _user_summary_places(places)[PROJECT_X] == sorted(
-        places.project_permissions[PROJECT_X]
-    )
+    assert _user_summary_places(places)[PROJECT_X] == sorted(places.project_permissions[PROJECT_X])
 
     created = place_only_route_allowed("POST", "/api/workflows", "workflows.manage", places)
     if not project_grant:
@@ -958,6 +958,14 @@ def test_a_token_scope_never_stands_in_for_a_role_its_owner_lacks() -> None:
 # --- every route of the application is classified -------------------------------------------
 
 _W = "/api/workflows/{workflow_id}"
+#: The keys that open a section of the company's registry (ADR 0076 §8c).
+COMPANY_SECTION_KEYS = {
+    "agents.manage",
+    "skills.manage",
+    "tools.manage",
+    "guardrails.manage",
+    "datasets.manage",
+}
 #: Every route a role of a place may lift, with the permission that lifts it and how its
 #: place is checked. A route not listed keeps the refusal of the person's own role; a new
 #: route a place role could lift fails this test until it is reviewed and listed here.
@@ -1092,9 +1100,153 @@ PLACE_SAFE_ROUTES: dict[tuple[str, str], tuple[str, str]] = {
     # A test run the editor started; the route checks its workflow.
     ("GET", "/api/workflows/test-runs/{thread_id}"): ("workflows.manage", "catalogue"),
     # Pick lists of the step editor, cut to the fields a choice needs.
-    ("GET", "/api/agents"): ("workflows.manage", "catalogue"),
     ("GET", "/api/published-blocks"): ("workflows.manage", "catalogue"),
-    ("GET", "/api/datasets/query-templates"): ("workflows.manage", "catalogue"),
+    # The sections of the company's registry and its extension catalog.
+    **dict.fromkeys(
+        (
+            ("GET", "/api/agents"),
+            ("POST", "/api/agents"),
+            ("POST", "/api/agents/contract-validation/batch"),
+            ("DELETE", "/api/agents/{agent_id}"),
+            ("GET", "/api/agents/{agent_id}"),
+            ("PATCH", "/api/agents/{agent_id}"),
+            ("PUT", "/api/agents/{agent_id}"),
+            ("POST", "/api/agents/{agent_id}/clone"),
+            ("GET", "/api/agents/{agent_id}/contract-validation"),
+            ("GET", "/api/agents/{agent_id}/diff"),
+            ("GET", "/api/agents/{agent_id}/effective-io"),
+            ("GET", "/api/agents/{agent_id}/effective-tools"),
+            ("POST", "/api/agents/{agent_id}/generate-output-format"),
+            ("GET", "/api/agents/{agent_id}/history"),
+            ("GET", "/api/agents/{agent_id}/history/{revision}"),
+            ("GET", "/api/agents/{agent_id}/inputs"),
+            ("PUT", "/api/agents/{agent_id}/inputs"),
+            ("GET", "/api/agents/{agent_id}/outputs"),
+            ("PUT", "/api/agents/{agent_id}/outputs"),
+            ("GET", "/api/agents/{agent_id}/own-inputs"),
+            ("PUT", "/api/agents/{agent_id}/own-inputs"),
+            ("GET", "/api/agents/{agent_id}/own-outputs"),
+            ("PUT", "/api/agents/{agent_id}/own-outputs"),
+            ("GET", "/api/agents/{agent_id}/performance"),
+            ("PUT", "/api/agents/{agent_id}/relationships"),
+            ("GET", "/api/agents/{agent_id}/skills"),
+            ("POST", "/api/agents/{agent_id}/skills"),
+            ("PUT", "/api/agents/{agent_id}/skills/reorder"),
+            ("DELETE", "/api/agents/{agent_id}/skills/{skill_id}"),
+            ("PUT", "/api/agents/{agent_id}/skills/{skill_id}/prompt"),
+            ("GET", "/api/agents/{agent_id}/template-variables"),
+            ("PATCH", "/api/agents/{agent_id}/toggle"),
+            ("GET", "/api/agents/{agent_id}/tools"),
+            ("POST", "/api/agents/{agent_id}/tools"),
+            ("DELETE", "/api/agents/{agent_id}/tools/{tool_id}"),
+            ("GET", "/api/catalog-categories"),
+            ("GET", "/api/data-contracts"),
+            ("GET", "/api/fields"),
+            ("GET", "/api/model-selection/options"),
+        ),
+        ("agents.manage", "company"),
+    ),
+    **dict.fromkeys((("GET", "/api/datasets/data-connections"),), ("datasets.manage", "catalogue")),
+    **dict.fromkeys(
+        (
+            ("GET", "/api/datasets"),
+            ("POST", "/api/datasets"),
+            ("GET", "/api/datasets/connectors"),
+            ("POST", "/api/datasets/data-connections/{connection_id}/introspect"),
+            ("GET", "/api/datasets/query-templates"),
+            ("POST", "/api/datasets/query-templates"),
+            ("DELETE", "/api/datasets/query-templates/{query_template_id}"),
+            ("PUT", "/api/datasets/query-templates/{query_template_id}"),
+            ("POST", "/api/datasets/query-templates/{query_template_id}/infer-output-schema"),
+            ("POST", "/api/datasets/query-templates/{query_template_id}/preview"),
+            ("PATCH", "/api/datasets/query-templates/{query_template_id}/toggle"),
+            ("POST", "/api/datasets/query-templates/{query_template_id}/validate"),
+            ("DELETE", "/api/datasets/{dataset_id}"),
+            ("GET", "/api/datasets/{dataset_id}"),
+            ("PATCH", "/api/datasets/{dataset_id}"),
+            ("PUT", "/api/datasets/{dataset_id}"),
+            ("GET", "/api/datasets/{dataset_id}/projects"),
+            ("PUT", "/api/datasets/{dataset_id}/projects"),
+            ("PATCH", "/api/datasets/{dataset_id}/toggle"),
+        ),
+        ("datasets.manage", "company"),
+    ),
+    **dict.fromkeys(
+        (
+            ("GET", "/api/extensions"),
+            ("GET", "/api/extensions/capabilities/archive-lifecycle"),
+            ("GET", "/api/extensions/catalog"),
+            ("GET", "/api/extensions/catalog/availability"),
+            ("GET", "/api/extensions/catalog/updates"),
+            ("GET", "/api/extensions/catalog/{extension_id}/icon"),
+            ("GET", "/api/extensions/install-requests"),
+            ("POST", "/api/extensions/install-requests"),
+            ("POST", "/api/extensions/install-requests/{request_id}/cancel"),
+            ("POST", "/api/extensions/{extension_id}/account-enablement/enable"),
+            ("GET", "/api/extensions/{extension_id}/icon"),
+        ),
+        ("extensions.request", "company"),
+    ),
+    **dict.fromkeys(
+        (
+            ("GET", "/api/guardrails"),
+            ("POST", "/api/guardrails"),
+            ("DELETE", "/api/guardrails/{guardrail_id}"),
+            ("GET", "/api/guardrails/{guardrail_id}"),
+            ("PATCH", "/api/guardrails/{guardrail_id}"),
+            ("PUT", "/api/guardrails/{guardrail_id}"),
+            ("PUT", "/api/guardrails/{guardrail_id}/agents"),
+            ("GET", "/api/guardrails/{guardrail_id}/diff"),
+            ("GET", "/api/guardrails/{guardrail_id}/history"),
+            ("GET", "/api/guardrails/{guardrail_id}/history/{revision}"),
+            ("PATCH", "/api/guardrails/{guardrail_id}/toggle"),
+        ),
+        ("guardrails.manage", "company"),
+    ),
+    **dict.fromkeys(
+        (
+            ("GET", "/api/skills"),
+            ("POST", "/api/skills"),
+            ("POST", "/api/skills/contract-validation/batch"),
+            ("DELETE", "/api/skills/{skill_id}"),
+            ("GET", "/api/skills/{skill_id}"),
+            ("PATCH", "/api/skills/{skill_id}"),
+            ("PUT", "/api/skills/{skill_id}"),
+            ("GET", "/api/skills/{skill_id}/agents"),
+            ("POST", "/api/skills/{skill_id}/clone"),
+            ("GET", "/api/skills/{skill_id}/contract-validation"),
+            ("GET", "/api/skills/{skill_id}/diff"),
+            ("GET", "/api/skills/{skill_id}/history"),
+            ("GET", "/api/skills/{skill_id}/history/{revision}"),
+            ("GET", "/api/skills/{skill_id}/inputs"),
+            ("PUT", "/api/skills/{skill_id}/inputs"),
+            ("GET", "/api/skills/{skill_id}/outputs"),
+            ("PUT", "/api/skills/{skill_id}/outputs"),
+            ("PATCH", "/api/skills/{skill_id}/toggle"),
+        ),
+        ("skills.manage", "company"),
+    ),
+    **dict.fromkeys(
+        (
+            ("GET", "/api/tools"),
+            ("POST", "/api/tools"),
+            ("GET", "/api/tools/health"),
+            ("DELETE", "/api/tools/{tool_id}"),
+            ("GET", "/api/tools/{tool_id}"),
+            ("PATCH", "/api/tools/{tool_id}"),
+            ("PUT", "/api/tools/{tool_id}"),
+            ("GET", "/api/tools/{tool_id}/agents"),
+            ("POST", "/api/tools/{tool_id}/clone"),
+            ("GET", "/api/tools/{tool_id}/contract-validation"),
+            ("POST", "/api/tools/{tool_id}/delete"),
+            ("GET", "/api/tools/{tool_id}/delete-plan"),
+            ("GET", "/api/tools/{tool_id}/diff"),
+            ("GET", "/api/tools/{tool_id}/history"),
+            ("GET", "/api/tools/{tool_id}/history/{revision}"),
+            ("PATCH", "/api/tools/{tool_id}/toggle"),
+        ),
+        ("tools.manage", "company"),
+    ),
 }
 
 
@@ -1144,6 +1296,14 @@ def test_every_place_route_entry_is_a_real_route_with_its_route_table_permission
     from tests.unit.test_route_permission_parity import _routes
 
     routes = [(row["method"], row["path"], _sample(row["path"])) for row in _routes()]
+    # The changelog names the entity type in its path; a section reads only its own type.
+    routes += [
+        ("GET", template, template.format(entity_type=kind, entity_id="x"))
+        for _method, template, _sampled in list(routes)
+        if re.fullmatch(r"/api/changelog/\{entity_type\}/\{entity_id\}/(?:history|diff)", template)
+        and _method == "GET"
+        for kind in ("agent", "skill", "tool", "guardrail")
+    ]
     unused = []
     for entry in PLACE_ROUTES:
         assert entry.lifted_by in PLACE_LEVEL_PERMISSION_KEYS, entry
@@ -1154,17 +1314,29 @@ def test_every_place_route_entry_is_a_real_route_with_its_route_table_permission
             "create",
             "catalogue",
             "list",
+            "company",
         }, entry
         # A route is lifted by its own permission, except the editor's reads of a
-        # workflow it may change and choosing a project's own secret for a workflow.
-        assert (entry.permission, entry.lifted_by, entry.kind) in {
-            (entry.lifted_by, entry.lifted_by, entry.kind),
-            ("registry.read", "workflows.manage", "workflow"),
-            ("registry.read", "workflows.manage", "catalogue"),
-            ("registry.read", "workflows.manage", "list"),
-            ("registry.manage", "workflows.manage", "catalogue"),
-            ("secrets.bind", "secrets.project.manage", "project"),
-        }, entry
+        # workflow it may change, choosing a project's own secret for a workflow, and
+        # the company's registry sections and extension catalog.
+        section = entry.lifted_by in COMPANY_SECTION_KEYS and entry.permission in {
+            "registry.read",
+            "registry.manage",
+        }
+        catalog = entry.lifted_by == "extensions.request" and entry.kind == "company"
+        assert (
+            section
+            or catalog
+            or (entry.permission, entry.lifted_by, entry.kind)
+            in {
+                (entry.lifted_by, entry.lifted_by, entry.kind),
+                ("registry.read", "workflows.manage", "workflow"),
+                ("registry.read", "workflows.manage", "catalogue"),
+                ("registry.read", "workflows.manage", "list"),
+                ("registry.manage", "workflows.manage", "catalogue"),
+                ("secrets.bind", "secrets.project.manage", "project"),
+            }
+        ), entry
         matched = [
             (method, template, sample)
             for method, template, sample in routes

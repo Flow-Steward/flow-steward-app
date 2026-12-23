@@ -241,8 +241,9 @@ function createExtensionColumns({
   busyById,
   archiveLifecycleAvailable,
   canManageInstalls,
+  canAdministerPlatform,
 }: Pick<ReturnType<typeof useExtensionsHubState>,
-  "rememberedProjectId" | "statusById" | "busyById" | "archiveLifecycleAvailable" | "canManageInstalls"
+  "rememberedProjectId" | "statusById" | "busyById" | "archiveLifecycleAvailable" | "canManageInstalls" | "canAdministerPlatform"
 >, {
   handleToggle,
   handleHealthCheck,
@@ -332,6 +333,9 @@ function createExtensionColumns({
         // Another account turns the installation's extension on for itself only;
         // installing and removing the code is the installation administrator's.
         const forThisCompany = isAccountEnablementRow(extension);
+        // A role that asks for extensions only turns one on for its company; turning
+        // it off and its health stay the administrator's (ADR 0076 §8c).
+        const canToggle = canAdministerPlatform || (forThisCompany && !extension.active);
         const toggleLabel = choose(
           Boolean(extension.active),
           t("react.extensions.display_disable", "Disable"),
@@ -349,7 +353,7 @@ function createExtensionColumns({
             >
               <ExternalLink aria-hidden="true" />
             </Link>
-            <IconButton
+            {renderWhen(canToggle, <IconButton
               aria-busy={pending === "toggle" || undefined}
               data-ext-action-index={extId}
               disabled={Boolean(extension.broken && !extension.active)}
@@ -357,14 +361,14 @@ function createExtensionColumns({
               tooltipInViewport
               label={toggleLabel}
               onClick={() => { if (!pending) ignoreAsyncResult(handleToggle(extension)); }}
-            />
-            <IconButton
+            />)}
+            {renderWhen(canAdministerPlatform, <IconButton
               aria-busy={pending === "health" || undefined}
               icon={Activity}
               tooltipInViewport
               label={t("react.extensions.extension_runtime_health", "Extension runtime health")}
               onClick={() => { if (!pending) ignoreAsyncResult(handleHealthCheck(extension)); }}
-            />
+            />)}
             {renderWhen(canManageInstalls && !forThisCompany, (
               <IconButton
                 aria-busy={pending === "uninstall" || undefined}

@@ -14,11 +14,12 @@ import {
   fetchRegistryDetail,
 } from "@/pages/registry/shared/api";
 import { RegistryDetailSurface } from "@/pages/registry/shared/catalog-detail-surface";
-import { useHasCapability } from "@/lib/auth/capabilities";
+import { useChangesRegistry } from "@/lib/auth/company-sections";
 
-vi.mock("@/lib/auth/capabilities", () => ({ useHasCapability: vi.fn() }));
+vi.mock("@/lib/auth/company-sections", () => ({ useChangesRegistry: vi.fn() }));
+vi.mock("@/lib/auth/permissions", () => ({ useHasPermission: () => true }));
 
-const mockedUseHasCapability = vi.mocked(useHasCapability);
+const mockedUseChangesRegistry = vi.mocked(useChangesRegistry);
 
 vi.mock("@/pages/registry/shared/api", () => ({
   deleteMcpProjectedToolConfirmed: vi.fn(),
@@ -60,11 +61,11 @@ function renderWithRoute(route: string, routePath: string, element: ReactElement
 
 describe("RegistryDetailSurface", () => {
   beforeEach(() => {
-    mockedUseHasCapability.mockReturnValue(true);
+    mockedUseChangesRegistry.mockReturnValue(true);
   });
 
   it("keeps operator-readable detail surfaces read-only", () => {
-    mockedUseHasCapability.mockReturnValue(false);
+    mockedUseChangesRegistry.mockReturnValue(false);
     renderWithRoute(
       "/registry/skills/skill.one",
       "/registry/skills/:skillId",

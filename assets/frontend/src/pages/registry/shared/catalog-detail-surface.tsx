@@ -23,7 +23,7 @@ import { McpToolDeletePlanModal } from "@/pages/registry/shared/mcp-tool-delete-
 import { RegistryEntityChangelogPanel } from "@/pages/registry/shared/entity-changelog-panel";
 import { firstStringFromUnknownValue, isTruthy, stringFromUnknownValue } from "@/lib/utils/unknown-values";
 import { ignoreAsyncResult } from "@/lib/utils/async";
-import { useHasCapability } from "@/lib/auth/capabilities";
+import { useChangesRegistry } from "@/lib/auth/company-sections";
 
 type RegistryEntity = Record<string, unknown>;
 type RegistryProfile = "agents" | "tools" | "skills" | "guardrails" | "generic";
@@ -271,8 +271,8 @@ export function RegistryDetailSurface({
   title,
 }: Readonly<RegistryDetailSurfaceProps>) {
   const { t } = useI18n();
-  const canAdministerPlatform = useHasCapability("administer_platform");
-  const effectiveReadOnly = readOnly || !canAdministerPlatform;
+  const canChange = useChangesRegistry(endpoint);
+  const effectiveReadOnly = readOnly || !canChange;
   const params = useParams();
   const navigate = useNavigate();
   const userTimezone = useUserTimezone();
