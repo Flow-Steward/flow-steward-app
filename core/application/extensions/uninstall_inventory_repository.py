@@ -4,6 +4,7 @@ from typing import Any
 
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
 
+from .knowledge_base_lifecycle import collect_knowledge_base_dependents
 from .oauth_uninstall_inventory import collect_oauth_configuration_inventory
 from .semver import compare_semver
 from .uninstall_connection_inventory import collect_uninstall_connection_rows as _connection_rows
@@ -381,6 +382,9 @@ class ExtensionUninstallInventoryRepository:
                 },
                 alternative_install_available=dependency_has_available_alternative_install,
             )
+        )
+        affected.extend(
+            collect_knowledge_base_dependents(bl, account_id=account_id, extension_id=extension_id)
         )
         affected.extend(
             collect_workflow_dependents(

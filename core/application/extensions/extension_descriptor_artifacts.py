@@ -1,7 +1,7 @@
 """The artifacts section of an extension descriptor: what the bundle ships.
 
 Each entry names one packaged workflow, agent, skill, tool, dataset, saved
-query, data contract, guardrail or nested extension by its identifier, with a
+query, data contract, guardrail, knowledge base or nested extension by its identifier, with a
 ``ref`` to resolve or an inline ``snapshot``. Workflows must already be in
 their final form and agents must not use phases; both are refused here,
 before any install.
@@ -17,6 +17,8 @@ from core.application.extensions.extension_contract_policies import (
     ARTIFACT_ENTRY_ID_FIELDS as _ARTIFACT_ENTRY_ID_FIELDS,
 )
 
+_MAX_KNOWLEDGE_ENTRIES = 50
+
 
 class ExtensionDescriptorArtifactEntry(BaseModel):
     model_config = ConfigDict(extra="allow")
@@ -30,6 +32,8 @@ class ExtensionDescriptorArtifactEntry(BaseModel):
     dataset_id: str | None = None
     query_template_id: str | None = None
     saved_query_id: str | None = None
+    knowledge_base_id: str | None = None
+    knowledge_template_id: str | None = None
     extension_id: str | None = None
     id: str | None = None
 
@@ -94,6 +98,15 @@ def _refuse_non_final_workflow(entry: ExtensionDescriptorArtifactEntry) -> None:
         )
 
 
+def _refuse_repeated(entries: list[ExtensionDescriptorArtifactEntry], what: str) -> None:
+    ids = [entry.artifact_id() for entry in entries]
+    repeated = sorted({item for item in ids if ids.count(item) > 1})
+    if repeated:
+        raise ValueError(f"{what} '{repeated[0]}' is declared twice")
+    if len(entries) > _MAX_KNOWLEDGE_ENTRIES:
+        raise ValueError(f"At most {_MAX_KNOWLEDGE_ENTRIES} entries of this kind in an extension")
+
+
 class ExtensionDescriptorArtifacts(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -105,6 +118,8 @@ class ExtensionDescriptorArtifacts(BaseModel):
     saved_queries: list[ExtensionDescriptorArtifactEntry] = Field(default_factory=list)
     data_contracts: list[ExtensionDescriptorArtifactEntry] = Field(default_factory=list)
     guardrails: list[ExtensionDescriptorArtifactEntry] = Field(default_factory=list)
+    knowledge_bases: list[ExtensionDescriptorArtifactEntry] = Field(default_factory=list)
+    knowledge_templates: list[ExtensionDescriptorArtifactEntry] = Field(default_factory=list)
     extensions: list[ExtensionDescriptorArtifactEntry] = Field(default_factory=list)
 
     @field_validator("workflows")
@@ -148,6 +163,52 @@ class ExtensionDescriptorArtifacts(BaseModel):
                 raise ValueError(f"Agent '{entry.artifact_id()}': {exc}") from exc
         return entries
 
+    @field_validator("knowledge_bases")
+    @classmethod
+    def _check_knowledge_bases(
+        cls, entries: list[ExtensionDescriptorArtifactEntry]
+    ) -> list[ExtensionDescriptorArtifactEntry]:
+        """A base is refused before any install unless all of it can be published."""
+        from core.application.knowledge_base.package_format import base_snapshot, problem_text
+
+        _refuse_repeated(entries, "Knowledge base")
+        for entry in entries:
+            if not entry.snapshot:
+                continue  # A ref nobody resolved is refused with the other refs.
+            files = entry.snapshot.get("files")
+            if not isinstance(files, dict) or not all(isinstance(t, str) for t in files.values()):
+                raise ValueError(f"Knowledge base '{entry.artifact_id()}' has no files")
+            named = {
+                name: value
+                for source in (entry.snapshot, entry.model_extra or {})
+                for name, value in source.items()
+                if name in ("name", "description", "language") and value
+            }
+            entry.snapshot, problems = base_snapshot(entry.artifact_id(), files, named)
+            if problems:
+                raise ValueError(
+                    f"Knowledge base '{entry.artifact_id()}': {problem_text(problems)}"
+                )
+        return entries
+
+    @field_validator("knowledge_templates")
+    @classmethod
+    def _check_knowledge_templates(
+        cls, entries: list[ExtensionDescriptorArtifactEntry]
+    ) -> list[ExtensionDescriptorArtifactEntry]:
+        from core.application.knowledge_base.package_format import problem_text, read_template
+
+        _refuse_repeated(entries, "Knowledge structure")
+        for entry in entries:
+            if not entry.snapshot:
+                continue
+            _template, problems = read_template(entry.snapshot)
+            if problems:
+                raise ValueError(
+                    f"Knowledge structure '{entry.artifact_id()}': {problem_text(problems)}"
+                )
+        return entries
+
     @model_validator(mode="after")
     def _validate_not_empty(self) -> ExtensionDescriptorArtifacts:
         total = 0
@@ -167,5 +228,7 @@ class ExtensionDescriptorArtifacts(BaseModel):
             "saved_queries": self.saved_queries,
             "data_contracts": self.data_contracts,
             "guardrails": self.guardrails,
+            "knowledge_bases": self.knowledge_bases,
+            "knowledge_templates": self.knowledge_templates,
             "extensions": self.extensions,
         }

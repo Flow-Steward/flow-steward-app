@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Mapping
 from typing import Any
 
@@ -88,6 +89,12 @@ def base_view(row: Row, scope: ScopeContext) -> dict[str, Any]:
         "status": row["status"],
         "origin": row["origin"],
         "read_only": row["read_only"],
+        # The extension a publisher's base came with; empty for a base of the company.
+        "publisher": row["package_publisher"],
+        "extension_id": row["package_extension_id"],
+        "extension_version": row["package_version"],
+        # What its template offered for a start, beside the categories its cards use.
+        "starting_categories": list(row["starting_categories"] or ()),
         "workflow_read": row["workflow_read"],
         "workflow_update": row["workflow_update"],
         "owner_name": row["owner_name"],
@@ -214,10 +221,16 @@ def _stored_place(spec: BaseSpec) -> dict[str, Any]:
 def create_base(
     session: StorageSession, scope: ScopeContext, raw: Mapping[str, Any]
 ) -> dict[str, Any]:
+    """An empty base of the company. ``template`` names a structure of an extension, whose
+    types and categories the base gets as its own."""
+    # Reading a structure needs the kinds of links, which are opened through this module.
+    from core.application.knowledge_base.package_templates import chosen_template
+
     require_permission(scope, MANAGE_PERMISSION)
     spec = parse_base(raw)
     actor = actor_of(scope)
     with session() as storage:
+        template = chosen_template(storage, scope, raw.get("template"))
         owner = spec.owner_user_id
         if owner is None:
             owner = storage.user_id(actor[1])
@@ -234,9 +247,20 @@ def create_base(
                 "audience": spec.audience.value,
                 "owner_user_id": owner,
                 **_stored_place(spec),
+                "starting_categories": template.categories if template else (),
                 "created_by": actor[1],
             }
         )
+        for card_type in template.types if template else ():
+            storage.insert_type(
+                base_id,
+                {
+                    "id": str(uuid.uuid4()),
+                    "name": card_type.name,
+                    "definition": card_type.definition(),
+                    "actor": actor[1],
+                },
+            )
         storage.audit(
             account_id=str(scope.account_id),
             command="base.create",
@@ -248,6 +272,19 @@ def create_base(
     if row is None:
         raise ServiceNotFoundError("Knowledge base not found")
     return base_view(row, scope)
+
+
+def _keep_published_description(row: Row, current: BaseSpec, spec: BaseSpec) -> None:
+    """The publisher says what its base is; the account decides who uses it, and where."""
+    if not row["read_only"]:
+        return
+    errors = [
+        FieldError(name, "read_only", "This comes with the extension")
+        for name in ("name", "description", "language", "kind")
+        if getattr(spec, name) != getattr(current, name)
+    ]
+    if errors:
+        raise validation_failed(errors, code="knowledge_base_invalid")
 
 
 def update_base(
@@ -268,6 +305,7 @@ def update_base(
             row["place_id"],
         )
         spec = parse_base(raw, current=current)
+        _keep_published_description(row, current, spec)
         if spec.owner_user_id and spec.owner_user_id != current.owner_user_id:
             require_person(storage, scope, spec.owner_user_id)
         if spec.place_id and spec.place_id != current.place_id:

@@ -87,7 +87,7 @@ def create_type(
     session: StorageSession, scope: ScopeContext, base_id: str, raw: Mapping[str, Any]
 ) -> dict[str, Any]:
     with session() as storage:
-        open_base(storage, scope, base_id, Action.MANAGE, lock=True)
+        open_base(storage, scope, base_id, Action.CHANGE_CONTENT, lock=True)
         wanted, errors = parse_type(raw)
         type_id = add_type(storage, scope, base_id, wanted, errors)
         return _saved(storage, base_id, type_id)
@@ -103,7 +103,7 @@ def update_type(
     """Change a type. When this hides values, the first request is answered with what it
     would hide, and only a confirmed one does it. Nothing is deleted from a card."""
     with session() as storage:
-        base, _allowed = open_base(storage, scope, base_id, Action.MANAGE, lock=True)
+        base, _allowed = open_base(storage, scope, base_id, Action.CHANGE_CONTENT, lock=True)
         types = TypeSet(storage.types(base_id))
         before = _find(types, type_id)
         if raw.get("revision") != before.revision:
@@ -162,7 +162,7 @@ def delete_type(
 ) -> dict[str, Any]:
     """Only a type no card has: the values of the others would have nowhere to return to."""
     with session() as storage:
-        open_base(storage, scope, base_id, Action.MANAGE, lock=True)
+        open_base(storage, scope, base_id, Action.CHANGE_CONTENT, lock=True)
         _find(TypeSet(storage.types(base_id)), type_id)
         cards = storage.type_usage(type_id)
         if cards:

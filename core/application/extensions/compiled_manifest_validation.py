@@ -18,6 +18,7 @@ from core.application.extensions.oauth_contract import (
 )
 from core.application.extensions.remote_runtime_protocol_v2 import HOST_CONTRACT_VERSION
 from core.application.extensions.semver import compare_semver, normalize_semver
+from core.infrastructure.extension_runtime.content_package import is_content_package
 from core.infrastructure.extension_runtime.extension_browser_picker_contract import (
     _safe_browser_bootstrap_action_ids,
     _validate_external_resource_picker,
@@ -171,7 +172,7 @@ def validate_compiled_manifest(compiled_manifest: dict) -> dict:
             )
         )
 
-    if manifest_version == 2:
+    if manifest_version == 2 and not is_content_package(compiled_manifest):
         healthcheck = _normalize_healthcheck(compiled_manifest.get("healthcheck"))
         if not _normalize_command(healthcheck.get("command")):
             issues.append(

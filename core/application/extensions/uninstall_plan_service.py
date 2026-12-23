@@ -113,6 +113,7 @@ class ExtensionUninstallPlanService:
             "registry_datasets",
             "dataset_query_templates",
             "registry_workflows",
+            "knowledge_bases",
         )
         existing = [
             table for table in tables if getattr(bl, "_table_exists", lambda *_args: False)(table)

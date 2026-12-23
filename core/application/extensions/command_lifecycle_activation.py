@@ -194,6 +194,7 @@ class ExtensionLifecycleActivationOperations:
                 record.state = "active"
             if hasattr(runtime_store, "set_projection_active_for_install"):
                 runtime_store.set_projection_active_for_install(record.install_id, is_active=True)
+            self._install.follow_knowledge_bases(extension_id=extension_id, account_id=account_id)
             if release is not None:
                 self._install.materialize_dataset_execution_bridges(
                     install_record=record,
@@ -409,6 +410,10 @@ class ExtensionLifecycleActivationOperations:
             )
         else:
             record.state = previous_state
+        if previous_state != "active":
+            self._install.follow_knowledge_bases(
+                extension_id=record.extension_id, account_id=account_id
+            )
         if release is not None and previous_projections and previous_state == "active":
             self._install.materialize_dataset_execution_bridges(
                 install_record=record,

@@ -71,6 +71,10 @@ def _compiled_bundle_manifest(
     descriptor: dict[str, Any],
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Compile the co-located bundle and check it names the descriptor's release."""
+    from core.infrastructure.extension_runtime.content_package import (
+        content_descriptor_errors,
+        is_content_package,
+    )
     from core.infrastructure.extension_runtime.extension_runtime_compile import (
         compile_extension_bundle,
     )
@@ -102,6 +106,9 @@ def _compiled_bundle_manifest(
     )
     if identity_errors:
         return {}, identity_errors
+
+    if is_content_package(compiled_manifest) and (errors := content_descriptor_errors(descriptor)):
+        return {}, errors
 
     if "artifact_bundle" in (compiled_manifest.get("features") or []) and not descriptor.get(
         "artifacts"

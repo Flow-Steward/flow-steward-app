@@ -563,6 +563,13 @@ class ExtensionStateService:
             if "compile/validation errors" in message.lower():
                 raise ServiceValidationError(message) from exc
             raise ServiceNotFoundError(message) from exc
+        from .knowledge_base_lifecycle import follow_extension_state
+
+        follow_extension_state(
+            bl,
+            account_id=service_scope(scope).account_id or DEFAULT_ACCOUNT_ID,
+            extension_id=extension_id,
+        )
         return ExtensionEnableResultView(extension=extension or {})
 
 

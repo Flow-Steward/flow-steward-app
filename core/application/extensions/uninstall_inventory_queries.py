@@ -4,6 +4,8 @@ from typing import Any
 
 from core.application.settings.llm_provider_extension_service import credential_ref_key
 
+from .knowledge_base_lifecycle import KNOWLEDGE_KINDS
+
 
 def uninstall_inventory_row(row: Any, columns: tuple[str, ...]) -> dict[str, Any]:
     if isinstance(row, dict):
@@ -481,7 +483,7 @@ def _aggregate_consumer_inventory(
 
 
 def _append_snapshot_inventory(remove: list[dict[str, Any]], snapshots: list[Any]) -> None:
-    for kind in ("workflow", "agent", "skill", "tool", "dataset", "saved_query"):
+    for kind in ("workflow", "agent", "skill", "tool", "dataset", "saved_query", *KNOWLEDGE_KINDS):
         for row in snapshots:
             if str(getattr(row, "artifact_kind", "") or "") != kind:
                 continue

@@ -13,10 +13,13 @@ from enum import StrEnum
 from typing import Any
 from urllib.parse import urlparse
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from core.application.extensions.extension_contract_loading import _extract_contract_root
-from core.application.extensions.extension_contract_policies import NATIVE_DATASET_PLATFORM_MIN
+from core.application.extensions.extension_contract_policies import (
+    CONTENT_PLATFORM_MIN,
+    NATIVE_DATASET_PLATFORM_MIN,
+)
 from core.application.extensions.extension_descriptor_artifacts import (
     ExtensionDescriptorArtifactEntry,
     ExtensionDescriptorArtifacts,
@@ -99,7 +102,8 @@ EXTENSION_DESCRIPTOR_SCHEMA_VERSION = "extension_descriptor_v1"
 # 1.11.0: LLM provider actions accept negotiated inline file content (ADR 0051).
 # 1.12.0: terminal artifact claims accept producer-declared media types (ADR 0045).
 # 1.13.0: connection forms render declared UI sections (ADR 0067).
-DEFAULT_FS_RUNTIME_VERSION = "1.13.0"
+# 1.14.0: packages that ship only content, and knowledge bases (ADR 0086).
+DEFAULT_FS_RUNTIME_VERSION = "1.14.0"
 
 RUNTIME_INTERFACE_SECTIONS = (
     "connection_types",
@@ -478,6 +482,24 @@ class ExtensionDescriptor(BaseModel):
         return entries
 
 
+def _shape_errors(error: Exception) -> list[dict[str, str]]:
+    """What is wrong and where, without the values: they can be a whole knowledge base."""
+    if not isinstance(error, ValidationError):
+        return [{"path": "descriptor", "message": str(error)}]
+    return [
+        {
+            "path": "descriptor",
+            "message": ": ".join(
+                filter(
+                    None,
+                    (".".join(map(str, item["loc"])), item["msg"].removeprefix("Value error, ")),
+                )
+            ),
+        }
+        for item in error.errors(include_url=False, include_context=False, include_input=False)
+    ]
+
+
 def validate_extension_descriptor(
     data: dict[str, Any],
     *,
@@ -499,7 +521,7 @@ def validate_extension_descriptor(
             "valid": False,
             "descriptor": None,
             "normalized": None,
-            "errors": [{"path": "descriptor", "message": str(exc)}],
+            "errors": _shape_errors(exc),
         }
 
     errors: list[dict[str, str]] = []
@@ -515,6 +537,7 @@ def validate_extension_descriptor(
         errors=errors,
     )
     _validate_llm_provider_contract(descriptor, raw_descriptor=data, errors=errors)
+    _validate_knowledge_host_minimum(descriptor, errors=errors)
 
     if errors:
         return {
@@ -529,6 +552,24 @@ def validate_extension_descriptor(
         "normalized": descriptor.to_dict(),
         "errors": [],
     }
+
+
+def _validate_knowledge_host_minimum(
+    descriptor: ExtensionDescriptor, *, errors: list[dict[str, str]]
+) -> None:
+    """An older host does not know the section. Say so there with the versions, not with a
+    list of unknown fields."""
+    artifacts = descriptor.artifacts
+    if artifacts is None or not (artifacts.knowledge_bases or artifacts.knowledge_templates):
+        return
+    minimum = descriptor.runtime.compatibility.platform_min
+    if compare_semver(minimum, CONTENT_PLATFORM_MIN, field_name="platform_min") < 0:
+        errors.append(
+            {
+                "path": RUNTIME_COMPATIBILITY_PLATFORM_MIN_VALUE,
+                "message": f"Knowledge bases require host contract {CONTENT_PLATFORM_MIN} or later",
+            }
+        )
 
 
 def _validate_runtime_compatibility(

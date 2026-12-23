@@ -31759,6 +31759,18 @@ msgstr ""
 msgid "react.workflows.query_version_used"
 msgstr ""
 
+msgid "react.extensions.content_knowledge"
+msgstr ""
+
+msgid "react.extensions.content_only"
+msgstr ""
+
+msgid "react.extensions.content_structure"
+msgstr ""
+
+msgid "react.extensions.open_knowledge"
+msgstr ""
+
 msgid "react.knowledge.about_workflow"
 msgstr ""
 
@@ -31994,6 +32006,9 @@ msgid "react.knowledge.change_type_question"
 msgstr ""
 
 msgid "react.knowledge.check_this"
+msgstr ""
+
+msgid "react.knowledge.checked_on"
 msgstr ""
 
 msgid "react.knowledge.checking"
@@ -32533,6 +32548,15 @@ msgstr ""
 msgid "react.knowledge.first_link"
 msgstr ""
 
+msgid "react.knowledge.from_extension"
+msgstr ""
+
+msgid "react.knowledge.from_publisher"
+msgstr ""
+
+msgid "react.knowledge.from_publisher_detail"
+msgstr ""
+
 msgid "react.knowledge.gone_held"
 msgstr ""
 
@@ -32651,6 +32675,9 @@ msgid "react.knowledge.is_archived"
 msgstr ""
 
 msgid "react.knowledge.is_archived_detail"
+msgstr ""
+
+msgid "react.knowledge.is_archived_extension"
 msgstr ""
 
 msgid "react.knowledge.keep_card"
@@ -33163,6 +33190,9 @@ msgstr ""
 msgid "react.knowledge.published_on"
 msgstr ""
 
+msgid "react.knowledge.publisher_form_description"
+msgstr ""
+
 msgid "react.knowledge.publishing"
 msgstr ""
 
@@ -33272,6 +33302,9 @@ msgid "react.knowledge.review_helper"
 msgstr ""
 
 msgid "react.knowledge.revision_studied"
+msgstr ""
+
+msgid "react.knowledge.right_for"
 msgstr ""
 
 msgid "react.knowledge.runs"
@@ -33491,6 +33524,18 @@ msgid "react.knowledge.sources"
 msgstr ""
 
 msgid "react.knowledge.standard"
+msgstr ""
+
+msgid "react.knowledge.start_categories"
+msgstr ""
+
+msgid "react.knowledge.start_empty"
+msgstr ""
+
+msgid "react.knowledge.start_own"
+msgstr ""
+
+msgid "react.knowledge.start_with"
 msgstr ""
 
 msgid "react.knowledge.status"

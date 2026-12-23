@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from core.application.management.query_models import ExtensionMarketplaceItemView
+from core.infrastructure.extension_runtime.content_package import is_content_package
 
 from .service_support import (
     _compatibility_for_descriptor,
@@ -200,6 +201,8 @@ class ExtensionMarketplaceProjector:
             "skills": "skill",
             "tools": "tool",
             "data_contracts": "data_contract",
+            "knowledge_bases": "knowledge_base",
+            "knowledge_templates": "knowledge_template",
             "guardrails": "guardrail",
             "extensions": "runtime_module",
         }
@@ -209,7 +212,7 @@ class ExtensionMarketplaceProjector:
             if isinstance(artifacts.get(section), list) and artifacts.get(section)
         )
         runtime = ExtensionMarketplaceProjector._dict_field(descriptor, "runtime")
-        if _normalize_text(runtime.get("contract_version")):
+        if not is_content_package(descriptor) and _normalize_text(runtime.get("contract_version")):
             kinds.add("runtime_module")
         return sorted(kinds)
 

@@ -2,6 +2,7 @@ import { useState, type ComponentProps } from "react";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import userEvent from "@testing-library/user-event";
 
 import { AuthContext } from "@/lib/auth/context";
@@ -139,6 +140,21 @@ describe("ExtensionDetailPanel marketplace links", () => {
     } else {
       expect(screen.queryByText("Advanced")).not.toBeInTheDocument();
     }
+  });
+
+  it("says where the content of an extension without a program is, and offers no check of one", () => {
+    const extension = { extension_id: "fixture.extension", active: true, has_runtime_module: false, artifacts: [{ artifact_kind: "knowledge_base", artifact_id: "guide" }] };
+    render(
+      <MemoryRouter>
+        <AuthContext.Provider value={{ session: { roles: ["admin"], user: { roles: ["admin"], permissions: permissionsForRoles(["admin"]) } } } as never}>
+          <ExtensionDetailPanel {...panelProps()} detailExtension={extension as never} />
+        </AuthContext.Provider>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("link", { name: "Open company knowledge" })).toHaveAttribute("href", "/knowledge");
+    expect(screen.queryByRole("button", { name: "Extension runtime health" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Uninstall" })).toBeInTheDocument();
   });
 
   it("marks only the running lifecycle action busy and ignores sibling presses while it runs", async () => {

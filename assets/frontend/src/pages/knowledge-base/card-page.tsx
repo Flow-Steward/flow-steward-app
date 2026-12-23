@@ -60,7 +60,7 @@ function ReportDialog({ card, onClose, onSent }: Readonly<{ card: CardView; onCl
   );
 }
 
-function CardMenu({ card, onUnpublish, onErase }: Readonly<{ card: CardView; onUnpublish: () => void; onErase: () => void }>) {
+function CardMenu({ card, readOnly, onUnpublish, onErase }: Readonly<{ card: CardView; readOnly: boolean; onUnpublish: () => void; onErase: () => void }>) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const choose = (action: () => void) => () => {
@@ -71,8 +71,8 @@ function CardMenu({ card, onUnpublish, onErase }: Readonly<{ card: CardView; onU
     <RowActionMenu label={t("react.knowledge.card_actions", "Actions for this card")} onOpenChange={setOpen} open={open}>
       <div className="fs-row-menu-group">
         <Link role="menuitem" to={`${cardPath(card.base_id, card.card_id)}/history`}>{t("react.knowledge.history", "History")}</Link>
-        <button onClick={choose(onUnpublish)} role="menuitem" type="button">{t("react.knowledge.unpublish", "Unpublish")}</button>
-        <button className="danger" onClick={choose(onErase)} role="menuitem" type="button">{t("react.knowledge.delete", "Delete")}</button>
+        {readOnly ? null : <button onClick={choose(onUnpublish)} role="menuitem" type="button">{t("react.knowledge.unpublish", "Unpublish")}</button>}
+        {readOnly ? null : <button className="danger" onClick={choose(onErase)} role="menuitem" type="button">{t("react.knowledge.delete", "Delete")}</button>}
       </div>
     </RowActionMenu>
   );
@@ -123,7 +123,9 @@ export function KnowledgeCardPage() {
     retry: false,
   });
   const typed = Boolean(query.data?.type_id || query.data?.standard);
-  const base = useQuery({ queryKey: ["knowledge", "base", baseId], queryFn: () => fetchBase(baseId), retry: false, enabled: typed });
+  const mayEdit = permissions.has("knowledge.draft");
+  const base = useQuery({ queryKey: ["knowledge", "base", baseId], queryFn: () => fetchBase(baseId), retry: false, enabled: typed || mayEdit });
+  const readOnly = Boolean(base.data?.read_only);
   const leave = async () => {
     await navigate(basePath(baseId));
     await queryClient.invalidateQueries({ queryKey: ["knowledge"] });
@@ -163,10 +165,10 @@ export function KnowledgeCardPage() {
         action={
           <span className="fs-knowledge-actions">
             <Button onClick={() => setDialog("report")} type="button" variant="secondary">{t("react.knowledge.report", "Report an error")}</Button>
-            {permissions.has("knowledge.draft") ? (
+            {mayEdit && !readOnly ? (
               <Button asChild><Link to={`${cardPath(baseId, cardId)}/edit`}>{t("react.knowledge.edit", "Edit")}</Link></Button>
             ) : null}
-            {permissions.has("knowledge.manage") ? <CardMenu card={card} onErase={() => setDialog("erase")} onUnpublish={() => setDialog("unpublish")} /> : null}
+            {permissions.has("knowledge.manage") ? <CardMenu card={card} readOnly={readOnly} onErase={() => setDialog("erase")} onUnpublish={() => setDialog("unpublish")} /> : null}
           </span>
         }
         description={t("react.knowledge.published_on", "Published {date}, version {revision}", { date: formatUserDateTime(card.published_at, timezone), revision: card.revision })}

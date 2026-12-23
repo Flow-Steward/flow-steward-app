@@ -227,7 +227,10 @@ def test_a_token_without_a_knowledge_scope_is_told_to_reconnect() -> None:
     [
         (["read:*"], {Action.READ}),
         (["read:*", "command:*"], {Action.READ, Action.WRITE_DRAFT}),
-        (["admin:all"], {Action.READ, Action.WRITE_DRAFT, Action.MANAGE}),
+        (
+            ["admin:all"],
+            {Action.READ, Action.WRITE_DRAFT, Action.MANAGE, Action.CHANGE_CONTENT},
+        ),
         (["knowledge:*"], {Action.READ, Action.WRITE_DRAFT}),
         (["knowledge.read", "knowledge.publish"], {Action.READ, Action.PUBLISH}),
     ],

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
 from core.application.management.errors import ServiceValidationError
@@ -45,7 +45,9 @@ def persist_descriptor_release(
     runtime_store: ReleasePersistenceStore,
     request: DescriptorReleasePersistenceRequest,
 ) -> tuple[ExtensionReleaseRecord, list[ExtensionArtifactSnapshotRecord]]:
-    release = _build_release_record(request)
+    release = _build_release_record(
+        replace(request, normalized_descriptor=_without_files(request.normalized_descriptor))
+    )
     _ensure_source_lineage_available(runtime_store, release)
     saved_release = runtime_store.create_release(release)
     snapshots = _build_artifact_snapshots(
@@ -57,6 +59,25 @@ def persist_descriptor_release(
         snapshots,
     )
     return saved_release, saved_snapshots
+
+
+def _without_files(descriptor: dict[str, Any]) -> dict[str, Any]:
+    """The descriptor names what a knowledge base holds, with the hash of its files. The
+    files themselves are kept once, in the artifact's snapshot."""
+    artifacts = descriptor.get("artifacts")
+    entries = artifacts.get("knowledge_bases") if isinstance(artifacts, dict) else None
+    if not entries:
+        return descriptor
+    short = [
+        {
+            **entry,
+            "snapshot": {
+                key: value for key, value in (entry.get("snapshot") or {}).items() if key != "files"
+            },
+        }
+        for entry in entries
+    ]
+    return {**descriptor, "artifacts": {**artifacts, "knowledge_bases": short}}
 
 
 def _build_release_record(

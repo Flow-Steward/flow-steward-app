@@ -333,6 +333,72 @@ def _publish_draft(
     return Publication(str(base["id"]), seq, draft_id, tuple(result))
 
 
+def publish_package(
+    storage: KnowledgeStorage, base: Row, rows: Sequence[Row], *, publisher: str
+) -> int:
+    """Replace what a publisher's base holds with ``rows``, as one publication. Cards that
+    are not among them are withdrawn, and cards that did not change keep their revision.
+    The caller has locked the base."""
+    base_id, account_id = str(base["id"]), str(base["account_id"])
+    named = {str(row["card_id"]) for row in rows}
+    seq = storage.next_snapshot(base_id)
+    result: list[dict[str, Any]] = []
+    # First, so that a base may describe another system than before.
+    for gone in storage.published(base_id):
+        if str(gone["card_id"]) not in named:
+            _withdraw(storage, str(gone["card_id"]), seq)
+            result.append(
+                {
+                    "card_id": gone["card_id"],
+                    "revision": int(gone["revision"]),
+                    "change": "unpublished",
+                }
+            )
+    known = storage.cards_by_id(account_id, named)
+    types = TypeSet(storage.types(base_id))
+    current = [
+        {**row, "base_revision": (known.get(row["card_id"]) or {}).get("published_revision") or 0}
+        for row in rows
+    ]
+    _check_rows(storage, base, types, KindSet(()), current, known)
+    published = _published_revisions(storage, known)
+    written = []
+    for row in current:
+        before = published.get(row["card_id"])
+        if before is not None and same_card(before, row):
+            revision, change = int(before["revision"]), "unchanged"
+        else:
+            revision = int((known.get(row["card_id"]) or {}).get("last_revision") or 0) + 1
+            change = "changed" if before else "new"
+            written.append(
+                {
+                    "card_id": row["card_id"],
+                    "card_key": row["card_key"],
+                    "revision": revision,
+                    "owner_user_id": None,
+                    "card": card_from_row(row),
+                    "author": publisher,
+                    "via": "publisher",
+                }
+            )
+        result.append({"card_id": row["card_id"], "revision": revision, "change": change})
+    if written:
+        _write_revisions(storage, base, types, seq, written, publisher=publisher)
+    _write_relations(
+        storage, base, {row["card_id"]: card_from_row(row) for row in current}, publisher
+    )
+    storage.insert_publication(
+        {
+            "base_id": base_id,
+            "snapshot_seq": seq,
+            "kind": "publish",
+            "result": {"cards": result},
+            "actor": publisher,
+        }
+    )
+    return seq
+
+
 def _without_dead_links(storage: KnowledgeStorage, base: Row, rows: Sequence[Row]) -> list[Row]:
     """Nobody is there to remove a link to a card withdrawn since, so a filling run drops
     it and publishes the rest."""
@@ -533,6 +599,7 @@ __all__ = [
     "card_not_found",
     "publish",
     "publish_cards",
+    "publish_package",
     "restore",
     "unpublish",
 ]

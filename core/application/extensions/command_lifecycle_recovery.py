@@ -41,6 +41,7 @@ class ExtensionLifecycleRecoveryOperations:
         if normalized_install_id and hasattr(runtime_store, "delete_entitlement"):
             runtime_store.delete_entitlement(normalized_install_id)
         if previous is None:
+            self._install.remove_knowledge_bases(extension_id=extension_id, account_id=account_id)
             if hasattr(install_store, "uninstall"):
                 install_store.uninstall(extension_id=extension_id, account_id=account_id)
             return
@@ -76,6 +77,7 @@ class ExtensionLifecycleRecoveryOperations:
                 account_id=account_id,
                 state=previous_state,
             )
+            self._install.follow_knowledge_bases(extension_id=extension_id, account_id=account_id)
         if previous_release is not None and previous_state == "active":
             self._install.materialize_dataset_execution_bridges(
                 install_record=restored,

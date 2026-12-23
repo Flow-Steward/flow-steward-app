@@ -159,6 +159,8 @@ _MARKETPLACE_CONTAINS_ALLOWED = {
     "tool",
     "data_contract",
     "guardrail",
+    "knowledge_base",
+    "knowledge_template",
     "runtime_module",
 }
 
@@ -282,18 +284,8 @@ def _sign_runtime_token(payload: dict[str, Any], *, secret: str) -> str:
 
 
 def _artifact_kind_from_section(section: str) -> str:
-    mapping = {
-        "workflows": "workflow",
-        "agents": "agent",
-        "skills": "skill",
-        "tools": "tool",
-        "datasets": "dataset",
-        "saved_queries": "saved_query",
-        "data_contracts": "data_contract",
-        "guardrails": "guardrail",
-        "extensions": "extension",
-    }
-    return mapping.get(section, section.rstrip("s"))
+    # Every other section is the plural of its kind with an "s".
+    return "saved_query" if section == "saved_queries" else section.rstrip("s")
 
 
 def _descriptor_validation_status_code(result: ExtensionDescriptorValidateResultView) -> int:
@@ -316,6 +308,8 @@ def _artifact_id_from_entry(entry: dict[str, Any]) -> str:
         "query_template_id",
         "saved_query_id",
         "guardrail_id",
+        "knowledge_base_id",
+        "knowledge_template_id",
         "extension_id",
         "id",
     ):

@@ -33240,6 +33240,18 @@ msgstr "Ją naudoja tik administratoriaus pradėtas bandomasis vykdymas. Patvirt
 msgid "react.workflows.query_version_used"
 msgstr "Šis žingsnis naudoja {version} versiją. Vėlesni užklausos pakeitimai jam įtakos neturi."
 
+msgid "react.extensions.content_knowledge"
+msgstr "Jis pridėjo žinių bazę. Iš pradžių ją gali skaityti tik administratoriai; kas dar gali, pasirinkite jos nustatymuose."
+
+msgid "react.extensions.content_only"
+msgstr "Šis plėtinys paruoštas naudoti. Jam nereikia nustatymų."
+
+msgid "react.extensions.content_structure"
+msgstr "Jis siūlo struktūrą, kai kuriate naują žinių bazę."
+
+msgid "react.extensions.open_knowledge"
+msgstr "Atidaryti įmonės žinias"
+
 msgid "react.knowledge.about_workflow"
 msgstr "Darbo eiga, kurią ji paaiškina"
 
@@ -33476,6 +33488,9 @@ msgstr "Pakeisti šios kortelės tipą?"
 
 msgid "react.knowledge.check_this"
 msgstr "Patikrinkite"
+
+msgid "react.knowledge.checked_on"
+msgstr "Patikrinta"
 
 msgid "react.knowledge.checking"
 msgstr "Tikrinama…"
@@ -34014,6 +34029,15 @@ msgstr "Užklausa asistentui"
 msgid "react.knowledge.first_link"
 msgstr "Ryšys"
 
+msgid "react.knowledge.from_extension"
+msgstr "Iš plėtinio"
+
+msgid "react.knowledge.from_publisher"
+msgstr "Ši žinių bazė yra {publisher} plėtinio dalis, versija {version}"
+
+msgid "react.knowledge.from_publisher_detail"
+msgstr "Jos kortelių čia keisti negalima, o plėtinio atnaujinimas jas pakeičia. Tai, ką norite pridėti, laikykite savo įmonės žinių bazėje: paieška rodo abi."
+
 msgid "react.knowledge.gone_held"
 msgstr "Tai daugiau nei penktadalis kortelių, kurias atnaujina ši darbo eiga, todėl be jūsų niekas nepaskelbta. Jei šaltinis tik buvo nepilnas, nieko nedarykite: kitas vykdymas šį juodraštį pataisys."
 
@@ -34133,6 +34157,9 @@ msgstr "Ši žinių bazė archyvuota"
 
 msgid "react.knowledge.is_archived_detail"
 msgstr "Jos kortelių niekas negali rasti ar skaityti nei čia, nei per asistentą. Administratorius gali bazę grąžinti."
+
+msgid "react.knowledge.is_archived_extension"
+msgstr "Jos plėtinys išjungtas. Kol administratorius neįjungs plėtinio, niekas negalės rasti ar skaityti jos kortelių."
 
 msgid "react.knowledge.keep_card"
 msgstr "Palikti kortelę"
@@ -34644,6 +34671,9 @@ msgstr "Vėl paskelbti šią versiją"
 msgid "react.knowledge.published_on"
 msgstr "Paskelbta {date}, {revision} versija"
 
+msgid "react.knowledge.publisher_form_description"
+msgstr "Pasirinkite, kas gali ją skaityti."
+
 msgid "react.knowledge.publishing"
 msgstr "Skelbiama…"
 
@@ -34754,6 +34784,9 @@ msgstr "Po šios dienos kortelė pažymima, kad ją reikia patikrinti."
 
 msgid "react.knowledge.revision_studied"
 msgstr "Ištirta versija"
+
+msgid "react.knowledge.right_for"
+msgstr "Tinka"
 
 msgid "react.knowledge.runs"
 msgstr "Naudota vykdymuose"
@@ -34973,6 +35006,18 @@ msgstr "Šaltiniai"
 
 msgid "react.knowledge.standard"
 msgstr "Standartas"
+
+msgid "react.knowledge.start_categories"
+msgstr "Kategorijos: {names}"
+
+msgid "react.knowledge.start_empty"
+msgstr "Tuščia žinių bazė"
+
+msgid "react.knowledge.start_own"
+msgstr "Ji tampa jūsų įmonės žinių baze, ir joje galite keisti viską."
+
+msgid "react.knowledge.start_with"
+msgstr "Nuo ko pradėti"
 
 msgid "react.knowledge.status"
 msgstr "Būsena"

@@ -586,6 +586,11 @@ runtime:
     #   1.13.0 Connection forms render ui_schema.sections (ADR 0067).
     #          Extensions relying on these sections declare
     #          runtime.compatibility.platform_min 1.13.0. Core 0.9.36 ships host 1.13.0.
+    #   1.14.0 Knowledge bases and structures for new ones in the descriptor
+    #          (artifacts.knowledge_bases, artifacts.knowledge_templates), and
+    #          kind: content for a package without a program (ADR 0086). A bundle
+    #          with either artifact declares runtime.compatibility.platform_min
+    #          1.14.0. Core 0.9.43 ships host 1.14.0.
     # The settings panel also links to the extension's vendor.support_url (or
     # vendor.website_url) as "How to fill this in".
     # llm_provider:

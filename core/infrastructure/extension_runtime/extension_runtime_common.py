@@ -33,6 +33,8 @@ from core.infrastructure.db.ingress_runtime import (
     TASK_INGRESS_REQUIRED_QUERY_ERROR_CODES,
 )
 
+from .content_package import CONTENT_KIND
+
 _log = logging.getLogger(__name__)
 
 QUERY_ID_REQUIRED_MESSAGE = "query_id is required"
@@ -307,6 +309,7 @@ EXTENSION_KINDS: tuple[str, ...] = (
     "task_provider",
     "notification_provider",
     "tool_provider",
+    CONTENT_KIND,
 )
 
 TASK_INGRESS_FEATURE_ID = "task_ingress"

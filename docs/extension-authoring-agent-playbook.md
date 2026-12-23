@@ -931,6 +931,7 @@ Use `extension-descriptor.yaml` to publish bundled Flow Steward objects:
 - tools
 - data contracts
 - guardrails
+- knowledge bases, and structures for new ones
 - nested extension artifacts
 
 Each publishable artifact entry needs an id plus `ref` or `snapshot`.
@@ -938,6 +939,136 @@ Each publishable artifact entry needs an id plus `ref` or `snapshot`.
 In a typical reference extension, workflows, agents, skills, and tools are published explicitly
 through the descriptor. Dataset, saved query, data connection, and seed files are
 kept beside them as reference material for realistic demo/project seed support.
+
+## Knowledge Bases In An Extension
+
+An extension can bring a knowledge base: cards that people, assistants and
+workflows read, and that nobody in the account can change (ADR 0086, section
+13; host contract 1.14.0). Use it to describe your integration, the system
+behind it, or a subject your customers ask about.
+
+It can also bring a **structure**: card types and categories without cards. An
+administrator may start a new base of the company from it.
+
+### A package without a program
+
+An extension that ships only content declares `kind: content` and
+`features: [artifact_bundle]` in `extension.yaml`. It has no `entrypoint`,
+actions, queries, callbacks, pages, connections or egress, and the package holds
+no code: anything of the kind is refused when the archive is uploaded. An
+ordinary extension brings a knowledge base in the same way, beside its actions.
+
+```yaml
+# extension.yaml
+manifest_version: 2
+extension_id: acme.orders-guide
+kind: content
+version: 1.0.0
+display_name: Orders guide
+description: How the Acme orders API works.
+vendor: {name: Acme}
+features: [artifact_bundle]
+runtime: {contract_version: extension_host_v2}
+lifecycle: {data_schema_version: 1, data_migrations: []}
+```
+
+```yaml
+# extension-descriptor.yaml, next to it
+schema_version: extension_descriptor_v1
+extension_id: acme.orders-guide
+release_version: 1.0.0
+extension_type: artifact_bundle
+identity: {display_name: Orders guide, description: How the Acme orders API works.}
+vendor: {vendor_name: Acme}
+distribution: {channel: private_byo, execution_modes: [local]}
+runtime:
+  contract_version: extension_host_v2
+  compatibility: {platform_min: 1.14.0}
+artifacts:
+  knowledge_bases:
+    - knowledge_base_id: guide
+      ref: knowledge/guide/knowledge-base.yaml
+  knowledge_templates:
+    - knowledge_template_id: suppliers
+      ref: structures/suppliers.yaml
+```
+
+`icon.png` is required as in every extension. Keep `knowledge_base_id` for the
+life of the base: an update finds the installed base by it, and so do workflows
+and links to its cards. The file name of a card is its key and works the same.
+
+### The folder of a base
+
+```yaml
+# knowledge/guide/knowledge-base.yaml
+format: knowledge-base/v1
+name: Orders guide
+description: Limits, statuses and common errors of the Acme orders API
+language: en
+applies_to: Acme orders API 2027-01   # for every card that does not say its own
+verified_on: 2026-12-20               # when the text was last checked
+types:                                # optional
+  - name: Error
+    fields:
+      - {key: code, label: Code, kind: text, required: true}
+```
+
+```markdown
+<!-- knowledge/guide/cards/too-many-requests.md -->
+---
+title: Too many requests
+type: Error
+fields: {code: "429"}
+sources:
+  - {title: Rate limits, url: https://docs.example.com/limits}
+relations:
+  - {kind: related, card_key: order-statuses}
+---
+
+The API allows 60 requests a minute. Wait for the time in `Retry-After`.
+```
+
+- Every card needs a source, the date it was checked and what it is right for.
+  Without one of them the whole package is refused.
+- A card links only to cards of the same base, by the built-in kinds of links:
+  `applies_to`, `part_of`, `contradicts` and `related`.
+- YAML references (`&name`, `*name`) are not supported, and other files in the
+  folder are ignored.
+- Never write a password, key or personal data into a card.
+
+A base that describes a system uses the folder of `system-knowledge/v1` instead
+(`docs/standards/system-knowledge-standard.md`). The folder that the
+`flow-steward-describe-system` skill writes goes in as it is: name its
+`system-knowledge.yaml` in `ref`. The entry may add `name`, `description` and
+`language` beside the ref.
+
+### A structure
+
+```yaml
+# structures/suppliers.yaml
+knowledge_template_id: suppliers
+name: Suppliers
+description: Whom you buy from, and on what terms
+kind: catalogue
+types:
+  - name: Supplier
+    fields:
+      - {key: country, label: Country, kind: text}
+categories: [Materials, Services]
+```
+
+### What happens on installation
+
+- The base is published at once. At first only administrators read it, and
+  workflows do not; an administrator changes both in the settings of the base.
+- An update replaces its content as one publication. Cards that the new version
+  lacks disappear. If anything fails, the previous version stays.
+- Disabling the extension hides the base. Uninstalling removes it, after naming
+  the workflows that use it.
+- Nothing starts, no connection is created and no base of the company changes.
+
+An integration can name a package with its knowledge as an optional dependency
+(`dependencies.extensions`, `required: false`).
 
 ## Composite Actions
 

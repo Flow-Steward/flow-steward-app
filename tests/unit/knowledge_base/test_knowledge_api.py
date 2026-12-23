@@ -15,9 +15,17 @@ from fastapi.testclient import TestClient
 from core.application.extensions.artifact_dataset_plane_v2 import ArtifactDatasetPlane
 from core.application.extensions.artifact_storage import create_storage_adapter
 from core.application.knowledge_base import uploads
+from core.application.knowledge_base.package_format import base_snapshot
+from core.application.knowledge_base.packages import (
+    Package,
+    base_id_of,
+    card_id_of,
+    install_bases,
+)
 from core.application.knowledge_base.semantic import SemanticIndex, SemanticState
 from core.entrypoints.api import knowledge_base
-from tests.unit.knowledge_base.knowledge_world import USERS, World, person
+from tests.support.knowledge_packages import base_files
+from tests.unit.knowledge_base.knowledge_world import ACCOUNT, USERS, World, person
 from tests.unit.knowledge_base.system_example import ORDER, example
 
 ROOT = "/api/knowledge-bases"
@@ -343,3 +351,36 @@ def test_a_website_key_works_from_a_server_and_not_from_a_page(world, call) -> N
         refused = site.get("/api/knowledge-site/card", params=where, headers=header)
         assert refused.status_code == 403
         assert refused.json()["code"] == "knowledge_site_key_in_browser"
+
+
+def test_every_change_of_a_publishers_base_is_refused_to_everyone(world, call) -> None:
+    base = base_id_of(ACCOUNT, "acme.field-guide", "guide")
+    snapshot, problems = base_snapshot("guide", base_files(), {})
+    assert problems == []
+    with world.session() as storage:
+        install_bases(
+            storage,
+            Package(ACCOUNT, "acme.field-guide", "1.0.0", "Acme"),
+            {"guide": snapshot},
+        )
+    card = f"/{base}/cards/{card_id_of(base, 'no-signal')}"
+    mine = {"cards": [{"title": "Mine", "description": "Text"}]}
+    for method, path, body in (
+        ("POST", f"/{base}/drafts", mine),
+        ("POST", f"/{base}/publish", mine),
+        ("POST", f"/{base}/archive", {}),
+        ("POST", f"/{base}/types", {"name": "Mine"}),
+        ("POST", f"{card}/unpublish", None),
+        ("POST", f"{card}/restore", {"revision": 1}),
+        ("DELETE", card, None),
+        ("DELETE", f"/{base}", None),
+        ("PUT", f"/{base}/workflow-access", {"read": True, "update": True}),
+    ):
+        assert call("anna", method, path, body, 403)["code"] == "knowledge_base_read_only"
+    assert call("anna", "GET", f"/{base}/cards")["total"] == 2
+    assert call("anna", "GET", f"/{base}")["publisher"] == "Acme"
+    # Who reads it stays the choice of the administrator.
+    call("anna", "PATCH", f"/{base}", {"audience": "all_employees"})
+    assert call("vera", "GET", card)["applies_to"] == "Field kit 2"
+    assert call("anna", "GET", "/templates") == {"templates": []}
+    call("oleg", "GET", "/templates", expect=403)

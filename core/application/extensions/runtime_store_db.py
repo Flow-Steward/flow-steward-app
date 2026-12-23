@@ -255,11 +255,28 @@ class DBExtensionRuntimeStore:
                 )
         return self.list_artifact_snapshots(normalized_release_id)
 
+    def artifact_files(self, release_id: str, artifact_id: str) -> dict[str, str]:
+        """The files of one knowledge base of a release. The lists of snapshots leave them
+        out: they are read once, when the base is published."""
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT snapshot_jsonb -> 'files' AS files FROM extension_artifact_snapshots
+                 WHERE release_id = %s AND artifact_kind = 'knowledge_base' AND artifact_id = %s
+                """,
+                (str(release_id or "").strip(), str(artifact_id or "").strip()),
+            )
+            row = cur.fetchone()
+            return _json_dict(_row_to_dict(row, cur.description).get("files")) if row else {}
+
     def list_artifact_snapshots(self, release_id: str) -> list[ExtensionArtifactSnapshotRecord]:
         with self._conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT release_id, artifact_kind, artifact_id, artifact_ref, publish, snapshot_jsonb, created_at
+                SELECT release_id, artifact_kind, artifact_id, artifact_ref, publish,
+                       CASE WHEN artifact_kind = 'knowledge_base' THEN snapshot_jsonb - 'files'
+                            ELSE snapshot_jsonb END AS snapshot_jsonb,
+                       created_at
                 FROM extension_artifact_snapshots
                 WHERE release_id = %s
                 ORDER BY artifact_kind, artifact_id
@@ -297,7 +314,10 @@ class DBExtensionRuntimeStore:
             cur.execute(
                 psycopg_sql.SQL(
                     """
-                SELECT release_id, artifact_kind, artifact_id, artifact_ref, publish, snapshot_jsonb, created_at
+                SELECT release_id, artifact_kind, artifact_id, artifact_ref, publish,
+                       CASE WHEN artifact_kind = 'knowledge_base' THEN snapshot_jsonb - 'files'
+                            ELSE snapshot_jsonb END AS snapshot_jsonb,
+                       created_at
                 FROM extension_artifact_snapshots
                 WHERE release_id IN ({placeholders})
                 ORDER BY release_id, artifact_kind, artifact_id

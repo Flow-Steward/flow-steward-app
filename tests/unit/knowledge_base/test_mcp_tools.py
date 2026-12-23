@@ -154,6 +154,7 @@ def test_agent_discovers_bases_and_fields(app) -> None:
         "language": "en",
         "audience": "all_employees",
         "read_only": False,
+        "publisher": "",
         "card_count": 2,
         "kind": "general",
         "belongs_to": "company",
@@ -370,6 +371,19 @@ def test_a_draft_is_saved_once_and_is_not_published(app) -> None:
     assert app.requests[4]["json_body"]["proposals"] == proposals
     assert app.requests[4]["idempotency_key"] not in keys
     assert "proposals" not in app.requests[0]["json_body"]
+
+
+def test_an_assistant_hears_why_a_publishers_base_is_not_changed(app) -> None:
+    told = {"error": "It comes with an extension", "code": "knowledge_base_read_only"}
+    app.answers = {
+        f"POST /{BASE}/drafts": AppApiError(403, told),
+        "GET ": {"bases": [{"id": BASE, "read_only": True, "publisher": "Acme"}]},
+    }
+    result = _call("knowledge_save_draft", base_id=BASE, cards=[{"title": "Mine"}])
+    assert result.is_error
+    assert "knowledge_base_read_only" in result.content[0].text
+    [base] = _data("knowledge_list")["bases"]
+    assert (base["read_only"], base["publisher"]) == (True, "Acme")
 
 
 def test_a_status_in_a_card_reaches_the_service_that_refuses_it(app) -> None:

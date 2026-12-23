@@ -81,6 +81,7 @@ export function KnowledgeCatalogPage() {
         <span className="fs-knowledge-badges">
           <Link className="fs-link" to={basePath(base.id)}>{base.name}</Link>
           {base.status === "archived" ? <DsBadge>{t("react.knowledge.archived", "Archived")}</DsBadge> : null}
+          {base.read_only ? <DsBadge>{t("react.knowledge.from_extension", "From an extension")}</DsBadge> : null}
           {base.warnings?.length ? <DsBadge tone="orange">{t("react.knowledge.needs_attention", "Needs attention")}</DsBadge> : null}
         </span>
       ),
@@ -89,7 +90,7 @@ export function KnowledgeCatalogPage() {
     { key: "place", header: t("react.knowledge.belongs_to", "What it belongs to"), cell: (base) => placeLabel(base, t) },
     { key: "audience", header: t("react.knowledge.who_reads", "Who can read"), cell: (base) => audienceLabel(base.audience, t) },
     { key: "cards", header: t("react.knowledge.cards", "Cards"), align: "right", cell: (base) => base.card_count },
-    { key: "owner", header: t("react.knowledge.owner", "Responsible person"), cell: (base) => base.owner_name || "—" },
+    { key: "owner", header: t("react.knowledge.owner", "Responsible person"), cell: (base) => base.owner_name || base.publisher || "—" },
     { key: "updated", header: t("react.knowledge.updated", "Updated"), cell: (base) => formatUserDateTime(base.updated_at, timezone) },
   ];
   const noMatch = <div className="fs-table-state"><strong>{t("react.knowledge.no_base_match", "No knowledge bases match")}</strong></div>;

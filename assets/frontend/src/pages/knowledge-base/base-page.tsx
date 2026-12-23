@@ -108,18 +108,25 @@ export function KnowledgeBasePage() {
             {manager && active && !base.read_only ? (
               <Button asChild variant="secondary"><Link to={typesPath(baseId)}>{t("react.knowledge.types", "Card types")}</Link></Button>
             ) : null}
-            {active ? <Button asChild variant="secondary"><Link to={filesPath(baseId)}>{t("react.knowledge.documents", "Documents")}</Link></Button> : null}
+            {active && !base.publisher ? <Button asChild variant="secondary"><Link to={filesPath(baseId)}>{t("react.knowledge.documents", "Documents")}</Link></Button> : null}
             <BaseActions base={base} manager={manager} writable={Boolean(writable)} onDone={setMessage} />
           </span>
         }
-        description={[baseKindLabel(base.kind, t), placeLabel(base, t), audienceLabel(base.audience, t), base.owner_name, base.description].filter(Boolean).join(" · ")}
+        description={[baseKindLabel(base.kind, t), placeLabel(base, t), audienceLabel(base.audience, t), base.publisher || base.owner_name, base.description].filter(Boolean).join(" · ")}
         eyebrow={t("react.knowledge.title", "Company knowledge")}
         title={base.name}
       />
       {message ? <DsAlert title={message} tone="success" /> : null}
       {base.status === "archived" ? (
         <DsAlert title={t("react.knowledge.is_archived", "This knowledge base is archived")}>
-          {t("react.knowledge.is_archived_detail", "Nobody can find or read its cards, here or through an assistant. An administrator can bring it back.")}
+          {base.read_only
+            ? t("react.knowledge.is_archived_extension", "Its extension is disabled. Nobody can find or read its cards until an administrator enables the extension.")
+            : t("react.knowledge.is_archived_detail", "Nobody can find or read its cards, here or through an assistant. An administrator can bring it back.")}
+        </DsAlert>
+      ) : null}
+      {active && base.read_only ? (
+        <DsAlert title={t("react.knowledge.from_publisher", "This knowledge base comes with an extension from {publisher}, version {version}", { publisher: base.publisher ?? "", version: base.extension_version ?? "" })}>
+          {t("react.knowledge.from_publisher_detail", "Its cards cannot be changed here, and an update of the extension replaces them. Keep what you want to add in a knowledge base of your company: search shows both.")}
         </DsAlert>
       ) : null}
       {base.warnings?.includes("owner_cannot_read") ? (
@@ -149,7 +156,7 @@ export function KnowledgeBasePage() {
         </>
       ) : null}
       {active && !base.card_count && !writable ? <DsAlert title={t("react.knowledge.no_cards", "No cards yet")} /> : null}
-      {active && manager ? <WithdrawnCards baseId={baseId} /> : null}
+      {active && manager && !base.read_only ? <WithdrawnCards baseId={baseId} /> : null}
     </PageContainer>
   );
 }

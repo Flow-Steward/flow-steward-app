@@ -82,6 +82,10 @@ class MemoryStorage:
             computed={},
             #: (workflow, action, base) of the steps that name a base.
             uses=[],
+            #: What enabled extensions offer as a structure for a new base.
+            templates=[],
+            #: The extensions that are switched off.
+            disabled=[],
         )
         #: Workflows that exist, by ID, and the account's workspaces and projects.
         self.t["workflows"] = {"nightly": "Nightly report"}
@@ -101,8 +105,12 @@ class MemoryStorage:
     # bases
     def insert_base(self, values):
         base_id = str(uuid.uuid4())
-        self.t["bases"][base_id] = {
-            "id": base_id,
+        self.t["bases"][base_id] = {**self._new_base(), "id": base_id, **values}
+        return base_id
+
+    @staticmethod
+    def _new_base():
+        return {
             "workflow_read": False,
             "workflow_update": False,
             "status": "active",
@@ -110,9 +118,18 @@ class MemoryStorage:
             "read_only": False,
             "snapshot_seq": 0,
             "updated_at": NOW,
-            **values,
+            "starting_categories": [],
+            **dict.fromkeys(
+                (
+                    "package_extension_id",
+                    "package_artifact_id",
+                    "package_version",
+                    "package_publisher",
+                    "package_sha256",
+                ),
+                "",
+            ),
         }
-        return base_id
 
     def _base_row(self, row):
         owner = next((n for n, (i, _r) in USERS.items() if i == row["owner_user_id"]), None)
@@ -148,6 +165,34 @@ class MemoryStorage:
 
     def update_base(self, base_id, values):
         self.t["bases"][base_id].update(values)
+
+    # what extensions bring
+    def insert_package_base(self, values):
+        assert values["id"] not in self.t["bases"]
+        self.t["bases"][values["id"]] = {
+            **self._new_base(),
+            "origin": "publisher",
+            "read_only": True,
+            "audience": "administrators",
+            "owner_user_id": None,
+            "belongs_to": "company",
+            "workspace_id": None,
+            "project_id": None,
+            **values,
+        }
+
+    def package_bases(self, account_id, extension_id, *, lock=False):
+        return [
+            self._base_row(row)
+            for row in self.t["bases"].values()
+            if (row["account_id"], row["package_extension_id"]) == (account_id, extension_id)
+        ]
+
+    def package_enabled(self, account_id, extension_id):
+        return extension_id not in self.t["disabled"]
+
+    def package_templates(self, account_id):
+        return copy.deepcopy(self.t["templates"])
 
     def workflow_uses(self, account_id, base_id):
         return [

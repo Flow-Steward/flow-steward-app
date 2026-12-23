@@ -416,3 +416,6 @@ export function extensionDocumentationUrl(
   const catalogEntry = (catalog?.items ?? []).find((item) => item.extension_id === extension.extension_id);
   return stringFrom(catalogEntry?.repository_url || extension.website_url || extension.support_url);
 }
+
+/** An extension of content only, such as a knowledge base, has nothing to start or check. */
+export const hasProgram = (extension: ExtensionRecord) => extension.has_runtime_module !== false;

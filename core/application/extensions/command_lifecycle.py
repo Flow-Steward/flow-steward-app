@@ -109,6 +109,7 @@ class ExtensionCommandLifecycle:
         if not removed:
             raise ServiceNotFoundError(f"Extension '{extension_id}' not found for account")
         if existing is not None:
+            self._install.remove_knowledge_bases(extension_id=extension_id, account_id=account_id)
             runtime_store = self._context.runtime_store()
             if hasattr(runtime_store, "delete_projections_for_install"):
                 runtime_store.delete_projections_for_install(existing.install_id)
@@ -344,6 +345,7 @@ class ExtensionCommandLifecycle:
             self._install.deactivate_projected_skills(
                 install_id=record.install_id, account_id=account_id
             )
+            self._install.follow_knowledge_bases(extension_id=extension_id, account_id=account_id)
         except BaseException:
             self._restore_provider_state(descriptor, previous_provider)
             raise

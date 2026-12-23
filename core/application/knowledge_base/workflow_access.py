@@ -57,7 +57,9 @@ def change_workflow_access(
     """Takes effect at the next access of any run, also of one that is waiting."""
     _in_the_browser(scope)
     with session() as storage:
-        base, _allowed = open_base(storage, scope, base_id, Action.MANAGE, lock=True)
+        # Updating is a change of the cards: no one allows it for a publisher's base.
+        action = Action.CHANGE_CONTENT if update else Action.MANAGE
+        base, _allowed = open_base(storage, scope, base_id, action, lock=True)
         if (base["workflow_read"], base["workflow_update"]) != (read, update):
             actor = actor_of(scope)
             storage.update_base(

@@ -1617,6 +1617,19 @@ and assistants do not use it until somebody unpublishes or keeps it. The menu of
 the base exports the same folder back. The cards and their fields follow
 [one standard](standards/system-knowledge-standard.md).
 
+**From an extension.** An extension can bring a knowledge base, for example about
+the system it connects. Its publisher keeps it up to date: the cards cannot be
+changed here, and each says where it is from, when it was checked and what it is
+right for. At first only administrators can read it, and workflows cannot use it;
+change both in the settings of the base. An update of the extension replaces the
+cards and leaves your own bases alone. To add or correct something, write a card
+in a base of the company: a search shows both and names the base of each. Disabling
+the extension hides its base. Before you uninstall it, the plan lists the
+workflows that use the base. An extension can also offer a structure, card types
+with their fields and categories: choose it under **Start with** when you create a
+base, or leave it empty. How to write such an extension is in the
+[authoring playbook](extension-authoring-agent-playbook.md#knowledge-bases-in-an-extension).
+
 Each base is open to all employees, to operators and administrators, or to
 administrators only. Everyone connects with their own Flow Steward account. Do
 not share one administrator connection: whoever uses it reads the closed bases

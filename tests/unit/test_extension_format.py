@@ -571,6 +571,7 @@ class TestExtensionDescriptorSchema:
         [
             pytest.param("1.12.0", "1.11.0", id="producer-declared-media-types"),
             pytest.param("1.13.0", "1.12.0", id="connection-form-sections"),
+            pytest.param("1.14.0", "1.13.0", id="content-and-knowledge-bases"),
         ],
     )
     def test_descriptor_rejects_host_before_required_contract(

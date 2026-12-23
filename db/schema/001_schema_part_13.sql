@@ -36,14 +36,31 @@ CREATE TABLE public.knowledge_bases (
     origin text DEFAULT 'company'::text NOT NULL
         CHECK (origin = ANY (ARRAY['company'::text, 'publisher'::text])),
     read_only boolean DEFAULT false NOT NULL,
+    -- The extension that brought a publisher's base, and the content published from it.
+    package_extension_id text DEFAULT ''::text NOT NULL,
+    package_artifact_id text DEFAULT ''::text NOT NULL,
+    package_version text DEFAULT ''::text NOT NULL,
+    package_publisher text DEFAULT ''::text NOT NULL,
+    package_sha256 text DEFAULT ''::text NOT NULL,
+    -- Categories a base starts with, from a template. Cards may use any other.
+    starting_categories jsonb DEFAULT '[]'::jsonb NOT NULL
+        CONSTRAINT knowledge_bases_starting_categories_check
+        CHECK (jsonb_typeof(starting_categories) = 'array'::text),
     -- The number of the last publication; see knowledge_card_revisions.
     snapshot_seq bigint DEFAULT 0 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     created_by text DEFAULT ''::text NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_by text DEFAULT ''::text NOT NULL,
-    CONSTRAINT knowledge_bases_id_account_key UNIQUE (id, account_id)
+    CONSTRAINT knowledge_bases_id_account_key UNIQUE (id, account_id),
+    CONSTRAINT knowledge_bases_package_check CHECK (
+        (origin = 'publisher'::text) = (package_extension_id <> ''::text)
+        AND (origin = 'company'::text OR read_only))
 );
+
+CREATE UNIQUE INDEX ux_knowledge_bases_package
+    ON public.knowledge_bases (account_id, package_extension_id, package_artifact_id)
+    WHERE origin = 'publisher'::text;
 
 CREATE INDEX idx_knowledge_bases_account ON public.knowledge_bases (account_id, status, audience);
 

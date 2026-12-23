@@ -24,7 +24,7 @@ def archive_base(
     """Stop, or allow again, every read of a base. Its content stays."""
     status = "archived" if archived else "active"
     with session() as storage:
-        base, _allowed = open_base(storage, scope, base_id, Action.MANAGE, lock=True)
+        base, _allowed = open_base(storage, scope, base_id, Action.CHANGE_CONTENT, lock=True)
         if base["status"] != status:
             actor = actor_of(scope)
             storage.update_base(base_id, {"status": status, "updated_by": actor[1]})
@@ -55,7 +55,7 @@ def _record(
 def delete_base(session: StorageSession, scope: ScopeContext, base_id: str) -> dict[str, Any]:
     """Erase a base with all its cards, history and drafts. This cannot be undone."""
     with session() as storage:
-        open_base(storage, scope, base_id, Action.MANAGE, lock=True)
+        open_base(storage, scope, base_id, Action.CHANGE_CONTENT, lock=True)
         _record(storage, scope, base_id, None)
         storage.delete_base(base_id)
     return {"id": base_id, "status": "erased"}
@@ -84,7 +84,7 @@ def erase_card(
     """Erase one card everywhere: revisions, drafts, passages, relations and reports.
     ``with_files`` also deletes the originals that no other card needs."""
     with session() as storage:
-        open_base(storage, scope, base_id, Action.MANAGE, lock=True)
+        open_base(storage, scope, base_id, Action.CHANGE_CONTENT, lock=True)
         if not is_uuid(card_id) or storage.card(base_id, card_id) is None:
             raise card_not_found()
         _record(storage, scope, base_id, card_id)

@@ -679,7 +679,7 @@ CREATE TABLE public.extension_bundles (
     manifest_version integer DEFAULT 1 NOT NULL,
     latest_compile_status text DEFAULT 'unknown'::text NOT NULL,
     latest_validation_status text DEFAULT 'unknown'::text NOT NULL,
-    CONSTRAINT extension_bundles_kind_check CHECK ((kind = ANY (ARRAY['task_provider'::text, 'notification_provider'::text, 'tool_provider'::text]))),
+    CONSTRAINT extension_bundles_kind_check CHECK ((kind = ANY (ARRAY['task_provider'::text, 'notification_provider'::text, 'tool_provider'::text, 'content'::text]))),
     CONSTRAINT extension_bundles_status_check CHECK ((status = ANY (ARRAY['discovered'::text, 'valid'::text, 'invalid'::text, 'disabled'::text])))
 );
 

@@ -187,7 +187,8 @@ export function CardForm({
     (id: string, describedBy: string) => (
       <input aria-describedby={describedBy} className="fs-input" id={id} onChange={(event) => set({ [key]: event.target.value })} placeholder={placeholder} type={type} value={values[key]} />
     );
-  const known = (items: CountedLabel[]) => (items.length ? t("react.knowledge.already_used", "Already used: {items}", { items: items.slice(0, 8).map((item) => item.name).join(", ") }) : undefined);
+  const names = (items: CountedLabel[]) => items.map((item) => item.name);
+  const known = (items: string[]) => (items.length ? t("react.knowledge.already_used", "Already used: {items}", { items: items.slice(0, 8).join(", ") }) : undefined);
   return (
     <div className="fs-dialog-form">
       {base.types.length ? <TypedFields base={base} onChange={set} problems={problems} values={values} /> : null}
@@ -254,10 +255,10 @@ export function CardForm({
         />
       ) : null}
       <div className="fs-form-grid">
-        <Field helper={known(base.categories) ?? t("react.knowledge.category_helper", "Separate with commas. A slash makes a subcategory: Trips / Italy.")} label={t("react.knowledge.categories", "Categories")} path="categories" problems={problems}>
+        <Field helper={known([...new Set([...(base.starting_categories ?? []), ...names(base.categories)])]) ?? t("react.knowledge.category_helper", "Separate with commas. A slash makes a subcategory: Trips / Italy.")} label={t("react.knowledge.categories", "Categories")} path="categories" problems={problems}>
           {input("categories")}
         </Field>
-        <Field helper={known(base.tags) ?? t("react.knowledge.tags_helper", "Separate with commas.")} label={t("react.knowledge.tags", "Tags")} path="tags" problems={problems}>
+        <Field helper={known(names(base.tags)) ?? t("react.knowledge.tags_helper", "Separate with commas.")} label={t("react.knowledge.tags", "Tags")} path="tags" problems={problems}>
           {input("tags")}
         </Field>
         <Field helper={t("react.knowledge.review_helper", "After this day the card is marked for review.")} label={t("react.knowledge.review_by", "Check by")} path="review_by" problems={problems}>

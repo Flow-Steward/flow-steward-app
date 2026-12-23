@@ -15,6 +15,7 @@ from core.infrastructure.extension_runtime.python_requirement_contract import (
 )
 from core.infrastructure.security.path_containment import contained_path
 
+from .content_package import content_package_issues, is_content_package
 from .extension_runtime_common import *  # NOSONAR
 from .extension_runtime_common import AUTHORING_MANIFEST_ALLOWED_FIELDS
 from .extension_runtime_validation import (
@@ -446,8 +447,14 @@ def _normalize_manifest_basics(
             )
         )
 
+    content_only = is_content_package(manifest)
+    if content_only:
+        issues.extend(content_package_issues(manifest, bundle_dir, manifest_path))
+
     entrypoint = _normalize_entrypoint(manifest.get("entrypoint"))
-    if not entrypoint:
+    if content_only:
+        entrypoint = {}
+    elif not entrypoint:
         issues.append(
             _issue(
                 severity="error",
@@ -516,7 +523,7 @@ def _normalize_manifest_basics(
                 field_path="features",
             )
         )
-    if not _normalize_command(health.get("command")):
+    if not content_only and not _normalize_command(health.get("command")):
         issues.append(
             _issue(
                 severity="error",

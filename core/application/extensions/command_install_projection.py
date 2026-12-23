@@ -10,6 +10,7 @@ from core.application.management.errors import ServiceConflictError
 
 from .command_context import ExtensionCommandContext
 from .extension_runtime import ExtensionRegistryProjectionRecord
+from .knowledge_base_lifecycle import lifecycle_connection, publish_release_bases
 from .service_support import _normalize_text
 
 #: What an anchor row keeps when the install renames it (the fields a project link keeps).
@@ -112,6 +113,13 @@ class ExtensionInstallProjectionService:
                 )
             )
         self._ensure_action_implementation_anchors(snapshots, install_record=install_record)
+        publish_release_bases(
+            lifecycle_connection(self._context),
+            account_id=account_id,
+            release=release,
+            snapshots=snapshots,
+            runtime_store=runtime_store,
+        )
 
     def _check_release_hooks(
         self, snapshots: list[Any], *, install_record: Any, release: Any, account_id: str

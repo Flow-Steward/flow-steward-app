@@ -65,6 +65,20 @@ class KnowledgeStorage(Protocol):
         cards that have any of them."""
         ...
 
+    # -- what extensions bring ------------------------------------------------------------
+    def insert_package_base(self, values: Mapping[str, Any]) -> None: ...
+    def package_bases(self, account_id: str, extension_id: str, *, lock: bool = False) -> list[Row]:
+        """Every base an extension brought to the account, archived ones too."""
+        ...
+
+    def package_enabled(self, account_id: str, extension_id: str) -> bool:
+        """Whether the account has the extension installed and enabled."""
+        ...
+
+    def package_templates(self, account_id: str) -> list[Row]:
+        """The structures that enabled extensions of the account offer for a new base."""
+        ...
+
     # -- cards and their published revisions --------------------------------------------
     def card(self, base_id: str, card_id: str) -> Row | None: ...
     def cards_by_id(self, account_id: str, card_ids: Collection[str]) -> dict[str, Row]:

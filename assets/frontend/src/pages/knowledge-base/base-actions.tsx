@@ -117,9 +117,9 @@ export function BaseActions({ base, manager, writable, onDone }: Readonly<{ base
           <div className="fs-row-menu-group">
             {archived ? null : item(t("react.knowledge.base_settings", "Knowledge base settings"), "settings")}
             {archived ? null : item(t("react.knowledge.workflow_access", "Use in workflows"), "workflows")}
-            {archived ? null : item(t("react.knowledge.transfer", "Hand over cards"), "transfer")}
-            {item(archived ? t("react.knowledge.unarchive", "Bring back from archive") : t("react.knowledge.archive", "Archive"), "archive")}
-            {item(t("react.knowledge.delete", "Delete"), "delete", true)}
+            {archived || base.read_only ? null : item(t("react.knowledge.transfer", "Hand over cards"), "transfer")}
+            {base.read_only ? null : item(archived ? t("react.knowledge.unarchive", "Bring back from archive") : t("react.knowledge.archive", "Archive"), "archive")}
+            {base.read_only ? null : item(t("react.knowledge.delete", "Delete"), "delete", true)}
           </div>
         ) : null}
       </RowActionMenu>

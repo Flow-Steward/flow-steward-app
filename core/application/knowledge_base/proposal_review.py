@@ -56,7 +56,7 @@ def _decide(
 ) -> dict[str, Any]:
     """``settle`` says whether it changed the cards of the draft."""
     with session() as storage:
-        open_base(storage, scope, base_id, action, lock=action is Action.MANAGE)
+        open_base(storage, scope, base_id, action, lock=action is Action.CHANGE_CONTENT)
         draft = visible_draft(storage, scope, base_id, draft_id, lock=True)
         require_open(draft, expected_revision)
         rows = storage.draft_cards(draft_id)
@@ -147,7 +147,7 @@ def decide_type(
         TYPES,
         type_id,
         expected_revision,
-        Action.MANAGE,
+        Action.CHANGE_CONTENT,
         settle,
     )
 

@@ -74,6 +74,25 @@ Declare the extension's outbound network access under `egress` (an extension
 that makes no outbound calls declares `egress: {}`); without it, installation
 warns `egress_undeclared`.
 
+### Knowledge bases and packages without a program
+
+An extension may bring a knowledge base that accounts read and cannot change, or a
+structure for a new one (host contract 1.14.0). Declare them in
+`extension-descriptor.yaml` under `artifacts.knowledge_bases` and
+`artifacts.knowledge_templates`, and set `runtime.compatibility.platform_min: 1.14.0`.
+
+- A package with nothing to run declares `kind: content` and
+  `features: [artifact_bundle]`, and holds no code, entrypoint, actions or pages.
+- A general base is a folder with `knowledge-base.yaml` and `cards/<key>.md`. Every card
+  needs a source, the date it was checked and what it is right for.
+- A base about a system is the folder that `flow-steward-describe-system` writes, unchanged.
+- Take facts from the documents and code you have read, name them as sources, and leave
+  out what you could not check. Never put secrets or personal data into a card.
+- Keep `knowledge_base_id` and the names of card files between versions: workflows and
+  links find them by these names.
+
+See `docs/extension-authoring-agent-playbook.md` "Knowledge Bases In An Extension".
+
 ### Pages that read through a connection
 
 When the extension's data lives in its own remote service behind a project

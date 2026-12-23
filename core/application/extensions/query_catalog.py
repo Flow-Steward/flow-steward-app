@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from core.application.extensions.display_labels import descriptor_display_name
+from core.infrastructure.extension_runtime.content_package import is_content_package
 
 from .service_support import _contains_kind_from_artifact_kind, _normalize_text
 
@@ -49,7 +50,15 @@ def _descriptor_catalog_fields(release: Any | None) -> dict[str, Any]:
     }
 
 
+def is_content_release(release: Any | None) -> bool:
+    """The release ships only content: there is no program to start, call or check."""
+    descriptor = getattr(release, "descriptor", None)
+    return isinstance(descriptor, dict) and is_content_package(descriptor)
+
+
 def _has_runtime_module(*, release: Any | None, release_artifacts: list[Any]) -> bool:
+    if is_content_release(release):
+        return False
     if any(
         _contains_kind_from_artifact_kind(getattr(row, "artifact_kind", "")) == "runtime_module"
         for row in release_artifacts
@@ -82,4 +91,5 @@ def _has_runtime_module(*, release: Any | None, release_artifacts: list[Any]) ->
 __all__ = [
     "_descriptor_catalog_fields",
     "_has_runtime_module",
+    "is_content_release",
 ]

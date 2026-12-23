@@ -36,6 +36,8 @@ _ARTIFACT_ID_FIELDS = (
     "contract_id",
     "data_contract_id",
     "guardrail_id",
+    "knowledge_base_id",
+    "knowledge_template_id",
     "extension_id",
     "id",
 )
@@ -48,6 +50,8 @@ _ARTIFACT_ID_FIELDS_BY_SECTION = {
     "saved_queries": ("query_template_id", "saved_query_id", "id"),
     "data_contracts": ("contract_id", "data_contract_id", "id"),
     "guardrails": ("guardrail_id", "id"),
+    "knowledge_bases": ("knowledge_base_id", "id"),
+    "knowledge_templates": ("knowledge_template_id", "id"),
     "extensions": ("extension_id", "id"),
 }
 
@@ -176,6 +180,33 @@ def _artifact_document_id(document: dict[str, Any], *, section: str) -> str:
     return ""
 
 
+def _knowledge_base_files(manifest: Path, root: Path) -> dict[str, str]:
+    """The text files of a knowledge base by their path in its folder: the file the entry
+    names and the cards beside it. Everything else in the folder stays where it is."""
+    from core.application.knowledge_base.package_format import (
+        BASE_FILE,
+        MAX_FILES,
+        MAX_TEXT,
+        SYSTEM_FILE,
+    )
+    from core.application.knowledge_base.system_standard import CARDS_FOLDER
+
+    if manifest.name not in (BASE_FILE, SYSTEM_FILE):
+        raise ValueError(f"a knowledge base is named by its {BASE_FILE} or {SYSTEM_FILE}")
+    folder = manifest.parent
+    paths = [manifest, *sorted((folder / CARDS_FOLDER).glob("*.md"))]
+    if len(paths) > MAX_FILES:
+        raise ValueError(f"at most {MAX_FILES - 1} cards in a base")
+    files, size = {}, 0
+    for path in paths:
+        path.resolve(strict=True).relative_to(root)
+        size += path.stat().st_size
+        if size > MAX_TEXT:
+            raise ValueError(f"at most {MAX_TEXT} bytes of text in a base")
+        files[path.relative_to(folder).as_posix()] = path.read_text(encoding="utf-8")
+    return files
+
+
 def materialize_descriptor_artifacts(
     descriptor: dict[str, Any], *, bundle_root: Path
 ) -> tuple[dict[str, Any], list[dict[str, str]]]:
@@ -227,6 +258,21 @@ def materialize_descriptor_artifacts(
                         "message": f"Artifact ref '{ref}' is missing or escapes the bundle",
                     }
                 )
+                continue
+            if section == "knowledge_bases":
+                try:
+                    files = _knowledge_base_files(artifact_path, root)
+                except (OSError, ValueError) as exc:
+                    errors.append(
+                        {
+                            "path": error_path,
+                            "code": "artifact_parse_error",
+                            "message": f"Could not materialize artifact '{ref}': {exc}",
+                        }
+                    )
+                    continue
+                # Its ID is the one of the entry: the folder is written for any place.
+                raw_entry["snapshot"] = {"files": files}
                 continue
             try:
                 size = artifact_path.stat().st_size

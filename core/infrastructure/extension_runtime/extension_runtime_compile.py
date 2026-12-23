@@ -17,6 +17,7 @@ from core.infrastructure.extension_runtime.python_requirement_contract import (
     PYTHON_REQUIREMENTS_FIELD,
 )
 
+from .content_package import is_content_package
 from .extension_action_manifest import _resolve_action_manifest, _resolve_query_manifest
 from .extension_code_scan import scan_extension_code
 from .extension_egress import validate_egress
@@ -288,11 +289,15 @@ def _compile_extension_bundle_uncached(
     )
     # The pages resolve first: the dictionaries are checked against the keys
     # their text uses as well as the contract's.
-    resolved_ui_manifest = _resolve_ui_manifest(
-        bundle_root=resolved_bundle,
-        manifest_path=manifest_path,
-        ui_manifest_ref=str(normalized.get("ui_manifest_ref") or "").strip(),
-        issues=issues,
+    resolved_ui_manifest = (
+        {"version": "1", "pages": []}
+        if is_content_package(manifest)
+        else _resolve_ui_manifest(
+            bundle_root=resolved_bundle,
+            manifest_path=manifest_path,
+            ui_manifest_ref=str(normalized.get("ui_manifest_ref") or "").strip(),
+            issues=issues,
+        )
     )
     contract_validation = validate_extension_contract_v2(
         manifest,

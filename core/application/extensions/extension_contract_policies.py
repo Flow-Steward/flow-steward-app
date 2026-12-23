@@ -20,6 +20,8 @@ QUERY_CONNECTION_PLATFORM_MIN = "1.7.0"
 WORKFLOW_CONNECTION_SLOTS_PLATFORM_MIN = "1.8.0"
 #: Workflows with typed contract shapes or Approval review fields (ADR 0075).
 TYPED_WORKFLOW_CONTRACT_PLATFORM_MIN = "1.10.0"
+#: Packages without a program, knowledge bases and their structures (ADR 0086 §13).
+CONTENT_PLATFORM_MIN = "1.14.0"
 
 ARTIFACT_ENTRY_ID_FIELDS = (
     "workflow_id",
@@ -33,6 +35,8 @@ ARTIFACT_ENTRY_ID_FIELDS = (
     "query_template_id",
     "saved_query_id",
     "guardrail_id",
+    "knowledge_base_id",
+    "knowledge_template_id",
     "extension_id",
     "id",
 )

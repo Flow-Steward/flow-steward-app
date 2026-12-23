@@ -141,6 +141,10 @@ class Card:
     #: that an equal key, such as ``status``, does not conflict.
     fields: dict[str, Any] = field(default_factory=dict)
     standard: dict[str, Any] = field(default_factory=dict)
+    #: When the publisher of an extension checked the card, and what it holds for. Only a
+    #: base that comes with an extension has them (package_format.py).
+    verified_on: str = ""
+    applies_to: str = ""
 
     def content(self) -> dict[str, Any]:
         """The stored content without the type and the structured parts, which have own
@@ -160,6 +164,8 @@ class Card:
         if self.workflows:
             # Only when there are some, so that older cards keep their hash.
             content["workflows"] = list(self.workflows)
+        if self.verified_on:
+            content |= {"verified_on": self.verified_on, "applies_to": self.applies_to}
         return content
 
     def content_hash(self) -> str:
@@ -181,7 +187,7 @@ class Card:
         )
 
 
-_CARD_FIELDS = frozenset(Card.__dataclass_fields__) - {"type_id"}
+_CARD_FIELDS = frozenset(Card.__dataclass_fields__) - {"type_id", "verified_on", "applies_to"}
 #: The names of a card's own identity, accepted beside its content by the save command.
 IDENTITY_FIELDS = frozenset({"card_id", "card_key", "owner_user_id", "base_revision"})
 
@@ -394,7 +400,13 @@ def card_from_row(row: Mapping[str, Any]) -> Card:
             "standard": row.get("standard_jsonb") or {},
         }
     )
-    return replace(card, type_id=str(row.get("type_id") or ""))
+    content = row.get("content_jsonb") or {}
+    return replace(
+        card,
+        type_id=str(row.get("type_id") or ""),
+        verified_on=str(content.get("verified_on") or ""),
+        applies_to=str(content.get("applies_to") or ""),
+    )
 
 
 def same_card(one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:

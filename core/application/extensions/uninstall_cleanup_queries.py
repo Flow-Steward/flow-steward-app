@@ -5,6 +5,7 @@ from typing import Any
 from core.application.settings.llm_provider_extension_service import credential_ref_key
 
 from .callbacks import callback_capability_ref, callback_secret_ref
+from .knowledge_base_lifecycle import uninstall_bases
 from .oauth_uninstall_cleanup import cleanup_extension_oauth_configurations
 from .uninstall_inventory_queries import (
     callback_ownership_predicate,
@@ -226,6 +227,7 @@ class ExtensionUninstallCleanupQueries:
         self._cleanup_projection_credentials(context, target, state, cur, removed_data)
         self._cleanup_dataset_projections(context.bl, state.install_id, cur, removed_data)
         self._cleanup_workflow_projections(context, state.install_id, cur, removed_data)
+        self._record_removed(cur, removed_data, "knowledge_bases", count=uninstall_bases(context))
         self._cleanup_provider_sources(context, target, state, cur, removed_data)
 
     def _detach_external_effects(

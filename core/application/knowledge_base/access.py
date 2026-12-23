@@ -57,7 +57,10 @@ class Action(StrEnum):
     READ = "read"
     WRITE_DRAFT = "write_draft"
     PUBLISH = "publish"
+    #: Settings of the base: who reads it, who looks after it, what workflows may do.
     MANAGE = "manage"
+    #: What only an administrator changes in its content: types, files, erasing, archiving.
+    CHANGE_CONTENT = "change_content"
 
 
 #: The lowest role that reads a base of each audience.
@@ -72,7 +75,13 @@ _ACTION_PERMISSIONS: dict[Action, str] = {
     Action.WRITE_DRAFT: DRAFT_PERMISSION,
     Action.PUBLISH: PUBLISH_PERMISSION,
     Action.MANAGE: MANAGE_PERMISSION,
+    Action.CHANGE_CONTENT: MANAGE_PERMISSION,
 }
+
+#: An archived base still answers these.
+_MANAGING = frozenset({Action.MANAGE, Action.CHANGE_CONTENT})
+#: What a base that comes with an extension refuses to everyone.
+_CHANGING = frozenset({Action.WRITE_DRAFT, Action.PUBLISH, Action.CHANGE_CONTENT})
 
 #: A run never manages a base.
 _RUN_PERMISSIONS = frozenset({READ_PERMISSION, DRAFT_PERMISSION, PUBLISH_PERMISSION})
@@ -213,7 +222,7 @@ def _authorize_run(scope: RunScope, base: BaseAccess | None, action: Action) -> 
         or base.base_id not in scope.base_ids
     ):
         raise _not_found()
-    if action is Action.MANAGE:
+    if action in _MANAGING:
         raise _refuse("A workflow cannot change a knowledge base", "knowledge_permission_missing")
     if base.archived:
         message = "This knowledge base is archived"
@@ -255,7 +264,8 @@ def _authorize_site(scope: SiteScope, base: BaseAccess | None, action: Action) -
 
 def _read_only() -> ServiceForbiddenError:
     return _refuse(
-        "This knowledge base is maintained by its publisher and is read-only",
+        "This knowledge base comes with an extension and is read-only. Keep additions of your "
+        "own in a base of the company",
         "knowledge_base_read_only",
     )
 
@@ -277,7 +287,7 @@ def authorize(scope: ScopeContext, base: BaseAccess | None, action: Action) -> A
         or base.audience.value not in readable_audiences(scope)
     ):
         raise _not_found()
-    if base.archived and action is not Action.MANAGE:
+    if base.archived and action not in _MANAGING:
         if not holds(scope, MANAGE_PERMISSION):
             raise _not_found()
         message = "This knowledge base is archived"
@@ -286,7 +296,7 @@ def authorize(scope: ScopeContext, base: BaseAccess | None, action: Action) -> A
         )
     if action is not Action.READ:
         require_permission(scope, _ACTION_PERMISSIONS[action])
-    if base.read_only and action in {Action.WRITE_DRAFT, Action.PUBLISH}:
+    if base.read_only and action in _CHANGING:
         raise _read_only()
     return AllowedScope(
         base_id=base.base_id,

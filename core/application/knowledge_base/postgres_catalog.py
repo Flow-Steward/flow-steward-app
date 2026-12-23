@@ -13,7 +13,8 @@ _BASE_COLUMNS = """
     b.id::text, b.account_id::text, b.name, b.description, b.language,
     b.owner_user_id::text, b.audience, b.workflow_read, b.workflow_update, b.status,
     b.origin, b.read_only, b.snapshot_seq, b.created_at, b.created_by, b.updated_at,
-    b.updated_by, b.kind, b.belongs_to, COALESCE(w.id, p.id)::text AS place_id,
+    b.updated_by, b.package_extension_id, b.package_artifact_id, b.package_version,
+    b.package_publisher, b.package_sha256, b.starting_categories, b.kind, b.belongs_to, COALESCE(w.id, p.id)::text AS place_id,
     COALESCE(w.display_name, p.name) AS place_name, u.username AS owner, COALESCE(NULLIF(u.display_name, ''), u.username, '')
         AS owner_name,
     ARRAY(SELECT r.key FROM user_roles ur JOIN roles r ON r.id = ur.role_id
@@ -63,6 +64,9 @@ _BASE_SETTINGS = frozenset(
         "workflow_read",
         "workflow_update",
         "updated_by",
+        "package_version",
+        "package_publisher",
+        "package_sha256",
     }
 )
 
@@ -111,8 +115,9 @@ class CatalogStorage:
             """
             INSERT INTO knowledge_bases (
                 account_id, name, description, language, audience, owner_user_id, kind,
-                belongs_to, workspace_id, project_id, created_by, updated_by
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id::text
+                belongs_to, workspace_id, project_id, starting_categories, created_by, updated_by
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s)
+            RETURNING id::text
             """,
             (
                 values["account_id"],
@@ -125,12 +130,81 @@ class CatalogStorage:
                 values["belongs_to"],
                 values["workspace_id"],
                 values["project_id"],
+                as_json(list(values.get("starting_categories") or ())),
                 values["created_by"],
                 values["created_by"],
             ),
         )
         assert row is not None
         return str(row["id"])
+
+    def insert_package_base(self, values: Mapping[str, Any]) -> None:
+        """A base that comes with an extension. Its ID is given, so that links to it and
+        the workflows that name it still find it after the extension is installed again."""
+        self.cur.execute(
+            """
+            INSERT INTO knowledge_bases (
+                id, account_id, name, description, language, kind, origin, read_only,
+                package_extension_id, package_artifact_id, package_version,
+                package_publisher, package_sha256, created_by, updated_by
+            ) VALUES (%s, %s, %s, %s, %s, %s, 'publisher', true, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            (
+                values["id"],
+                values["account_id"],
+                values["name"],
+                values["description"],
+                values["language"],
+                values["kind"],
+                values["package_extension_id"],
+                values["package_artifact_id"],
+                values["package_version"],
+                values["package_publisher"],
+                values["package_sha256"],
+                values["updated_by"],
+                values["updated_by"],
+            ),
+        )
+
+    def package_bases(self, account_id: str, extension_id: str, *, lock: bool = False) -> list[Row]:
+        """Every base an extension brought to the account, archived ones too."""
+        if lock:
+            self.cur.execute(
+                "SELECT 1 FROM knowledge_bases WHERE account_id = %s "
+                "AND package_extension_id = %s ORDER BY id FOR UPDATE",
+                (account_id, extension_id),
+            )
+        rows = self._all(
+            f"SELECT {_BASE_COLUMNS} {_BASE_FROM} "  # nosec B608
+            "WHERE b.account_id = %s AND b.package_extension_id = %s ORDER BY lower(b.name), b.id",
+            (account_id, extension_id),
+        )
+        return [_with_owner_role(row) for row in rows]
+
+    def package_enabled(self, account_id: str, extension_id: str) -> bool:
+        return bool(
+            self._one(
+                "SELECT 1 AS found FROM extension_installs "
+                "WHERE account_id = %s AND extension_id = %s AND state = 'active'",
+                (account_id, extension_id),
+            )
+        )
+
+    def package_templates(self, account_id: str) -> list[Row]:
+        """The structures that enabled extensions of the account offer for a new base."""
+        return self._all(
+            """
+            SELECT p.extension_id, p.artifact_id AS template_id, p.projection_jsonb,
+                   COALESCE(r.descriptor_jsonb -> 'vendor' ->> 'vendor_name', '') AS publisher
+              FROM extension_registry_projections p
+              JOIN extension_installs i ON i.install_id = p.install_id
+                   AND i.account_id = p.account_id AND i.state = 'active'
+              LEFT JOIN extension_releases r ON r.release_id = p.release_id
+             WHERE p.account_id = %s AND p.artifact_kind = 'knowledge_template' AND p.is_active
+             ORDER BY lower(p.projection_jsonb ->> 'name'), p.extension_id, p.artifact_id
+            """,
+            (account_id,),
+        )
 
     def base(self, account_id: str, base_id: str, *, lock: bool = False) -> Row | None:
         if lock:

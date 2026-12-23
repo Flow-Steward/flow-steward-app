@@ -1,6 +1,7 @@
 import { useMemo, useState, type Dispatch, type KeyboardEvent, type SetStateAction } from "react";
 
 import { ChevronRight } from "lucide-react";
+import { Link } from "react-router";
 
 import {
   DsAlert,
@@ -18,7 +19,7 @@ import type {
   ExtensionCallbackRegistration,
   ExtensionRecord,
 } from "@/pages/extensions/api";
-import { catalogLabel } from "./hub-support";
+import { catalogLabel, hasProgram } from "./hub-support";
 import type { ExtensionBusyAction } from "./use-extensions-hub-state";
 import { manifestActionHostEffect } from "./manifest-action-support";
 import { extensionInstallWarnings } from "@/pages/extensions/extension-install-warnings";
@@ -413,6 +414,24 @@ function ExtensionInstallWarnings({ detailExtension }: Readonly<{ detailExtensio
   );
 }
 
+/** An extension of content only: nothing to set up, so say where to find what it brought. */
+function ExtensionContentNotice({ extension }: Readonly<{ extension: ExtensionRecord }>) {
+  const { t } = useI18n();
+  const artifacts = Array.isArray(extension.artifacts) ? extension.artifacts : [];
+  const has = (kind: string) => artifacts.some((item) => objectOrEmpty(item).artifact_kind === kind);
+  return (
+    <DsAlert title={t("react.extensions.content_only", "This extension is ready to use. It needs no settings.")}>
+      {has("knowledge_base") ? (
+        <p>
+          {t("react.extensions.content_knowledge", "It brought a knowledge base. At first only administrators can read it; choose who else can in its settings.")}{" "}
+          <Link className="fs-link" to="/knowledge">{t("react.extensions.open_knowledge", "Open company knowledge")}</Link>
+        </p>
+      ) : null}
+      {has("knowledge_template") ? <p>{t("react.extensions.content_structure", "It offers a structure when you create a new knowledge base.")}</p> : null}
+    </DsAlert>
+  );
+}
+
 function ExtensionAdminActions({ detailExtension, panel }: Readonly<{ detailExtension: ExtensionRecord; panel: ExtensionDetailPanelProps }>) {
   const { t } = useI18n();
   const pending = panel.busyById[detailExtension.extension_id];
@@ -420,7 +439,7 @@ function ExtensionAdminActions({ detailExtension, panel }: Readonly<{ detailExte
     <div className="fs-extension-detail-actions">
       <div className="fs-extension-detail-action-row">
         <Button busy={pending === "toggle"} busyLabel={t("react.extensions.updating", "Updating…")} disabled={Boolean(detailExtension.broken && !detailExtension.active) || Boolean(panel.activationBlockedReason && !detailExtension.active)} onClick={() => { if (!pending) ignoreAsyncResult(panel.handleToggle(detailExtension)); }} type="button" variant="secondary">{detailExtension.active ? t("extensions.detail.disable", "Disable") : t("extensions.detail.enable", "Enable")}</Button>
-        <Button busy={pending === "health"} busyLabel={t("react.extensions.checking", "Checking…")} onClick={() => { if (!pending) ignoreAsyncResult(panel.handleHealthCheck(detailExtension)); }} type="button" variant="secondary">{t("extensions.detail.health", "Extension runtime health")}</Button>
+        {hasProgram(detailExtension) ? <Button busy={pending === "health"} busyLabel={t("react.extensions.checking", "Checking…")} onClick={() => { if (!pending) ignoreAsyncResult(panel.handleHealthCheck(detailExtension)); }} type="button" variant="secondary">{t("extensions.detail.health", "Extension runtime health")}</Button> : null}
         {/* Among peer actions a destructive one takes the quiet ghost-danger
             lane; the uninstall plan dialog owns the filled Danger Button. */}
         <Button busy={pending === "uninstall"} busyLabel={t("react.shared.uninstalling", "Uninstalling…")} disabled={!panel.archiveLifecycleAvailable} onClick={() => { if (!pending) ignoreAsyncResult(panel.handleUninstall(detailExtension)); }} type="button" variant="ghost-danger">{t("extensions.detail.uninstall", "Uninstall")}</Button>
@@ -962,7 +981,9 @@ export function ExtensionDetailPanel(panelProps: Readonly<ExtensionDetailPanelPr
         {!manifestPages.length && detailExtension.active &&
           !manifestQuery.isLoading &&
           !manifestQuery.isError ? (
-          <DsAlert title={t("react.extensions.this_extension_does_not_publish_custom_ui_pages_yet", "This extension does not publish custom UI pages yet.")} />
+          hasProgram(detailExtension)
+            ? <DsAlert title={t("react.extensions.this_extension_does_not_publish_custom_ui_pages_yet", "This extension does not publish custom UI pages yet.")} />
+            : <ExtensionContentNotice extension={detailExtension} />
         ) : null}
 
         {canAdministerPlatform ? (

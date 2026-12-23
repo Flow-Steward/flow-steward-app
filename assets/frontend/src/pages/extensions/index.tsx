@@ -74,6 +74,7 @@ import {
   extensionStateBadgeTone,
   translatedExtensionStatus,
   extensionHeaderDescription,
+  hasProgram,
 } from "./hub-support";
 
 import { useExtensionsHubState } from "./use-extensions-hub-state";
@@ -345,13 +346,13 @@ function createExtensionColumns({
               label={toggleLabel}
               onClick={() => { if (!pending) ignoreAsyncResult(handleToggle(extension)); }}
             />
-            <IconButton
+            {hasProgram(extension) ? <IconButton
               aria-busy={pending === "health" || undefined}
               icon={Activity}
               tooltipInViewport
               label={t("react.extensions.extension_runtime_health", "Extension runtime health")}
               onClick={() => { if (!pending) ignoreAsyncResult(handleHealthCheck(extension)); }}
-            />
+            /> : null}
             <IconButton
               aria-busy={pending === "uninstall" || undefined}
               className="fs-extensions-uninstall"

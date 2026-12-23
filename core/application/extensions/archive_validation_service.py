@@ -10,6 +10,10 @@ from core.application.management.command_models_extensions import (
 )
 from core.application.management.errors import ServiceValidationError
 from core.application.management.scope import ScopeContext
+from core.infrastructure.extension_runtime.content_package import (
+    content_descriptor_errors,
+    is_content_package,
+)
 
 from .binding_context import ExtensionLifecycleContext
 from .binding_projection_service import ExtensionBindingProjectionService
@@ -95,6 +99,13 @@ class ExtensionArchiveValidationService:
             if artifact_bundle and not normalized.get("artifacts"):
                 raise ServiceValidationError(
                     "artifact_bundle requires nonempty descriptor artifacts"
+                )
+            if is_content_package(compiled.get("compiled_manifest")) and (
+                errors := content_descriptor_errors(normalized)
+            ):
+                raise ServiceValidationError(
+                    errors[0]["message"],
+                    payload={"compile_errors": [], "validation_errors": errors},
                 )
         return ValidatedExtensionBundle(
             bundle_dir=bundle_dir,

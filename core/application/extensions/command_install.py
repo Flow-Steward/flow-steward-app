@@ -24,6 +24,11 @@ from .command_install_release import (
     ExtensionReleaseInstallWorkflow,
 )
 from .command_install_runtime import ExtensionInstallRuntimeService
+from .knowledge_base_lifecycle import (
+    follow_extension_state,
+    lifecycle_connection,
+    remove_extension_bases,
+)
 from .service_support import (
     _http_probe,
     _list_extension_runtime_connections,
@@ -232,6 +237,16 @@ class ExtensionCommandInstall:
 
     def deactivate_projected_skills(self, *, install_id: str, account_id: str) -> None:
         self._projections.deactivate_projected_skills(install_id=install_id, account_id=account_id)
+
+    def follow_knowledge_bases(self, *, extension_id: str, account_id: str) -> None:
+        follow_extension_state(
+            lifecycle_connection(self._context), account_id=account_id, extension_id=extension_id
+        )
+
+    def remove_knowledge_bases(self, *, extension_id: str, account_id: str) -> None:
+        remove_extension_bases(
+            lifecycle_connection(self._context), account_id=account_id, extension_id=extension_id
+        )
 
     def run_install_handshake(
         self,

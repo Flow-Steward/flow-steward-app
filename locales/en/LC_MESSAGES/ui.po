@@ -32812,6 +32812,18 @@ msgstr "Only a test run started by an administrator uses it. Approve it on the p
 msgid "react.workflows.query_version_used"
 msgstr "This step uses version {version}. Later changes of the query do not affect it."
 
+msgid "react.extensions.content_knowledge"
+msgstr "It brought a knowledge base. At first only administrators can read it; choose who else can in its settings."
+
+msgid "react.extensions.content_only"
+msgstr "This extension is ready to use. It needs no settings."
+
+msgid "react.extensions.content_structure"
+msgstr "It offers a structure when you create a new knowledge base."
+
+msgid "react.extensions.open_knowledge"
+msgstr "Open company knowledge"
+
 msgid "react.knowledge.about_workflow"
 msgstr "Workflow it explains"
 
@@ -33048,6 +33060,9 @@ msgstr "Change the type of this card?"
 
 msgid "react.knowledge.check_this"
 msgstr "Check this"
+
+msgid "react.knowledge.checked_on"
+msgstr "Checked on"
 
 msgid "react.knowledge.checking"
 msgstr "Checking…"
@@ -33586,6 +33601,15 @@ msgstr "Request for the assistant"
 msgid "react.knowledge.first_link"
 msgstr "Link"
 
+msgid "react.knowledge.from_extension"
+msgstr "From an extension"
+
+msgid "react.knowledge.from_publisher"
+msgstr "This knowledge base comes with an extension from {publisher}, version {version}"
+
+msgid "react.knowledge.from_publisher_detail"
+msgstr "Its cards cannot be changed here, and an update of the extension replaces them. Keep what you want to add in a knowledge base of your company: search shows both."
+
 msgid "react.knowledge.gone_held"
 msgstr "That is more than a fifth of the cards this workflow keeps, so nothing was published without you. If the source was only incomplete, do nothing: the next run corrects this draft."
 
@@ -33705,6 +33729,9 @@ msgstr "This knowledge base is archived"
 
 msgid "react.knowledge.is_archived_detail"
 msgstr "Nobody can find or read its cards, here or through an assistant. An administrator can bring it back."
+
+msgid "react.knowledge.is_archived_extension"
+msgstr "Its extension is disabled. Nobody can find or read its cards until an administrator enables the extension."
 
 msgid "react.knowledge.keep_card"
 msgstr "Keep the card"
@@ -34216,6 +34243,9 @@ msgstr "Publish this version again"
 msgid "react.knowledge.published_on"
 msgstr "Published {date}, version {revision}"
 
+msgid "react.knowledge.publisher_form_description"
+msgstr "Choose who can read it."
+
 msgid "react.knowledge.publishing"
 msgstr "Publishing…"
 
@@ -34326,6 +34356,9 @@ msgstr "After this day the card is marked for review."
 
 msgid "react.knowledge.revision_studied"
 msgstr "Revision studied"
+
+msgid "react.knowledge.right_for"
+msgstr "Right for"
 
 msgid "react.knowledge.runs"
 msgstr "Used in runs"
@@ -34545,6 +34578,18 @@ msgstr "Sources"
 
 msgid "react.knowledge.standard"
 msgstr "Standard"
+
+msgid "react.knowledge.start_categories"
+msgstr "Categories: {names}"
+
+msgid "react.knowledge.start_empty"
+msgstr "An empty knowledge base"
+
+msgid "react.knowledge.start_own"
+msgstr "It becomes a base of your company, and you can change all of it."
+
+msgid "react.knowledge.start_with"
+msgstr "Start with"
 
 msgid "react.knowledge.status"
 msgstr "Status"

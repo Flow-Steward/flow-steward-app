@@ -562,7 +562,7 @@ def delete_file(
 ) -> dict[str, Any]:
     """Remove a file with all its versions. Its cards keep the name and say it is gone."""
     with session() as storage:
-        open_base(storage, scope, base_id, Action.MANAGE, lock=True)
+        open_base(storage, scope, base_id, Action.CHANGE_CONTENT, lock=True)
         _latest(storage, scope, base_id, file_id)
         versions = storage.file_versions(base_id, {file_id})
         forget_file(storage, scope, base_id, file_id)

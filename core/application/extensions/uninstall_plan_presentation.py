@@ -32,6 +32,8 @@ ARTIFACT_LABELS = {
     "tool": "Tool",
     "dataset": "Dataset",
     "saved_query": "Saved query",
+    "knowledge_base": "Knowledge base",
+    "knowledge_template": "Structure for a new knowledge base",
 }
 
 # Host bookkeeping a user never sees as such: grouped into one row.

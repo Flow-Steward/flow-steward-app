@@ -107,11 +107,34 @@ class ExtensionRuntimeStore:
             )
             saved.append(payload)
         self._artifact_snapshots.extend(saved)
-        return saved
+        return self.list_artifact_snapshots(normalized_release_id)
+
+    def artifact_files(self, release_id: str, artifact_id: str) -> dict[str, str]:
+        return next(
+            (
+                dict(row.snapshot.get("files") or {})
+                for row in self._artifact_snapshots
+                if (row.release_id, row.artifact_kind, row.artifact_id)
+                == (release_id, "knowledge_base", artifact_id)
+            ),
+            {},
+        )
+
+    @staticmethod
+    def _listed(row: ExtensionArtifactSnapshotRecord) -> ExtensionArtifactSnapshotRecord:
+        """Without the files of a knowledge base, as the database lists it."""
+        if row.artifact_kind != "knowledge_base":
+            return row
+        kept = {key: value for key, value in row.snapshot.items() if key != "files"}
+        return row.model_copy(update={"snapshot": kept})
 
     def list_artifact_snapshots(self, release_id: str) -> list[ExtensionArtifactSnapshotRecord]:
         normalized_release_id = str(release_id or "").strip()
-        return [row for row in self._artifact_snapshots if row.release_id == normalized_release_id]
+        return [
+            self._listed(row)
+            for row in self._artifact_snapshots
+            if row.release_id == normalized_release_id
+        ]
 
     def list_artifact_snapshots_for_releases(
         self, release_ids: list[str]
@@ -121,7 +144,11 @@ class ExtensionRuntimeStore:
         }
         if not normalized_ids:
             return []
-        return [row for row in self._artifact_snapshots if row.release_id in normalized_ids]
+        return [
+            self._listed(row)
+            for row in self._artifact_snapshots
+            if row.release_id in normalized_ids
+        ]
 
     # -- Entitlements --
     def upsert_entitlement(

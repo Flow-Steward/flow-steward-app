@@ -292,20 +292,27 @@ def postgres_session(get_logger: Callable[[], Any]) -> StorageSession:
         bl = get_logger()
         if not bl:
             raise ServiceUnavailableError("Database is not configured")
-        from core.infrastructure.db import psycopg_runtime
-        from core.infrastructure.db.db_pool import transaction_connection
-
-        with (
-            transaction_connection(bl) as conn,
-            conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur,
-        ):
-            # Compiling these short queries takes longer than running them, and on today's
-            # disks an index is worth more than PostgreSQL assumes by default.
-            cur.execute("SET LOCAL jit = off")
-            cur.execute("SET LOCAL random_page_cost = 1.1")
-            yield PostgresKnowledgeStorage(cur)
+        with storage_within(bl) as storage:
+            yield storage
 
     return session
 
 
-__all__ = ["PostgresKnowledgeStorage", "postgres_session"]
+@contextmanager
+def storage_within(connection: Any) -> Iterator[KnowledgeStorage]:
+    """Storage inside the transaction ``connection`` is in, or in one of its own."""
+    from core.infrastructure.db import psycopg_runtime
+    from core.infrastructure.db.db_pool import transaction_connection
+
+    with (
+        transaction_connection(connection) as conn,
+        conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur,
+    ):
+        # Compiling these short queries takes longer than running them, and on today's
+        # disks an index is worth more than PostgreSQL assumes by default.
+        cur.execute("SET LOCAL jit = off")
+        cur.execute("SET LOCAL random_page_cost = 1.1")
+        yield PostgresKnowledgeStorage(cur)
+
+
+__all__ = ["PostgresKnowledgeStorage", "postgres_session", "storage_within"]

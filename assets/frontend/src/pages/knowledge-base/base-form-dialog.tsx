@@ -7,9 +7,10 @@ import { ConfirmActionDialog } from "@/components/shared/confirm-action-dialog";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { sizeLabel } from "@/pages/extensions/marketplace-model";
-import { createBase, fetchFiles, fetchSites, updateBase, type Audience, type BaseKind, type BelongsTo, type KnowledgeBase, type Person, type Places, type SearchState } from "@/pages/knowledge-base/api";
+import { createBase, fetchFiles, fetchSites, updateBase, type Audience, type BaseKind, type BaseStructure, type BelongsTo, type KnowledgeBase, type Person, type Places, type SearchState } from "@/pages/knowledge-base/api";
 import { OwnCopies } from "@/pages/knowledge-base/card-sources";
 import { AUDIENCES, BASE_KINDS, BELONGS_TO, audienceLabel, baseKindLabel, belongsToLabel, errorText, filesPath, languageLabel } from "@/pages/knowledge-base/labels";
+import { PackageSelection } from "@/pages/knowledge-base/package-selection";
 
 const FORM_ID = "knowledge-base-form";
 
@@ -40,6 +41,8 @@ export function BaseFormDialog({
   const [belongsTo, setBelongsTo] = useState<BelongsTo>(base?.belongs_to ?? "company");
   const [place, setPlace] = useState(base?.place_id ?? "");
   const [owner, setOwner] = useState(base?.owner_user_id ?? "");
+  const [structure, setStructure] = useState<BaseStructure | null>(null);
+  const own = !base?.read_only;
   const [confirmOpening, setConfirmOpening] = useState(false);
   const files = useQuery({ queryKey: ["knowledge", "base", base?.id, "files"], queryFn: () => fetchFiles(base?.id ?? ""), enabled: Boolean(base) });
   const sites = useQuery({ queryKey: ["knowledge", "sites"], queryFn: fetchSites, enabled: Boolean(base) });
@@ -48,10 +51,9 @@ export function BaseFormDialog({
     mutationFn: () => {
       const moved = belongsTo !== (base?.belongs_to ?? "company") || place !== (base?.place_id ?? "");
       const values = {
-        name,
-        description,
-        kind,
-        language,
+        // What a publisher wrote about its base is not ours to change.
+        ...(base?.read_only ? {} : { name, description, kind, language }),
+        ...(structure ? { template: { extension_id: structure.extension_id, template_id: structure.template_id } } : {}),
         audience,
         // A base whose place was deleted keeps saying so until another one is chosen.
         ...(moved ? { belongs_to: belongsTo, ...(belongsTo === "company" ? {} : { [`${belongsTo}_id`]: place }) } : {}),
@@ -80,7 +82,7 @@ export function BaseFormDialog({
     <>
       <DsDialog
         busy={save.isPending}
-        description={t("react.knowledge.base_form_description", "Give it a clear name and choose who can read it.")}
+        description={base?.read_only ? t("react.knowledge.publisher_form_description", "Choose who can read it.") : t("react.knowledge.base_form_description", "Give it a clear name and choose who can read it.")}
         eyebrow={eyebrow}
         footer={
           <>
@@ -105,15 +107,24 @@ export function BaseFormDialog({
             else save.mutate();
           }}
         >
-          <label className="fs-field">
+          {base ? null : (
+            <PackageSelection
+              chosen={structure}
+              onChoose={(next) => {
+                setStructure(next);
+                if (next) setKind(next.kind);
+              }}
+            />
+          )}
+          {own ? <label className="fs-field">
             <RequiredLabel>{t("react.knowledge.base_name", "Name")}</RequiredLabel>
             <input className="fs-input" maxLength={200} onChange={(event) => setName(event.target.value)} placeholder={t("react.knowledge.base_name_example", "Services")} value={name} />
-          </label>
-          <label className="fs-field">
+          </label> : null}
+          {own ? <label className="fs-field">
             <OptionalLabel>{t("react.knowledge.base_about", "What it is about")}</OptionalLabel>
             <textarea className="fs-textarea" maxLength={2000} onChange={(event) => setDescription(event.target.value)} value={description} />
-          </label>
-          <fieldset className="fs-field-group">
+          </label> : null}
+          {own ? <fieldset className="fs-field-group">
             <legend>{t("react.knowledge.what_it_holds", "What it holds")}</legend>
             <div className="fs-field-group-body fs-knowledge-rows">
               {BASE_KINDS.map((option) => (
@@ -122,7 +133,7 @@ export function BaseFormDialog({
                 </DsRadio>
               ))}
             </div>
-          </fieldset>
+          </fieldset> : null}
           <fieldset className="fs-field-group">
             <legend>{t("react.knowledge.belongs_to", "What it belongs to")}</legend>
             <div className="fs-field-group-body">
@@ -170,7 +181,7 @@ export function BaseFormDialog({
             ) : null}
           </fieldset>
           <div className="fs-form-grid">
-            <div className="fs-field">
+            {own ? <div className="fs-field">
               <span className="fs-field-label">{t("react.knowledge.language", "Language of the cards")}</span>
               <DsSelect
                 ariaLabel={t("react.knowledge.language", "Language of the cards")}
@@ -179,7 +190,7 @@ export function BaseFormDialog({
                 searchable
                 value={language}
               />
-            </div>
+            </div> : null}
             <div className="fs-field">
               <span className="fs-field-label">{t("react.knowledge.owner", "Responsible person")}</span>
               <DsSelect

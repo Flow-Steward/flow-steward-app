@@ -20,6 +20,7 @@ from core.application.knowledge_base import (
     export,
     feedback,
     following,
+    package_templates,
     proposal_review,
     publication,
     queries,
@@ -202,6 +203,13 @@ def create_api_knowledge_base_router(
     @router.post(_ROOT)
     async def create_base(request: Request, body: dict[str, Any]):
         return await answer(request, bases.create_base, body)
+
+    @router.get(_ROOT + "/templates")
+    async def list_templates(request: Request):
+        return await answer(
+            request,
+            lambda session, scope: {"templates": package_templates.list_templates(session, scope)},
+        )
 
     @router.post(_ROOT + "/search")
     async def search_bases(request: Request, body: SearchRequest):

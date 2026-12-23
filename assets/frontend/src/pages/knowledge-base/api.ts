@@ -137,6 +137,9 @@ export type KnowledgeBase = {
   audience: Audience;
   status: "active" | "archived";
   read_only: boolean;
+  /** Who publishes a base that comes with an extension; empty for one of the company. */
+  publisher?: string;
+  extension_version?: string;
   /** What an administrator allows workflows to do with the base. */
   workflow_read: boolean;
   workflow_update: boolean;
@@ -160,6 +163,8 @@ export type KnowledgeBaseDetail = KnowledgeBase & {
   /** The tree, every branch after the one it belongs to. */
   categories: CountedLabel[];
   more_categories: number;
+  /** The categories its structure offered, beside those that its cards use. */
+  starting_categories?: string[];
   /** The most used ones. */
   tags: CountedLabel[];
   more_tags: number;
@@ -285,6 +290,9 @@ export type CardContent = {
   review_by: string;
   valid_from: string;
   valid_to: string;
+  /** On cards of a publisher: when the text was checked, and what it is right for. */
+  verified_on?: string;
+  applies_to?: string;
   relations: CardRelation[];
 };
 
@@ -549,6 +557,18 @@ const ofDraft = (baseId: string, draftId: string) => `${of(baseId)}/drafts/${enc
 export const fetchBases = (archived = false) => fetchJson<BasesView>(`${ROOT}${archived ? "?archived=true" : ""}`);
 export const fetchBase = (baseId: string) => fetchJson<KnowledgeBaseDetail>(`${ROOT}${of(baseId)}`);
 export const fetchTags = (baseId: string, text: string) => fetchJson<{ tags: CountedLabel[]; more_tags: number }>(`${ROOT}${of(baseId)}/tags?${new URLSearchParams({ text })}`);
+/** Types and categories that an installed extension offers for a new base. */
+export type BaseStructure = {
+  extension_id: string;
+  template_id: string;
+  publisher: string;
+  name: string;
+  description: string;
+  kind: BaseKind;
+  types: { name: string; fields: string[] }[];
+  categories: string[];
+};
+export const fetchStructures = () => fetchJson<{ templates: BaseStructure[] }>(`${ROOT}/templates`);
 export const createBase = (values: Record<string, unknown>) => send<KnowledgeBase>("POST", "", values);
 export const updateBase = (baseId: string, values: Record<string, unknown>) => send<KnowledgeBase>("PATCH", of(baseId), values);
 /** A workflow with a step that names the base. */

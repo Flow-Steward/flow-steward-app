@@ -155,6 +155,7 @@
     "core/application/extensions/installed_icon.py",
     "core/application/extensions/invocation_release.py",
     "core/application/extensions/json_schema_subset.py",
+    "core/application/extensions/knowledge_base_lifecycle.py",
     "core/application/extensions/lifecycle.py",
     "core/application/extensions/lifecycle_descriptor_io.py",
     "core/application/extensions/lifecycle_ports.py",
@@ -334,6 +335,9 @@
     "core/application/knowledge_base/indexing.py",
     "core/application/knowledge_base/models.py",
     "core/application/knowledge_base/narrowing.py",
+    "core/application/knowledge_base/package_format.py",
+    "core/application/knowledge_base/package_templates.py",
+    "core/application/knowledge_base/packages.py",
     "core/application/knowledge_base/postgres.py",
     "core/application/knowledge_base/postgres_batches.py",
     "core/application/knowledge_base/postgres_catalog.py",
@@ -1089,6 +1093,7 @@
     "core/infrastructure/extension_runtime/browser_permissions.py",
     "core/infrastructure/extension_runtime/bundle_cleanup.py",
     "core/infrastructure/extension_runtime/bundle_icon.py",
+    "core/infrastructure/extension_runtime/content_package.py",
     "core/infrastructure/extension_runtime/dataset_empty_objects.py",
     "core/infrastructure/extension_runtime/dataset_representations.py",
     "core/infrastructure/extension_runtime/extension_action_manifest.py",
@@ -1449,6 +1454,14 @@
     },
     {
       "path": "db/migrations/20261223000000_knowledge_computed_links.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261223010000_content_extension_kind.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261223010100_knowledge_packages.sql",
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {

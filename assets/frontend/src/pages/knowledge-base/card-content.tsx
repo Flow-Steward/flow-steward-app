@@ -27,6 +27,8 @@ export function CardFacts({ baseId, content, children }: Readonly<{ baseId: stri
     [t("react.knowledge.review_by", "Check by"), content.review_by ? formatCalendarDay(content.review_by) : ""],
     [t("react.knowledge.valid_from", "Valid from"), content.valid_from ? formatCalendarDay(content.valid_from) : ""],
     [t("react.knowledge.valid_to", "Valid until"), content.valid_to ? formatCalendarDay(content.valid_to) : ""],
+    [t("react.knowledge.right_for", "Right for"), content.applies_to],
+    [t("react.knowledge.checked_on", "Checked on"), content.verified_on ? formatCalendarDay(content.verified_on) : ""],
     [t("react.knowledge.sources", "Sources"), content.sources.length ? <CardSources baseId={baseId} sources={content.sources} /> : ""],
   ];
   return (
@@ -80,6 +82,8 @@ function asText(content: CardContent, base: Fielded | undefined, t: I18nContextV
     [t("react.knowledge.review_by", "Check by"), content.review_by],
     [t("react.knowledge.valid_from", "Valid from"), content.valid_from],
     [t("react.knowledge.valid_to", "Valid until"), content.valid_to],
+    [t("react.knowledge.right_for", "Right for"), content.applies_to ?? ""],
+    [t("react.knowledge.checked_on", "Checked on"), content.verified_on ?? ""],
     [t("react.knowledge.links", "Links to other cards"), content.relations.map((item) => `${relationLabel(item.relation ?? item.kind, t)}: ${item.title ?? item.card_id}`).join("\n")],
     [t("react.knowledge.about_workflow", "Workflow it explains"), content.workflows.map((item) => workflowName(item, t)).join(", ")],
   ]);
