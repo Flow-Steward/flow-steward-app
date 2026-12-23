@@ -91,6 +91,18 @@ def test_an_agent_without_tools_answers_in_its_schema_with_one_call(monkeypatch)
     assert response.additional_kwargs["structured_output"] == PHASE_RESULT
 
 
+def test_an_object_output_is_an_object_from_every_provider(monkeypatch):
+    card = {"title": "Session", "fields": {"key_fields": ["id"]}}
+    artifacts = {"card": {"type": "object", "additionalProperties": True}}
+    schema = {"type": "object", "properties": {"artifacts": {"properties": artifacts}}}
+    as_text = {**PHASE_RESULT, "artifacts": {"card": json.dumps(card)}}
+
+    response = _run(monkeypatch, _Model(structured_answer=as_text), schema=schema)
+
+    assert json.loads(response.content)["artifacts"]["card"] == card
+    assert response.additional_kwargs["structured_output"]["artifacts"]["card"] == card
+
+
 def test_an_agent_with_tools_keeps_the_draft_and_rewrite(monkeypatch):
     from langchain_core.tools import StructuredTool
 

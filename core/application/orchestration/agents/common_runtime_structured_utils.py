@@ -20,13 +20,50 @@ def _structured_output_kwargs(provider: str) -> dict:
     return {}
 
 
+def _is_open_object(schema: Any) -> bool:
+    """An object whose keys nobody declared, which OpenAI's strict mode does not accept."""
+    return (
+        isinstance(schema, dict)
+        and str(schema.get("type") or "").strip().lower() == "object"
+        and not isinstance(schema.get("properties"), dict)
+        and schema.get("additionalProperties") not in (None, False)
+    )
+
+
+def _restore_open_objects(value: Any, schema: Any) -> Any:
+    """Undo what ``_prepare_openai_json_schema`` asked for: read an open object that came as
+    JSON text, so that a step gets the same value from every provider. A text that holds no
+    object or list stays as it is, and the output contract judges it."""
+    if not isinstance(schema, dict):
+        return value
+    variants = [schema, *(schema.get("anyOf") or ()), *(schema.get("oneOf") or ())]
+    variants = [variant for variant in variants if isinstance(variant, dict)]
+    if isinstance(value, str):
+        if any(_is_open_object(variant) for variant in variants):
+            try:
+                parsed = json.loads(value)
+            except ValueError:
+                return value
+            return parsed if isinstance(parsed, (dict, list)) else value
+        return value
+    if isinstance(value, dict):
+        declared = (variant.get("properties") for variant in variants)
+        fields = next((found for found in declared if isinstance(found, dict)), {})
+        return {key: _restore_open_objects(item, fields.get(key)) for key, item in value.items()}
+    if isinstance(value, list):
+        shape = next((variant["items"] for variant in variants if "items" in variant), None)
+        return [_restore_open_objects(item, shape) for item in value]
+    return value
+
+
 def _prepare_openai_json_schema(schema):
     """Normalize schema for OpenAI strict json_schema mode.
 
     OpenAI strict mode requires object.required to align with object.properties.
     Some registry contracts also carry dynamic object schemas
     (additionalProperties=true) that are not strict-compatible. We coerce those
-    leaf objects to strings to keep finalization stable.
+    leaf objects to strings to keep finalization stable, and ``_restore_open_objects``
+    reads them back.
     """
     if not isinstance(schema, dict):
         return schema
@@ -44,12 +81,7 @@ def _prepare_openai_json_schema(schema):
             out[key] = _sanitize(value)
 
         node_type = str(out.get("type") or "").strip().lower()
-        had_dynamic_object = (
-            node_type == "object"
-            and not isinstance(node.get("properties"), dict)
-            and node.get("additionalProperties") not in (None, False)
-        )
-        if had_dynamic_object:
+        if _is_open_object(node):
             description = str(out.get("description") or "").strip()
             return {
                 "type": "string",

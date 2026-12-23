@@ -21,6 +21,7 @@ from core.application.orchestration.agents.common_runtime_structured_utils impor
     _iter_json_object_candidates,
     _prepare_openai_json_schema,
     _required_artifact_fields,
+    _restore_open_objects,
     _schema_allows_null,
     _serialize_structured_payload,
     _structured_output_kwargs,
@@ -502,7 +503,7 @@ def _final_structured_output_timeout_seconds(timeout_seconds: int) -> int:
 
 
 def _structured_model(resolved_model, schema, expected_provider_policy: str | None):
-    """The exact routed model bound to the response schema, its provider and that schema."""
+    """The exact routed model bound to the response schema, and its provider."""
     bare_llm = resolved_model
     if bare_llm is None:
         raise RuntimeError("model_unavailable: resolved model snapshot is required")
@@ -526,14 +527,14 @@ def _structured_model(resolved_model, schema, expected_provider_policy: str | No
         include_raw=False,
         **_structured_output_kwargs(provider),
     )
-    return structured_llm, provider, schema_for_provider
+    return structured_llm, provider
 
 
-def _structured_message(state, agent_name: str, provider: str, schema_for_provider, result):
+def _structured_message(state, agent_name: str, provider: str, schema, result):
     """Wrap a structured result as the AIMessage the step reads, and record it."""
     from langchain_core.messages import AIMessage
 
-    payload = _serialize_structured_payload(result)
+    payload = _restore_open_objects(_serialize_structured_payload(result), schema)
     payload_json = json.dumps(payload, ensure_ascii=False)
 
     with contextlib.suppress(Exception):
@@ -547,7 +548,7 @@ def _structured_message(state, agent_name: str, provider: str, schema_for_provid
             {
                 "structured_output": True,
                 "provider": provider,
-                "schema": getattr(schema_for_provider, "__name__", str(schema_for_provider)),
+                "schema": getattr(schema, "__name__", str(schema)),
                 "content_chars": len(payload_json),
             },
         )
@@ -573,9 +574,7 @@ def _invoke_final_structured_output(
     from langchain_core.messages import HumanMessage
 
     final_timeout_seconds = _final_structured_output_timeout_seconds(timeout_seconds)
-    structured_llm, provider, schema_for_provider = _structured_model(
-        resolved_model, schema, expected_provider_policy
-    )
+    structured_llm, provider = _structured_model(resolved_model, schema, expected_provider_policy)
     finalize_msg = HumanMessage(
         content=(
             "Produce the final response using the required structured output schema only. "
@@ -591,7 +590,7 @@ def _invoke_final_structured_output(
         max_retries=0,
         timeout_seconds=final_timeout_seconds,
     )
-    return _structured_message(state, agent_name, provider, schema_for_provider, structured_result)
+    return _structured_message(state, agent_name, provider, schema, structured_result)
 
 
 def _respond_structured_without_tools(
@@ -636,9 +635,7 @@ def _respond_structured_without_tools(
         return RuntimeError(f"structured_output_unavailable: {exc}")
 
     try:
-        structured_llm, route_provider, schema_for_provider = _structured_model(
-            resolved_model, schema, provider_policy
-        )
+        structured_llm, route_provider = _structured_model(resolved_model, schema, provider_policy)
     except Exception as exc:
         raise _failed_closed(exc) from exc
     # Provider errors (rate limit, authentication, timeout) propagate as they do
@@ -653,7 +650,7 @@ def _respond_structured_without_tools(
         )
     except (OutputParserException, ValidationError) as exc:
         raise _failed_closed(exc) from exc
-    response = _structured_message(state, agent_name, route_provider, schema_for_provider, result)
+    response = _structured_message(state, agent_name, route_provider, schema, result)
     return _scan_outbound_response(state, response)
 
 

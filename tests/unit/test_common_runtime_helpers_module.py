@@ -9,6 +9,7 @@ from typing import Any, ClassVar
 import pytest
 
 import core.application.orchestration.agents.common_runtime_helpers as helpers
+import core.application.orchestration.agents.common_runtime_structured_utils as structured
 import core.application.orchestration.input_sanitization as input_sanitization
 
 
@@ -478,6 +479,36 @@ def test_prepare_openai_json_schema_normalizes_required_and_dynamic_object_field
     assert set(artifacts["required"]) == {"code_output", "files_changed"}
     assert artifacts["properties"]["files_changed"]["type"] == "string"
     assert artifacts["additionalProperties"] is False
+
+
+def test_an_open_object_that_came_as_text_is_read_back() -> None:
+    """OpenAI's strict mode has no open objects, so they are asked for as JSON text."""
+    open_object = {"type": "object", "additionalProperties": True}
+    row = {"type": "object", "properties": {"name": {"type": "string"}, "fields": open_object}}
+    artifacts = {
+        "card": open_object,
+        "note": {"type": "string"},
+        "maybe": {"anyOf": [row, {"type": "null"}]},
+        "rows": {"type": "array", "items": row},
+    }
+    schema = {"type": "object", "properties": {"artifacts": {"properties": artifacts}}}
+    answer = {
+        "card": '{"title": "Oak"}',
+        "note": '{"stays": "text"}',
+        "maybe": {"name": "{}", "fields": '{"a": [1]}'},
+        "rows": [{"name": "x", "fields": "{}"}, {"name": "y", "fields": "not an object"}],
+    }
+
+    read = structured._restore_open_objects({"artifacts": answer}, schema)["artifacts"]
+
+    assert read == {
+        "card": {"title": "Oak"},
+        "note": '{"stays": "text"}',
+        "maybe": {"name": "{}", "fields": {"a": [1]}},
+        "rows": [{"name": "x", "fields": {}}, {"name": "y", "fields": "not an object"}],
+    }
+    # A provider that answers with the object itself gives the same value.
+    assert structured._restore_open_objects({"artifacts": read}, schema)["artifacts"] == read
 
 
 def test_prune_history_and_outbound_scan(monkeypatch: pytest.MonkeyPatch) -> None:
