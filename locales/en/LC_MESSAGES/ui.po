@@ -33361,6 +33361,9 @@ msgstr "This draft was already published or discarded."
 msgid "react.knowledge.error_draft_newer"
 msgstr "Someone changed this draft after you looked at it, so nothing was done. The page now shows the new version. Look at it and decide again."
 
+msgid "react.knowledge.error_draft_unseen"
+msgstr "This page does not know which version of the draft you looked at, so nothing was added."
+
 msgid "react.knowledge.error_file"
 msgstr "This document does not exist any more."
 
@@ -33402,6 +33405,9 @@ msgstr "One of the filters cannot be used. Clear the filters and try again."
 
 msgid "react.knowledge.error_import"
 msgstr "This description cannot be read. Choose its folder, or a ZIP file of it."
+
+msgid "react.knowledge.error_import_changed"
+msgstr "Something changed after you checked the folder, so nothing was saved."
 
 msgid "react.knowledge.error_incomplete"
 msgstr "Some cards are not complete, so nothing was published."
@@ -33730,6 +33736,9 @@ msgstr "They are not deleted. After you publish the draft they are marked, and a
 msgid "react.knowledge.import_again"
 msgstr "Import a newer description"
 
+msgid "react.knowledge.import_changed_detail"
+msgstr "Below is what the import would do now. Look at it, and save again if it is right."
+
 msgid "react.knowledge.import_changes"
 msgstr "New: {new}. Changed: {changed}. Without changes: {same}. Not in the folder: {absent}."
 
@@ -33906,6 +33915,15 @@ msgstr "Leave without saving?"
 
 msgid "react.knowledge.leave_type_body"
 msgstr "What you changed in this type will be lost."
+
+msgid "react.knowledge.lines_draft_changed"
+msgstr "The draft has changed since you looked at it, so nothing was added"
+
+msgid "react.knowledge.lines_draft_changed_detail"
+msgstr "Open the draft, look at what is new, and load the corrected lines from there."
+
+msgid "react.knowledge.lines_open_draft"
+msgstr "Open the draft"
 
 msgid "react.knowledge.linked_card"
 msgstr "Linked card"

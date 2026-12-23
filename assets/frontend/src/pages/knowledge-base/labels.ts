@@ -314,6 +314,10 @@ export function errorText(error: unknown, t: Translate): string {
       return t("react.knowledge.error_file_unsafe", "This archive is not safe to store.");
     case "knowledge_file_storage_unavailable":
       return t("react.knowledge.error_file_storage", "The file could not be stored. Try again.");
+    case "knowledge_import_changed":
+      return t("react.knowledge.error_import_changed", "Something changed after you checked the folder, so nothing was saved.");
+    case "knowledge_draft_revision_required":
+      return t("react.knowledge.error_draft_unseen", "This page does not know which version of the draft you looked at, so nothing was added.");
     case "knowledge_import_invalid":
       return t("react.knowledge.error_import", "This description cannot be read. Choose its folder, or a ZIP file of it.");
     case "knowledge_cards_file_invalid":
@@ -365,7 +369,8 @@ export const typePath = (baseId: string, typeId: string) => `${typesPath(baseId)
 export const sitesPath = "/knowledge/sites";
 export const relationKindsPath = "/knowledge/relation-kinds";
 export const relationKindPath = (kind: string) => `${relationKindsPath}/${encodeURIComponent(kind)}`;
-/** The window for files; with a draft, for its corrected lines. */
-export const importPath = (baseId: string, draftId = "") => `${basePath(baseId)}/import${draftId ? `?draft=${encodeURIComponent(draftId)}` : ""}`;
+/** The window for files; with a draft, for its corrected lines, and for the version the person looks at. */
+export const importPath = (baseId: string, draft?: { id: string; revision: number }) =>
+  `${basePath(baseId)}/import${draft ? `?draft=${encodeURIComponent(draft.id)}&revision=${draft.revision}` : ""}`;
 export const cardPath = (baseId: string, cardId: string) => `${basePath(baseId)}/cards/${encodeURIComponent(cardId)}`;
 export const draftPath = (baseId: string, draftId: string) => `${basePath(baseId)}/drafts/${encodeURIComponent(draftId)}`;

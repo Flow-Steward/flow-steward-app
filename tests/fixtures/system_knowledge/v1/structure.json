@@ -1,0 +1,506 @@
+{
+  "standard": "system-knowledge/v1",
+  "manifest": [
+    {
+      "key": "standard",
+      "kind": "text",
+      "required": "true"
+    },
+    {
+      "key": "system",
+      "kind": "text",
+      "required": "true",
+      "links": "system"
+    },
+    {
+      "key": "environment",
+      "kind": "text",
+      "required": "true"
+    },
+    {
+      "key": "revision",
+      "kind": "text",
+      "required": "true"
+    },
+    {
+      "key": "studied_on",
+      "kind": "date",
+      "required": "true"
+    },
+    {
+      "key": "covered",
+      "kind": "list",
+      "required": "true"
+    },
+    {
+      "key": "not_covered",
+      "kind": "list",
+      "required": "true"
+    },
+    {
+      "key": "studied_from",
+      "kind": "rows",
+      "fields": [
+        {
+          "key": "kind",
+          "kind": "choice",
+          "required": "true",
+          "options": [
+            "repository",
+            "documentation",
+            "file",
+            "API specification",
+            "documentation service",
+            "schema snapshot",
+            "other"
+          ]
+        },
+        {
+          "key": "place",
+          "kind": "text",
+          "required": "true"
+        },
+        {
+          "key": "version",
+          "kind": "text"
+        },
+        {
+          "key": "seen_on",
+          "kind": "date"
+        }
+      ]
+    }
+  ],
+  "common": [
+    {
+      "key": "sources",
+      "kind": "rows",
+      "required": "true",
+      "fields": [
+        {
+          "key": "place",
+          "kind": "text",
+          "required": "true"
+        },
+        {
+          "key": "kind",
+          "kind": "choice",
+          "required": "true",
+          "options": [
+            "code",
+            "schema",
+            "document",
+            "dataset",
+            "API",
+            "owner"
+          ]
+        },
+        {
+          "key": "about",
+          "kind": "choices",
+          "required": "true",
+          "options": "fields"
+        },
+        {
+          "key": "revision",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "key": "unknown",
+      "kind": "rows",
+      "fields": [
+        {
+          "key": "field",
+          "kind": "choice",
+          "required": "true",
+          "options": "fields"
+        },
+        {
+          "key": "question",
+          "kind": "text",
+          "required": "true"
+        }
+      ]
+    },
+    {
+      "key": "not_applicable",
+      "kind": "choices",
+      "options": "fields"
+    }
+  ],
+  "types": [
+    {
+      "key": "system",
+      "text": {
+        "key": "purpose"
+      },
+      "fields": [
+        {
+          "key": "environments",
+          "kind": "rows",
+          "required": "true",
+          "fields": [
+            {
+              "key": "name",
+              "kind": "text",
+              "required": "true"
+            },
+            {
+              "key": "purpose",
+              "kind": "text",
+              "required": "true"
+            },
+            {
+              "key": "freshness",
+              "kind": "text"
+            }
+          ]
+        },
+        {
+          "key": "connection",
+          "kind": "text",
+          "required": "true"
+        },
+        {
+          "key": "dataset",
+          "kind": "text",
+          "required": "true"
+        },
+        {
+          "key": "exchanges",
+          "kind": "rows",
+          "fields": [
+            {
+              "key": "system",
+              "kind": "text",
+              "required": "true",
+              "names": "system"
+            },
+            {
+              "key": "name",
+              "kind": "text"
+            },
+            {
+              "key": "what",
+              "kind": "text",
+              "required": "true"
+            },
+            {
+              "key": "field_here",
+              "kind": "text"
+            },
+            {
+              "key": "field_there",
+              "kind": "text"
+            },
+            {
+              "key": "right_value",
+              "kind": "text"
+            },
+            {
+              "key": "direction",
+              "kind": "choice",
+              "required": "true",
+              "options": [
+                "sends",
+                "receives",
+                "both"
+              ]
+            },
+            {
+              "key": "through",
+              "kind": "text"
+            },
+            {
+              "key": "how_often",
+              "kind": "text"
+            }
+          ]
+        },
+        {
+          "key": "looked_after_by",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "key": "entity",
+      "text": {
+        "key": "meaning"
+      },
+      "fields": [
+        {
+          "key": "stored_in",
+          "kind": "text",
+          "required": "true"
+        },
+        {
+          "key": "key_fields",
+          "kind": "rows",
+          "required": "true",
+          "fields": [
+            {
+              "key": "field",
+              "kind": "text",
+              "required": "true"
+            },
+            {
+              "key": "meaning",
+              "kind": "text",
+              "required": "true"
+            },
+            {
+              "key": "type",
+              "kind": "text"
+            }
+          ]
+        },
+        {
+          "key": "statuses",
+          "kind": "rows",
+          "required": "true",
+          "fields": [
+            {
+              "key": "value",
+              "kind": "text",
+              "required": "true"
+            },
+            {
+              "key": "meaning",
+              "kind": "text",
+              "required": "true"
+            },
+            {
+              "key": "field",
+              "kind": "text"
+            }
+          ]
+        },
+        {
+          "key": "watch_out",
+          "kind": "long_text"
+        }
+      ]
+    },
+    {
+      "key": "relation",
+      "text": {
+        "key": "meaning"
+      },
+      "fields": [
+        {
+          "key": "from",
+          "kind": "text",
+          "required": "true",
+          "links": "entity",
+          "as": "related"
+        },
+        {
+          "key": "to",
+          "kind": "text",
+          "required": "true",
+          "links": "entity",
+          "as": "related"
+        },
+        {
+          "key": "fields",
+          "kind": "rows",
+          "required": "true",
+          "fields": [
+            {
+              "key": "from_field",
+              "kind": "text",
+              "required": "true"
+            },
+            {
+              "key": "to_field",
+              "kind": "text",
+              "required": "true"
+            }
+          ]
+        },
+        {
+          "key": "multiplicity",
+          "kind": "choice",
+          "required": "true",
+          "options": [
+            "one to one",
+            "one to many",
+            "many to one",
+            "many to many"
+          ]
+        },
+        {
+          "key": "double_counting",
+          "kind": "long_text",
+          "required": "true"
+        }
+      ]
+    },
+    {
+      "key": "rule",
+      "text": {
+        "key": "definition"
+      },
+      "fields": [
+        {
+          "key": "unit",
+          "kind": "text",
+          "required": "true"
+        },
+        {
+          "key": "exclusions",
+          "kind": "long_text",
+          "required": "true"
+        },
+        {
+          "key": "time_zone",
+          "kind": "text",
+          "required": "true"
+        },
+        {
+          "key": "example",
+          "kind": "group",
+          "required": "true",
+          "fields": [
+            {
+              "key": "given",
+              "kind": "long_text",
+              "required": "true"
+            },
+            {
+              "key": "answer",
+              "kind": "text",
+              "required": "true"
+            }
+          ]
+        },
+        {
+          "key": "calculation",
+          "kind": "long_text"
+        },
+        {
+          "key": "entities",
+          "kind": "rows",
+          "fields": [
+            {
+              "key": "entity",
+              "kind": "text",
+              "required": "true",
+              "links": "entity",
+              "as": "related"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "operation",
+      "text": {
+        "key": "purpose"
+      },
+      "fields": [
+        {
+          "key": "effect",
+          "kind": "choice",
+          "required": "true",
+          "options": [
+            "reads",
+            "changes"
+          ]
+        },
+        {
+          "key": "through",
+          "kind": "choice",
+          "required": "true",
+          "options": [
+            "extension",
+            "API"
+          ]
+        },
+        {
+          "key": "call",
+          "kind": "text",
+          "required": "true"
+        },
+        {
+          "key": "inputs",
+          "kind": "rows",
+          "fields": [
+            {
+              "key": "name",
+              "kind": "text",
+              "required": "true"
+            },
+            {
+              "key": "place",
+              "kind": "choice",
+              "options": [
+                "path",
+                "query",
+                "header",
+                "body"
+              ]
+            },
+            {
+              "key": "type",
+              "kind": "text"
+            },
+            {
+              "key": "required",
+              "kind": "choice",
+              "options": [
+                "yes",
+                "no"
+              ]
+            },
+            {
+              "key": "meaning",
+              "kind": "text",
+              "required": "true"
+            }
+          ]
+        },
+        {
+          "key": "returns",
+          "kind": "rows",
+          "fields": [
+            {
+              "key": "name",
+              "kind": "text",
+              "required": "true"
+            },
+            {
+              "key": "type",
+              "kind": "text"
+            },
+            {
+              "key": "meaning",
+              "kind": "text",
+              "required": "true"
+            }
+          ]
+        },
+        {
+          "key": "limits",
+          "kind": "long_text"
+        },
+        {
+          "key": "entities",
+          "kind": "rows",
+          "fields": [
+            {
+              "key": "entity",
+              "kind": "text",
+              "required": "true",
+              "links": "entity",
+              "as": "related"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

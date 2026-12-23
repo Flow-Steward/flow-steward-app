@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import csv
 import io
 import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
+from mcp import Client
 
 from core.application.extensions.artifact_dataset_plane_v2 import ArtifactDatasetPlane
 from core.application.extensions.artifact_storage import create_storage_adapter
@@ -24,6 +28,9 @@ from core.application.knowledge_base.packages import (
 )
 from core.application.knowledge_base.semantic import SemanticIndex, SemanticState
 from core.entrypoints.api import knowledge_base
+from core.entrypoints.mcp import server_knowledge_tools, server_maintenance
+from core.entrypoints.mcp.server import mcp
+from core.entrypoints.mcp.server_api_client import AppApiError
 from tests.support.knowledge_packages import base_files
 from tests.unit.knowledge_base.knowledge_world import ACCOUNT, USERS, World, person
 from tests.unit.knowledge_base.system_example import ORDER, example
@@ -96,6 +103,68 @@ def test_from_an_empty_account_to_a_published_card(call) -> None:
     found = call("vera", "POST", "/search", {"query": "dogs"})
     assert (found["status"], found["warnings"][0]["code"]) == ("found", "semantic_off")
     assert "people" not in repr(call("vera", "GET", "")["people"])
+
+
+def test_a_wrong_argument_of_an_assistant_never_widens_the_search(call, monkeypatch) -> None:
+    """A real tools/call as an operator, down to the search itself: two open bases with
+    similar cards and one that only administrators open."""
+    bases = {}
+    for name, audience in (
+        ("Shop", "all_employees"),
+        ("Rent", "all_employees"),
+        ("Pay", "administrators"),
+    ):
+        bases[name] = call("anna", "POST", "", {"name": name, "audience": audience})["id"]
+        text = "The deposit is 50 EUR" + (" for a drill" if name == "Rent" else "")
+        card = {"title": f"Deposit {name}", "description": text}
+        call("anna", "POST", f"/{bases[name]}/publish", {"cards": [card]})
+
+    class Direct:
+        expect = 200
+
+        def request(self, method: str, path: str, **sent):
+            answer = call("oleg", method, path.removeprefix(ROOT), sent["json_body"], self.expect)
+            if self.expect != 200:
+                raise AppApiError(self.expect, answer)
+            return answer
+
+    monkeypatch.setattr(server_knowledge_tools, "AppApiClient", Direct)
+    monkeypatch.setattr(server_knowledge_tools, "current_caller_bearer", lambda: "caller-token")
+    monkeypatch.setattr(server_knowledge_tools, "_origin", lambda: "https://steward.example.com")
+    monkeypatch.setattr(
+        server_maintenance.AppApiClient,
+        "request_async",
+        AsyncMock(return_value={"status": "disabled"}),
+    )
+    monkeypatch.setattr(
+        "mcp.server.auth.middleware.auth_context.get_access_token",
+        lambda: SimpleNamespace(scopes=["admin:all"], token="caller-token"),
+    )
+
+    def tool(**arguments):
+        async def run():
+            async with Client(mcp) as client:
+                return await client.call_tool("knowledge_search", arguments)
+
+        answer = asyncio.run(run())
+        return answer.is_error, answer.content[0].text
+
+    def titles(query: str = "deposit", **arguments) -> list[str]:
+        refused, text = tool(query=query, **arguments)
+        assert not refused, text
+        return sorted(hit["title"] for hit in json.loads(text)["data"]["results"])
+
+    assert titles() == ["Deposit Rent", "Deposit Shop"]
+    assert titles(base_ids=[bases["Shop"]]) == ["Deposit Shop"]
+    refused, text = tool(query="deposit", base_id=bases["Shop"])
+    assert refused and "“base_id”" in text and "base_ids" in text
+    assert "Deposit" not in text, "no answer from a base nobody asked for"
+    # The chosen base stays chosen when nothing in it fits, and a closed one says nothing.
+    assert titles("drill") == ["Deposit Rent"]
+    assert titles("drill", base_ids=[bases["Shop"]]) == []
+    monkeypatch.setattr(Direct, "expect", 404)
+    refused, text = tool(query="deposit", base_ids=[bases["Pay"]])
+    assert refused and "knowledge_base_not_found" in text and "Deposit" not in text
 
 
 def test_a_removal_names_what_the_person_saw(call) -> None:
@@ -281,7 +350,10 @@ def test_a_file_arrives_from_the_page_and_through_a_one_time_address(call, monke
     view = call("oleg", "GET", f"{where}?limit=1")
     assert view["batch"]["problems"] == [] and view["revision"] == 2
 
-    asked = {"purpose": "cards", "draft_id": page["draft_id"]}
+    again = {**form, "data": {"draft_id": page["draft_id"], "expected_revision": "1"}}
+    refused = call("oleg", "POST", f"/{base}/batches", None, 409, **again)
+    assert refused["code"] == "knowledge_draft_changed"
+    asked = {"purpose": "cards", "draft_id": page["draft_id"], "expected_revision": 2}
     path = call("oleg", "POST", f"/{base}/upload-links", asked)["path"]
     fixed = json.dumps({**lines[1], "title": "Cars", "description": "Park outside"}).encode()
     # The address has no session of its own; the caller of the request plays no part.
@@ -312,7 +384,10 @@ def test_a_system_description_is_imported_and_exported_as_its_folder(call) -> No
     assert refused["code"] == "knowledge_import_invalid"
     # An operator prepares the draft, an administrator publishes it, and a viewer does neither.
     call("vera", "POST", f"/{base}/import", {"files": files}, 403)
-    draft = call("oleg", "POST", f"/{base}/import", {"files": files, "save": True})["draft_id"]
+    call("oleg", "POST", f"/{base}/import", {"files": files, "save": True}, 400)
+    seen = {"files": files, "save": True, "seen": shown["seen"]}
+    draft = call("oleg", "POST", f"/{base}/import", seen)["draft_id"]
+    assert call("oleg", "POST", f"/{base}/import", seen, 409)["code"] == "knowledge_import_changed"
     call("anna", "POST", f"/{base}/drafts/{draft}/publish", {"expected_revision": 1})
 
     system = call("vera", "GET", f"/{base}")["system"]

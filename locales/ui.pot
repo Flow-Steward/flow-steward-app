@@ -32308,6 +32308,9 @@ msgstr ""
 msgid "react.knowledge.error_draft_newer"
 msgstr ""
 
+msgid "react.knowledge.error_draft_unseen"
+msgstr ""
+
 msgid "react.knowledge.error_file"
 msgstr ""
 
@@ -32348,6 +32351,9 @@ msgid "react.knowledge.error_filter"
 msgstr ""
 
 msgid "react.knowledge.error_import"
+msgstr ""
+
+msgid "react.knowledge.error_import_changed"
 msgstr ""
 
 msgid "react.knowledge.error_incomplete"
@@ -32677,6 +32683,9 @@ msgstr ""
 msgid "react.knowledge.import_again"
 msgstr ""
 
+msgid "react.knowledge.import_changed_detail"
+msgstr ""
+
 msgid "react.knowledge.import_changes"
 msgstr ""
 
@@ -32852,6 +32861,15 @@ msgid "react.knowledge.leave_title"
 msgstr ""
 
 msgid "react.knowledge.leave_type_body"
+msgstr ""
+
+msgid "react.knowledge.lines_draft_changed"
+msgstr ""
+
+msgid "react.knowledge.lines_draft_changed_detail"
+msgstr ""
+
+msgid "react.knowledge.lines_open_draft"
 msgstr ""
 
 msgid "react.knowledge.linked_card"

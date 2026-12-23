@@ -20,6 +20,7 @@ from core.application.knowledge_base.drafts import (
     OPEN_STATUSES,
     can_see_card,
     require_open,
+    require_seen_revision,
     visible_draft,
 )
 from core.application.knowledge_base.file_sources import named_files, readable_files
@@ -668,11 +669,7 @@ def save_into_draft(
     draft: Row | None = None
     rows: list[Row] = []
     if draft_id is not None:
-        if expected_revision is None:
-            raise validation_failed(
-                [FieldError("expected_revision", "required", "Name the draft's latest revision")],
-                code="knowledge_draft_revision_required",
-            )
+        require_seen_revision(expected_revision)
         draft = visible_draft(storage, scope, base_id, draft_id, lock=True)
         require_open(draft, expected_revision)
         rows = storage.draft_cards(draft_id)

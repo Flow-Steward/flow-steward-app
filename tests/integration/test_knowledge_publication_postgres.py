@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
@@ -18,11 +19,16 @@ from core.application.knowledge_base.bases import (
     transfer_cards,
     update_base,
 )
+from core.application.knowledge_base.queries import list_records
 from core.application.knowledge_base.types import create_type, delete_type
 from core.application.management.errors import ServiceConflictError, ServiceNotFoundError
-from core.application.tooling.ops import retention_knowledge
-from tests.integration._knowledge_world import ROOT, knowledge_database
-from tests.unit.knowledge_base.knowledge_world import ACCOUNT, OTHER_ACCOUNT, USERS, person
+from tests.integration._knowledge_world import (
+    ROOT,
+    clean_revisions,
+    clean_revisions_now,
+    knowledge_database,
+)
+from tests.unit.knowledge_base.knowledge_world import OTHER_ACCOUNT, USERS, person
 
 pytestmark = pytest.mark.integration
 
@@ -37,9 +43,10 @@ def database():
 
 
 @pytest.fixture
-def base(database) -> str:
+def base(database):
     raw = {"name": "Services", "language": "en", "audience": "all_employees"}
-    return create_base(database.session, ADMIN, raw)["id"]
+    yield create_base(database.session, ADMIN, raw)["id"]
+    database.query("DELETE FROM knowledge_list_snapshots")
 
 
 def _publish(database, base: str, **card) -> str:
@@ -210,13 +217,6 @@ def test_a_failed_publication_is_rolled_back_whole(database, base: str) -> None:
     assert publication.publish(database.session, ADMIN, base, draft.draft_id, 1).snapshot_seq == 1
 
 
-def _clean(database, *, keep: int) -> int:
-    with psycopg.connect(database.dsn) as conn, conn.cursor() as cur:
-        return retention_knowledge.delete_or_count_knowledge_revisions(
-            cur, cache={}, account_id=ACCOUNT, keep=keep, dry_run=False
-        )
-
-
 def test_card_retention_counts_revisions_per_card(database, base: str) -> None:
     old = _publish(database, base, title="Old")
     database.query(
@@ -227,7 +227,7 @@ def test_card_retention_counts_revisions_per_card(database, base: str) -> None:
     busy = _publish(database, base, title="Busy", description="1")
     for number in range(2, 8):
         _publish(database, base, card_id=busy, title="Busy", description=str(number))
-    _clean(database, keep=5)
+    clean_revisions(database, keep=5)
     assert [row[0] for row in _revisions(database, old)] == [1]
     assert [row[0] for row in _revisions(database, busy)] == [3, 4, 5, 6, 7]
 
@@ -267,10 +267,10 @@ def test_every_action_leaves_revisions_in_order(database, base: str) -> None:
         lambda: _publish(database, base, card_id=card_id, description="3"),
         # Only an earlier version has this type.
         lambda: delete_type(database.session, ADMIN, base, spare),
-        lambda: _clean(database, keep=1),
+        lambda: clean_revisions(database, keep=1),
         lambda: _publish(database, base, card_id=card_id, description="4"),
         lambda: publication.unpublish(database.session, ADMIN, base, card_id),
-        lambda: _clean(database, keep=1),
+        lambda: clean_revisions(database, keep=1),
     ]
     for number, step in enumerate(steps):
         step()
@@ -310,7 +310,7 @@ def test_draft_saves_do_not_evict_publications(database, base: str) -> None:
             expected_revision=draft.revision,
         )
     assert draft.revision == 10
-    assert _clean(database, keep=5) == 0
+    assert clean_revisions(database, keep=5) == 0
     assert [row[0] for row in _revisions(database, card_id)] == [1, 2, 3, 4, 5]
 
 
@@ -323,11 +323,116 @@ def test_cleanup_keeps_what_an_open_list_still_shows(database, base: str) -> Non
     )
     for number in range(2, 5):
         _publish(database, base, card_id=card_id, description=str(number))
-    _clean(database, keep=1)
-    assert [row[0] for row in _revisions(database, card_id)] == [1, 4]
-    database.query("UPDATE knowledge_list_snapshots SET expires_at = now() - interval '1 second'")
-    _clean(database, keep=1)
+    clean_revisions(database, keep=1)
+    # The later ones as well: without them the list would take the card for a withdrawn one.
+    assert [row[0] for row in _revisions(database, card_id)] == [1, 2, 3, 4]
+    database.query("UPDATE knowledge_list_snapshots SET expires_at = now() - interval '1 hour'")
+    clean_revisions(database, keep=1)
     assert [row[0] for row in _revisions(database, card_id)] == [4]
+
+
+def _later_pages(database, base: str, cursor: str) -> tuple[dict[str, str], int]:
+    """What a person sees on the pages after the first, and how many cards there are."""
+    shown: list[tuple[str, str]] = []
+    while cursor:
+        page = list_records(database.session, VIEWER, base, limit=2, cursor=cursor)
+        shown += [(card["title"], card["summary"]) for card in page["cards"]]
+        cursor = page["next_cursor"]
+    assert len(shown) == len(dict(shown)), "no card is there twice"
+    return dict(shown), page["total"]
+
+
+def _many(database, base: str) -> dict[str, str]:
+    return {name: _publish(database, base, title=name, description="1") for name in "ABCDEF"}
+
+
+def _publish_seven(database, base: str, card_id: str, title: str) -> None:
+    for number in range(2, 9):
+        _publish(database, base, card_id=card_id, title=title, description=str(number))
+
+
+def test_a_card_published_often_stays_on_the_next_page_after_the_cleanup(
+    database, base: str
+) -> None:
+    ids = _many(database, base)
+    first = list_records(database.session, VIEWER, base, limit=2)
+    assert [card["title"] for card in first["cards"]] == ["A", "B"]
+    _publish_seven(database, base, ids["D"], "D")
+    # Withdrawn by a person, once for good and once until its text was corrected.
+    publication.unpublish(database.session, ADMIN, base, ids["E"])
+    publication.unpublish(database.session, ADMIN, base, ids["F"])
+    _publish_seven(database, base, ids["F"], "F")
+
+    clean_revisions(database, keep=1)
+    pages, total = _later_pages(database, base, first["next_cursor"])
+    assert (pages, total) == ({"C": "1", "D": "1"}, 4)
+
+    # Nobody pages through it any more, so the last ones are kept again.
+    database.query("UPDATE knowledge_list_snapshots SET expires_at = now() - interval '1 hour'")
+    clean_revisions(database, keep=1)
+    assert [row[0] for row in _revisions(database, ids["D"])] == [8]
+    with pytest.raises(ServiceConflictError) as expired:
+        _later_pages(database, base, first["next_cursor"])
+    assert expired.value.payload["code"] == "knowledge_cursor_expired"
+
+
+def _while_open(database, meanwhile):
+    """A session whose page is read, and whose transaction ends only after ``meanwhile``."""
+
+    @contextmanager
+    def session():
+        with database.session() as storage:
+            yield storage
+            meanwhile()
+
+    return session
+
+
+def test_the_cleanup_during_the_first_page_takes_nothing_from_the_next(database, base: str) -> None:
+    ids = _many(database, base)
+
+    def meanwhile() -> None:
+        _publish_seven(database, base, ids["F"], "F")
+        assert database.query("SELECT 1 FROM knowledge_list_snapshots") == []
+        clean_revisions_now(database, keep=1)
+
+    @contextmanager
+    def session():
+        # The page has read the number of the base, and writes its list only after this.
+        with database.session() as storage:
+            keep = storage.open_snapshot
+
+            def open_snapshot(**values):
+                meanwhile()
+                return keep(**values)
+
+            storage.open_snapshot = open_snapshot
+            yield storage
+
+    first = list_records(session, VIEWER, base, limit=2)
+    pages, total = _later_pages(database, base, first["next_cursor"])
+    assert (pages, total) == ({"C": "1", "D": "1", "E": "1", "F": "1"}, 6)
+
+
+def test_the_cleanup_during_the_last_possible_page_takes_nothing(database, base: str) -> None:
+    ids = _many(database, base)
+    first = list_records(database.session, VIEWER, base, limit=2)
+    _publish_seven(database, base, ids["F"], "F")
+    database.query("UPDATE knowledge_list_snapshots SET expires_at = now() + interval '1 second'")
+
+    def meanwhile() -> None:
+        time.sleep(1.5)
+        # Others see the list as expired, because the page that keeps it is not done yet.
+        assert database.query("SELECT expires_at < now() FROM knowledge_list_snapshots") == [
+            (True,)
+        ]
+        clean_revisions(database, keep=1)
+
+    second = list_records(
+        _while_open(database, meanwhile), VIEWER, base, limit=2, cursor=first["next_cursor"]
+    )
+    pages, total = _later_pages(database, base, second["next_cursor"])
+    assert (pages, total) == ({"E": "1", "F": "1"}, 6)
 
 
 def _everything(database) -> str:

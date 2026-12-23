@@ -16,7 +16,8 @@ Config (``override.knowledge_base``):
   otherwise the whole row does. ``seen`` is that of the Compare before, when the source is
   read in parts. ``earlier`` is the same list read a moment before: a record that differs
   there, such as a file somebody still writes, is left for the next run. ``as_of`` is when
-  the source was like that: a run that comes late does not undo a newer state.
+  the source was like that: a run that comes late does not undo a newer state. A state is
+  known once Save Draft took its comparison, also one in which nothing had changed.
   ``replace_waiting`` says that the records are everything that differs from the published
   cards: what else waits in the draft was taken back and leaves it, without unpublishing.
 - Save Draft of what Compare found: ``comparison``, its result, in the place of ``cards``;
@@ -72,6 +73,7 @@ RESULT_FIELDS: dict[str, tuple[tuple[str, str], ...]] = {
         ("draft_id", "text"),
         ("revision", "number"),
         ("kept", "array"),
+        ("taken_back", "array"),
         *_CHANGES,
     ),
     PUBLISH: (("status", "text"), *_CHANGES),

@@ -64,6 +64,8 @@ class QueryExplanation(TypedDict, total=False):
 
 
 class QueryKnowledgeCard(TypedDict):
+    __pydantic_config__ = ConfigDict(extra="forbid")  # type: ignore[misc]
+
     base_id: str
     card_id: str
 

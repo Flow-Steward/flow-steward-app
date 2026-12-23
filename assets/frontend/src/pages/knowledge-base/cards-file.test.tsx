@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { fetchJson } from "@/lib/http/client";
+import { HttpError } from "@/lib/http/errors";
 import { fileUse } from "@/pages/knowledge-base/system-folder";
 import { base, basesView, content, open, sent, serve } from "@/test/knowledge-base";
 
@@ -20,7 +21,11 @@ const uploads = () =>
 function serveWithUpload(replies: Record<string, unknown>, answer: object) {
   serve(replies);
   const rest = vi.mocked(fetchJson).getMockImplementation();
-  vi.mocked(fetchJson).mockImplementation(async (url, init) => (init?.body instanceof FormData ? answer : rest?.(url, init)));
+  vi.mocked(fetchJson).mockImplementation(async (url, init) => {
+    if (!(init?.body instanceof FormData)) return rest?.(url, init);
+    if (answer instanceof Error) throw answer;
+    return answer;
+  });
 }
 
 const row = (number: number, more: object = {}) => ({
@@ -48,7 +53,7 @@ describe("a file of prepared cards", () => {
     const file = new File(["{}"], "cards.jsonl");
     await user.upload(await screen.findByLabelText("File of prepared cards"), file);
     await waitFor(() => expect(router.state.location.pathname).toBe("/knowledge/b1/drafts/d1"));
-    expect(uploads()).toEqual([{ url: "/api/knowledge-bases/b1/batches", file, draft_id: "" }]);
+    expect(uploads()).toEqual([{ url: "/api/knowledge-bases/b1/batches", file }]);
     await waitFor(() => expect(screen.getByText("New: 2. Changed: 0. Without changes: 7.")).toBeInTheDocument());
   });
 
@@ -86,7 +91,7 @@ describe("a file of prepared cards", () => {
     const table = await screen.findByRole("table", { name: "Lines of the file with errors (2)" });
     expect(within(table).getByRole("row", { name: /4 Saw 4.*Price: Enter a number\./ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Publish 2 cards" })).toBeDisabled();
-    expect(screen.getByRole("link", { name: "Load corrected lines" })).toHaveAttribute("href", "/knowledge/b1/import?draft=d1");
+    expect(screen.getByRole("link", { name: "Load corrected lines" })).toHaveAttribute("href", "/knowledge/b1/import?draft=d1&revision=3");
     await user.click(screen.getByRole("button", { name: "Leave out line 4" }));
     await screen.findByRole("table", { name: "Lines of the file with errors (1)" });
     await user.click(screen.getByRole("button", { name: "Leave out all" }));
@@ -97,9 +102,20 @@ describe("a file of prepared cards", () => {
   it("adds corrected lines to the same draft", async () => {
     const user = userEvent.setup();
     serveWithUpload(pages(draft()), { draft_id: "d1", cards: { new: 2, changed: 0, unchanged: 0 }, error_count: 0 });
-    open("/knowledge/b1/import?draft=d1", "operator");
+    open("/knowledge/b1/import?draft=d1&revision=3", "operator");
     await user.upload(await screen.findByLabelText("File of prepared cards"), new File(["{}"], "fixed.jsonl"));
-    await waitFor(() => expect(uploads()[0]).toMatchObject({ draft_id: "d1" }));
+    await waitFor(() => expect(uploads()[0]).toMatchObject({ draft_id: "d1", expected_revision: "3" }));
+  });
+
+  it("adds no lines to a draft that somebody changed meanwhile, and leads to it", async () => {
+    const user = userEvent.setup();
+    serveWithUpload(pages(draft({ revision: 4 })), new HttpError({ status: 409, url: "", payload: { code: "knowledge_draft_changed", revision: 4 } }));
+    const router = open("/knowledge/b1/import?draft=d1&revision=3", "operator");
+    await user.upload(await screen.findByLabelText("File of prepared cards"), new File(["{}"], "fixed.jsonl"));
+    const refused = await screen.findByRole("alert");
+    expect(refused).toHaveTextContent("The draft has changed since you looked at it, so nothing was added");
+    await user.click(within(refused).getByRole("link", { name: "Open the draft" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/knowledge/b1/drafts/d1"));
   });
 
   it("asks before it publishes older data, and names the cards the file lacks", async () => {

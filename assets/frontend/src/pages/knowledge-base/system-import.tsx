@@ -7,10 +7,10 @@ import { PageLoadingState } from "@/components/shared/page-loading-state";
 import { Button } from "@/components/ui/button";
 import { FileDropzone } from "@/components/workflow-inputs/file-dropzone";
 import { useI18n } from "@/lib/i18n/useI18n";
-import { fetchBase, importSystem, loadCardsFile, type FolderProblem, type ImportedCard, type SystemImport } from "@/pages/knowledge-base/api";
+import { checkSystem, fetchBase, importSystem, loadCardsFile, type FolderProblem, type ImportedCard, type SeenImport, type SystemImport } from "@/pages/knowledge-base/api";
 import { ManifestFacts } from "@/pages/knowledge-base/card-content";
 import { describedTypes } from "@/pages/knowledge-base/standard-model";
-import { basePath, draftPath, errorText, filesPath } from "@/pages/knowledge-base/labels";
+import { basePath, draftPath, errorCode, errorText, filesPath } from "@/pages/knowledge-base/labels";
 import { LoadRequest } from "@/pages/knowledge-base/load-request";
 import { fileUse, readArchive, readFolder, type ChosenFolder } from "@/pages/knowledge-base/system-folder";
 
@@ -92,6 +92,21 @@ function Preview({ result, typeName }: Readonly<{ result: SystemImport; typeName
   );
 }
 
+/** Lines corrected for an older version of the draft were not taken: the newer one comes first. */
+function LinesRefused({ baseId, draftId, error }: Readonly<{ baseId: string; draftId: string; error: unknown }>) {
+  const { t } = useI18n();
+  const newer = ["knowledge_draft_changed", "knowledge_draft_revision_required"].includes(errorCode(error));
+  if (!draftId || !newer) return <DsAlert title={errorText(error, t)} tone="danger" />;
+  return (
+    <DsAlert title={t("react.knowledge.lines_draft_changed", "The draft has changed since you looked at it, so nothing was added")} tone="danger">
+      <p>
+        {t("react.knowledge.lines_draft_changed_detail", "Open the draft, look at what is new, and load the corrected lines from there.")}{" "}
+        <Link className="fs-link" to={draftPath(baseId, draftId)}>{t("react.knowledge.lines_open_draft", "Open the draft")}</Link>
+      </p>
+    </DsAlert>
+  );
+}
+
 /** The one window for files of a base: a file of prepared cards becomes a draft at once, and the
  * folder of a system description after it was shown. Nothing is published here. */
 export function KnowledgeSystemImportPage() {
@@ -108,11 +123,11 @@ export function KnowledgeSystemImportPage() {
     mutationFn: async (read: Promise<ChosenFolder>) => {
       const next = await read;
       setChosen(next);
-      return importSystem(baseId, next.folder, false);
+      return checkSystem(baseId, next.folder);
     },
   });
   const load = useMutation({
-    mutationFn: (file: File) => loadCardsFile(baseId, file, draftId),
+    mutationFn: (file: File) => loadCardsFile(baseId, file, draftId ? { id: draftId, revision: params.get("revision") ?? "" } : undefined),
     onSuccess: async (loaded) => {
       if (!loaded.draft_id) return;
       await queryClient.invalidateQueries({ queryKey: ["knowledge"], refetchType: "none" });
@@ -120,7 +135,9 @@ export function KnowledgeSystemImportPage() {
     },
   });
   const save = useMutation({
-    mutationFn: () => importSystem(baseId, chosen?.folder ?? {}, true),
+    mutationFn: ({ folder, seen }: { folder: ChosenFolder; seen: SeenImport }) => importSystem(baseId, folder.folder, seen),
+    // The person decides again, about what there is now.
+    onError: (error, { folder }) => (errorCode(error) === "knowledge_import_changed" ? check.mutate(Promise.resolve(folder)) : undefined),
     onSuccess: async (saved) => {
       await queryClient.invalidateQueries({ queryKey: ["knowledge"], refetchType: "none" });
       await navigate(saved.draft_id ? draftPath(baseId, saved.draft_id) : basePath(baseId));
@@ -181,7 +198,12 @@ export function KnowledgeSystemImportPage() {
         </div>
       </section>
       {check.isError ? <DsAlert title={errorText(check.error, t)} tone="danger" /> : null}
-      {load.isError ? <DsAlert title={errorText(load.error, t)} tone="danger" /> : null}
+      {load.isError ? <LinesRefused baseId={baseId} draftId={draftId} error={load.error} /> : null}
+      {save.isError ? (
+        <DsAlert title={errorText(save.error, t)} tone="danger">
+          {errorCode(save.error) === "knowledge_import_changed" ? t("react.knowledge.import_changed_detail", "Below is what the import would do now. Look at it, and save again if it is right.") : null}
+        </DsAlert>
+      ) : null}
       {load.isSuccess && !load.data.draft_id ? <DsAlert title={t("react.knowledge.import_nothing", "The knowledge base already says the same. There is nothing to save.")} tone="success" /> : null}
       {original ? (
         <DsAlert title={t("react.knowledge.load_original", "“{name}” is an original document", { name: original })} tone="warning">
@@ -214,18 +236,17 @@ export function KnowledgeSystemImportPage() {
             <div className="fs-card-body"><dl className="fs-kv"><ManifestFacts manifest={result.manifest} /></dl></div>
           </section>
           <Preview result={result} typeName={(type) => names.get(type) ?? type} />
-          {result.replaces_draft ? (
+          {result.seen.draft !== "none" ? (
             <DsAlert title={t("react.knowledge.import_replaces", "You have an earlier import that is not published")} tone="warning">
               <p>
                 {t("react.knowledge.import_replaces_detail", "The new draft takes its place, with everything you corrected in it.")}{" "}
-                <Link className="fs-link" to={draftPath(baseId, result.replaces_draft)}>{t("react.knowledge.open_draft", "Open the earlier draft")}</Link>
+                <Link className="fs-link" to={draftPath(baseId, result.seen.draft.draft_id)}>{t("react.knowledge.open_draft", "Open the earlier draft")}</Link>
               </p>
             </DsAlert>
           ) : null}
-          {save.isError ? <DsAlert title={errorText(save.error, t)} tone="danger" /> : null}
-          {result.to_save ? (
+          {result.to_save && chosen ? (
             <div className="fs-knowledge-actions">
-              <Button busy={save.isPending} busyLabel={t("react.knowledge.saving", "Saving…")} onClick={() => save.mutate()} type="button">{t("react.knowledge.import_save", "Create a draft")}</Button>
+              <Button busy={save.isPending} busyLabel={t("react.knowledge.saving", "Saving…")} onClick={() => save.mutate({ folder: chosen, seen: result.seen })} type="button">{t("react.knowledge.import_save", "Create a draft")}</Button>
             </div>
           ) : <DsAlert title={t("react.knowledge.import_nothing", "The knowledge base already says the same. There is nothing to save.")} tone="success" />}
         </>

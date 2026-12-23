@@ -496,6 +496,19 @@ def _is_empty(value: Any) -> bool:
     )
 
 
+def _rows_wanted(item: StandardField) -> str:
+    """How a list of rows is written, in words and as an example."""
+    first = next((entry for entry in item.fields if entry.required), item.fields[0])
+    fields = ", ".join(
+        f"{entry.key} (required)" if entry.required else entry.key for entry in item.fields
+    )
+    return (
+        f"“{item.key}” is a list of rows. Begin every row with “- {first.key}: …” on its own "
+        f"line below “{item.key}:”. The fields of a row are: {fields}. When there is nothing "
+        f"to list, leave “{item.key}” out"
+    )
+
+
 class _Values:
     """Reads the values of one card or of the manifest, and says what is wrong."""
 
@@ -547,6 +560,9 @@ class _Values:
         return self._one(item, raw, path)
 
     def _rows(self, item: StandardField, raw: Any, path: str) -> list[dict[str, Any]] | None:
+        if isinstance(raw, str) and len(item.fields) > 1:
+            self.wrong(path, f"One text is written here. {_rows_wanted(item)}")
+            return None
         rows = [raw] if isinstance(raw, (str, Mapping)) else raw
         if not isinstance(rows, (list, tuple)) or len(rows) > MAX_ROWS:
             self.wrong(path, f"A list of at most {MAX_ROWS} rows is expected")
@@ -557,8 +573,7 @@ class _Values:
             if isinstance(row, str) and len(item.fields) == 1:
                 row = {item.fields[0].key: row}
             if not isinstance(row, Mapping):
-                names = ", ".join(entry.key for entry in item.fields)
-                self.wrong(where, f"A row with these fields is expected: {names}")
+                self.wrong(where, f"One text is written here. {_rows_wanted(item)}")
                 continue
             values = self.read_all(item.fields, row, f"{where}.")
             if values:

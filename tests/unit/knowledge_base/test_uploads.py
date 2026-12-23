@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import io
 import json
+from dataclasses import replace
 
 import pytest
 
 from core.application.knowledge_base import uploads
 from core.application.knowledge_base.bases import create_base
 from core.application.management.errors import (
+    ServiceConflictError,
     ServiceForbiddenError,
     ServiceNotFoundError,
     ServiceValidationError,
@@ -57,6 +59,18 @@ def test_a_link_is_given_only_for_what_the_caller_may_do(world, base) -> None:
     theirs = uploads.Upload(uploads.Purpose.CARDS, draft_id=made["draft_id"])
     with pytest.raises(ServiceNotFoundError):
         uploads.create_link(world.session, OTHER, base, theirs)
+    # An address for a version nobody looked at is not given, and one that waits gets old.
+    with pytest.raises(ServiceValidationError):
+        uploads.create_link(world.session, OPERATOR, base, theirs)
+    seen = replace(theirs, expected_revision=1)
+    token = token_of(uploads.create_link(world.session, OPERATOR, base, seen))
+    more = json.dumps({"card_key": "cars", "title": "Cars", "description": "Outside"})
+    uploads.receive(world.session, OPERATOR, None, base, seen, more.encode())
+    opened = uploads.open_link(world.session, token)
+    with pytest.raises(ServiceConflictError):
+        uploads.receive(world.session, opened.scope, None, base, opened.upload, CARD.encode())
+    with pytest.raises(ServiceConflictError):
+        uploads.create_link(world.session, OPERATOR, base, seen)
     with pytest.raises(ServiceValidationError):
         uploads.create_link(world.session, OPERATOR, base, uploads.Upload(uploads.Purpose.ORIGINAL))
 

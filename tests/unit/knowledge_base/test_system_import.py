@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import io
 import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -17,7 +18,7 @@ from core.application.knowledge_base.search import search
 from core.application.knowledge_base.semantic import QueryVector, SemanticState
 from core.application.knowledge_base.system_cards import MARKED
 from core.application.knowledge_base.system_import import import_system, unpack
-from core.application.knowledge_base.system_standard import read_description
+from core.application.knowledge_base.system_standard import read_description, read_folder
 from core.application.management.errors import (
     ServiceConflictError,
     ServiceError,
@@ -33,6 +34,7 @@ from tests.unit.knowledge_base.system_example import (
     SYSTEM,
     changed,
     example,
+    import_seen,
 )
 
 ADMIN, OPERATOR, VIEWER = person("anna"), person("oleg"), person("vera")
@@ -58,7 +60,8 @@ def _base(world: World, name: str, kind: str = "system") -> str:
 
 
 def _import(world: World, base: str, files: dict[str, str], *, save: bool = True, who=ADMIN):
-    return import_system(world.session, who, base, files=files, save=save)
+    run = import_seen if save else import_system
+    return run(world.session, who, base, files=files)
 
 
 def _publish(world: World, base: str, files: dict[str, str]):
@@ -138,6 +141,22 @@ def test_a_folder_is_imported_corrected_exported_and_imported_again(
     assert (again["draft_id"], again["to_save"]) == (None, 0)
     assert _exported(world, base) == folder
     assert len(world.storage.t["cards"]) == 6
+
+
+def test_a_folder_of_the_first_release_is_imported_and_comes_back_whole(
+    world: World, base: str
+) -> None:
+    """An unchanged copy from when system-knowledge/v1 was released. It must stay importable."""
+    frozen = Path(__file__).resolve().parents[2] / "fixtures/system_knowledge/v1/example"
+    files = read_folder(frozen)
+    _publish(world, base, files)
+    assert set(_cards(world, base)) == {
+        name.removeprefix("cards/").removesuffix(".md") for name in files if "/" in name
+    }
+    order = _read(world, base, "entity.order")
+    assert order["standard"]["fields"]["statuses"], "the values are there for a reader"
+    exported = _exported(world, base)
+    assert read_description(exported).cards == read_description(files).cards
 
 
 def test_reimport_updates_by_key(world: World, base: str) -> None:
@@ -360,9 +379,10 @@ def test_a_folder_with_errors_is_shown_and_never_saved(world: World, base: str) 
 
 def test_the_next_import_takes_the_place_of_an_unfinished_one(world: World, base: str) -> None:
     first = _import(world, base, example(), who=OPERATOR)
-    assert first["replaces_draft"] is None
+    assert first["seen"]["draft"] == "none"
     preview = _import(world, base, example(), save=False, who=OPERATOR)
-    assert preview["replaces_draft"] == first["draft_id"]
+    waiting = {"draft_id": first["draft_id"], "revision": 1, "status": "open"}
+    assert preview["seen"]["draft"] == waiting
 
     second = _import(world, base, example(), who=OPERATOR)
 
@@ -371,6 +391,14 @@ def test_the_next_import_takes_the_place_of_an_unfinished_one(world: World, base
     # Somebody else's import is left alone.
     _import(world, base, example())
     assert len(drafts.list_drafts(world.session, OPERATOR, base)) == 1
+
+
+def test_a_save_says_what_the_check_showed(world: World, base: str) -> None:
+    files = example()
+    with pytest.raises(ServiceValidationError) as refused:
+        import_system(world.session, ADMIN, base, files=files, save=True)
+    assert _codes(refused) == {("seen", "required")}
+    assert world.storage.t["drafts"] == {}
 
 
 def test_a_description_is_published_as_a_whole(world: World, base: str) -> None:

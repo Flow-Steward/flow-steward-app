@@ -378,6 +378,8 @@ class _Changes:
         self.part = comparison.get("part") is True
         #: Where the unchanged row of a published card is in the newer original.
         self.moved: dict[str, dict[str, Any]] = dict(sync.get("moved") or {})
+        #: Records that left the draft because the source took them back.
+        self.taken_back: list[str] = []
         self.rows = {
             str(row["card_id"]): row
             for row in (storage.draft_cards(self.draft["id"]) if self.draft else ())
@@ -410,6 +412,7 @@ class _Changes:
             for card_id, record in self.records.items()
             if record["key"] not in seen and card_id in self.rows
         }
+        self.taken_back = sorted(record["key"] for record in waiting.values())
         cards = self.storage.cards_by_id(str(self.scope.account_id), set(waiting))
         published = self.storage.revisions_of(
             {
@@ -633,8 +636,9 @@ class _Changes:
             }
         return list(rows.values())
 
-    def _move(self, moved: Mapping[str, Mapping[str, Any]]) -> None:
-        """The original has a newer version in which these records are as they were."""
+    def _move(self, moved: Mapping[str, Mapping[str, Any]]) -> bool:
+        """The original has a newer version in which these records are as they were. Whether
+        a card of the draft now names it."""
         drafted = {record["key"]: card_id for card_id, record in self.records.items()}
         waiting = []
         for key, original in moved.items():
@@ -648,19 +652,24 @@ class _Changes:
                 self.moved[str(self.known[key]["card_id"])] = dict(original)
         if self.draft:
             self._store_texts(str(self.draft["id"]), waiting)
+        return bool(waiting)
 
-    def _refresh(self, sent: Collection[str]) -> None:
+    def _refresh(self, sent: Collection[str]) -> bool:
         """What waits in the draft is made for the present cards: a correction published
-        meanwhile is replaced, as the editor warns, and does not stop every later run."""
+        meanwhile is replaced, as the editor warns, and does not stop every later run.
+        Whether a card had to be made for another version."""
         assert self.draft
         waiting = [row for card, row in self.rows.items() if card not in sent]
         cards = self.storage.cards_by_id(
             str(self.scope.account_id), {str(row["card_id"]) for row in waiting}
         )
+        moved_on = False
         for row in waiting:
             current = int((cards.get(str(row["card_id"])) or {}).get("published_revision") or 0)
             if current != int(row["base_revision"]):
                 self.storage.upsert_draft_card(self.draft["id"], {**row, "base_revision": current})
+                moved_on = True
+        return moved_on
 
     def _held(self) -> bool:
         published = sum(
@@ -701,7 +710,7 @@ class _Changes:
             return self._nothing(len(skipped), late=True)
         self.given_up = {str(name) for name in (completes or {}).get("given_up") or ()}
         self._drop_gone()
-        self._move(moved)
+        changed = self._move(moved)
         back, kept = self._taken_back()
         kept = [*self._edited(items), *kept]
         items = [*items, *back]
@@ -737,8 +746,8 @@ class _Changes:
             if back:
                 same = self._drop_unchanged(back)
                 cards = tuple(card for card in cards if card["card_id"] not in same)
-        if self.draft:
-            self._refresh({card["card_id"] for card in cards})
+        if self.draft and self._refresh({card["card_id"] for card in cards}):
+            changed = True
         if raws:
             draft_id, revision = saved.draft_id, saved.revision
         elif self.draft:
@@ -757,24 +766,26 @@ class _Changes:
             self.storage.update_draft(draft_id, values)
             return self._nothing(len(skipped))
         held = self._held()
-        self.storage.update_draft(
-            draft_id,
-            {
-                "revision": revision,
-                "status": "submitted" if held else "open",
-                "comment": "",
-                "sync_jsonb": {
-                    "workflow_id": self.workflow,
-                    "set": self.set,
-                    "records": self.records,
-                    "gone": self.gone,
-                    "completes": self.completes,
-                    "moved": self.moved,
-                    "held": held,
-                    "as_of": self._as_of(),
-                },
-            },
-        )
+        sync = {
+            "workflow_id": self.workflow,
+            "set": self.set,
+            "records": self.records,
+            "gone": self.gone,
+            "completes": self.completes,
+            "moved": self.moved,
+            "held": held,
+            "as_of": self._as_of(),
+        }
+        before = (self.draft or {}).get("sync_jsonb") or {}
+        same = {**before, "as_of": ""} == {**sync, "as_of": ""}
+        if self.draft and same and not (raws or returned or changed):
+            # Whoever looks at the draft now loses nothing: only how new it is was written down.
+            revision = int(self.draft["revision"])
+            self.storage.update_draft(draft_id, {"sync_jsonb": sync})
+        else:
+            status = "submitted" if held else "open"
+            values = {"revision": revision, "status": status, "comment": "", "sync_jsonb": sync}
+            self.storage.update_draft(draft_id, values)
         return {
             "status": "held" if held else "saved",
             "draft_id": draft_id,
@@ -783,6 +794,7 @@ class _Changes:
             "counts": counts,
             "cards": list(cards),
             "skipped": list(skipped),
+            "taken_back": self.taken_back,
             # Corrected by a person in the waiting draft, and left like that.
             "kept": kept,
         }
@@ -808,10 +820,15 @@ class _Changes:
 
     def _nothing(self, skipped: int, *, late: bool = False) -> dict[str, Any]:
         """Nothing to review, but a file that was read is remembered, and cards that are the
-        same in its newer version name that version. A late state of the source leaves all."""
+        same in its newer version name that version. So is how new the source was, once all of
+        it was looked at: an older state that comes later would bring a change back that is
+        there no more. A late state of the source leaves all."""
         if not late:
             move_originals(self.storage, self.base, self.moved)
             remember(self.storage, self.base_id, self.workflow, self.completes)
+            whole = not (self.part or skipped or self.comparison.get("unfinished"))
+            if self.as_of and whole:
+                self.storage.put_newest_sync(self.base_id, self.workflow, self.set, self.as_of)
         counts = dict.fromkeys(("new", "changed", "unchanged", "unpublished"), 0)
         return {
             "status": "late" if late else "nothing",
@@ -821,6 +838,7 @@ class _Changes:
             "counts": {**counts, "skipped": skipped},
             "cards": [],
             "skipped": [],
+            "taken_back": [] if late else self.taken_back,
             "kept": [],
         }
 

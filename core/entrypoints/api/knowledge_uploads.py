@@ -22,6 +22,8 @@ class UploadRequest(BaseModel):
 
     purpose: uploads.Purpose
     draft_id: str = Field(default="", max_length=200)
+    #: Needed with a draft: the version of it that the file was prepared for.
+    expected_revision: int | None = None
     filename: str = Field(default="", max_length=1000)
     file_id: str = Field(default="", max_length=200)
     separate: bool = False
@@ -74,10 +76,13 @@ def register_knowledge_upload_routes(
         base_id: str,
         file: Annotated[UploadFile, File(...)],
         draft_id: Annotated[str, Form(max_length=200)] = "",
+        expected_revision: Annotated[int | None, Form()] = None,
     ):
         """A person drops a file of prepared cards into the page of the base."""
         body = await file.read(imports.MAX_FILE_BYTES + 1)
-        upload = uploads.Upload(uploads.Purpose.CARDS, draft_id=draft_id)
+        upload = uploads.Upload(
+            uploads.Purpose.CARDS, draft_id=draft_id, expected_revision=expected_revision
+        )
         return await answer(
             request,
             lambda opened, scope: uploads.receive(opened, scope, plane, base_id, upload, body),

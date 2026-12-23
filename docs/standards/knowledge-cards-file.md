@@ -65,7 +65,8 @@ and the errors by line number. A line number is the place in the file as it was 
 - Good lines are in the draft. Lines with errors are kept beside it with their numbers and
   reasons, and the draft cannot be published until each is corrected or left out.
 - To correct, send a second file for the same draft with those lines only, each with `"line"`
-  and its number. Lines without a number are new ones.
+  and its number, and say which revision of the draft they were corrected for. When somebody
+  changed the draft since, nothing is taken. Lines without a number are new ones.
 - A line that says what the card says already does not enter the draft.
 - Published cards of the same types that no line names are counted as missing. They are not
   changed or deleted.

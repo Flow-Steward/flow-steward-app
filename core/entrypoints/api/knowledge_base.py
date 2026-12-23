@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from dataclasses import asdict
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
@@ -86,6 +86,18 @@ class DraftRequest(CardsRequest):
     proposals: dict[str, Any] | None = None
 
 
+class SeenDraft(_Body):
+    draft_id: str = Field(max_length=200)
+    revision: int
+    status: str = Field(max_length=20)
+
+
+class SeenImport(_Body):
+    #: The unfinished import that the new draft would replace, or that there was none.
+    draft: SeenDraft | Literal["none"]
+    changes: str = Field(max_length=200)
+
+
 class ImportRequest(_Body):
     """The folder of a system description: its text files by path, or a ZIP file."""
 
@@ -93,6 +105,8 @@ class ImportRequest(_Body):
     #: Base64.
     archive: str = Field(default="", max_length=28_000_000)
     save: bool = False
+    #: ``seen`` of the check before, as it was answered. Saving needs it.
+    seen: SeenImport | None = None
 
 
 class DraftRevisionRequest(_Body):

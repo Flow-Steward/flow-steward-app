@@ -94,8 +94,13 @@ A complete example is in
 
 ## A New Version
 
-- A released version `MUST NOT` change. A change of the fields is a new file, `v2.yaml`, beside
-  the earlier ones, which stay.
+- A released version `MUST NOT` change. A test compares the fields of `v1.yaml` with
+  `tests/fixtures/system_knowledge/v1/structure.json` and imports the folder beside it, which is a copy
+  of the example as it was first released. Labels and hints `MAY` be reworded.
+- When that test fails: up to the release of 0.9.43 update the fixture on purpose, in the same commit,
+  and raise the version of the Developer plugin. After that release leave `v1.yaml` and the fixture
+  as they are and make a new version.
+- A change of the fields is a new file, `v2.yaml`, beside the earlier ones, which stay.
 - Descriptions by an earlier version `MUST` keep working. The check lists what to add for the newest
   one, card by card.
 - The new file is added to `infra/docker/source-slices/{app,compact,worker}.json`, and

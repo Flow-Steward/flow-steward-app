@@ -7,6 +7,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -17,6 +18,7 @@ from core.application.knowledge_base.system_standard import (
     YamlError,
     latest_standard,
     read_description,
+    read_folder,
     read_yaml,
     write_description,
     write_yaml,
@@ -318,6 +320,61 @@ def test_a_folder_without_a_manifest_or_with_an_unknown_version_says_so() -> Non
     [problem] = read_description(newer).problems
     assert (problem.field, problem.code) == ("standard", "unknown_standard")
     assert "system-knowledge/v1" in problem.message
+
+
+def test_a_text_where_rows_belong_is_named_with_the_form_to_write() -> None:
+    """Found in a description of an earlier trial, where these two were one text each."""
+    files = example()
+    name = "cards/operation.weekly-orders-export.md"
+    rows = files[name]
+    start = rows.index("returns:\n")
+    end = rows.index("limits:")
+    files[name] = rows[:start] + "inputs: Nothing\nreturns: The orders\n" + rows[end:]
+
+    problems = [item for item in read_description(files).problems if item.level == "error"]
+
+    assert [(item.file, item.field) for item in problems] == [(name, "inputs"), (name, "returns")]
+    assert problems[1].message == (
+        "One text is written here. “returns” is a list of rows. Begin every row with "
+        "“- name: …” on its own line below “returns:”. The fields of a row are: "
+        "name (required), type, meaning (required). When there is nothing to list, leave "
+        "“returns” out"
+    )
+
+
+# -- the released version ----------------------------------------------------------------
+
+FROZEN = Path(__file__).resolve().parents[2] / "fixtures/system_knowledge/v1"
+
+
+def _structure(value: Any) -> Any:
+    """What a description has to match. How a field is named and explained may still change."""
+    if isinstance(value, list):
+        return [_structure(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    return {key: _structure(item) for key, item in value.items() if key not in ("label", "hint")}
+
+
+def test_the_structure_of_v1_is_frozen() -> None:
+    """Descriptions that follow v1 are in the knowledge bases and repositories of companies.
+
+    When this fails: once Flow Steward 0.9.43 is released, leave v1.yaml alone and write the
+    change as v2.yaml ("A New Version" in docs/standards/system-knowledge-standard.md). Before
+    that first release, change the fixture on purpose and in the same commit, and raise the
+    version of the Developer plugin, because its earlier copy checks by the earlier fields.
+    """
+    now = _structure(read_yaml((STANDARDS_FOLDER / "v1.yaml").read_text(encoding="utf-8")))
+    frozen = json.loads((FROZEN / "structure.json").read_text(encoding="utf-8"))
+    assert now == frozen, "The structure of system-knowledge/v1 changed. See the text of this test"
+
+
+def test_a_description_of_the_first_release_still_reads_without_a_remark() -> None:
+    """The copy never changes with the example of the skill, which may."""
+    description = read_description(read_folder(FROZEN / "example"))
+    assert (description.ok, description.problems) == (True, ())
+    assert description.standard.id == "system-knowledge/v1"
+    assert len(description.cards) == 6
 
 
 # -- the next version --------------------------------------------------------------------

@@ -51,7 +51,7 @@ function WrongLines({ draft, lines, onChanged, types }: Readonly<{ draft: Draft;
       <DsTable ariaLabel={title} columns={columns} rowKey={(row) => String(row.line)} rows={lines.slice(0, SHOWN_LINES)} />
       {leaveOut.isError ? <DsAlert title={errorText(leaveOut.error, t)} tone="danger" /> : null}
       <footer className="fs-card-footer fs-knowledge-actions">
-        <Button asChild variant="secondary"><Link to={importPath(draft.base_id, draft.id)}>{t("react.knowledge.load_corrected", "Load corrected lines")}</Link></Button>
+        <Button asChild variant="secondary"><Link to={importPath(draft.base_id, draft)}>{t("react.knowledge.load_corrected", "Load corrected lines")}</Link></Button>
         <Button busy={leaveOut.isPending} busyLabel={t("react.knowledge.saving", "Saving…")} onClick={() => leaveOut.mutate(lines.map((row) => row.line))} type="button" variant="ghost">
           {t("react.knowledge.leave_out_all", "Leave out all")}
         </Button>

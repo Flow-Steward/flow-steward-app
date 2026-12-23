@@ -71,6 +71,7 @@ class MemoryStorage:
                 "batches",
                 "upload_links",
                 "sites",
+                "states",
             )
         }
         self.t.update(
@@ -726,8 +727,12 @@ class MemoryStorage:
             and row["status"] in {"open", "submitted", "returned"}
         ]
 
+    def put_newest_sync(self, base_id, workflow_id, sync_set, as_of):
+        self.t["states"][base_id, workflow_id, sync_set] = as_of
+
     def newest_sync(self, base_id, workflow_id, sync_set):
-        return max(
+        remembered = self.t["states"].get((base_id, workflow_id, sync_set), "")
+        drafted = max(
             (
                 row["sync_jsonb"].get("as_of") or ""
                 for row in self.t["drafts"].values()
@@ -737,6 +742,7 @@ class MemoryStorage:
             ),
             default="",
         )
+        return max(remembered, drafted)
 
     # links that follow from data
     def replace_computed_set(self, values, links):

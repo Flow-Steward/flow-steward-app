@@ -434,8 +434,12 @@ class KnowledgeStorage(Protocol):
         ...
 
     def newest_sync(self, base_id: str, workflow_id: str, sync_set: str) -> str:
-        """The newest state of the source a draft of this set was made from, or nothing. Closed
-        drafts count too."""
+        """The newest state of the source that this set was compared with and saved, also when
+        nothing had changed, or nothing. Closed drafts count too."""
+        ...
+
+    def put_newest_sync(self, base_id: str, workflow_id: str, sync_set: str, as_of: str) -> None:
+        """Remember a state in which nothing had changed: no draft says how new it was."""
         ...
 
     # links that follow from data

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
@@ -62,7 +63,8 @@ def _card(file_id: str, key: str = "enamel", **more) -> dict:
 
 
 def _clean(database, plane, *, keep: int = 5, dry_run: bool = False) -> tuple[int, tuple[int, int]]:
-    """One pass of the cleanup, as the nightly job does it."""
+    """One pass of the cleanup, as the nightly job does it, some time after the last change."""
+    database.query("UPDATE knowledge_publications SET created_at = now() - interval '1 hour'")
     with psycopg.connect(database.dsn) as conn:
         with conn.cursor() as cur:
             retention_knowledge.delete_or_count_knowledge_revisions(
@@ -265,6 +267,26 @@ def test_a_new_card_keeps_the_version_it_names(database, plane, base) -> None:
         assert (used, _versions(database)) == (0, [])
     else:
         assert (used, _versions(database)) == (1, [1])
+
+
+def test_the_cleanup_and_a_card_take_a_file_in_the_same_order(database, plane, base) -> None:
+    """The other way round each holds what the other needs, and the database stops one."""
+    file_id = _add(database, plane, base)["file_id"]
+    database.query("UPDATE knowledge_file_versions SET added_at = now() - interval '31 days'")
+    waits = "SELECT count(*) FROM pg_locks WHERE NOT granted"
+    with ThreadPoolExecutor(1) as pool, psycopg.connect(database.dsn) as saving:
+        # A card that is being saved: the file first, and its version a moment later.
+        saving.execute("SELECT 1 FROM knowledge_files WHERE id = %s FOR KEY SHARE", (file_id,))
+        cleaned = pool.submit(_clean, database, plane)
+        for _ in range(100):
+            if database.query(waits)[0][0]:
+                break
+            time.sleep(0.05)
+        assert database.query(waits)[0][0], "the cleanup waits for the file"
+        locked = "SELECT 1 FROM knowledge_file_versions WHERE file_id = %s FOR KEY SHARE"
+        assert saving.execute(locked, (file_id,)).fetchall() == [(1,)]
+        saving.commit()
+        cleaned.result(timeout=30)
 
 
 def test_files_are_read_by_those_who_read_the_card(database, plane, base) -> None:

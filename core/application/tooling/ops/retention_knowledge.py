@@ -32,8 +32,13 @@ _ORPHANED_OBJECTS = """
      ORDER BY o.created_at LIMIT 1000
 """
 
-#: Published revisions beyond the newest N of their card, except the current one and any
-#: revision an unfinished paged list still shows.
+#: No page of a list takes longer. A list that is just being opened or continued is not seen
+#: here before its page is done, so what it may need stays that much longer.
+PAGE_MINUTES = 5
+
+#: Published revisions beyond the newest N of their card, except the current one and those an
+#: unfinished paged list still needs: the one it shows and all later ones, because a gap
+#: between them is what says that the card was withdrawn.
 _EXPIRED_REVISIONS = """
     SELECT ranked.card_id, ranked.revision FROM (
         SELECT r.card_id, r.revision, r.base_id, r.published_from, r.published_until,
@@ -46,9 +51,13 @@ _EXPIRED_REVISIONS = """
        AND ranked.published_until IS NOT NULL
        AND NOT EXISTS (
            SELECT 1 FROM knowledge_list_snapshots s
-            WHERE s.base_id = ranked.base_id AND s.expires_at > now()
-              AND s.snapshot_seq >= ranked.published_from
+            WHERE s.base_id = ranked.base_id
+              AND s.expires_at > now() - (%s * INTERVAL '1 minute')
               AND s.snapshot_seq < ranked.published_until)
+       AND NOT EXISTS (
+           SELECT 1 FROM knowledge_publications p
+            WHERE p.base_id = ranked.base_id AND p.snapshot_seq = ranked.published_until
+              AND p.created_at > now() - (%s * INTERVAL '1 minute'))
 """
 
 
@@ -58,7 +67,7 @@ def delete_or_count_knowledge_revisions(
     """Keep the newest ``keep`` published revisions of each card in one account."""
     if not _table_exists(cur, cache, "knowledge_card_revisions"):
         return 0
-    params = (account_id, max(1, keep))
+    params = (account_id, max(1, keep), PAGE_MINUTES, PAGE_MINUTES)
     if dry_run:
         cur.execute(
             f"SELECT COUNT(*) FROM ({_EXPIRED_REVISIONS}) AS expired",  # nosec B608
@@ -101,8 +110,11 @@ def delete_or_count_knowledge_files(cur: Any, *, cache: dict[str, bool], dry_run
     the commit, by :func:`remove_orphaned_knowledge_objects`."""
     if not _table_exists(cur, cache, "knowledge_file_versions"):
         return 0
+    # The file before its version, as a card that names them does: the other way round the two
+    # would wait for each other, and the database would stop the person who saves.
+    lock = "" if dry_run else " FOR UPDATE OF f FOR UPDATE OF v"
     cur.execute(
-        f"{_UNUSED_VERSIONS} ORDER BY v.file_id, v.version" + ("" if dry_run else " FOR UPDATE"),  # nosec B608
+        f"{_UNUSED_VERSIONS} ORDER BY v.file_id, v.version{lock}",  # nosec B608
         (UNUSED_DAYS,),
     )
     if dry_run:

@@ -1703,7 +1703,9 @@ and other availability restrictions still apply; these reads never enable a work
 #### Use the authoring tools
 
 Connect the client to the existing authenticated MCP endpoint above. Consult
-`tools/list` for its current arguments and token-filtered availability.
+`tools/list` for its current arguments and token-filtered availability. A call with an
+argument the tool does not have is refused before anything is done, and the answer names it
+and the ones the tool has.
 
 For a question such as "Is there an integration for this?" or "How do I set it
 up?", call `catalog_search` first. It searches the published Extension

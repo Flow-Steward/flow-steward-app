@@ -93,12 +93,13 @@ Into the same draft, whichever way fits:
 
 `type` is the type of all lines, `key` the fields a card is found by, `exported_on` the day the data is
 from; `proposals` goes here too. At most 10,000 cards in a file. Hand it over like an original, with
-`purpose="cards"` and the `draft_id`: `knowledge_upload_link` with a terminal, `knowledge_load_file` in
-ChatGPT. When neither works, give the user the file and ask them to drop it into **Load a file** of
+`purpose="cards"`, the `draft_id` and the latest `expected_revision`: `knowledge_upload_link` with a
+terminal, `knowledge_load_file` in ChatGPT. When the draft has changed since, read it again first. When neither works, give the user the file and ask them to drop it into **Load a file** of
 the base.
 
 **Errors come by line number.** Correct only what the original really says. Send a file with those lines
-alone, each with `"line"` and its number, into the same draft. A line nobody can correct is the user's
+alone, each with `"line"` and its number, into the same draft, with the `revision` the last answer named
+as `expected_revision`. A line nobody can correct is the user's
 decision: name it, and give it up with `"leave_out": [7]` in the first line only when they agree. While one
 line is wrong, nothing is published. Lines of a first try that you have sent again without
 `"line"` still count as wrong: give those numbers up the same way.

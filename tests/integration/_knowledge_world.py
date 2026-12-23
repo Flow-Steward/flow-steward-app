@@ -13,6 +13,7 @@ from psycopg.conninfo import make_conninfo
 
 from core.application.knowledge_base.postgres import postgres_session
 from core.application.tooling.db.init_db import bootstrap_canonical_schema_if_empty
+from core.application.tooling.ops import retention_knowledge
 from core.infrastructure.db import psycopg_runtime
 from tests._db_env import resolve_test_db_dsn
 from tests.unit.knowledge_base.knowledge_world import ACCOUNT, OTHER_ACCOUNT, USERS
@@ -40,6 +41,19 @@ class Database:
         with psycopg.connect(self.dsn, autocommit=True) as conn:
             cur = conn.execute(statement, params)
             return cur.fetchall() if cur.description else []
+
+
+def clean_revisions(database: Database, *, keep: int) -> int:
+    """The nightly cleanup, some time after everything that was published."""
+    database.query("UPDATE knowledge_publications SET created_at = now() - interval '1 hour'")
+    return clean_revisions_now(database, keep=keep)
+
+
+def clean_revisions_now(database: Database, *, keep: int) -> int:
+    with psycopg.connect(database.dsn) as conn, conn.cursor() as cur:
+        return retention_knowledge.delete_or_count_knowledge_revisions(
+            cur, cache={}, account_id=ACCOUNT, keep=keep, dry_run=False
+        )
 
 
 def knowledge_database():

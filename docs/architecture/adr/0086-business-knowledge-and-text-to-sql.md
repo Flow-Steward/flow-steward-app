@@ -331,6 +331,10 @@ fields, so that an agent takes the value and not a similar passage.
   checked under the lock before anything is emptied. Erasing a card and deleting a document
   name the last revision and version seen in the same way, so nobody removes the fresh work of
   a colleague unseen.
+- An import into a draft and a corrected file of prepared cards name the draft they
+  replace in the same way. The check of a folder returns which draft waits, in which revision
+  and status, or that there is none, and what would change; saving sends it back and is
+  refused when it is no longer so.
 - A status inside card content never publishes anything.
 - Core numbers publications per base (`snapshot_seq`). A published revision is valid
   from its number up to, not including, the number that replaced it. An exact list
@@ -351,7 +355,8 @@ fields, so that an agent takes the value and not a similar passage.
 sets the number of most recent published revisions kept per card. A draft keeps only its
 latest content; its revision number still grows, so that a stale publication is refused.
 Age alone never expires a revision. Cleanup preserves the current publication and any revision still needed
-by an active paged snapshot. Explicit erasure follows the removal rule below.
+by an active paged snapshot: the one it shows and all later ones, because a gap between
+them would read as a withdrawal. Explicit erasure follows the removal rule below.
 
 **Keeping originals.** A version of a file lives as long as a kept card revision or a draft
 refers to it. When `revisions_keep` removes the last such revision, that version is removed from
@@ -394,6 +399,9 @@ because nobody asked for it recently [5.26].
 - An empty result says explicitly that nothing was found in the knowledge bases. It
   is distinct from a refusal and from a failure.
 - Search never presents similar passages as a complete list.
+- An argument no tool has is refused before the search runs, for every tool of the server. The
+  SDK drops it, and a search meant for one base would then answer from all.
+- A base the user named stays chosen. Only the other filters are left out when nothing is found.
 - Card text, including publisher text, is returned as untrusted data and never as
   instructions.
 
@@ -567,6 +575,10 @@ collect files.
   leaves the draft; a person's corrections stay. A comparison may name the moment the source
   was read at, so that a run that comes late does not replace a newer state. A moment in the
   future is refused, because it would make every later run late.
+- The newest moment is kept per base, workflow and sync set, also when nothing had changed, and
+  is compared under the lock of the base when a run saves. A run that failed, that read only a
+  part, or that left a record without its text is not counted when it saved nothing. Of two
+  states with the same moment the one saved last stays.
 - The card is created with a chosen type. Exact values, such as a city, price or date, are copied
   from columns into its fields without a model. The model writes only the title and description,
   and is not needed when the source already has them, as large catalogues usually do.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from core.application.knowledge_base.system_import import import_system
 from core.application.knowledge_base.system_standard import read_folder
 
 EXAMPLE_FOLDER = (
@@ -20,6 +21,12 @@ MANIFEST = "system-knowledge.yaml"
 
 def example() -> dict[str, str]:
     return read_folder(EXAMPLE_FOLDER)
+
+
+def import_seen(session, who, base: str, **folder) -> dict:
+    """Check the folder and save what the check showed, as the page does."""
+    shown = import_system(session, who, base, **folder)
+    return import_system(session, who, base, **folder, save=True, seen=shown["seen"])
 
 
 def changed(files: dict[str, str], file: str, old: str, new: str) -> dict[str, str]:

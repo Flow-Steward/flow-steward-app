@@ -511,9 +511,11 @@ export type SystemImport = {
   upgrade: FolderProblem[];
   cards: ImportedCard[];
   to_save: number;
-  replaces_draft: string | null;
+  seen: SeenImport;
   draft_id: string | null;
 };
+/** What the check showed, for the server to compare: the draft that would be replaced, and the changes. */
+export type SeenImport = { draft: { draft_id: string; revision: number; status: string } | "none"; changes: string };
 
 export type SearchHit = {
   card_id: string;
@@ -671,9 +673,11 @@ const cardsBody = (cards: CardInput[], draft: DraftRef) => ({
   draft_id: draft.draftId ?? null,
   expected_revision: draft.expectedRevision ?? null,
 });
-/** What the folder would change; with `save` it becomes a draft. */
-export const importSystem = (baseId: string, folder: SystemFolder, save: boolean) =>
-  send<SystemImport>("POST", `${of(baseId)}/import`, { ...folder, save });
+/** What the folder would change. */
+export const checkSystem = (baseId: string, folder: SystemFolder) => send<SystemImport>("POST", `${of(baseId)}/import`, folder);
+/** Makes the draft of it, unless something changed since the check. */
+export const importSystem = (baseId: string, folder: SystemFolder, seen: SeenImport) =>
+  send<SystemImport>("POST", `${of(baseId)}/import`, { ...folder, save: true, seen });
 /** `attempt` names one save: repeated after a lost answer, it finds the draft it made. */
 export const saveDraft = (baseId: string, cards: CardInput[], draft: DraftRef, attempt: string) =>
   send<SavedDraft>("POST", `${of(baseId)}/drafts`, cardsBody(cards, draft), { "Idempotency-Key": attempt });
@@ -681,11 +685,15 @@ export const publishCards = (baseId: string, cards: CardInput[], draft: DraftRef
   send<Publication>("POST", `${of(baseId)}/publish`, cardsBody(cards, draft));
 export const fetchMyDrafts = (baseId: string) => fetchJson<{ drafts: DraftSummary[] }>(`${ROOT}${of(baseId)}/drafts`);
 export const fetchDraft = (baseId: string, draftId: string, after = 0) => fetchJson<Draft>(`${ROOT}${ofDraft(baseId, draftId)}${after ? `?after=${after}` : ""}`);
-/** A file with one prepared card in each line; with a draft, its corrected or further lines. */
-export function loadCardsFile(baseId: string, file: File, draftId = ""): Promise<LoadedFile> {
+/** A file with one prepared card in each line; with a draft, its corrected or further lines for
+ * the version of it that the person looked at. */
+export function loadCardsFile(baseId: string, file: File, draft?: { id: string; revision: string }): Promise<LoadedFile> {
   const body = new FormData();
   body.append("file", file);
-  body.append("draft_id", draftId);
+  if (draft) {
+    body.append("draft_id", draft.id);
+    body.append("expected_revision", draft.revision);
+  }
   return fetchJson<LoadedFile>(`${ROOT}${of(baseId)}/batches`, { method: "POST", body });
 }
 /** Adds the proposed type to the base, or gives its cards one the base has. */

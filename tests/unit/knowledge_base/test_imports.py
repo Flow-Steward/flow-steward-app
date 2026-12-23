@@ -54,7 +54,10 @@ def load(world, base, *lines, draft_id=None, who=OPERATOR, **settings) -> dict:
         json.dumps(item) if isinstance(item, dict) else item for item in (first, *lines)
     )
     file = imports.read_file(body.encode())
-    return imports.prepare_batch(world.session, who, base, file, draft_id=draft_id)
+    seen = world.storage.t["drafts"][draft_id]["revision"] if draft_id else None
+    return imports.prepare_batch(
+        world.session, who, base, file, draft_id=draft_id, expected_revision=seen
+    )
 
 
 def publish(world, base, answer, scope=ADMIN, **options):
@@ -102,6 +105,31 @@ def test_a_line_left_out_lets_the_others_be_published(world, base, by_file: bool
         answer |= imports.leave_out_lines(world.session, OPERATOR, base, answer["draft_id"], [3])
     assert answer["error_count"] == 0
     assert len(publish(world, base, answer).cards) == 2
+
+
+def test_corrected_lines_replace_no_newer_work_in_the_draft(world, base) -> None:
+    """The lines were corrected for a draft somebody has corrected by hand since."""
+    answer = load(world, base, line("1", 10), line("2", "?"))
+    draft_id = answer["draft_id"]
+    [card] = drafts.get_draft(world.session, ADMIN, base, draft_id)["cards"]
+    by_hand = {**line("1", 15), "card_id": card["card_id"], "title": "Corrected by hand"}
+    draft_saving.save_draft(
+        world.session, ADMIN, base, [by_hand], draft_id=draft_id, expected_revision=1
+    )
+    body = "\n".join(json.dumps(item) for item in (line("1", 11, line=2), line("2", 20, line=3)))
+    file = imports.read_file(('{"file": {"type": "Product"}}\n' + body).encode())
+    for seen, error, code in (
+        (1, ServiceConflictError, "knowledge_draft_changed"),
+        (None, ServiceValidationError, "knowledge_draft_revision_required"),
+    ):
+        with pytest.raises(error) as refused:
+            imports.prepare_batch(
+                world.session, OPERATOR, base, file, draft_id=draft_id, expected_revision=seen
+            )
+        assert refused.value.payload["code"] == code
+    [kept] = drafts.get_draft(world.session, ADMIN, base, draft_id)["cards"]
+    assert kept["content"]["title"] == "Corrected by hand"
+    assert kept["content"]["fields"]["price"] == 15
 
 
 def test_a_card_saved_by_hand_answers_its_line(world, base) -> None:

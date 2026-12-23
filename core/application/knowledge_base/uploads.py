@@ -20,7 +20,11 @@ from core.application.extensions import url_safety
 from core.application.knowledge_base import files, imports
 from core.application.knowledge_base.access import Action
 from core.application.knowledge_base.bases import actor_of, open_base
-from core.application.knowledge_base.drafts import require_open, visible_draft
+from core.application.knowledge_base.drafts import (
+    require_open,
+    require_seen_revision,
+    visible_draft,
+)
 from core.application.knowledge_base.models import FieldError, validation_failed
 from core.application.knowledge_base.storage import KnowledgeStorage, StorageSession
 from core.application.management.errors import ServiceNotFoundError
@@ -46,6 +50,8 @@ class Upload:
     purpose: Purpose
     #: Cards: the draft the file continues.
     draft_id: str = ""
+    #: And the version of it that the file was prepared for.
+    expected_revision: int | None = None
     #: An original: what `files.NewFile` says about it.
     filename: str = ""
     file_id: str = ""
@@ -68,7 +74,9 @@ def _check(storage: KnowledgeStorage, scope: ScopeContext, base_id: str, upload:
     """Refuse at once what would be refused after the file was sent."""
     open_base(storage, scope, base_id, Action.WRITE_DRAFT)
     if upload.purpose is Purpose.CARDS and upload.draft_id:
-        require_open(visible_draft(storage, scope, base_id, upload.draft_id), None)
+        draft = visible_draft(storage, scope, base_id, upload.draft_id)
+        require_seen_revision(upload.expected_revision)
+        require_open(draft, upload.expected_revision)
     if upload.purpose is Purpose.ORIGINAL and not upload.filename:
         raise _invalid("filename", "required", "Name the original, with its extension")
 
@@ -83,7 +91,12 @@ def receive(
 ) -> dict[str, Any]:
     if upload.purpose is Purpose.CARDS:
         return imports.prepare_batch(
-            session, scope, base_id, imports.read_file(body), draft_id=upload.draft_id or None
+            session,
+            scope,
+            base_id,
+            imports.read_file(body),
+            draft_id=upload.draft_id or None,
+            expected_revision=upload.expected_revision,
         )
     new = files.NewFile(
         name=upload.filename,

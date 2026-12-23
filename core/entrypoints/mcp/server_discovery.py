@@ -51,12 +51,14 @@ def visible_mcp_tool_names(
 
 
 def _annotated(tool: Any) -> Any:
-    """Attach the tool's MCP annotations, keeping any title it already declares."""
+    """Attach the tool's MCP annotations, keeping any title it already declares, and say that
+    it takes no other arguments (``server_arguments`` refuses them)."""
     name = str(tool.get("name") if isinstance(tool, dict) else getattr(tool, "name", ""))
     hints = tool_annotations(name)
     if isinstance(tool, dict):
         existing = tool.get("annotations") or {}
-        return {**tool, "annotations": {**dict(existing), **hints}}
+        schema = {**(tool.get("inputSchema") or {}), "additionalProperties": False}
+        return {**tool, "inputSchema": schema, "annotations": {**dict(existing), **hints}}
     model_copy = getattr(tool, "model_copy", None)
     if not callable(model_copy):
         return tool
@@ -64,7 +66,12 @@ def _annotated(tool: Any) -> Any:
 
     existing = getattr(tool, "annotations", None)
     title = getattr(existing, "title", None) if existing is not None else None
-    return model_copy(update={"annotations": ToolAnnotations(title=title, **hints)})
+    return model_copy(
+        update={
+            "annotations": ToolAnnotations(title=title, **hints),
+            "input_schema": {**tool.input_schema, "additionalProperties": False},
+        }
+    )
 
 
 class McpToolDiscoveryMiddleware:

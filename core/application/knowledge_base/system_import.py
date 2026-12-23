@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import io
+import json
 import zipfile
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -18,7 +20,12 @@ from core.application.knowledge_base.access import Action
 from core.application.knowledge_base.bases import actor_of, open_base
 from core.application.knowledge_base.draft_saving import create_draft, prepare_cards
 from core.application.knowledge_base.drafts import OPEN_STATUSES
-from core.application.knowledge_base.models import BaseKind, FieldError, validation_failed
+from core.application.knowledge_base.models import (
+    BaseKind,
+    FieldError,
+    conflict,
+    validation_failed,
+)
 from core.application.knowledge_base.storage import KnowledgeStorage, Row, StorageSession
 from core.application.knowledge_base.system_cards import (
     KEPT,
@@ -44,6 +51,8 @@ from core.application.management.scope import ScopeContext
 VIA = "import"
 #: One unfinished import per author and base; the next one takes its place.
 _DRAFT_KEY = "system-description"
+#: What a preview says when no unfinished import waits. Saying nothing is not the same.
+NO_DRAFT = "none"
 MAX_ARCHIVE = 20_000_000
 MAX_UNPACKED = 50_000_000
 
@@ -176,13 +185,56 @@ def _compare(
     return entries, drafted
 
 
-def _unfinished(storage: KnowledgeStorage, scope: ScopeContext, base: Row) -> Row | None:
-    draft = storage.draft_by_key(str(base["id"]), actor_of(scope)[1], _DRAFT_KEY)
-    return draft if draft and draft["status"] in OPEN_STATUSES else None
+def _earlier_import(
+    storage: KnowledgeStorage, scope: ScopeContext, base: Row, *, lock: bool
+) -> Row | None:
+    """The draft of the author's last import, closed or not. Locked, it stays as it is read:
+    a person can correct, send or discard a draft without the lock of the base."""
+    base_id = str(base["id"])
+    draft = storage.draft_by_key(base_id, actor_of(scope)[1], _DRAFT_KEY)
+    return storage.draft(base_id, str(draft["id"]), lock=True) if draft and lock else draft
 
 
-def _replace_unfinished(storage: KnowledgeStorage, scope: ScopeContext, base: Row) -> None:
-    earlier = storage.draft_by_key(str(base["id"]), actor_of(scope)[1], _DRAFT_KEY)
+def _seen(
+    earlier: Row | None, entries: Sequence[Mapping[str, Any]], rows: Sequence[Row]
+) -> dict[str, Any]:
+    """What a person decides about: the draft the import would replace, and every change with
+    the published version it is made from. Saving sends it back."""
+    made_from = {str(row["card_key"]): int(row["base_revision"]) for row in rows}
+    changes = [
+        [item["card_key"], item["change"], item["corrected_here"], made_from.get(item["card_key"])]
+        for item in entries
+        if item["change"] != "unchanged"
+    ]
+    waits = earlier is not None and earlier["status"] in OPEN_STATUSES
+    return {
+        "draft": {
+            "draft_id": str(earlier["id"]),
+            "revision": int(earlier["revision"]),
+            # Sending a draft for review and giving it back do not make a new revision.
+            "status": earlier["status"],
+        }
+        if waits and earlier is not None
+        else NO_DRAFT,
+        "changes": hashlib.sha256(json.dumps(changes).encode()).hexdigest() if changes else "",
+    }
+
+
+def _require_seen(seen: Mapping[str, Any] | None, now: Mapping[str, Any]) -> None:
+    """Nothing is replaced that the person was not shown."""
+    if seen is None:
+        message = "Send back what the check of the folder said would be replaced"
+        raise _refused("seen", "required", message)
+    if seen != now:
+        what = "draft" if seen.get("draft") != now["draft"] else "cards"
+        raise conflict(
+            "Something changed after the folder was checked. Check it again before you save",
+            "knowledge_import_changed",
+            changed=what,
+        )
+
+
+def _replace_earlier(storage: KnowledgeStorage, earlier: Row | None) -> None:
     if earlier is None:
         return
     values: dict[str, Any] = {"idempotency_key": None}
@@ -200,9 +252,11 @@ def import_system(
     files: Mapping[str, str] | None = None,
     archive: str = "",
     save: bool = False,
+    seen: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """What the folder would change in the base; with ``save``, the draft of it as well.
-    A folder with errors is described and never saved."""
+    A folder with errors is described and never saved. ``seen`` is what the check before the
+    save answered: when a draft or a card is another one by now, nothing is saved."""
     description = read_description(unpack(archive) if archive else files or {})
     with session() as storage:
         base, _allowed = open_base(storage, scope, base_id, Action.WRITE_DRAFT, lock=save)
@@ -219,10 +273,13 @@ def import_system(
                 ],
                 code="knowledge_import_invalid",
             )
-        unfinished = _unfinished(storage, scope, base)
+        earlier = _earlier_import(storage, scope, base, lock=save)
+        now = _seen(earlier, entries, rows)
         draft = None
+        if save:
+            _require_seen(seen, now)
         if save and rows:
-            _replace_unfinished(storage, scope, base)
+            _replace_earlier(storage, earlier)
             draft = create_draft(storage, scope, base, rows, via=VIA, idempotency_key=_DRAFT_KEY)
     return {
         "ready": ready,
@@ -232,7 +289,7 @@ def import_system(
         "upgrade": [item.view() for item in description.upgrade],
         "cards": entries,
         "to_save": len(rows),
-        "replaces_draft": unfinished["id"] if unfinished and not draft else None,
+        "seen": now,
         "draft_id": draft.draft_id if draft else None,
     }
 

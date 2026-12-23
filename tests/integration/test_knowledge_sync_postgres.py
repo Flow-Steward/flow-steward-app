@@ -3,6 +3,7 @@ the model, what is gone leaves the base."""
 
 from __future__ import annotations
 
+from threading import Barrier, Thread
 from types import SimpleNamespace
 
 import pytest
@@ -17,7 +18,7 @@ from core.application.knowledge_base.semantic import QueryVector, SemanticState
 from core.application.knowledge_base.types import create_type
 from core.application.knowledge_base.workflow_access import change_workflow_access
 from core.application.orchestration import knowledge_base_step_runtime as runtime
-from tests.integration._knowledge_world import knowledge_database
+from tests.integration._knowledge_world import clean_revisions, knowledge_database
 from tests.integration.test_knowledge_workflows_postgres import _job, project  # noqa: F401
 from tests.unit.knowledge_base.knowledge_world import ACCOUNT, person
 from tests.unit.knowledge_base.test_sync import COLUMNS, Source, hotel
@@ -157,6 +158,13 @@ def test_a_text_the_source_took_back_does_not_return_on_the_next_page(
     assert source.cards()["Hotel 5"]["fields"]["price"] == 700
     assert following() == without
 
+    # The cleanup of old versions neither hides the changed card nor brings this one back.
+    for price in range(501, 508):
+        source.rows[4] = hotel(6, price_eur=price)
+        source.run()
+    clean_revisions(database, keep=1)
+    assert following() == without
+
 
 def test_a_change_that_was_taken_back_and_one_that_comes_late(database, source: Source) -> None:
     source.run()
@@ -183,6 +191,47 @@ def test_a_change_that_was_taken_back_and_one_that_comes_late(database, source: 
     source.compare["as_of"] = "2026-12-22T10:30:00Z"
     source.rows = [hotel(2, price_eur=2)]
     assert source.run()["status"] == "late"
+
+
+def test_an_update_without_changes_makes_a_slower_older_one_late(database, source: Source) -> None:
+    """B is read before C and saved after it, and C has everything as it is published."""
+    source.run()
+    source.publishes = False
+    whole = {**source.compare, "full_list": False, "replace_waiting": True}
+    compared, finished = Barrier(2), Barrier(2)
+    answers: list[dict] = []
+
+    def older() -> None:
+        b = Source(source.world, source.base)
+        b.compare = {**whole, "as_of": "2026-12-22T10:00:00Z"}
+        b.rows = [hotel(1, price_eur=1)]
+        changes = b.compared()["result"]
+        compared.wait(timeout=30)
+        finished.wait(timeout=30)
+        state = {"changes": changes, "texts": b.describe(changes)}
+        given = {"comparison": "state.changes", "texts": "state.texts", **b.save}
+        answers.extend((changes, b.step("save_draft", state, **given)["result"]))
+
+    slow = Thread(target=older)
+    slow.start()
+    compared.wait(timeout=30)
+    source.compare = {**whole, "as_of": "2026-12-22T11:00:00Z"}
+    source.rows = []
+    assert source.run()["status"] == "nothing"
+    finished.wait(timeout=30)
+    slow.join(timeout=30)
+
+    changes, saved = answers
+    assert (changes["late"], changes["counts"]["changed"]) == (False, 1)
+    assert saved["status"] == "late"
+    waiting = "SELECT count(*) FROM knowledge_drafts WHERE status IN ('open', 'submitted')"
+    assert database.query(waiting) == [(0,)]
+    assert source.cards()["Hotel 1"]["fields"]["price"] != 1
+    # What remembers the time is no record of the source: a full list finds nothing gone.
+    source.rows = [hotel(number) for number in range(1, 11)]
+    source.compare = {"sync_set": "hotels", "record_key": "id", "full_list": True}
+    counts = source.compared()["result"]["counts"]
+    assert (counts["unchanged"], counts["gone"], counts["new"]) == (10, 0, 0)
 
 
 def test_a_broken_source_leaves_one_draft(database, source: Source) -> None:

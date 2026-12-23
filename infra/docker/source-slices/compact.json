@@ -1479,6 +1479,7 @@
     "core/entrypoints/mcp/server_api_auth.py",
     "core/entrypoints/mcp/server_api_client.py",
     "core/entrypoints/mcp/server_api_tool.py",
+    "core/entrypoints/mcp/server_arguments.py",
     "core/entrypoints/mcp/server_build_revision.py",
     "core/entrypoints/mcp/server_caller_identity.py",
     "core/entrypoints/mcp/server_catalog_tools.py",

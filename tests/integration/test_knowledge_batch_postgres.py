@@ -95,7 +95,8 @@ def test_ten_thousand_lines_with_twenty_errors(database, base, capsys) -> None:
     assert prices(database, base) == {}
 
     fixes = body([line(number, expected[f"{number:06d}"], line=number + 2) for number in wrong])
-    answer = timed("correct", lambda: load(database, base, fixes, draft_id=draft_id))
+    asked = {"draft_id": draft_id, "expected_revision": answer["revision"]}
+    answer = timed("correct", lambda: load(database, base, fixes, **asked))
     assert answer["error_count"] == 0 and answer["cards"]["new"] == ROWS
     view = timed("open", lambda: drafts.get_draft(database.session, ADMIN, base, draft_id))
     assert view["card_count"] == ROWS and len(view["cards"]) == drafts.DRAFT_PAGE

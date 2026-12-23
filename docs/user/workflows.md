@@ -934,7 +934,7 @@ happened.
 | `get` | Reads one card. | `card_id` or `card_key` | the card with its `fields` |
 | `list` | All cards that match. | `filters`, `sort`, `limit` (up to 1000) | `cards`, `total`, `complete` |
 | `compare` | Finds what changed in another system since its cards were made. | `records`, `sync_set`, `record_key`, `full_list`, `compare_by`, `seen`, `as_of`, `replace_waiting` | `counts`, `to_write`, `gone`, `taken_back`, `late`, `seen` |
-| `save_draft` | Prepares new or changed cards. | `cards`, `card`, `entity_type`; or `comparison`, `card`, `texts` | `draft_id`, `revision`, `counts`, `cards` |
+| `save_draft` | Prepares new or changed cards. | `cards`, `card`, `entity_type`; or `comparison`, `card`, `texts` | `status`, `draft_id`, `revision`, `counts`, `cards`, `taken_back` |
 | `publish` | Publishes that draft, all cards or none. | `draft`: the result of `save_draft` | `counts`, `cards` |
 | `save_links` | Replaces the links between cards that data shows. | `links`, `link`, `link_kind`, `min_strength` | `counts`, `unknown_keys` |
 
@@ -1041,6 +1041,11 @@ override:
 - `as_of` says when the source was like that, as a date and time. When a newer state was
   handled before, `compare` returns `late: true`, `save_draft` returns the status `late`, and
   nothing changes. An event that arrives late or out of order then does no harm.
+  A state counts as handled once `save_draft` took its comparison, also when nothing had
+  changed. So always end with `save_draft`, and use its `taken_back` and `status` to decide
+  what to say. A run that failed, `seen` without `full_list`, a record without its text and a
+  file that is still being written do not count when nothing was saved. Two states with the
+  same time are both handled, and the one saved last stays. The same state again changes nothing.
   A time more than an hour in the future is refused, and nothing is saved: it would make
   every later run late. A time without a time zone counts as UTC.
 - To read a long source in parts, compare each part with `full_list: false` and pass

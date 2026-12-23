@@ -23,7 +23,7 @@ from core.application.management.errors import (
     ServiceValidationError,
 )
 from core.application.management.query_services import ExtensionQueryService
-from tests.integration._knowledge_world import knowledge_database
+from tests.integration._knowledge_world import clean_revisions, knowledge_database
 from tests.support.content_packages import EXTENSION_ID, archive, package_files
 from tests.support.knowledge_packages import TEMPLATE, base_file, base_files, card_file, in_package
 from tests.support.platform_test_store import PlatformTestStore
@@ -257,6 +257,12 @@ def test_a_text_the_publisher_took_back_does_not_return_on_the_next_page(
     assert following() == before[1:]
     again = {second: card_file("A right price.", title="No signal")}
     _install(extensions, _package("2.2.0", base_files({first: old[first], **edited, **again})))
+    assert following() == before[1:]
+    for number in range(3, 9):
+        more_edits = {"other": card_file(f"Clean it {number} times.", title="Other care")}
+        files = base_files({first: old[first], **more_edits, **again})
+        _install(extensions, _package(f"2.{number}.0", files))
+    clean_revisions(database, keep=1)
     assert following() == before[1:]
     fresh = list_records(database.session, ADMIN, GUIDE)["cards"]
     assert [card["title"] for card in fresh] == ["First setup", "No signal", "Other care"]

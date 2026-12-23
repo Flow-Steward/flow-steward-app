@@ -53,7 +53,13 @@ _FIELDS = Annotated[
 ]
 
 
+#: A name that is not there is refused by name and never dropped in silence.
+_CLOSED = ConfigDict(extra="forbid")
+
+
 class KnowledgeLinkedTo(TypedDict, total=False):
+    __pydantic_config__ = _CLOSED  # type: ignore[misc]
+
     #: The card the links start from.
     card_id: str
     #: Kinds of links by code, ID or name, as knowledge_get lists them: one for every step,
@@ -166,8 +172,10 @@ def knowledge_search(
     and fields are values of that type. knowledge_get with a base_id shows what a base has.
     linked_to searches only the cards linked to one card you know. Results name the cards
     they are linked to in relations: the answer may be there, such as a supplier.
-    Only the cards that fit are searched; when a narrowed search finds nothing, repeat it
-    without the filters before you say so. Cite each fact with the card's url. When cards
+    Only the cards that fit are searched; when a search narrowed by type, category, tags,
+    fields or links finds nothing, repeat it without those before you say so. A base the user
+    named stays: keep base_ids, say that it has no answer, and ask before you look in others.
+    Cite each fact with the card's url. When cards
     disagree (see relations and notices), or a department's rule differs from the company's,
     show both with their urls and ask which applies. Take exact values, such as a price, from
     a card's fields. status not_found means the company has not written it down: say so
@@ -425,6 +433,8 @@ class KnowledgeRelation(TypedDict, total=False):
 
 
 class KnowledgeProposedKind(TypedDict, total=False):
+    __pydantic_config__ = _CLOSED  # type: ignore[misc]
+
     #: As it reads from the card that has the link, and from the other card.
     name: str
     reverse_name: str
@@ -433,6 +443,8 @@ class KnowledgeProposedKind(TypedDict, total=False):
 
 
 class KnowledgeProposedField(TypedDict, total=False):
+    __pydantic_config__ = _CLOSED  # type: ignore[misc]
+
     label: str
     #: The name of the value in the fields of a card: small letters, digits and _.
     key: str
@@ -459,12 +471,16 @@ class KnowledgeProposedField(TypedDict, total=False):
 
 
 class KnowledgeProposedType(TypedDict, total=False):
+    __pydantic_config__ = _CLOSED  # type: ignore[misc]
+
     #: One thing in the language of the base, such as Service.
     name: str
     fields: list[KnowledgeProposedField]
 
 
 class KnowledgeProposals(TypedDict, total=False):
+    __pydantic_config__ = _CLOSED  # type: ignore[misc]
+
     relation_kinds: list[KnowledgeProposedKind]
     types: list[KnowledgeProposedType]
 
@@ -585,6 +601,8 @@ def _short(payload: dict[str, Any]) -> dict[str, Any]:
 class KnowledgeFileOptions(TypedDict, total=False):
     """What is said about an original document; not used for a file of prepared cards."""
 
+    __pydantic_config__ = _CLOSED  # type: ignore[misc]
+
     #: Its name with the extension, as the person knows it.
     filename: str
     #: The stored file this is a newer version of, once the user said so.
@@ -598,10 +616,15 @@ class KnowledgeFileOptions(TypedDict, total=False):
 
 
 def _upload_body(
-    purpose: str, draft_id: str, original: KnowledgeFileOptions | None
+    purpose: str,
+    draft_id: str,
+    expected_revision: int | None,
+    original: KnowledgeFileOptions | None,
 ) -> dict[str, Any]:
     said = dict(original or {})
     said["separate"] = said.pop("another_document", False)
+    if expected_revision is not None:
+        said["expected_revision"] = expected_revision
     return {"purpose": purpose, "draft_id": draft_id, **said}
 
 
@@ -619,6 +642,7 @@ def knowledge_upload_link(
     base_id: _ID,
     purpose: _FILE_PURPOSE,
     draft_id: _ID = "",
+    expected_revision: int | None = None,
     original: KnowledgeFileOptions | None = None,
 ) -> McpToolResult:
     """Get a one-time address to send one large file to, when you can run commands.
@@ -627,8 +651,9 @@ def knowledge_upload_link(
     pass through your own text. The address needs no signing in and serves this one file and
     base: do not show it to anybody. For purpose cards the answer to the upload is the draft:
     how many cards are new, changed and unchanged, and the errors by line number. Correct
-    only those lines, each with "line" and its number, and send them with the same draft_id.
-    Nothing is published. For purpose original name the filename; the answer has the file_id
+    only those lines, each with "line" and its number, and send them with the same draft_id
+    and, as expected_revision, the revision of the draft you corrected them for. When the
+    draft has changed since, read it again first. Nothing is published. For purpose original name the filename; the answer has the file_id
     for the sources of the cards. The rules of the prepared file are in the skill
     flow-steward-load-knowledge. Without a terminal use knowledge_load_file or ask the user
     to drop the file into the page of the base.
@@ -638,7 +663,7 @@ def knowledge_upload_link(
         tool,
         "POST",
         f"{_base_path(base_id)}/upload-links",
-        body=_upload_body(purpose, draft_id, original),
+        body=_upload_body(purpose, draft_id, expected_revision, original),
     )
     url = f"{_origin()}{payload.get('path')}"
     data = {
@@ -667,6 +692,7 @@ def knowledge_load_file(
     purpose: _FILE_PURPOSE,
     file: KnowledgeChatFile,
     draft_id: _ID = "",
+    expected_revision: int | None = None,
     original: KnowledgeFileOptions | None = None,
 ) -> McpToolResult:
     """Hand over a file of this ChatGPT conversation: prepared cards, or an original document.
@@ -674,10 +700,11 @@ def knowledge_load_file(
     Only for a client that passes files to tools, such as ChatGPT; with a terminal use
     knowledge_upload_link. For purpose cards the answer is the draft: how many cards are new,
     changed and unchanged, and the errors by line number. Correct only those lines, each with
-    "line" and its number, and send them with the same draft_id. Nothing is published: give
-    the user the draft's url. For purpose original the answer has the file_id for the sources
-    of the cards. When the file cannot be passed, say so and ask the user to drop it into the
-    page of the base.
+    "line" and its number, and send them with the same draft_id and, as expected_revision,
+    the revision of the draft you corrected them for. Nothing is published: give the user
+    the draft's url. For purpose original the answer has the file_id for the sources of the
+    cards. When the file cannot be passed, say so and ask the user to drop it into the page
+    of the base.
     """
     tool = "knowledge_load_file"
     url = str(file.get("download_url") or "")
@@ -687,7 +714,7 @@ def knowledge_load_file(
             "This client did not pass the file itself. Ask the user to drop it into the page of "
             f"the base: {_origin()}{_page(base_id)}",
         )
-    body = _upload_body(purpose, draft_id, original)
+    body = _upload_body(purpose, draft_id, expected_revision, original)
     if purpose == "original" and not body.get("filename"):
         body["filename"] = str(file.get("file_name") or "")
     payload, correlation_id = _request(
@@ -702,6 +729,7 @@ def knowledge_load_file(
 KnowledgeCountedLink = TypedDict(
     "KnowledgeCountedLink", {"from": str, "to": str, "strength": float, "cases": int}
 )
+KnowledgeCountedLink.__pydantic_config__ = _CLOSED  # type: ignore[attr-defined]
 
 
 @mcp.tool()

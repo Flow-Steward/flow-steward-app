@@ -26,7 +26,8 @@ publishes.
    price per day", because every extra word also brings cards that share only that word. When
    the question makes the type or the category clear ("paint for
    metal"), narrow it with `entity_type`, `category`, `tags` or `fields`; when that finds
-   nothing, search again without them.
+   nothing, search again without them. A base the user named stays chosen with `base_ids`:
+   when it has no answer, say so, and ask before you look in other bases.
 2. `knowledge_get(base_id, card_id)` for the whole card before you rely on it. Take a price
    or another exact value from `fields`.
 3. Answer in the user's language and give the link (`url`) of every card you used.

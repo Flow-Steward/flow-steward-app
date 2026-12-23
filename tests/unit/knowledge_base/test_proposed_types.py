@@ -168,7 +168,10 @@ def test_a_file_proposes_its_type(world, base) -> None:
         first = {"type": "Tour", "key": ["code"], "proposals": {"types": [coded]}}
         body = "\n".join(json.dumps(item) for item in ({"file": first}, *lines))
         file = imports.read_file(body.encode())
-        return imports.prepare_batch(world.session, OPERATOR, base, file, draft_id=draft_id)
+        seen = world.storage.t["drafts"][draft_id]["revision"] if draft_id else None
+        return imports.prepare_batch(
+            world.session, OPERATOR, base, file, draft_id=draft_id, expected_revision=seen
+        )
 
     code = {"label": "Code", "key": "code", "kind": "text", "required": True}
     coded = {**TOUR, "fields": [code, *TOUR["fields"]]}

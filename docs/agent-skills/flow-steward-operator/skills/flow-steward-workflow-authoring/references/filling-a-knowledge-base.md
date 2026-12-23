@@ -84,6 +84,8 @@ for; no prices or dates in the text, they are in the fields.
   the published release, add `replace_waiting: true` to `compare` with `full_list: false`: what waits in
   the draft and is not among the records was taken back and leaves it. For events that may come late
   add `as_of`, the date and time of the source: `state.changes.late` is then true, and nothing is saved.
+  Pass the comparison to `save_draft` in every run, also when nothing changed: only then is that time
+  remembered, and an older event cannot bring a change back. Its `taken_back` names what left the draft.
   Send the time with its time zone: a time more than an hour in the future is refused.
 - What people add, such as tags and links, stays. A corrected text is replaced when its
   record changes: correct the source instead.

@@ -96,6 +96,16 @@ def require_open(draft: Row, expected_revision: int | None) -> None:
         )
 
 
+def require_seen_revision(expected_revision: int | None) -> None:
+    """Whoever writes into a draft says which version of it they looked at."""
+    if expected_revision is None:
+        message = "Say which version of the draft you looked at"
+        raise validation_failed(
+            [FieldError("expected_revision", "required", message)],
+            code="knowledge_draft_revision_required",
+        )
+
+
 def _change_draft(
     session: StorageSession,
     scope: ScopeContext,
@@ -467,6 +477,7 @@ __all__ = [
     "list_drafts",
     "remove_from_draft",
     "require_open",
+    "require_seen_revision",
     "return_draft",
     "review_queue",
     "submit_draft",

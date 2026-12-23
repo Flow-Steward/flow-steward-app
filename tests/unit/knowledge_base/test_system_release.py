@@ -10,15 +10,14 @@ import pytest
 from core.application.knowledge_base import postgres, semantic
 from core.application.knowledge_base.bases import create_base
 from core.application.knowledge_base.draft_saving import save_draft
-from core.application.knowledge_base.drafts import get_draft, review_queue
+from core.application.knowledge_base.drafts import get_draft, review_queue, submit_draft
 from core.application.knowledge_base.publication import publish
 from core.application.knowledge_base.semantic import QueryVector, SemanticState
-from core.application.knowledge_base.system_import import import_system
 from core.application.knowledge_base.workflow_access import change_workflow_access
 from core.application.orchestration import knowledge_base_step_runtime as runtime
 from core.application.workflows.workflow_knowledge_step import validate_knowledge_base_config
 from tests.unit.knowledge_base.knowledge_world import ACCOUNT, PROJECT, World, person
-from tests.unit.knowledge_base.system_example import example
+from tests.unit.knowledge_base.system_example import example, import_seen
 
 ADMIN = person("anna")
 ORDER, CUSTOMER, SYSTEM = "entity.order", "entity.customer", "system.quillmere-shop"
@@ -85,7 +84,7 @@ def shop(monkeypatch) -> Shop:
     # Descriptions of systems are for administrators: the run becomes a restricted one.
     values = {"name": "The shop", "audience": "administrators", "kind": "system"}
     base = create_base(world.session, ADMIN, values)["id"]
-    made = import_system(world.session, ADMIN, base, files=example(), save=True)
+    made = import_seen(world.session, ADMIN, base, files=example())
     publish(world.session, ADMIN, base, made["draft_id"], 1)
     change_workflow_access(world.session, ADMIN, base, read=True, update=True)
     return Shop(world, base)
@@ -268,6 +267,62 @@ def test_a_late_event_does_not_replace_a_newer_one(shop: Shop) -> None:
     view = shop.save(changed, as_of="2026-11-24", **whole)
     publish(shop.world.session, ADMIN, shop.base, view["draft_id"], view["revision"])
     assert shop.compare(changed, as_of="2026-11-23", **whole)["late"]
+
+
+def test_an_update_that_changed_nothing_still_makes_an_older_one_late(shop: Shop) -> None:
+    whole = {"replace_waiting": True}
+    b, c = "2026-11-22T10:00:00Z", "2026-11-22T11:00:00Z"
+    change = _card(shop, ORDER, stored_in="Table orders2")
+    published = shop.read(ORDER)["standard"]["fields"]
+    # B changes a card and is read first; C has it again as it is published, and is first done.
+    slow = shop.compare(change, shop.release("v2"), as_of=b, **whole)
+    nothing = shop.save(as_of=c, **whole)
+    assert (nothing["status"], nothing["taken_back"], slow["late"]) == ("nothing", [], False)
+
+    done = shop.step("save_draft", {"changes": slow}, comparison="state.changes")
+    assert done["status"] == "late"
+    assert review_queue(shop.world.session, ADMIN) == []
+    assert shop.compare(change, as_of=b, **whole)["late"]
+    assert shop.read(ORDER)["standard"]["fields"] == published
+
+    # C once more is not late and changes nothing, and neither does another commit of that
+    # moment keep a change back: of two states with one time the one saved last counts.
+    assert shop.save(as_of=c, **whole)["status"] == "nothing"
+    assert shop.save(change, shop.release("v3"), as_of=c, **whole)["status"] == "saved"
+
+
+@pytest.mark.parametrize("unfinished", ["never saved", "in parts", "without a text"])
+def test_an_update_that_was_not_finished_is_not_remembered(shop: Shop, unfinished: str) -> None:
+    whole = {"replace_waiting": True}
+    b, c = "2026-11-22T10:00:00Z", "2026-11-22T11:00:00Z"
+    change = _card(shop, ORDER, stored_in="Table orders2")
+    if unfinished == "never saved":
+        shop.compare(as_of=c, **whole)
+    elif unfinished == "in parts":
+        # Some cards got no usable answer, so the run names them and says that it is a part.
+        shop.save(as_of=c, seen="state.cards", **whole)
+    else:
+        changes = shop.compare(change, as_of=c, **whole)
+        state = {"changes": changes, "texts": {"none": {"title": "x"}}}
+        done = shop.step("save_draft", state, comparison="state.changes", texts="state.texts")
+        assert (done["status"], done["counts"]["skipped"]) == ("nothing", 1)
+    older = shop.save(change, shop.release("v2"), as_of=b, **whole)
+    assert older["status"] == "saved"
+    assert set(shop.drafted(older["draft_id"])) == {ORDER, SYSTEM}
+
+
+def test_an_update_without_changes_leaves_the_waiting_draft_to_its_reader(shop: Shop) -> None:
+    whole = {"replace_waiting": True}
+    change = _card(shop, ORDER, stored_in="Table orders2")
+    first = shop.save(change, as_of="2026-11-22T10:00:00Z", **whole)
+    session, draft_id = shop.world.session, first["draft_id"]
+    submit_draft(session, ADMIN, shop.base, draft_id, expected_revision=first["revision"])
+
+    again = shop.save(change, as_of="2026-11-22T12:00:00Z", **whole)
+    assert (again["draft_id"], again["revision"]) == (draft_id, first["revision"])
+    [waiting] = review_queue(session, ADMIN)
+    assert (waiting["status"], waiting["revision"]) == ("submitted", first["revision"])
+    assert shop.compare(as_of="2026-11-22T11:00:00Z", **whole)["late"]
 
 
 def test_the_settings_of_a_comparison_are_checked() -> None:

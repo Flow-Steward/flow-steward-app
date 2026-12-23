@@ -33,6 +33,7 @@ from core.application.knowledge_base.drafts import (
     OPEN_STATUSES,
     known_card_keys,
     require_open,
+    require_seen_revision,
     visible_draft,
 )
 from core.application.knowledge_base.matching import LineError, Matcher
@@ -453,9 +454,11 @@ def prepare_batch(
     file: PreparedFile,
     *,
     draft_id: str | None = None,
+    expected_revision: int | None = None,
     via: str | None = None,
 ) -> dict[str, Any]:
-    """Check every line and put the good ones into a new draft, or into the named one."""
+    """Check every line and put the good ones into a new draft, or into the named one: that
+    takes the version the lines were corrected for, so that they replace no newer work."""
     via = via or arrived_via(scope)
     with session() as storage:
         base, _allowed = open_base(storage, scope, base_id, Action.WRITE_DRAFT, lock=True)
@@ -463,7 +466,8 @@ def prepare_batch(
         request = f"file:{file.sha256}"
         if draft_id:
             draft = visible_draft(storage, scope, base_id, draft_id, lock=True)
-            require_open(draft, None)
+            require_seen_revision(expected_revision)
+            require_open(draft, expected_revision)
         elif earlier := storage.draft_by_key(base_id, actor_of(scope)[1], request):
             if earlier["status"] in OPEN_STATUSES and earlier["revision"] == 1:
                 rows = storage.draft_cards(str(earlier["id"]))

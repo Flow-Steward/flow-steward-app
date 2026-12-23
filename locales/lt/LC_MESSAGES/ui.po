@@ -33789,6 +33789,9 @@ msgstr "Šis juodraštis jau paskelbtas arba atmestas."
 msgid "react.knowledge.error_draft_newer"
 msgstr "Kas nors pakeitė šį juodraštį po to, kai jį peržiūrėjote, todėl nieko nepadaryta. Dabar puslapyje rodoma nauja versija. Peržiūrėkite ją ir nuspręskite iš naujo."
 
+msgid "react.knowledge.error_draft_unseen"
+msgstr "Šis puslapis nežino, kurią juodraščio versiją matėte, todėl nieko nepridėta."
+
 msgid "react.knowledge.error_file"
 msgstr "Šio dokumento nebėra."
 
@@ -33830,6 +33833,9 @@ msgstr "Vieno iš filtrų pritaikyti negalima. Išvalykite filtrus ir bandykite 
 
 msgid "react.knowledge.error_import"
 msgstr "Šio aprašymo nepavyksta perskaityti. Pasirinkite jo aplanką arba ZIP failą."
+
+msgid "react.knowledge.error_import_changed"
+msgstr "Po aplanko patikrinimo kažkas pasikeitė, todėl nieko neįrašyta."
 
 msgid "react.knowledge.error_incomplete"
 msgstr "Kai kurios kortelės neužpildytos, todėl nieko nepaskelbta."
@@ -34158,6 +34164,9 @@ msgstr "Jos neištrinamos. Paskelbus juodraštį jos pažymimos, ir asistentai j
 msgid "react.knowledge.import_again"
 msgstr "Importuoti naujesnį aprašymą"
 
+msgid "react.knowledge.import_changed_detail"
+msgstr "Žemiau parodyta, ką importavimas pakeistų dabar. Peržiūrėkite ir, jei viskas teisinga, įrašykite dar kartą."
+
 msgid "react.knowledge.import_changes"
 msgstr "Naujos: {new}. Pakeistos: {changed}. Be pakeitimų: {same}. Nėra aplanke: {absent}."
 
@@ -34334,6 +34343,15 @@ msgstr "Išeiti neįrašius?"
 
 msgid "react.knowledge.leave_type_body"
 msgstr "Šio tipo pakeitimai bus prarasti."
+
+msgid "react.knowledge.lines_draft_changed"
+msgstr "Juodraštis pasikeitė po to, kai jį peržiūrėjote, todėl nieko nepridėta"
+
+msgid "react.knowledge.lines_draft_changed_detail"
+msgstr "Atverkite juodraštį, peržiūrėkite, kas nauja, ir įkelkite pataisytas eilutes iš ten."
+
+msgid "react.knowledge.lines_open_draft"
+msgstr "Atverti juodraštį"
 
 msgid "react.knowledge.linked_card"
 msgstr "Susijusi kortelė"

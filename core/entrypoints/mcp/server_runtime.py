@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import logging
 import sys
+from collections.abc import Mapping
 from typing import Any, cast
 
 from core.entrypoints.mcp.server_api_auth import AppApiTokenVerifier
+from core.entrypoints.mcp.server_arguments import McpArgumentsMiddleware
 from core.entrypoints.mcp.server_caller_identity import McpCallerIdentityMiddleware
 from core.entrypoints.mcp.server_discovery import McpToolDiscoveryMiddleware
 from core.entrypoints.mcp.server_maintenance import McpMaintenanceMiddleware
@@ -71,6 +73,14 @@ else:
     logger.warning("MCP auth disabled by explicit local-development configuration")
 
 
+async def _input_schema(tool: str) -> Mapping[str, Any] | None:
+    """The arguments a registered tool has. The registry is complete before the first call."""
+    if tool not in _input_schemas:
+        _input_schemas.update({item.name: item.input_schema for item in await mcp.list_tools()})
+    return _input_schemas.get(tool)
+
+
+_input_schemas: dict[str, Mapping[str, Any]] = {}
 mcp = MCPServer(
     name="Flow Steward",
     version="2.0.0",
@@ -80,7 +90,7 @@ mcp = MCPServer(
         "Company knowledge: before you answer a question about the company's own prices, "
         "services, rules or terms, call knowledge_search, and cite each fact with the card's "
         "url. When the type of thing or its category is clear, narrow the search to it, and "
-        "repeat without filters when nothing is found. Before you design or change a workflow, "
+        "repeat without that when nothing is found, but stay in the base the user named. Before you design or change a workflow, "
         "search it for the rules, terms and constraints of the request, fix which company, shop "
         "or system they are for, and name the cards you used. When cards disagree, or several fit and the result would differ, "
         "ask once. When nothing is found or the bases are closed to the user, say so and do "
@@ -130,6 +140,7 @@ mcp = MCPServer(
     ),
     middleware=[
         McpCallerIdentityMiddleware(auth_enabled=MCP_AUTH_ENABLED),
+        McpArgumentsMiddleware(_input_schema),
         McpMaintenanceMiddleware(),
         McpToolDiscoveryMiddleware(auth_enabled=MCP_AUTH_ENABLED),
     ],

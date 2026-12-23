@@ -423,7 +423,8 @@ def test_the_server_tells_an_assistant_to_look_before_it_answers_or_designs() ->
     instructions = str(mcp.instructions)
     assert "call knowledge_search" in instructions
     assert "Before you design or change a workflow" in instructions
-    assert "narrow the search" in instructions and "repeat without filters" in instructions
+    assert "narrow the search" in instructions
+    assert "stay in the base the user named" in instructions
     assert "do not invent a rule" in instructions
 
 
@@ -464,6 +465,53 @@ def test_a_system_description_is_read_and_drafted_through_the_same_tools(app) ->
     assert app.requests[-1]["json_body"]["cards"] == [card]
 
 
+def test_an_argument_no_tool_has_is_refused_before_the_search(app) -> None:
+    """Dropped in silence, a wrong name would turn “in this base” into “everywhere”."""
+    app.answers = {"POST /search": {"status": "found", "results": [HIT, OTHER_HIT]}}
+    for wrong, named in (
+        ({"base_id": BASE}, "base_id"),
+        ({"linked_to": {"card": CARD}}, "linked_to.card"),
+    ):
+        refused = _call("knowledge_search", query="dog", **wrong)
+        assert refused.is_error
+        error = json.loads(refused.content[0].text)["error"]
+        assert (error["code"], error["details"]["arguments"][0]["name"]) == (
+            "unknown_argument",
+            named,
+        )
+        assert f"“{named}”" in error["message"]
+    allowed = json.loads(_call("knowledge_search", query="d", base=1).content[0].text)["error"]
+    assert "base_ids" in allowed["message"]
+    # The two tools of clients that know no others, and a tool outside company knowledge.
+    assert _call("search", query="dog", base_ids=[BASE]).is_error
+    assert _call("fetch", id=f"{BASE}/{CARD}", revision=1).is_error
+    assert "project" in _call("workflow_list", projekt="x").content[0].text
+    assert app.requests == []
+
+
+def test_free_fields_inside_an_object_stay_free(app) -> None:
+    app.answers = {
+        f"POST /{BASE}/drafts": {"draft_id": "d1", "base_id": BASE, "revision": 1, "cards": []},
+        "POST /search": {"status": "found", "results": [HIT]},
+    }
+    # The application knows the parts of a card and refuses a wrong one by its name.
+    cards = [{"title": "x", "published": True, "fields": {"any_key": {"of": "the type"}}}]
+    _data("knowledge_save_draft", base_id=BASE, cards=cards)
+    assert app.requests[0]["json_body"]["cards"] == cards
+    _data("knowledge_search", query="dog", fields={"price": "10..50"}, linked_to={"card_id": CARD})
+    assert app.requests[1]["json_body"]["fields"] == {"price": "10..50"}
+
+
+def test_every_listed_tool_says_that_it_takes_no_other_arguments() -> None:
+    async def listed() -> Any:
+        async with Client(mcp) as client:
+            return (await client.list_tools()).tools
+
+    tools_listed = asyncio.run(listed())
+    assert len(tools_listed) > 40
+    assert {tool.input_schema["additionalProperties"] for tool in tools_listed} == {False}
+
+
 def test_a_large_file_goes_by_an_address_or_from_the_conversation(app) -> None:
     link = {"path": "/api/knowledge-uploads/t0ken", "minutes": 10, "max_mb": 50}
     draft = {"draft_id": "d1", "base_id": BASE, "revision": 1, "errors": [{"line": 7}]}
@@ -471,10 +519,13 @@ def test_a_large_file_goes_by_an_address_or_from_the_conversation(app) -> None:
         f"POST /{BASE}/upload-links": link,
         f"POST /{BASE}/received-files": draft,
     }
-    given = _data("knowledge_upload_link", base_id=BASE, purpose="cards", draft_id="d1")
+    given = _data(
+        "knowledge_upload_link", base_id=BASE, purpose="cards", draft_id="d1", expected_revision=3
+    )
     assert given["upload_url"] == f"{ORIGIN}/api/knowledge-uploads/t0ken"
     assert given["command"] == f"curl -sS -T 'FILE' '{given['upload_url']}'"
-    assert app.requests[0]["json_body"] == {"purpose": "cards", "draft_id": "d1", "separate": False}
+    body = {"purpose": "cards", "draft_id": "d1", "separate": False, "expected_revision": 3}
+    assert app.requests[0]["json_body"] == body
 
     # ChatGPT puts the file into the parameters the tool names for it.
     listed = {tool.name: tool for tool in asyncio.run(mcp.list_tools())}

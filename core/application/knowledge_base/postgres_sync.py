@@ -10,6 +10,10 @@ from core.application.knowledge_base.storage import Row
 _COLUMNS = """
     s.workflow_id, s.sync_set, s.record_key, s.source_hash, s.card_id::text, s.owned, s.gone_at
 """
+#: Here a set stands as a record of its own: how new the source was when nothing in it had
+#: changed, so that no draft says it. The names of sets have no space at their start, so this
+#: is never one of them.
+_STATES = " as_of"
 
 
 class SyncStorage(FileStorage):
@@ -115,13 +119,22 @@ class SyncStorage(FileStorage):
     def newest_sync(self, base_id: str, workflow_id: str, sync_set: str) -> str:
         rows = self._all(
             """
-            SELECT max(sync_jsonb ->> 'as_of') AS as_of FROM knowledge_drafts
-             WHERE base_id = %s AND sync_jsonb ->> 'workflow_id' = %s
-               AND sync_jsonb ->> 'set' = %s
+            SELECT max(as_of) AS as_of FROM (
+                SELECT sync_jsonb ->> 'as_of' AS as_of FROM knowledge_drafts
+                 WHERE base_id = %s AND sync_jsonb ->> 'workflow_id' = %s
+                   AND sync_jsonb ->> 'set' = %s
+                UNION ALL
+                SELECT source_hash FROM knowledge_sync_records
+                 WHERE base_id = %s AND workflow_id = %s AND sync_set = %s AND record_key = %s
+            ) states
             """,
-            (base_id, workflow_id, sync_set),
+            (base_id, workflow_id, sync_set, base_id, workflow_id, _STATES, sync_set),
         )
         return str(rows[0]["as_of"] or "")
+
+    def put_newest_sync(self, base_id: str, workflow_id: str, sync_set: str, as_of: str) -> None:
+        records = [(sync_set, as_of, None, True, None)]
+        self.put_sync_records(base_id, workflow_id, _STATES, records)
 
 
 __all__ = ["SyncStorage"]

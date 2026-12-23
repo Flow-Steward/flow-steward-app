@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { fetchJson } from "@/lib/http/client";
+import { HttpError } from "@/lib/http/errors";
 import { readFolder } from "@/pages/knowledge-base/system-folder";
 import { base, basesView, card, content, open, sent, serve } from "@/test/knowledge-base";
 
@@ -51,7 +52,7 @@ const checked = {
   upgrade: [],
   cards: [change("entity.order", "Order", "changed", true), change("entity.refund", "Refund", "new"), change("entity.basket", "Basket", "absent"), change("entity.customer", "Customer", "unchanged")],
   to_save: 4,
-  replaces_draft: null,
+  seen: { draft: "none", changes: "a1" },
   draft_id: null,
 };
 
@@ -93,12 +94,43 @@ describe("import of a system description", () => {
     expect(screen.getByText(/They are not deleted/)).toBeInTheDocument();
     expect(screen.getByText("The website")).toBeInTheDocument();
     expect(screen.getByText(/^https:\/\/docs.example.test · documentation · 2.4 · seen on /)).toBeInTheDocument();
-    expect(sent("POST", "/b1/import").map((body) => body.save)).toEqual([false]);
+    expect(sent("POST", "/b1/import").map((body) => body.save)).toEqual([undefined]);
 
     await user.click(screen.getByRole("button", { name: "Create a draft" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/knowledge/b1/drafts/d1"));
     const [first, second] = sent("POST", "/b1/import");
-    expect(second).toEqual({ ...first, save: true });
+    expect(second).toEqual({ ...first, save: true, seen: checked.seen });
+  });
+
+  it("explains a draft that appeared meanwhile, shows the changes again and asks once more", async () => {
+    const user = userEvent.setup();
+    const now = { ...checked, cards: [change("entity.order", "Order of a client", "changed")], to_save: 1, seen: { draft: { draft_id: "d7", revision: 2, status: "open" }, changes: "b2" } };
+    let shown: object = checked;
+    serve({
+      "GET /b1": systemBase,
+      "GET ": basesView(true),
+      "POST /b1/import": (body: Record<string, unknown>) => {
+        if (!body.save) return shown;
+        if (JSON.stringify(body.seen) !== JSON.stringify(now.seen)) throw new HttpError({ status: 409, url: "", payload: { code: "knowledge_import_changed", changed: "draft" } });
+        return { ...now, draft_id: "d8" };
+      },
+    });
+    const router = open("/knowledge/b1/import", "admin");
+    await user.upload(await screen.findByLabelText("choose a folder"), FOLDER);
+    await screen.findByRole("table", { name: "Cards" });
+    expect(screen.queryByText("You have an earlier import that is not published")).not.toBeInTheDocument();
+    shown = now;
+    await user.click(screen.getByRole("button", { name: "Create a draft" }));
+
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Something changed after you checked the folder, so nothing was saved."));
+    await waitFor(() => expect(screen.getByText("Order of a client")).toBeInTheDocument());
+    expect(screen.getByRole("link", { name: "Open the earlier draft" })).toHaveAttribute("href", "/knowledge/b1/drafts/d7");
+    expect(router.state.location.pathname).toBe("/knowledge/b1/import");
+    expect(sent("POST", "/b1/import").filter((body) => body.save)).toHaveLength(1);
+
+    await user.click(screen.getByRole("button", { name: "Create a draft" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/knowledge/b1/drafts/d8"));
+    expect(sent("POST", "/b1/import").map((body) => body.seen)).toEqual([undefined, checked.seen, undefined, now.seen]);
   });
 
   it("names the file, the field and the reason, and saves nothing", async () => {
@@ -113,7 +145,7 @@ describe("import of a system description", () => {
     expect(within(errors).getByText("“Meaning” is missing in this row")).toBeInTheDocument();
     expect(screen.getByRole("table", { name: "Check these places (1)" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Create a draft" })).not.toBeInTheDocument();
-    expect(sent("POST", "/b1/import")).toEqual([{ archive: btoa("zip"), save: false }]);
+    expect(sent("POST", "/b1/import")).toEqual([{ archive: btoa("zip") }]);
   });
 
   it("shows and edits the fields the standard fixes", async () => {
