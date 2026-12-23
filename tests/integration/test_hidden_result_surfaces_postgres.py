@@ -245,6 +245,12 @@ def test_the_rest_of_the_result_and_what_the_run_was_started_with_stay(hidden, w
     assert data["job_values"]["inputs"] == {"note": STARTED}
     assert data["decision"]["values"] == {"price": SHOWN}
     assert [change["field"] for change in data["decision"]["changes"]] == ["price"]
+    # What an assistant reads (job_result): the same without the steps.
+    bundle = client.get(f"/api/jobs/{job}/result?view=model").json()
+    assert bundle["restricted_by"] == "hidden_fields"
+    assert bundle["workflow_result"]["outputs"]["price"] == SHOWN
+    assert "margin" not in bundle["workflow_result"]["outputs"]
+    assert [bundle["raw"][part] for part in ("messages", "logs", "events")] == [[], [], []]
     refused = client.get(f"/api/jobs/{job}/messages")
     assert refused.status_code == 403 and "An administrator hid a part" in refused.text
 

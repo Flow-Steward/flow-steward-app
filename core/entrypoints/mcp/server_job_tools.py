@@ -53,7 +53,8 @@ def job_result(
     `completed` is true only for a successful run; `terminal` and `outcome`
     (completed, failed, cancelled, waiting, ...) tell how it ended or where it
     stands. Messages and logs are the newest window; `truncated` flags a list
-    the limits cut.
+    the limits cut. With `restricted` the caller sees `workflow_result` without
+    what is closed to them, and no messages, logs or events.
     """
     return api_tool_response("job_result", locals())
 

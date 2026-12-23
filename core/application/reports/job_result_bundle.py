@@ -139,6 +139,9 @@ async def build_job_result_bundle(
     report anywhere in the bundle, including the workflow result and the raw
     status, messages, logs and events, is replaced by its bounded preview. The
     regular API keeps the full bundle.
+
+    Whoever does not see the run in full (ADR 0075, ADR 0086 §4) gets its open status and
+    result; what its steps said is not asked for and stays empty.
     """
     status_value = job_query_service.get_job_status(
         str(job_id), scope=scope, include_workflow_result=True
@@ -146,31 +149,34 @@ async def build_job_result_bundle(
     if inspect.isawaitable(status_value):
         status_value = await status_value
     status = _payload(status_value)
-    # The newest window of messages and logs: the end of a run holds its result.
-    message_page = job_query_service.list_messages(
-        str(job_id),
-        since_id="",
-        before_id="",
-        newest=True,
-        limit=max(1, int(include_messages_limit or 100)),
-        scope=scope,
-    )
-    messages = _rows(message_page, "messages")
-    log_page = job_query_service.list_logs(
-        str(job_id),
-        since_id="",
-        before_id="",
-        newest=True,
-        limit=max(1, int(include_logs_limit or 50)),
-        scope=scope,
-    )
-    logs = _rows(log_page, "logs")
-    events = _rows(
-        job_query_service.list_events(
+    restricted = bool(status.get("restricted"))
+    message_page: Any = {}
+    log_page: Any = {}
+    event_page: Any = {}
+    if not restricted:
+        # The newest window of messages and logs: the end of a run holds its result.
+        message_page = job_query_service.list_messages(
+            str(job_id),
+            since_id="",
+            before_id="",
+            newest=True,
+            limit=max(1, int(include_messages_limit or 100)),
+            scope=scope,
+        )
+        log_page = job_query_service.list_logs(
+            str(job_id),
+            since_id="",
+            before_id="",
+            newest=True,
+            limit=max(1, int(include_logs_limit or 50)),
+            scope=scope,
+        )
+        event_page = job_query_service.list_events(
             str(job_id), since_id="", limit=_EVENTS_LIMIT + 1, scope=scope
-        ),
-        "events",
-    )
+        )
+    messages = _rows(message_page, "messages")
+    logs = _rows(log_page, "logs")
+    events = _rows(event_page, "events")
     events_truncated = len(events) > _EVENTS_LIMIT
     events = events[:_EVENTS_LIMIT]
     summary, sources = _summary(status, messages, logs)
@@ -193,6 +199,9 @@ async def build_job_result_bundle(
         "terminal": bool(meta.get("terminal")),
         "outcome": outcome,
         "workflow_result": status.get("workflow_result"),
+        # The caller is not shown everything: why (``knowledge_base``, ``hidden_fields``).
+        "restricted": restricted,
+        "restricted_by": status.get("restricted_by"),
         "result_summary": summary,
         "findings": findings,
         "artifacts": artifacts,

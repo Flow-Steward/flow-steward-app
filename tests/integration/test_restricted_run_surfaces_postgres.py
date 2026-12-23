@@ -423,6 +423,9 @@ def test_the_result_the_status_and_a_neutral_failure_stay(world) -> None:
     assert refused.status_code == 403 and "run_restricted" in refused.text
     world.sql("UPDATE jobs SET status = 'completed', error = NULL WHERE id = %s", (job,))
     assert PRICE in client.get(f"/api/jobs/{job}").text
+    bundle = client.get(f"/api/jobs/{job}/result")
+    assert bundle.status_code == 200 and bundle.json()["restricted_by"] == "knowledge_base"
+    assert PRICE in bundle.text and not _leaks(bundle.text)
 
 
 def test_an_administrator_and_ordinary_runs_are_as_before(world) -> None:
