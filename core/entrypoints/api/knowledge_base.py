@@ -154,6 +154,7 @@ class TransferRequest(_Body):
 def create_api_knowledge_base_router(
     *,
     knowledge_store: Callable[[], Any],
+    identity_store: Callable[[], Any],
     request_scope: Callable[..., Any],
     service_error_response: Callable[..., JSONResponse],
     api_error_response: Callable[..., JSONResponse],
@@ -177,7 +178,7 @@ def create_api_knowledge_base_router(
         return JSONResponse(jsonable_encoder(result), headers={"Cache-Control": "no-store"})
 
     register_knowledge_site_routes(
-        router, keys=_SITES, accounts=knowledge_store, embed=semantic.query, answer=answer
+        router, keys=_SITES, accounts=identity_store, embed=semantic.query, answer=answer
     )
 
     # -- the collection ----------------------------------------------------------------

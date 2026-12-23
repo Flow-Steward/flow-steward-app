@@ -574,6 +574,7 @@ def register_api_routes(
     app.include_router(
         create_api_knowledge_base_router(
             knowledge_store=get_schedule_store,
+            identity_store=get_identity_store,
             request_scope=request_scope,
             service_error_response=service_error_response,
             api_error_response=api_error_response,

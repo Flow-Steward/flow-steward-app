@@ -47,6 +47,7 @@ def call(world: World):
     app.include_router(
         knowledge_base.create_api_knowledge_base_router(
             knowledge_store=lambda: None,
+            identity_store=lambda: None,
             request_scope=lambda _request: person(who["name"]),
             service_error_response=lambda exc: JSONResponse(exc.payload, exc.status_code),
             api_error_response=lambda exc: JSONResponse({"error": str(exc)}, 500),
@@ -336,6 +337,7 @@ def test_a_website_key_works_from_a_server_and_not_from_a_page(world, call) -> N
     app.include_router(
         knowledge_base.create_api_knowledge_base_router(
             knowledge_store=lambda: None,
+            identity_store=lambda: None,
             request_scope=lambda _request: key,
             service_error_response=lambda exc: JSONResponse(exc.payload, exc.status_code),
             api_error_response=lambda exc: JSONResponse({"error": str(exc)}, 500),
