@@ -485,6 +485,7 @@ class ExtensionChatModel(BaseChatModel):
         attempts = max(1, int(self.max_retries or 0) + 1)
         idempotency_key = f"llm-{uuid.uuid4().hex}" if op_kind == "action" else ""
         last_detail = ""
+        last_facts: dict[str, Any] = {}
         for attempt in range(attempts):
             invocation = invoke_llm_provider_operation(
                 extension,
@@ -513,11 +514,26 @@ class ExtensionChatModel(BaseChatModel):
                     )
                 return result
             last_detail = str(invocation.get("detail") or "extension LLM call failed")
+            last_facts = (
+                invocation.get("response") if isinstance(invocation.get("response"), dict) else {}
+            )
             if last_detail not in _RETRYABLE_FAILURES or attempt + 1 >= attempts:
                 break
         raise ExtensionLLMError(
-            f"extension provider '{self.provider_key}' call to '{op_id}' failed: {last_detail}"
+            f"extension provider '{self.provider_key}' call to '{op_id}' failed: "
+            f"{last_detail}{_context_overflow_suffix(last_detail, last_facts)}"
         )
+
+
+def _context_overflow_suffix(detail: str, facts: dict[str, Any]) -> str:
+    """Both token counts of a context-size refusal, so the step error says why."""
+    counts = facts.get("context_overflow") if detail == "context_length_exceeded" else None
+    if not isinstance(counts, dict):
+        return ""
+    return (
+        f" (the request is {counts.get('prompt_tokens')} tokens; "
+        f"the model's context is {counts.get('context_tokens')} tokens)"
+    )
 
 
 def _response_tool_calls(value: Any) -> list[dict[str, Any]]:
