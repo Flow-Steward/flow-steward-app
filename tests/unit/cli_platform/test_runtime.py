@@ -526,7 +526,7 @@ def test_lifecycle_idle_observation_remains_available_before_schema_gate(
     monkeypatch.setattr(psycopg_runtime, "connect", lambda _dsn: connection)
     monkeypatch.setattr(
         job_activity_store,
-        "get_active_jobs",
+        "get_executing_jobs",
         lambda *, conn: observations.append(conn) or [],
     )
     gateway = CLIRuntime().lifecycle_job_quiescence_gateway

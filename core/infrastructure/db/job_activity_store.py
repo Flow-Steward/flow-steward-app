@@ -43,3 +43,11 @@ def get_active_jobs(*, conn) -> list[dict]:
             """
         )
         return cur.fetchall()
+
+
+def get_executing_jobs(*, conn) -> list[dict]:
+    """The runs a step of which is running now. The commands of a new release ask this of the
+    database of the release before it, so it reads only columns that every release has."""
+    with conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur:
+        cur.execute("SELECT id, status FROM jobs WHERE status = 'in_progress'")
+        return cur.fetchall()

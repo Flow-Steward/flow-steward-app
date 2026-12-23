@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -18,28 +20,31 @@ from core.infrastructure.lifecycle.job_quiescence_gateway import (
 def test_lifecycle_reader_waits_only_for_executing_jobs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from core.infrastructure.db import job_activity_store, psycopg_runtime
+    """Of a database that the release has not migrated yet: it has the columns of the first
+    release and none that came later, such as ``jobs.restricted``."""
+    from core.infrastructure.db import psycopg_runtime
 
-    rows = [
-        {"id": "queued", "status": "pending"},
-        {"id": "running", "status": "in_progress"},
-        {"id": "resuming", "status": "resume_pending"},
-        {"id": "approval", "status": "awaiting_approval"},
-    ]
+    database = sqlite3.connect(":memory:")
+    database.execute("CREATE TABLE jobs (id TEXT, status TEXT)")
+    states = ("pending", "in_progress", "resume_pending", "awaiting_approval")
+    database.executemany("INSERT INTO jobs VALUES (?, ?)", [(state, state) for state in states])
 
     class Connection:
         closed = False
+
+        @contextmanager
+        def cursor(self, **_kwargs):
+            yield database.cursor()
 
         def close(self) -> None:
             self.closed = True
 
     connection = Connection()
     monkeypatch.setattr(psycopg_runtime, "connect", lambda _dsn: connection)
-    monkeypatch.setattr(job_activity_store, "get_active_jobs", lambda *, conn: rows)
 
     active = PostgresActiveJobsReader("postgresql://fixture")()
 
-    assert [row["id"] for row in active] == ["running"]
+    assert active == [("in_progress", "in_progress")]
     assert connection.closed is True
 
 

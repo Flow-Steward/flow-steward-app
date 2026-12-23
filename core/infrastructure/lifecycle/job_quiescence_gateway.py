@@ -41,11 +41,7 @@ class PostgresActiveJobsReader:
 
         connection = connect(self._dsn)
         try:
-            return [
-                row
-                for row in job_activity_store.get_active_jobs(conn=connection)
-                if str(row.get("status") or "").strip().lower() == "in_progress"
-            ]
+            return job_activity_store.get_executing_jobs(conn=connection)
         finally:
             connection.close()
 
