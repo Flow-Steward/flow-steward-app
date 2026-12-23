@@ -651,7 +651,7 @@ describe("AppShell", () => {
     ).toBe(true);
   });
 
-  it("does not request the admin-only workspace registry for non-admins", async () => {
+  it("lists the workspaces a signed-in non-admin reaches", async () => {
     const switchAccount = vi.fn(async () => undefined);
     mockAuthenticatedSession({ switchAccount });
     mockedUseIsAdmin.mockReturnValue(false);
@@ -680,9 +680,10 @@ describe("AppShell", () => {
       );
     });
 
+    // Anyone who reads projects lists the workspaces they reach; the server filters them.
     const fetchMock = vi.mocked(globalThis.fetch);
     const requestedUrls = fetchMock.mock.calls.map(([input]) => stringFromUnknownValue(input));
-    expect(requestedUrls.some((url) => url.startsWith("/api/workspaces"))).toBe(false);
+    expect(requestedUrls.some((url) => url.startsWith("/api/workspaces"))).toBe(true);
   });
 
   it.each([
@@ -1386,7 +1387,7 @@ describe("AppShell", () => {
     expect(screen.queryByText("Stale workspace")).not.toBeInTheDocument();
   });
 
-  it("invalidates an in-flight admin workspace request after permission is removed", async () => {
+  it("invalidates an in-flight workspace request after the signed-in user is gone", async () => {
     mockAuthenticatedSession({
       switchAccount: vi.fn(async () => undefined),
     });
@@ -1410,7 +1411,12 @@ describe("AppShell", () => {
     );
 
     const view = await renderShell();
-    mockedUseIsAdmin.mockReturnValue(false);
+    // Anyone signed in lists the workspaces they reach, so the request is dropped once
+    // the session has no user any more.
+    mockAuthenticatedSession({
+      switchAccount: vi.fn(async () => undefined),
+      sessionOverrides: { user: null },
+    });
     view.rerender(
       createElement(
         QueryClientProvider,

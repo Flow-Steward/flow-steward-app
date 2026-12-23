@@ -101,6 +101,22 @@ LOOSENED_ON_PURPOSE: dict[tuple[str, str], dict[str, str]] = {
     # A person signed in through an external provider ends their own session whatever
     # their role; logout revokes only the session in the request's cookie.
     ("POST", "/api/auth/logout"): {"external": "aov"},
+    # Anyone who reads projects lists the workspaces they reach (2026-12-13): the
+    # service lists only those workspaces. Every other workspace route stays admin-only.
+    ("GET", "/api/workspaces"): {
+        "session": "aov",
+        "external": "aov",
+        "pat": "aov",
+        "machine": "aov",
+    },
+}
+
+#: Token scopes that now also reach a loosened route, per principal kind.
+LOOSENED_SCOPES: dict[tuple[str, str], dict[str, list[str]]] = {
+    ("GET", "/api/workspaces"): {
+        "pat": ["admin:all", "read:*"],
+        "machine": ["admin:all", "read:*"],
+    },
 }
 
 _ROUTE_TABLE = """
@@ -325,7 +341,7 @@ def _expected_roles(row: dict, kind: str, snapshot: dict[str, dict]) -> str:
         return "ao"
     loosened = LOOSENED_ON_PURPOSE.get(route, {})
     if kind in loosened:
-        assert expected == "ao", key
+        assert expected in {"a", "ao"}, key
         return loosened[kind]
     if route in PUBLIC_ROUTE_EXCEPTIONS and kind != "machine":
         return "aov"
@@ -342,8 +358,11 @@ def test_every_principal_kind_gets_the_frozen_answer_on_every_route(kind) -> Non
         allowed, scopes = _decisions(row, kind)
         if allowed != expected:
             mismatches[key] = (expected, allowed)
-        if kind in {"pat", "machine"} and scopes != snapshot[key][f"{kind}_scopes"]:
-            mismatches[f"{key} scopes"] = (snapshot[key][f"{kind}_scopes"], scopes)
+        expected_scopes = LOOSENED_SCOPES.get((row["method"], row["path"]), {}).get(
+            kind, snapshot[key].get(f"{kind}_scopes")
+        )
+        if kind in {"pat", "machine"} and scopes != expected_scopes:
+            mismatches[f"{key} scopes"] = (expected_scopes, scopes)
 
     assert mismatches == {}
 
@@ -355,7 +374,10 @@ def test_the_admin_only_flag_marks_exactly_the_former_admin_only_routes() -> Non
         key = f"{row['method']} {row['path']}"
         match = route_permission(row["method"], row["sample"])
         flagged = bool(match is not None and match.rule.admin_only)
-        if flagged != snapshot[key]["admin_only"]:
+        expected = (
+            snapshot[key]["admin_only"] and (row["method"], row["path"]) not in LOOSENED_SCOPES
+        )
+        if flagged != expected:
             wrong[key] = flagged
 
     assert wrong == {}
