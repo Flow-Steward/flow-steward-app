@@ -52,6 +52,41 @@ def source_hash(record: Mapping[str, Any], columns: Sequence[str] = ()) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def _parts(card: Mapping[str, Any]) -> list[str]:
+    """The names of what a model wrote: a text, or one value of a described card."""
+    parts = [name for name in ("title", "description", "categories", "tags") if name in card]
+    parts += [f"fields.{key}" for key in card.get("fields") or {}]
+    described = card.get("standard")
+    values = described.get("fields") if isinstance(described, Mapping) else None
+    return parts + [f"standard.{key}" for key in values or {}]
+
+
+def _part_hash(row: Row, part: str) -> str:
+    """What the draft says there now."""
+    group, _, key = part.partition(".")
+    if group == "standard":
+        value = ((row.get("standard_jsonb") or {}).get("fields") or {}).get(key)
+    elif key:
+        value = (row.get("fields_jsonb") or {}).get(key)
+    else:
+        value = row["content_jsonb"].get(part)
+    text = json.dumps(value, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
+
+
+def _without(card: Mapping[str, Any], parts: Collection[str]) -> dict[str, Any]:
+    """The card without these parts, so that they stay as they are in the draft."""
+    left = {name: value for name, value in card.items() if name not in parts}
+    for name in ("fields", "standard"):
+        inside = left.get(name)
+        if not isinstance(inside, Mapping):
+            continue
+        values = inside if name == "fields" else inside.get("fields") or {}
+        values = {key: value for key, value in values.items() if f"{name}.{key}" not in parts}
+        left[name] = values if name == "fields" else {**inside, "fields": values}
+    return left
+
+
 def _keyed(
     records: Sequence[Any], key_column: str, columns: Sequence[str]
 ) -> dict[str, dict[str, Any]]:
@@ -228,6 +263,36 @@ class _Changes:
             for row in (storage.draft_cards(self.draft["id"]) if self.draft else ())
         }
 
+    def _edited(self, items: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Leave what a person corrected in the waiting draft. Only a text a model wrote is
+        left: a value of the source is right by definition."""
+        drafted = {record["key"]: card_id for card_id, record in self.records.items()}
+        kept = []
+        for item in items:
+            card_id = drafted.get(item["key"], "")
+            row = self.rows.get(card_id)
+            written = dict(self.records.get(card_id, {}).get("written") or {}) if row else {}
+            edited = {part: was for part, was in written.items() if _part_hash(row, part) != was}
+            item["written"], item["edited"] = written, edited
+            if edited:
+                item["card"] = _without(item["card"], edited)
+                kept.append({"card_key": row["card_key"], "parts": sorted(edited)})
+        return kept
+
+    def _remember_texts(self, items: Sequence[dict[str, Any]], draft_id: str) -> None:
+        """What a model wrote, to see later whether a person changed it. A correction stays
+        one: its part keeps the mark of what the model had written."""
+        if not any(item.get("authored") or item["written"] for item in items):
+            return
+        rows = {str(row["card_id"]): row for row in self.storage.draft_cards(draft_id)}
+        by_key = {record["key"]: (card, record) for card, record in self.records.items()}
+        for item in items:
+            card_id, record = by_key[item["key"]]
+            now = {
+                part: _part_hash(rows[card_id], part) for part in _parts(item.get("authored") or {})
+            }
+            record["written"] = {**item["written"], **now, **item["edited"]}
+
     def _drop_gone(self) -> None:
         """Take out what the source has no more, and what it has again."""
         seen = set(self.comparison.get("seen") or ())
@@ -396,6 +461,7 @@ class _Changes:
         skipped: Sequence[str],
     ) -> dict[str, Any]:
         self._drop_gone()
+        kept = self._edited(items)
         raws = self._raw(items)
         returned = self._returned()
         if completes and not skipped:
@@ -420,6 +486,7 @@ class _Changes:
                     "hash": item["hash"],
                     "owned": item["owned"],
                 }
+            self._remember_texts(items, saved.draft_id)
         if self.draft:
             self._refresh({card["card_id"] for card in cards})
         if raws:
@@ -465,6 +532,8 @@ class _Changes:
             "counts": counts,
             "cards": list(cards),
             "skipped": list(skipped),
+            # Corrected by a person in the waiting draft, and left like that.
+            "kept": kept,
         }
 
     def _complete(self, item: Mapping[str, Any]) -> None:
@@ -494,6 +563,7 @@ class _Changes:
             "counts": {**counts, "skipped": skipped},
             "cards": [],
             "skipped": [],
+            "kept": [],
         }
 
 

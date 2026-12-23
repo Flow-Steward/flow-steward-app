@@ -9,6 +9,7 @@ import pytest
 
 from core.application.knowledge_base import postgres, semantic
 from core.application.knowledge_base.bases import create_base
+from core.application.knowledge_base.draft_saving import save_draft
 from core.application.knowledge_base.drafts import discard_draft, get_draft, review_queue
 from core.application.knowledge_base.publication import publish, publish_cards, restore, unpublish
 from core.application.knowledge_base.queries import get_card, list_records
@@ -376,6 +377,51 @@ def test_a_correction_does_not_stop_the_next_run(source: Source) -> None:
     source.publishes = True
     source.rows[1] = hotel(2, price_eur=6)
     assert source.run()["counts"]["changed"] == 2
+
+
+def test_what_a_person_corrected_in_the_draft_is_not_written_over(source: Source) -> None:
+    """Until the draft is published, later runs add to it."""
+    source.publishes = False
+    draft = source.run()["draft_id"]
+    session, storage = source.world.session, source.world.storage
+
+    def waiting() -> dict[str, dict]:
+        return {row["card_key"]: row for row in storage.draft_cards(draft)}
+
+    def write(texts: dict) -> dict:
+        changes = source.compared()["result"]
+        texts = {item["key"]: texts for item in changes["to_write"]}
+        state = {"changes": changes, "texts": texts}
+        return source.step(
+            "save_draft", state, comparison="state.changes", texts="state.texts", **source.save
+        )["result"]
+
+    row = waiting()["hotels-1"]
+    corrected = {
+        "card_id": str(row["card_id"]),
+        "title": row["content_jsonb"]["title"],
+        "description": "A house by the forest.",
+        "fields": {"price": 1},
+        "base_revision": 0,
+    }
+    save_draft(
+        session, ADMIN, source.base, [corrected], draft_id=draft, expected_revision=1, via="ui"
+    )
+    source.rows[0] = hotel(1, price_eur=70)
+    source.rows[1] = hotel(2, price_eur=60)
+    saved = write({"description": "New words.", "tags": ["quiet"]})
+    assert saved["draft_id"] == draft
+    assert saved["kept"] == [{"card_key": "hotels-1", "parts": ["description"]}]
+    first, second = waiting()["hotels-1"], waiting()["hotels-2"]
+    assert first["content_jsonb"]["description"] == "A house by the forest."
+    assert first["content_jsonb"]["tags"] == ["quiet"]
+    # A value of the source is not a matter of opinion.
+    assert first["fields_jsonb"]["price"] == 70
+    assert second["content_jsonb"]["description"] == "New words."
+    # The correction is remembered for every later run too.
+    source.rows[0] = hotel(1, price_eur=71)
+    assert write({"description": "Newer words."})["kept"] == saved["kept"]
+    assert waiting()["hotels-1"]["content_jsonb"]["description"] == "A house by the forest."
 
 
 def test_a_record_without_a_text_is_tried_again(source: Source) -> None:
