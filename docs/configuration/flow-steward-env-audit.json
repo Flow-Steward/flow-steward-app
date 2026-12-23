@@ -13140,6 +13140,25 @@
     "variable_name": "KEY_FILE"
   },
   {
+    "canonical_name": "KNOWLEDGE_SCALE_CARDS",
+    "code_read_locations": [
+      "tests/integration/test_knowledge_scale_postgres.py"
+    ],
+    "conditional_groups": [],
+    "default_example_value": "",
+    "documented_sources": [],
+    "environments": [
+      "production",
+      "local_development"
+    ],
+    "notes": "used but undocumented in .env.example surfaces",
+    "owning_subsystem": "runtime",
+    "required": false,
+    "retired_alias_names": [],
+    "secret": false,
+    "variable_name": "KNOWLEDGE_SCALE_CARDS"
+  },
+  {
     "canonical_name": "LANE",
     "code_read_locations": [
       "core/entrypoints/cli/scripts/run_nightfire.sh"
