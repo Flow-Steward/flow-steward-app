@@ -6379,7 +6379,9 @@ def test_raw_body_oauth_signing_requires_compatible_host_and_signed_post(minimum
     validation = validate_compiled_manifest(manifest)
     if valid:
         assert validation["status"] == "valid", validation["errors"]
-        assert callback["auth"]["secret_source"] == "oauth_client_secret"
+        assert callback["auth"]["secret_source"] == (
+            "oauth_client_secret"  # pragma: allowlist secret
+        )
     else:
         assert any(
             issue["code"] == "invalid_raw_body_callback_auth" for issue in validation["errors"]
