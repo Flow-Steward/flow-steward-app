@@ -9,7 +9,7 @@ maintenance branches.
 
 Please report suspected vulnerabilities privately.
 
-- Email: security@flow-steward.org
+- Email: security@flowsteward.org
 - Include: affected component, impact, reproduction steps, and version/commit.
 - Subject prefix: [SECURITY]
 
@@ -29,4 +29,4 @@ report and include "SECURITY" in the subject line.
 - Requests for support, setup, or configuration help.
 - Reports without reproducible technical details.
 
-For general support, use the project support channels on `flow-steward.com`.
+For general support, use the project support channels on `flowsteward.com`.

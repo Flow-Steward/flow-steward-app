@@ -29,7 +29,6 @@ and the GitHub Release archives are not blocked.
 | Anthropic publisher: claude.ai organization on a plan that can submit, a role that can submit, GitHub account with push access to `Flow-Steward/flow-steward-app` connected in that organization | Anthropic | `TODO(owner): Anthropic publisher account` |
 | OpenAI publisher: organization owner or a member with Apps Management Write, completed business verification | OpenAI | `TODO(owner): OpenAI publisher account` |
 | Cursor: a public publication repository under `Flow-Steward` and an account to submit it | Cursor | `TODO(owner): Cursor publication repository` |
-| Confirmed security contact, the same in `SECURITY.md` and the catalog forms | Anthropic and OpenAI data questions | `TODO(owner): security contact` |
 
 ## Listing links
 

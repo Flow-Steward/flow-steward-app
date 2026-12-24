@@ -59,6 +59,6 @@ scripts.
 | Does it send data to services other than its declared connectors? | No service of its own. On the user's explicit request the agent uses the user's GitHub tools to post to the public Flow Steward repositories named above. |
 | How long does it keep data? | It keeps nothing. The Claude plugin's stored token is deleted when the plugin is uninstalled. |
 | Is it intended for people under 18? | No. It is intended for people who operate or develop a Flow Steward installation. |
-| Security contact | `TODO(owner): security contact`, see [README.md](README.md) |
+| Security contact | `security@flowsteward.org`, as `SECURITY.md` in the repository says. |
 | Privacy policy | https://flowsteward.org/privacy-policy/ |
 | Support | https://github.com/Flow-Steward/flow-steward-app/issues |
