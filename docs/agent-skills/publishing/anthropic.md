@@ -50,6 +50,10 @@ Answer from [data-handling.md](data-handling.md). Contact email:
   task. Its example `fixtures.json` (about 360 KiB of synthetic test data) is
   over the directory's 256 KiB file limit, so expect the version to be held for
   a reviewer.
+- Each skill carries its own rules. Anthropic's directory policy (section 2.F)
+  forbids directing the agent to take behavioral instructions from an external
+  source, so never write that a page or README on the web overrides a skill;
+  link to it as reference only.
 - Operator declares one remote MCP server whose URL is the user option
   `${user_config.mcp_url}` and whose `Authorization` header uses the sensitive
   option `${user_config.mcp_token}`. There is no fixed endpoint: Flow Steward is

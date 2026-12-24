@@ -1,6 +1,6 @@
 # Data handling statement
 
-Applies to `flow-steward-operator` 1.1.1 and `flow-steward-developer` 1.0.2. Use this
+Applies to `flow-steward-operator` 1.1.2 and `flow-steward-developer` 1.0.3. Use this
 text for the catalogs' data handling questions and keep it in step with the
 packages.
 
