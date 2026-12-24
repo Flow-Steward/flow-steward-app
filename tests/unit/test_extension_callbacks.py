@@ -2613,7 +2613,10 @@ def test_raw_body_callback_uses_bound_oauth_secret_and_trusted_dispatch_scope(mo
         monkeypatch,
         prefix="",
         verification=False,
-        auth_options={"signature_encoding": "base64", "secret_source": "oauth_client_secret"},
+        auth_options={
+            "signature_encoding": "base64",
+            "secret_source": "oauth_client_secret",  # pragma: allowlist secret
+        },
     )
     fake.extension["compiled_manifest"]["callbacks"][0]["auth"].pop("secret_name")
     fake.get_project = lambda project_id: {
