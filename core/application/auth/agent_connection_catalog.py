@@ -110,6 +110,8 @@ class AgentSkillPackage:
     needs_mcp: bool
     description_key: str
     description: str
+    #: The document with the install steps per client, below ``docs/agent-skills/``.
+    install_doc: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,18 +192,20 @@ PACKAGES: tuple[AgentSkillPackage, ...] = (
             "For people who build and run automations by talking to an AI agent. The agent "
             "works through this installation's MCP server, so it needs access."
         ),
+        install_doc=f"{OPERATOR_PACKAGE_ID}/README.md",
     ),
     AgentSkillPackage(
         id=DEVELOPER_PACKAGE_ID,
         display_name="Flow Steward Developer",
-        version="1.0.3",
+        version="1.1.0",
         short_description="Build Flow Steward extensions",
         needs_mcp=False,
         description_key="react.agent_access.package_developer_description",
         description=(
-            "For developers who build extensions and contribute code with the CLI and SDK in "
+            "For developers who build and publish extensions with the CLI and SDK in "
             "a terminal. It does not connect to this installation and needs no token."
         ),
+        install_doc="INSTALL-DEVELOPER.md",
     ),
 )
 

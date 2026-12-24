@@ -47,9 +47,15 @@ Answer from [data-handling.md](data-handling.md). Contact email:
   bundled MCP server code or package launchers. Developer has no scripts.
 - Operator's `flow-steward-migrate-workflow` skill has Python scripts that
   convert and check workflow files offline; the agent runs them only for that
-  task. Its example `fixtures.json` (about 360 KiB of synthetic test data) is
-  over the directory's 256 KiB file limit, so expect the version to be held for
-  a reviewer.
+  task. The portal accepts such scripts, and an MCP server URL that each user
+  enters, only from organizations with Verified status, and refuses the example
+  `fixtures.json` (about 360 KiB) for its size. Request the status and shrink
+  the file before submitting Operator.
+- Keep out of Developer what the directory's scan treats as needing a person's
+  approval: setting up a machine (cloning and installing Flow Steward, Git
+  hooks), commands that install plugins, and rules taken from documents outside
+  the skills. Install steps live in
+  [INSTALL-DEVELOPER.md](../INSTALL-DEVELOPER.md), outside the plugin folder.
 - Each skill carries its own rules. Anthropic's directory policy (section 2.F)
   forbids directing the agent to take behavioral instructions from an external
   source, so never write that a page or README on the web overrides a skill;

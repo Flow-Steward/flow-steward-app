@@ -11,7 +11,7 @@
   "icon_source": "assets/frontend/src/design-system/assets/brand/favicon.svg",
   "marketplace": {
     "name": "flow-steward",
-    "description": "Flow Steward agent skill packages: Operator for automations through MCP, Developer for extensions and code contributions."
+    "description": "Flow Steward agent skill packages: Operator for automations through MCP, Developer for building and publishing extensions."
   },
   "packages": {
     "flow-steward-operator": {
@@ -38,12 +38,12 @@
       }
     },
     "flow-steward-developer": {
-      "version": "1.0.3",
+      "version": "1.1.0",
       "documentation_url": "https://docs.flowsteward.org/docs/developer/extensions",
       "display_name": "Flow Steward Developer",
       "short_description": "Build Flow Steward extensions",
-      "description": "Build, test and publish Flow Steward extensions with the CLI and SDK, contribute code to the core repository, and report issues. Needs no Flow Steward MCP connection.",
-      "long_description": "Flow Steward Developer teaches your AI agent to build, validate, test and release Flow Steward extensions with the existing CLI and extension SDK, list them in the public extension catalog, and take a core bug or improvement from the issue to a reviewed pull request. It works in a terminal with Git and Docker and needs no Flow Steward MCP connection or token.",
+      "description": "Build, test and publish Flow Steward extensions with the CLI and SDK, and report issues. Needs no Flow Steward MCP connection.",
+      "long_description": "Flow Steward Developer teaches your AI agent to build, validate, test and release Flow Steward extensions with the existing CLI and extension SDK, list them in the public extension catalog, and report issues. It works in a terminal with Git and Docker and needs no Flow Steward MCP connection or token.",
       "category": "Productivity",
       "keywords": ["flow-steward", "extensions", "sdk", "cli"]
     }

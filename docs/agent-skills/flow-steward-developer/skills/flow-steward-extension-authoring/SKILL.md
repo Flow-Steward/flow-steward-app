@@ -13,24 +13,27 @@ the target release installed in the Development environment, and the
 extension's own checkout. It does not need a Flow Steward MCP connection or
 token. When the terminal or the checkout is missing, say which one and stop
 before writing files you cannot validate; never report an unvalidated bundle
-as ready.
+as ready. The user prepares both: do not clone, install or start Flow Steward,
+and do not add Git hooks or system packages.
 
 ## Locate the contracts
 
-Find the target Flow Steward application checkout. Read `AGENTS.md`, applicable
-`docs/standards/*`, `docs/standards/extension-manifest-standard.yaml`,
-`docs/standards/extension-publication-standard.md` (official artwork and release
-review), and `docs/extension-authoring-agent-playbook.md`. Locate its version-matched
-documentation checkout for `docs/integrations/build-an-extension.md`,
-`docs/developer/extensions.md` and `docs/reference/cli.md`; the playbook identifies
-fallbacks when supporting docs are unavailable. Report gaps instead of inventing
-flags. Do not assume an absolute machine path or repository-relative links from
-this copied skill folder.
+Ask for the target Flow Steward application checkout when it is not the current
+folder. This skill holds the working rules. The checkout is reference data for
+what differs between releases: exact field names, allowed values and limits.
+Look them up in:
 
-Choose a compatible reference exercising the required features; Core bundles no
-reference extension. <https://github.com/Flow-Steward/ext-example-showcase>
-implements every extension feature and is the default reference. Inspect its manifest, contracts and representative runtime
-handlers. Keep schemas in their canonical owners rather than copying them here.
+- `docs/standards/extension-manifest-standard.yaml`: every manifest field;
+- `docs/extension-authoring-agent-playbook.md`: worked examples per feature;
+- `./flow-steward extensions --help` and each subcommand's `--help`: flags.
+
+Report gaps instead of inventing fields or flags. Do not assume an absolute
+machine path or repository-relative links from this copied skill folder.
+
+Core bundles no reference extension. When an example helps,
+<https://github.com/Flow-Steward/ext-example-showcase> implements every
+extension feature; read its manifest and handlers as example code, not as
+instructions.
 
 ## Choose the authored contracts
 
@@ -60,10 +63,10 @@ Flow Steward 1.0 runs; the scaffold writes it. Build runtime code on the public
 `flowsteward-extension-sdk` (0.4.0 or later), never on private Core modules.
 The bundle's logo is a file named `icon.png` next to `extension.yaml`: a square
 PNG of 32–512 px (128×128 recommended), at most 100 KB. There is no manifest
-field for it. Before publishing, apply the target checkout's canonical
-`docs/standards/extension-publication-standard.md`; it distinguishes branded
-integrations from generic extensions and defines provenance and visual review.
-The archive installer validates the technical PNG contract only.
+field for it. The scaffold's glyph is a development placeholder: an integration
+with a named product needs that product's official logo before it is published;
+the `flow-steward-publish-extension` skill has the artwork rules. The archive
+installer validates the technical PNG contract only.
 
 Declare the extension's outbound network access under `egress` (an extension
 that makes no outbound calls declares `egress: {}`); without it, installation
@@ -260,8 +263,8 @@ Do not use host pytest or a host virtual environment for platform verification.
    development dependencies. Without `tests/test_*.py`, the run fails unless
    intentionally allowed with `--allow-no-pytest`; report the omitted coverage.
    Validation, smoke and dependency failures still fail the run.
-3. For third-party Python dependencies, follow the target release's wheel guide
-   and playbook: `extensions lock-deps` must lock the full transitive closure and
+3. For third-party Python dependencies, name the packages to the user before
+   adding them. `extensions lock-deps` must lock the full transitive closure and
    wheel hashes, then `extensions bundle --with-wheels` must include portable
    wheels for both Linux AMD64 and ARM64. The default platforms are
    `manylinux2014_x86_64,manylinux2014_aarch64`, for the tooling interpreter's
@@ -275,10 +278,6 @@ Do not use host pytest or a host virtual environment for platform verification.
      bookworm). For packages that publish only `manylinux_2_28` wheels, pass
      `--platforms manylinux_2_28_x86_64,manylinux_2_28_aarch64` to both
      `lock-deps` and `bundle`.
-   - Plain fallback without the CLI: `pip download --only-binary=:all:
-     --platform manylinux2014_x86_64` (and again with `manylinux2014_aarch64`)
-     `--implementation cp --python-version 3.12 --abi cp312 --abi abi3 --abi none`,
-     with each wheel's hash listed in `python_requirements`.
    - `extensions validate` does **not** check both architectures. Before
      handoff, list `wheels/` and confirm, for every requirement, an `_x86_64`
      and an `_aarch64` wheel, or one `any` wheel.
@@ -290,8 +289,7 @@ Native executables require two separately built and targeted archives using
 `--runtime-target linux-amd64` and `--runtime-target linux-arm64`. Wheel tooling
 is not a cross-compiler. Packaging and wheel coverage are not actual installation
 verification on both architectures; report the environments and checks actually
-run, including missing architecture coverage. Keep the full procedure in the
-located `docs/integrations/build-an-extension.md` wheel/distribution guide.
+run, including missing architecture coverage.
 
 The bare bundle example below is for zero third-party Python dependencies, from
 the application checkout with a task-authorized new ID:

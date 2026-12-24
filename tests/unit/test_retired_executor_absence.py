@@ -109,8 +109,12 @@ ALLOWED_HISTORICAL_PROVENANCE_LINES = {
 # or runtime/module path still goes through the retired-surface scan.
 _EXTERNAL_CODE_CLIENT = "Clau" + "de Code"
 # Each independently installable agent skill package documents the same
-# install lifecycle for the same local clients in its own README.
-_AGENT_SKILL_PACKAGES = ("flow-steward-operator", "flow-steward-developer")
+# install lifecycle for the same local clients: Operator in its own README,
+# Developer in a guide beside the package.
+_AGENT_SKILL_INSTALL_DOCS = (
+    Path("docs/agent-skills/flow-steward-operator/README.md"),
+    Path("docs/agent-skills/INSTALL-DEVELOPER.md"),
+)
 ALLOWED_TOOLKIT_DOCUMENTATION_LINES = {
     # Reviewed diagnostic ref and historical ADR lines.
     Path("docs/operations/remote-quality.md"): {
@@ -161,7 +165,7 @@ ALLOWED_TOOLKIT_DOCUMENTATION_LINES = {
         ),
     },
     **{
-        Path(f"docs/agent-skills/{package}/README.md"): {
+        install_doc: {
             line.lower().encode("utf-8")
             for line in (
                 f"### {_EXTERNAL_AGENT_RUNTIME.title()}",
@@ -173,7 +177,7 @@ ALLOWED_TOOLKIT_DOCUMENTATION_LINES = {
                 f"### {_EXTERNAL_CODE_CLIENT}",
             )
         }
-        for package in _AGENT_SKILL_PACKAGES
+        for install_doc in _AGENT_SKILL_INSTALL_DOCS
     },
     # The compatibility matrix names each local client only in its section
     # heading; the rows below a heading say "the client".
@@ -502,7 +506,7 @@ _EXTERNAL_CLIENT_DOCUMENTATION_EXAMPLES = (
         f"{_EXTERNAL_AGENT_RUNTIME} plugin marketplace add .",
     ),
     (
-        Path("docs/agent-skills/flow-steward-developer/README.md"),
+        Path("docs/agent-skills/INSTALL-DEVELOPER.md"),
         f"`{_EXTERNAL_AGENT_RUNTIME} plugin marketplace upgrade flow-steward-local`; the client runs a cached",
     ),
 )
