@@ -1815,6 +1815,7 @@
     "core/infrastructure/security/secret_detection.py",
     "core/infrastructure/security/secret_reference.py",
     "core/infrastructure/security/stored_secrets.py",
+    "core/infrastructure/security/style_nonce.py",
     "core/infrastructure/security/zip_guard.py",
     "core/infrastructure/standard_array.py",
     "core/infrastructure/standard_boolean.py",

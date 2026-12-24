@@ -6,14 +6,15 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any, Protocol, TypeVar
 
-from fastapi import APIRouter
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import APIRouter, Request
+from fastapi.responses import FileResponse, HTMLResponse, Response
 
 from core.entrypoints.web.template_preview_frame import (
     TEMPLATE_PREVIEW_FRAME_HEADERS,
     TEMPLATE_PREVIEW_FRAME_HTML,
     TEMPLATE_PREVIEW_FRAME_PATH,
 )
+from core.infrastructure.security.style_nonce import embed_style_nonce, take_style_nonce
 
 PUBLIC_ROUTE_GROUPS = frozenset(
     {
@@ -58,7 +59,9 @@ def build_frontend_shell_response(
     *,
     build_artifacts: Callable[[], _TArtifacts],
     frontend_shell_available: Callable[[_TArtifacts], bool],
-) -> HTMLResponse | FileResponse:
+    request: Request | None = None,
+) -> Response:
+    """Serve the SPA index; never cached, since it may carry a per-response nonce."""
     artifacts = build_artifacts()
     if not frontend_shell_available(artifacts):
         return HTMLResponse(
@@ -67,6 +70,13 @@ def build_frontend_shell_response(
                 "Run `cd assets/frontend && npm ci && npm run build` to create the shell bundle."
             ),
             status_code=503,
+        )
+    style_nonce = take_style_nonce(request) if request is not None else None
+    if style_nonce:
+        return Response(
+            embed_style_nonce(artifacts.index_file.read_bytes(), style_nonce),
+            media_type="text/html",
+            headers={"Cache-Control": "no-store"},
         )
     return FileResponse(
         artifacts.index_file,
@@ -85,10 +95,11 @@ def create_frontend_shell_router(
 ) -> APIRouter:
     router = APIRouter(tags=["frontend-shell"])
 
-    def _shell_response():
+    def _shell_response(request: Request):
         return build_frontend_shell_response(
             build_artifacts=build_artifacts,
             frontend_shell_available=frontend_shell_available,
+            request=request,
         )
 
     @router.get("/app/assets/{asset_path:path}", include_in_schema=False)
@@ -111,8 +122,8 @@ def create_frontend_shell_router(
 
     @router.get("/app", include_in_schema=False)
     @router.get("/app/{path:path}", include_in_schema=False)
-    async def app_shell(path: str = ""):
-        return _shell_response()
+    async def app_shell(request: Request, path: str = ""):
+        return _shell_response(request)
 
     enabled_public_groups = set(PUBLIC_ROUTE_GROUPS)
 
@@ -125,22 +136,22 @@ def create_frontend_shell_router(
         @router.get("/reset-password", include_in_schema=False)
         # ADR 0047: the inbound OAuth consent and error page (React-owned).
         @router.get("/oauth/consent", include_in_schema=False)
-        async def public_auth_shell():
-            return _shell_response()
+        async def public_auth_shell(request: Request):
+            return _shell_response(request)
 
     if "dashboard" in enabled_public_groups:
 
         @router.get("/dashboard", include_in_schema=False)
-        async def public_dashboard_shell():
-            return _shell_response()
+        async def public_dashboard_shell(request: Request):
+            return _shell_response(request)
 
     if "jobs" in enabled_public_groups:
 
         @router.get("/jobs", include_in_schema=False)
         @router.get("/jobs/{job_id}", include_in_schema=False)
-        async def public_jobs_shell(job_id: str = ""):
+        async def public_jobs_shell(request: Request, job_id: str = ""):
             _ = job_id
-            return _shell_response()
+            return _shell_response(request)
 
     if "projects" in enabled_public_groups:
 
@@ -159,26 +170,26 @@ def create_frontend_shell_router(
         # ADR 0066 amendment: where an operator replaces a secret value.
         @router.get("/secrets", include_in_schema=False)
         async def public_projects_shell(
-            project_id: str = "", workflow_id: str = "", job_id: str = ""
+            request: Request, project_id: str = "", workflow_id: str = "", job_id: str = ""
         ):
             _ = (project_id, workflow_id, job_id)
-            return _shell_response()
+            return _shell_response(request)
 
     if "extensions" in enabled_public_groups:
 
         @router.get("/extensions", include_in_schema=False)
         @router.get("/extensions/{extension_id}", include_in_schema=False)
-        async def public_extensions_shell(extension_id: str = ""):
+        async def public_extensions_shell(request: Request, extension_id: str = ""):
             _ = extension_id
-            return _shell_response()
+            return _shell_response(request)
 
     if "security" in enabled_public_groups:
 
         @router.get("/security", include_in_schema=False)
         @router.get("/security/projects/{security_project_id}", include_in_schema=False)
-        async def public_security_shell(security_project_id: str = ""):
+        async def public_security_shell(request: Request, security_project_id: str = ""):
             _ = security_project_id
-            return _shell_response()
+            return _shell_response(request)
 
     if "settings" in enabled_public_groups:
 
@@ -192,20 +203,20 @@ def create_frontend_shell_router(
         @router.get("/settings/email", include_in_schema=False)
         @router.get("/settings/retention", include_in_schema=False)
         @router.get("/settings/notifications", include_in_schema=False)
-        async def public_settings_shell():
-            return _shell_response()
+        async def public_settings_shell(request: Request):
+            return _shell_response(request)
 
     if "monitoring" in enabled_public_groups:
 
         @router.get("/monitoring", include_in_schema=False)
-        async def public_monitoring_shell():
-            return _shell_response()
+        async def public_monitoring_shell(request: Request):
+            return _shell_response(request)
 
     if "trash" in enabled_public_groups:
 
         @router.get("/trash", include_in_schema=False)
-        async def public_trash_shell():
-            return _shell_response()
+        async def public_trash_shell(request: Request):
+            return _shell_response(request)
 
     if "registry" in enabled_public_groups:
 
@@ -238,6 +249,7 @@ def create_frontend_shell_router(
         @router.get("/registry/published-blocks", include_in_schema=False)
         @router.get("/registry/published-blocks/{block_key}", include_in_schema=False)
         async def public_registry_shell(
+            request: Request,
             workflow_id: str = "",
             agent_id: str = "",
             connector_id: str = "",
@@ -263,7 +275,7 @@ def create_frontend_shell_router(
                 field_key,
                 block_key,
             )
-            return _shell_response()
+            return _shell_response(request)
 
     return router
 
@@ -283,10 +295,11 @@ def create_registered_frontend_shell_router(
         }
     )
 
-    def registered_shell():
+    def registered_shell(request: Request):
         return build_frontend_shell_response(
             build_artifacts=build_artifacts,
             frontend_shell_available=frontend_shell_available,
+            request=request,
         )
 
     for path in paths:
