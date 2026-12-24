@@ -18,6 +18,7 @@ from core.application.workflows.execution_graph import (
     NODE_KIND_FOR_EACH,
     NODE_KIND_GROUP,
     NODE_KIND_STEP,
+    OUTCOME_ERROR,
 )
 
 _NODE_KINDS = (NODE_KIND_STEP, NODE_KIND_GROUP, NODE_KIND_FOR_EACH)
@@ -48,6 +49,33 @@ def _forward_edges(graph: Any) -> Iterable[tuple[tuple[str, str], tuple[str, str
             yield source, target
 
 
+def _transitions(graph: Any) -> Iterable[tuple[tuple[str, str], str, tuple[str, str]]]:
+    edges = graph.get("edges") if isinstance(graph, Mapping) else None
+    for edge in edges if isinstance(edges, list) else []:
+        if not isinstance(edge, Mapping):
+            continue
+        source = _ref_key(edge.get("source"))
+        target = _ref_key(edge.get("target"))
+        outcome = edge.get("outcome")
+        if source and target and isinstance(outcome, Mapping):
+            yield source, _text(outcome.get("name")), target
+
+
+def _entries(graph: Any, containers: Iterable[Mapping[str, Any]]) -> set[tuple[str, str]]:
+    """Where a run enters the root and every body or lane."""
+    refs = [graph.get("entry")] if isinstance(graph, Mapping) else []
+    for container in containers:
+        body = container.get("body")
+        if not isinstance(body, Mapping):
+            continue
+        refs.append(body.get("entry"))
+        lanes = body.get("lanes")
+        for lane in lanes if isinstance(lanes, list) else []:
+            if isinstance(lane, Mapping):
+                refs.append(lane.get("entry"))
+    return {key for ref in refs if (key := _ref_key(ref))}
+
+
 class DefinitionGraph:
     """Read-only view over steps, Groups, For each containers and the graph."""
 
@@ -76,6 +104,11 @@ class DefinitionGraph:
         self._predecessors: dict[tuple[str, str], set[tuple[str, str]]] = {}
         for source, target in _forward_edges(graph):
             self._predecessors.setdefault(target, set()).add(source)
+        # Every way a run can take, rework included: (outcome, target) by source.
+        self._transitions: dict[tuple[str, str], list[tuple[str, tuple[str, str]]]] = {}
+        for source, outcome, target in _transitions(graph):
+            self._transitions.setdefault(source, []).append((outcome, target))
+        self._entries = _entries(graph, [*self.groups, *self.for_each])
 
     @classmethod
     def from_workflow(cls, workflow: Mapping[str, Any]) -> DefinitionGraph:
@@ -163,6 +196,48 @@ class DefinitionGraph:
             collect(self._ancestors(container))
         upstream.discard(normalized)
         return sorted(upstream, key=lambda item: self._order.get(item, len(self._order)))
+
+    def _reachable(
+        self, starts: Iterable[tuple[str, str]], failing: tuple[str, str]
+    ) -> set[tuple[str, str]]:
+        """Nodes a run can reach from *starts* without *failing* leaving by its error edge."""
+        seen: set[tuple[str, str]] = set()
+        stack = list(starts)
+        while stack:
+            current = stack.pop()
+            if current in seen:
+                continue
+            seen.add(current)
+            stack.extend(
+                target
+                for outcome, target in self._transitions.get(current, ())
+                if not (current == failing and outcome == OUTCOME_ERROR)
+            )
+        return seen
+
+    def failed_step_ids(self, step_id: str) -> list[str]:
+        """Steps whose latest result is a failure on every way to *step_id*.
+
+        A step leaves by its error edge only after it failed, so what follows that
+        edge can read what went wrong. A node that a run also reaches from an entry,
+        or after the step succeeded, cannot rely on it and is left out.
+        """
+        normalized = _text(step_id)
+        if normalized not in self._step_group:
+            return []
+        nodes = [(NODE_KIND_STEP, normalized), *self._container_chain(normalized)]
+        failed: list[str] = []
+        for source, transitions in self._transitions.items():
+            after_error = [target for outcome, target in transitions if outcome == OUTCOME_ERROR]
+            if source[0] != NODE_KIND_STEP or source == nodes[0] or not after_error:
+                continue
+            with_error = self._reachable(after_error, source)
+            if not any(node in with_error for node in nodes):
+                continue
+            without_error = self._reachable(self._entries, source)
+            if any(node in with_error and node not in without_error for node in nodes):
+                failed.append(source[1])
+        return sorted(failed, key=lambda item: self._order.get(item, len(self._order)))
 
     def upstream_steps(self, step_id: str) -> list[dict[str, Any]]:
         return [step for item in self.upstream_step_ids(step_id) if (step := self.step(item))]

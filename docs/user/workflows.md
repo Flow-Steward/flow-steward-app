@@ -425,7 +425,10 @@ same answers come from `GET /api/workflows/{workflow_id}/steps/{step_id}/availab
 Message selectors address a step or a group:
 
 - `message.step.<step_id>.<field>` — the latest result of that step (step ids
-  are unique per workflow);
+  are unique per workflow). `message.step.<step_id>.errors` is the list of texts
+  that says why the step failed. A step that is reached only over the `error`
+  edge of that step can take it as a list; where another way leads to the same
+  step the list may be empty, so validation reports the input;
 - `message.group.<group_id>.<field>` — the latest result of any step of that
   real group, so a loop never accumulates per-item results.
 

@@ -882,6 +882,9 @@ class IOResolverOutputMixin:
                 type_map[f"state.{output_name}"] = output_type
             if step_ref and output_name:
                 type_map[f"message.step.{step_ref}.artifacts.{output_name}"] = output_type
+        # The message of a failed step always holds a list of texts in ``errors``.
+        for failed_step in graph.failed_step_ids(step_id):
+            type_map[f"message.step.{failed_step}.errors"] = "array"
         if wf and loop:
             shape = StateSelectorShape(self, wf)
             for row in self.get_loop_variables(workflow_id, step_id=step_id):
