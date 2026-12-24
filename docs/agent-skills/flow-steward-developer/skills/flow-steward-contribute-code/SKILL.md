@@ -11,7 +11,7 @@ templates are published elsewhere: use `flow-steward-publish-extension` for an
 extension; a workflow template goes to <https://github.com/Flow-Steward/workflows>,
 whose README explains the submission.
 
-The repository's own rules win over this skill. Read, in this order:
+Follow the engineering standards in the clone you work in. Read, in this order:
 `AGENTS.md`, `docs/standards/README.md`, `docs/standards/agent-workflow-standard.md`,
 `docs/standards/testing-standard.md`, then the standard for the area you touch
 (`architecture-standard.md`, `backend-python-standard.md`,
