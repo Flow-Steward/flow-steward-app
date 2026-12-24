@@ -17,7 +17,10 @@ from typing import Any
 
 from core.application.extensions.artifact_dataset_plane_v2 import ArtifactDatasetPlane
 from core.infrastructure.extension_runtime import dataset_empty_objects as empty_objects
-from core.infrastructure.extension_runtime.object_storage import APPLICATION_JSON_VALUE
+from core.infrastructure.extension_runtime.object_storage import (
+    APPLICATION_JSON_VALUE,
+    APPLICATION_NDJSON_VALUE,
+)
 from core.infrastructure.tabular_feed.common import (
     _as_dict,
     _as_list,
@@ -47,6 +50,9 @@ from core.infrastructure.tabular_feed.storage_io import (
 
 _PATH_PARQUET = ".parquet"
 _PATH_JSON = ".json"
+_PATH_NDJSON = ".jsonl"
+_NDJSON_ENCODINGS = frozenset({"ndjson", "jsonl"})
+_NDJSON_KEY_SUFFIXES = (".ndjson", ".jsonl")
 _CURRENT_PLANE: ContextVar[ArtifactDatasetPlane | None] = ContextVar(
     "tabular_feed_plane",
     default=None,
@@ -283,6 +289,52 @@ def _read_artifact_body(
     return b"".join(chunks), meta
 
 
+def _dataset_storage_suffix(meta: dict[str, Any]) -> str:
+    """Return the body format a dataset's metadata records, as a temp-file suffix.
+
+    Core writes Parquet (``encoding``/``content_type``) or a JSON array. An
+    extension output dataset is a ``rows.json`` key whose ``content_type`` is
+    ``application/x-ndjson`` when the extension uploaded one object per line.
+    """
+    object_key = _text(meta.get("object_key"))
+    encoding = _text(meta.get("encoding"), "json").lower()
+    content_type = _text(meta.get("content_type")).split(";", 1)[0].strip().lower()
+    if encoding == "parquet" or object_key.endswith(_PATH_PARQUET):
+        return _PATH_PARQUET
+    if (
+        content_type == APPLICATION_NDJSON_VALUE
+        or encoding in _NDJSON_ENCODINGS
+        or object_key.endswith(_NDJSON_KEY_SUFFIXES)
+    ):
+        return _PATH_NDJSON
+    return _PATH_JSON
+
+
+def _read_ndjson_rows(path: str, *, max_rows: int | None = None) -> list[dict[str, Any]]:
+    """Read one JSON value per line; blank lines and non-object values are skipped."""
+    rows: list[dict[str, Any]] = []
+    with open(path, "rb") as handle:
+        for raw_line in handle:
+            if not raw_line.strip():
+                continue
+            value = json.loads(raw_line)
+            if not isinstance(value, dict):
+                continue
+            rows.append(value)
+            if max_rows is not None and len(rows) > max_rows:
+                raise OverflowError("too_many_rows")
+    return rows
+
+
+def _ndjson_lazyframe(path: str, pl: Any) -> Any:
+    """Lazy NDJSON scan in the dataset storage form; an empty body is an empty frame."""
+    with open(path, "rb") as handle:
+        has_rows = any(line.strip() for line in handle)
+    if not has_rows:
+        return pl.DataFrame().lazy()
+    return empty_objects.scan_ndjson(path, pl)
+
+
 def _read_dataset_rows(
     action: dict[str, Any],
     dataset_handle: str,
@@ -293,14 +345,13 @@ def _read_dataset_rows(
     _dataset_id, meta, storage = _dataset_meta_for_read(action, dataset_handle)
     _guard_dataset_materialization(meta, storage, max_rows=max_rows, max_bytes=max_bytes)
     object_key = _text(meta.get("object_key"))
-    encoding = _text(meta.get("encoding"), "json").lower()
-    suffix = (
-        _PATH_PARQUET if encoding == "parquet" or object_key.endswith(_PATH_PARQUET) else _PATH_JSON
-    )
+    suffix = _dataset_storage_suffix(meta)
     with _storage_key_path(storage, object_key, suffix=suffix, max_bytes=max_bytes) as path:
         if suffix == _PATH_PARQUET:
             frame = _pl().scan_parquet(path).collect(engine="streaming")
             return _df_rows(frame), meta
+        if suffix == _PATH_NDJSON:
+            return _read_ndjson_rows(path, max_rows=max_rows), meta
         with open(path, "rb") as handle:
             rows = json.load(handle)
         if not isinstance(rows, list):
@@ -319,10 +370,7 @@ def _read_unfiltered_dataset_page(
 ) -> tuple[list[dict[str, Any]], dict[str, Any], int]:
     _dataset_id, meta, storage = _dataset_meta_for_read(action, dataset_handle)
     object_key = _text(meta.get("object_key"))
-    encoding = _text(meta.get("encoding"), "json").lower()
-    suffix = (
-        _PATH_PARQUET if encoding == "parquet" or object_key.endswith(_PATH_PARQUET) else _PATH_JSON
-    )
+    suffix = _dataset_storage_suffix(meta)
     if suffix != _PATH_PARQUET:
         rows, meta = _read_dataset_rows(
             action,
@@ -358,13 +406,12 @@ def _dataset_dataframe(
     _dataset_id, meta, storage = _dataset_meta_for_read(action, dataset_handle)
     _guard_dataset_materialization(meta, storage, max_rows=max_rows, max_bytes=max_bytes)
     object_key = _text(meta.get("object_key"))
-    encoding = _text(meta.get("encoding"), "json").lower()
-    suffix = (
-        _PATH_PARQUET if encoding == "parquet" or object_key.endswith(_PATH_PARQUET) else _PATH_JSON
-    )
+    suffix = _dataset_storage_suffix(meta)
     with _storage_key_path(storage, object_key, suffix=suffix, max_bytes=max_bytes) as path:
         if suffix == _PATH_PARQUET:
             return pl.scan_parquet(path).collect(engine="streaming"), meta
+        if suffix == _PATH_NDJSON:
+            return _ndjson_lazyframe(path, pl).collect(engine="streaming"), meta
         return empty_objects.read_json(path, pl), meta
 
 
@@ -380,13 +427,12 @@ def _dataset_lazyframe(
     _dataset_id, meta, storage = _dataset_meta_for_read(action, dataset_handle)
     _guard_dataset_materialization(meta, storage, max_rows=max_rows, max_bytes=max_bytes)
     object_key = _text(meta.get("object_key"))
-    encoding = _text(meta.get("encoding"), "json").lower()
-    suffix = (
-        _PATH_PARQUET if encoding == "parquet" or object_key.endswith(_PATH_PARQUET) else _PATH_JSON
-    )
+    suffix = _dataset_storage_suffix(meta)
     with _storage_key_path(storage, object_key, suffix=suffix, max_bytes=max_bytes) as path:
         if suffix == _PATH_PARQUET:
             yield pl.scan_parquet(path), meta
+        elif suffix == _PATH_NDJSON:
+            yield _ndjson_lazyframe(path, pl), meta
         else:
             yield empty_objects.read_json(path, pl).lazy(), meta
 
