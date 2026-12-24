@@ -18,17 +18,21 @@ from .runtime_store_db import DBExtensionRuntimeStore
 
 
 def _apply_llm_lifecycle_changes(transaction_conn: Any, changes: list[dict]) -> None:
-    invalid_extension_ids: set[str] = set()
+    invalid_extension_ids: set[tuple[str, str]] = set()
     for change in changes:
         kind = str(change.get("kind") or "").strip()
         if kind == "invalid":
             extension_id = str(change.get("extension_id") or "").strip()
-            if extension_id and extension_id not in invalid_extension_ids:
+            # A bundle is one account's (ADR 0084 section 12): only that account's
+            # install of the extension is turned off.
+            account_id = str(change.get("account_id") or "").strip()
+            if extension_id and (extension_id, account_id) not in invalid_extension_ids:
                 llm_store.deactivate_invalid_extension_routes(
                     transaction_conn,
                     extension_id=extension_id,
+                    account_id=account_id,
                 )
-                invalid_extension_ids.add(extension_id)
+                invalid_extension_ids.add((extension_id, account_id))
         elif kind == "release_changed":
             llm_store.invalidate_extension_models_for_release_change(
                 transaction_conn,

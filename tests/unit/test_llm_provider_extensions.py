@@ -631,8 +631,27 @@ class TestLlmProviderDescriptor:
         assert "- 'llm_provider_last_check'" in query
         assert params == (
             "fixture.remote",
+            "",
+            "",
             "extension_invalid_or_missing",
         )
+
+    def test_invalid_extension_transition_disables_only_the_bundles_account(self) -> None:
+        """A bundle is one account's (ADR 0084 section 12)."""
+        from unittest.mock import MagicMock
+
+        from core.application.settings import llm_provider_extension_repository as store
+
+        conn = MagicMock()
+        cursor = conn.cursor.return_value.__enter__.return_value
+        cursor.rowcount = 1
+
+        store.deactivate_invalid_extension_routes(
+            conn, extension_id="fixture.remote", account_id="acc-1"
+        )
+        query, params = cursor.execute.call_args.args
+        assert "install.account_id::text = %s" in query
+        assert params == ("fixture.remote", "acc-1", "acc-1", "extension_invalid_or_missing")
 
     def test_install_credential_ref_update_is_account_scoped(self) -> None:
         from unittest.mock import MagicMock

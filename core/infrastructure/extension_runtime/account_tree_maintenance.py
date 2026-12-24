@@ -27,6 +27,7 @@ from typing import Any
 
 from core.infrastructure.extension_runtime import bundle_cleanup
 from core.infrastructure.extension_runtime.account_roots import (
+    ACCOUNTS_DIRNAME,
     account_extensions_root,
     account_tree_account_id,
     iter_account_extension_roots,
@@ -222,6 +223,7 @@ def materialize_account_releases(
                     )
                     continue
                 _activate(active_root=active_root, release_root=release_root)
+            _owned_like_root(tree, installation_tree)
         except OSError as exc:
             logger.warning(
                 "Extension %s of account %s could not get its own release: %s",
@@ -230,6 +232,21 @@ def materialize_account_releases(
                 exc,
             )
     return created
+
+
+def _owned_like_root(tree: Path, base: Path) -> None:
+    """A root process (a one-shot upgrade) leaves the tree owned like the extensions root.
+
+    The extension installer, which later updates or removes it, writes as the root's
+    owner.
+    """
+    if not hasattr(os, "geteuid") or os.geteuid() != 0:
+        return
+    owner = base.stat()
+    for directory in (base / ACCOUNTS_DIRNAME, tree):
+        os.lchown(directory, owner.st_uid, owner.st_gid)
+    for path in tree.rglob("*"):
+        os.lchown(path, owner.st_uid, owner.st_gid)
 
 
 def installs_to_materialize(connection: Any) -> list[dict[str, Any]]:

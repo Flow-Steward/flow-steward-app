@@ -488,8 +488,12 @@ def invalidate_extension_models_for_release_change(
         return int(cur.rowcount)
 
 
-def deactivate_invalid_extension_routes(conn, *, extension_id: str) -> int:
-    """Fail closed every account-scoped route for an invalid or missing bundle."""
+def deactivate_invalid_extension_routes(conn, *, extension_id: str, account_id: str = "") -> int:
+    """Fail closed the routes of an invalid or missing bundle.
+
+    A bundle is one account's (ADR 0084 section 12): with *account_id* only that
+    account's install is turned off; without it every account's.
+    """
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -510,6 +514,7 @@ def deactivate_invalid_extension_routes(conn, *, extension_id: str) -> int:
                            true
                        ) - 'llm_provider_last_check'
                  WHERE install.extension_id = %s
+                   AND (%s = '' OR install.account_id::text = %s)
              RETURNING install.account_id, install.install_id
             )
             UPDATE llm_provider_models AS model
@@ -529,6 +534,8 @@ def deactivate_invalid_extension_routes(conn, *, extension_id: str) -> int:
             """,
             (
                 str(extension_id),
+                str(account_id or ""),
+                str(account_id or ""),
                 "extension_invalid_or_missing",
             ),
         )

@@ -99,7 +99,13 @@ class PlatformLoggerExtensionsAccountsSyncMixin:
                 kind = str(item.get("kind") or "").strip()
                 status = str(item.get("status") or "invalid").strip() or "invalid"
                 if extension_key and status != "valid":
-                    lifecycle_changes.append({"kind": "invalid", "extension_id": extension_key})
+                    lifecycle_changes.append(
+                        {
+                            "kind": "invalid",
+                            "extension_id": extension_key,
+                            "account_id": str(item.get("account_id") or _default_account_id()),
+                        }
+                    )
                 if not extension_key or not kind:
                     continue
                 display_name = str(item.get("display_name") or extension_key).strip()
@@ -408,7 +414,13 @@ class PlatformLoggerExtensionsAccountsSyncMixin:
                             """,
                             (extension_key, bundle_account_id),
                         )
-                lifecycle_changes.append({"kind": "invalid", "extension_id": extension_key})
+                lifecycle_changes.append(
+                    {
+                        "kind": "invalid",
+                        "extension_id": extension_key,
+                        "account_id": bundle_account_id,
+                    }
+                )
 
             if self._table_exists("extension_installs"):
                 cur.execute(

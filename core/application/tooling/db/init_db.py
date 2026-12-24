@@ -415,6 +415,7 @@ def init_extension_catalog() -> None:
         if not acquired:
             raise RuntimeError("Extension catalog lifecycle reconciliation is already in progress")
         install_store = DBExtensionInstallStore(conn)
+        _materialize_account_releases(conn, root)
         extensions = logger.list_extensions(enabled_only=False) or []
         # Every account's own tree (ADR 0084 section 12).
         recovered = recover_account_publications(extensions, root=Path(root))
@@ -445,6 +446,30 @@ def init_extension_catalog() -> None:
         f"(root={root}, cleanup={cleanup.completed}, recovered={recovered}, "
         f"scanned={len(scanned)}, stored={len(list(synced or []))})"
     )
+
+
+def _materialize_account_releases(conn: Any, root: str) -> None:
+    """Copy each company install's release into its own tree before a scan reads it.
+
+    A migrated install (ADR 0084 section 12) records a directory in the account's
+    tree; the scan would otherwise find it missing and turn the install off. Only a
+    process that writes the managed root does this.
+    """
+    from core.infrastructure.extension_runtime.account_tree_maintenance import (
+        installs_to_materialize,
+        managed_root_is_writable,
+        materialize_account_releases,
+    )
+
+    if not managed_root_is_writable(root):
+        return
+    try:
+        created = materialize_account_releases(installs_to_materialize(conn), root=root)
+    except Exception as exc:  # the scan still runs; a reinstall repairs a missing copy
+        print(f"[WARN] Account extension releases were not materialized: {exc}")
+        return
+    if created:
+        print(f"[OK] Created {created} account extension release(s)")
 
 
 def initialize_database() -> dict[str, Any]:
