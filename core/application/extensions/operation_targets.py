@@ -24,6 +24,9 @@ UNAPPROVED_CONFIGURATION_CODE = "secret_configuration_unapproved"
 def _browser_oauth_configuration(bl: Any, *, connection: dict[str, Any]) -> dict[str, str]:
     """Project only manifest-declared, non-secret OAuth configuration to a browser action."""
     from core.application.extensions.oauth_repository import ExtensionOAuthRepository
+    from core.application.extensions.workflow_install_contract import (
+        resolve_release_extension_contract,
+    )
 
     conn = getattr(bl, "conn", None)
     install_loader = getattr(bl, "get_extension_install_for_operator", None)
@@ -47,11 +50,13 @@ def _browser_oauth_configuration(bl: Any, *, connection: dict[str, Any]) -> dict
     if not release_id or str(install.get("extension_id") or "").strip() != extension_id:
         return {}
     manifest = dict(install.get("compiled_manifest") or {})
-    contract = dict(manifest.get("extension_contract_v2_normalized") or {})
-    if not contract:
-        contract = dict(
-            dict(manifest.get("runtime") or {}).get("extension_contract_v2_normalized") or {}
-        )
+    # An installed release keeps the contract as its manifest wrote it; only some
+    # descriptors carry the normalized copy, so read it the way every consumer does.
+    contract = resolve_release_extension_contract(
+        release_id=release_id,
+        descriptor_sha256=str(install.get("descriptor_sha256") or "").strip().lower(),
+        descriptor=manifest,
+    )
     provider = next(
         (
             row
