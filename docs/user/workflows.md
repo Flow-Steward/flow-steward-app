@@ -1045,6 +1045,8 @@ override:
   changed. So always end with `save_draft`, and use its `taken_back` and `status` to decide
   what to say. A run that failed, `seen` without `full_list`, a record without its text and a
   file that is still being written do not count when nothing was saved.
+  A time more than an hour in the future is refused, and nothing is saved: it would make
+  every later run late. A time without a time zone counts as UTC.
 - `source_version` goes with `as_of` and names that state exactly: for a repository the full
   hash of the commit, and not a tag, because a tag is only a name of a commit. The same state
   again changes nothing, also under another tag. When another state with exactly the same time
@@ -1054,8 +1056,6 @@ override:
   a condition on `conflict`. If the refused state is the right one, run it once more with a later
   time in `as_of`; a later state of the source is handled as usual.
 - `as_of` and `source_version` are given together, or neither of them.
-  A time more than an hour in the future is refused, and nothing is saved: it would make
-  every later run late. A time without a time zone counts as UTC.
 - To read a long source in parts, compare each part with `full_list: false` and pass
   `seen` of the result before. After the last part compare an empty list with
   `full_list: true` and that `seen`.
@@ -1530,8 +1530,8 @@ but **New** is off and the page says that new submissions are paused.
 An administrator turns it on again:
 
 1. Open the workflow and look at what changed, for example in its **History**.
-2. Open its settings, choose **For operators** and then **Publication**.
-3. Tick **Confirm real effects** and save.
+2. On the workflow's page open the tab **For operators** and there **Publication**.
+3. Tick **Confirm real effects** and press **Save workflow settings**.
 4. Send one run as an operator would and look at the result.
 
 A change of the steps alone, or of a label, keeps the confirmation. An assistant

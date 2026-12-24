@@ -276,8 +276,8 @@ Related changes:
 - When the definition has `settings.operator.published: true`, operators start this workflow
   from a page of their own. After a change of its inputs or outputs that page takes no new
   submissions until an administrator has looked at the workflow and confirmed its effects
-  again: on the workflow's page, **Settings → For operators → Publication → Confirm real
-  effects**, then save. Tell the user before you apply such a change, and again afterwards.
+  again: on the workflow's page, **For operators → Publication → Confirm real effects**,
+  then **Save workflow settings**. Tell the user before you apply such a change, and again afterwards.
   You cannot confirm it for them. What was sent before stays readable.
 
 Agents and skills have no revision: the last write wins. Read the object right

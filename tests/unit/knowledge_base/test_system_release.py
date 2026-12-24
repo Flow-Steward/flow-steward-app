@@ -602,3 +602,21 @@ def test_a_commit_that_gives_orders_changes_nothing_that_is_published(shop: Shop
 def test_the_run_that_reads_the_description_is_restricted(shop: Shop) -> None:
     shop.read(ORDER)
     assert set(shop.world.storage.t["restricted_runs"]) == {"job-1"}
+
+
+def test_the_same_commit_again_later_makes_an_event_in_between_late(shop: Shop) -> None:
+    """The workflow saves the comparison that found nothing new, to remember its time only."""
+    whole = {"replace_waiting": True}
+    of = _version_step(shop, ORDER, "v2", "commit-2")
+    saved = shop.save(*of["cards"], **of["more"], **whole)
+    cards = shop.drafted(saved["draft_id"])
+
+    again = {"as_of": "2026-11-22T12:00:00Z", "source_version": "commit-2"}
+    known = shop.compare(shop.release("v2"), **again)
+    assert known["to_write"] == []
+    kept = shop.step("save_draft", {"changes": known}, comparison="state.changes")
+    assert (kept["revision"], kept["taken_back"]) == (saved["revision"], [])
+    assert shop.drafted(saved["draft_id"]) == cards
+
+    between = {"as_of": "2026-11-22T11:00:00Z", "source_version": "commit-3"}
+    assert shop.compare(shop.release("v3"), **between)["late"]
