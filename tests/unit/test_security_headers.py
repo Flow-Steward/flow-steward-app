@@ -71,10 +71,61 @@ def test_security_headers_middleware_uses_declared_extension_browser_origins(
     assert "script-src 'self' 'unsafe-inline'" not in response.headers["content-security-policy"]
     assert "style-src 'self' 'unsafe-inline'" not in response.headers["content-security-policy"]
     assert "camera=()" in response.headers["permissions-policy"]
-    assert response.headers["cross-origin-opener-policy"] == "same-origin"
-    assert response.headers["cross-origin-embedder-policy"] == "credentialless"
+    assert response.headers["cross-origin-opener-policy"] == "same-origin-allow-popups"
+    assert response.headers["cross-origin-embedder-policy"] == "unsafe-none"
     assert response.headers["cross-origin-resource-policy"] == "same-origin"
     assert response.headers["strict-transport-security"] == "max-age=63072000; includeSubDomains"
+
+
+@pytest.mark.parametrize(
+    ("permissions", "opener", "embedder"),
+    [
+        pytest.param({}, "same-origin", "credentialless", id="nothing-declared"),
+        pytest.param(
+            {"script-src": (), "connect-src": (), "frame-src": ()},
+            "same-origin",
+            "credentialless",
+            id="empty-declarations",
+        ),
+        pytest.param(
+            {"connect-src": ("https://connect.fixture.test",)},
+            "same-origin",
+            "credentialless",
+            id="connect-only",
+        ),
+        pytest.param(
+            {"script-src": ("https://script.fixture.test",)},
+            "same-origin-allow-popups",
+            "credentialless",
+            id="sign-in-script",
+        ),
+        pytest.param(
+            {"frame-src": ("https://frame.fixture.test",)},
+            "same-origin-allow-popups",
+            "unsafe-none",
+            id="provider-frame",
+        ),
+    ],
+)
+def test_cross_origin_policies_loosen_only_for_declared_picker_origins(
+    monkeypatch, permissions, opener: str, embedder: str
+) -> None:
+    """A picker's sign-in popup must answer the page; its chooser is a provider frame."""
+    from core.infrastructure.runtime import http_app_lifecycle
+
+    monkeypatch.setattr(
+        http_app_lifecycle, "extension_browser_permission_snapshot", lambda: permissions
+    )
+
+    response = asyncio.run(
+        http_app_lifecycle._security_headers_middleware(_request("flow.example.com"), _ok)
+    )
+
+    assert response.headers["cross-origin-opener-policy"] == opener
+    assert response.headers["cross-origin-embedder-policy"] == embedder
+    assert response.headers["cross-origin-resource-policy"] == "same-origin"
+    assert response.headers["x-frame-options"] == "SAMEORIGIN"
+    assert "frame-ancestors 'self'" in response.headers["content-security-policy"]
 
 
 @pytest.mark.parametrize(
