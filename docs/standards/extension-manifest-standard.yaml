@@ -1022,6 +1022,11 @@ x-validator-contract:
       stable_error_field: input_mapping_rules[].error
   external_resource_picker_v1:
     url_policy: exact canonical HTTPS DNS origins and script URLs; reject literal/encoded dot segments and raw WHATWG percent-encoded URL characters
+    browser_isolation:
+      csp: declared allowed_script/connect/frame_origins of active installs join script-src/connect-src/frame-src
+      opener_policy: same-origin-allow-popups when any active install declares script or frame origins (the sign-in popup must answer the page), otherwise same-origin
+      embedder_policy: unsafe-none when any active install declares frame origins (a provider chooser frame cannot satisfy an embedder policy), otherwise credentialless
+      resource_policy: same-origin always
     required_identifier_types: string before closed-pattern matching
     copy_length_units: UTF-16 code units
     unicode_policy: well-formed UTF-16; valid authored surrogate pairs normalize to scalar form before JSON/UTF-8 boundaries, unpaired surrogates are invalid

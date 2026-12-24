@@ -1,7 +1,7 @@
 # ruff: noqa: F405, I001, RUF100
 # mypy: ignore-errors
 import ipaddress
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -879,6 +879,25 @@ def _hsts_applies_to_host(hostname: str | None) -> bool:
     return False
 
 
+def _cross_origin_policies(browser_permissions: Mapping[str, Any]) -> tuple[str, str]:
+    """Opener and embedder policies, loosened only for declared picker origins.
+
+    Without a declaration the app stays isolated (same-origin, credentialless).
+    A picker that loads scripts from declared origins signs the user in through
+    a popup; ``same-origin`` severs that popup from the page, so its answer never
+    arrives and the popup stays blank. ``same-origin-allow-popups`` keeps the
+    page out of reach of windows that open it and lets only the popups it opens
+    answer. A picker that declares frame origins embeds the provider's chooser,
+    which no embedder policy lets load unless the provider opts in, so the
+    embedder policy is lifted for that install set.
+    """
+    declares_scripts = bool(browser_permissions.get("script-src"))
+    declares_frames = bool(browser_permissions.get("frame-src"))
+    opener = "same-origin-allow-popups" if declares_scripts or declares_frames else "same-origin"
+    embedder = "unsafe-none" if declares_frames else "credentialless"
+    return opener, embedder
+
+
 async def _security_headers_middleware(request: Request, call_next):
     """Add protective security headers to all responses.
 
@@ -888,6 +907,10 @@ async def _security_headers_middleware(request: Request, call_next):
     - Content-Security-Policy — restricts script/style/image/connect surfaces
     - Permissions-Policy — disables browser features the app does not use
     - Cross-Origin-* — isolates the app from ambient cross-origin embedding
+
+    An installed extension's external resource picker is the one declared
+    exception: its sign-in runs in a popup that must answer the page, and its
+    chooser is a frame from the provider's origin. See _cross_origin_policies.
     """
     response = await call_next(request)
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
@@ -928,8 +951,9 @@ async def _security_headers_middleware(request: Request, call_next):
             "magnetometer=(), microphone=(), payment=(), usb=()"
         ),
     )
-    response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
-    response.headers.setdefault("Cross-Origin-Embedder-Policy", "credentialless")
+    opener_policy, embedder_policy = _cross_origin_policies(browser_permissions)
+    response.headers.setdefault("Cross-Origin-Opener-Policy", opener_policy)
+    response.headers.setdefault("Cross-Origin-Embedder-Policy", embedder_policy)
     response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
     return response
 
