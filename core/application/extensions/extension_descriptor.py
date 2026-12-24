@@ -99,7 +99,8 @@ EXTENSION_DESCRIPTOR_SCHEMA_VERSION = "extension_descriptor_v1"
 # 1.11.0: LLM provider actions accept negotiated inline file content (ADR 0051).
 # 1.12.0: terminal artifact claims accept producer-declared media types (ADR 0045).
 # 1.13.0: connection forms render declared UI sections (ADR 0067).
-DEFAULT_FS_RUNTIME_VERSION = "1.13.0"
+# 1.14.0: signed callbacks may use the owning OAuth application's client secret (ADR 0072).
+DEFAULT_FS_RUNTIME_VERSION = "1.14.0"
 
 RUNTIME_INTERFACE_SECTIONS = (
     "connection_types",

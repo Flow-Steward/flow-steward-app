@@ -23,6 +23,9 @@
 #     malformed/truncated/noncanonical input is rejected.
 #   secret_name: normalized local field name in an owning connection type's
 #     secret_schema.properties. Signing secret bytes retain whitespace exactly.
+#   secret_source: oauth_client_secret, available with platform_min >=1.14.0.
+#     Mutually exclusive with secret_name. Requires methods: [POST] and forbids
+#     verification. The host resolves the signing key from the owning OAuth connection.
 #   verification: optional GET-only host handshake (methods must include GET):
 #     response: echo (default) | hmac.
 #     challenge_parameter: required exact ASCII identifier, <=64 characters.
@@ -586,6 +589,8 @@ runtime:
     #   1.13.0 Connection forms render ui_schema.sections (ADR 0067).
     #          Extensions relying on these sections declare
     #          runtime.compatibility.platform_min 1.13.0. Core 0.9.36 ships host 1.13.0.
+    #   1.14.0 Signed POST callbacks may use auth.secret_source: oauth_client_secret
+    #          and declare runtime.compatibility.platform_min 1.14.0 (ADR 0072).
     # The settings panel also links to the extension's vendor.support_url (or
     # vendor.website_url) as "How to fill this in".
     # llm_provider:

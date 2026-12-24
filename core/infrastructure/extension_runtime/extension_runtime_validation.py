@@ -552,6 +552,26 @@ def _validate_callback_definitions(
         }
         if not oauth_authorization:
             normalized_callback["action_id"] = action_id
+        for setup_field in ("configure_action_id", "status_action_id"):
+            setup_id = str(callback.get(setup_field) or "").strip()
+            if not setup_id:
+                continue
+            if (
+                oauth_authorization
+                or not connection_scoped
+                or (validate_action_refs and setup_id not in declared_action_ids)
+            ):
+                issues.append(
+                    _issue(
+                        severity="error",
+                        code="invalid_callback_setup_action",
+                        message="Callback setup needs a declared action on a connection-scoped callback.",
+                        file_path=manifest_path,
+                        field_path=f"{field_path}.{setup_field}",
+                    )
+                )
+                continue
+            normalized_callback[setup_field] = setup_id
         normalized.append(normalized_callback)
 
     return normalized

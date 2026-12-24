@@ -75,6 +75,7 @@ from core.application.extensions.callback_contract import (
     redacted_callback_url as redacted_callback_url,
 )
 from core.application.extensions.callback_protocol import (
+    OAUTH_CLIENT_SECRET_SOURCE,
     RAW_BODY_AUTH_TYPE,
     callback_body_is_json_object,
     callback_hmac_digest,
@@ -295,7 +296,7 @@ class ExtensionCallbackDispatchService:
         if challenge is None or not is_hmac_verification(auth):
             return challenge
         # Nonce grammar, query bounds and any token were checked before key lookup.
-        secret = self._connection_secret(registration, _normalize_text(auth.get("secret_name")))
+        secret = self._callback_signing_secret(registration, auth)
         if not secret:
             return None
         signature = encode_callback_signature(
@@ -305,10 +306,12 @@ class ExtensionCallbackDispatchService:
             return None
         return {auth["verification"]["response_field"]: signature}
 
-    def _connection_secret(self, registration: dict[str, Any], secret_name: str) -> str:
+    def _callback_signing_secret(self, registration: dict[str, Any], auth: dict[str, Any]) -> str:
         """Read one secret of the connection a registration belongs to."""
         getter = getattr(self.connection_store, "get_project_connection", None)
-        if not callable(getter) or not secret_name:
+        oauth_secret = auth.get("secret_source") == OAUTH_CLIENT_SECRET_SOURCE
+        secret_name = _normalize_text(auth.get("secret_name"))
+        if not callable(getter) or not (oauth_secret or secret_name):
             return ""
         connection = _as_dict(
             getter(
@@ -331,6 +334,24 @@ class ExtensionCallbackDispatchService:
             )._registration_account_id(registration)
         ):
             return ""
+        if oauth_secret:
+            from core.application.extensions.oauth_configuration_secrets import (
+                callback_oauth_client_secret,
+            )
+
+            project_loader = getattr(self.bl, "get_project", None)
+            project = (
+                _as_dict(project_loader(connection["project_id"]))
+                if callable(project_loader)
+                else {}
+            )
+            if _normalize_text(project.get("account_id")) != connection["account_id"]:
+                return ""
+            return callback_oauth_client_secret(
+                getattr(self.bl, "conn", None),
+                connection=connection,
+                tenant_id=_normalize_text(project.get("tenant_id")),
+            )
         from core.application.extensions.operation_targets import provider_secrets_for_connection
         from core.application.management.project_connection_secrets import (
             resolve_connection_secrets,
@@ -371,7 +392,7 @@ class ExtensionCallbackDispatchService:
         signature = callback_signature(headers[0], auth) if len(headers) == 1 else None
         if signature is None:
             return CallbackAuthenticationResult(False, 401, _MESSAGE_INVALID_CALLBACK_SIGNATURE)
-        app_secret = self._connection_secret(registration, _normalize_text(auth.get("secret_name")))
+        app_secret = self._callback_signing_secret(registration, auth)
         if not app_secret:
             return CallbackAuthenticationResult(False, 401, _MESSAGE_INVALID_CALLBACK_SIGNATURE)
         raw_body = await _read_capped_callback_body(request, cap=_MAX_CALLBACK_BODY_BYTES)
@@ -538,6 +559,8 @@ class ExtensionCallbackDispatchService:
                 "project_id": callback_project_id,
                 "extension_install_id": extension_install_id,
                 "account_id": trusted_account_id,
+                "source": "extension_callback",
+                "callback_connection_id": _normalize_text(callback_info.get("connection_id")),
             },
         )
         _apply_project_state_updates(
