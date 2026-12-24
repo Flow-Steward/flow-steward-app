@@ -39,7 +39,6 @@ PACKAGE_SKILLS = {
     "flow-steward-developer": {
         "flow-steward-extension-authoring",
         "flow-steward-publish-extension",
-        "flow-steward-contribute-code",
     }
     | SHARED,
 }
@@ -325,6 +324,25 @@ def test_package_carries_no_endpoint_token_or_server_configuration(package: str)
         assert "http://" not in text, path
         assert not re.search(r"\blocalhost\b|\b\d{1,3}(?:\.\d{1,3}){3}\b", text), path
         assert not re.search(r"Bearer\s+[A-Za-z0-9._~+/-]{8,}", text), path
+
+
+def test_developer_package_installs_nothing_and_needs_no_outside_rules() -> None:
+    """Plugin directories hold back a package that sets up a machine or takes rules elsewhere."""
+    for path in _package_files("flow-steward-developer"):
+        text = path.read_text(encoding="utf-8")
+        for forbidden in (
+            "./install.sh",
+            "pre-commit install",
+            "gh repo fork",
+            "git clone",
+            "plugin marketplace",
+            "plugin install",
+            "extensions install /",
+            "pip install",
+            "AGENTS.md",
+            "source of truth",
+        ):
+            assert forbidden not in text, f"{path.relative_to(ROOT)}: {forbidden}"
 
 
 def test_web_ui_bundle_is_both_packages_as_a_sync_leaves_them(tmp_path: Path) -> None:

@@ -1,6 +1,6 @@
 # Data handling statement
 
-Applies to `flow-steward-operator` 1.1.2 and `flow-steward-developer` 1.0.3. Use this
+Applies to `flow-steward-operator` 1.1.2 and `flow-steward-developer` 1.1.0. Use this
 text for the catalogs' data handling questions and keep it in step with the
 packages.
 
@@ -45,10 +45,9 @@ scripts.
 - **Reads**: files in your local Flow Steward checkout and extension folders,
   and the output of the Flow Steward CLI, Git and Docker on your computer.
 - **Where it goes**: to the AI client you use, as part of your conversation.
-- **GitHub**: only on your request, the agent pushes branches, opens pull
-  requests in `Flow-Steward/flow-steward-app`, creates extension releases and
-  proposes catalog entries to `Flow-Steward/extensions`, through your own
-  GitHub tools or `gh`.
+- **GitHub**: only on your request, the agent creates extension releases,
+  proposes catalog entries to `Flow-Steward/extensions` and opens issues in
+  `Flow-Steward/flow-steward-app`, through your own GitHub tools or `gh`.
 - **Credentials**: none in the package; it needs no Flow Steward token.
 
 ## Answers for catalog forms

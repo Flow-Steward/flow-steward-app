@@ -29683,7 +29683,7 @@ msgid "react.agent_access.package_operator_description"
 msgstr "Žmonėms, kurie kuria ir vykdo automatizacijas kalbėdamiesi su DI agentu. Agentas dirba per šio diegimo MCP serverį, todėl jam reikia prieigos."
 
 msgid "react.agent_access.package_developer_description"
-msgstr "Kūrėjams, kurie terminale su CLI ir SDK kuria plėtinius ir prisideda kodu. Jis nesijungia prie šio diegimo ir jam nereikia prieigos rakto."
+msgstr "Kūrėjams, kurie terminale su CLI ir SDK kuria ir skelbia plėtinius. Jis nesijungia prie šio diegimo ir jam nereikia prieigos rakto."
 
 msgid "react.agent_access.client_claude_code_description"
 msgstr "Terminalas, IDE plėtiniai ir Claude darbalaukio programos skirtukas Code."
