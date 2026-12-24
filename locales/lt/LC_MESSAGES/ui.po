@@ -35502,6 +35502,21 @@ msgstr "Duomenų rinkinio užklausos rezultatas: kiekviena eilutė yra viena por
 msgid "react.workflows.knowledge_list"
 msgstr "Išvardyti: visos tinkamos kortelės"
 
+msgid "react.workflows.knowledge_list_add"
+msgstr "Pridėti įrašą"
+
+msgid "react.workflows.knowledge_list_empty"
+msgstr "Šis sąrašas tuščias. Pridėkite įrašą arba pasirinkite vieną kintamąjį, kuriame yra visi."
+
+msgid "react.workflows.knowledge_list_entry"
+msgstr "{label}, {number} įrašas"
+
+msgid "react.workflows.knowledge_list_remove"
+msgstr "Pašalinti: {name}"
+
+msgid "react.workflows.knowledge_list_variable"
+msgstr "Pasirinkti vieną kintamąjį"
+
 msgid "react.workflows.knowledge_min_strength"
 msgstr "Praleisti ryšius, silpnesnius nei"
 

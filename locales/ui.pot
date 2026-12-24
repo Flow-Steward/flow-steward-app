@@ -34021,6 +34021,21 @@ msgstr ""
 msgid "react.workflows.knowledge_list"
 msgstr ""
 
+msgid "react.workflows.knowledge_list_add"
+msgstr ""
+
+msgid "react.workflows.knowledge_list_empty"
+msgstr ""
+
+msgid "react.workflows.knowledge_list_entry"
+msgstr ""
+
+msgid "react.workflows.knowledge_list_remove"
+msgstr ""
+
+msgid "react.workflows.knowledge_list_variable"
+msgstr ""
+
 msgid "react.workflows.knowledge_min_strength"
 msgstr ""
 

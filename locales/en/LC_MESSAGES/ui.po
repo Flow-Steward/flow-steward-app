@@ -35074,6 +35074,21 @@ msgstr "The result of a Dataset query: every row is one pair. The new links repl
 msgid "react.workflows.knowledge_list"
 msgstr "List: all cards that match"
 
+msgid "react.workflows.knowledge_list_add"
+msgstr "Add an entry"
+
+msgid "react.workflows.knowledge_list_empty"
+msgstr "This list is empty. Add an entry, or choose one variable that holds all of them."
+
+msgid "react.workflows.knowledge_list_entry"
+msgstr "{label}, entry {number}"
+
+msgid "react.workflows.knowledge_list_remove"
+msgstr "Remove {name}"
+
+msgid "react.workflows.knowledge_list_variable"
+msgstr "Choose one variable"
+
 msgid "react.workflows.knowledge_min_strength"
 msgstr "Leave out links weaker than"
 

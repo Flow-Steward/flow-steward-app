@@ -8,7 +8,8 @@ type Props = {
   onChange: (value: unknown) => void;
   onValidationChange?: (name: string, error: string) => void;
   placeholder?: string;
-  shape: "object" | "rows";
+  /** "value" takes any JSON value: a number, a list, an object, a text in quotes. */
+  shape: "object" | "rows" | "value";
   value: unknown;
 };
 
@@ -22,7 +23,7 @@ export function TabularJsonField({
   const errorId = `${id}-error`;
   const sourceText = shape === "rows" && typeof value === "string"
     ? value
-    : JSON.stringify(value ?? (shape === "rows" ? [] : {}), null, 2);
+    : JSON.stringify(shape === "value" ? value : value ?? (shape === "rows" ? [] : {}), null, 2);
   const [source, setSource] = useState(sourceText);
   const [draft, setDraft] = useState(sourceText);
   const [error, setError] = useState("");

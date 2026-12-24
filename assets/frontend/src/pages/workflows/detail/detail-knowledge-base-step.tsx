@@ -8,6 +8,8 @@ import { fetchBase, fetchBases, fetchRelationKinds, type KnowledgeBase } from "@
 import { errorText, kindReads } from "@/pages/knowledge-base/labels";
 import { usesOfResult } from "@/pages/workflows/detail/detail-closed-knowledge";
 import { objectOrEmpty, textOrEmpty } from "@/pages/workflows/detail/detail-helpers";
+import { hasValue, numberOrVariable } from "@/pages/workflows/detail/detail-step-value";
+import { StepValueField } from "@/pages/workflows/detail/detail-step-value-field";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type WorkflowStepSmartSetupContext = Record<string, any>;
@@ -58,19 +60,24 @@ export function KnowledgeBaseStepSetup({ ctx, inputClass }: Readonly<{ ctx: Work
   const withTime = Boolean(textOrEmpty(stepKindConfig.as_of).trim());
   const withState = Boolean(textOrEmpty(stepKindConfig.source_version).trim());
 
+  // Save Draft takes one of the two; when a step has both, both are shown so that one can go.
+  const withComparison = hasValue(stepKindConfig.comparison);
+  const withCards = hasValue(stepKindConfig.cards);
+
   const variable = (field: string, label: string, placeholder: string, options: { required?: boolean; hint?: string } = {}) => (
-    <label className="block text-xs text-[var(--fs-text-secondary)]" key={field}>
-      {options.required ? <RequiredLabel>{label}</RequiredLabel> : <OptionalLabel>{label}</OptionalLabel>}
-      {renderWorkflowVariableInput({
-        ariaLabel: label,
-        className: inputClass,
-        onChange: (value: string) => set(field, value),
-        panelId: `knowledge-base-${field}`,
-        placeholder,
-        value: textOrEmpty(stepKindConfig[field]),
-      })}
-      {options.hint ? <span className="mt-1 block text-[11px] text-[var(--fs-text-tertiary)]">{options.hint}</span> : null}
-    </label>
+    <StepValueField
+      hint={options.hint}
+      inputClass={inputClass}
+      key={field}
+      label={label}
+      onChange={(value) => set(field, value)}
+      onValidationChange={ctx.onStepInputValidationChange}
+      panelId={`knowledge-base-${field}`}
+      placeholder={placeholder}
+      renderVariable={renderWorkflowVariableInput}
+      required={options.required}
+      value={stepKindConfig[field]}
+    />
   );
 
   const filters = objectOrEmpty(stepKindConfig.filters);
@@ -82,10 +89,12 @@ export function KnowledgeBaseStepSetup({ ctx, inputClass }: Readonly<{ ctx: Work
   const types = detail.data?.types ?? [];
   const typeName = action === "save_draft" ? textOrEmpty(stepKindConfig.entity_type) : textOrEmpty(filters.entity_type);
   const typeLabel = t("react.knowledge.entity_type", "Type");
+  // A type may be named by its key in a standard; it is then shown as it is written.
+  const typeOptions = (value: string) => [...types.map((type) => type.name), ...(value && !types.some((type) => type.name === value) ? [value] : [])].map((name) => ({ value: name, label: name }));
   const typeSelect = (value: string, change: (name: string) => void) => (
     <div className="block text-xs text-[var(--fs-text-secondary)]">
       <OptionalLabel>{typeLabel}</OptionalLabel>
-      <DsSelect ariaLabel={typeLabel} className="mt-1" onChange={change} options={[{ value: "", label: t("react.workflows.knowledge_any_type", "Not chosen") }, ...types.map((type) => ({ value: type.name, label: type.name }))]} value={value} />
+      <DsSelect ariaLabel={typeLabel} className="mt-1" onChange={change} options={[{ value: "", label: t("react.workflows.knowledge_any_type", "Not chosen") }, ...typeOptions(value)]} value={value} />
     </div>
   );
 
@@ -243,9 +252,9 @@ export function KnowledgeBaseStepSetup({ ctx, inputClass }: Readonly<{ ctx: Work
       ) : null}
       {action === "save_draft" ? (
         <>
-          {textOrEmpty(stepKindConfig.comparison) ? null : variable("cards", t("react.workflows.knowledge_cards", "Rows or cards to save"), "state.rows.rows", { required: true, hint: t("react.workflows.knowledge_cards_hint", "For example the rows of a Tabular feed step.") })}
-          {textOrEmpty(stepKindConfig.cards) ? null : variable("comparison", t("react.workflows.knowledge_comparison", "or the result of a Compare step"), "state.changes")}
-          {textOrEmpty(stepKindConfig.comparison) ? variable("texts", t("react.workflows.knowledge_texts", "Texts a model wrote, by the key of the record"), "state.texts") : null}
+          {withComparison && !withCards ? null : variable("cards", t("react.workflows.knowledge_cards", "Rows or cards to save"), "state.rows.rows", { required: true, hint: t("react.workflows.knowledge_cards_hint", "For example the rows of a Tabular feed step.") })}
+          {withCards && !withComparison ? null : variable("comparison", t("react.workflows.knowledge_comparison", "or the result of a Compare step"), "state.changes")}
+          {withComparison || hasValue(stepKindConfig.texts) ? variable("texts", t("react.workflows.knowledge_texts", "Texts a model wrote, by the key of the record"), "state.texts") : null}
           {typeSelect(typeName, (value) => set("entity_type", value))}
           <p className="text-[11px] text-[var(--fs-text-tertiary)]">{t("react.workflows.knowledge_columns_hint", "Say which column of the table goes where. The values are copied as they are, without a model.")}</p>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -276,7 +285,7 @@ export function KnowledgeBaseStepSetup({ ctx, inputClass }: Readonly<{ ctx: Work
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="block text-xs text-[var(--fs-text-secondary)]">
                 <OptionalLabel>{t("react.workflows.knowledge_original_row", "Row of the first card")}</OptionalLabel>
-                <input className={inputClass} min={1} onChange={(event) => setOriginal("first_row")(event.target.value ? Number(event.target.value) : "")} placeholder="2" type="number" value={textOrEmpty(original.first_row)} />
+                <input className={inputClass} inputMode="numeric" onChange={(event) => setOriginal("first_row")(numberOrVariable(event.target.value))} placeholder="2" value={textOrEmpty(original.first_row)} />
                 <span className="mt-1 block text-[11px] text-[var(--fs-text-tertiary)]">{t("react.workflows.knowledge_original_row_hint", "Only when the step gets every row of the file in its order.")}</span>
               </label>
               <label className="block text-xs text-[var(--fs-text-secondary)]">
@@ -318,7 +327,7 @@ export function KnowledgeBaseStepSetup({ ctx, inputClass }: Readonly<{ ctx: Work
       {action === "search" || action === "list" ? (
         <label className="block text-xs text-[var(--fs-text-secondary)]">
           <OptionalLabel>{t("react.workflows.knowledge_limit", "At most this many cards")}</OptionalLabel>
-          <input className={inputClass} max={action === "search" ? 20 : 1000} min={1} onChange={(event) => set("limit", event.target.value ? Number(event.target.value) : "")} placeholder={action === "search" ? "8" : "200"} type="number" value={textOrEmpty(stepKindConfig.limit)} />
+          <input className={inputClass} inputMode="numeric" onChange={(event) => set("limit", numberOrVariable(event.target.value))} placeholder={action === "search" ? "8" : "200"} value={textOrEmpty(stepKindConfig.limit)} />
         </label>
       ) : null}
       {variable("result_target", t("react.workflows.result_target_variant_6c946b46", "Result target"), "state.knowledge_result", { required: true })}
