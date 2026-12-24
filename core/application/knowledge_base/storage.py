@@ -433,12 +433,15 @@ class KnowledgeStorage(Protocol):
         """The unfinished drafts of a workflow that were made from a comparison."""
         ...
 
-    def newest_sync(self, base_id: str, workflow_id: str, sync_set: str) -> str:
+    def newest_sync(self, base_id: str, workflow_id: str, sync_set: str) -> tuple[str, str]:
         """The newest state of the source that this set was compared with and saved, also when
-        nothing had changed, or nothing. Closed drafts count too."""
+        nothing had changed: its time and what names it, or two empty texts. Closed drafts
+        count too."""
         ...
 
-    def put_newest_sync(self, base_id: str, workflow_id: str, sync_set: str, as_of: str) -> None:
+    def put_newest_sync(
+        self, base_id: str, workflow_id: str, sync_set: str, as_of: str, version: str
+    ) -> None:
         """Remember a state in which nothing had changed: no draft says how new it was."""
         ...
 

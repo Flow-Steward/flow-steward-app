@@ -933,7 +933,7 @@ happened.
 | `search` | Finds the cards that answer a question, in one or more bases. | `query`, `filters`, `limit` (up to 20) | `status`, `results` |
 | `get` | Reads one card. | `card_id` or `card_key` | the card with its `fields` |
 | `list` | All cards that match. | `filters`, `sort`, `limit` (up to 1000) | `cards`, `total`, `complete` |
-| `compare` | Finds what changed in another system since its cards were made. | `records`, `sync_set`, `record_key`, `full_list`, `compare_by`, `seen`, `as_of`, `replace_waiting` | `counts`, `to_write`, `gone`, `taken_back`, `late`, `seen` |
+| `compare` | Finds what changed in another system since its cards were made. | `records`, `sync_set`, `record_key`, `full_list`, `compare_by`, `seen`, `as_of`, `source_version`, `replace_waiting` | `counts`, `to_write`, `gone`, `taken_back`, `late`, `conflict`, `handled_version`, `seen` |
 | `save_draft` | Prepares new or changed cards. | `cards`, `card`, `entity_type`; or `comparison`, `card`, `texts` | `status`, `draft_id`, `revision`, `counts`, `cards`, `taken_back` |
 | `publish` | Publishes that draft, all cards or none. | `draft`: the result of `save_draft` | `counts`, `cards` |
 | `save_links` | Replaces the links between cards that data shows. | `links`, `link`, `link_kind`, `min_strength` | `counts`, `unknown_keys` |
@@ -1044,9 +1044,16 @@ override:
   A state counts as handled once `save_draft` took its comparison, also when nothing had
   changed. So always end with `save_draft`, and use its `taken_back` and `status` to decide
   what to say. A run that failed, `seen` without `full_list`, a record without its text and a
-  file that is still being written do not count when nothing was saved. Two states with the
-  same time are both handled, and the one saved last stays, even if it is the older one; the
-  next run puts that right. The same state again changes nothing.
+  file that is still being written do not count when nothing was saved.
+- `source_version` goes with `as_of` and names that state exactly: for a repository the full
+  hash of the commit, and not a tag, because a tag is only a name of a commit. The same state
+  again changes nothing, also under another tag. When another state with exactly the same time
+  was handled before, nobody can say which of the two is newer. `compare` then returns
+  `conflict: true` and `save_draft` the status `conflict`; `handled_version` names the state that
+  was handled. Nothing is saved, and the waiting draft stays as it is. Tell a person about it with
+  a condition on `conflict`. If the refused state is the right one, run it once more with a later
+  time in `as_of`; a later state of the source is handled as usual.
+- `as_of` and `source_version` are given together, or neither of them.
   A time more than an hour in the future is refused, and nothing is saved: it would make
   every later run late. A time without a time zone counts as UTC.
 - To read a long source in parts, compare each part with `full_list: false` and pass
@@ -1511,6 +1518,29 @@ closing or switching its editor first asks whether to discard that input; Cancel
 keeps the text available to correct. Switching to another step or group asks
 before discarding its unsaved parameters. Leaving the builder, including browser Back,
 asks before losing unapplied structure or unsaved forms.
+
+### A workflow that operators use
+
+When a workflow is shown to operators as a section of their own, an administrator
+has confirmed its real effects for the inputs and outputs it had then. After a
+change of its inputs or outputs, by hand, by an assistant or by an update from a
+file, that confirmation no longer counts. Operators still read the earlier runs,
+but **New** is off and the page says that new submissions are paused.
+
+An administrator turns it on again:
+
+1. Open the workflow and look at what changed, for example in its **History**.
+2. Open its settings, choose **For operators** and then **Publication**.
+3. Tick **Confirm real effects** and save.
+4. Send one run as an operator would and look at the result.
+
+A change of the steps alone, or of a label, keeps the confirmation. An assistant
+cannot confirm the effects for you.
+
+When a result holds a report, operators see the report first. Data that is
+returned beside it for programs and assistants is folded under **Data of this
+result**. To show such a field openly, give it a label, a display or a place in the
+order under **For operators → Result**.
 
 ### Undo, Redo and the edit session
 

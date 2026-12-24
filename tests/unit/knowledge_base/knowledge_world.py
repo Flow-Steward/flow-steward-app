@@ -727,22 +727,20 @@ class MemoryStorage:
             and row["status"] in {"open", "submitted", "returned"}
         ]
 
-    def put_newest_sync(self, base_id, workflow_id, sync_set, as_of):
-        self.t["states"][base_id, workflow_id, sync_set] = as_of
+    def put_newest_sync(self, base_id, workflow_id, sync_set, as_of, version):
+        self.t["states"][base_id, workflow_id, sync_set] = (as_of, version)
 
     def newest_sync(self, base_id, workflow_id, sync_set):
-        remembered = self.t["states"].get((base_id, workflow_id, sync_set), "")
-        drafted = max(
-            (
-                row["sync_jsonb"].get("as_of") or ""
-                for row in self.t["drafts"].values()
-                if row["base_id"] == base_id
-                and row["sync_jsonb"].get("workflow_id") == workflow_id
-                and row["sync_jsonb"].get("set") == sync_set
-            ),
-            default="",
-        )
-        return max(remembered, drafted)
+        states = [
+            (row["sync_jsonb"]["as_of"], row["sync_jsonb"].get("source_version") or "")
+            for row in self.t["drafts"].values()
+            if row["base_id"] == base_id
+            and row["sync_jsonb"].get("workflow_id") == workflow_id
+            and row["sync_jsonb"].get("set") == sync_set
+            and row["sync_jsonb"].get("as_of")
+        ]
+        states.append(self.t["states"].get((base_id, workflow_id, sync_set), ("", "")))
+        return min(state for state in states if state[0] == max(states)[0])
 
     # links that follow from data
     def replace_computed_set(self, values, links):

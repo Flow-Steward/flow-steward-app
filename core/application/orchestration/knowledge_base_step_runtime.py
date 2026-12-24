@@ -48,6 +48,7 @@ _VALUES = {
         "seen",
         "earlier",
         "as_of",
+        "source_version",
         "replace_waiting",
     ),
     SAVE_DRAFT: ("cards", "comparison", "texts", "completes"),
@@ -373,6 +374,10 @@ def execute_knowledge_base_step(
     return {"ok": True, "action": action, "result": plain}
 
 
+_LATE = "Nothing to do: a newer state of the source was handled before"
+_CONFLICT = "Nothing was saved: another state of the source with the same time was handled before"
+
+
 def step_summary(result: Mapping[str, Any]) -> str:
     """One line for the run page, without the text of any card."""
     if not result.get("ok"):
@@ -395,7 +400,9 @@ def step_summary(result: Mapping[str, Any]) -> str:
         )
     if action == COMPARE:
         if value["late"]:
-            return "Nothing to do: a newer state of the source was handled before"
+            return _LATE
+        if value["conflict"]:
+            return _CONFLICT
         waiting = f", {counts['waiting']} wait in a draft" if counts["waiting"] else ""
         return (
             f"{len(value['to_write'])} records to write ({counts['new']} new, "
@@ -404,8 +411,8 @@ def step_summary(result: Mapping[str, Any]) -> str:
             + (f", {counts['unfinished']} still being written" if counts["unfinished"] else "")
             + (f", {counts['taken_back']} taken back" if counts["taken_back"] else "")
         )
-    if value.get("status") == "late":
-        return "Nothing to do: a newer state of the source was handled before"
+    if value.get("status") in {"late", "conflict"}:
+        return _LATE if value["status"] == "late" else _CONFLICT
     if value.get("status") == "nothing":
         return "Nothing to do: the source has not changed"
     if value.get("status") == "held" and action == PUBLISH:

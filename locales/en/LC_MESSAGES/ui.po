@@ -32284,6 +32284,9 @@ msgstr "No values were submitted."
 msgid "react.operator_job.result"
 msgstr "Result"
 
+msgid "react.operator_job.data"
+msgstr "Data of this result"
+
 msgid "react.operator_job.no_result"
 msgstr "This run returned nothing to show."
 

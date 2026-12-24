@@ -18,6 +18,8 @@ Config (``override.knowledge_base``):
   there, such as a file somebody still writes, is left for the next run. ``as_of`` is when
   the source was like that: a run that comes late does not undo a newer state. A state is
   known once Save Draft took its comparison, also one in which nothing had changed.
+  ``source_version`` goes with it and names that state, such as the full hash of a commit:
+  of two states with one time the first one stays, and the other one is a conflict.
   ``replace_waiting`` says that the records are everything that differs from the published
   cards: what else waits in the draft was taken back and leaves it, without unpublishing.
 - Save Draft of what Compare found: ``comparison``, its result, in the place of ``cards``;
@@ -65,6 +67,8 @@ RESULT_FIELDS: dict[str, tuple[tuple[str, str], ...]] = {
         ("gone", "array"),
         ("taken_back", "array"),
         ("late", "boolean"),
+        ("conflict", "boolean"),
+        ("handled_version", "text"),
         ("seen", "array"),
         ("unfinished", "array"),
     ),
@@ -74,6 +78,7 @@ RESULT_FIELDS: dict[str, tuple[tuple[str, str], ...]] = {
         ("revision", "number"),
         ("kept", "array"),
         ("taken_back", "array"),
+        ("handled_version", "text"),
         *_CHANGES,
     ),
     PUBLISH: (("status", "text"), *_CHANGES),
@@ -130,6 +135,7 @@ KNOWLEDGE_STEP_CONFIG_KEYS = frozenset(
         "result_target",
         "seen",
         "sort",
+        "source_version",
         "sync_set",
         "texts",
     }
@@ -149,6 +155,7 @@ KNOWLEDGE_STEP_VALUES = (
     "seen",
     "earlier",
     "as_of",
+    "source_version",
     "comparison",
     "texts",
     "completes",
@@ -273,6 +280,13 @@ def validate_knowledge_base_config(config: Mapping[str, Any], *, path_prefix: st
         elif config.get("replace_waiting") and config.get("full_list"):
             message = "A full list already says what is gone, so leave out replace_waiting"
             issue("replace_waiting", "replace_waiting_invalid", message)
+        if bool(_text(config.get("as_of"))) != bool(_text(config.get("source_version"))):
+            missing = "source_version" if _text(config.get("as_of")) else "as_of"
+            message = (
+                "Give as_of and source_version together: the time of the source, and what names "
+                "that state of it, such as the full hash of a commit"
+            )
+            issue(missing, f"{missing}_missing", message)
         columns = config.get("compare_by")
         if columns not in (None, []) and not (
             isinstance(columns, list) and all(isinstance(item, str) and item for item in columns)

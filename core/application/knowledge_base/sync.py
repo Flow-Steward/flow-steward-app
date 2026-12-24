@@ -54,11 +54,16 @@ def _refuse(
     raise validation_failed([FieldError(path, code, message)], code=reason)
 
 
-def source_hash(record: Mapping[str, Any], columns: Sequence[str] = ()) -> str:
+def source_hash(record: Mapping[str, Any], columns: Sequence[str] = (), version: str = "") -> str:
     """Whether a record changed in its system, by the whole row or by the named columns."""
     # A row that only moved in its sheet is the same record.
     names = columns or [name for name in record if name != ROW_NUMBER]
     values = {name: record.get(name) for name in names}
+    described = values.get("standard")
+    manifest = described.get("manifest") if isinstance(described, Mapping) else None
+    if version and isinstance(manifest, Mapping) and "revision" in manifest:
+        # Two tags of one commit are two names of the same state.
+        values["standard"] = {**described, "manifest": {**manifest, "revision": version}}
     text = json.dumps(values, sort_keys=True, ensure_ascii=False, default=str)
     return hashlib.sha256(text.encode()).hexdigest()
 
@@ -155,8 +160,33 @@ def _moment(value: Any) -> str:
     return moment.isoformat(timespec="microseconds")
 
 
+def _version(value: Any, as_of: str) -> str:
+    """Which state of the source it is. The time alone cannot tell two of them apart."""
+    version = str(value or "").strip()
+    if bool(version) != bool(as_of):
+        _refuse(
+            "source_version" if as_of else "as_of",
+            "required",
+            "Give as_of and source_version together: when the source was like that, and what "
+            "names this state of it, such as the full hash of a commit",
+        )
+    if len(version) > MAX_RECORD_KEY:
+        _refuse("source_version", "invalid", f"This is longer than {MAX_RECORD_KEY} characters")
+    return version
+
+
+def _place_in_time(as_of: str, version: str, newest: tuple[str, str]) -> str:
+    """Whether a state may still be written: “late” after a newer one was handled, “conflict”
+    when another one with the same time was. Nobody can say then which of the two is newer."""
+    if not as_of or as_of > newest[0]:
+        return ""
+    if as_of < newest[0]:
+        return "late"
+    return "" if version == newest[1] else "conflict"
+
+
 def _keyed(
-    records: Sequence[Any], key_column: str, columns: Sequence[str]
+    records: Sequence[Any], key_column: str, columns: Sequence[str], version: str
 ) -> dict[str, dict[str, Any]]:
     """The records by key, each with its hash and its place in the list."""
     found: dict[str, dict[str, Any]] = {}
@@ -171,7 +201,8 @@ def _keyed(
             _refuse(path, "key_repeated", f"“{key}” is in the source twice, so it names no record")
         if missing := [name for name in columns if name not in record]:
             _refuse(path, "column_missing", f"This record has no column “{missing[0]}”")
-        found[key] = {"index": index, "record": dict(record), "hash": source_hash(record, columns)}
+        now = source_hash(record, columns, version)
+        found[key] = {"index": index, "record": dict(record), "hash": now}
     return found
 
 
@@ -235,17 +266,16 @@ def compare(
             "Read it to the end in parts, each with the “seen” of the one before",
             reason="knowledge_source_incomplete",
         )
-    by_key = _keyed(
-        records, str(request.get("record_key") or ""), list(request.get("compare_by") or ())
-    )
+    as_of = _moment(request.get("as_of"))
+    version = _version(request.get("source_version"), as_of)
+    columns = list(request.get("compare_by") or ())
+    by_key = _keyed(records, str(request.get("record_key") or ""), columns, version)
     unfinished: list[str] = []
     if request.get("earlier") is not None:
         if not isinstance(request["earlier"], list):
             _refuse("earlier", "invalid", "The earlier records are not a list of rows")
         before = {
-            str(row.get(str(request.get("record_key")))).strip(): source_hash(
-                row, list(request.get("compare_by") or ())
-            )
+            str(row.get(str(request.get("record_key")))).strip(): source_hash(row, columns, version)
             for row in request["earlier"]
             if isinstance(row, Mapping)
         }
@@ -260,7 +290,6 @@ def compare(
             reason="knowledge_source_empty",
         )
     workflow = scope.run.workflow_id
-    as_of = _moment(request.get("as_of"))
     replaces = request.get("replace_waiting") is True and not full
     with session() as storage:
         open_base(storage, scope, base_id, Action.WRITE_DRAFT)
@@ -269,7 +298,8 @@ def compare(
         cards = {str(row["card_id"]) for row in (*rows, *waiting.values()) if row["card_id"]}
         from_files = storage.cards_from_files(cards)
         files = {} if in_parts else storage.sets_of_files(base_id, workflow, sync_set)
-        late = as_of < storage.newest_sync(base_id, workflow, sync_set) if as_of else False
+        newest = storage.newest_sync(base_id, workflow, sync_set) if as_of else ("", "")
+    place = _place_in_time(as_of, version, newest)
     known = {str(row["record_key"]): row for row in rows}
     counts = dict.fromkeys(
         ("new", "changed", "unchanged", "gone", "returned", "waiting", "withdrawn", "unfinished"),
@@ -322,9 +352,13 @@ def compare(
         # They wait in the draft and the source differs there no more.
         "taken_back": taken_back,
         "replace_waiting": replaces,
-        # When the source was like that, and whether a newer state was handled before.
+        # When the source was like that and which state it was, whether a newer one was handled
+        # before, or another one with the same time, and which one that was.
         "as_of": as_of,
-        "late": late,
+        "source_version": version,
+        "late": place == "late",
+        "conflict": place == "conflict",
+        "handled_version": newest[1],
         # Given to the next Compare when a long source is read in parts.
         "seen": seen,
         # One of these parts: only the comparison after them knows that a file was read whole.
@@ -369,6 +403,7 @@ class _Changes:
         self.draft = next((row for row in drafts if row["sync_jsonb"].get("set") == self.set), None)
         sync = (self.draft or {}).get("sync_jsonb") or {}
         self.as_of = _moment(comparison.get("as_of"))
+        self.version = _version(comparison.get("source_version"), self.as_of)
         self.newest = storage.newest_sync(self.base_id, self.workflow, self.set)
         self.records: dict[str, dict[str, Any]] = dict(sync.get("records") or {})
         self.gone: dict[str, str] = dict(sync.get("gone") or {})
@@ -705,9 +740,9 @@ class _Changes:
         skipped: Sequence[str],
         moved: Mapping[str, Mapping[str, Any]],
     ) -> dict[str, Any]:
-        if self.as_of and self.as_of < self.newest:
-            # Meanwhile another run saved a newer state of the source.
-            return self._nothing(len(skipped), late=True)
+        # Meanwhile another run may have saved a newer state of the source.
+        if place := _place_in_time(self.as_of, self.version, self.newest):
+            return self._nothing(len(skipped), refused=place)
         self.given_up = {str(name) for name in (completes or {}).get("given_up") or ()}
         self._drop_gone()
         changed = self._move(moved)
@@ -761,7 +796,7 @@ class _Changes:
         counts = self._counts(draft_id, len(skipped))
         if not self.gone and not any(counts[name] for name in ("new", "changed", "unchanged")):
             # All that waited here is gone from the source, or is back as it was.
-            sync = {"workflow_id": self.workflow, "set": self.set, "as_of": self._as_of()}
+            sync = {"workflow_id": self.workflow, "set": self.set, **self._state()}
             values = {"status": "discarded", "sync_jsonb": emptied(sync)}
             self.storage.update_draft(draft_id, values)
             return self._nothing(len(skipped))
@@ -774,10 +809,11 @@ class _Changes:
             "completes": self.completes,
             "moved": self.moved,
             "held": held,
-            "as_of": self._as_of(),
+            **self._state(),
         }
         before = (self.draft or {}).get("sync_jsonb") or {}
-        same = {**before, "as_of": ""} == {**sync, "as_of": ""}
+        no_state = {"as_of": "", "source_version": ""}
+        same = {**before, **no_state} == {**sync, **no_state}
         if self.draft and same and not (raws or returned or changed):
             # Whoever looks at the draft now loses nothing: only how new it is was written down.
             revision = int(self.draft["revision"])
@@ -797,10 +833,14 @@ class _Changes:
             "taken_back": self.taken_back,
             # Corrected by a person in the waiting draft, and left like that.
             "kept": kept,
+            "handled_version": self._state()["source_version"],
         }
 
-    def _as_of(self) -> str:
-        return max(self.as_of, self.newest)
+    def _state(self) -> dict[str, str]:
+        """The newest state of the source that is known now. A comparison without a time says
+        nothing about it."""
+        as_of, version = (self.as_of, self.version) if self.as_of else self.newest
+        return {"as_of": as_of, "source_version": version}
 
     def _complete(self, item: Mapping[str, Any]) -> None:
         record = {
@@ -818,28 +858,32 @@ class _Changes:
         ]
         self.completes = [*others, record]
 
-    def _nothing(self, skipped: int, *, late: bool = False) -> dict[str, Any]:
+    def _nothing(self, skipped: int, *, refused: str = "") -> dict[str, Any]:
         """Nothing to review, but a file that was read is remembered, and cards that are the
         same in its newer version name that version. So is how new the source was, once all of
         it was looked at: an older state that comes later would bring a change back that is
-        there no more. A late state of the source leaves all."""
-        if not late:
+        there no more. A late state of the source leaves all, and so does another one with the
+        same time."""
+        if not refused:
             move_originals(self.storage, self.base, self.moved)
             remember(self.storage, self.base_id, self.workflow, self.completes)
             whole = not (self.part or skipped or self.comparison.get("unfinished"))
             if self.as_of and whole:
-                self.storage.put_newest_sync(self.base_id, self.workflow, self.set, self.as_of)
+                self.storage.put_newest_sync(
+                    self.base_id, self.workflow, self.set, self.as_of, self.version
+                )
         counts = dict.fromkeys(("new", "changed", "unchanged", "unpublished"), 0)
         return {
-            "status": "late" if late else "nothing",
+            "status": refused or "nothing",
             "draft_id": "",
             "base_id": self.base_id,
             "revision": 0,
             "counts": {**counts, "skipped": skipped},
             "cards": [],
             "skipped": [],
-            "taken_back": [] if late else self.taken_back,
+            "taken_back": [] if refused else self.taken_back,
             "kept": [],
+            "handled_version": self.newest[1] if refused else self._state()["source_version"],
         }
 
 

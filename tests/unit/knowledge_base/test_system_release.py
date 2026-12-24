@@ -10,7 +10,12 @@ import pytest
 from core.application.knowledge_base import postgres, semantic
 from core.application.knowledge_base.bases import create_base
 from core.application.knowledge_base.draft_saving import save_draft
-from core.application.knowledge_base.drafts import get_draft, review_queue, submit_draft
+from core.application.knowledge_base.drafts import (
+    discard_draft,
+    get_draft,
+    review_queue,
+    submit_draft,
+)
 from core.application.knowledge_base.publication import publish
 from core.application.knowledge_base.semantic import QueryVector, SemanticState
 from core.application.knowledge_base.workflow_access import change_workflow_access
@@ -41,6 +46,8 @@ class Shop:
         return self.step("get", card_key=key)
 
     def compare(self, *cards: dict, **more) -> dict:
+        if "as_of" in more:
+            more.setdefault("source_version", "one-commit")
         return self.step(
             "compare",
             {"cards": list(cards)},
@@ -285,32 +292,153 @@ def test_an_update_that_changed_nothing_still_makes_an_older_one_late(shop: Shop
     assert shop.compare(change, as_of=b, **whole)["late"]
     assert shop.read(ORDER)["standard"]["fields"] == published
 
-    # C once more is not late and changes nothing, and neither does another commit of that
-    # moment keep a change back: of two states with one time the one saved last counts.
+    # C once more is not late and changes nothing.
     assert shop.save(as_of=c, **whole)["status"] == "nothing"
-    assert shop.save(change, shop.release("v3"), as_of=c, **whole)["status"] == "saved"
 
 
-def test_of_two_commits_with_one_time_the_one_saved_last_stays(shop: Shop) -> None:
-    """The time cannot say which of them is newer, so an older one that is saved last takes the
-    place of the newer one, and the next release brings that one back."""
-    whole = {"replace_waiting": True, "as_of": "2026-11-22T10:00:00Z"}
-    newer = [_card(shop, ORDER, stored_in="Table orders2"), shop.release("v3")]
-    slow = shop.compare(shop.release("v2"), **whole)
-    first = shop.save(*newer, **whole)
+def _stored(shop: Shop, draft_id: str) -> tuple:
+    """All of a draft that a run could change."""
+    row = shop.world.storage.draft(shop.base, draft_id)
+    kept = ("revision", "status", "comment", "sync_jsonb")
+    return {name: row[name] for name in kept}, shop.drafted(draft_id)
 
-    last = shop.step("save_draft", {"changes": slow}, comparison="state.changes")
-    assert (slow["late"], last["status"]) == (False, "saved")
-    assert last["draft_id"] == first["draft_id"] and last["taken_back"] == [ORDER]
-    waiting = shop.drafted(last["draft_id"])
-    assert set(waiting) == {SYSTEM}
-    # Whoever reviews the draft sees which revision it describes.
-    assert waiting[SYSTEM]["standard_jsonb"]["manifest"]["revision"] == "v2"
 
-    again = shop.save(*newer, **{**whole, "as_of": "2026-11-22T10:00:01Z"})
-    waiting = shop.drafted(again["draft_id"])
-    assert set(waiting) == {ORDER, SYSTEM}
-    assert waiting[SYSTEM]["standard_jsonb"]["manifest"]["revision"] == "v3"
+def _version_step(shop: Shop, change: str, revision: str, commit: str) -> dict:
+    return {
+        "cards": [_card(shop, change, stored_in=f"As in {revision}"), shop.release(revision)],
+        "more": {"as_of": "2026-11-22T10:00:00Z", "source_version": commit},
+    }
+
+
+@pytest.mark.parametrize("first, second", [("v2", "v3"), ("v3", "v2")])
+def test_of_two_commits_with_one_time_the_first_one_stays(
+    shop: Shop, first: str, second: str
+) -> None:
+    """The time cannot say which of them is newer, so neither takes the place of the other,
+    whichever came first."""
+    whole = {"replace_waiting": True}
+    of = {
+        "v2": _version_step(shop, CUSTOMER, "v2", "commit-2"),
+        "v3": _version_step(shop, ORDER, "v3", "commit-3"),
+    }
+    mine, other = of[first], of[second]
+    # Compared before the first one was saved, and saved after it.
+    slow = shop.compare(*other["cards"], **other["more"], **whole)
+    assert (slow["late"], slow["conflict"], slow["handled_version"]) == (False, False, "")
+    saved = shop.save(*mine["cards"], **mine["more"], **whole)
+    draft_id, session = saved["draft_id"], shop.world.session
+    submit_draft(session, ADMIN, shop.base, draft_id, expected_revision=saved["revision"])
+    before = _stored(shop, draft_id)
+    prepared = mine["more"]["source_version"]
+
+    refused = shop.step("save_draft", {"changes": slow}, comparison="state.changes")
+    assert (refused["status"], refused["handled_version"]) == ("conflict", prepared)
+    assert (refused["draft_id"], refused["cards"], refused["taken_back"]) == ("", [], [])
+    published = shop.step("publish", {"saved": refused}, draft="state.saved")
+    assert (published["status"], published["cards"]) == ("conflict", [])
+    # The next one learns it before it asks a model.
+    again = shop.compare(*other["cards"], **other["more"], **whole)
+    assert (again["late"], again["conflict"], again["handled_version"]) == (False, True, prepared)
+    assert _stored(shop, draft_id) == before
+
+    # The first one again is no conflict and changes nothing.
+    repeated = shop.save(*mine["cards"], **mine["more"], **whole)
+    assert (repeated["status"], repeated["revision"]) == ("saved", saved["revision"])
+    assert _stored(shop, draft_id) == before
+
+    # Published, the draft still says which one it was.
+    publish(session, ADMIN, shop.base, draft_id, saved["revision"])
+    assert shop.save(*other["cards"], **other["more"], **whole)["status"] == "conflict"
+    # The way out: the other one with a later time, by hand or with the next release.
+    later = {**other["more"], "as_of": "2026-11-22T10:00:01Z"}
+    done = shop.save(*other["cards"], **later, **whole)
+    assert done["status"] == "saved"
+    manifest = shop.drafted(done["draft_id"])[SYSTEM]["standard_jsonb"]["manifest"]
+    assert manifest["revision"] == second
+
+
+@pytest.mark.parametrize("ending", ["discarded", "emptied", "nothing changed"])
+def test_the_commit_is_remembered_without_a_draft(shop: Shop, ending: str) -> None:
+    whole = {"replace_waiting": True}
+    of = _version_step(shop, ORDER, "v3", "commit-3")
+    if ending != "nothing changed":
+        saved = shop.save(*of["cards"], **of["more"], **whole)
+    if ending == "discarded":
+        discard_draft(
+            shop.world.session,
+            ADMIN,
+            shop.base,
+            saved["draft_id"],
+            expected_revision=saved["revision"],
+        )
+    else:
+        assert shop.save(**of["more"], **whole)["status"] == "nothing"
+    assert review_queue(shop.world.session, ADMIN) == []
+
+    other = {**of["more"], "source_version": "commit-2"}
+    assert shop.save(*of["cards"], **other, **whole)["status"] == "conflict"
+    assert shop.save(**other, **whole)["status"] == "conflict"
+    assert review_queue(shop.world.session, ADMIN) == []
+    assert shop.save(*of["cards"], **of["more"], **whole)["status"] == "saved"
+
+
+def test_two_names_of_one_commit_are_one_state(shop: Shop) -> None:
+    whole = {"replace_waiting": True}
+    of = _version_step(shop, ORDER, "v3", "commit-3")
+    saved = shop.save(*of["cards"], **of["more"], **whole)
+    before = _stored(shop, saved["draft_id"])
+
+    known = shop.compare(shop.release("v3-stable"), **of["more"])
+    assert (known["conflict"], known["to_write"], known["counts"]["waiting"]) == (False, [], 1)
+    cards = [of["cards"][0], shop.release("v3-stable")]
+    assert shop.save(*cards, **of["more"], **whole)["revision"] == saved["revision"]
+    assert _stored(shop, saved["draft_id"]) == before
+    # Another commit under the same name is another state.
+    moved = {"as_of": "2026-11-23T10:00:00Z", "source_version": "commit-4"}
+    assert len(shop.compare(shop.release("v3"), **moved)["to_write"]) == 1
+
+
+def test_a_run_is_no_conflict_with_itself_and_is_continued(shop: Shop) -> None:
+    """The workflow saves card by card and the revision last, all with one time."""
+    state = _version_step(shop, ORDER, "v3", "commit-3")["more"]
+    order = _card(shop, ORDER, stored_in="Table orders2")
+    customer = _card(shop, CUSTOMER, stored_in="Table customers2")
+    part = shop.save(order, seen="state.cards", **state)
+    assert part["status"] == "saved"
+    # It failed here. The same commit again goes on, another one with this time does not.
+    other = {**state, "source_version": "commit-2"}
+    assert shop.save(customer, seen="state.cards", **other)["status"] == "conflict"
+    assert shop.compare(shop.release("v3"), **state)["to_write"]
+    for cards in ([order], [customer]):
+        assert shop.save(*cards, seen="state.cards", **state)["draft_id"] == part["draft_id"]
+    changes = shop.step(
+        "compare",
+        {"cards": [shop.release("v3")], "seen": [ORDER, CUSTOMER]},
+        **_RELEASE,
+        **state,
+        records="state.cards",
+        seen="state.seen",
+        replace_waiting=True,
+    )
+    done = shop.step("save_draft", {"changes": changes}, comparison="state.changes")
+    assert (done["status"], done["draft_id"]) == ("saved", part["draft_id"])
+    assert set(shop.drafted(part["draft_id"])) == {ORDER, CUSTOMER, SYSTEM}
+
+
+def test_a_time_without_a_state_overwrites_nothing(shop: Shop) -> None:
+    of = _version_step(shop, ORDER, "v3", "commit-3")
+    good = shop.compare(*of["cards"], **of["more"])
+    for given in ({"as_of": good["as_of"]}, {"source_version": "commit-3"}):
+        refused = _step(shop, "compare", records="state.changes", **_RELEASE, **given)
+        assert refused["ok"] is False and "together" in refused["detail"]
+    refused = _step(shop, "save_draft", {**good, "source_version": ""}, comparison="state.changes")
+    assert refused["errors"][0]["details"][0]["path"] == "source_version"
+    assert review_queue(shop.world.session, ADMIN) == []
+
+    # A draft of a version of this program that did not know states yet.
+    saved = shop.save(*of["cards"], **of["more"])
+    del shop.world.storage.t["drafts"][saved["draft_id"]]["sync_jsonb"]["source_version"]
+    assert shop.save(shop.release("v2"), **of["more"])["status"] == "conflict"
 
 
 @pytest.mark.parametrize("unfinished", ["never saved", "in parts", "without a text"])
@@ -366,6 +494,9 @@ def test_the_settings_of_a_comparison_are_checked() -> None:
     assert check(full_list=True) == ["replace_waiting"]
     assert check(replace_waiting="yes") == ["replace_waiting"]
     assert check(records="") == ["records"]
+    assert check(as_of="state.moment") == ["source_version"]
+    assert check(source_version="state.commit") == ["as_of"]
+    assert check(as_of="state.moment", source_version="state.commit") == []
 
 
 def test_a_time_from_the_future_stops_no_later_release(shop: Shop) -> None:
@@ -375,9 +506,10 @@ def test_a_time_from_the_future_stops_no_later_release(shop: Shop) -> None:
     whole = {"replace_waiting": True}
     changed = _card(shop, ORDER, stored_in="Table orders2")
     good = shop.compare(changed, shop.release("v2"), **whole)
+    rows = {"records": "state.changes", **_RELEASE, "source_version": "one-commit"}
     wrong = [
-        _step(shop, "compare", records="state.changes", **_RELEASE, as_of="2036-12-23T10:00:00Z"),
-        _step(shop, "compare", records="state.changes", **_RELEASE, as_of=ahead(hours=2)),
+        _step(shop, "compare", **rows, as_of="2036-12-23T10:00:00Z"),
+        _step(shop, "compare", **rows, as_of=ahead(hours=2)),
         _step(shop, "save_draft", {**good, "as_of": ahead(hours=2)}, comparison="state.changes"),
     ]
     for refused in wrong:
@@ -414,6 +546,7 @@ def test_a_moment_that_is_no_date_is_refused(shop: Shop, value: str) -> None:
             "record_key": "card_key",
             "full_list": False,
             "as_of": value,
+            "source_version": "one-commit",
             "result_target": "state.done",
         },
         {"job_id": "job-1", "cards": []},

@@ -61,9 +61,10 @@ def settle(storage: KnowledgeStorage, base_id: str, draft: Row, published: Colle
 
 
 def emptied(sync: Mapping[str, Any]) -> dict[str, Any]:
-    """What a closed draft still says: how new the source was, so that a late run does not
-    bring an older state back."""
-    kept = {name: sync[name] for name in ("workflow_id", "set", "as_of") if sync.get(name)}
+    """What a closed draft still says: how new the source was and which state it had, so that
+    a late run does not bring an older one back."""
+    names = ("workflow_id", "set", "as_of", "source_version")
+    kept = {name: sync[name] for name in names if sync.get(name)}
     return kept if "as_of" in kept else {}
 
 

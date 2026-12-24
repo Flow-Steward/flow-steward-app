@@ -581,10 +581,14 @@ collect files.
   future is refused, because it would make every later run late.
 - The newest moment is kept per base, workflow and sync set, also when nothing had changed, and
   is compared under the lock of the base when a run saves. A run that failed, that read only a
-  part, or that left a record without its text is not counted when it saved nothing. Of two
-  states with the same moment the one saved last stays: the moment alone cannot say which is
-  newer. Two commits of one second that are handled in the wrong order therefore leave the
-  older state in the draft, which names its revision, until the next run compares again.
+  part, or that left a record without its text is not counted when it saved nothing.
+- With the moment a comparison names the state itself, such as the full hash of a commit, and
+  both are kept together. The moment alone cannot say which of two states with one moment is
+  newer. The first one that was saved therefore stays, whichever it is, and another one is a
+  conflict of its own: nothing is written, the draft keeps its revision, status and texts, and
+  the run tells a person. The same state again is no conflict and changes nothing, also under
+  another tag. A moment without a state is refused, so nothing is overwritten unnoticed. The way
+  out is the refused state once more with a later moment, or the next change of the source.
 - The card is created with a chosen type. Exact values, such as a city, price or date, are copied
   from columns into its fields without a model. The model writes only the title and description,
   and is not needed when the source already has them, as large catalogues usually do.
@@ -743,6 +747,8 @@ publishes them.
   draft is updated instead of adding a second one.
 - Every run holds the whole difference. A change that was taken back before publication
   leaves the draft, a late event with an older revision changes nothing, and a person's corrections stay.
+  Of two commits with exactly the same time the first one handled stays, and a person is told about
+  the other one (section 12).
 - A change that touches no card and adds no table, model or operation creates no draft.
 - It reads the repository with a read-only token limited to chosen paths. Code goes only to
   the model selected in the workflow. Commit messages and code are data, not instructions.

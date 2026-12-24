@@ -32712,6 +32712,9 @@ msgstr "Reikšmių nepateikta."
 msgid "react.operator_job.result"
 msgstr "Rezultatas"
 
+msgid "react.operator_job.data"
+msgstr "Šio rezultato duomenys"
+
 msgid "react.operator_job.no_result"
 msgstr "Šis vykdymas negrąžino nieko, ką būtų galima parodyti."
 

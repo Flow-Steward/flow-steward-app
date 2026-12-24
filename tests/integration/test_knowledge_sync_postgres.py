@@ -169,7 +169,8 @@ def test_a_text_the_source_took_back_does_not_return_on_the_next_page(
 def test_a_change_that_was_taken_back_and_one_that_comes_late(database, source: Source) -> None:
     source.run()
     source.publishes = False
-    source.compare |= {"full_list": False, "replace_waiting": True, "as_of": "2026-12-22T10:00:00Z"}
+    source.compare |= {"full_list": False, "replace_waiting": True, "source_version": "c1"}
+    source.compare["as_of"] = "2026-12-22T10:00:00Z"
     source.rows = [hotel(1, price_eur=1), hotel(2, price_eur=2)]
     assert source.run()["counts"]["changed"] == 2
 
@@ -203,7 +204,7 @@ def test_an_update_without_changes_makes_a_slower_older_one_late(database, sourc
 
     def older() -> None:
         b = Source(source.world, source.base)
-        b.compare = {**whole, "as_of": "2026-12-22T10:00:00Z"}
+        b.compare = {**whole, "as_of": "2026-12-22T10:00:00Z", "source_version": "b"}
         b.rows = [hotel(1, price_eur=1)]
         changes = b.compared()["result"]
         compared.wait(timeout=30)
@@ -215,7 +216,7 @@ def test_an_update_without_changes_makes_a_slower_older_one_late(database, sourc
     slow = Thread(target=older)
     slow.start()
     compared.wait(timeout=30)
-    source.compare = {**whole, "as_of": "2026-12-22T11:00:00Z"}
+    source.compare = {**whole, "as_of": "2026-12-22T11:00:00Z", "source_version": "c"}
     source.rows = []
     assert source.run()["status"] == "nothing"
     finished.wait(timeout=30)
@@ -232,6 +233,47 @@ def test_an_update_without_changes_makes_a_slower_older_one_late(database, sourc
     source.compare = {"sync_set": "hotels", "record_key": "id", "full_list": True}
     counts = source.compared()["result"]["counts"]
     assert (counts["unchanged"], counts["gone"], counts["new"]) == (10, 0, 0)
+
+
+@pytest.mark.parametrize("first_changed", [True, False])
+def test_of_two_states_with_one_time_the_first_saved_stays(
+    database, source: Source, first_changed: bool
+) -> None:
+    """Both were compared before either was saved, in two connections."""
+    source.run()
+    source.publishes = False
+    moment = {"full_list": False, "replace_waiting": True, "as_of": "2026-12-22T10:00:00Z"}
+    whole = {**source.compare, **moment}
+
+    def of(version: str, rows: list[dict]) -> tuple[Source, dict]:
+        run = Source(source.world, source.base)
+        run.compare, run.rows = {**whole, "source_version": version}, rows
+        return run, run.compared()["result"]
+
+    def save(run: Source, changes: dict) -> dict:
+        state = {"changes": changes, "texts": run.describe(changes)}
+        given = {"comparison": "state.changes", "texts": "state.texts", **run.save}
+        return run.step("save_draft", state, **given)["result"]
+
+    stored = (
+        "SELECT d.id::text, d.status, d.revision, d.sync_jsonb::text, c.card_id::text, "
+        "c.fields_jsonb::text FROM knowledge_drafts d "
+        "LEFT JOIN knowledge_draft_cards c ON c.draft_id = d.id ORDER BY 1, 5"
+    )
+    first = of("commit-x", [hotel(1, price_eur=1)] if first_changed else [])
+    second = of("commit-y", [hotel(1, price_eur=2), hotel(2, price_eur=2)])
+    assert (first[1]["conflict"], second[1]["conflict"]) == (False, False)
+    assert save(*first)["status"] == ("saved" if first_changed else "nothing")
+    before = database.query(stored)
+
+    refused = save(*second)
+    assert (refused["status"], refused["handled_version"]) == ("conflict", "commit-x")
+    again = second[0].compared()["result"]
+    assert (again["conflict"], again["handled_version"]) == (True, "commit-x")
+    assert database.query(stored) == before
+    # The state that was handled may come again.
+    assert first[0].compared()["result"]["conflict"] is False
+    assert database.query(stored) == before
 
 
 def test_a_broken_source_leaves_one_draft(database, source: Source) -> None:

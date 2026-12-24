@@ -64,9 +64,11 @@ Platform-wide windows have no setting in the UI: `FS_RETENTION_JOBS_DAYS` (30),
 The table `knowledge_sync_records` holds what the **Compare** action knows about the
 records of a source. One row per workflow and sync set is not a record of the
 source: its `sync_set` is ` as_of`, with a leading space, its `record_key` is the
-name of the sync set, and its `source_hash` holds a date and time instead of a hash.
+name of the sync set, its `source_hash` holds a date and time instead of a hash, and
+its `rows_set` names that state of the source, such as a commit.
 It says how new the newest state was that a run handled, so that an event which
-arrives late does not bring an older state back.
+arrives late does not bring an older state back, and another state with the same time
+does not take the place of the one that was handled.
 
 Do not delete this row and do not change it. Without it a late event can put an
 older state into the waiting draft. It has no card, it is no part of an export of a

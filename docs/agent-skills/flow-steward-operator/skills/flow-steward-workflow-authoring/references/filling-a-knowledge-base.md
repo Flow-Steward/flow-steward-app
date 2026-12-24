@@ -84,6 +84,11 @@ for; no prices or dates in the text, they are in the fields.
   the published release, add `replace_waiting: true` to `compare` with `full_list: false`: what waits in
   the draft and is not among the records was taken back and leaves it. For events that may come late
   add `as_of`, the date and time of the source: `state.changes.late` is then true, and nothing is saved.
+  Give `source_version` with it, the name of that state: the full hash of the commit, looked up in the
+  source and never a tag. When another state with the same time was handled before,
+  `state.changes.conflict` is true, `save_draft` returns the status `conflict`, and nothing is saved.
+  Add a condition for it, after `compare` and after `save_draft`, that tells a person which one was
+  handled (`handled_version`), which one was not, and that it can be run again with a later time.
   Pass the comparison to `save_draft` in every run, also when nothing changed: only then is that time
   remembered, and an older event cannot bring a change back. Its `taken_back` names what left the draft.
   Send the time with its time zone: a time more than an hour in the future is refused.

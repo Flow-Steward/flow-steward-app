@@ -66,8 +66,8 @@ def _finish(state: dict) -> dict:
     return result.dump()
 
 
-def _returned(rows: list[dict]) -> dict:
-    sales = {"rows": rows, "about": ABOUT}
+def _returned(rows: list[dict], **query) -> dict:
+    sales = {"rows": rows, "about": ABOUT, **query}
     return _finish(
         {
             "inputs": {"week_start": "2026-12-14"},
@@ -207,6 +207,29 @@ def test_a_report_alone_gives_an_assistant_no_figure(answered, ask, who) -> None
         assert "1 rows" in result["outputs"]["sales_report"]["summary_text"]
         assert not {str(READ), str(FINAL)} & set(json.dumps(result).replace(",", " ").split())
         assert str(READ) not in json.dumps(result) and str(FINAL) not in json.dumps(result)
+
+
+ROUNDED = [
+    {"region": "North", "revenue": 0.1 + 0.2},
+    {"region": "South", "revenue": 2.675},
+    {"region": "East", "revenue": 1234567.005},
+    {"region": "West", "revenue": -0.005},
+]
+
+
+@pytest.mark.parametrize("truncated", [False, True], ids=["whole list", "cut list"])
+@pytest.mark.parametrize("order", [1, -1], ids=["as read", "other order"])
+def test_the_table_and_the_figures_stay_equal(answered, ask, order, truncated) -> None:
+    """Row by row and to the last digit, also when the query returned only a part."""
+    rows = ROUNDED[::order]
+    _store(answered, _returned(rows, truncated=truncated))
+    whole = _rest(answered, "operator", 50, 50, view="full")["workflow_result"]["outputs"]
+    [table] = whole["sales_report"]["datasets"]
+    shown = [dict(zip(table["fields"], row, strict=True)) for row in table["rows"]]
+    for window in WINDOWS:
+        figures = ask("operator", *window)["workflow_result"]["outputs"]["figures"]
+        assert figures["rows"] == shown == rows
+        assert figures["truncated"] is truncated
 
 
 def test_a_long_output_is_not_cut(answered, ask) -> None:

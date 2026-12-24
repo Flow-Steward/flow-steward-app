@@ -273,6 +273,12 @@ Related changes:
   empty workflow that holds a hook's steps.
 - Before changing a workflow's inputs or outputs, `workflow_where_used` lists
   the Invoke steps and hook bindings that call it.
+- When the definition has `settings.operator.published: true`, operators start this workflow
+  from a page of their own. After a change of its inputs or outputs that page takes no new
+  submissions until an administrator has looked at the workflow and confirmed its effects
+  again: on the workflow's page, **Settings → For operators → Publication → Confirm real
+  effects**, then save. Tell the user before you apply such a change, and again afterwards.
+  You cannot confirm it for them. What was sent before stays readable.
 
 Agents and skills have no revision: the last write wins. Read the object right
 before `agent_update`/`skill_update` and send only the fields you change.

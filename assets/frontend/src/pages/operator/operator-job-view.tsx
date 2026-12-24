@@ -1,4 +1,4 @@
-import { RotateCcw } from "lucide-react";
+import { ChevronRight, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
@@ -29,6 +29,8 @@ type Row = {
   name: string;
   /** A report takes the full width; its own title stands in for a label nobody configured. */
   report?: "titled" | "labelled";
+  /** Data for programs that nobody configured: beside a report it is folded. */
+  data?: boolean;
 };
 
 function record(value: unknown): Record<string, unknown> {
@@ -190,6 +192,13 @@ const RESULT_FORMATS: Record<string, string> = {
   boolean: "boolean",
 };
 
+/** A group, or a list with groups in it: what a program reads, unlike a text, a number or a file. */
+function isData(structure: FormFieldView | null, value: unknown): boolean {
+  if (structure && isStructured(structure, value)) return true;
+  if (Array.isArray(value)) return value.some((item) => item !== null && typeof item === "object");
+  return typeof value === "object" && value !== null;
+}
+
 /** Result outputs in the configured order, then the contract's, without hidden ones. */
 function resultRows(section: OperatorSectionDetail, outputs: Record<string, unknown>, jobId: string, reportLabel: string): Row[] {
   const result = section.operator.settings?.result;
@@ -223,9 +232,40 @@ function resultRows(section: OperatorSectionDetail, outputs: Record<string, unkn
     } else {
       shown = <ValueCell decimals={config?.decimals ?? null} format={RESULT_FORMATS[config?.display ?? ""] ?? "auto"} jobId={jobId} name={name} source="output" value={value} />;
     }
-    rows.push({ name, label, value: shown });
+    // An order, a label or a display that an administrator chose stays as chosen.
+    const chosen = Boolean(config?.label || (config?.display && config.display !== "auto") || result?.order?.includes(name));
+    rows.push({ name, label, value: shown, data: !chosen && !files.length && isData(structure, value) });
   }
   return rows;
+}
+
+/**
+ * The result as people read it. A report comes first, unless an administrator set
+ * an order, and the data beside it, such as the same figures for an assistant, is
+ * folded under it. Without a report nothing is folded.
+ */
+function ResultValues({ rows, ordered }: Readonly<{ rows: Row[]; ordered: boolean }>) {
+  const { t } = useI18n();
+  const reports = rows.filter((row) => row.report);
+  const folded = reports.length ? rows.filter((row) => row.data) : [];
+  const open = rows.filter((row) => !folded.includes(row));
+  const shown = ordered ? open : [...reports, ...open.filter((row) => !row.report)];
+  return (
+    <>
+      <ValueList rows={shown} testId="operator-job-outputs" />
+      {folded.length ? (
+        <details className="fs-settings-section mt-4" data-testid="operator-job-data">
+          <summary>
+            <ChevronRight aria-hidden="true" className="fs-disclosure-chevron" />
+            {t("react.operator_job.data", "Data of this result")}
+          </summary>
+          <div className="fs-settings-section-body">
+            <ValueList rows={folded} testId="operator-job-data-values" />
+          </div>
+        </details>
+      ) : null}
+    </>
+  );
 }
 
 /**
@@ -485,7 +525,7 @@ export function OperatorJobView({
         {outputs || operatorJobHasFinished(status) ? (
           <DsCard className="min-w-0" testId="operator-job-result" title={t("react.operator_job.result", "Result")}>
             {result.length ? (
-              <ValueList rows={result} testId="operator-job-outputs" />
+              <ResultValues ordered={Boolean(section.operator.settings?.result?.order?.length)} rows={result} />
             ) : (
               <p className="fs-empty-copy">{t("react.operator_job.no_result", "This run returned nothing to show.")}</p>
             )}

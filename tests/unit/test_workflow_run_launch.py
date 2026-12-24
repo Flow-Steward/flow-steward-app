@@ -1,3 +1,4 @@
+import copy
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -855,6 +856,51 @@ def test_an_operator_form_run_needs_publication_binding_and_acknowledgement(
         # The Builder's own link check answers first for an unbound workflow.
         assert change == "unbound"
     assert queued == []
+
+
+def test_a_new_output_pauses_a_section_until_an_admin_confirms_again(builder_workflow_service):
+    """The whole way of an update: an output is added to a workflow operators already use."""
+    from core.application.management.errors import ServiceForbiddenError
+    from core.application.registry.workflow_operator_form_checks import (
+        prepare_operator_settings_for_save,
+    )
+
+    service, fields, queued, workflow = builder_workflow_service
+    fields.append({"name": "month", "type": "string"})
+    workflow["enabled"] = True
+    _publish(workflow, menu_title="Stock")
+
+    def send() -> None:
+        request = _builder_request(inputs={"month": "2026-11-01"})
+        service.start_builder_workflow_run("stock-import", request, scope=_operator())
+
+    def save(**operator) -> list[str]:
+        """What a save on the workflow's page or by an assistant stores."""
+        final = copy.deepcopy(workflow)
+        final["settings"]["callable"]["expected_outputs"] = [{"name": "figures", "type": "object"}]
+        final["settings"]["operator"] |= operator
+        issues = prepare_operator_settings_for_save(
+            existing=workflow, final_payload=final, actor_id="admin-1"
+        )
+        workflow["settings"] = final["settings"]
+        return [issue.code for issue in issues]
+
+    send()
+    assert len(queued) == 1
+
+    assert save() == ["operator.effects_not_acknowledged"]
+    with pytest.raises(ServiceForbiddenError) as refused:
+        send()
+    reasons = [reason["code"] for reason in refused.value.payload["reasons"]]
+    assert reasons == ["operator.effects_not_acknowledged"]
+    assert len(queued) == 1
+
+    assert save(effects_acknowledged={"confirm": True}) == []
+    assert workflow["settings"]["operator"]["effects_acknowledged"]["by"] == "admin-1"
+    send()
+    assert len(queued) == 2
+    assert queued[1]["meta"]["entry_path"] == "manual_ui"
+    assert queued[1]["meta"]["submitted_by"] == {"id": "operator-7", "kind": "person"}
 
 
 def test_an_operator_runs_a_published_acknowledged_bound_workflow(builder_workflow_service):

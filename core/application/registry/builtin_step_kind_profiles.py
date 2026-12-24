@@ -699,7 +699,11 @@ _BUILTIN_STEP_KIND_PROFILES: tuple[dict[str, Any], ...] = (
                         "the same list read a moment before: a record that differs is left for the "
                         "next run, as a file that is still being written. as_of is when the "
                         "source was like that: a run that comes late then answers late: true and "
-                        "saves nothing. Pass every comparison to save_draft, also an empty one: "
+                        "saves nothing. source_version goes with as_of and names that state "
+                        "exactly, such as the full hash of a commit and not a tag: when another "
+                        "state with the same time was handled before, the answer is conflict: true, "
+                        "handled_version names that one, and save_draft saves nothing and returns "
+                        "the status conflict. Tell a person then. Pass every comparison to save_draft, also an empty one: "
                         "that is how a state becomes known. replace_waiting: true, with full_list: false, says that the "
                         "records are everything that differs from the published cards, so what else "
                         "waits in the draft was taken back and leaves it. save_draft "
@@ -784,6 +788,7 @@ _BUILTIN_STEP_KIND_PROFILES: tuple[dict[str, Any], ...] = (
                         "seen": {"type": ["string", "array"]},
                         "earlier": {"type": ["string", "array"]},
                         "as_of": {"type": "string"},
+                        "source_version": {"type": "string"},
                         "replace_waiting": {"type": "boolean"},
                         "comparison": {"type": ["string", "object"]},
                         "texts": {"type": ["string", "object"]},

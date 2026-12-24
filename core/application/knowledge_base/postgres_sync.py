@@ -12,7 +12,8 @@ _COLUMNS = """
 """
 #: Here a set stands as a record of its own: how new the source was when nothing in it had
 #: changed, so that no draft says it. The names of sets have no space at their start, so this
-#: is never one of them.
+#: is never one of them. Its time is in the place of the hash, and what names that state of the
+#: source is in the place of the set.
 _STATES = " as_of"
 
 
@@ -116,24 +117,31 @@ class SyncStorage(FileStorage):
             (base_id, workflow_id),
         )
 
-    def newest_sync(self, base_id: str, workflow_id: str, sync_set: str) -> str:
+    def newest_sync(self, base_id: str, workflow_id: str, sync_set: str) -> tuple[str, str]:
         rows = self._all(
             """
-            SELECT max(as_of) AS as_of FROM (
-                SELECT sync_jsonb ->> 'as_of' AS as_of FROM knowledge_drafts
+            SELECT as_of, version FROM (
+                SELECT sync_jsonb ->> 'as_of' AS as_of,
+                       coalesce(sync_jsonb ->> 'source_version', '') AS version
+                  FROM knowledge_drafts
                  WHERE base_id = %s AND sync_jsonb ->> 'workflow_id' = %s
                    AND sync_jsonb ->> 'set' = %s
                 UNION ALL
-                SELECT source_hash FROM knowledge_sync_records
+                SELECT source_hash, coalesce(rows_set, '') FROM knowledge_sync_records
                  WHERE base_id = %s AND workflow_id = %s AND sync_set = %s AND record_key = %s
             ) states
+             WHERE as_of <> ''
+             ORDER BY as_of DESC, version
+             LIMIT 1
             """,
             (base_id, workflow_id, sync_set, base_id, workflow_id, _STATES, sync_set),
         )
-        return str(rows[0]["as_of"] or "")
+        return (str(rows[0]["as_of"]), str(rows[0]["version"])) if rows else ("", "")
 
-    def put_newest_sync(self, base_id: str, workflow_id: str, sync_set: str, as_of: str) -> None:
-        records = [(sync_set, as_of, None, True, None)]
+    def put_newest_sync(
+        self, base_id: str, workflow_id: str, sync_set: str, as_of: str, version: str
+    ) -> None:
+        records = [(sync_set, as_of, None, True, version)]
         self.put_sync_records(base_id, workflow_id, _STATES, records)
 
 

@@ -668,6 +668,73 @@ describe("OperatorJobPage finished job", () => {
     expectReportRows(result);
   });
 
+  describe("a report with the same figures as data", () => {
+    const FIGURES = { month: "2026-11-01", rows: [{ tool: "Drills", count: 3 }], units: { count: "pieces" } };
+    const OUTPUTS = { figures: FIGURES, note: "Checked", tags: ["a", "b"], report: toolsReport };
+    type ResultSettings = NonNullable<OperatorSectionDetail["operator"]["settings"]>["result"];
+
+    async function renderResult(outputs: Record<string, unknown>, result: ResultSettings) {
+      const whole = finished();
+      const properties = { figures: { type: "object" }, note: { type: "string", title: "Note" }, tags: { type: "array", items: { type: "string" } }, report: REPORT_SCHEMA };
+      const section = { ...withForm, operator: { ...withForm.operator, settings: { published: true, result }, output_schema: { properties } } } as unknown as OperatorSectionDetail;
+      serveFinished({ ...whole, decision: null, job_values: { ...whole.job_values, outputs } }, section);
+      renderPage();
+      return screen.findByTestId("operator-job-outputs");
+    }
+    const names = (list: HTMLElement) => Array.from(list.children).map((row) => row.getAttribute("data-value"));
+
+    it("shows the report first and folds the data under it", async () => {
+      const view = await renderResult(OUTPUTS, { fields: {} });
+      expectReportRows(view);
+      expect(names(view)).toEqual(["report", "note", "tags"]);
+      expect(view).not.toHaveTextContent("2026-11-01");
+      const data = screen.getByTestId("operator-job-data");
+      expect(data).not.toHaveAttribute("open");
+      expect(view.compareDocumentPosition(data) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(names(screen.getByTestId("operator-job-data-values"))).toEqual(["figures"]);
+      expect(screen.getByText("Data of this result")).toBeVisible();
+      expect(screen.getByTestId("operator-job-data-values")).not.toBeVisible();
+      fireEvent.click(screen.getByText("Data of this result"));
+      expect(screen.getByTestId("operator-job-data-values")).toHaveTextContent("2026-11-01");
+    });
+
+    it("folds nothing without a report, whatever the output is called", async () => {
+      const view = await renderResult({ figures: FIGURES, note: "Checked" }, { fields: {} });
+      expect(names(view)).toEqual(["figures", "note"]);
+      expect(view).toHaveTextContent("2026-11-01");
+      expect(screen.queryByTestId("operator-job-data")).not.toBeInTheDocument();
+    });
+
+    it("keeps no empty part for data an administrator closed", async () => {
+      const view = await renderResult(OUTPUTS, { fields: { figures: { hidden: true } } });
+      expect(names(view)).toEqual(["report", "note", "tags"]);
+      expect(screen.queryByTestId("operator-job-data")).not.toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent("2026-11-01");
+    });
+
+    it("shows the data openly when the report is closed", async () => {
+      const view = await renderResult(OUTPUTS, { fields: { report: { hidden: true } } });
+      expect(names(view)).toEqual(["figures", "note", "tags"]);
+      expect(view).toHaveTextContent("2026-11-01");
+      expect(screen.queryByTestId("operator-job-data")).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["an order", { order: ["note", "figures", "report", "tags"], fields: {} }, ["note", "figures", "report", "tags"]],
+      ["a label", { fields: { figures: { label: "The figures" } } }, ["report", "figures", "note", "tags"]],
+    ])("keeps %s that an administrator chose", async (_name, settings, expected) => {
+      const view = await renderResult(OUTPUTS, settings as ResultSettings);
+      expect(names(view)).toEqual(expected);
+      expect(screen.queryByTestId("operator-job-data")).not.toBeInTheDocument();
+    });
+
+    it("folds an output that was added after the order was set", async () => {
+      const view = await renderResult(OUTPUTS, { order: ["note", "report", "tags"], fields: {} });
+      expect(names(view)).toEqual(["note", "report", "tags"]);
+      expect(names(screen.getByTestId("operator-job-data-values"))).toEqual(["figures"]);
+    });
+  });
+
   it("shows a report among the decided values of a review", async () => {
     const whole = finished();
     serveFinished({
