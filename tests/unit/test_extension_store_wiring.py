@@ -52,17 +52,6 @@ def test_project_store_with_extension_list_offers_the_trigger_an_extension_decla
     assert store.conn is not None
 
 
-class _RegistrationService:
-    def __init__(self, _bl: Any, **_: Any) -> None:
-        pass
-
-    def _registration_account_id(self, _registration: dict[str, Any]) -> str:
-        return "acc-1"
-
-    def _extension(self, extension_id: str, *, account_id: str) -> dict[str, Any]:
-        return {"extension_key": extension_id}
-
-
 def _registration() -> dict[str, Any]:
     return {
         "extension_id": "acme.telegram",
@@ -71,8 +60,7 @@ def _registration() -> dict[str, Any]:
     }
 
 
-def test_callback_dispatch_finds_the_connection_on_the_project_store(monkeypatch):
-    monkeypatch.setattr(callbacks, "ExtensionCallbackRegistrationService", _RegistrationService)
+def test_callback_dispatch_finds_the_connection_on_the_project_store():
     calls: list[dict[str, Any]] = []
 
     def get_project_connection(**kwargs: Any) -> dict[str, Any]:
@@ -93,7 +81,10 @@ def test_callback_dispatch_finds_the_connection_on_the_project_store(monkeypatch
             "enabled": True,
         }
     )
-    projects = SimpleNamespace(get_project_connection=get_project_connection)
+    projects = SimpleNamespace(
+        get_project=lambda project_id: {"id": project_id, "account_id": "acc-1"},
+        get_project_connection=get_project_connection,
+    )
     service = callbacks.ExtensionCallbackDispatchService(identity, connection_store=projects)
     extension = service.extension_for_registration(_registration())
     assert extension is not None
@@ -102,9 +93,9 @@ def test_callback_dispatch_finds_the_connection_on_the_project_store(monkeypatch
     assert calls[0]["connection_id"] == "conn-1"
 
 
-def test_callback_dispatch_without_a_connection_store_still_uses_its_own_store(monkeypatch):
-    monkeypatch.setattr(callbacks, "ExtensionCallbackRegistrationService", _RegistrationService)
+def test_callback_dispatch_without_a_connection_store_still_uses_its_own_store():
     identity = SimpleNamespace(
+        get_project=lambda project_id: {"id": project_id, "account_id": "acc-1"},
         get_extension_by_install_id=lambda *_a, **_k: {},
         get_project_connection=lambda **_k: {},
     )

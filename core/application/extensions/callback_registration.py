@@ -165,6 +165,50 @@ class ExtensionCallbackRegistrationService:
         )
         return extension
 
+    def extension_for_registration(self, registration: dict[str, Any]) -> dict[str, Any] | None:
+        """Resolve the active installation for a callback registration."""
+        extension_id = _normalize_text(registration.get("extension_id"))
+        account_id = self._registration_account_id(registration)
+        connection_id = _normalize_text(registration.get("connection_id"))
+        project_id = _normalize_text(registration.get("project_id"))
+        if not connection_id:
+            return self._extension(extension_id, account_id=account_id)
+        getter = getattr(self.project_repository, "get_project_connection", None)
+        loader = getattr(self.bl, "get_extension_by_install_id", None)
+        if not callable(getter) or not callable(loader):
+            return None
+        connection = _as_dict(
+            getter(
+                project_id=project_id,
+                connection_id=connection_id,
+                extension_id=extension_id,
+                enabled_only=True,
+            )
+        )
+        connection_account_id = _normalize_text(connection.get("account_id"))
+        install_id = _normalize_text(connection.get("extension_install_id"))
+        if (
+            not connection
+            or not bool(connection.get("enabled"))
+            or not install_id
+            or _normalize_text(connection.get("connection_id")) != connection_id
+            or _normalize_text(connection.get("project_id")) != project_id
+            or _normalize_text(connection.get("account_id")) != account_id
+            or _normalize_text(connection.get("extension_id")) != extension_id
+        ):
+            return None
+        exact = _as_dict(loader(install_id, account_id=account_id or None))
+        if (
+            _normalize_text(exact.get("install_id") or exact.get("extension_install_id"))
+            != install_id
+            or _extension_runtime_id(exact) != extension_id
+            or not bool(exact.get("enabled"))
+        ):
+            return None
+        exact["extension_install_id"] = install_id
+        exact["account_id"] = connection_account_id
+        return exact
+
     def _require_callback(
         self,
         extension_id: str,
@@ -630,11 +674,11 @@ class ExtensionCallbackRegistrationService:
 
         extension_id = _normalize_text(registration.get("extension_id"))
         project_id = _normalize_text(registration.get("project_id"))
-        extension = self._extension(
-            extension_id,
-            account_id=self._registration_account_id(registration),
-        )
+        connection_id = _normalize_text(registration.get("connection_id"))
+        extension = self.extension_for_registration(registration)
         if not extension:
+            if connection_id:
+                return {"ok": False, "error": "Callback setup connection is not available"}, 409
             return {"ok": False, "error": "Extension not found"}, 404
 
         input_payload: dict[str, Any] = {
@@ -665,7 +709,7 @@ class ExtensionCallbackRegistrationService:
             try:
                 resolved = resolve_operation_connection(
                     self.bl,
-                    connection_id=_normalize_text(registration.get("connection_id")),
+                    connection_id=connection_id,
                     project_id=project_id,
                     scope=scope,
                     extension=extension,
@@ -687,14 +731,14 @@ class ExtensionCallbackRegistrationService:
             action_id=_normalize_text(action_id),
             context={
                 "project_id": project_id,
-                "connection_id": _normalize_text(registration.get("connection_id")),
+                "connection_id": connection_id,
             },
             input_payload=input_payload,
             target=target,
             runtime_context={
                 "logger": self.bl,
                 "project_id": project_id,
-                "connection_id": _normalize_text(registration.get("connection_id")),
+                "connection_id": connection_id,
                 "source": "extension_callback_registration",
             },
             scope=scope,
@@ -705,7 +749,7 @@ class ExtensionCallbackRegistrationService:
             bl=self.bl,
             scope=scope,
             project_id=project_id,
-            connection_id=_normalize_text(registration.get("connection_id")) or None,
+            connection_id=connection_id or None,
         )
         if invocation.get("status") != "succeeded":
             return {
