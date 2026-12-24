@@ -184,11 +184,14 @@ class DraftReferences:
         for row in preflight["dependencies"]:
             if row["blocking"]:
                 metadata = row.get("metadata") or {}
+                # The row only says that the definition is invalid; its cause is beside it.
+                cause = metadata.get("message") if row["dependency_type"] == "workflow" else None
                 issues.append(
                     {
                         "code": metadata.get("code") or f"authoring.dependency_{row['status']}",
                         "path": (row.get("sources") or ["dependencies"])[0],
-                        "message": row.get("message")
+                        "message": cause
+                        or row.get("message")
                         or "Resolve this dependency to a permitted installed target.",
                         "severity": "error",
                         "blocking": True,

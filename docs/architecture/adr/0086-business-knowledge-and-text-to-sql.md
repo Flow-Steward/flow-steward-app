@@ -749,6 +749,11 @@ publishes them.
   leaves the draft, a late event with an older revision changes nothing, and a person's corrections stay.
   Of two commits with exactly the same time the first one handled stays, and a person is told about
   the other one (section 12).
+- A release that is installed again, also under another tag, moves only the time that is remembered:
+  the draft, its review and its corrections stay. Every end that knows the whole difference
+  remembers the time and the commit. A comparison that was incomplete or not read, another event,
+  and a revision older than the published one remember nothing: their time would silently stop a
+  release that nobody has looked at.
 - A change that touches no card and adds no table, model or operation creates no draft.
 - It reads the repository with a read-only token limited to chosen paths. Code goes only to
   the model selected in the workflow. Commit messages and code are data, not instructions.

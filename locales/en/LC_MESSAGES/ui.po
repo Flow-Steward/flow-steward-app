@@ -35167,11 +35167,26 @@ msgstr "Records seen in earlier parts"
 msgid "react.workflows.knowledge_seen_hint"
 msgstr "Only when a long source is read in parts."
 
+msgid "react.workflows.knowledge_source_version"
+msgstr "Which state of the source it was"
+
+msgid "react.workflows.knowledge_source_version_hint"
+msgstr "For a repository the full hash of the commit, not a tag: a tag can be moved. Of two states with the same time the first one stays."
+
+msgid "react.workflows.knowledge_state_missing"
+msgstr "The state of the source is missing"
+
 msgid "react.workflows.knowledge_sync_set"
 msgstr "Name of these records"
 
 msgid "react.workflows.knowledge_texts"
 msgstr "Texts a model wrote, by the key of the record"
+
+msgid "react.workflows.knowledge_time_and_state"
+msgstr "Fill in “When the source was like that” and “Which state of the source it was” together, or leave both empty. With only one of them the workflow cannot run."
+
+msgid "react.workflows.knowledge_time_missing"
+msgstr "The time of the source is missing"
 
 msgid "react.workflows.palette_desc_knowledge_base"
 msgstr "Search, read or update company knowledge."

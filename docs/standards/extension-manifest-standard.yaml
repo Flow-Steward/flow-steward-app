@@ -590,7 +590,8 @@ runtime:
     #          (artifacts.knowledge_bases, artifacts.knowledge_templates), and
     #          kind: content for a package without a program (ADR 0086). A bundle
     #          with either artifact declares runtime.compatibility.platform_min
-    #          1.14.0. Core 0.9.43 ships host 1.14.0.
+    #          1.14.0. The released Core 0.9.43 ships host 1.13.0 and
+    #          refuses such a bundle.
     # The settings panel also links to the extension's vendor.support_url (or
     # vendor.website_url) as "How to fill this in".
     # llm_provider:

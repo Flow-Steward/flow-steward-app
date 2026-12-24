@@ -1055,7 +1055,17 @@ override:
   was handled. Nothing is saved, and the waiting draft stays as it is. Tell a person about it with
   a condition on `conflict`. If the refused state is the right one, run it once more with a later
   time in `as_of`; a later state of the source is handled as usual.
-- `as_of` and `source_version` are given together, or neither of them.
+- `as_of` and `source_version` are given together, or neither of them. With only one of them the
+  workflow cannot be imported or saved while it is enabled, and an assistant's draft of it is
+  refused. A workflow that was enabled before stops at its first Compare step and changes nothing.
+- A state that is known already, in the draft or published, may come again with a later time, for
+  example when the same release is installed again. End that way with `save_draft` of its
+  comparison too, without `replace_waiting`: only the time moves, and the draft, its review and
+  the corrections in it stay as they are. A state from between the two times is then late.
+- Another run may save between `compare` and `save_draft`. So look at the `status` of every
+  `save_draft` for `late` and `conflict`, also where nothing was to be written.
+- A state that was handled before `source_version` existed is remembered with its time only. The
+  same time again is then a conflict with an empty `handled_version`, until a later time comes.
 - To read a long source in parts, compare each part with `full_list: false` and pass
   `seen` of the result before. After the last part compare an empty list with
   `full_list: true` and that `seen`.

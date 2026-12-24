@@ -276,6 +276,67 @@ def test_of_two_states_with_one_time_the_first_saved_stays(
     assert database.query(stored) == before
 
 
+@pytest.mark.parametrize("published", [False, True])
+@pytest.mark.parametrize("between", ["", "newer", "same time"])
+def test_a_state_seen_again_later_makes_one_in_between_late(
+    database, source: Source, published: bool, between: str
+) -> None:
+    """A at 10, A again at 12, B at 11. The second A writes nothing, only its time moves."""
+    source.run()
+    source.publishes = published
+    changes = {**source.compare, "full_list": False}
+
+    def run(version: str, hour: int, rows: list[dict], **more: object) -> Source:
+        one = Source(source.world, source.base)
+        time = {"as_of": f"2026-12-22T{hour}:00:00Z", "source_version": version}
+        one.compare, one.rows = {**changes, **time, **more}, rows
+        one.publishes = published
+        return one
+
+    def save(one: Source, compared: dict) -> dict:
+        state = {"changes": compared, "texts": one.describe(compared)}
+        given = {"comparison": "state.changes", "texts": "state.texts", **one.save}
+        return one.step("save_draft", state, **given)["result"]
+
+    stored = (
+        "SELECT d.id::text, d.status, d.revision, d.comment, "
+        "(d.sync_jsonb - 'as_of' - 'source_version')::text, c.card_id::text, c.fields_jsonb::text "
+        "FROM knowledge_drafts d LEFT JOIN knowledge_draft_cards c ON c.draft_id = d.id "
+        "ORDER BY 1, 6"
+    )
+    a_rows, whole = [hotel(1, price_eur=1)], {"replace_waiting": True}
+    first = run("commit-a", 10, a_rows, **whole)
+    assert first.run()["status"] == ("published" if published else "saved")
+    before = database.query(stored)
+
+    again = run("commit-a", 12, a_rows)
+    known = again.compared()["result"]
+    assert (known["to_write"], known["late"], known["conflict"]) == ([], False, False)
+    if between:
+        hour = 13 if between == "newer" else 12
+        other = run("commit-c", hour, [hotel(2, price_eur=2)], **whole)
+        other.publishes = False
+        assert save(other, other.compared()["result"])["status"] == "saved"
+        before = database.query(stored)
+        done = save(again, known)
+        expected = "late" if between == "newer" else "conflict"
+        assert (done["status"], done["handled_version"]) == (expected, "commit-c")
+        assert database.query(stored) == before
+        return
+    assert save(again, known)["status"] == ("nothing" if published else "saved")
+    assert database.query(stored) == before
+
+    late = run("commit-b", 11, [hotel(2, price_eur=2)], **whole)
+    assert late.compared()["result"]["late"] is True
+    assert save(late, late.compared()["result"])["status"] == "late"
+    # Once more with the same time: nothing moves.
+    repeated = again.compared()["result"]
+    assert (repeated["conflict"], repeated["handled_version"]) == (False, "commit-a")
+    save(again, repeated)
+    assert again.compared()["result"]["handled_version"] == "commit-a"
+    assert database.query(stored) == before
+
+
 def test_a_broken_source_leaves_one_draft(database, source: Source) -> None:
     source.run()
     kept, source.rows = source.rows, source.rows[:5]

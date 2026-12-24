@@ -815,6 +815,11 @@ _BUILTIN_STEP_KIND_PROFILES: tuple[dict[str, Any], ...] = (
                         "min_strength": {"type": ["number", "string"]},
                     },
                     "required": ["action", "base_ids", "result_target"],
+                    # The time alone cannot tell two states of a source apart.
+                    "dependentRequired": {
+                        "as_of": ["source_version"],
+                        "source_version": ["as_of"],
+                    },
                 }
             },
         },

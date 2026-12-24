@@ -35595,11 +35595,26 @@ msgstr "Ankstesnėse dalyse matyti įrašai"
 msgid "react.workflows.knowledge_seen_hint"
 msgstr "Tik kai ilgas šaltinis skaitomas dalimis."
 
+msgid "react.workflows.knowledge_source_version"
+msgstr "Kuri tai šaltinio būsena"
+
+msgid "react.workflows.knowledge_source_version_hint"
+msgstr "Saugyklai – visa įsipareigojimo (commit) maiša, o ne žyma: žymą galima perkelti. Iš dviejų to paties laiko būsenų lieka pirmoji."
+
+msgid "react.workflows.knowledge_state_missing"
+msgstr "Trūksta šaltinio būsenos"
+
 msgid "react.workflows.knowledge_sync_set"
 msgstr "Šių įrašų pavadinimas"
 
 msgid "react.workflows.knowledge_texts"
 msgstr "Modelio parašyti tekstai pagal įrašo raktą"
+
+msgid "react.workflows.knowledge_time_and_state"
+msgstr "Užpildykite „Kada šaltinis buvo toks“ ir „Kuri tai šaltinio būsena“ kartu arba abu palikite tuščius. Užpildžius tik vieną, darbo eigos paleisti negalima."
+
+msgid "react.workflows.knowledge_time_missing"
+msgstr "Trūksta šaltinio laiko"
 
 msgid "react.workflows.palette_desc_knowledge_base"
 msgstr "Ieškoti įmonės žiniose, jas skaityti ar atnaujinti."

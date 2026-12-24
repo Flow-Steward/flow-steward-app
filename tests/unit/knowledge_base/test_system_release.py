@@ -620,3 +620,86 @@ def test_the_same_commit_again_later_makes_an_event_in_between_late(shop: Shop) 
 
     between = {"as_of": "2026-11-22T11:00:00Z", "source_version": "commit-3"}
     assert shop.compare(shop.release("v3"), **between)["late"]
+
+
+_AT = "2026-11-22T{}:00:00Z".format
+_WHOLE = {"replace_waiting": True}
+
+
+def _again(shop: Shop, revision: str, hour: str, commit: str, **compared: object) -> dict:
+    """The end of a run that found its release in the draft or published: it saves the
+    comparison of the release alone, so that only its time is remembered."""
+    state = {"as_of": _AT(hour), "source_version": commit}
+    known = compared or shop.compare(shop.release(revision), **state)
+    assert known["to_write"] == [], "the workflow would ask a model"
+    return shop.step("save_draft", {"changes": known}, comparison="state.changes")
+
+
+@pytest.mark.parametrize("tag", ["v2", "v2-stable"])
+@pytest.mark.parametrize("review", ["open", "submitted", "returned"])
+def test_a_release_installed_again_moves_only_the_time(shop: Shop, review: str, tag: str) -> None:
+    of = _version_step(shop, ORDER, "v2", "commit-a")
+    saved = shop.save(*of["cards"], **of["more"], **_WHOLE)
+    draft_id, session, revision = saved["draft_id"], shop.world.session, saved["revision"]
+    _by_hand(shop, draft_id, ORDER, title="Corrected by a person")
+    drafts = shop.world.storage.t["drafts"]
+    revision = drafts[draft_id]["revision"]
+    if review != "open":
+        submit_draft(session, ADMIN, shop.base, draft_id, expected_revision=revision)
+    if review == "returned":
+        drafts[draft_id] |= {"status": "returned", "comment": "Say what the table is for"}
+    before, cards = _stored(shop, draft_id)
+    assert before["status"] == review
+
+    done = _again(shop, tag, "12", "commit-a")
+    after, now = _stored(shop, draft_id)
+    assert (done["status"], done["revision"], done["taken_back"]) == ("saved", revision, [])
+    moved = {"as_of": "2026-11-22T12:00:00.000000+00:00", "source_version": "commit-a"}
+    assert after == {**before, "sync_jsonb": {**before["sync_jsonb"], **moved}}
+    assert now == cards
+
+    # The release in between that comes only now is late, and the repeat changes nothing.
+    late = {"as_of": _AT("11"), "source_version": "commit-b"}
+    assert shop.compare(shop.release("v3"), **late)["late"]
+    change = _card(shop, CUSTOMER, stored_in="Table customers2")
+    assert shop.save(change, shop.release("v3"), **late, **_WHOLE)["status"] == "late"
+    assert _again(shop, tag, "12", "commit-a")["revision"] == revision
+    assert _stored(shop, draft_id) == (after, cards)
+
+
+def test_a_published_release_installed_again_moves_the_time(shop: Shop) -> None:
+    of = _version_step(shop, ORDER, "v2", "commit-a")
+    saved = shop.save(*of["cards"], **of["more"], **_WHOLE)
+    publish(shop.world.session, ADMIN, shop.base, saved["draft_id"], saved["revision"])
+    done = _again(shop, "v2-stable", "12", "commit-a")
+    assert (done["status"], done["draft_id"]) == ("nothing", "")
+    late = {"as_of": _AT("11"), "source_version": "commit-b"}
+    assert shop.compare(shop.release("v3"), **late)["late"]
+    assert _again(shop, "v2", "12", "commit-a")["status"] == "nothing"
+    same_time = {"as_of": _AT("12"), "source_version": "commit-b"}
+    refused = shop.compare(shop.release("v3"), **same_time)
+    assert (refused["conflict"], refused["handled_version"]) == (True, "commit-a")
+    assert review_queue(shop.world.session, ADMIN) == []
+
+
+@pytest.mark.parametrize("hour, answer", [("13", "late"), ("12", "conflict")])
+@pytest.mark.parametrize("published", [False, True])
+def test_the_save_of_a_known_release_sees_what_came_in_between(
+    shop: Shop, hour: str, answer: str, published: bool
+) -> None:
+    of = _version_step(shop, ORDER, "v2", "commit-a")
+    saved = shop.save(*of["cards"], **of["more"], **_WHOLE)
+    if published:
+        publish(shop.world.session, ADMIN, shop.base, saved["draft_id"], saved["revision"])
+    state = {"as_of": _AT("12"), "source_version": "commit-a"}
+    known = shop.compare(shop.release("v2"), **state)
+    assert (known["to_write"], known["late"], known["conflict"]) == ([], False, False)
+    # Another run saves between the comparison and the save.
+    change = _card(shop, CUSTOMER, stored_in="Table customers2")
+    newer = {"as_of": _AT(hour), "source_version": "commit-c"}
+    other = shop.save(change, shop.release("v4"), **newer, **_WHOLE)
+    before = _stored(shop, other["draft_id"])
+
+    done = _again(shop, "v2", "12", "commit-a", **known)
+    assert (done["status"], done["handled_version"], done["draft_id"]) == (answer, "commit-c", "")
+    assert _stored(shop, other["draft_id"]) == before

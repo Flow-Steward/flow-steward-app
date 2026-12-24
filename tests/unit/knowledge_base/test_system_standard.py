@@ -359,7 +359,7 @@ def _structure(value: Any) -> Any:
 def test_the_structure_of_v1_is_frozen() -> None:
     """Descriptions that follow v1 are in the knowledge bases and repositories of companies.
 
-    When this fails: once Flow Steward 0.9.43 is released, leave v1.yaml alone and write the
+    When this fails: once a released Flow Steward has this file, leave v1.yaml alone and write the
     change as v2.yaml ("A New Version" in docs/standards/system-knowledge-standard.md). Before
     that first release, change the fixture on purpose and in the same commit, and raise the
     version of the Developer plugin, because its earlier copy checks by the earlier fields.

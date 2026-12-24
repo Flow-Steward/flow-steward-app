@@ -33,8 +33,8 @@ function setUpStep(initial: Record<string, unknown>, bases: object[] = [reads, u
     };
     return <KnowledgeBaseStepSetup ctx={ctx} inputClass="" />;
   }
-  render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Harness /></QueryClientProvider></MemoryRouter>);
-  return saved;
+  const { unmount } = render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Harness /></QueryClientProvider></MemoryRouter>);
+  return Object.assign(saved, { close: unmount });
 }
 
 describe("the knowledge base step", () => {
@@ -77,10 +77,34 @@ describe("the knowledge base step", () => {
     const missing = await screen.findByRole("combobox", { name: "What a missing record means" });
     expect(missing).toHaveTextContent("These are all changes since the publication");
     fireEvent.change(screen.getByLabelText(/When the source was like that/), { target: { value: "state.released_at" } });
-    expect(saved).toHaveBeenLastCalledWith(expect.objectContaining({ as_of: "state.released_at", replace_waiting: true }));
+    fireEvent.change(screen.getByLabelText(/Which state of the source it was/), { target: { value: "state.commit" } });
+    expect(saved).toHaveBeenLastCalledWith(expect.objectContaining({ as_of: "state.released_at", source_version: "state.commit", replace_waiting: true }));
     fireEvent.click(missing);
     fireEvent.click(await screen.findByRole("option", { name: /This is the full list/ }));
     expect(saved).toHaveBeenLastCalledWith(expect.objectContaining({ full_list: true, replace_waiting: false }));
+  });
+
+  it("keeps the time and the state of the source together", async () => {
+    const compare = { action: "compare", base_ids: ["u1"], records: "state.rows", full_list: false };
+    const saved = setUpStep(compare);
+    const time = await screen.findByLabelText(/When the source was like that/);
+    const state = () => screen.getByLabelText(/Which state of the source it was/);
+    expect(screen.queryByText(/is missing/)).not.toBeInTheDocument();
+    fireEvent.change(time, { target: { value: "state.released_at" } });
+    expect(screen.getByText("The state of the source is missing")).toBeInTheDocument();
+    fireEvent.change(state(), { target: { value: "state.commit" } });
+    expect(screen.queryByText(/is missing/)).not.toBeInTheDocument();
+    fireEvent.change(time, { target: { value: "" } });
+    expect(screen.getByText("The time of the source is missing")).toBeInTheDocument();
+    fireEvent.change(time, { target: { value: "state.released_at" } });
+
+    // Saved and opened again.
+    const stored = JSON.parse(JSON.stringify(saved.mock.lastCall?.[0])) as Record<string, unknown>;
+    saved.close();
+    setUpStep(stored);
+    await waitFor(() => expect(screen.getByLabelText(/When the source was like that/)).toHaveValue("state.released_at"));
+    expect(state()).toHaveValue("state.commit");
+    expect(screen.queryByText(/is missing/)).not.toBeInTheDocument();
   });
 
   it("takes the result of a comparison in the place of rows", async () => {

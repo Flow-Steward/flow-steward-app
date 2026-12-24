@@ -54,6 +54,10 @@ export function KnowledgeBaseStepSetup({ ctx, inputClass }: Readonly<{ ctx: Work
   const uses = closed.length ? usesOfResult(ctx.workflowStepRows, ctx.workflowInterfaceOutputsDraft, stepKindConfig.result_target) : null;
   const kinds = useQuery({ queryKey: ["knowledge", "relation-kinds"], queryFn: fetchRelationKinds, enabled: action === "save_links" });
 
+  // The time alone cannot tell two states apart, so a run needs both or neither.
+  const withTime = Boolean(textOrEmpty(stepKindConfig.as_of).trim());
+  const withState = Boolean(textOrEmpty(stepKindConfig.source_version).trim());
+
   const variable = (field: string, label: string, placeholder: string, options: { required?: boolean; hint?: string } = {}) => (
     <label className="block text-xs text-[var(--fs-text-secondary)]" key={field}>
       {options.required ? <RequiredLabel>{label}</RequiredLabel> : <OptionalLabel>{label}</OptionalLabel>}
@@ -225,7 +229,15 @@ export function KnowledgeBaseStepSetup({ ctx, inputClass }: Readonly<{ ctx: Work
             />
           </div>
           {variable("earlier", t("react.workflows.knowledge_earlier", "The same list, read a moment before"), "state.first_look.files", { hint: t("react.workflows.knowledge_earlier_hint", "For a folder: a file that changed in between is still being written and waits for the next run.") })}
-          {variable("as_of", t("react.workflows.knowledge_as_of", "When the source was like that"), "state.inputs.released_at", { hint: t("react.workflows.knowledge_as_of_hint", "A date and time. A run that comes late then does not undo a newer state.") })}
+          <div className="grid gap-2 sm:grid-cols-2">
+            {variable("as_of", t("react.workflows.knowledge_as_of", "When the source was like that"), "state.inputs.released_at", { hint: t("react.workflows.knowledge_as_of_hint", "A date and time. A run that comes late then does not undo a newer state.") })}
+            {variable("source_version", t("react.workflows.knowledge_source_version", "Which state of the source it was"), "state.commit", { hint: t("react.workflows.knowledge_source_version_hint", "For a repository the full hash of the commit, not a tag: a tag can be moved. Of two states with the same time the first one stays.") })}
+          </div>
+          {withTime !== withState ? (
+            <DsAlert title={withTime ? t("react.workflows.knowledge_state_missing", "The state of the source is missing") : t("react.workflows.knowledge_time_missing", "The time of the source is missing")} tone="warning">
+              <p>{t("react.workflows.knowledge_time_and_state", "Fill in “When the source was like that” and “Which state of the source it was” together, or leave both empty. With only one of them the workflow cannot run.")}</p>
+            </DsAlert>
+          ) : null}
           {variable("seen", t("react.workflows.knowledge_seen", "Records seen in earlier parts"), "state.changes.seen", { hint: t("react.workflows.knowledge_seen_hint", "Only when a long source is read in parts.") })}
         </>
       ) : null}

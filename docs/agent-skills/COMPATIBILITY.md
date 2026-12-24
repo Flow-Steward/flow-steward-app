@@ -48,13 +48,17 @@ for clients that have both. The Operator offline workflow converter also needs
 a terminal, Python and file access; skill discovery alone does not establish
 that a cloud client can run it.
 
-The Developer skill `flow-steward-describe-system`, new in 1.1.0, needs file access
+The Developer skill `flow-steward-describe-system`, new in 1.1.1, needs file access
 and Python, but no Git, Docker or Flow Steward checkout. The client checks recorded
 below were made with Developer 1.0.0 and do not cover it. The Operator skill
 `flow-steward-company-knowledge`, new in 1.4.0, needs only the MCP connection.
 `flow-steward-load-knowledge`, also new in 1.4.0, needs a client that reads the files and
 runs a program over them. It sends a large file itself with a terminal, or in ChatGPT, which
 passes files to tools; in other clients the user drops the prepared file into Flow Steward.
+
+These three skills work with company knowledge. An installation has it when its menu shows
+**Company knowledge**; its MCP connection then offers the `knowledge_*` tools. Flow Steward
+0.9.43 and earlier do not have it.
 
 ## Clients
 
