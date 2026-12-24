@@ -130,6 +130,10 @@ def portable_manifest(sources: dict[str, Any], package: str) -> dict[str, Any]:
                     "longDescription": spec["long_description"],
                     "developerName": sources["author"]["name"],
                     "category": spec["category"],
+                    "websiteURL": sources["homepage"],
+                    "supportURL": sources["support_url"],
+                    "privacyPolicyURL": sources["privacy_policy_url"],
+                    "termsOfServiceURL": sources["terms_of_service_url"],
                     "logo": icon,
                     "composerIcon": icon,
                 }
@@ -168,7 +172,10 @@ def _claude_mcp(connection: dict[str, Any]) -> dict[str, Any]:
 
 
 def claude_manifest(sources: dict[str, Any], package: str) -> dict[str, Any]:
-    """`.claude-plugin/plugin.json`; Operator asks for its MCP address and token at install."""
+    """`.claude-plugin/plugin.json` with the directory listing links.
+
+    Operator asks for its MCP address and token at install.
+    """
     spec = sources["packages"][package]
     common = _common(sources, package)
     manifest: dict[str, Any] = {
@@ -176,6 +183,10 @@ def claude_manifest(sources: dict[str, Any], package: str) -> dict[str, Any]:
         "displayName": spec["display_name"],
         **common,
         "icon": f"./{PACKAGE_ICON.as_posix()}",
+        "documentationUrl": spec["documentation_url"],
+        "supportUrl": sources["support_url"],
+        "privacyPolicyUrl": sources["privacy_policy_url"],
+        "termsOfServiceUrl": sources["terms_of_service_url"],
     }
     if "mcp_connection" in spec:
         manifest.update(_claude_mcp(spec["mcp_connection"]))

@@ -1,14 +1,21 @@
 # Data handling statement
 
-Applies to `flow-steward-operator` and `flow-steward-developer` 1.0.0. Use this
+Applies to `flow-steward-operator` 1.1.1 and `flow-steward-developer` 1.0.2. Use this
 text for the catalogs' data handling questions and keep it in step with the
 packages.
 
 ## What the packages are
 
 Each package is Markdown instructions (skills), manifests and an icon. Neither
-package contains executables, scripts, hooks, MCP server code, telemetry, an
-address, a token or any other credential. Neither package stores data.
+package contains hooks, MCP server code, telemetry, an address, a token or any
+other credential. Neither package stores data.
+
+Operator's `flow-steward-migrate-workflow` skill also has Python scripts and
+example workflows. The scripts convert and check workflow files on the user's
+computer and send nothing over the network; one of them tests the examples
+against a Flow Steward checkout with network connections blocked. The agent
+runs them only when the user asks to migrate a workflow. Developer has no
+scripts.
 
 ## Operator
 
@@ -52,6 +59,6 @@ address, a token or any other credential. Neither package stores data.
 | Does it send data to services other than its declared connectors? | No service of its own. On the user's explicit request the agent uses the user's GitHub tools to post to the public Flow Steward repositories named above. |
 | How long does it keep data? | It keeps nothing. The Claude plugin's stored token is deleted when the plugin is uninstalled. |
 | Is it intended for people under 18? | No. It is intended for people who operate or develop a Flow Steward installation. |
-| Security contact | `security@flow-steward.org`, as `SECURITY.md` in the repository says. |
-| Privacy policy | `TODO(owner): privacy policy URL` |
-| Support | `TODO(owner): support URL` |
+| Security contact | `TODO(owner): security contact`, see [README.md](README.md) |
+| Privacy policy | https://flowsteward.org/privacy-policy/ |
+| Support | https://github.com/Flow-Steward/flow-steward-app/issues |

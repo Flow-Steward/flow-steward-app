@@ -2,8 +2,8 @@
 
 Which AI clients can use the **Flow Steward Operator** (`flow-steward-operator`)
 and **Flow Steward Developer** (`flow-steward-developer`) packages, in which
-format, with which setup and limits. Operator package version 1.0.2; Developer
-package version 1.0.0. Client documentation checked on 2026-10-31.
+format, with which setup and limits. Operator package version 1.1.1; Developer
+package version 1.0.2. Client documentation checked on 2026-10-31.
 
 Every setup connects to **your own** Flow Steward installation. No released
 package contains an address, a token or a demonstration server, and no catalog
@@ -67,7 +67,7 @@ Developer 1.0.0: `claude plugin validate` on both packages and the marketplace;
 marketplace add, install, `details` (skill inventory), an update exercise,
 uninstall and marketplace removal; session load of both release zips. The update
 exercise preceded the addition of the migration skill and does not verify the
-current Operator 1.0.1 package or its four-skill inventory. For
+current Operator 1.1.1 package or its four-skill inventory. For
 Operator: install without options leaves the MCP server out and prints a
 reminder; with options set, the server connected to a local MCP probe at the
 configured address and sent the configured token as `Bearer`; the token stayed

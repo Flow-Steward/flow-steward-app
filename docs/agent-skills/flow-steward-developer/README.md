@@ -1,5 +1,11 @@
 # Flow Steward Developer
 
+[Flow Steward](https://flowsteward.org/) is a self-hosted, open-source platform
+for AI workflow automation with visual workflows, human approvals, extensions
+and MCP. See the
+[extension documentation](https://docs.flowsteward.org/docs/developer/extensions)
+and the [published extensions](https://flowsteward.org/extensions/).
+
 Agent skills for developers who build Flow Steward extensions or change the
 core repository. They work from a terminal with the existing Flow Steward CLI,
 the extension SDK, Git and Docker. They need no Flow Steward MCP connection and
@@ -142,6 +148,23 @@ the project equivalents). Do not install the same skill both ways.
 Then, for example: "Create an extension that reads orders from our ERP",
 "Publish version 1.2.0 of this extension to the catalog" or "Fix issue 123 and
 open a pull request".
+
+## Data and privacy
+
+The package holds instructions only: no telemetry, scripts, hooks, address or
+token, and it stores no data. The agent reads your local checkout and extension
+folders and the output of the tools it runs, and this becomes part of your
+conversation with your AI client. Branches, pull requests, releases and catalog
+entries go to GitHub only when you ask. The full statement is in
+[data handling](https://github.com/Flow-Steward/flow-steward-app/blob/main/docs/agent-skills/publishing/data-handling.md).
+
+## Links
+
+- Website: [flowsteward.org](https://flowsteward.org/)
+- Documentation: [extensions](https://docs.flowsteward.org/docs/developer/extensions)
+- Support: [GitHub issues](https://github.com/Flow-Steward/flow-steward-app/issues)
+- [Privacy policy](https://flowsteward.org/privacy-policy/) and
+  [terms](https://flowsteward.org/terms-and-conditions/)
 
 ## Source
 

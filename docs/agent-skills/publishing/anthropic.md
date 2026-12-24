@@ -6,8 +6,9 @@ A listing serves chat, Cowork and Claude's terminal and IDE clients; each
 surface loads the parts it supports (see [COMPATIBILITY.md](../COMPATIBILITY.md)).
 
 The Flow Steward MCP server is **not** submitted as an MCP connector: every
-installation has its own address, and a connector listing for arbitrary
-customer domains is not offered. The Operator plugin asks each user for their
+installation has its own address, and a listing whose address differs per
+customer can be published only with Anthropic's **Verified** label, which cannot
+be applied for. The Operator plugin asks each user for their
 own address and token instead.
 
 ## Source step
@@ -30,13 +31,10 @@ both are generated from `docs/agent-skills/packages.json`:
 | Description | `description` in `packages.json` | `description` in `packages.json` |
 | `license` | `Apache-2.0` | `Apache-2.0` |
 | `icon` | the package icon (generated from the product favicon) | same |
-| `supportUrl`, `privacyPolicyUrl`, `termsOfServiceUrl`, `documentationUrl` | `TODO(owner)`, see [README.md](README.md) | same |
+| `homepage` (shown as "Developer website"), `documentationUrl`, `supportUrl`, `privacyPolicyUrl`, `termsOfServiceUrl` | from `packages.json` | from `packages.json` |
 
-Before the first submission, add the owner's URLs as directory listing fields:
-extend `claude_manifest` in `infra/tooling/agent-skills/sync_packages.py` and
-`packages.json` with them, regenerate and commit. `claude plugin validate` before version
-2.1.281 reports these fields, and `icon`, as unknown-field warnings; the
-plugins still load.
+`claude plugin validate` before version 2.1.281 reports the URL fields other
+than `homepage`, and `icon`, as unknown-field warnings; the plugins still load.
 
 ## Data handling and compliance steps
 
@@ -45,8 +43,13 @@ Answer from [data-handling.md](data-handling.md). Contact email:
 
 ## Review notes
 
-- The plugins contain only skills, manifests, an icon and a README: no hooks,
-  scripts, executables, bundled MCP server code or package launchers.
+- The plugins contain skills, manifests, an icon and a README: no hooks,
+  bundled MCP server code or package launchers. Developer has no scripts.
+- Operator's `flow-steward-migrate-workflow` skill has Python scripts that
+  convert and check workflow files offline; the agent runs them only for that
+  task. Its example `fixtures.json` (about 360 KiB of synthetic test data) is
+  over the directory's 256 KiB file limit, so expect the version to be held for
+  a reviewer.
 - Operator declares one remote MCP server whose URL is the user option
   `${user_config.mcp_url}` and whose `Authorization` header uses the sensitive
   option `${user_config.mcp_token}`. There is no fixed endpoint: Flow Steward is

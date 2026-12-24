@@ -25,17 +25,19 @@ and the GitHub Release archives are not blocked.
 
 | Input | Needed by | Placeholder |
 | --- | --- | --- |
-| Privacy policy URL (HTTPS) | Anthropic (`privacyPolicyUrl`), OpenAI (`privacyPolicyURL`), Cursor listing | `TODO(owner): privacy policy URL` |
-| Support URL or contact | Anthropic (`supportUrl`), OpenAI (`supportURL`), Cursor listing | `TODO(owner): support URL` (proposed: `https://github.com/Flow-Steward/flow-steward-app/issues`) |
-| Terms of service URL | OpenAI (`termsOfServiceURL`), Anthropic (`termsOfServiceUrl`, optional) | `TODO(owner): terms of service URL` |
 | Contact email for review correspondence | Anthropic compliance step, OpenAI review mail | `TODO(owner): publisher contact email` |
 | Anthropic publisher: claude.ai organization on a plan that can submit, a role that can submit, GitHub account with push access to `Flow-Steward/flow-steward-app` connected in that organization | Anthropic | `TODO(owner): Anthropic publisher account` |
 | OpenAI publisher: organization owner or a member with Apps Management Write, completed business verification | OpenAI | `TODO(owner): OpenAI publisher account` |
 | Cursor: a public publication repository under `Flow-Steward` and an account to submit it | Cursor | `TODO(owner): Cursor publication repository` |
+| Confirmed security contact, the same in `SECURITY.md` and the catalog forms | Anthropic and OpenAI data questions | `TODO(owner): security contact` |
 
-When a URL is known, add it to `packages.json` only if the generator gains a
-field for it; until then enter it in the catalog form. Do not put a placeholder
-URL into a shipped manifest.
+## Listing links
+
+The website, documentation, support, privacy and terms links are in
+`packages.json` and rendered into the manifests. Anthropic's directory shows
+`homepage` as "Developer website", so it is the product site, not GitHub;
+OpenAI reads `websiteURL` instead and ignores `homepage`. Keep a placeholder
+URL out of a shipped manifest.
 
 ## Release the archives with a Flow Steward release
 
