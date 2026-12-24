@@ -4,7 +4,7 @@
 
 No vulnerability acceptances are currently configured.
 
-The isolated audit scanner uses `semgrep==1.183.0+fs.1`, built from verified
+The isolated audit scanner uses `semgrep==1.183.0+fs.2`, built from verified
 upstream code with corrected dependency requirements (ADR 0049). MCP and
 OpenTelemetry are audited at their actual installed, patched versions. The
 unchanged Semgrep code is audited as upstream 1.183.0 after provenance checks.

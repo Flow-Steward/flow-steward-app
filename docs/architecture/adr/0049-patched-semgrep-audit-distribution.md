@@ -45,3 +45,12 @@ set. Its scope is limited to the disposable audit image. No vulnerability
 acceptance or product dependency override is introduced. Remove the patch when
 an upstream Semgrep release permits the fixed dependency set; an upstream version
 change requires renewed artifact hashes and compatibility validation.
+
+## Amendment (2026-12-24)
+
+Rebuild the same verified Semgrep wheel as `1.183.0+fs.2`, with
+`wcmatch==13.0` to address [GHSA-5fhc-4v76-7q52]. Semgrep still declares
+`wcmatch~=8.3` upstream. The scanner inventory checks the exact version
+reported by PyPI, and the distribution retains the original executable bytes.
+
+[GHSA-5fhc-4v76-7q52]: https://github.com/advisories/GHSA-5fhc-4v76-7q52
