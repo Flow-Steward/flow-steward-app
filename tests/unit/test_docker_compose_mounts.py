@@ -853,7 +853,7 @@ def test_audit_stage_uses_compatible_semgrep_and_verifies_the_cli() -> None:
 
     assert "semgrep==" not in audit_requirements
     assert "setuptools==84.1.0" in semgrep_requirements
-    assert "semgrep==1.183.0+fs.1" in semgrep_requirements
+    assert "semgrep==1.183.0+fs.2" in semgrep_requirements
     assert "COPY requirements-cli.lock ." in audit_body
     assert "pip install --no-cache-dir --require-hashes -r requirements-cli.lock" in audit_body
     assert "pip install --no-cache-dir -r requirements-audit.txt" in audit_body
