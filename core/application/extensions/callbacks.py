@@ -38,7 +38,6 @@ from core.application.extensions.callback_contract import (
     _as_dict,
     _base_url_from_request,
     _callback_auth,
-    _extension_runtime_id,
     _normalize_text,
 )
 from core.application.extensions.callback_contract import (
@@ -405,54 +404,9 @@ class ExtensionCallbackDispatchService:
         return CallbackAuthenticationResult(True, 200, "")
 
     def extension_for_registration(self, registration: dict[str, Any]) -> dict[str, Any] | None:
-        extension_id = _normalize_text(registration.get("extension_id"))
-        registration_service = ExtensionCallbackRegistrationService(
+        return ExtensionCallbackRegistrationService(
             self.bl, project_repository=self.connection_store
-        )
-        account_id = registration_service._registration_account_id(registration)
-        extension = registration_service._extension(
-            extension_id,
-            account_id=account_id,
-        )
-        connection_id = _normalize_text(registration.get("connection_id"))
-        project_id = _normalize_text(registration.get("project_id"))
-        if not connection_id:
-            return extension
-        getter = getattr(self.connection_store, "get_project_connection", None)
-        loader = getattr(self.bl, "get_extension_by_install_id", None)
-        if not callable(getter) or not callable(loader):
-            return None
-        connection = _as_dict(
-            getter(
-                project_id=project_id,
-                connection_id=connection_id,
-                extension_id=extension_id,
-                enabled_only=True,
-            )
-        )
-        connection_account_id = _normalize_text(connection.get("account_id"))
-        install_id = _normalize_text(connection.get("extension_install_id"))
-        if (
-            not connection
-            or not bool(connection.get("enabled"))
-            or not install_id
-            or _normalize_text(connection.get("connection_id")) != connection_id
-            or _normalize_text(connection.get("project_id")) != project_id
-            or _normalize_text(connection.get("account_id")) != account_id
-            or _normalize_text(connection.get("extension_id")) != extension_id
-        ):
-            return None
-        exact = _as_dict(loader(install_id, account_id=account_id or None))
-        if (
-            _normalize_text(exact.get("install_id") or exact.get("extension_install_id"))
-            != install_id
-            or _extension_runtime_id(exact) != extension_id
-            or not bool(exact.get("enabled"))
-        ):
-            return None
-        exact["extension_install_id"] = install_id
-        exact["account_id"] = connection_account_id
-        return exact
+        ).extension_for_registration(registration)
 
     def _provider_runtime_payload(self, registration: dict[str, Any]) -> dict[str, Any]:
         return ExtensionCallbackRegistrationService(
