@@ -1,12 +1,12 @@
 {
   "name": "flow-steward-operator",
   "displayName": "Flow Steward Operator",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Build, run and manage Flow Steward automations through your Flow Steward MCP connection: workflows, agents and skills, runs, approvals and operational reports. Also reports issues and shares workflow templates.",
   "author": {
     "name": "Flow Steward"
   },
-  "homepage": "https://github.com/Flow-Steward/flow-steward-app/tree/main/docs/agent-skills",
+  "homepage": "https://flowsteward.org/",
   "repository": "https://github.com/Flow-Steward/flow-steward-app",
   "license": "Apache-2.0",
   "keywords": [
@@ -16,6 +16,10 @@
     "mcp"
   ],
   "icon": "./assets/icon.svg",
+  "documentationUrl": "https://docs.flowsteward.org/docs/user/connect-an-ai-client",
+  "supportUrl": "https://github.com/Flow-Steward/flow-steward-app/issues",
+  "privacyPolicyUrl": "https://flowsteward.org/privacy-policy/",
+  "termsOfServiceUrl": "https://flowsteward.org/terms-and-conditions/",
   "userConfig": {
     "mcp_url": {
       "type": "string",

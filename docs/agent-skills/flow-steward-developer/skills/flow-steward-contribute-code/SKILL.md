@@ -16,7 +16,7 @@ The repository's own rules win over this skill. Read, in this order:
 `docs/standards/testing-standard.md`, then the standard for the area you touch
 (`architecture-standard.md`, `backend-python-standard.md`,
 `frontend-standard.md`, `security-standard.md`, `configuration-standard.md`).
-Security vulnerabilities go privately to `security@flow-steward.org`
+Security vulnerabilities go privately to `security@flowsteward.org`
 (`SECURITY.md`), never to a public issue or pull request.
 
 This work needs a terminal with Git and Docker, a full clone of the

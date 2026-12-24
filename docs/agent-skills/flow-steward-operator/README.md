@@ -1,5 +1,11 @@
 # Flow Steward Operator
 
+[Flow Steward](https://flowsteward.org/) is a self-hosted, open-source platform
+for AI workflow automation with visual workflows, human approvals, extensions
+and MCP. New to it?
+[Install it](https://flowsteward.org/#quick-start) first, then
+[connect your AI client](https://docs.flowsteward.org/docs/user/connect-an-ai-client).
+
 Agent skills for people who build and run automations in Flow Steward through
 an AI agent. The agent works through your Flow Steward MCP connection; it needs
 no source checkout. Offline workflow conversion additionally needs a terminal and Python.
@@ -165,6 +171,26 @@ its `references/` folder. Do not install the same skill both ways.
 Then, for example: "Build a workflow that summarises new support emails every
 morning", "Why did last night's run of the stock import fail?", "Show pending
 approvals for this project" or "Report this error as a Flow Steward bug".
+
+## Data and privacy
+
+The package has no telemetry, no hooks and no address of ours, and stores no
+data. The agent reads what your own installation returns through the MCP address
+you enter, within your token's permissions, and it becomes part of your
+conversation with your AI client. Bug reports and workflow templates go to
+public GitHub repositories only when you ask and after you approve the text.
+The migration skill includes Python scripts that convert and check workflow
+files on your computer; the agent runs them only for that task, and they send
+nothing over the network. The full statement is in
+[data handling](https://github.com/Flow-Steward/flow-steward-app/blob/main/docs/agent-skills/publishing/data-handling.md).
+
+## Links
+
+- Website: [flowsteward.org](https://flowsteward.org/)
+- Documentation: [connect an AI client](https://docs.flowsteward.org/docs/user/connect-an-ai-client)
+- Support: [GitHub issues](https://github.com/Flow-Steward/flow-steward-app/issues)
+- [Privacy policy](https://flowsteward.org/privacy-policy/) and
+  [terms](https://flowsteward.org/terms-and-conditions/)
 
 ## Source
 
