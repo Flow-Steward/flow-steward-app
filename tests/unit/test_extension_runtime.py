@@ -6355,6 +6355,38 @@ def test_raw_body_callback_compiler_preserves_declared_protocol_and_empty_prefix
 
 
 @pytest.mark.parametrize(
+    ("minimum", "methods", "valid"),
+    [
+        ("1.14.0", ["POST"], True),
+        ("1.13.0", ["POST"], False),
+        ("1.14.0", ["GET", "POST"], False),
+    ],
+)
+def test_raw_body_oauth_signing_requires_compatible_host_and_signed_post(minimum, methods, valid):
+    from core.infrastructure.extension_runtime.extension_runtime import validate_compiled_manifest
+
+    manifest = _raw_body_callback_manifest()
+    manifest["runtime"]["compatibility"]["platform_min"] = minimum
+    callback = manifest["callbacks"][0]
+    callback["methods"] = methods
+    callback["auth"] = {
+        "type": "raw_body_hmac_sha256",
+        "signature_header": "X-Shopify-Hmac-Sha256",
+        "signature_encoding": "base64",
+        "secret_source": "oauth_client_secret",
+    }
+
+    validation = validate_compiled_manifest(manifest)
+    if valid:
+        assert validation["status"] == "valid", validation["errors"]
+        assert callback["auth"]["secret_source"] == "oauth_client_secret"
+    else:
+        assert any(
+            issue["code"] == "invalid_raw_body_callback_auth" for issue in validation["errors"]
+        )
+
+
+@pytest.mark.parametrize(
     "field,value",
     [
         ("signature_header", ""),

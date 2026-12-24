@@ -16,6 +16,8 @@ from core.application.extensions.semver import compare_semver
 
 RAW_BODY_AUTH_TYPE = "raw_body_hmac_sha256"
 RAW_BODY_PLATFORM_MIN = "1.9.0"
+OAUTH_CALLBACK_SIGNING_PLATFORM_MIN = "1.14.0"
+OAUTH_CLIENT_SECRET_SOURCE = "oauth_client_secret"
 _HEADER_RE = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}")
 _NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]{0,63}")
 _DIGEST_RE = re.compile(r"[0-9a-fA-F]{64}")
@@ -77,6 +79,7 @@ def raw_body_auth_errors(
         "signature_prefix",
         "signature_encoding",
         "secret_name",
+        "secret_source",
         "verification",
     }:
         errors.append((str(field), "Unknown raw-body callback auth field"))
@@ -100,7 +103,18 @@ def raw_body_auth_errors(
     if auth.get("signature_encoding", "hex") not in ("hex", "base64"):
         errors.append(("signature_encoding", "signature_encoding must be hex or base64"))
     secret_name = auth.get("secret_name")
-    if (
+    if "secret_source" in auth and auth["secret_source"] != OAUTH_CLIENT_SECRET_SOURCE:
+        errors.append(
+            ("secret_source", "Raw-body callback secret_source must be oauth_client_secret")
+        )
+    elif auth.get("secret_source") == OAUTH_CLIENT_SECRET_SOURCE:
+        if "secret_name" in auth:
+            errors.append(("secret_name", "secret_name cannot accompany oauth_client_secret"))
+        if methods != ["POST"] or "verification" in auth:
+            errors.append(
+                ("secret_source", "oauth_client_secret supports only signed POST delivery")
+            )
+    elif (
         not isinstance(secret_name, str)
         or _NAME_RE.fullmatch(secret_name.strip()) is None
         or secret_name.strip() not in secret_names
@@ -108,17 +122,20 @@ def raw_body_auth_errors(
         errors.append(("secret_name", "secret_name must name a declared owning connection secret"))
     if not connection_scoped:
         errors.append(("", "raw-body callback auth requires connection_scoped=true"))
+    minimum = (
+        OAUTH_CALLBACK_SIGNING_PLATFORM_MIN
+        if auth.get("secret_source") == OAUTH_CLIENT_SECRET_SOURCE
+        else RAW_BODY_PLATFORM_MIN
+    )
     try:
-        supported = (
-            compare_semver(platform_min, RAW_BODY_PLATFORM_MIN, field_name="platform_min") >= 0
-        )
+        supported = compare_semver(platform_min, minimum, field_name="platform_min") >= 0
     except ValueError:
         supported = False
     if not supported:
         errors.append(
             (
                 "",
-                "raw-body callback auth requires runtime.compatibility.platform_min 1.9.0 or later",
+                f"raw-body callback auth requires runtime.compatibility.platform_min {minimum} or later",
             )
         )
     if "verification" in auth:

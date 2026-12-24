@@ -623,6 +623,9 @@ class ExtensionCallbackRegistrationService:
         callback_secret_value: str = "",
         runtime: dict[str, Any] | None = None,
     ) -> tuple[dict[str, Any], int]:
+        from core.application.extensions.operation_support import extension_operation_contract
+        from core.application.extensions.operation_targets import resolve_operation_connection
+        from core.application.management.errors import ServiceError
         from core.infrastructure.extension_runtime.extension_runtime import run_extension_action
 
         extension_id = _normalize_text(registration.get("extension_id"))
@@ -645,6 +648,40 @@ class ExtensionCallbackRegistrationService:
         if provider:
             input_payload["provider"] = provider
 
+        target: dict[str, Any] = {}
+        contract = extension_operation_contract(extension, operation_id=action_id)
+        if contract.requires_connection:
+            declaration = (
+                find_callback_declaration(
+                    extension, _normalize_text(registration.get("callback_id"))
+                )
+                or {}
+            )
+            setup_field = "configure_action_id" if callback_url_value else "status_action_id"
+            if action_id != declaration.get(setup_field):
+                return {"ok": False, "error": "Callback setup action is not declared"}, 403
+            if scope is None:
+                return {"ok": False, "error": "Callback setup requires a project scope"}, 403
+            try:
+                resolved = resolve_operation_connection(
+                    self.bl,
+                    connection_id=_normalize_text(registration.get("connection_id")),
+                    project_id=project_id,
+                    scope=scope,
+                    extension=extension,
+                    extension_id=extension_id,
+                    account_id=self._registration_account_id(registration),
+                    required_connection_type_ids=contract.connection_type_ids,
+                    required_oauth_scopes=contract.required_oauth_scopes,
+                    get_project_by_id=self.project_repository.get_project,
+                )
+            except ServiceError:
+                return {"ok": False, "error": "Callback setup connection is not available"}, 409
+            target["connection"] = resolved.connection
+            input_payload["registration_id"] = _normalize_text(
+                registration.get("id") or registration.get("registration_id")
+            )
+
         invocation = run_extension_action(
             extension,
             action_id=_normalize_text(action_id),
@@ -653,6 +690,7 @@ class ExtensionCallbackRegistrationService:
                 "connection_id": _normalize_text(registration.get("connection_id")),
             },
             input_payload=input_payload,
+            target=target,
             runtime_context={
                 "logger": self.bl,
                 "project_id": project_id,
