@@ -6373,13 +6373,15 @@ def test_raw_body_oauth_signing_requires_compatible_host_and_signed_post(minimum
         "type": "raw_body_hmac_sha256",
         "signature_header": "X-Shopify-Hmac-Sha256",
         "signature_encoding": "base64",
-        "secret_source": "oauth_client_secret",
+        "secret_source": "oauth_client_secret",  # pragma: allowlist secret
     }
 
     validation = validate_compiled_manifest(manifest)
     if valid:
         assert validation["status"] == "valid", validation["errors"]
-        assert callback["auth"]["secret_source"] == "oauth_client_secret"
+        assert callback["auth"]["secret_source"] == (
+            "oauth_client_secret"  # pragma: allowlist secret
+        )
     else:
         assert any(
             issue["code"] == "invalid_raw_body_callback_auth" for issue in validation["errors"]

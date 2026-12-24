@@ -23,8 +23,8 @@ def callback_oauth_client_secret(conn: Any, *, connection: dict[str, Any], tenan
     from .oauth_configuration_repository import OAuthConfigurationRepositoryMixin
     from .oauth_repository import ExtensionOAuthRepository
 
-    configuration_id = connection.get("oauth_configuration_id")
-    provider_id = connection.get("oauth_provider_id")
+    configuration_id = str(connection.get("oauth_configuration_id") or "").strip()
+    provider_id = str(connection.get("oauth_provider_id") or "").strip()
     if conn is None or not all(
         (
             tenant_id,

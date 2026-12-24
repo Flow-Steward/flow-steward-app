@@ -17,7 +17,7 @@ from core.application.extensions.semver import compare_semver
 RAW_BODY_AUTH_TYPE = "raw_body_hmac_sha256"
 RAW_BODY_PLATFORM_MIN = "1.9.0"
 OAUTH_CALLBACK_SIGNING_PLATFORM_MIN = "1.14.0"
-OAUTH_CLIENT_SECRET_SOURCE = "oauth_client_secret"
+OAUTH_CLIENT_SECRET_SOURCE = "oauth_client_secret"  # pragma: allowlist secret
 _HEADER_RE = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}")
 _NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]{0,63}")
 _DIGEST_RE = re.compile(r"[0-9a-fA-F]{64}")
