@@ -337,6 +337,7 @@ def _apply_output_mapping(
         return
 
     state_patch: dict[str, Any] = {}
+    mapped_state_patch: dict[str, Any] = {}
     mapped_outputs: dict[str, Any] = {}
     unmapped_outputs: list[str] = []
     mapped_state_targets: list[str] = []
@@ -349,6 +350,7 @@ def _apply_output_mapping(
         target_text = str(target or "").strip()
         if target_text.startswith(STATE_PREFIX):
             _set_path(state_patch, state, target_text, value)
+            _set_path(mapped_state_patch, {}, target_text, value)
             mapped_state_targets.append(target_text)
         elif target_text:
             mapped_outputs[target_text] = value
@@ -375,6 +377,8 @@ def _apply_output_mapping(
         existing_patch = dispatch_result.get("state_patch")
         if isinstance(existing_patch, dict):
             state_patch = {**existing_patch, **state_patch}
+        else:
+            dispatch_result["mapped_state_patch"] = mapped_state_patch
         dispatch_result["state_patch"] = state_patch
     if mapped_outputs:
         dispatch_result["mapped_outputs"] = mapped_outputs

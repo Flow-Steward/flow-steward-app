@@ -19,6 +19,7 @@ import {
   testRunPayloadFromInputs,
   textOrEmpty,
   waitForWorkflowTestRunState,
+  workflowTestRunResultFromStatus,
   workflowTestRunIsPending,
 } from "@/pages/workflows/detail/detail-helpers";
 import { isHttpError } from "@/lib/http/errors";
@@ -26,6 +27,7 @@ import type { TestRunSubmissionProof } from "./detail-selected-test-run";
 import { isWorkflowRevisionConflict } from "@/pages/workflows/builder/api";
 import {
   fetchWorkflowTestRunState,
+  fetchWorkflowTestRunStatus,
   submitWorkflowTestRunApproval,
   testRunWorkflow,
   testRunWorkflowStep,
@@ -222,6 +224,7 @@ function workflowTestRunInputError(row: WorkflowTestRunInput, raw: string, t: I1
 function usePendingTestRunPolling(
   threadId: string,
   onState: (state: WorkflowTestRunResult) => void,
+  loadDetails: boolean,
 ) {
   useEffect(() => {
     if (!threadId) {
@@ -229,22 +232,25 @@ function usePendingTestRunPolling(
     }
     let cancelled = false;
     let timer: ReturnType<typeof globalThis.setTimeout> | undefined;
+    let previousStatus: WorkflowTestRunResult | undefined;
     const poll = async () => {
       try {
-        const latest = await fetchWorkflowTestRunState(
-          threadId,
-        );
-        if (cancelled) {
-          return;
+        const status = workflowTestRunResultFromStatus(await fetchWorkflowTestRunStatus(threadId));
+        if (cancelled) return;
+        const pending = workflowTestRunIsPending(status);
+        if (status.status !== previousStatus?.status || status.approval_id !== previousStatus?.approval_id ||
+            status.job_id !== previousStatus?.job_id || status.workflow_id !== previousStatus?.workflow_id ||
+            status.thread_id !== previousStatus?.thread_id || status.project_id !== previousStatus?.project_id) {
+          const latest = loadDetails && (!pending || status.needs_user_approval)
+            ? await fetchWorkflowTestRunState(threadId)
+            : status;
+          if (cancelled) return;
+          onState(latest);
+          previousStatus = status;
         }
-        onState(latest);
-        if (workflowTestRunIsPending(latest)) {
-          timer = globalThis.setTimeout(poll, 1500);
-        }
+        if (pending) timer = globalThis.setTimeout(poll, 1500);
       } catch {
-        if (!cancelled) {
-          timer = globalThis.setTimeout(poll, 1500);
-        }
+        if (!cancelled) timer = globalThis.setTimeout(poll, 1500);
       }
     };
     timer = globalThis.setTimeout(poll, 1500);
@@ -254,11 +260,12 @@ function usePendingTestRunPolling(
         globalThis.clearTimeout(timer);
       }
     };
-  }, [threadId, onState]);
+  }, [threadId, onState, loadDetails]);
 }
 
 export function useWorkflowTestRunController(ctx: Record<string, any> & {
   submissionOwner?: WorkflowTestRunSubmissionBridge | null;
+  trackWorkflowRun?: boolean;
 }) {
   const { t } = useI18n();
   const {
@@ -275,6 +282,7 @@ export function useWorkflowTestRunController(ctx: Record<string, any> & {
     launchLock,
     submissionOwner,
     stepTestRunScope,
+    trackWorkflowRun = true,
   } = ctx;
   const conflictMessage = t(
     "react.workflows.test_run_revision_conflict",
@@ -380,7 +388,7 @@ export function useWorkflowTestRunController(ctx: Record<string, any> & {
   // Legacy restoration behavior remains opt-out. Controlled restoration has an
   // explicit registered-owner state dependency, not an invisible ref trigger.
   useEffect(() => {
-    if (controlled || workflowTestRunPayload || !workflowId) return;
+    if (!trackWorkflowRun || controlled || workflowTestRunPayload || !workflowId) return;
     let cancelled = false;
     let remembered = "";
     try { remembered = globalThis.localStorage?.getItem(pendingRunStorageKey) ?? ""; } catch { /* unavailable */ }
@@ -402,15 +410,15 @@ export function useWorkflowTestRunController(ctx: Record<string, any> & {
     return () => { cancelled = true; };
     // The legacy path retains its workflow-scoped restore lifetime.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [controlled, workflowId]);
+  }, [controlled, trackWorkflowRun, workflowId]);
   useEffect(() => {
-    if (controlled || !workflowId || !pendingRunRestoreSettled) return;
+    if (!trackWorkflowRun || controlled || !workflowId || !pendingRunRestoreSettled) return;
     const threadId = textOrEmpty(workflowTestRunPayload?.thread_id);
     try {
       if (threadId) globalThis.localStorage?.setItem(pendingRunStorageKey, threadId);
       else globalThis.localStorage?.removeItem(pendingRunStorageKey);
     } catch { /* storage unavailable */ }
-  }, [controlled, pendingRunRestoreSettled, pendingRunStorageKey, workflowId, workflowTestRunPayload]);
+  }, [controlled, pendingRunRestoreSettled, pendingRunStorageKey, trackWorkflowRun, workflowId, workflowTestRunPayload]);
   const restoreAttempt = useRef("");
   useEffect(() => {
     if (!controlled || !registeredOwner || !ownerStamp || !ownerCurrent(registeredOwner)) return;
@@ -427,7 +435,7 @@ export function useWorkflowTestRunController(ctx: Record<string, any> & {
     if (!remembered) return;
     void (async () => {
       try {
-        const restored = await fetchWorkflowTestRunState(remembered);
+        const restored = workflowTestRunResultFromStatus(await fetchWorkflowTestRunStatus(remembered));
         const run: RunProof = { owner: registeredOwner, stamp, generation: runGeneration.current + 1,
           threadId: remembered, jobId: textOrEmpty(restored.job_id), workflowId: registeredOwner.workflowId };
         if (cancelled || restoreGeneration.current !== generation || !ownerCurrent(registeredOwner) ||
@@ -448,7 +456,7 @@ export function useWorkflowTestRunController(ctx: Record<string, any> & {
       if (!settled && restoreAttempt.current === stamp) restoreAttempt.current = "";
     };
   }, [controlled, ownerCurrent, ownerStamp, pendingRunStorageKey, registeredOwner, runCurrent, submissionSettlement, t, updateRunSession]);
-  const pendingWorkflowTestRunThreadId = workflowTestRunIsPending(workflowTestRunPayload)
+  const pendingWorkflowTestRunThreadId = trackWorkflowRun && workflowTestRunIsPending(workflowTestRunPayload)
     ? textOrEmpty(workflowTestRunPayload?.thread_id) : "";
   const polledRun = session.run;
   const receiveWorkflowTestRunState = useCallback((latest: WorkflowTestRunResult) => {
@@ -461,7 +469,7 @@ export function useWorkflowTestRunController(ctx: Record<string, any> & {
         payload: latest, message: testRunBannerMessage("workflow", latest, t) }));
     }
   }, [controlled, ownerCurrent, polledRun, runCurrent, t, updateRunSession]);
-  usePendingTestRunPolling(pendingWorkflowTestRunThreadId, receiveWorkflowTestRunState);
+  usePendingTestRunPolling(pendingWorkflowTestRunThreadId, receiveWorkflowTestRunState, !controlled);
   const [workflowTestRunInputs, setWorkflowTestRunInputs] = useState<
     Record<string, string>
   >({});
@@ -614,7 +622,7 @@ export function useWorkflowTestRunController(ctx: Record<string, any> & {
     setStepSession((current) => current?.context === stepRunContext && current.payload && stepSubmissionCurrent(stepRunContext)
       ? { ...current, payload: mergeStepTestRunState(current.payload, latest), message: testRunBannerMessage("step", latest, t) } : current);
   }, [stepRunContext, stepSubmissionCurrent, t]);
-  usePendingTestRunPolling(pendingStepTestRunThreadId, receiveStepTestRunState);
+  usePendingTestRunPolling(pendingStepTestRunThreadId, receiveStepTestRunState, true);
   const visibleStepSession = stepRunContext?.authority.key === stepScopeKey && stepSubmissionCurrent(stepRunContext) &&
     stepRunContext.request.stepId === currentStepTestRunKey ? stepSession : null;
   const committedLaunch = useRef<{
@@ -821,7 +829,7 @@ export function useWorkflowTestRunController(ctx: Record<string, any> & {
       if (!context.approvalId) throw new Error(t("react.workflows.workflow_test_run_approval_id_is_unavailable_refresh_before_deciding", "Workflow test run approval ID is unavailable. Refresh before deciding."));
       await submitWorkflowTestRunApproval(threadId, { approval_id: context.approvalId, approved: context.approved, comment: context.comment });
       if (!approvalCurrent(context)) throw new Error("Test Run owner changed before approval readback.");
-      return waitForWorkflowTestRunState(threadId, { attempts: 80, includeAwaitingApproval: true, intervalMs: 500 });
+      return waitForWorkflowTestRunState(threadId, { attempts: 80, includeAwaitingApproval: true, intervalMs: 500, loadDetails: !controlled });
     },
     onSuccess: (payload, _variables, context) => {
       if (!approvalCurrent(context) || context.run && !payloadMatchesRun(payload, context.run)) return;

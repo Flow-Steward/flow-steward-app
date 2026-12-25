@@ -583,6 +583,17 @@ class WorkflowEditorSimulationResultView(ViewModel):
     steps: list[WorkflowEditorSimulationStepView] = Field(default_factory=list)
 
 
+class WorkflowEditorTestRunStatusView(ViewModel):
+    model_config = ConfigDict(extra="ignore")
+
+    status: str
+    thread_id: str
+    job_id: str | None = None
+    workflow_id: str | None = None
+    project_id: str | None = None
+    approval_id: str | None = None
+
+
 class WorkflowEditorTestRunResultView(ViewModel):
     model_config = ConfigDict(
         title="Workflow Editor Test Run Result",
