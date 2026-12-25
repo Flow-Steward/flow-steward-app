@@ -567,6 +567,35 @@ def test_persisted_stuck_job_blocks_readiness_without_new_watchdog_detection() -
     assert payload["remediation"]
 
 
+def test_stuck_jobs_readiness_detects_stale_jobs_without_reaping_subprocesses(monkeypatch) -> None:
+    from core.infrastructure.runtime.http_app_runtime_helpers import _watchdog_scan
+
+    monkeypatch.setenv("FS_READY_MAX_STUCK_JOBS", "0")
+    bl = MagicMock()
+    stale_at = datetime.now(UTC) - timedelta(days=1)
+    bl.get_active_jobs.return_value = [
+        {
+            "id": "stale-job",
+            "status": "in_progress",
+            "started_at": stale_at,
+            "queued_at": stale_at,
+            "heartbeat_at": stale_at,
+            "worker_id": "worker-1",
+        }
+    ]
+    bl.conn.cursor.return_value.__enter__.return_value.fetchone.return_value = (0,)
+
+    payload = readiness_runtime._stuck_jobs_check(bl, watchdog_scan_fn=_watchdog_scan)
+
+    assert payload["ok"] is False
+    assert payload["detection_count"] == 1
+    assert payload["persisted_count"] == 0
+    bl.get_logs.assert_not_called()
+    bl.get_job.assert_not_called()
+    bl.update_job.assert_not_called()
+    bl.update_job_runtime.assert_not_called()
+
+
 def test_compute_readiness_passes_scoped_workflow_knowledge_preflight() -> None:
     bl = _build_bl()
     fake_queue_module = types.ModuleType("core.infrastructure.runtime.worker.queue_broker")

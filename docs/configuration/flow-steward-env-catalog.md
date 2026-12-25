@@ -51,9 +51,9 @@ python -m core.application.tooling.ops.generate_env_catalog
 | `vector_pgvector` | pgvector-backed vector search. | `4` |
 
 ## Summary
-- Raw env-like names discovered by audit: `835`
+- Raw env-like names discovered by audit: `837`
 - Cataloged variables from `.env.example*` or manifest: `612`
-- Raw audit-only names outside examples/manifest: `223`
+- Raw audit-only names outside examples/manifest: `225`
 - Unique variables in shipped `.env.example*` files: `381`
 - Variables in canonical manifest: `522`
 
@@ -67,7 +67,7 @@ Cataloged variables by scope:
 
 Raw audit-only names by scope:
 - Internal Runtime: `3`
-- Script Internal: `128`
+- Script Internal: `130`
 - Test Only: `44`
 - Tooling Internal: `8`
 - Uncategorized: `40`
@@ -986,7 +986,7 @@ These names were found by broad env-read scanning, but they are not in shipped `
 | Scope | Count | Common Usage Areas |
 |---|---|---|
 | Internal Runtime | `3` | CLI scripts (3), Tests (1) |
-| Script Internal | `128` | CLI scripts (196), CLI (12), Tests (8), Tooling (6), Docker Compose (4) |
+| Script Internal | `130` | CLI scripts (198), CLI (12), Tests (8), Tooling (6), Docker Compose (4) |
 | Test Only | `44` | Tests (82), Tooling (1), Database (1), Control plane (1), CLI scripts (1) |
 | Tooling Internal | `8` | CLI scripts (8), Tooling (2) |
 | Uncategorized | `40` | Docker Compose (35), Tooling (9), Infrastructure (4), Database (4), Security (3) |

@@ -12706,6 +12706,25 @@
     "variable_name": "GITHUB_ENV"
   },
   {
+    "canonical_name": "GITHUB_EVENT_NAME",
+    "code_read_locations": [
+      "core/entrypoints/cli/scripts/hosted-quality.sh"
+    ],
+    "conditional_groups": [],
+    "default_example_value": "",
+    "documented_sources": [],
+    "environments": [
+      "production",
+      "local_development"
+    ],
+    "notes": "used but undocumented in .env.example surfaces",
+    "owning_subsystem": "runtime",
+    "required": false,
+    "retired_alias_names": [],
+    "secret": false,
+    "variable_name": "GITHUB_EVENT_NAME"
+  },
+  {
     "canonical_name": "GITHUB_JOB",
     "code_read_locations": [
       "core/entrypoints/cli/scripts/hosted-quality.sh"
@@ -12742,6 +12761,25 @@
     "retired_alias_names": [],
     "secret": false,
     "variable_name": "GITHUB_OUTPUT"
+  },
+  {
+    "canonical_name": "GITHUB_REF",
+    "code_read_locations": [
+      "core/entrypoints/cli/scripts/hosted-quality.sh"
+    ],
+    "conditional_groups": [],
+    "default_example_value": "",
+    "documented_sources": [],
+    "environments": [
+      "production",
+      "local_development"
+    ],
+    "notes": "used but undocumented in .env.example surfaces",
+    "owning_subsystem": "runtime",
+    "required": false,
+    "retired_alias_names": [],
+    "secret": false,
+    "variable_name": "GITHUB_REF"
   },
   {
     "canonical_name": "GITHUB_REPOSITORY",

@@ -270,7 +270,7 @@ def _build_control_scan_fns(*, stores, cfg, artifact_plane):
         "external_effect_maintenance": lambda: scans.external_effect_maintenance_scan(
             stores["projects"], cfg, artifact_plane=artifact_plane
         ),
-        "watchdog": lambda: scans.watchdog_scan(stores["worker"], cfg),
+        "watchdog": lambda: scans.watchdog_scan(stores["worker"], cfg, reap_subprocesses=True),
         "scheduled_jobs": lambda: scans.scheduled_jobs_scan(stores["scheduler"], cfg),
         "dashboard_rollup": lambda: scans.dashboard_rollup_scan(stores["observability"], cfg),
         "security_posture": lambda: scans.security_posture_scan(stores["projects"], cfg),
