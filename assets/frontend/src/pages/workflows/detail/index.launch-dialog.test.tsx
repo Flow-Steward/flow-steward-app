@@ -8,7 +8,7 @@ import {
   mockedFetchWorkflowCanvasGraph,
   mockedFetchWorkflowContract,
   mockedFetchWorkflowDetail,
-  mockedFetchWorkflowTestRunState,
+  mockedFetchWorkflowTestRunStatus,
   mockedFindWorkflowLinkedProjectId,
   mockedTestRunWorkflow,
   mockedTestRunWorkflowStep,
@@ -178,7 +178,14 @@ describe("whole-workflow Test Run launch dialog", () => {
     const storageKey = "fs.workflow-test-run.weekly_report";
     globalThis.localStorage.setItem(storageKey, threadId);
     globalThis.localStorage.setItem("fs.workflow-run-job.weekly_report", jobId);
-    mockedFetchWorkflowTestRunState.mockResolvedValue({ workflow_id: "weekly_report", project_id: "project_alpha", job_id: jobId, thread_id: threadId, execution_id: "exec-remembered", status: "completed", final_status: "success", trace: [] } as never);
+    mockedFetchWorkflowTestRunStatus.mockResolvedValue({
+      workflow_id: "weekly_report",
+      project_id: "project_alpha",
+      job_id: jobId,
+      thread_id: threadId,
+      status: "completed",
+      approval_id: null,
+    });
     mockedFindWorkflowLinkedProjectId.mockResolvedValue("project_alpha");
     const fallback = fetchSpy.getMockImplementation()!;
     fetchSpy.mockImplementation(async (input, init) => {
@@ -210,7 +217,7 @@ describe("whole-workflow Test Run launch dialog", () => {
       edges: [],
     }));
     renderPage({ surface: "builder", initialEntry: builderEntry });
-    await waitFor(() => expect(mockedFetchWorkflowTestRunState).toHaveBeenCalledWith(threadId));
+    await waitFor(() => expect(mockedFetchWorkflowTestRunStatus).toHaveBeenCalledWith(threadId));
     const initial = await openFromToolbar();
     // The launcher has no history: the remembered finished run is shown in the run bar.
     expect(within(initial.dialog).queryByRole("combobox", { name: "Test Run history" })).not.toBeInTheDocument();
