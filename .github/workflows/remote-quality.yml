@@ -1,4 +1,4 @@
-name: Remote quality pilot
+name: CI Quality (Tier 2 / Tier 3)
 run-name: Quality ${{ (github.event_name == 'push' && 'pre-release') || (github.ref_name == 'codex/secret-scan-live' && 'secret-scan-only') || (github.ref_name == 'codex/quality-reuse-live' && 'reuse-smoke') || (github.event_name == 'schedule' && 'release-full') || inputs.mode }} · ${{ github.ref_name }}
 
 on:

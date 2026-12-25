@@ -1,8 +1,9 @@
 # Remote quality checks
 
 The public source is `Flow-Steward/flow-steward-app`. Tier 1 stays on the
-developer's computer. The Remote quality pilot workflow runs the same canonical
-Docker gate on standard hosted Linux runners. It records results for the candidate SHA.
+developer's computer. The CI Quality (Tier 2 / Tier 3) workflow runs the same
+canonical Docker gate on standard hosted Linux runners and records results for
+the candidate SHA.
 
 ## Pre-release branches
 
@@ -37,7 +38,7 @@ trigger the pre-release gate.
 2. Before a long gate, fetch origin and merge current origin/main into the branch.
    Resolve conflicts, rerun affected Tier 1 checks, then commit and push the public
    candidate. Do not push private repository history or secrets to the public repo.
-3. When hosted verification is requested, open **Actions → Remote quality pilot
+3. When hosted verification is requested, open **Actions → CI Quality (Tier 2 / Tier 3)
    → Run workflow**. Select the candidate branch and the requested mode.
    Use `single-check` with a registry check ID for a focused diagnostic.
 4. Read the run for that exact SHA and verify its conclusion. Select `release`,
