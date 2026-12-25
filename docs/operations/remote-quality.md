@@ -54,13 +54,16 @@ gh workflow run remote-quality.yml --repo Flow-Steward/flow-steward-app \
   --ref my-candidate-branch -f mode=single-check -f check=frontend-licenses
 ```
 
-The workflow checks the candidate SHA and current main before proceeding.
-The `pre-release`, `release`, `release-sonar` and `release-full` modes fail when
-the candidate does not include current main, at the start or because another
-pull request landed during the run. Manual `tier2`, `single-check` and the
-diagnostic modes keep their result and report a warning because the result still
-describes the branch commit. A newer run on the same ref and event cancels the
-older run. Manual diagnostics run independently of branch pushes.
+The workflow checks the candidate SHA and current `main` before proceeding.
+The `pre-release`, `release` and `release-sonar` modes require the candidate to
+include current `main` throughout the run. The same applies to `release-full`
+on other refs. Scheduled and manual `release-full` runs on `main` check the SHA
+GitHub selected for the run, even if `main` advances while they run. The SHA must
+remain in `main`'s history, and the evidence applies to that SHA only. Manual
+`tier2`, `single-check` and the diagnostic modes keep their result and report a
+warning because the result still describes the branch commit. A newer run on the
+same ref and event cancels the older run. Manual diagnostics run independently
+of branch pushes.
 
 Hosted Quality also supports manual dispatch and the existing weekly schedule
 on main. Automatic Tier 2 is scoped to designated pre-release branches. CodeQL
