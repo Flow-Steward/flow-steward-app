@@ -625,8 +625,8 @@ class TestWatchdogScan:
         result = watchdog_scan(bl, cfg)
         assert result["detection_count"] == 0
 
-    def test_watchdog_scan_reaps_stale_worker_subprocess_logs(self):
-        from core.infrastructure.runtime.control.scans import watchdog_scan
+    def test_control_plane_watchdog_reaps_subprocesses_with_auto_apply_disabled(self):
+        from core.entrypoints.cli.control_process import _build_control_scan_fns
 
         now = datetime.now(UTC)
         bl = MagicMock()
@@ -643,19 +643,21 @@ class TestWatchdogScan:
         ]
         bl.list_project_execution_leases.return_value = []
         bl.list_jobs_for_attention.return_value = []
-        cfg = self._make_cfg()
+        cfg = self._make_cfg(watchdog_auto_apply=False)
+        scans = _build_control_scan_fns(stores={"worker": bl}, cfg=cfg, artifact_plane=None)
 
         with patch(
             "core.infrastructure.runtime.control.scans.reap_stale_worker_subprocesses",
             return_value=1,
         ) as reap:
-            result = watchdog_scan(bl, cfg)
+            result = scans["watchdog"]()
 
         reap.assert_called_once()
         assert reap.call_args.args == (bl,)
         assert reap.call_args.kwargs["job_id"] == "1"
         assert reap.call_args.kwargs["stale_worker_ids"] == {"worker-stale"}
         assert result["reaped_worker_subprocess_count"] == 1
+        bl.update_job.assert_not_called()
 
     def test_watchdog_scan_marks_retryable_interrupted_step(self):
         from core.infrastructure.runtime.control.scans import watchdog_scan
