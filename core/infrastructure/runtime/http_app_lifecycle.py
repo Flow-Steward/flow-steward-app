@@ -11,6 +11,11 @@ from .static_assets import ServerFaultStaticFiles
 from core.infrastructure.extension_runtime.browser_permissions import (
     extension_browser_permission_snapshot,
 )
+from core.infrastructure.security.style_nonce import (
+    new_style_nonce,
+    offer_style_nonce,
+    served_style_nonce,
+)
 
 _ExtensionScanLifecycleCallback = Callable[[Any, list[dict]], Any]
 _extension_scan_lifecycle_callback: _ExtensionScanLifecycleCallback | None = None
@@ -898,6 +903,11 @@ def _cross_origin_policies(browser_permissions: Mapping[str, Any]) -> tuple[str,
     return opener, embedder
 
 
+def _declares_external_picker(browser_permissions: Mapping[str, Any]) -> bool:
+    """Same signal as _cross_origin_policies: a picker loads scripts or frames."""
+    return bool(browser_permissions.get("script-src")) or bool(browser_permissions.get("frame-src"))
+
+
 async def _security_headers_middleware(request: Request, call_next):
     """Add protective security headers to all responses.
 
@@ -911,12 +921,19 @@ async def _security_headers_middleware(request: Request, call_next):
     An installed extension's external resource picker is the one declared
     exception: its sign-in runs in a popup that must answer the page, and its
     chooser is a frame from the provider's origin. See _cross_origin_policies.
+    Such a picker also installs its stylesheet by copying the nonce of the
+    page's ``<style nonce>`` element, so a fresh nonce is offered per request
+    and joins ``style-src`` only when the response (the app shell) embedded it.
     """
+    browser_permissions = extension_browser_permission_snapshot()
+    if _declares_external_picker(browser_permissions):
+        offer_style_nonce(request, new_style_nonce())
     response = await call_next(request)
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-    browser_permissions = extension_browser_permission_snapshot()
+    style_nonce = served_style_nonce(request)
+    style_sources = "'self'" + (f" 'nonce-{style_nonce}'" if style_nonce else "")
 
     def browser_sources(directive: str) -> str:
         origins = " ".join(browser_permissions.get(directive, ()))
@@ -935,7 +952,7 @@ async def _security_headers_middleware(request: Request, call_next):
             "object-src 'none'; "
             "frame-ancestors 'self'; "
             f"script-src {browser_sources('script-src')}; "
-            "style-src 'self'; "
+            f"style-src {style_sources}; "
             "style-src-attr 'unsafe-inline'; "
             "img-src 'self' data: blob:; "
             "font-src 'self' data:; "

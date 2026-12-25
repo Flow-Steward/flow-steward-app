@@ -171,3 +171,152 @@ def test_extension_csp_core_is_provider_neutral_and_never_scans_bundles() -> Non
 
     assert "google" not in contents
     assert "scan_extensions" not in contents
+
+
+_PICKER_PERMISSIONS = {
+    "script-src": ("https://script.fixture.test",),
+    "frame-src": ("https://frame.fixture.test",),
+}
+_UNCHANGED_CSP = (
+    "default-src 'self'; "
+    "base-uri 'self'; "
+    "object-src 'none'; "
+    "frame-ancestors 'self'; "
+    "script-src 'self'; "
+    "style-src 'self'; "
+    "style-src-attr 'unsafe-inline'; "
+    "img-src 'self' data: blob:; "
+    "font-src 'self' data:; "
+    "connect-src 'self'; "
+    "frame-src 'self'; "
+    "form-action 'self'"
+)
+
+
+def _style_src(csp: str) -> str:
+    return next(part.strip() for part in csp.split(";") if part.strip().startswith("style-src "))
+
+
+def _shell_client(monkeypatch, tmp_path: Path, permissions):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from core.entrypoints.web.frontend_shell import create_frontend_shell_router
+    from core.infrastructure.runtime import http_app_lifecycle
+    from core.infrastructure.runtime.frontend_shell_runtime import (
+        build_frontend_shell_artifacts,
+        frontend_shell_available,
+        load_frontend_manifest,
+        manifest_asset_paths,
+        resolve_frontend_asset,
+    )
+
+    monkeypatch.setattr(
+        http_app_lifecycle, "extension_browser_permission_snapshot", lambda: permissions
+    )
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "main.js").write_text("void 0", encoding="utf-8")
+    (tmp_path / ".vite").mkdir()
+    (tmp_path / ".vite" / "manifest.json").write_text(
+        '{"src/main.tsx": {"file": "assets/main.js"}}', encoding="utf-8"
+    )
+    (tmp_path / ("index." + "html")).write_text(
+        "<!doctype html><html><head><title>t</title></head><body></body></html>",
+        encoding="utf-8",
+    )
+    app = FastAPI()
+    app.include_router(
+        create_frontend_shell_router(
+            build_artifacts=lambda: build_frontend_shell_artifacts(tmp_path),
+            frontend_shell_available=frontend_shell_available,
+            load_frontend_manifest=load_frontend_manifest,
+            manifest_asset_paths=manifest_asset_paths,
+            resolve_frontend_asset=resolve_frontend_asset,
+        )
+    )
+
+    @app.get("/api/fixture")
+    async def _fixture():
+        return {"ok": True}
+
+    app.middleware("http")(http_app_lifecycle._security_headers_middleware)
+    return TestClient(app)
+
+
+def _shell_nonce(body: str) -> str:
+    import re
+
+    match = re.search(r'<head><style nonce="([A-Za-z0-9_-]+)"></style><title>', body)
+    assert match, body
+    return match.group(1)
+
+
+def test_shell_style_nonce_matches_header_and_differs_per_response(
+    monkeypatch, tmp_path: Path
+) -> None:
+    """A declared picker copies the page's style nonce onto its injected stylesheet."""
+    client = _shell_client(monkeypatch, tmp_path, _PICKER_PERMISSIONS)
+
+    nonces = []
+    for path in ("/", "/app/projects", "/app/projects"):
+        response = client.get(path)
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
+        nonce = _shell_nonce(response.text)
+        csp = response.headers["content-security-policy"]
+        assert _style_src(csp) == f"style-src 'self' 'nonce-{nonce}'"
+        assert "'unsafe-inline'" not in _style_src(csp)
+        assert "style-src-attr 'unsafe-inline'" in csp
+        assert len(nonce) >= 22
+        nonces.append(nonce)
+
+    assert len(set(nonces)) == len(nonces)
+
+
+def test_style_nonce_joins_only_responses_that_embed_it(monkeypatch, tmp_path: Path) -> None:
+    client = _shell_client(monkeypatch, tmp_path, _PICKER_PERMISSIONS)
+
+    api = client.get("/api/fixture")
+    asset = client.get("/app/assets/main.js")
+
+    for response in (api, asset):
+        assert response.status_code == 200
+        assert _style_src(response.headers["content-security-policy"]) == "style-src 'self'"
+
+
+@pytest.mark.parametrize(
+    "permissions",
+    [
+        pytest.param({}, id="nothing-declared"),
+        pytest.param({"connect-src": ("https://connect.fixture.test",)}, id="connect-only"),
+    ],
+)
+def test_shell_without_declared_picker_keeps_exact_policy_and_html(
+    monkeypatch, tmp_path: Path, permissions
+) -> None:
+    client = _shell_client(monkeypatch, tmp_path, permissions)
+
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert "nonce" not in response.text
+    csp = response.headers["content-security-policy"]
+    assert "nonce" not in csp
+    if not permissions:
+        assert csp == _UNCHANGED_CSP
+    else:
+        assert _style_src(csp) == "style-src 'self'"
+
+
+def test_embed_style_nonce_targets_head_not_header() -> None:
+    from core.infrastructure.security.style_nonce import embed_style_nonce
+
+    assert (
+        embed_style_nonce(b'<!doctype html><header></header><head lang="en"><title>', "n1")
+        == b'<!doctype html><header></header><head lang="en"><style nonce="n1"></style><title>'
+    )
+    assert (
+        embed_style_nonce(b"<!DOCTYPE html><div id='root'></div>", "n2")
+        == b"<!DOCTYPE html><style nonce=\"n2\"></style><div id='root'></div>"
+    )

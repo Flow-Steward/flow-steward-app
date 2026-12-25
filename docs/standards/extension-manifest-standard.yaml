@@ -1032,6 +1032,7 @@ x-validator-contract:
       opener_policy: same-origin-allow-popups when any active install declares script or frame origins (the sign-in popup must answer the page), otherwise same-origin
       embedder_policy: unsafe-none when any active install declares frame origins (a provider chooser frame cannot satisfy an embedder policy), otherwise credentialless
       resource_policy: same-origin always
+      style_nonce: when any active install declares script or frame origins, every app shell (SPA index) response gets a fresh cryptographically random nonce (128 bits), embeds it in an empty <style nonce> element in <head> and adds the same 'nonce-<value>' to that response's style-src, so a picker can copy it onto the stylesheet it injects; other responses and installs without such a declaration keep style-src 'self'; the shell stays Cache-Control no-store; 'unsafe-inline' is never added to style-src
     required_identifier_types: string before closed-pattern matching
     copy_length_units: UTF-16 code units
     unicode_policy: well-formed UTF-16; valid authored surrogate pairs normalize to scalar form before JSON/UTF-8 boundaries, unpaired surrogates are invalid
