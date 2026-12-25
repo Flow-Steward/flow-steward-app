@@ -8,6 +8,8 @@ or a removed membership kept receiving new data.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from threading import get_ident
 from typing import Any
 
 import pytest
@@ -52,10 +54,15 @@ def _client(
     sessions: list[Any],
     access: list[bool],
     store: _Store,
+    approval_payload: Callable[[dict], dict | None] = lambda _job: None,
+    runtime_payload: Callable[[dict, Any], dict] = lambda _job, _bl: {},
+    auth_threads: list[int] | None = None,
 ) -> TestClient:
     """A stream whose session lookups and access checks answer in turn."""
 
     async def _authenticate(_websocket: Any) -> dict[str, Any]:
+        if auth_threads is not None:
+            auth_threads.append(get_ident())
         answer = sessions.pop(0) if len(sessions) > 1 else sessions[0]
         if isinstance(answer, Exception):
             raise answer
@@ -79,9 +86,9 @@ def _client(
             serialize_event_row=lambda row: row,
             serialize_agent_message_row=lambda row: row,
             ws_terminal={"completed", "failed"},
-            ws_get_approval_payload=lambda _job: None,
+            ws_get_approval_payload=approval_payload,
             approval_fallback_payload=lambda _job: {},
-            build_runtime_payload=lambda _job, _bl: {},
+            build_runtime_payload=runtime_payload,
             logger=type("L", (), {"warning": staticmethod(lambda *a, **k: None)})(),
         )
     )
@@ -194,3 +201,73 @@ def test_approval_history_frame_omits_private_retry_context(
     assert history_frames == [{"type": "approval_history", "data": [public_entry]}]
     assert frames[-1] == {"type": "done", "data": {"status": "completed"}}
     assert stored_entry == {**public_entry, **private_context}
+
+
+def test_job_stream_reads_approval_details_only_for_new_gates_off_the_event_loop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class ApprovalStore(_Store):
+        def get_job(self, job_id: str) -> dict[str, Any]:
+            self.job_reads += 1
+            status, gate_meta = schedule[min(self.job_reads - 1, len(schedule) - 1)]
+            return {"id": job_id, "project_id": "project-1", "status": status, "meta": gate_meta}
+
+    first = {"state_approval_id": "gate-1"}
+    second = {
+        "public_progress_v1": {
+            "snapshot": {
+                "status": "awaiting_approval",
+                "approval": {"approval_id": "gate-2"},
+            }
+        }
+    }
+    schedule = [
+        ("awaiting_approval", first),
+        ("awaiting_approval", first),
+        ("awaiting_approval", first),
+        ("awaiting_approval", second),
+        ("awaiting_approval", second),
+        ("running", {}),
+        ("awaiting_approval", second),
+        ("completed", {}),
+    ]
+    auth_threads: list[int] = []
+    approval_reads: list[tuple[str, int]] = []
+    waiting_runtime_reads: list[int] = []
+
+    def approval_payload(job: dict) -> dict:
+        gate = "gate-1" if job["meta"] == first else "gate-2"
+        approval_reads.append((gate, get_ident()))
+        return {"approval_id": gate, "message": "Review the report"}
+
+    def runtime_payload(job: dict, _store: Any) -> dict:
+        if job["status"] == "awaiting_approval":
+            waiting_runtime_reads.append(get_ident())
+        return {"status": job["status"]}
+
+    client = _client(
+        monkeypatch,
+        sessions=[{"user_id": "u1", "account_id": "acc_default"}],
+        access=[True],
+        store=ApprovalStore(),
+        approval_payload=approval_payload,
+        runtime_payload=runtime_payload,
+        auth_threads=auth_threads,
+    )
+    frames = []
+    with client.websocket_connect("/ws/jobs/job-1") as websocket:
+        for _ in range(30):
+            frames.append(websocket.receive_json())
+            if frames[-1]["type"] == "done":
+                break
+
+    assert [frame["data"]["approval_id"] for frame in frames if frame["type"] == "approval"] == [
+        "gate-1",
+        "gate-2",
+        "gate-2",
+    ]
+    assert [gate for gate, _thread_id in approval_reads] == ["gate-1", "gate-2", "gate-2"]
+    assert len(waiting_runtime_reads) == 3
+    assert not set(auth_threads).intersection([thread_id for _gate, thread_id in approval_reads])
+    assert not set(auth_threads).intersection(waiting_runtime_reads)
+    assert frames[-1] == {"type": "done", "data": {"status": "completed"}}
