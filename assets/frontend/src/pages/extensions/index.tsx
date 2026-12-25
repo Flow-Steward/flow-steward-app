@@ -523,12 +523,15 @@ export function ExtensionsHubPage() {
   else if (!archiveLifecycleAvailable) archiveInstallBlockedReason = ARCHIVE_LIFECYCLE_UNAVAILABLE;
   const detailPublisher = stringFromUnknownValue(detailExtension?.vendor_name || detailExtension?.author).trim();
 
-  // WordPress's update check: the server reuses the catalog's answer for an
-  // hour, and a page that cannot reach it says so without blocking anything.
+  // Opening this page asks the catalog now, as the Catalog tab does, so both
+  // tabs name the same latest release. Elsewhere the navigation count reuses
+  // the server's answer from the last hour. A page that cannot reach the
+  // catalog says so without blocking anything.
   const extensionsLoaderShown = useLoaderDelay(extensionsQuery.isLoading);
   const updatesQuery = useQuery({
     queryKey: EXTENSION_UPDATES_QUERY_KEY,
-    queryFn: () => fetchExtensionUpdates(),
+    queryFn: () => fetchExtensionUpdates(true),
+    refetchOnMount: "always",
     retry: false,
     staleTime: EXTENSION_UPDATES_STALE_TIME_MS,
   });

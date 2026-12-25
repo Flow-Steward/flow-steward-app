@@ -733,6 +733,17 @@ describe("update notices (WordPress's update check)", () => {
     expect(within(table).getByText("Updated to 1.10.0.")).toBeInTheDocument();
   });
 
+  test("opening the Installed page asks the catalog now, not the server's hourly answer", async () => {
+    mockedFetchExtensions.mockResolvedValue([OLDER_RECORD] as never);
+    mockedFetchUpdates.mockResolvedValue(updateCheck([UPDATE_ENTRY]));
+    renderHub("/extensions#installed");
+
+    await screen.findByRole("table", { name: "Installed extensions" });
+    await waitFor(() => expect(mockedFetchUpdates).toHaveBeenCalledWith(true));
+    expect(mockedFetchUpdates).not.toHaveBeenCalledWith();
+    expect(mockedFetchUpdates).not.toHaveBeenCalledWith(false);
+  });
+
   test("a release this server cannot run is announced without an Update button", async () => {
     mockedFetchExtensions.mockResolvedValue([OLDER_RECORD] as never);
     mockedFetchUpdates.mockResolvedValue(updateCheck([

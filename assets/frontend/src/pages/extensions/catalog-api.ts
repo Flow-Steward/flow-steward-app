@@ -186,8 +186,8 @@ export type ExtensionUpdateCheck = {
 export const EXTENSION_UPDATES_QUERY_KEY = ["extensions", "updates"] as const;
 
 /**
- * The server reuses the catalog's answer for an hour; `refresh` is "Check
- * again", which asks the catalog now.
+ * The server reuses the catalog's answer for an hour; `refresh` asks the
+ * catalog now. The Extensions page and "Check again" use it.
  */
 export async function fetchExtensionUpdates(refresh = false) {
   return fetchJson<ExtensionUpdateCheck>(`/api/extensions/catalog/updates${refresh ? "?refresh=true" : ""}`);
