@@ -696,6 +696,7 @@ def apply_step_output_mapping(
         return
 
     mapped_outputs: dict[str, Any] = {}
+    diagnostic_patch: dict[str, Any] = {}
     for output_name, target in output_mapping.items():
         output_key = str(output_name or "").strip()
         target_text = str(target or "").strip()
@@ -709,6 +710,7 @@ def apply_step_output_mapping(
         mapped_outputs[output_key] = value
         if target_text.startswith(STATE_PREFIX):
             _set_agent_step_output_state_path(state_updates, dict(state or {}), target_text, value)
+            _set_agent_step_output_state_path(diagnostic_patch, {}, target_text, value)
         else:
             mapped_outputs[target_text] = value
 
@@ -721,13 +723,13 @@ def apply_step_output_mapping(
 
     artifacts.setdefault("output_payload", step_io_payload(mapped_outputs))
     existing_patch = artifacts.get("_state_patch")
-    if state_updates:
+    if diagnostic_patch:
         if isinstance(existing_patch, dict):
             merged_patch = copy.deepcopy(existing_patch)
-            merged_patch.update(state_updates)
+            merged_patch.update(diagnostic_patch)
             artifacts["_state_patch"] = merged_patch
         else:
-            artifacts["_state_patch"] = copy.deepcopy(state_updates)
+            artifacts["_state_patch"] = copy.deepcopy(diagnostic_patch)
     artifacts["mapped_outputs"] = {
         **(
             dict(artifacts.get("mapped_outputs") or {})
