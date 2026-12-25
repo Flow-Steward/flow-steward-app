@@ -12,7 +12,11 @@ from typing import TYPE_CHECKING, Any
 
 from core.application.orchestration.graph.nodes_contracts import _agent_primary_skill_id
 from core.application.orchestration.retry_policy import normalize_retry_signal
-from core.application.orchestration.step_io_preview import step_io_payload, step_io_preview
+from core.application.orchestration.step_io_preview import (
+    step_history_state_patch,
+    step_io_payload,
+    step_io_preview,
+)
 
 if TYPE_CHECKING:
     from core.application.orchestration.agents.base import BaseAgent
@@ -147,50 +151,6 @@ def execute_step_node(
         patch: dict[str, Any] = {}
         _set_path(patch, {}, target, value)
         return patch
-
-    def _mapping_delta(previous: Any, current: Any) -> dict[str, Any]:
-        """Return only mapping values added or changed by this step.
-
-        Connector output mapping keeps a complete ``workflow_data`` mirror in
-        the runtime state for selector compatibility. That full mirror belongs
-        in the checkpoint, but copying it into every append-only diagnostic
-        message makes finite bulk loops grow quadratically.
-        """
-        if not isinstance(current, dict):
-            return {}
-        before = previous if isinstance(previous, dict) else {}
-        delta: dict[str, Any] = {}
-        for key, value in current.items():
-            if key not in before:
-                delta[key] = copy.deepcopy(value)
-                continue
-            old_value = before[key]
-            if isinstance(old_value, dict) and isinstance(value, dict):
-                if old_value.keys() - value.keys():
-                    delta[key] = copy.deepcopy(value)
-                else:
-                    nested = _mapping_delta(old_value, value)
-                    if nested:
-                        delta[key] = nested
-            elif old_value != value:
-                delta[key] = copy.deepcopy(value)
-        return delta
-
-    def _diagnostic_state_patch(state_updates: dict[str, Any]) -> dict[str, Any]:
-        """Keep the canonical patch live while persisting a bounded delta."""
-        diagnostic = dict(state_updates)
-        for key in ("workflow_data", "outputs"):
-            current = diagnostic.get(key)
-            if isinstance(current, dict):
-                previous = state.get(key)
-                if isinstance(previous, dict) and previous.keys() - current.keys():
-                    continue
-                delta = _mapping_delta(previous, current)
-                if delta:
-                    diagnostic[key] = delta
-                else:
-                    diagnostic.pop(key, None)
-        return diagnostic
 
     def _append_step_message(
         *,
@@ -586,7 +546,7 @@ def execute_step_node(
             diagnostic_state_updates = (
                 mapped_state_patch
                 if isinstance(mapped_state_patch, dict)
-                else _diagnostic_state_patch(state_updates)
+                else step_history_state_patch(state, state_updates)
             )
             artifacts["_state_patch"] = diagnostic_state_updates
             for key, value in diagnostic_state_updates.items():
