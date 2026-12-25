@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 
 import {
   fetchWorkflowTestRunState,
+  fetchWorkflowTestRunStatus,
+  type WorkflowTestRunStatus,
   type StepTestRunResult,
   type WorkflowTestRunResult,
 } from "@/pages/workflows/shared/simulate-api";
@@ -292,33 +294,40 @@ export function workflowTestRunNeedsApproval(
   return Boolean(payload.needs_user_approval && textOrEmpty(payload.thread_id));
 }
 
+export function workflowTestRunResultFromStatus(state: WorkflowTestRunStatus): WorkflowTestRunResult {
+  return {
+    ...state,
+    workflow_id: state.workflow_id || "",
+    final_status: state.status,
+    needs_user_approval: testRunStatus(state.status) === "awaiting_approval",
+  };
+}
+
 export async function waitForWorkflowTestRunState(
   threadId: string,
   {
     attempts = 40,
     includeAwaitingApproval = false,
     intervalMs = 1500,
+    loadDetails = true,
   }: {
     attempts?: number;
     includeAwaitingApproval?: boolean;
     intervalMs?: number;
+    loadDetails?: boolean;
   } = {},
 ): Promise<WorkflowTestRunResult> {
-  let latest = await fetchWorkflowTestRunState(threadId);
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
-    const awaitingDecision = testRunStatus(
-      latest.final_status || latest.status,
-    ) === "awaiting_approval";
+  for (let attempt = 0; ; attempt += 1) {
+    const latest = workflowTestRunResultFromStatus(await fetchWorkflowTestRunStatus(threadId));
     if (
       !workflowTestRunIsPending(latest)
-      || (awaitingDecision && !includeAwaitingApproval)
+      || (latest.needs_user_approval && !includeAwaitingApproval)
     ) {
-      return latest;
+      return loadDetails ? fetchWorkflowTestRunState(threadId) : latest;
     }
+    if (attempt >= attempts) return latest;
     await new Promise((resolve) => globalThis.setTimeout(resolve, intervalMs));
-    latest = await fetchWorkflowTestRunState(threadId);
   }
-  return latest;
 }
 
 export function mergeStepTestRunState(

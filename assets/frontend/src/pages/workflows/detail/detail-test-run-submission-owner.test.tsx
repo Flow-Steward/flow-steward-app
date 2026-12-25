@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nContext, fallbackContext } from "@/lib/i18n/context";
 import { HttpError } from "@/lib/http/errors";
 import * as api from "@/pages/workflows/shared/simulate-api";
-import type { WorkflowTestRunResult } from "@/pages/workflows/shared/simulate-api";
+import type { WorkflowTestRunResult, WorkflowTestRunStatus } from "@/pages/workflows/shared/simulate-api";
 import { useWorkflowTestRunController, type WorkflowTestRunSubmissionBridge, type WorkflowTestRunSubmissionProof } from "./detail-test-run-controller";
 
 const initialOwner: WorkflowTestRunSubmissionProof = { workflowId: "wf_owner", projectId: "project-a", editorRevision: 7, ownerEpoch: 1 };
@@ -14,6 +14,10 @@ const threadKey = "fs.workflow-test-run.wf_owner";
 function dto(overrides: Partial<WorkflowTestRunResult> = {}): WorkflowTestRunResult {
   return { workflow_id: initialOwner.workflowId, project_id: initialOwner.projectId,
     status: "completed", needs_user_approval: false, job_id: "job-new", thread_id: "thread-new", ...overrides };
+}
+function runStatus(overrides: Partial<WorkflowTestRunStatus> = {}): WorkflowTestRunStatus {
+  return { workflow_id: initialOwner.workflowId, project_id: initialOwner.projectId,
+    status: "completed", job_id: "job-new", thread_id: "thread-new", approval_id: null, ...overrides };
 }
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -268,12 +272,12 @@ describe("ACK rejection stays separate from raw transport success", () => {
 describe("deterministic restoration and pointer boundaries", () => {
   it("restores only after explicit committed readiness; repeated refresh is harmless and restore is not ACK", async () => {
     globalThis.localStorage.setItem(threadKey, "thread-remembered");
-    const payload = dto({ status: "awaiting_approval", needs_user_approval: true, thread_id: "thread-remembered", approval_id: "approval-1" });
-    const read = vi.spyOn(api, "fetchWorkflowTestRunState").mockResolvedValue(payload);
+    const payload = runStatus({ status: "awaiting_approval", thread_id: "thread-remembered", approval_id: "approval-1" });
+    const read = vi.spyOn(api, "fetchWorkflowTestRunStatus").mockResolvedValue(payload);
     const view = mountOwner({ ready: false });
     expect(read).not.toHaveBeenCalled();
     view.rerender({ owner: initialOwner, ready: true });
-    await waitFor(() => expect(view.result.current.workflowTestRunPayload).toBe(payload));
+    await waitFor(() => expect(view.result.current.workflowTestRunPayload).toMatchObject(payload));
     expect(read).toHaveBeenCalledTimes(1);
     act(() => {
       view.result.current.refreshWorkflowTestRunSubmissionOwner();
@@ -281,7 +285,7 @@ describe("deterministic restoration and pointer boundaries", () => {
       view.result.current.refreshWorkflowTestRunSubmissionOwner();
     });
     expect(read).toHaveBeenCalledTimes(1);
-    expect(view.result.current.workflowTestRunPayload).toBe(payload);
+    expect(view.result.current.workflowTestRunPayload).toMatchObject(payload);
     expect(view.accept).not.toHaveBeenCalled();
     expect(view.onSubmitted).not.toHaveBeenCalled();
     expect(globalThis.localStorage.getItem(jobKey)).toBeNull();
@@ -290,8 +294,8 @@ describe("deterministic restoration and pointer boundaries", () => {
 
   it("does not let an old same-owner restore replace a new ACK and remembered thread", async () => {
     globalThis.localStorage.setItem(threadKey, "thread-old");
-    const held = deferred<WorkflowTestRunResult>();
-    const read = vi.spyOn(api, "fetchWorkflowTestRunState").mockReturnValue(held.promise);
+    const held = deferred<WorkflowTestRunStatus>();
+    const read = vi.spyOn(api, "fetchWorkflowTestRunStatus").mockReturnValue(held.promise);
     const payload = dto();
     vi.spyOn(api, "testRunWorkflow").mockResolvedValue(payload);
     const view = mountOwner();
@@ -300,7 +304,7 @@ describe("deterministic restoration and pointer boundaries", () => {
     await act(async () => { await view.result.current.workflowTestRunMutation.mutateAsync(); });
     expect(view.result.current.workflowTestRunPayload).toBe(payload);
     expect(globalThis.localStorage.getItem(threadKey)).toBe("thread-new");
-    await act(async () => { held.resolve(dto({ job_id: "job-old", thread_id: "thread-old", status: "awaiting_approval", needs_user_approval: true })); await held.promise; });
+    await act(async () => { held.resolve(runStatus({ job_id: "job-old", thread_id: "thread-old", status: "awaiting_approval" })); await held.promise; });
     expect(view.result.current.workflowTestRunPayload).toBe(payload);
     expect(view.result.current.workflowTestRunJobId).toBe("job-new");
     expect(globalThis.localStorage.getItem(threadKey)).toBe("thread-new");
@@ -311,8 +315,8 @@ describe("deterministic restoration and pointer boundaries", () => {
 
   it.each(["foreign", "missing"] as const)("does not adopt or delete a %s project restored pointer", async (kind) => {
     globalThis.localStorage.setItem(threadKey, "thread-other");
-    const read = vi.spyOn(api, "fetchWorkflowTestRunState").mockResolvedValue(dto({
-      thread_id: "thread-other", project_id: kind === "foreign" ? "other-project" : undefined,
+    const read = vi.spyOn(api, "fetchWorkflowTestRunStatus").mockResolvedValue(runStatus({
+      thread_id: "thread-other", project_id: kind === "foreign" ? "other-project" : null,
     }));
     const view = mountOwner();
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
@@ -326,7 +330,7 @@ describe("deterministic restoration and pointer boundaries", () => {
 
   it("does not remove a replaced foreign pointer when a later accepted DTO has no thread", async () => {
     globalThis.localStorage.setItem(threadKey, "thread-owned");
-    vi.spyOn(api, "fetchWorkflowTestRunState").mockResolvedValue(dto({ thread_id: "thread-owned" }));
+    vi.spyOn(api, "fetchWorkflowTestRunStatus").mockResolvedValue(runStatus({ thread_id: "thread-owned" }));
     vi.spyOn(api, "testRunWorkflow").mockResolvedValue(dto({ thread_id: null }));
     const view = mountOwner();
     await waitFor(() => expect(view.result.current.workflowTestRunPayload?.thread_id).toBe("thread-owned"));
@@ -340,9 +344,9 @@ describe("deterministic restoration and pointer boundaries", () => {
 describe("retired polling and approval provenance", () => {
   it("ignores a held old poll after owner retirement", async () => {
     globalThis.localStorage.setItem(threadKey, "thread-old");
-    const poll = deferred<WorkflowTestRunResult>();
-    const read = vi.spyOn(api, "fetchWorkflowTestRunState")
-      .mockResolvedValueOnce(dto({ thread_id: "thread-old", status: "queued" })).mockReturnValue(poll.promise);
+    const poll = deferred<WorkflowTestRunStatus>();
+    const read = vi.spyOn(api, "fetchWorkflowTestRunStatus")
+      .mockResolvedValueOnce(runStatus({ thread_id: "thread-old", status: "queued" })).mockReturnValue(poll.promise);
     vi.useFakeTimers();
     const view = mountOwner();
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
@@ -354,7 +358,7 @@ describe("retired polling and approval provenance", () => {
     view.rerender({ owner: { ...initialOwner, projectId: "project-b", ownerEpoch: 2 }, ready: true });
     view.edit("B city", "B summary", "B comment");
     act(() => view.result.current.setWorkflowTestRunMessage("B notice"));
-    await act(async () => { poll.resolve(dto({ thread_id: "thread-old", status: "failed" })); await poll.promise; });
+    await act(async () => { poll.resolve(runStatus({ thread_id: "thread-old", status: "failed" })); await poll.promise; });
     expect(view.result.current.workflowTestRunPayload).toBeNull();
     expect(view.result.current.workflowTestRunMessage).toBe("B notice");
     expect(view.result.current.workflowTestRunApprovalComment).toBe("B comment");
@@ -363,7 +367,7 @@ describe("retired polling and approval provenance", () => {
 
   it.each(["success", "failure"] as const)("ignores held approval %s after owner/thread retirement", async (outcome) => {
     globalThis.localStorage.setItem(threadKey, "thread-old");
-    vi.spyOn(api, "fetchWorkflowTestRunState").mockResolvedValue(dto({ thread_id: "thread-old", status: "awaiting_approval", needs_user_approval: true, approval_id: "approval-old" }));
+    vi.spyOn(api, "fetchWorkflowTestRunStatus").mockResolvedValue(runStatus({ thread_id: "thread-old", status: "awaiting_approval", approval_id: "approval-old" }));
     const held = deferred<Record<string, unknown>>();
     const approval = vi.spyOn(api, "submitWorkflowTestRunApproval").mockReturnValue(held.promise);
     const view = mountOwner();

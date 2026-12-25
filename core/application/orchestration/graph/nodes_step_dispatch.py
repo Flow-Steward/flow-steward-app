@@ -142,6 +142,12 @@ def execute_step_node(
 
         set_state_path(update, source_state, target, value)
 
+    def _target_write(target: str, value: Any) -> dict[str, Any]:
+        """Record the assigned value without copying its existing siblings."""
+        patch: dict[str, Any] = {}
+        _set_path(patch, {}, target, value)
+        return patch
+
     def _mapping_delta(previous: Any, current: Any) -> dict[str, Any]:
         """Return only mapping values added or changed by this step.
 
@@ -160,9 +166,12 @@ def execute_step_node(
                 continue
             old_value = before[key]
             if isinstance(old_value, dict) and isinstance(value, dict):
-                nested = _mapping_delta(old_value, value)
-                if nested:
-                    delta[key] = nested
+                if old_value.keys() - value.keys():
+                    delta[key] = copy.deepcopy(value)
+                else:
+                    nested = _mapping_delta(old_value, value)
+                    if nested:
+                        delta[key] = nested
             elif old_value != value:
                 delta[key] = copy.deepcopy(value)
         return delta
@@ -170,13 +179,17 @@ def execute_step_node(
     def _diagnostic_state_patch(state_updates: dict[str, Any]) -> dict[str, Any]:
         """Keep the canonical patch live while persisting a bounded delta."""
         diagnostic = dict(state_updates)
-        workflow_data = diagnostic.get("workflow_data")
-        if isinstance(workflow_data, dict):
-            delta = _mapping_delta(state.get("workflow_data"), workflow_data)
-            if delta:
-                diagnostic["workflow_data"] = delta
-            else:
-                diagnostic.pop("workflow_data", None)
+        for key in ("workflow_data", "outputs"):
+            current = diagnostic.get(key)
+            if isinstance(current, dict):
+                previous = state.get(key)
+                if isinstance(previous, dict) and previous.keys() - current.keys():
+                    continue
+                delta = _mapping_delta(previous, current)
+                if delta:
+                    diagnostic[key] = delta
+                else:
+                    diagnostic.pop(key, None)
         return diagnostic
 
     def _append_step_message(
@@ -569,7 +582,12 @@ def execute_step_node(
                 else "connector_execution_failed"
             )
         if state_updates and not dataset_page:
-            diagnostic_state_updates = _diagnostic_state_patch(state_updates)
+            mapped_state_patch = connector_result.get("mapped_state_patch")
+            diagnostic_state_updates = (
+                mapped_state_patch
+                if isinstance(mapped_state_patch, dict)
+                else _diagnostic_state_patch(state_updates)
+            )
             artifacts["_state_patch"] = diagnostic_state_updates
             for key, value in diagnostic_state_updates.items():
                 artifacts.setdefault(key, value)
@@ -626,6 +644,7 @@ def execute_step_node(
             )
 
         state_updates: dict[str, Any] = {}
+        diagnostic_patch: dict[str, Any] = {}
         target = str(config.get("response_target") or "").strip()
         if target and bool(result.get("ok")):
             target_value = (
@@ -634,6 +653,7 @@ def execute_step_node(
                 else result.get("response_body")
             )
             _set_path(state_updates, dict(state or {}), target, target_value)
+            diagnostic_patch = _target_write(target, target_value)
 
         status = "pass" if bool(result.get("ok")) else "fail"
         summary = (
@@ -664,9 +684,9 @@ def execute_step_node(
                 "operation_id": f"{request_sent.get('method') or ''} {request_sent.get('url') or ''}".strip(),
                 "http_request": result,
                 "response_target": target,
-                "_state_patch": state_updates,
+                "_state_patch": diagnostic_patch,
                 **normalize_retry_signal(result),
-                **state_updates,
+                **diagnostic_patch,
             },
             operation_retry=(
                 None
@@ -695,9 +715,12 @@ def execute_step_node(
             )
         result = execute_file_from_base64_step(config=config, state=operation_runtime_state)
         state_updates = {}
+        diagnostic_patch = {}
         target = str(config.get("result_target") or "").strip()
         if target and bool(result.get("ok")):
-            _set_path(state_updates, dict(state or {}), target, result.get("artifact_handle"))
+            handle = result.get("artifact_handle")
+            _set_path(state_updates, dict(state or {}), target, handle)
+            diagnostic_patch = _target_write(target, handle)
         ok = bool(result.get("ok"))
         summary = (
             f"Saved {result.get('filename')} ({result.get('size_bytes')} bytes)"
@@ -741,8 +764,8 @@ def execute_step_node(
                 ),
                 STEP_KIND_FILE_FROM_BASE64: result,
                 "result_target": target,
-                "_state_patch": state_updates,
-                **state_updates,
+                "_state_patch": diagnostic_patch,
+                **diagnostic_patch,
                 **summary_metadata,
             },
             errors=None if ok else result.get("errors"),
@@ -760,13 +783,16 @@ def execute_step_node(
         config = _to_object(_to_object(step.get("override")).get(STEP_KIND_TEMPLATE))
         result = execute_template_step(config, dict(state or {}))
         state_updates = {}
+        diagnostic_patch = {}
         target = str(config.get("result_target") or "").strip()
         if target and bool(result.get("ok")):
-            _set_path(state_updates, dict(state or {}), target, template_result_value(result))
+            value = template_result_value(result)
+            _set_path(state_updates, dict(state or {}), target, value)
+            diagnostic_patch = _target_write(target, value)
         message_update = _append_step_message(
             status="pass" if result.get("ok") else "fail",
             summary=template_step_summary(result),
-            artifacts={**template_step_artifacts(config, result, state_updates)},
+            artifacts=template_step_artifacts(config, result, diagnostic_patch),
             errors=None if result.get("ok") else result.get("errors"),
         )
         return {**state_updates, **message_update}
@@ -784,15 +810,18 @@ def execute_step_node(
             else {}
         )
         override = _to_object(step.get("override"))
+        config = _to_object(override.get("dataset_query") or step.get("dataset_query"))
+        target = str(config.get("result_target") or step.get("result_target") or "").strip()
+        diagnostic_patch = (
+            _target_write(target or "dataset_query_result", result.get("result"))
+            if state_updates
+            else {}
+        )
         artifacts: dict[str, Any] = {
-            "input_payload": step_io_payload(
-                _to_object(override.get("dataset_query") or step.get("dataset_query"))
-            ),
-            "output_payload": step_io_payload(
-                _diagnostic_state_patch(state_updates) if state_updates else result.get("result")
-            ),
-            "dataset_query": result,
-            "_state_patch": state_updates,
+            "input_payload": step_io_payload(config),
+            "output_payload": step_io_payload(diagnostic_patch or result.get("result")),
+            "dataset_query": {**result, "state_patch": diagnostic_patch},
+            "_state_patch": diagnostic_patch,
         }
         if not ok:
             artifacts["error"] = "dataset_query_failed"
@@ -851,7 +880,7 @@ def execute_step_node(
                 "rules": step_io_preview(rules),
             }
         if state_updates:
-            diagnostic_patch = _diagnostic_state_patch(state_updates)
+            diagnostic_patch = _target_write(result_target, result.get("output"))
             bounded = _bounded_step_debug_value(diagnostic_patch)
             if "value" in bounded:
                 artifacts["_state_patch"] = diagnostic_patch

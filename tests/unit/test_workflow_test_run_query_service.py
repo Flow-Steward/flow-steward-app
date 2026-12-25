@@ -5,6 +5,8 @@ from dataclasses import fields
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
+
 from core.application.workflows.test_run_query_service import WorkflowTestRunQueryService
 
 
@@ -16,6 +18,38 @@ class _Repository:
     def find_by_thread_id(self, thread_id: str):
         self.thread_ids.append(thread_id)
         return self.row
+
+
+@pytest.mark.parametrize(
+    ("job_status", "status", "approval_id"),
+    [
+        ("pending", "queued", None),
+        ("awaiting_approval", "awaiting_approval", "gate-7"),
+        ("resume_pending", "resume_pending", None),
+        ("completed", "completed", None),
+    ],
+)
+def test_poll_status_uses_only_the_projected_job_row(job_status, status, approval_id) -> None:
+    repository = Mock()
+    repository.find_status_by_thread_id.return_value = {
+        "id": "job-1",
+        "status": job_status,
+        "approval_id": "gate-7",
+        "project_id": "project-1",
+        "workflow_id": "workflow-1",
+        "trace": ["not public"],
+    }
+
+    assert WorkflowTestRunQueryService(repository).get_public_status(" thread-1 ") == {
+        "status": status,
+        "approval_id": approval_id,
+        "project_id": "project-1",
+        "workflow_id": "workflow-1",
+        "thread_id": "thread-1",
+        "job_id": "job-1",
+    }
+    repository.find_status_by_thread_id.assert_called_once_with("thread-1")
+    repository.find_by_thread_id.assert_not_called()
 
 
 def test_query_service_returns_a_copy_of_durable_job_state() -> None:

@@ -13,6 +13,7 @@ from core.application.registry.step_skill_resolution import (
     catalog_agent_row,
     catalog_skill_row,
 )
+from core.application.workflows.test_run_query_service import WorkflowTestRunQueryService
 from core.application.workflows.workflow_change_authorization import (
     ChangeReferenceAccess,
     authorize_change_operations,
@@ -76,6 +77,7 @@ from core.entrypoints.admin.workflows_definition_common import (
 )
 from core.entrypoints.admin.workflows_definition_io_routes import register_io_routes
 from core.entrypoints.admin.workflows_definition_run_routes import register_run_routes
+from core.infrastructure.runtime.workflow_db_adapters import create_workflow_test_run_repository
 
 #: Step fields whose agent binding the route derives before the change service sees them.
 
@@ -465,6 +467,9 @@ def create_workflow_definition_router(
         authorize_workflow_request=_authorize_workflow_request,
         request_scope=request_scope,
         durable_test_run_job_state=durable_test_run_job_state,
+        durable_test_run_job_status=WorkflowTestRunQueryService(
+            create_workflow_test_run_repository(get_db=get_db)
+        ).get_public_status,
         enqueue_test_run=enqueue_test_run,
     )
     register_run_routes(router, ctx)

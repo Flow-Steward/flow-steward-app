@@ -260,6 +260,7 @@ function WorkflowDetailPageContent({
   // A step inside a hook is tested as a step of its own workflow.
   const hookTestRun = useWorkflowTestRunController({
     launchLock,
+    trackWorkflowRun: false,
     onRevisionConflict: hookScope.childChangeSet.reportConflict,
     selectedProjectId: hookProjectId,
     selectedStep: inHook ? selectedStep : null,

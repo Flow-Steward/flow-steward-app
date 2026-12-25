@@ -65,12 +65,12 @@ describe("asynchronous workflow test runs", () => {
     })).toBe("");
   });
 
-  it("keeps a queued status after polling is exhausted", async () => {
-    const fetchState = vi.spyOn(simulateApi, "fetchWorkflowTestRunState").mockResolvedValue({
-      status: "queued",
-      workflow_id: "wf-demo",
-      needs_user_approval: false,
+  it("returns a queued status without loading details when polling is exhausted", async () => {
+    const poll = vi.spyOn(simulateApi, "fetchWorkflowTestRunStatus").mockResolvedValue({
+      status: "queued", workflow_id: "wf-demo", thread_id: "thread-queued",
+      project_id: null, job_id: null, approval_id: null,
     });
+    const detail = vi.spyOn(simulateApi, "fetchWorkflowTestRunState");
 
     const result = await waitForWorkflowTestRunState("thread-queued", {
       attempts: 1,
@@ -79,36 +79,32 @@ describe("asynchronous workflow test runs", () => {
 
     expect(result.status).toBe("queued");
     expect(testRunBannerMessage("step", result)).toBe("Step test run is still queued.");
-    fetchState.mockRestore();
+    expect(detail).not.toHaveBeenCalled();
+    detail.mockRestore();
+    poll.mockRestore();
   });
 
-  it("polls the durable GET contract until the worker reaches terminal state", async () => {
-    const fetchState = vi
-      .spyOn(simulateApi, "fetchWorkflowTestRunState")
-      .mockResolvedValueOnce({
-        status: "queued",
-        workflow_id: "wf-demo",
-        needs_user_approval: false,
-      })
-      .mockResolvedValueOnce({
-        status: "completed",
-        final_status: "completed",
-        workflow_id: "wf-demo",
-        needs_user_approval: false,
-      });
+  it("polls status and reads the named outputs once the worker reaches terminal state", async () => {
+    const queued = { status: "queued", workflow_id: "wf-demo", thread_id: "thread-1",
+      project_id: "project", job_id: "job", approval_id: null };
+    const poll = vi.spyOn(simulateApi, "fetchWorkflowTestRunStatus")
+      .mockResolvedValueOnce(queued)
+      .mockResolvedValueOnce({ ...queued, status: "completed" });
+    const detail = vi.spyOn(simulateApi, "fetchWorkflowTestRunState").mockResolvedValue({
+      ...queued, status: "completed", final_status: "completed", needs_user_approval: false,
+      outputs: { result: "child output" },
+    });
 
     const result = await waitForWorkflowTestRunState("thread-1", {
-      attempts: 2,
+      attempts: 1,
       intervalMs: 0,
     });
 
-    expect(result.final_status).toBe("completed");
-    expect(fetchState).toHaveBeenCalledTimes(2);
-    expect(fetchState.mock.calls).toEqual([
-      ["thread-1"],
-      ["thread-1"],
-    ]);
-    fetchState.mockRestore();
+    expect(result).toMatchObject({ final_status: "completed", outputs: { result: "child output" } });
+    expect(poll.mock.calls).toEqual([["thread-1"], ["thread-1"]]);
+    expect(detail.mock.calls).toEqual([["thread-1"]]);
+    poll.mockRestore();
+    detail.mockRestore();
   });
 
   it("preserves selected step identity when durable state reaches terminal status", () => {

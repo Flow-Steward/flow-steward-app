@@ -11,6 +11,9 @@ from core.application.jobs.workflow_definition_snapshot_repository import (
 )
 from core.application.management.errors import ServiceForbiddenError
 from core.application.management.guards import require_project_access, require_workflow_access
+from core.application.management.query_models_workflow_editor import (
+    WorkflowEditorTestRunStatusView,
+)
 from core.entrypoints.admin.workflows_definition_common import (
     SIMULATE_REQUEST_BODY,
     SIMULATE_RESPONSE_EXAMPLE,
@@ -70,6 +73,7 @@ def register_run_routes(router, ctx) -> None:
     _authorize_workflow_request = ctx.authorize_workflow_request
     _request_scope = ctx.request_scope
     _durable_test_run_job_state = ctx.durable_test_run_job_state
+    _durable_test_run_job_status = ctx.durable_test_run_job_status
     _enqueue_test_run = ctx.enqueue_test_run
 
     def _caller_context(request: Request) -> dict:
@@ -388,6 +392,20 @@ def register_run_routes(router, ctx) -> None:
         except Exception as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
         response.status_code = 202
+        return payload
+
+    @router.get(
+        "/test-runs/{thread_id}/status",
+        response_model=WorkflowEditorTestRunStatusView,
+    )
+    def get_workflow_test_run_status_view(request: Request, thread_id: str):
+        payload = _durable_test_run_job_status(thread_id)
+        if not payload:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Workflow test run '{thread_id}' not found",
+            )
+        _enforce_test_run_payload_scope(request, payload)
         return payload
 
     @router.get(

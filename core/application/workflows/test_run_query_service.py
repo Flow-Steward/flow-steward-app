@@ -15,6 +15,8 @@ from core.infrastructure.security.prompt_safety import (
 class WorkflowTestRunJobRepository(Protocol):
     def find_by_thread_id(self, thread_id: str) -> dict[str, Any] | None: ...
 
+    def find_status_by_thread_id(self, thread_id: str) -> dict[str, Any] | None: ...
+
 
 def _redact_public_text(value: Any) -> str | None:
     """Return a public text field with any credential-shaped content removed."""
@@ -40,6 +42,29 @@ def _as_object(value: Any) -> dict[str, Any]:
 @dataclass(frozen=True)
 class WorkflowTestRunQueryService:
     repository: WorkflowTestRunJobRepository
+
+    def get_public_status(self, thread_id: str) -> dict[str, Any]:
+        """Project the lifecycle and approval pointer without loading run evidence."""
+        thread_id = str(thread_id or "").strip()
+        if not thread_id:
+            return {}
+        row = self.repository.find_status_by_thread_id(thread_id)
+        if not row:
+            return {}
+        raw_status = str(row.get("status") or "queued").strip().lower()
+        status = "queued" if raw_status == "pending" else raw_status
+        return {
+            "status": status,
+            "approval_id": (
+                str(row.get("approval_id") or "").strip() or None
+                if status == "awaiting_approval"
+                else None
+            ),
+            "thread_id": thread_id,
+            "job_id": str(row.get("id") or "").strip() or None,
+            "workflow_id": str(row.get("workflow_id") or "").strip() or None,
+            "project_id": str(row.get("project_id") or "").strip() or None,
+        }
 
     def get_durable_job_state(self, thread_id: str) -> dict[str, Any]:
         normalized_thread_id = str(thread_id or "").strip()

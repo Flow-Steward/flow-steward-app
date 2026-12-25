@@ -8,6 +8,15 @@ export type WorkflowSimulationResult = {
   [key: string]: unknown;
 };
 
+export type WorkflowTestRunStatus = {
+  status: string;
+  job_id: string | null;
+  thread_id: string;
+  workflow_id: string | null;
+  project_id: string | null;
+  approval_id: string | null;
+};
+
 export type WorkflowTestRunResult = {
   status: string;
   job_id?: string | null;
@@ -165,6 +174,13 @@ export async function testRunWorkflow({
       },
     }),
   });
+}
+
+export async function fetchWorkflowTestRunStatus(threadId: string) {
+  return fetchJson<WorkflowTestRunStatus>(
+    `/api/workflows/test-runs/${encodeURIComponent(threadId)}/status`,
+    { method: "GET" },
+  );
 }
 
 export async function fetchWorkflowTestRunState(threadId: string) {

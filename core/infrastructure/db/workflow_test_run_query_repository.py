@@ -13,6 +13,9 @@ from core.infrastructure.db import job_admin_store, job_thread_store
 class PostgresWorkflowTestRunJobRepository:
     get_db: Callable[[], Any]
 
+    def find_status_by_thread_id(self, thread_id: str) -> dict[str, Any] | None:
+        return job_thread_store.get_test_run_status_by_thread_id(self.get_db().conn, thread_id)
+
     def find_by_thread_id(self, thread_id: str) -> dict[str, Any] | None:
         db = self.get_db()
         row = job_thread_store.get_job_context_by_thread_id(db.conn, thread_id)
