@@ -9,6 +9,7 @@ import pytest
 
 import core.application.reports.job_detail_contract as job_detail_contract_module
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
+from core.application.jobs.public_workflow_snapshot_query import PublicWorkflowSnapshotQuery
 from core.application.management.errors import ServiceConflictError, ServiceError
 from core.application.management.query_services import JobQueryService
 from core.application.management.scope import ScopeContext
@@ -2339,6 +2340,29 @@ def test_execution_step_cursor_page_continues_before_previous_page() -> None:
         "batch:7",
     ]
     assert second["page"]["has_more"] is True
+
+
+def test_execution_steps_reports_partial_history_without_a_public_progress_record():
+    class _MissingProgress(_JobQueryService):
+        def get_workflow_run(self, job_id, **_kwargs):
+            store = MagicMock()
+            store.get_public_progress_snapshot.return_value = None
+            return PublicWorkflowSnapshotQuery(
+                store, get_thread_state_snapshot=MagicMock(), to_json_obj=dict
+            ).get({"id": job_id})
+
+        def list_messages(self, job_id, **_kwargs):
+            return _Dump({"messages": [], "has_more": False})
+
+    page = asyncio.run(
+        build_job_execution_steps_page(
+            job_id="42", scope=None, job_query_service=_MissingProgress()
+        )
+    )
+
+    assert page["job_id"] == "42"
+    assert page["history_partial"] is True
+    assert page["page"]["total_durable_steps"] == 0
 
 
 def test_execution_step_page_carries_the_run_error_for_the_overview() -> None:

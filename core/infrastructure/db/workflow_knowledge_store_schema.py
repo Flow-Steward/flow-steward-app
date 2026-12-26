@@ -130,18 +130,17 @@ class WorkflowKnowledgeSchemaMixin:
 
     @staticmethod
     def _canonical_schema_status(cur: Any) -> dict[str, Any]:
-        missing_relations: list[str] = []
-        missing_indexes: list[str] = []
-        for relation_name in _CANONICAL_RELATIONS:
-            cur.execute("SELECT to_regclass(%s)", (relation_name,))
-            row = cur.fetchone()
-            if not row or row[0] is None:
-                missing_relations.append(relation_name)
-        for index_name in _CANONICAL_INDEXES:
-            cur.execute("SELECT to_regclass(%s)", (index_name,))
-            row = cur.fetchone()
-            if not row or row[0] is None:
-                missing_indexes.append(index_name)
+        cur.execute(
+            """
+            SELECT name
+            FROM unnest(%s::text[]) AS objects(name)
+            WHERE to_regclass(name) IS NULL
+            """,
+            ([*_CANONICAL_RELATIONS, *_CANONICAL_INDEXES],),
+        )
+        missing = {row[0] for row in cur.fetchall()}
+        missing_relations = [name for name in _CANONICAL_RELATIONS if name in missing]
+        missing_indexes = [name for name in _CANONICAL_INDEXES if name in missing]
         available = not missing_relations and not missing_indexes
         return {
             "available": available,
@@ -196,28 +195,29 @@ class WorkflowKnowledgeSchemaMixin:
                 and status["vector"]["extension_installed"]
                 and status["vector"]["column_available"]
             )
-        if not status["schema"]["available"]:
-            schema_error = "canonical workflow knowledge schema is incomplete"
-            status["graph"]["error"] = schema_error
-            status["vector"]["error"] = schema_error
-            return status
-        if status["graph"]["extension_installed"]:
-            try:
-                with self._age_cursor() as cur:
+            if not status["schema"]["available"]:
+                schema_error = "canonical workflow knowledge schema is incomplete"
+                status["graph"]["error"] = schema_error
+                status["vector"]["error"] = schema_error
+                return status
+            if status["graph"]["extension_installed"]:
+                try:
+                    # These catalog queries use qualified names and need no session search path.
+                    cur.execute("LOAD 'age'")
                     graph_exists = self._graph_exists(cur)
                     labels_ready = graph_exists and all(
                         self._label_exists(cur, label) for label in (*_VERTEX_LABELS, *_EDGE_LABELS)
                     )
-                status["graph"]["labels_ready"] = labels_ready
-                status["graph"]["available"] = labels_ready
-                if not graph_exists:
-                    status["graph"]["error"] = (
-                        f"Workflow knowledge graph {self.graph_name!r} is missing."
-                    )
-                elif not labels_ready:
-                    status["graph"]["error"] = "Workflow knowledge graph labels are not ready."
-            except Exception as exc:
-                status["graph"]["error"] = str(exc)
+                    status["graph"]["labels_ready"] = labels_ready
+                    status["graph"]["available"] = labels_ready
+                    if not graph_exists:
+                        status["graph"]["error"] = (
+                            f"Workflow knowledge graph {self.graph_name!r} is missing."
+                        )
+                    elif not labels_ready:
+                        status["graph"]["error"] = "Workflow knowledge graph labels are not ready."
+                except Exception as exc:
+                    status["graph"]["error"] = str(exc)
         if not status["vector"]["available"] and not status["vector"]["error"]:
             if not status["vector"]["extension_available"]:
                 status["vector"]["error"] = (

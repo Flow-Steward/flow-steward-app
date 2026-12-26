@@ -12,6 +12,7 @@ from core.infrastructure.db import (
     job_attachment_store,
     project_execution_store,
 )
+from core.infrastructure.db.job_scope_contract import JobQueryScope
 from core.infrastructure.db.platform_logger_common import (
     SQL_AND,
     SQL_JOB_ID_EQ,
@@ -141,6 +142,15 @@ class PlatformLoggerActivityMixin:
             job_id=job_id,
         )
 
+    def get_job_stream_state(self, job_id: str) -> dict | None:
+        return job_admin_store.get_job_stream_state(self.conn, job_id=job_id)
+
+    def get_job_stream_runtime(self, job_id: str) -> dict | None:
+        return job_admin_store.get_job_stream_runtime(self.conn, job_id=job_id)
+
+    def get_job_stream_approval_history(self, job_id: str) -> list:
+        return job_admin_store.get_job_stream_approval_history(self.conn, job_id=job_id)
+
     def save_files(self, job_id: str, files: list) -> list:
         """Persist uploaded files to job_attachments and return canonical file_ref[] rows.
 
@@ -175,6 +185,20 @@ class PlatformLoggerActivityMixin:
             account_id=account_id,
             sql_project_account_id_eq=SQL_PROJECT_ACCOUNT_ID_EQ,
             sql_and=SQL_AND,
+        )
+
+    def count_awaiting_approval_jobs(self, *, scope: JobQueryScope) -> int:
+        conditions, params = self._job_scope_conditions(scope)
+        return job_admin_store.count_awaiting_approval_jobs(
+            self.conn, scope_conditions=conditions, scope_params=params
+        )
+
+    def page_awaiting_approval_jobs(
+        self, *, scope: JobQueryScope, limit: int, offset: int
+    ) -> tuple[list[dict], int]:
+        conditions, params = self._job_scope_conditions(scope)
+        return job_admin_store.page_awaiting_approval_jobs(
+            self.conn, scope_conditions=conditions, scope_params=params, limit=limit, offset=offset
         )
 
     def get_pending_jobs(self, project_id: str) -> list:

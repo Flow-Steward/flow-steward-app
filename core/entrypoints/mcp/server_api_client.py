@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import atexit
 from dataclasses import dataclass
+from functools import lru_cache
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 from typing import Any, TypedDict, cast
 
 import httpx
@@ -162,6 +165,20 @@ class AppApiError(RuntimeError):
         self.payload = payload
 
 
+class _RejectCookies(DefaultCookiePolicy):
+    """Delegation authenticates each call independently via its bearer."""
+
+    def set_ok(self, cookie, request) -> bool:
+        return False
+
+
+@lru_cache(maxsize=1)
+def _delegation_client() -> httpx.Client:
+    client = httpx.Client(cookies=CookieJar(policy=_RejectCookies()))
+    atexit.register(client.close)
+    return client
+
+
 class AppApiClient:
     """Bounded request client that never substitutes caller credentials."""
 
@@ -258,14 +275,21 @@ class AppApiClient:
             additional_headers=additional_headers,
         )
         try:
-            with httpx.Client(
-                base_url=self._base_url,
-                timeout=self._timeout,
-                transport=cast(httpx.BaseTransport | None, self._transport),
-            ) as client:
-                response = client.request(
-                    str(method).upper(), self._relative_path(path), **request_kwargs
+            path = self._relative_path(path)
+            if self._transport is None:
+                response = _delegation_client().request(
+                    str(method).upper(),
+                    self._base_url + path,
+                    timeout=self._timeout,
+                    **request_kwargs,
                 )
+            else:
+                with httpx.Client(
+                    base_url=self._base_url,
+                    timeout=self._timeout,
+                    transport=cast(httpx.BaseTransport, self._transport),
+                ) as client:
+                    response = client.request(str(method).upper(), path, **request_kwargs)
         except httpx.HTTPError as exc:
             raise AppApiError(503, {"error": type(exc).__name__}) from exc
         return self._response_payload(response)

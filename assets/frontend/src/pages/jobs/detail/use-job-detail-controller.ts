@@ -2,7 +2,7 @@ import { useI18n } from "@/lib/i18n/useI18n";
 
 import { useState } from "react";
 
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { sessionPermissions } from "@/lib/auth/permissions";
 import { useAuth } from "@/lib/auth/useAuth";
@@ -47,6 +47,7 @@ import { useJobDetailActions } from "./use-job-detail-actions";
 import { useJobDetailQueries } from "./use-job-detail-queries";
 import { useJobDetailQuery } from "./use-job-detail-query";
 import { useJobDetailRealtime } from "./use-job-detail-realtime";
+import { usePausedJobRefresh } from "./use-paused-job-refresh";
 import { canMutateJob, isCancellableJobStatus } from "./job-action-policy";
 
 const EXECUTION_STEPS_LIVE_REFRESH_MS = 5_000;
@@ -56,6 +57,7 @@ export function useJobDetailController(jobIdOverride = "", detailQueryEnabled = 
   const { jobId: routeJobId = "" } = useParams();
   const jobId = safeEntityId(jobIdOverride) || routeJobId;
   const auth = useAuth();
+  const queryClient = useQueryClient();
   const sessionRecord = (auth.session || {}) as Record<string, unknown>;
   const userRecord = (sessionRecord.user || {}) as Record<string, unknown>;
   const userTimezone = firstStringFromUnknownValue([
@@ -77,7 +79,7 @@ export function useJobDetailController(jobIdOverride = "", detailQueryEnabled = 
 
   const canMutate = canMutateJob(sessionPermissions(auth.session));
 
-  const detailQuery = useJobDetailQuery(jobId, detailQueryEnabled);
+  const detailQuery = useJobDetailQuery(jobId, detailQueryEnabled, true);
   const detail = detailForApprovalGate(
     detailQuery.data,
     streamState.approvalGate,
@@ -91,6 +93,7 @@ export function useJobDetailController(jobIdOverride = "", detailQueryEnabled = 
     runtimeEntity,
   }, t);
   const statusText = canonicalDetail.statusCode;
+  const pausedOnApproval = statusText === "awaiting_approval";
   const statusLabel = canonicalDetail.statusLabel;
   const stepLabel = canonicalDetail.stepLabel;
   const needsApproval = canonicalDetail.needsApproval;
@@ -127,6 +130,7 @@ export function useJobDetailController(jobIdOverride = "", detailQueryEnabled = 
     isTerminal,
     jobId,
     needsApproval,
+    pausePolling: pausedOnApproval,
     reconcileRestApproval,
   });
 
@@ -178,6 +182,16 @@ export function useJobDetailController(jobIdOverride = "", detailQueryEnabled = 
     submittedApproval.payload.approval_id === firstReadableText(approvalGate.approval_id)
     ? t("react.jobs.decision_submitted_refreshing_job_state", "Decision submitted. Refreshing job state…")
     : "";
+  function refreshPausedDetails() {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.jobDetail(jobId) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.jobExecutionSteps(jobId, ""), exact: true });
+  }
+  usePausedJobRefresh({
+    jobId,
+    enabled: pausedOnApproval,
+    approvalId: firstReadableText(approvalGate.approval_id),
+    refresh: refreshPausedDetails,
+  });
   const reviewWorkspace = resolveReviewWorkspace({
     approvalPayload,
     approvalGate,
@@ -197,11 +211,12 @@ export function useJobDetailController(jobIdOverride = "", detailQueryEnabled = 
     enabled: Boolean(jobId),
     // The step list is the run's progress: re-read it while the job runs, or a
     // long step looks exactly like one that never started.
-    refetchInterval: isTerminal ? false : EXECUTION_STEPS_LIVE_REFRESH_MS,
+    refetchInterval: isTerminal || pausedOnApproval ? false : EXECUTION_STEPS_LIVE_REFRESH_MS,
   });
   const historicalExecutionSteps =
     executionStepHistoryQuery.data?.pages.flatMap((page) => page.steps || []) || [];
   const lastExecutionStepPage = executionStepHistoryQuery.data?.pages.at(-1)?.page;
+  const historyPartial = executionStepHistoryQuery.data?.pages.some((page) => page.history_partial) === true;
   const runError = objectOrEmpty(executionStepHistoryQuery.data?.pages[0]?.run_error);
   const hasMoreExecutionSteps = Boolean(
     lastExecutionStepPage?.has_more && lastExecutionStepPage.next_cursor,
@@ -385,6 +400,7 @@ export function useJobDetailController(jobIdOverride = "", detailQueryEnabled = 
     },
     execution: {
       executionSteps,
+      historyPartial,
       hasMoreExecutionSteps,
       runError,
       isLoadingMoreExecutionSteps:

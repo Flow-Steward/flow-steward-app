@@ -6,6 +6,7 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
+from core.application.jobs.public_workflow_snapshot_query import PublicWorkflowProgressNotRecorded
 from core.application.management.errors import ServiceError
 from core.application.management.scope import ScopeContext
 from core.application.reports.job_detail_lifecycle import (
@@ -753,15 +754,23 @@ async def build_job_execution_steps_page(
             default={},
         )
     )
-    workflow_run_view = await _invoke_service_method(
-        job_query_service,
-        "get_workflow_run",
-        normalized_job_id,
-        scope=scope,
-        approval_gate={},
-        job_errors=[],
-        default=None,
-    )
+    history_partial = False
+    try:
+        workflow_run_view = await _invoke_service_method(
+            job_query_service,
+            "get_workflow_run",
+            normalized_job_id,
+            scope=scope,
+            approval_gate={},
+            job_errors=[],
+            default=None,
+        )
+    except PublicWorkflowProgressNotRecorded:
+        # A cursor that references durable rows cannot be replayed against messages alone.
+        if cursor.partition(":")[0] not in {"", "0"}:
+            raise
+        workflow_run_view = None
+        history_partial = True
     workflow_run = _workflow_run_payload(workflow_run_view)
     total_durable_steps = len((workflow_run or {}).get("steps") or [])
     before_index, message_before_id = _decode_execution_step_cursor(
@@ -815,6 +824,9 @@ async def build_job_execution_steps_page(
         "run_error": run_error if isinstance(run_error, dict) else None,
         "run_terminal": bool((workflow_run or {}).get("terminal")),
     }
+    if history_partial:
+        payload["history_partial"] = True
+        payload["run_terminal"] = _status_terminal(str(status_payload.get("status") or ""))
     if not cursor:
         trace = (workflow_run or {}).get("run_trace")
         if (

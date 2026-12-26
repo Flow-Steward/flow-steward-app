@@ -210,6 +210,14 @@ describe("MonitoringPage", () => {
     expect(screen.getByText("Not reporting: 1")).toBeInTheDocument();
   });
 
+  it("reads storage only after the storage panel opens", async () => {
+    renderPage("/monitoring");
+    await waitFor(() => expect(mockedFetchMonitoringSummary).toHaveBeenCalled());
+    expect(mockedFetchMonitoringStorage).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("tab", { name: "Storage" }));
+    await waitFor(() => expect(mockedFetchMonitoringStorage).toHaveBeenCalledTimes(1));
+  });
+
   it("does not make Docker absence a product-health failure", async () => {
     mockedFetchMonitoringSummary.mockResolvedValueOnce({ ready: true, checks: {},
       summary: { checks_total: 0, checks_ok: 0, checks_failed: 0 }, components: storedComponents("image-indexer", "fresh"),

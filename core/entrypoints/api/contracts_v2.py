@@ -282,6 +282,28 @@ def create_api_contracts_v2_router(
             return _unexpected_error(exc, kind="detail", resource="jobs")
         return JSONResponse(_success_envelope(kind="detail", resource="jobs", data=data))
 
+    @router.get("/api/v2/jobs/{job_id}/refresh-state")
+    def api_v2_job_refresh_state(
+        request: Request,
+        job_id: str,
+        project_id: Annotated[str, Query(max_length=128)] = "",
+        workflow_id: Annotated[str, Query(max_length=255)] = "",
+    ):
+        try:
+            data = job_query_service().get_job_refresh_state(
+                job_id,
+                scope=request_scope(request),
+                project_id=project_id.strip(),
+                workflow_id=workflow_id.strip(),
+            )
+        except ServiceError as exc:
+            return _service_error(exc, kind="detail", resource="job-refresh-state")
+        except Exception as exc:
+            return _unexpected_error(exc, kind="detail", resource="job-refresh-state")
+        return JSONResponse(
+            _success_envelope(kind="detail", resource="job-refresh-state", data=data)
+        )
+
     @router.get(
         "/api/v2/jobs/{job_id}/review",
         response_description="The review this job waits for, with the caller's access to it.",

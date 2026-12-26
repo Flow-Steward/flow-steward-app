@@ -207,7 +207,8 @@ def _delegation_parts(
             params["status"] = status
     elif tool == "job_result":
         # A model reads this bundle: every report in it arrives as its preview.
-        params = {**(params or {}), "view": "model"}
+        params = dict(params or {})
+        params["view"] = "model_compact" if params.pop("compact", False) else "model"
     elif tool == "job_cancel":
         # Only the reason is the body; the idempotency key travels as a header.
         body = {"comment": str(arguments.get("comment") or "")}

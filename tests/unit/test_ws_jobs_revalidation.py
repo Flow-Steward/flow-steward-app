@@ -31,6 +31,24 @@ class _Store:
         status = "completed" if self.job_reads > self.polls_until_done else "running"
         return {"id": job_id, "project_id": "project-1", "status": status}
 
+    def get_job_stream_state(self, job_id: str) -> dict[str, Any]:
+        self.stream_job = self.get_job(job_id)
+        meta = self.stream_job.get("meta") or {}
+        snapshot = (meta.get("public_progress_v1") or {}).get("snapshot") or {}
+        return {
+            "project_id": self.stream_job["project_id"],
+            "status": self.stream_job["status"],
+            "state_approval_id": meta.get("state_approval_id"),
+            "projected_approval_id": (snapshot.get("approval") or {}).get("approval_id"),
+            "approval_history_size": len(meta.get("approvals") or []),
+        }
+
+    def get_job_stream_runtime(self, _job_id: str) -> dict[str, Any]:
+        return self.stream_job
+
+    def get_job_stream_approval_history(self, _job_id: str) -> list[dict[str, Any]]:
+        return (self.stream_job.get("meta") or {}).get("approvals") or []
+
     def get_project(self, project_id: str) -> dict[str, Any]:
         return {"id": project_id, "account_id": "acc_default"}
 
@@ -271,3 +289,56 @@ def test_job_stream_reads_approval_details_only_for_new_gates_off_the_event_loop
     assert not set(auth_threads).intersection([thread_id for _gate, thread_id in approval_reads])
     assert not set(auth_threads).intersection(waiting_runtime_reads)
     assert frames[-1] == {"type": "done", "data": {"status": "completed"}}
+
+
+def test_unchanged_approval_polls_do_not_read_the_full_job(monkeypatch: pytest.MonkeyPatch) -> None:
+    class LargeApprovalStore(_Store):
+        def __init__(self) -> None:
+            super().__init__()
+            self.polls = 0
+            self.large_state = "x" * (2 * 1024 * 1024)
+
+        def get_job_stream_state(self, job_id: str) -> dict[str, Any]:
+            self.polls += 1
+            status = "completed" if self.polls == 5 else "awaiting_approval"
+            return {
+                "id": job_id,
+                "project_id": "project-1",
+                "status": status,
+                "state_approval_id": "review-1",
+                "approval_history_size": 0,
+            }
+
+        def get_job_stream_runtime(self, job_id: str) -> dict[str, Any]:
+            status = "completed" if self.polls == 5 else "awaiting_approval"
+            return {"id": job_id, "project_id": "project-1", "status": status}
+
+        def get_job(self, job_id: str) -> dict[str, Any]:
+            self.job_reads += 1
+            # Let the old implementation reach the same terminal frame.
+            status = "completed" if self.job_reads == 5 else "awaiting_approval"
+            return {
+                "id": job_id,
+                "project_id": "project-1",
+                "status": status,
+                "meta": {"state_approval_id": "review-1", "report": self.large_state},
+            }
+
+    store = LargeApprovalStore()
+    client = _client(
+        monkeypatch,
+        sessions=[{"user_id": "u1"}],
+        access=[True],
+        store=store,
+        approval_payload=lambda _job: {"approval_id": "review-1"},
+    )
+    frames = []
+    with client.websocket_connect("/ws/jobs/job-1") as websocket:
+        while not frames or frames[-1]["type"] != "done":
+            frames.append(websocket.receive_json())
+
+    assert store.job_reads == 0
+    assert store.polls == 5
+    assert [frame["data"] for frame in frames if frame["type"] == "approval"] == [
+        {"approval_id": "review-1"}
+    ]

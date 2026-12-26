@@ -24,6 +24,17 @@ import type * as JobApi from "@/pages/jobs/detail/api";
 import { queryKeys } from "@/lib/query/keys";
 
 describe("JobsDetailPage live updates", () => {
+  it("explains incomplete execution history while keeping the job details visible", async () => {
+    primeApi(jobPayload({ status: "awaiting_approval", execution_steps: [] }));
+    mockedFetchJobExecutionStepsPage.mockResolvedValue({
+      job_id: "42", steps: [], page: { has_more: false }, history_partial: true,
+    });
+    renderPage();
+
+    await waitFor(() => expect(screen.getByText("Execution history is incomplete. Only saved activity is shown.")).toBeInTheDocument());
+    expect(mockedFetchJobDetail).toHaveBeenCalledWith("42");
+  });
+
   it("preserves a typed optional approve note through a same-gate refresh and retained history", async () => {
     const actual = await vi.importActual<typeof JobApi>("@/pages/jobs/detail/api");
     const user = userEvent.setup();
@@ -193,6 +204,10 @@ describe("JobsDetailPage live updates", () => {
         review_workspace: { kind: "document_review", title: "Polled canonical gate" },
       },
     });
+    const refresh = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(
+      JSON.stringify({ status: "awaiting_approval", approval_id: "", revision: null }),
+      { headers: { "content-type": "application/json" } },
+    ));
     vi.useFakeTimers();
     const view = renderPage();
     try {
@@ -211,6 +226,7 @@ describe("JobsDetailPage live updates", () => {
       expect(screen.getByTestId("approval-approve-button")).toBeEnabled();
       expect(mockedFetchJobApproval.mock.calls.length).toBeGreaterThanOrEqual(3);
     } finally {
+      refresh.mockRestore();
       view.unmount();
       vi.useRealTimers();
     }

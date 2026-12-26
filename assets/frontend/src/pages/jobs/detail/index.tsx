@@ -149,6 +149,7 @@ export function JobsDetailPage({
     },
     execution: {
       executionSteps,
+      historyPartial,
       hasMoreExecutionSteps,
       runError,
       isLoadingMoreExecutionSteps,
@@ -369,6 +370,10 @@ export function JobsDetailPage({
 
       <JobRunBadges canonicalDetail={canonicalDetail} selectedWorkflow={selectedWorkflow} selectedWorkflowLabel={selectedWorkflowLabel} statusLabel={statusLabel} stepLabel={stepLabel} userTimezone={userTimezone} />
       <JobQueryNotices approvalError={approvalQuery.error} approvalIsError={approvalQuery.isError} detailError={detailQuery.error} detailIsError={detailQuery.isError} detailIsLoading={detailQuery.isLoading} jobActionError={jobActionError} jobActionMessage={jobActionMessage} />
+
+      {historyPartial ? (
+        <DsAlert title={t("react.jobs.execution_history_partial", "Execution history is incomplete. Only saved activity is shown.")} tone="warning" />
+      ) : null}
 
       {workflowMismatch ? (
         <DsAlert

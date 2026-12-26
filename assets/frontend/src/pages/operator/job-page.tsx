@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
+import { usePausedJobRefresh } from "@/pages/jobs/detail/use-paused-job-refresh";
 import { useCallback, useEffect, useMemo } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
@@ -130,12 +131,23 @@ export function OperatorJobPage() {
     retry: false,
   });
   const review = useQuery({
-    queryKey: queryKeys.operatorJobReview(jobId),
+    queryKey: queryKeys.operatorJobReview(jobId, projectId, workflowId),
     queryFn: () => fetchJobReview(jobId, projectId, workflowId),
     enabled: Boolean(jobId),
     retry: false,
     refetchInterval: ({ state: { data } }) =>
-      data && !operatorJobHasFinished(data.status) ? JOB_REVIEW_REFRESH_MS : false,
+      data && data.status !== "awaiting_approval" && !operatorJobHasFinished(data.status) ? JOB_REVIEW_REFRESH_MS : false,
+  });
+  const refreshPausedReview = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.operatorJobReview(jobId, projectId, workflowId), exact: true });
+  }, [jobId, projectId, workflowId, queryClient]);
+  usePausedJobRefresh({
+    jobId,
+    projectId,
+    workflowId,
+    enabled: review.data?.status === "awaiting_approval",
+    approvalId: review.data?.gate?.approval_id || "",
+    refresh: refreshPausedReview,
   });
   const listFilters = useMemo(
     () =>
@@ -178,8 +190,8 @@ export function OperatorJobPage() {
     if (!nextId) return;
     ignoreAsyncResult(
       queryClient
-        .prefetchQuery({ queryKey: queryKeys.operatorJobReview(nextId), queryFn: () => fetchJobReview(nextId, projectId, workflowId), retry: false })
-        .then(() => prefetchOriginal(queryClient.getQueryData<JobReview>(queryKeys.operatorJobReview(nextId)), previewMaxBytes)),
+        .prefetchQuery({ queryKey: queryKeys.operatorJobReview(nextId, projectId, workflowId), queryFn: () => fetchJobReview(nextId, projectId, workflowId), retry: false })
+        .then(() => prefetchOriginal(queryClient.getQueryData<JobReview>(queryKeys.operatorJobReview(nextId, projectId, workflowId)), previewMaxBytes)),
     );
   }, [nextId, queryClient, projectId, workflowId, previewMaxBytes]);
 

@@ -469,3 +469,64 @@ def test_get_workflow_stats_reads_run_metrics_without_monetary_queries() -> None
     assert "jobs_with_cost" not in stats
     assert len(conn.calls) == 1
     assert "platform_action_log" not in conn.calls[0][0]
+
+
+def test_grouped_status_counts_have_the_same_scope_as_the_job_list(audit_db) -> None:
+    from core.application.jobs.query_scope import job_scope_conditions
+
+    _, conn, _, project_id = audit_db
+    account_id, tenant_id, workspace_id = conn.execute(
+        "SELECT account_id, tenant_id, workspace_id FROM projects WHERE id = %s", (project_id,)
+    ).fetchone()
+    statuses = ("in_progress", "awaiting_event")
+    scope = ScopeContext(
+        account_id=str(account_id),
+        tenant_id=str(tenant_id),
+        allowed_workspace_ids=frozenset({str(workspace_id)}),
+        allowed_project_ids=frozenset({str(project_id)}),
+        allowed_workflow_ids=frozenset({"visible"}),
+    )
+
+    with conn.transaction(force_rollback=True):
+        other_project = conn.execute(
+            "INSERT INTO projects (name) VALUES ('Hidden project') RETURNING id"
+        ).fetchone()[0]
+        with conn.cursor() as cur:
+            cur.executemany(
+                """
+                INSERT INTO jobs (account_id, tenant_id, workspace_id, project_id,
+                                  task_id, status, selected_workflow, deleted_at)
+                VALUES (%s, %s, %s, %s, 'counter fixture', %s, %s,
+                        CASE WHEN %s THEN now() END)
+                """,
+                [
+                    (
+                        account_id,
+                        tenant_id,
+                        workspace_id,
+                        selected_project,
+                        status,
+                        workflow,
+                        deleted,
+                    )
+                    for selected_project, status, workflow, deleted in (
+                        (project_id, "in_progress", "visible", False),
+                        (project_id, "awaiting_event", "visible", False),
+                        (project_id, "awaiting_event", "visible", True),
+                        (project_id, "in_progress", "hidden", False),
+                        (other_project, "in_progress", "visible", False),
+                    )
+                ],
+            )
+        kwargs = {
+            "column_exists": lambda _table, _column: True,
+            "scope_conditions": job_scope_conditions(scope),
+            "account_id": scope.account_id,
+        }
+        counts = job_queries_store.count_jobs_by_status(conn, status=statuses, **kwargs)
+        listed_totals = {
+            status: job_queries_store.count_jobs_for_attention(conn, status=status, **kwargs)
+            for status in statuses
+        }
+
+    assert counts == listed_totals == {"in_progress": 1, "awaiting_event": 1}

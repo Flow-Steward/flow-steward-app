@@ -23,13 +23,20 @@ from core.application.jobs.workflow_run_projection import (
     build_terminal_stop_error,
     ensure_single_approval_interrupt,
 )
-from core.application.management import ServiceError
+from core.application.management.errors import ServiceError, ServiceUnavailableError
 from core.application.observability_vocabulary import job_status_meta, normalize_job_status
 
 if TYPE_CHECKING:
     from core.application.orchestration.run_cursor import FrozenDefinition
 
 _MESSAGE_PUBLIC_WORKFLOW_STATE_IS_UNAVAILABLE = "Public workflow state is unavailable"
+
+
+class PublicWorkflowProgressNotRecorded(ServiceUnavailableError):
+    """No durable workflow progress exists for this job."""
+
+    def __init__(self) -> None:
+        super().__init__(_MESSAGE_PUBLIC_WORKFLOW_STATE_IS_UNAVAILABLE)
 
 
 @dataclass(frozen=True)
@@ -274,11 +281,13 @@ class PublicWorkflowSnapshotQuery:
                 _MESSAGE_PUBLIC_WORKFLOW_STATE_IS_UNAVAILABLE, status_code=503
             ) from exc
 
-        snapshot = getattr(current, "snapshot", current) if current is not None else None
+        if current is None:
+            raise PublicWorkflowProgressNotRecorded()
+
+        snapshot = getattr(current, "snapshot", current)
         marker_id = str(getattr(current, "marker_id", "") or "").strip()
         if (
-            current is None
-            or not isinstance(snapshot, WorkflowRunStateV1)
+            not isinstance(snapshot, WorkflowRunStateV1)
             or snapshot.job_id != job_id
             or not marker_id
         ):
@@ -400,4 +409,8 @@ def reconcile_public_job_snapshot(
     ).get(dict(job), job_errors=job_errors)
 
 
-__all__ = ["PublicWorkflowSnapshotQuery", "reconcile_public_job_snapshot"]
+__all__ = [
+    "PublicWorkflowProgressNotRecorded",
+    "PublicWorkflowSnapshotQuery",
+    "reconcile_public_job_snapshot",
+]

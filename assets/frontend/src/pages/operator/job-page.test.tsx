@@ -453,6 +453,17 @@ describe("OperatorJobPage review", () => {
     expect(screen.queryByTestId("job-detail")).not.toBeInTheDocument();
   });
 
+  it("keeps the operator job visible when its approval is unavailable", async () => {
+    reviews.j3 = review("j3", "decide", {
+      status: "awaiting_approval", review_job_id: null, access: null, gate: null, gate_unavailable: true,
+    });
+    renderPage();
+
+    await waitFor(() => expect(screen.getByText("Approval details are unavailable. This job is still waiting for a decision.")).toBeInTheDocument());
+    expect(screen.getByTestId("operator-job")).toBeInTheDocument();
+    expect(screen.queryByTestId("operator-review")).not.toBeInTheDocument();
+  });
+
   it("leads back to the same list and shows a job without review fields in the operator view", async () => {
     reviews.j3 = review("j3", "decide", { status: "completed", waiting: false, review_job_id: null, access: null, gate: null });
     renderPage();

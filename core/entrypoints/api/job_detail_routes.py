@@ -228,12 +228,12 @@ def register_job_detail_routes(router: APIRouter, dependencies: JobDetailRouteDe
         job_id: str,
         include_messages_limit: Annotated[int, Query(ge=1, le=2000)] = 100,
         include_logs_limit: Annotated[int, Query(ge=1, le=2000)] = 50,
-        view: Annotated[Literal["full", "model"], Query()] = "full",
+        view: Annotated[Literal["full", "model", "model_compact"], Query()] = "full",
     ):
         """Return the canonical agent handoff bundle for one scoped job.
 
         ``view=model`` replaces every workflow report in the bundle with its
-        bounded preview; MCP tools read this view.
+        bounded preview; MCP tools read this view. ``view=model_compact`` skips diagnostic evidence.
         """
         from core.application.reports.job_result_bundle import build_job_result_bundle
 
@@ -244,7 +244,8 @@ def register_job_detail_routes(router: APIRouter, dependencies: JobDetailRouteDe
                 scope=request_scope(request),
                 include_messages_limit=include_messages_limit,
                 include_logs_limit=include_logs_limit,
-                model_safe=view == "model",
+                model_safe=view != "full",
+                include_evidence=view != "model_compact",
             )
         except ServiceError as e:
             return service_error_response(e)

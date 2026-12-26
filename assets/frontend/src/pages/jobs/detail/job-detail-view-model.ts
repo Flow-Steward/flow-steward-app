@@ -345,8 +345,13 @@ export function detailIsTerminal(detailEntity: Entity, detail?: JobDetail): bool
 export function jobDetailPollingInterval(
   detail: JobDetail | undefined,
   interval: number,
+  skipApprovalPolling = false,
 ): number | false {
-  return detail && detailIsTerminal(objectOrEmpty(detail), detail) ? false : interval;
+  if (!detail) return interval;
+  const entity = objectOrEmpty(detail);
+  return detailIsTerminal(entity, detail) || (skipApprovalPolling && detailStatusCode(entity, detail) === "awaiting_approval")
+    ? false
+    : interval;
 }
 
 export type CanonicalJobDetailView = {

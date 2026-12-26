@@ -47,13 +47,14 @@ def job_result(
     job_id: str,
     include_messages_limit: Annotated[int, Field(ge=1, le=2000)] = 100,
     include_logs_limit: Annotated[int, Field(ge=1, le=2000)] = 50,
+    compact: bool = False,
 ) -> McpToolResult:
     """Return a final or partial result bundle for one job.
 
     `completed` is true only for a successful run; `terminal` and `outcome`
     (completed, failed, cancelled, waiting, ...) tell how it ended or where it
     stands. Messages and logs are the newest window; `truncated` flags a list
-    the limits cut.
+    the limits cut. Set compact=true for the result and status without diagnostic evidence.
     """
     return api_tool_response("job_result", locals())
 

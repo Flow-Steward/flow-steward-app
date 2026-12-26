@@ -7,6 +7,10 @@ import pytest
 
 from core.application.workflows.knowledge_projection import WorkflowKnowledgeProjection
 from core.infrastructure.db.workflow_knowledge_store import PostgresAgeWorkflowKnowledgeStore
+from core.infrastructure.db.workflow_knowledge_store_schema import (
+    _CANONICAL_INDEXES,
+    _CANONICAL_RELATIONS,
+)
 from core.infrastructure.runtime.memory_preflight import _workflow_knowledge_runtime_check
 
 
@@ -20,26 +24,22 @@ def _store() -> PostgresAgeWorkflowKnowledgeStore:
 def test_runtime_status_is_read_only_and_does_not_repair_schema() -> None:
     store = _store()
     relational_cursor = MagicMock()
-    age_cursor = MagicMock()
     executed: list[str] = []
 
     relational_cursor.execute.side_effect = lambda statement, *_args: executed.append(
         str(statement)
     )
-    age_cursor.execute.side_effect = lambda statement, *_args: executed.append(str(statement))
+    connection = MagicMock()
+    connection.cursor.return_value.__enter__.return_value = relational_cursor
 
     @contextmanager
     def connect():
-        connection = MagicMock()
-        connection.cursor.return_value.__enter__.return_value = relational_cursor
         yield connection
 
-    @contextmanager
-    def age_connection():
-        yield age_cursor
-
-    store._connect = connect
-    store._age_cursor = age_connection
+    store._connect = MagicMock(side_effect=connect)
+    store._age_cursor = MagicMock(
+        side_effect=AssertionError("runtime status opened another connection")
+    )
     store._canonical_schema_status = MagicMock(
         return_value={
             "available": True,
@@ -67,10 +67,26 @@ def test_runtime_status_is_read_only_and_does_not_repair_schema() -> None:
 
     assert status["ok"] is True
     assert status["schema"]["available"] is True
+    store._connect.assert_called_once_with()
+    assert executed == ["LOAD 'age'"]
     assert not any(
         statement.lstrip().upper().startswith(("CREATE ", "ALTER ", "DROP "))
         for statement in executed
     )
+
+
+def test_canonical_schema_status_reads_all_relations_and_indexes_together() -> None:
+    cursor = MagicMock()
+    missing_relation = "public.platform_workflow_knowledge_edges"
+    missing_index = "public.idx_platform_workflow_knowledge_documents_search"
+    cursor.fetchall.return_value = [(missing_index,), (missing_relation,)]
+    status = _store()._canonical_schema_status(cursor)
+    assert status["available"] is False
+    assert status["missing_relations"] == [missing_relation]
+    assert status["missing_indexes"] == [missing_index]
+    cursor.execute.assert_called_once()
+    _, (names,) = cursor.execute.call_args.args
+    assert names == [*_CANONICAL_RELATIONS, *_CANONICAL_INDEXES]
 
 
 def test_runtime_age_cursor_loads_installed_extension_without_creating_it() -> None:

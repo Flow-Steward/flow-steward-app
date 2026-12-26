@@ -33,6 +33,12 @@ def _is_token_principal(scope: ScopeContext) -> bool:
     return is_token_scoped_principal(scope)
 
 
+class _ApprovalGateUnavailable(ServiceConflictError):
+    def __init__(self) -> None:
+        message = "Approval details are unavailable for this job."
+        super().__init__(message, payload={"error": message, "code": "approval_gate_unavailable"})
+
+
 class ApprovalQueryService:
     def __init__(
         self,
@@ -103,7 +109,7 @@ class ApprovalQueryService:
 
         thread_id = str(job.get("thread_id") or "").strip()
         if not thread_id:
-            raise ServiceError("No thread_id for job", status_code=500)
+            raise _ApprovalGateUnavailable()
 
         payload: dict[str, Any] = {}
         try:
@@ -253,6 +259,9 @@ class ApprovalQueryService:
             gate = self.get_current_gate(target_id, scope=scope)
         except ServiceForbiddenError:
             view.access = "none"
+            return view
+        except _ApprovalGateUnavailable:
+            view.gate_unavailable = True
             return view
         except (ServiceNotFoundError, ServiceConflictError):
             # Decided or gone since the chain was read: nothing waits any more.

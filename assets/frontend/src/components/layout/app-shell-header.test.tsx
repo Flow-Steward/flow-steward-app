@@ -19,6 +19,9 @@ function renderHeader(initialEntry = "/") {
         approvalJobs={[]}
         approvalLoaded
         approvalLoading={false}
+        approvalPage={1}
+        approvalTotalPages={1}
+        onApprovalPageChange={vi.fn()}
         approvalsOpen={false}
         breadcrumbs={[{ label: "Projects", to: "/projects" }, { label: "Project details" }]}
         onOpenApprovalJob={actions.onOpenApprovalJob}
