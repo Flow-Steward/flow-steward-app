@@ -3,7 +3,7 @@ import userEvent, { type UserEvent } from "@testing-library/user-event";
 
 import { fetchJson } from "@/lib/http/client";
 import { HttpError } from "@/lib/http/errors";
-import type { CardType, FieldKind, TypeField } from "@/pages/knowledge-base/api";
+import type { CardType, FieldKind, Taxonomies, TypeField } from "@/pages/knowledge-base/api";
 import { toTypeDraft, toTypeInput } from "@/pages/knowledge-base/type-editor-model";
 import { base, basesView, card, content, open, sent, serve } from "@/test/knowledge-base";
 
@@ -107,7 +107,7 @@ describe("card types", () => {
     const first = { id: "default", name: "", terms: ["Other"], type_ids: [] };
     const second = { id: "product", name: "Product categories", terms: [], type_ids: ["t2"] };
     const created = { revision: 4, groups: [first, second], tags: [] };
-    let taxonomy = { ...created, revision: 3, groups: [first] };
+    let taxonomy: Taxonomies = { ...created, revision: 3, groups: [first] };
     serve({
       "GET /structure": () => ({ bases: [{ ...typed, taxonomy }] }),
       "PATCH /b1/taxonomy": () => { taxonomy = created; return created; },
