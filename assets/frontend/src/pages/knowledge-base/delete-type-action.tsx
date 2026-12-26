@@ -36,7 +36,7 @@ export function DeleteTypeAction({ base, type, compact, disabled, onDeleted }: R
   const cancel = () => { setOpen(false); remove.reset(); };
   return <>
     {compact
-      ? <IconButton icon={Trash2} label={t("react.knowledge.delete_type_named", "Delete type {name}", { name: type.name })} onClick={() => setOpen(true)} size="small" />
+      ? <IconButton tooltipInViewport icon={Trash2} label={t("react.knowledge.delete_type_named", "Delete type {name}", { name: type.name })} onClick={() => setOpen(true)} size="small" />
       : <Button disabled={disabled} onClick={() => setOpen(true)} type="button" variant="ghost-danger">{label}</Button>}
     {open && (type.card_count || linked ? (
       <DsDialog description="" eyebrow={base.name} onClose={cancel} open

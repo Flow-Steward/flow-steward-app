@@ -160,7 +160,12 @@ describe("card types", () => {
     const taxonomy = { revision: 3, groups: [{ id: "g1", name: "Travel", type_ids: [], terms: ["Hotels", "Tours"] }], tags: [] };
     serve({ "GET /structure": { bases: [{ ...typed, taxonomy }] }, "PATCH /b1/taxonomy": taxonomy });
     open("/knowledge/taxonomies", "admin");
-    await user.click(await screen.findByRole("button", { name: "Delete Hotels" }));
+    const remove = await screen.findByRole("button", { name: "Delete Hotels" });
+    await user.hover(remove);
+    const tooltip = screen.getByRole("tooltip");
+    expect(tooltip).toHaveTextContent("Delete Hotels");
+    expect(screen.getByRole("table")).not.toContainElement(tooltip);
+    await user.click(remove);
     expect(screen.getByRole("button", { name: "Delete category" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(sent("PATCH", "/b1/taxonomy")).toEqual([]);
@@ -185,7 +190,12 @@ describe("card types", () => {
     const user = userEvent.setup();
     serve({ "GET /structure": { bases: [{ ...base, types: [{ ...product, card_count: 0 }] }] }, "DELETE /b1/types/t2": {} });
     open("/knowledge/types", "admin");
-    await user.click(await screen.findByRole("button", { name: "Delete type Product" }));
+    const remove = await screen.findByRole("button", { name: "Delete type Product" });
+    await user.hover(remove);
+    const tooltip = screen.getByRole("tooltip");
+    expect(tooltip).toHaveTextContent("Delete type Product");
+    expect(screen.getByRole("table")).not.toContainElement(tooltip);
+    await user.click(remove);
     expect(sent("DELETE", "/b1/types/t2")).toHaveLength(0);
     const dialog = screen.getByRole("alertdialog");
     await user.click(within(dialog).getByRole("button", { name: "Delete type" }));

@@ -168,7 +168,7 @@ export function TaxonomiesPage({ bases }: Readonly<{ bases: ManagementBase[] }>)
     { key: "base", header: t("react.knowledge.base", "Knowledge base"), cell: ({ base }) => <Link className="fs-link" to={basePath(base.id)}>{base.name}</Link> },
     { key: "actions", header: "", ariaLabel: t("react.knowledge.actions", "Actions"), align: "right",
       cell: ({ base, group, name, kind: termKind, empty }) => base.read_only ? null :
-        <IconButton icon={Trash2} label={t("react.knowledge.delete_named_term", "Delete {name}", { name })}
+        <IconButton tooltipInViewport icon={Trash2} label={t("react.knowledge.delete_named_term", "Delete {name}", { name })}
           onClick={() => edit(base, { kind: empty ? "group" : termKind, group_id: group?.id, name, operation: "delete" })} size="small" /> },
   ];
   const add = (termKind: TermChange["kind"]) => table.create(base => edit(base, {
