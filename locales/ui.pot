@@ -5703,6 +5703,9 @@ msgstr ""
 msgid "react.jobs.executed_definition_revision_value0_digest_value1"
 msgstr ""
 
+msgid "react.jobs.execution_history_partial"
+msgstr ""
+
 msgid "react.jobs.execution_summary_and_step_by_step_debugging_for_this_workflow_run"
 msgstr ""
 
@@ -7117,6 +7120,9 @@ msgid "react.monitoring.workflow_not_recorded"
 msgstr ""
 
 msgid "react.monitoring.yes"
+msgstr ""
+
+msgid "react.operator_review.gate_unavailable"
 msgstr ""
 
 msgid "react.projects.a_route_is_a_provider_plus_the_channel_or_recipient_it_delivers_to"
@@ -13279,6 +13285,12 @@ msgid "react.shared.application_sidebar"
 msgstr ""
 
 msgid "react.shared.applied_filters"
+msgstr ""
+
+msgid "react.shared.approval_page_position"
+msgstr ""
+
+msgid "react.shared.approval_pages"
 msgstr ""
 
 msgid "react.shared.approvals"
