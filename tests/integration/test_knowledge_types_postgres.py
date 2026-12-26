@@ -9,7 +9,7 @@ import psycopg
 import pytest
 
 from core.application.canonical_json import canonical_json_hash
-from core.application.knowledge_base import draft_saving, drafts, publication, taxonomy
+from core.application.knowledge_base import draft_saving, drafts, feedback, publication, taxonomy
 from core.application.knowledge_base.bases import (
     create_base,
     get_base,
@@ -379,6 +379,81 @@ def test_labels_become_types_and_cards_do_not_change(database) -> None:
     assert done.cards[0]["change"] == "unchanged"
 
 
+def test_questions_page_past_200_and_filter_before_pagination(database):
+    database.query(
+        """INSERT INTO knowledge_unanswered(account_id, question_hash, question, times)
+           SELECT %s, lpad(i::text, 4, '0'), 'Question ' || i, CASE WHEN i = 1 THEN 2 ELSE 1 END
+             FROM generate_series(1,1000) i""",
+        (ACCOUNT,),
+    )
+    last = feedback.unanswered(database.session, ADMIN, page=50, per_page=20)
+    assert last["total"] == 1000 and len(last["questions"]) == 20
+    assert last["questions"][-1]["question"] == "Question 1000"
+    assert (
+        feedback.unanswered(database.session, ADMIN, search="QUESTION 1000", frequency="once")[
+            "total"
+        ]
+        == 1
+    )
+    assert feedback.unanswered(database.session, ADMIN, frequency="repeated")["total"] == 1
+    after = feedback.unanswered(database.session, ADMIN, page=51)
+    assert after["total"] == 1000 and after["questions"] == []
+    ids = [row["id"] for row in last["questions"]]
+    assert feedback.dismiss_questions(database.session, ADMIN, ids) == {"dismissed": 20}
+    assert feedback.unanswered(database.session, ADMIN)["total"] == 980
+    assert feedback.queue_counts(database.session, ADMIN) == {"review": 0, "unanswered": 980}
+    base = _base(database)
+    draft = draft_saving.save_draft(database.session, OPERATOR, base, [{"title": "Tour"}])
+    assert feedback.queue_counts(database.session, ADMIN)["review"] == 0
+    database.query("UPDATE knowledge_drafts SET status='submitted' WHERE id=%s", (draft.draft_id,))
+    assert (
+        feedback.queue_counts(database.session, ADMIN)["review"]
+        == len(feedback.review(database.session, ADMIN)["drafts"])
+        == 1
+    )
+
+
+def test_taxonomy_usage_tracks_each_branch_and_preserves_explicit_assignments(database):
+    base = _base(database)
+    a = create_type(database.session, ADMIN, base, PRODUCT)["id"]
+    b = create_type(database.session, ADMIN, base, {"name": "Vendor"})["id"]
+    _publish(
+        database,
+        base,
+        {"title": "A", "entity_type": a, "categories": ["Tools / Drills"]},
+        {"title": "B", "entity_type": b, "categories": ["Tools / Hire"]},
+        {"title": "C", "categories": ["Guide"]},
+    )
+
+    def vocabularies():
+        table = next(
+            row for row in list_structures(database.session, ADMIN)["bases"] if row["id"] == base
+        )
+        detail = describe_base(database.session, OPERATOR, base)
+        assert table["taxonomy"] == detail["taxonomy"]
+        assert set(detail["categories"][0]) == {"name", "cards"}
+        return table["taxonomy"]["groups"][0]
+
+    assert vocabularies()["usage"] == {
+        "Tools": sorted([a, b]),
+        "Tools / Drills": [a],
+        "Tools / Hire": [b],
+        "Guide": [""],
+    }
+    taxonomy.change_taxonomy(
+        database.session,
+        ADMIN,
+        base,
+        revision=0,
+        kind="group",
+        group_id="default",
+        name="Manual",
+        type_ids=[a, b],
+    )
+    group = vocabularies()
+    assert group["type_ids"] == [a, b] and "usage" not in group
+
+
 def test_taxonomy_rename_preserves_history_and_updates_exact_filters(database):
     base = _base(database)
     product = create_type(database.session, ADMIN, base, PRODUCT)
@@ -431,6 +506,7 @@ def test_taxonomy_rename_preserves_history_and_updates_exact_filters(database):
     assert row["content"]["tags"] == ["Sale"]
     assert view["taxonomy"]["revision"] == 2
     assert view["taxonomy"]["groups"][0]["terms"] == ["Power tools", "Power tools / Drills"]
+    assert view["taxonomy"]["groups"][0]["usage"]["Power tools"] == [product["id"]]
     assert list_records(database.session, VIEWER, base, filters={"category": "Tools"})["total"] == 0
     assert (
         list_records(

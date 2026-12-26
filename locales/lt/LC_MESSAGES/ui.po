@@ -33459,6 +33459,9 @@ msgstr "Grąžinti"
 msgid "react.knowledge.bring_back_name"
 msgstr "Grąžinti „{name}“"
 
+msgid "react.knowledge.bulk_dismiss"
+msgstr "Atmesti pasirinktus"
+
 msgid "react.knowledge.cancel"
 msgstr "Atšaukti"
 
@@ -33702,6 +33705,9 @@ msgstr "Ištrinti tipą"
 msgid "react.knowledge.delete_type_consequence"
 msgstr "Dabar šio tipo neturi nė viena kortelė. Jo laukai ir sąrašo nustatymai bus ištrinti."
 
+msgid "react.knowledge.delete_type_named"
+msgstr "Ištrinti tipą „{name}“"
+
 msgid "react.knowledge.delete_type_question"
 msgstr "Ištrinti tipą „{name}“?"
 
@@ -33731,6 +33737,12 @@ msgstr "Atmetama…"
 
 msgid "react.knowledge.dismiss"
 msgstr "Pašalinti"
+
+msgid "react.knowledge.dismiss_count"
+msgstr "Atmesti pasirinktus klausimus ({count})?"
+
+msgid "react.knowledge.dismiss_detail"
+msgstr "Bus pašalinti tik pasirinkti klausimai. Šio veiksmo atšaukti negalėsite."
 
 msgid "react.knowledge.document"
 msgstr "Dokumentas"
@@ -33776,6 +33788,9 @@ msgstr "Lengviausia rasti, kai kortelėje yra viena kaina, paslauga ar taisyklė
 
 msgid "react.knowledge.editor_synced"
 msgstr "Šią kortelę atnaujina darbo eiga „{name}“. Pasikeitus šaltiniui, ji gali pakeisti tai, ką čia pataisysite."
+
+msgid "react.knowledge.empty_tree"
+msgstr "Kategorijų dar nėra"
 
 msgid "react.knowledge.entity_type"
 msgstr "Tipas"
@@ -34136,6 +34151,9 @@ msgstr "Užklausa asistentui"
 
 msgid "react.knowledge.first_link"
 msgstr "Ryšys"
+
+msgid "react.knowledge.from_cards"
+msgstr "pagal korteles"
 
 msgid "react.knowledge.from_extension"
 msgstr "Iš plėtinio"
@@ -34622,6 +34640,12 @@ msgstr "Dar negalioja"
 
 msgid "react.knowledge.notice_review"
 msgstr "Laikas patikrinti"
+
+msgid "react.knowledge.notifications"
+msgstr "Pranešimai"
+
+msgid "react.knowledge.notifications_count"
+msgstr "Atverti pranešimus ({count})"
 
 msgid "react.knowledge.once"
 msgstr "Vieną kartą"
@@ -35308,7 +35332,7 @@ msgid "react.knowledge.taxonomy_changed"
 msgstr "Taksonomija pakeista. Prieš įrašydami atnaujinkite puslapį."
 
 msgid "react.knowledge.taxonomy_hint"
-msgstr "Priskirkite kategorijas vienam ar keliems objektų tipams. Žymos bendros visai bazei. Norėdami pervadinti, pasirinkite pavadinimą."
+msgstr "Kategorijos sudaro medį. Žymos bendros visai bazei. Kol taksonomijai nepriskirti tipai, „pagal korteles“ rodo naudojimą paskelbtose kortelėse."
 
 msgid "react.knowledge.taxonomy_invalid"
 msgstr "Patikrinkite, ar pavadinimai nesikartoja, o pirminės kategorijos ir objektų tipai pasiekiami."
@@ -35334,6 +35358,9 @@ msgstr "Niekas (kortelės be atsakingo asmens)"
 msgid "react.knowledge.transferred"
 msgstr "Perduota kortelių: {count}."
 
+msgid "react.knowledge.type_cards"
+msgstr "Paskelbtų šio tipo kortelių skaičius: {count}. Prieš ištrindami tipą priskirkite joms kitą tipą."
+
 msgid "react.knowledge.type_detail"
 msgstr "Pavadinkite jį, pridėkite laukus ir pasirinkite, ką rodys jo kortelių sąrašas."
 
@@ -35348,6 +35375,12 @@ msgstr "Ką aprašo viena kortelė, vienaskaita."
 
 msgid "react.knowledge.type_name_example"
 msgstr "Tiekėjas"
+
+msgid "react.knowledge.type_taxonomies"
+msgstr "Prieš ištrindami tipą pašalinkite jį iš taksonomijų."
+
+msgid "react.knowledge.type_used"
+msgstr "„{name}“ naudojamas"
 
 msgid "react.knowledge.types"
 msgstr "Objektų tipai"

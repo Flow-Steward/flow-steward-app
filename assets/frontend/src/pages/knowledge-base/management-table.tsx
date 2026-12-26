@@ -24,7 +24,12 @@ export function useStructureTable(bases: ManagementBase[], section: "types" | "t
     { key: "base", label: t("react.knowledge.base", "Knowledge base"), options: bases.map(base => ({ label: base.name, value: base.id })) },
     ...extra,
   ];
-  const changeBase = (id: string) => ignoreAsyncResult(navigate(id ? `${basePath(id)}/${section}` : `/knowledge/${section}`));
+  const changeBase = (id: string) => {
+    if (id && !bases.find(base => base.id === id)?.types.some(type => type.id === filters.type)) {
+      setFilters(current => ({ ...current, type: "" }));
+    }
+    ignoreAsyncResult(navigate(id ? `${basePath(id)}/${section}` : `/knowledge/${section}`));
+  };
   const visible = bases.filter(base => !baseId || base.id === baseId);
   const editable = visible.filter(base => !base.read_only);
   const create = (run: (base: ManagementBase) => void) => {
@@ -57,5 +62,5 @@ export function useStructureTable(bases: ManagementBase[], section: "types" | "t
     </DsDialog>
   );
   const empty = <div className="fs-table-state"><strong>{t("react.knowledge.no_rows", "No matching entries")}</strong></div>;
-  return { visible, filters, search, toolbar, chooser, create, canCreate: editable.length > 0, empty };
+  return { visible, filters, search, baseId, toolbar, chooser, create, canCreate: editable.length > 0, empty };
 }

@@ -92,10 +92,12 @@ export function isActiveSidebarPath(
   const targets = sections.flatMap((section) =>
     section.items.map((item) => item.to),
   );
+  // Base-scoped lists and their editors share the global management menu item.
+  const path = pathname.replace(/^\/knowledge\/[^/]+\/(types|taxonomies)(?=\/|$)/, "/knowledge/$1");
   const matches = targets
     .filter(
       (candidate) =>
-        pathname === candidate || pathname.startsWith(`${candidate}/`),
+        path === candidate || path.startsWith(`${candidate}/`),
     )
     .sort((left, right) => right.length - left.length);
   return matches[0] === target;

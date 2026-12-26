@@ -16,7 +16,6 @@ import { useI18n } from "@/lib/i18n/useI18n";
 import { ignoreAsyncResult } from "@/lib/utils/async";
 import {
   createType,
-  deleteType,
   fetchBase,
   updateType,
   type CardType,
@@ -25,6 +24,7 @@ import {
   type FieldProblem,
   type KnowledgeBaseDetail,
 } from "@/pages/knowledge-base/api";
+import { DeleteTypeAction } from "@/pages/knowledge-base/delete-type-action";
 import { errorCode, errorText, fieldKindLabel, fieldProblems, typesPath } from "@/pages/knowledge-base/labels";
 import {
   LIST_COLUMNS,
@@ -317,7 +317,6 @@ function TypeEditor({ base, type }: Readonly<{ base: KnowledgeBaseDetail; type?:
   const [initial] = useState(() => toTypeDraft(type));
   const [draft, setDraft] = useState(initial);
   const [done, setDone] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const rules: Rules = new Map((base.field_kinds ?? []).map((item) => [item.kind, item]));
   const set = (patch: Partial<TypeDraft>) => setDraft((current) => ({ ...current, ...patch }));
   const guard = useWorkflowLeaveGuard(!done && JSON.stringify(draft) !== JSON.stringify(initial), {
@@ -339,7 +338,6 @@ function TypeEditor({ base, type }: Readonly<{ base: KnowledgeBaseDetail; type?:
     },
     onSuccess: finish,
   });
-  const remove = useMutation({ mutationFn: () => deleteType(base.id, type?.id ?? ""), onSuccess: finish });
   const problems = save.isError ? fieldProblems(save.error) : [];
   const asks = save.isError ? hiding(save.error) : null;
   const eyebrow = base.name;
@@ -347,7 +345,6 @@ function TypeEditor({ base, type }: Readonly<{ base: KnowledgeBaseDetail; type?:
   return (
     <PageContainer className="fs-page-sections" width="wide">
       <DsPageHeader
-        action={type && !type.card_count ? <Button onClick={() => setDeleting(true)} type="button" variant="ghost-danger">{t("react.knowledge.delete_type", "Delete type")}</Button> : undefined}
         description={t("react.knowledge.type_detail", "Name it, add its fields, and choose what the list of its cards shows.")}
         eyebrow={eyebrow}
         title={type ? type.name : t("react.knowledge.new_type", "New type")}
@@ -394,6 +391,7 @@ function TypeEditor({ base, type }: Readonly<{ base: KnowledgeBaseDetail; type?:
       {save.isError && !asks ? <DsAlert title={errorText(save.error, t)} tone="danger" /> : null}
       <div className="fs-knowledge-actions">
         <Button busy={save.isPending} busyLabel={saving} disabled={!draft.name.trim()} onClick={() => save.mutate(false)} type="button">{t("react.knowledge.save_type", "Save type")}</Button>
+        {type && !base.read_only && <DeleteTypeAction base={base} disabled={save.isPending} onDeleted={() => setDone(true)} type={type} />}
       </div>
       <ConfirmActionDialog
         confirmLabel={t("react.knowledge.hide_values", "Hide the values")}
@@ -410,18 +408,6 @@ function TypeEditor({ base, type }: Readonly<{ base: KnowledgeBaseDetail; type?:
       >
         <ul>{asks?.fields.map((field) => <li key={field.key}>{t("react.knowledge.field_in_cards", "{field}: {count} cards", { field: field.label, count: field.cards })}</li>)}</ul>
       </ConfirmActionDialog>
-      <ConfirmActionDialog
-        confirmLabel={t("react.knowledge.delete_type", "Delete type")}
-        consequence={t("react.knowledge.delete_type_consequence", "No card has this type now. Its fields and the settings of its list are deleted.")}
-        error={remove.isError ? errorText(remove.error, t) : ""}
-        eyebrow={eyebrow}
-        onCancel={() => setDeleting(false)}
-        onConfirm={() => remove.mutate()}
-        open={deleting}
-        pending={remove.isPending}
-        pendingLabel={t("react.knowledge.deleting", "Deleting…")}
-        title={t("react.knowledge.delete_type_question", "Delete the type “{name}”?", { name: type?.name ?? "" })}
-      />
       <ConfirmDialog {...guard} />
     </PageContainer>
   );

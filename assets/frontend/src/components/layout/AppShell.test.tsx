@@ -758,6 +758,7 @@ describe("AppShell", () => {
     expect(links().includes("/registry/secrets")).toBe(expected.system);
     expect(links().includes("/secrets")).toBe(expected.operatorSecrets);
     expect(links().includes("/dashboard")).toBe(!expected.sections);
+    if (role !== "admin") expect(vi.mocked(globalThis.fetch).mock.calls.some(([input]) => String(input).includes("/queue-counts"))).toBe(false);
     // ADR 0086: every role opens company knowledge.
     expect(links()).toContain("/knowledge");
     for (const route of ["types", "taxonomies", "review", "unanswered"]) {
@@ -922,6 +923,40 @@ describe("AppShell", () => {
     expect(
       screen.getByRole("navigation", { name: "Breadcrumb" }),
     ).toHaveTextContent("Custom Model Providers");
+  });
+
+  it.each([
+    ["/knowledge/b1/types/material", "Entity types"],
+    ["/knowledge/b1/types/new", "Entity types"],
+    ["/knowledge/b1/taxonomies", "Taxonomies"],
+    ["/knowledge/b1/cards/c1", "All bases"],
+  ])("highlights only the owning knowledge menu on %s", async (path, label) => {
+    mockAuthenticatedSession({ switchAccount: vi.fn(async () => undefined) });
+    await renderShell(path);
+    const sidebar = within(screen.getByTestId("app-shell-sidebar"));
+    const active = sidebar.getAllByRole("link").filter(link => link.dataset.active === "true");
+    expect(active).toEqual([sidebar.getByRole("link", { name: label })]);
+  });
+
+  it("shares the administrator queue counts with the bell and opens the chosen queue", async () => {
+    mockAuthenticatedSession({ switchAccount: vi.fn(async () => undefined) });
+    const fallback = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === "/api/knowledge-bases/queue-counts") {
+        return new Response(JSON.stringify({ review: 3, unanswered: 8 }), { headers: { "Content-Type": "application/json" } });
+      }
+      return fallback(input, init);
+    }));
+    await renderShell("/knowledge");
+    const sidebar = within(screen.getByTestId("app-shell-sidebar"));
+    await waitFor(() => expect(sidebar.getByRole("link", { name: "Waiting for review, 3" })).toBeVisible());
+    expect(sidebar.getByRole("link", { name: "Unanswered questions, 8" })).toBeVisible();
+    expect(screen.getByTestId("approval-badge")).toHaveTextContent("11");
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("approval-bell"));
+    await user.click(screen.getByRole("button", { name: /Unanswered questions \(8\)/ }));
+    expect(sidebar.getByRole("link", { name: "Unanswered questions, 8" })).toHaveAttribute("data-active", "true");
+    expect(screen.queryByRole("dialog", { name: "Notifications" })).not.toBeInTheDocument();
   });
 
   it("names the knowledge base and the card once their page has loaded them", async () => {

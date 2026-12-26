@@ -31978,6 +31978,9 @@ msgstr ""
 msgid "react.knowledge.bring_back_name"
 msgstr ""
 
+msgid "react.knowledge.bulk_dismiss"
+msgstr ""
+
 msgid "react.knowledge.cancel"
 msgstr ""
 
@@ -32221,6 +32224,9 @@ msgstr ""
 msgid "react.knowledge.delete_type_consequence"
 msgstr ""
 
+msgid "react.knowledge.delete_type_named"
+msgstr ""
+
 msgid "react.knowledge.delete_type_question"
 msgstr ""
 
@@ -32249,6 +32255,12 @@ msgid "react.knowledge.discarding"
 msgstr ""
 
 msgid "react.knowledge.dismiss"
+msgstr ""
+
+msgid "react.knowledge.dismiss_count"
+msgstr ""
+
+msgid "react.knowledge.dismiss_detail"
 msgstr ""
 
 msgid "react.knowledge.document"
@@ -32294,6 +32306,9 @@ msgid "react.knowledge.editor_detail"
 msgstr ""
 
 msgid "react.knowledge.editor_synced"
+msgstr ""
+
+msgid "react.knowledge.empty_tree"
 msgstr ""
 
 msgid "react.knowledge.entity_type"
@@ -32654,6 +32669,9 @@ msgid "react.knowledge.first_hour_request"
 msgstr ""
 
 msgid "react.knowledge.first_link"
+msgstr ""
+
+msgid "react.knowledge.from_cards"
 msgstr ""
 
 msgid "react.knowledge.from_extension"
@@ -33140,6 +33158,12 @@ msgid "react.knowledge.notice_not_yet"
 msgstr ""
 
 msgid "react.knowledge.notice_review"
+msgstr ""
+
+msgid "react.knowledge.notifications"
+msgstr ""
+
+msgid "react.knowledge.notifications_count"
 msgstr ""
 
 msgid "react.knowledge.once"
@@ -33853,6 +33877,9 @@ msgstr ""
 msgid "react.knowledge.transferred"
 msgstr ""
 
+msgid "react.knowledge.type_cards"
+msgstr ""
+
 msgid "react.knowledge.type_detail"
 msgstr ""
 
@@ -33866,6 +33893,12 @@ msgid "react.knowledge.type_name_detail"
 msgstr ""
 
 msgid "react.knowledge.type_name_example"
+msgstr ""
+
+msgid "react.knowledge.type_taxonomies"
+msgstr ""
+
+msgid "react.knowledge.type_used"
 msgstr ""
 
 msgid "react.knowledge.types"

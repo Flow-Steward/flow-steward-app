@@ -263,7 +263,11 @@ class MemoryStorage:
             {
                 **base,
                 "types": self.types(base["id"]),
-                "paths": [r["name"] for r in self.categories(base["id"], limit=2000)[0]],
+                "paths": [
+                    (r["name"], type_id)
+                    for r in self.categories(base["id"], limit=2000)[0]
+                    for type_id in r.get("used_by", [""])
+                ],
                 "tags": [r["name"] for r in self.tags(base["id"], "", limit=2000)[0]],
             }
             for base in self.bases(account_id, audiences, archived=False)
@@ -986,11 +990,39 @@ class MemoryStorage:
     def record_unanswered(self, account_id, question_hash, question):
         self.t["unanswered"].append({"id": question_hash, "question": question, "times": 1})
 
-    def unanswered(self, account_id, *, days):
-        return copy.deepcopy(self.t["unanswered"])
+    def queue_counts(self, account_id, actor, audiences, *, days):
+        rows = self.drafts(account_id, statuses={"open", "submitted"})
+        drafts = [
+            row
+            for row in rows
+            if row["audience"] in audiences
+            and (
+                row["status"] == "submitted"
+                or row["arrived_via"] == "workflow"
+                or (row["arrived_via"] == "mcp" and row["author"] == actor)
+            )
+        ]
+        reports = {r["card_id"] for r in self.open_reports(account_id)}
+        return {
+            "review": len(drafts)
+            + len(reports)
+            + len(self.computed_sets(account_id, status="waiting")),
+            "unanswered": len(self.t["unanswered"]),
+        }
 
-    def forget_unanswered(self, account_id, question_hash):
-        self.t["unanswered"] = [q for q in self.t["unanswered"] if q["id"] != question_hash]
+    def unanswered(self, account_id, *, days, page, per_page, search, frequency):
+        rows = [
+            r
+            for r in self.t["unanswered"]
+            if search.lower() in r["question"].lower()
+            and (not frequency or (frequency == "once") == (r["times"] == 1))
+        ]
+        return copy.deepcopy(rows[(page - 1) * per_page : page * per_page]), len(rows)
+
+    def forget_unanswered(self, account_id, question_ids):
+        before = self.t["unanswered"]
+        self.t["unanswered"] = [q for q in before if q["id"] not in question_ids]
+        return len(before) - len(self.t["unanswered"])
 
     def categories(self, base_id, *, limit):
         return [], 0

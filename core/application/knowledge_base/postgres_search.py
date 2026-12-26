@@ -50,7 +50,7 @@ def _vector(values: Sequence[float]) -> str:
 
 def _with_total(rows: list[Row]) -> tuple[list[Row], int]:
     total = int(rows[0]["total"]) if rows else 0
-    return [{"name": row["name"], "cards": int(row["cards"])} for row in rows], total
+    return [{key: value for key, value in row.items() if key != "total"} for row in rows], total
 
 
 class SearchStorage(WordStorage):
@@ -116,7 +116,8 @@ class SearchStorage(WordStorage):
         return _with_total(
             self._all(
                 f"""
-                SELECT branch.name, count(DISTINCT r.card_id) AS cards, count(*) OVER () AS total
+                SELECT branch.name, count(DISTINCT r.card_id) AS cards, count(*) OVER () AS total,
+                       array_agg(DISTINCT coalesce(r.type_id::text, '') ORDER BY coalesce(r.type_id::text, '')) AS used_by
                   {_PUBLISHED}
                  CROSS JOIN LATERAL jsonb_array_elements_text(r.content_jsonb -> 'categories')
                        AS category(path)
@@ -348,19 +349,72 @@ class SearchStorage(WordStorage):
             (account_id, question_hash, question),
         )
 
-    def unanswered(self, account_id: str, *, days: int) -> list[Row]:
-        return self._all(
-            "SELECT question_hash AS id, question, times, last_asked_at FROM knowledge_unanswered "
-            "WHERE account_id = %s AND last_asked_at > now() - make_interval(days => %s) "
-            "ORDER BY times DESC, last_asked_at DESC LIMIT 200",
-            (account_id, days),
+    def queue_counts(
+        self, account_id: str, actor: str, audiences: Collection[str], *, days: int
+    ) -> dict[str, int]:
+        # Mirror drafts.review_queue, one row per reported card and each waiting link set.
+        row = self._one(
+            """
+            SELECT (SELECT count(*) FROM knowledge_drafts d
+                    JOIN knowledge_bases b ON b.id = d.base_id AND b.status = 'active'
+                    WHERE d.account_id = %s AND b.audience = ANY(%s)
+                      AND (d.status = 'submitted' OR (d.status = 'open' AND
+                         (d.arrived_via = 'workflow' OR (d.arrived_via = 'mcp' AND d.author = %s)))))
+                 + (SELECT count(DISTINCT p.card_id) FROM knowledge_card_reports p
+                    JOIN knowledge_cards c ON c.id = p.card_id
+                    JOIN knowledge_bases b ON b.id = c.base_id AND b.status = 'active'
+                    WHERE c.account_id = %s AND p.resolved_at IS NULL)
+                 + (SELECT count(*) FROM knowledge_computed_sets WHERE account_id = %s AND status = 'waiting') AS review,
+                   (SELECT count(*) FROM knowledge_unanswered
+                    WHERE account_id = %s AND last_asked_at > now() - make_interval(days => %s)) AS unanswered
+            """,
+            (account_id, sorted(audiences), actor, account_id, account_id, account_id, days),
         )
+        assert row is not None
+        return {"review": int(row["review"]), "unanswered": int(row["unanswered"])}
 
-    def forget_unanswered(self, account_id: str, question_hash: str) -> None:
-        self.cur.execute(
-            "DELETE FROM knowledge_unanswered WHERE account_id = %s AND question_hash = %s",
-            (account_id, question_hash),
+    def unanswered(
+        self, account_id: str, *, days: int, page: int, per_page: int, search: str, frequency: str
+    ) -> tuple[list[Row], int]:
+        # A total is needed even after dismissing the last question on a page.
+        rows = self._all(
+            """
+            WITH matching AS (
+                SELECT question_hash AS id, question, times, last_asked_at
+                  FROM knowledge_unanswered
+                 WHERE account_id = %s AND last_asked_at > now() - make_interval(days => %s)
+                   AND strpos(lower(question), lower(%s)) > 0
+                   AND (%s = '' OR (%s = 'once' AND times = 1) OR (%s = 'repeated' AND times > 1))
+            )
+            SELECT totals.total, items.*
+              FROM (SELECT count(*) AS total FROM matching) totals
+              LEFT JOIN (
+                  SELECT * FROM matching
+                   ORDER BY times DESC, last_asked_at DESC, id LIMIT %s OFFSET %s
+              ) items ON true
+             ORDER BY items.times DESC, items.last_asked_at DESC, items.id
+            """,
+            (
+                account_id,
+                days,
+                search,
+                frequency,
+                frequency,
+                frequency,
+                per_page,
+                (page - 1) * per_page,
+            ),
         )
+        return [
+            {k: v for k, v in row.items() if k != "total"} for row in rows if row["id"] is not None
+        ], int(rows[0]["total"])
+
+    def forget_unanswered(self, account_id: str, question_ids: Sequence[str]) -> int:
+        self.cur.execute(
+            "DELETE FROM knowledge_unanswered WHERE account_id = %s AND question_hash = ANY(%s)",
+            (account_id, list(question_ids)),
+        )
+        return int(self.cur.rowcount)
 
     # -- reports -----------------------------------------------------------------------
 

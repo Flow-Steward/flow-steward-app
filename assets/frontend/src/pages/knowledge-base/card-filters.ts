@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { DsFilterField } from "@/components/shared/design-system";
 import type { I18nContextValue } from "@/lib/i18n/context";
-import { fetchTags, type CardType, type CountedLabel, type KnowledgeBaseDetail, type Person } from "@/pages/knowledge-base/api";
+import { type Taxonomy, fetchTags, type CardType, type CountedLabel, type KnowledgeBaseDetail, type Person } from "@/pages/knowledge-base/api";
 import { describedTypes } from "@/pages/knowledge-base/standard-model";
 import { operatorFilterFields, operatorFilterKey } from "@/pages/operator/section-filters";
 import type { OperatorFilterView } from "@/pages/operator/types";
@@ -18,12 +18,19 @@ const SEARCH_FILTERS = ["category", "tag"];
 // A field with several values keeps them in one string with commas between them.
 const inList = (values: string[]) => values.map((value) => ({ value: encodeURIComponent(value), label: value }));
 
+/** Named assignments take precedence. An empty string represents a card without a type. */
+export function categoryTypes(group: Taxonomy, term: string): string[] {
+  return group.type_ids.length ? group.type_ids : Object.hasOwn(group.usage ?? {}, term) ? group.usage?.[term] ?? [] : [];
+}
+
 /** "Paints / For metal" can be looked at whole, and so can "Paints", which comes before it. */
 export function categoryOptions(base: KnowledgeBaseDetail, typeId: string) {
   const groups = base.taxonomy?.groups;
   if (!groups) return [...new Set([...(base.starting_categories ?? []), ...base.categories.map((row) => row.name)])].map((name) => ({ value: name, label: name }));
-  return groups.filter((group) => !group.type_ids.length || group.type_ids.includes(typeId))
-    .flatMap((group) => group.terms.map((name) => ({ value: name, label: name, description: group.name })));
+  return groups.flatMap(group => group.terms.filter(name => {
+    const ids = categoryTypes(group, name);
+    return !ids.length || ids.includes(typeId);
+  }).map(name => ({ value: name, label: name, description: group.name })));
 }
 
 function categoryOption({ name, cards }: CountedLabel) {
@@ -66,7 +73,7 @@ export function filterFields(base: KnowledgeBaseDetail, type: CardType | undefin
           ...(base.system ? [{ value: "absent", label: t("react.knowledge.notice_absent", "No longer in the system") }] : []),
         ] };
       case "category":
-        return { key: name, label: t("react.knowledge.category", "Category"), options: type && base.taxonomy?.categories_managed ? categoryOptions(base, type.id) : base.categories.map(categoryOption) };
+        return { key: name, label: t("react.knowledge.category", "Category"), options: type && base.taxonomy?.groups ? categoryOptions(base, type.id) : base.categories.map(categoryOption) };
       case "tag":
         return { key: name, label: t("react.knowledge.tag", "Tag"), options: base.tags.map(tagOption), multiple: true, onSearch: onTag };
       case "owner":

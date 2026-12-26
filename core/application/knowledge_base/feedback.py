@@ -80,19 +80,53 @@ def review(session: StorageSession, scope: ScopeContext) -> dict[str, Any]:
     return {"drafts": drafts, "reports": reports, "computed_links": counted}
 
 
-def unanswered(session: StorageSession, scope: ScopeContext) -> list[dict[str, Any]]:
+def queue_counts(session: StorageSession, scope: ScopeContext) -> dict[str, int]:
+    """The two actionable queues, without draft content or the text of questions."""
     require_permission(scope, MANAGE_PERMISSION)
     with session() as storage:
-        return storage.unanswered(str(scope.account_id), days=UNANSWERED_DAYS)
+        return storage.queue_counts(
+            str(scope.account_id),
+            actor_of(scope)[1],
+            readable_audiences(scope),
+            days=UNANSWERED_DAYS,
+        )
+
+
+def unanswered(
+    session: StorageSession,
+    scope: ScopeContext,
+    *,
+    page: int = 1,
+    per_page: int = 20,
+    search: str = "",
+    frequency: str = "",
+) -> dict[str, Any]:
+    require_permission(scope, MANAGE_PERMISSION)
+    with session() as storage:
+        questions, total = storage.unanswered(
+            str(scope.account_id),
+            days=UNANSWERED_DAYS,
+            page=page,
+            per_page=per_page,
+            search=search.strip(),
+            frequency=frequency,
+        )
+    return {"questions": questions, "total": total, "page": page, "per_page": per_page}
 
 
 def forget_unanswered(
     session: StorageSession, scope: ScopeContext, question_id: str
 ) -> dict[str, Any]:
+    dismiss_questions(session, scope, [question_id])
+    return {"id": question_id, "status": "forgotten"}
+
+
+def dismiss_questions(
+    session: StorageSession, scope: ScopeContext, question_ids: Sequence[str]
+) -> dict[str, int]:
     require_permission(scope, MANAGE_PERMISSION)
     with session() as storage:
-        storage.forget_unanswered(str(scope.account_id), question_id)
-    return {"id": question_id, "status": "forgotten"}
+        return {"dismissed": storage.forget_unanswered(str(scope.account_id), question_ids)}
 
 
 def search_state(
@@ -117,7 +151,9 @@ def search_state(
 
 __all__ = [
     "UNANSWERED_DAYS",
+    "dismiss_questions",
     "forget_unanswered",
+    "queue_counts",
     "report_card",
     "resolve_reports",
     "review",

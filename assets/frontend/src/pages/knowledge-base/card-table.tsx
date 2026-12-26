@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import { ConfirmActionDialog } from "@/components/shared/confirm-action-dialog";
 import {
@@ -76,7 +76,10 @@ function useCardColumns(base: KnowledgeBaseDetail, type: CardType | undefined): 
 export function CardTable({ base, linked, people }: Readonly<{ base: KnowledgeBaseDetail; linked: LinkedTo | null; /** Only an administrator has them. */ people: Person[] }>) {
   const { t } = useI18n();
   // Filters kept from another day would hide the linked cards someone just asked for.
-  const [filters, setFilters] = useFilterState(`knowledge/cards/${base.id}${linked ? "/linked" : ""}`, stringFiltersSchema, {}, Boolean(linked));
+  const location = useLocation();
+  const requested = base.types.find(item => item.id === location.state?.cardType);
+  const scope = linked ? "/linked" : requested ? "/by-type" : "";
+  const [filters, setFilters] = useFilterState(`knowledge/cards/${base.id}${scope}`, stringFiltersSchema, requested ? { entity_type: requested.id } : {}, Boolean(scope));
   const type = base.types.find((item) => item.id === filters.entity_type);
   const types = typeOptions(base);
   const chosenType = types.some((item) => item.value === filters.entity_type) ? filters.entity_type : "";

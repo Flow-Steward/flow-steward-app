@@ -33,6 +33,8 @@ export type AppShellHeaderProps = {
   /** Below md the sidebar is a drawer: the header shows the menu button instead of the rail toggle. */
   onOpenMobileNav?: () => void;
   mobileNavOpen?: boolean;
+  notices?: { label: string; to: string; count: number }[];
+  onOpenNotice?: (path: string) => void;
   pendingApprovals: number;
   railExpanded: boolean;
 };
@@ -51,6 +53,8 @@ export function AppShellHeader({
   onToggleRail,
   onOpenMobileNav,
   mobileNavOpen = false,
+  notices = [],
+  onOpenNotice,
   pendingApprovals,
   railExpanded,
 }: Readonly<AppShellHeaderProps>) {
@@ -123,7 +127,7 @@ export function AppShellHeader({
           data-testid="approval-bell"
           icon={Bell}
           label={
-            pendingApprovals > 0
+            notices.length ? t("react.knowledge.notifications_count", "Open notifications ({count})", { count: pendingApprovals }) : pendingApprovals > 0
               ? t("react.shared.open_approvals_value1_waiting", "Open approvals, {value1} waiting", { value1: String(pendingApprovals) })
               : t("react.shared.open_approvals", "Open approvals")
           }
@@ -140,10 +144,16 @@ export function AppShellHeader({
         ) : null}
         {approvalsOpen ? (
           <dialog
-            aria-label={t("react.shared.approvals", "Approvals")}
+            aria-label={notices.length ? t("react.knowledge.notifications", "Notifications") : t("react.shared.approvals", "Approvals")}
             className="fs-app-header__approval-menu"
             open
           >
+            {notices.map(notice => (
+              <button key={notice.to} onClick={() => onOpenNotice?.(notice.to)} type="button">
+                <span>{notice.label} ({notice.count})</span>
+                <span>{t("react.knowledge.title", "Knowledge Base")}</span>
+              </button>
+            ))}
             {approvalLoaderShown ? <p><DsLoader label={t("react.shared.loading_approvals", "Loading approvals…")} variant="orbit-inline" /></p> : null}
             {approvalError ? (
               <div>
@@ -156,7 +166,7 @@ export function AppShellHeader({
             !approvalLoading &&
             !approvalLoaderShown &&
             !approvalError &&
-            approvalJobs.length === 0 ? (
+            !notices.length && approvalJobs.length === 0 ? (
               <p>{t("react.shared.no_approvals_are_waiting", "No approvals are waiting.")}</p>
             ) : null}
             {approvalJobs.map((job) => (

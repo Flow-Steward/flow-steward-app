@@ -88,6 +88,8 @@ def test_from_an_empty_account_to_a_published_card(call) -> None:
     where = f"/{base}/drafts/{draft['draft_id']}"
     call("oleg", "POST", f"{where}/submit", {"expected_revision": 1})
     assert [row["id"] for row in call("anna", "GET", "/review")["drafts"]] == [draft["draft_id"]]
+    assert call("anna", "GET", "/queue-counts") == {"review": 1, "unanswered": 0}
+    call("oleg", "GET", "/queue-counts", expect=403)
     refused = call("anna", "POST", f"{where}/publish", {"expected_revision": 1}, 400)
     assert refused["code"] == "knowledge_card_incomplete"
     call(
@@ -245,10 +247,27 @@ def test_a_viewer_reads_and_reports_but_changes_nothing(call) -> None:
     assert call("anna", "GET", "/review")["reports"] == []
 
 
+def test_dismiss_selected_questions_only(call):
+    for query in ("parking", "lake", "museum"):
+        call("vera", "POST", "/search", {"query": query})
+    questions = call("anna", "GET", "/unanswered")["questions"]
+    ids = [row["id"] for row in questions[:2]]
+    url = "/unanswered/dismiss"
+    call("oleg", "POST", url, {"ids": ids}, 403)
+    call("anna", "POST", url, {"ids": []}, 422)
+    assert call("anna", "POST", url, {"ids": ids}) == {"dismissed": 2}
+    assert call("anna", "GET", "/unanswered")["questions"] == questions[2:]
+
+
 def test_unanswered_questions_can_be_dismissed(call) -> None:
     call("vera", "POST", "/search", {"query": "Is there parking?"})
     [question] = call("anna", "GET", "/unanswered")["questions"]
     assert question["question"] == "Is there parking?"
+    page = call("anna", "GET", "/unanswered?search=PARK&per_page=5&frequency=once")
+    assert page == {"total": 1, "questions": [question], "page": 1, "per_page": 5}
+    assert call("anna", "GET", "/unanswered?frequency=repeated")["total"] == 0
+    for invalid in ("page=0", "per_page=201", "frequency=bad"):
+        call("anna", "GET", f"/unanswered?{invalid}", expect=422)
     call("anna", "DELETE", f"/unanswered/{question['id']}")
     assert call("anna", "GET", "/unanswered")["questions"] == []
 

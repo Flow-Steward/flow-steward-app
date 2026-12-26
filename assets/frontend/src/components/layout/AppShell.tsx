@@ -79,6 +79,7 @@ import {
   shouldRefreshApprovalsFromEvent,
   type AwaitingApprovalJob,
   type GlobalSearchItem,
+  type NavEntry,
   type NavSection,
   type WorkspaceOption,
 } from "@/components/layout/app-shell-helpers";
@@ -289,6 +290,16 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
     staleTime: 60_000,
   });
   const currentAccountId = firstStringFromUnknownValue([auth.session?.user?.account_id, auth.session?.account_memberships?.[0]?.account_id, ""]).trim();
+  const canManageKnowledge = permissions.has("knowledge.manage");
+  const queues = useQuery({
+    queryKey: ["knowledge", "queue-counts", currentAccountId, auth.session?.user?.id],
+    queryFn: () => fetchJson<{ review: number; unanswered: number }>("/api/knowledge-bases/queue-counts"),
+    enabled: canManageKnowledge && Boolean(currentAccountId),
+    refetchInterval: 30_000,
+    retry: false,
+  });
+  const reviewCount = canManageKnowledge ? queues.data?.review ?? 0 : 0;
+  const questionCount = canManageKnowledge ? queues.data?.unanswered ?? 0 : 0;
   const canReadApprovals = Boolean(
     auth.session?.authenticated || auth.session?.user,
   );
@@ -402,17 +413,17 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
     .filter((section) => section.items.length > 0);
 
   const knowledgeSection = useMemo<NavSection>(() => {
-    const items = [{ key: "knowledge", to: "/knowledge", label: t("react.knowledge.all_bases", "All bases"), icon: BookOpen }];
+    const items: NavEntry[] = [{ key: "knowledge", to: "/knowledge", label: t("react.knowledge.all_bases", "All bases"), icon: BookOpen }];
     if (permissions.has("knowledge.manage")) {
       items.push(
         { key: "knowledge_taxonomies", to: "/knowledge/taxonomies", label: t("react.knowledge.taxonomies", "Taxonomies"), icon: Tags },
         { key: "knowledge_types", to: "/knowledge/types", label: t("react.knowledge.types", "Entity types"), icon: Shapes },
-        { key: "knowledge_review", to: "/knowledge/review", label: t("react.knowledge.status_submitted", "Waiting for review"), icon: ClipboardCheck },
-        { key: "knowledge_unanswered", to: "/knowledge/unanswered", label: t("react.knowledge.unanswered_title", "Unanswered questions"), icon: MessageCircleQuestion },
+        { key: "knowledge_review", to: "/knowledge/review", label: t("react.knowledge.status_submitted", "Waiting for review"), icon: ClipboardCheck, count: reviewCount, countLabel: String(reviewCount) },
+        { key: "knowledge_unanswered", to: "/knowledge/unanswered", label: t("react.knowledge.unanswered_title", "Unanswered questions"), icon: MessageCircleQuestion, count: questionCount, countLabel: String(questionCount) },
       );
     }
     return { key: "knowledge", label: t("react.knowledge.title", "Knowledge Base"), collapsible: true, items };
-  }, [permissions, t]);
+  }, [permissions, questionCount, reviewCount, t]);
   const mainSection: NavSection = {
     key: "main",
     label: t("shell.nav.main", "Main"),
@@ -613,7 +624,12 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
     [knowledgeNames, location.pathname, routeLabels, t],
   );
 
-  const pendingApprovals = approvalJobs.length;
+  const pendingApprovals = approvalJobs.length + reviewCount + questionCount;
+  const queueNotices = knowledgeSection.items.filter(item => item.count).map(item => ({
+    label: item.label,
+    count: item.count ?? 0,
+    to: item.to,
+  }));
 
   function openApprovalJob(job: AwaitingApprovalJob) {
     const jobId = approvalJobId(job);
@@ -674,10 +690,15 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
       onOpenApprovalJob={openApprovalJob}
       onOpenSearch={openGlobalSearchSurface}
       onRetryApprovals={() => ignoreAsyncResult(refreshAwaitingApprovals())}
-      onToggleApprovals={() => setApprovalsOpen((current) => !current)}
+      onToggleApprovals={() => {
+        if (!approvalsOpen && canManageKnowledge && currentAccountId) ignoreAsyncResult(queues.refetch());
+        setApprovalsOpen((current) => !current);
+      }}
       mobileNavOpen={mobileNavOpen}
       onOpenMobileNav={() => setMobileNavOpen(true)}
       onToggleRail={toggleRail}
+      notices={queueNotices}
+      onOpenNotice={path => { setApprovalsOpen(false); ignoreAsyncResult(navigate(path)); }}
       pendingApprovals={pendingApprovals}
       railExpanded={railState === "expanded"}
     />

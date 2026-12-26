@@ -165,7 +165,7 @@ export type KnowledgeBase = {
 /** A category or a tag with the number of cards that have it. */
 export type CountedLabel = { name: string; cards: number };
 
-export type Taxonomy = { id: string; name: string; type_ids: string[]; terms: string[] };
+export type Taxonomy = { id: string; name: string; type_ids: string[]; terms: string[]; usage?: Record<string, string[]> };
 export type Taxonomies = { revision: number; groups: Taxonomy[]; tags: string[]; categories_managed?: boolean; tags_managed?: boolean };
 export type TermChange = { kind: "group" | "category" | "tag"; name: string; old?: string; type_ids?: string[]; group_id?: string };
 
@@ -636,7 +636,13 @@ export const fetchSites = () => fetchJson<{ sites: KnowledgeSite[] }>(`${ROOT}/s
 export const createSite = (values: { name: string; base_ids: string[] }) => send<KnowledgeSite & { secret: string }>("POST", "/sites", values);
 export const deleteSite = (id: string) => send<unknown>("DELETE", `/sites/${encodeURIComponent(id)}`);
 export const fetchReview = () => fetchJson<{ drafts: DraftSummary[]; reports: CardReport[]; computed_links?: ComputedSet[] }>(`${ROOT}/review`);
-export const fetchUnanswered = () => fetchJson<{ questions: Question[] }>(`${ROOT}/unanswered`);
+export const fetchUnanswered = (page: number, perPage: number, search: string, frequency: string) => {
+  const params = new URLSearchParams({ page: String(page), per_page: String(perPage) });
+  if (search) params.set("search", search);
+  if (frequency) params.set("frequency", frequency);
+  return fetchJson<{ questions: Question[]; total: number }>(`${ROOT}/unanswered?${params}`);
+};
+export const dismissQuestions = (ids: string[]) => send<{ dismissed: number }>("POST", "/unanswered/dismiss", { ids });
 export const forgetQuestion = (id: string) => send<unknown>("DELETE", `/unanswered/${encodeURIComponent(id)}`);
 
 export function fetchCards(baseId: string, filters: Record<string, string | string[]>, cursor = ""): Promise<CardPage> {

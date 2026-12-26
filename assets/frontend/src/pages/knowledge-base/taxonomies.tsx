@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { Link } from "react-router";
+import { Link, useParams } from "react-router";
 
 import { DsAlert, DsDialog, DsPageHeader, DsSelect, DsTable, MultiCombobox, PageContainer, type DsTableColumn } from "@/components/shared/design-system";
 import { Button } from "@/components/ui/button";
+import { useTableRows } from "@/pages/knowledge-base/table-rows";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { changeTaxonomy, type ManagementBase, type Taxonomy, type TermChange } from "@/pages/knowledge-base/api";
+import { categoryTypes } from "@/pages/knowledge-base/card-filters";
 import { basePath, errorText } from "@/pages/knowledge-base/labels";
 
 import { matchesName, useStructureTable } from "@/pages/knowledge-base/management-table";
@@ -79,16 +81,16 @@ function TermDialog({ base, edit, close }: Readonly<{ base: ManagementBase; edit
   );
 }
 
-type TermRow = { base: ManagementBase; group?: Taxonomy; name: string; kind: TermChange["kind"] };
+type TermRow = { base: ManagementBase; group?: Taxonomy; name: string; kind: "category" | "tag"; ids: string[]; empty?: boolean };
 
 function rowsFor(base: ManagementBase): TermRow[] {
   const rows: TermRow[] = [];
   for (const group of base.taxonomy.groups) {
     // Named taxonomies must be editable even before their first category is added.
-    if (!group.terms.length && (group.name || group.type_ids.length)) rows.push({ base, group, kind: "group", name: group.name });
-    for (const name of [...group.terms].sort((a,b) => a.localeCompare(b))) rows.push({ base, group, kind: "category", name });
+    if (!group.terms.length && (group.name || group.type_ids.length)) rows.push({ base, group, kind: "category", name: group.name, ids: group.type_ids, empty: true });
+    for (const name of [...group.terms].sort((a,b) => a.localeCompare(b))) rows.push({ base, group, kind: "category", name, ids: categoryTypes(group, name) });
   }
-  for (const name of [...base.taxonomy.tags].sort((a,b) => a.localeCompare(b))) rows.push({ base, kind: "tag", name });
+  for (const name of [...base.taxonomy.tags].sort((a,b) => a.localeCompare(b))) rows.push({ base, kind: "tag", name, ids: [] });
   return rows;
 }
 
@@ -96,33 +98,43 @@ export function TaxonomiesPage({ bases }: Readonly<{ bases: ManagementBase[] }>)
   const { t } = useI18n();
   const [editing, setEditing] = useState<{ base: ManagementBase; edit: Edit } | null>(null);
   const title = t("react.knowledge.taxonomies", "Taxonomies");
-  const labels = { category: t("react.knowledge.category", "Category"), tag: t("react.knowledge.tag", "Tag"), group: t("react.knowledge.taxonomy", "Taxonomy") };
+  const labels = { category: t("react.knowledge.category", "Category"), tag: t("react.knowledge.tag", "Tag") };
   const groupName = (group: Taxonomy) => group.name || t("react.knowledge.categories", "Categories");
   const types = t("react.knowledge.types", "Entity types");
   const kindLabel = t("react.knowledge.entity_type", "Type");
+  const { baseId } = useParams();
+  const noType = t("react.knowledge.no_type", "No type");
+  const scope = bases.filter(base => !baseId || base.id === baseId);
+  const options = scope.flatMap(base => base.types.map(type => ({ label: type.name, description: base.name, value: type.id })));
   const table = useStructureTable(bases, "taxonomies", [
     { key: "kind", label: kindLabel, options: Object.entries(labels).map(([value,label]) => ({ value, label })) },
-    { key: "type", label: types, options: bases.flatMap(base => base.types.map(type => ({ label: type.name, description: base.name, value: type.id }))) },
+    { key: "type", label: types, options: [...options, { label: noType, value: "untyped" }] },
   ]);
   const { kind, type } = table.filters;
   const rows = table.visible.flatMap(rowsFor).filter(row => {
     if (kind && row.kind !== kind) return false;
-    if (type && (!row.base.types.some(item => item.id === type) || (row.group?.type_ids.length && !row.group.type_ids.includes(type)))) return false;
+    if (type && type !== "untyped" && !row.base.types.some(item => item.id === type)) return false;
+    if (type && row.ids.length && !row.ids.includes(type === "untyped" ? "" : type)) return false;
     return matchesName(row.name, table.search) || (row.group && matchesName(groupName(row.group), table.search));
   });
   const edit = (base: ManagementBase, change: TermChange) => setEditing({ base, edit: { ...change, revision: base.taxonomy.revision } });
   const editGroup = (base: ManagementBase, group: Taxonomy) => edit(base, { kind: "group", group_id: group.id, name: groupName(group), type_ids: group.type_ids });
+  const paged = useTableRows(rows, [table.baseId, table.filters, table.search]);
   const columns: DsTableColumn<TermRow>[] = [
-    { key: "name", header: t("react.knowledge.base_name", "Name"), cell: ({ base, group, name, kind: termKind }) =>
-      base.read_only || termKind === "group" ? name : (
+    { key: "name", header: t("react.knowledge.base_name", "Name"), cell: ({ base, group, name, kind: termKind, empty }) =>
+      empty ? <span className="fs-knowledge-meta">{t("react.knowledge.empty_tree", "No categories yet")}</span> : base.read_only ? name : (
         <button aria-label={t("react.knowledge.rename_term", "Rename {name}", { name })} className="fs-link" onClick={() => edit(base, { kind: termKind, name, old: name, group_id: group?.id })} type="button">{name}</button>
       ) },
     { key: "kind", header: kindLabel, cell: row => labels[row.kind] },
-    { key: "taxonomy", header: labels.group, cell: ({ base, group }) => {
+    { key: "taxonomy", header: t("react.knowledge.taxonomy", "Taxonomy"), cell: ({ base, group }) => {
       if (!group) return t("react.knowledge.tags", "Tags");
       return base.read_only ? groupName(group) : <button className="fs-link" onClick={() => editGroup(base, group)} title={t("react.knowledge.edit_taxonomy", "Edit taxonomy")} type="button">{groupName(group)}</button>;
     } },
-    { key: "types", header: types, cell: ({ base, group }) => group?.type_ids.length ? base.types.filter(item => group.type_ids.includes(item.id)).map(item => item.name).join(", ") : t("react.knowledge.all_types", "All types") },
+    { key: "types", header: types, cell: ({ base, group, ids }) => {
+      if (!ids.length) return t("react.knowledge.all_types", "All types");
+      const names = ids.map(id => id ? base.types.find(item => item.id === id)?.name ?? "—" : noType).join(", ");
+      return group?.type_ids.length ? names : <span>{names} <span className="fs-knowledge-meta">({t("react.knowledge.from_cards", "from cards")})</span></span>;
+    } },
     { key: "base", header: t("react.knowledge.base", "Knowledge base"), cell: ({ base }) => <Link className="fs-link" to={basePath(base.id)}>{base.name}</Link> },
   ];
   const add = (termKind: TermChange["kind"]) => table.create(base => edit(base, {
@@ -136,13 +148,14 @@ export function TaxonomiesPage({ bases }: Readonly<{ bases: ManagementBase[] }>)
           <Button disabled={!table.canCreate} onClick={() => add("tag")} type="button" variant="secondary"><Plus aria-hidden="true" />{t("react.knowledge.new_tag", "New tag")}</Button>
           <Button disabled={!table.canCreate} onClick={() => add("category")} type="button"><Plus aria-hidden="true" />{t("react.knowledge.new_category", "New category")}</Button>
         </span>}
-        description={t("react.knowledge.taxonomy_hint", "Assign categories to one or more entity types. Tags are shared across this base. Select a name to rename it.")}
+        description={t("react.knowledge.taxonomy_hint", "Categories form trees. Tags are shared across the base. “From cards” shows usage in published cards until you assign types to the taxonomy.")}
         eyebrow={t("react.knowledge.title", "Knowledge Base")}
         title={title}
       />
       <article className="fs-card fs-table-card fs-knowledge-table fs-knowledge-data">
         {table.toolbar}
-        <DsTable ariaLabel={title} columns={columns} rowKey={row => JSON.stringify([row.base.id, row.group?.id, row.kind, row.name])} rows={rows} state={rows.length ? null : table.empty} />
+        <DsTable ariaLabel={title} columns={columns} rowKey={row => JSON.stringify([row.base.id, row.group?.id, row.kind, row.name, row.empty])} rows={paged.items} state={rows.length ? null : table.empty} />
+        {paged.footer}
       </article>
       {table.chooser}
       {editing && <TermDialog base={editing.base} close={() => setEditing(null)} edit={editing.edit} />}

@@ -161,6 +161,12 @@ class ArchiveRequest(_Body):
     archived: bool = True
 
 
+class DismissQuestions(_Body):
+    ids: list[Annotated[str, Field(min_length=1, max_length=128)]] = Field(
+        min_length=1, max_length=200
+    )
+
+
 class TaxonomyRequest(_Body):
     revision: int = Field(ge=0)
     kind: Literal["category", "tag", "group"]
@@ -268,16 +274,34 @@ def create_api_knowledge_base_router(
     async def structures(request: Request):
         return await answer(request, queries.list_structures)
 
+    @router.get(_ROOT + "/queue-counts")
+    async def queue_counts(request: Request):
+        return await answer(request, feedback.queue_counts)
+
     @router.get(_ROOT + "/review")
     async def review(request: Request):
         return await answer(request, feedback.review)
 
     @router.get(_ROOT + "/unanswered")
-    async def unanswered(request: Request):
+    async def unanswered(
+        request: Request,
+        page: int = Query(1, ge=1, le=2147483647),
+        per_page: int = Query(20, ge=1, le=200),
+        search: str = Query("", max_length=500),
+        frequency: Literal["", "once", "repeated"] = "",
+    ):
         return await answer(
             request,
-            lambda session, scope: {"questions": feedback.unanswered(session, scope)},
+            feedback.unanswered,
+            page=page,
+            per_page=per_page,
+            search=search,
+            frequency=frequency,
         )
+
+    @router.post(_ROOT + "/unanswered/dismiss")
+    async def dismiss_questions(request: Request, body: DismissQuestions):
+        return await answer(request, feedback.dismiss_questions, body.ids)
 
     @router.delete(_ROOT + "/unanswered/{question_id}")
     async def forget_unanswered(request: Request, question_id: str):

@@ -3,9 +3,11 @@ import { Link, useNavigate } from "react-router";
 
 import { DsPageHeader, DsTable, PageContainer, type DsTableColumn } from "@/components/shared/design-system";
 import { Button } from "@/components/ui/button";
+import { useTableRows } from "@/pages/knowledge-base/table-rows";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { ignoreAsyncResult } from "@/lib/utils/async";
 import type { ManagementBase } from "@/pages/knowledge-base/api";
+import { DeleteTypeAction } from "@/pages/knowledge-base/delete-type-action";
 import { basePath, typePath, typesPath } from "@/pages/knowledge-base/labels";
 import { matchesName, useStructureTable } from "@/pages/knowledge-base/management-table";
 
@@ -17,11 +19,13 @@ export function KnowledgeTypesPage({ bases }: Readonly<{ bases: ManagementBase[]
   const table = useStructureTable(bases, "types");
   const title = t("react.knowledge.types", "Entity types");
   const rows = table.visible.flatMap(base => base.types.filter(type => matchesName(type.name, table.search)).map(type => ({ ...type, base })));
+  const paged = useTableRows(rows, [table.baseId, table.filters, table.search]);
   const columns: DsTableColumn<TypeRow>[] = [
     { key: "name", header: t("react.knowledge.base_name", "Name"), cell: (type) => type.base.read_only ? type.name : <Link className="fs-link" to={typePath(type.base.id, type.id)}>{type.name}</Link> },
     { key: "base", header: t("react.knowledge.base", "Knowledge base"), cell: ({ base }) => <Link className="fs-link" to={basePath(base.id)}>{base.name}</Link> },
     { key: "fields", header: t("react.knowledge.fields", "Fields"), cell: (type) => type.fields.map((field) => field.label).join(", ") || "—" },
     { key: "cards", header: t("react.knowledge.cards", "Cards"), align: "right", cell: (type) => type.card_count },
+    { key: "actions", header: "", ariaLabel: t("react.knowledge.actions", "Actions"), align: "right", cell: type => type.base.read_only ? null : <DeleteTypeAction base={type.base} compact type={type} /> },
   ];
   return (
     <PageContainer className="fs-page-sections" width="wide">
@@ -33,7 +37,8 @@ export function KnowledgeTypesPage({ bases }: Readonly<{ bases: ManagementBase[]
       />
       <article className="fs-card fs-table-card fs-knowledge-table fs-knowledge-data">
         {table.toolbar}
-        <DsTable ariaLabel={title} columns={columns} rowKey={(type) => type.id} rows={rows} state={rows.length ? null : table.empty} />
+        <DsTable ariaLabel={title} columns={columns} rowKey={(type) => type.id} rows={paged.items} state={rows.length ? null : table.empty} />
+        {paged.footer}
       </article>
       {table.chooser}
     </PageContainer>

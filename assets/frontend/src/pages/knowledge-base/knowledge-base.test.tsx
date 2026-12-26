@@ -28,6 +28,17 @@ describe("company knowledge", () => {
     expect(sent("POST", "/search")).toHaveLength(0);
   });
 
+  it("pages bases and returns to the first page for a name search", async () => {
+    const user = userEvent.setup();
+    serve({ "GET ": basesView(false, Array.from({ length: 21 }, (_, i) => ({ ...base, id: String(i), name: "Item " + i }))) });
+    open("/knowledge", "viewer");
+    await user.click(await screen.findByRole("button", { name: "Next page" }));
+    expect(screen.getByText("Item 20")).toBeVisible();
+    await user.type(screen.getByRole("searchbox", { name: "Search by name" }), "Item 0");
+    expect(screen.getByText("Item 0")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
+  });
+
   it("shows a reader the bases and the search, and nothing to administer", async () => {
     const user = userEvent.setup();
     serve({
@@ -71,7 +82,7 @@ describe("company knowledge", () => {
     serve({
       "GET ": basesView(true),
       "GET /review": { drafts: [], reports: [] },
-      "GET /unanswered": { questions: [{ id: "q1", question: "Is there parking?", times: 3, last_asked_at: "2026-12-22T09:00:00Z" }] },
+      "GET /unanswered?page=1&per_page=20": { total: 1, questions: [{ id: "q1", question: "Is there parking?", times: 3, last_asked_at: "2026-12-22T09:00:00Z" }] },
       "GET /b1": base,
       "POST /b1/publish": { cards: [{ card_id: "c9", revision: 1, change: "new" }] },
       "DELETE /unanswered/q1": {},
@@ -221,16 +232,31 @@ describe("company knowledge", () => {
     expect(screen.getByRole("link", { name: "Open the knowledge base" })).toHaveAttribute("href", "/knowledge/b1");
   });
 
-  it("shows and searches all unanswered questions including less frequent ones", async () => {
+  it("pages questions on the server, resets selection and dismisses only confirmed IDs", async () => {
     const user = userEvent.setup();
-    const questions = Array.from({ length: 7 }, (_, index) => ({ id: `q${index}`, question: `Question ${index}`, times: 9 - index, last_asked_at: "2026-12-22T09:00:00Z" }));
-    serve({ "GET ": basesView(true), "GET /review": { drafts: [], reports: [] }, "GET /unanswered": { questions } });
+    const question = (id: string) => ({ id, question: "Question " + id, times: 1, last_asked_at: "2026-12-22T09:00:00Z" });
+    serve({ "GET ": basesView(true),
+      "GET /unanswered?page=1&per_page=20": { total: 1000, questions: [question("1")] },
+      "GET /unanswered?page=2&per_page=20": { total: 1000, questions: [question("21")] },
+      "GET /unanswered?page=1&per_page=20&search=999": { total: 2, questions: [question("999"), question("999a")] },
+      "POST /unanswered/dismiss": { dismissed: 2 },
+    });
     open("/knowledge/unanswered", "admin");
-    await waitFor(() => expect(screen.getByText("Question 4")).toBeInTheDocument());
-    expect(screen.getByText("Question 5")).toBeInTheDocument();
-    await user.type(screen.getByRole("searchbox", { name: "Search questions" }), "question 6");
-    expect(screen.queryByText("Question 5")).not.toBeInTheDocument();
-    expect(screen.getByText("Question 6")).toBeInTheDocument();
+    (await screen.findByRole("checkbox", { name: "Select Question 1" })).focus();
+    await user.keyboard(" ");
+    expect(screen.getByRole("button", { name: "Dismiss selected" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await screen.findByText("Question 21");
+    expect(screen.queryByRole("button", { name: "Dismiss selected" })).not.toBeInTheDocument();
+    await user.type(screen.getByRole("searchbox", { name: "Search questions" }), "999");
+    await screen.findByText("Question 999");
+    screen.getByRole("checkbox", { name: "Select visible rows" }).focus();
+    await user.keyboard(" ");
+    await user.click(screen.getByRole("button", { name: "Dismiss selected" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Dismiss selected questions (2)?" });
+    expect(sent("POST", "/unanswered/dismiss")).toEqual([]);
+    await user.click(within(dialog).getByRole("button", { name: "Dismiss selected" }));
+    await waitFor(() => expect(sent("POST", "/unanswered/dismiss")).toEqual([{ ids: ["999", "999a"] }]));
   });
 
   it("lets an operator only send a card for review", async () => {

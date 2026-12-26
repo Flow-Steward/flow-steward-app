@@ -102,6 +102,50 @@ describe("card types", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/knowledge/b2/types/new"));
   });
 
+  it("offers two kinds, keeps empty trees under Category and filters by published usage", async () => {
+    const user = userEvent.setup();
+    const taxonomy = { revision: 1, groups: [
+      { id: "default", name: "", terms: ["Hotels", "Paints"], type_ids: [], usage: { Hotels: ["t1"], Paints: ["t2"] } },
+      { id: "g1", name: "Travel", terms: [], type_ids: ["t1"] },
+    ], tags: ["Promo"] };
+    serve({ "GET /structure": { bases: [{ ...typed, taxonomy }] } });
+    open("/knowledge/taxonomies", "admin");
+    await screen.findByText("Hotels");
+    await user.click(screen.getByRole("button", { name: "Add filter" }));
+    await user.click(screen.getByRole("menuitem", { name: "Type" }));
+    expect(screen.queryByRole("menuitem", { name: "Taxonomy" })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Tag" })).toBeVisible();
+    await user.click(screen.getByRole("menuitem", { name: "Category" }));
+    expect(screen.queryByText("Promo")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add filter" }));
+    await user.click(screen.getByRole("menuitem", { name: "Entity types" }));
+    await user.click(screen.getByRole("menuitem", { name: "Supplier" }));
+    expect(screen.getByText("Hotels")).toBeVisible();
+    expect(screen.getByText("Travel")).toBeVisible();
+    expect(screen.queryByText("Paints")).not.toBeInTheDocument();
+  });
+
+  it("shows why a used type cannot be deleted in the editor", async () => {
+    const user = userEvent.setup();
+    serve({ "GET /b1": typed });
+    open("/knowledge/b1/types/t1", "admin");
+    await user.click(await screen.findByRole("button", { name: "Delete type" }));
+    expect(screen.getByText(/Published cards using this type: 2/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Open the cards" })).toHaveAttribute("href", "/knowledge/b1");
+    expect(sent("DELETE", "/b1/types/t1")).toHaveLength(0);
+  });
+
+  it("requires confirmation before deleting an unused type from the table", async () => {
+    const user = userEvent.setup();
+    serve({ "GET /structure": { bases: [{ ...base, types: [{ ...product, card_count: 0 }] }] }, "DELETE /b1/types/t2": {} });
+    open("/knowledge/types", "admin");
+    await user.click(await screen.findByRole("button", { name: "Delete type Product" }));
+    expect(sent("DELETE", "/b1/types/t2")).toHaveLength(0);
+    const dialog = screen.getByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete type" }));
+    await waitFor(() => expect(sent("DELETE", "/b1/types/t2")).toHaveLength(1));
+  });
+
   it("creates a category in the selected base using the displayed taxonomy revision", async () => {
     const user = userEvent.setup();
     const taxonomy = { revision: 7, groups: [{ id: "group1", name: "Travel", type_ids: [supplier.id], terms: [] }], tags: [] };

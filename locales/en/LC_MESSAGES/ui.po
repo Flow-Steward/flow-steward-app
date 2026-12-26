@@ -33031,6 +33031,9 @@ msgstr "Bring back"
 msgid "react.knowledge.bring_back_name"
 msgstr "Bring back {name}"
 
+msgid "react.knowledge.bulk_dismiss"
+msgstr "Dismiss selected"
+
 msgid "react.knowledge.cancel"
 msgstr "Cancel"
 
@@ -33274,6 +33277,9 @@ msgstr "Delete type"
 msgid "react.knowledge.delete_type_consequence"
 msgstr "No card has this type now. Its fields and the settings of its list are deleted."
 
+msgid "react.knowledge.delete_type_named"
+msgstr "Delete type {name}"
+
 msgid "react.knowledge.delete_type_question"
 msgstr "Delete the type “{name}”?"
 
@@ -33303,6 +33309,12 @@ msgstr "Discarding…"
 
 msgid "react.knowledge.dismiss"
 msgstr "Dismiss"
+
+msgid "react.knowledge.dismiss_count"
+msgstr "Dismiss selected questions ({count})?"
+
+msgid "react.knowledge.dismiss_detail"
+msgstr "Only the selected questions will be removed. This cannot be undone."
 
 msgid "react.knowledge.document"
 msgstr "Document"
@@ -33348,6 +33360,9 @@ msgstr "One price, service or rule per card is easiest to find."
 
 msgid "react.knowledge.editor_synced"
 msgstr "The workflow “{name}” keeps this card up to date. When its source changes, it may replace what you change here."
+
+msgid "react.knowledge.empty_tree"
+msgstr "No categories yet"
 
 msgid "react.knowledge.entity_type"
 msgstr "Type"
@@ -33708,6 +33723,9 @@ msgstr "Request for the assistant"
 
 msgid "react.knowledge.first_link"
 msgstr "Link"
+
+msgid "react.knowledge.from_cards"
+msgstr "from cards"
 
 msgid "react.knowledge.from_extension"
 msgstr "From an extension"
@@ -34194,6 +34212,12 @@ msgstr "Not valid yet"
 
 msgid "react.knowledge.notice_review"
 msgstr "Due for review"
+
+msgid "react.knowledge.notifications"
+msgstr "Notifications"
+
+msgid "react.knowledge.notifications_count"
+msgstr "Open notifications ({count})"
 
 msgid "react.knowledge.once"
 msgstr "Once"
@@ -34880,7 +34904,7 @@ msgid "react.knowledge.taxonomy_changed"
 msgstr "Someone edited this taxonomy. Reload the page before saving."
 
 msgid "react.knowledge.taxonomy_hint"
-msgstr "Assign categories to one or more entity types. Tags are shared across this base. Select a name to rename it."
+msgstr "Categories form trees. Tags are shared across the base. “From cards” shows usage in published cards until you assign types to the taxonomy."
 
 msgid "react.knowledge.taxonomy_invalid"
 msgstr "Check for duplicate names, invalid parents or unavailable entity types."
@@ -34906,6 +34930,9 @@ msgstr "Nobody (cards without a responsible person)"
 msgid "react.knowledge.transferred"
 msgstr "Cards handed over: {count}."
 
+msgid "react.knowledge.type_cards"
+msgstr "Published cards using this type: {count}. Assign them another type before deleting it."
+
 msgid "react.knowledge.type_detail"
 msgstr "Name it, add its fields, and choose what the list of its cards shows."
 
@@ -34920,6 +34947,12 @@ msgstr "What one card describes, in the singular."
 
 msgid "react.knowledge.type_name_example"
 msgstr "Supplier"
+
+msgid "react.knowledge.type_taxonomies"
+msgstr "Remove this type from its taxonomies before deleting it."
+
+msgid "react.knowledge.type_used"
+msgstr "“{name}” is in use"
 
 msgid "react.knowledge.types"
 msgstr "Entity types"

@@ -40,7 +40,7 @@ _RESERVED_EXTENSION_SEGMENTS = (
     "bootstrap|descriptors|install|installs|marketplace|releases|runtime|scan"
 )
 #: One knowledge base; the collection's own sub-resources are not base IDs.
-_KNOWLEDGE_BASE = r"/api/knowledge-bases/(?!(?:search|review|unanswered|relation-kinds|computed-links|sites)(?:/|$))[^/]+"
+_KNOWLEDGE_BASE = r"/api/knowledge-bases/(?!(?:search|review|queue-counts|unanswered|structure|relation-kinds|computed-links|sites)(?:/|$))[^/]+"
 
 
 @dataclass(frozen=True, slots=True)
@@ -310,7 +310,7 @@ ROUTE_PERMISSION_RULES: tuple[RoutePermissionRule, ...] = (
     ),
     _rule(
         _READ,
-        rf"/api/knowledge-bases/(?:review|unanswered|sites)"
+        rf"/api/knowledge-bases/(?:review|queue-counts|unanswered|structure|sites)"
         rf"|{_KNOWLEDGE_BASE}/(?:workflow-access|cards/{_SEG}/runs)",
         "knowledge.manage",
     ),

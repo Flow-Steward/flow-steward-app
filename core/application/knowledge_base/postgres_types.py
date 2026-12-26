@@ -26,11 +26,10 @@ class TypeStorage(SearchStorage):
                                 WHERE r.type_id = t.id) AS card_count
                          FROM knowledge_types t WHERE t.base_id = b.id ORDER BY lower(t.name)
                    ) typed) AS types,
-                   ARRAY(SELECT DISTINCT term FROM knowledge_cards c
+                   ARRAY(SELECT DISTINCT jsonb_build_array(term, coalesce(r.type_id::text, '')) FROM knowledge_cards c
                            JOIN knowledge_card_revisions r ON r.card_id = c.id AND r.revision = c.published_revision
                           CROSS JOIN LATERAL jsonb_array_elements_text(r.content_jsonb -> 'categories') term
-                          WHERE c.base_id = b.id AND (b.taxonomy_jsonb ->> 'categories_managed') IS DISTINCT FROM 'true'
-                          ORDER BY term) AS paths,
+                          WHERE c.base_id = b.id) AS paths,
                    ARRAY(SELECT DISTINCT term FROM knowledge_cards c
                            JOIN knowledge_card_revisions r ON r.card_id = c.id AND r.revision = c.published_revision
                           CROSS JOIN LATERAL jsonb_array_elements_text(r.content_jsonb -> 'tags') term

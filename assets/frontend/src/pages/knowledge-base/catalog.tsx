@@ -17,6 +17,7 @@ import { PageLoadingState } from "@/components/shared/page-loading-state";
 import { Button } from "@/components/ui/button";
 import { booleanFilterSchema, stringFiltersSchema } from "@/lib/filters/filter-schemas";
 import { useFilterState } from "@/lib/filters/use-filter-state";
+import { useTableRows } from "@/pages/knowledge-base/table-rows";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { formatUserDateTime, useUserTimezone } from "@/lib/time/user-timezone";
 import { ignoreAsyncResult } from "@/lib/utils/async";
@@ -63,7 +64,6 @@ export function KnowledgeCatalogPage() {
   const [search, setSearch] = useState("");
   const [creating, setCreating] = useState(false);
   const query = useQuery({ queryKey: ["knowledge", "bases", archived], queryFn: () => fetchBases(archived) });
-  if (query.isPending) return <PageLoadingState label={t("react.knowledge.loading_bases", "Opening Knowledge Base")} />;
   const manager = query.data?.search.can_manage ?? false;
   const bases = query.data?.bases ?? [];
   const placeKey = (base: KnowledgeBase) => `${base.belongs_to}:${base.place_id ?? ""}`;
@@ -75,6 +75,8 @@ export function KnowledgeCatalogPage() {
   // A place that no base has any more cannot be chosen, so it does not hide them all.
   const place = placeNames.has(filters.place ?? "") ? filters.place : "";
   const shown = bases.filter((base) => matchesName(base.name, search) && (!filters.kind || base.kind === filters.kind) && (!place || placeKey(base) === place));
+  const paged = useTableRows(shown, [filters, search, archived]);
+  if (query.isPending) return <PageLoadingState label={t("react.knowledge.loading_bases", "Opening Knowledge Base")} />;
   const columns: DsTableColumn<KnowledgeBase>[] = [
     {
       key: "name",
@@ -140,9 +142,10 @@ export function KnowledgeCatalogPage() {
           ariaLabel={t("react.knowledge.bases", "Knowledge bases")}
           columns={columns}
           rowKey={(base) => base.id}
-          rows={shown}
+          rows={paged.items}
           state={shown.length || query.isError ? null : bases.length ? noMatch : empty}
         />
+        {paged.footer}
       </article>
       {creating && query.data ? (
         <BaseFormDialog
