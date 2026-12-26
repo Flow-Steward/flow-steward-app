@@ -13,7 +13,6 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
 
 from core.application.jobs.public_approval_serializer import serialize_approval_history_entry
-from core.application.jobs.workflow_resume_state import coerce_resume_meta, workflow_resume_revision
 from core.application.management.errors import ServiceForbiddenError
 from core.application.management.guards import require_project_access
 from core.application.management.scope import scope_from_principal
@@ -65,29 +64,14 @@ def _status_frame_data(job: dict[str, Any], status: str, ws_terminal: set[str]) 
     return status_data
 
 
-def _mapping(value: Any) -> Mapping[str, Any]:
-    return value if isinstance(value, Mapping) else {}
-
-
-def _approval_gate_version(
-    job: Mapping[str, Any], meta: Mapping[str, Any]
-) -> tuple[str, str, str, int, str]:
-    """Version the approval frame using durable data already on the job row."""
-    wait = _mapping(meta.get("workflow_wait"))
-    snapshot = _mapping(_mapping(meta.get("public_progress_v1")).get("snapshot"))
-    projected_id = (
-        _mapping(snapshot.get("approval")).get("approval_id")
-        if snapshot.get("status") == "awaiting_approval"
-        else None
-    )
-    # Older jobs may have no stored approval ID. Their resume revision and step
-    # still distinguish successive pauses when the intermediate status is missed.
+def _approval_gate_version(state: Mapping[str, Any]) -> tuple[str, str, str, str, str]:
+    """The resume revision and step also distinguish older gates without an ID."""
     return (
-        str(meta.get("state_approval_id") or ""),
-        str(wait.get("approval_id") or ""),
-        str(projected_id or ""),
-        workflow_resume_revision(meta),
-        str(job.get("current_step_id") or ""),
+        str(state.get("state_approval_id") or ""),
+        str(state.get("wait_approval_id") or ""),
+        str(state.get("projected_approval_id") or ""),
+        str(state.get("resume_revision") or ""),
+        str(state.get("current_step_id") or ""),
     )
 
 
@@ -108,7 +92,7 @@ def create_jobs_websocket_router(
 
     def read_job(job_id: str) -> tuple[Any, dict | None]:
         store = get_logger_only()
-        return store, store.get_job(job_id) if store else None
+        return store, store.get_job_stream_state(job_id) if store else None
 
     def read_approval(job: dict) -> dict:
         return ws_get_approval_payload(job) or approval_fallback_payload(job)
@@ -141,7 +125,7 @@ def create_jobs_websocket_router(
         last_message_id = ""
         last_status = None
         last_usage_key = None
-        last_hist_len = -1
+        last_hist_size = -1
         last_runtime_key = None
         last_approval_key = None
         first_poll = True
@@ -167,7 +151,8 @@ def create_jobs_websocket_router(
 
                 status = str(job.get("status") or "unknown")
                 if first_poll and status in ws_terminal:
-                    status_data = _status_frame_data(job, status, ws_terminal)
+                    terminal_job = await run_in_threadpool(bl.get_job_stream_runtime, job_id)
+                    status_data = _status_frame_data(terminal_job or {}, status, ws_terminal)
                     last_status = status
                     if not await _send_frame(websocket, {"type": "status", "data": status_data}):
                         return
@@ -197,29 +182,42 @@ def create_jobs_websocket_router(
                         return
                     last_message_id = str(msg_data.get("id") or last_message_id)
 
+                approval_key = (
+                    _approval_gate_version(job) if status == "awaiting_approval" else None
+                )
+                gate_changed = approval_key != last_approval_key
+                runtime_job = None
+                # The runtime builder loads the checkpoint. Reuse its last frame
+                # while the gate is stable and read only the fields it needs otherwise.
+                if approval_key is None or gate_changed or last_runtime_key is None:
+                    runtime_job = await run_in_threadpool(bl.get_job_stream_runtime, job_id)
+                    if runtime_job is None:
+                        break
+                    if runtime_job.get("status") != status:
+                        # A state transition committed between the two projections.
+                        first_poll = False
+                        await asyncio.sleep(2)
+                        continue
+
                 if status != last_status:
                     last_status = status
-                    status_data = _status_frame_data(job, status, ws_terminal)
+                    status_data = _status_frame_data(runtime_job or {}, status, ws_terminal)
                     if not await _send_frame(websocket, {"type": "status", "data": status_data}):
                         return
 
-                job_meta = coerce_resume_meta(job.get("meta"))
-                approval_key = (
-                    _approval_gate_version(job, job_meta) if status == "awaiting_approval" else None
-                )
-                if approval_key != last_approval_key:
+                if gate_changed:
                     last_approval_key = approval_key
                     last_runtime_key = None
-                    if approval_key is not None:
-                        payload = await run_in_threadpool(read_approval, job)
+                    if approval_key is not None and runtime_job is not None:
+                        payload = await run_in_threadpool(read_approval, runtime_job)
                         if not await _send_frame(websocket, {"type": "approval", "data": payload}):
                             return
 
-                # The runtime projection also loads the graph checkpoint. At a
-                # paused gate, reuse its last frame until the gate changes.
-                if approval_key is None or last_runtime_key is None:
+                if runtime_job is not None:
                     try:
-                        runtime_payload = await run_in_threadpool(build_runtime_payload, job, bl)
+                        runtime_payload = await run_in_threadpool(
+                            build_runtime_payload, runtime_job, bl
+                        )
                         runtime_key = json.dumps(runtime_payload, sort_keys=True, default=str)
                         if runtime_key != last_runtime_key:
                             last_runtime_key = runtime_key
@@ -230,13 +228,19 @@ def create_jobs_websocket_router(
                     except Exception:
                         pass
 
-                hist = [
-                    serialize_approval_history_entry(entry)
-                    for entry in job_meta.get("approvals") or []
-                    if isinstance(entry, Mapping)
-                ]
-                if len(hist) != last_hist_len:
-                    last_hist_len = len(hist)
+                history_size = job.get("approval_history_size", 0)
+                if history_size != last_hist_size:
+                    last_hist_size = history_size
+                    entries = (
+                        await run_in_threadpool(bl.get_job_stream_approval_history, job_id)
+                        if history_size
+                        else []
+                    )
+                    hist = [
+                        serialize_approval_history_entry(entry)
+                        for entry in entries
+                        if isinstance(entry, Mapping)
+                    ]
                     if not await _send_frame(websocket, {"type": "approval_history", "data": hist}):
                         return
 

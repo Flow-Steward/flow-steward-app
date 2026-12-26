@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from core.infrastructure.db import job_admin_store
+from core.infrastructure.db.psycopg_runtime._connection import ConnectionAdapter
 
 VALID_JOB_ID = "a1111111-2222-4333-8444-b55555555555"
 
@@ -129,3 +130,40 @@ def test_delete_job_refuses_durable_waits_like_an_approval() -> None:
             )
 
         cur.execute.assert_not_called()
+
+
+def test_stream_state_projects_only_small_fields_from_large_approval_job(audit_db) -> None:
+    _, conn, _, project_id = audit_db
+    job_id = conn.execute(
+        """
+        INSERT INTO jobs (project_id, task_id, status, current_step_id, meta)
+        SELECT %s, 'large approval', 'awaiting_approval', 'review', jsonb_build_object(
+            'state_approval_id', 'review-1', 'workflow_resume', jsonb_build_object('revision', 7),
+            'approvals', jsonb_build_array(jsonb_build_object('approval_id', 'prior')),
+            'report', string_agg(md5(n::text), '')
+        )
+        FROM generate_series(1, 65536) AS rows(n)
+        RETURNING id
+        """,
+        (project_id,),
+    ).fetchone()[0]
+
+    read_conn = ConnectionAdapter(conn)
+    state = job_admin_store.get_job_stream_state(read_conn, job_id=str(job_id))
+    runtime = job_admin_store.get_job_stream_runtime(read_conn, job_id=str(job_id))
+    history = job_admin_store.get_job_stream_approval_history(read_conn, job_id=str(job_id))
+
+    assert runtime is not None
+    assert "report" not in runtime["meta"]
+    assert history == [{"approval_id": "prior"}]
+
+    assert state == {
+        "project_id": project_id,
+        "status": "awaiting_approval",
+        "current_step_id": "review",
+        "state_approval_id": "review-1",
+        "wait_approval_id": None,
+        "projected_approval_id": None,
+        "resume_revision": "7",
+        "approval_history_size": 1,
+    }

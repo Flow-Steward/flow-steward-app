@@ -71,6 +71,78 @@ def get_job(conn, *, job_id: str) -> dict | None:
     return dict(row) if row else None
 
 
+def get_job_stream_state(conn, *, job_id: str) -> dict | None:
+    """Return the status, authorization key and approval version for a stream poll."""
+    normalized_job_id = _normalize_job_id(job_id)
+    if normalized_job_id is None:
+        return None
+
+    with conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur:
+        cur.execute(
+            """
+            SELECT project_id, status, current_step_id,
+                   meta ->> 'state_approval_id' AS state_approval_id,
+                   meta #>> '{workflow_wait,approval_id}' AS wait_approval_id,
+                   CASE WHEN meta #>> '{public_progress_v1,snapshot,status}' = 'awaiting_approval'
+                        THEN meta #>> '{public_progress_v1,snapshot,approval,approval_id}'
+                   END AS projected_approval_id,
+                   meta #>> '{workflow_resume,revision}' AS resume_revision,
+                   CASE WHEN jsonb_typeof(meta -> 'approvals') = 'array'
+                        THEN jsonb_array_length(meta -> 'approvals') ELSE 0
+                   END AS approval_history_size
+            FROM jobs WHERE id = %s
+            """,
+            (normalized_job_id,),
+        )
+        row = cur.fetchone()
+        return dict(row) if row else None
+
+
+def get_job_stream_runtime(conn, *, job_id: str) -> dict | None:
+    """Return only the inputs used by the runtime and approval frame builders."""
+    normalized_job_id = _normalize_job_id(job_id)
+    if normalized_job_id is None:
+        return None
+
+    with conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur:
+        cur.execute(
+            """
+            SELECT id, project_id, status, thread_id, error, last_error, last_response_excerpt,
+                   task_summary, heartbeat_at, selected_workflow, current_step_id, current_group_id,
+                   current_agent, worker_id, queue_name,
+                   jsonb_build_object(
+                       'workflow_wait', meta -> 'workflow_wait',
+                       'queue_delivery', meta -> 'queue_delivery',
+                       'project_policy_snapshot', meta -> 'project_policy_snapshot',
+                       'retryable_interrupted_step', meta -> 'retryable_interrupted_step',
+                       'test_mode', meta -> 'test_mode',
+                       'selected_workflow_id', meta -> 'selected_workflow_id',
+                       'invocation', jsonb_build_object(
+                           'selected_workflow_id', meta #> '{invocation,selected_workflow_id}'
+                       ),
+                       'workflow_selection_source', meta -> 'workflow_selection_source',
+                       'workflow_selection_reason', meta -> 'workflow_selection_reason'
+                   ) AS meta
+            FROM jobs WHERE id = %s
+            """,
+            (normalized_job_id,),
+        )
+        row = cur.fetchone()
+        return dict(row) if row else None
+
+
+def get_job_stream_approval_history(conn, *, job_id: str) -> list:
+    """Read approval entries when the history size observed by the stream changes."""
+    normalized_job_id = _normalize_job_id(job_id)
+    if normalized_job_id is None:
+        return []
+
+    with conn.cursor() as cur:
+        cur.execute("SELECT meta -> 'approvals' FROM jobs WHERE id = %s", (normalized_job_id,))
+        row = cur.fetchone()
+        return row[0] if row and isinstance(row[0], list) else []
+
+
 def delete_job(
     conn,
     *,

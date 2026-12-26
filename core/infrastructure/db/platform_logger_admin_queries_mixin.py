@@ -387,6 +387,17 @@ class PlatformLoggerAdminQueriesMixin(PlatformLoggerCommandAuditMixin):
             started_before=started_before,
         )
 
+    def count_jobs_by_status(
+        self, *, status: Sequence[str], scope: JobQueryScope
+    ) -> dict[str, int]:
+        return job_queries_store.count_jobs_by_status(
+            self.conn,
+            column_exists=self._column_exists,
+            scope_conditions=self._job_scope_conditions(scope),
+            account_id=scope.account_id,
+            status=status,
+        )
+
     def list_job_neighbours(
         self,
         *,

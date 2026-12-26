@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 
+from core.application.management.scope import ScopeContext
 from core.application.reports.dashboard_metrics_helpers import _dashboard_fetch_usage_by_job
 from core.entrypoints.api.dashboard_metrics import create_dashboard_metrics_router
 
@@ -58,9 +59,10 @@ class _SloRollupStore:
 
 
 class _JobQueryService:
+    def count_jobs_by_status(self, **_kwargs):
+        return {}
+
     def list_jobs(self, **_kwargs):
-        if _kwargs.get("status"):
-            return {"jobs": [], "total": 0}
         return {
             "groups": {
                 "needs_attention": [],
@@ -158,23 +160,32 @@ def test_dashboard_store_retains_token_totals_and_dominant_agent() -> None:
 
 
 def test_dashboard_group_counts_are_not_limited_to_triage_preview() -> None:
+    scope = ScopeContext(account_id="account-1", allowed_project_ids=frozenset({"project-1"}))
+
     class WaitQueryService(_JobQueryService):
         def list_jobs(self, **kwargs):
-            if kwargs.get("status"):
-                # The page has no rows, but its scoped count is authoritative.
-                return {
-                    "jobs": [],
-                    "total": {
-                        ("in_progress", "pending", "resume_pending"): 5,
-                        ("awaiting_timer", "awaiting_child", "awaiting_event", "external_wait"): 18,
-                    }[tuple(kwargs["status"])],
-                }
+            assert not kwargs.get("status"), "status counters must not read job rows"
             return super().list_jobs(**kwargs)
+
+        def count_jobs_by_status(self, *, status, scope):
+            assert scope is expected_scope
+            assert set(status) == {
+                "in_progress",
+                "pending",
+                "resume_pending",
+                "awaiting_timer",
+                "awaiting_child",
+                "awaiting_event",
+                "external_wait",
+            }
+            return {"in_progress": 3, "pending": 2, "awaiting_timer": 11, "awaiting_event": 7}
+
+    expected_scope = scope
 
     app = FastAPI()
     app.include_router(
         create_dashboard_metrics_router(
-            request_scope=lambda _request, **_kwargs: SimpleNamespace(account_id="account-1"),
+            request_scope=lambda _request, **_kwargs: scope,
             get_logger_only=lambda: object(),
             get_job_metrics_store=lambda: _JobMetricsStore(),
             get_slo_store=lambda: _SloRollupStore(),

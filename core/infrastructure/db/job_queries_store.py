@@ -509,6 +509,43 @@ def count_jobs_for_attention(
         return int(row[0] if row else 0)
 
 
+def count_jobs_by_status(
+    conn,
+    *,
+    column_exists: Callable[[str, str], bool],
+    scope_conditions: tuple[list[str], list[Any]],
+    account_id: str,
+    status: Sequence[str],
+) -> dict[str, int]:
+    """Count stored statuses under the same visibility predicate as the jobs list."""
+    statuses = _status_values(status)
+    if not statuses:
+        return {}
+    where_sql, params = _build_attention_where(
+        column_exists=column_exists,
+        project_id=None,
+        project_ids=None,
+        status=statuses,
+        workflow_id=None,
+        search=None,
+        account_id=account_id,
+        include_trashed=False,
+        scope_conditions=scope_conditions,
+    )
+    with conn.cursor() as cur:
+        cur.execute(
+            f"""
+            SELECT LOWER(COALESCE(j.status, '')) AS status, COUNT(*)
+            FROM jobs j
+            JOIN projects p ON p.id = j.project_id
+            {where_sql}
+            GROUP BY 1
+            """,
+            tuple(params),
+        )
+        return {str(status): int(count) for status, count in cur.fetchall()}
+
+
 #: The list's order with a missing time last, as one comparable key.
 _LIST_SORT_KEY = "COALESCE(j.started_at, j.queued_at, '-infinity'::timestamptz)"
 _LIST_FROM = """

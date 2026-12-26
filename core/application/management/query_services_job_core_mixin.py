@@ -453,6 +453,16 @@ class JobQueryServiceCoreMixin(JobQueryServiceStatusMixin):
             if target.get("review_job_id") and job_row_in_scope(resolved, dict(target))
         }
 
+    def count_jobs_by_status(
+        self, *, status: Sequence[str], scope: ScopeContext | None = None
+    ) -> dict[str, int]:
+        """Return scoped job totals for stored statuses without loading a page of jobs."""
+        resolved = self._scope(scope)
+        bl = self._get_logger()
+        if not bl:
+            raise ServiceUnavailableError(DATABASE_NOT_CONFIGURED_MESSAGE)
+        return bl.count_jobs_by_status(status=status, scope=resolved)
+
     def list_jobs(
         self,
         *,

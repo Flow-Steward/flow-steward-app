@@ -5093,11 +5093,9 @@ class TestEventQueryEndpoints:
         }
 
         query_service = MagicMock()
+        query_service.count_jobs_by_status.return_value = {}
 
         def _list_jobs(*, group_by="", **_kwargs):
-            # The status-group counters: a status-filtered count query.
-            if _kwargs.get("status"):
-                return {"jobs": [], "total": 0}
             assert group_by == "attention"
             return grouped_payload
 
@@ -5175,11 +5173,9 @@ class TestEventQueryEndpoints:
         }
 
         query_service = MagicMock()
+        query_service.count_jobs_by_status.return_value = {}
 
         def _list_jobs(*, group_by="", **_kwargs):
-            # The status-group counters: a status-filtered count query.
-            if _kwargs.get("status"):
-                return {"jobs": [], "total": 0}
             assert group_by == "attention"
             return grouped_payload
 
@@ -5291,11 +5287,9 @@ class TestEventQueryEndpoints:
         }
 
         query_service = MagicMock()
+        query_service.count_jobs_by_status.return_value = {}
 
         def _list_jobs(*, group_by="", **_kwargs):
-            # The status-group counters: a status-filtered count query.
-            if _kwargs.get("status"):
-                return {"jobs": [], "total": 0}
             assert group_by == "attention"
             return grouped_payload
 

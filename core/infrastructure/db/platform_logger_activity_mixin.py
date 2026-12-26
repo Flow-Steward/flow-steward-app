@@ -141,6 +141,15 @@ class PlatformLoggerActivityMixin:
             job_id=job_id,
         )
 
+    def get_job_stream_state(self, job_id: str) -> dict | None:
+        return job_admin_store.get_job_stream_state(self.conn, job_id=job_id)
+
+    def get_job_stream_runtime(self, job_id: str) -> dict | None:
+        return job_admin_store.get_job_stream_runtime(self.conn, job_id=job_id)
+
+    def get_job_stream_approval_history(self, job_id: str) -> list:
+        return job_admin_store.get_job_stream_approval_history(self.conn, job_id=job_id)
+
     def save_files(self, job_id: str, files: list) -> list:
         """Persist uploaded files to job_attachments and return canonical file_ref[] rows.
 
