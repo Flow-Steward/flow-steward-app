@@ -375,6 +375,7 @@
     "core/application/knowledge_base/sync_records.py",
     "core/application/knowledge_base/system_cards.py",
     "core/application/knowledge_base/system_standard.py",
+    "core/application/knowledge_base/taxonomy.py",
     "core/application/knowledge_base/words.py",
     "core/application/knowledge_base/workflow_readiness.py",
     "core/application/lifecycle/__init__.py",

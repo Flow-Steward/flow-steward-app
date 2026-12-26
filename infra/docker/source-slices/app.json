@@ -464,6 +464,7 @@
     "core/application/knowledge_base/system_cards.py",
     "core/application/knowledge_base/system_import.py",
     "core/application/knowledge_base/system_standard.py",
+    "core/application/knowledge_base/taxonomy.py",
     "core/application/knowledge_base/types.py",
     "core/application/knowledge_base/uploads.py",
     "core/application/knowledge_base/words.py",
