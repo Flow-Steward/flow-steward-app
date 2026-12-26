@@ -10,7 +10,13 @@ import pytest
 
 from core.application.canonical_json import canonical_json_hash
 from core.application.knowledge_base import draft_saving, drafts, publication, taxonomy
-from core.application.knowledge_base.bases import create_base, get_base, list_bases, list_places
+from core.application.knowledge_base.bases import (
+    create_base,
+    get_base,
+    list_bases,
+    list_places,
+    update_base,
+)
 from core.application.knowledge_base.queries import (
     cards_about_workflow,
     describe_base,
@@ -431,3 +437,43 @@ def test_taxonomy_rename_preserves_history_and_updates_exact_filters(database):
         "SELECT revision,content_jsonb->'tags' FROM knowledge_card_revisions WHERE card_id=%s ORDER BY revision",
         (card,),
     ) == [(1, ["Promo"]), (2, ["Promo"]), (3, ["Sale"])]
+
+
+def test_search_limits_are_per_base_and_only_passage_changes_reindex(database):
+    base = _base(database, passage_chars=300, context_chars=300)
+    other = _base(database, name="Unchanged")
+    content = {"description": "spring " * 36 + "\n\n" + "venice " * 36 + "\n\n" + "summer " * 36}
+    [card] = _publish(database, base, content)
+    [another] = _publish(database, other, content)
+
+    def passages(identity):
+        return database.query(
+            "SELECT body, xmin::text FROM knowledge_passages WHERE card_id=%s ORDER BY ordinal",
+            (identity,),
+        )
+
+    def answer():
+        hits = search(database.session, VIEWER, "venice", embed=OFF, base_ids=[base])["results"]
+        return hits[0]["passage"]["text"]
+
+    original = passages(card)
+    untouched = passages(another)
+    assert len(original) == 3 and len(untouched) == 1
+    assert answer() == ("venice " * 36).strip()
+    updated = update_base(database.session, ADMIN, base, {"context_chars": 900})
+    assert updated["passage_chars"] == 300 and updated["context_chars"] == 900
+    assert "spring" in answer() and "summer" in answer()
+    assert passages(card) == original
+    update_base(database.session, ADMIN, base, {"passage_chars": 800})
+    assert len(passages(card)) == 1 and passages(another) == untouched
+    assert get_card(database.session, ADMIN, base, card)["revision"] == 1
+    for invalid in (
+        {"passage_chars": 299},
+        {"passage_chars": 1000},
+        {"context_chars": 12001},
+        {"context_chars": True},
+        {"passage_chars": "800"},
+    ):
+        with pytest.raises(ServiceValidationError):
+            update_base(database.session, ADMIN, base, invalid)
+    assert describe_base(database.session, ADMIN, base)["passage_chars"] == 800

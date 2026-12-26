@@ -15,6 +15,7 @@ from core.application.auth.principal import is_token_scoped_principal
 from core.application.knowledge_base.access import Action
 from core.application.knowledge_base.bases import actor_of, open_base
 from core.application.knowledge_base.batches import check_batch
+from core.application.knowledge_base.chunking import MAX_PASSAGE
 from core.application.knowledge_base.draft_saving import arrived_via, save_into_draft
 from core.application.knowledge_base.drafts import known_card_keys, require_open, visible_draft
 from core.application.knowledge_base.indexing import index_cards
@@ -118,7 +119,14 @@ def _write_revisions(
     )
     keys = {item["card_id"]: item["card_key"] for item in items}
     named = [{**row, "card_key": keys[row["card_id"]]} for row in rows]
-    index_cards(storage, base_id, str(base["language"]), types, named)
+    index_cards(
+        storage,
+        base_id,
+        str(base["language"]),
+        types,
+        named,
+        passage_chars=base.get("passage_chars", MAX_PASSAGE),
+    )
 
 
 def _described_system(

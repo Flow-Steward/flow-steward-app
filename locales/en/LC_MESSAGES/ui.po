@@ -33142,6 +33142,9 @@ msgstr "Below is what your version changes in the published text. Take over what
 msgid "react.knowledge.conflict_title"
 msgstr "This card was published again after you started"
 
+msgid "react.knowledge.context_chars"
+msgstr "Context per result (characters)"
+
 msgid "react.knowledge.corrected_here"
 msgstr "Corrected here"
 
@@ -33832,6 +33835,12 @@ msgstr "In use"
 msgid "react.knowledge.in_workspace"
 msgstr "Workspace: {name}"
 
+msgid "react.knowledge.index_ready"
+msgstr "Semantic search is on. The index is up to date."
+
+msgid "react.knowledge.index_waiting"
+msgstr "Passages waiting for indexing — {count}"
+
 msgid "react.knowledge.is_archived"
 msgstr "This knowledge base is archived"
 
@@ -33942,6 +33951,15 @@ msgstr "Leave without saving?"
 
 msgid "react.knowledge.leave_type_body"
 msgstr "What you changed in this type will be lost."
+
+msgid "react.knowledge.limits_hint"
+msgstr "Long cards are split automatically. Each result includes the matching passage and nearby passages that fit the context."
+
+msgid "react.knowledge.limits_invalid"
+msgstr "Choose 300–3,000 characters per passage. Context must fit one passage and be at most 12,000 characters."
+
+msgid "react.knowledge.limits_reset"
+msgstr "Restore defaults"
 
 msgid "react.knowledge.lines_draft_changed"
 msgstr "The draft has changed since you looked at it, so nothing was added"
@@ -34270,6 +34288,9 @@ msgstr "Parent category"
 msgid "react.knowledge.parent_hint"
 msgstr "Choose the parent above and enter just one name."
 
+msgid "react.knowledge.passage_chars"
+msgstr "Passage size (characters)"
+
 msgid "react.knowledge.place_deleted"
 msgstr "Deleted place"
 
@@ -34420,6 +34441,9 @@ msgstr "Publishing…"
 msgid "react.knowledge.question"
 msgstr "Question"
 
+msgid "react.knowledge.rebuild_hint"
+msgstr "Saving rebuilds this base’s index. If semantic search is on, changed passages are sent to the embedding provider."
+
 msgid "react.knowledge.relation_applies_to"
 msgstr "Condition for"
 
@@ -34534,6 +34558,9 @@ msgstr "Nothing is waiting for review"
 msgid "react.knowledge.review_helper"
 msgstr "After this day the card is marked for review."
 
+msgid "react.knowledge.revision_settings"
+msgstr "Card history in Retention"
+
 msgid "react.knowledge.revision_studied"
 msgstr "Revision studied"
 
@@ -34593,6 +34620,9 @@ msgstr "Search only inside"
 
 msgid "react.knowledge.search_label"
 msgstr "Ask the knowledge base"
+
+msgid "react.knowledge.search_limits"
+msgstr "Search passages and context"
 
 msgid "react.knowledge.search_placeholder"
 msgstr "For example: can guests bring a dog?"

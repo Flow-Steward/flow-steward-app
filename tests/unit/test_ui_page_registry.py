@@ -21,6 +21,7 @@ def test_register_core_settings_pages_covers_public_settings_surface() -> None:
         "settings_home",
         "general",
         "security",
+        "knowledge_base",
         "retention",
         "notifications",
         "service_accounts",

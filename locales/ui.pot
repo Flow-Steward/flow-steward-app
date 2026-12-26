@@ -32089,6 +32089,9 @@ msgstr ""
 msgid "react.knowledge.conflict_title"
 msgstr ""
 
+msgid "react.knowledge.context_chars"
+msgstr ""
+
 msgid "react.knowledge.corrected_here"
 msgstr ""
 
@@ -32779,6 +32782,12 @@ msgstr ""
 msgid "react.knowledge.in_workspace"
 msgstr ""
 
+msgid "react.knowledge.index_ready"
+msgstr ""
+
+msgid "react.knowledge.index_waiting"
+msgstr ""
+
 msgid "react.knowledge.is_archived"
 msgstr ""
 
@@ -32888,6 +32897,15 @@ msgid "react.knowledge.leave_title"
 msgstr ""
 
 msgid "react.knowledge.leave_type_body"
+msgstr ""
+
+msgid "react.knowledge.limits_hint"
+msgstr ""
+
+msgid "react.knowledge.limits_invalid"
+msgstr ""
+
+msgid "react.knowledge.limits_reset"
 msgstr ""
 
 msgid "react.knowledge.lines_draft_changed"
@@ -33217,6 +33235,9 @@ msgstr ""
 msgid "react.knowledge.parent_hint"
 msgstr ""
 
+msgid "react.knowledge.passage_chars"
+msgstr ""
+
 msgid "react.knowledge.place_deleted"
 msgstr ""
 
@@ -33367,6 +33388,9 @@ msgstr ""
 msgid "react.knowledge.question"
 msgstr ""
 
+msgid "react.knowledge.rebuild_hint"
+msgstr ""
+
 msgid "react.knowledge.relation_applies_to"
 msgstr ""
 
@@ -33481,6 +33505,9 @@ msgstr ""
 msgid "react.knowledge.review_helper"
 msgstr ""
 
+msgid "react.knowledge.revision_settings"
+msgstr ""
+
 msgid "react.knowledge.revision_studied"
 msgstr ""
 
@@ -33539,6 +33566,9 @@ msgid "react.knowledge.search_inside"
 msgstr ""
 
 msgid "react.knowledge.search_label"
+msgstr ""
+
+msgid "react.knowledge.search_limits"
 msgstr ""
 
 msgid "react.knowledge.search_placeholder"

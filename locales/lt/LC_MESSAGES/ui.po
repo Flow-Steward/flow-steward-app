@@ -33570,6 +33570,9 @@ msgstr "Žemiau matote, ką jūsų versija keičia paskelbtame tekste. Perkelkit
 msgid "react.knowledge.conflict_title"
 msgstr "Kol redagavote, ši kortelė buvo paskelbta iš naujo"
 
+msgid "react.knowledge.context_chars"
+msgstr "Vieno rezultato kontekstas (simboliais)"
+
 msgid "react.knowledge.corrected_here"
 msgstr "Pataisyta čia"
 
@@ -34260,6 +34263,12 @@ msgstr "Naudojamas"
 msgid "react.knowledge.in_workspace"
 msgstr "Darbo sritis: {name}"
 
+msgid "react.knowledge.index_ready"
+msgstr "Semantinė paieška įjungta. Indeksas atnaujintas."
+
+msgid "react.knowledge.index_waiting"
+msgstr "Indeksavimo laukiančių ištraukų skaičius – {count}"
+
 msgid "react.knowledge.is_archived"
 msgstr "Ši žinių bazė archyvuota"
 
@@ -34370,6 +34379,15 @@ msgstr "Išeiti neįrašius?"
 
 msgid "react.knowledge.leave_type_body"
 msgstr "Šio tipo pakeitimai bus prarasti."
+
+msgid "react.knowledge.limits_hint"
+msgstr "Ilgos kortelės skaidomos automatiškai. Kiekviename rezultate rodoma rasta ištrauka ir tiek gretimų ištraukų, kiek telpa į kontekstą."
+
+msgid "react.knowledge.limits_invalid"
+msgstr "Pasirinkite 300–3 000 simbolių ištrauką. Kontekste turi tilpti bent viena ištrauka, bet ne daugiau kaip 12 000 simbolių."
+
+msgid "react.knowledge.limits_reset"
+msgstr "Atkurti numatytąsias reikšmes"
 
 msgid "react.knowledge.lines_draft_changed"
 msgstr "Juodraštis pasikeitė po to, kai jį peržiūrėjote, todėl nieko nepridėta"
@@ -34698,6 +34716,9 @@ msgstr "Pirminė kategorija"
 msgid "react.knowledge.parent_hint"
 msgstr "Pasirinkite pirminę kategoriją ir įveskite vieną pavadinimą."
 
+msgid "react.knowledge.passage_chars"
+msgstr "Ištraukos dydis (simboliais)"
+
 msgid "react.knowledge.place_deleted"
 msgstr "Ištrinta vieta"
 
@@ -34848,6 +34869,9 @@ msgstr "Skelbiama…"
 msgid "react.knowledge.question"
 msgstr "Klausimas"
 
+msgid "react.knowledge.rebuild_hint"
+msgstr "Išsaugojus šios bazės indeksas bus sukurtas iš naujo. Jei įjungta semantinė paieška, pakeistos ištraukos bus siunčiamos vektorių paslaugos teikėjui."
+
 msgid "react.knowledge.relation_applies_to"
 msgstr "Sąlyga, taikoma kortelei"
 
@@ -34962,6 +34986,9 @@ msgstr "Nėra ko peržiūrėti"
 msgid "react.knowledge.review_helper"
 msgstr "Po šios dienos kortelė pažymima, kad ją reikia patikrinti."
 
+msgid "react.knowledge.revision_settings"
+msgstr "Kortelių istorija saugojimo nuostatose"
+
 msgid "react.knowledge.revision_studied"
 msgstr "Ištirta versija"
 
@@ -35021,6 +35048,9 @@ msgstr "Ieškoti tik čia"
 
 msgid "react.knowledge.search_label"
 msgstr "Klausti žinių bazės"
+
+msgid "react.knowledge.search_limits"
+msgstr "Paieškos ištraukos ir kontekstas"
 
 msgid "react.knowledge.search_placeholder"
 msgstr "Pavyzdžiui: ar galima atvykti su šunimi?"

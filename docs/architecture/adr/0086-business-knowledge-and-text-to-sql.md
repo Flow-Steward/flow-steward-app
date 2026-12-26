@@ -490,7 +490,12 @@ threshold below.
   `simple` configuration with `unaccent` and `pg_trgm`. `simple` alone does not match word
   forms, which matters for Lithuanian and Russian.
 - **Long text** is split by its structure; a hit is returned with its neighbouring text from
-  the same revision, within a budget.
+  the same revision. Settings → Knowledge Base shows account indexing status and links
+  to Chat Models and Retention. Managers set passage size (300–3,000 characters, default
+  1,500) and context per result (at least one passage and up to 12,000 characters,
+  default 2,500) independently per base. A passage size change rebuilds that base’s
+  published index in the settings transaction and reuses unchanged vectors. Changing
+  only the context affects the next search without reindexing.
 - **Filters** must hold with an approximate index. By default pgvector filters after the
   HNSW scan and may return too few rows; iterative scan or an exact scan of a narrow scope
   is required and tested. An exact list never depends on vectors.

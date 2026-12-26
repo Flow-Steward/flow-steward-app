@@ -20,6 +20,8 @@ from core.application.canonical_json import canonical_json_hash
 from core.application.knowledge_base.access import Audience
 from core.application.management.errors import ServiceConflictError, ServiceValidationError
 
+DEFAULT_PASSAGE_CHARS = 1500
+DEFAULT_CONTEXT_CHARS = 2500
 MAX_BASE_NAME = 200
 MAX_BASE_DESCRIPTION = 2000
 MAX_TITLE = 300
@@ -107,6 +109,8 @@ class BaseSpec:
     belongs_to: BelongsTo = BelongsTo.COMPANY
     #: The workspace or project; empty once it was deleted.
     place_id: str | None = None
+    passage_chars: int = DEFAULT_PASSAGE_CHARS
+    context_chars: int = DEFAULT_CONTEXT_CHARS
 
 
 @dataclass(frozen=True, slots=True)
@@ -523,6 +527,16 @@ def parse_base(raw: Mapping[str, Any], *, current: BaseSpec | None = None) -> Ba
     if kind not in set(BaseKind):
         errors.append(FieldError("kind", "invalid", f"One of {', '.join(BaseKind)}"))
     place = _place(raw, known, errors)
+    passage = raw.get("passage_chars", known.passage_chars)
+    context = raw.get("context_chars", known.context_chars)
+    if type(passage) is not int or not 300 <= passage <= 3000:
+        errors.append(FieldError("passage_chars", "invalid", "Choose 300 to 3000 characters"))
+    elif type(context) is not int or not passage <= context <= 12000:
+        errors.append(
+            FieldError(
+                "context_chars", "invalid", "Use at least one passage and at most 12000 characters"
+            )
+        )
     if errors:
         raise validation_failed(errors, code="knowledge_base_invalid")
     return BaseSpec(
@@ -534,6 +548,8 @@ def parse_base(raw: Mapping[str, Any], *, current: BaseSpec | None = None) -> Ba
         BaseKind(kind),
         place.belongs_to,
         place.place_id,
+        passage,
+        context,
     )
 
 

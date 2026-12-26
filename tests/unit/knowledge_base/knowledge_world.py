@@ -941,7 +941,9 @@ class MemoryStorage:
                     continue
                 if narrow and narrow.type_ids and revision["type_id"] not in narrow.type_ids:
                     continue
-                rows[card_id] = {**card, **revision, "owner_name": ""}
+                base = self.t["bases"][card["base_id"]]
+                limits = {k: base[k] for k in ("passage_chars", "context_chars") if k in base}
+                rows[card_id] = {**card, **revision, **limits, "owner_name": ""}
         return rows
 
     def forget_words(self, base_id):

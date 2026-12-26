@@ -10,7 +10,7 @@ from core.application.auth.permissions import VIEWER_ROLE, highest_system_role
 from core.application.knowledge_base.storage import Row
 
 _BASE_COLUMNS = """
-    b.id::text, b.account_id::text, b.name, b.description, b.language,
+    b.id::text, b.account_id::text, b.name, b.description, b.language, b.passage_chars, b.context_chars,
     b.owner_user_id::text, b.audience, b.workflow_read, b.workflow_update, b.status,
     b.origin, b.read_only, b.snapshot_seq, b.created_at, b.created_by, b.updated_at,
     b.updated_by, b.package_extension_id, b.package_artifact_id, b.package_version,
@@ -69,6 +69,8 @@ _BASE_SETTINGS = frozenset(
         "project_id",
         "status",
         "taxonomy_jsonb",
+        "passage_chars",
+        "context_chars",
         "starting_categories",
         "workflow_read",
         "workflow_update",
@@ -124,8 +126,8 @@ class CatalogStorage:
             """
             INSERT INTO knowledge_bases (
                 account_id, name, description, language, audience, owner_user_id, kind,
-                belongs_to, workspace_id, project_id, starting_categories, created_by, updated_by
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s)
+                belongs_to, workspace_id, project_id, starting_categories, created_by, updated_by, passage_chars, context_chars
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s, %s)
             RETURNING id::text
             """,
             (
@@ -142,6 +144,8 @@ class CatalogStorage:
                 as_json(list(values.get("starting_categories") or ())),
                 values["created_by"],
                 values["created_by"],
+                values["passage_chars"],
+                values["context_chars"],
             ),
         )
         assert row is not None

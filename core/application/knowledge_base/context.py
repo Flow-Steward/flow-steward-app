@@ -4,13 +4,16 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from core.application.knowledge_base.models import DEFAULT_CONTEXT_CHARS
 from core.application.knowledge_base.storage import Row
 
 #: Enough to answer from, small enough for eight results in one reply.
-CONTEXT_BUDGET = 2500
+CONTEXT_BUDGET = DEFAULT_CONTEXT_CHARS
 
 
-def passage_with_neighbours(passages: Sequence[Row], ordinal: int) -> dict[str, object]:
+def passage_with_neighbours(
+    passages: Sequence[Row], ordinal: int, *, budget: int = CONTEXT_BUDGET
+) -> dict[str, object]:
     """Grow from the hit in both directions while whole passages fit.
 
     All passages are of one published revision of one card, so the access check of the
@@ -28,7 +31,14 @@ def passage_with_neighbours(passages: Sequence[Row], ordinal: int) -> dict[str, 
         for step in (last + 1, first - 1):
             if 0 <= step < len(passages) and not first <= step <= last:
                 extra = len(passages[step]["body"]) + 2
-                if size + extra <= CONTEXT_BUDGET:
+                # Include the heading inserted between sections in the returned text.
+                right = max(first, step)
+                if (
+                    passages[right]["heading"]
+                    and passages[right]["heading"] != passages[right - 1]["heading"]
+                ):
+                    extra += len(passages[right]["heading"]) + 2
+                if size + extra <= budget:
                     size += extra
                     first, last = min(first, step), max(last, step)
                     growing = True

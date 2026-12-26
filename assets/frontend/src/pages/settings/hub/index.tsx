@@ -34,6 +34,7 @@ import { SettingsEmailPage } from "@/pages/settings/email";
 import { SettingsGeneralPage } from "@/pages/settings/general";
 import { SettingsNotificationsPage } from "@/pages/settings/notifications";
 import { SettingsProvidersPage } from "@/pages/settings/providers";
+import { KnowledgeSettingsPage } from "@/pages/knowledge-base/search-settings";
 import { SettingsRetentionPage } from "@/pages/settings/retention";
 import { SettingsSecurityPage } from "@/pages/settings/security";
 import { SettingsServiceAccountsPage } from "@/pages/settings/service-accounts";
@@ -105,6 +106,7 @@ function getFallbackSettingsTabs(t: I18nContextValue["t"] = fallbackContext.t): 
   { pageKey: "service_accounts", path: "/settings/service-accounts", title: t("react.settings.service_accounts", "Service Accounts") },
   { pageKey: "retention", path: "/settings/retention", title: t("settings.retention.title", "Retention") },
   { pageKey: "notifications", path: "/settings/notifications", title: t("settings.tab.notifications", "Notifications") },
+  { pageKey: "knowledge_base", path: "/settings/knowledge-base", title: t("react.knowledge.title", "Knowledge Base") },
   { pageKey: "model_providers", path: "/settings/providers", title: t("settings.tab.model_providers", "Chat Models") },
 ];
 }
@@ -115,6 +117,7 @@ const SETTINGS_PAGE_KEY_TO_PATH: Record<string, string> = {
   model_providers: "/settings/providers",
   notifications: "/settings/notifications",
   providers: "/settings/providers",
+  knowledge_base: "/settings/knowledge-base",
   retention: "/settings/retention",
   security: "/settings/security",
   service_accounts: "/settings/service-accounts",
@@ -902,6 +905,8 @@ export function SettingsHubPage() {
       case "providers":
       case "model_providers":
         return <SettingsProvidersPage />;
+      case "knowledge_base":
+        return <KnowledgeSettingsPage />;
       case "retention":
         return <SettingsRetentionPage />;
       case "users":

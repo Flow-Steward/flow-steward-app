@@ -18,8 +18,8 @@ from core.application.knowledge_base.access import (
     require_permission,
 )
 from core.application.knowledge_base.bases import open_base
-from core.application.knowledge_base.chunking import card_passages
-from core.application.knowledge_base.context import passage_with_neighbours
+from core.application.knowledge_base.chunking import MAX_PASSAGE, card_passages
+from core.application.knowledge_base.context import CONTEXT_BUDGET, passage_with_neighbours
 from core.application.knowledge_base.file_sources import SourceFiles
 from core.application.knowledge_base.following import narrow_to_linked, pointed_to
 from core.application.knowledge_base.models import (
@@ -307,6 +307,7 @@ def search(
             types.get(card["type_id"]),
             card["fields_jsonb"],
             standard_lines(card["standard_jsonb"], searched=True),
+            passage_chars=card.get("passage_chars", MAX_PASSAGE),
         )
         results.append(
             {
@@ -318,7 +319,9 @@ def search(
                 **view,
                 **short_standard(card["standard_jsonb"]),
                 "revision": card["revision"],
-                "passage": passage_with_neighbours(texts, passage.get(card_id, 0)),
+                "passage": passage_with_neighbours(
+                    texts, passage.get(card_id, 0), budget=card.get("context_chars", CONTEXT_BUDGET)
+                ),
                 "sources": files[card["base_id"]].view(content),
                 "notices": [
                     *card_notices(content, today()),

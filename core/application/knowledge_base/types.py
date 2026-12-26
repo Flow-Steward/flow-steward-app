@@ -9,6 +9,7 @@ from typing import Any
 
 from core.application.knowledge_base.access import Action
 from core.application.knowledge_base.bases import actor_of, open_base
+from core.application.knowledge_base.chunking import MAX_PASSAGE
 from core.application.knowledge_base.indexing import reindex_base
 from core.application.knowledge_base.models import FieldError, conflict, validation_failed
 from core.application.knowledge_base.schema import (
@@ -152,7 +153,13 @@ def update_type(
             },
         )
         if wanted.searched() != before.searched():
-            reindex_base(storage, base_id, str(base["language"]), type_id=type_id)
+            reindex_base(
+                storage,
+                base_id,
+                str(base["language"]),
+                type_id=type_id,
+                passage_chars=base.get("passage_chars", MAX_PASSAGE),
+            )
         _audit(storage, scope, "type.update", base_id, type_id)
         return _saved(storage, base_id, type_id)
 

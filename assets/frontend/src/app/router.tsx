@@ -41,7 +41,7 @@ const KnowledgeRelationKindsPage = lazyNamed(() => import("@/pages/knowledge-bas
 const KnowledgeSystemImportPage = lazyNamed(() => import("@/pages/knowledge-base/system-import"), "KnowledgeSystemImportPage");
 const KnowledgeTypeEditorPage = lazyNamed(() => import("@/pages/knowledge-base/type-editor"), "KnowledgeTypeEditorPage");
 const KnowledgeFilesPage = lazyNamed(() => import("@/pages/knowledge-base/files-page"), "KnowledgeFilesPage");
-const KnowledgeManagementPage = lazyNamed(() => import("@/pages/knowledge-base/management"), "KnowledgeManagementPage");
+const KnowledgeManagementPage = lazy(async () => ({ default: (await holdForLoader(import("@/pages/knowledge-base/management"))).KnowledgeManagementPage }));
 const KnowledgeHistoryPage = lazyNamed(() => import("@/pages/knowledge-base/history-page"), "KnowledgeHistoryPage");
 const MonitoringPage = lazyNamed(() => import("@/pages/monitoring"), "MonitoringPage");
 const ProjectsDetailPage = lazyNamed(() => import("@/pages/projects/detail"), "ProjectsDetailPage");
@@ -352,6 +352,7 @@ function AppRoutes() {
               <Route path="security" />
               <Route path="email" />
               <Route path="retention" />
+              <Route path="knowledge-base" />
               <Route path="notifications" />
             </Route>
             <Route path="account" element={<SettingsAccountPage />} />

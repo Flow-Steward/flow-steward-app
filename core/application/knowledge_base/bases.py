@@ -24,6 +24,8 @@ from core.application.knowledge_base.access import (
 )
 from core.application.knowledge_base.indexing import reindex_base
 from core.application.knowledge_base.models import (
+    DEFAULT_CONTEXT_CHARS,
+    DEFAULT_PASSAGE_CHARS,
     BaseKind,
     BaseSpec,
     BelongsTo,
@@ -111,6 +113,8 @@ def base_view(row: Row, scope: ScopeContext) -> dict[str, Any]:
         "system_card": row["system_card"],
     }
     if is_manager(scope):
+        view["passage_chars"] = row.get("passage_chars", DEFAULT_PASSAGE_CHARS)
+        view["context_chars"] = row.get("context_chars", DEFAULT_CONTEXT_CHARS)
         view["owner_user_id"] = row["owner_user_id"]
         view["warnings"] = base_warnings(row)
     return view
@@ -215,6 +219,8 @@ def require_person(storage: KnowledgeStorage, scope: ScopeContext, user_id: str)
 
 def _stored_place(spec: BaseSpec) -> dict[str, Any]:
     return {
+        "passage_chars": spec.passage_chars,
+        "context_chars": spec.context_chars,
         "kind": spec.kind.value,
         "belongs_to": spec.belongs_to.value,
         "workspace_id": spec.place_id if spec.belongs_to is BelongsTo.WORKSPACE else None,
@@ -307,6 +313,8 @@ def update_base(
             BaseKind(row["kind"]),
             BelongsTo(row["belongs_to"]),
             row["place_id"],
+            row.get("passage_chars", DEFAULT_PASSAGE_CHARS),
+            row.get("context_chars", DEFAULT_CONTEXT_CHARS),
         )
         spec = parse_base(raw, current=current)
         _keep_published_description(row, current, spec)
@@ -332,15 +340,20 @@ def update_base(
         if spec.audience != current.audience:
             # Links to its files given out before do not know who holds them.
             storage.drop_file_links(base_id)
-        if spec.language != current.language:
+        if spec.language != current.language or spec.passage_chars != current.passage_chars:
             # Word forms are stored in the language they were read in.
-            reindex_base(storage, base_id, spec.language)
+            reindex_base(storage, base_id, spec.language, passage_chars=spec.passage_chars)
         storage.audit(
             account_id=str(scope.account_id),
             command="base.update",
             actor=actor,
             target={"base_id": base_id},
-            payload={"audience": spec.audience.value, "previous_audience": current.audience.value},
+            payload={
+                "audience": spec.audience.value,
+                "previous_audience": current.audience.value,
+                "passage_chars": spec.passage_chars,
+                "context_chars": spec.context_chars,
+            },
         )
         updated = storage.base(str(scope.account_id), base_id)
     assert updated is not None

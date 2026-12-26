@@ -31,3 +31,9 @@ def test_the_hit_itself_is_always_there_and_the_budget_holds() -> None:
 def test_an_unknown_passage_starts_from_the_beginning() -> None:
     assert passage_with_neighbours(_passages(5), 7)["text"] == "00000"
     assert passage_with_neighbours([], 0)["text"] == ""
+
+
+def test_budget_includes_the_heading_between_passages_in_either_direction() -> None:
+    for hit in (0, 1):
+        assert not passage_with_neighbours(_passages(150, 145), hit, budget=300)["complete"]
+        assert passage_with_neighbours(_passages(150, 145), hit, budget=301)["complete"]

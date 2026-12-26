@@ -132,6 +132,8 @@ export type RelationKindInput = {
 export type LinkedTo = { card_id: string; kinds: string[]; hops: number };
 
 export type KnowledgeBase = {
+  passage_chars?: number;
+  context_chars?: number;
   id: string;
   name: string;
   description: string;

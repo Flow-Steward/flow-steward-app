@@ -10,6 +10,8 @@ import { sizeLabel } from "@/pages/extensions/marketplace-model";
 import { createBase, fetchFiles, fetchSites, updateBase, type Audience, type BaseKind, type BaseStructure, type BelongsTo, type KnowledgeBase, type Person, type Places, type SearchState } from "@/pages/knowledge-base/api";
 import { OwnCopies } from "@/pages/knowledge-base/card-sources";
 import { AUDIENCES, BASE_KINDS, BELONGS_TO, audienceLabel, baseKindLabel, belongsToLabel, errorText, filesPath, languageLabel } from "@/pages/knowledge-base/labels";
+import { useSearchLimits } from "@/pages/knowledge-base/use-search-limits";
+import { SearchLimits } from "@/pages/knowledge-base/search-settings";
 import { PackageSelection } from "@/pages/knowledge-base/package-selection";
 
 const FORM_ID = "knowledge-base-form";
@@ -35,6 +37,7 @@ export function BaseFormDialog({
 }>) {
   const { t, locale } = useI18n();
   const queryClient = useQueryClient();
+  const limits = useSearchLimits(base);
   const [name, setName] = useState(base?.name ?? "");
   const [description, setDescription] = useState(base?.description ?? "");
   const [language, setLanguage] = useState(base?.language ?? (search.languages.includes(locale) ? locale : "en"));
@@ -56,6 +59,7 @@ export function BaseFormDialog({
         // What a publisher wrote about its base is not ours to change.
         ...(base?.read_only ? {} : { name, description, kind, language }),
         ...(structure ? { template: { extension_id: structure.extension_id, template_id: structure.template_id } } : {}),
+        ...limits.patch,
         audience,
         // A base whose place was deleted keeps saying so until another one is chosen.
         ...(moved ? { belongs_to: belongsTo, ...(belongsTo === "company" ? {} : { [`${belongsTo}_id`]: place }) } : {}),
@@ -70,7 +74,7 @@ export function BaseFormDialog({
     onSettled: () => setConfirmOpening(false),
   });
   const placeChosen = belongsTo === "company" || Boolean(place) || (base?.belongs_to === belongsTo && !base.place_id);
-  const ready = Boolean(name.trim()) && placeChosen;
+  const ready = Boolean(name.trim()) && placeChosen && limits.valid;
   const kindDetails: Record<BaseKind, string> = {
     general: t("react.knowledge.kind_general_detail", "prices, rules, services and terms. An agent reads the cards before it designs a workflow."),
     system: t("react.knowledge.kind_system_detail", "how a CRM, a shop or another system works. An agent reads the cards before it designs a workflow for it."),
@@ -209,6 +213,7 @@ export function BaseFormDialog({
               <span className="fs-field-helper">{t("react.knowledge.owner_helper", "Keeps the cards up to date. This does not give access.")}</span>
             </div>
           </div>
+          <SearchLimits disabled={save.isPending} limits={limits} />
           {files.data?.size_bytes?.total ? (
             <p className="fs-field-helper">
               {t("react.knowledge.settings_files", "Its documents take {size}.", { size: sizeLabel(files.data.size_bytes.total, t) })}{" "}

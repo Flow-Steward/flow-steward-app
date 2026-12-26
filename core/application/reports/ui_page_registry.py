@@ -23,6 +23,7 @@ _CORE_SETTINGS_TITLE_KEYS = {
     "email": "settings.tab.email",
     "service_accounts": "react.settings.service_accounts",
     "model_providers": "settings.tab.model_providers",
+    "knowledge_base": "react.knowledge.title",
     "account": "shell.user_settings",
     "users": "react.settings.users_and_access",
 }
@@ -158,6 +159,20 @@ _CORE_SETTINGS_PAGE_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "settings_tab": True,
         "sort_order": 70,
         "loading_text": "Loading chat models...",
+    },
+    {
+        "page_key": "knowledge_base",
+        "title": "Knowledge Base",
+        "path": "/settings/knowledge-base",
+        "nav_section": "settings_hub",
+        "render_mode": "react_shell",
+        "required_permission": "view_settings",
+        "edition_visibility": _COMMUNITY_SAFE_EDITIONS,
+        "core_page": True,
+        "sidebar_nav": False,
+        "settings_tab": True,
+        "sort_order": 75,
+        "loading_text": "Loading knowledge settings...",
     },
     {
         "page_key": "account",

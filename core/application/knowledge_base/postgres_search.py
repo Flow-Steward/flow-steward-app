@@ -317,7 +317,7 @@ class SearchStorage(WordStorage):
         rows = self._named(
             f"""
             SELECT c.id::text AS card_id, c.card_key, c.base_id::text, b.name AS base_name,
-                   b.audience, c.owner_user_id::text,
+                   b.audience, b.passage_chars, b.context_chars, c.owner_user_id::text,
                    COALESCE(NULLIF(u.display_name, ''), u.username, '') AS owner_name,
                    r.revision, r.content_jsonb, r.type_id::text, r.fields_jsonb,
                    r.standard_jsonb, r.published_at

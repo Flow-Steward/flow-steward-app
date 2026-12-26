@@ -12,6 +12,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
 from core.application.canonical_json import canonical_json_hash
+from core.application.knowledge_base.models import DEFAULT_PASSAGE_CHARS
 from core.application.knowledge_base.schema import CardType, value_text, visible_values
 from core.application.settings.embedding_repository import (
     EMBEDDING_DIMENSIONS,
@@ -21,7 +22,7 @@ from core.application.settings.embedding_repository import (
 #: Part of ``embedding_input_hash``: a new way of cutting text needs new vectors.
 PASSAGES_VERSION = 1
 #: Long enough for one rule with its conditions, short enough to be about one thing.
-MAX_PASSAGE = 1500
+MAX_PASSAGE = DEFAULT_PASSAGE_CHARS
 #: A longer "heading" is text: it would go with every passage below it, uncut.
 MAX_HEADING = 200
 
@@ -48,27 +49,27 @@ def _sections(text: str) -> Iterator[tuple[str, str]]:
     yield " > ".join(title for _level, title in path), "\n".join(lines).strip()
 
 
-def _split(text: str, boundary: int = 0) -> Iterator[str]:
-    if len(text) <= MAX_PASSAGE:
+def _split(text: str, boundary: int = 0, *, limit: int = MAX_PASSAGE) -> Iterator[str]:
+    if len(text) <= limit:
         if text.strip():
             yield text.strip()
         return
     if boundary == len(_BOUNDARIES):
-        for start in range(0, len(text), MAX_PASSAGE):
-            yield text[start : start + MAX_PASSAGE].strip()
+        for start in range(0, len(text), limit):
+            yield text[start : start + limit].strip()
         return
     joiner = ("\n\n", "\n", " ")[boundary]
     held = ""
     for part in _BOUNDARIES[boundary].split(text):
         joined = f"{held}{joiner}{part}" if held else part
-        if len(joined) <= MAX_PASSAGE:
+        if len(joined) <= limit:
             held = joined
             continue
         if held:
             yield held.strip()
         held = ""
-        if len(part) > MAX_PASSAGE:
-            yield from _split(part, boundary + 1)
+        if len(part) > limit:
+            yield from _split(part, boundary + 1, limit=limit)
         else:
             held = part
     if held.strip():
@@ -110,6 +111,8 @@ def card_passages(
     card_type: CardType | None = None,
     stored: Mapping[str, Any] | None = None,
     described: Sequence[str] = (),
+    *,
+    passage_chars: int = MAX_PASSAGE,
 ) -> list[dict[str, Any]]:
     """The passages of one card. Its labels are searched by words with the first one, and
     the fields of its type that are searched by meaning are passages of their own, as are
@@ -123,7 +126,7 @@ def card_passages(
     pieces = [
         (heading, piece)
         for heading, body in _sections(str(content.get("description") or ""))
-        for piece in _split(body)
+        for piece in _split(body, limit=passage_chars)
     ] or [("", title)]
     passages = []
     for index, (heading, body) in enumerate(pieces):
@@ -137,7 +140,7 @@ def card_passages(
             }
         )
     for by_words in (True, False):
-        for body in _split("\n".join(lines.get((by_words, True), ()))):
+        for body in _split("\n".join(lines.get((by_words, True), ())), limit=passage_chars):
             text = embedding_input(title, "", body)
             passages.append(
                 {

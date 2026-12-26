@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 
 import sharedStyles from "@/components/shared/design-system.css?raw";
 import { fetchJson } from "@/lib/http/client";
+import { KnowledgeSettingsPage } from "@/pages/knowledge-base/search-settings";
 import { GlobalKnowledgeSearch } from "@/pages/knowledge-base/search";
 import knowledgeStyles from "@/pages/knowledge-base/knowledge-base.css?raw";
 import { base, basesView, open, sent, serve } from "@/test/knowledge-base";
@@ -38,6 +39,34 @@ async function choose(user: ReturnType<typeof userEvent.setup>, category: string
   if (field) await user.click(field);
   await user.click(await screen.findByRole("menuitem", { name: category }));
 }
+
+it("saves search sizes only for the chosen base, requiring the context to fit a passage", async () => {
+  const user = userEvent.setup();
+  const second = { ...base, id: "b2", name: "Tours", passage_chars: 600, context_chars: 1200 };
+  const catalog = basesView(true, [base, second]);
+  serve({
+    "GET ": catalog,
+    "PATCH /b2": (body: Record<string, unknown>) => Object.assign(second, body),
+  });
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter>
+    <KnowledgeSettingsPage />
+  </MemoryRouter></QueryClientProvider>);
+  const passage = () => screen.getByRole("spinbutton", { name: /Passage size/ });
+  await user.click(await screen.findByRole("combobox", { name: "Knowledge base" }));
+  await user.click(await screen.findByRole("option", { name: /Tours/ }));
+  expect(passage()).toHaveValue(600);
+  await user.clear(passage());
+  await user.type(passage(), "1300");
+  const save = screen.getByRole("button", { name: "Save" });
+  expect(save).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Restore defaults" }));
+  expect(passage()).toHaveValue(1500);
+  expect(screen.getByRole("spinbutton", { name: /Context per result/ })).toHaveValue(2500);
+  await user.click(save);
+  await screen.findByText("Settings saved.");
+  expect(sent("PATCH", "/b2")).toEqual([{ passage_chars: 1500, context_chars: 2500 }]);
+  expect(sent("PATCH", "/b1")).toHaveLength(0);
+});
 
 it("submits a question only on request, preserving it when switching between one base and all bases", async () => {
   const user = userEvent.setup();

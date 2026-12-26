@@ -14,6 +14,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
+from core.application.knowledge_base.chunking import MAX_PASSAGE
 from core.application.knowledge_base.indexing import reindex_base
 from core.application.knowledge_base.models import Card, Relation
 from core.application.knowledge_base.package_format import (
@@ -165,7 +166,9 @@ def _put_base(
     )
     if before is not None and (searched or before["language"] != found.language):
         # Cards that did not change are found by the language and the types as they are now.
-        reindex_base(storage, base_id, found.language)
+        reindex_base(
+            storage, base_id, found.language, passage_chars=base.get("passage_chars", MAX_PASSAGE)
+        )
     _audit(storage, package, "base.install" if before is None else "base.update", base_id)
     return base_id
 
