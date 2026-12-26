@@ -75,13 +75,40 @@ describe("card types", () => {
     expect(screen.getByRole("button", { name: "Remove Sale" })).toBeVisible();
   });
 
+  it("lists categories and shared tags from different bases before selecting one", async () => {
+    const user = userEvent.setup();
+    const taxonomy = { revision: 3, groups: [{ id: "g1", name: "Travel", type_ids: [supplier.id], terms: ["Hotels"] }], tags: [] };
+    serve({ "GET /structure": { bases: [{ ...typed, taxonomy }, { ...base, id: "b2", name: "Stock", taxonomy: { revision: 4, groups: [], tags: ["Sale"] } }] } });
+    open("/knowledge/taxonomies", "admin");
+    const table = await screen.findByRole("table", { name: "Taxonomies" });
+    expect(within(table).getByRole("row", { name: /Hotels.*Travel.*Supplier.*Services/ })).toBeVisible();
+    expect(within(table).getByRole("row", { name: /Sale.*All types.*Stock/ })).toBeVisible();
+    await user.type(screen.getByRole("searchbox", { name: "Search by name" }), "HOT");
+    expect(within(table).queryByText("Sale")).not.toBeInTheDocument();
+    await user.click(within(table).getByRole("button", { name: "Rename Hotels" }));
+    expect(screen.getByLabelText("Name")).toHaveValue("Hotels");
+  });
+
+  it("links each type to its own base and chooses a destination only on creation", async () => {
+    const user = userEvent.setup();
+    serve({ "GET /structure": { bases: [{ ...base, types: [supplier] }, { ...base, id: "b2", name: "Stock", types: [product] }] } });
+    const router = open("/knowledge/types", "admin");
+    await waitFor(() => expect(screen.getByRole("link", { name: "Supplier" })).toHaveAttribute("href", "/knowledge/b1/types/t1"));
+    expect(screen.getByRole("link", { name: "Product" })).toHaveAttribute("href", "/knowledge/b2/types/t2");
+    await user.type(screen.getByRole("searchbox", { name: "Search by name" }), "prod");
+    expect(screen.queryByText("Supplier")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "New type" }));
+    await choose(user, "Knowledge base", "Stock");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/knowledge/b2/types/new"));
+  });
+
   it("creates a category in the selected base using the displayed taxonomy revision", async () => {
     const user = userEvent.setup();
     const taxonomy = { revision: 7, groups: [{ id: "group1", name: "Travel", type_ids: [supplier.id], terms: [] }], tags: [] };
-    serve({ "GET /b1": { ...typed, taxonomy }, "GET ": basesView(true), "PATCH /b1/taxonomy": taxonomy });
+    serve({ "GET /structure": { bases: [{ ...typed, taxonomy }] }, "PATCH /b1/taxonomy": taxonomy });
     const router = open("/knowledge/taxonomies", "admin");
     await user.click(await screen.findByRole("button", { name: "New category" }));
-    expect(router.state.location.pathname).toBe("/knowledge/b1/taxonomies");
+    expect(router.state.location.pathname).toBe("/knowledge/taxonomies");
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Hotels");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(sent("PATCH", "/b1/taxonomy")).toEqual([{ revision: 7, kind: "category", name: "Hotels", group_id: "group1" }]));

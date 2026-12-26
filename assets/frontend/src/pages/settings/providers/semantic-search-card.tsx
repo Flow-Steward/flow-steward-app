@@ -82,7 +82,7 @@ export function SemanticSearchCard() {
 
   return (
     <DsCard
-      description={t("react.settings.semantic_search_description", "Finds records by meaning, not only by exact words. Company knowledge, agent memory and workflow search use it.")}
+      description={t("react.settings.semantic_search_description", "Finds records by meaning, not only by exact words. Knowledge Base, agent memory and workflow search use it.")}
       title={t("react.settings.semantic_search", "Semantic search")}
     >
       {settingsQuery.isError ? (

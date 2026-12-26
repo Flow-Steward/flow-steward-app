@@ -172,6 +172,10 @@ def test_knowledge_navigation_uses_the_compiled_catalog(locale, title, types):
     assert messages["react.knowledge.types"] == types
     assert messages["react.knowledge.passage_chars"]
     assert messages["react.knowledge.context_chars"]
+    assert messages["react.knowledge.search_name"] == (
+        "Search by name" if locale == "en" else "Ieškoti pagal pavadinimą"
+    )
+    assert messages["react.knowledge.search_question"]
 
 
 def test_ui_messages_for_locale_loads_from_catalog_files() -> None:

@@ -22,6 +22,7 @@ from core.application.knowledge_base.queries import (
     describe_base,
     get_card,
     list_records,
+    list_structures,
 )
 from core.application.knowledge_base.search import search
 from core.application.knowledge_base.semantic import QueryVector, SemanticState, index_pending
@@ -386,6 +387,11 @@ def test_taxonomy_rename_preserves_history_and_updates_exact_filters(database):
         base,
         {"entity_type": "Product", "categories": ["Tools / Drills"], "tags": ["Promo"]},
     )
+    row = next(b for b in list_structures(database.session, ADMIN)["bases"] if b["id"] == base)
+    assert row["taxonomy"]["groups"][0]["terms"] == ["Tools", "Tools / Drills"]
+    assert row["taxonomy"]["tags"] == ["Promo"]
+    assert row["types"][0]["card_count"] == 1
+    assert row["types"][0]["fields"][0]["label"]
     pending = draft_saving.save_draft(
         database.session,
         OPERATOR,

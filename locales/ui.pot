@@ -32878,6 +32878,9 @@ msgstr ""
 msgid "react.knowledge.language"
 msgstr ""
 
+msgid "react.knowledge.last_asked"
+msgstr ""
+
 msgid "react.knowledge.leave_body"
 msgstr ""
 
@@ -33085,9 +33088,6 @@ msgstr ""
 msgid "react.knowledge.no_differences"
 msgstr ""
 
-msgid "react.knowledge.no_editable"
-msgstr ""
-
 msgid "react.knowledge.no_files"
 msgstr ""
 
@@ -33100,6 +33100,9 @@ msgstr ""
 msgid "react.knowledge.no_parent"
 msgstr ""
 
+msgid "react.knowledge.no_rows"
+msgstr ""
+
 msgid "react.knowledge.no_sites"
 msgstr ""
 
@@ -33107,12 +33110,6 @@ msgid "react.knowledge.no_terms"
 msgstr ""
 
 msgid "react.knowledge.no_type"
-msgstr ""
-
-msgid "react.knowledge.no_types"
-msgstr ""
-
-msgid "react.knowledge.no_types_detail"
 msgstr ""
 
 msgid "react.knowledge.not_covered"
@@ -33143,6 +33140,9 @@ msgid "react.knowledge.notice_not_yet"
 msgstr ""
 
 msgid "react.knowledge.notice_review"
+msgstr ""
+
+msgid "react.knowledge.once"
 msgstr ""
 
 msgid "react.knowledge.open_base"
@@ -33451,6 +33451,9 @@ msgstr ""
 msgid "react.knowledge.rename_term"
 msgstr ""
 
+msgid "react.knowledge.repeated"
+msgstr ""
+
 msgid "react.knowledge.replaced"
 msgstr ""
 
@@ -33571,7 +33574,13 @@ msgstr ""
 msgid "react.knowledge.search_limits"
 msgstr ""
 
+msgid "react.knowledge.search_name"
+msgstr ""
+
 msgid "react.knowledge.search_placeholder"
+msgstr ""
+
+msgid "react.knowledge.search_question"
 msgstr ""
 
 msgid "react.knowledge.search_unavailable_detail"
@@ -33617,9 +33626,6 @@ msgid "react.knowledge.settings_files"
 msgstr ""
 
 msgid "react.knowledge.settings_saved"
-msgstr ""
-
-msgid "react.knowledge.show_all"
 msgstr ""
 
 msgid "react.knowledge.show_all_cards"

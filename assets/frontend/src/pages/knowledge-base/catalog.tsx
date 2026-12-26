@@ -23,6 +23,8 @@ import { ignoreAsyncResult } from "@/lib/utils/async";
 import { fetchBases, type KnowledgeBase, type SearchState } from "@/pages/knowledge-base/api";
 import { BaseFormDialog } from "@/pages/knowledge-base/base-form-dialog";
 import { BASE_KINDS, audienceLabel, baseKindLabel, basePath, errorText, placeLabel, relationKindsPath, sitesPath } from "@/pages/knowledge-base/labels";
+import { NameSearch } from "@/pages/knowledge-base/name-search";
+import { matchesName } from "@/pages/knowledge-base/management-table";
 import { KnowledgeSearch } from "@/pages/knowledge-base/search";
 
 import "@/pages/knowledge-base/knowledge-base.css";
@@ -58,6 +60,7 @@ export function KnowledgeCatalogPage() {
   const timezone = useUserTimezone();
   const [archived, setArchived] = useFilterState("knowledge/archived", booleanFilterSchema, false);
   const [filters, setFilters] = useFilterState("knowledge/bases", stringFiltersSchema, {});
+  const [search, setSearch] = useState("");
   const [creating, setCreating] = useState(false);
   const query = useQuery({ queryKey: ["knowledge", "bases", archived], queryFn: () => fetchBases(archived) });
   if (query.isPending) return <PageLoadingState label={t("react.knowledge.loading_bases", "Opening Knowledge Base")} />;
@@ -71,7 +74,7 @@ export function KnowledgeCatalogPage() {
   ];
   // A place that no base has any more cannot be chosen, so it does not hide them all.
   const place = placeNames.has(filters.place ?? "") ? filters.place : "";
-  const shown = bases.filter((base) => (!filters.kind || base.kind === filters.kind) && (!place || placeKey(base) === place));
+  const shown = bases.filter((base) => matchesName(base.name, search) && (!filters.kind || base.kind === filters.kind) && (!place || placeKey(base) === place));
   const columns: DsTableColumn<KnowledgeBase>[] = [
     {
       key: "name",
@@ -130,6 +133,7 @@ export function KnowledgeCatalogPage() {
           <div className="fs-table-toolbar">
             {bases.length ? <AdvancedTableFilters fields={fields} onChange={(key, value) => setFilters((current) => ({ ...current, [key]: value }))} onClear={() => setFilters({})} values={{ ...filters, place }} /> : null}
             {manager ? <DsCheckbox checked={archived} onChange={setArchived}>{t("react.knowledge.show_archived", "Show archived")}</DsCheckbox> : null}
+            <NameSearch onChange={setSearch} value={search} />
           </div>
         ) : null}
         <DsTable

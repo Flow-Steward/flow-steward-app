@@ -34359,6 +34359,9 @@ msgstr "Pasirinkite kortelių tipus, ir ryšiui bus siūlomos tik tinkamos korte
 msgid "react.knowledge.language"
 msgstr "Kortelių kalba"
 
+msgid "react.knowledge.last_asked"
+msgstr "Paskutinį kartą klausta"
+
 msgid "react.knowledge.leave_body"
 msgstr "Šios kortelės pakeitimai bus prarasti."
 
@@ -34566,9 +34569,6 @@ msgstr "Kortelių dar nėra"
 msgid "react.knowledge.no_differences"
 msgstr "Skirtumų nėra."
 
-msgid "react.knowledge.no_editable"
-msgstr "Nėra redaguojamų žinių bazių"
-
 msgid "react.knowledge.no_files"
 msgstr "Dokumentų dar nėra"
 
@@ -34581,6 +34581,9 @@ msgstr "Tokių kortelių nėra"
 msgid "react.knowledge.no_parent"
 msgstr "Aukščiausias lygmuo"
 
+msgid "react.knowledge.no_rows"
+msgstr "Atitinkančių įrašų nėra"
+
 msgid "react.knowledge.no_sites"
 msgstr "Jūsų žinių dar neskaito jokia svetainė"
 
@@ -34589,12 +34592,6 @@ msgstr "Nėra priskirtų reikšmių"
 
 msgid "react.knowledge.no_type"
 msgstr "Be tipo"
-
-msgid "react.knowledge.no_types"
-msgstr "Tipų dar nėra"
-
-msgid "react.knowledge.no_types_detail"
-msgstr "Kortelės veikia ir be tipo: tada jos turi pavadinimą ir tekstą."
 
 msgid "react.knowledge.not_covered"
 msgstr "Kas neištirta"
@@ -34625,6 +34622,9 @@ msgstr "Dar negalioja"
 
 msgid "react.knowledge.notice_review"
 msgstr "Laikas patikrinti"
+
+msgid "react.knowledge.once"
+msgstr "Vieną kartą"
 
 msgid "react.knowledge.open_base"
 msgstr "Atidaryti žinių bazę"
@@ -34932,6 +34932,9 @@ msgstr "Pavadinimas bus pakeistas visose dabartinėse šios bazės kortelėse ir
 msgid "react.knowledge.rename_term"
 msgstr "Pervadinti {name}"
 
+msgid "react.knowledge.repeated"
+msgstr "Daugiau nei vieną kartą"
+
 msgid "react.knowledge.replaced"
 msgstr "Ši kortelės versija pakeista nauja"
 
@@ -35052,8 +35055,14 @@ msgstr "Klausti žinių bazės"
 msgid "react.knowledge.search_limits"
 msgstr "Paieškos ištraukos ir kontekstas"
 
+msgid "react.knowledge.search_name"
+msgstr "Ieškoti pagal pavadinimą"
+
 msgid "react.knowledge.search_placeholder"
 msgstr "Pavyzdžiui: ar galima atvykti su šunimi?"
+
+msgid "react.knowledge.search_question"
+msgstr "Ieškoti klausimų"
 
 msgid "react.knowledge.search_unavailable_detail"
 msgstr "Kortelės rastos pagal žodžius ir ryšius. Administratorius gali patikrinti tiekėją ir jo raktą nustatymų skiltyje „Pokalbių modeliai“."
@@ -35099,9 +35108,6 @@ msgstr "Jos dokumentai užima {size}."
 
 msgid "react.knowledge.settings_saved"
 msgstr "Nustatymai įrašyti."
-
-msgid "react.knowledge.show_all"
-msgstr "Rodyti visus"
 
 msgid "react.knowledge.show_all_cards"
 msgstr "Rodyti visas korteles"

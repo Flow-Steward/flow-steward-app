@@ -14,6 +14,20 @@ beforeEach(() => {
 });
 
 describe("company knowledge", () => {
+  it("filters All bases by name alone without asking the semantic search", async () => {
+    const user = userEvent.setup();
+    serve({ "GET ": basesView(false, [{ ...base, description: "demo" }, { ...base, id: "b2", name: "Sales DEMO" }]) });
+    open("/knowledge", "viewer");
+    const search = await screen.findByRole("searchbox", { name: "Search by name" });
+    expect(screen.getByRole("heading", { name: "Knowledge Base" })).toBeVisible();
+    await user.type(search, " demo ");
+    expect(screen.queryByText("Services")).not.toBeInTheDocument();
+    expect(screen.getByText("Sales DEMO")).toBeVisible();
+    await user.clear(search);
+    expect(screen.getByText("Services")).toBeVisible();
+    expect(sent("POST", "/search")).toHaveLength(0);
+  });
+
   it("shows a reader the bases and the search, and nothing to administer", async () => {
     const user = userEvent.setup();
     serve({
@@ -207,14 +221,15 @@ describe("company knowledge", () => {
     expect(screen.getByRole("link", { name: "Open the knowledge base" })).toHaveAttribute("href", "/knowledge/b1");
   });
 
-  it("shows the most frequent questions first and the rest on request", async () => {
+  it("shows and searches all unanswered questions including less frequent ones", async () => {
     const user = userEvent.setup();
     const questions = Array.from({ length: 7 }, (_, index) => ({ id: `q${index}`, question: `Question ${index}`, times: 9 - index, last_asked_at: "2026-12-22T09:00:00Z" }));
     serve({ "GET ": basesView(true), "GET /review": { drafts: [], reports: [] }, "GET /unanswered": { questions } });
     open("/knowledge/unanswered", "admin");
     await waitFor(() => expect(screen.getByText("Question 4")).toBeInTheDocument());
+    expect(screen.getByText("Question 5")).toBeInTheDocument();
+    await user.type(screen.getByRole("searchbox", { name: "Search questions" }), "question 6");
     expect(screen.queryByText("Question 5")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Show all" }));
     expect(screen.getByText("Question 6")).toBeInTheDocument();
   });
 

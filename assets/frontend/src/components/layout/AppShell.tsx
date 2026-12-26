@@ -402,20 +402,17 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
     .filter((section) => section.items.length > 0);
 
   const knowledgeSection = useMemo<NavSection>(() => {
-    const current = location.pathname.split("/")[2];
-    const root = location.pathname.startsWith("/knowledge/") && current && !["sites", "relation-kinds", "taxonomies", "types", "review", "unanswered"].includes(current)
-      ? `/knowledge/${current}` : "/knowledge";
     const items = [{ key: "knowledge", to: "/knowledge", label: t("react.knowledge.all_bases", "All bases"), icon: BookOpen }];
     if (permissions.has("knowledge.manage")) {
       items.push(
-        { key: "knowledge_taxonomies", to: `${root}/taxonomies`, label: t("react.knowledge.taxonomies", "Taxonomies"), icon: Tags },
-        { key: "knowledge_types", to: `${root}/types`, label: t("react.knowledge.types", "Entity types"), icon: Shapes },
+        { key: "knowledge_taxonomies", to: "/knowledge/taxonomies", label: t("react.knowledge.taxonomies", "Taxonomies"), icon: Tags },
+        { key: "knowledge_types", to: "/knowledge/types", label: t("react.knowledge.types", "Entity types"), icon: Shapes },
         { key: "knowledge_review", to: "/knowledge/review", label: t("react.knowledge.status_submitted", "Waiting for review"), icon: ClipboardCheck },
         { key: "knowledge_unanswered", to: "/knowledge/unanswered", label: t("react.knowledge.unanswered_title", "Unanswered questions"), icon: MessageCircleQuestion },
       );
     }
     return { key: "knowledge", label: t("react.knowledge.title", "Knowledge Base"), collapsible: true, items };
-  }, [location.pathname, permissions, t]);
+  }, [permissions, t]);
   const mainSection: NavSection = {
     key: "main",
     label: t("shell.nav.main", "Main"),

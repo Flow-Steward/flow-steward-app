@@ -13,6 +13,36 @@ _TYPE_COLUMNS = "t.id::text, t.base_id::text, t.name, t.definition_jsonb, t.revi
 
 
 class TypeStorage(SearchStorage):
+    def structures(self, account_id: str, audiences: Collection[str]) -> list[Row]:
+        # One statement keeps counts and the vocabulary at the same revision. Do not
+        # fetch full cards, draft content or the per-base detail view for this listing.
+        return self._all(
+            """
+            SELECT b.id::text, b.name, b.read_only, b.taxonomy_jsonb, b.starting_categories,
+                   ARRAY(SELECT to_jsonb(typed) FROM (
+                       SELECT t.id::text, t.base_id::text, t.name, t.definition_jsonb, t.revision,
+                              (SELECT count(*) FROM knowledge_card_revisions r
+                                 JOIN knowledge_cards c ON c.id = r.card_id AND c.published_revision = r.revision
+                                WHERE r.type_id = t.id) AS card_count
+                         FROM knowledge_types t WHERE t.base_id = b.id ORDER BY lower(t.name)
+                   ) typed) AS types,
+                   ARRAY(SELECT DISTINCT term FROM knowledge_cards c
+                           JOIN knowledge_card_revisions r ON r.card_id = c.id AND r.revision = c.published_revision
+                          CROSS JOIN LATERAL jsonb_array_elements_text(r.content_jsonb -> 'categories') term
+                          WHERE c.base_id = b.id AND (b.taxonomy_jsonb ->> 'categories_managed') IS DISTINCT FROM 'true'
+                          ORDER BY term) AS paths,
+                   ARRAY(SELECT DISTINCT term FROM knowledge_cards c
+                           JOIN knowledge_card_revisions r ON r.card_id = c.id AND r.revision = c.published_revision
+                          CROSS JOIN LATERAL jsonb_array_elements_text(r.content_jsonb -> 'tags') term
+                          WHERE c.base_id = b.id AND (b.taxonomy_jsonb ->> 'tags_managed') IS DISTINCT FROM 'true'
+                          ORDER BY term) AS tags
+              FROM knowledge_bases b
+             WHERE b.account_id = %s AND b.audience = ANY(%s) AND b.status = 'active'
+             ORDER BY lower(b.name), b.id
+            """,
+            (account_id, sorted(audiences)),
+        )
+
     def types(self, base_id: str) -> list[Row]:
         return self._all(
             f"""

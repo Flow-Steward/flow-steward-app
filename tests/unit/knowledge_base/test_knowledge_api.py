@@ -196,14 +196,19 @@ def test_taxonomy_changes_are_local_and_only_managers_edit_them(call) -> None:
     url = f"/{base}/taxonomy"
     body = {"kind": "tag", "name": "Summer", "revision": 0}
     for user in ("vera", "oleg"):
+        call(user, "GET", "/structure", None, 403)
         call(user, "PATCH", url, body, 403)
     assert call("anna", "PATCH", url, body)["revision"] == 1
     assert call("anna", "PATCH", url, body, 409)["code"] == "knowledge_taxonomy_changed"
+    rows = {b["id"]: b for b in call("anna", "GET", "/structure")["bases"]}
+    assert rows[base]["taxonomy"]["tags"] == ["Summer"]
+    assert rows[other]["taxonomy"]["tags"] == []
     assert call("vera", "GET", f"/{base}")["taxonomy"]["tags"] == ["Summer"]
     assert call("vera", "GET", f"/{other}")["taxonomy"]["tags"] == []
     call("oleg", "POST", f"/{base}/drafts", {"cards": [{"title": "Trip", "tags": ["Typo"]}]}, 400)
     call("oleg", "POST", f"/{base}/drafts", {"cards": [{"title": "Trip", "tags": ["Summer"]}]})
     call("anna", "POST", f"/{base}/archive", {})
+    assert [b["id"] for b in call("anna", "GET", "/structure")["bases"]] == [other]
     call("anna", "PATCH", url, {**body, "revision": 1, "name": "Winter"}, 409)
 
 

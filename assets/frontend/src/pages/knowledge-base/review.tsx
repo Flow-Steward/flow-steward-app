@@ -3,9 +3,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router";
 
 import { ConfirmActionDialog } from "@/components/shared/confirm-action-dialog";
-import { DsAlert, DsBadge, DsDialog, DsSelect, DsTable, type DsTableColumn } from "@/components/shared/design-system";
+import { AdvancedTableFilters, DsAlert, DsBadge, DsDialog, DsSelect, DsTable, type DsTableColumn } from "@/components/shared/design-system";
 import { PageLoadingState } from "@/components/shared/page-loading-state";
 import { Button } from "@/components/ui/button";
+import { DsSearchInput } from "@/components/ui/search-input";
 import type { I18nContextValue } from "@/lib/i18n/context";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { formatUserDateTime, useUserTimezone } from "@/lib/time/user-timezone";
@@ -166,16 +167,22 @@ function ReportedErrors({ reports }: Readonly<{ reports: CardReport[] }>) {
   );
 }
 
-/** An assistant may try many words for one question, so only the most frequent are open. */
-const FIRST_QUESTIONS = 5;
-
 function QuestionTable({ questions, bases }: Readonly<{ questions: Question[]; bases: KnowledgeBase[] }>) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [choosing, setChoosing] = useState<Question | null>(null);
   const [baseId, setBaseId] = useState("");
-  const [all, setAll] = useState(false);
+  const timezone = useUserTimezone();
+  const [search, setSearch] = useState("");
+  const [frequency, setFrequency] = useState("");
+  const shown = questions.filter(row => row.question.toLowerCase().includes(search.trim().toLowerCase())
+    && (!frequency || (frequency === "once" ? row.times === 1 : row.times > 1)));
+  const label = t("react.knowledge.search_question", "Search questions");
+  const fields = [{ key: "frequency", label: t("react.knowledge.asked", "Asked"), options: [
+    { value: "once", label: t("react.knowledge.once", "Once") },
+    { value: "repeated", label: t("react.knowledge.repeated", "More than once") },
+  ] }];
   const forget = useMutation({
     mutationFn: forgetQuestion,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["knowledge", "unanswered"] }),
@@ -189,6 +196,7 @@ function QuestionTable({ questions, bases }: Readonly<{ questions: Question[]; b
   const columns: DsTableColumn<Question>[] = [
     { key: "question", header: t("react.knowledge.question", "Question"), cell: (row) => row.question },
     { key: "times", header: t("react.knowledge.asked", "Asked"), align: "right", cell: (row) => row.times },
+    { key: "last", header: t("react.knowledge.last_asked", "Last asked"), cell: row => formatUserDateTime(row.last_asked_at, timezone) },
     {
       key: "actions",
       header: "",
@@ -215,17 +223,13 @@ function QuestionTable({ questions, bases }: Readonly<{ questions: Question[]; b
     },
   ];
   return (
-    <article className="fs-card fs-table-card fs-knowledge-table">
-      <header className="fs-card-header">
-        <h2 className="fs-card-title">{title}</h2>
-        <p className="fs-card-description">{t("react.knowledge.unanswered_detail", "What people and assistants asked in the last 30 days and no card or workflow could answer.")}</p>
-      </header>
-      <DsTable ariaLabel={title} columns={columns} rowKey={(row) => row.id} rows={all ? questions : questions.slice(0, FIRST_QUESTIONS)} />
-      {questions.length > FIRST_QUESTIONS && !all ? (
-        <div className="fs-table-toolbar">
-          <Button onClick={() => setAll(true)} size="sm" type="button" variant="ghost">{t("react.knowledge.show_all", "Show all")}</Button>
-        </div>
-      ) : null}
+    <article className="fs-card fs-table-card fs-knowledge-table fs-knowledge-data">
+      <div className="fs-table-toolbar">
+        <AdvancedTableFilters fields={fields} onChange={(_, value) => setFrequency(value)} onClear={() => setFrequency("")} values={{ frequency }} />
+        <DsSearchInput aria-label={label} onValueChange={setSearch} placeholder={label} value={search} />
+      </div>
+      <DsTable ariaLabel={title} columns={columns} rowKey={(row) => row.id} rows={shown}
+        state={shown.length ? null : <div className="fs-table-state"><strong>{questions.length ? t("react.knowledge.no_rows", "No matching entries") : t("react.knowledge.unanswered_empty", "No unanswered questions")}</strong></div>} />
       <DsDialog
         description={choosing?.question ?? ""}
         eyebrow={t("react.knowledge.title", "Knowledge Base")}
@@ -273,6 +277,5 @@ export function UnansweredQuestions({ bases }: Readonly<{ bases: KnowledgeBase[]
   const { t } = useI18n();
   if (query.isPending) return <PageLoadingState label={t("react.knowledge.loading_bases", "Opening Knowledge Base")} />;
   if (query.isError) return <DsAlert title={errorText(query.error, t)} tone="danger" />;
-  if (!query.data.questions.length) return <DsAlert title={t("react.knowledge.unanswered_empty", "No unanswered questions")} />;
   return <QuestionTable bases={bases.filter((base) => base.status === "active" && !base.read_only)} questions={query.data.questions} />;
 }

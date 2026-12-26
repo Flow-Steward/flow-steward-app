@@ -29151,7 +29151,7 @@ msgstr ""
 msgid "react.oauth.preset_operational_description"
 msgstr ""
 "Find projects, read statuses, errors, reports and approvals, start or cancel"
-" runs, and read company knowledge and prepare drafts for it."
+" runs, and read and draft cards in Knowledge Base."
 
 msgid "react.agent_access.public_address_missing_title"
 msgstr "This installation has no public address"
@@ -32660,7 +32660,7 @@ msgid "react.settings.semantic_search_current_unavailable"
 msgstr "Current provider (unavailable)"
 
 msgid "react.settings.semantic_search_description"
-msgstr "Finds records by meaning, not only by exact words. Company knowledge, agent memory and workflow search use it."
+msgstr "Finds records by meaning, not only by exact words. Knowledge Base, agent memory and workflow search use it."
 
 msgid "react.settings.semantic_search_help"
 msgstr "Texts are sent to OpenAI to build the search index. Model: {model}."
@@ -33931,6 +33931,9 @@ msgstr "Choose card types, and only fitting cards are offered for a link. Leave 
 msgid "react.knowledge.language"
 msgstr "Language of the cards"
 
+msgid "react.knowledge.last_asked"
+msgstr "Last asked"
+
 msgid "react.knowledge.leave_body"
 msgstr "What you changed in this card will be lost."
 
@@ -34138,9 +34141,6 @@ msgstr "No cards yet"
 msgid "react.knowledge.no_differences"
 msgstr "There are no differences."
 
-msgid "react.knowledge.no_editable"
-msgstr "No editable knowledge bases"
-
 msgid "react.knowledge.no_files"
 msgstr "No documents yet"
 
@@ -34153,6 +34153,9 @@ msgstr "No cards match"
 msgid "react.knowledge.no_parent"
 msgstr "Top level"
 
+msgid "react.knowledge.no_rows"
+msgstr "No matching entries"
+
 msgid "react.knowledge.no_sites"
 msgstr "No website reads your knowledge yet"
 
@@ -34161,12 +34164,6 @@ msgstr "No options assigned"
 
 msgid "react.knowledge.no_type"
 msgstr "No type"
-
-msgid "react.knowledge.no_types"
-msgstr "No types yet"
-
-msgid "react.knowledge.no_types_detail"
-msgstr "Cards work without a type too: then they have a title and a text."
 
 msgid "react.knowledge.not_covered"
 msgstr "What was not studied"
@@ -34197,6 +34194,9 @@ msgstr "Not valid yet"
 
 msgid "react.knowledge.notice_review"
 msgstr "Due for review"
+
+msgid "react.knowledge.once"
+msgstr "Once"
 
 msgid "react.knowledge.open_base"
 msgstr "Open the knowledge base"
@@ -34504,6 +34504,9 @@ msgstr "This updates the term on all current cards and drafts in this base. Earl
 msgid "react.knowledge.rename_term"
 msgstr "Rename {name}"
 
+msgid "react.knowledge.repeated"
+msgstr "More than once"
+
 msgid "react.knowledge.replaced"
 msgstr "This version of the card was replaced"
 
@@ -34624,8 +34627,14 @@ msgstr "Ask the knowledge base"
 msgid "react.knowledge.search_limits"
 msgstr "Search passages and context"
 
+msgid "react.knowledge.search_name"
+msgstr "Search by name"
+
 msgid "react.knowledge.search_placeholder"
 msgstr "For example: can guests bring a dog?"
+
+msgid "react.knowledge.search_question"
+msgstr "Search questions"
 
 msgid "react.knowledge.search_unavailable_detail"
 msgstr "Cards were found by words and links. An administrator can check the provider and its key in Settings, Chat Models."
@@ -34671,9 +34680,6 @@ msgstr "Its documents take {size}."
 
 msgid "react.knowledge.settings_saved"
 msgstr "Settings saved."
-
-msgid "react.knowledge.show_all"
-msgstr "Show all"
 
 msgid "react.knowledge.show_all_cards"
 msgstr "Show all cards"
@@ -35309,4 +35315,4 @@ msgid "react.workflows.knowledge_time_missing"
 msgstr "The time of the source is missing"
 
 msgid "react.workflows.palette_desc_knowledge_base"
-msgstr "Search, read or update company knowledge."
+msgstr "Search, read or update cards in Knowledge Base."

@@ -567,6 +567,11 @@ const of = (baseId: string) => `/${encodeURIComponent(baseId)}`;
 const ofCard = (baseId: string, cardId: string) => `${of(baseId)}/cards/${encodeURIComponent(cardId)}`;
 const ofDraft = (baseId: string, draftId: string) => `${of(baseId)}/drafts/${encodeURIComponent(draftId)}`;
 
+export type ManagementBase = Pick<KnowledgeBase, "id" | "name" | "read_only"> & {
+  taxonomy: Taxonomies;
+  types: (Pick<CardType, "id" | "name" | "card_count"> & { fields: { label: string }[] })[];
+};
+export const fetchManagementStructure = () => fetchJson<{ bases: ManagementBase[] }>(`${ROOT}/structure`);
 export const fetchBases = (archived = false) => fetchJson<BasesView>(`${ROOT}${archived ? "?archived=true" : ""}`);
 export const fetchBase = (baseId: string) => fetchJson<KnowledgeBaseDetail>(`${ROOT}${of(baseId)}`);
 export const changeTaxonomy = (baseId: string, revision: number, change: TermChange) =>

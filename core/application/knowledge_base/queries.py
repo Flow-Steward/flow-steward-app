@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 from core.application.knowledge_base.access import (
+    MANAGE_PERMISSION,
     READ_PERMISSION,
     Action,
     readable_audiences,
@@ -50,7 +51,7 @@ from core.application.knowledge_base.system_cards import (
     visible_standard,
 )
 from core.application.knowledge_base.taxonomy import LIMIT as TERM_LIMIT
-from core.application.knowledge_base.taxonomy import initial
+from core.application.knowledge_base.taxonomy import SEPARATOR, initial
 from core.application.management.errors import ServiceNotFoundError
 from core.application.management.scope import ScopeContext
 
@@ -267,6 +268,42 @@ def _list_item(
         "published_at": row["published_at"],
         "path": card_path(base_id, row["card_id"], int(row["revision"])),
     }
+
+
+def list_structures(session: StorageSession, scope: ScopeContext) -> dict[str, Any]:
+    """The management tables share one account-scoped, read-only projection."""
+    require_permission(scope, MANAGE_PERMISSION)
+    require_permission(scope, READ_PERMISSION)
+    with session() as storage:
+        rows = storage.structures(str(scope.account_id), readable_audiences(scope))
+    result = []
+    for row in rows:
+        branches: set[str] = set()
+        for path in row["paths"]:
+            parts = path.split(SEPARATOR)
+            branches.update(SEPARATOR.join(parts[:n]) for n in range(1, len(parts) + 1))
+        result.append(
+            {
+                "id": row["id"],
+                "name": row["name"],
+                "read_only": row["read_only"],
+                "taxonomy": initial(
+                    row,
+                    [{"name": term} for term in sorted(branches)],
+                    [{"name": tag} for tag in row["tags"]],
+                ),
+                "types": [
+                    {
+                        "id": item.id,
+                        "name": item.name,
+                        "card_count": item.card_count,
+                        "fields": [{"label": field.label} for field in item.fields],
+                    }
+                    for item in TypeSet(row["types"])
+                ],
+            }
+        )
+    return {"bases": result}
 
 
 def describe_base(session: StorageSession, scope: ScopeContext, base_id: str) -> dict[str, Any]:

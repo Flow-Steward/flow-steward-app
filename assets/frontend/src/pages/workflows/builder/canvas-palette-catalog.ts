@@ -72,7 +72,7 @@ function stepDescription(kind: string, t: Translate): string {
     case "dataset_query": return t("react.workflows.palette_desc_dataset_query", "Query a DataSet.");
     case "file_from_base64": return t("react.workflows.palette_desc_file_from_base64", "Turn base64 data into a file.");
     case "template": return t("react.workflows.palette_desc_template", "Render text from a template.");
-    case "knowledge_base": return t("react.workflows.palette_desc_knowledge_base", "Search, read or update company knowledge.");
+    case "knowledge_base": return t("react.workflows.palette_desc_knowledge_base", "Search, read or update cards in Knowledge Base.");
     case "collect": return t("react.workflows.palette_desc_collect", "Keep a value from each item.");
     case "if": return t("react.workflows.palette_desc_if", "Branch on a condition: True or False.");
     case "switch": return t("react.workflows.palette_desc_switch", "Route by value to one of several cases.");

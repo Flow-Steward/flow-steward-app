@@ -264,6 +264,10 @@ def create_api_knowledge_base_router(
     async def about_workflow(request: Request, workflow_id: str):
         return await answer(request, queries.cards_about_workflow, workflow_id)
 
+    @router.get(_ROOT + "/structure")
+    async def structures(request: Request):
+        return await answer(request, queries.list_structures)
+
     @router.get(_ROOT + "/review")
     async def review(request: Request):
         return await answer(request, feedback.review)

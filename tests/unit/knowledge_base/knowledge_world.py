@@ -258,6 +258,17 @@ class MemoryStorage:
         return copy.deepcopy(self.t["places"])
 
     # types
+    def structures(self, account_id, audiences):
+        return [
+            {
+                **base,
+                "types": self.types(base["id"]),
+                "paths": [r["name"] for r in self.categories(base["id"], limit=2000)[0]],
+                "tags": [r["name"] for r in self.tags(base["id"], "", limit=2000)[0]],
+            }
+            for base in self.bases(account_id, audiences, archived=False)
+        ]
+
     def types(self, base_id):
         rows = [t for t in self.t["types"].values() if t["base_id"] == base_id]
         return sorted(copy.deepcopy(rows), key=lambda row: row["name"].lower())
