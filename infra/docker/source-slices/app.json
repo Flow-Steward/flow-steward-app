@@ -1252,6 +1252,7 @@
     "core/entrypoints/api/integrations_mcp_routes.py",
     "core/entrypoints/api/integrations_request_helpers.py",
     "core/entrypoints/api/integrations_secret_routes.py",
+    "core/entrypoints/api/job_approval_queue_routes.py",
     "core/entrypoints/api/job_detail_routes.py",
     "core/entrypoints/api/job_webhook_bindings.py",
     "core/entrypoints/api/jobs.py",
