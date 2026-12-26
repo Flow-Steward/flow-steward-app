@@ -62,18 +62,6 @@ export function isLiveRun(detail: unknown): boolean {
   return Boolean(source || trigger.kind) && source !== "workflow_test_run" && source !== "step_test_run";
 }
 
-/** The approval the selected run waits on, when every source names the same one. */
-export function selectedRunApprovalId(selectedRun: Pick<SelectedRun, "verifiedDetail">): string {
-  const detail = selectedRun.verifiedDetail;
-  if (!detail) return "";
-  const view = buildCanonicalJobDetailView({ detail, detailEntity: record(detail) });
-  if (view.statusCode !== "awaiting_approval" || view.isTerminal) return "";
-  const gate = record(record(view.lifecycle.approval).gate);
-  const identities = [text_(gate.approval_id), text_(record(detail.approval_gate).approval_id), text_(view.sections.reviewWorkspace.approval_id),
-    text_(record(record(detail.workflow_run).approval).approval_id)].filter(Boolean);
-  return new Set(identities).size === 1 ? identities[0] : "";
-}
-
 /** A run error can point to a successful Stop fail operation; never rewrite its status. */
 function failedStepTarget(selectedRun: SelectedRun): RunBarFailedStep | null {
   const snapshot = selectedRun.snapshot;
@@ -174,9 +162,9 @@ export function useWorkflowRunBarController(options: Options): CanvasRunBarProps
   async function requestReviewRequest(): Promise<boolean> {
     const current = committed.current;
     const proof = current?.selectedRun.captureSelection();
-    const approvalId = current && selectedRunApprovalId(current.selectedRun);
+    const approvalId = current?.selectedRun.approvalId;
     if (!current || !proof || !approvalId || !current.requestReviewRequest || current.navigationBusy) return false;
-    const isCurrent = () => Boolean(committed.current?.selectedRun.isCurrent(proof) && selectedRunApprovalId(committed.current.selectedRun) === approvalId);
+    const isCurrent = () => Boolean(committed.current?.selectedRun.isCurrent(proof) && committed.current.selectedRun.approvalId === approvalId);
     return current.navigate(() => isCurrent() ? current.requestReviewRequest!(proof, approvalId, isCurrent) : Promise.resolve(false));
   }
   async function requestOpenFailedStep(): Promise<boolean> {
@@ -195,12 +183,6 @@ export function useWorkflowRunBarController(options: Options): CanvasRunBarProps
 
   const snapshot = selectedRun.snapshot;
   const running = Boolean(canonical && !canonical.isTerminal);
-  const historyBehind = Boolean(canonical?.isTerminal && snapshot && !snapshot.terminal);
-  const snapshotJobId = snapshot?.jobId || "";
-  // The step history polls on its own clock; fetch it once more as soon as the run ends.
-  useEffect(() => {
-    if (historyBehind && snapshotJobId) ignoreAsyncResult(queryClient.invalidateQueries({ queryKey: queryKeys.jobExecutionSteps(snapshotJobId, "") }));
-  }, [historyBehind, queryClient, snapshotJobId]);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!running) return;
@@ -248,7 +230,7 @@ export function useWorkflowRunBarController(options: Options): CanvasRunBarProps
     onSelectHistory: (jobId) => navigate(() => selectedRun.requestSelectHistory(jobId)),
     onBackToLatest: () => navigate(selectedRun.requestBackToLatest),
     stopAction: canStop ? { onInvoke: requestStop, busy: stopBusy, disabled: navigationBusy } : undefined,
-    reviewRequestAction: verified && !options.decisionPanelOpen && selectedRunApprovalId(selectedRun) && options.requestReviewRequest
+    reviewRequestAction: verified && !options.decisionPanelOpen && selectedRun.approvalId && options.requestReviewRequest
       ? { onInvoke: requestReviewRequest, disabled: navigationBusy || stopBusy } : undefined,
     openFailedStepAction: verified && failedStepTarget(selectedRun) && options.requestOpenFailedStep
       ? { onInvoke: requestOpenFailedStep, disabled: navigationBusy || stopBusy } : undefined,

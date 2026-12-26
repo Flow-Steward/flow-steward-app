@@ -34,6 +34,7 @@ export function useJobExecutionSnapshot(
    * already reads and polls (its snapshot is then complete only for a short run).
    */
   followPages = true,
+  pollHistory = true,
 ) {
   const active = enabled && Boolean(jobId);
   const definitionQuery = useQuery({
@@ -53,7 +54,7 @@ export function useJobExecutionSnapshot(
     // A reader that does not follow pages rides on the page's own poll of the same query:
     // it neither re-reads on mount nor keeps a second timer.
     refetchOnMount: followPages,
-    refetchInterval: (query) => !followPages || query.state.data?.pages[0]?.run_terminal ? false : 3_000,
+    refetchInterval: (query) => !followPages || !pollHistory || query.state.data?.pages[0]?.run_terminal ? false : 3_000,
   });
   const pages = historyQuery.data?.pages;
   const nextCursor = pages?.at(-1)?.page?.next_cursor || "";

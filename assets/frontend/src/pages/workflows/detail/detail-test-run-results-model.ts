@@ -298,7 +298,7 @@ export function useTestRunPassData(jobId: string, enabled: boolean) {
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
   });
-  // Same key, page function and polling as the canvas observer: one cache, one poll.
+  // Results use the history the canvas observer loads and refreshes.
   const stepsQuery = useInfiniteQuery({
     queryKey: queryKeys.jobExecutionSteps(jobId, ""),
     queryFn: ({ pageParam }) => fetchJobExecutionStepsPage(jobId, pageParam),
@@ -306,7 +306,7 @@ export function useTestRunPassData(jobId: string, enabled: boolean) {
     getNextPageParam: (page) => page.page?.has_more && page.page.next_cursor ? page.page.next_cursor : undefined,
     enabled: active,
     retry: false,
-    refetchInterval: (query) => query.state.data?.pages[0]?.run_terminal ? false : 3_000,
+    refetchOnMount: false,
   });
   const pages = stepsQuery.data?.pages || [];
   const rows = pages.filter((page) => page.job_id === jobId).flatMap((page) => page.steps || []);
