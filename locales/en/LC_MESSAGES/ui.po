@@ -32863,6 +32863,9 @@ msgstr "The latest description of the system no longer has this"
 msgid "react.knowledge.actions"
 msgstr "Actions"
 
+msgid "react.knowledge.add_child"
+msgstr "Add subcategory under {name}"
+
 msgid "react.knowledge.add_column"
 msgstr "Add a column"
 
@@ -33376,6 +33379,9 @@ msgstr "One price, service or rule per card is easiest to find."
 msgid "react.knowledge.editor_synced"
 msgstr "The workflow “{name}” keeps this card up to date. When its source changes, it may replace what you change here."
 
+msgid "react.knowledge.empty_tags"
+msgstr "No tags yet"
+
 msgid "react.knowledge.empty_tree"
 msgstr "No categories yet"
 
@@ -33738,6 +33744,9 @@ msgstr "Request for the assistant"
 
 msgid "react.knowledge.first_link"
 msgstr "Link"
+
+msgid "react.knowledge.flat_list"
+msgstr "Flat list"
 
 msgid "react.knowledge.from_extension"
 msgstr "From an extension"
@@ -34146,6 +34155,9 @@ msgstr "New tag"
 
 msgid "react.knowledge.new_taxonomy"
 msgstr "New taxonomy"
+
+msgid "react.knowledge.new_taxonomy_hint"
+msgstr "Name the category tree and choose the entity types that can use it. You can add categories after saving."
 
 msgid "react.knowledge.new_type"
 msgstr "New type"
@@ -34729,6 +34741,9 @@ msgstr "Its documents take {size}."
 msgid "react.knowledge.settings_saved"
 msgstr "Settings saved."
 
+msgid "react.knowledge.shared_tags_hint"
+msgstr "Cards of any type in this knowledge base can have multiple tags."
+
 msgid "react.knowledge.show_all_cards"
 msgstr "Show all cards"
 
@@ -34882,6 +34897,9 @@ msgstr "Returned to you"
 msgid "react.knowledge.status_submitted"
 msgstr "Waiting for review"
 
+msgid "react.knowledge.structure"
+msgstr "Structure"
+
 msgid "react.knowledge.studied_from"
 msgstr "Where to look for changes"
 
@@ -34931,7 +34949,7 @@ msgid "react.knowledge.taxonomy_changed"
 msgstr "Someone edited this taxonomy. Reload the page before saving."
 
 msgid "react.knowledge.taxonomy_hint"
-msgstr "Select a taxonomy to edit or delete it. Select its entity types to change which cards can use its categories. Tags are shared across the base."
+msgstr "Open a taxonomy to manage its categories or tags. Each knowledge base has one shared list of tags."
 
 msgid "react.knowledge.taxonomy_in_use"
 msgstr "Remove these categories or tags from published cards and active drafts before deleting them."
@@ -34941,6 +34959,9 @@ msgstr "Check for duplicate names, invalid parents or unavailable entity types."
 
 msgid "react.knowledge.taxonomy_scope"
 msgstr "Applies to all current and future categories in this taxonomy."
+
+msgid "react.knowledge.term_count"
+msgstr "Entries"
 
 msgid "react.knowledge.title"
 msgstr "Knowledge Base"
@@ -34962,6 +34983,9 @@ msgstr "Nobody (cards without a responsible person)"
 
 msgid "react.knowledge.transferred"
 msgstr "Cards handed over: {count}."
+
+msgid "react.knowledge.tree"
+msgstr "Tree"
 
 msgid "react.knowledge.type_cards"
 msgstr "Published cards using this type: {count}. Assign them another type before deleting it."

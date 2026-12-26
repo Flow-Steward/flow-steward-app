@@ -75,18 +75,70 @@ describe("card types", () => {
     expect(screen.getByRole("button", { name: "Remove Sale" })).toBeVisible();
   });
 
-  it("lists categories and shared tags from different bases before selecting one", async () => {
+  it("lists one row per taxonomy, then shows only its entries and keeps the list search", async () => {
     const user = userEvent.setup();
-    const taxonomy = { revision: 3, groups: [{ id: "g1", name: "Travel", type_ids: [supplier.id], terms: ["Hotels"] }], tags: [] };
+    const taxonomy = { revision: 3, groups: [{ id: "g1", name: "Travel", type_ids: [supplier.id], terms: ["Hotels", "Hotels / Europe"] }], tags: [] };
     serve({ "GET /structure": { bases: [{ ...typed, taxonomy }, { ...base, id: "b2", name: "Stock", taxonomy: { revision: 4, groups: [], tags: ["Sale"] } }] } });
     open("/knowledge/taxonomies", "admin");
     const table = await screen.findByRole("table", { name: "Taxonomies" });
-    expect(within(table).getByRole("row", { name: /Hotels.*Travel.*Supplier.*Services/ })).toBeVisible();
-    expect(within(table).getByRole("row", { name: /Sale.*All types.*Stock/ })).toBeVisible();
-    await user.type(screen.getByRole("searchbox", { name: "Search by name" }), "HOT");
-    expect(within(table).queryByText("Sale")).not.toBeInTheDocument();
-    await user.click(within(table).getByRole("button", { name: "Rename Hotels" }));
+    expect(within(table).getByRole("row", { name: /Travel.*Services.*Tree.*Supplier.*2/ })).toBeVisible();
+    const tags = within(table).getByRole("row", { name: /Tags.*Stock.*Flat list.*All types.*1/ });
+    expect(within(table).queryByText("Hotels")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /New category|New tag/ })).not.toBeInTheDocument();
+    await user.click(within(tags).getByRole("link", { name: "Tags" }));
+    expect(screen.getByText("Sale")).toBeVisible();
+    expect(screen.getByRole("button", { name: "New tag" })).toBeVisible();
+    expect(screen.queryByRole("columnheader", { name: "Parent category" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "Taxonomies" }));
+    await user.type(screen.getByRole("searchbox", { name: "Search by name" }), "TRAV");
+    expect(screen.queryByText("Stock")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "Travel" }));
+    expect(screen.getByRole("row", { name: "Europe Hotels" })).toBeVisible();
+    expect(screen.queryByText("Sale")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Rename Hotels" }));
     expect(screen.getByLabelText("Name")).toHaveValue("Hotels");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("link", { name: "Taxonomies" }));
+    expect(screen.getByRole("searchbox")).toHaveValue("TRAV");
+  });
+
+  it("opens a newly created tree and adds its first category in the right group", async () => {
+    const user = userEvent.setup();
+    const first = { id: "default", name: "", terms: ["Other"], type_ids: [] };
+    const second = { id: "product", name: "Product categories", terms: [], type_ids: ["t2"] };
+    const created = { revision: 4, groups: [first, second], tags: [] };
+    let taxonomy = { ...created, revision: 3, groups: [first] };
+    serve({
+      "GET /structure": () => ({ bases: [{ ...typed, taxonomy }] }),
+      "PATCH /b1/taxonomy": () => { taxonomy = created; return created; },
+    });
+    open("/knowledge/taxonomies", "admin");
+    await user.click(await screen.findByRole("button", { name: "New taxonomy" }));
+    await user.type(screen.getByRole("textbox", { name: "Name" }), second.name);
+    await choose(user, "Entity types", "Product");
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: second.name })).toBeVisible());
+    expect(screen.getByText("No categories yet")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "New category" }));
+    expect(screen.queryByRole("combobox", { name: "Taxonomy" })).not.toBeInTheDocument();
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Paints");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent("PATCH", "/b1/taxonomy")).toEqual([
+      { revision: 3, kind: "group", name: second.name, type_ids: ["t2"] },
+      { revision: 4, kind: "category", name: "Paints", group_id: "product" },
+    ]));
+  });
+
+  it("adds a child directly under the selected parent and keeps it in its tree", async () => {
+    const user = userEvent.setup();
+    const taxonomy = { revision: 5, groups: [{ id: "g1", name: "Travel", type_ids: [], terms: ["Hotels"] }], tags: [] };
+    serve({ "GET /structure": { bases: [{ ...typed, taxonomy }] }, "PATCH /b1/taxonomy": taxonomy });
+    open("/knowledge/b1/taxonomies?base=b1&taxonomy=g1", "admin");
+    await user.click(await screen.findByRole("button", { name: "Add subcategory under Hotels" }));
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Italy");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent("PATCH", "/b1/taxonomy")).toEqual([{ revision: 5, kind: "category", name: "Hotels / Italy", group_id: "g1" }]));
   });
 
   it("links each type to its own base and chooses a destination only on creation", async () => {
@@ -102,7 +154,7 @@ describe("card types", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/knowledge/b2/types/new"));
   });
 
-  it("offers two kinds, keeps empty trees under Category and filters by explicit assignment", async () => {
+  it("filters whole trees by structure and explicit assignment even without entries", async () => {
     const user = userEvent.setup();
     const taxonomy = { revision: 1, groups: [
       { id: "default", name: "", terms: ["Hotels"], type_ids: [] },
@@ -111,19 +163,18 @@ describe("card types", () => {
     ], tags: ["Promo"] };
     serve({ "GET /structure": { bases: [{ ...typed, taxonomy }] } });
     open("/knowledge/taxonomies", "admin");
-    await screen.findByText("Hotels");
+    await screen.findByRole("link", { name: "Categories" });
     await user.click(screen.getByRole("button", { name: "Add filter" }));
-    await user.click(screen.getByRole("menuitem", { name: "Type" }));
-    expect(screen.queryByRole("menuitem", { name: "Taxonomy" })).not.toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Tag" })).toBeVisible();
-    await user.click(screen.getByRole("menuitem", { name: "Category" }));
-    expect(screen.queryByText("Promo")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("menuitem", { name: "Structure" }));
+    expect(screen.getByRole("menuitem", { name: "Flat list" })).toBeVisible();
+    await user.click(screen.getByRole("menuitem", { name: "Tree" }));
+    expect(screen.queryByText("Tags")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Add filter" }));
     await user.click(screen.getByRole("menuitem", { name: "Entity types" }));
     await user.click(screen.getByRole("menuitem", { name: "Supplier" }));
-    expect(screen.getByText("Hotels")).toBeVisible();
+    expect(screen.getByText("Categories")).toBeVisible();
     expect(screen.getByText("Travel")).toBeVisible();
-    expect(screen.queryByText("Paints")).not.toBeInTheDocument();
+    expect(screen.queryByText("Goods")).not.toBeInTheDocument();
   });
 
   it("assigns multiple types to a taxonomy without cards or categories", async () => {
@@ -132,7 +183,8 @@ describe("card types", () => {
     const types = [supplier, product].map(type => ({ ...type, card_count: 0 }));
     serve({ "GET /structure": { bases: [{ ...typed, types, taxonomy }] }, "PATCH /b1/taxonomy": taxonomy });
     open("/knowledge/taxonomies", "admin");
-    await user.click(await screen.findByRole("button", { name: "All types" }));
+    const row = await screen.findByRole("row", { name: /Travel.*All types/ });
+    await user.click(within(row).getByRole("button", { name: "All types" }));
     await choose(user, "Entity types", "Supplier");
     await user.click(await screen.findByRole("option", { name: "Product" }));
     await user.keyboard("{Escape}");
@@ -148,6 +200,7 @@ describe("card types", () => {
     ], tags: [] };
     serve({ "GET /structure": { bases: [{ ...typed, taxonomy }] }, "PATCH /b1/taxonomy": taxonomy });
     open("/knowledge/taxonomies", "admin");
+    await user.click(await screen.findByRole("link", { name: "Categories" }));
     await user.click(await screen.findByRole("button", { name: "Rename Hotels" }));
     await choose(user, "Taxonomy", "Travel");
     expect(screen.getByText("Entity types for this taxonomy: Supplier")).toBeVisible();
@@ -160,6 +213,7 @@ describe("card types", () => {
     const taxonomy = { revision: 3, groups: [{ id: "g1", name: "Travel", type_ids: [], terms: ["Hotels", "Tours"] }], tags: [] };
     serve({ "GET /structure": { bases: [{ ...typed, taxonomy }] }, "PATCH /b1/taxonomy": taxonomy });
     open("/knowledge/taxonomies", "admin");
+    await user.click(await screen.findByRole("link", { name: "Travel" }));
     const remove = await screen.findByRole("button", { name: "Delete Hotels" });
     await user.hover(remove);
     const tooltip = screen.getByRole("tooltip");
@@ -169,7 +223,7 @@ describe("card types", () => {
     expect(screen.getByRole("button", { name: "Delete category" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(sent("PATCH", "/b1/taxonomy")).toEqual([]);
-    await user.click(within(screen.getByRole("row", { name: /Hotels.*Travel/ })).getByRole("button", { name: "Travel" }));
+    await user.click(screen.getByRole("button", { name: "Edit taxonomy" }));
     await user.click(screen.getByRole("button", { name: "Delete taxonomy" }));
     expect(screen.getByText("This removes the taxonomy and all its categories (2).")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Delete taxonomy" }));
@@ -207,6 +261,7 @@ describe("card types", () => {
     const taxonomy = { revision: 7, groups: [{ id: "group1", name: "Travel", type_ids: [supplier.id], terms: [] }], tags: [] };
     serve({ "GET /structure": { bases: [{ ...typed, taxonomy }] }, "PATCH /b1/taxonomy": taxonomy });
     const router = open("/knowledge/taxonomies", "admin");
+    await user.click(await screen.findByRole("link", { name: "Travel" }));
     await user.click(await screen.findByRole("button", { name: "New category" }));
     expect(router.state.location.pathname).toBe("/knowledge/taxonomies");
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Hotels");

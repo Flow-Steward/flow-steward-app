@@ -31810,6 +31810,9 @@ msgstr ""
 msgid "react.knowledge.actions"
 msgstr ""
 
+msgid "react.knowledge.add_child"
+msgstr ""
+
 msgid "react.knowledge.add_column"
 msgstr ""
 
@@ -32323,6 +32326,9 @@ msgstr ""
 msgid "react.knowledge.editor_synced"
 msgstr ""
 
+msgid "react.knowledge.empty_tags"
+msgstr ""
+
 msgid "react.knowledge.empty_tree"
 msgstr ""
 
@@ -32684,6 +32690,9 @@ msgid "react.knowledge.first_hour_request"
 msgstr ""
 
 msgid "react.knowledge.first_link"
+msgstr ""
+
+msgid "react.knowledge.flat_list"
 msgstr ""
 
 msgid "react.knowledge.from_extension"
@@ -33092,6 +33101,9 @@ msgid "react.knowledge.new_tag"
 msgstr ""
 
 msgid "react.knowledge.new_taxonomy"
+msgstr ""
+
+msgid "react.knowledge.new_taxonomy_hint"
 msgstr ""
 
 msgid "react.knowledge.new_type"
@@ -33676,6 +33688,9 @@ msgstr ""
 msgid "react.knowledge.settings_saved"
 msgstr ""
 
+msgid "react.knowledge.shared_tags_hint"
+msgstr ""
+
 msgid "react.knowledge.show_all_cards"
 msgstr ""
 
@@ -33829,6 +33844,9 @@ msgstr ""
 msgid "react.knowledge.status_submitted"
 msgstr ""
 
+msgid "react.knowledge.structure"
+msgstr ""
+
 msgid "react.knowledge.studied_from"
 msgstr ""
 
@@ -33889,6 +33907,9 @@ msgstr ""
 msgid "react.knowledge.taxonomy_scope"
 msgstr ""
 
+msgid "react.knowledge.term_count"
+msgstr ""
+
 msgid "react.knowledge.title"
 msgstr ""
 
@@ -33908,6 +33929,9 @@ msgid "react.knowledge.transfer_unassigned"
 msgstr ""
 
 msgid "react.knowledge.transferred"
+msgstr ""
+
+msgid "react.knowledge.tree"
 msgstr ""
 
 msgid "react.knowledge.type_cards"

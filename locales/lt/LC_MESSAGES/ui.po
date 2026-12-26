@@ -33291,6 +33291,9 @@ msgstr "Naujausiame sistemos aprašyme to nebėra"
 msgid "react.knowledge.actions"
 msgstr "Veiksmai"
 
+msgid "react.knowledge.add_child"
+msgstr "Pridėti subkategoriją prie „{name}“"
+
 msgid "react.knowledge.add_column"
 msgstr "Pridėti stulpelį"
 
@@ -33804,6 +33807,9 @@ msgstr "Lengviausia rasti, kai kortelėje yra viena kaina, paslauga ar taisyklė
 msgid "react.knowledge.editor_synced"
 msgstr "Šią kortelę atnaujina darbo eiga „{name}“. Pasikeitus šaltiniui, ji gali pakeisti tai, ką čia pataisysite."
 
+msgid "react.knowledge.empty_tags"
+msgstr "Žymų dar nėra"
+
 msgid "react.knowledge.empty_tree"
 msgstr "Kategorijų dar nėra"
 
@@ -34166,6 +34172,9 @@ msgstr "Užklausa asistentui"
 
 msgid "react.knowledge.first_link"
 msgstr "Ryšys"
+
+msgid "react.knowledge.flat_list"
+msgstr "Plokščias sąrašas"
 
 msgid "react.knowledge.from_extension"
 msgstr "Iš plėtinio"
@@ -34574,6 +34583,9 @@ msgstr "Nauja žyma"
 
 msgid "react.knowledge.new_taxonomy"
 msgstr "Nauja taksonomija"
+
+msgid "react.knowledge.new_taxonomy_hint"
+msgstr "Pavadinkite kategorijų medį ir pasirinkite, kuriems objektų tipams jis bus taikomas. Kategorijas galėsite pridėti išsaugoję."
 
 msgid "react.knowledge.new_type"
 msgstr "Naujas tipas"
@@ -35157,6 +35169,9 @@ msgstr "Jos dokumentai užima {size}."
 msgid "react.knowledge.settings_saved"
 msgstr "Nustatymai įrašyti."
 
+msgid "react.knowledge.shared_tags_hint"
+msgstr "Bet kurio tipo kortelė šioje žinių bazėje gali turėti kelias žymas."
+
 msgid "react.knowledge.show_all_cards"
 msgstr "Rodyti visas korteles"
 
@@ -35310,6 +35325,9 @@ msgstr "Grąžinta jums"
 msgid "react.knowledge.status_submitted"
 msgstr "Laukia peržiūros"
 
+msgid "react.knowledge.structure"
+msgstr "Struktūra"
+
 msgid "react.knowledge.studied_from"
 msgstr "Kur ieškoti pakeitimų"
 
@@ -35359,7 +35377,7 @@ msgid "react.knowledge.taxonomy_changed"
 msgstr "Taksonomija pakeista. Prieš įrašydami atnaujinkite puslapį."
 
 msgid "react.knowledge.taxonomy_hint"
-msgstr "Pasirinkite taksonomiją, kad ją redaguotumėte arba ištrintumėte. Pasirinkite objektų tipus, kad nustatytumėte, kurioms kortelėms taikomos jos kategorijos. Žymos bendros visai bazei."
+msgstr "Atverkite taksonomiją, kad tvarkytumėte kategorijas arba žymas. Kiekviena žinių bazė turi vieną bendrą žymų sąrašą."
 
 msgid "react.knowledge.taxonomy_in_use"
 msgstr "Prieš trindami pašalinkite šias kategorijas arba žymas iš paskelbtų kortelių ir aktyvių juodraščių."
@@ -35369,6 +35387,9 @@ msgstr "Patikrinkite, ar pavadinimai nesikartoja, o pirminės kategorijos ir obj
 
 msgid "react.knowledge.taxonomy_scope"
 msgstr "Taikoma visoms esamoms ir būsimoms šios taksonomijos kategorijoms."
+
+msgid "react.knowledge.term_count"
+msgstr "Įrašai"
 
 msgid "react.knowledge.title"
 msgstr "Žinių bazė"
@@ -35390,6 +35411,9 @@ msgstr "Niekas (kortelės be atsakingo asmens)"
 
 msgid "react.knowledge.transferred"
 msgstr "Perduota kortelių: {count}."
+
+msgid "react.knowledge.tree"
+msgstr "Medis"
 
 msgid "react.knowledge.type_cards"
 msgstr "Paskelbtų šio tipo kortelių skaičius: {count}. Prieš ištrindami tipą priskirkite joms kitą tipą."
