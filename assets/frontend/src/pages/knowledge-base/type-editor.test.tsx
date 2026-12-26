@@ -83,6 +83,8 @@ describe("card types", () => {
     const table = await screen.findByRole("table", { name: "Taxonomies" });
     expect(within(table).getByRole("row", { name: /Travel.*Services.*Tree.*Supplier.*2/ })).toBeVisible();
     const tags = within(table).getByRole("row", { name: /Tags.*Stock.*Flat list.*All types.*1/ });
+    const unused = within(table).getByRole("row", { name: /Tags.*Services.*Flat list.*All types.*0/ });
+    expect(within(table).getAllByRole("row").slice(-2)).toEqual([tags, unused]);
     expect(within(table).queryByText("Hotels")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /New category|New tag/ })).not.toBeInTheDocument();
     await user.click(within(tags).getByRole("link", { name: "Tags" }));

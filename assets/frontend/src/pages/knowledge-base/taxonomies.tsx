@@ -146,11 +146,14 @@ export function TaxonomiesPage({ bases }: Readonly<{ bases: ManagementBase[] }>)
   const names = ({ base, group }: TaxonomyRow) => group?.type_ids.length
     ? group.type_ids.map(id => base.types.find(item => item.id === id)?.name ?? "—").join(", ")
     : t("react.knowledge.all_types", "All types");
-  const all: TaxonomyRow[] = table.visible.flatMap(base => [
+  const all = table.visible.flatMap<TaxonomyRow>(base => [
     ...base.taxonomy.groups.filter(group => group.name || group.terms.length || group.type_ids.length)
       .map(group => ({ base, group, name: group.name || t("react.knowledge.categories", "Categories"), terms: group.terms })),
     { base, name: t("react.knowledge.tags", "Tags"), terms: base.taxonomy.tags },
   ]);
+  // Every base has a built-in tag list. Keep unused ones behind user-created trees.
+  const emptyTags = (row: TaxonomyRow) => !row.group && !row.terms.length;
+  all.sort((a, b) => Number(emptyTags(a)) - Number(emptyTags(b)));
   const { type } = table.filters;
   const rows = all.filter(({ base, group, name }) => {
     if (table.filters.structure && table.filters.structure !== (group ? "tree" : "flat")) return false;
