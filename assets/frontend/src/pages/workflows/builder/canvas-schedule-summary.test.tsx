@@ -4,6 +4,7 @@ import { fetchWorkflowLinkedProjects } from "../shared/project-context";
 import { fetchProjectScheduledJobs } from "@/pages/projects/scheduled-jobs/api";
 import { CanvasScheduleSummary } from "./canvas-schedule-summary";
 vi.mock("../shared/project-context",()=>({fetchWorkflowLinkedProjects:vi.fn()}));
+vi.mock("@/lib/auth/useAuth", () => ({ useAuth: () => ({ session: null }) }));
 vi.mock("@/pages/projects/scheduled-jobs/api",()=>({fetchProjectScheduledJobs:vi.fn()}));
 function renderSummary(projectHint="") { return render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><CanvasScheduleSummary workflowId="safe" projectHint={projectHint}/></QueryClientProvider>); }
 beforeEach(()=>vi.clearAllMocks());
@@ -26,4 +27,13 @@ it("keeps unauthorized project hints out of schedule reads", async()=>{
  renderSummary("denied");
  await waitFor(() => expect(screen.getByText(/Choose a linked project in Schedules/)).toBeVisible());
  expect(fetchProjectScheduledJobs).not.toHaveBeenCalled();
+});
+
+it("reuses linked projects already read for the same actor by the Builder", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(["workflows", "safe", "hook-projects", JSON.stringify(["", ""])], [{ id: "p", name: "Cached project" }]);
+  vi.mocked(fetchProjectScheduledJobs).mockResolvedValue({ project_id: "p", timezone_context: {}, runs: [], jobs: [] });
+  render(<QueryClientProvider client={client}><CanvasScheduleSummary workflowId="safe" projectHint="p" /></QueryClientProvider>);
+  await waitFor(() => expect(screen.getByText("Cached project")).toBeVisible());
+  expect(fetchWorkflowLinkedProjects).not.toHaveBeenCalled();
 });

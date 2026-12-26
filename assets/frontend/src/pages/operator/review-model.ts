@@ -52,6 +52,7 @@ export type JobReview = {
   review_job_id: string | null;
   access: "decide" | "read" | "none" | null;
   gate: ReviewGate | null;
+  gate_unavailable?: boolean;
   /** What the job submitted and, once it succeeded, returned. */
   job_values?: OperatorJobValues | null;
   /** The last decided typed review of the job or of the Invoke child that held it. */

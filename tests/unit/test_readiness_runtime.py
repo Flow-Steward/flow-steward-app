@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import sys
-import types
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -86,6 +84,16 @@ def _build_bl(
     cur.fetchone.side_effect = _fetchone
     bl.conn.cursor.return_value.__enter__.return_value = cur
     return bl
+
+
+def _patch_broker(*, consumers: int = 1, messages: int = 0):
+    connection = MagicMock()
+    declaration = connection.channel.return_value.queue_declare.return_value
+    declaration.method.consumer_count = consumers
+    declaration.method.message_count = messages
+    return patch(
+        "core.infrastructure.runtime.worker.queue_broker._connect", return_value=connection
+    )
 
 
 def _queue_delivery_summary(bl):
@@ -206,14 +214,10 @@ def test_workflow_knowledge_sync_rejects_an_unreadable_attempt_timestamp() -> No
 
 def test_compute_readiness_reports_ready_when_checks_pass() -> None:
     bl = _build_bl()
-    fake_queue_module = types.ModuleType("core.infrastructure.runtime.worker.queue_broker")
-    fake_conn = MagicMock()
-    fake_queue_module._connect = MagicMock(return_value=fake_conn)
+    broker = _patch_broker(messages=5)
 
     with (
-        patch.dict(
-            sys.modules, {"core.infrastructure.runtime.worker.queue_broker": fake_queue_module}
-        ),
+        broker as connect,
         patch(
             "core.infrastructure.runtime.memory_preflight.validate_memory_preflight",
             return_value={"ok": True, "matrix": {}, "errors": []},
@@ -233,7 +237,14 @@ def test_compute_readiness_reports_ready_when_checks_pass() -> None:
     assert payload["checks"]["rabbitmq"]["state"] == "broker_available"
     assert payload["checks"]["worker_manager"]["worker_count"] == 1
     assert payload["checks"]["queue_delivery"]["state"] == "idle"
-    fake_conn.close.assert_called_once()
+    assert payload["ready_queue_depth"] == 5
+    connect.assert_called_once()
+    connection = connect.return_value
+    connection.channel.assert_called_once_with()
+    connection.channel.return_value.queue_declare.assert_called_once_with(
+        queue="platform.projects.ready", durable=True, passive=True
+    )
+    connection.close.assert_called_once_with()
 
 
 def test_compute_readiness_fails_closed_when_guardrail_ownership_migration_is_missing() -> None:
@@ -241,13 +252,9 @@ def test_compute_readiness_fails_closed_when_guardrail_ownership_migration_is_mi
     bl._column_exists.side_effect = lambda table, column: (
         not (table == "registry_guardrails" and column == "account_id")
     )
-    fake_queue_module = types.ModuleType("core.infrastructure.runtime.worker.queue_broker")
-    fake_queue_module._connect = MagicMock(return_value=MagicMock())
 
     with (
-        patch.dict(
-            sys.modules, {"core.infrastructure.runtime.worker.queue_broker": fake_queue_module}
-        ),
+        _patch_broker(),
         patch(
             "core.infrastructure.runtime.memory_preflight.validate_memory_preflight",
             return_value={"ok": True, "matrix": {}, "errors": []},
@@ -271,13 +278,9 @@ def test_compute_readiness_fails_closed_when_guardrail_ownership_migration_is_mi
 
 def test_compute_readiness_requires_workers_when_flag_enabled() -> None:
     bl = _build_bl(worker_ids=[])
-    fake_queue_module = types.ModuleType("core.infrastructure.runtime.worker.queue_broker")
-    fake_queue_module._connect = MagicMock(return_value=MagicMock())
 
     with (
-        patch.dict(
-            sys.modules, {"core.infrastructure.runtime.worker.queue_broker": fake_queue_module}
-        ),
+        _patch_broker(consumers=0),
         patch(
             "core.infrastructure.runtime.memory_preflight.validate_memory_preflight",
             return_value={"ok": True, "matrix": {}, "errors": []},
@@ -300,13 +303,9 @@ def test_compute_readiness_requires_workers_when_flag_enabled() -> None:
 
 def test_compute_readiness_accepts_intentionally_lifecycle_paused_worker() -> None:
     bl = _build_bl(worker_ids=[])
-    fake_queue_module = types.ModuleType("core.infrastructure.runtime.worker.queue_broker")
-    fake_queue_module._connect = MagicMock(return_value=MagicMock())
 
     with (
-        patch.dict(
-            sys.modules, {"core.infrastructure.runtime.worker.queue_broker": fake_queue_module}
-        ),
+        _patch_broker(consumers=0),
         patch(
             "core.infrastructure.runtime.memory_preflight.validate_memory_preflight",
             return_value={"ok": True, "matrix": {}, "errors": []},
@@ -461,13 +460,9 @@ def test_worker_identity_does_not_fail_merely_because_the_observation_is_old() -
 
 def test_compute_readiness_fails_when_stuck_jobs_exceed_limit() -> None:
     bl = _build_bl()
-    fake_queue_module = types.ModuleType("core.infrastructure.runtime.worker.queue_broker")
-    fake_queue_module._connect = MagicMock(return_value=MagicMock())
 
     with (
-        patch.dict(
-            sys.modules, {"core.infrastructure.runtime.worker.queue_broker": fake_queue_module}
-        ),
+        _patch_broker(),
         patch(
             "core.infrastructure.runtime.memory_preflight.validate_memory_preflight",
             return_value={"ok": True, "matrix": {}, "errors": []},
@@ -488,13 +483,9 @@ def test_compute_readiness_fails_when_stuck_jobs_exceed_limit() -> None:
 
 def test_compute_readiness_uses_lightweight_queue_delivery_counts() -> None:
     bl = _build_bl()
-    fake_queue_module = types.ModuleType("core.infrastructure.runtime.worker.queue_broker")
-    fake_queue_module._connect = MagicMock(return_value=MagicMock())
 
     with (
-        patch.dict(
-            sys.modules, {"core.infrastructure.runtime.worker.queue_broker": fake_queue_module}
-        ),
+        _patch_broker(),
         patch(
             "core.infrastructure.runtime.memory_preflight.validate_memory_preflight",
             return_value={"ok": True, "matrix": {}, "errors": []},
@@ -598,13 +589,9 @@ def test_stuck_jobs_readiness_detects_stale_jobs_without_reaping_subprocesses(mo
 
 def test_compute_readiness_passes_scoped_workflow_knowledge_preflight() -> None:
     bl = _build_bl()
-    fake_queue_module = types.ModuleType("core.infrastructure.runtime.worker.queue_broker")
-    fake_queue_module._connect = MagicMock(return_value=MagicMock())
 
     with (
-        patch.dict(
-            sys.modules, {"core.infrastructure.runtime.worker.queue_broker": fake_queue_module}
-        ),
+        _patch_broker(),
         patch(
             "core.infrastructure.runtime.memory_preflight.validate_memory_preflight",
             return_value={
@@ -644,13 +631,9 @@ def test_compute_readiness_passes_scoped_workflow_knowledge_preflight() -> None:
 
 def test_compute_readiness_fails_closed_on_stale_lifecycle_recovery() -> None:
     bl = _build_bl()
-    fake_queue_module = types.ModuleType("core.infrastructure.runtime.worker.queue_broker")
-    fake_queue_module._connect = MagicMock(return_value=MagicMock())
 
     with (
-        patch.dict(
-            sys.modules, {"core.infrastructure.runtime.worker.queue_broker": fake_queue_module}
-        ),
+        _patch_broker(),
         patch(
             "core.infrastructure.runtime.memory_preflight.validate_memory_preflight",
             return_value={"ok": True, "matrix": {}, "errors": []},
@@ -718,13 +701,9 @@ def test_a_dead_security_capability_makes_the_platform_not_ready() -> None:
     the aggregate verdict.
     """
     bl = _build_bl(posture_last_success=None)
-    fake_queue_module = types.ModuleType("core.infrastructure.runtime.worker.queue_broker")
-    fake_queue_module._connect = MagicMock(return_value=MagicMock())
 
     with (
-        patch.dict(
-            sys.modules, {"core.infrastructure.runtime.worker.queue_broker": fake_queue_module}
-        ),
+        _patch_broker(),
         patch(
             "core.infrastructure.runtime.memory_preflight.validate_memory_preflight",
             return_value={"ok": True, "matrix": {}, "errors": []},
@@ -754,8 +733,6 @@ def test_an_ordinary_failed_job_does_not_unready_a_healthy_platform() -> None:
     platform cannot accept work.
     """
     bl = _build_bl()
-    fake_queue_module = types.ModuleType("core.infrastructure.runtime.worker.queue_broker")
-    fake_queue_module._connect = MagicMock(return_value=MagicMock())
 
     def _summary_with_failed_job(_bl):
         return queue_delivery_runtime_queries.build_queue_delivery_summary(
@@ -768,9 +745,7 @@ def test_an_ordinary_failed_job_does_not_unready_a_healthy_platform() -> None:
         )
 
     with (
-        patch.dict(
-            sys.modules, {"core.infrastructure.runtime.worker.queue_broker": fake_queue_module}
-        ),
+        _patch_broker(),
         patch(
             "core.infrastructure.runtime.memory_preflight.validate_memory_preflight",
             return_value={"ok": True, "matrix": {}, "errors": []},
@@ -792,8 +767,6 @@ def test_an_ordinary_failed_job_does_not_unready_a_healthy_platform() -> None:
 
 def test_an_undeliverable_historical_job_remains_attention_without_unreadiness() -> None:
     bl = _build_bl()
-    fake_queue_module = types.ModuleType("core.infrastructure.runtime.worker.queue_broker")
-    fake_queue_module._connect = MagicMock(return_value=MagicMock())
 
     def _summary_with_dead_letter(_bl):
         return queue_delivery_runtime_queries.build_queue_delivery_summary(
@@ -806,9 +779,7 @@ def test_an_undeliverable_historical_job_remains_attention_without_unreadiness()
         )
 
     with (
-        patch.dict(
-            sys.modules, {"core.infrastructure.runtime.worker.queue_broker": fake_queue_module}
-        ),
+        _patch_broker(),
         patch(
             "core.infrastructure.runtime.memory_preflight.validate_memory_preflight",
             return_value={"ok": True, "matrix": {}, "errors": []},

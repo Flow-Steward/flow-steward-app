@@ -71,7 +71,7 @@ export function useJobExecutionSnapshot(
     if (
       !active || definitionQuery.isError || !definition?.available || !definition.workflow_id
       || !Number.isInteger(definition.revision) || Number(definition.revision) <= 0
-      || !history?.length || definition.job_id !== jobId || history.some((page) => page.job_id !== jobId)
+      || !history?.length || definition.job_id !== jobId || history.some((page) => page.job_id !== jobId || page.history_partial)
     ) return null;
     const sourceSteps = history.flatMap((page) => page.steps || []).flatMap((step) => {
       const alias = text(step.workflow_step_id), stepId = text(step.step_id);

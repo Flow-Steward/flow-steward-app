@@ -51,22 +51,44 @@ class JobQueryServiceQueueMixin:
             # not. Fail loudly instead (AUDIT-038 symptom d).
             logger.warning("list_awaiting_approval_jobs failed: %s", exc)
             raise ServiceUnavailableError("Approvals queue unavailable") from exc
+        return self._approval_rows(bl, resolved, jobs)
+
+    def _approval_rows(
+        self, bl: Any, scope: ScopeContext, jobs: list[dict]
+    ) -> list[AwaitingApprovalJobView]:
         rows = [
             self._serialize_awaiting_approval_job_row(dict(job))
             for job in (jobs or [])
-            if isinstance(job, dict) and job_row_in_scope(resolved, job)
+            if isinstance(job, dict) and job_row_in_scope(scope, job)
         ]
         roots = _review_roots(bl, [str(row.get("id") or "") for row in rows])
         for row in rows:
             root = roots.get(str(row.get("id") or ""))
-            # A chain stays inside one project; anything else is its own root.
-            if root and str(root.get("root_project_id") or "") == str(row.get("project_id") or ""):
+            root_workflow = str(root.get("root_workflow") or "") if root else ""
+            # Open a parent only within the caller's project and workflow boundaries.
+            if (
+                root
+                and str(root.get("root_project_id") or "") == str(row.get("project_id") or "")
+                and (not scope.workflow_id or root_workflow == scope.workflow_id)
+                and (not scope.allowed_workflow_ids or root_workflow in scope.allowed_workflow_ids)
+            ):
                 row["root_job_id"] = str(root.get("root_job_id") or "") or row.get("id")
                 row["root_workflow"] = root.get("root_workflow") or row.get("selected_workflow")
             else:
                 row["root_job_id"] = row.get("id")
                 row["root_workflow"] = row.get("selected_workflow")
         return [AwaitingApprovalJobView.model_validate(row) for row in rows]
+
+    def count_awaiting_approval_jobs(self, *, scope: ScopeContext | None = None) -> int:
+        resolved = self._scope(scope)
+        bl = self._get_logger()
+        if not bl:
+            raise ServiceUnavailableError(DATABASE_NOT_CONFIGURED_MESSAGE)
+        try:
+            return bl.count_awaiting_approval_jobs(scope=resolved)
+        except Exception as exc:
+            logger.warning("count_awaiting_approval_jobs failed: %s", exc)
+            raise ServiceUnavailableError("Approvals queue unavailable") from exc
 
     def page_awaiting_approval_jobs(
         self,
@@ -75,17 +97,22 @@ class JobQueryServiceQueueMixin:
         per_page: int = 25,
         scope: ScopeContext | None = None,
     ) -> AwaitingApprovalJobsPageView:
-        """One bounded page of the scoped approvals queue, newest first, with its total.
-
-        The page is cut from the queue after the scope filter, so ``total`` and
-        ``has_more`` describe exactly what this caller may decide.
-        """
+        """Fetch one page and its scoped total before enriching the visible rows."""
+        resolved = self._scope(scope)
+        bl = self._get_logger()
+        if not bl:
+            raise ServiceUnavailableError(DATABASE_NOT_CONFIGURED_MESSAGE)
         normalized_page, normalized_per_page, offset = job_page_window(
             page=page, per_page=per_page or 25, offset=0, cap=_APPROVALS_PAGE_MAX
         )
-        jobs = self.list_awaiting_approval_jobs(scope=scope)
-        total = len(jobs)
-        page_jobs = jobs[offset : offset + normalized_per_page]
+        try:
+            jobs, total = bl.page_awaiting_approval_jobs(
+                scope=resolved, limit=normalized_per_page, offset=offset
+            )
+        except Exception as exc:
+            logger.warning("page_awaiting_approval_jobs failed: %s", exc)
+            raise ServiceUnavailableError("Approvals queue unavailable") from exc
+        page_jobs = self._approval_rows(bl, resolved, jobs)
         return AwaitingApprovalJobsPageView(
             jobs=page_jobs,
             total=total,

@@ -4,6 +4,7 @@ import contextlib
 import json
 import logging
 import time
+from dataclasses import dataclass
 from typing import Any
 
 from core.infrastructure.config.rabbitmq_transport import build_rabbitmq_parameters
@@ -307,22 +308,55 @@ def get_ready_queue_consumer_count(amqp_url: str | None = None) -> int:
         return -1
 
 
+def _inspect_ready_queue(conn: Any) -> dict[str, Any]:
+    channel = conn.channel()
+    try:
+        ready = channel.queue_declare(queue=_READY_QUEUE, durable=True, passive=True)
+    except Exception as exc:
+        if not _is_missing_queue_error(exc):
+            raise
+        return {"messages": 0, "consumers": 0, "declared": False}
+    return {
+        "messages": int(ready.method.message_count),
+        "consumers": int(getattr(ready.method, "consumer_count", 0) or 0),
+    }
+
+
+@dataclass(frozen=True)
+class ReadyQueueObservation:
+    broker_available: bool
+    consumer_count: int = -1
+    message_count: int = -1
+    broker_error: str = ""
+
+
+def observe_ready_queue() -> ReadyQueueObservation:
+    """Observe transport and ready-queue counts with one live AMQP connection."""
+    try:
+        conn = _connect(retries=1, delay=0.0)
+    except Exception as exc:
+        return ReadyQueueObservation(broker_available=False, broker_error=str(exc))
+    try:
+        queue = _inspect_ready_queue(conn)
+        return ReadyQueueObservation(
+            broker_available=True,
+            consumer_count=queue["consumers"],
+            message_count=queue["messages"],
+        )
+    except Exception as exc:
+        logger.debug("Ready queue inspection failed: %s", exc)
+        return ReadyQueueObservation(broker_available=True)
+    finally:
+        with contextlib.suppress(Exception):
+            conn.close()
+
+
 def get_broker_facts(amqp_url: str | None = None) -> dict[str, Any]:
     """Return the broker's product, version and the ready queue it holds right now."""
     conn = _connect(amqp_url, retries=1, delay=0.0)
     try:
         properties = dict(getattr(conn._impl, "server_properties", None) or {})
-        ch = conn.channel()
-        try:
-            ready = ch.queue_declare(queue=_READY_QUEUE, durable=True, passive=True)
-            ready_queue: dict[str, Any] = {
-                "messages": int(ready.method.message_count),
-                "consumers": int(getattr(ready.method, "consumer_count", 0) or 0),
-            }
-        except Exception as e:
-            if not _is_missing_queue_error(e):
-                raise
-            ready_queue = {"messages": 0, "consumers": 0, "declared": False}
+        ready_queue = _inspect_ready_queue(conn)
     finally:
         conn.close()
 

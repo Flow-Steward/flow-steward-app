@@ -15,7 +15,11 @@ from unittest.mock import MagicMock
 import pytest
 
 from core.application.auth.config import DEFAULT_TENANT_ID
-from core.application.management.errors import ServiceNotFoundError, ServiceValidationError
+from core.application.management.errors import (
+    ServiceConflictError,
+    ServiceNotFoundError,
+    ServiceValidationError,
+)
 from core.application.management.query_services_approval import ApprovalQueryService
 from core.application.management.scope import ScopeContext
 from core.application.registry.workflow_operator_form import JOB_STATUS_OPTIONS
@@ -305,6 +309,29 @@ def test_a_deep_review_is_decided_on_the_job_that_holds_it():
     assert gate["review"]["values"] == {"total": 31.85, "confidence": 0.62}
 
 
+def test_approval_without_a_thread_is_a_conflict():
+    rows = _jobs()
+    rows["c"].pop("thread_id")
+
+    with pytest.raises(ServiceConflictError) as error:
+        _approvals(rows).get_current_gate("c", scope=_person())
+
+    assert error.value.payload["code"] == "approval_gate_unavailable"
+
+
+def test_operator_keeps_waiting_status_when_the_approval_gate_is_missing():
+    rows = _jobs()
+    rows["c"].pop("thread_id")
+
+    view = _approvals(rows).get_review("a", scope=_person(), can_decide=True).dump()
+
+    assert view["waiting"] is True
+    assert view["gate_unavailable"] is True
+    assert view["review_job_id"] is None
+    assert view["access"] is None
+    assert view["gate"] is None
+
+
 def test_a_section_reads_only_its_own_jobs_and_their_deep_reviews():
     service = _approvals()
 
@@ -343,6 +370,7 @@ def test_without_read_on_the_child_no_fields_values_files_or_job_id_leave_the_se
         "review_job_id": None,
         "access": "none",
         "gate": None,
+        "gate_unavailable": False,
         # The section's own job is readable: what it submitted, nothing of the child.
         "job_values": {
             "status": "awaiting_child",

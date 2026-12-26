@@ -269,6 +269,15 @@ def create_api_jobs_router(
             return api_error_response(e)
         return payload.dump()
 
+    @router.get("/api/jobs/awaiting-approval/count", response_model=dict[str, int])
+    def api_jobs_awaiting_approval_count(request: Request) -> JSONResponse:
+        """Count approvals visible to the caller without resolving individual jobs."""
+        try:
+            total = job_query_service().count_awaiting_approval_jobs(scope=request_scope(request))
+            return JSONResponse({"total": total})
+        except ServiceError as exc:
+            return service_error_response(exc)
+
     @router.get("/api/jobs/awaiting-approval")
     def api_jobs_awaiting_approval(
         request: Request,

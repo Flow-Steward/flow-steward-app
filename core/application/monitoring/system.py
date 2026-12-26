@@ -71,6 +71,7 @@ def build_monitoring_meta(
     get_ready_queue_depth,
     local_auth_enabled,
     external_auth_enabled,
+    ready_queue_depth: int | None = None,
 ) -> dict[str, Any]:
     from core.application.jobs.queue_delivery_queries import (
         build_queue_delivery_summary,
@@ -86,7 +87,9 @@ def build_monitoring_meta(
         "external_auth_enabled": external_auth_enabled(),
     }
     try:
-        meta["ready_queue_depth"] = int(get_ready_queue_depth())
+        meta["ready_queue_depth"] = (
+            ready_queue_depth if ready_queue_depth is not None else int(get_ready_queue_depth())
+        )
     except Exception:
         logger.exception("Ready queue depth query failed")
         meta["ready_queue_depth_error"] = "Ready queue depth is unavailable"

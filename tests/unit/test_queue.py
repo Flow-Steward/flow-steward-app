@@ -1840,6 +1840,42 @@ class TestDedicatedProjectConsumer:
 
 
 class TestQueueDepthLookups:
+    @pytest.mark.parametrize(("reply_code", "count"), [(404, 0), (403, -1)])
+    def test_ready_queue_observation_closes_the_connection_on_declare_error(
+        self, reply_code, count
+    ):
+        from core.infrastructure.runtime.worker.queue_broker import observe_ready_queue
+
+        error = RuntimeError("passive declaration was unsuccessful")
+        error.reply_code = reply_code
+        connection = MagicMock()
+        connection.channel.return_value.queue_declare.side_effect = error
+
+        with patch(
+            "core.infrastructure.runtime.worker.queue_broker._connect", return_value=connection
+        ):
+            observation = observe_ready_queue()
+
+        assert observation.broker_available is True
+        assert observation.consumer_count == count
+        assert observation.message_count == count
+        connection.close.assert_called_once_with()
+
+    def test_ready_queue_observation_reports_unavailable_broker_without_retrying(self):
+        from core.infrastructure.runtime.worker.queue_broker import observe_ready_queue
+
+        with patch(
+            "core.infrastructure.runtime.worker.queue_broker._connect",
+            side_effect=RuntimeError("broker unreachable"),
+        ) as connect:
+            observation = observe_ready_queue()
+
+        assert observation.broker_available is False
+        assert observation.consumer_count == -1
+        assert observation.message_count == -1
+        assert observation.broker_error == "broker unreachable"
+        connect.assert_called_once_with(retries=1, delay=0.0)
+
     def test_get_queue_depth_returns_zero_when_project_queue_is_not_declared(self):
         from core.infrastructure.runtime.worker.queue_broker import get_queue_depth
 

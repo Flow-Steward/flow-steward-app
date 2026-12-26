@@ -23,8 +23,11 @@ export type AppShellHeaderProps = {
   approvalJobs: AwaitingApprovalJob[];
   approvalLoaded: boolean;
   approvalLoading: boolean;
+  approvalPage: number;
+  approvalTotalPages: number;
   approvalsOpen: boolean;
   breadcrumbs: ShellBreadcrumb[];
+  onApprovalPageChange: (page: number) => void;
   onOpenApprovalJob: (job: AwaitingApprovalJob) => void;
   onOpenSearch: () => void;
   onRetryApprovals: () => void;
@@ -42,8 +45,11 @@ export function AppShellHeader({
   approvalJobs,
   approvalLoaded,
   approvalLoading,
+  approvalPage,
+  approvalTotalPages,
   approvalsOpen,
   breadcrumbs,
+  onApprovalPageChange,
   onOpenApprovalJob,
   onOpenSearch,
   onRetryApprovals,
@@ -172,6 +178,19 @@ export function AppShellHeader({
                 ) : null}
               </button>
             ))}
+            {approvalTotalPages > 1 ? (
+              <nav aria-label={t("react.shared.approval_pages", "Approval pages")} className="grid grid-cols-[auto_1fr_auto] items-center gap-2 text-center">
+                <button disabled={approvalPage <= 1 || approvalLoading} onClick={() => onApprovalPageChange(approvalPage - 1)} type="button">
+                  {t("react.shared.previous_page", "Previous page")}
+                </button>
+                <span aria-live="polite">
+                  {t("react.shared.approval_page_position", "Page {page} of {total}", { page: approvalPage, total: approvalTotalPages })}
+                </span>
+                <button disabled={approvalPage >= approvalTotalPages || approvalLoading} onClick={() => onApprovalPageChange(approvalPage + 1)} type="button">
+                  {t("react.shared.next_page", "Next page")}
+                </button>
+              </nav>
+            ) : null}
           </dialog>
         ) : null}
       </div>

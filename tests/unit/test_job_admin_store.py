@@ -157,8 +157,13 @@ def test_stream_state_projects_only_small_fields_from_large_approval_job(audit_d
     assert "report" not in runtime["meta"]
     assert history == [{"approval_id": "prior"}]
 
+    assert state is not None
+    for field in ("account_id", "tenant_id", "workspace_id"):
+        assert state.pop(field)
     assert state == {
         "project_id": project_id,
+        "selected_workflow": None,
+        "progress_marker_id": None,
         "status": "awaiting_approval",
         "current_step_id": "review",
         "state_approval_id": "review-1",

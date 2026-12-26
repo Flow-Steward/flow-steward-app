@@ -129,6 +129,7 @@ describe("SettingsAccountPage", () => {
     expect(screen.getByRole("tab", { name: "Sign-in" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Personal tokens" })).toBeInTheDocument();
     expect(screen.queryByText("platform-grid")).not.toBeInTheDocument();
+    expect(mockedFetchPersonalTokensCollection).not.toHaveBeenCalled();
   });
 
   it("lists connected AI apps directly below the personal tokens", async () => {

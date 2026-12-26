@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useI18n } from "@/lib/i18n/useI18n";
+import { useAuth } from "@/lib/auth/useAuth";
 import { DsLoader } from "@/components/shared/ds-loader";
 import { useLoaderDelay } from "@/components/shared/use-loader-delay";
 import { fetchWorkflowLinkedProjects } from "@/pages/workflows/shared/project-context";
@@ -8,7 +9,9 @@ import { fetchProjectScheduledJobs } from "@/pages/projects/scheduled-jobs/api";
 /** Shares the Schedules drawer's authorized project selection and query cache. */
 export function CanvasScheduleSummary({ workflowId, projectHint = "" }: Readonly<{ workflowId: string; projectHint?: string }>) {
   const { t } = useI18n();
-  const projects = useQuery({ queryKey: ["workflows", workflowId, "schedule-projects"], queryFn: () => fetchWorkflowLinkedProjects(workflowId), enabled: Boolean(workflowId), retry: false });
+  const { session } = useAuth();
+  const actorKey = JSON.stringify([session?.user?.id || "", session?.user?.account_id || ""]);
+  const projects = useQuery({ queryKey: ["workflows", workflowId, "hook-projects", actorKey], queryFn: () => fetchWorkflowLinkedProjects(workflowId), enabled: Boolean(workflowId), retry: false, staleTime: 15_000 });
   const choices = projects.data || [];
   const project = choices.find((choice) => choice.id === projectHint) || (!projectHint && choices.length === 1 ? choices[0] : undefined);
   const projectId = project?.id || "";

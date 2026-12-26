@@ -156,7 +156,7 @@ async function renderShell(initialEntry = "/") {
     expect(requestedUrls).toEqual(
       expect.arrayContaining([
         "/api/workspaces",
-        "/api/jobs/awaiting-approval",
+        "/api/jobs/awaiting-approval/count",
         "/api/system/maintenance",
       ]),
     );
@@ -193,7 +193,7 @@ describe("AppShell", () => {
           });
         }
         if (url.startsWith("/api/jobs/awaiting-approval")) {
-          return new Response(JSON.stringify({ jobs: [] }), {
+          return new Response(JSON.stringify({ jobs: [], total: 0, total_pages: 1 }), {
             headers: { "content-type": "application/json" },
             status: 200,
           });
@@ -251,7 +251,7 @@ describe("AppShell", () => {
         pending.push(response);
         return response.promise;
       }
-      if (path === "/api/jobs/awaiting-approval") return json({ jobs: [] });
+      if (path === "/api/jobs/awaiting-approval/count") return json({ jobs: [], total: 0, total_pages: 1 });
       if (path === "/api/system/maintenance") return json({ status: "disabled", activated_at: null, owner_kind: null });
       throw new Error(`Unexpected request ${path}`);
     }));
@@ -338,8 +338,8 @@ describe("AppShell", () => {
       }] });
       if (path === "/api/v2/projects") return json({ projects: [], page: 1, per_page: 25, total: 0, total_pages: 1 });
       if (path === "/api/workflows") return json([]);
-      if (path === "/api/system/maintenance" || path === "/api/jobs/awaiting-approval") {
-        if (!polling) return json(path === "/api/system/maintenance" ? maintenance() : { jobs: [] });
+      if (path === "/api/system/maintenance" || path === "/api/jobs/awaiting-approval/count") {
+        if (!polling) return json(path === "/api/system/maintenance" ? maintenance() : { jobs: [], total: 0, total_pages: 1 });
         const response = createDeferred<Response>();
         init?.signal?.addEventListener("abort", () => response.reject(new DOMException("Aborted", "AbortError")), { once: true });
         pending.push({ path, response });
@@ -392,7 +392,7 @@ describe("AppShell", () => {
           for (const request of pending.splice(0)) {
             request.response.resolve(request.path === "/api/system/maintenance"
               ? json(maintenance(maintenanceStatus))
-              : json(approvalStatus === 200 ? { jobs } : { error: "Approvals temporarily unavailable" }, approvalStatus));
+              : json(approvalStatus === 200 ? { total: jobs.length } : { error: "Approvals temporarily unavailable" }, approvalStatus));
           }
           await vi.advanceTimersByTimeAsync(0);
         });
@@ -401,15 +401,15 @@ describe("AppShell", () => {
       polling = true;
       // Maintenance re-checks every five minutes; approvals refresh every 30 s.
       await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
-      expect(pending.map((request) => request.path)).toEqual(["/api/jobs/awaiting-approval"]);
+      expect(pending.map((request) => request.path)).toEqual(["/api/jobs/awaiting-approval/count"]);
       expectUninterrupted();
       await act(async () => { await vi.advanceTimersByTimeAsync(400); });
       expectUninterrupted();
       await user.keyboard(" at30"); draft += " at30";
       expectUninterrupted();
       await finishPolls();
-      await act(async () => { await vi.advanceTimersByTimeAsync(29_600); });
-      expect(pending.map((request) => request.path)).toEqual(["/api/jobs/awaiting-approval"]);
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+      expect(pending.map((request) => request.path)).toEqual(["/api/jobs/awaiting-approval/count"]);
       expectUninterrupted();
       await finishPolls(503);
       expectUninterrupted();
@@ -421,7 +421,7 @@ describe("AppShell", () => {
       expect(screen.getByText("Maintenance Mode is starting")).toBeInTheDocument();
       expect(screen.getByTestId("approval-badge")).toHaveTextContent("1");
       expectUninterrupted();
-      expect(requested.filter((path) => path === "/api/jobs/awaiting-approval")).toHaveLength(4);
+      expect(requested.filter((path) => path === "/api/jobs/awaiting-approval/count")).toHaveLength(4);
       expect(requested.filter((path) => path === "/api/system/maintenance")).toHaveLength(2);
       expect(fetchMock.mock.calls.every(([, init]) => !init?.method || init.method === "GET")).toBe(true);
     } finally {
@@ -541,7 +541,7 @@ describe("AppShell", () => {
       const fetchMock = vi.mocked(globalThis.fetch);
       const requestedUrls = fetchMock.mock.calls.map(([input]) => stringFromUnknownValue(input));
       expect(requestedUrls).toEqual(
-        expect.arrayContaining(["/api/jobs/awaiting-approval"]),
+        expect.arrayContaining(["/api/jobs/awaiting-approval/count"]),
       );
     });
 
@@ -579,7 +579,7 @@ describe("AppShell", () => {
         <MemoryRouter><AppShell>content</AppShell></MemoryRouter>
       </QueryClientProvider>,
     );
-    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith("/api/jobs/awaiting-approval", expect.anything()));
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith("/api/jobs/awaiting-approval/count", expect.anything()));
     if (role === "admin") {
       await waitFor(() => expect(screen.getByRole("link", { name: "Extensions, 2 updates available" })).toBeVisible());
       expect(screen.getByRole("link", { name: "Extensions, 2 updates available" })).toHaveAttribute("href", "/extensions");
@@ -606,13 +606,48 @@ describe("AppShell", () => {
     await waitFor(() => expect(screen.getByText("No approvals are waiting.")).toBeInTheDocument());
   });
 
+  it("fetches only the badge count until the drawer opens, then fetches each requested page", async () => {
+    mockAuthenticatedSession({ switchAccount: vi.fn(async () => undefined) });
+    const json = (payload: unknown) => new Response(JSON.stringify(payload), {
+      headers: { "content-type": "application/json" },
+    });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(stringFromUnknownValue(input), "http://localhost");
+      if (url.pathname === "/api/jobs/awaiting-approval/count") return json({ total: 26 });
+      if (url.pathname === "/api/jobs/awaiting-approval") {
+        const page = Number(url.searchParams.get("page"));
+        return json({
+          jobs: [{ id: String(page), display_summary: `Review from page ${page}` }],
+          page, total: 26, total_pages: 2,
+        });
+      }
+      return json({ workspaces: [] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await renderShell();
+
+    await waitFor(() => expect(screen.getByTestId("approval-badge")).toHaveTextContent("26"));
+    const pageRequests = () => fetchMock.mock.calls.map(([url]) => stringFromUnknownValue(url)).filter((url) => url.startsWith("/api/jobs/awaiting-approval?"));
+    expect(pageRequests()).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Open approvals, 26 waiting" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Review from page 1" })).toBeVisible());
+    expect(pageRequests()).toEqual(["/api/jobs/awaiting-approval?page=1&per_page=25"]);
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Review from page 2" })).toBeVisible());
+    expect(pageRequests()).toEqual([
+      "/api/jobs/awaiting-approval?page=1&per_page=25",
+      "/api/jobs/awaiting-approval?page=2&per_page=25",
+    ]);
+    expect(screen.getByTestId("approval-badge")).toHaveTextContent("26");
+  });
+
   it("keeps approval queue failures visible and reloads the queue on retry", async () => {
     mockAuthenticatedSession({ switchAccount: vi.fn(async () => undefined) });
     let approvalsAvailable = false;
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       if (stringFromUnknownValue(input).startsWith("/api/jobs/awaiting-approval")) {
         return new Response(JSON.stringify(approvalsAvailable
-          ? { jobs: [{ id: "42", display_summary: "Review deployment" }] }
+          ? { jobs: [{ id: "42", display_summary: "Review deployment" }], total: 1, total_pages: 1 }
           : { detail: "Approval queue unavailable" }), {
           status: approvalsAvailable ? 200 : 503,
           headers: { "content-type": "application/json" },
@@ -1000,7 +1035,7 @@ describe("AppShell", () => {
         );
       }
       if (url.startsWith("/api/jobs/awaiting-approval")) {
-        return new Response(JSON.stringify({ jobs: [] }), {
+        return new Response(JSON.stringify({ jobs: [], total: 0, total_pages: 1 }), {
           status: 200,
           headers: { "content-type": "application/json" },
         });
@@ -1052,7 +1087,7 @@ describe("AppShell", () => {
           );
         }
         if (url.startsWith("/api/jobs/awaiting-approval")) {
-          return new Response(JSON.stringify({ jobs: [] }), {
+          return new Response(JSON.stringify({ jobs: [], total: 0, total_pages: 1 }), {
             status: 200,
             headers: { "content-type": "application/json" },
           });
@@ -1099,7 +1134,7 @@ describe("AppShell", () => {
           throw new Error("newest failure");
         }
         if (url.startsWith("/api/jobs/awaiting-approval")) {
-          return new Response(JSON.stringify({ jobs: [] }), {
+          return new Response(JSON.stringify({ jobs: [], total: 0, total_pages: 1 }), {
             status: 200,
             headers: { "content-type": "application/json" },
           });
@@ -1152,7 +1187,7 @@ describe("AppShell", () => {
         const url = stringFromUnknownValue(input);
         if (url.startsWith("/api/workspaces")) return adminWorkspaceRequest.promise;
         if (url.startsWith("/api/jobs/awaiting-approval")) {
-          return new Response(JSON.stringify({ jobs: [] }), {
+          return new Response(JSON.stringify({ jobs: [], total: 0, total_pages: 1 }), {
             status: 200,
             headers: { "content-type": "application/json" },
           });
@@ -1342,7 +1377,7 @@ describe("AppShell", () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = stringFromUnknownValue(input);
       if (url.startsWith("/api/jobs/awaiting-approval")) {
-        return new Response(JSON.stringify({ jobs: approvalJobs }), {
+        return new Response(JSON.stringify({ jobs: approvalJobs, total: approvalJobs.length, total_pages: 1 }), {
           status: 200,
           headers: { "content-type": "application/json" },
         });
@@ -1357,7 +1392,7 @@ describe("AppShell", () => {
     await renderShell();
 
     await waitFor(() => {
-      expect(fetchMock.mock.calls.some(([input]) => stringFromUnknownValue(input) === "/api/jobs/awaiting-approval")).toBe(
+      expect(fetchMock.mock.calls.some(([input]) => stringFromUnknownValue(input) === "/api/jobs/awaiting-approval/count")).toBe(
         true,
       );
     });
@@ -1367,6 +1402,7 @@ describe("AppShell", () => {
 
     await waitFor(() => {
       expect(FakeEventSource.instances[0]?.url).toBe("/api/events/stream");
+      expect(fetchMock).toHaveBeenCalledWith("/api/jobs/awaiting-approval?page=1&per_page=25", expect.anything());
     });
     const callsAfterInitialLoad = fetchMock.mock.calls.filter(([input]) =>
       stringFromUnknownValue(input).startsWith("/api/jobs/awaiting-approval"),
@@ -1445,7 +1481,7 @@ describe("AppShell", () => {
         );
       }
       if (url.startsWith("/api/jobs/awaiting-approval")) {
-        return new Response(JSON.stringify({ jobs: [] }), {
+        return new Response(JSON.stringify({ jobs: [], total: 0, total_pages: 1 }), {
           status: 200,
           headers: { "content-type": "application/json" },
         });

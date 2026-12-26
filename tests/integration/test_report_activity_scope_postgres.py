@@ -180,6 +180,33 @@ def test_scoped_fact_and_job_queries_use_canonical_uuid_columns(pg_conn, default
         row = next(row for row in pending if str(row["id"]) == str(job_id))
         assert job_row_in_scope(scope, row)
         assert not job_row_in_scope(denied, row)
+
+        older, other_workflow = uuid4(), uuid4()
+        with pg_conn.cursor() as cur:
+            cur.execute("UPDATE jobs SET started_at=%s WHERE id=%s", (stamp, job_id))
+            for pending_id, workflow in [(older, "release"), (other_workflow, "other")]:
+                cur.execute(
+                    "INSERT INTO jobs (id, project_id, account_id, task_id, selected_workflow, status, started_at) VALUES (%s, %s, %s, %s, %s, 'awaiting_approval', %s)",
+                    (
+                        pending_id,
+                        project_id,
+                        default_account,
+                        str(pending_id),
+                        workflow,
+                        stamp - timedelta(hours=1),
+                    ),
+                )
+        assert job_store.count_awaiting_approval_jobs(scope=scope) == 2
+        for offset, expected in [(0, [job_id]), (1, [older]), (2, [])]:
+            rows, total = job_store.page_awaiting_approval_jobs(scope=scope, limit=1, offset=offset)
+            assert [str(item["id"]) for item in rows] == [str(job_id) for job_id in expected]
+            assert total == 2
+        empty_scope = scope.model_copy(update={"allowed_project_ids": frozenset({str(uuid4())})})
+        assert job_store.count_awaiting_approval_jobs(scope=empty_scope) == 0
+        assert job_store.page_awaiting_approval_jobs(scope=empty_scope, limit=1, offset=0) == (
+            [],
+            0,
+        )
     finally:
         pg_conn.rollback()
 

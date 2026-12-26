@@ -208,6 +208,53 @@ class JobQueryServiceCoreMixin(JobQueryServiceStatusMixin):
         job = bl.get_job(job_id)
         if not job:
             raise ServiceNotFoundError("Job not found")
+        return bl, job, self._authorize_job_row(bl, job, scope, job_id=job_id)
+
+    def get_job_refresh_state(
+        self,
+        job_id: str,
+        *,
+        scope: ScopeContext | None = None,
+        project_id: str = "",
+        workflow_id: str = "",
+    ) -> dict[str, Any]:
+        """Get a small authorized version for a paused card without decoding its payload."""
+        from core.application.management.query_services_approval import job_in_section
+
+        bl = self._logger_or_raise()
+        row = bl.get_job_stream_state(job_id)
+        if not row:
+            raise ServiceNotFoundError("Job not found")
+        self._authorize_job_row(bl, row, scope, job_id=job_id)
+        if not job_in_section(row, project_id=project_id, workflow_id=workflow_id):
+            raise ServiceNotFoundError("Job not found")
+        status = str(row.get("status") or "")
+        marker = row.get("progress_marker_id")
+        gate_id = (
+            row.get("state_approval_id")
+            or row.get("wait_approval_id")
+            or row.get("projected_approval_id")
+        )
+        # Child reviews and legacy/uncommitted states still need a full refresh.
+        revision = None
+        if status == STATUS_AWAITING_APPROVAL and marker and gate_id:
+            revision = [
+                str(row.get(field) or "")
+                for field in (
+                    "progress_marker_id",
+                    "state_approval_id",
+                    "wait_approval_id",
+                    "projected_approval_id",
+                    "resume_revision",
+                    "current_step_id",
+                    "approval_history_size",
+                )
+            ]
+        return {"status": status, "approval_id": str(gate_id or ""), "revision": revision}
+
+    def _authorize_job_row(
+        self, bl: Any, job: dict[str, Any], scope: ScopeContext | None, *, job_id: str
+    ) -> ScopeContext:
         resolved_scope = self._scope(scope, project_id=job.get("project_id"))
         normalized_project_id = coerce_optional_project_id(job.get("project_id"))
         if normalized_project_id is not None:
@@ -236,7 +283,7 @@ class JobQueryServiceCoreMixin(JobQueryServiceStatusMixin):
         else:
             require_account_access(resolved_scope, job)
         require_workflow_access(resolved_scope, resolve_job_workflow_id(job))
-        return bl, job, resolved_scope
+        return resolved_scope
 
     @staticmethod
     def _json_obj(value: Any) -> Any:

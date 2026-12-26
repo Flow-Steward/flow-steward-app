@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -34,30 +33,17 @@ def _postgres_check(bl) -> dict[str, Any]:
     return {"ok": ok, "error": error}
 
 
-def _rabbitmq_check() -> dict[str, Any]:
-    ok = False
-    error = ""
-    state = "broker_unavailable"
-    status_label = "Broker unavailable"
-    status_message = "RabbitMQ transport is unavailable."
-    try:
-        from core.infrastructure.runtime.worker.queue_broker import _connect as mq_connect
-
-        conn = mq_connect(retries=1, delay=0.1)
-        ok = True
-        state = "broker_available"
-        status_label = "Broker available"
-        status_message = "RabbitMQ transport is available."
-        with suppress(Exception):
-            conn.close()
-    except Exception as exc:
-        error = str(exc)
+def _rabbitmq_check(*, available: bool, error: str) -> dict[str, Any]:
     return {
-        "ok": ok,
+        "ok": available,
         "error": error,
-        "state": state,
-        "status_label": status_label,
-        "status_message": status_message,
+        "state": "broker_available" if available else "broker_unavailable",
+        "status_label": "Broker available" if available else "Broker unavailable",
+        "status_message": (
+            "RabbitMQ transport is available."
+            if available
+            else "RabbitMQ transport is unavailable."
+        ),
     }
 
 
@@ -877,6 +863,8 @@ def compute_readiness(
     workflow_knowledge_project_id: str | None = None,
     workflow_knowledge_catalog_digest: str = "",
 ) -> dict[str, Any]:
+    from core.infrastructure.runtime.worker.queue_broker import observe_ready_queue
+
     _ = config
     checks: dict[str, dict[str, Any]] = {}
     ready = True
@@ -913,7 +901,10 @@ def compute_readiness(
     }
     ready = ready and bool(checks["guardrail_ownership_schema"]["ok"])
 
-    checks["rabbitmq"] = _rabbitmq_check()
+    ready_queue = observe_ready_queue()
+    checks["rabbitmq"] = _rabbitmq_check(
+        available=ready_queue.broker_available, error=ready_queue.broker_error
+    )
     ready = ready and bool(checks["rabbitmq"]["ok"])
 
     try:
@@ -941,6 +932,7 @@ def compute_readiness(
     checks["worker_manager"] = _worker_manager_check(
         bl,
         env_flag_fn=env_flag_fn,
+        worker_consumer_count_fn=lambda: ready_queue.consumer_count,
         lifecycle_pause_active_fn=lifecycle_pause_active_fn,
     )
     ready = ready and bool(checks["worker_manager"]["ok"])
@@ -976,4 +968,4 @@ def compute_readiness(
     checks["graph_catalog"] = _graph_catalog_check(bl)
     ready = ready and bool(checks["graph_catalog"]["ok"])
 
-    return {"ready": ready, "checks": checks}
+    return {"ready": ready, "checks": checks, "ready_queue_depth": ready_queue.message_count}
