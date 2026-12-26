@@ -589,6 +589,65 @@ it("opens the selected approval workspace from Review request without submitting
   noAuthoringWrite();
 });
 
+it("polls only the approval identity while paused and refreshes history on demand or a change", async () => {
+  const fixture = installFixture();
+  const jobId = "run-latest";
+  const detail = fixture.details.get(jobId)!;
+  const setApproval = (approvalId: string) => {
+    const gate = { approval_id: approvalId, job_id: jobId, gate_kind: "approval", step_id: "plan",
+      step_execution_id: `${jobId}-plan`, thread_id: `thread-${jobId}`, message: approvalId };
+    fixture.details.set(jobId, { ...detail, status: "awaiting_approval", job: { ...detail.job, status: "awaiting_approval" },
+      lifecycle: { status: { code: "awaiting_approval", terminal: false }, approval: { state: "awaiting_approval", gate } } });
+    fixture.responses.set(`${jobId}/approval`, { job_id: jobId, approval_id: approvalId, payload: gate });
+    fixture.responses.set(`${jobId}/refresh-state`, { status: "awaiting_approval", approval_id: approvalId, revision: null });
+  };
+  setApproval("gate-first");
+  fixture.responses.set(`${jobId}/execution-steps`, { job_id: jobId, run_terminal: false, child_invocations: [],
+    steps: [{ step_id: "plan", step_execution_id: `${jobId}-plan`, status: "awaiting_approval" }],
+    page: { has_more: false, next_cursor: "" } });
+  const count = (suffix: string) => fetchSpy.mock.calls.filter(([url]) =>
+    new URL(String(url), "http://localhost").pathname.endsWith(`/jobs/${jobId}/${suffix}`)).length;
+  const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  vi.useFakeTimers();
+  const view = renderPage({ surface: "builder", initialEntry: entry });
+  try {
+    await advance(250);
+    expect(screen.getByTestId("workflow-approval-decision")).toHaveTextContent("gate-first");
+    const initial = { history: count("execution-steps"), approval: count("approval"), detail: fixture.detailReads.length };
+    expect(initial.history).toBeGreaterThan(0);
+    expect(count("refresh-state")).toBe(1);
+    await advance(10_000);
+    expect(count("refresh-state")).toBe(3);
+    expect(count("execution-steps")).toBe(initial.history);
+    expect(count("approval")).toBe(initial.approval);
+    expect(fixture.detailReads).toHaveLength(initial.detail);
+
+    fireEvent.click(within(screen.getByTestId("workflow-run-bar")).getByRole("button", { name: "Results" }));
+    await advance(250);
+    expect(screen.getByTestId("workflow-test-run-results")).toHaveAttribute("data-job-id", jobId);
+    expect(count("execution-steps")).toBe(initial.history + 1);
+    await advance(5_000);
+    expect(count("execution-steps")).toBe(initial.history + 1);
+
+    setApproval("gate-second");
+    await advance(5_000);
+    expect(screen.getByTestId("workflow-test-run-results")).toHaveTextContent("gate-second");
+    expect(count("execution-steps")).toBe(initial.history + 2);
+
+    fixture.details.set(jobId, { ...detail, status: "in_progress", job: { ...detail.job, status: "in_progress" } });
+    fixture.responses.set(`${jobId}/refresh-state`, { status: "in_progress", approval_id: "", revision: null });
+    await advance(5_000);
+    expect(screen.getByTestId("workflow-run-bar")).not.toHaveTextContent("Waiting for your decision");
+    expect(count("execution-steps")).toBeGreaterThan(initial.history + 2);
+    await advance(3_000);
+    expect(count("execution-steps")).toBeGreaterThan(initial.history + 3);
+    noAuthoringWrite();
+  } finally {
+    view.unmount();
+    vi.useRealTimers();
+  }
+});
+
 it.each([4, 5])("opens a failed occurrence in the archive for rev %s unless the live editor matches", async (revision) => {
   const fixture = installFixture();
   const detail = fixture.details.get("run-latest")!;

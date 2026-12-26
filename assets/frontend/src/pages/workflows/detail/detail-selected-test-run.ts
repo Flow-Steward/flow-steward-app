@@ -7,6 +7,7 @@ import type { JobExecutionSnapshot } from "@/pages/jobs/detail/api";
 import { verifiesJobDetailOwner as verifiesDetail } from "@/pages/jobs/detail/job-detail-owner";
 import { useJobDetailQuery } from "@/pages/jobs/detail/use-job-detail-query";
 import { useJobExecutionSnapshot } from "@/pages/jobs/detail/job-execution-snapshot";
+import { usePausedJobRefresh } from "@/pages/jobs/detail/use-paused-job-refresh";
 import { buildCanonicalJobDetailView, detailIsTerminal } from "@/pages/jobs/detail/job-detail-view-model";
 import type { WorkflowTestRunResult } from "@/pages/workflows/shared/simulate-api";
 
@@ -21,6 +22,8 @@ type Options = {
   owner: TestRunOwner;
   /** Existing workflow-only storage pointer: a candidate, not verified owner authority. */
   restoredJobId?: string;
+  /** The launch controller already observes this run through its compact status endpoint. */
+  statusObservedJobId?: string;
   resultsOwnsObservation: boolean;
   confirmReadOnlyNavigation: (isCurrent: () => boolean) => Promise<boolean>;
   /** Existing drawer guard must check this predicate after confirmation, before setters. */
@@ -80,9 +83,29 @@ export function useSelectedWorkflowTestRun(options: Options) {
   }, [historyQuery.data, owner, ready, state.scopeEpoch, state.ackEpoch]);
   const serverLatest = history[0] ?? null;
   const candidate = ready ? state.selection : null;
-  const detailQuery = useJobDetailQuery(candidate?.jobId || "", ready && !resultsOwnsObservation);
+  const detailQuery = useJobDetailQuery(candidate?.jobId || "", ready && !resultsOwnsObservation, true);
   const verifiedDetail = candidate && verifiesDetail(detailQuery.data, candidate.jobId, owner) ? detailQuery.data : null;
   const canonical = verifiedDetail ? buildCanonicalJobDetailView({ detail: verifiedDetail, detailEntity: record(verifiedDetail), runtimeEntity: record(verifiedDetail.runtime) }) : null;
+  const statusCode = canonical?.statusCode ?? null;
+  const pausedOnApproval = statusCode === "awaiting_approval" && !canonical?.isTerminal;
+  const gate = record(record(canonical?.lifecycle.approval).gate);
+  // The selected run owns a gate only if its available sources agree.
+  const approvalIds = pausedOnApproval ? [text(gate.approval_id), text(record(verifiedDetail?.approval_gate).approval_id),
+    text(canonical?.sections.reviewWorkspace.approval_id), text(record(record(verifiedDetail?.workflow_run).approval).approval_id)].filter(Boolean) : [];
+  const approvalId = new Set(approvalIds).size === 1 ? approvalIds[0] : "";
+  const observedJobId = verifiedDetail ? candidate?.jobId || "" : "";
+  const refreshPausedDetail = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.jobDetail(observedJobId), exact: true });
+  }, [observedJobId, queryClient]);
+  usePausedJobRefresh({
+    jobId: observedJobId,
+    projectId,
+    workflowId,
+    enabled: pausedOnApproval && !resultsOwnsObservation && observedJobId !== options.statusObservedJobId,
+    approvalIdentityOnly: true,
+    approvalId,
+    refresh: refreshPausedDetail,
+  });
   const initialCandidate = candidate?.origin === "restored" || candidate?.origin === "initial";
   // Entry hints become visible only after canonical active execution verification.
   // ACK and explicitly selected Results retain their original lifecycle behavior.
@@ -98,7 +121,8 @@ export function useSelectedWorkflowTestRun(options: Options) {
     ? { workflowId, projectId, editorRevision, jobId: selected.jobId, generation: state.generation } : null,
   [workflowId, projectId, editorRevision, ready, selected, state.generation]);
   const [snapshotEntry, setSnapshotEntry] = useState<{ proof: SelectedTestRunProof; snapshot: JobExecutionSnapshot | null } | null>(null);
-  const observation = useJobExecutionSnapshot(candidate?.jobId || "", Boolean(verifiedDetail) && !resultsOwnsObservation, verifiedDetail ? owner.projectId : undefined);
+  const observation = useJobExecutionSnapshot(observedJobId, Boolean(verifiedDetail) && !resultsOwnsObservation,
+    verifiedDetail ? projectId : undefined, true, !pausedOnApproval);
   useLayoutEffect(() => {
     // ACK refresh hides the old epoch's rows before its replacement arrives.
     // Retain witnessed identities only within this committed workflow/project scope.
@@ -133,10 +157,21 @@ export function useSelectedWorkflowTestRun(options: Options) {
   // finished, read the detail again instead of showing a stale running status.
   const executionTerminal = Boolean(observation.snapshot?.terminal);
   const detailTerminal = Boolean(verifiedDetail && detailIsTerminal(record(verifiedDetail), verifiedDetail));
-  const observedJobId = verifiedDetail ? candidate?.jobId || "" : "";
   useEffect(() => {
     if (observedJobId && executionTerminal && !detailTerminal) void queryClient.invalidateQueries({ queryKey: queryKeys.jobDetail(observedJobId) });
   }, [detailTerminal, executionTerminal, observedJobId, queryClient]);
+  const previousHistoryState = useRef<{ jobId: string; status: string | null; approvalId: string } | null>(null);
+  const historyBehind = detailTerminal && Boolean(observation.snapshot) && !executionTerminal;
+  useEffect(() => {
+    const previous = previousHistoryState.current;
+    previousHistoryState.current = { jobId: observedJobId, status: statusCode, approvalId };
+    const approvalChanged = previous?.jobId === observedJobId &&
+      (previous.status === "awaiting_approval" || pausedOnApproval) &&
+      (previous.status !== statusCode || previous.approvalId !== approvalId);
+    if (observedJobId && !resultsOwnsObservation && (approvalChanged || historyBehind)) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.jobExecutionSteps(observedJobId, ""), exact: true });
+    }
+  }, [approvalId, historyBehind, observedJobId, pausedOnApproval, queryClient, resultsOwnsObservation, statusCode]);
   useEffect(() => {
     if (!ready || state.ackEpoch === 0) return;
     let current = true;
@@ -229,7 +264,7 @@ export function useSelectedWorkflowTestRun(options: Options) {
     acknowledgedJobId: ready ? state.acknowledgedJobId : "", serverLatest, history,
     verifiedDetail, detailQuery, historyPending: ready && (historyQuery.isPending || historyQuery.isFetching),
     historyError: ready ? historyQuery.error : null, snapshot, markEligible,
-    statusCode: canonical?.statusCode ?? null, durationMs,
+    statusCode, approvalId, durationMs,
     captureSubmissionOwner, acceptAcknowledgement, requestSelectHistory, requestBackToLatest, requestOpenResults,
     captureSelection, isCurrent, acceptSnapshot, requestClearMarks,
   };

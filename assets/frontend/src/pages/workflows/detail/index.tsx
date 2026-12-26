@@ -118,9 +118,12 @@ function WorkflowDetailPageContent({
   const [embeddedObservationKey, setEmbeddedObservationKey] = useState("");
   // Results read the selected run's observation; the builder no longer embeds Job Details.
   const resultsOwnsSnapshot = false;
+  const rememberedPayload = objectOrEmpty(authorTestRun.workflowTestRunPayload);
+  const rememberedJobId = textOrEmpty(rememberedPayload.job_id);
   const selectedRun = useSelectedWorkflowTestRun({
     owner: { workflowId, projectId: selectedProjectId || "", editorRevision: serverRevision ?? null },
     restoredJobId: authorTestRun.workflowTestRunJobId,
+    statusObservedJobId: authorTestRun.workflowTestRunPending && textOrEmpty(rememberedPayload.thread_id) ? rememberedJobId : "",
     resultsOwnsObservation: resultsOwnsSnapshot,
     confirmReadOnlyNavigation: async (isCurrent) => {
       if (!isCurrent()) return false;
@@ -565,8 +568,6 @@ function WorkflowDetailPageContent({
   });
   // The remembered run's state poll can see a change before the compact detail polls again:
   // re-read the selected job's detail when its own durable status moves.
-  const rememberedPayload = objectOrEmpty(authorTestRun.workflowTestRunPayload);
-  const rememberedJobId = textOrEmpty(rememberedPayload.job_id);
   // Its status and its gate: a new approval of the same run is a change too.
   const rememberedStatus = [textOrEmpty(rememberedPayload.final_status) || textOrEmpty(rememberedPayload.status), textOrEmpty(rememberedPayload.approval_id)].join(":");
   const selectedRunJobId = selectedRun.selected?.jobId || "";

@@ -101,9 +101,9 @@ export function WorkflowTestRunResults({ evidence, inspect, commentDraft }: Read
   const [openKey, setOpenKey] = useState("");
   const [handledInspect, setHandledInspect] = useState(0);
   const litInspect = useRef(0);
-  // Opening Results reads the run again, as the full Job Details did on open.
-  const refreshOnOpen = useRef(evidence.refresh);
-  useEffect(() => { refreshOnOpen.current(); }, [evidence.jobId]);
+  // Opening Results or selecting another run explicitly refreshes its history.
+  const { refresh } = evidence;
+  useEffect(() => { refresh(); }, [refresh]);
   const inspected = inspect?.jobId === evidence.jobId ? evidence.passes.find((pass) => pass.stepExecutionId && pass.stepExecutionId === inspect.stepExecutionId) : undefined;
   if (inspect && inspected && handledInspect !== inspect.serial) {
     setHandledInspect(inspect.serial);
