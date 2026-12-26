@@ -50,6 +50,43 @@ async function choose(user: UserEvent, select: string | RegExp, option: string) 
 }
 
 describe("card types", () => {
+  it("only offers assigned categories and keeps common tags after a type change", async () => {
+    const user = userEvent.setup();
+    const taxonomy = { revision: 3, groups: [
+      { id: "g1", name: "Travel", type_ids: [supplier.id], terms: ["Hotels"] },
+      { id: "g2", name: "Goods", type_ids: [product.id], terms: ["Paint"] },
+      { id: "g3", name: "Shared", type_ids: [supplier.id, product.id], terms: ["Local"] },
+    ], tags: ["Sale"] };
+    serve({ "GET /b1": { ...typed, taxonomy }, "GET ": basesView(true) });
+    open("/knowledge/b1/cards/new", "admin");
+    await choose(user, "Type", "Supplier");
+    await user.click(screen.getByRole("combobox", { name: "Categories" }));
+    await waitFor(() => expect(screen.getByRole("option", { name: /Hotels/ })).toBeVisible());
+    expect(screen.queryByRole("option", { name: /Paint/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("option", { name: /Local/ }));
+    await user.keyboard("{Escape}");
+    await choose(user, "Tags", "Sale");
+    await user.keyboard("{Escape}");
+    await choose(user, "Type", "Product");
+    await user.click(screen.getByRole("combobox", { name: "Categories" }));
+    await waitFor(() => expect(screen.getByRole("option", { name: /Paint/ })).toBeVisible());
+    expect(screen.queryByRole("option", { name: /Hotels/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove Local" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Remove Sale" })).toBeVisible();
+  });
+
+  it("creates a category in the selected base using the displayed taxonomy revision", async () => {
+    const user = userEvent.setup();
+    const taxonomy = { revision: 7, groups: [{ id: "group1", name: "Travel", type_ids: [supplier.id], terms: [] }], tags: [] };
+    serve({ "GET /b1": { ...typed, taxonomy }, "GET ": basesView(true), "PATCH /b1/taxonomy": taxonomy });
+    const router = open("/knowledge/taxonomies", "admin");
+    await user.click(await screen.findByRole("button", { name: "New category" }));
+    expect(router.state.location.pathname).toBe("/knowledge/b1/taxonomies");
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Hotels");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent("PATCH", "/b1/taxonomy")).toEqual([{ revision: 7, kind: "category", name: "Hotels", group_id: "group1" }]));
+  });
+
   it("creates a type from names and kinds, and leaves the list alone", async () => {
     const user = userEvent.setup();
     serve({ "GET /b1": { ...base, field_kinds: rules }, "GET ": basesView(true), "POST /b1/types": supplier });

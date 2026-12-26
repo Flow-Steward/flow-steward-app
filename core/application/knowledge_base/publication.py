@@ -41,6 +41,7 @@ from core.application.knowledge_base.storage import KnowledgeStorage, Row, Stora
 from core.application.knowledge_base.sync_originals import move_originals, store_sources
 from core.application.knowledge_base.sync_records import gone_cards, settle
 from core.application.knowledge_base.system_cards import SYSTEM_PREFIX, standard_problems
+from core.application.knowledge_base.taxonomy import label_problems, renamed
 from core.application.management.errors import ServiceNotFoundError
 from core.application.management.scope import ScopeContext
 
@@ -163,6 +164,7 @@ def _check_rows(
         path = f"cards[{row['card_key']}]"
         problems = validate_card(card_from_row(row), publishing=True)
         problems += publication_problems(types.get(row["type_id"]), row["fields_jsonb"])
+        problems += label_problems(base, row["type_id"], row["content_jsonb"])
         problems += unconfirmed(row, kinds, types)
         problems += standard_problems(row, known_keys)
         errors += [error.under(path) for error in problems]
@@ -320,6 +322,90 @@ def _publish_draft(
         payload={"snapshot_seq": seq, **_audited(result)},
     )
     return Publication(str(base["id"]), seq, draft_id, tuple(result))
+
+
+def rename_labels(
+    storage: KnowledgeStorage, scope: ScopeContext, base: Row, kind: str, old: str, new: str
+) -> None:
+    """One snapshot for the renamed branch. Keep historical content and draft conflicts."""
+    base_id = str(base["id"])
+    actor = actor_of(scope)[1]
+    tree = kind == "category"
+    key = "categories" if tree else "tags"
+
+    def relabel(row: Row) -> Card | None:
+        labels = row["content_jsonb"].get(key) or []
+        changed = tuple(renamed(value, old, new, tree) for value in labels)
+        return replace(card_from_row(row), **{key: changed}) if changed != tuple(labels) else None
+
+    items = []
+    revisions = {}
+    for row in storage.published(base_id):
+        if (card := relabel(row)) is None:
+            continue
+        revisions[row["card_id"]] = row["revision"]
+        items.append(
+            {
+                "card_id": row["card_id"],
+                "card_key": row["card_key"],
+                "revision": row["revision"] + 1,
+                "owner_user_id": None,
+                "card": card,
+                "author": actor,
+                "via": "interface",
+            }
+        )
+    if items:
+        seq = storage.next_snapshot(base_id)
+        _write_revisions(
+            storage, base, TypeSet(storage.types(base_id)), seq, items, publisher=actor
+        )
+        result = [
+            {"card_id": item["card_id"], "revision": item["revision"], "change": "changed"}
+            for item in items
+        ]
+        storage.insert_publication(
+            {
+                "base_id": base_id,
+                "snapshot_seq": seq,
+                "kind": "publish",
+                "result": {"cards": result},
+                "actor": actor,
+            }
+        )
+        storage.audit(
+            account_id=str(scope.account_id),
+            command="publish",
+            actor=actor_of(scope),
+            target={"base_id": base_id},
+            payload={"snapshot_seq": seq, **_audited(result)},
+        )
+    for draft in storage.drafts(
+        str(scope.account_id), base_id=base_id, statuses=("open", "returned", "submitted")
+    ):
+        changed_rows = []
+        for row in storage.draft_cards(draft["id"]):
+            if (card := relabel(row)) is None:
+                continue
+            updated = {
+                field: row[field]
+                for field in (
+                    "card_id",
+                    "card_key",
+                    "base_revision",
+                    "owner_user_id",
+                    "type_id",
+                    "fields_jsonb",
+                    "standard_jsonb",
+                )
+            }
+            updated.update(content_jsonb=card.content(), content_hash=card.content_hash())
+            if row["card_id"] in revisions and row["base_revision"] == revisions[row["card_id"]]:
+                updated["base_revision"] += 1
+            changed_rows.append(updated)
+        if changed_rows:
+            storage.upsert_draft_cards(draft["id"], changed_rows)
+            storage.update_draft(draft["id"], {"revision": draft["revision"] + 1})
 
 
 def publish_package(
@@ -555,6 +641,8 @@ def restore(
         row = storage.revision(card_id, wanted)
         if row is None:
             raise card_not_found()
+        if errors := label_problems(base, row["type_id"], row["content_jsonb"]):
+            raise validation_failed(errors, code="knowledge_card_invalid")
         content = card_from_row(row)
         # A card erased or unpublished since then cannot be linked to any more.
         targets = storage.cards_by_id(

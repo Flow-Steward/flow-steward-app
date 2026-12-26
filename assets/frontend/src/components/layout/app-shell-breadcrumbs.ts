@@ -37,7 +37,10 @@ function getSectionSegmentLabels(t: I18nContextValue["t"] = fallbackContext.t) {
     ["edit", t("react.knowledge.edit", "Edit")],
     ["history", t("react.knowledge.history", "History")],
     ["import", t("react.knowledge.import", "Import")],
-    ["types", t("react.knowledge.types", "Card types")],
+    ["types", t("react.knowledge.types", "Entity types")],
+    ["taxonomies", t("react.knowledge.taxonomies", "Taxonomies")],
+    ["review", t("react.knowledge.status_submitted", "Waiting for review")],
+    ["unanswered", t("react.knowledge.unanswered_title", "Unanswered questions")],
     ["files", t("react.knowledge.documents", "Documents")],
     ["types/new", t("react.knowledge.new_type", "New type")],
     ["sites", t("react.knowledge.sites", "Websites")],
@@ -77,7 +80,7 @@ function singular(label: string) {
 }
 
 /** The screens under /knowledge that belong to no base. */
-const OUTSIDE_BASES = new Set(["sites", "relation-kinds"]);
+const OUTSIDE_BASES = new Set(["sites", "relation-kinds", "taxonomies", "types", "review", "unanswered"]);
 
 /**
  * A page inside a knowledge base leads back to the base, and a page about one

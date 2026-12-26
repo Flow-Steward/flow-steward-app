@@ -17,6 +17,7 @@ from core.application.knowledge_base import (
     export,
     publication,
     removal,
+    taxonomy,
     types,
 )
 from core.application.knowledge_base.bases import create_base
@@ -442,3 +443,84 @@ def test_export_has_a_column_for_every_field_of_every_type(world: World, base: s
     assert (rows["Walk"]["Tour: Price"], rows["Walk"]["Supplier: City"]) == ("-5", "")
     _name, _media, text = export.export_base(world.session, ADMIN, base, "markdown")
     assert "- Type: Supplier" in text and "- City: Rome" in text
+
+
+def test_taxonomies_are_shared_by_assigned_types_and_tags_by_the_base(world, base):
+    a, b, c = [_type(world, base, {"name": name}) for name in ("Hotel", "Room", "Person")]
+
+    def change(rev, kind, name, **kw):
+        return taxonomy.change_taxonomy(
+            world.session, ADMIN, base, revision=rev, kind=kind, name=name, **kw
+        )
+
+    group = change(0, "group", "Travel", type_ids=[a["id"], b["id"]])["groups"][-1]["id"]
+    change(1, "category", "Trips", group_id=group)
+    change(2, "category", "Trips / Italy", group_id=group)
+    change(3, "tag", "Summer")
+    with pytest.raises(ServiceConflictError):
+        change(2, "tag", "Lost edit")
+    with pytest.raises(ServiceForbiddenError):
+        taxonomy.change_taxonomy(
+            world.session, OPERATOR, base, revision=4, kind="tag", name="Wrong"
+        )
+    with pytest.raises(ServiceValidationError):
+        change(4, "group", "Wrong", type_ids=["outside"])
+    with pytest.raises(ServiceValidationError):
+        change(4, "category", "Trips", group_id=group)
+    with pytest.raises(ServiceConflictError):
+        types.delete_type(world.session, ADMIN, base, a["id"])
+    _publish(world, base, entity_type=c["id"], tags=["Summer"])
+    with pytest.raises(ServiceValidationError):
+        _publish(world, base, entity_type=c["id"], categories=["Trips"])
+    card = {
+        "title": "Stay",
+        "description": "Bed",
+        "categories": ["Trips / Italy"],
+        "tags": ["Summer"],
+    }
+    saved = draft_saving.save_draft(
+        world.session, OPERATOR, base, [{**card, "entity_type": a["id"]}]
+    )
+    published = _publish(world, base, **card, entity_type=b["id"])
+    change(4, "category", "Holidays", group_id=group, old="Trips")
+    change(5, "tag", "June", old="Summer")
+    draft = drafts.get_draft(world.session, OPERATOR, base, saved.draft_id)
+    assert draft["revision"] == 3
+    assert draft["cards"][0]["content"]["categories"] == ["Holidays / Italy"]
+    assert draft["cards"][0]["content"]["tags"] == ["June"]
+    with pytest.raises(ServiceConflictError):
+        publication.publish(world.session, ADMIN, base, saved.draft_id, 1)
+    publication.publish(world.session, ADMIN, base, saved.draft_id, 3)
+    assert get_card(world.session, ADMIN, base, published)["categories"] == ["Holidays / Italy"]
+    assert card_history(world.session, ADMIN, base, published)["revisions"][-1]["content"][
+        "tags"
+    ] == ["Summer"]
+    change(6, "group", "Travel", group_id=group, type_ids=[a["id"]])
+    with pytest.raises(ServiceValidationError):
+        _publish(world, base, entity_type=b["id"], categories=["Holidays"])
+
+
+def test_type_reassignment_rechecks_an_open_draft(world, base):
+    a, b = [_type(world, base, {"name": name}) for name in ("Hotel", "Room")]
+    taxonomy.change_taxonomy(
+        world.session, ADMIN, base, revision=0, kind="category", group_id="default", name="Trips"
+    )
+    saved = draft_saving.save_draft(
+        world.session,
+        OPERATOR,
+        base,
+        [{"title": "Test", "description": "Text", "entity_type": a["id"], "categories": ["Trips"]}],
+    )
+    taxonomy.change_taxonomy(
+        world.session,
+        ADMIN,
+        base,
+        revision=1,
+        kind="group",
+        group_id="default",
+        name="Places",
+        type_ids=[b["id"]],
+    )
+    with pytest.raises(ServiceValidationError) as refused:
+        publication.publish(world.session, ADMIN, base, saved.draft_id, 1)
+    assert _problems(refused)[0][1] == "unknown_category"

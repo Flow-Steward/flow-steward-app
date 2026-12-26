@@ -34,7 +34,7 @@ function TransferDialog({ base, people, onClose, onDone }: Readonly<{ base: Know
     <DsDialog
       busy={transfer.isPending}
       description={t("react.knowledge.transfer_detail", "All cards of one person in this base get a new responsible person. The text does not change.")}
-      eyebrow={t("react.knowledge.title", "Company knowledge")}
+      eyebrow={t("react.knowledge.title", "Knowledge Base")}
       footer={
         <>
           <Button onClick={onClose} type="button" variant="secondary">{t("react.knowledge.cancel", "Cancel")}</Button>
@@ -101,7 +101,7 @@ export function BaseActions({ base, manager, writable, onDone }: Readonly<{ base
       {label}
     </button>
   );
-  const eyebrow = t("react.knowledge.title", "Company knowledge");
+  const eyebrow = t("react.knowledge.title", "Knowledge Base");
   return (
     <>
       <RowActionMenu label={t("react.knowledge.base_actions", "Actions for {name}", { name: base.name })} onOpenChange={setMenu} open={menu}>

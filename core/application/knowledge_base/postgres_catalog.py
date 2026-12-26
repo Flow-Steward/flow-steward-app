@@ -68,6 +68,8 @@ _BASE_SETTINGS = frozenset(
         "workspace_id",
         "project_id",
         "status",
+        "taxonomy_jsonb",
+        "starting_categories",
         "workflow_read",
         "workflow_update",
         "updated_by",
@@ -220,7 +222,7 @@ class CatalogStorage:
                 (base_id, account_id),
             )
         row = self._one(
-            f"SELECT {_BASE_COLUMNS} {_BASE_FROM} WHERE b.id = %s AND b.account_id = %s",  # nosec B608
+            f"SELECT {_BASE_COLUMNS}, b.taxonomy_jsonb {_BASE_FROM} WHERE b.id = %s AND b.account_id = %s",  # nosec B608
             (base_id, account_id),
         )
         return _with_owner_role(row) if row else None
@@ -241,7 +243,15 @@ class CatalogStorage:
         assignments = ", ".join(f"{name} = %s" for name in names)
         self.cur.execute(
             f"UPDATE knowledge_bases SET {assignments}, updated_at = now() WHERE id = %s",  # nosec B608
-            (*(values[name] for name in names), base_id),
+            (
+                *(
+                    as_json(values[name])
+                    if name in {"taxonomy_jsonb", "starting_categories"}
+                    else values[name]
+                    for name in names
+                ),
+                base_id,
+            ),
         )
 
     def delete_base(self, base_id: str) -> None:

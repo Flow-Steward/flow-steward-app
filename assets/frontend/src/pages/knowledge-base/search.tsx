@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 
 import { appliedFilters } from "@/components/shared/applied-filters";
@@ -7,21 +7,22 @@ import { AdvancedTableFilters, DsAlert, DsBadge } from "@/components/shared/desi
 import { Button } from "@/components/ui/button";
 import { DsSearchInput } from "@/components/ui/search-input";
 import { useI18n } from "@/lib/i18n/useI18n";
-import { searchKnowledge, type KnowledgeBaseDetail, type LinkedTo, type SearchAnswer, type SearchHit } from "@/pages/knowledge-base/api";
+import { fetchBases, searchKnowledge, type KnowledgeBaseDetail, type LinkedTo, type SearchAnswer, type SearchHit } from "@/pages/knowledge-base/api";
 import { FieldCell } from "@/pages/knowledge-base/card-fields";
 import { filterRequest, searchFilterFields, useTagHints, withType, type FilterValues } from "@/pages/knowledge-base/card-filters";
 import { errorText, noticeLabel } from "@/pages/knowledge-base/labels";
+import "@/pages/knowledge-base/knowledge-base.css";
 import { useLinkedText } from "@/pages/knowledge-base/linked-to";
 
 /** What was asked and where, kept with its answer: the filters on the page may change afterwards. */
 type Asked = { text: string; request: ReturnType<typeof filterRequest>; linked: LinkedTo | null; filters: string[] };
 
-function Hit({ hit, showBase }: Readonly<{ hit: SearchHit; showBase: boolean }>) {
+function Hit({ hit, showBase, onOpen }: Readonly<{ hit: SearchHit; showBase: boolean; onOpen?: () => void }>) {
   const { t } = useI18n();
   return (
     <li className="fs-knowledge-result">
       <span className="fs-knowledge-badges">
-        <Link className="fs-link" to={hit.path}>{hit.title}</Link>
+        <Link className="fs-link" onClick={onOpen} to={hit.path}>{hit.title}</Link>
         {hit.notices.map((notice) => <DsBadge key={notice} tone="orange">{noticeLabel(notice, t)}</DsBadge>)}
       </span>
       {showBase ? <span className="fs-knowledge-meta">{hit.base_name}</span> : null}
@@ -59,11 +60,43 @@ function AnswerHeading({ asked, base }: Readonly<{ asked: Asked; base?: Knowledg
  * without an answer is kept for the administrator. Inside one base it can be narrowed. */
 export function KnowledgeSearch({ base, linked = null }: Readonly<{ base?: KnowledgeBaseDetail; linked?: LinkedTo | null }>) {
   const { t } = useI18n();
-  const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div>
+      <Button aria-expanded={expanded} onClick={() => setExpanded(!expanded)} size="sm" type="button" variant="secondary">
+        {t("react.knowledge.search_label", "Ask the knowledge base")}
+      </Button>
+      {expanded && <SearchPanel base={base} linked={linked} />}
+    </div>
+  );
+}
+
+export function GlobalKnowledgeSearch({ initial, onOpen }: Readonly<{ initial: string; onOpen: () => void }>) {
+  const { t } = useI18n();
+  const [scope, setScope] = useState("");
+  const [question, setQuestion] = useState(initial);
+  const bases = useQuery({ queryKey: ["knowledge", "bases", false], queryFn: () => fetchBases() });
+  return (
+    <div className="fs-knowledge-global">
+      <select aria-label={t("react.knowledge.base", "Knowledge base")} className="fs-input" onChange={(event) => setScope(event.target.value)} value={scope}>
+        <option value="">{t("react.knowledge.all_bases", "All bases")}</option>
+        {bases.data?.bases.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select>
+      {bases.isError ? <DsAlert title={errorText(bases.error, t)} tone="danger" /> : null}
+      <SearchPanel initial={question} key={scope} onOpen={onOpen} onQuery={setQuestion} scope={scope} />
+    </div>
+  );
+}
+
+function SearchPanel({ base, linked = null, initial = "", onOpen, onQuery, scope }: Readonly<{ base?: KnowledgeBaseDetail; linked?: LinkedTo | null; initial?: string; scope?: string; onQuery?: (value: string) => void; onOpen?: () => void }>) {
+  const { t } = useI18n();
+  const [query, setQuery] = useState(initial);
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => { panel.current?.querySelector("input")?.focus(); }, []);
   const [filters, setFilters] = useState<FilterValues>({});
   const hints = useTagHints(base);
   const fields = base && hints.base ? searchFilterFields(hints.base, base.types.find((type) => type.id === filters.entity_type), t, hints.onSearch) : [];
-  const search = useMutation<SearchAnswer, Error, Asked>({ mutationFn: (asked) => searchKnowledge(asked.text, base?.id, asked.request, asked.linked) });
+  const search = useMutation<SearchAnswer, Error, Asked>({ mutationFn: (asked) => searchKnowledge(asked.text, base?.id ?? (scope || undefined), asked.request, asked.linked) });
   const ask = (text: string) => search.mutate({
     text,
     request: filterRequest(fields, filters),
@@ -73,7 +106,7 @@ export function KnowledgeSearch({ base, linked = null }: Readonly<{ base?: Knowl
   const answer = search.data;
   const warned = (code: string) => answer?.warnings.some((warning) => warning.code === code);
   return (
-    <section className="fs-card">
+    <section className="fs-card" ref={panel}>
       {base ? (
         <header className="fs-card-header">
           <h2 className="fs-card-title">{t("react.knowledge.search_label", "Ask the knowledge base")}</h2>
@@ -94,6 +127,7 @@ export function KnowledgeSearch({ base, linked = null }: Readonly<{ base?: Knowl
             maxLength={500}
             onValueChange={(value) => {
               setQuery(value);
+              onQuery?.(value);
               if (!value) search.reset();
             }}
             placeholder={t("react.knowledge.search_placeholder", "For example: can guests bring a dog?")}
@@ -128,7 +162,7 @@ export function KnowledgeSearch({ base, linked = null }: Readonly<{ base?: Knowl
         ) : null}
         {answer?.results.length ? (
           <ul aria-label={t("react.knowledge.results", "Search results")} className="fs-knowledge-results">
-            {answer.results.map((hit) => <Hit hit={hit} key={hit.card_id} showBase={!base} />)}
+            {answer.results.map((hit) => <Hit hit={hit} key={hit.card_id} onOpen={onOpen} showBase={!base} />)}
           </ul>
         ) : null}
         {warned("semantic_unavailable") ? (

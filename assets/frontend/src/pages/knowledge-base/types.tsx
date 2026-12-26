@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { Link, useParams } from "react-router";
+import { Link } from "react-router";
 
 import { DsAlert, DsPageHeader, DsTable, PageContainer, type DsTableColumn } from "@/components/shared/design-system";
 import { PageLoadingState } from "@/components/shared/page-loading-state";
@@ -12,14 +12,14 @@ import { basePath, errorText, typePath, typesPath } from "@/pages/knowledge-base
 import "@/pages/knowledge-base/knowledge-base.css";
 
 /** The card types of one base, for its administrator. */
-export function KnowledgeTypesPage() {
+export function KnowledgeTypesPage({ baseId }: Readonly<{ baseId: string }>) {
   const { t } = useI18n();
-  const { baseId = "" } = useParams();
   const query = useQuery({ queryKey: ["knowledge", "base", baseId], queryFn: () => fetchBase(baseId), retry: false });
   if (query.isPending) return <PageLoadingState label={t("react.knowledge.loading_base", "Opening the knowledge base")} />;
   const base = query.data;
   if (!base) return <PageContainer width="wide"><DsAlert title={errorText(query.error, t)} tone="danger" /></PageContainer>;
-  const title = t("react.knowledge.types", "Card types");
+  if (base.read_only || base.status !== "active") return <PageContainer width="wide"><DsAlert title={t("react.knowledge.no_editable", "No editable knowledge bases")} /></PageContainer>;
+  const title = t("react.knowledge.types", "Entity types");
   const columns: DsTableColumn<CardType>[] = [
     { key: "name", header: t("react.knowledge.entity_type", "Type"), cell: (type) => <Link className="fs-link" to={typePath(baseId, type.id)}>{type.name}</Link> },
     { key: "fields", header: t("react.knowledge.fields", "Fields"), cell: (type) => type.fields.map((field) => field.label).join(", ") || "—" },

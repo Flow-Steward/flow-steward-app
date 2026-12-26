@@ -78,6 +78,8 @@
   --fs-search-clear-focus-ring: var(--fs-advanced-search-focus-ring);
 }
 
+.fs-advanced-search__search-row > strong { flex: 1; }
+
 .fs-advanced-search__search-row > svg {
   color: var(--fs-advanced-search-muted-text);
 }

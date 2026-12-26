@@ -20,7 +20,7 @@ export function KnowledgeRelationKindsPage() {
   const { t } = useI18n();
   const manager = usePermissions().has("knowledge.manage");
   const query = useQuery({ queryKey: ["knowledge", "relation-kinds"], queryFn: fetchRelationKinds, retry: false });
-  if (query.isPending) return <PageLoadingState label={t("react.knowledge.loading_bases", "Opening company knowledge")} />;
+  if (query.isPending) return <PageLoadingState label={t("react.knowledge.loading_bases", "Opening Knowledge Base")} />;
   if (!query.data) return <PageContainer width="wide"><DsAlert title={errorText(query.error, t)} tone="danger" /></PageContainer>;
   const title = t("react.knowledge.relation_kinds", "Kinds of links");
   const any = t("react.knowledge.any_card", "Any card");
@@ -46,7 +46,7 @@ export function KnowledgeRelationKindsPage() {
       <DsPageHeader
         action={manager ? <Button asChild><Link to={`${relationKindsPath}/new`}><Plus aria-hidden="true" />{t("react.knowledge.new_relation_kind", "New kind of link")}</Link></Button> : undefined}
         description={t("react.knowledge.relation_kinds_detail", "Cards can be linked to each other, and you decide what a link says. For example, a board is usually fixed with a certain screw, or a walk suits a group of guests. Everyone who reads knowledge sees these names.")}
-        eyebrow={t("react.knowledge.title", "Company knowledge")}
+        eyebrow={t("react.knowledge.title", "Knowledge Base")}
         title={title}
       />
       <article className="fs-card fs-table-card fs-knowledge-table fs-knowledge-data">

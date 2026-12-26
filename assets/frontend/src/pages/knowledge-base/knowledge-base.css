@@ -81,3 +81,9 @@
   .fs-knowledge-table .fs-table th:first-child:not(.fs-table-select-cell),
   .fs-knowledge-table .fs-table td:first-child:not(.fs-table-select-cell) { width: 9rem; min-width: 9rem; max-width: 9rem; white-space: normal; overflow-wrap: anywhere; }
 }
+
+.fs-knowledge-switcher { margin-block-end: var(--fs-space-200); }
+.fs-knowledge-global { display: grid; gap: var(--fs-space-150); min-height: 0; overflow: auto; padding: var(--fs-space-200); }
+.fs-knowledge-global > .fs-card { border: 0; box-shadow: none; }
+.fs-knowledge-global .fs-card-body { padding: 0; }
+.fs-knowledge-global .fs-knowledge-search { margin-block-end: var(--fs-space-150); }

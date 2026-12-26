@@ -32846,7 +32846,7 @@ msgid "react.extensions.content_structure"
 msgstr "It offers a structure when you create a new knowledge base."
 
 msgid "react.extensions.open_knowledge"
-msgstr "Open company knowledge"
+msgstr "Open Knowledge Base"
 
 msgid "react.knowledge.about_workflow"
 msgstr "Workflow it explains"
@@ -32904,6 +32904,9 @@ msgstr "others see its name and the page, but cannot open it."
 
 msgid "react.knowledge.admins_only_you"
 msgstr "You will not be able to open it yourself."
+
+msgid "react.knowledge.all_bases"
+msgstr "All bases"
 
 msgid "react.knowledge.all_types"
 msgstr "All types"
@@ -32969,13 +32972,16 @@ msgid "react.knowledge.author_workflow"
 msgstr "workflow {name}"
 
 msgid "react.knowledge.back_to_all"
-msgstr "Open company knowledge"
+msgstr "Open Knowledge Base"
 
 msgid "react.knowledge.back_to_cards"
 msgstr "Open the cards"
 
 msgid "react.knowledge.back_to_draft"
 msgstr "Back to all cards of the draft"
+
+msgid "react.knowledge.bad_choice"
+msgstr "Remove unavailable values and choose from the list."
 
 msgid "react.knowledge.base"
 msgstr "Knowledge base"
@@ -33327,6 +33333,9 @@ msgstr "Draft with one card"
 
 msgid "react.knowledge.edit"
 msgstr "Edit"
+
+msgid "react.knowledge.edit_taxonomy"
+msgstr "Edit taxonomy"
 
 msgid "react.knowledge.editor_described"
 msgstr "This card comes from a system description. The next import may replace what you change here."
@@ -34028,7 +34037,7 @@ msgid "react.knowledge.loading_base"
 msgstr "Opening the knowledge base"
 
 msgid "react.knowledge.loading_bases"
-msgstr "Opening company knowledge"
+msgstr "Opening Knowledge Base"
 
 msgid "react.knowledge.loading_card"
 msgstr "Opening the card"
@@ -34072,11 +34081,20 @@ msgstr "New knowledge base"
 msgid "react.knowledge.new_card"
 msgstr "New card"
 
+msgid "react.knowledge.new_category"
+msgstr "New category"
+
 msgid "react.knowledge.new_relation_kind"
 msgstr "New kind of link"
 
 msgid "react.knowledge.new_site"
 msgstr "New website key"
+
+msgid "react.knowledge.new_tag"
+msgstr "New tag"
+
+msgid "react.knowledge.new_taxonomy"
+msgstr "New taxonomy"
 
 msgid "react.knowledge.new_type"
 msgstr "New type"
@@ -34102,6 +34120,9 @@ msgstr "No cards yet"
 msgid "react.knowledge.no_differences"
 msgstr "There are no differences."
 
+msgid "react.knowledge.no_editable"
+msgstr "No editable knowledge bases"
+
 msgid "react.knowledge.no_files"
 msgstr "No documents yet"
 
@@ -34111,8 +34132,14 @@ msgstr "Add one here or on a card. An assistant and a workflow add theirs togeth
 msgid "react.knowledge.no_match"
 msgstr "No cards match"
 
+msgid "react.knowledge.no_parent"
+msgstr "Top level"
+
 msgid "react.knowledge.no_sites"
 msgstr "No website reads your knowledge yet"
+
+msgid "react.knowledge.no_terms"
+msgstr "No options assigned"
 
 msgid "react.knowledge.no_type"
 msgstr "No type"
@@ -34236,6 +34263,12 @@ msgstr "Page"
 
 msgid "react.knowledge.page_of"
 msgstr "Page of {name}"
+
+msgid "react.knowledge.parent"
+msgstr "Parent category"
+
+msgid "react.knowledge.parent_hint"
+msgstr "Choose the parent above and enter just one name."
 
 msgid "react.knowledge.place_deleted"
 msgstr "Deleted place"
@@ -34426,6 +34459,9 @@ msgstr "Remove field"
 msgid "react.knowledge.remove_from_draft"
 msgstr "Remove {name} from the draft"
 
+msgid "react.knowledge.remove_legacy"
+msgstr "No longer available. Remove {name}"
+
 msgid "react.knowledge.remove_name"
 msgstr "Remove {name}"
 
@@ -34437,6 +34473,12 @@ msgstr "Removed fields"
 
 msgid "react.knowledge.removed_fields_helper"
 msgstr "Nobody sees their values, but they are kept. Bring a field back and its values return."
+
+msgid "react.knowledge.rename_hint"
+msgstr "This updates the term on all current cards and drafts in this base. Earlier revisions keep the old name."
+
+msgid "react.knowledge.rename_term"
+msgstr "Rename {name}"
 
 msgid "react.knowledge.replaced"
 msgstr "This version of the card was replaced"
@@ -34486,6 +34528,9 @@ msgstr "Review"
 msgid "react.knowledge.review_by"
 msgstr "Check by"
 
+msgid "react.knowledge.review_empty"
+msgstr "Nothing is waiting for review"
+
 msgid "react.knowledge.review_helper"
 msgstr "After this day the card is marked for review."
 
@@ -34528,6 +34573,9 @@ msgstr "Save draft"
 msgid "react.knowledge.save_kind"
 msgstr "Save kind"
 
+msgid "react.knowledge.save_term"
+msgstr "Save"
+
 msgid "react.knowledge.save_type"
 msgstr "Save type"
 
@@ -34563,6 +34611,9 @@ msgstr "seen on {date}"
 
 msgid "react.knowledge.select"
 msgstr "Select {name}"
+
+msgid "react.knowledge.select_base"
+msgstr "Choose a knowledge base"
 
 msgid "react.knowledge.semantic_indexing"
 msgstr "New cards are being prepared for search by meaning."
@@ -34783,8 +34834,23 @@ msgstr "Tags"
 msgid "react.knowledge.tags_helper"
 msgstr "Separate with commas."
 
+msgid "react.knowledge.taxonomies"
+msgstr "Taxonomies"
+
+msgid "react.knowledge.taxonomy"
+msgstr "Taxonomy"
+
+msgid "react.knowledge.taxonomy_changed"
+msgstr "Someone edited this taxonomy. Reload the page before saving."
+
+msgid "react.knowledge.taxonomy_hint"
+msgstr "Assign categories to one or more entity types. Tags are shared across this base. Select a name to rename it."
+
+msgid "react.knowledge.taxonomy_invalid"
+msgstr "Check for duplicate names, invalid parents or unavailable entity types."
+
 msgid "react.knowledge.title"
-msgstr "Company knowledge"
+msgstr "Knowledge Base"
 
 msgid "react.knowledge.transfer"
 msgstr "Hand over cards"
@@ -34820,16 +34886,25 @@ msgid "react.knowledge.type_name_example"
 msgstr "Supplier"
 
 msgid "react.knowledge.types"
-msgstr "Card types"
+msgstr "Entity types"
 
 msgid "react.knowledge.types_detail"
 msgstr "A type gives its cards their own fields and their own list. For example, a supplier has a city and a contract end date, and a product has a price."
+
+msgid "react.knowledge.types_hint"
+msgstr "Leave empty for all types, including future types and cards without a type."
 
 msgid "react.knowledge.unanswered"
 msgstr "Questions without an answer ({count})"
 
 msgid "react.knowledge.unanswered_detail"
 msgstr "What people and assistants asked in the last 30 days and no card or workflow could answer."
+
+msgid "react.knowledge.unanswered_empty"
+msgstr "No unanswered questions"
+
+msgid "react.knowledge.unanswered_title"
+msgstr "Unanswered questions"
 
 msgid "react.knowledge.unarchive"
 msgstr "Bring back from archive"
@@ -35096,7 +35171,7 @@ msgid "react.workflows.knowledge_missing"
 msgstr "What a missing record means"
 
 msgid "react.workflows.knowledge_none_detail"
-msgstr "Open a base under Company knowledge and allow it under “Use in workflows”."
+msgstr "Open a base under Knowledge Base and allow it under “Use in workflows”."
 
 msgid "react.workflows.knowledge_none_read"
 msgstr "No knowledge base can be read by workflows"

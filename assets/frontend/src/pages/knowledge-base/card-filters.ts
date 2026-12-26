@@ -19,6 +19,13 @@ const SEARCH_FILTERS = ["category", "tag"];
 const inList = (values: string[]) => values.map((value) => ({ value: encodeURIComponent(value), label: value }));
 
 /** "Paints / For metal" can be looked at whole, and so can "Paints", which comes before it. */
+export function categoryOptions(base: KnowledgeBaseDetail, typeId: string) {
+  const groups = base.taxonomy?.groups;
+  if (!groups) return [...new Set([...(base.starting_categories ?? []), ...base.categories.map((row) => row.name)])].map((name) => ({ value: name, label: name }));
+  return groups.filter((group) => !group.type_ids.length || group.type_ids.includes(typeId))
+    .flatMap((group) => group.terms.map((name) => ({ value: name, label: name, description: group.name })));
+}
+
 function categoryOption({ name, cards }: CountedLabel) {
   const parts = name.split(" / ");
   return { value: name, label: parts[parts.length - 1], description: parts.slice(0, -1).join(" / ") || undefined, depth: parts.length - 1, count: cards };
@@ -59,7 +66,7 @@ export function filterFields(base: KnowledgeBaseDetail, type: CardType | undefin
           ...(base.system ? [{ value: "absent", label: t("react.knowledge.notice_absent", "No longer in the system") }] : []),
         ] };
       case "category":
-        return { key: name, label: t("react.knowledge.category", "Category"), options: base.categories.map(categoryOption) };
+        return { key: name, label: t("react.knowledge.category", "Category"), options: type && base.taxonomy?.categories_managed ? categoryOptions(base, type.id) : base.categories.map(categoryOption) };
       case "tag":
         return { key: name, label: t("react.knowledge.tag", "Tag"), options: base.tags.map(tagOption), multiple: true, onSearch: onTag };
       case "owner":
@@ -98,6 +105,6 @@ export function filterRequest(fields: readonly DsFilterField[], values: FilterVa
 
 /** Another type has other fields, so their filters go; the common ones stay. */
 export function withType(values: FilterValues, typeId: string): FilterValues {
-  const common = Object.entries(values).filter(([key]) => !key.startsWith("f."));
+  const common = Object.entries(values).filter(([key]) => !key.startsWith("f.") && key !== "category");
   return { ...Object.fromEntries(common), entity_type: typeId };
 }

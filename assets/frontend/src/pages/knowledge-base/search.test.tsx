@@ -1,8 +1,11 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import sharedStyles from "@/components/shared/design-system.css?raw";
 import { fetchJson } from "@/lib/http/client";
+import { GlobalKnowledgeSearch } from "@/pages/knowledge-base/search";
 import knowledgeStyles from "@/pages/knowledge-base/knowledge-base.css?raw";
 import { base, basesView, open, sent, serve } from "@/test/knowledge-base";
 
@@ -36,11 +39,38 @@ async function choose(user: ReturnType<typeof userEvent.setup>, category: string
   await user.click(await screen.findByRole("menuitem", { name: category }));
 }
 
+it("submits a question only on request, preserving it when switching between one base and all bases", async () => {
+  const user = userEvent.setup();
+  const onOpen = vi.fn();
+  serveBase({ status: "found", narrowed: false, warnings: [], results: [hit] });
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter>
+    <GlobalKnowledgeSearch initial="week" onOpen={onOpen} />
+  </MemoryRouter></QueryClientProvider>);
+  const ask = () => screen.getByRole("searchbox", { name: "Ask the knowledge base" });
+  const scope = screen.getByRole("combobox", { name: "Knowledge base" });
+  await user.type(ask(), "end");
+  await user.selectOptions(scope, await screen.findByRole("option", { name: "Services" }));
+  expect(ask()).toHaveValue("weekend");
+  expect(sent("POST", "/search")).toHaveLength(0);
+  await user.type(ask(), "{Enter}");
+  await screen.findByRole("link", { name: hit.title });
+  await user.selectOptions(scope, "");
+  expect(screen.queryByRole("link", { name: hit.title })).not.toBeInTheDocument();
+  await user.type(ask(), "{Enter}");
+  await user.click(await screen.findByRole("link", { name: hit.title }));
+  expect(onOpen).toHaveBeenCalledOnce();
+  expect(sent("POST", "/search")).toEqual([
+    expect.objectContaining({ query: "weekend", base_ids: ["b1"] }),
+    expect.objectContaining({ query: "weekend", base_ids: [] }),
+  ]);
+});
+
 describe("the question and the list on a knowledge base page", () => {
   it("names each, and keeps with an answer the filters it was found with", async () => {
     const user = userEvent.setup();
     serveBase({ status: "found", narrowed: true, warnings: [], results: [hit] });
     open("/knowledge/b1", "viewer");
+    await user.click(await screen.findByRole("button", { name: "Ask the knowledge base" }));
     await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Ask the knowledge base" })).toBeInTheDocument());
     expect(screen.getByRole("heading", { level: 2, name: "List of cards" })).toBeInTheDocument();
 
@@ -65,6 +95,7 @@ describe("the question and the list on a knowledge base page", () => {
     const user = userEvent.setup();
     serveBase({ status: "not_found", narrowed: false, warnings: [], results: [] });
     open("/knowledge/b1", "viewer");
+    await user.click(await screen.findByRole("button", { name: "Ask the knowledge base" }));
     await user.type(await screen.findByRole("searchbox", { name: "Ask the knowledge base" }), "parking{Enter}");
     await waitFor(() => expect(screen.getByText("Nothing found")).toBeInTheDocument());
     expect(screen.getByRole("heading", { level: 3, name: "Answer to “parking”" })).toBeInTheDocument();
@@ -76,6 +107,7 @@ describe("the question and the list on a knowledge base page", () => {
     serveBase({ status: "found", narrowed: true, warnings: [], results: [hit] });
     open("/knowledge/b1?linked_to=c1&link_kind=contradicts&link_hops=1", "viewer");
     await screen.findByRole("link", { name: "Stay with a dog" });
+    await user.click(await screen.findByRole("button", { name: "Ask the knowledge base" }));
     await user.type(screen.getByRole("searchbox", { name: "Ask the knowledge base" }), "fee{Enter}");
     const used = await screen.findByRole("group", { name: "Filters of this answer:" });
     expect(within(used).getByText("Only cards linked to: Stay with a dog · Contradicts")).toBeInTheDocument();

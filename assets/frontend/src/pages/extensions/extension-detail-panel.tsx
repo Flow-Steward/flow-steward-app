@@ -424,7 +424,7 @@ function ExtensionContentNotice({ extension }: Readonly<{ extension: ExtensionRe
       {has("knowledge_base") ? (
         <p>
           {t("react.extensions.content_knowledge", "It brought a knowledge base. At first only administrators can read it; choose who else can in its settings.")}{" "}
-          <Link className="fs-link" to="/knowledge">{t("react.extensions.open_knowledge", "Open company knowledge")}</Link>
+          <Link className="fs-link" to="/knowledge">{t("react.extensions.open_knowledge", "Open Knowledge Base")}</Link>
         </p>
       ) : null}
       {has("knowledge_template") ? <p>{t("react.extensions.content_structure", "It offers a structure when you create a new knowledge base.")}</p> : null}

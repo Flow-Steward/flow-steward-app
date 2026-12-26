@@ -31852,6 +31852,9 @@ msgstr ""
 msgid "react.knowledge.admins_only_you"
 msgstr ""
 
+msgid "react.knowledge.all_bases"
+msgstr ""
+
 msgid "react.knowledge.all_types"
 msgstr ""
 
@@ -31922,6 +31925,9 @@ msgid "react.knowledge.back_to_cards"
 msgstr ""
 
 msgid "react.knowledge.back_to_draft"
+msgstr ""
+
+msgid "react.knowledge.bad_choice"
 msgstr ""
 
 msgid "react.knowledge.base"
@@ -32273,6 +32279,9 @@ msgid "react.knowledge.draft_of_one"
 msgstr ""
 
 msgid "react.knowledge.edit"
+msgstr ""
+
+msgid "react.knowledge.edit_taxonomy"
 msgstr ""
 
 msgid "react.knowledge.editor_described"
@@ -33019,10 +33028,19 @@ msgstr ""
 msgid "react.knowledge.new_card"
 msgstr ""
 
+msgid "react.knowledge.new_category"
+msgstr ""
+
 msgid "react.knowledge.new_relation_kind"
 msgstr ""
 
 msgid "react.knowledge.new_site"
+msgstr ""
+
+msgid "react.knowledge.new_tag"
+msgstr ""
+
+msgid "react.knowledge.new_taxonomy"
 msgstr ""
 
 msgid "react.knowledge.new_type"
@@ -33049,6 +33067,9 @@ msgstr ""
 msgid "react.knowledge.no_differences"
 msgstr ""
 
+msgid "react.knowledge.no_editable"
+msgstr ""
+
 msgid "react.knowledge.no_files"
 msgstr ""
 
@@ -33058,7 +33079,13 @@ msgstr ""
 msgid "react.knowledge.no_match"
 msgstr ""
 
+msgid "react.knowledge.no_parent"
+msgstr ""
+
 msgid "react.knowledge.no_sites"
+msgstr ""
+
+msgid "react.knowledge.no_terms"
 msgstr ""
 
 msgid "react.knowledge.no_type"
@@ -33182,6 +33209,12 @@ msgid "react.knowledge.page"
 msgstr ""
 
 msgid "react.knowledge.page_of"
+msgstr ""
+
+msgid "react.knowledge.parent"
+msgstr ""
+
+msgid "react.knowledge.parent_hint"
 msgstr ""
 
 msgid "react.knowledge.place_deleted"
@@ -33373,6 +33406,9 @@ msgstr ""
 msgid "react.knowledge.remove_from_draft"
 msgstr ""
 
+msgid "react.knowledge.remove_legacy"
+msgstr ""
+
 msgid "react.knowledge.remove_name"
 msgstr ""
 
@@ -33383,6 +33419,12 @@ msgid "react.knowledge.removed_fields"
 msgstr ""
 
 msgid "react.knowledge.removed_fields_helper"
+msgstr ""
+
+msgid "react.knowledge.rename_hint"
+msgstr ""
+
+msgid "react.knowledge.rename_term"
 msgstr ""
 
 msgid "react.knowledge.replaced"
@@ -33433,6 +33475,9 @@ msgstr ""
 msgid "react.knowledge.review_by"
 msgstr ""
 
+msgid "react.knowledge.review_empty"
+msgstr ""
+
 msgid "react.knowledge.review_helper"
 msgstr ""
 
@@ -33475,6 +33520,9 @@ msgstr ""
 msgid "react.knowledge.save_kind"
 msgstr ""
 
+msgid "react.knowledge.save_term"
+msgstr ""
+
 msgid "react.knowledge.save_type"
 msgstr ""
 
@@ -33509,6 +33557,9 @@ msgid "react.knowledge.seen_on"
 msgstr ""
 
 msgid "react.knowledge.select"
+msgstr ""
+
+msgid "react.knowledge.select_base"
 msgstr ""
 
 msgid "react.knowledge.semantic_indexing"
@@ -33730,6 +33781,21 @@ msgstr ""
 msgid "react.knowledge.tags_helper"
 msgstr ""
 
+msgid "react.knowledge.taxonomies"
+msgstr ""
+
+msgid "react.knowledge.taxonomy"
+msgstr ""
+
+msgid "react.knowledge.taxonomy_changed"
+msgstr ""
+
+msgid "react.knowledge.taxonomy_hint"
+msgstr ""
+
+msgid "react.knowledge.taxonomy_invalid"
+msgstr ""
+
 msgid "react.knowledge.title"
 msgstr ""
 
@@ -33772,10 +33838,19 @@ msgstr ""
 msgid "react.knowledge.types_detail"
 msgstr ""
 
+msgid "react.knowledge.types_hint"
+msgstr ""
+
 msgid "react.knowledge.unanswered"
 msgstr ""
 
 msgid "react.knowledge.unanswered_detail"
+msgstr ""
+
+msgid "react.knowledge.unanswered_empty"
+msgstr ""
+
+msgid "react.knowledge.unanswered_title"
 msgstr ""
 
 msgid "react.knowledge.unarchive"

@@ -23,7 +23,6 @@ import { ignoreAsyncResult } from "@/lib/utils/async";
 import { fetchBases, type KnowledgeBase, type SearchState } from "@/pages/knowledge-base/api";
 import { BaseFormDialog } from "@/pages/knowledge-base/base-form-dialog";
 import { BASE_KINDS, audienceLabel, baseKindLabel, basePath, errorText, placeLabel, relationKindsPath, sitesPath } from "@/pages/knowledge-base/labels";
-import { AdministratorQueue, UnansweredQuestions } from "@/pages/knowledge-base/review";
 import { KnowledgeSearch } from "@/pages/knowledge-base/search";
 
 import "@/pages/knowledge-base/knowledge-base.css";
@@ -61,7 +60,7 @@ export function KnowledgeCatalogPage() {
   const [filters, setFilters] = useFilterState("knowledge/bases", stringFiltersSchema, {});
   const [creating, setCreating] = useState(false);
   const query = useQuery({ queryKey: ["knowledge", "bases", archived], queryFn: () => fetchBases(archived) });
-  if (query.isPending) return <PageLoadingState label={t("react.knowledge.loading_bases", "Opening company knowledge")} />;
+  if (query.isPending) return <PageLoadingState label={t("react.knowledge.loading_bases", "Opening Knowledge Base")} />;
   const manager = query.data?.search.can_manage ?? false;
   const bases = query.data?.bases ?? [];
   const placeKey = (base: KnowledgeBase) => `${base.belongs_to}:${base.place_id ?? ""}`;
@@ -121,12 +120,11 @@ export function KnowledgeCatalogPage() {
         }
         description={t("react.knowledge.description", "Prices, services and rules of your company in one place. ChatGPT, Claude and the workflow builder read the same cards.")}
         eyebrow={t("shell.nav.main", "Main")}
-        title={t("react.knowledge.title", "Company knowledge")}
+        title={t("react.knowledge.title", "Knowledge Base")}
       />
       {query.isError ? <DsAlert title={errorText(query.error, t)} tone="danger" /> : null}
       {manager && query.data ? <SearchStateNotice search={query.data.search} /> : null}
       {bases.length ? <KnowledgeSearch /> : null}
-      {manager ? <AdministratorQueue /> : null}
       <article className="fs-card fs-table-card fs-knowledge-table fs-knowledge-data">
         {manager || bases.length ? (
           <div className="fs-table-toolbar">
@@ -142,7 +140,6 @@ export function KnowledgeCatalogPage() {
           state={shown.length || query.isError ? null : bases.length ? noMatch : empty}
         />
       </article>
-      {manager ? <UnansweredQuestions bases={bases} /> : null}
       {creating && query.data ? (
         <BaseFormDialog
           onClose={() => setCreating(false)}

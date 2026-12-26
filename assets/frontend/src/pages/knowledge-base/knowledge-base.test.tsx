@@ -24,6 +24,7 @@ describe("company knowledge", () => {
     await waitFor(() => expect(screen.getByRole("link", { name: "Services" })).toHaveAttribute("href", "/knowledge/b1"));
     expect(screen.queryByRole("button", { name: "New knowledge base" })).not.toBeInTheDocument();
     expect(screen.queryByText("Search by meaning is off")).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Ask the knowledge base" }));
     // Typing asks nothing: every question without an answer is kept for the administrator.
     await user.type(screen.getByRole("searchbox", { name: "Ask the knowledge base" }), "dog fee");
     expect(sent("POST", "/search")).toHaveLength(0);
@@ -45,6 +46,7 @@ describe("company knowledge", () => {
     });
     open("/knowledge", "admin");
     await waitFor(() => expect(screen.getByRole("link", { name: "Open Chat Models" })).toHaveAttribute("href", "/settings/providers"));
+    await user.click(await screen.findByRole("button", { name: "Ask the knowledge base" }));
     await user.type(screen.getByRole("searchbox", { name: "Ask the knowledge base" }), "dog{Enter}");
     await waitFor(() => expect(screen.getByText(/An administrator can check the provider and its key/)).toBeInTheDocument());
     expect(screen.getByText("15 EUR")).toBeInTheDocument();
@@ -61,7 +63,7 @@ describe("company knowledge", () => {
       "DELETE /unanswered/q1": {},
       "GET /b1/cards/c9": { ...card, card_id: "c9", title: "Parking" },
     });
-    const router = open("/knowledge", "admin");
+    const router = open("/knowledge/unanswered", "admin");
     await user.click(await screen.findByRole("button", { name: "Create card" }));
     await waitFor(() => expect(screen.getByText("Answers the question: Is there parking?")).toBeInTheDocument());
     // What a person asked never becomes part of an address.
@@ -104,7 +106,7 @@ describe("company knowledge", () => {
       "GET /review": { drafts: [waiting("d1", "Parking", 2, 40), waiting("d2", "Breakfast", 1, 0)], reports: [] },
       "GET /unanswered": { questions: [] },
     });
-    open("/knowledge", "admin");
+    open("/knowledge/review", "admin");
     await waitFor(() => expect(screen.getByText("Unpublishes cards: 40")).toBeInTheDocument());
     expect(screen.queryByText("Unpublishes cards: 0")).not.toBeInTheDocument();
     await user.click(screen.getByRole("checkbox", { name: "Select Parking and 1 more" }));
@@ -125,7 +127,7 @@ describe("company knowledge", () => {
         throw new HttpError({ status: 403, url: "", payload: { code: "knowledge_permission_missing" } });
       },
     });
-    open("/knowledge", "admin");
+    open("/knowledge/review", "admin");
     const row = await screen.findByRole("row", { name: /The fee is 20 EUR\./ });
     expect(within(row).getByText("Cats too?")).toBeInTheDocument();
     expect(within(row).getByText("Jonas, Ona")).toBeInTheDocument();
@@ -209,7 +211,7 @@ describe("company knowledge", () => {
     const user = userEvent.setup();
     const questions = Array.from({ length: 7 }, (_, index) => ({ id: `q${index}`, question: `Question ${index}`, times: 9 - index, last_asked_at: "2026-12-22T09:00:00Z" }));
     serve({ "GET ": basesView(true), "GET /review": { drafts: [], reports: [] }, "GET /unanswered": { questions } });
-    open("/knowledge", "admin");
+    open("/knowledge/unanswered", "admin");
     await waitFor(() => expect(screen.getByText("Question 4")).toBeInTheDocument());
     expect(screen.queryByText("Question 5")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Show all" }));
@@ -280,7 +282,7 @@ describe("company knowledge", () => {
     await leave();
     await user.click(await screen.findByRole("button", { name: "Leave and discard" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/knowledge"));
-    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Company knowledge" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Knowledge Base" })).toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole("link", { name: "Services" })).toBeInTheDocument());
   });
 
@@ -424,8 +426,8 @@ describe("tags with a comma", () => {
     const typed = { types: [] };
     const values = toFormValues({ ...content, tags: ["Vilnius, old town", "dogs"] }, typed);
     expect(toContent({ ...values, title: "New" }, typed).tags).toEqual(["Vilnius, old town", "dogs"]);
-    expect(toContent({ ...values, tags: `${values.tags}, cats` }, typed).tags).toEqual(["Vilnius, old town", "dogs", "cats"]);
-    expect(toContent({ ...values, tags: "dogs, cats" }, typed).tags).toEqual(["dogs", "cats"]);
+    expect(toContent({ ...values, tags: [...values.tags, "cats"] }, typed).tags).toEqual(["Vilnius, old town", "dogs", "cats"]);
+    expect(toContent({ ...values, tags: ["dogs", "cats"] }, typed).tags).toEqual(["dogs", "cats"]);
   });
 });
 

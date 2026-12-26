@@ -1,8 +1,10 @@
 import { useI18n } from "@/lib/i18n/useI18n";
 import { fallbackContext, type I18nContextValue } from "@/lib/i18n/context";
 import type { KeyboardEvent } from "react";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
+import { useHasPermission } from "@/lib/auth/permissions";
+import { Button } from "@/components/ui/button";
 import { Search } from "lucide-react";
 import { SearchClearButton } from "@/components/ui/search-input";
 
@@ -15,7 +17,7 @@ import { useAdvancedSearch } from "@/components/search/use-advanced-search";
 
 import "@/components/search/advanced-search.css";
 
-
+const GlobalKnowledgeSearch = lazy(async () => ({ default: (await import("@/pages/knowledge-base/search")).GlobalKnowledgeSearch }));
 
 function getTabLabels(t: I18nContextValue["t"] = fallbackContext.t): Record<string, string> {
   return {
@@ -57,6 +59,8 @@ export function AdvancedSearchDialog({
   const inputRef = useRef<HTMLInputElement>(null);
   const baseId = useId();
   const listboxId = `${baseId}-results`;
+  const canReadKnowledge = useHasPermission("knowledge.read");
+  const [knowledge, setKnowledge] = useState(false);
   const [entered, setEntered] = useState(false);
 
   const search = useAdvancedSearch({ open, selectedWorkspaceId, workspaceOptions });
@@ -162,6 +166,7 @@ export function AdvancedSearchDialog({
     }
     // Escape resolves the innermost layer first, so it never destroys more than expected.
     event.preventDefault();
+    if (knowledge) { onClose(); return; }
     const action = resolveEscape({ menu: filters.menu, query: draft });
     if (action === "close-menu") {
       closeMenu();
@@ -204,6 +209,18 @@ export function AdvancedSearchDialog({
       ref={dialogRef}
     >
       <div className="fs-advanced-search__panel">
+        {knowledge && canReadKnowledge ? (
+          <>
+            <div className="fs-advanced-search__search-row">
+              <Button onClick={() => setKnowledge(false)} size="sm" type="button" variant="secondary">{t("react.shared.search_flow_steward", "Search Flow Steward")}</Button>
+              <strong>{t("react.knowledge.title", "Knowledge Base")}</strong>
+              <button aria-label={t("react.shared.close_advanced_search", "Close advanced search")} className="fs-advanced-search__escape" onClick={onClose} type="button">{t("react.shared.esc", "Esc")}</button>
+            </div>
+            <Suspense fallback={<p>{t("react.knowledge.loading_bases", "Opening Knowledge Base")}</p>}>
+              <GlobalKnowledgeSearch initial={draft} onOpen={onClose} />
+            </Suspense>
+          </>
+        ) : <>
         <form
           className="fs-advanced-search__search-row"
           onSubmit={(event) => event.preventDefault()}
@@ -235,6 +252,7 @@ export function AdvancedSearchDialog({
               inputRef.current?.focus();
             }} />
           ) : null}
+          {canReadKnowledge && <Button onClick={() => setKnowledge(true)} size="sm" type="button" variant="secondary">{t("react.knowledge.title", "Knowledge Base")}</Button>}
           <button
             aria-label={t("react.shared.close_advanced_search", "Close advanced search")}
             className="fs-advanced-search__escape"
@@ -284,6 +302,7 @@ export function AdvancedSearchDialog({
         <p aria-live="polite" className="fs-advanced-search__sr-only">
           {announcement}
         </p>
+        </>}
       </div>
     </dialog>
   );

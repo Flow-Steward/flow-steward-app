@@ -154,7 +154,7 @@ export function KnowledgeCardPage() {
               {withdrawn && permissions.has("knowledge.manage") ? (
                 <Link className="fs-link" to={`${cardPath(baseId, cardId)}/history`}>{t("react.knowledge.history", "History")}</Link>
               ) : (
-                <Link className="fs-link" to="/knowledge">{t("react.knowledge.back_to_all", "Open company knowledge")}</Link>
+                <Link className="fs-link" to="/knowledge">{t("react.knowledge.back_to_all", "Open Knowledge Base")}</Link>
               )}
             </p>
           )}

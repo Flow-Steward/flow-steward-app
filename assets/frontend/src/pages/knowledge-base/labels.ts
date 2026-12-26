@@ -201,6 +201,9 @@ export function problemText(problem: FieldProblem, t: Translate): string {
       : t("react.knowledge.problem_link_kind", "This kind of link is not used any more. Choose another one.");
   }
   switch (problem.code) {
+    case "unknown_category":
+    case "unknown_tag":
+      return t("react.knowledge.bad_choice", "Remove unavailable values and choose from the list.");
     case "required":
       return t("react.knowledge.problem_required", "Fill this in to publish.");
     case "too_long":
@@ -257,6 +260,10 @@ const serverText = (error: unknown, t: Translate): string =>
 /** The server's refusal in the reader's language; an unknown one keeps the server's words. */
 export function errorText(error: unknown, t: Translate): string {
   switch (errorCode(error)) {
+    case "knowledge_taxonomy_changed":
+      return t("react.knowledge.taxonomy_changed", "Someone edited this taxonomy. Reload the page before saving.");
+    case "knowledge_taxonomy_invalid":
+      return t("react.knowledge.taxonomy_invalid", "Check for duplicate names, invalid parents or unavailable entity types.");
     case "knowledge_base_not_found":
       return t("react.knowledge.error_base", "This knowledge base does not exist, or you do not have access to it.");
     case "knowledge_card_not_found":

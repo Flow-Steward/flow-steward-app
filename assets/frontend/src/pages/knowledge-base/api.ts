@@ -163,7 +163,12 @@ export type KnowledgeBase = {
 /** A category or a tag with the number of cards that have it. */
 export type CountedLabel = { name: string; cards: number };
 
+export type Taxonomy = { id: string; name: string; type_ids: string[]; terms: string[] };
+export type Taxonomies = { revision: number; groups: Taxonomy[]; tags: string[]; categories_managed?: boolean; tags_managed?: boolean };
+export type TermChange = { kind: "group" | "category" | "tag"; name: string; old?: string; type_ids?: string[]; group_id?: string };
+
 export type KnowledgeBaseDetail = KnowledgeBase & {
+  taxonomy?: Taxonomies;
   /** The tree, every branch after the one it belongs to. */
   categories: CountedLabel[];
   more_categories: number;
@@ -562,6 +567,8 @@ const ofDraft = (baseId: string, draftId: string) => `${of(baseId)}/drafts/${enc
 
 export const fetchBases = (archived = false) => fetchJson<BasesView>(`${ROOT}${archived ? "?archived=true" : ""}`);
 export const fetchBase = (baseId: string) => fetchJson<KnowledgeBaseDetail>(`${ROOT}${of(baseId)}`);
+export const changeTaxonomy = (baseId: string, revision: number, change: TermChange) =>
+  send<Taxonomies>("PATCH", `${of(baseId)}/taxonomy`, { revision, ...change });
 export const fetchTags = (baseId: string, text: string) => fetchJson<{ tags: CountedLabel[]; more_tags: number }>(`${ROOT}${of(baseId)}/tags?${new URLSearchParams({ text })}`);
 /** Types and categories that an installed extension offers for a new base. */
 export type BaseStructure = {

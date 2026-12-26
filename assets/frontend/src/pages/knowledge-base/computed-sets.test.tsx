@@ -56,7 +56,7 @@ describe("links counted from data", () => {
     const waiting = { ...set, id: "s2", status: "waiting", workflow_id: "", workflow_name: "", author: "Oleg", note: "Jobs of 2026", links: [{ source: "Oak board", target: "Screw 4x40", strength: 3.2, cases: 14 }] };
     serve({ "GET ": basesView(true), "GET /review": { drafts: [], reports: [], computed_links: [waiting] }, "GET /unanswered": { questions: [] }, "POST /computed-links/s2/confirm": {} });
     const user = userEvent.setup();
-    open("/knowledge", "admin");
+    open("/knowledge/review", "admin");
     const row = await screen.findByRole("row", { name: /Oleg through an assistant/ });
     expect(within(row).getByText(/Oak board → Screw 4x40/)).toBeInTheDocument();
     await user.click(within(row).getByRole("button", { name: "Confirm" }));

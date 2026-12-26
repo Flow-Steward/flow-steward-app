@@ -152,7 +152,7 @@ describe("the knowledge base step", () => {
   it("says where to allow a base when there is none", async () => {
     setUpStep({ action: "publish", base_ids: [] }, [reads]);
     await waitFor(() => expect(screen.getByText("No knowledge base can be updated by workflows")).toBeInTheDocument());
-    expect(screen.getByRole("link", { name: "Company knowledge" })).toHaveAttribute("href", "/knowledge");
+    expect(screen.getByRole("link", { name: "Knowledge Base" })).toHaveAttribute("href", "/knowledge");
   });
 
   it("says who sees the runs that use a closed base, and where its cards go", async () => {

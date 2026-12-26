@@ -16,7 +16,7 @@ import { KnowledgeRelationKindsPage } from "@/pages/knowledge-base/relation-kind
 import { KnowledgeSitesPage } from "@/pages/knowledge-base/sites";
 import { KnowledgeSystemImportPage } from "@/pages/knowledge-base/system-import";
 import { KnowledgeTypeEditorPage } from "@/pages/knowledge-base/type-editor";
-import { KnowledgeTypesPage } from "@/pages/knowledge-base/types";
+import { KnowledgeManagementPage } from "@/pages/knowledge-base/management";
 import { sessionUser, type SystemRole } from "@/test/role-permissions";
 
 /** The knowledge pages in a router over an application that answers what a test names.
@@ -136,7 +136,12 @@ export function open(path: string, role: SystemRole, state?: unknown) {
       { path: "/knowledge/relation-kinds/:kindId", element: <KnowledgeRelationKindEditorPage /> },
       { path: "/knowledge/:baseId", element: <KnowledgeBasePage /> },
       { path: "/knowledge/:baseId/import", element: <KnowledgeSystemImportPage /> },
-      { path: "/knowledge/:baseId/types", element: <KnowledgeTypesPage /> },
+      { path: "/knowledge/review", element: <KnowledgeManagementPage section="review" /> },
+      { path: "/knowledge/unanswered", element: <KnowledgeManagementPage section="unanswered" /> },
+      { path: "/knowledge/types", element: <KnowledgeManagementPage section="types" /> },
+      { path: "/knowledge/taxonomies", element: <KnowledgeManagementPage section="taxonomies" /> },
+      { path: "/knowledge/:baseId/types", element: <KnowledgeManagementPage section="types" /> },
+      { path: "/knowledge/:baseId/taxonomies", element: <KnowledgeManagementPage section="taxonomies" /> },
       { path: "/knowledge/:baseId/files", element: <KnowledgeFilesPage /> },
       { path: "/knowledge/:baseId/types/new", element: <KnowledgeTypeEditorPage /> },
       { path: "/knowledge/:baseId/types/:typeId", element: <KnowledgeTypeEditorPage /> },

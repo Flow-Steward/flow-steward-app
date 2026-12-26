@@ -188,6 +188,25 @@ def test_a_removal_names_what_the_person_saw(call) -> None:
     call("anna", "DELETE", f"{card}?revision=1")
 
 
+def test_taxonomy_changes_are_local_and_only_managers_edit_them(call) -> None:
+    base, other = [
+        call("anna", "POST", "", {"name": name, "audience": "all_employees"})["id"]
+        for name in ("Products", "Services")
+    ]
+    url = f"/{base}/taxonomy"
+    body = {"kind": "tag", "name": "Summer", "revision": 0}
+    for user in ("vera", "oleg"):
+        call(user, "PATCH", url, body, 403)
+    assert call("anna", "PATCH", url, body)["revision"] == 1
+    assert call("anna", "PATCH", url, body, 409)["code"] == "knowledge_taxonomy_changed"
+    assert call("vera", "GET", f"/{base}")["taxonomy"]["tags"] == ["Summer"]
+    assert call("vera", "GET", f"/{other}")["taxonomy"]["tags"] == []
+    call("oleg", "POST", f"/{base}/drafts", {"cards": [{"title": "Trip", "tags": ["Typo"]}]}, 400)
+    call("oleg", "POST", f"/{base}/drafts", {"cards": [{"title": "Trip", "tags": ["Summer"]}]})
+    call("anna", "POST", f"/{base}/archive", {})
+    call("anna", "PATCH", url, {**body, "revision": 1, "name": "Winter"}, 409)
+
+
 def test_a_viewer_reads_and_reports_but_changes_nothing(call) -> None:
     base = call("anna", "POST", "", {"name": "Services", "audience": "all_employees"})["id"]
     card = {"title": "Pets", "description": "Dogs"}

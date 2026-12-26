@@ -11,7 +11,7 @@
     "fingerprint in the commit that adds that migration.",
     "released_baseline_fingerprints is append-only: every baseline a published release shipped, the supported upgrade sources of ADR 0056."
   ],
-  "baseline_schema_fingerprint": "6d932844ae67d84909e3518225c65e34af9d4dfab46bdac126b04194d5215260",
+  "baseline_schema_fingerprint": "4293b72efeedfcb919d643b170f0ac2070130066c769cbf4dde21ed22375e65a",
   "migrations": {
     "20261101153533_inbound_oauth_tables.sql": "c8f4063e2e456fe7b3004e7a41c924b6bcbfabe82e2c7bc7707a4418364ec3c0",
     "20261103090000_retired_agent_type.sql": "6a88aa8465458201edd171494c9e3c60cc89204ef35c6dec7fc10c02afc539f0",

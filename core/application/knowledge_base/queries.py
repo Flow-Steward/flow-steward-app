@@ -49,6 +49,8 @@ from core.application.knowledge_base.system_cards import (
     standard_views,
     visible_standard,
 )
+from core.application.knowledge_base.taxonomy import LIMIT as TERM_LIMIT
+from core.application.knowledge_base.taxonomy import initial
 from core.application.management.errors import ServiceNotFoundError
 from core.application.management.scope import ScopeContext
 
@@ -273,13 +275,22 @@ def describe_base(session: StorageSession, scope: ScopeContext, base_id: str) ->
     action = Action.MANAGE if is_manager(scope) else Action.READ
     with session() as storage:
         base, _allowed = open_base(storage, scope, base_id, action)
-        branches, all_branches = storage.categories(base_id, limit=MAX_CATEGORIES)
-        tags, all_tags = storage.tags(base_id, "", limit=MAX_TAGS)
+        # Selectors need the legacy vocabulary even for terms outside the counted preview.
+        settings = base.get("taxonomy_jsonb") or {}
+        branches, all_branches = storage.categories(
+            base_id, limit=MAX_CATEGORIES if settings.get("categories_managed") else TERM_LIMIT
+        )
+        tags, all_tags = storage.tags(
+            base_id, "", limit=MAX_TAGS if settings.get("tags_managed") else TERM_LIMIT
+        )
+        vocabulary = initial(base, branches, tags)
+        branches, tags = branches[:MAX_CATEGORIES], tags[:MAX_TAGS]
         types = TypeSet(storage.types(base_id))
         kinds = open_kinds(storage, scope)
         system = storage.system_card(base_id) if base["kind"] == BaseKind.SYSTEM else None
     view = {
         **base_view(base, scope),
+        "taxonomy": vocabulary,
         # A large catalogue has more than anyone reads: the rest is counted, not listed.
         "categories": sorted(branches, key=lambda row: row["name"].split(CATEGORY_SEPARATOR)),
         "more_categories": all_branches - len(branches),

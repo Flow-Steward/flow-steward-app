@@ -224,7 +224,10 @@ def knowledge_get(
     already use with the number of cards, and relation_kinds, what a link between cards can
     mean. A large base has more of them than are listed: more_categories and more_tags say how
     many are missing, so do not tell the user that such a category or tag does not exist. Read
-    this before you fill, list or narrow cards. In a card, relations are its links to other cards: direction
+    this before you fill, list or narrow cards. When taxonomy.categories_managed is true,
+    use exact paths from taxonomy.groups[].terms for groups whose type_ids contain the
+    selected type ID or are empty (all types). When taxonomy.tags_managed is true, choose
+    from taxonomy.tags, shared by every type in that base. In a card, relations are its links to other cards: direction
     out is written on this card, in on the other one. more_relations says how many there are
     when only the first are shown; its linked_to gives knowledge_list the rest. A source with
     a file_id is an original stored in the base: knowledge_file opens it. computed_relations

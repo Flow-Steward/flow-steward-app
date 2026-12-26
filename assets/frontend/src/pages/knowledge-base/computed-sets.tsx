@@ -114,7 +114,7 @@ export function ComputedSets({ sets, waiting = false }: Readonly<{ sets: Compute
             ? t("react.knowledge.counted_delete_workflow", "The cards stay. The next run of the workflow counts these links again.")
             : t("react.knowledge.counted_delete_detail", "The cards stay, and so do the links people wrote.")
         }
-        eyebrow={t("react.knowledge.title", "Company knowledge")}
+        eyebrow={t("react.knowledge.title", "Knowledge Base")}
         objects={doomed ? [`${relationLabel(doomed.relation, t)}: ${between(doomed)}`] : []}
         onCancel={() => setDoomed(null)}
         onConfirm={() => doomed && remove.mutate(doomed)}

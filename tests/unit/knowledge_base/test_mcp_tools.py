@@ -147,6 +147,12 @@ def _data(name: str, **arguments: Any) -> dict[str, Any]:
 
 
 def test_agent_discovers_bases_and_fields(app) -> None:
+    vocabulary = {
+        "revision": 3,
+        "groups": [{"id": "default", "type_ids": [], "terms": ["Pets"]}],
+        "tags_managed": True,
+        "tags": ["Summer"],
+    }
     base = {
         "id": BASE,
         "name": "Services",
@@ -169,6 +175,7 @@ def test_agent_discovers_bases_and_fields(app) -> None:
             **base,
             "categories": [{"name": "Pets", "cards": 3}],
             "more_categories": 40,
+            "taxonomy": vocabulary,
             "tags": [],
             "more_tags": 0,
             "types": [SERVICE],
@@ -183,6 +190,7 @@ def test_agent_discovers_bases_and_fields(app) -> None:
     described = _data("knowledge_get", base_id=BASE)
     assert (described["language"], described["more_categories"]) == ("en", 40)
     assert described["categories"] == [{"name": "Pets", "cards": 3}]
+    assert described["taxonomy"] == vocabulary
     [service] = described["types"]
     # What is needed to fill and to filter, without how a form draws it.
     assert service["fields"] == [

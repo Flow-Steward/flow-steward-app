@@ -283,6 +283,25 @@ Service, and declaring the fields of each. Title, description and the system fie
 every type. A card without a type has only those. Categories and tags keep cards in order and
 do not affect fields. A base may hold several types.
 
+**Taxonomies and search (2026-12-26).** Knowledge Base has its own navigation section.
+Managers can open Taxonomies, Entity types, Waiting for review and Unanswered questions
+directly. A category tree can be shared by several types in a base. Leaving its type
+selection empty includes all types, future types and untyped cards. One flat tag list
+serves every type in that base. A tag has no effect on another base.
+
+Each base stores the vocabulary and its revision in `taxonomy_jsonb`. Cards keep their
+existing category paths and tag strings. A full category path identifies one category
+within the base. Before the first edit, the selectors draw on template categories and
+published labels. Managing categories or tags activates server validation for that list
+independently. Reassigning a tree changes the choices for subsequent writes. Renaming a
+category or tag requires publication rights and updates current cards, descendants and
+open drafts together. Earlier revisions retain their original labels.
+
+Global search offers knowledge search across readable bases or in one chosen base.
+Submitting the question explicitly keeps incomplete queries out of Unanswered questions.
+Inside a base, the optional question form retains scoped filters. The table filters
+operate independently.
+
 The database structure is the same for every type. Title, description and system fields are
 stored as before, and the fields of a type as JSONB in the card's revision. Creating a type or
 a field adds no table or column. Filters and sorting compare numbers as numbers and dates as

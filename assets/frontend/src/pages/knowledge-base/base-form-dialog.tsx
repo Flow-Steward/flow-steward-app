@@ -82,7 +82,7 @@ export function BaseFormDialog({
   const toAll = audience === "all_employees";
   const openDocuments = files.data?.files.filter((file) => !file.admins_only).map((file) => file.name);
   const title = base ? t("react.knowledge.base_settings", "Knowledge base settings") : t("react.knowledge.new_base", "New knowledge base");
-  const eyebrow = t("react.knowledge.title", "Company knowledge");
+  const eyebrow = t("react.knowledge.title", "Knowledge Base");
   return (
     <>
       <DsDialog

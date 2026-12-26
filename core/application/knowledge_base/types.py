@@ -162,8 +162,15 @@ def delete_type(
 ) -> dict[str, Any]:
     """Only a type no card has: the values of the others would have nowhere to return to."""
     with session() as storage:
-        open_base(storage, scope, base_id, Action.CHANGE_CONTENT, lock=True)
+        _base, _ = open_base(storage, scope, base_id, Action.CHANGE_CONTENT, lock=True)
         _find(TypeSet(storage.types(base_id)), type_id)
+        if any(
+            type_id in group["type_ids"]
+            for group in (_base.get("taxonomy_jsonb") or {}).get("groups", [])
+        ):
+            raise conflict(
+                "Remove this type from its taxonomies first", "knowledge_type_in_use", cards=0
+            )
         cards = storage.type_usage(type_id)
         if cards:
             raise conflict(

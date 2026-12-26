@@ -9,7 +9,7 @@ import psycopg
 import pytest
 
 from core.application.canonical_json import canonical_json_hash
-from core.application.knowledge_base import publication
+from core.application.knowledge_base import draft_saving, drafts, publication, taxonomy
 from core.application.knowledge_base.bases import create_base, get_base, list_bases, list_places
 from core.application.knowledge_base.queries import (
     cards_about_workflow,
@@ -370,3 +370,64 @@ def test_labels_become_types_and_cards_do_not_change(database) -> None:
     again = {"card_id": one, "title": "One", "description": "Text", "entity_type": "Service"}
     done = publication.publish_cards(database.session, ADMIN, base, [again])
     assert done.cards[0]["change"] == "unchanged"
+
+
+def test_taxonomy_rename_preserves_history_and_updates_exact_filters(database):
+    base = _base(database)
+    product = create_type(database.session, ADMIN, base, PRODUCT)
+    [card] = _publish(
+        database,
+        base,
+        {"entity_type": "Product", "categories": ["Tools / Drills"], "tags": ["Promo"]},
+    )
+    pending = draft_saving.save_draft(
+        database.session,
+        OPERATOR,
+        base,
+        [
+            {
+                "card_id": card,
+                "base_revision": 1,
+                "entity_type": "Product",
+                "title": "Edited",
+                "description": "Unpublished",
+                "categories": ["Tools / Drills"],
+                "tags": ["Promo"],
+            }
+        ],
+    )
+    taxonomy.change_taxonomy(
+        database.session,
+        ADMIN,
+        base,
+        revision=0,
+        kind="category",
+        group_id="default",
+        old="Tools",
+        name="Power tools",
+    )
+    taxonomy.change_taxonomy(
+        database.session, ADMIN, base, revision=1, kind="tag", old="Promo", name="Sale"
+    )
+    view = describe_base(database.session, OPERATOR, base)
+    draft = drafts.get_draft(database.session, OPERATOR, base, pending.draft_id)
+    assert draft["revision"] == pending.revision + 2
+    [row] = draft["cards"]
+    assert row["base_revision"] == 3 and not row["conflict"]
+    assert row["content"]["title"] == "Edited"
+    assert row["content"]["categories"] == ["Power tools / Drills"]
+    assert row["content"]["tags"] == ["Sale"]
+    assert view["taxonomy"]["revision"] == 2
+    assert view["taxonomy"]["groups"][0]["terms"] == ["Power tools", "Power tools / Drills"]
+    assert list_records(database.session, VIEWER, base, filters={"category": "Tools"})["total"] == 0
+    assert (
+        list_records(
+            database.session, VIEWER, base, filters={"category": "Power tools", "tag": ["Sale"]}
+        )["total"]
+        == 1
+    )
+    assert get_card(database.session, ADMIN, base, card)["type_id"] == product["id"]
+    assert database.query(
+        "SELECT revision,content_jsonb->'tags' FROM knowledge_card_revisions WHERE card_id=%s ORDER BY revision",
+        (card,),
+    ) == [(1, ["Promo"]), (2, ["Promo"]), (3, ["Sale"])]

@@ -41,7 +41,7 @@ function SiteDialog({ onClose }: Readonly<{ onClose: () => void }>) {
     <DsDialog
       busy={save.isPending}
       description={t("react.knowledge.site_form_detail", "The website finds cards by the meaning of a question and shows what is linked to them.")}
-      eyebrow={t("react.knowledge.title", "Company knowledge")}
+      eyebrow={t("react.knowledge.title", "Knowledge Base")}
       footer={
         secret ? (
           <Button onClick={onClose} type="button">{t("react.knowledge.site_done", "Done")}</Button>
@@ -113,7 +113,7 @@ export function KnowledgeSitesPage() {
       await queryClient.invalidateQueries({ queryKey: ["knowledge", "sites"] });
     },
   });
-  if (query.isPending) return <PageLoadingState label={t("react.knowledge.loading_bases", "Opening company knowledge")} />;
+  if (query.isPending) return <PageLoadingState label={t("react.knowledge.loading_bases", "Opening Knowledge Base")} />;
   if (!query.data) return <PageContainer width="wide"><DsAlert title={errorText(query.error, t)} tone="danger" /></PageContainer>;
   const title = t("react.knowledge.sites", "Websites");
   const columns: DsTableColumn<KnowledgeSite>[] = [
@@ -152,7 +152,7 @@ export function KnowledgeSitesPage() {
       <DsPageHeader
         action={<Button onClick={() => setCreating(true)} type="button"><Plus aria-hidden="true" />{t("react.knowledge.new_site", "New website key")}</Button>}
         description={t("react.knowledge.sites_detail", "Your website or app can search the knowledge bases you choose. It only reads published cards, and what visitors ask is not stored.")}
-        eyebrow={t("react.knowledge.title", "Company knowledge")}
+        eyebrow={t("react.knowledge.title", "Knowledge Base")}
         title={title}
       />
       {remove.isError ? <DsAlert title={errorText(remove.error, t)} tone="danger" /> : null}
@@ -169,7 +169,7 @@ export function KnowledgeSitesPage() {
       <ConfirmActionDialog
         confirmLabel={t("react.knowledge.counted_delete", "Delete")}
         consequence={t("react.knowledge.site_delete_detail", "The website stops finding cards at once. The knowledge bases stay as they are.")}
-        eyebrow={t("react.knowledge.title", "Company knowledge")}
+        eyebrow={t("react.knowledge.title", "Knowledge Base")}
         objects={doomed ? [doomed.name] : []}
         onCancel={() => setDoomed(null)}
         onConfirm={() => doomed && remove.mutate(doomed)}

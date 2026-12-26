@@ -164,7 +164,7 @@ export function KnowledgeRelationKindEditorPage() {
   const { kindId } = useParams();
   // The form starts from the newest definition, never from a remembered one.
   const query = useQuery({ queryKey: ["knowledge", "relation-kinds", "edit"], queryFn: fetchRelationKinds, retry: false, gcTime: 0 });
-  if (query.isPending) return <PageLoadingState label={t("react.knowledge.loading_bases", "Opening company knowledge")} />;
+  if (query.isPending) return <PageLoadingState label={t("react.knowledge.loading_bases", "Opening Knowledge Base")} />;
   const kind = query.data?.kinds.find((item) => item.kind === kindId && !item.built_in);
   if (!query.data || (kindId && !kind)) {
     return <PageContainer width="wide"><DsAlert title={query.error ? errorText(query.error, t) : t("react.knowledge.error_kind", "This kind of link does not exist.")} tone="danger" /></PageContainer>;

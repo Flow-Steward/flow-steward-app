@@ -63,6 +63,7 @@ from core.application.knowledge_base.system_cards import (
     linked_keys,
     named_keys,
 )
+from core.application.knowledge_base.taxonomy import label_problems
 from core.application.management.scope import ScopeContext
 
 MAX_CARDS_PER_SAVE = 100
@@ -515,6 +516,9 @@ class Save:
             fields=fields,
             standard=standard,
         )
+        self.errors += [
+            error.under(path) for error in label_problems(self.base, card.type_id, card.content())
+        ]
         content_hash = card.content_hash()
         stored = {"content_hash": content_hash, "type_id": card.type_id or None}
         change = "new"

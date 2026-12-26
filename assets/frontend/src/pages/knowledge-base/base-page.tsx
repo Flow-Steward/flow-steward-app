@@ -106,14 +106,17 @@ export function KnowledgeBasePage() {
               </Button>
             ) : null}
             {manager && active && !base.read_only ? (
-              <Button asChild variant="secondary"><Link to={typesPath(baseId)}>{t("react.knowledge.types", "Card types")}</Link></Button>
+              <>
+                <Button asChild variant="secondary"><Link to={`${basePath(baseId)}/taxonomies`}>{t("react.knowledge.taxonomies", "Taxonomies")}</Link></Button>
+                <Button asChild variant="secondary"><Link to={typesPath(baseId)}>{t("react.knowledge.types", "Entity types")}</Link></Button>
+              </>
             ) : null}
             {active && !base.publisher ? <Button asChild variant="secondary"><Link to={filesPath(baseId)}>{t("react.knowledge.documents", "Documents")}</Link></Button> : null}
             <BaseActions base={base} manager={manager} writable={Boolean(writable)} onDone={setMessage} />
           </span>
         }
         description={[baseKindLabel(base.kind, t), placeLabel(base, t), audienceLabel(base.audience, t), base.publisher || base.owner_name, base.description].filter(Boolean).join(" · ")}
-        eyebrow={t("react.knowledge.title", "Company knowledge")}
+        eyebrow={t("react.knowledge.title", "Knowledge Base")}
         title={base.name}
       />
       {message ? <DsAlert title={message} tone="success" /> : null}

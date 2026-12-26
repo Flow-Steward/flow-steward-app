@@ -16,8 +16,9 @@ import {
   type KnowledgeBaseDetail,
   type LinkedWorkflow,
   type Person,
-  type CountedLabel,
+
 } from "@/pages/knowledge-base/api";
+import { categoryOptions } from "@/pages/knowledge-base/card-filters";
 import { fieldMessages, fromFormValues, toFormField } from "@/pages/knowledge-base/card-fields-model";
 import { AddFileDialog, CardSources } from "@/pages/knowledge-base/card-sources";
 import type { CardFormValues } from "@/pages/knowledge-base/card-values";
@@ -49,12 +50,16 @@ function Field({ label, path, problems, full = false, helper, children }: Readon
 function TypedFields({ base, values, problems, onChange }: Readonly<{ base: KnowledgeBaseDetail; values: CardFormValues; problems: FieldProblem[]; onChange: (patch: Partial<CardFormValues>) => void }>) {
   const { t } = useI18n();
   const parked = useRef<Record<string, FieldValues>>({});
+  const parkedCategories = useRef<Record<string, string[]>>({});
   const [asking, setAsking] = useState<string | null>(null);
   const type = base.types.find((item) => item.id === values.type_id);
   const filled = Object.keys(fromFormValues(type?.fields ?? [], values.fields));
   const choose = (typeId: string) => {
     parked.current[values.type_id] = values.fields;
-    onChange({ type_id: typeId, fields: parked.current[typeId] ?? {} });
+    parkedCategories.current[values.type_id] = values.categories;
+    const allowed = new Set(categoryOptions(base, typeId).map((term) => term.value));
+    const categories = [...new Set([...values.categories, ...(parkedCategories.current[typeId] ?? [])])].filter((term) => allowed.has(term));
+    onChange({ type_id: typeId, fields: parked.current[typeId] ?? {}, categories });
     setAsking(null);
   };
   const label = t("react.knowledge.entity_type", "Type");
@@ -66,7 +71,8 @@ function TypedFields({ base, values, problems, onChange }: Readonly<{ base: Know
           ariaLabel={label}
           onChange={(typeId) => {
             if (typeId === values.type_id) return;
-            if (filled.length) setAsking(typeId);
+            const allowed = new Set(categoryOptions(base, typeId).map((term) => term.value));
+            if (filled.length || values.categories.some((term) => !allowed.has(term))) setAsking(typeId);
             else choose(typeId);
           }}
           options={[{ value: "", label: t("react.knowledge.no_type", "No type") }, ...base.types.map((item) => ({ value: item.id, label: item.name }))]}
@@ -91,7 +97,8 @@ function TypedFields({ base, values, problems, onChange }: Readonly<{ base: Know
         confirmLabel={t("react.knowledge.change_type", "Change the type")}
         confirmTone="primary"
         consequence={t("react.knowledge.change_type_consequence", "The values of these fields disappear from this card: {fields}. They are kept and return if you choose the type “{name}” again.", {
-          fields: (type?.fields ?? []).filter((field) => filled.includes(field.key)).map((field) => field.label).join(", "),
+          fields: [...(type?.fields ?? []).filter((field) => filled.includes(field.key)).map((field) => field.label),
+            ...values.categories.filter((term) => !categoryOptions(base, asking ?? "").some((option) => option.value === term))].join(", "),
           name: type?.name ?? "",
         })}
         eyebrow={base.name}
@@ -183,12 +190,32 @@ export function CardForm({
   const setSource = (index: number, patch: Partial<CardContent["sources"][number]>) =>
     set({ sources: values.sources.map((source, at) => (at === index ? { ...source, ...patch } : source)) });
   const described = standardType(base, values.standard);
-  const input = (key: "title" | "categories" | "tags" | "review_by" | "valid_from" | "valid_to", type = "text", placeholder = "") =>
+  const input = (key: "title" | "review_by" | "valid_from" | "valid_to", type = "text", placeholder = "") =>
     (id: string, describedBy: string) => (
       <input aria-describedby={describedBy} className="fs-input" id={id} onChange={(event) => set({ [key]: event.target.value })} placeholder={placeholder} type={type} value={values[key]} />
     );
-  const names = (items: CountedLabel[]) => items.map((item) => item.name);
-  const known = (items: string[]) => (items.length ? t("react.knowledge.already_used", "Already used: {items}", { items: items.slice(0, 8).join(", ") }) : undefined);
+  const terms = (path: "categories" | "tags", label: string, options: { value: string; label: string }[]) => {
+    const previous = values[path].filter((value) => !options.some((option) => option.value === value));
+    return (
+      <div className="fs-field">
+        <span className="fs-field-label">{label}</span>
+        <MultiCombobox
+          ariaLabel={label}
+          key={path === "categories" ? values.type_id : path}
+          onChange={(selected) => set({ [path]: [...previous, ...selected] })}
+          options={options}
+          placeholder={options.length ? label : t("react.knowledge.no_terms", "No options assigned")}
+          selected={values[path].filter((item) => !previous.includes(item))}
+        />
+        {previous.map((term) => (
+          <Button key={term} onClick={() => set({ [path]: values[path].filter((item) => item !== term) })} size="sm" type="button" variant="secondary">
+            {t("react.knowledge.remove_legacy", "No longer available. Remove {name}", { name: term })}
+          </Button>
+        ))}
+        <Problems id={`knowledge-${path}-problem`} path={path} problems={problems} />
+      </div>
+    );
+  };
   return (
     <div className="fs-dialog-form">
       {base.types.length ? <TypedFields base={base} onChange={set} problems={problems} values={values} /> : null}
@@ -255,12 +282,8 @@ export function CardForm({
         />
       ) : null}
       <div className="fs-form-grid">
-        <Field helper={known([...new Set([...(base.starting_categories ?? []), ...names(base.categories)])]) ?? t("react.knowledge.category_helper", "Separate with commas. A slash makes a subcategory: Trips / Italy.")} label={t("react.knowledge.categories", "Categories")} path="categories" problems={problems}>
-          {input("categories")}
-        </Field>
-        <Field helper={known(names(base.tags)) ?? t("react.knowledge.tags_helper", "Separate with commas.")} label={t("react.knowledge.tags", "Tags")} path="tags" problems={problems}>
-          {input("tags")}
-        </Field>
+        {terms("categories", t("react.knowledge.categories", "Categories"), categoryOptions(base, values.type_id))}
+        {terms("tags", t("react.knowledge.tags", "Tags"), (base.taxonomy?.tags ?? base.tags.map((item) => item.name)).map((name) => ({ label: name, value: name })))}
         <Field helper={t("react.knowledge.review_helper", "After this day the card is marked for review.")} label={t("react.knowledge.review_by", "Check by")} path="review_by" problems={problems}>
           {input("review_by", "date")}
         </Field>

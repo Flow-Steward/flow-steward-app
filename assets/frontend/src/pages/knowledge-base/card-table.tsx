@@ -214,7 +214,7 @@ export function EraseCardDialog({
       confirmLabel={t("react.knowledge.delete_card", "Delete card")}
       consequence={t("react.knowledge.delete_card_consequence", "The card is erased with its whole history, also from drafts.")}
       error={error}
-      eyebrow={t("react.knowledge.title", "Company knowledge")}
+      eyebrow={t("react.knowledge.title", "Knowledge Base")}
       onCancel={onCancel}
       onConfirm={() => onConfirm(withFiles && own.length > 0)}
       open={title !== null}

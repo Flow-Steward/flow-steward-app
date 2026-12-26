@@ -34,16 +34,16 @@ describe("breadcrumbsForPath", () => {
   describe("in a knowledge base", () => {
     const root = "/knowledge/ce42aa88-9a3f-46fd-be1f-720b5e12a7d8";
     const item = "0b8d1c9e-1111-4222-8333-444455557777";
-    const known = new Map([["/knowledge", "Company knowledge"]]);
-    const start = { label: "Company knowledge", to: "/knowledge" };
+    const known = new Map([["/knowledge", "Knowledge Base"]]);
+    const start = { label: "Knowledge Base", to: "/knowledge" };
 
     it.each([
       ["", [{ label: "Knowledge base" }]],
       ["/files", [{ label: "Knowledge base", to: root }, { label: "Documents" }]],
       ["/cards/new", [{ label: "Knowledge base", to: root }, { label: "New card" }]],
-      ["/types", [{ label: "Knowledge base", to: root }, { label: "Card types" }]],
-      ["/types/new", [{ label: "Knowledge base", to: root }, { label: "Card types", to: `${root}/types` }, { label: "New type" }]],
-      [`/types/${item}`, [{ label: "Knowledge base", to: root }, { label: "Card types", to: `${root}/types` }, { label: "Type" }]],
+      ["/types", [{ label: "Knowledge base", to: root }, { label: "Entity types" }]],
+      ["/types/new", [{ label: "Knowledge base", to: root }, { label: "Entity types", to: `${root}/types` }, { label: "New type" }]],
+      [`/types/${item}`, [{ label: "Knowledge base", to: root }, { label: "Entity types", to: `${root}/types` }, { label: "Type" }]],
       [`/cards/${item}`, [{ label: "Knowledge base", to: root }, { label: "Card" }]],
       [`/cards/${item}/history`, [{ label: "Knowledge base", to: root }, { label: "Card", to: `${root}/cards/${item}` }, { label: "History" }]],
       [`/drafts/${item}`, [{ label: "Knowledge base", to: root }, { label: "Draft" }]],
@@ -61,7 +61,7 @@ describe("breadcrumbsForPath", () => {
     });
   });
   it.each([["", "Kinds of links"], ["/new", "New kind of link"], ["/ce42aa88-9a3f-46fd-be1f-720b5e12a7d8", "Kind of link"]])("names the kinds of links screen %s", (path, expected) => {
-    expect(breadcrumbsForPath(`/knowledge/relation-kinds${path}`, new Map([["/knowledge", "Company knowledge"]])).at(-1)).toEqual({ label: expected });
+    expect(breadcrumbsForPath(`/knowledge/relation-kinds${path}`, new Map([["/knowledge", "Knowledge Base"]])).at(-1)).toEqual({ label: expected });
   });
   it("uses the registered label for an exact route", () => {
     expect(breadcrumbsForPath("/registry/workflows", labels)).toEqual([

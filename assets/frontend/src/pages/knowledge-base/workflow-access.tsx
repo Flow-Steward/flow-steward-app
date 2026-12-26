@@ -34,7 +34,7 @@ export function WorkflowAccessDialog({ base, onClose, onSaved }: Readonly<{ base
     <DsDialog
       busy={save.isPending}
       description={t("react.knowledge.workflow_access_detail", "This applies to every workflow. A workflow still uses the base only in the steps where it was chosen.")}
-      eyebrow={t("react.knowledge.title", "Company knowledge")}
+      eyebrow={t("react.knowledge.title", "Knowledge Base")}
       footer={
         <>
           <Button disabled={save.isPending} onClick={onClose} type="button" variant="secondary">{t("react.knowledge.cancel", "Cancel")}</Button>

@@ -152,7 +152,7 @@ describe("ExtensionDetailPanel marketplace links", () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole("link", { name: "Open company knowledge" })).toHaveAttribute("href", "/knowledge");
+    expect(screen.getByRole("link", { name: "Open Knowledge Base" })).toHaveAttribute("href", "/knowledge");
     expect(screen.queryByRole("button", { name: "Extension runtime health" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Uninstall" })).toBeInTheDocument();
   });

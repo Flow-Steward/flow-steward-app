@@ -43,6 +43,7 @@ CREATE TABLE public.knowledge_bases (
     package_publisher text DEFAULT ''::text NOT NULL,
     package_sha256 text DEFAULT ''::text NOT NULL,
     -- Categories a base starts with, from a template. Cards may use any other.
+    taxonomy_jsonb jsonb DEFAULT '{}'::jsonb NOT NULL CHECK (jsonb_typeof(taxonomy_jsonb) = 'object'::text),
     starting_categories jsonb DEFAULT '[]'::jsonb NOT NULL
         CONSTRAINT knowledge_bases_starting_categories_check
         CHECK (jsonb_typeof(starting_categories) = 'array'::text),

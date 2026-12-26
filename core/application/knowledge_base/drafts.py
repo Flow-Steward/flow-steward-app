@@ -49,6 +49,7 @@ from core.application.knowledge_base.system_cards import (
     standard_problems,
     visible_standard,
 )
+from core.application.knowledge_base.taxonomy import label_problems
 from core.application.management.errors import ServiceNotFoundError
 from core.application.management.scope import ScopeContext
 
@@ -344,6 +345,7 @@ def get_draft(
             current = int(card.get("published_revision") or 0)
             problems = validate_card(card_from_row(row), publishing=True)
             problems += publication_problems(types.get(row["type_id"]), row["fields_jsonb"])
+            problems += label_problems(base, row["type_id"], row["content_jsonb"])
             problems += unconfirmed(row, kinds, types)
             problems += standard_problems(row, known)
             view = {

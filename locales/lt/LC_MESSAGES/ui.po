@@ -33274,7 +33274,7 @@ msgid "react.extensions.content_structure"
 msgstr "Jis siūlo struktūrą, kai kuriate naują žinių bazę."
 
 msgid "react.extensions.open_knowledge"
-msgstr "Atidaryti įmonės žinias"
+msgstr "Atverti žinių bazę"
 
 msgid "react.knowledge.about_workflow"
 msgstr "Darbo eiga, kurią ji paaiškina"
@@ -33332,6 +33332,9 @@ msgstr "kiti mato pavadinimą ir puslapį, bet dokumento atidaryti negali."
 
 msgid "react.knowledge.admins_only_you"
 msgstr "Patys šio dokumento atidaryti negalėsite."
+
+msgid "react.knowledge.all_bases"
+msgstr "Visos bazės"
 
 msgid "react.knowledge.all_types"
 msgstr "Visi tipai"
@@ -33397,13 +33400,16 @@ msgid "react.knowledge.author_workflow"
 msgstr "darbo eiga {name}"
 
 msgid "react.knowledge.back_to_all"
-msgstr "Atverti įmonės žinias"
+msgstr "Atverti žinių bazę"
 
 msgid "react.knowledge.back_to_cards"
 msgstr "Atverti korteles"
 
 msgid "react.knowledge.back_to_draft"
 msgstr "Atgal į visas juodraščio korteles"
+
+msgid "react.knowledge.bad_choice"
+msgstr "Pašalinkite nebegaliojančias reikšmes ir pasirinkite iš sąrašo."
 
 msgid "react.knowledge.base"
 msgstr "Žinių bazė"
@@ -33755,6 +33761,9 @@ msgstr "Juodraštis su viena kortele"
 
 msgid "react.knowledge.edit"
 msgstr "Redaguoti"
+
+msgid "react.knowledge.edit_taxonomy"
+msgstr "Redaguoti taksonomiją"
 
 msgid "react.knowledge.editor_described"
 msgstr "Ši kortelė yra iš sistemos aprašymo. Kitas importas gali pakeisti tai, ką čia pataisysite."
@@ -34456,7 +34465,7 @@ msgid "react.knowledge.loading_base"
 msgstr "Atveriama žinių bazė"
 
 msgid "react.knowledge.loading_bases"
-msgstr "Atveriamos įmonės žinios"
+msgstr "Atveriama žinių bazė"
 
 msgid "react.knowledge.loading_card"
 msgstr "Atveriama kortelė"
@@ -34500,11 +34509,20 @@ msgstr "Nauja žinių bazė"
 msgid "react.knowledge.new_card"
 msgstr "Nauja kortelė"
 
+msgid "react.knowledge.new_category"
+msgstr "Nauja kategorija"
+
 msgid "react.knowledge.new_relation_kind"
 msgstr "Nauja ryšio rūšis"
 
 msgid "react.knowledge.new_site"
 msgstr "Naujas svetainės raktas"
+
+msgid "react.knowledge.new_tag"
+msgstr "Nauja žyma"
+
+msgid "react.knowledge.new_taxonomy"
+msgstr "Nauja taksonomija"
 
 msgid "react.knowledge.new_type"
 msgstr "Naujas tipas"
@@ -34530,6 +34548,9 @@ msgstr "Kortelių dar nėra"
 msgid "react.knowledge.no_differences"
 msgstr "Skirtumų nėra."
 
+msgid "react.knowledge.no_editable"
+msgstr "Nėra redaguojamų žinių bazių"
+
 msgid "react.knowledge.no_files"
 msgstr "Dokumentų dar nėra"
 
@@ -34539,8 +34560,14 @@ msgstr "Pridėkite čia arba kortelėje. Asistentas ir darbo eiga prideda savo d
 msgid "react.knowledge.no_match"
 msgstr "Tokių kortelių nėra"
 
+msgid "react.knowledge.no_parent"
+msgstr "Aukščiausias lygmuo"
+
 msgid "react.knowledge.no_sites"
 msgstr "Jūsų žinių dar neskaito jokia svetainė"
+
+msgid "react.knowledge.no_terms"
+msgstr "Nėra priskirtų reikšmių"
 
 msgid "react.knowledge.no_type"
 msgstr "Be tipo"
@@ -34664,6 +34691,12 @@ msgstr "Puslapis"
 
 msgid "react.knowledge.page_of"
 msgstr "„{name}“ puslapis"
+
+msgid "react.knowledge.parent"
+msgstr "Pirminė kategorija"
+
+msgid "react.knowledge.parent_hint"
+msgstr "Pasirinkite pirminę kategoriją ir įveskite vieną pavadinimą."
 
 msgid "react.knowledge.place_deleted"
 msgstr "Ištrinta vieta"
@@ -34854,6 +34887,9 @@ msgstr "Pašalinti lauką"
 msgid "react.knowledge.remove_from_draft"
 msgstr "Pašalinti „{name}“ iš juodraščio"
 
+msgid "react.knowledge.remove_legacy"
+msgstr "Nebepasiekiama. Pašalinti {name}"
+
 msgid "react.knowledge.remove_name"
 msgstr "Pašalinti „{name}“"
 
@@ -34865,6 +34901,12 @@ msgstr "Pašalinti laukai"
 
 msgid "react.knowledge.removed_fields_helper"
 msgstr "Jų reikšmių niekas nemato, bet jos išsaugotos. Grąžinkite lauką ir reikšmės grįš."
+
+msgid "react.knowledge.rename_hint"
+msgstr "Pavadinimas bus pakeistas visose dabartinėse šios bazės kortelėse ir juodraščiuose. Ankstesnėse versijose išliks senas pavadinimas."
+
+msgid "react.knowledge.rename_term"
+msgstr "Pervadinti {name}"
 
 msgid "react.knowledge.replaced"
 msgstr "Ši kortelės versija pakeista nauja"
@@ -34914,6 +34956,9 @@ msgstr "Peržiūra"
 msgid "react.knowledge.review_by"
 msgstr "Patikrinti iki"
 
+msgid "react.knowledge.review_empty"
+msgstr "Nėra ko peržiūrėti"
+
 msgid "react.knowledge.review_helper"
 msgstr "Po šios dienos kortelė pažymima, kad ją reikia patikrinti."
 
@@ -34956,6 +35001,9 @@ msgstr "Įrašyti juodraštį"
 msgid "react.knowledge.save_kind"
 msgstr "Išsaugoti rūšį"
 
+msgid "react.knowledge.save_term"
+msgstr "Išsaugoti"
+
 msgid "react.knowledge.save_type"
 msgstr "Įrašyti tipą"
 
@@ -34991,6 +35039,9 @@ msgstr "matyta {date}"
 
 msgid "react.knowledge.select"
 msgstr "Pasirinkti: {name}"
+
+msgid "react.knowledge.select_base"
+msgstr "Pasirinkite žinių bazę"
 
 msgid "react.knowledge.semantic_indexing"
 msgstr "Naujos kortelės ruošiamos paieškai pagal prasmę."
@@ -35211,8 +35262,23 @@ msgstr "Žymos"
 msgid "react.knowledge.tags_helper"
 msgstr "Atskirkite kableliais."
 
+msgid "react.knowledge.taxonomies"
+msgstr "Taksonomijos"
+
+msgid "react.knowledge.taxonomy"
+msgstr "Taksonomija"
+
+msgid "react.knowledge.taxonomy_changed"
+msgstr "Taksonomija pakeista. Prieš įrašydami atnaujinkite puslapį."
+
+msgid "react.knowledge.taxonomy_hint"
+msgstr "Priskirkite kategorijas vienam ar keliems objektų tipams. Žymos bendros visai bazei. Norėdami pervadinti, pasirinkite pavadinimą."
+
+msgid "react.knowledge.taxonomy_invalid"
+msgstr "Patikrinkite, ar pavadinimai nesikartoja, o pirminės kategorijos ir objektų tipai pasiekiami."
+
 msgid "react.knowledge.title"
-msgstr "Įmonės žinios"
+msgstr "Žinių bazė"
 
 msgid "react.knowledge.transfer"
 msgstr "Perduoti korteles"
@@ -35248,16 +35314,25 @@ msgid "react.knowledge.type_name_example"
 msgstr "Tiekėjas"
 
 msgid "react.knowledge.types"
-msgstr "Kortelių tipai"
+msgstr "Objektų tipai"
 
 msgid "react.knowledge.types_detail"
 msgstr "Tipas suteikia kortelėms savus laukus ir savą sąrašą. Pavyzdžiui, tiekėjas turi miestą ir sutarties pabaigos datą, o prekė – kainą."
+
+msgid "react.knowledge.types_hint"
+msgstr "Jei nieko nepasirinksite, bus taikoma visiems tipams, įskaitant būsimus, ir kortelėms be tipo."
 
 msgid "react.knowledge.unanswered"
 msgstr "Klausimai be atsakymo ({count})"
 
 msgid "react.knowledge.unanswered_detail"
 msgstr "Ko žmonės ir asistentai klausė per pastarąsias 30 dienų ir į ką neatsakė nė viena kortelė."
+
+msgid "react.knowledge.unanswered_empty"
+msgstr "Nėra neatsakytų klausimų"
+
+msgid "react.knowledge.unanswered_title"
+msgstr "Neatsakyti klausimai"
 
 msgid "react.knowledge.unarchive"
 msgstr "Grąžinti iš archyvo"
@@ -35524,7 +35599,7 @@ msgid "react.workflows.knowledge_missing"
 msgstr "Ką reiškia trūkstamas įrašas"
 
 msgid "react.workflows.knowledge_none_detail"
-msgstr "Atverkite bazę skiltyje „Įmonės žinios“ ir leiskite ją naudoti per „Naudojimas darbo eigose“."
+msgstr "Atverkite bazę skiltyje „Žinių bazė“ ir leiskite ją naudoti per „Naudojimas darbo eigose“."
 
 msgid "react.workflows.knowledge_none_read"
 msgstr "Nėra žinių bazės, kurią darbo eigos galėtų skaityti"

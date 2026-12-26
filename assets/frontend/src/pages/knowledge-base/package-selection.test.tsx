@@ -75,7 +75,7 @@ describe("a base that comes with an extension", () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     open("/knowledge/b1", "admin");
     await waitFor(() => expect(screen.getByText("This knowledge base comes with an extension from Acme, version 1.2.0")).toBeInTheDocument());
-    for (const name of ["New card", "Card types", "Documents"]) expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
+    for (const name of ["New card", "Entity types", "Documents"]) expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Actions for Field guide" }));
     for (const name of ["Hand over cards", "Archive", "Delete"]) expect(screen.queryByRole("menuitem", { name })).not.toBeInTheDocument();
     // Who reads it is still for the administrator to say.

@@ -28,6 +28,7 @@ from core.application.knowledge_base import (
     removal,
     run_cards,
     system_import,
+    taxonomy,
     types,
     workflow_access,
 )
@@ -158,6 +159,15 @@ class RestoreRequest(_Body):
 
 class ArchiveRequest(_Body):
     archived: bool = True
+
+
+class TaxonomyRequest(_Body):
+    revision: int = Field(ge=0)
+    kind: Literal["category", "tag", "group"]
+    name: str = Field(max_length=200)
+    old: str = Field(default="", max_length=200)
+    group_id: str = Field(default="", max_length=64)
+    type_ids: list[str] = Field(default_factory=list, max_length=100)
 
 
 class WorkflowAccessRequest(_Body):
@@ -300,6 +310,10 @@ def create_api_knowledge_base_router(
     @router.get(_BASE)
     async def get_base(request: Request, base_id: str):
         return await answer(request, queries.describe_base, base_id)
+
+    @router.patch(_BASE + "/taxonomy")
+    async def change_taxonomy(request: Request, base_id: str, body: TaxonomyRequest):
+        return await answer(request, taxonomy.change_taxonomy, base_id, **body.model_dump())
 
     @router.get(_BASE + "/tags")
     async def find_tags(request: Request, base_id: str, text: str = Query("", max_length=100)):

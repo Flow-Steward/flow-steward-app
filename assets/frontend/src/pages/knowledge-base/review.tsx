@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router";
 
 import { ConfirmActionDialog } from "@/components/shared/confirm-action-dialog";
 import { DsAlert, DsBadge, DsDialog, DsSelect, DsTable, type DsTableColumn } from "@/components/shared/design-system";
+import { PageLoadingState } from "@/components/shared/page-loading-state";
 import { Button } from "@/components/ui/button";
 import type { I18nContextValue } from "@/lib/i18n/context";
 import { useI18n } from "@/lib/i18n/useI18n";
@@ -110,7 +111,7 @@ function WaitingDrafts({ drafts }: Readonly<{ drafts: DraftSummary[] }>) {
         confirmLabel={t("react.knowledge.publish", "Publish")}
         confirmTone="primary"
         consequence={t("react.knowledge.publish_selected_consequence", "Everyone who can read these knowledge bases will see the new text at once.")}
-        eyebrow={t("react.knowledge.title", "Company knowledge")}
+        eyebrow={t("react.knowledge.title", "Knowledge Base")}
         irreversible={false}
         objects={chosen.map((draft) => draftTitle(draft, t))}
         onCancel={() => setAsked(null)}
@@ -227,7 +228,7 @@ function QuestionTable({ questions, bases }: Readonly<{ questions: Question[]; b
       ) : null}
       <DsDialog
         description={choosing?.question ?? ""}
-        eyebrow={t("react.knowledge.title", "Company knowledge")}
+        eyebrow={t("react.knowledge.title", "Knowledge Base")}
         footer={
           <>
             <Button onClick={() => setChoosing(null)} type="button" variant="secondary">{t("react.knowledge.cancel", "Cancel")}</Button>
@@ -252,7 +253,11 @@ function QuestionTable({ questions, bases }: Readonly<{ questions: Question[]; b
 
 /** What waits for an administrator's decision. Each part is shown only while it has rows. */
 export function AdministratorQueue() {
+  const { t } = useI18n();
   const review = useQuery({ queryKey: ["knowledge", "review"], queryFn: fetchReview });
+  if (review.isPending) return <PageLoadingState label={t("react.knowledge.loading_bases", "Opening Knowledge Base")} />;
+  if (review.isError) return <DsAlert title={errorText(review.error, t)} tone="danger" />;
+  if (!review.data.drafts.length && !review.data.reports.length && !review.data.computed_links?.length) return <DsAlert title={t("react.knowledge.review_empty", "Nothing is waiting for review")} />;
   return (
     <>
       {review.data?.drafts.length ? <WaitingDrafts drafts={review.data.drafts} /> : null}
@@ -265,6 +270,9 @@ export function AdministratorQueue() {
 /** What was asked and not found: a hint which card to write next. */
 export function UnansweredQuestions({ bases }: Readonly<{ bases: KnowledgeBase[] }>) {
   const query = useQuery({ queryKey: ["knowledge", "unanswered"], queryFn: fetchUnanswered });
-  if (!query.data?.questions.length) return null;
+  const { t } = useI18n();
+  if (query.isPending) return <PageLoadingState label={t("react.knowledge.loading_bases", "Opening Knowledge Base")} />;
+  if (query.isError) return <DsAlert title={errorText(query.error, t)} tone="danger" />;
+  if (!query.data.questions.length) return <DsAlert title={t("react.knowledge.unanswered_empty", "No unanswered questions")} />;
   return <QuestionTable bases={bases.filter((base) => base.status === "active" && !base.read_only)} questions={query.data.questions} />;
 }

@@ -1,0 +1,187 @@
+"""Category trees shared by selected types, and one flat tag list per base."""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Mapping, Sequence
+from copy import deepcopy
+from typing import Any, Never
+
+from core.application.knowledge_base.access import Action, authorize
+from core.application.knowledge_base.bases import actor_of, base_access, open_base
+from core.application.knowledge_base.models import (
+    MAX_LABEL,
+    FieldError,
+    conflict,
+    validation_failed,
+)
+from core.application.knowledge_base.storage import Row, StorageSession
+from core.application.management.scope import ScopeContext
+
+SEPARATOR = " / "
+LIMIT = 2000
+
+
+def _invalid(message: str) -> Never:
+    raise validation_failed(
+        [FieldError("taxonomy", "invalid", message)], code="knowledge_taxonomy_invalid"
+    )
+
+
+def _name(raw: str) -> str:
+    name = " ".join(raw.split())
+    if not name or len(name) > MAX_LABEL or "\x00" in name:
+        _invalid(f"Use a name of 1 to {MAX_LABEL} characters")
+    return name
+
+
+def initial(base: Row, categories: Sequence[Row], tags: Sequence[Row]) -> dict[str, Any]:
+    """Offer existing labels until an administrator explicitly assigns them."""
+    configured = base.get("taxonomy_jsonb") or {}
+    terms = [*base.get("starting_categories", []), *(item["name"] for item in categories)]
+    unique = list({name.casefold(): name for name in terms}.values())
+    defaults = {
+        "revision": 0,
+        "groups": [{"id": "default", "name": "", "type_ids": [], "terms": unique}],
+        "tags": list(dict.fromkeys(item["name"] for item in tags)),
+    }
+    result = {**defaults, **configured}
+    if not configured.get("tags_managed"):
+        result["tags"] = defaults["tags"]
+    if not configured.get("categories_managed"):
+        result["groups"] = defaults["groups"]
+    return result
+
+
+def label_problems(base: Row, type_id: str | None, content: Mapping[str, Any]) -> list[FieldError]:
+    data = base.get("taxonomy_jsonb") or {}
+    errors = []
+    if data.get("categories_managed"):
+        allowed = {
+            term
+            for group in data["groups"]
+            if not group["type_ids"] or type_id in group["type_ids"]
+            for term in group["terms"]
+        }
+        if any(value not in allowed for value in content.get("categories") or ()):
+            errors.append(
+                FieldError("categories", "unknown_category", "Choose categories of this type")
+            )
+    if data.get("tags_managed") and not set(content.get("tags") or ()).issubset(data["tags"]):
+        errors.append(FieldError("tags", "unknown_tag", "Choose tags of this knowledge base"))
+    return errors
+
+
+def _group(data: dict[str, Any], group_id: str) -> dict[str, Any]:
+    for group in data["groups"]:
+        if group["id"] == group_id:
+            return group
+    _invalid("Choose a taxonomy")
+
+
+def _settings(
+    data: dict[str, Any], group_id: str, name: str, type_ids: list[str], known: set[str]
+) -> None:
+    if set(type_ids) - known:
+        _invalid("Choose types of this knowledge base")
+    if any(g["id"] != group_id and g["name"].casefold() == name.casefold() for g in data["groups"]):
+        _invalid("A taxonomy with this name already exists")
+    if group_id:
+        group = _group(data, group_id)
+    else:
+        if len(data["groups"]) >= 100:
+            _invalid("At most 100 taxonomies per base")
+        group = {"id": str(uuid.uuid4()), "terms": []}
+        data["groups"].append(group)
+    group.update(name=name, type_ids=list(dict.fromkeys(type_ids)))
+
+
+def renamed(value: str, old: str, new: str, tree: bool) -> str:
+    if value.casefold() == old.casefold():
+        return new
+    if tree:
+        parts = value.split(SEPARATOR)
+        depth = len(old.split(SEPARATOR))
+        if SEPARATOR.join(parts[:depth]).casefold() == old.casefold():
+            return SEPARATOR.join([new, *parts[depth:]])
+    return value
+
+
+def _term(data: dict[str, Any], group_id: str, old: str, name: str, tree: bool) -> str:
+    terms = _group(data, group_id)["terms"] if tree else data["tags"]
+    if tree:
+        name = SEPARATOR.join(_name(part) for part in name.split("/"))
+    if tree and SEPARATOR in name and name.rsplit(SEPARATOR, 1)[0] not in terms:
+        _invalid("Choose a parent in this taxonomy")
+    if old:
+        if tree and name.startswith(old + SEPARATOR):
+            _invalid("A category cannot be its own parent")
+        if old not in terms:
+            _invalid("This term is no longer available")
+        terms[:] = [renamed(value, old, name, tree) for value in terms]
+    else:
+        terms.append(name)
+    all_terms = [term for g in data["groups"] for term in g["terms"]] if tree else terms
+    if len(all_terms) > LIMIT or any(len(term) > MAX_LABEL for term in all_terms):
+        _invalid(f"Use at most {LIMIT} terms of at most {MAX_LABEL} characters")
+    if len({s.casefold() for s in all_terms}) != len(all_terms):
+        _invalid("This name already exists")
+    return name
+
+
+def change_taxonomy(
+    session: StorageSession,
+    scope: ScopeContext,
+    base_id: str,
+    *,
+    revision: int,
+    kind: str,
+    name: str,
+    group_id: str = "",
+    old: str = "",
+    type_ids: Sequence[str] = (),
+) -> dict[str, Any]:
+    """Merge a single edit under the same lock as publication and type changes."""
+    from core.application.knowledge_base.publication import rename_labels
+
+    with session() as storage:
+        base, _ = open_base(storage, scope, base_id, Action.CHANGE_CONTENT, lock=True)
+        authorize(scope, base_access(base), Action.READ)
+        data = deepcopy(base.get("taxonomy_jsonb") or {})
+        if revision != data.get("revision", 0):
+            raise conflict("Reload the taxonomy before saving", "knowledge_taxonomy_changed")
+        if not data.get("tags_managed") or not data.get("categories_managed"):
+            categories, total = storage.categories(base_id, limit=LIMIT)
+            tags, tag_count = storage.tags(base_id, "", limit=LIMIT)
+            if (tag_count if kind == "tag" else total) > LIMIT:
+                _invalid("The existing list exceeds the taxonomy limit")
+            data = deepcopy(initial(base, categories, tags))
+        name = _name(name)
+        if kind == "group":
+            _settings(
+                data, group_id, name, list(type_ids), {str(t["id"]) for t in storage.types(base_id)}
+            )
+        elif kind in ("category", "tag"):
+            name = _term(data, group_id, old, name, kind == "category")
+            if old and old != name:
+                authorize(scope, base_access(base), Action.PUBLISH)
+                rename_labels(storage, scope, base, kind, old, name)
+        else:
+            _invalid("Choose a taxonomy, category or tag")
+        data["tags_managed" if kind == "tag" else "categories_managed"] = True
+        data["revision"] = revision + 1
+        actor = actor_of(scope)
+        values = {"taxonomy_jsonb": data, "updated_by": actor[1]}
+        if kind == "category" and old and base.get("starting_categories"):
+            values["starting_categories"] = [
+                renamed(term, old, name, True) for term in base["starting_categories"]
+            ]
+        storage.update_base(base_id, values)
+        storage.audit(
+            account_id=str(scope.account_id),
+            command="taxonomy.update",
+            actor=actor,
+            target={"base_id": base_id},
+            payload={"kind": kind, "revision": revision + 1, "group_id": group_id},
+        )
+        return data

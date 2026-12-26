@@ -7,6 +7,10 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
   BookOpen,
+  Tags,
+  Shapes,
+  ClipboardCheck,
+  MessageCircleQuestion,
   Bot,
   Database,
   FileCode2,
@@ -54,7 +58,6 @@ import {
 import { AppShellSidebar } from "@/components/layout/app-shell-sidebar";
 import {
   buildProjectSectionNavigation,
-  withKnowledge,
 } from "@/components/layout/project-section-navigation";
 import { useKnowledgeNames } from "@/pages/knowledge-base/crumb-names";
 import { fetchOperatorSections } from "@/pages/operator/api";
@@ -76,7 +79,6 @@ import {
   shouldRefreshApprovalsFromEvent,
   type AwaitingApprovalJob,
   type GlobalSearchItem,
-  type NavEntry,
   type NavSection,
   type WorkspaceOption,
 } from "@/components/layout/app-shell-helpers";
@@ -399,11 +401,21 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
     })
     .filter((section) => section.items.length > 0);
 
-  // ADR 0086: administrators find it under Main, operators and viewers with their sections.
-  const knowledgeEntry = useMemo<NavEntry>(
-    () => ({ key: "knowledge", to: "/knowledge", label: t("react.knowledge.title", "Company knowledge"), icon: BookOpen }),
-    [t],
-  );
+  const knowledgeSection = useMemo<NavSection>(() => {
+    const current = location.pathname.split("/")[2];
+    const root = location.pathname.startsWith("/knowledge/") && current && !["sites", "relation-kinds", "taxonomies", "types", "review", "unanswered"].includes(current)
+      ? `/knowledge/${current}` : "/knowledge";
+    const items = [{ key: "knowledge", to: "/knowledge", label: t("react.knowledge.all_bases", "All bases"), icon: BookOpen }];
+    if (permissions.has("knowledge.manage")) {
+      items.push(
+        { key: "knowledge_taxonomies", to: `${root}/taxonomies`, label: t("react.knowledge.taxonomies", "Taxonomies"), icon: Tags },
+        { key: "knowledge_types", to: `${root}/types`, label: t("react.knowledge.types", "Entity types"), icon: Shapes },
+        { key: "knowledge_review", to: "/knowledge/review", label: t("react.knowledge.status_submitted", "Waiting for review"), icon: ClipboardCheck },
+        { key: "knowledge_unanswered", to: "/knowledge/unanswered", label: t("react.knowledge.unanswered_title", "Unanswered questions"), icon: MessageCircleQuestion },
+      );
+    }
+    return { key: "knowledge", label: t("react.knowledge.title", "Knowledge Base"), collapsible: true, items };
+  }, [location.pathname, permissions, t]);
   const mainSection: NavSection = {
     key: "main",
     label: t("shell.nav.main", "Main"),
@@ -426,7 +438,6 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
         label: t("shell.nav.jobs", "Jobs"),
         icon: Network,
       },
-      knowledgeEntry,
     ],
   };
 
@@ -535,7 +546,7 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
       }
     : null;
 
-  const adminSidebarSections = [mainSection, registrySection, systemSection, ...injectedSections]
+  const adminSidebarSections = [mainSection, knowledgeSection, registrySection, systemSection, ...injectedSections]
     .filter((section): section is NavSection => section !== null)
     .filter((section) => section.items.length > 0);
   // An operator also replaces secret values (a changed mailbox password); a viewer only reads.
@@ -554,22 +565,19 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
     () =>
       sectionsView
         ? [
-            ...withKnowledge(
-              buildProjectSectionNavigation(sectionNavigationQuery.data ?? [], {
-                singleLabel: t("react.operator.menu", "Sections"),
-              }),
-              knowledgeEntry,
-              t("react.operator.menu", "Sections"),
-            ),
+            ...buildProjectSectionNavigation(sectionNavigationQuery.data ?? [], {
+              singleLabel: t("react.operator.menu", "Sections"),
+            }),
+            knowledgeSection,
             ...(operatorSettingsSection ? [operatorSettingsSection] : []),
           ]
         : adminSidebarSections,
-    [sectionsView, sectionNavigationQuery.data, t, operatorSettingsSection, adminSidebarSections, knowledgeEntry],
+    [sectionsView, sectionNavigationQuery.data, t, operatorSettingsSection, adminSidebarSections, knowledgeSection],
   );
   const routeLabels = useMemo(
     () => {
       const sidebarRouteLabels = sidebarSections.flatMap((section) =>
-          section.items.map((item) => [item.to, item.label] as const),
+          section.key === "knowledge" ? [[ "/knowledge", section.label ] as const] : section.items.map((item) => [item.to, item.label] as const),
         );
       const settingsRouteLabels = (auth.session?.settings_pages ?? []).map(
         (page) =>
