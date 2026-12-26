@@ -162,6 +162,18 @@ def test_translate_ui_text_uses_default_string_for_unknown_keys() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("locale", "title", "types"),
+    [("en", "Knowledge Base", "Entity types"), ("lt", "Žinių bazė", "Objektų tipai")],
+)
+def test_knowledge_navigation_uses_the_compiled_catalog(locale, title, types):
+    messages = ui_messages_for_locale(locale)
+    assert messages["react.knowledge.title"] == title
+    assert messages["react.knowledge.types"] == types
+    assert messages["react.knowledge.passage_chars"]
+    assert messages["react.knowledge.context_chars"]
+
+
 def test_ui_messages_for_locale_loads_from_catalog_files() -> None:
     messages = ui_messages_for_locale("lt")
     assert messages["auth.login.heading"] == "Prisijungti"
