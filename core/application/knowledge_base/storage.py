@@ -30,6 +30,9 @@ class KnowledgeStorage(Protocol):
     def bases(
         self, account_id: str, audiences: Collection[str], *, archived: bool
     ) -> list[Row]: ...
+    def uses_labels(self, base_id: str, key: str, terms: Collection[str]) -> bool:
+        """Published cards or active drafts still reference a category or tag."""
+
     def structures(self, account_id: str, audiences: Collection[str]) -> list[Row]:
         """Active bases with types, taxonomy settings and distinct published labels."""
         ...

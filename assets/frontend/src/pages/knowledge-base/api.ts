@@ -165,9 +165,9 @@ export type KnowledgeBase = {
 /** A category or a tag with the number of cards that have it. */
 export type CountedLabel = { name: string; cards: number };
 
-export type Taxonomy = { id: string; name: string; type_ids: string[]; terms: string[]; usage?: Record<string, string[]> };
+export type Taxonomy = { id: string; name: string; type_ids: string[]; terms: string[] };
 export type Taxonomies = { revision: number; groups: Taxonomy[]; tags: string[]; categories_managed?: boolean; tags_managed?: boolean };
-export type TermChange = { kind: "group" | "category" | "tag"; name: string; old?: string; type_ids?: string[]; group_id?: string };
+export type TermChange = { operation?: "delete"; target_group_id?: string; kind: "group" | "category" | "tag"; name: string; old?: string; type_ids?: string[]; group_id?: string };
 
 export type KnowledgeBaseDetail = KnowledgeBase & {
   taxonomy?: Taxonomies;

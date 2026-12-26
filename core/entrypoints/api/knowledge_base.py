@@ -170,6 +170,8 @@ class DismissQuestions(_Body):
 class TaxonomyRequest(_Body):
     revision: int = Field(ge=0)
     kind: Literal["category", "tag", "group"]
+    operation: Literal["save", "delete"] = "save"
+    target_group_id: str = Field(default="", max_length=64)
     name: str = Field(max_length=200)
     old: str = Field(default="", max_length=200)
     group_id: str = Field(default="", max_length=64)

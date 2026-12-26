@@ -263,15 +263,18 @@ class MemoryStorage:
             {
                 **base,
                 "types": self.types(base["id"]),
-                "paths": [
-                    (r["name"], type_id)
-                    for r in self.categories(base["id"], limit=2000)[0]
-                    for type_id in r.get("used_by", [""])
-                ],
+                "paths": [r["name"] for r in self.categories(base["id"], limit=2000)[0]],
                 "tags": [r["name"] for r in self.tags(base["id"], "", limit=2000)[0]],
             }
             for base in self.bases(account_id, audiences, archived=False)
         ]
+
+    def uses_labels(self, base_id, key, terms):
+        rows = self.published(base_id)
+        for draft in self.t["drafts"].values():
+            if draft["base_id"] == base_id and draft["status"] in ("open", "submitted", "returned"):
+                rows.extend(self.draft_cards(draft["id"]))
+        return any(set(terms).intersection(row["content_jsonb"].get(key, [])) for row in rows)
 
     def types(self, base_id):
         rows = [t for t in self.t["types"].values() if t["base_id"] == base_id]

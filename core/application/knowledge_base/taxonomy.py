@@ -38,12 +38,12 @@ def _name(raw: str) -> str:
 def initial(base: Row, categories: Sequence[Row], tags: Sequence[Row]) -> dict[str, Any]:
     """Offer existing labels until an administrator explicitly assigns them."""
     configured = base.get("taxonomy_jsonb") or {}
-    terms = [*base.get("starting_categories", []), *(item["name"] for item in categories)]
+    terms = [*base.get("starting_categories", []), *sorted(item["name"] for item in categories)]
     unique = list({name.casefold(): name for name in terms}.values())
     defaults = {
         "revision": 0,
         "groups": [{"id": "default", "name": "", "type_ids": [], "terms": unique}],
-        "tags": list(dict.fromkeys(item["name"] for item in tags)),
+        "tags": sorted({item["name"] for item in tags}),
     }
     result = {**defaults, **configured}
     if not configured.get("tags_managed"):
@@ -129,6 +129,39 @@ def _term(data: dict[str, Any], group_id: str, old: str, name: str, tree: bool) 
     return name
 
 
+def _branch(terms: list[str], name: str) -> set[str]:
+    if name not in terms:
+        _invalid("This category is no longer available")
+    return {term for term in terms if term == name or term.startswith(name + SEPARATOR)}
+
+
+def _move(data: Row, source: str, target: str, old: str) -> None:
+    origin = _group(data, source)["terms"]
+    destination = _group(data, target)["terms"]
+    branch = _branch(origin, old)
+    destination.extend(term for term in origin if term in branch)
+    origin[:] = [term for term in origin if term not in branch]
+
+
+def _remove(data: Row, kind: str, group_id: str, name: str) -> set[str]:
+    if kind == "tag":
+        if name not in data["tags"]:
+            _invalid("This tag is no longer available")
+        data["tags"].remove(name)
+        return {name}
+    group = _group(data, group_id)
+    if kind == "category":
+        removed = _branch(group["terms"], name)
+        group["terms"] = [term for term in group["terms"] if term not in removed]
+        return removed
+    if kind != "group":
+        _invalid("Choose a taxonomy, category or tag")
+    data["groups"].remove(group)
+    if not data["groups"]:
+        data["groups"].append({"id": "default", "name": "", "type_ids": [], "terms": []})
+    return set(group["terms"])
+
+
 def change_taxonomy(
     session: StorageSession,
     scope: ScopeContext,
@@ -140,6 +173,8 @@ def change_taxonomy(
     group_id: str = "",
     old: str = "",
     type_ids: Sequence[str] = (),
+    operation: str = "save",
+    target_group_id: str = "",
 ) -> dict[str, Any]:
     """Merge a single edit under the same lock as publication and type changes."""
     from core.application.knowledge_base.publication import rename_labels
@@ -157,12 +192,26 @@ def change_taxonomy(
                 _invalid("The existing list exceeds the taxonomy limit")
             data = deepcopy(initial(base, categories, tags))
         name = _name(name)
-        if kind == "group":
+        removed: set[str] = set()
+        if target_group_id and (kind != "category" or not old or operation != "save"):
+            _invalid("Only existing categories can be moved")
+        if operation == "delete":
+            removed = _remove(data, kind, group_id, name)
+            key = "tags" if kind == "tag" else "categories"
+            if removed and storage.uses_labels(base_id, key, removed):
+                raise conflict(
+                    "Remove these labels from cards and drafts first", "knowledge_taxonomy_in_use"
+                )
+        elif operation != "save":
+            _invalid("Choose save or delete")
+        elif kind == "group":
             _settings(
                 data, group_id, name, list(type_ids), {str(t["id"]) for t in storage.types(base_id)}
             )
         elif kind in ("category", "tag"):
-            name = _term(data, group_id, old, name, kind == "category")
+            if target_group_id and target_group_id != group_id:
+                _move(data, group_id, target_group_id, old)
+            name = _term(data, target_group_id or group_id, old, name, kind == "category")
             if old and old != name:
                 authorize(scope, base_access(base), Action.PUBLISH)
                 rename_labels(storage, scope, base, kind, old, name)
@@ -172,7 +221,11 @@ def change_taxonomy(
         data["revision"] = revision + 1
         actor = actor_of(scope)
         values = {"taxonomy_jsonb": data, "updated_by": actor[1]}
-        if kind == "category" and old and base.get("starting_categories"):
+        if kind != "tag" and removed and base.get("starting_categories"):
+            values["starting_categories"] = [
+                term for term in base["starting_categories"] if term not in removed
+            ]
+        elif operation == "save" and kind == "category" and old and base.get("starting_categories"):
             values["starting_categories"] = [
                 renamed(term, old, name, True) for term in base["starting_categories"]
             ]
@@ -182,6 +235,12 @@ def change_taxonomy(
             command="taxonomy.update",
             actor=actor,
             target={"base_id": base_id},
-            payload={"kind": kind, "revision": revision + 1, "group_id": group_id},
+            payload={
+                "kind": kind,
+                "revision": revision + 1,
+                "group_id": group_id,
+                "operation": operation,
+                "target_group_id": target_group_id,
+            },
         )
         return data

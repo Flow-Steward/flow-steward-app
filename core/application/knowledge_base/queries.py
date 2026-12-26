@@ -270,25 +270,6 @@ def _list_item(
     }
 
 
-def _taxonomy_view(base: Row, categories: list[Row], tags: list[Row]) -> Row:
-    """Published usage guides selection in the unnamed tree only. It never grants
-    permissions or becomes a stored constraint when a term is renamed."""
-    vocabulary = initial(
-        base,
-        sorted(categories, key=lambda row: row["name"]),
-        sorted(tags, key=lambda row: row["name"]),
-    )
-    usage = {row["name"]: row["used_by"] for row in categories if row.get("used_by")}
-    if usage:
-        vocabulary["groups"] = [
-            {**group, "usage": {term: usage[term] for term in group["terms"] if term in usage}}
-            if group["id"] == "default" and not group["name"] and not group["type_ids"]
-            else group
-            for group in vocabulary["groups"]
-        ]
-    return vocabulary
-
-
 def list_structures(session: StorageSession, scope: ScopeContext) -> dict[str, Any]:
     """The management tables share one account-scoped, read-only projection."""
     require_permission(scope, MANAGE_PERMISSION)
@@ -297,22 +278,18 @@ def list_structures(session: StorageSession, scope: ScopeContext) -> dict[str, A
         rows = storage.structures(str(scope.account_id), readable_audiences(scope))
     result = []
     for row in rows:
-        branches: dict[str, set[str]] = {}
-        for path, type_id in row["paths"]:
+        branches: set[str] = set()
+        for path in row["paths"]:
             parts = path.split(SEPARATOR)
-            for depth in range(1, len(parts) + 1):
-                branches.setdefault(SEPARATOR.join(parts[:depth]), set()).add(type_id)
+            branches.update(SEPARATOR.join(parts[:n]) for n in range(1, len(parts) + 1))
         result.append(
             {
                 "id": row["id"],
                 "name": row["name"],
                 "read_only": row["read_only"],
-                "taxonomy": _taxonomy_view(
+                "taxonomy": initial(
                     row,
-                    [
-                        {"name": term, "used_by": sorted(branches[term])}
-                        for term in sorted(branches)
-                    ],
+                    [{"name": term} for term in sorted(branches)],
                     [{"name": tag} for tag in row["tags"]],
                 ),
                 "types": [
@@ -337,15 +314,14 @@ def describe_base(session: StorageSession, scope: ScopeContext, base_id: str) ->
         base, _allowed = open_base(storage, scope, base_id, action)
         # Selectors need the legacy vocabulary even for terms outside the counted preview.
         settings = base.get("taxonomy_jsonb") or {}
-        branches, all_branches = storage.categories(base_id, limit=TERM_LIMIT)
+        branches, all_branches = storage.categories(
+            base_id, limit=MAX_CATEGORIES if settings.get("categories_managed") else TERM_LIMIT
+        )
         tags, all_tags = storage.tags(
             base_id, "", limit=MAX_TAGS if settings.get("tags_managed") else TERM_LIMIT
         )
-        vocabulary = _taxonomy_view(base, branches, tags)
-        branches = [
-            {"name": row["name"], "cards": row["cards"]} for row in branches[:MAX_CATEGORIES]
-        ]
-        tags = tags[:MAX_TAGS]
+        vocabulary = initial(base, branches, tags)
+        branches, tags = branches[:MAX_CATEGORIES], tags[:MAX_TAGS]
         types = TypeSet(storage.types(base_id))
         kinds = open_kinds(storage, scope)
         system = storage.system_card(base_id) if base["kind"] == BaseKind.SYSTEM else None

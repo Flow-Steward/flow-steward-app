@@ -32950,6 +32950,9 @@ msgstr "From A to Z, smallest or earliest first"
 msgid "react.knowledge.asked"
 msgstr "Asked"
 
+msgid "react.knowledge.assign_types"
+msgstr "Assign entity types"
+
 msgid "react.knowledge.attach_file"
 msgstr "Attach a document"
 
@@ -33253,6 +33256,9 @@ msgstr "Delete “{name}”?"
 msgid "react.knowledge.delete_card_shared"
 msgstr "These documents stay, because other cards need them: {names}"
 
+msgid "react.knowledge.delete_category"
+msgstr "Delete category"
+
 msgid "react.knowledge.delete_file"
 msgstr "Delete document"
 
@@ -33270,6 +33276,15 @@ msgstr "No card has a link of this kind now. You can create it again later."
 
 msgid "react.knowledge.delete_kind_question"
 msgstr "Delete the kind “{name}”?"
+
+msgid "react.knowledge.delete_named_term"
+msgstr "Delete {name}"
+
+msgid "react.knowledge.delete_tag"
+msgstr "Delete tag"
+
+msgid "react.knowledge.delete_taxonomy"
+msgstr "Delete taxonomy"
 
 msgid "react.knowledge.delete_type"
 msgstr "Delete type"
@@ -33723,9 +33738,6 @@ msgstr "Request for the assistant"
 
 msgid "react.knowledge.first_link"
 msgstr "Link"
-
-msgid "react.knowledge.from_cards"
-msgstr "from cards"
 
 msgid "react.knowledge.from_extension"
 msgstr "From an extension"
@@ -34501,6 +34513,9 @@ msgstr "Related to"
 msgid "react.knowledge.remove"
 msgstr "Remove"
 
+msgid "react.knowledge.remove_branch"
+msgstr "This removes the category and its subcategories ({count} in total)."
+
 msgid "react.knowledge.remove_field"
 msgstr "Remove field"
 
@@ -34512,6 +34527,15 @@ msgstr "No longer available. Remove {name}"
 
 msgid "react.knowledge.remove_name"
 msgstr "Remove {name}"
+
+msgid "react.knowledge.remove_tag"
+msgstr "This removes the tag from this knowledge base."
+
+msgid "react.knowledge.remove_term"
+msgstr "Delete “{name}”?"
+
+msgid "react.knowledge.remove_tree"
+msgstr "This removes the taxonomy and all its categories ({count})."
 
 msgid "react.knowledge.removed"
 msgstr "Removed:"
@@ -34900,14 +34924,23 @@ msgstr "Taxonomies"
 msgid "react.knowledge.taxonomy"
 msgstr "Taxonomy"
 
+msgid "react.knowledge.taxonomy_applies"
+msgstr "Entity types for this taxonomy: {types}"
+
 msgid "react.knowledge.taxonomy_changed"
 msgstr "Someone edited this taxonomy. Reload the page before saving."
 
 msgid "react.knowledge.taxonomy_hint"
-msgstr "Categories form trees. Tags are shared across the base. “From cards” shows usage in published cards until you assign types to the taxonomy."
+msgstr "Select a taxonomy to edit or delete it. Select its entity types to change which cards can use its categories. Tags are shared across the base."
+
+msgid "react.knowledge.taxonomy_in_use"
+msgstr "Remove these categories or tags from published cards and active drafts before deleting them."
 
 msgid "react.knowledge.taxonomy_invalid"
 msgstr "Check for duplicate names, invalid parents or unavailable entity types."
+
+msgid "react.knowledge.taxonomy_scope"
+msgstr "Applies to all current and future categories in this taxonomy."
 
 msgid "react.knowledge.title"
 msgstr "Knowledge Base"

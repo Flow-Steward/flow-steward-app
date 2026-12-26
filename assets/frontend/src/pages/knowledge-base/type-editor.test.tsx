@@ -102,10 +102,11 @@ describe("card types", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/knowledge/b2/types/new"));
   });
 
-  it("offers two kinds, keeps empty trees under Category and filters by published usage", async () => {
+  it("offers two kinds, keeps empty trees under Category and filters by explicit assignment", async () => {
     const user = userEvent.setup();
     const taxonomy = { revision: 1, groups: [
-      { id: "default", name: "", terms: ["Hotels", "Paints"], type_ids: [], usage: { Hotels: ["t1"], Paints: ["t2"] } },
+      { id: "default", name: "", terms: ["Hotels"], type_ids: [] },
+      { id: "goods", name: "Goods", terms: ["Paints"], type_ids: ["t2"] },
       { id: "g1", name: "Travel", terms: [], type_ids: ["t1"] },
     ], tags: ["Promo"] };
     serve({ "GET /structure": { bases: [{ ...typed, taxonomy }] } });
@@ -123,6 +124,51 @@ describe("card types", () => {
     expect(screen.getByText("Hotels")).toBeVisible();
     expect(screen.getByText("Travel")).toBeVisible();
     expect(screen.queryByText("Paints")).not.toBeInTheDocument();
+  });
+
+  it("assigns multiple types to a taxonomy without cards or categories", async () => {
+    const user = userEvent.setup();
+    const taxonomy = { revision: 3, groups: [{ id: "g1", name: "Travel", type_ids: [], terms: [] }], tags: [] };
+    const types = [supplier, product].map(type => ({ ...type, card_count: 0 }));
+    serve({ "GET /structure": { bases: [{ ...typed, types, taxonomy }] }, "PATCH /b1/taxonomy": taxonomy });
+    open("/knowledge/taxonomies", "admin");
+    await user.click(await screen.findByRole("button", { name: "All types" }));
+    await choose(user, "Entity types", "Supplier");
+    await user.click(await screen.findByRole("option", { name: "Product" }));
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent("PATCH", "/b1/taxonomy")).toEqual([{ revision: 3, kind: "group", name: "Travel", group_id: "g1", type_ids: ["t1", "t2"] }]));
+  });
+
+  it("moves an existing branch to another taxonomy", async () => {
+    const user = userEvent.setup();
+    const taxonomy = { revision: 4, groups: [
+      { id: "default", name: "", type_ids: [], terms: ["Hotels", "Hotels / Europe"] },
+      { id: "g1", name: "Travel", type_ids: ["t1"], terms: [] },
+    ], tags: [] };
+    serve({ "GET /structure": { bases: [{ ...typed, taxonomy }] }, "PATCH /b1/taxonomy": taxonomy });
+    open("/knowledge/taxonomies", "admin");
+    await user.click(await screen.findByRole("button", { name: "Rename Hotels" }));
+    await choose(user, "Taxonomy", "Travel");
+    expect(screen.getByText("Entity types for this taxonomy: Supplier")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent("PATCH", "/b1/taxonomy")).toEqual([{ revision: 4, kind: "category", name: "Hotels", old: "Hotels", group_id: "default", target_group_id: "g1" }]));
+  });
+
+  it("distinguishes deleting one branch from deleting the whole taxonomy", async () => {
+    const user = userEvent.setup();
+    const taxonomy = { revision: 3, groups: [{ id: "g1", name: "Travel", type_ids: [], terms: ["Hotels", "Tours"] }], tags: [] };
+    serve({ "GET /structure": { bases: [{ ...typed, taxonomy }] }, "PATCH /b1/taxonomy": taxonomy });
+    open("/knowledge/taxonomies", "admin");
+    await user.click(await screen.findByRole("button", { name: "Delete Hotels" }));
+    expect(screen.getByRole("button", { name: "Delete category" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(sent("PATCH", "/b1/taxonomy")).toEqual([]);
+    await user.click(within(screen.getByRole("row", { name: /Hotels.*Travel/ })).getByRole("button", { name: "Travel" }));
+    await user.click(screen.getByRole("button", { name: "Delete taxonomy" }));
+    expect(screen.getByText("This removes the taxonomy and all its categories (2).")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Delete taxonomy" }));
+    await waitFor(() => expect(sent("PATCH", "/b1/taxonomy")).toEqual([{ revision: 3, kind: "group", name: "Travel", group_id: "g1", operation: "delete" }]));
   });
 
   it("shows why a used type cannot be deleted in the editor", async () => {

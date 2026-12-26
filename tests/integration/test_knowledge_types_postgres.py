@@ -413,7 +413,7 @@ def test_questions_page_past_200_and_filter_before_pagination(database):
     )
 
 
-def test_taxonomy_usage_tracks_each_branch_and_preserves_explicit_assignments(database):
+def test_taxonomy_never_infers_type_assignments_from_published_cards(database):
     base = _base(database)
     a = create_type(database.session, ADMIN, base, PRODUCT)["id"]
     b = create_type(database.session, ADMIN, base, {"name": "Vendor"})["id"]
@@ -434,12 +434,19 @@ def test_taxonomy_usage_tracks_each_branch_and_preserves_explicit_assignments(da
         assert set(detail["categories"][0]) == {"name", "cards"}
         return table["taxonomy"]["groups"][0]
 
-    assert vocabularies()["usage"] == {
-        "Tools": sorted([a, b]),
-        "Tools / Drills": [a],
-        "Tools / Hire": [b],
-        "Guide": [""],
-    }
+    assert vocabularies()["type_ids"] == []
+    assert "usage" not in vocabularies()
+    with pytest.raises(ServiceConflictError):
+        taxonomy.change_taxonomy(
+            database.session,
+            ADMIN,
+            base,
+            revision=0,
+            kind="category",
+            group_id="default",
+            name="Tools",
+            operation="delete",
+        )
     taxonomy.change_taxonomy(
         database.session,
         ADMIN,
@@ -452,6 +459,59 @@ def test_taxonomy_usage_tracks_each_branch_and_preserves_explicit_assignments(da
     )
     group = vocabularies()
     assert group["type_ids"] == [a, b] and "usage" not in group
+
+
+def test_manage_taxonomies_before_first_card_and_protect_drafts(database):
+    base = _base(database)
+    a = create_type(database.session, ADMIN, base, {"name": "Room"})["id"]
+    b = create_type(database.session, ADMIN, base, {"name": "Hotel"})["id"]
+
+    def change(rev, kind, name, **kw):
+        return taxonomy.change_taxonomy(
+            database.session, ADMIN, base, revision=rev, kind=kind, name=name, **kw
+        )
+
+    tree = change(0, "group", "Travel", type_ids=[a, b])["groups"][-1]
+    group_id = tree["id"]
+    detail = describe_base(database.session, OPERATOR, base)
+    assert detail["taxonomy"]["groups"][-1] == {
+        "id": group_id,
+        "name": "Travel",
+        "terms": [],
+        "type_ids": [a, b],
+    }
+    change(1, "category", "Trips", group_id="default")
+    change(2, "category", "Trips / Italy", group_id="default")
+    moved = change(
+        3, "category", "Trips", old="Trips", group_id="default", target_group_id=group_id
+    )
+    assert moved["groups"][0]["terms"] == []
+    assert moved["groups"][-1]["terms"] == ["Trips", "Trips / Italy"]
+    change(4, "tag", "Sale")
+    change(5, "tag", "Sale", operation="delete")
+    change(6, "category", "Extra", group_id=group_id)
+    change(7, "category", "Extra", group_id=group_id, operation="delete")
+    saved = draft_saving.save_draft(
+        database.session,
+        OPERATOR,
+        base,
+        [
+            {
+                "title": "Room",
+                "description": "In Rome",
+                "entity_type": a,
+                "categories": ["Trips / Italy"],
+            }
+        ],
+    )
+    with pytest.raises(ServiceConflictError) as err:
+        change(8, "group", "Travel", group_id=group_id, operation="delete")
+    assert err.value.payload["code"] == "knowledge_taxonomy_in_use"
+    assert describe_base(database.session, OPERATOR, base)["taxonomy"]["revision"] == 8
+    drafts.discard_draft(database.session, OPERATOR, base, saved.draft_id, expected_revision=1)
+    result = change(8, "group", "Travel", group_id=group_id, operation="delete")
+    assert [g["id"] for g in result["groups"]] == ["default"]
+    assert describe_base(database.session, OPERATOR, base)["taxonomy"] == result
 
 
 def test_taxonomy_rename_preserves_history_and_updates_exact_filters(database):
@@ -506,7 +566,7 @@ def test_taxonomy_rename_preserves_history_and_updates_exact_filters(database):
     assert row["content"]["tags"] == ["Sale"]
     assert view["taxonomy"]["revision"] == 2
     assert view["taxonomy"]["groups"][0]["terms"] == ["Power tools", "Power tools / Drills"]
-    assert view["taxonomy"]["groups"][0]["usage"]["Power tools"] == [product["id"]]
+    assert view["taxonomy"]["groups"][0]["type_ids"] == []
     assert list_records(database.session, VIEWER, base, filters={"category": "Tools"})["total"] == 0
     assert (
         list_records(

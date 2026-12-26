@@ -13,6 +13,27 @@ _TYPE_COLUMNS = "t.id::text, t.base_id::text, t.name, t.definition_jsonb, t.revi
 
 
 class TypeStorage(SearchStorage):
+    def uses_labels(self, base_id: str, key: str, terms: Collection[str]) -> bool:
+        return (
+            self._one(
+                """
+            SELECT 1 FROM (
+                SELECT r.content_jsonb FROM knowledge_cards c
+                  JOIN knowledge_card_revisions r ON r.card_id = c.id AND r.revision = c.published_revision
+                 WHERE c.base_id = %s
+                UNION ALL
+                SELECT k.content_jsonb FROM knowledge_draft_cards k
+                  JOIN knowledge_drafts d ON d.id = k.draft_id
+                 WHERE d.base_id = %s AND d.status IN ('open', 'submitted', 'returned')
+            ) AS current_cards
+            WHERE (content_jsonb -> %s::text) ?| %s::text[]
+            LIMIT 1
+            """,
+                (base_id, base_id, key, list(terms)),
+            )
+            is not None
+        )
+
     def structures(self, account_id: str, audiences: Collection[str]) -> list[Row]:
         # One statement keeps counts and the vocabulary at the same revision. Do not
         # fetch full cards, draft content or the per-base detail view for this listing.
@@ -26,10 +47,11 @@ class TypeStorage(SearchStorage):
                                 WHERE r.type_id = t.id) AS card_count
                          FROM knowledge_types t WHERE t.base_id = b.id ORDER BY lower(t.name)
                    ) typed) AS types,
-                   ARRAY(SELECT DISTINCT jsonb_build_array(term, coalesce(r.type_id::text, '')) FROM knowledge_cards c
+                   ARRAY(SELECT DISTINCT term FROM knowledge_cards c
                            JOIN knowledge_card_revisions r ON r.card_id = c.id AND r.revision = c.published_revision
                           CROSS JOIN LATERAL jsonb_array_elements_text(r.content_jsonb -> 'categories') term
-                          WHERE c.base_id = b.id) AS paths,
+                          WHERE c.base_id = b.id AND (b.taxonomy_jsonb ->> 'categories_managed') IS DISTINCT FROM 'true'
+                          ORDER BY term) AS paths,
                    ARRAY(SELECT DISTINCT term FROM knowledge_cards c
                            JOIN knowledge_card_revisions r ON r.card_id = c.id AND r.revision = c.published_revision
                           CROSS JOIN LATERAL jsonb_array_elements_text(r.content_jsonb -> 'tags') term

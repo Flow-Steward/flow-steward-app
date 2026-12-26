@@ -209,6 +209,10 @@ def test_taxonomy_changes_are_local_and_only_managers_edit_them(call) -> None:
     assert call("vera", "GET", f"/{other}")["taxonomy"]["tags"] == []
     call("oleg", "POST", f"/{base}/drafts", {"cards": [{"title": "Trip", "tags": ["Typo"]}]}, 400)
     call("oleg", "POST", f"/{base}/drafts", {"cards": [{"title": "Trip", "tags": ["Summer"]}]})
+    remove = {**body, "revision": 1, "operation": "delete"}
+    call("oleg", "PATCH", url, remove, 403)
+    assert call("anna", "PATCH", url, remove, 409)["code"] == "knowledge_taxonomy_in_use"
+    assert call("anna", "GET", f"/{base}")["taxonomy"]["tags"] == ["Summer"]
     call("anna", "POST", f"/{base}/archive", {})
     assert [b["id"] for b in call("anna", "GET", "/structure")["bases"]] == [other]
     call("anna", "PATCH", url, {**body, "revision": 1, "name": "Winter"}, 409)

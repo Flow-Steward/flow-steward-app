@@ -31897,6 +31897,9 @@ msgstr ""
 msgid "react.knowledge.asked"
 msgstr ""
 
+msgid "react.knowledge.assign_types"
+msgstr ""
+
 msgid "react.knowledge.attach_file"
 msgstr ""
 
@@ -32200,6 +32203,9 @@ msgstr ""
 msgid "react.knowledge.delete_card_shared"
 msgstr ""
 
+msgid "react.knowledge.delete_category"
+msgstr ""
+
 msgid "react.knowledge.delete_file"
 msgstr ""
 
@@ -32216,6 +32222,15 @@ msgid "react.knowledge.delete_kind_consequence"
 msgstr ""
 
 msgid "react.knowledge.delete_kind_question"
+msgstr ""
+
+msgid "react.knowledge.delete_named_term"
+msgstr ""
+
+msgid "react.knowledge.delete_tag"
+msgstr ""
+
+msgid "react.knowledge.delete_taxonomy"
 msgstr ""
 
 msgid "react.knowledge.delete_type"
@@ -32669,9 +32684,6 @@ msgid "react.knowledge.first_hour_request"
 msgstr ""
 
 msgid "react.knowledge.first_link"
-msgstr ""
-
-msgid "react.knowledge.from_cards"
 msgstr ""
 
 msgid "react.knowledge.from_extension"
@@ -33448,6 +33460,9 @@ msgstr ""
 msgid "react.knowledge.remove"
 msgstr ""
 
+msgid "react.knowledge.remove_branch"
+msgstr ""
+
 msgid "react.knowledge.remove_field"
 msgstr ""
 
@@ -33458,6 +33473,15 @@ msgid "react.knowledge.remove_legacy"
 msgstr ""
 
 msgid "react.knowledge.remove_name"
+msgstr ""
+
+msgid "react.knowledge.remove_tag"
+msgstr ""
+
+msgid "react.knowledge.remove_term"
+msgstr ""
+
+msgid "react.knowledge.remove_tree"
 msgstr ""
 
 msgid "react.knowledge.removed"
@@ -33847,13 +33871,22 @@ msgstr ""
 msgid "react.knowledge.taxonomy"
 msgstr ""
 
+msgid "react.knowledge.taxonomy_applies"
+msgstr ""
+
 msgid "react.knowledge.taxonomy_changed"
 msgstr ""
 
 msgid "react.knowledge.taxonomy_hint"
 msgstr ""
 
+msgid "react.knowledge.taxonomy_in_use"
+msgstr ""
+
 msgid "react.knowledge.taxonomy_invalid"
+msgstr ""
+
+msgid "react.knowledge.taxonomy_scope"
 msgstr ""
 
 msgid "react.knowledge.title"

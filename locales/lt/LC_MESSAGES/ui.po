@@ -33378,6 +33378,9 @@ msgstr "Nuo A iki Z, pirma mažiausi arba ankstyviausi"
 msgid "react.knowledge.asked"
 msgstr "Kartai"
 
+msgid "react.knowledge.assign_types"
+msgstr "Priskirti objektų tipus"
+
 msgid "react.knowledge.attach_file"
 msgstr "Prisegti dokumentą"
 
@@ -33681,6 +33684,9 @@ msgstr "Ištrinti „{name}“?"
 msgid "react.knowledge.delete_card_shared"
 msgstr "Šie dokumentai lieka, nes jų reikia kitoms kortelėms: {names}"
 
+msgid "react.knowledge.delete_category"
+msgstr "Ištrinti kategoriją"
+
 msgid "react.knowledge.delete_file"
 msgstr "Ištrinti dokumentą"
 
@@ -33698,6 +33704,15 @@ msgstr "Šios rūšies ryšių dabar neturi jokia kortelė. Vėliau ją galėsit
 
 msgid "react.knowledge.delete_kind_question"
 msgstr "Ištrinti rūšį „{name}“?"
+
+msgid "react.knowledge.delete_named_term"
+msgstr "Ištrinti {name}"
+
+msgid "react.knowledge.delete_tag"
+msgstr "Ištrinti žymą"
+
+msgid "react.knowledge.delete_taxonomy"
+msgstr "Ištrinti taksonomiją"
 
 msgid "react.knowledge.delete_type"
 msgstr "Ištrinti tipą"
@@ -34151,9 +34166,6 @@ msgstr "Užklausa asistentui"
 
 msgid "react.knowledge.first_link"
 msgstr "Ryšys"
-
-msgid "react.knowledge.from_cards"
-msgstr "pagal korteles"
 
 msgid "react.knowledge.from_extension"
 msgstr "Iš plėtinio"
@@ -34929,6 +34941,9 @@ msgstr "Susijusi su"
 msgid "react.knowledge.remove"
 msgstr "Pašalinti"
 
+msgid "react.knowledge.remove_branch"
+msgstr "Bus pašalinta kategorija ir jos subkategorijos (iš viso {count})."
+
 msgid "react.knowledge.remove_field"
 msgstr "Pašalinti lauką"
 
@@ -34940,6 +34955,15 @@ msgstr "Nebepasiekiama. Pašalinti {name}"
 
 msgid "react.knowledge.remove_name"
 msgstr "Pašalinti „{name}“"
+
+msgid "react.knowledge.remove_tag"
+msgstr "Žyma bus pašalinta iš šios žinių bazės."
+
+msgid "react.knowledge.remove_term"
+msgstr "Ištrinti „{name}“?"
+
+msgid "react.knowledge.remove_tree"
+msgstr "Bus pašalinta taksonomija ir visos jos kategorijos ({count})."
 
 msgid "react.knowledge.removed"
 msgstr "Pašalinta:"
@@ -35328,14 +35352,23 @@ msgstr "Taksonomijos"
 msgid "react.knowledge.taxonomy"
 msgstr "Taksonomija"
 
+msgid "react.knowledge.taxonomy_applies"
+msgstr "Šios taksonomijos objektų tipai: {types}"
+
 msgid "react.knowledge.taxonomy_changed"
 msgstr "Taksonomija pakeista. Prieš įrašydami atnaujinkite puslapį."
 
 msgid "react.knowledge.taxonomy_hint"
-msgstr "Kategorijos sudaro medį. Žymos bendros visai bazei. Kol taksonomijai nepriskirti tipai, „pagal korteles“ rodo naudojimą paskelbtose kortelėse."
+msgstr "Pasirinkite taksonomiją, kad ją redaguotumėte arba ištrintumėte. Pasirinkite objektų tipus, kad nustatytumėte, kurioms kortelėms taikomos jos kategorijos. Žymos bendros visai bazei."
+
+msgid "react.knowledge.taxonomy_in_use"
+msgstr "Prieš trindami pašalinkite šias kategorijas arba žymas iš paskelbtų kortelių ir aktyvių juodraščių."
 
 msgid "react.knowledge.taxonomy_invalid"
 msgstr "Patikrinkite, ar pavadinimai nesikartoja, o pirminės kategorijos ir objektų tipai pasiekiami."
+
+msgid "react.knowledge.taxonomy_scope"
+msgstr "Taikoma visoms esamoms ir būsimoms šios taksonomijos kategorijoms."
 
 msgid "react.knowledge.title"
 msgstr "Žinių bazė"

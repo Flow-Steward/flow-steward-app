@@ -50,7 +50,7 @@ def _vector(values: Sequence[float]) -> str:
 
 def _with_total(rows: list[Row]) -> tuple[list[Row], int]:
     total = int(rows[0]["total"]) if rows else 0
-    return [{key: value for key, value in row.items() if key != "total"} for row in rows], total
+    return [{"name": row["name"], "cards": int(row["cards"])} for row in rows], total
 
 
 class SearchStorage(WordStorage):
@@ -116,8 +116,7 @@ class SearchStorage(WordStorage):
         return _with_total(
             self._all(
                 f"""
-                SELECT branch.name, count(DISTINCT r.card_id) AS cards, count(*) OVER () AS total,
-                       array_agg(DISTINCT coalesce(r.type_id::text, '') ORDER BY coalesce(r.type_id::text, '')) AS used_by
+                SELECT branch.name, count(DISTINCT r.card_id) AS cards, count(*) OVER () AS total
                   {_PUBLISHED}
                  CROSS JOIN LATERAL jsonb_array_elements_text(r.content_jsonb -> 'categories')
                        AS category(path)

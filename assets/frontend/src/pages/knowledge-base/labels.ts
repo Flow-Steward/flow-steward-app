@@ -262,6 +262,8 @@ export function errorText(error: unknown, t: Translate): string {
   switch (errorCode(error)) {
     case "knowledge_taxonomy_changed":
       return t("react.knowledge.taxonomy_changed", "Someone edited this taxonomy. Reload the page before saving.");
+    case "knowledge_taxonomy_in_use":
+      return t("react.knowledge.taxonomy_in_use", "Remove these categories or tags from published cards and active drafts before deleting them.");
     case "knowledge_taxonomy_invalid":
       return t("react.knowledge.taxonomy_invalid", "Check for duplicate names, invalid parents or unavailable entity types.");
     case "knowledge_base_not_found":
