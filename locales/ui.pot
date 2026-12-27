@@ -32077,7 +32077,13 @@ msgstr ""
 msgid "react.knowledge.choose_kind"
 msgstr ""
 
+msgid "react.knowledge.choose_trees"
+msgstr ""
+
 msgid "react.knowledge.choose_type"
+msgstr ""
+
+msgid "react.knowledge.choose_types"
 msgstr ""
 
 msgid "react.knowledge.choose_workflow"
@@ -32926,6 +32932,9 @@ msgstr ""
 msgid "react.knowledge.last_asked"
 msgstr ""
 
+msgid "react.knowledge.last_tree_type"
+msgstr ""
+
 msgid "react.knowledge.leave_body"
 msgstr ""
 
@@ -32945,6 +32954,15 @@ msgid "react.knowledge.leave_title"
 msgstr ""
 
 msgid "react.knowledge.leave_type_body"
+msgstr ""
+
+msgid "react.knowledge.limit_save"
+msgstr ""
+
+msgid "react.knowledge.limit_trees"
+msgstr ""
+
+msgid "react.knowledge.limit_trees_detail"
 msgstr ""
 
 msgid "react.knowledge.limits_hint"
@@ -33242,6 +33260,9 @@ msgid "react.knowledge.open_to_all"
 msgstr ""
 
 msgid "react.knowledge.open_to_operators"
+msgstr ""
+
+msgid "react.knowledge.open_types"
 msgstr ""
 
 msgid "react.knowledge.own_connection"
@@ -33610,6 +33631,9 @@ msgstr ""
 msgid "react.knowledge.save_draft"
 msgstr ""
 
+msgid "react.knowledge.save_for_all"
+msgstr ""
+
 msgid "react.knowledge.save_kind"
 msgstr ""
 
@@ -33692,6 +33716,9 @@ msgid "react.knowledge.settings_saved"
 msgstr ""
 
 msgid "react.knowledge.shared_tags_hint"
+msgstr ""
+
+msgid "react.knowledge.shared_trees"
 msgstr ""
 
 msgid "react.knowledge.show_all_cards"

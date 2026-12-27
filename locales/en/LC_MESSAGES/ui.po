@@ -33130,8 +33130,14 @@ msgstr "Choose a card"
 msgid "react.knowledge.choose_kind"
 msgstr "Choose a kind"
 
+msgid "react.knowledge.choose_trees"
+msgstr "Select taxonomies"
+
 msgid "react.knowledge.choose_type"
 msgstr "Choose a type"
+
+msgid "react.knowledge.choose_types"
+msgstr "Select entity types"
 
 msgid "react.knowledge.choose_workflow"
 msgstr "Choose a workflow"
@@ -33979,6 +33985,9 @@ msgstr "Language of the cards"
 msgid "react.knowledge.last_asked"
 msgstr "Last asked"
 
+msgid "react.knowledge.last_tree_type"
+msgstr "This is the only type assigned to {name}. Restore the selection or change the assignment in Taxonomies."
+
 msgid "react.knowledge.leave_body"
 msgstr "What you changed in this card will be lost."
 
@@ -33999,6 +34008,15 @@ msgstr "Leave without saving?"
 
 msgid "react.knowledge.leave_type_body"
 msgstr "What you changed in this type will be lost."
+
+msgid "react.knowledge.limit_save"
+msgstr "Limit and save"
+
+msgid "react.knowledge.limit_trees"
+msgstr "Limit shared taxonomies to {name}?"
+
+msgid "react.knowledge.limit_trees_detail"
+msgstr "Other types and cards without a type will no longer be able to select categories from these taxonomies."
 
 msgid "react.knowledge.limits_hint"
 msgstr "Long cards are split automatically. Each result includes the matching passage and nearby passages that fit the context."
@@ -34296,6 +34314,9 @@ msgstr "Open to all employees"
 
 msgid "react.knowledge.open_to_operators"
 msgstr "Open to operators"
+
+msgid "react.knowledge.open_types"
+msgstr "Open Entity types in a new tab"
 
 msgid "react.knowledge.own_connection"
 msgstr "This connection is yours alone. Whoever uses it reads everything you can, including knowledge bases only administrators may open. Colleagues connect with their own Flow Steward accounts."
@@ -34663,6 +34684,9 @@ msgstr "Save card"
 msgid "react.knowledge.save_draft"
 msgstr "Save draft"
 
+msgid "react.knowledge.save_for_all"
+msgstr "Save for all cards"
+
 msgid "react.knowledge.save_kind"
 msgstr "Save kind"
 
@@ -34746,6 +34770,9 @@ msgstr "Settings saved."
 
 msgid "react.knowledge.shared_tags_hint"
 msgstr "Cards of any type in this knowledge base can have multiple tags."
+
+msgid "react.knowledge.shared_trees"
+msgstr "Already available to all types: {names}. Select a shared taxonomy only to limit it to this type."
 
 msgid "react.knowledge.show_all_cards"
 msgstr "Show all cards"
@@ -35012,7 +35039,7 @@ msgid "react.knowledge.type_taxonomies"
 msgstr "Remove this type from its taxonomies before deleting it."
 
 msgid "react.knowledge.type_trees"
-msgstr "Choose category trees for this type. Shared trees and tags apply automatically."
+msgstr "The Categories field offers entries from the assigned taxonomies. Tags are shared across this knowledge base."
 
 msgid "react.knowledge.type_used"
 msgstr "“{name}” is in use"
@@ -35024,7 +35051,7 @@ msgid "react.knowledge.types_detail"
 msgstr "A type gives its cards their own fields and their own list. For example, a supplier has a city and a contract end date, and a product has a price."
 
 msgid "react.knowledge.types_hint"
-msgstr "All types includes future types and cards without a type."
+msgstr "Choose one or more types. All types also covers future types and cards without a type."
 
 msgid "react.knowledge.unanswered"
 msgstr "Questions without an answer ({count})"

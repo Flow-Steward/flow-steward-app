@@ -202,6 +202,8 @@ export function CardForm({
         <MultiCombobox
           ariaLabel={label}
           key={path === "categories" ? values.type_id : path}
+          keepSearchVisible
+          disabled={!options.length}
           onChange={(selected) => set({ [path]: [...previous, ...selected] })}
           options={options}
           placeholder={options.length ? label : t("react.knowledge.no_terms", "No options assigned")}

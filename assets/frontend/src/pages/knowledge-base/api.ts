@@ -100,7 +100,7 @@ export type FieldInput = Partial<FieldSettings> & {
   options?: string[];
   fields?: FieldInput[];
 };
-export type TypeInput = { taxonomies?: { revision: number; ids: string[] }; name: string; fields: FieldInput[]; list: CardListSettings | null; revision?: number; confirmed?: boolean };
+export type TypeInput = { taxonomies?: { revision: number; ids: string[]; restrict_ids?: string[] }; name: string; fields: FieldInput[]; list: CardListSettings | null; revision?: number; confirmed?: boolean };
 
 /** A card type a kind of link asks for. */
 export type KindType = { id: string; name: string; base_id: string; base_name: string };

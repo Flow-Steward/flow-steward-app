@@ -158,6 +158,7 @@ export function MultiCombobox({
   placeholder,
   disabled,
   required,
+  keepSearchVisible = false,
   loading,
   loadingLabel,
 }: Readonly<{
@@ -168,6 +169,7 @@ export function MultiCombobox({
   placeholder: string;
   disabled?: boolean;
   required?: boolean;
+  keepSearchVisible?: boolean;
 } & ComboboxLoadingProps>) {
   const { t } = useI18n();
   const { busy, loaderShown } = useComboboxLoading(loading);
@@ -200,10 +202,11 @@ export function MultiCombobox({
     remeasureKey: `${filtered.length}:${loaderShown}`,
   });
   function toggle(value: string) {
+    if (keepSearchVisible) { setQuery(""); setActiveIndex(-1); }
     onChange(selected.includes(value) ? selected.filter((item) => item !== value) : [...selected, value]);
   }
   return (
-    <div className="fs-multi" data-has-query={query.length > 0 ? "true" : "false"} data-has-selection={selectedOptions.length > 0 ? "true" : "false"} ref={rootRef}>
+    <div className="fs-multi" data-has-query={query.length > 0 ? "true" : "false"} data-has-selection={selectedOptions.length > 0 ? "true" : "false"} data-keep-search={keepSearchVisible || undefined} ref={rootRef}>
       <div className="fs-multi-field" ref={fieldRef}>
         <Search className="fs-multi-search" aria-hidden="true" />
         {selectedOptions.length ? <span className="fs-multi-summary">{selectedOptions.map((option) => <span className="fs-multi-chip" key={option.value}><span className="fs-multi-chip-label">{option.label}</span><button aria-label={t("react.shared.remove_value1", "Remove {value1}", { value1: String(option.label) })} className="fs-multi-chip-remove" onClick={() => { onChange(selected.filter((value) => value !== option.value)); inputRef.current?.focus(); }} type="button"><X aria-hidden="true" /></button></span>)}</span> : null}
@@ -217,6 +220,7 @@ export function MultiCombobox({
           disabled={disabled}
           onChange={(event) => { setQuery(event.target.value); setOpen(true); setActiveIndex(-1); }}
           onFocus={() => { setOpen(true); setActiveIndex(-1); }}
+          onClick={() => setOpen(true)}
           onKeyDown={(event) => {
             if (event.key === "Escape") { event.preventDefault(); setOpen(false); setActiveIndex(-1); }
             else if (event.key === "ArrowDown") { event.preventDefault(); moveActive(normalizedActiveIndex + 1); }
@@ -226,7 +230,7 @@ export function MultiCombobox({
             else if (event.key === "Enter" && open && normalizedActiveIndex >= 0 && filtered[normalizedActiveIndex]) { event.preventDefault(); toggle(filtered[normalizedActiveIndex].value); }
             else if (event.key === "Backspace" && !query && selected.length) onChange(selected.slice(0, -1));
           }}
-          placeholder={selectedOptions.length ? "" : placeholder}
+          placeholder={selectedOptions.length && !keepSearchVisible ? "" : placeholder}
           ref={inputRef}
           role="combobox"
           value={query}

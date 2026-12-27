@@ -1276,7 +1276,9 @@ body:has(.fs-dialog-layer) :is(.fs-filter-menu, .fs-filter-tooltip) { z-index: v
 .fs-multi-chip-remove svg { width: var(--fs-select-utility-icon-size); height: var(--fs-select-utility-icon-size); fill: none; stroke: currentcolor; stroke-width: var(--fs-select-icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
 .fs-multi-summary + input { min-width: var(--fs-hit-target-compact); flex: 0 1 72px; }
 
-.fs-multi[data-has-selection="true"][data-has-query="false"] .fs-multi-summary + input {
+.fs-multi[data-keep-search="true"] .fs-multi-summary { flex: 0 1 auto; max-width: 65%; }
+.fs-multi[data-keep-search="true"] .fs-multi-summary + input { flex: 1 1 auto; min-width: var(--fs-hit-target-compact); }
+.fs-multi:not([data-keep-search])[data-has-selection="true"][data-has-query="false"] .fs-multi-summary + input {
   width: var(--fs-space-025);
   min-width: var(--fs-space-025);
   flex: 0 0 var(--fs-space-025);

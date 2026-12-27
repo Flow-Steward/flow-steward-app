@@ -162,38 +162,58 @@ def _remove(data: Row, kind: str, group_id: str, name: str) -> set[str]:
     return set(group["terms"])
 
 
+def _editable_taxonomy(
+    storage: KnowledgeStorage, base: Row, revision: int, kind: str
+) -> dict[str, Any]:
+    data = base.get("taxonomy_jsonb") or {}
+    if revision != data.get("revision", 0):
+        raise conflict("Reload the taxonomy before saving", "knowledge_taxonomy_changed")
+    if not data.get("tags_managed") or not data.get("categories_managed"):
+        categories, total = storage.categories(str(base["id"]), limit=LIMIT)
+        tags, tag_count = storage.tags(str(base["id"]), "", limit=LIMIT)
+        if (tag_count if kind == "tag" else total) > LIMIT:
+            _invalid("The existing list exceeds the taxonomy limit")
+        data = initial(base, categories, tags)
+    return deepcopy(data)
+
+
 def assign_type_taxonomies(
     storage: KnowledgeStorage, scope: ScopeContext, base: Row, type_id: str, selection: Any
 ) -> None:
     """Edit only this type's membership, under the same base lock as the type write."""
     authorize(scope, base_access(base), Action.READ)
-    if not isinstance(selection, dict) or set(selection) != {"revision", "ids"}:
+    if not isinstance(selection, dict) or set(selection) - {"revision", "ids", "restrict_ids"}:
         _invalid("Provide the taxonomy revision and selected IDs")
-    revision, ids = selection["revision"], selection["ids"]
+    revision, ids = selection.get("revision"), selection.get("ids")
+    restrict = selection.get("restrict_ids", [])
     if (
         type(revision) is not int
         or not isinstance(ids, list)
-        or not all(isinstance(i, str) for i in ids)
+        or not isinstance(restrict, list)
+        or not all(isinstance(i, str) for i in (*ids, *restrict))
     ):
         _invalid("Provide a revision number and a list of taxonomy IDs")
-    data = deepcopy(base.get("taxonomy_jsonb") or {})
-    if revision != data.get("revision", 0):
-        raise conflict("Reload the taxonomy before saving", "knowledge_taxonomy_changed")
-    # Empty type_ids means shared with all types, including future ones. Such a tree
-    # cannot be narrowed, or made public by removing its last type, from this editor.
-    scoped = {g["id"]: g["type_ids"] for g in data.get("groups", []) if g["type_ids"]}
+    data = _editable_taxonomy(storage, base, revision, "group")
+    groups = {
+        g["id"]: g["type_ids"] for g in data["groups"] if g["name"] or g["terms"] or g["type_ids"]
+    }
     wanted = set(ids)
-    if wanted - scoped.keys():
-        _invalid("Choose restricted taxonomies of this knowledge base")
-    current = {key for key, members in scoped.items() if type_id in members}
+    if wanted - groups.keys():
+        _invalid("Choose taxonomies of this knowledge base")
+    # Shared trees already apply implicitly. Narrow them only when the caller
+    # explicitly confirms the exact list that will stop applying to other types.
+    if {key for key in wanted if not groups[key]} != set(restrict):
+        _invalid("Confirm which shared taxonomies to limit to this type")
+    current = {key for key, members in groups.items() if type_id in members}
     if wanted == current:
         return
     for key in current - wanted:
-        if len(scoped[key]) == 1:
+        if len(groups[key]) == 1:
             _invalid("Assign another type or change the scope in Taxonomies first")
-        scoped[key].remove(type_id)
+        groups[key].remove(type_id)
     for key in wanted - current:
-        scoped[key].append(type_id)
+        groups[key].append(type_id)
+    data["categories_managed"] = True
     data["revision"] = revision + 1
     actor = actor_of(scope)
     storage.update_base(str(base["id"]), {"taxonomy_jsonb": data, "updated_by": actor[1]})
@@ -206,6 +226,7 @@ def assign_type_taxonomies(
             "kind": "group",
             "revision": revision + 1,
             "added": sorted(wanted - current),
+            "restricted": sorted(set(restrict)),
             "removed": sorted(current - wanted),
         },
     )
@@ -232,15 +253,7 @@ def change_taxonomy(
     with session() as storage:
         base, _ = open_base(storage, scope, base_id, Action.CHANGE_CONTENT, lock=True)
         authorize(scope, base_access(base), Action.READ)
-        data = deepcopy(base.get("taxonomy_jsonb") or {})
-        if revision != data.get("revision", 0):
-            raise conflict("Reload the taxonomy before saving", "knowledge_taxonomy_changed")
-        if not data.get("tags_managed") or not data.get("categories_managed"):
-            categories, total = storage.categories(base_id, limit=LIMIT)
-            tags, tag_count = storage.tags(base_id, "", limit=LIMIT)
-            if (tag_count if kind == "tag" else total) > LIMIT:
-                _invalid("The existing list exceeds the taxonomy limit")
-            data = deepcopy(initial(base, categories, tags))
+        data = _editable_taxonomy(storage, base, revision, kind)
         name = _name(name)
         removed: set[str] = set()
         if target_group_id and (kind != "category" or not old or operation != "save"):

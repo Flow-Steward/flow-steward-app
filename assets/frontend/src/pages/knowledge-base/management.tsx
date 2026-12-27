@@ -19,7 +19,7 @@ export function KnowledgeManagementPage({ section }: Readonly<{ section: Section
   const { t } = useI18n();
   const manager = useHasPermission("knowledge.manage");
   const catalog = useQuery({ queryKey: ["knowledge", "bases", false], queryFn: () => fetchBases(), enabled: manager && section === "unanswered" });
-  const structures = useQuery({ queryKey: ["knowledge", "structure"], queryFn: fetchManagementStructure, enabled: manager && (section === "types" || section === "taxonomies") });
+  const structures = useQuery({ queryKey: ["knowledge", "structure"], queryFn: fetchManagementStructure, refetchOnWindowFocus: "always", enabled: manager && (section === "types" || section === "taxonomies") });
   if (!manager) return <Navigate replace to="/knowledge" />;
   const heading = t("react.knowledge.title", "Knowledge Base");
   if (section === "types" || section === "taxonomies") {

@@ -574,3 +574,44 @@ def test_taxonomy_scope_is_explicit_and_editable_from_either_side(call):
         {"revision": tour["revision"], "taxonomies": {"ids": [], "revision": 3}},
     )
     assert call("anna", "GET", f"/{base}")["taxonomy"]["groups"][-1]["type_ids"] == [hotel["id"]]
+
+
+def test_first_type_can_take_an_explicitly_selected_shared_taxonomy(call):
+    base = call("anna", "POST", "", {"name": "Services", "audience": "all_employees"})["id"]
+    url = f"/{base}/taxonomy"
+    types = f"/{base}/types"
+
+    def change(rev, name, **options):
+        return call(
+            "anna", "PATCH", url, {"kind": "group", "name": name, "revision": rev, **options}
+        )
+
+    tree = change(0, "Service categories", all_types=True)["groups"][-1]
+    change(1, "Local", kind="category", group_id=tree["id"])
+    change(2, "Shared", all_types=True)
+    choice = {"revision": 3, "ids": [tree["id"]]}
+    for invalid in [
+        choice,
+        {**choice, "restrict_ids": ["other"]},
+        {**choice, "restrict_ids": "bad"},
+    ]:
+        call("anna", "POST", types, {"name": "Service", "taxonomies": invalid}, 400)
+    assert call("anna", "GET", f"/{base}")["types"] == []
+    a = call(
+        "anna",
+        "POST",
+        types,
+        {"name": "Service", "taxonomies": {**choice, "restrict_ids": choice["ids"]}},
+    )
+    restricted, shared = call("anna", "GET", f"/{base}")["taxonomy"]["groups"][-2:]
+    assert restricted["type_ids"] == [a["id"]] and restricted["terms"] == ["Local"]
+    assert shared["type_ids"] == []
+    b = call("anna", "POST", types, {"name": "Tour"})
+    change(4, "Service categories", group_id=tree["id"], type_ids=[a["id"], b["id"]])
+    call(
+        "anna",
+        "PATCH",
+        f"{types}/{a['id']}",
+        {"revision": a["revision"], "taxonomies": {"revision": 5, "ids": []}},
+    )
+    assert call("anna", "GET", f"/{base}")["taxonomy"]["groups"][-2]["type_ids"] == [b["id"]]

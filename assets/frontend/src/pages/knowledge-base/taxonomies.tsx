@@ -3,17 +3,19 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router";
 
-import { DsAlert, DsCheckbox, DsDialog, DsPageHeader, DsSelect, DsTable, PageContainer, RequiredLabel, type DsTableColumn } from "@/components/shared/design-system";
+import { DsAlert, MultiCombobox, DsDialog, DsPageHeader, DsSelect, DsTable, PageContainer, RequiredLabel, type DsTableColumn } from "@/components/shared/design-system";
 import { Button } from "@/components/ui/button";
 import { useTableRows } from "@/pages/knowledge-base/table-rows";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { changeTaxonomy, type ManagementBase, type Taxonomy, type TermChange } from "@/pages/knowledge-base/api";
 import { IconButton } from "@/components/ui/icon-button";
 import { ConfirmActionDialog } from "@/components/shared/confirm-action-dialog";
-import { basePath, errorText } from "@/pages/knowledge-base/labels";
+import { basePath, errorText, typesPath } from "@/pages/knowledge-base/labels";
 
 import { TaxonomyEntries } from "@/pages/knowledge-base/taxonomy-entries";
 import { matchesName, useStructureTable } from "@/pages/knowledge-base/management-table";
+
+const ALL_TYPES = "all";
 
 type Edit = TermChange & { revision: number };
 
@@ -29,12 +31,18 @@ function TaxonomyDialog({ bases, row, close, onCreated, onDelete }: Readonly<{
   const [name, setName] = useState(row?.name ?? "");
   const [baseId, setBaseId] = useState(row?.base.id ?? (bases.length === 1 ? bases[0].id : ""));
   const base = bases.find(item => item.id === baseId);
-  const [types, setTypes] = useState(row?.group?.type_ids ?? []);
-  const [allTypes, setAllTypes] = useState(row?.group?.type_ids.length === 0);
-  const valid = Boolean(base && name.trim() && (allTypes || types.length));
+  const [selection, setSelection] = useState<string[]>(() => row?.group
+    ? row.group.type_ids.length ? row.group.type_ids : [ALL_TYPES] : []);
+  const noTypes = base?.types.length === 0;
+  const allTypes = noTypes || selection.includes(ALL_TYPES);
+  const valid = Boolean(base && name.trim() && (noTypes || selection.length));
+  const selectTypes = (next: string[]) => {
+    // All types and explicit IDs are mutually exclusive. The most recent choice wins.
+    setSelection(next.at(-1) === ALL_TYPES ? [ALL_TYPES] : next.filter(id => id !== ALL_TYPES));
+  };
   const save = useMutation({
     mutationFn: (target: ManagementBase) => changeTaxonomy(target.id, row?.base.taxonomy.revision ?? target.taxonomy.revision, {
-      kind: "group", group_id: row?.group?.id, name: name.trim(), type_ids: types, ...(allTypes ? { all_types: true } : {}),
+      kind: "group", group_id: row?.group?.id, name: name.trim(), type_ids: allTypes ? [] : selection, ...(allTypes ? { all_types: true } : {}),
     }),
     onSuccess: async (result, target) => {
       const created = !row && result.groups.find(item => !target.taxonomy.groups.some(previous => previous.id === item.id));
@@ -53,7 +61,9 @@ function TaxonomyDialog({ bases, row, close, onCreated, onDelete }: Readonly<{
         <Trash2 aria-hidden="true" />{t("react.knowledge.delete_taxonomy", "Delete taxonomy")}
       </Button>}
       <Button disabled={save.isPending} onClick={close} type="button" variant="secondary">{t("react.knowledge.cancel", "Cancel")}</Button>
-      <Button disabled={!valid || save.isPending} form="knowledge-taxonomy" type="submit">{t("react.knowledge.save_term", "Save")}</Button>
+      <Button disabled={!valid || save.isPending} form="knowledge-taxonomy" type="submit">
+        {noTypes ? t("react.knowledge.save_for_all", "Save for all cards") : t("react.knowledge.save_term", "Save")}
+      </Button>
     </>}>
     <form className="fs-dialog-form" id="knowledge-taxonomy" onSubmit={event => {
       event.preventDefault();
@@ -65,31 +75,24 @@ function TaxonomyDialog({ bases, row, close, onCreated, onDelete }: Readonly<{
         <DsSelect ariaLabel={baseLabel} value={baseId} searchable disabled={save.isPending}
           options={bases.map(item => ({ label: item.name, value: item.id }))}
           placeholder={t("react.knowledge.select_base", "Choose a knowledge base")}
-          onChange={id => { if (id !== baseId) { setBaseId(id); setTypes([]); setAllTypes(false); save.reset(); } }} />
+          onChange={id => { if (id !== baseId) { setBaseId(id); setSelection([]); save.reset(); } }} />
       </div>}
       <label className="fs-field">
         <RequiredLabel>{t("react.knowledge.base_name", "Name")}</RequiredLabel>
         <input className="fs-input" maxLength={200} required value={name} disabled={save.isPending} onChange={event => setName(event.target.value)} />
       </label>
-      {base && <fieldset className="fs-field-group">
-        <legend><RequiredLabel>{t("react.knowledge.types", "Entity types")}</RequiredLabel></legend>
-        <div className="fs-field-group-body fs-knowledge-rows">
-          <DsCheckbox checked={allTypes} disabled={save.isPending} onChange={checked => {
-            setAllTypes(checked);
-            if (checked) setTypes([]);
-          }}>{t("react.knowledge.all_types", "All types")}</DsCheckbox>
-          <span className="fs-field-helper">{t("react.knowledge.types_hint", "All types includes future types and cards without a type.")}</span>
-          {base.types.length ? <div className="fs-knowledge-rows fs-knowledge-choices">
-            {base.types.map(type => <DsCheckbox key={type.id} checked={types.includes(type.id)} disabled={save.isPending}
-              onChange={checked => {
-                setAllTypes(false);
-                setTypes(current => checked ? [...current, type.id] : current.filter(id => id !== type.id));
-              }}>
-              {type.name}
-            </DsCheckbox>)}
-          </div> : <span className="fs-field-helper">{t("react.knowledge.taxonomy_no_types", "This knowledge base has no entity types yet. To assign specific types, add them in Entity types first.")}</span>}
-        </div>
-      </fieldset>}
+      {base && (noTypes ? <div className="fs-field">
+        <span className="fs-field-helper">{t("react.knowledge.taxonomy_no_types", "This knowledge base has no entity types yet. To assign specific types, add them in Entity types first.")}</span>
+        <Link className="fs-link" target="_blank" rel="noopener" to={typesPath(base.id)}>{t("react.knowledge.open_types", "Open Entity types in a new tab")}</Link>
+      </div> : <div className="fs-field">
+        <RequiredLabel>{t("react.knowledge.types", "Entity types")}</RequiredLabel>
+        <MultiCombobox key={base.id} required keepSearchVisible ariaLabel={t("react.knowledge.types", "Entity types")}
+          disabled={save.isPending} selected={selection} onChange={selectTypes}
+          placeholder={t("react.knowledge.choose_types", "Select entity types")}
+          options={[{ value: ALL_TYPES, label: t("react.knowledge.all_types", "All types") },
+            ...base.types.map(type => ({ value: type.id, label: type.name }))]} />
+        <span className="fs-field-helper">{t("react.knowledge.types_hint", "Choose one or more types. All types also covers future types and cards without a type.")}</span>
+      </div>)}
     </form>
   </DsDialog>;
 }

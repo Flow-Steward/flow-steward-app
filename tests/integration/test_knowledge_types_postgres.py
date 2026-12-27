@@ -619,3 +619,48 @@ def test_search_limits_are_per_base_and_only_passage_changes_reindex(database):
         with pytest.raises(ServiceValidationError):
             update_base(database.session, ADMIN, base, invalid)
     assert describe_base(database.session, ADMIN, base)["passage_chars"] == 800
+
+
+def test_first_type_and_taxonomy_are_saved_together_from_both_editors(database):
+    base = _base(database, "Services")
+    session = database.session
+    tree = taxonomy.change_taxonomy(
+        session, ADMIN, base, revision=0, kind="group", name="Service categories", all_types=True
+    )["groups"][-1]
+    taxonomy.change_taxonomy(
+        session, ADMIN, base, revision=1, kind="category", group_id=tree["id"], name="Local"
+    )
+    pick = {"revision": 2, "ids": [tree["id"]], "restrict_ids": [tree["id"]]}
+    first = create_type(session, ADMIN, base, {"name": "Service", "taxonomies": pick})
+    with pytest.raises(ServiceConflictError):
+        create_type(session, ADMIN, base, {"name": "Tour", "taxonomies": pick})
+    [row] = list_structures(session, ADMIN)["bases"]
+    assert [t["id"] for t in row["types"]] == [first["id"]]
+    assert row["taxonomy"]["groups"][-1] == {**tree, "type_ids": [first["id"]], "terms": ["Local"]}
+    second = create_type(session, ADMIN, base, {"name": "Tour"})
+    taxonomy.change_taxonomy(
+        session,
+        ADMIN,
+        base,
+        revision=3,
+        kind="group",
+        group_id=tree["id"],
+        name=tree["name"],
+        type_ids=[first["id"], second["id"]],
+    )
+    assert describe_base(session, ADMIN, base)["taxonomy"]["groups"][-1]["type_ids"] == [
+        first["id"],
+        second["id"],
+    ]
+    update_type(
+        session,
+        ADMIN,
+        base,
+        first["id"],
+        {"revision": first["revision"], "taxonomies": {"revision": 4, "ids": []}},
+    )
+    [updated] = list_structures(session, ADMIN)["bases"]
+    assert updated["taxonomy"]["groups"][-1]["type_ids"] == [second["id"]]
+    assert _publish(database, base, {"entity_type": "Tour", "categories": ["Local"]})
+    with pytest.raises(ServiceValidationError):
+        _publish(database, base, {"entity_type": "Service", "categories": ["Local"]})

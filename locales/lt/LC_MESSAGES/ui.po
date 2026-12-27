@@ -33558,8 +33558,14 @@ msgstr "Pasirinkite kortelę"
 msgid "react.knowledge.choose_kind"
 msgstr "Pasirinkite rūšį"
 
+msgid "react.knowledge.choose_trees"
+msgstr "Pasirinkite taksonomijas"
+
 msgid "react.knowledge.choose_type"
 msgstr "Pasirinkite tipą"
+
+msgid "react.knowledge.choose_types"
+msgstr "Pasirinkite objektų tipus"
 
 msgid "react.knowledge.choose_workflow"
 msgstr "Pasirinkite darbo eigą"
@@ -34407,6 +34413,9 @@ msgstr "Kortelių kalba"
 msgid "react.knowledge.last_asked"
 msgstr "Paskutinį kartą klausta"
 
+msgid "react.knowledge.last_tree_type"
+msgstr "Tai vienintelis taksonomijai „{name}“ priskirtas tipas. Atkurkite pasirinkimą arba pakeiskite priskyrimą skiltyje „Taksonomijos“."
+
 msgid "react.knowledge.leave_body"
 msgstr "Šios kortelės pakeitimai bus prarasti."
 
@@ -34427,6 +34436,15 @@ msgstr "Išeiti neįrašius?"
 
 msgid "react.knowledge.leave_type_body"
 msgstr "Šio tipo pakeitimai bus prarasti."
+
+msgid "react.knowledge.limit_save"
+msgstr "Apriboti ir išsaugoti"
+
+msgid "react.knowledge.limit_trees"
+msgstr "Taikyti bendras taksonomijas tik tipui „{name}“?"
+
+msgid "react.knowledge.limit_trees_detail"
+msgstr "Kitų tipų kortelėse ir kortelėse be tipo šių taksonomijų kategorijų pasirinkti nebebus galima."
 
 msgid "react.knowledge.limits_hint"
 msgstr "Ilgos kortelės skaidomos automatiškai. Kiekviename rezultate rodoma rasta ištrauka ir tiek gretimų ištraukų, kiek telpa į kontekstą."
@@ -34724,6 +34742,9 @@ msgstr "Atverti visiems darbuotojams"
 
 msgid "react.knowledge.open_to_operators"
 msgstr "Atverti operatoriams"
+
+msgid "react.knowledge.open_types"
+msgstr "Atverti objektų tipus naujame skirtuke"
 
 msgid "react.knowledge.own_connection"
 msgstr "Šis prisijungimas skirtas tik jums. Kas juo naudojasi, skaito viską, ką galite skaityti jūs, taip pat ir žinių bazes, kurias gali atverti tik administratoriai. Kolegos jungiasi savo Flow Steward paskyromis."
@@ -35091,6 +35112,9 @@ msgstr "Įrašyti kortelę"
 msgid "react.knowledge.save_draft"
 msgstr "Įrašyti juodraštį"
 
+msgid "react.knowledge.save_for_all"
+msgstr "Išsaugoti visoms kortelėms"
+
 msgid "react.knowledge.save_kind"
 msgstr "Išsaugoti rūšį"
 
@@ -35174,6 +35198,9 @@ msgstr "Nustatymai įrašyti."
 
 msgid "react.knowledge.shared_tags_hint"
 msgstr "Bet kurio tipo kortelė šioje žinių bazėje gali turėti kelias žymas."
+
+msgid "react.knowledge.shared_trees"
+msgstr "Visiems tipams jau taikoma: {names}. Bendrą taksonomiją pasirinkite tik jei norite ją taikyti vien šiam tipui."
 
 msgid "react.knowledge.show_all_cards"
 msgstr "Rodyti visas korteles"
@@ -35440,7 +35467,7 @@ msgid "react.knowledge.type_taxonomies"
 msgstr "Prieš ištrindami tipą pašalinkite jį iš taksonomijų."
 
 msgid "react.knowledge.type_trees"
-msgstr "Pasirinkite šio tipo kategorijų medžius. Bendri medžiai ir žymos taikomi automatiškai."
+msgstr "Lauke „Kategorijos“ pateikiami priskirtų taksonomijų įrašai. Žymos bendros visai žinių bazei."
 
 msgid "react.knowledge.type_used"
 msgstr "„{name}“ naudojamas"
@@ -35452,7 +35479,7 @@ msgid "react.knowledge.types_detail"
 msgstr "Tipas suteikia kortelėms savus laukus ir savą sąrašą. Pavyzdžiui, tiekėjas turi miestą ir sutarties pabaigos datą, o prekė – kainą."
 
 msgid "react.knowledge.types_hint"
-msgstr "Pasirinkus visus tipus, įtraukiami būsimi tipai ir kortelės be tipo."
+msgstr "Pasirinkite vieną ar daugiau tipų. Parinktis „Visi tipai“ apima ir būsimus tipus bei korteles be tipo."
 
 msgid "react.knowledge.unanswered"
 msgstr "Klausimai be atsakymo ({count})"
