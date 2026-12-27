@@ -42,8 +42,9 @@ class _JobQueryService:
         scope=None,
         approval_gate=None,
         job_errors=None,
+        reconcile_history=True,
     ):
-        _ = (scope, approval_gate, job_errors)
+        _ = (scope, approval_gate, job_errors, reconcile_history)
         return _Dump(
             {
                 "schema_version": "1",
@@ -2275,6 +2276,8 @@ def test_compact_job_detail_returns_only_latest_execution_page() -> None:
 
 
 def test_execution_step_cursor_page_continues_before_previous_page() -> None:
+    reconciliations: list[bool] = []
+
     class _PagedJobQueryService(_JobQueryService):
         def list_messages(
             self,
@@ -2289,6 +2292,7 @@ def test_execution_step_cursor_page_continues_before_previous_page() -> None:
             return _Dump({"messages": [], "last_id": "", "has_more": False})
 
         def get_workflow_run(self, job_id, **_kwargs):
+            reconciliations.append(_kwargs["reconcile_history"])
             payload = _JobQueryService.get_workflow_run(self, job_id, **_kwargs).dump()
             payload["steps"] = [
                 {
@@ -2340,6 +2344,44 @@ def test_execution_step_cursor_page_continues_before_previous_page() -> None:
         "batch:7",
     ]
     assert second["page"]["has_more"] is True
+    assert reconciliations == [True, False]
+
+
+def test_execution_step_continuation_keeps_the_message_preview() -> None:
+    class _PreviewQueryService(_JobQueryService):
+        def list_messages(self, job_id, *, before_id="", **kwargs):
+            assert before_id == "message-2"
+            return _Dump(
+                {
+                    "messages": [
+                        {
+                            "id": "message-1",
+                            "step_id": "read",
+                            "step_execution_id": "execution-1",
+                            "status": "pass",
+                            "timestamp": "2026-05-18T07:00:00Z",
+                            "artifacts": {
+                                "input_payload": {"sku": "AM-1"},
+                                "output_payload": {"rows": 19},
+                            },
+                        }
+                    ],
+                    "has_more": False,
+                }
+            )
+
+    page = asyncio.run(
+        build_job_execution_steps_page(
+            job_id="42",
+            scope=None,
+            job_query_service=_PreviewQueryService(),
+            cursor="0:message-2",
+        )
+    )
+
+    step = next(row for row in page["steps"] if row["message_id"] == "message-1")
+    assert step["inputs"] == {"sku": "AM-1"}
+    assert step["outputs"] == {"rows": 19}
 
 
 def test_execution_steps_reports_partial_history_without_a_public_progress_record():

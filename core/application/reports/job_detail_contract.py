@@ -22,6 +22,7 @@ from core.application.reports.job_detail_payloads import (
     _payload_nested_dict,
     _payload_rows,
     _section_warning,
+    _workflow_run_model,
     _workflow_run_payload,
     _workflow_run_step_window,
 )
@@ -763,6 +764,7 @@ async def build_job_execution_steps_page(
             scope=scope,
             approval_gate={},
             job_errors=[],
+            reconcile_history=not cursor,
             default=None,
         )
     except PublicWorkflowProgressNotRecorded:
@@ -771,17 +773,17 @@ async def build_job_execution_steps_page(
             raise
         workflow_run_view = None
         history_partial = True
-    workflow_run = _workflow_run_payload(workflow_run_view)
-    total_durable_steps = len((workflow_run or {}).get("steps") or [])
+    workflow_run = _workflow_run_model(workflow_run_view)
+    durable_steps = workflow_run.steps if workflow_run is not None else []
+    total_durable_steps = len(durable_steps)
     before_index, message_before_id = _decode_execution_step_cursor(
         cursor,
         total_steps=total_durable_steps,
     )
-    section_workflow_run, page_window = _workflow_run_step_window(
-        workflow_run,
-        limit=page_limit,
-        before_index=before_index,
-    )
+    page_start = max(0, before_index - page_limit)
+    section_workflow_run = {
+        "steps": [step.model_dump(mode="json") for step in durable_steps[page_start:before_index]],
+    }
 
     messages_payload = _payload_dict(
         await _invoke_service_method(
@@ -808,7 +810,7 @@ async def build_job_execution_steps_page(
         )
     await _name_step_extensions(execution_steps, job_query_service=job_query_service, scope=scope)
     page = _execution_step_page_meta(
-        page_window=page_window,
+        page_window={"durable_start": page_start, "total_durable_steps": total_durable_steps},
         messages=messages,
         message_has_more=bool(messages_payload.get("has_more")),
         count=len(execution_steps),
@@ -816,33 +818,34 @@ async def build_job_execution_steps_page(
     # The run's own error (code, message, failing step) from the public
     # workflow-run contract, so Job Details can say why a run broke without the
     # full run projection the compact detail leaves out.
-    run_error = (workflow_run or {}).get("error")
+    run_error = workflow_run.error if workflow_run is not None else None
     payload = {
         "job_id": normalized_job_id,
         "steps": execution_steps,
         "page": page,
-        "run_error": run_error if isinstance(run_error, dict) else None,
-        "run_terminal": bool((workflow_run or {}).get("terminal")),
+        "run_error": run_error.model_dump(mode="json") if run_error is not None else None,
+        "run_terminal": workflow_run.terminal if workflow_run is not None else False,
     }
     if history_partial:
         payload["history_partial"] = True
         payload["run_terminal"] = _status_terminal(str(status_payload.get("status") or ""))
     if not cursor:
-        trace = (workflow_run or {}).get("run_trace")
-        if (
-            isinstance(trace, dict)
-            and trace.get("job_id") == normalized_job_id
-            and trace.get("workflow_id") == (workflow_run or {}).get("workflow_id")
-        ):
-            payload["run_trace"] = trace
-        containers = (workflow_run or {}).get("container_progress")
-        if (
-            isinstance(containers, dict)
-            and containers.get("job_id") == normalized_job_id
-            and containers.get("project_id") == (workflow_run or {}).get("project_id")
-            and containers.get("workflow_id") == (workflow_run or {}).get("workflow_id")
-        ):
-            payload["container_progress"] = containers
+        if workflow_run is not None:
+            trace = workflow_run.run_trace
+            if (
+                trace is not None
+                and trace.job_id == normalized_job_id
+                and trace.workflow_id == workflow_run.workflow_id
+            ):
+                payload["run_trace"] = trace.model_dump(mode="json")
+            containers = workflow_run.container_progress
+            if (
+                containers is not None
+                and containers.job_id == normalized_job_id
+                and containers.project_id == workflow_run.project_id
+                and containers.workflow_id == workflow_run.workflow_id
+            ):
+                payload["container_progress"] = containers.model_dump(mode="json")
         children = _payload_dict(
             await _invoke_service_method(
                 job_query_service,
