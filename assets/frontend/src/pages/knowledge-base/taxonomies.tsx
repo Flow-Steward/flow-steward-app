@@ -46,7 +46,7 @@ function TaxonomyDialog({ bases, row, close, onCreated, onDelete }: Readonly<{
   const chooseBase = !row && bases.length > 1;
   const baseLabel = t("react.knowledge.base", "Knowledge base");
   return <DsDialog open busy={save.isPending} onClose={close} description=""
-    eyebrow={chooseBase ? t("react.knowledge.title", "Knowledge Base") : base?.name}
+    eyebrow={chooseBase || !base ? t("react.knowledge.title", "Knowledge Base") : base.name}
     title={row ? t("react.knowledge.edit_taxonomy", "Edit taxonomy") : t("react.knowledge.new_taxonomy", "New taxonomy")}
     footer={<>
       {row && <Button disabled={save.isPending} type="button" variant="ghost-danger" onClick={() => onDelete(row)}>
