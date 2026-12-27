@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { DsFilterField } from "@/components/shared/design-system";
 import type { I18nContextValue } from "@/lib/i18n/context";
-import { fetchTags, type CardType, type CountedLabel, type KnowledgeBaseDetail, type Person } from "@/pages/knowledge-base/api";
+import { fetchTags, type CardType, type CountedLabel, type KnowledgeBaseDetail, type Person, type Taxonomy } from "@/pages/knowledge-base/api";
 import { describedTypes } from "@/pages/knowledge-base/standard-model";
 import { operatorFilterFields, operatorFilterKey } from "@/pages/operator/section-filters";
 import type { OperatorFilterView } from "@/pages/operator/types";
@@ -17,6 +17,17 @@ const SEARCH_FILTERS = ["category", "tag"];
 
 // A field with several values keeps them in one string with commas between them.
 const inList = (values: string[]) => values.map((value) => ({ value: encodeURIComponent(value), label: value }));
+
+/** Trees people work with: the empty built-in one is left out. */
+export const usedTrees = (groups: readonly Taxonomy[] = []) => groups.filter((group) => group.name || group.terms.length || group.type_ids.length);
+
+/** The taxonomies a card of this type is filed under, one field each. */
+export function categoryTrees(base: KnowledgeBaseDetail, typeId: string): { id: string; name: string; options: { value: string; label: string }[] }[] {
+  const groups = base.taxonomy?.groups;
+  if (!groups) return [{ id: "", name: "", options: categoryOptions(base, typeId) }];
+  return usedTrees(groups).filter((group) => !group.type_ids.length || group.type_ids.includes(typeId))
+    .map((group) => ({ id: group.id, name: group.name, options: group.terms.map((term) => ({ value: term, label: term })) }));
+}
 
 /** "Paints / For metal" can be looked at whole, and so can "Paints", which comes before it. */
 export function categoryOptions(base: KnowledgeBaseDetail, typeId: string) {

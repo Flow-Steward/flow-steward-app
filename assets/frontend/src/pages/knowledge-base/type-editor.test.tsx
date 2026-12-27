@@ -60,17 +60,19 @@ describe("card types", () => {
     serve({ "GET /b1": { ...typed, taxonomy }, "GET ": basesView(true) });
     open("/knowledge/b1/cards/new", "admin");
     await choose(user, "Type", "Supplier");
-    await user.click(screen.getByRole("combobox", { name: "Categories" }));
-    await waitFor(() => expect(screen.getByRole("option", { name: /Hotels/ })).toBeVisible());
-    expect(screen.queryByRole("option", { name: /Paint/ })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("option", { name: /Local/ }));
+    await user.click(screen.getByRole("combobox", { name: "Travel" }));
+    await waitFor(() => expect(screen.getByRole("option", { name: "Hotels" })).toBeVisible());
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("combobox", { name: "Goods" })).not.toBeInTheDocument();
+    await choose(user, "Shared", "Local");
     await user.keyboard("{Escape}");
     await choose(user, "Tags", "Sale");
     await user.keyboard("{Escape}");
     await choose(user, "Type", "Product");
-    await user.click(screen.getByRole("combobox", { name: "Categories" }));
-    await waitFor(() => expect(screen.getByRole("option", { name: /Paint/ })).toBeVisible());
-    expect(screen.queryByRole("option", { name: /Hotels/ })).not.toBeInTheDocument();
+    await choose(user, "Goods", "Paint");
+    expect(screen.queryByRole("combobox", { name: "Travel" })).not.toBeInTheDocument();
+    // A choice in one taxonomy leaves the choices in the others.
+    expect(screen.getByRole("button", { name: "Remove Paint" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Remove Local" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Remove Sale" })).toBeVisible();
   });
@@ -84,13 +86,15 @@ describe("card types", () => {
     ], tags: [] };
     serve({ "GET /b1": { ...base, types: [service, product], taxonomy }, "GET ": basesView(true) });
     open("/knowledge/b1/cards/new", "admin");
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "Categories" })).toBeDisabled());
+    await waitFor(() => expect(screen.getByText("Choose a type to select from: Service categories, Products")).toBeVisible());
+    expect(screen.queryByRole("combobox", { name: "Service categories" })).not.toBeInTheDocument();
     await choose(user, "Type", "Service");
-    const picker = screen.getByRole("combobox", { name: "Categories" });
+    expect(screen.queryByText(/Choose a type to select from/)).not.toBeInTheDocument();
+    const picker = screen.getByRole("combobox", { name: "Service categories" });
     await user.click(picker);
     expect(screen.queryByRole("option", { name: /Paint/ })).not.toBeInTheDocument();
     const entries = await screen.findAllByRole("option");
-    expect(entries.map(entry => entry.textContent)).toEqual(["Local · Service categories", "Local / Pickup · Service categories"]);
+    expect(entries.map(entry => entry.textContent)).toEqual(["Local", "Local / Pickup"]);
     await user.click(entries[0]);
     await user.type(picker, "Pickup");
     await user.click(await screen.findByRole("option", { name: /Pickup/ }));
@@ -190,8 +194,8 @@ describe("card types", () => {
     serve({ "GET /b1": { ...typed, taxonomy }, "GET /structure": { bases: [{ ...typed, taxonomy }] },
       "POST /b1/types": supplier, "PATCH /b1/types/t1": supplier });
     open("/knowledge/b1/types/" + id, "admin");
-    const fields = await screen.findByRole("region", { name: "Fields" });
-    const picker = within(fields).getByRole("combobox", { name: "Taxonomies" });
+    const section = await screen.findByRole("region", { name: "Taxonomies" });
+    const picker = within(section).getByRole("combobox", { name: "Taxonomies" });
     expect(screen.getByText(/Already available to all types: Shared/)).toBeVisible();
     if (id === "new") await user.type(screen.getByLabelText(/Type name/), "Tour");
     else {
@@ -227,6 +231,34 @@ describe("card types", () => {
     await waitFor(() => expect(sent("POST", "/b1/types")).toMatchObject([
       { name: "Service", taxonomies: { revision: 5, ids: ["g1"], restrict_ids: ["g1"] } },
     ]));
+  });
+
+  it("says where to create a taxonomy and offers it on return, with what was typed kept", async () => {
+    const user = userEvent.setup();
+    const none: Taxonomies = { revision: 0, groups: [{ id: "default", name: "", type_ids: [], terms: [] }], tags: [] };
+    const made: Taxonomies = { revision: 1, groups: [{ id: "g1", name: "Service categories", type_ids: ["t2"], terms: [] }], tags: [] };
+    let taxonomy = none;
+    serve({ "GET /b1": { ...typed, taxonomy: none }, "GET /structure": () => ({ bases: [{ ...typed, taxonomy }] }), "PATCH /b1/types/t1": supplier });
+    open("/knowledge/b1/types/t1", "admin");
+    const section = await screen.findByRole("region", { name: "Taxonomies" });
+    expect(within(section).getByRole("link", { name: /Open Taxonomies/ })).toHaveAttribute("href", "/knowledge/b1/taxonomies");
+    await user.type(screen.getByLabelText(/Type name/), "s");
+    taxonomy = made;
+    window.dispatchEvent(new Event("visibilitychange"));
+    await choose(user, "Taxonomies", "Service categories");
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Save type" }));
+    await waitFor(() => expect(sent("PATCH", "/b1/types/t1")).toMatchObject([{ name: "Suppliers", taxonomies: { revision: 1, ids: ["g1"] } }]));
+  });
+
+  it("shows in the list which taxonomies each type uses", async () => {
+    const taxonomy = { revision: 1, groups: [
+      { id: "g1", name: "Travel", type_ids: ["t1"], terms: [] }, { id: "g2", name: "Regions", type_ids: [], terms: [] },
+    ], tags: [] };
+    serve({ "GET /structure": { bases: [{ ...typed, taxonomy }] } });
+    open("/knowledge/types", "admin");
+    await waitFor(() => expect(screen.getByRole("row", { name: /Supplier.*Travel, Regions/ })).toBeVisible());
+    expect(screen.queryByRole("row", { name: /Product.*Travel/ })).not.toBeInTheDocument();
   });
 
   it("opens a newly created tree and adds its first category in the right group", async () => {

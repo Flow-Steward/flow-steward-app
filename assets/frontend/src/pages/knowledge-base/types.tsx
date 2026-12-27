@@ -7,6 +7,7 @@ import { useTableRows } from "@/pages/knowledge-base/table-rows";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { ignoreAsyncResult } from "@/lib/utils/async";
 import type { ManagementBase } from "@/pages/knowledge-base/api";
+import { usedTrees } from "@/pages/knowledge-base/card-filters";
 import { DeleteTypeAction } from "@/pages/knowledge-base/delete-type-action";
 import { basePath, typePath, typesPath } from "@/pages/knowledge-base/labels";
 import { matchesName, useStructureTable } from "@/pages/knowledge-base/management-table";
@@ -30,6 +31,9 @@ export function KnowledgeTypesPage({ bases }: Readonly<{ bases: ManagementBase[]
     { key: "name", header: t("react.knowledge.base_name", "Name"), cell: (type) => type.base.read_only ? type.name : <Link className="fs-link" to={typePath(type.base.id, type.id)}>{type.name}</Link> },
     { key: "base", header: t("react.knowledge.base", "Knowledge base"), cell: ({ base }) => <Link className="fs-link" to={basePath(base.id)}>{base.name}</Link> },
     { key: "fields", header: t("react.knowledge.fields", "Fields"), cell: (type) => type.fields.map((field) => field.label).join(", ") || "—" },
+    { key: "taxonomies", header: t("react.knowledge.taxonomies", "Taxonomies"), cell: (type) => usedTrees(type.base.taxonomy?.groups)
+      .filter((group) => !group.type_ids.length || group.type_ids.includes(type.id))
+      .map((group) => group.name || t("react.knowledge.categories", "Categories")).join(", ") || "—" },
     { key: "cards", header: t("react.knowledge.cards", "Cards"), align: "right", cell: (type) => type.card_count },
     { key: "actions", header: "", ariaLabel: t("react.knowledge.actions", "Actions"), align: "right", cell: type => type.base.read_only ? null : <DeleteTypeAction base={type.base} compact type={type} /> },
   ];

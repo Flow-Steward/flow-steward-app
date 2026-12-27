@@ -169,7 +169,8 @@ describe("links of a card", () => {
     await user.click(within(condition).getByRole("combobox", { name: "How far" }));
     await user.click(screen.getByRole("option", { name: "Through one card between them" }));
     await waitFor(() => expect(within(condition).getByRole("combobox", { name: "Then" })).toHaveTextContent("Any link"));
-    await user.type(screen.getByLabelText("Ask the knowledge base"), "enamel{Enter}");
+    await user.click(screen.getByRole("button", { name: "Ask the knowledge base" }));
+    await user.type(screen.getByRole("searchbox", { name: "Ask the knowledge base" }), "enamel{Enter}");
     await waitFor(() => expect(sent("POST", "/search")).toHaveLength(1));
     expect(sent("POST", "/search")[0].linked_to).toEqual({ card_id: "c7", kinds: ["k1:in", "*"], hops: 2 });
     await user.click(within(condition).getByRole("button", { name: "Show all cards" }));
@@ -181,7 +182,8 @@ describe("links of a card", () => {
     const hit = { card_id: "c1", base_id: "b1", base_name: "Services", title: "Iron Shield", path: "/x", notices: [], passage: { heading: "", text: content.description }, columns: [price] };
     serve({ "GET ": basesView(false), "POST /search": { status: "found", narrowed: false, results: [hit], warnings: [] } });
     open("/knowledge", "viewer");
-    await userEvent.type(await screen.findByLabelText("Ask the knowledge base"), "paint{Enter}");
+    await userEvent.click(await screen.findByRole("button", { name: "Ask the knowledge base" }));
+    await userEvent.type(screen.getByRole("searchbox", { name: "Ask the knowledge base" }), "paint{Enter}");
     await waitFor(() => expect(screen.getByText(/^Price:/)).toHaveTextContent("Price: 12.5"));
   });
 });

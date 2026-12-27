@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { useTableRows } from "@/pages/knowledge-base/table-rows";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { changeTaxonomy, type ManagementBase, type Taxonomy, type TermChange } from "@/pages/knowledge-base/api";
+import { usedTrees } from "@/pages/knowledge-base/card-filters";
 import { IconButton } from "@/components/ui/icon-button";
 import { ConfirmActionDialog } from "@/components/shared/confirm-action-dialog";
 import { basePath, errorText, typesPath } from "@/pages/knowledge-base/labels";
@@ -216,7 +217,7 @@ export function TaxonomiesPage({ bases }: Readonly<{ bases: ManagementBase[] }>)
     ? group.type_ids.map(id => base.types.find(item => item.id === id)?.name ?? "—").join(", ")
     : t("react.knowledge.all_types", "All types");
   const all = table.visible.flatMap<TaxonomyRow>(base => [
-    ...base.taxonomy.groups.filter(group => group.name || group.terms.length || group.type_ids.length)
+    ...usedTrees(base.taxonomy.groups)
       .map(group => ({ base, group, name: group.name || t("react.knowledge.categories", "Categories"), terms: group.terms })),
     { base, name: t("react.knowledge.tags", "Tags"), terms: base.taxonomy.tags },
   ]);

@@ -33169,9 +33169,6 @@ msgstr ""
 msgid "react.knowledge.no_sites"
 msgstr ""
 
-msgid "react.knowledge.no_terms"
-msgstr ""
-
 msgid "react.knowledge.no_type"
 msgstr ""
 
@@ -33985,9 +33982,6 @@ msgstr ""
 msgid "react.knowledge.type_taxonomies"
 msgstr ""
 
-msgid "react.knowledge.type_trees"
-msgstr ""
-
 msgid "react.knowledge.type_used"
 msgstr ""
 
@@ -34385,4 +34379,19 @@ msgid "react.workflows.knowledge_time_missing"
 msgstr ""
 
 msgid "react.workflows.palette_desc_knowledge_base"
+msgstr ""
+
+msgid "react.knowledge.choose_type_first"
+msgstr ""
+
+msgid "react.knowledge.choose_categories"
+msgstr ""
+
+msgid "react.knowledge.no_trees"
+msgstr ""
+
+msgid "react.knowledge.open_trees"
+msgstr ""
+
+msgid "react.knowledge.type_trees"
 msgstr ""

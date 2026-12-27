@@ -18,7 +18,7 @@ import {
   type Person,
 
 } from "@/pages/knowledge-base/api";
-import { categoryOptions } from "@/pages/knowledge-base/card-filters";
+import { categoryOptions, categoryTrees, usedTrees } from "@/pages/knowledge-base/card-filters";
 import { fieldMessages, fromFormValues, toFormField } from "@/pages/knowledge-base/card-fields-model";
 import { AddFileDialog, CardSources } from "@/pages/knowledge-base/card-sources";
 import type { CardFormValues } from "@/pages/knowledge-base/card-values";
@@ -63,6 +63,7 @@ function TypedFields({ base, values, problems, onChange }: Readonly<{ base: Know
     setAsking(null);
   };
   const label = t("react.knowledge.entity_type", "Type");
+  const waiting = values.type_id ? [] : usedTrees(base.taxonomy?.groups).filter((group) => group.type_ids.length).map((group) => group.name);
   return (
     <>
       <div className="fs-field">
@@ -78,6 +79,7 @@ function TypedFields({ base, values, problems, onChange }: Readonly<{ base: Know
           options={[{ value: "", label: t("react.knowledge.no_type", "No type") }, ...base.types.map((item) => ({ value: item.id, label: item.name }))]}
           value={type?.id ?? ""}
         />
+        {waiting.length ? <span className="fs-field-helper">{t("react.knowledge.choose_type_first", "Choose a type to select from: {names}", { names: waiting.join(", ") })}</span> : null}
         <Problems id="knowledge-type-problem" path="entity_type" problems={problems} />
       </div>
       {type?.fields.length ? (
@@ -112,6 +114,54 @@ function TypedFields({ base, values, problems, onChange }: Readonly<{ base: Know
       />
     </>
   );
+}
+
+/** One field for each taxonomy of the chosen type, under the name of the taxonomy. */
+function CategoryFields({ base, values, problems, onChange }: Readonly<{ base: KnowledgeBaseDetail; values: CardFormValues; problems: FieldProblem[]; onChange: (categories: string[]) => void }>) {
+  const { t } = useI18n();
+  const trees = categoryTrees(base, values.type_id);
+  const offered = new Set(trees.flatMap((tree) => tree.options.map((option) => option.value)));
+  const previous = values.categories.filter((term) => !offered.has(term));
+  const heading = t("react.knowledge.categories", "Categories");
+  return (
+    <>
+      {trees.map(({ id, name, options }) => {
+        const mine = new Set(options.map((option) => option.value));
+        const label = name || heading;
+        return (
+          <div className="fs-field" key={`${values.type_id}/${id}`}>
+            <span className="fs-field-label">{label}</span>
+            <MultiCombobox
+              ariaLabel={label}
+              disabled={!options.length}
+              keepSearchVisible
+              onChange={(selected) => onChange([...values.categories.filter((term) => !mine.has(term)), ...selected])}
+              options={options}
+              placeholder={options.length ? t("react.knowledge.choose_categories", "Select categories") : t("react.knowledge.empty_tree", "No categories yet")}
+              selected={values.categories.filter((term) => mine.has(term))}
+            />
+          </div>
+        );
+      })}
+      {previous.length || problems.some((problem) => problem.path.startsWith("categories")) ? (
+        <div className="fs-field">
+          {previous.length ? <span className="fs-field-label">{heading}</span> : null}
+          <RemovedTerms onRemove={(term) => onChange(values.categories.filter((item) => item !== term))} terms={previous} />
+          <Problems id="knowledge-categories-problem" path="categories" problems={problems} />
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+/** Values the card still has although nobody can choose them any more. */
+function RemovedTerms({ terms, onRemove }: Readonly<{ terms: string[]; onRemove: (term: string) => void }>) {
+  const { t } = useI18n();
+  return terms.map((term) => (
+    <Button key={term} onClick={() => onRemove(term)} size="sm" type="button" variant="secondary">
+      {t("react.knowledge.remove_legacy", "No longer available. Remove {name}", { name: term })}
+    </Button>
+  ));
 }
 
 /** The fields the standard of system descriptions fixes. The type follows from the key of
@@ -194,36 +244,16 @@ export function CardForm({
     (id: string, describedBy: string) => (
       <input aria-describedby={describedBy} className="fs-input" id={id} onChange={(event) => set({ [key]: event.target.value })} placeholder={placeholder} type={type} value={values[key]} />
     );
-  const terms = (path: "categories" | "tags", label: string, options: { value: string; label: string }[]) => {
-    const previous = values[path].filter((value) => !options.some((option) => option.value === value));
-    return (
-      <div className="fs-field">
-        <span className="fs-field-label">{label}</span>
-        <MultiCombobox
-          ariaLabel={label}
-          key={path === "categories" ? values.type_id : path}
-          keepSearchVisible
-          disabled={!options.length}
-          onChange={(selected) => set({ [path]: [...previous, ...selected] })}
-          options={options}
-          placeholder={options.length ? label : t("react.knowledge.no_terms", "No options assigned")}
-          selected={values[path].filter((item) => !previous.includes(item))}
-        />
-        {previous.map((term) => (
-          <Button key={term} onClick={() => set({ [path]: values[path].filter((item) => item !== term) })} size="sm" type="button" variant="secondary">
-            {t("react.knowledge.remove_legacy", "No longer available. Remove {name}", { name: term })}
-          </Button>
-        ))}
-        <Problems id={`knowledge-${path}-problem`} path={path} problems={problems} />
-      </div>
-    );
-  };
+  const tags = base.taxonomy?.tags ?? base.tags.map((item) => item.name);
+  const oldTags = values.tags.filter((tag) => !tags.includes(tag));
+  const tagsLabel = t("react.knowledge.tags", "Tags");
   return (
     <div className="fs-dialog-form">
       {base.types.length ? <TypedFields base={base} onChange={set} problems={problems} values={values} /> : null}
       <Field label={t("react.knowledge.card_title", "Title")} path="title" problems={problems}>
         {input("title", "text", t("react.knowledge.card_title_example", "Stay with a dog"))}
       </Field>
+      <CategoryFields base={base} onChange={(categories) => set({ categories })} problems={problems} values={values} />
       <Field
         helper={described?.text.hint ?? t("react.knowledge.card_text_helper", "Write the whole rule, with numbers and exceptions. An assistant answers from this text.")}
         label={described?.text.label ?? t("react.knowledge.card_text", "Text")}
@@ -284,8 +314,20 @@ export function CardForm({
         />
       ) : null}
       <div className="fs-form-grid">
-        {terms("categories", t("react.knowledge.categories", "Categories"), categoryOptions(base, values.type_id))}
-        {terms("tags", t("react.knowledge.tags", "Tags"), (base.taxonomy?.tags ?? base.tags.map((item) => item.name)).map((name) => ({ label: name, value: name })))}
+        <div className="fs-field">
+          <span className="fs-field-label">{tagsLabel}</span>
+          <MultiCombobox
+            ariaLabel={tagsLabel}
+            disabled={!tags.length}
+            keepSearchVisible
+            onChange={(selected) => set({ tags: [...oldTags, ...selected] })}
+            options={tags.map((name) => ({ label: name, value: name }))}
+            placeholder={tags.length ? tagsLabel : t("react.knowledge.empty_tags", "No tags yet")}
+            selected={values.tags.filter((tag) => !oldTags.includes(tag))}
+          />
+          <RemovedTerms onRemove={(term) => set({ tags: values.tags.filter((tag) => tag !== term) })} terms={oldTags} />
+          <Problems id="knowledge-tags-problem" path="tags" problems={problems} />
+        </div>
         <Field helper={t("react.knowledge.review_helper", "After this day the card is marked for review.")} label={t("react.knowledge.review_by", "Check by")} path="review_by" problems={problems}>
           {input("review_by", "date")}
         </Field>

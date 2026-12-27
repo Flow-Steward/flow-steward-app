@@ -34222,9 +34222,6 @@ msgstr "No matching entries"
 msgid "react.knowledge.no_sites"
 msgstr "No website reads your knowledge yet"
 
-msgid "react.knowledge.no_terms"
-msgstr "No options assigned"
-
 msgid "react.knowledge.no_type"
 msgstr "No type"
 
@@ -35038,9 +35035,6 @@ msgstr "Supplier"
 msgid "react.knowledge.type_taxonomies"
 msgstr "Remove this type from its taxonomies before deleting it."
 
-msgid "react.knowledge.type_trees"
-msgstr "The Categories field offers entries from the assigned taxonomies. Tags are shared across this knowledge base."
-
 msgid "react.knowledge.type_used"
 msgstr "“{name}” is in use"
 
@@ -35439,3 +35433,18 @@ msgstr "The time of the source is missing"
 
 msgid "react.workflows.palette_desc_knowledge_base"
 msgstr "Search, read or update cards in Knowledge Base."
+
+msgid "react.knowledge.choose_type_first"
+msgstr "Choose a type to select from: {names}"
+
+msgid "react.knowledge.choose_categories"
+msgstr "Select categories"
+
+msgid "react.knowledge.no_trees"
+msgstr "This knowledge base has no taxonomies yet. Create one, then come back to this page and select it here."
+
+msgid "react.knowledge.open_trees"
+msgstr "Open Taxonomies in a new tab"
+
+msgid "react.knowledge.type_trees"
+msgstr "People choose categories from these taxonomies when they create or edit a card of this type."

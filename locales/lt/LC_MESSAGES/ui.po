@@ -34650,9 +34650,6 @@ msgstr "Atitinkančių įrašų nėra"
 msgid "react.knowledge.no_sites"
 msgstr "Jūsų žinių dar neskaito jokia svetainė"
 
-msgid "react.knowledge.no_terms"
-msgstr "Nėra priskirtų reikšmių"
-
 msgid "react.knowledge.no_type"
 msgstr "Be tipo"
 
@@ -35466,9 +35463,6 @@ msgstr "Tiekėjas"
 msgid "react.knowledge.type_taxonomies"
 msgstr "Prieš ištrindami tipą pašalinkite jį iš taksonomijų."
 
-msgid "react.knowledge.type_trees"
-msgstr "Lauke „Kategorijos“ pateikiami priskirtų taksonomijų įrašai. Žymos bendros visai žinių bazei."
-
 msgid "react.knowledge.type_used"
 msgstr "„{name}“ naudojamas"
 
@@ -35867,3 +35861,18 @@ msgstr "Trūksta šaltinio laiko"
 
 msgid "react.workflows.palette_desc_knowledge_base"
 msgstr "Ieškoti įmonės žiniose, jas skaityti ar atnaujinti."
+
+msgid "react.knowledge.choose_type_first"
+msgstr "Pasirinkite tipą, kad galėtumėte rinktis iš: {names}"
+
+msgid "react.knowledge.choose_categories"
+msgstr "Pasirinkite kategorijas"
+
+msgid "react.knowledge.no_trees"
+msgstr "Šioje žinių bazėje dar nėra taksonomijų. Sukurkite taksonomiją, tada grįžkite į šį puslapį ir pasirinkite ją čia."
+
+msgid "react.knowledge.open_trees"
+msgstr "Atverti taksonomijas naujame skirtuke"
+
+msgid "react.knowledge.type_trees"
+msgstr "Iš šių taksonomijų žmonės renkasi kategorijas kurdami ar redaguodami šio tipo kortelę."
