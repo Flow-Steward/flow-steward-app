@@ -15,7 +15,7 @@ from core.application.knowledge_base.models import (
     conflict,
     validation_failed,
 )
-from core.application.knowledge_base.storage import Row, StorageSession
+from core.application.knowledge_base.storage import KnowledgeStorage, Row, StorageSession
 from core.application.management.scope import ScopeContext
 
 SEPARATOR = " / "
@@ -162,6 +162,55 @@ def _remove(data: Row, kind: str, group_id: str, name: str) -> set[str]:
     return set(group["terms"])
 
 
+def assign_type_taxonomies(
+    storage: KnowledgeStorage, scope: ScopeContext, base: Row, type_id: str, selection: Any
+) -> None:
+    """Edit only this type's membership, under the same base lock as the type write."""
+    authorize(scope, base_access(base), Action.READ)
+    if not isinstance(selection, dict) or set(selection) != {"revision", "ids"}:
+        _invalid("Provide the taxonomy revision and selected IDs")
+    revision, ids = selection["revision"], selection["ids"]
+    if (
+        type(revision) is not int
+        or not isinstance(ids, list)
+        or not all(isinstance(i, str) for i in ids)
+    ):
+        _invalid("Provide a revision number and a list of taxonomy IDs")
+    data = deepcopy(base.get("taxonomy_jsonb") or {})
+    if revision != data.get("revision", 0):
+        raise conflict("Reload the taxonomy before saving", "knowledge_taxonomy_changed")
+    # Empty type_ids means shared with all types, including future ones. Such a tree
+    # cannot be narrowed, or made public by removing its last type, from this editor.
+    scoped = {g["id"]: g["type_ids"] for g in data.get("groups", []) if g["type_ids"]}
+    wanted = set(ids)
+    if wanted - scoped.keys():
+        _invalid("Choose restricted taxonomies of this knowledge base")
+    current = {key for key, members in scoped.items() if type_id in members}
+    if wanted == current:
+        return
+    for key in current - wanted:
+        if len(scoped[key]) == 1:
+            _invalid("Assign another type or change the scope in Taxonomies first")
+        scoped[key].remove(type_id)
+    for key in wanted - current:
+        scoped[key].append(type_id)
+    data["revision"] = revision + 1
+    actor = actor_of(scope)
+    storage.update_base(str(base["id"]), {"taxonomy_jsonb": data, "updated_by": actor[1]})
+    storage.audit(
+        account_id=str(scope.account_id),
+        command="taxonomy.update",
+        actor=actor,
+        target={"base_id": str(base["id"]), "type_id": type_id},
+        payload={
+            "kind": "group",
+            "revision": revision + 1,
+            "added": sorted(wanted - current),
+            "removed": sorted(current - wanted),
+        },
+    )
+
+
 def change_taxonomy(
     session: StorageSession,
     scope: ScopeContext,
@@ -173,6 +222,7 @@ def change_taxonomy(
     group_id: str = "",
     old: str = "",
     type_ids: Sequence[str] = (),
+    all_types: bool = False,
     operation: str = "save",
     target_group_id: str = "",
 ) -> dict[str, Any]:
@@ -205,6 +255,8 @@ def change_taxonomy(
         elif operation != "save":
             _invalid("Choose save or delete")
         elif kind == "group":
+            if all_types == bool(type_ids):
+                _invalid("Select all types or at least one specific type")
             _settings(
                 data, group_id, name, list(type_ids), {str(t["id"]) for t in storage.types(base_id)}
             )

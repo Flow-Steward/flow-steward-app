@@ -32173,9 +32173,6 @@ msgstr ""
 msgid "react.knowledge.create_card"
 msgstr ""
 
-msgid "react.knowledge.create_select_type"
-msgstr ""
-
 msgid "react.knowledge.current"
 msgstr ""
 
@@ -32333,6 +32330,12 @@ msgid "react.knowledge.empty_tags"
 msgstr ""
 
 msgid "react.knowledge.empty_tree"
+msgstr ""
+
+msgid "react.knowledge.empty_types_base"
+msgstr ""
+
+msgid "react.knowledge.empty_types_detail"
 msgstr ""
 
 msgid "react.knowledge.entity_type"
@@ -33106,9 +33109,6 @@ msgstr ""
 msgid "react.knowledge.new_taxonomy"
 msgstr ""
 
-msgid "react.knowledge.new_taxonomy_hint"
-msgstr ""
-
 msgid "react.knowledge.new_type"
 msgstr ""
 
@@ -33437,9 +33437,6 @@ msgid "react.knowledge.publishing"
 msgstr ""
 
 msgid "react.knowledge.question"
-msgstr ""
-
-msgid "react.knowledge.quick_type_hint"
 msgstr ""
 
 msgid "react.knowledge.rebuild_hint"
@@ -33913,9 +33910,6 @@ msgstr ""
 msgid "react.knowledge.taxonomy_no_types"
 msgstr ""
 
-msgid "react.knowledge.taxonomy_scope"
-msgstr ""
-
 msgid "react.knowledge.term_count"
 msgstr ""
 
@@ -33962,6 +33956,9 @@ msgid "react.knowledge.type_name_example"
 msgstr ""
 
 msgid "react.knowledge.type_taxonomies"
+msgstr ""
+
+msgid "react.knowledge.type_trees"
 msgstr ""
 
 msgid "react.knowledge.type_used"

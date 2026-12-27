@@ -109,6 +109,13 @@ export function breadcrumbsForPath(
   knowledgeNames: KnowledgeNames = {},
 ): ShellBreadcrumb[] {
   const normalized = trimRepeatedEnd(pathname, "/") || "/";
+  if (knowledgeNames.item && /^\/knowledge\/(?:[^/]+\/)?taxonomies$/.test(normalized)) {
+    return [
+      { label: routeLabels.get("/knowledge") ?? t("react.knowledge.title", "Knowledge Base"), to: "/knowledge" },
+      { label: t("react.knowledge.taxonomies", "Taxonomies"), to: normalized },
+      { label: knowledgeNames.item },
+    ];
+  }
   const exact = routeLabels.get(normalized);
   if (exact) return [{ label: exact }];
 

@@ -618,7 +618,7 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
     },
     [auth.session?.registered_pages, auth.session?.settings_pages, sidebarSections],
   );
-  const knowledgeNames = useKnowledgeNames(location.pathname);
+  const knowledgeNames = useKnowledgeNames(location.pathname, location.search);
   const breadcrumbs = useMemo(
     () => breadcrumbsForPath(location.pathname, routeLabels, t, knowledgeNames),
     [knowledgeNames, location.pathname, routeLabels, t],

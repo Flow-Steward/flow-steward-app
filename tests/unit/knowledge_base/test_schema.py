@@ -524,3 +524,62 @@ def test_type_reassignment_rechecks_an_open_draft(world, base):
     with pytest.raises(ServiceValidationError) as refused:
         publication.publish(world.session, ADMIN, base, saved.draft_id, 1)
     assert _problems(refused)[0][1] == "unknown_category"
+
+
+def test_type_editor_shares_existing_trees_and_preserves_global_scope(world, base):
+    hotel = _type(world, base, {"name": "Hotel"})
+    room = _type(world, base, {"name": "Room"})
+    for rev, (name, members) in enumerate(
+        [("Travel", [hotel["id"]]), ("Stay", [room["id"]]), ("Shared", [])]
+    ):
+        data = taxonomy.change_taxonomy(
+            world.session,
+            ADMIN,
+            base,
+            revision=rev,
+            kind="group",
+            name=name,
+            type_ids=members,
+            all_types=not members,
+        )
+    travel, stay, _ = data["groups"][-3:]
+    tour = _type(
+        world,
+        base,
+        {"name": "Tour", "taxonomies": {"ids": [travel["id"], stay["id"]], "revision": 3}},
+    )
+    view = describe_base(world.session, ADMIN, base)["taxonomy"]
+    assert view["revision"] == 4
+    assert [g["type_ids"] for g in view["groups"][-3:]] == [
+        [hotel["id"], tour["id"]],
+        [room["id"], tour["id"]],
+        [],
+    ]
+    _change(world, base, tour, taxonomies={"ids": [stay["id"]], "revision": 4})
+    view = describe_base(world.session, ADMIN, base)["taxonomy"]
+    assert view["revision"] == 5
+    assert [g["type_ids"] for g in view["groups"][-3:]] == [
+        [hotel["id"]],
+        [room["id"], tour["id"]],
+        [],
+    ]
+    with pytest.raises(ServiceConflictError):
+        taxonomy.change_taxonomy(
+            world.session, ADMIN, base, revision=4, kind="group", name="Lost", group_id=stay["id"]
+        )
+
+
+def test_type_taxonomy_errors_roll_back_the_whole_save(world, base):
+    hotel = _type(world, base, {"name": "Hotel"})
+    data = taxonomy.change_taxonomy(
+        world.session, ADMIN, base, revision=0, kind="group", name="Travel", type_ids=[hotel["id"]]
+    )
+    group = data["groups"][-1]
+    with pytest.raises(ServiceConflictError):
+        _type(world, base, {"name": "Tour", "taxonomies": {"ids": [group["id"]], "revision": 0}})
+    for ids in ([], ["foreign"], ["default"], "bad", [None]):
+        with pytest.raises(ServiceValidationError):
+            _change(world, base, hotel, name="Lost", taxonomies={"ids": ids, "revision": 1})
+    view = describe_base(world.session, ADMIN, base)
+    assert [(t["name"], t["revision"]) for t in view["types"]] == [("Hotel", hotel["revision"])]
+    assert view["taxonomy"] == data

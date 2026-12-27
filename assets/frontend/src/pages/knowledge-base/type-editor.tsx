@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Plus, Trash2 } from "lucide-react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 
 import { ConfirmActionDialog } from "@/components/shared/confirm-action-dialog";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -25,7 +25,7 @@ import {
   type KnowledgeBaseDetail,
 } from "@/pages/knowledge-base/api";
 import { DeleteTypeAction } from "@/pages/knowledge-base/delete-type-action";
-import { errorCode, errorText, fieldKindLabel, fieldProblems, typesPath } from "@/pages/knowledge-base/labels";
+import { basePath, errorCode, errorText, fieldKindLabel, fieldProblems, typesPath } from "@/pages/knowledge-base/labels";
 import {
   LIST_COLUMNS,
   LIST_FILTERS,
@@ -314,11 +314,17 @@ function TypeEditor({ base, type }: Readonly<{ base: KnowledgeBaseDetail; type?:
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const nameId = useId();
-  const [initial] = useState(() => toTypeDraft(type));
+  // Keep the choices and their revision together across background refetches.
+  const [taxonomy] = useState(base.taxonomy);
+  const groups = taxonomy?.groups.filter(group => group.name || group.terms.length || group.type_ids.length) ?? [];
+  const [initial] = useState(() => ({
+    ...toTypeDraft(type),
+    taxonomyIds: groups.filter(group => type && group.type_ids.includes(type.id)).map(group => group.id),
+  }));
   const [draft, setDraft] = useState(initial);
   const [done, setDone] = useState(false);
   const rules: Rules = new Map((base.field_kinds ?? []).map((item) => [item.kind, item]));
-  const set = (patch: Partial<TypeDraft>) => setDraft((current) => ({ ...current, ...patch }));
+  const set = (patch: Partial<typeof initial>) => setDraft((current) => ({ ...current, ...patch }));
   const guard = useWorkflowLeaveGuard(!done && JSON.stringify(draft) !== JSON.stringify(initial), {
     title: t("react.knowledge.leave_title", "Leave without saving?"),
     body: t("react.knowledge.leave_type_body", "What you changed in this type will be lost."),
@@ -334,6 +340,9 @@ function TypeEditor({ base, type }: Readonly<{ base: KnowledgeBaseDetail; type?:
   const save = useMutation({
     mutationFn: (confirmed: boolean) => {
       const values = toTypeInput(draft, type?.revision);
+      if (taxonomy && JSON.stringify(draft.taxonomyIds) !== JSON.stringify(initial.taxonomyIds)) {
+        values.taxonomies = { revision: taxonomy.revision, ids: draft.taxonomyIds };
+      }
       return type ? updateType(base.id, type.id, confirmed ? { ...values, confirmed } : values) : createType(base.id, values);
     },
     onSuccess: finish,
@@ -356,6 +365,27 @@ function TypeEditor({ base, type }: Readonly<{ base: KnowledgeBaseDetail; type?:
           <Problem path="name" problems={problems} />
         </div>
       </Section>
+      {groups.length > 0 && !base.read_only && <Section
+        title={t("react.knowledge.taxonomies", "Taxonomies")}
+        detail={t("react.knowledge.type_trees", "Choose category trees for this type. Shared trees and tags apply automatically.")}>
+        <div className="fs-knowledge-rows fs-knowledge-choices">
+          {groups.map(group => {
+            const shared = group.type_ids.length === 0;
+            const only = group.type_ids.length === 1 && group.type_ids[0] === type?.id;
+            const label = group.name || t("react.knowledge.categories", "Categories");
+            return <div key={group.id} className="fs-knowledge-actions">
+              <DsCheckbox checked={shared || draft.taxonomyIds.includes(group.id)} disabled={shared || only || save.isPending}
+                onChange={checked => set({ taxonomyIds: checked ? [...draft.taxonomyIds, group.id] : draft.taxonomyIds.filter(id => id !== group.id) })}>
+                {label}
+              </DsCheckbox>
+              {shared && <DsBadge>{t("react.knowledge.all_types", "All types")}</DsBadge>}
+              {(shared || only) && <Link className="fs-link" to={basePath(base.id) + "/taxonomies?" + new URLSearchParams({ base: base.id, taxonomy: group.id })}>
+                {t("react.knowledge.assign_types", "Assign entity types")}
+              </Link>}
+            </div>;
+          })}
+        </div>
+      </Section>}
       <Section detail={t("react.knowledge.fields_detail", "Every card already has a title, a text, sources, categories and tags. Add only what this type has besides them.")} title={t("react.knowledge.fields", "Fields")}>
         <FieldList
           fields={draft.fields}
@@ -424,5 +454,5 @@ export function KnowledgeTypeEditorPage() {
   if (!query.data || (typeId && !type)) {
     return <PageContainer width="wide"><DsAlert title={query.error ? errorText(query.error, t) : t("react.knowledge.error_type", "This type does not exist.")} tone="danger" /></PageContainer>;
   }
-  return <TypeEditor base={query.data} key={typeId ?? "new"} type={type} />;
+  return <TypeEditor base={query.data} key={JSON.stringify([baseId, typeId])} type={type} />;
 }

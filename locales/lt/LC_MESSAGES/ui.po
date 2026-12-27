@@ -33654,9 +33654,6 @@ msgstr "Sukurti"
 msgid "react.knowledge.create_card"
 msgstr "Kurti kortelę"
 
-msgid "react.knowledge.create_select_type"
-msgstr "Sukurti ir pasirinkti"
-
 msgid "react.knowledge.current"
 msgstr "dabartinė"
 
@@ -33815,6 +33812,12 @@ msgstr "Žymų dar nėra"
 
 msgid "react.knowledge.empty_tree"
 msgstr "Kategorijų dar nėra"
+
+msgid "react.knowledge.empty_types_base"
+msgstr "Žinių bazėje „{name}“ dar nėra objektų tipų"
+
+msgid "react.knowledge.empty_types_detail"
+msgstr "Kortelėms su standartiniais laukais tipas nebūtinas. Sukurkite tipą, jei reikia papildomų laukų ar konkrečių taksonomijų."
 
 msgid "react.knowledge.entity_type"
 msgstr "Tipas"
@@ -34587,9 +34590,6 @@ msgstr "Nauja žyma"
 msgid "react.knowledge.new_taxonomy"
 msgstr "Nauja taksonomija"
 
-msgid "react.knowledge.new_taxonomy_hint"
-msgstr "Pavadinkite kategorijų medį ir pasirinkite, kuriems objektų tipams jis bus taikomas. Kategorijas galėsite pridėti išsaugoję."
-
 msgid "react.knowledge.new_type"
 msgstr "Naujas tipas"
 
@@ -34624,7 +34624,7 @@ msgid "react.knowledge.no_match"
 msgstr "Tokių kortelių nėra"
 
 msgid "react.knowledge.no_parent"
-msgstr "Aukščiausias lygmuo"
+msgstr "Be pirminės kategorijos"
 
 msgid "react.knowledge.no_rows"
 msgstr "Atitinkančių įrašų nėra"
@@ -34919,9 +34919,6 @@ msgstr "Skelbiama…"
 
 msgid "react.knowledge.question"
 msgstr "Klausimas"
-
-msgid "react.knowledge.quick_type_hint"
-msgstr "Sukurtas tipas liks šioje žinių bazėje, net jei atšauksite taksonomijos kūrimą. Laukus galėsite pridėti vėliau skiltyje „Objektų tipai“."
 
 msgid "react.knowledge.rebuild_hint"
 msgstr "Išsaugojus šios bazės indeksas bus sukurtas iš naujo. Jei įjungta semantinė paieška, pakeistos ištraukos bus siunčiamos vektorių paslaugos teikėjui."
@@ -35392,10 +35389,7 @@ msgid "react.knowledge.taxonomy_invalid"
 msgstr "Patikrinkite, ar pavadinimai nesikartoja, o pirminės kategorijos ir objektų tipai pasiekiami."
 
 msgid "react.knowledge.taxonomy_no_types"
-msgstr "Šioje žinių bazėje dar nėra objektų tipų. Išsaugokite taksonomiją visoms esamoms ir būsimoms kortelėms arba sukurkite tipą, kuriam ji bus taikoma."
-
-msgid "react.knowledge.taxonomy_scope"
-msgstr "Taikoma visoms esamoms ir būsimoms šios taksonomijos kategorijoms."
+msgstr "Šioje žinių bazėje dar nėra objektų tipų. Norėdami priskirti konkrečius tipus, pirmiausia sukurkite juos skiltyje „Objektų tipai“."
 
 msgid "react.knowledge.term_count"
 msgstr "Įrašai"
@@ -35445,6 +35439,9 @@ msgstr "Tiekėjas"
 msgid "react.knowledge.type_taxonomies"
 msgstr "Prieš ištrindami tipą pašalinkite jį iš taksonomijų."
 
+msgid "react.knowledge.type_trees"
+msgstr "Pasirinkite šio tipo kategorijų medžius. Bendri medžiai ir žymos taikomi automatiškai."
+
 msgid "react.knowledge.type_used"
 msgstr "„{name}“ naudojamas"
 
@@ -35455,7 +35452,7 @@ msgid "react.knowledge.types_detail"
 msgstr "Tipas suteikia kortelėms savus laukus ir savą sąrašą. Pavyzdžiui, tiekėjas turi miestą ir sutarties pabaigos datą, o prekė – kainą."
 
 msgid "react.knowledge.types_hint"
-msgstr "Jei nieko nepasirinksite, bus taikoma visiems tipams, įskaitant būsimus, ir kortelėms be tipo."
+msgstr "Pasirinkus visus tipus, įtraukiami būsimi tipai ir kortelės be tipo."
 
 msgid "react.knowledge.unanswered"
 msgstr "Klausimai be atsakymo ({count})"

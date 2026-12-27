@@ -24,6 +24,7 @@
 .fs-knowledge-text { display: grid; gap: var(--fs-space-150); grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
 
 .fs-knowledge-rows { display: grid; gap: var(--fs-space-100); }
+.fs-knowledge-choices { max-height: var(--fs-combobox-menu-max-height); overflow: auto; overflow-wrap: anywhere; min-width: 0; }
 /* A field group has two columns; these rows bring their own. */
 .fs-field-group-body.fs-knowledge-rows { grid-template-columns: minmax(0, 1fr); }
 .fs-field-group-body > .fs-knowledge-rows { grid-column: 1 / -1; }

@@ -20,6 +20,7 @@ from core.application.knowledge_base.schema import (
     parse_type,
 )
 from core.application.knowledge_base.storage import KnowledgeStorage, StorageSession
+from core.application.knowledge_base.taxonomy import assign_type_taxonomies
 from core.application.management.errors import ServiceNotFoundError
 from core.application.management.scope import ScopeContext
 
@@ -84,13 +85,20 @@ def add_type(
     return type_id
 
 
+def _definition(raw: Mapping[str, Any]) -> dict[str, Any]:
+    # Taxonomy membership belongs to the base, never to the type definition.
+    return {key: value for key, value in raw.items() if key != "taxonomies"}
+
+
 def create_type(
     session: StorageSession, scope: ScopeContext, base_id: str, raw: Mapping[str, Any]
 ) -> dict[str, Any]:
     with session() as storage:
-        open_base(storage, scope, base_id, Action.CHANGE_CONTENT, lock=True)
-        wanted, errors = parse_type(raw)
+        base, _ = open_base(storage, scope, base_id, Action.CHANGE_CONTENT, lock=True)
+        wanted, errors = parse_type(_definition(raw))
         type_id = add_type(storage, scope, base_id, wanted, errors)
+        if "taxonomies" in raw:
+            assign_type_taxonomies(storage, scope, base, type_id, raw["taxonomies"])
         return _saved(storage, base_id, type_id)
 
 
@@ -113,7 +121,7 @@ def update_type(
                 "knowledge_type_changed",
                 revision=before.revision,
             )
-        wanted, errors = parse_type(raw, before)
+        wanted, errors = parse_type(_definition(raw), before)
         _check(types, wanted, errors)
         changes = field_changes(before, wanted)
         gone = {item.key for item in wanted.all_fields if item.removed}
@@ -161,6 +169,8 @@ def update_type(
                 passage_chars=base.get("passage_chars", MAX_PASSAGE),
             )
         _audit(storage, scope, "type.update", base_id, type_id)
+        if "taxonomies" in raw:
+            assign_type_taxonomies(storage, scope, base, type_id, raw["taxonomies"])
         return _saved(storage, base_id, type_id)
 
 

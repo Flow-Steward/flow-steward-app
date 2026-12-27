@@ -104,51 +104,80 @@ describe("card types", () => {
     expect(screen.getByRole("searchbox")).toHaveValue("TRAV");
   });
 
-  it("creates and selects a type in an empty base without losing the taxonomy draft", async () => {
+  it("keeps the name but resets the required type selection when switching bases in one dialog", async () => {
     const user = userEvent.setup();
     const taxonomy = { revision: 2, groups: [], tags: [] };
-    const service = cardType("service-id", "Service", []);
     serve({
-      "GET /structure": { bases: [{ ...base, taxonomy, types: [] }, { ...base, id: "b2", name: "Stock", taxonomy, types: [product] }] },
-      "POST /b1/types": service,
-      "PATCH /b1/taxonomy": taxonomy,
+      "GET /structure": { bases: [{ ...typed, taxonomy }, { ...base, id: "b2", name: "Stock", taxonomy, types: [] }] },
+      "PATCH /b2/taxonomy": taxonomy,
     });
     open("/knowledge/taxonomies", "admin");
     await user.click(await screen.findByRole("button", { name: "New taxonomy" }));
+    const dialog = await screen.findByRole("dialog", { name: "New taxonomy" });
+    await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Service categories");
+    const save = within(dialog).getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
     await choose(user, "Knowledge base", "Services");
-    await user.type(screen.getByRole("textbox", { name: "Name" }), "Service categories");
+    expect(save).toBeDisabled();
+    const type = within(dialog).getByText("Product");
+    await user.click(type);
+    expect(save).toBeEnabled();
+    await user.click(type);
+    expect(save).toBeDisabled();
+    await user.click(type);
+    await choose(user, "Knowledge base", "Stock");
+    expect(within(dialog).getByRole("textbox", { name: "Name" })).toHaveValue("Service categories");
     expect(screen.getByText(/This knowledge base has no entity types yet/)).toBeVisible();
-    expect(screen.queryByRole("combobox", { name: "Entity types" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "New type" }));
-    await user.type(screen.getByRole("textbox", { name: "Type name" }), "Service");
-    await user.click(screen.getByRole("button", { name: "Create and select" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Remove Service" })).toBeVisible());
-    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Service categories");
-    expect(sent("POST", "/b1/types")).toEqual([{ name: "Service", fields: [], list: null }]);
-    expect(sent("PATCH", "/b1/taxonomy")).toEqual([]);
-    await user.click(screen.getByRole("combobox", { name: "Entity types" }));
-    expect(screen.queryByRole("option", { name: "Product" })).not.toBeInTheDocument();
-    await user.keyboard("{Escape}");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(sent("PATCH", "/b1/taxonomy")).toEqual([
-      { revision: 2, kind: "group", name: "Service categories", type_ids: ["service-id"] },
+    expect(screen.queryByRole("button", { name: "New type" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Product" })).not.toBeInTheDocument();
+    expect(save).toBeDisabled();
+    await user.click(screen.getByText("All types", { selector: "label span" }));
+    await user.click(save);
+    await waitFor(() => expect(sent("PATCH", "/b2/taxonomy")).toEqual([
+      { revision: 2, kind: "group", name: "Service categories", type_ids: [], all_types: true },
     ]));
   });
 
-  it("lets a taxonomy cover future types after cancelling type creation", async () => {
+  it("extends a taxonomy to another existing type without replacing the first", async () => {
     const user = userEvent.setup();
-    const taxonomy = { revision: 0, groups: [], tags: [] };
-    serve({ "GET /structure": { bases: [{ ...base, taxonomy, types: [] }] }, "PATCH /b1/taxonomy": taxonomy });
-    open("/knowledge/taxonomies", "admin");
-    await user.click(await screen.findByRole("button", { name: "New taxonomy" }));
-    await user.type(screen.getByRole("textbox", { name: "Name" }), "Shared");
-    await user.click(screen.getByRole("button", { name: "New type" }));
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    const taxonomy = { revision: 3, groups: [{ id: "g1", name: "Travel", type_ids: ["t1"], terms: [] }], tags: [] };
+    serve({ "GET /structure": { bases: [{ ...typed, taxonomy }] }, "PATCH /b1/taxonomy": taxonomy });
+    open("/knowledge/b1/taxonomies?base=b1&taxonomy=g1", "admin");
+    await user.click(await screen.findByRole("button", { name: "Edit taxonomy" }));
+    expect(screen.getByRole("checkbox", { name: "Supplier" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "All types" })).not.toBeChecked();
+    await user.click(screen.getByText("Product", { selector: "label span" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(sent("POST", "/b1/types")).toEqual([]);
     await waitFor(() => expect(sent("PATCH", "/b1/taxonomy")).toEqual([
-      { revision: 0, kind: "group", name: "Shared", type_ids: [] },
+      { revision: 3, kind: "group", name: "Travel", group_id: "g1", type_ids: ["t1", "t2"] },
     ]));
+  });
+
+  it.each(["new", "t1"])("assigns scoped trees from the type editor (%s) in the same save", async id => {
+    const user = userEvent.setup();
+    const taxonomy = { revision: 8, groups: [
+      { id: "all", name: "Shared", type_ids: [], terms: [] },
+      { id: "own", name: "Travel", type_ids: ["t1"], terms: [] },
+      { id: "another", name: "Goods", type_ids: ["t2"], terms: [] },
+      { id: "both", name: "Both", type_ids: ["t1", "t2"], terms: [] },
+    ], tags: [] };
+    serve({ "GET /b1": { ...typed, taxonomy }, "GET /structure": { bases: [{ ...typed, taxonomy }] },
+      "POST /b1/types": supplier, "PATCH /b1/types/t1": supplier });
+    open("/knowledge/b1/types/" + id, "admin");
+    const shared = await screen.findByRole("checkbox", { name: "Shared" });
+    expect(shared).toBeChecked();
+    expect(shared).toBeDisabled();
+    if (id === "new") await user.type(screen.getByLabelText(/Type name/), "Tour");
+    else {
+      expect(screen.getByRole("checkbox", { name: "Travel" })).toBeDisabled();
+      await user.click(screen.getByText("Both", { selector: "label span" }));
+    }
+    await user.click(screen.getByText("Goods", { selector: "label span" }));
+    await user.click(screen.getByRole("button", { name: "Save type" }));
+    await waitFor(() => expect(id === "new" ? sent("POST", "/b1/types") : sent("PATCH", "/b1/types/t1")).toMatchObject([
+      { taxonomies: { revision: 8, ids: id === "new" ? ["another"] : ["own", "another"] } },
+    ]));
+    expect(sent("PATCH", "/b1/taxonomy")).toEqual([]);
   });
 
   it("opens a newly created tree and adds its first category in the right group", async () => {
@@ -164,8 +193,7 @@ describe("card types", () => {
     open("/knowledge/taxonomies", "admin");
     await user.click(await screen.findByRole("button", { name: "New taxonomy" }));
     await user.type(screen.getByRole("textbox", { name: "Name" }), second.name);
-    await choose(user, "Entity types", "Product");
-    await user.keyboard("{Escape}");
+    await user.click(screen.getByText("Product", { selector: "label span" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.getByRole("heading", { name: second.name })).toBeVisible());
     expect(screen.getByText("No categories yet")).toBeVisible();
@@ -188,6 +216,18 @@ describe("card types", () => {
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Italy");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(sent("PATCH", "/b1/taxonomy")).toEqual([{ revision: 5, kind: "category", name: "Hotels / Italy", group_id: "g1" }]));
+  });
+
+  it("distinguishes a base with no types from a search with no results", async () => {
+    const user = userEvent.setup();
+    serve({ "GET /structure": { bases: [{ ...base, types: [] }, { ...base, id: "b2", name: "Stock", types: [product] }] } });
+    open("/knowledge/b1/types", "admin");
+    await waitFor(() => expect(screen.getByText("No entity types in Services yet")).toBeVisible());
+    expect(screen.getByRole("link", { name: "Taxonomies" })).toHaveAttribute("href", "/knowledge/b1/taxonomies");
+    expect(screen.queryByText("No matching entries")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Clear all" }));
+    await user.type(await screen.findByRole("searchbox"), "unknown");
+    await waitFor(() => expect(screen.getByText("No matching entries")).toBeVisible());
   });
 
   it("links each type to its own base and chooses a destination only on creation", async () => {
@@ -234,9 +274,11 @@ describe("card types", () => {
     open("/knowledge/taxonomies", "admin");
     const row = await screen.findByRole("row", { name: /Travel.*All types/ });
     await user.click(within(row).getByRole("button", { name: "All types" }));
-    await choose(user, "Entity types", "Supplier");
-    await user.click(await screen.findByRole("option", { name: "Product" }));
-    await user.keyboard("{Escape}");
+    const all = screen.getByRole("checkbox", { name: "All types" });
+    expect(all).toBeChecked();
+    await user.click(screen.getByText("Supplier", { selector: "label span" }));
+    expect(all).not.toBeChecked();
+    await user.click(screen.getByText("Product", { selector: "label span" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(sent("PATCH", "/b1/taxonomy")).toEqual([{ revision: 3, kind: "group", name: "Travel", group_id: "g1", type_ids: ["t1", "t2"] }]));
   });

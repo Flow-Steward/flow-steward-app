@@ -37,6 +37,12 @@ describe("breadcrumbsForPath", () => {
     const known = new Map([["/knowledge", "Knowledge Base"]]);
     const start = { label: "Knowledge Base", to: "/knowledge" };
 
+    it.each(["/knowledge/taxonomies", `${root}/taxonomies`])("links back to the same taxonomy list at %s", path => {
+      expect(breadcrumbsForPath(path, known, undefined, { base: "Services", item: "Service categories" })).toEqual([
+        start, { label: "Taxonomies", to: path }, { label: "Service categories" },
+      ]);
+    });
+
     it.each([
       ["", [{ label: "Knowledge base" }]],
       ["/files", [{ label: "Knowledge base", to: root }, { label: "Documents" }]],

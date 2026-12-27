@@ -100,7 +100,7 @@ export type FieldInput = Partial<FieldSettings> & {
   options?: string[];
   fields?: FieldInput[];
 };
-export type TypeInput = { name: string; fields: FieldInput[]; list: CardListSettings | null; revision?: number; confirmed?: boolean };
+export type TypeInput = { taxonomies?: { revision: number; ids: string[] }; name: string; fields: FieldInput[]; list: CardListSettings | null; revision?: number; confirmed?: boolean };
 
 /** A card type a kind of link asks for. */
 export type KindType = { id: string; name: string; base_id: string; base_name: string };
@@ -167,7 +167,7 @@ export type CountedLabel = { name: string; cards: number };
 
 export type Taxonomy = { id: string; name: string; type_ids: string[]; terms: string[] };
 export type Taxonomies = { revision: number; groups: Taxonomy[]; tags: string[]; categories_managed?: boolean; tags_managed?: boolean };
-export type TermChange = { operation?: "delete"; target_group_id?: string; kind: "group" | "category" | "tag"; name: string; old?: string; type_ids?: string[]; group_id?: string };
+export type TermChange = { all_types?: boolean; operation?: "delete"; target_group_id?: string; kind: "group" | "category" | "tag"; name: string; old?: string; type_ids?: string[]; group_id?: string };
 
 export type KnowledgeBaseDetail = KnowledgeBase & {
   taxonomy?: Taxonomies;

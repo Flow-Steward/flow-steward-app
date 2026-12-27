@@ -546,3 +546,31 @@ def test_every_change_of_a_publishers_base_is_refused_to_everyone(world, call) -
     assert call("vera", "GET", card)["applies_to"] == "Field kit 2"
     assert call("anna", "GET", "/templates") == {"templates": []}
     call("oleg", "GET", "/templates", expect=403)
+
+
+def test_taxonomy_scope_is_explicit_and_editable_from_either_side(call):
+    base = call("anna", "POST", "", {"name": "Travel", "audience": "all_employees"})["id"]
+    url = f"/{base}/taxonomy"
+    types = f"/{base}/types"
+    create = {"kind": "group", "name": "Places", "revision": 0}
+    assert call("anna", "PATCH", url, create, 400)["code"] == "knowledge_taxonomy_invalid"
+    group = call("anna", "PATCH", url, {**create, "all_types": True})["groups"][-1]
+    assert group["type_ids"] == []
+    hotel = call("anna", "POST", types, {"name": "Hotel"})
+    edit = {**create, "group_id": group["id"], "revision": 1, "type_ids": [hotel["id"]]}
+    call("anna", "PATCH", url, {**edit, "all_types": True}, 400)
+    call("anna", "PATCH", url, edit)
+    tour = call(
+        "anna", "POST", types, {"name": "Tour", "taxonomies": {"ids": [group["id"]], "revision": 2}}
+    )
+    assert call("anna", "GET", "/structure")["bases"][0]["taxonomy"]["groups"][-1]["type_ids"] == [
+        hotel["id"],
+        tour["id"],
+    ]
+    call(
+        "anna",
+        "PATCH",
+        f"{types}/{tour['id']}",
+        {"revision": tour["revision"], "taxonomies": {"ids": [], "revision": 3}},
+    )
+    assert call("anna", "GET", f"/{base}")["taxonomy"]["groups"][-1]["type_ids"] == [hotel["id"]]

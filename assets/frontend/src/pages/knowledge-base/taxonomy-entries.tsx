@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowLeft, CornerDownRight, Plus, Trash2 } from "lucide-react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import { DsPageHeader, DsTable, PageContainer, type DsTableColumn } from "@/components/shared/design-system";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,7 @@ function comparePaths(a: string, b: string) {
 
 export function TaxonomyEntries({ base, group, name, terms, typeNames, onEdit, onChange }: Readonly<Props>) {
   const { t } = useI18n();
+  const { pathname } = useLocation();
   const [search, setSearch] = useState("");
   const kind = group ? "category" : "tag";
   const entries = terms.filter(term => matchesName(term, search))
@@ -66,7 +67,7 @@ export function TaxonomyEntries({ base, group, name, terms, typeNames, onEdit, o
   const empty = terms.length ? t("react.knowledge.no_rows", "No matching entries") : group
     ? t("react.knowledge.empty_tree", "No categories yet") : t("react.knowledge.empty_tags", "No tags yet");
   return <PageContainer className="fs-page-sections" width="wide">
-    <Link className="fs-link fs-knowledge-badges" to="."><ArrowLeft aria-hidden="true" size={14} />{t("react.knowledge.taxonomies", "Taxonomies")}</Link>
+    <Link className="fs-link fs-knowledge-badges" to={pathname}><ArrowLeft aria-hidden="true" size={14} />{t("react.knowledge.taxonomies", "Taxonomies")}</Link>
     <DsPageHeader eyebrow={base.name} title={name}
       description={group ? t("react.knowledge.taxonomy_applies", "Entity types for this taxonomy: {types}", { types: typeNames })
         : t("react.knowledge.shared_tags_hint", "Cards of any type in this knowledge base can have multiple tags.")}

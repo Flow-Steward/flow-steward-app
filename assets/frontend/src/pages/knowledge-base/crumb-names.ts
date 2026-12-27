@@ -3,12 +3,12 @@ import { notifyManager, useQueryClient, type QueryClient } from "@tanstack/react
 
 import type { I18nContextValue } from "@/lib/i18n/context";
 import { useI18n } from "@/lib/i18n/useI18n";
-import type { CardHistory, CardView, Draft, KnowledgeBaseDetail } from "@/pages/knowledge-base/api";
+import type { CardHistory, CardView, Draft, KnowledgeBaseDetail, ManagementBase } from "@/pages/knowledge-base/api";
 
 /** The names the header's path shows on a knowledge page; a missing one is not loaded yet. */
 export type KnowledgeNames = {
   base?: string;
-  /** The card, draft or type of the page. */
+  /** The card, draft, taxonomy or type of the page. */
   item?: string;
 };
 
@@ -34,10 +34,21 @@ function draftName(draft: Draft, t: I18nContextValue["t"]): string {
   return count === 1 ? t("react.knowledge.draft_of_one", "Draft with one card") : t("react.knowledge.draft_of", "Draft with {count} cards", { count });
 }
 
-function namesOf(client: QueryClient, pathname: string, t: I18nContextValue["t"]): KnowledgeNames {
+function namesOf(client: QueryClient, pathname: string, search: string, t: I18nContextValue["t"]): KnowledgeNames {
   const [root, baseSegment, part, itemSegment] = pathname.split("/").filter(Boolean);
   if (root !== "knowledge" || !baseSegment) return {};
   const baseId = decoded(baseSegment);
+  if (baseId === "taxonomies" || part === "taxonomies" || part === "types" && !itemSegment) {
+    const params = new URLSearchParams(search);
+    const id = baseId === "taxonomies" ? params.get("base") : baseId;
+    const structure = client.getQueryData<{ bases: ManagementBase[] }>(["knowledge", "structure"]);
+    const selected = structure?.bases.find(entry => entry.id === id);
+    const key = params.get("taxonomy");
+    if (!selected || !key || part === "types" || params.get("base") !== selected.id) return { base: selected?.name };
+    const group = selected.taxonomy.groups.find(tree => tree.id === key);
+    const item = key === "tags" ? t("react.knowledge.tags", "Tags") : group && (group.name || t("react.knowledge.categories", "Categories"));
+    return { base: selected.name, item };
+  }
   const itemId = decoded(itemSegment);
   const key = ["knowledge", "base", baseId];
   const base = client.getQueryData<KnowledgeBaseDetail>(key) ?? client.getQueryData<KnowledgeBaseDetail>([...key, "types"]);
@@ -57,10 +68,10 @@ function namesOf(client: QueryClient, pathname: string, t: I18nContextValue["t"]
 }
 
 /** Reads the names from what the open page has loaded. It asks the server nothing itself. */
-export function useKnowledgeNames(pathname: string): KnowledgeNames {
+export function useKnowledgeNames(pathname: string, search: string): KnowledgeNames {
   const client = useQueryClient();
   const { t } = useI18n();
   const subscribe = useCallback((changed: () => void) => client.getQueryCache().subscribe(notifyManager.batchCalls(changed)), [client]);
-  const names = useSyncExternalStore(subscribe, () => JSON.stringify(namesOf(client, pathname, t)));
+  const names = useSyncExternalStore(subscribe, () => JSON.stringify(namesOf(client, pathname, search, t)));
   return useMemo(() => JSON.parse(names) as KnowledgeNames, [names]);
 }
