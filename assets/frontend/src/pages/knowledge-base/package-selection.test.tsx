@@ -33,10 +33,13 @@ describe("a structure from an extension", () => {
     open("/knowledge", "admin");
     const dialog = await newBase(user);
     await waitFor(() => expect(within(dialog).getByRole("radio", { name: "An empty knowledge base" })).toBeChecked());
+    // How search splits text is for the settings of a base, not for somebody who starts one.
+    expect(within(dialog).queryByRole("spinbutton")).not.toBeInTheDocument();
     await user.type(within(dialog).getByRole("textbox", { name: /Name/ }), "Ours");
     await user.click(within(dialog).getByRole("button", { name: "Create" }));
     await waitFor(() => expect(sent("POST", "")).toHaveLength(1));
     expect(sent("POST", "")[0]).not.toHaveProperty("template");
+    expect(sent("POST", "")[0]).not.toHaveProperty("passage_chars");
   });
 
   it("shows what it brings and goes with the new base", async () => {

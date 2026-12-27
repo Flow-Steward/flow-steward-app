@@ -624,8 +624,9 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
     [knowledgeNames, location.pathname, routeLabels, t],
   );
 
-  const pendingApprovals = approvalJobs.length + reviewCount + questionCount;
-  const queueNotices = knowledgeSection.items.filter(item => item.count).map(item => ({
+  // The bell is for what waits for a decision. Unanswered questions keep their own count in the menu.
+  const pendingApprovals = approvalJobs.length + reviewCount;
+  const queueNotices = knowledgeSection.items.filter(item => item.key === "knowledge_review" && item.count).map(item => ({
     label: item.label,
     count: item.count ?? 0,
     to: item.to,

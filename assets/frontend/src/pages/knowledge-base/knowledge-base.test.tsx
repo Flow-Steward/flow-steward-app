@@ -177,6 +177,7 @@ describe("company knowledge", () => {
     await user.click(await screen.findByRole("button", { name: "Actions for Services" }));
     await user.click(screen.getByRole("menuitem", { name: "Knowledge base settings" }));
     const settings = await screen.findByRole("dialog", { name: "Knowledge base settings" });
+    expect(within(settings).getByRole("spinbutton", { name: /Passage size/ })).toBeVisible();
     await user.click(within(settings).getByRole("radio", { name: "Operators and administrators" }));
     await user.click(within(settings).getByRole("button", { name: "Save" }));
     const question = await screen.findByRole("alertdialog", { name: "Open “Services” to operators?" });

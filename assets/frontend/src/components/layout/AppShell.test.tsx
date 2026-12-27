@@ -938,24 +938,31 @@ describe("AppShell", () => {
     expect(active).toEqual([sidebar.getByRole("link", { name: label })]);
   });
 
-  it("shares the administrator queue counts with the bell and opens the chosen queue", async () => {
+  it.each([
+    [3, 8, "3"],
+    [0, 8, null],
+  ])("rings for %i drafts to review and not for %i unanswered questions", async (review, unanswered, badge) => {
     mockAuthenticatedSession({ switchAccount: vi.fn(async () => undefined) });
     const fallback = globalThis.fetch;
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (String(input) === "/api/knowledge-bases/queue-counts") {
-        return new Response(JSON.stringify({ review: 3, unanswered: 8 }), { headers: { "Content-Type": "application/json" } });
+        return new Response(JSON.stringify({ review, unanswered }), { headers: { "Content-Type": "application/json" } });
       }
       return fallback(input, init);
     }));
     await renderShell("/knowledge");
     const sidebar = within(screen.getByTestId("app-shell-sidebar"));
-    await waitFor(() => expect(sidebar.getByRole("link", { name: "Waiting for review, 3" })).toBeVisible());
-    expect(sidebar.getByRole("link", { name: "Unanswered questions, 8" })).toBeVisible();
-    expect(screen.getByTestId("approval-badge")).toHaveTextContent("11");
+    await waitFor(() => expect(sidebar.getByRole("link", { name: "Unanswered questions, 8" })).toBeVisible());
     const user = userEvent.setup();
     await user.click(screen.getByTestId("approval-bell"));
-    await user.click(screen.getByRole("button", { name: /Unanswered questions \(8\)/ }));
-    expect(sidebar.getByRole("link", { name: "Unanswered questions, 8" })).toHaveAttribute("data-active", "true");
+    expect(screen.queryByRole("button", { name: /Unanswered questions/ })).not.toBeInTheDocument();
+    if (!badge) {
+      expect(screen.queryByTestId("approval-badge")).not.toBeInTheDocument();
+      return;
+    }
+    expect(screen.getByTestId("approval-badge")).toHaveTextContent(badge);
+    await user.click(screen.getByRole("button", { name: /Waiting for review \(3\)/ }));
+    expect(sidebar.getByRole("link", { name: "Waiting for review, 3" })).toHaveAttribute("data-active", "true");
     expect(screen.queryByRole("dialog", { name: "Notifications" })).not.toBeInTheDocument();
   });
 

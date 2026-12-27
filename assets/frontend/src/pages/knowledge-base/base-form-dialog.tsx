@@ -213,7 +213,7 @@ export function BaseFormDialog({
               <span className="fs-field-helper">{t("react.knowledge.owner_helper", "Keeps the cards up to date. This does not give access.")}</span>
             </div>
           </div>
-          <SearchLimits disabled={save.isPending} limits={limits} />
+          {base ? <SearchLimits disabled={save.isPending} limits={limits} /> : null}
           {files.data?.size_bytes?.total ? (
             <p className="fs-field-helper">
               {t("react.knowledge.settings_files", "Its documents take {size}.", { size: sizeLabel(files.data.size_bytes.total, t) })}{" "}
