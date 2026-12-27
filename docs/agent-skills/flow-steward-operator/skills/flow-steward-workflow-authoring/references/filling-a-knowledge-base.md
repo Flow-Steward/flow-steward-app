@@ -92,6 +92,9 @@ for; no prices or dates in the text, they are in the fields.
   Pass the comparison to `save_draft` in every run, also when nothing changed: only then is that time
   remembered, and an older event cannot bring a change back. Its `taken_back` names what left the draft.
   Send the time with its time zone: a time more than an hour in the future is refused.
+- A category or a tag that the taxonomies of the base do not have is left out, the card keeps
+  what it had, and `save_draft` names it in `unknown_labels`. Tell the user to add it in the base
+  or to change its name in the source.
 - What people add, such as tags and links, stays. A corrected text is replaced when its
   record changes: correct the source instead.
 - To write every card again, for example after you changed the agent, add a constant to the

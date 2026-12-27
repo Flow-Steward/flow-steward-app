@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Paperclip, Plus, Trash2 } from "lucide-react";
+import { Link } from "react-router";
 
 import { ConfirmActionDialog } from "@/components/shared/confirm-action-dialog";
 import { DsSelect, MultiCombobox } from "@/components/shared/design-system";
@@ -22,7 +23,7 @@ import { categoryOptions, categoryTrees, usedTrees } from "@/pages/knowledge-bas
 import { fieldMessages, fromFormValues, toFormField } from "@/pages/knowledge-base/card-fields-model";
 import { AddFileDialog, CardSources } from "@/pages/knowledge-base/card-sources";
 import type { CardFormValues } from "@/pages/knowledge-base/card-values";
-import { problemText, workflowName } from "@/pages/knowledge-base/labels";
+import { basePath, problemText, workflowName } from "@/pages/knowledge-base/labels";
 import { RelationRows } from "@/pages/knowledge-base/relation-rows";
 import { standardType } from "@/pages/knowledge-base/standard-model";
 import { fetchWorkflows } from "@/pages/workflows/shared/api";
@@ -63,7 +64,7 @@ function TypedFields({ base, values, problems, onChange }: Readonly<{ base: Know
     setAsking(null);
   };
   const label = t("react.knowledge.entity_type", "Type");
-  const waiting = values.type_id ? [] : usedTrees(base.taxonomy?.groups).filter((group) => group.type_ids.length).map((group) => group.name);
+  const waiting = values.type_id ? [] : usedTrees(base.taxonomy?.groups).filter((group) => group.type_ids.length).map((group) => group.name || t("react.knowledge.categories", "Categories"));
   return (
     <>
       <div className="fs-field">
@@ -325,6 +326,9 @@ export function CardForm({
             placeholder={tags.length ? tagsLabel : t("react.knowledge.empty_tags", "No tags yet")}
             selected={values.tags.filter((tag) => !oldTags.includes(tag))}
           />
+          {tags.length ? null : people.length
+            ? <Link className="fs-link" rel="noopener" target="_blank" to={`${basePath(base.id)}/taxonomies`}>{t("react.knowledge.open_trees", "Open Taxonomies in a new tab")}</Link>
+            : <span className="fs-field-helper">{t("react.knowledge.terms_by_admin", "An administrator adds tags and categories.")}</span>}
           <RemovedTerms onRemove={(term) => set({ tags: values.tags.filter((tag) => tag !== term) })} terms={oldTags} />
           <Problems id="knowledge-tags-problem" path="tags" problems={problems} />
         </div>

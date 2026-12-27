@@ -2,6 +2,7 @@ import { useI18n } from "@/lib/i18n/useI18n";
 import { fallbackContext, type I18nContextValue } from "@/lib/i18n/context";
 import type { KeyboardEvent } from "react";
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { useHasPermission } from "@/lib/auth/permissions";
 import { Button } from "@/components/ui/button";
@@ -212,7 +213,7 @@ export function AdvancedSearchDialog({
         {knowledge && canReadKnowledge ? (
           <>
             <div className="fs-advanced-search__search-row">
-              <Button onClick={() => setKnowledge(false)} size="sm" type="button" variant="secondary">{t("react.shared.search_flow_steward", "Search Flow Steward")}</Button>
+              <Button onClick={() => { flushSync(() => setKnowledge(false)); inputRef.current?.focus(); }} size="sm" type="button" variant="secondary">{t("react.shared.search_flow_steward", "Search Flow Steward")}</Button>
               <strong>{t("react.knowledge.title", "Knowledge Base")}</strong>
               <button aria-label={t("react.shared.close_advanced_search", "Close advanced search")} className="fs-advanced-search__escape" onClick={onClose} type="button">{t("react.shared.esc", "Esc")}</button>
             </div>

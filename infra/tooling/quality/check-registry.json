@@ -508,6 +508,13 @@
       "prerequisites": ["ruff", "mypy"]
     },
     {
+      "id": "knowledge-postgres",
+      "owner_tier": 3,
+      "command": ["bash", "core/entrypoints/cli/scripts/lint.sh", "--checks", "knowledge-postgres"],
+      "inputs": ["core/**/*.py", "tests/**/*.py", "db/schema/**", "db/seeds/**", "docs/agent-skills/**", "requirements*.txt", "requirements*.lock", "pyproject.toml"],
+      "prerequisites": ["ruff", "mypy"]
+    },
+    {
       "id": "extension-oauth-browser",
       "owner_tier": 3,
       "command": [

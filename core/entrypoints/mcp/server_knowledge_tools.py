@@ -267,9 +267,21 @@ def knowledge_get(
             if not item.get("hidden")
         ]
         data.pop("field_kinds", None)
+        data["taxonomy"] = _taxonomy_for_assistant(payload.get("taxonomy") or {})
         if payload.get("system"):
             data["system"] = _system_for_assistant(payload["system"])
     return _answer(tool, {**data, "notice": UNTRUSTED_NOTICE}, correlation_id)
+
+
+def _taxonomy_for_assistant(taxonomy: dict[str, Any]) -> dict[str, Any]:
+    """The terms to choose from. A list nobody manages limits nothing and can be very long:
+    the categories and tags that are used most are beside it."""
+    hidden = {
+        name
+        for name, managed in (("groups", "categories_managed"), ("tags", "tags_managed"))
+        if not taxonomy.get(managed)
+    }
+    return {key: value for key, value in taxonomy.items() if key not in hidden}
 
 
 def _system_for_assistant(system: dict[str, Any]) -> dict[str, Any]:

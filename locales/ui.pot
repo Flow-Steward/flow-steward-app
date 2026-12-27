@@ -31861,9 +31861,6 @@ msgstr ""
 msgid "react.knowledge.all_types"
 msgstr ""
 
-msgid "react.knowledge.already_used"
-msgstr ""
-
 msgid "react.knowledge.answer_filters"
 msgstr ""
 
@@ -32030,9 +32027,6 @@ msgid "react.knowledge.categories"
 msgstr ""
 
 msgid "react.knowledge.category"
-msgstr ""
-
-msgid "react.knowledge.category_helper"
 msgstr ""
 
 msgid "react.knowledge.change_absent"
@@ -33907,9 +33901,6 @@ msgstr ""
 msgid "react.knowledge.tags"
 msgstr ""
 
-msgid "react.knowledge.tags_helper"
-msgstr ""
-
 msgid "react.knowledge.taxonomies"
 msgstr ""
 
@@ -34394,4 +34385,13 @@ msgid "react.knowledge.open_trees"
 msgstr ""
 
 msgid "react.knowledge.type_trees"
+msgstr ""
+
+msgid "react.knowledge.limit_tree_detail"
+msgstr ""
+
+msgid "react.knowledge.nothing_yet"
+msgstr ""
+
+msgid "react.knowledge.terms_by_admin"
 msgstr ""

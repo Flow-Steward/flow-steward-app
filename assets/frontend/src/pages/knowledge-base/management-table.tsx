@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 
 import { AdvancedTableFilters, DsDialog, DsSelect, type DsFilterField } from "@/components/shared/design-system";
 import { NameSearch } from "@/pages/knowledge-base/name-search";
@@ -61,6 +61,14 @@ export function useStructureTable(bases: ManagementBase[], section: "types" | "t
       />
     </DsDialog>
   );
-  const empty = <div className="fs-table-state"><strong>{t("react.knowledge.no_rows", "No matching entries")}</strong></div>;
+  const narrowed = Boolean(baseId || search.trim() || Object.values(filters).some(Boolean));
+  const empty = bases.length ? (
+    <div className="fs-table-state"><strong>{narrowed ? t("react.knowledge.no_rows", "No matching entries") : t("react.knowledge.nothing_yet", "Nothing here yet")}</strong></div>
+  ) : (
+    <div className="fs-table-state">
+      <strong>{t("react.knowledge.no_bases", "No knowledge bases yet")}</strong>
+      <Link className="fs-link" to="/knowledge">{t("react.knowledge.back_to_all", "Open Knowledge Base")}</Link>
+    </div>
+  );
   return { visible, filters, search, baseId, toolbar, chooser, create, canCreate: editable.length > 0, empty };
 }

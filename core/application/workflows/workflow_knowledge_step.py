@@ -77,6 +77,7 @@ RESULT_FIELDS: dict[str, tuple[tuple[str, str], ...]] = {
         ("draft_id", "text"),
         ("revision", "number"),
         ("kept", "array"),
+        ("unknown_labels", "array"),
         ("taken_back", "array"),
         ("handled_version", "text"),
         *_CHANGES,

@@ -937,7 +937,7 @@ happened.
 | `get` | Reads one card. | `card_id` or `card_key` | the card with its `fields` |
 | `list` | All cards that match. | `filters`, `sort`, `limit` (up to 1000) | `cards`, `total`, `complete` |
 | `compare` | Finds what changed in another system since its cards were made. | `records`, `sync_set`, `record_key`, `full_list`, `compare_by`, `seen`, `as_of`, `source_version`, `replace_waiting` | `counts`, `to_write`, `gone`, `taken_back`, `late`, `conflict`, `handled_version`, `seen` |
-| `save_draft` | Prepares new or changed cards. | `cards`, `card`, `entity_type`; or `comparison`, `card`, `texts` | `status`, `draft_id`, `revision`, `counts`, `cards`, `taken_back` |
+| `save_draft` | Prepares new or changed cards. | `cards`, `card`, `entity_type`; or `comparison`, `card`, `texts` | `status`, `draft_id`, `revision`, `counts`, `cards`, `taken_back`, `unknown_labels` |
 | `publish` | Publishes that draft, all cards or none. | `draft`: the result of `save_draft` | `counts`, `cards` |
 | `save_links` | Replaces the links between cards that data shows. | `links`, `link`, `link_kind`, `min_strength` | `counts`, `unknown_keys` |
 
@@ -1050,6 +1050,10 @@ override:
   file that is still being written do not count when nothing was saved.
   A time more than an hour in the future is refused, and nothing is saved: it would make
   every later run late. A time without a time zone counts as UTC.
+- When the base has its own taxonomies and the source names a category or a tag they do not
+  have, `save_draft` leaves it out, keeps what the card already had, and names it in
+  `unknown_labels`. The other values are saved. Add it in **Taxonomies**, or change its name
+  in the source.
 - `source_version` goes with `as_of` and names that state exactly: for a repository the full
   hash of the commit, and not a tag, because a tag is only a name of a commit. The same state
   again changes nothing, also under another tag. When another state with exactly the same time

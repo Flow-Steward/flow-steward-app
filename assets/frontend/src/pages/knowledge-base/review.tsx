@@ -299,10 +299,12 @@ export function AdministratorQueue() {
   const { t } = useI18n();
   const review = useQuery({ queryKey: ["knowledge", "review"], queryFn: fetchReview });
   if (review.isPending) return <PageLoadingState label={t("react.knowledge.loading_bases", "Opening Knowledge Base")} />;
-  if (review.isError) return <DsAlert title={errorText(review.error, t)} tone="danger" />;
-  if (!review.data.drafts.length && !review.data.reports.length && !review.data.computed_links?.length) return <DsAlert title={t("react.knowledge.review_empty", "Nothing is waiting for review")} />;
+  const failed = review.isError ? <DsAlert title={errorText(review.error, t)} tone="danger" /> : null;
+  if (!review.data) return failed;
+  if (!failed && !review.data.drafts.length && !review.data.reports.length && !review.data.computed_links?.length) return <DsAlert title={t("react.knowledge.review_empty", "Nothing is waiting for review")} />;
   return (
     <>
+      {failed}
       {review.data?.drafts.length ? <WaitingDrafts drafts={review.data.drafts} /> : null}
       {review.data?.computed_links?.length ? <ComputedSets sets={review.data.computed_links} waiting /> : null}
       {review.data?.reports.length ? <ReportedErrors reports={review.data.reports} /> : null}

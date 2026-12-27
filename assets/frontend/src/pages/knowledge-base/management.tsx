@@ -24,8 +24,10 @@ export function KnowledgeManagementPage({ section }: Readonly<{ section: Section
   const heading = t("react.knowledge.title", "Knowledge Base");
   if (section === "types" || section === "taxonomies") {
     if (structures.isPending) return <PageLoadingState label={heading} />;
-    if (structures.isError) return <PageContainer width="wide"><DsAlert title={errorText(structures.error, t)} tone="danger" /></PageContainer>;
-    return section === "types" ? <KnowledgeTypesPage bases={structures.data.bases} /> : <TaxonomiesPage bases={structures.data.bases} />;
+    const failed = structures.isError ? <PageContainer width="wide"><DsAlert title={errorText(structures.error, t)} tone="danger" /></PageContainer> : null;
+    if (!structures.data) return failed;
+    // A failed refresh says so above the page, and an open form stays.
+    return <>{failed}{section === "types" ? <KnowledgeTypesPage bases={structures.data.bases} /> : <TaxonomiesPage bases={structures.data.bases} />}</>;
   }
   return (
     <PageContainer className="fs-page-sections" width="wide">
@@ -34,8 +36,11 @@ export function KnowledgeManagementPage({ section }: Readonly<{ section: Section
         eyebrow={heading}
         title={section === "review" ? t("react.knowledge.status_submitted", "Waiting for review") : t("react.knowledge.unanswered_title", "Unanswered questions")}
       />
-      {section === "review" ? <AdministratorQueue /> : catalog.isPending ? <PageLoadingState label={heading} /> : catalog.isError
-        ? <DsAlert title={errorText(catalog.error, t)} tone="danger" /> : <UnansweredQuestions bases={catalog.data.bases} />}
+      {section === "review" ? <AdministratorQueue /> : <>
+        {catalog.isPending ? <PageLoadingState label={heading} /> : null}
+        {catalog.isError ? <DsAlert title={errorText(catalog.error, t)} tone="danger" /> : null}
+        {catalog.data ? <UnansweredQuestions bases={catalog.data.bases} /> : null}
+      </>}
     </PageContainer>
   );
 }

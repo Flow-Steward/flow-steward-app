@@ -117,7 +117,7 @@ export const sent = (method: string, path: string) =>
     .filter(([url, init]) => url === `${ROOT}${path}` && init?.method === method)
     .map(([, init]) => (init?.body ? JSON.parse(String(init.body)) : undefined));
 
-export function open(path: string, role: SystemRole, state?: unknown) {
+export function open(path: string, role: SystemRole, state?: unknown, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   const auth = {
     error: null,
     isAuthenticated: true,
@@ -155,7 +155,7 @@ export function open(path: string, role: SystemRole, state?: unknown) {
   );
   render(
     <AuthContext.Provider value={auth}>
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={client}>
         <RouterProvider router={router} />
       </QueryClientProvider>
     </AuthContext.Provider>,

@@ -19,6 +19,7 @@ from core.application.knowledge_base.chunking import MAX_PASSAGE
 from core.application.knowledge_base.draft_saving import arrived_via, save_into_draft
 from core.application.knowledge_base.drafts import known_card_keys, require_open, visible_draft
 from core.application.knowledge_base.indexing import index_cards
+from core.application.knowledge_base.labels import LabelRules, renamed
 from core.application.knowledge_base.models import (
     Card,
     FieldError,
@@ -42,12 +43,13 @@ from core.application.knowledge_base.storage import KnowledgeStorage, Row, Stora
 from core.application.knowledge_base.sync_originals import move_originals, store_sources
 from core.application.knowledge_base.sync_records import gone_cards, settle
 from core.application.knowledge_base.system_cards import SYSTEM_PREFIX, standard_problems
-from core.application.knowledge_base.taxonomy import label_problems, renamed
 from core.application.management.errors import ServiceNotFoundError
 from core.application.management.scope import ScopeContext
 
 #: Cards of one publication the audit log names one by one.
 MAX_AUDITED_CARDS = 1000
+#: Drafts somebody still works on.
+_ACTIVE = ("open", "returned", "submitted")
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,11 +170,14 @@ def _check_rows(
     }
     targets = storage.cards_by_id(str(base["account_id"]), linked - drafted)
     currents = _published_revisions(storage, known)
+    labels = LabelRules(base)
     for row in rows:
         path = f"cards[{row['card_key']}]"
         problems = validate_card(card_from_row(row), publishing=True)
         problems += publication_problems(types.get(row["type_id"]), row["fields_jsonb"])
-        problems += label_problems(base, row["type_id"], row["content_jsonb"])
+        problems += labels.problems(
+            row["type_id"], row["content_jsonb"], currents.get(str(row["card_id"]))
+        )
         problems += unconfirmed(row, kinds, types)
         problems += standard_problems(row, known_keys)
         errors += [error.under(path) for error in problems]
@@ -388,13 +393,19 @@ def rename_labels(
             target={"base_id": base_id},
             payload={"snapshot_seq": seq, **_audited(result)},
         )
-    for draft in storage.drafts(
-        str(scope.account_id), base_id=base_id, statuses=("open", "returned", "submitted")
-    ):
+    for draft in storage.drafts(str(scope.account_id), base_id=base_id, statuses=_ACTIVE):
+        # Whoever takes a card out of the draft now is waited for, so that it stays out.
+        locked = storage.draft(base_id, draft["id"], lock=True)
+        if locked is None or locked["status"] not in _ACTIVE:
+            continue
         changed_rows = []
         for row in storage.draft_cards(draft["id"]):
-            if (card := relabel(row)) is None:
+            # Also a card that no longer has the label was made from the revision before.
+            behind = row["base_revision"] == revisions.get(row["card_id"])
+            card = relabel(row)
+            if card is None and not behind:
                 continue
+            card = card or card_from_row(row)
             updated = {
                 field: row[field]
                 for field in (
@@ -408,12 +419,12 @@ def rename_labels(
                 )
             }
             updated.update(content_jsonb=card.content(), content_hash=card.content_hash())
-            if row["card_id"] in revisions and row["base_revision"] == revisions[row["card_id"]]:
+            if behind:
                 updated["base_revision"] += 1
             changed_rows.append(updated)
         if changed_rows:
             storage.upsert_draft_cards(draft["id"], changed_rows)
-            storage.update_draft(draft["id"], {"revision": draft["revision"] + 1})
+            storage.update_draft(draft["id"], {"revision": locked["revision"] + 1})
 
 
 def publish_package(
@@ -649,9 +660,9 @@ def restore(
         row = storage.revision(card_id, wanted)
         if row is None:
             raise card_not_found()
-        if errors := label_problems(base, row["type_id"], row["content_jsonb"]):
-            raise validation_failed(errors, code="knowledge_card_invalid")
-        content = card_from_row(row)
+        # Neither can it have a category or a tag that was renamed or deleted since.
+        labels = LabelRules(base).available(row["type_id"], row["content_jsonb"])
+        content = replace(card_from_row(row), **labels)
         # A card erased or unpublished since then cannot be linked to any more.
         targets = storage.cards_by_id(
             str(scope.account_id), {item.card for item in content.relations}

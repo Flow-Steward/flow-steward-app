@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from core.application.auth.permissions import PERMISSIONS, SYSTEM_ROLE_PERMISSIONS
+from core.application.knowledge_base.postgres_catalog import _BASE_SETTINGS
 from core.application.knowledge_base.system_cards import is_marked
 from core.application.management.scope import ScopeContext
 
@@ -181,6 +182,8 @@ class MemoryStorage:
         ]
 
     def update_base(self, base_id, values):
+        # The same refusal as in SQL, where a setting has to be named.
+        assert set(values) <= _BASE_SETTINGS, set(values) - _BASE_SETTINGS
         self.t["bases"][base_id].update(values)
 
     # what extensions bring
@@ -1027,11 +1030,24 @@ class MemoryStorage:
         self.t["unanswered"] = [q for q in before if q["id"] not in question_ids]
         return len(before) - len(self.t["unanswered"])
 
+    def _counted(self, base_id, key):
+        found = {}
+        for row in self.published(base_id):
+            names = set()
+            for label in row["content_jsonb"].get(key) or ():
+                parts = label.split(" / ") if key == "categories" else [label]
+                names |= {" / ".join(parts[: depth + 1]) for depth in range(len(parts))}
+            for name in names:
+                found[name] = found.get(name, 0) + 1
+        return [{"name": name, "cards": cards} for name, cards in sorted(found.items())]
+
     def categories(self, base_id, *, limit):
-        return [], 0
+        rows = self._counted(base_id, "categories")
+        return rows[:limit], len(rows)
 
     def tags(self, base_id, text, *, limit):
-        return [], 0
+        rows = [r for r in self._counted(base_id, "tags") if text.lower() in r["name"].lower()]
+        return rows[:limit], len(rows)
 
     def withdrawn(self, base_id):
         return [

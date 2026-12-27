@@ -12,6 +12,7 @@ import hashlib
 import json
 import re
 from collections.abc import Collection, Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, NoReturn
 
@@ -22,8 +23,10 @@ from core.application.knowledge_base.draft_saving import (
     create_draft,
     save_into_draft,
 )
+from core.application.knowledge_base.labels import LabelRules
 from core.application.knowledge_base.models import (
     FieldError,
+    card_from_row,
     file_references,
     same_card,
     valid_card_key,
@@ -39,6 +42,8 @@ MAX_RECORD_KEY = 500
 #: draft then waits for an administrator.
 MAX_GONE_PERCENT = 20
 VIA = "workflow"
+#: Categories and tags of the source that the result of a step names.
+MAX_UNKNOWN_LABELS = 50
 #: How far the clock of a source may be ahead of ours. A state from the future would make
 #: every later run late, and nobody could take that back.
 CLOCK_DIFFERENCE = timedelta(hours=1)
@@ -368,6 +373,11 @@ def compare(
     }
 
 
+def _named_once(labels: Mapping[str, Sequence[str]]) -> list[str]:
+    found = {label.casefold(): label for card in labels.values() for label in card}
+    return sorted(found.values(), key=str.casefold)
+
+
 def _by_hand(row: Row, written: Mapping[str, str]) -> dict[str, str]:
     """The parts a person changed since the workflow wrote them, with its marks."""
     return {part: was for part, was in written.items() if _part_hash(row, part) != was}
@@ -618,12 +628,19 @@ class _Changes:
         wanted = {str(row["card_id"]): int(row["last_revision"] or 0) for row in gone.values()}
         texts = self.storage.revisions_of(wanted)
         cards = self.storage.cards_by_id(str(self.scope.account_id), set(wanted))
+        labels = LabelRules(self.base)
         found = {}
         for key, known in gone.items():
             card_id = str(known["card_id"])
             if card_id in texts and card_id in cards:
+                text = texts[card_id]
+                # What was renamed or deleted meanwhile would stop the whole draft.
+                available = labels.available(text["type_id"], text["content_jsonb"])
+                card = replace(card_from_row(text), **available)
                 found[key] = {
-                    **texts[card_id],
+                    **text,
+                    "content_jsonb": card.content(),
+                    "content_hash": card.content_hash(),
                     "card_key": cards[card_id]["card_key"],
                     "base_revision": 0,
                     "owner_user_id": cards[card_id]["owner_user_id"],
@@ -756,6 +773,7 @@ class _Changes:
             # A file whose rows are not all written is read again the next time.
             self._complete(completes)
         cards: tuple[dict[str, str], ...] = ()
+        unknown: list[str] = []
         if raws:
             saved = save_into_draft(
                 self.storage,
@@ -766,8 +784,10 @@ class _Changes:
                 expected_revision=int(self.draft["revision"]) if self.draft else None,
                 via=VIA,
                 most=MAX_CARDS_PER_DRAFT,
+                leave_unknown_labels=True,
             )
             cards = saved.cards
+            unknown = _named_once(saved.unknown_labels)
             for item, card in zip(items, cards, strict=True):
                 self.records[card["card_id"]] = {
                     "key": item["key"],
@@ -833,6 +853,8 @@ class _Changes:
             "taken_back": self.taken_back,
             # Corrected by a person in the waiting draft, and left like that.
             "kept": kept,
+            # Left out of the cards: an administrator adds them to the base or renames them there.
+            "unknown_labels": unknown[:MAX_UNKNOWN_LABELS],
             "handled_version": self._state()["source_version"],
         }
 
@@ -883,6 +905,7 @@ class _Changes:
             "skipped": [],
             "taken_back": [] if refused else self.taken_back,
             "kept": [],
+            "unknown_labels": [],
             "handled_version": self.newest[1] if refused else self._state()["source_version"],
         }
 

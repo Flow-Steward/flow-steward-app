@@ -102,7 +102,7 @@ Modes:
   --sonar-backlog  Export SonarQube issues and generate developer backlog Markdown.
   --checks  Run only selected checks (comma-separated), e.g. `semgrep,pip-audit,bandit`.
             Supported: env-artifacts, ruff, ruff-format, mypy, bandit, pip-audit, semgrep, detect-secrets, ci-excludes, sonar-size, provider-neutral-core,
-            tests, targeted-tests, frontend-targeted-tests, frontend-build, ui-i18n, frontend-lint, frontend-test-build, frontend-audit, frontend-licenses, extension-oauth-browser, vulture, deptry, pylint-dup, radon, xenon, frontend-sql, security-tests, zap,
+            tests, targeted-tests, frontend-targeted-tests, frontend-build, ui-i18n, frontend-lint, frontend-test-build, frontend-audit, frontend-licenses, extension-oauth-browser, vulture, deptry, pylint-dup, radon, xenon, frontend-sql, security-tests, knowledge-postgres, zap,
             extension-static, extension-tests (both need --extension-root).
   --test-paths     pytest targets or frontend src/ targets for selected tests (space or comma separated).
                    For extension-tests they are relative to the extension root and run fail-fast.
@@ -1538,14 +1538,14 @@ print("\n".join(seen))' "${ROOT_DIR}/infra/tooling/quality/check-registry.json" 
       needs_test_infra=1
       # A parallel part without a backend suite (frontend, external) does not
       # use the disposable database or broker; external checks bring their own.
-      if [[ -n "${tier3_only}" && ! ",${tier3_only}," =~ ,(backend-tests|backend-frontend-contracts|runtime-heartbeat-cross-profile), ]]; then
+      if [[ -n "${tier3_only}" && ! ",${tier3_only}," =~ ,(backend-tests|backend-frontend-contracts|runtime-heartbeat-cross-profile|knowledge-postgres), ]]; then
         needs_test_infra=0
       fi
     fi
     if [[ ${#REQUESTED_CHECKS[@]} -gt 0 ]]; then
       for requested_check in "${REQUESTED_CHECKS[@]}"; do
         case "${requested_check}" in
-          tests|pytest|backend-tests|backend-frontend-contracts|targeted-tests|runtime-heartbeat-cross-profile|security-tests|security-regressions)
+          tests|pytest|backend-tests|backend-frontend-contracts|targeted-tests|runtime-heartbeat-cross-profile|knowledge-postgres|security-tests|security-regressions)
             needs_test_infra=1
             ;;
         esac
@@ -2712,6 +2712,9 @@ run_selected_checks() {
       runtime-heartbeat-cross-profile)
         TEST_PATHS="tests/integration/test_runtime_heartbeat_cross_profile.py" run_check_targeted_tests
         ;;
+      knowledge-postgres)
+        TEST_PATHS="$(cd "${ROOT_DIR}" && printf '%s ' tests/integration/test_knowledge_*.py) tests/integration/test_dataset_query_versions_postgres.py" run_check_targeted_tests
+        ;;
       frontend-targeted-tests)
         run_check_frontend_targeted_tests
         ;;
@@ -2768,7 +2771,7 @@ run_selected_checks() {
         ;;
       *)
         echo "[lint] Unsupported check in --checks: ${check_name}" >&2
-        echo "[lint] Supported checks: env-artifacts, ruff, ruff-format, mypy, bandit, pip-audit, semgrep, detect-secrets, ci-excludes, sonar-size, provider-neutral-core, tests, targeted-tests, frontend-targeted-tests, frontend-build, ui-i18n, frontend-lint, frontend-test-build, frontend-audit, frontend-licenses, extension-oauth-browser, vulture, deptry, pylint-dup, radon, xenon, frontend-sql, security-tests, zap, extension-static, extension-tests" >&2
+        echo "[lint] Supported checks: env-artifacts, ruff, ruff-format, mypy, bandit, pip-audit, semgrep, detect-secrets, ci-excludes, sonar-size, provider-neutral-core, tests, targeted-tests, frontend-targeted-tests, frontend-build, ui-i18n, frontend-lint, frontend-test-build, frontend-audit, frontend-licenses, extension-oauth-browser, vulture, deptry, pylint-dup, radon, xenon, frontend-sql, security-tests, knowledge-postgres, zap, extension-static, extension-tests" >&2
         exit 2
         ;;
     esac

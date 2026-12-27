@@ -11,7 +11,7 @@ import { changeTaxonomy, type ManagementBase, type Taxonomy, type TermChange } f
 import { usedTrees } from "@/pages/knowledge-base/card-filters";
 import { IconButton } from "@/components/ui/icon-button";
 import { ConfirmActionDialog } from "@/components/shared/confirm-action-dialog";
-import { basePath, errorText, typesPath } from "@/pages/knowledge-base/labels";
+import { basePath, errorCode, errorText, typesPath } from "@/pages/knowledge-base/labels";
 
 import { TaxonomyEntries } from "@/pages/knowledge-base/taxonomy-entries";
 import { matchesName, useStructureTable } from "@/pages/knowledge-base/management-table";
@@ -19,6 +19,21 @@ import { matchesName, useStructureTable } from "@/pages/knowledge-base/managemen
 const ALL_TYPES = "all";
 
 type Edit = TermChange & { revision: number };
+
+/** The revision a change was made from. When somebody changed the taxonomies meanwhile, the
+ * page is refreshed behind the open form, and the next Save is made for what is there now. */
+function useTaxonomyRevision(baseId: string | undefined, opened: number | undefined) {
+  const client = useQueryClient();
+  const [revision, setRevision] = useState(opened);
+  const onError = async (error: unknown) => {
+    if (errorCode(error) !== "knowledge_taxonomy_changed") return;
+    await client.invalidateQueries({ queryKey: ["knowledge", "structure"] });
+    const fresh = client.getQueryData<{ bases: ManagementBase[] }>(["knowledge", "structure"]);
+    const now = fresh?.bases.find(item => item.id === baseId)?.taxonomy.revision;
+    if (opened !== undefined && now !== undefined) setRevision(now);
+  };
+  return { revision, onError };
+}
 
 function TaxonomyDialog({ bases, row, close, onCreated, onDelete }: Readonly<{
   bases: ManagementBase[];
@@ -41,8 +56,11 @@ function TaxonomyDialog({ bases, row, close, onCreated, onDelete }: Readonly<{
     // All types and explicit IDs are mutually exclusive. The most recent choice wins.
     setSelection(next.at(-1) === ALL_TYPES ? [ALL_TYPES] : next.filter(id => id !== ALL_TYPES));
   };
+  const { revision, onError } = useTaxonomyRevision(row?.base.id, row?.base.taxonomy.revision);
+  const narrowed = Boolean(row?.group && !row.group.type_ids.length && selection.length && !allTypes);
   const save = useMutation({
-    mutationFn: (target: ManagementBase) => changeTaxonomy(target.id, row?.base.taxonomy.revision ?? target.taxonomy.revision, {
+    onError,
+    mutationFn: (target: ManagementBase) => changeTaxonomy(target.id, revision ?? target.taxonomy.revision, {
       kind: "group", group_id: row?.group?.id, name: name.trim(), type_ids: allTypes ? [] : selection, ...(allTypes ? { all_types: true } : {}),
     }),
     onSuccess: async (result, target) => {
@@ -93,6 +111,7 @@ function TaxonomyDialog({ bases, row, close, onCreated, onDelete }: Readonly<{
           options={[{ value: ALL_TYPES, label: t("react.knowledge.all_types", "All types") },
             ...base.types.map(type => ({ value: type.id, label: type.name }))]} />
         <span className="fs-field-helper">{t("react.knowledge.types_hint", "Choose one or more types. All types also covers future types and cards without a type.")}</span>
+        {narrowed && <DsAlert tone="warning" title={t("react.knowledge.limit_tree_detail", "Other types and cards without a type will no longer be able to select categories from this taxonomy.")} />}
       </div>)}
     </form>
   </DsDialog>;
@@ -110,14 +129,17 @@ function TermDialog({ base, edit, close }: Readonly<{ base: ManagementBase; edit
   const selectedGroup = base.taxonomy.groups.find((item) => item.id === groupId);
   const terms = selectedGroup?.terms ?? [];
   const deleting = edit.operation === "delete";
+  const { revision, onError } = useTaxonomyRevision(base.id, edit.revision);
   const save = useMutation({
+    onError,
     mutationFn: () => {
-      const { revision, ...change } = edit;
-      if (deleting) return changeTaxonomy(base.id, revision, {
+      const { revision: opened, ...change } = edit;
+      const seen = revision ?? opened;
+      if (deleting) return changeTaxonomy(base.id, seen, {
         kind: edit.kind, group_id: edit.group_id, name: edit.name, operation: "delete",
       });
       const move = category && edit.old && groupId !== edit.group_id;
-      return changeTaxonomy(base.id, revision, {
+      return changeTaxonomy(base.id, seen, {
         ...change, ...(move ? { target_group_id: groupId } : { group_id: groupId }),
         name: [parent, name.trim()].filter(Boolean).join(" / "),
       });

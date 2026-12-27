@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Plus, Trash2 } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, Navigate, useNavigate, useParams } from "react-router";
 
 import { ConfirmActionDialog } from "@/components/shared/confirm-action-dialog";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -10,6 +10,7 @@ import { DsAccordion } from "@/components/shared/ds-accordion";
 import { PageLoadingState } from "@/components/shared/page-loading-state";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
+import { useHasPermission } from "@/lib/auth/permissions";
 import { isHttpError } from "@/lib/http/errors";
 import type { I18nContextValue } from "@/lib/i18n/context";
 import { useI18n } from "@/lib/i18n/useI18n";
@@ -17,7 +18,6 @@ import { ignoreAsyncResult } from "@/lib/utils/async";
 import {
   createType,
   fetchBase,
-  fetchManagementStructure,
   updateType,
   type CardType,
   type FieldKind,
@@ -316,18 +316,23 @@ function TypeEditor({ base, type }: Readonly<{ base: KnowledgeBaseDetail; type?:
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const nameId = useId();
-  // A base without taxonomies is asked again when the person returns from creating one.
-  const [bare] = useState(() => !base.read_only && !usedTrees(base.taxonomy?.groups).length);
-  const structure = useQuery({ queryKey: ["knowledge", "structure"], queryFn: fetchManagementStructure, enabled: bare, refetchOnWindowFocus: "always" });
-  // Otherwise the choices and their revision stay together across background refetches.
-  const [opened] = useState(base.taxonomy);
-  const taxonomy = (bare && structure.data?.bases.find(item => item.id === base.id)?.taxonomy) || opened;
+  // The taxonomies are read again when the person returns from the other tab, where this page
+  // sends them. The fields are not: a newer revision of the type is somebody else's change.
+  const trees = useQuery({
+    queryKey: ["knowledge", "base", base.id, "trees"], queryFn: () => fetchBase(base.id),
+    initialData: base, enabled: !base.read_only, refetchOnWindowFocus: "always", gcTime: 0,
+  });
+  const [revision] = useState(type?.revision);
+  const taxonomy = trees.data.taxonomy;
   const groups = usedTrees(taxonomy?.groups);
   const assigned = groups.filter(group => type && group.type_ids.includes(type.id)).map(group => group.id);
-  const [initial] = useState((): TypeDraft & { taxonomyIds: string[] | null } => ({ ...toTypeDraft(type), taxonomyIds: null }));
+  const [initial] = useState((): TypeDraft & { trees: Record<string, boolean> } => ({ ...toTypeDraft(type), trees: {} }));
   const [draft, setDraft] = useState(initial);
-  // Until the person changes the selection it is what the taxonomies say.
-  const taxonomyIds = draft.taxonomyIds ?? assigned;
+  // Only what the person changed is kept, on top of what the taxonomies say now.
+  const taxonomyIds = groups.map(group => group.id).filter(id => draft.trees[id] ?? assigned.includes(id));
+  const selectTrees = (ids: string[]) => set({
+    trees: Object.fromEntries(groups.filter(({ id }) => ids.includes(id) !== assigned.includes(id)).map(({ id }) => [id, ids.includes(id)])),
+  });
   const taxonomiesPath = basePath(base.id) + "/taxonomies";
   const [confirmScope, setConfirmScope] = useState(false);
   const labelOf = (group: { name: string }) => group.name || t("react.knowledge.categories", "Categories");
@@ -351,7 +356,7 @@ function TypeEditor({ base, type }: Readonly<{ base: KnowledgeBaseDetail; type?:
   };
   const save = useMutation({
     mutationFn: (confirmed: boolean) => {
-      const values = toTypeInput(draft, type?.revision);
+      const values = toTypeInput(draft, revision);
       if (taxonomy && JSON.stringify(taxonomyIds) !== JSON.stringify(assigned)) {
         values.taxonomies = { revision: taxonomy.revision, ids: taxonomyIds };
         if (restricting.length) values.taxonomies.restrict_ids = restricting.map(group => group.id);
@@ -359,6 +364,9 @@ function TypeEditor({ base, type }: Readonly<{ base: KnowledgeBaseDetail; type?:
       return type ? updateType(base.id, type.id, confirmed ? { ...values, confirmed } : values) : createType(base.id, values);
     },
     onSuccess: finish,
+    onError: (error) => {
+      if (errorCode(error) === "knowledge_taxonomy_changed") ignoreAsyncResult(trees.refetch());
+    },
   });
   const problems = save.isError ? fieldProblems(save.error) : [];
   const asks = save.isError ? hiding(save.error) : null;
@@ -382,7 +390,7 @@ function TypeEditor({ base, type }: Readonly<{ base: KnowledgeBaseDetail; type?:
         {groups.length ? <div className="fs-field">
           <MultiCombobox keepSearchVisible ariaLabel={t("react.knowledge.taxonomies", "Taxonomies")}
             placeholder={t("react.knowledge.choose_trees", "Select taxonomies")}
-            selected={taxonomyIds} onChange={ids => set({ taxonomyIds: ids })} disabled={save.isPending}
+            selected={taxonomyIds} onChange={selectTrees} disabled={save.isPending}
             options={groups.map(group => ({
               value: group.id, label: labelOf(group),
               description: group.type_ids.length ? undefined : t("react.knowledge.all_types", "All types"),
@@ -476,8 +484,10 @@ function TypeEditor({ base, type }: Readonly<{ base: KnowledgeBaseDetail; type?:
 export function KnowledgeTypeEditorPage() {
   const { t } = useI18n();
   const { baseId = "", typeId } = useParams();
+  const manager = useHasPermission("knowledge.manage");
   // The form starts from the newest definition, never from a remembered one.
-  const query = useQuery({ queryKey: ["knowledge", "base", baseId, "types"], queryFn: () => fetchBase(baseId), retry: false, gcTime: 0 });
+  const query = useQuery({ queryKey: ["knowledge", "base", baseId, "types"], queryFn: () => fetchBase(baseId), enabled: manager, retry: false, gcTime: 0 });
+  if (!manager) return <Navigate replace to="/knowledge" />;
   if (query.isPending) return <PageLoadingState label={t("react.knowledge.loading_base", "Opening the knowledge base")} />;
   const type = query.data?.types.find((item) => item.id === typeId);
   if (!query.data || (typeId && !type)) {

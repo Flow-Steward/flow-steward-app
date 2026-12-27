@@ -62,6 +62,8 @@ function KindEditor({ kind, types }: Readonly<{ kind?: RelationKind; types: Kind
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [initial] = useState(() => toInput(kind));
+  // The revision the draft was made from: a newer one is somebody else's change.
+  const [revision] = useState(kind?.revision ?? 0);
   const [draft, setDraft] = useState(initial);
   const [done, setDone] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -79,7 +81,7 @@ function KindEditor({ kind, types }: Readonly<{ kind?: RelationKind; types: Kind
     setDone(true);
   };
   const save = useMutation({
-    mutationFn: () => (kind ? updateRelationKind(kind.kind, { ...draft, revision: kind.revision }) : createRelationKind(draft)),
+    mutationFn: () => (kind ? updateRelationKind(kind.kind, { ...draft, revision }) : createRelationKind(draft)),
     onSuccess: finish,
   });
   const remove = useMutation({ mutationFn: () => deleteRelationKind(kind?.kind ?? ""), onSuccess: finish });

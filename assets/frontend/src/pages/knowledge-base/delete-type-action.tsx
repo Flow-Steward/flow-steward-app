@@ -54,7 +54,7 @@ export function DeleteTypeAction({ base, type, compact, disabled, onDeleted }: R
     ) : (
       <ConfirmActionDialog
         confirmLabel={label}
-        consequence={t("react.knowledge.delete_type_consequence", "No card has this type now. Its fields and the settings of its list are deleted.")}
+        consequence={t("react.knowledge.delete_type_consequence", "No published card has this type now. Its fields and the settings of its list are deleted.")}
         error={remove.isError ? errorText(remove.error, t) : ""}
         eyebrow={base.name}
         onCancel={cancel}

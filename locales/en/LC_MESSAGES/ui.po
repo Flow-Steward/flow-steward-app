@@ -32914,9 +32914,6 @@ msgstr "All bases"
 msgid "react.knowledge.all_types"
 msgstr "All types"
 
-msgid "react.knowledge.already_used"
-msgstr "Already used: {items}"
-
 msgid "react.knowledge.answer_filters"
 msgstr "Filters of this answer:"
 
@@ -33084,9 +33081,6 @@ msgstr "Categories"
 
 msgid "react.knowledge.category"
 msgstr "Category"
-
-msgid "react.knowledge.category_helper"
-msgstr "Separate with commas. A slash makes a subcategory: Trips / Italy."
 
 msgid "react.knowledge.change_absent"
 msgstr "Not in the folder"
@@ -33299,7 +33293,7 @@ msgid "react.knowledge.delete_type"
 msgstr "Delete type"
 
 msgid "react.knowledge.delete_type_consequence"
-msgstr "No card has this type now. Its fields and the settings of its list are deleted."
+msgstr "No published card has this type now. Its fields and the settings of its list are deleted."
 
 msgid "react.knowledge.delete_type_named"
 msgstr "Delete type {name}"
@@ -33545,7 +33539,7 @@ msgid "react.knowledge.error_type_does_not_fit"
 msgstr "Some values do not fit the fields of this type. Add the new type instead, or correct the cards."
 
 msgid "react.knowledge.error_type_in_use"
-msgstr "Cards still have this type. Give them another type first."
+msgstr "Cards still have this type. Give them another type first. They may be unpublished or wait in a draft."
 
 msgid "react.knowledge.error_unknown"
 msgstr "Something went wrong. Try again."
@@ -34960,9 +34954,6 @@ msgstr "Tag"
 msgid "react.knowledge.tags"
 msgstr "Tags"
 
-msgid "react.knowledge.tags_helper"
-msgstr "Separate with commas."
-
 msgid "react.knowledge.taxonomies"
 msgstr "Taxonomies"
 
@@ -34973,7 +34964,7 @@ msgid "react.knowledge.taxonomy_applies"
 msgstr "Entity types for this taxonomy: {types}"
 
 msgid "react.knowledge.taxonomy_changed"
-msgstr "Someone edited this taxonomy. Reload the page before saving."
+msgstr "Someone changed the taxonomies of this base meanwhile. What they are now is loaded: check your change and save it again."
 
 msgid "react.knowledge.taxonomy_hint"
 msgstr "Open a taxonomy to manage its categories or tags. Each knowledge base has one shared list of tags."
@@ -35448,3 +35439,12 @@ msgstr "Open Taxonomies in a new tab"
 
 msgid "react.knowledge.type_trees"
 msgstr "People choose categories from these taxonomies when they create or edit a card of this type."
+
+msgid "react.knowledge.limit_tree_detail"
+msgstr "Other types and cards without a type will no longer be able to select categories from this taxonomy."
+
+msgid "react.knowledge.nothing_yet"
+msgstr "Nothing here yet"
+
+msgid "react.knowledge.terms_by_admin"
+msgstr "An administrator adds tags and categories."

@@ -191,7 +191,7 @@ describe("card types", () => {
       { id: "another", name: "Goods", type_ids: ["t2"], terms: [] },
       { id: "both", name: "Both", type_ids: ["t1", "t2"], terms: [] },
     ], tags: [] };
-    serve({ "GET /b1": { ...typed, taxonomy }, "GET /structure": { bases: [{ ...typed, taxonomy }] },
+    serve({ "GET /b1": { ...typed, taxonomy },
       "POST /b1/types": supplier, "PATCH /b1/types/t1": supplier });
     open("/knowledge/b1/types/" + id, "admin");
     const section = await screen.findByRole("region", { name: "Taxonomies" });
@@ -216,7 +216,7 @@ describe("card types", () => {
     const user = userEvent.setup();
     const taxonomy = { revision: 5, groups: [{ id: "g1", name: "Service categories", type_ids: [], terms: ["Local"] }], tags: [] };
     const services = { ...base, field_kinds: rules, types: [], taxonomy };
-    serve({ "GET /b1": services, "GET /structure": { bases: [services] }, "POST /b1/types": cardType("s", "Service", []) });
+    serve({ "GET /b1": services, "POST /b1/types": cardType("s", "Service", []) });
     open("/knowledge/b1/types/new", "admin");
     await user.type(await screen.findByLabelText(/Type name/), "Service");
     await choose(user, "Taxonomies", /^Service categories/);
@@ -238,7 +238,7 @@ describe("card types", () => {
     const none: Taxonomies = { revision: 0, groups: [{ id: "default", name: "", type_ids: [], terms: [] }], tags: [] };
     const made: Taxonomies = { revision: 1, groups: [{ id: "g1", name: "Service categories", type_ids: ["t2"], terms: [] }], tags: [] };
     let taxonomy = none;
-    serve({ "GET /b1": { ...typed, taxonomy: none }, "GET /structure": () => ({ bases: [{ ...typed, taxonomy }] }), "PATCH /b1/types/t1": supplier });
+    serve({ "GET /b1": () => ({ ...typed, taxonomy }), "PATCH /b1/types/t1": supplier });
     open("/knowledge/b1/types/t1", "admin");
     const section = await screen.findByRole("region", { name: "Taxonomies" });
     expect(within(section).getByRole("link", { name: /Open Taxonomies/ })).toHaveAttribute("href", "/knowledge/b1/taxonomies");

@@ -579,7 +579,7 @@ jobs:
           - part: backend
             checks: backend-tests
           - part: contracts
-            checks: backend-frontend-contracts,runtime-heartbeat-cross-profile
+            checks: backend-frontend-contracts,runtime-heartbeat-cross-profile,knowledge-postgres
           - part: frontend
             checks: frontend-tests
           - part: external

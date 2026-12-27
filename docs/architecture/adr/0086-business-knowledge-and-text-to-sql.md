@@ -293,7 +293,12 @@ Each base stores the vocabulary and its revision in `taxonomy_jsonb`. Cards keep
 existing category paths and tag strings. A full category path identifies one category
 within the base. Before the first edit, the selectors draw on template categories and
 published labels. Managing categories or tags activates server validation for that list
-independently. Reassigning a tree changes the choices for subsequent writes. Renaming a
+independently. Reassigning a tree changes the choices for subsequent writes. A card keeps
+the labels its published revision already has while its type stays the same; given another
+type, it is filed anew. A label is stored as the vocabulary spells it. Restoring a revision,
+or a record that returns to its source, leaves out labels that no longer exist. When a
+workflow sends an unknown label, the other values are saved, the card keeps its earlier
+labels, and the run result names what was left out. Renaming a
 category or tag requires publication rights and updates current cards, descendants and
 open drafts together. Earlier revisions retain their original labels.
 

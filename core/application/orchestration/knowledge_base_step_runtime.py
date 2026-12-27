@@ -378,6 +378,14 @@ _LATE = "Nothing to do: a newer state of the source was handled before"
 _CONFLICT = "Nothing was saved: another state of the source with the same time was handled before"
 
 
+def _unknown_labels(labels: Sequence[str]) -> str:
+    if not labels:
+        return ""
+    named = ", ".join(f"“{label}”" for label in labels[:5])
+    more = f" and {len(labels) - 5} more" if len(labels) > 5 else ""
+    return f". Categories or tags this base does not have were left out: {named}{more}"
+
+
 def step_summary(result: Mapping[str, Any]) -> str:
     """One line for the run page, without the text of any card."""
     if not result.get("ok"):
@@ -427,6 +435,7 @@ def step_summary(result: Mapping[str, Any]) -> str:
         f"{done}: {counts['new']} new, {counts['changed']} changed, {counts['unchanged']} unchanged"
         + (f", {counts['unpublished']} unpublished" if counts.get("unpublished") else "")
         + (f", {counts['skipped']} left for the next run" if counts.get("skipped") else "")
+        + _unknown_labels(value.get("unknown_labels") or ())
     )
 
 

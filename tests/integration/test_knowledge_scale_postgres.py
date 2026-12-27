@@ -99,7 +99,7 @@ def test_the_description_of_a_base_is_limited_and_says_so(database, shop, monkey
     assert names == sorted(names) and view["more_categories"] == 18
     assert len(view["tags"]) == 3 and view["more_tags"] == 23
     found = queries.find_tags(database.session, VIEWER, shop["goods"], "maker  nor")
-    assert {row["name"] for row in found["tags"]} <= {
+    assert found["tags"] and {row["name"] for row in found["tags"]} <= {
         "maker nordex",
         "maker normira",
         "maker nortek",

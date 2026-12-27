@@ -19,6 +19,8 @@ from core.application.knowledge_base.computed_relations import computed_links, l
 from core.application.knowledge_base.drafts import linked_workflows, visible_content
 from core.application.knowledge_base.file_sources import SourceFiles
 from core.application.knowledge_base.following import linked_view, narrow_to_linked
+from core.application.knowledge_base.labels import LIMIT as TERM_LIMIT
+from core.application.knowledge_base.labels import SEPARATOR, initial
 from core.application.knowledge_base.models import (
     CATEGORY_SEPARATOR,
     BaseKind,
@@ -50,8 +52,6 @@ from core.application.knowledge_base.system_cards import (
     standard_views,
     visible_standard,
 )
-from core.application.knowledge_base.taxonomy import LIMIT as TERM_LIMIT
-from core.application.knowledge_base.taxonomy import SEPARATOR, initial
 from core.application.management.errors import ServiceNotFoundError
 from core.application.management.scope import ScopeContext
 

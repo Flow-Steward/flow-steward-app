@@ -71,7 +71,8 @@ export function KnowledgeSettingsPage() {
   });
   const title = t("react.knowledge.title", "Knowledge Base");
   if (query.isPending) return <PageLoadingState label={title} />;
-  if (query.isError) return <DsAlert title={errorText(query.error, t)} tone="danger" />;
+  const failed = query.isError ? <DsAlert title={errorText(query.error, t)} tone="danger" /> : null;
+  if (!query.data) return failed;
   const { search } = query.data;
   const bases = query.data.bases.filter((item) => item.status === "active");
   const base = bases.find((item) => item.id === id) ?? bases[0];
@@ -81,6 +82,7 @@ export function KnowledgeSettingsPage() {
     : t("react.knowledge.index_ready", "Semantic search is on. The index is up to date.");
   return (
     <div className="fs-panel-stack">
+      {failed}
       <DsCard description={status} title={t("react.settings.semantic_search", "Semantic search")}>
         <div className="fs-knowledge-actions">
           <Link className="fs-link" to="/settings/providers">{t("react.knowledge.open_provider_settings", "Open Chat Models")}</Link>

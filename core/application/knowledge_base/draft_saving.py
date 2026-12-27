@@ -24,6 +24,7 @@ from core.application.knowledge_base.drafts import (
     visible_draft,
 )
 from core.application.knowledge_base.file_sources import named_files, readable_files
+from core.application.knowledge_base.labels import LabelRules
 from core.application.knowledge_base.models import (
     BaseKind,
     Card,
@@ -63,7 +64,6 @@ from core.application.knowledge_base.system_cards import (
     linked_keys,
     named_keys,
 )
-from core.application.knowledge_base.taxonomy import label_problems
 from core.application.management.scope import ScopeContext
 
 MAX_CARDS_PER_SAVE = 100
@@ -96,6 +96,8 @@ class DraftRef:
     repeated: bool = False
     #: New kinds of link that an administrator has to confirm before publication.
     proposals: dict[str, Any] = field(default_factory=dict)
+    #: Categories and tags of another system that this base does not have, by card.
+    unknown_labels: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 def _hidden_relations(
@@ -142,6 +144,7 @@ class Save:
         stored: Proposals,
         proposed: Mapping[str, Any] | None,
         promised: Sequence[Mapping[str, Any]] = (),
+        leave_unknown_labels: bool = False,
     ):
         self.storage = cached_reads(storage)
         self.scope, self.base, self.via = scope, base, via
@@ -159,6 +162,9 @@ class Save:
         with_proposed(self.kinds, self.proposals)
         with_proposed_types(self.types, self.proposals)
         self.new_links: list[NewLink] = []
+        self.labels = LabelRules(base)
+        self.leave_unknown_labels = leave_unknown_labels
+        self.unknown_labels: dict[str, tuple[str, ...]] = {}
 
     def _identity(self, raw: Mapping[str, Any], path: str) -> dict[str, Any] | None:
         card_id = str(raw.get("card_id") or "").strip()
@@ -516,8 +522,16 @@ class Save:
             fields=fields,
             standard=standard,
         )
+        if self.leave_unknown_labels:
+            labels, unknown = self.labels.chosen(card.type_id, card.content(), before)
+            if unknown:
+                self.unknown_labels[known["card_id"]] = unknown
+        else:
+            labels = self.labels.spelled(card.type_id, card.content())
+        card = replace(card, **labels)
         self.errors += [
-            error.under(path) for error in label_problems(self.base, card.type_id, card.content())
+            error.under(path)
+            for error in self.labels.problems(card.type_id, card.content(), current)
         ]
         content_hash = card.content_hash()
         stored = {"content_hash": content_hash, "type_id": card.type_id or None}
@@ -651,8 +665,11 @@ def save_into_draft(
     idempotency_key: str | None = None,
     proposals: Mapping[str, Any] | None = None,
     most: int = MAX_CARDS_PER_SAVE,
+    leave_unknown_labels: bool = False,
 ) -> DraftRef:
-    """Add or replace the named cards; the caller has checked access to the base."""
+    """Add or replace the named cards; the caller has checked access to the base. With
+    ``leave_unknown_labels`` a category the base does not have is left out and reported
+    instead of refusing the save: nobody is there to choose another one."""
     if not 1 <= len(cards) <= most:
         raise validation_failed(
             [FieldError("cards", "invalid", f"1 to {most} cards are expected")],
@@ -677,7 +694,16 @@ def save_into_draft(
         draft = visible_draft(storage, scope, base_id, draft_id, lock=True)
         require_open(draft, expected_revision)
         rows = storage.draft_cards(draft_id)
-    save = Save(storage, scope, base, rows, via, stored_proposals(draft), proposals)
+    save = Save(
+        storage,
+        scope,
+        base,
+        rows,
+        via,
+        stored_proposals(draft),
+        proposals,
+        leave_unknown_labels=leave_unknown_labels,
+    )
     saved = save.run(cards)
     whole = list({row["card_id"]: row for row in [*rows, *saved]}.values())
     if len(whole) > MAX_CARDS_PER_DRAFT:
@@ -686,7 +712,7 @@ def save_into_draft(
             code="knowledge_card_invalid",
         )
     if draft is None:
-        return create_draft(
+        made = create_draft(
             storage,
             scope,
             base,
@@ -695,11 +721,20 @@ def save_into_draft(
             idempotency_key=idempotency_key,
             proposals=save.proposals,
         )
+        return replace(made, unknown_labels=save.unknown_labels)
     revision, status = touch_draft(storage, scope, draft, via, save.proposals, whole)
     store_cards(storage, str(draft_id), saved)
     settle_cards(storage, str(draft_id), saved)
     views = proposal_views(save.proposals, whole)
-    return DraftRef(str(draft_id), base_id, revision, status, _drafted(saved), proposals=views)
+    return DraftRef(
+        str(draft_id),
+        base_id,
+        revision,
+        status,
+        _drafted(saved),
+        proposals=views,
+        unknown_labels=save.unknown_labels,
+    )
 
 
 def arrived_via(scope: ScopeContext) -> str:

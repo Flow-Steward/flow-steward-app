@@ -190,7 +190,12 @@ def test_agent_discovers_bases_and_fields(app) -> None:
     described = _data("knowledge_get", base_id=BASE)
     assert (described["language"], described["more_categories"]) == ("en", 40)
     assert described["categories"] == [{"name": "Pets", "cards": 3}]
-    assert described["taxonomy"] == vocabulary
+    # Nobody manages the categories, so the ones used most are enough.
+    assert described["taxonomy"] == {
+        "revision": 3,
+        "tags_managed": True,
+        "tags": ["Summer"],
+    }
     [service] = described["types"]
     # What is needed to fill and to filter, without how a form draws it.
     assert service["fields"] == [

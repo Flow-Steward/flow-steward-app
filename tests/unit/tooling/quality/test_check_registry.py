@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import re
+from fnmatch import fnmatch
 from pathlib import Path
 
 import pytest
@@ -64,6 +66,31 @@ def test_runtime_heartbeat_acceptance_is_selected_only_by_tier_three():
     assert "runtime-heartbeat-cross-profile" not in registry.ids_for_tier(2)
     check = next(row for row in registry.checks if row.id == "runtime-heartbeat-cross-profile")
     assert check.command[-2:] == ("--checks", "runtime-heartbeat-cross-profile")
+
+
+def test_the_hosted_gate_runs_every_knowledge_test_that_needs_postgres():
+    """They skip without a database, so no other suite would notice that they never ran."""
+    root = REGISTRY_PATH.parents[3]
+    check = next(
+        row for row in load_check_registry(REGISTRY_PATH).checks if row.id == "knowledge-postgres"
+    )
+    assert check.owner_tier == 3
+    assert check.command[-2:] == ("--checks", "knowledge-postgres")
+    script = LINT_SCRIPT.read_text(encoding="utf-8")
+    case = script.split("      knowledge-postgres)\n", 1)[1].split(";;", 1)[0]
+    patterns = re.findall(r"tests/integration/(test_[\w*]+\.py)", case)
+    assert "run_check_targeted_tests" in case
+    workflow = (root / ".github/workflows/remote-quality.yml").read_text(encoding="utf-8")
+    [part] = [line for line in workflow.splitlines() if "runtime-heartbeat-cross-profile" in line]
+    assert "knowledge-postgres" in part
+    needing_a_database = {
+        path.name
+        for path in (root / "tests/integration").glob("test_*.py")
+        if "knowledge_database" in path.read_text(encoding="utf-8")
+    }
+    assert needing_a_database
+    missed = {n for n in needing_a_database if not any(fnmatch(n, p) for p in patterns)}
+    assert missed == set(), f"these tests run in no gate: {sorted(missed)}"
 
 
 def test_frontend_targeted_tests_have_one_docker_selection_owner():
@@ -208,6 +235,7 @@ def test_tier_three_keeps_only_long_suites_and_required_acceptance_checks() -> N
         "clone-volume-disposable",
         "quality-evidence-mixed-uid",
         "runtime-heartbeat-cross-profile",
+        "knowledge-postgres",
     }
     oauth_index = tier_three_order.index("extension-oauth-browser")
     assert tier_three_order.index("frontend-tests") < oauth_index

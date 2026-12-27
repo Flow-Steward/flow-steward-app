@@ -73,26 +73,28 @@ export function KnowledgeSearch({ base, linked = null }: Readonly<{ base?: Knowl
 
 export function GlobalKnowledgeSearch({ initial, onOpen }: Readonly<{ initial: string; onOpen: () => void }>) {
   const { t } = useI18n();
-  const [scope, setScope] = useState("");
+  const [scope, setScope] = useState<string | null>(null);
   const [question, setQuestion] = useState(initial);
   const bases = useQuery({ queryKey: ["knowledge", "bases", false], queryFn: () => fetchBases() });
   return (
     <div className="fs-knowledge-global">
-      <select aria-label={t("react.knowledge.base", "Knowledge base")} className="fs-input" onChange={(event) => setScope(event.target.value)} value={scope}>
+      <select aria-label={t("react.knowledge.base", "Knowledge base")} className="fs-input" onChange={(event) => setScope(event.target.value)} value={scope ?? ""}>
         <option value="">{t("react.knowledge.all_bases", "All bases")}</option>
         {bases.data?.bases.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select>
       {bases.isError ? <DsAlert title={errorText(bases.error, t)} tone="danger" /> : null}
-      <SearchPanel initial={question} key={scope} onOpen={onOpen} onQuery={setQuestion} scope={scope} />
+      {/* Another base starts a new search, and leaves the person in the list of bases. */}
+      <SearchPanel focused={scope === null} initial={question} key={scope ?? ""} onOpen={onOpen} onQuery={setQuestion} scope={scope ?? ""} />
     </div>
   );
 }
 
-function SearchPanel({ base, linked = null, initial = "", onOpen, onQuery, scope }: Readonly<{ base?: KnowledgeBaseDetail; linked?: LinkedTo | null; initial?: string; scope?: string; onQuery?: (value: string) => void; onOpen?: () => void }>) {
+function SearchPanel({ base, linked = null, initial = "", focused = true, onOpen, onQuery, scope }: Readonly<{ focused?: boolean; base?: KnowledgeBaseDetail; linked?: LinkedTo | null; initial?: string; scope?: string; onQuery?: (value: string) => void; onOpen?: () => void }>) {
   const { t } = useI18n();
   const [query, setQuery] = useState(initial);
   const panel = useRef<HTMLElement>(null);
-  useEffect(() => { panel.current?.querySelector("input")?.focus(); }, []);
+  const [focusing] = useState(focused);
+  useEffect(() => { if (focusing) panel.current?.querySelector("input")?.focus(); }, [focusing]);
   const [filters, setFilters] = useState<FilterValues>({});
   const hints = useTagHints(base);
   const fields = base && hints.base ? searchFilterFields(hints.base, base.types.find((type) => type.id === filters.entity_type), t, hints.onSearch) : [];

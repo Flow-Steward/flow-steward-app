@@ -8,7 +8,9 @@ export const DEFAULT_CONTEXT = 2500;
 export function useSearchLimits(base?: KnowledgeBase) {
   const initialPassage = base?.passage_chars ?? DEFAULT_PASSAGE;
   const initialContext = base?.context_chars ?? DEFAULT_CONTEXT;
-  const [values, setValues] = useState({ passage: String(initialPassage), context: String(initialContext) });
+  // Until somebody types, the form shows what is saved, also when a colleague changed it.
+  const [typed, setValues] = useState<{ passage: string; context: string } | null>(null);
+  const values = typed ?? { passage: String(initialPassage), context: String(initialContext) };
   const passage = Number(values.passage);
   const context = Number(values.context);
   const valid = Number.isInteger(passage) && passage >= 300 && passage <= 3000 &&

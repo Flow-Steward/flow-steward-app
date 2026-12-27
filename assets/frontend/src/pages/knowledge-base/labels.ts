@@ -261,7 +261,7 @@ const serverText = (error: unknown, t: Translate): string =>
 export function errorText(error: unknown, t: Translate): string {
   switch (errorCode(error)) {
     case "knowledge_taxonomy_changed":
-      return t("react.knowledge.taxonomy_changed", "Someone edited this taxonomy. Reload the page before saving.");
+      return t("react.knowledge.taxonomy_changed", "Someone changed the taxonomies of this base meanwhile. What they are now is loaded: check your change and save it again.");
     case "knowledge_taxonomy_in_use":
       return t("react.knowledge.taxonomy_in_use", "Remove these categories or tags from published cards and active drafts before deleting them.");
     case "knowledge_taxonomy_invalid":
@@ -291,7 +291,7 @@ export function errorText(error: unknown, t: Translate): string {
     case "knowledge_type_changed":
       return t("react.knowledge.error_type_changed", "Someone changed this type while you were editing. Reload the page and make your change again.");
     case "knowledge_type_in_use":
-      return t("react.knowledge.error_type_in_use", "Cards still have this type. Give them another type first.");
+      return t("react.knowledge.error_type_in_use", "Cards still have this type. Give them another type first. They may be unpublished or wait in a draft.");
     case "knowledge_relation_kind_not_found":
       return t("react.knowledge.error_kind", "This kind of link does not exist.");
     case "knowledge_relation_kind_changed":

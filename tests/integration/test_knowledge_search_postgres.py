@@ -360,7 +360,8 @@ def test_filters_and_facets(database) -> None:
     assert listed(text="100%") == {rome}
     assert listed(tag=["sun", "rain"]) == set()
     assert listed(review="due") == {rome}
-    assert listed(owner_user_id=USERS["anna"][0]) in ({rome, paris}, set())
+    assert listed(owner_user_id=USERS["anna"][0]) == {rome, paris}
+    assert listed(owner_user_id=USERS["oleg"][0]) == set()
     described = describe_base(database.session, VIEWER, base)
     # Rome counts for the branch above its own too.
     tree = [{"name": "Trips", "cards": 2}, {"name": "Trips / Italy", "cards": 1}]
@@ -395,14 +396,21 @@ def test_a_closed_read_that_cannot_be_recorded_returns_nothing(database) -> None
 def test_a_search_during_a_publication_sees_one_version(database) -> None:
     base = _base(database)
     [card_id] = _publish(database, base, {"description": "price 0"})
-    stop, wrong = threading.Event(), []
+    stop, wrong, found, failed = threading.Event(), [], [], []
 
     def read() -> None:
-        while not stop.is_set():
-            hits = search(database.session, VIEWER, "price", embed=OFF)["results"]
-            for hit in hits:
-                if hit["passage"]["text"] != f"price {hit['revision'] - 1}":
-                    wrong.append(hit)
+        try:
+            while not stop.is_set():
+                look()
+        except Exception as error:
+            failed.append(error)
+
+    def look() -> None:
+        hits = search(database.session, VIEWER, "price", embed=OFF)["results"]
+        found.append(len(hits))
+        for hit in hits:
+            if hit["passage"]["text"] != f"price {hit['revision'] - 1}":
+                wrong.append(hit)
 
     reader = threading.Thread(target=read)
     reader.start()
@@ -410,4 +418,5 @@ def test_a_search_during_a_publication_sees_one_version(database) -> None:
         _publish(database, base, {"card_id": card_id, "description": f"price {number}"})
     stop.set()
     reader.join()
-    assert wrong == []
+    assert (failed, wrong) == ([], [])
+    assert found and set(found) == {1}

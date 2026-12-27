@@ -33342,9 +33342,6 @@ msgstr "Visos bazės"
 msgid "react.knowledge.all_types"
 msgstr "Visi tipai"
 
-msgid "react.knowledge.already_used"
-msgstr "Jau naudojama: {items}"
-
 msgid "react.knowledge.answer_filters"
 msgstr "Šio atsakymo filtrai:"
 
@@ -33512,9 +33509,6 @@ msgstr "Kategorijos"
 
 msgid "react.knowledge.category"
 msgstr "Kategorija"
-
-msgid "react.knowledge.category_helper"
-msgstr "Atskirkite kableliais. Pasvirasis brūkšnys reiškia subkategoriją: Kelionės / Italija."
 
 msgid "react.knowledge.change_absent"
 msgstr "Nėra aplanke"
@@ -33727,7 +33721,7 @@ msgid "react.knowledge.delete_type"
 msgstr "Ištrinti tipą"
 
 msgid "react.knowledge.delete_type_consequence"
-msgstr "Dabar šio tipo neturi nė viena kortelė. Jo laukai ir sąrašo nustatymai bus ištrinti."
+msgstr "Dabar nė viena paskelbta kortelė neturi šio tipo. Ištrinami jo laukai ir sąrašo nustatymai."
 
 msgid "react.knowledge.delete_type_named"
 msgstr "Ištrinti tipą „{name}“"
@@ -33973,7 +33967,7 @@ msgid "react.knowledge.error_type_does_not_fit"
 msgstr "Kai kurios reikšmės netinka šio tipo laukams. Pridėkite naują tipą arba pataisykite korteles."
 
 msgid "react.knowledge.error_type_in_use"
-msgstr "Šį tipą dar turi kortelės. Pirma suteikite joms kitą tipą."
+msgstr "Kortelės vis dar turi šį tipą. Pirmiausia priskirkite joms kitą tipą. Jos gali būti nepaskelbtos arba laukti juodraštyje."
 
 msgid "react.knowledge.error_unknown"
 msgstr "Įvyko klaida. Bandykite dar kartą."
@@ -35388,9 +35382,6 @@ msgstr "Žyma"
 msgid "react.knowledge.tags"
 msgstr "Žymos"
 
-msgid "react.knowledge.tags_helper"
-msgstr "Atskirkite kableliais."
-
 msgid "react.knowledge.taxonomies"
 msgstr "Taksonomijos"
 
@@ -35401,7 +35392,7 @@ msgid "react.knowledge.taxonomy_applies"
 msgstr "Šios taksonomijos objektų tipai: {types}"
 
 msgid "react.knowledge.taxonomy_changed"
-msgstr "Taksonomija pakeista. Prieš įrašydami atnaujinkite puslapį."
+msgstr "Tuo metu kažkas pakeitė šios bazės taksonomijas. Įkelta dabartinė jų būsena: patikrinkite savo pakeitimą ir įrašykite dar kartą."
 
 msgid "react.knowledge.taxonomy_hint"
 msgstr "Atverkite taksonomiją, kad tvarkytumėte kategorijas arba žymas. Kiekviena žinių bazė turi vieną bendrą žymų sąrašą."
@@ -35876,3 +35867,12 @@ msgstr "Atverti taksonomijas naujame skirtuke"
 
 msgid "react.knowledge.type_trees"
 msgstr "Iš šių taksonomijų žmonės renkasi kategorijas kurdami ar redaguodami šio tipo kortelę."
+
+msgid "react.knowledge.limit_tree_detail"
+msgstr "Kiti tipai ir kortelės be tipo nebegalės rinktis šios taksonomijos kategorijų."
+
+msgid "react.knowledge.nothing_yet"
+msgstr "Čia dar nieko nėra"
+
+msgid "react.knowledge.terms_by_admin"
+msgstr "Žymas ir kategorijas prideda administratorius."

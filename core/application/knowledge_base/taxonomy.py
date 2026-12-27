@@ -3,23 +3,22 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from copy import deepcopy
 from typing import Any, Never
 
 from core.application.knowledge_base.access import Action, authorize
 from core.application.knowledge_base.bases import actor_of, base_access, open_base
+from core.application.knowledge_base.labels import LIMIT, SEPARATOR, initial, renamed
 from core.application.knowledge_base.models import (
     MAX_LABEL,
     FieldError,
     conflict,
     validation_failed,
 )
+from core.application.knowledge_base.publication import rename_labels
 from core.application.knowledge_base.storage import KnowledgeStorage, Row, StorageSession
 from core.application.management.scope import ScopeContext
-
-SEPARATOR = " / "
-LIMIT = 2000
 
 
 def _invalid(message: str) -> Never:
@@ -33,43 +32,6 @@ def _name(raw: str) -> str:
     if not name or len(name) > MAX_LABEL or "\x00" in name:
         _invalid(f"Use a name of 1 to {MAX_LABEL} characters")
     return name
-
-
-def initial(base: Row, categories: Sequence[Row], tags: Sequence[Row]) -> dict[str, Any]:
-    """Offer existing labels until an administrator explicitly assigns them."""
-    configured = base.get("taxonomy_jsonb") or {}
-    terms = [*base.get("starting_categories", []), *sorted(item["name"] for item in categories)]
-    unique = list({name.casefold(): name for name in terms}.values())
-    defaults = {
-        "revision": 0,
-        "groups": [{"id": "default", "name": "", "type_ids": [], "terms": unique}],
-        "tags": sorted({item["name"] for item in tags}),
-    }
-    result = {**defaults, **configured}
-    if not configured.get("tags_managed"):
-        result["tags"] = defaults["tags"]
-    if not configured.get("categories_managed"):
-        result["groups"] = defaults["groups"]
-    return result
-
-
-def label_problems(base: Row, type_id: str | None, content: Mapping[str, Any]) -> list[FieldError]:
-    data = base.get("taxonomy_jsonb") or {}
-    errors = []
-    if data.get("categories_managed"):
-        allowed = {
-            term
-            for group in data["groups"]
-            if not group["type_ids"] or type_id in group["type_ids"]
-            for term in group["terms"]
-        }
-        if any(value not in allowed for value in content.get("categories") or ()):
-            errors.append(
-                FieldError("categories", "unknown_category", "Choose categories of this type")
-            )
-    if data.get("tags_managed") and not set(content.get("tags") or ()).issubset(data["tags"]):
-        errors.append(FieldError("tags", "unknown_tag", "Choose tags of this knowledge base"))
-    return errors
 
 
 def _group(data: dict[str, Any], group_id: str) -> dict[str, Any]:
@@ -94,17 +56,6 @@ def _settings(
         group = {"id": str(uuid.uuid4()), "terms": []}
         data["groups"].append(group)
     group.update(name=name, type_ids=list(dict.fromkeys(type_ids)))
-
-
-def renamed(value: str, old: str, new: str, tree: bool) -> str:
-    if value.casefold() == old.casefold():
-        return new
-    if tree:
-        parts = value.split(SEPARATOR)
-        depth = len(old.split(SEPARATOR))
-        if SEPARATOR.join(parts[:depth]).casefold() == old.casefold():
-            return SEPARATOR.join([new, *parts[depth:]])
-    return value
 
 
 def _term(data: dict[str, Any], group_id: str, old: str, name: str, tree: bool) -> str:
@@ -248,8 +199,6 @@ def change_taxonomy(
     target_group_id: str = "",
 ) -> dict[str, Any]:
     """Merge a single edit under the same lock as publication and type changes."""
-    from core.application.knowledge_base.publication import rename_labels
-
     with session() as storage:
         base, _ = open_base(storage, scope, base_id, Action.CHANGE_CONTENT, lock=True)
         authorize(scope, base_access(base), Action.READ)

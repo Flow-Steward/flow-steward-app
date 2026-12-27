@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import psycopg
@@ -24,6 +26,7 @@ from core.application.knowledge_base.queries import (
     list_records,
     list_structures,
 )
+from core.application.knowledge_base.removal import archive_base
 from core.application.knowledge_base.search import search
 from core.application.knowledge_base.semantic import QueryVector, SemanticState, index_pending
 from core.application.knowledge_base.types import create_type, delete_type, update_type
@@ -664,3 +667,115 @@ def test_first_type_and_taxonomy_are_saved_together_from_both_editors(database):
     assert _publish(database, base, {"entity_type": "Tour", "categories": ["Local"]})
     with pytest.raises(ServiceValidationError):
         _publish(database, base, {"entity_type": "Service", "categories": ["Local"]})
+
+
+def test_two_taxonomy_edits_at_once_do_not_lose_one(database):
+    base = _base(database)
+    start = threading.Barrier(2)
+
+    def add(name: str) -> str:
+        start.wait(timeout=30)
+        try:
+            taxonomy.change_taxonomy(
+                database.session, ADMIN, base, revision=0, kind="tag", name=name
+            )
+        except ServiceConflictError as error:
+            return str(error.payload["code"])
+        return "saved"
+
+    with ThreadPoolExecutor(2) as pool:
+        results = sorted(pool.map(add, ("Summer", "Winter")))
+    assert results == ["knowledge_taxonomy_changed", "saved"]
+    assert len(describe_base(database.session, ADMIN, base)["taxonomy"]["tags"]) == 1
+
+
+def test_a_returned_draft_protects_its_category(database):
+    base = _base(database)
+    taxonomy.change_taxonomy(
+        database.session,
+        ADMIN,
+        base,
+        revision=0,
+        kind="category",
+        group_id="default",
+        name="Tools",
+    )
+    waiting = draft_saving.save_draft(
+        database.session,
+        OPERATOR,
+        base,
+        [{"title": "Drill", "description": "Text", "categories": ["Tools"]}],
+    ).draft_id
+    drafts.submit_draft(database.session, OPERATOR, base, waiting, expected_revision=1)
+    drafts.return_draft(
+        database.session, ADMIN, base, waiting, comment="Which one?", expected_revision=1
+    )
+    with pytest.raises(ServiceConflictError) as refused:
+        taxonomy.change_taxonomy(
+            database.session,
+            ADMIN,
+            base,
+            revision=1,
+            kind="category",
+            group_id="default",
+            name="Tools",
+            operation="delete",
+        )
+    assert refused.value.payload["code"] == "knowledge_taxonomy_in_use"
+
+
+def test_a_changed_type_keeps_the_passage_size_of_the_base(database):
+    base = _base(database, passage_chars=300, context_chars=300)
+    kind = create_type(
+        database.session,
+        ADMIN,
+        base,
+        {"name": "Tour", "fields": [{"label": "City", "kind": "text"}]},
+    )
+    text = "\n\n".join(f"{word} " * 36 for word in ("spring", "venice", "summer"))
+    _publish(database, base, {"description": text, "entity_type": "Tour", "fields": {"city": "X"}})
+    count = "SELECT count(*), max(length(body)) FROM knowledge_passages"
+    [before] = database.query(count)
+    fields = [{**kind["fields"][0], "label": "Town"}]
+    changed = {"revision": kind["revision"], "name": "Tour", "fields": fields}
+    update_type(database.session, ADMIN, base, kind["id"], changed)
+    assert database.query(count) == [before]
+    assert before[0] >= 3 and before[1] <= 300
+    assert database.query("SELECT count(*) FROM knowledge_passages WHERE body LIKE '%%Town%%'") != [
+        (0,)
+    ]
+
+
+def test_the_number_beside_the_menu_is_what_the_page_lists(database):
+    base, archived = _base(database), _base(database, name="Old")
+    [card] = _publish(database, base, {})
+    [old] = _publish(database, archived, {})
+    for message in ("Wrong price", "Wrong text"):
+        feedback.report_card(database.session, VIEWER, base, card, message)
+    feedback.report_card(database.session, VIEWER, archived, old, "Gone")
+    assistant = OPERATOR.model_copy(
+        update={
+            "auth_source": "pat",
+            "token_scopes": frozenset({"knowledge.read", "knowledge.draft"}),
+        }
+    )
+    # Somebody's own unfinished drafts are not the administrator's work yet.
+    for scope in (OPERATOR, assistant):
+        draft_saving.save_draft(database.session, scope, base, [{"title": "Unfinished"}])
+    sent = draft_saving.save_draft(database.session, OPERATOR, base, [{"title": "Sent"}]).draft_id
+    drafts.submit_draft(database.session, OPERATOR, base, sent, expected_revision=1)
+    archive_base(database.session, ADMIN, archived)
+
+    page = feedback.review(database.session, ADMIN)
+    assert [row["id"] for row in page["drafts"]] == [sent]
+    assert {row["card_id"] for row in page["reports"]} == {card} and len(page["reports"]) == 2
+    assert feedback.queue_counts(database.session, ADMIN)["review"] == 2
+
+    database.query("UPDATE knowledge_unanswered SET last_asked_at = now()")
+    database.query(
+        "INSERT INTO knowledge_unanswered(account_id, question_hash, question, last_asked_at) "
+        "VALUES (%s, 'a', 'New', now()), (%s, 'b', 'Old', now() - interval '40 days')",
+        (ACCOUNT, ACCOUNT),
+    )
+    assert feedback.queue_counts(database.session, ADMIN)["unanswered"] == 1
+    assert feedback.unanswered(database.session, ADMIN)["total"] == 1

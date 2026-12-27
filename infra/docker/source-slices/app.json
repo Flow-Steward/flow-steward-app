@@ -419,6 +419,7 @@
     "core/application/knowledge_base/following.py",
     "core/application/knowledge_base/imports.py",
     "core/application/knowledge_base/indexing.py",
+    "core/application/knowledge_base/labels.py",
     "core/application/knowledge_base/matching.py",
     "core/application/knowledge_base/models.py",
     "core/application/knowledge_base/narrowing.py",
