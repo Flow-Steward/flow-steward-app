@@ -24,18 +24,23 @@ def _payload_dict(payload: Any) -> dict[str, Any]:
     return {}
 
 
-def _workflow_run_payload(payload: Any) -> dict[str, Any] | None:
+def _workflow_run_model(payload: Any) -> WorkflowRunStateV1 | None:
     if payload is None:
         return None
     if isinstance(payload, WorkflowRunStateV1):
-        return payload.model_dump(mode="json")
+        return payload
     raw = _payload_dict(payload)
     if not raw:
         return None
     try:
-        return WorkflowRunStateV1.model_validate(raw).model_dump(mode="json")
+        return WorkflowRunStateV1.model_validate(raw)
     except ValidationError:
         return None
+
+
+def _workflow_run_payload(payload: Any) -> dict[str, Any] | None:
+    workflow_run = _workflow_run_model(payload)
+    return workflow_run.model_dump(mode="json") if workflow_run is not None else None
 
 
 def _payload_rows(payload: Any, key: str) -> list[dict[str, Any]]:

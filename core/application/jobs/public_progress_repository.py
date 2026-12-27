@@ -29,11 +29,14 @@ class PublicProgressRepository:
 
     def load(self, *, job_id: str) -> dict[str, Any] | None:
         with self.db.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur:
-            cur.execute("SELECT meta FROM jobs WHERE id = %s", (job_id,))
+            cur.execute(
+                "SELECT meta -> 'public_progress_v1' AS progress FROM jobs WHERE id = %s",
+                (job_id,),
+            )
             row = cur.fetchone()
         if not row:
             return None
-        return _object(_object(row).get("meta")).get("public_progress_v1")
+        return _object(row.get("progress")) or None
 
     def atomic_update(
         self,

@@ -309,8 +309,13 @@ class PublicWorkflowSnapshotQuery:
         *,
         approval_gate: dict[str, Any] | None = None,
         job_errors: list[dict[str, Any]] | None = None,
+        reconcile_history: bool = True,
     ) -> WorkflowRunStateV1:
         snapshot = self._current_snapshot(job)
+        # Older history pages don't carry the canvas trace or container aggregates.
+        # Catch up if the lifecycle moved since the previous page was read.
+        if not reconcile_history and snapshot.status == normalize_job_status(job.get("status")):
+            return snapshot
         evidence = self._committed_evidence(job, snapshot)
         snapshot = self._reconcile_trace(evidence, snapshot)
         snapshot = self._reconcile_lifecycle(job, snapshot, approval_gate, job_errors)
