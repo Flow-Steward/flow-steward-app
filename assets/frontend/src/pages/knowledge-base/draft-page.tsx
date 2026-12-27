@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 
@@ -69,7 +69,7 @@ function draftErrorText(error: unknown, t: I18nContextValue["t"]): string {
     : errorText(error, t);
 }
 
-function ReturnDialog({ draft, revision, onClose, onFailed, onReturned }: Readonly<{ draft: Draft; revision: number; onClose: () => void; onFailed: (error: unknown) => unknown; onReturned: () => Promise<void> }>) {
+function ReturnDialog({ draft, revision, onClose, onFailed, onReturned }: Readonly<{ draft: Draft; revision: number; onClose: () => void; onFailed: (error: unknown) => unknown; onReturned: () => void }>) {
   const { t } = useI18n();
   const [comment, setComment] = useState("");
   const send = useMutation({ mutationFn: () => returnDraft(draft.base_id, draft.id, revision, comment), onSuccess: onReturned, onError: onFailed });
@@ -121,10 +121,14 @@ export function KnowledgeDraftPage() {
     retry: false,
     gcTime: 0,
   });
-  const leave = async () => {
-    await navigate(basePath(baseId));
-    await queryClient.invalidateQueries({ queryKey: ["knowledge"] });
-  };
+  // The draft is gone, so what is typed in its form no longer keeps the person on the page.
+  // The form has to know this before the page changes.
+  const [finished, setFinished] = useState(false);
+  const leave = () => setFinished(true);
+  useEffect(() => {
+    if (!finished) return;
+    ignoreAsyncResult(Promise.resolve(navigate(basePath(baseId))).then(() => queryClient.invalidateQueries({ queryKey: ["knowledge"] })));
+  }, [baseId, finished, navigate, queryClient]);
   const draft = query.data?.pages[0];
   const revision = draft?.revision ?? 0;
   // The question stays with the reason, and the page behind it already shows the new state.
@@ -225,6 +229,7 @@ export function KnowledgeDraftPage() {
             cardId={card.card_id}
             conflict={card.conflict}
             draft={{ id: draft.id, revision: draft.revision }}
+            finished={finished}
             initial={toFormValues(card.content, editor.base, card.owner_user_id)}
             key={`${card.card_id}:${draft.revision}`}
             onSaved={async (action) => {

@@ -50,6 +50,7 @@ export function CardEditor({
   draft,
   partOfDraft = false,
   question,
+  finished = false,
   onSaved,
   onUnsaved,
 }: Readonly<{
@@ -64,6 +65,8 @@ export function CardEditor({
   partOfDraft?: boolean;
   /** The question without an answer that this card answers. */
   question?: NewCardState["question"];
+  /** The draft of this form was discarded or sent back, so there is nothing left to save. */
+  finished?: boolean;
   /** Tells the page whether the form has text that is not saved. */
   onUnsaved?: (unsaved: boolean) => void;
   /** Runs instead of opening the next page. */
@@ -84,7 +87,7 @@ export function CardEditor({
   const [newKey] = useState(() => `card-${randomKey().replaceAll("-", "").slice(0, 12)}`);
   const attempt = useRef({ card: "", key: "" });
   const unsent = useRef<DraftRef | null>(null);
-  const dirty = !next && JSON.stringify(values) !== JSON.stringify(initial);
+  const dirty = !next && !finished && JSON.stringify(values) !== JSON.stringify(initial);
   const guard = useWorkflowLeaveGuard(dirty, {
     title: t("react.knowledge.leave_title", "Leave without saving?"),
     body: t("react.knowledge.leave_body", "What you changed in this card will be lost."),

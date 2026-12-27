@@ -52,6 +52,28 @@ describe("work that arrived after the page was opened", () => {
     await waitFor(() => expect(sent("POST", "/b1/drafts/d1/discard")[2]).toEqual({ expected_revision: 2 }));
   });
 
+  it.each([
+    ["Discard draft", "Discard this draft?", "Discard draft", "discard"],
+    ["Return", "Return the draft to jonas", "Return", "return"],
+  ])("leaves the page after %s, also with text that was not saved", async (action, title, confirm, path) => {
+    const user = userEvent.setup();
+    let stored = draft(1, ["Parking"]);
+    serve({
+      "GET ": basesView(true),
+      "GET /b1": base,
+      "GET /b1/drafts/d1": () => stored,
+      [`POST /b1/drafts/d1/${path}`]: () => { stored = draft(2, []); return { status: "done" }; },
+    });
+    const router = open("/knowledge/b1/drafts/d1", "admin");
+    await user.type(await screen.findByLabelText(/^Title/), " in the yard");
+    await user.click(screen.getByRole("button", { name: action }));
+    const question = await screen.findByRole(path === "discard" ? "alertdialog" : "dialog", { name: title });
+    if (path === "return") await user.type(within(question).getByRole("textbox"), "Add the price");
+    await user.click(within(question).getByRole("button", { name: confirm }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/knowledge/b1"));
+    expect(screen.queryByText("Leave without saving?")).not.toBeInTheDocument();
+  });
+
   it("erases a card only as it was when the question was asked", async () => {
     const user = userEvent.setup();
     serve({
