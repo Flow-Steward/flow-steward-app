@@ -33654,6 +33654,9 @@ msgstr "Sukurti"
 msgid "react.knowledge.create_card"
 msgstr "Kurti kortelę"
 
+msgid "react.knowledge.create_select_type"
+msgstr "Sukurti ir pasirinkti"
+
 msgid "react.knowledge.current"
 msgstr "dabartinė"
 
@@ -34917,6 +34920,9 @@ msgstr "Skelbiama…"
 msgid "react.knowledge.question"
 msgstr "Klausimas"
 
+msgid "react.knowledge.quick_type_hint"
+msgstr "Sukurtas tipas liks šioje žinių bazėje, net jei atšauksite taksonomijos kūrimą. Laukus galėsite pridėti vėliau skiltyje „Objektų tipai“."
+
 msgid "react.knowledge.rebuild_hint"
 msgstr "Išsaugojus šios bazės indeksas bus sukurtas iš naujo. Jei įjungta semantinė paieška, pakeistos ištraukos bus siunčiamos vektorių paslaugos teikėjui."
 
@@ -35384,6 +35390,9 @@ msgstr "Prieš trindami pašalinkite šias kategorijas arba žymas iš paskelbt�
 
 msgid "react.knowledge.taxonomy_invalid"
 msgstr "Patikrinkite, ar pavadinimai nesikartoja, o pirminės kategorijos ir objektų tipai pasiekiami."
+
+msgid "react.knowledge.taxonomy_no_types"
+msgstr "Šioje žinių bazėje dar nėra objektų tipų. Išsaugokite taksonomiją visoms esamoms ir būsimoms kortelėms arba sukurkite tipą, kuriam ji bus taikoma."
 
 msgid "react.knowledge.taxonomy_scope"
 msgstr "Taikoma visoms esamoms ir būsimoms šios taksonomijos kategorijoms."

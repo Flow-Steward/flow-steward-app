@@ -33226,6 +33226,9 @@ msgstr "Create"
 msgid "react.knowledge.create_card"
 msgstr "Create card"
 
+msgid "react.knowledge.create_select_type"
+msgstr "Create and select"
+
 msgid "react.knowledge.current"
 msgstr "current"
 
@@ -34489,6 +34492,9 @@ msgstr "Publishing…"
 msgid "react.knowledge.question"
 msgstr "Question"
 
+msgid "react.knowledge.quick_type_hint"
+msgstr "Creating a type saves it in this knowledge base even if you cancel the taxonomy. You can add fields later in Entity types."
+
 msgid "react.knowledge.rebuild_hint"
 msgstr "Saving rebuilds this base’s index. If semantic search is on, changed passages are sent to the embedding provider."
 
@@ -34956,6 +34962,9 @@ msgstr "Remove these categories or tags from published cards and active drafts b
 
 msgid "react.knowledge.taxonomy_invalid"
 msgstr "Check for duplicate names, invalid parents or unavailable entity types."
+
+msgid "react.knowledge.taxonomy_no_types"
+msgstr "This knowledge base has no entity types yet. Save for all current and future cards, or create a type to limit this taxonomy."
 
 msgid "react.knowledge.taxonomy_scope"
 msgstr "Applies to all current and future categories in this taxonomy."

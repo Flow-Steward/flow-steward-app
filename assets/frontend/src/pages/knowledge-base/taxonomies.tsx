@@ -7,15 +7,56 @@ import { DsAlert, DsDialog, DsPageHeader, DsSelect, DsTable, MultiCombobox, Page
 import { Button } from "@/components/ui/button";
 import { useTableRows } from "@/pages/knowledge-base/table-rows";
 import { useI18n } from "@/lib/i18n/useI18n";
-import { changeTaxonomy, type ManagementBase, type Taxonomy, type TermChange } from "@/pages/knowledge-base/api";
+import { changeTaxonomy, createType, type CardType, type ManagementBase, type Taxonomy, type TermChange } from "@/pages/knowledge-base/api";
 import { IconButton } from "@/components/ui/icon-button";
 import { ConfirmActionDialog } from "@/components/shared/confirm-action-dialog";
-import { basePath, errorText } from "@/pages/knowledge-base/labels";
+import { basePath, errorText, fieldProblems } from "@/pages/knowledge-base/labels";
 
 import { TaxonomyEntries } from "@/pages/knowledge-base/taxonomy-entries";
 import { matchesName, useStructureTable } from "@/pages/knowledge-base/management-table";
 
 type Edit = TermChange & { revision: number };
+
+function CreateTaxonomyType({ base, onCancel, onCreated }: Readonly<{
+  base: ManagementBase;
+  onCancel: () => void;
+  onCreated: (type: CardType) => void;
+}>) {
+  const { t } = useI18n();
+  const client = useQueryClient();
+  const [name, setName] = useState("");
+  const create = useMutation({
+    mutationFn: () => createType(base.id, { name: name.trim(), fields: [], list: null }),
+    onSuccess: async type => {
+      await client.invalidateQueries({ queryKey: ["knowledge"] });
+      onCreated(type);
+    },
+  });
+  const problem = fieldProblems(create.error)[0];
+  const error = problem?.code === "duplicate" ? t("react.knowledge.problem_duplicate", "This name is already used.")
+    : problem?.message || errorText(create.error, t);
+  return <DsDialog open busy={create.isPending} onClose={onCancel} eyebrow={base.name}
+    title={t("react.knowledge.new_type", "New type")}
+    description={t("react.knowledge.quick_type_hint", "Creating a type saves it in this knowledge base even if you cancel the taxonomy. You can add fields later in Entity types.")}
+    footer={<>
+      <Button disabled={create.isPending} type="button" variant="secondary" onClick={onCancel}>{t("react.knowledge.cancel", "Cancel")}</Button>
+      <Button busy={create.isPending} busyLabel={t("react.knowledge.saving", "Saving…")} disabled={!name.trim()} form="knowledge-new-type" type="submit">
+        {t("react.knowledge.create_select_type", "Create and select")}
+      </Button>
+    </>}>
+    <form className="fs-dialog-form" id="knowledge-new-type" onSubmit={event => {
+      event.preventDefault();
+      if (name.trim() && !create.isPending) create.mutate();
+    }}>
+      <label className="fs-field">
+        <span className="fs-field-label">{t("react.knowledge.type_name", "Type name")}</span>
+        <input className="fs-input" maxLength={200} required value={name} disabled={create.isPending}
+          onChange={event => { setName(event.target.value); if (create.isError) create.reset(); }} />
+      </label>
+      {create.isError && <DsAlert title={error} tone="danger" />}
+    </form>
+  </DsDialog>;
+}
 
 function TermDialog({ base, edit, close, onCreated }: Readonly<{ base: ManagementBase; edit: Edit; close: () => void; onCreated: (id: string) => void }>) {
   const { t } = useI18n();
@@ -26,6 +67,8 @@ function TermDialog({ base, edit, close, onCreated }: Readonly<{ base: Managemen
   const [name, setName] = useState(parts.at(-1) ?? "");
   const [parent, setParent] = useState(parts.slice(0, -1).join(" / "));
   const [types, setTypes] = useState(edit.type_ids ?? []);
+  const [addingType, setAddingType] = useState(false);
+  const [availableTypes, setAvailableTypes] = useState(base.types);
   const [groupId, setGroupId] = useState(edit.group_id);
   const selectedGroup = base.taxonomy.groups.find((item) => item.id === groupId);
   const terms = selectedGroup?.terms ?? [];
@@ -49,6 +92,11 @@ function TermDialog({ base, edit, close, onCreated }: Readonly<{ base: Managemen
       if (created) onCreated(created.id);
     },
   });
+  if (addingType) return <CreateTaxonomyType base={base} onCancel={() => setAddingType(false)} onCreated={type => {
+    setAvailableTypes(current => [...current, type]);
+    setTypes(current => [...current, type.id]);
+    setAddingType(false);
+  }} />;
   const title = group ? edit.group_id ? t("react.knowledge.edit_taxonomy", "Edit taxonomy") : t("react.knowledge.new_taxonomy", "New taxonomy") : category ? t("react.knowledge.category", "Category") : t("react.knowledge.tag", "Tag");
   const all = t("react.knowledge.all_types", "All types");
   const removeTitle = group ? t("react.knowledge.delete_taxonomy", "Delete taxonomy")
@@ -68,7 +116,7 @@ function TermDialog({ base, edit, close, onCreated }: Readonly<{ base: Managemen
   const invalid = !name.trim() || (category && name.includes("/")) || (parent ? parent.length + 3 : 0) + name.trim().length > 200;
   return (
     <DsDialog
-      description={group && !edit.group_id ? t("react.knowledge.new_taxonomy_hint", "Name the category tree and choose the entity types that can use it. You can add categories after saving.") : ""}
+      description={group && !edit.group_id && availableTypes.length ? t("react.knowledge.new_taxonomy_hint", "Name the category tree and choose the entity types that can use it. You can add categories after saving.") : ""}
       eyebrow={category && !edit.old ? [base.name, selectedGroup?.name || t("react.knowledge.categories", "Categories")].join(" · ") : base.name}
       footer={<>
         {group && edit.group_id && <Button disabled={save.isPending} type="button" variant="ghost-danger" onClick={() => { save.reset(); setDeleting(true); }}><Trash2 aria-hidden="true" />{removeTitle}</Button>}
@@ -104,9 +152,17 @@ function TermDialog({ base, edit, close, onCreated }: Readonly<{ base: Managemen
         </div>}
         {group && <div className="fs-field">
           <span className="fs-field-label">{t("react.knowledge.types", "Entity types")}</span>
-          <span className="fs-field-helper">{t("react.knowledge.taxonomy_scope", "Applies to all current and future categories in this taxonomy.")}</span>
-          <MultiCombobox ariaLabel={t("react.knowledge.types", "Entity types")} onChange={setTypes} options={base.types.map((type) => ({ value: type.id, label: type.name }))} placeholder={all} selected={types} />
-          <span className="fs-field-helper">{t("react.knowledge.types_hint", "Leave empty for all types, including future types and cards without a type.")}</span>
+          {availableTypes.length ? <>
+            <span className="fs-field-helper">{t("react.knowledge.taxonomy_scope", "Applies to all current and future categories in this taxonomy.")}</span>
+            <MultiCombobox ariaLabel={t("react.knowledge.types", "Entity types")} onChange={setTypes}
+              options={availableTypes.map(type => ({ value: type.id, label: type.name }))} placeholder={all} selected={types} />
+            <span className="fs-field-helper">{t("react.knowledge.types_hint", "Leave empty for all types, including future types and cards without a type.")}</span>
+          </> : <span className="fs-field-helper">{t("react.knowledge.taxonomy_no_types", "This knowledge base has no entity types yet. Save for all current and future cards, or create a type to limit this taxonomy.")}</span>}
+          <div className="fs-knowledge-actions">
+            <Button disabled={save.isPending} onClick={() => setAddingType(true)} size="sm" type="button" variant="secondary">
+              <Plus aria-hidden="true" />{t("react.knowledge.new_type", "New type")}
+            </Button>
+          </div>
         </div>}
         {edit.old && <p className="fs-field-helper">{t("react.knowledge.rename_hint", "This updates the term on all current cards and drafts in this base. Earlier revisions keep the old name.")}</p>}
       </form>

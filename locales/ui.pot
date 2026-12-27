@@ -32173,6 +32173,9 @@ msgstr ""
 msgid "react.knowledge.create_card"
 msgstr ""
 
+msgid "react.knowledge.create_select_type"
+msgstr ""
+
 msgid "react.knowledge.current"
 msgstr ""
 
@@ -33436,6 +33439,9 @@ msgstr ""
 msgid "react.knowledge.question"
 msgstr ""
 
+msgid "react.knowledge.quick_type_hint"
+msgstr ""
+
 msgid "react.knowledge.rebuild_hint"
 msgstr ""
 
@@ -33902,6 +33908,9 @@ msgid "react.knowledge.taxonomy_in_use"
 msgstr ""
 
 msgid "react.knowledge.taxonomy_invalid"
+msgstr ""
+
+msgid "react.knowledge.taxonomy_no_types"
 msgstr ""
 
 msgid "react.knowledge.taxonomy_scope"

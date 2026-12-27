@@ -104,6 +104,53 @@ describe("card types", () => {
     expect(screen.getByRole("searchbox")).toHaveValue("TRAV");
   });
 
+  it("creates and selects a type in an empty base without losing the taxonomy draft", async () => {
+    const user = userEvent.setup();
+    const taxonomy = { revision: 2, groups: [], tags: [] };
+    const service = cardType("service-id", "Service", []);
+    serve({
+      "GET /structure": { bases: [{ ...base, taxonomy, types: [] }, { ...base, id: "b2", name: "Stock", taxonomy, types: [product] }] },
+      "POST /b1/types": service,
+      "PATCH /b1/taxonomy": taxonomy,
+    });
+    open("/knowledge/taxonomies", "admin");
+    await user.click(await screen.findByRole("button", { name: "New taxonomy" }));
+    await choose(user, "Knowledge base", "Services");
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Service categories");
+    expect(screen.getByText(/This knowledge base has no entity types yet/)).toBeVisible();
+    expect(screen.queryByRole("combobox", { name: "Entity types" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "New type" }));
+    await user.type(screen.getByRole("textbox", { name: "Type name" }), "Service");
+    await user.click(screen.getByRole("button", { name: "Create and select" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Remove Service" })).toBeVisible());
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Service categories");
+    expect(sent("POST", "/b1/types")).toEqual([{ name: "Service", fields: [], list: null }]);
+    expect(sent("PATCH", "/b1/taxonomy")).toEqual([]);
+    await user.click(screen.getByRole("combobox", { name: "Entity types" }));
+    expect(screen.queryByRole("option", { name: "Product" })).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent("PATCH", "/b1/taxonomy")).toEqual([
+      { revision: 2, kind: "group", name: "Service categories", type_ids: ["service-id"] },
+    ]));
+  });
+
+  it("lets a taxonomy cover future types after cancelling type creation", async () => {
+    const user = userEvent.setup();
+    const taxonomy = { revision: 0, groups: [], tags: [] };
+    serve({ "GET /structure": { bases: [{ ...base, taxonomy, types: [] }] }, "PATCH /b1/taxonomy": taxonomy });
+    open("/knowledge/taxonomies", "admin");
+    await user.click(await screen.findByRole("button", { name: "New taxonomy" }));
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Shared");
+    await user.click(screen.getByRole("button", { name: "New type" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(sent("POST", "/b1/types")).toEqual([]);
+    await waitFor(() => expect(sent("PATCH", "/b1/taxonomy")).toEqual([
+      { revision: 0, kind: "group", name: "Shared", type_ids: [] },
+    ]));
+  });
+
   it("opens a newly created tree and adds its first category in the right group", async () => {
     const user = userEvent.setup();
     const first = { id: "default", name: "", terms: ["Other"], type_ids: [] };
