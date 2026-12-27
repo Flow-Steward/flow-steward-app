@@ -198,8 +198,9 @@ export function MultiCombobox({
     insideRefs: [rootRef],
     onDismiss: () => setOpen(false),
     maxHeightToken: "--fs-combobox-menu-max-height",
-    // The loading row adds or removes a row without changing the option count.
-    remeasureKey: `${filtered.length}:${loaderShown}`,
+    // The loading row adds or removes a row without changing the option count,
+    // and a chosen value can add a line to the field above.
+    remeasureKey: `${filtered.length}:${loaderShown}:${selected.length}`,
   });
   function toggle(value: string) {
     if (keepSearchVisible) { setQuery(""); setActiveIndex(-1); }
