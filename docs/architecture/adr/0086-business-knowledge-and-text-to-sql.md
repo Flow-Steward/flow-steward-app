@@ -88,6 +88,13 @@ disagrees with a company rule, the agent shows both and asks.
 Neither choice affects access, which section 2 decides, and an employee's question still
 searches every base open to them. Deleting a workspace, project or workflow keeps the cards.
 
+One account may keep the goods or rules of several clients, each in its own project. A search
+therefore accepts a project and then looks only in the bases of the company, of its workspace
+and of the project. A search that names neither a project nor bases, and finds cards of
+different workspaces or projects, says so and names them, and the assistant asks which one is
+meant instead of mixing them. While designing a workflow, an agent looks in the bases of other
+projects only after the user agrees. This narrows a question; it is not a lock between clients.
+
 ### 2. Who may read a base directly
 
 Roles are global (ADR 0066), so a role alone cannot separate a price list from an

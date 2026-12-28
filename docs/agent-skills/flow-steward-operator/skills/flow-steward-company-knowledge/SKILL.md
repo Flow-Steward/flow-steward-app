@@ -28,6 +28,12 @@ publishes.
    metal"), narrow it with `entity_type`, `category`, `tags` or `fields`; when that finds
    nothing, search again without them. A base the user named stays chosen with `base_ids`:
    when it has no answer, say so, and ask before you look in other bases.
+   - The question is about one project, client or shop: take its id from `project_list` and pass
+     `project_id`. That leaves the bases of the company, of the project's workspace and of the
+     project. It stays chosen in the same way.
+   - The answer carries the warning `different_places`: the cards come from the workspaces or
+     projects it names, such as two shops. When the user did not say which one is meant and the
+     answer would differ, name them and ask. Never mix the prices or rules of two clients.
 2. `knowledge_get(base_id, card_id)` for the whole card before you rely on it. Take a price
    or another exact value from `fields`.
 3. Answer in the user's language and give the link (`url`) of every card you used.

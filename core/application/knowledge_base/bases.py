@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from core.application.auth.principal import is_token_scoped_principal
@@ -142,28 +142,53 @@ def list_bases(
     only those that concern it: of the company, of its workspace and its own."""
     require_permission(scope, READ_PERMISSION)
     with session() as storage:
-        workspace_id = None
-        if project_id:
-            project = _known_place(storage, scope, BelongsTo.PROJECT, project_id)
-            workspace_id = project["workspace_id"]
         rows = storage.bases(
             str(scope.account_id),
             readable_audiences(scope),
             archived=archived and is_manager(scope),
         )
-    if project_id:
-        places = {
-            BelongsTo.COMPANY: None,
-            BelongsTo.WORKSPACE: workspace_id,
-            BelongsTo.PROJECT: project_id,
-        }
-        rows = [
-            row
-            for row in rows
-            if row["belongs_to"] == BelongsTo.COMPANY
-            or (row["place_id"] and row["place_id"] == places[BelongsTo(row["belongs_to"])])
-        ]
+        if project_id:
+            rows = bases_of_project(storage, scope, rows, project_id)
     return [base_view(row, scope) for row in rows]
+
+
+def bases_of_project(
+    storage: KnowledgeStorage, scope: ScopeContext, rows: Sequence[Row], project_id: str
+) -> list[Row]:
+    """Those of ``rows`` that concern the project: of the company, of its workspace and its
+    own. A project that does not exist is refused."""
+    project = _known_place(storage, scope, BelongsTo.PROJECT, project_id)
+    places = {BelongsTo.WORKSPACE: project["workspace_id"], BelongsTo.PROJECT: project_id}
+    return [
+        row
+        for row in rows
+        if row["belongs_to"] == BelongsTo.COMPANY
+        or (row["place_id"] and row["place_id"] == places[BelongsTo(row["belongs_to"])])
+    ]
+
+
+def different_places(
+    storage: KnowledgeStorage, scope: ScopeContext, rows: Sequence[Row]
+) -> list[dict[str, str]]:
+    """The workspaces and projects of ``rows`` when no single project has them all, such as
+    the shops of two clients; else nothing. What belongs to the company fits every project."""
+    kept = {
+        (BelongsTo(row["belongs_to"]), row["place_id"]): row["place_name"]
+        for row in rows
+        if row["belongs_to"] != BelongsTo.COMPANY and row["place_id"]
+    }
+    if len(kept) < 2:
+        return []
+    projects = {place_id for kind, place_id in kept if kind == BelongsTo.PROJECT}
+    workspaces = {place_id for kind, place_id in kept if kind == BelongsTo.WORKSPACE}
+    known = storage.places(str(scope.account_id))[BelongsTo.PROJECT.value]
+    workspaces |= {place["workspace_id"] for place in known if place["id"] in projects}
+    if len(projects) < 2 and len(workspaces) < 2:
+        return []
+    return [
+        {"belongs_to": kind.value, "id": place_id, "name": name}
+        for (kind, place_id), name in kept.items()
+    ]
 
 
 def get_base(session: StorageSession, scope: ScopeContext, base_id: str) -> dict[str, Any]:
@@ -388,7 +413,9 @@ __all__ = [
     "base_access",
     "base_view",
     "base_warnings",
+    "bases_of_project",
     "create_base",
+    "different_places",
     "get_base",
     "is_manager",
     "list_bases",

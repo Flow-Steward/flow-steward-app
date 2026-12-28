@@ -70,8 +70,10 @@ anything, also for a change to an existing workflow.
    it is built the way it is.
 3. `knowledge_search(query, base_ids)` in the general and system bases; several
    short searches work better than one long one. Without a match, search once
-   more without `base_ids`: the other bases may know. Read a card whole with
-   `knowledge_get(base_id, card_id)` before you apply it.
+   more with `project_id` instead of `base_ids`: the catalogues of the project may
+   know. The bases of other projects may belong to another client: say that this
+   project has no such rule, and look there only after the user's yes. Read a card
+   whole with `knowledge_get(base_id, card_id)` before you apply it.
 4. A rule of the workspace or project that differs from the company's does not
    silently replace it: show both with their links and ask which applies.
 5. Before you apply a rule, fix which company, shop or system it is for, and

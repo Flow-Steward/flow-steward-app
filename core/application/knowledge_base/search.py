@@ -17,7 +17,11 @@ from core.application.knowledge_base.access import (
     readable_audiences,
     require_permission,
 )
-from core.application.knowledge_base.bases import open_base
+from core.application.knowledge_base.bases import (
+    bases_of_project,
+    different_places,
+    open_base,
+)
 from core.application.knowledge_base.chunking import MAX_PASSAGE, card_passages
 from core.application.knowledge_base.context import CONTEXT_BUDGET, passage_with_neighbours
 from core.application.knowledge_base.file_sources import SourceFiles
@@ -73,6 +77,9 @@ _WARNINGS = {
     "Only words were searched",
     "semantic_unavailable": "The embedding provider did not answer. Only words were searched",
     "semantic_indexing": "Some published text is not indexed for search by meaning yet",
+    "different_places": "These cards come from bases of different workspaces or projects. When "
+    "the question does not say which one is meant and the answer would differ, ask the user, "
+    "then search again with project_id or base_ids",
 }
 
 QueryEmbedder = Callable[[str, str], QueryVector]
@@ -117,7 +124,9 @@ def beside_catalogue(
     return [*rest[:at], *kept, *rest[at:]]
 
 
-def _warnings(vector: QueryVector, waiting: bool) -> list[dict[str, str]]:
+def _warnings(
+    vector: QueryVector, waiting: bool, places: Sequence[Mapping[str, str]]
+) -> list[dict[str, Any]]:
     codes = []
     if vector.state is SemanticState.OFF:
         codes.append("semantic_off")
@@ -125,7 +134,11 @@ def _warnings(vector: QueryVector, waiting: bool) -> list[dict[str, str]]:
         codes.append("semantic_unavailable")
     elif waiting:
         codes.append("semantic_indexing")
-    return [{"code": code, "message": _WARNINGS[code]} for code in codes]
+    warnings: list[dict[str, Any]] = [{"code": code, "message": _WARNINGS[code]} for code in codes]
+    if places:
+        code = "different_places"
+        warnings.append({"code": code, "message": _WARNINGS[code], "places": list(places)})
+    return warnings
 
 
 def _linked(
@@ -153,6 +166,7 @@ def _find(
     storage: KnowledgeStorage,
     account_id: str,
     audiences: Collection[str],
+    bases: Sequence[Row],
     base_ids: Collection[str] | None,
     question: str,
     vector: QueryVector,
@@ -166,7 +180,7 @@ def _find(
     others: set[str] = set()
     waiting = False
     asked = query_words(question)
-    for catalogue, group in _groups(storage, account_id, audiences, base_ids).items():
+    for catalogue, group in _groups(bases, base_ids).items():
         where: dict[str, Any] = {
             "account_id": account_id,
             "audiences": audiences,
@@ -201,15 +215,10 @@ def _find(
     return lift(ranked, pointed), passage, waiting
 
 
-def _groups(
-    storage: KnowledgeStorage,
-    account_id: str,
-    audiences: Collection[str],
-    base_ids: Collection[str] | None,
-) -> dict[bool, list[str]]:
+def _groups(bases: Sequence[Row], base_ids: Collection[str] | None) -> dict[bool, list[str]]:
     """The bases to search: the catalogues under ``True``, all others under ``False``."""
     groups: dict[bool, list[str]] = {}
-    for base in storage.bases(account_id, audiences, archived=False):
+    for base in bases:
         if base_ids is None or base["id"] in base_ids:
             groups.setdefault(base["kind"] == BaseKind.CATALOGUE, []).append(base["id"])
     return groups
@@ -237,6 +246,23 @@ def _source_files(
     }
 
 
+def _in_project(
+    storage: KnowledgeStorage, scope: ScopeContext, project_id: str, named: Collection[str] | None
+) -> set[str]:
+    """The bases of the project to search. One that was named and concerns another project is
+    refused: an empty answer would look like nothing was written down."""
+    rows = storage.bases(str(scope.account_id), readable_audiences(scope), archived=False)
+    found = {row["id"] for row in bases_of_project(storage, scope, rows, project_id)}
+    if named is None:
+        return found
+    if not found.issuperset(named):
+        raise validation_failed(
+            [FieldError("base_ids", "other_project", "A named base does not concern the project")],
+            code="knowledge_query_invalid",
+        )
+    return set(named)
+
+
 def search(
     session: StorageSession,
     scope: ScopeContext,
@@ -244,13 +270,15 @@ def search(
     *,
     embed: QueryEmbedder,
     base_ids: Sequence[str] | None = None,
+    project_id: str = "",
     filters: Mapping[str, Any] | None = None,
     linked_to: Mapping[str, Any] | None = None,
     limit: int = DEFAULT_RESULTS,
     how: str = "search",
     no_workflow: bool = False,
 ) -> dict[str, Any]:
-    """Search every base open to the caller, or only the named ones. ``filters`` and
+    """Search every base open to the caller, or only the named ones, or those that concern a
+    project: of the company, of its workspace and its own. ``filters`` and
     ``linked_to`` are those of a list; only the cards they leave are searched.
     ``no_workflow`` puts the question among the unanswered ones whatever is found: it asks
     for figures no workflow gives."""
@@ -271,13 +299,16 @@ def search(
     with session() as storage:
         for base_id in base_ids or ():
             open_base(storage, scope, base_id, Action.READ)
+        if project_id:
+            named = _in_project(storage, scope, project_id, named)
         types = TypeSet(storage.readable_types(account_id, audiences, named))
         narrow, _type = parse_filter(filters or {}, types, today=today(), names=SEARCH_FILTERS)
         narrow, _start = narrow_to_linked(storage, scope, narrow, linked_to)
     vector = embed(account_id, text)
     with session() as storage:
+        bases = storage.bases(account_id, audiences, archived=False)
         ranked, passage, waiting = _find(
-            storage, account_id, audiences, named, text, vector, narrow
+            storage, account_id, audiences, bases, named, text, vector, narrow
         )
         order = [card_id for card_id, _signals in ranked[:size]]
         cards = storage.published_cards(account_id, audiences, order) if order else {}
@@ -288,6 +319,11 @@ def search(
             card_id: (cards[card_id]["base_id"], cards[card_id]["audience"]) for card_id in order
         }
         record_reads(storage, scope, shown, how)
+        # Whoever named the bases or the project has already said which one is meant.
+        places = []
+        if named is None:
+            hit = {base_id for base_id, _audience in shown.values()}
+            places = different_places(storage, scope, [b for b in bases if b["id"] in hit])
         # A narrowed question is asked again without filters, and only that one counts.
         # What a visitor of a website asks is not kept.
         if ((not order and not narrow) or no_workflow) and not isinstance(scope, SiteScope):
@@ -339,7 +375,7 @@ def search(
         "narrowed": bool(narrow),
         "results": results,
         "semantic_search": vector.state.value,
-        "warnings": _warnings(vector, waiting),
+        "warnings": _warnings(vector, waiting, places),
     }
 
 

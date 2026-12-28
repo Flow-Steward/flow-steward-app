@@ -9,7 +9,7 @@ Without them in `tools/list`, say that an administrator prepares the query.
 
 ## 1. Settle the meaning
 
-1. Company definitions: `knowledge_search` for every term in the request. What
+1. Company definitions: `knowledge_search` with the `project_id` for every term in the request. What
    is one arrival? Which bookings count? Whose country?
 2. The system: `knowledge_list(project_id=...)`, then the cards of the base with
    `kind: system` for the database: its tables, statuses and links. Its `system_card`

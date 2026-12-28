@@ -329,9 +329,29 @@ def test_places_and_workflows(database) -> None:
     of_project = list_bases(database.session, VIEWER, project_id=project)
     assert {row["id"] for row in of_project} == {base, shared}
 
-    [card] = _publish(database, base, {"title": "Why", "workflows": ["nightly"]})
+    [card] = _publish(database, base, {"title": "Refunds", "workflows": ["nightly"]})
     [about] = cards_about_workflow(database.session, VIEWER, "nightly")["cards"]
     assert (about["card_id"], about["base_id"]) == (card, base)
+    # Another client's project in the same account, with a card of the same name.
+    [(elsewhere,)] = database.query(
+        "INSERT INTO workspaces (account_id, workspace_key, display_name) "
+        "VALUES (%s, 'client-b', 'Client B') RETURNING id::text",
+        (ACCOUNT,),
+    )
+    [(other,)] = database.query(
+        "INSERT INTO projects (account_id, workspace_id, name) VALUES (%s, %s, 'Other') "
+        "RETURNING id::text",
+        (ACCOUNT, elsewhere),
+    )
+    theirs = _base(database, "Theirs", belongs_to="project", project_id=other)
+    _publish(database, theirs, {"title": "Refunds"})
+    off = lambda *_asked: QueryVector(SemanticState.OFF)  # noqa: E731
+    both = search(database.session, VIEWER, "refunds", embed=off)
+    assert {hit["base_id"] for hit in both["results"]} == {base, theirs}
+    [warning] = [w for w in both["warnings"] if w["code"] == "different_places"]
+    assert {place["name"] for place in warning["places"]} == {"CRM", "Other"}
+    one = search(database.session, VIEWER, "refunds", embed=off, project_id=project)
+    assert [hit["base_id"] for hit in one["results"]] == [base]
     database.query("UPDATE registry_workflows SET deleted_at = now()")
     assert get_card(database.session, VIEWER, base, card)["workflows"][0]["missing"]
 

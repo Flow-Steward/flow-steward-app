@@ -146,6 +146,7 @@ def _needs(tool: str, message: str) -> Exception:
 def knowledge_search(
     query: Annotated[str, Field(min_length=1, max_length=500)],
     base_ids: Annotated[list[str], Field(max_length=50)] | None = None,
+    project_id: _ID = "",
     entity_type: _FILTER = "",
     category: _FILTER = "",
     tags: _TAGS | None = None,
@@ -164,7 +165,9 @@ def knowledge_search(
     """Search the company's own prices, services, rules and terms, in any language.
 
     Use it before answering a question about the company. All knowledge bases open to the
-    user are searched; base_ids narrows them. query is the
+    user are searched; base_ids narrows them, and project_id of project_list leaves the
+    bases of the company, of that project's workspace and of the project. Pass it when the
+    question or the work is about one project, client or shop. query is the
     name of the thing alone, such as "core drill": words like price or per day bring other cards.
     When the type of thing or its category is clear
     from the question ("paint for metal" is a Product in "Paints / For metal"), name it:
@@ -173,8 +176,11 @@ def knowledge_search(
     linked_to searches only the cards linked to one card you know. Results name the cards
     they are linked to in relations: the answer may be there, such as a supplier.
     Only the cards that fit are searched; when a search narrowed by type, category, tags,
-    fields or links finds nothing, repeat it without those before you say so. A base the user
-    named stays: keep base_ids, say that it has no answer, and ask before you look in others.
+    fields or links finds nothing, repeat it without those before you say so. A base
+    or project the user named stays: keep it, say that it has no answer, and ask before you
+    look in others. The warning different_places means that the cards come from different
+    workspaces or projects, such as two shops: when the user did not say which one is meant
+    and the answer would differ, name them and ask instead of mixing them.
     Cite each fact with the card's url. When cards
     disagree (see relations and notices), or a department's rule differs from the company's,
     show both with their urls and ask which applies. Take exact values, such as a price, from
@@ -189,6 +195,7 @@ def knowledge_search(
         body={
             "query": query,
             "base_ids": base_ids or [],
+            "project_id": project_id,
             "entity_type": entity_type,
             "category": category,
             "tags": tags or [],

@@ -148,3 +148,91 @@ def test_a_card_about_a_workflow_is_found_by_it_and_outlives_it(world: World) ->
             world.session, OPERATOR, base, [{"title": "X", "workflows": ["nightly"]}]
         )
     assert refused.value.payload["errors"][0]["path"] == "cards[0].workflows[0]"
+
+
+def _two_shops(world: World) -> dict[str, str]:
+    """Two clients in one account, each with its goods, and the rules of the company."""
+    other = "20000000-0000-0000-0000-0000000000ff"
+    world.storage.t["places"]["project"].append(
+        {"id": other, "name": "Other shop", "workspace_id": None}
+    )
+    bases = {
+        "rules": _base(world, "Rules"),
+        "support": _base(world, "Support", belongs_to="workspace", workspace_id=WORKSPACE),
+        "shop": _base(world, "Shop goods", kind="catalogue", **IN_PROJECT),
+        "other": _base(
+            world, "Other goods", kind="catalogue", belongs_to="project", project_id=other
+        ),
+    }
+    for name, base in bases.items():
+        _publish(world, base, title=f"Paint of {name}")
+    return {**bases, "other_project": other}
+
+
+def _find(world: World, embed=OFF, **more) -> dict:
+    return search(world.session, VIEWER, "paint", embed=embed, **more)
+
+
+def _titles(found: dict) -> set[str]:
+    return {hit["title"].removeprefix("Paint of ") for hit in found["results"]}
+
+
+def test_a_search_in_a_project_leaves_out_the_other_client(world: World) -> None:
+    shops = _two_shops(world)
+    assert _titles(_find(world)) == {"rules", "support", "shop", "other"}
+    assert _titles(_find(world, project_id=PROJECT)) == {"rules", "support", "shop"}
+    assert _titles(_find(world, project_id=shops["other_project"])) == {"rules", "other"}
+    named = _find(world, project_id=PROJECT, base_ids=[shops["shop"]])
+    assert _titles(named) == {"shop"}
+
+
+def test_a_wrong_project_is_refused_before_the_provider_is_asked(world: World) -> None:
+    shops = _two_shops(world)
+    asked: list[str] = []
+
+    def embed(_account: str, text: str) -> QueryVector:
+        asked.append(text)
+        return QueryVector(SemanticState.OFF)
+
+    for wrong in (
+        {"project_id": "nothing"},
+        {"project_id": PROJECT, "base_ids": [shops["other"]]},
+    ):
+        with pytest.raises(ServiceValidationError):
+            _find(world, embed, **wrong)
+    assert asked == []
+
+
+def test_a_project_opens_no_closed_base(world: World) -> None:
+    closed = _base(world, "Costs", audience="administrators", **IN_PROJECT)
+    _publish(world, closed, title="Paint of costs")
+    assert _find(world, project_id=PROJECT)["results"] == []
+
+
+def test_cards_of_two_clients_come_with_a_warning_that_names_them(world: World) -> None:
+    shops = _two_shops(world)
+
+    def places(**more) -> set[str]:
+        return {
+            place["name"]
+            for warning in _find(world, **more)["warnings"]
+            if warning["code"] == "different_places"
+            for place in warning["places"]
+        }
+
+    assert places() == {"Support", "Shop", "Other shop"}
+    # Whoever chose the project or the bases has said which one is meant.
+    assert places(project_id=PROJECT) == set()
+    assert places(base_ids=[shops["shop"], shops["other"]]) == set()
+
+
+def test_a_project_and_its_own_workspace_are_one_place(world: World) -> None:
+    for name, place in (
+        ("rules", {}),
+        ("support", {"belongs_to": "workspace", "workspace_id": WORKSPACE}),
+        ("shop", IN_PROJECT),
+    ):
+        _publish(world, _base(world, name, **place), title=f"Paint of {name}")
+    found = _find(world)
+    assert _titles(found) == {"rules", "support", "shop"}
+    assert "different_places" not in {warning["code"] for warning in found["warnings"]}

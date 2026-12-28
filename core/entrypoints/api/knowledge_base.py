@@ -63,6 +63,8 @@ class LinkedToRequest(_Body):
 class SearchRequest(_Body):
     query: str = Field(max_length=2000)
     base_ids: list[str] = Field(default_factory=list, max_length=50)
+    #: Only the bases of the company, of the project's workspace and of the project.
+    project_id: str = Field(default="", max_length=200)
     #: The same filters as in a list; empty ones do not narrow.
     entity_type: str = Field(default="", max_length=200)
     category: str = Field(default="", max_length=200)
@@ -261,6 +263,7 @@ def create_api_knowledge_base_router(
             body.query,
             embed=semantic.query,
             base_ids=body.base_ids or None,
+            project_id=body.project_id,
             filters={
                 "entity_type": body.entity_type,
                 "category": body.category,

@@ -247,6 +247,7 @@ def test_filters_reach_the_search_and_the_list(app) -> None:
     body = app.requests[0]["json_body"]
     assert (body["entity_type"], body["category"]) == ("Product", "Paints / For metal")
     assert (body["tags"], body["fields"]) == (["outdoor"], {"price": "..20"})
+    assert body["project_id"] == ""
 
     fields = {"price": {"min": 0, "max": 20}, "matt": False, "colour": ["red", "grey"]}
     _data("knowledge_list", base_id=BASE, entity_type="Product", fields=fields, sort="-f.price")
@@ -258,6 +259,8 @@ def test_filters_reach_the_search_and_the_list(app) -> None:
     assert app.requests[2]["params"] == {"workflow_id": "nightly"}
     _data("knowledge_list", project_id="p1")
     assert app.requests[3]["params"] == {"project_id": "p1"}
+    _data("knowledge_search", query="paint", project_id="p1")
+    assert app.requests[4]["json_body"]["project_id"] == "p1"
 
 
 def test_cards_that_disagree_come_back_together_with_sources_and_links(app) -> None:
