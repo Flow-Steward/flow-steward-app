@@ -285,13 +285,22 @@ do not affect fields. A base may hold several types.
 
 **Taxonomies and search (2026-12-26).** Knowledge Base has its own navigation section.
 Managers can open Taxonomies, Entity types, Waiting for review and Unanswered questions
-directly. A category tree can be shared by several types in a base. Leaving its type
-selection empty includes all types, future types and untyped cards. One flat tag list
-serves every type in that base. A tag has no effect on another base.
+directly. One flat tag list serves every type in its base. A tag has no effect on another
+base.
+
+A base keeps each category tree, and an administrator gives it to types of any base (decided
+2026-12-28): both the form of a taxonomy and the form of a type offer everything there is. A
+tree serves the chosen types, every card of the base that keeps it, or every card of every
+base; the last two include future types and untyped cards. A reader of another base sees the
+categories its types were given, not the types of the base that keeps them. Renaming a
+category updates the cards of every base that uses this tree, in one transaction with the
+bases locked in one order, and leaves alone cards filed under a category of the same name
+from another tree. A category that cards of any of these bases use is not deleted. Archiving
+the base that keeps a tree takes the tree out of use elsewhere; cards keep their labels.
 
 Each base stores the vocabulary and its revision in `taxonomy_jsonb`. Cards keep their
 existing category paths and tag strings. A full category path identifies one category
-within the base. Before the first edit, the selectors draw on template categories and
+among the trees a base keeps. Before the first edit, the selectors draw on template categories and
 published labels. Managing categories or tags activates server validation for that list
 independently. Reassigning a tree changes the choices for subsequent writes. A card keeps
 the labels its published revision already has while its type stays the same; given another

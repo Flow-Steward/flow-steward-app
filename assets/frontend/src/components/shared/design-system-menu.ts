@@ -77,7 +77,9 @@ export function useAnchoredMenuPosition({
       const rect = anchor.getBoundingClientRect();
       const footer = anchor.closest(".fs-dialog")?.querySelector<HTMLElement>(".fs-dialog-footer")?.getBoundingClientRect();
       const scrollContent = scrollContentRef?.current;
-      const naturalHeight = menu.scrollHeight + (scrollContent ? scrollContent.scrollHeight - scrollContent.clientHeight : 0);
+      // scrollHeight leaves out the border, which max-height includes.
+      const borders = menu.offsetHeight - menu.clientHeight;
+      const naturalHeight = menu.scrollHeight + borders + (scrollContent ? scrollContent.scrollHeight - scrollContent.clientHeight : 0);
       const desiredHeight = Math.min(naturalHeight, configuredMaxHeight);
       const belowLimit = Math.min(footer?.top ?? window.innerHeight - viewportInset, window.innerHeight - viewportInset);
       const belowSpace = Math.max(0, belowLimit - rect.bottom - popupGap);

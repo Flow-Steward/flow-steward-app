@@ -176,7 +176,10 @@ class TaxonomyRequest(_Body):
     old: str = Field(default="", max_length=200)
     group_id: str = Field(default="", max_length=64)
     type_ids: list[str] = Field(default_factory=list, max_length=100)
+    #: Every card of this base; types of other bases can be named beside it.
     all_types: bool = Field(default=False, strict=True)
+    #: Every card of every base.
+    all_bases: bool = Field(default=False, strict=True)
 
 
 class WorkflowAccessRequest(_Body):

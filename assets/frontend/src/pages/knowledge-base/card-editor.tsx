@@ -78,7 +78,7 @@ export function CardEditor({
   const publisher = usePermissions().has("knowledge.publish");
   const [values, setValues] = useState(initial);
   // What the server keeps for this card now: its draft, or else what is published.
-  const savedType = initial.type_id;
+  const savedType = cardId || draft ? initial.type_id : "";
   const [seen, setSeen] = useState<Published>(published);
   const [conflicted, setConflicted] = useState(conflict);
   const [comparing, setComparing] = useState(conflict);
@@ -191,6 +191,9 @@ export function CardEditor({
   );
 }
 
+/** Where there is one type, a new card has it, so its fields and taxonomies are there at once. */
+const newCard = ({ types }: KnowledgeBaseDetail) => ({ ...EMPTY_CARD, type_id: types.length === 1 ? types[0].id : "" });
+
 /** A new card, or a correction of a published one. */
 export function KnowledgeCardEditorPage() {
   const { t } = useI18n();
@@ -229,7 +232,7 @@ export function KnowledgeCardEditorPage() {
       <CardEditor
         base={editor.base}
         cardId={cardId}
-        initial={toFormValues(current?.content ?? EMPTY_CARD, editor.base, history.data?.owner_user_id)}
+        initial={toFormValues(current?.content ?? newCard(editor.base), editor.base, history.data?.owner_user_id)}
         people={editor.people}
         published={current ? { revision: current.revision, content: current.content } : null}
         question={question}

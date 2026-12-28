@@ -75,7 +75,7 @@ describe("forms that are open", () => {
     await waitFor(() => expect(save).toBeEnabled());
     await user.click(save);
     await waitFor(() => expect(sent("PATCH", "/b1/types/t1")).toMatchObject([
-      { name: "Services", taxonomies: { revision: 4, ids: ["g2"] } },
+      { name: "Services", taxonomies: [{ base_id: "b1", revision: 4, ids: ["g2"] }] },
     ]));
   });
 
@@ -99,7 +99,7 @@ describe("forms that are open", () => {
     expect(screen.getByLabelText(/Type name/)).toHaveValue("Services");
     await user.click(screen.getByRole("button", { name: "Save type" }));
     await waitFor(() => expect(sent("PATCH", "/b1/types/t1")).toHaveLength(2));
-    expect(sent("PATCH", "/b1/types/t1")[1]).toMatchObject({ taxonomies: { revision: 5, ids: ["g1", "g2"] } });
+    expect(sent("PATCH", "/b1/types/t1")[1]).toMatchObject({ taxonomies: [{ base_id: "b1", revision: 5, ids: ["g1", "g2"] }] });
   });
 
   it("names the revision a type was opened with, so that a colleague's field is not lost", async () => {

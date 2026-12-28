@@ -30,7 +30,22 @@ class KnowledgeStorage(Protocol):
     def bases(
         self, account_id: str, audiences: Collection[str], *, archived: bool
     ) -> list[Row]: ...
-    def uses_labels(self, base_id: str, key: str, terms: Collection[str]) -> bool:
+    def lock_bases(self, account_id: str, base_ids: Collection[str]) -> None:
+        """Lock several bases in one order, so that two such changes never wait for each other."""
+        ...
+
+    def type_in_taxonomy(self, account_id: str, type_id: str) -> bool:
+        """Whether a taxonomy of any active base names the type."""
+        ...
+
+    def uses_labels(
+        self,
+        base_id: str,
+        key: str,
+        terms: Collection[str],
+        *,
+        type_ids: Collection[str] | None = None,
+    ) -> bool:
         """Published cards or active drafts still reference a category or tag."""
 
     def structures(self, account_id: str, audiences: Collection[str]) -> list[Row]:

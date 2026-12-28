@@ -225,6 +225,7 @@ def knowledge_get(
     mean. A large base has more of them than are listed: more_categories and more_tags say how
     many are missing, so do not tell the user that such a category or tag does not exist. Read
     this before you fill, list or narrow cards. When taxonomy.categories_managed is true,
+    or groups are listed with shared (another base keeps them for these types),
     use exact paths from taxonomy.groups[].terms for groups whose type_ids contain the
     selected type ID or are empty (all types). When taxonomy.tags_managed is true, choose
     from taxonomy.tags, shared by every type in that base. In a card, relations are its links to other cards: direction
@@ -281,7 +282,12 @@ def _taxonomy_for_assistant(taxonomy: dict[str, Any]) -> dict[str, Any]:
         for name, managed in (("groups", "categories_managed"), ("tags", "tags_managed"))
         if not taxonomy.get(managed)
     }
-    return {key: value for key, value in taxonomy.items() if key not in hidden}
+    shown = {key: value for key, value in taxonomy.items() if key not in hidden}
+    if "groups" in hidden:
+        shared = [group for group in taxonomy.get("groups") or [] if group.get("shared")]
+        if shared:
+            shown["groups"] = shared
+    return shown
 
 
 def _system_for_assistant(system: dict[str, Any]) -> dict[str, Any]:

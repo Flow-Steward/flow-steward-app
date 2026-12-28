@@ -779,3 +779,89 @@ def test_the_number_beside_the_menu_is_what_the_page_lists(database):
     )
     assert feedback.queue_counts(database.session, ADMIN)["unanswered"] == 1
     assert feedback.unanswered(database.session, ADMIN)["total"] == 1
+
+
+def test_a_taxonomy_serves_types_of_several_bases(database):
+    session = database.session
+    shop, travel = _base(database), _base(database, "Travel")
+    service = create_type(session, ADMIN, shop, {"name": "Service"})["id"]
+    tour = create_type(session, ADMIN, travel, {"name": "Tour"})
+    create_type(session, ADMIN, travel, {"name": "Guide"})
+    edit = lambda base, revision, kind, name, **more: taxonomy.change_taxonomy(  # noqa: E731
+        session, ADMIN, base, revision=revision, kind=kind, name=name, **more
+    )
+    tree = edit(shop, 0, "group", "Work", type_ids=[service])["groups"][-1]["id"]
+    edit(shop, 1, "category", "Roofs", group_id=tree)
+    # The other base accepts only its own categories and those its types are given.
+    edit(travel, 0, "category", "Own", group_id="default")
+    choice = {"base_id": shop, "revision": 2, "ids": [tree]}
+    update_type(
+        session,
+        ADMIN,
+        travel,
+        tour["id"],
+        {"name": "Tour", "revision": tour["revision"], "taxonomies": [choice]},
+    )
+    seen = describe_base(session, VIEWER, travel)["taxonomy"]["groups"][-1]
+    assert (seen["name"], seen["type_ids"], seen["terms"]) == ("Work", [tour["id"]], ["Roofs"])
+    [card] = _publish(database, travel, {"entity_type": "Tour", "categories": ["Roofs"]})
+    with pytest.raises(ServiceValidationError):
+        _publish(database, travel, {"entity_type": "Guide", "categories": ["Roofs"]})
+    with pytest.raises(ServiceConflictError):
+        edit(shop, 3, "category", "Roofs", group_id=tree, operation="delete")
+    with pytest.raises(ServiceConflictError):
+        delete_type(session, ADMIN, travel, tour["id"])
+    edit(shop, 3, "category", "Covers", group_id=tree, old="Roofs")
+    assert get_card(session, ADMIN, travel, card)["categories"] == ["Covers"]
+    assert list_records(session, ADMIN, travel, filters={"category": "Covers"})["total"] == 1
+    edit(shop, 4, "group", "Work", group_id=tree, all_bases=True)
+    _publish(database, travel, {"entity_type": "Guide", "categories": ["Covers"]})
+    delete_type(session, ADMIN, travel, create_type(session, ADMIN, travel, {"name": "New"})["id"])
+    # An archived base takes its taxonomies out of use elsewhere; the cards keep their labels.
+    archive_base(session, ADMIN, shop)
+    groups = describe_base(session, ADMIN, travel)["taxonomy"]["groups"]
+    assert not any(group.get("shared") for group in groups)
+    assert get_card(session, ADMIN, travel, card)["categories"] == ["Covers"]
+
+
+def test_changes_from_two_bases_at_once_wait_for_each_other(database):
+    """One renames a category that both bases use, the other saves a type of the second base."""
+    session = database.session
+    shop, travel = _base(database), _base(database, "Travel")
+    tour = create_type(session, ADMIN, travel, {"name": "Tour"})
+    tree = taxonomy.change_taxonomy(
+        session, ADMIN, shop, revision=0, kind="group", name="Work", type_ids=[tour["id"]]
+    )["groups"][-1]["id"]
+    taxonomy.change_taxonomy(
+        session, ADMIN, shop, revision=1, kind="category", name="A0", group_id=tree
+    )
+    start = threading.Barrier(2)
+
+    def rename(turn: int) -> None:
+        taxonomy.change_taxonomy(
+            session,
+            ADMIN,
+            shop,
+            revision=turn + 2,
+            kind="category",
+            name=f"A{turn + 1}",
+            old=f"A{turn}",
+            group_id=tree,
+        )
+
+    def save(turn: int) -> None:
+        choice = {"base_id": shop, "revision": 0, "ids": [tree]}
+        raw = {"name": "Tour", "revision": tour["revision"], "taxonomies": [choice]}
+        with pytest.raises(ServiceConflictError):
+            update_type(session, ADMIN, travel, tour["id"], raw)
+
+    def repeat(change) -> None:
+        start.wait()
+        for turn in range(10):
+            change(turn)
+
+    with ThreadPoolExecutor(2) as pool:
+        for done in [pool.submit(repeat, change) for change in (rename, save)]:
+            done.result(timeout=30)
+    [kept] = [row for row in list_structures(session, ADMIN)["bases"] if row["id"] == shop]
+    assert kept["taxonomy"]["groups"][-1]["terms"] == ["A10"]

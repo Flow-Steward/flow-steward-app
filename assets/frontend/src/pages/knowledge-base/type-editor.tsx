@@ -18,14 +18,16 @@ import { ignoreAsyncResult } from "@/lib/utils/async";
 import {
   createType,
   fetchBase,
+  fetchManagementStructure,
   updateType,
   type CardType,
   type FieldKind,
   type FieldKindRules,
   type FieldProblem,
   type KnowledgeBaseDetail,
+  type TaxonomyChoice,
 } from "@/pages/knowledge-base/api";
-import { usedTrees } from "@/pages/knowledge-base/card-filters";
+import { allTaxonomies, isWholeBase, taxonomyName, usesTaxonomy, type KeptTaxonomy } from "@/pages/knowledge-base/taxonomy-scope";
 import { DeleteTypeAction } from "@/pages/knowledge-base/delete-type-action";
 import { basePath, errorCode, errorText, fieldKindLabel, fieldProblems, typesPath } from "@/pages/knowledge-base/labels";
 import {
@@ -316,29 +318,31 @@ function TypeEditor({ base, type }: Readonly<{ base: KnowledgeBaseDetail; type?:
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const nameId = useId();
-  // The taxonomies are read again when the person returns from the other tab, where this page
-  // sends them. The fields are not: a newer revision of the type is somebody else's change.
-  const trees = useQuery({
-    queryKey: ["knowledge", "base", base.id, "trees"], queryFn: () => fetchBase(base.id),
-    initialData: base, enabled: !base.read_only, refetchOnWindowFocus: "always", gcTime: 0,
+  // The taxonomies of every base are read again when the person returns from the other tab, where
+  // this page sends them. The fields are not: a newer revision of the type is somebody else's change.
+  const structure = useQuery({
+    queryKey: ["knowledge", "structure"], queryFn: fetchManagementStructure,
+    enabled: !base.read_only, refetchOnMount: "always", refetchOnWindowFocus: "always",
   });
   const [revision] = useState(type?.revision);
-  const taxonomy = trees.data.taxonomy;
-  const groups = usedTrees(taxonomy?.groups);
-  const assigned = groups.filter(group => type && group.type_ids.includes(type.id)).map(group => group.id);
+  const keyOf = ({ base: keeper, group }: KeptTaxonomy) => `${keeper.id}/${group.id}`;
+  const isOwn = (item: KeptTaxonomy) => item.base.id === base.id;
+  const writable = (structure.data?.bases ?? []).filter(item => !item.read_only);
+  const groups = allTaxonomies(writable).sort((a, b) => Number(isOwn(b)) - Number(isOwn(a)));
+  const assigned = groups.filter(({ group }) => type && group.type_ids.includes(type.id)).map(keyOf);
   const [initial] = useState((): TypeDraft & { trees: Record<string, boolean> } => ({ ...toTypeDraft(type), trees: {} }));
   const [draft, setDraft] = useState(initial);
   // Only what the person changed is kept, on top of what the taxonomies say now.
-  const taxonomyIds = groups.map(group => group.id).filter(id => draft.trees[id] ?? assigned.includes(id));
+  const taxonomyIds = groups.map(keyOf).filter(id => draft.trees[id] ?? assigned.includes(id));
   const selectTrees = (ids: string[]) => set({
-    trees: Object.fromEntries(groups.filter(({ id }) => ids.includes(id) !== assigned.includes(id)).map(({ id }) => [id, ids.includes(id)])),
+    trees: Object.fromEntries(groups.map(keyOf).filter(id => ids.includes(id) !== assigned.includes(id)).map(id => [id, ids.includes(id)])),
   });
   const taxonomiesPath = basePath(base.id) + "/taxonomies";
   const [confirmScope, setConfirmScope] = useState(false);
-  const labelOf = (group: { name: string }) => group.name || t("react.knowledge.categories", "Categories");
-  const shared = groups.filter(group => !group.type_ids.length);
-  const restricting = shared.filter(group => taxonomyIds.includes(group.id));
-  const orphaned = groups.filter(group => group.type_ids.length === 1 && group.type_ids[0] === type?.id && !taxonomyIds.includes(group.id));
+  const labelOf = ({ group }: KeptTaxonomy) => taxonomyName(group, t);
+  const shared = groups.filter(item => usesTaxonomy(item, base.id));
+  const restricting = shared.filter(item => taxonomyIds.includes(keyOf(item)));
+  const orphaned = groups.filter(item => !isWholeBase(item.group) && item.group.type_ids.length === 1 && item.group.type_ids[0] === type?.id && !taxonomyIds.includes(keyOf(item)));
   const [done, setDone] = useState(false);
   const rules: Rules = new Map((base.field_kinds ?? []).map((item) => [item.kind, item]));
   const set = (patch: Partial<typeof initial>) => setDraft((current) => ({ ...current, ...patch }));
@@ -357,15 +361,22 @@ function TypeEditor({ base, type }: Readonly<{ base: KnowledgeBaseDetail; type?:
   const save = useMutation({
     mutationFn: (confirmed: boolean) => {
       const values = toTypeInput(draft, revision);
-      if (taxonomy && JSON.stringify(taxonomyIds) !== JSON.stringify(assigned)) {
-        values.taxonomies = { revision: taxonomy.revision, ids: taxonomyIds };
-        if (restricting.length) values.taxonomies.restrict_ids = restricting.map(group => group.id);
-      }
+      const changes = writable.flatMap((keeper): TaxonomyChoice[] => {
+        const kept = groups.filter(item => item.base.id === keeper.id);
+        if (kept.every(item => taxonomyIds.includes(keyOf(item)) === assigned.includes(keyOf(item)))) return [];
+        const limited = restricting.filter(item => item.base.id === keeper.id).map(item => item.group.id);
+        return [{
+          base_id: keeper.id, revision: keeper.taxonomy.revision,
+          ids: kept.filter(item => taxonomyIds.includes(keyOf(item))).map(item => item.group.id),
+          ...(limited.length ? { restrict_ids: limited } : {}),
+        }];
+      });
+      if (changes.length) values.taxonomies = changes;
       return type ? updateType(base.id, type.id, confirmed ? { ...values, confirmed } : values) : createType(base.id, values);
     },
     onSuccess: finish,
     onError: (error) => {
-      if (errorCode(error) === "knowledge_taxonomy_changed") ignoreAsyncResult(trees.refetch());
+      if (errorCode(error) === "knowledge_taxonomy_changed") ignoreAsyncResult(structure.refetch());
     },
   });
   const problems = save.isError ? fieldProblems(save.error) : [];
@@ -387,25 +398,30 @@ function TypeEditor({ base, type }: Readonly<{ base: KnowledgeBaseDetail; type?:
         </div>
       </Section>
       {!base.read_only && <Section detail={t("react.knowledge.type_trees", "People choose categories from these taxonomies when they create or edit a card of this type.")} title={t("react.knowledge.taxonomies", "Taxonomies")}>
-        {groups.length ? <div className="fs-field">
+        {structure.isError && <DsAlert title={errorText(structure.error, t)} tone="danger" />}
+        {structure.isPending || groups.length ? <div className="fs-field">
           <MultiCombobox keepSearchVisible ariaLabel={t("react.knowledge.taxonomies", "Taxonomies")}
             placeholder={t("react.knowledge.choose_trees", "Select taxonomies")}
+            loading={structure.isPending} loadingLabel={t("react.knowledge.loading_taxonomies", "Loading taxonomies…")}
             selected={taxonomyIds} onChange={selectTrees} disabled={save.isPending}
-            options={groups.map(group => ({
-              value: group.id, label: labelOf(group),
-              description: group.type_ids.length ? undefined : t("react.knowledge.all_types", "All types"),
+            options={groups.map(item => ({
+              value: keyOf(item), label: labelOf(item),
+              description: [
+                isOwn(item) ? "" : item.base.name,
+                shared.includes(item) ? t("react.knowledge.all_types", "All types") : "",
+              ].filter(Boolean).join(" · ") || undefined,
             }))} />
           {shared.length > 0 && <span className="fs-field-helper">
             {t("react.knowledge.shared_trees", "Already available to all types: {names}. Select a shared taxonomy only to limit it to this type.", { names: shared.map(labelOf).join(", ") })}
           </span>}
-          {orphaned.map(group => <div key={group.id} className="fs-field-helper error">
-            {t("react.knowledge.last_tree_type", "This is the only type assigned to {name}. Restore the selection or change the assignment in Taxonomies.", { name: labelOf(group) })}{" "}
-            <Link className="fs-link" target="_blank" rel="noopener" to={taxonomiesPath + "?" + new URLSearchParams({ base: base.id, taxonomy: group.id })}>
+          {orphaned.map(item => <div key={keyOf(item)} className="fs-field-helper error">
+            {t("react.knowledge.last_tree_type", "This is the only type assigned to {name}. Restore the selection or change the assignment in Taxonomies.", { name: labelOf(item) })}{" "}
+            <Link className="fs-link" target="_blank" rel="noopener" to={basePath(item.base.id) + "/taxonomies?" + new URLSearchParams({ base: item.base.id, taxonomy: item.group.id })}>
               {t("react.knowledge.assign_types", "Assign entity types")}
             </Link>
           </div>)}
         </div> : <div className="fs-field">
-          <span className="fs-field-helper">{t("react.knowledge.no_trees", "This knowledge base has no taxonomies yet. Create one, then come back to this page and select it here.")}</span>
+          <span className="fs-field-helper">{t("react.knowledge.no_taxonomies", "There are no taxonomies yet. Create one, then come back to this page and select it here.")}</span>
           <Link className="fs-link" target="_blank" rel="noopener" to={taxonomiesPath}>{t("react.knowledge.open_trees", "Open Taxonomies in a new tab")}</Link>
         </div>}
       </Section>}
@@ -444,7 +460,7 @@ function TypeEditor({ base, type }: Readonly<{ base: KnowledgeBaseDetail; type?:
       {save.isError && !asks ? <DsAlert title={errorText(save.error, t)} tone="danger" /> : null}
       <div className="fs-knowledge-actions">
         <Button busy={save.isPending} busyLabel={saving} disabled={!draft.name.trim() || Boolean(orphaned.length)} onClick={() => restricting.length ? setConfirmScope(true) : save.mutate(false)} type="button">{t("react.knowledge.save_type", "Save type")}</Button>
-        {type && !base.read_only && <DeleteTypeAction base={base} disabled={save.isPending} onDeleted={() => setDone(true)} type={type} />}
+        {type && !base.read_only && <DeleteTypeAction base={base} linked={assigned.length > 0} disabled={save.isPending} onDeleted={() => setDone(true)} type={type} />}
       </div>
       <ConfirmActionDialog
         open={confirmScope}
@@ -458,7 +474,7 @@ function TypeEditor({ base, type }: Readonly<{ base: KnowledgeBaseDetail; type?:
         pending={save.isPending}
         onCancel={() => setConfirmScope(false)}
         onConfirm={() => { setConfirmScope(false); save.mutate(false); }}>
-        <ul>{restricting.map(group => <li key={group.id}>{labelOf(group)}</li>)}</ul>
+        <ul>{restricting.map(item => <li key={keyOf(item)}>{labelOf(item)}</li>)}</ul>
       </ConfirmActionDialog>
       <ConfirmActionDialog
         confirmLabel={t("react.knowledge.hide_values", "Hide the values")}

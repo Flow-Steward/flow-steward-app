@@ -29,6 +29,20 @@ _BASE_COLUMNS = """
          WHERE c.base_id = b.id AND r.standard_jsonb -> 'manifest' IS NOT NULL
          ORDER BY c.id LIMIT 1) END AS system_card
 """
+#: The taxonomies that other bases share with the types of this one, or with every base.
+_SHARED_GROUPS = """
+    COALESCE((
+        SELECT jsonb_agg(shared.item || jsonb_build_object('base_id', o.id::text, 'base_name', o.name)
+                         ORDER BY lower(o.name), o.id, shared.place)
+          FROM knowledge_bases o
+         CROSS JOIN LATERAL jsonb_array_elements(o.taxonomy_jsonb -> 'groups')
+               WITH ORDINALITY AS shared(item, place)
+         WHERE o.account_id = b.account_id AND o.id <> b.id AND o.status = 'active'
+           AND (shared.item -> 'all_bases' = 'true'::jsonb
+                OR shared.item -> 'type_ids' ?| ARRAY(
+                    SELECT t.id::text FROM knowledge_types t WHERE t.base_id = b.id))
+    ), '[]'::jsonb) AS shared_groups
+"""
 #: A workspace or project in the trash counts as deleted: the administrator chooses again.
 _BASE_FROM = """
     FROM knowledge_bases b
@@ -226,7 +240,7 @@ class CatalogStorage:
                 (base_id, account_id),
             )
         row = self._one(
-            f"SELECT {_BASE_COLUMNS}, b.taxonomy_jsonb {_BASE_FROM} WHERE b.id = %s AND b.account_id = %s",  # nosec B608
+            f"SELECT {_BASE_COLUMNS}, b.taxonomy_jsonb, {_SHARED_GROUPS} {_BASE_FROM} WHERE b.id = %s AND b.account_id = %s",  # nosec B608
             (base_id, account_id),
         )
         return _with_owner_role(row) if row else None

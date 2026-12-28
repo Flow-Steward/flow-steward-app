@@ -12,14 +12,16 @@ import { deleteType, type CardType, type KnowledgeBaseDetail } from "@/pages/kno
 import { basePath, errorText } from "@/pages/knowledge-base/labels";
 
 type Props = {
-  base: Pick<KnowledgeBaseDetail, "name" | "id" | "taxonomy">;
+  base: Pick<KnowledgeBaseDetail, "name" | "id">;
+  /** A taxonomy names the type. */
+  linked: boolean;
   type: Pick<CardType, "id" | "name" | "card_count">;
   compact?: boolean;
   disabled?: boolean;
   onDeleted?: () => void;
 };
 
-export function DeleteTypeAction({ base, type, compact, disabled, onDeleted }: Readonly<Props>) {
+export function DeleteTypeAction({ base, type, linked, compact, disabled, onDeleted }: Readonly<Props>) {
   const { t } = useI18n();
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -31,7 +33,6 @@ export function DeleteTypeAction({ base, type, compact, disabled, onDeleted }: R
       await client.invalidateQueries({ queryKey: ["knowledge"] });
     },
   });
-  const linked = base.taxonomy?.groups.some(group => group.type_ids.includes(type.id));
   const label = t("react.knowledge.delete_type", "Delete type");
   const cancel = () => { setOpen(false); remove.reset(); };
   return <>

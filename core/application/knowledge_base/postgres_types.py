@@ -13,23 +13,49 @@ _TYPE_COLUMNS = "t.id::text, t.base_id::text, t.name, t.definition_jsonb, t.revi
 
 
 class TypeStorage(SearchStorage):
-    def uses_labels(self, base_id: str, key: str, terms: Collection[str]) -> bool:
+    def uses_labels(
+        self,
+        base_id: str,
+        key: str,
+        terms: Collection[str],
+        *,
+        type_ids: Collection[str] | None = None,
+    ) -> bool:
+        wanted = None if type_ids is None else sorted(type_ids)
         return (
             self._one(
                 """
             SELECT 1 FROM (
-                SELECT r.content_jsonb FROM knowledge_cards c
+                SELECT r.content_jsonb, r.type_id FROM knowledge_cards c
                   JOIN knowledge_card_revisions r ON r.card_id = c.id AND r.revision = c.published_revision
                  WHERE c.base_id = %s
                 UNION ALL
-                SELECT k.content_jsonb FROM knowledge_draft_cards k
+                SELECT k.content_jsonb, k.type_id FROM knowledge_draft_cards k
                   JOIN knowledge_drafts d ON d.id = k.draft_id
                  WHERE d.base_id = %s AND d.status IN ('open', 'submitted', 'returned')
             ) AS current_cards
             WHERE (content_jsonb -> %s::text) ?| %s::text[]
+              AND (%s::text[] IS NULL OR COALESCE(type_id::text, '') = ANY(%s::text[]))
             LIMIT 1
             """,
-                (base_id, base_id, key, list(terms)),
+                (base_id, base_id, key, list(terms), wanted, wanted),
+            )
+            is not None
+        )
+
+    def lock_bases(self, account_id: str, base_ids: Collection[str]) -> None:
+        self.cur.execute(
+            "SELECT 1 FROM knowledge_bases WHERE account_id = %s AND id = ANY(%s::uuid[]) "
+            "ORDER BY id FOR UPDATE",
+            (account_id, sorted(base_ids)),
+        )
+
+    def type_in_taxonomy(self, account_id: str, type_id: str) -> bool:
+        return (
+            self._one(
+                "SELECT 1 FROM knowledge_bases WHERE account_id = %s AND status = 'active' "
+                "AND taxonomy_jsonb -> 'groups' @> %s::jsonb LIMIT 1",
+                (account_id, as_json([{"type_ids": [type_id]}])),
             )
             is not None
         )

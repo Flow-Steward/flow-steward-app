@@ -170,7 +170,9 @@ class MemoryStorage:
 
     def base(self, account_id, base_id, *, lock=False):
         row = self.t["bases"].get(base_id)
-        return self._base_row(row) if row and row["account_id"] == account_id else None
+        if not row or row["account_id"] != account_id:
+            return None
+        return {**self._base_row(row), "shared_groups": self._shared_groups(row)}
 
     def bases(self, account_id, audiences, *, archived):
         return [
@@ -272,12 +274,39 @@ class MemoryStorage:
             for base in self.bases(account_id, audiences, archived=False)
         ]
 
-    def uses_labels(self, base_id, key, terms):
+    def lock_bases(self, account_id, base_ids):
+        pass
+
+    def type_in_taxonomy(self, account_id, type_id):
+        return any(
+            type_id in group["type_ids"]
+            for row in self.t["bases"].values()
+            if row["account_id"] == account_id and row["status"] == "active"
+            for group in (row.get("taxonomy_jsonb") or {}).get("groups", [])
+        )
+
+    def _shared_groups(self, base):
+        own = {t["id"] for t in self.t["types"].values() if t["base_id"] == base["id"]}
+        return [
+            {**copy.deepcopy(group), "base_id": row["id"], "base_name": row["name"]}
+            for row in sorted(self.t["bases"].values(), key=lambda row: row["name"].lower())
+            if row["account_id"] == base["account_id"]
+            and row["id"] != base["id"]
+            and row["status"] == "active"
+            for group in (row.get("taxonomy_jsonb") or {}).get("groups", [])
+            if group.get("all_bases") or own.intersection(group["type_ids"])
+        ]
+
+    def uses_labels(self, base_id, key, terms, *, type_ids=None):
         rows = self.published(base_id)
         for draft in self.t["drafts"].values():
             if draft["base_id"] == base_id and draft["status"] in ("open", "submitted", "returned"):
                 rows.extend(self.draft_cards(draft["id"]))
-        return any(set(terms).intersection(row["content_jsonb"].get(key, [])) for row in rows)
+        return any(
+            set(terms).intersection(row["content_jsonb"].get(key, []))
+            and (type_ids is None or (row["type_id"] or "") in type_ids)
+            for row in rows
+        )
 
     def types(self, base_id):
         rows = [t for t in self.t["types"].values() if t["base_id"] == base_id]

@@ -31861,6 +31861,9 @@ msgstr ""
 msgid "react.knowledge.all_types"
 msgstr ""
 
+msgid "react.knowledge.all_types_in"
+msgstr ""
+
 msgid "react.knowledge.answer_filters"
 msgstr ""
 
@@ -32068,6 +32071,9 @@ msgstr ""
 msgid "react.knowledge.choose_card"
 msgstr ""
 
+msgid "react.knowledge.choose_categories"
+msgstr ""
+
 msgid "react.knowledge.choose_kind"
 msgstr ""
 
@@ -32075,6 +32081,9 @@ msgid "react.knowledge.choose_trees"
 msgstr ""
 
 msgid "react.knowledge.choose_type"
+msgstr ""
+
+msgid "react.knowledge.choose_type_first"
 msgstr ""
 
 msgid "react.knowledge.choose_types"
@@ -32953,6 +32962,9 @@ msgstr ""
 msgid "react.knowledge.limit_save"
 msgstr ""
 
+msgid "react.knowledge.limit_tree_detail"
+msgstr ""
+
 msgid "react.knowledge.limit_trees"
 msgstr ""
 
@@ -33079,6 +33091,9 @@ msgstr ""
 msgid "react.knowledge.loading_more"
 msgstr ""
 
+msgid "react.knowledge.loading_taxonomies"
+msgstr ""
+
 msgid "react.knowledge.meaning_applies_to"
 msgstr ""
 
@@ -33163,6 +33178,9 @@ msgstr ""
 msgid "react.knowledge.no_sites"
 msgstr ""
 
+msgid "react.knowledge.no_taxonomies"
+msgstr ""
+
 msgid "react.knowledge.no_type"
 msgstr ""
 
@@ -33179,6 +33197,9 @@ msgid "react.knowledge.nothing_found_detail"
 msgstr ""
 
 msgid "react.knowledge.nothing_found_inside"
+msgstr ""
+
+msgid "react.knowledge.nothing_yet"
 msgstr ""
 
 msgid "react.knowledge.notice_absent"
@@ -33253,7 +33274,7 @@ msgstr ""
 msgid "react.knowledge.open_to_operators"
 msgstr ""
 
-msgid "react.knowledge.open_types"
+msgid "react.knowledge.open_trees"
 msgstr ""
 
 msgid "react.knowledge.own_connection"
@@ -33520,7 +33541,7 @@ msgstr ""
 msgid "react.knowledge.removed_fields_helper"
 msgstr ""
 
-msgid "react.knowledge.rename_hint"
+msgid "react.knowledge.rename_everywhere_hint"
 msgstr ""
 
 msgid "react.knowledge.rename_term"
@@ -33620,9 +33641,6 @@ msgid "react.knowledge.save_card"
 msgstr ""
 
 msgid "react.knowledge.save_draft"
-msgstr ""
-
-msgid "react.knowledge.save_for_all"
 msgstr ""
 
 msgid "react.knowledge.save_kind"
@@ -33922,10 +33940,10 @@ msgstr ""
 msgid "react.knowledge.taxonomy_invalid"
 msgstr ""
 
-msgid "react.knowledge.taxonomy_no_types"
+msgid "react.knowledge.term_count"
 msgstr ""
 
-msgid "react.knowledge.term_count"
+msgid "react.knowledge.terms_by_admin"
 msgstr ""
 
 msgid "react.knowledge.title"
@@ -33973,6 +33991,9 @@ msgstr ""
 msgid "react.knowledge.type_taxonomies"
 msgstr ""
 
+msgid "react.knowledge.type_trees"
+msgstr ""
+
 msgid "react.knowledge.type_used"
 msgstr ""
 
@@ -33982,7 +34003,7 @@ msgstr ""
 msgid "react.knowledge.types_detail"
 msgstr ""
 
-msgid "react.knowledge.types_hint"
+msgid "react.knowledge.types_of_all_bases_hint"
 msgstr ""
 
 msgid "react.knowledge.unanswered"
@@ -34370,28 +34391,4 @@ msgid "react.workflows.knowledge_time_missing"
 msgstr ""
 
 msgid "react.workflows.palette_desc_knowledge_base"
-msgstr ""
-
-msgid "react.knowledge.choose_type_first"
-msgstr ""
-
-msgid "react.knowledge.choose_categories"
-msgstr ""
-
-msgid "react.knowledge.no_trees"
-msgstr ""
-
-msgid "react.knowledge.open_trees"
-msgstr ""
-
-msgid "react.knowledge.type_trees"
-msgstr ""
-
-msgid "react.knowledge.limit_tree_detail"
-msgstr ""
-
-msgid "react.knowledge.nothing_yet"
-msgstr ""
-
-msgid "react.knowledge.terms_by_admin"
 msgstr ""

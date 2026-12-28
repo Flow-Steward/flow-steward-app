@@ -100,7 +100,9 @@ export type FieldInput = Partial<FieldSettings> & {
   options?: string[];
   fields?: FieldInput[];
 };
-export type TypeInput = { taxonomies?: { revision: number; ids: string[]; restrict_ids?: string[] }; name: string; fields: FieldInput[]; list: CardListSettings | null; revision?: number; confirmed?: boolean };
+/** The taxonomies of one base that a type uses. */
+export type TaxonomyChoice = { base_id: string; revision: number; ids: string[]; restrict_ids?: string[] };
+export type TypeInput = { taxonomies?: TaxonomyChoice[]; name: string; fields: FieldInput[]; list: CardListSettings | null; revision?: number; confirmed?: boolean };
 
 /** A card type a kind of link asks for. */
 export type KindType = { id: string; name: string; base_id: string; base_name: string };
@@ -165,9 +167,19 @@ export type KnowledgeBase = {
 /** A category or a tag with the number of cards that have it. */
 export type CountedLabel = { name: string; cards: number };
 
-export type Taxonomy = { id: string; name: string; type_ids: string[]; terms: string[] };
+export type Taxonomy = {
+  id: string;
+  name: string;
+  /** Types that use it, of any base. */
+  type_ids: string[];
+  terms: string[];
+  /** Every card of the base that keeps it, beside the named types of other bases. */
+  all_types?: boolean;
+  /** Every card of every base. */
+  all_bases?: boolean;
+};
 export type Taxonomies = { revision: number; groups: Taxonomy[]; tags: string[]; categories_managed?: boolean; tags_managed?: boolean };
-export type TermChange = { all_types?: boolean; operation?: "delete"; target_group_id?: string; kind: "group" | "category" | "tag"; name: string; old?: string; type_ids?: string[]; group_id?: string };
+export type TermChange = { all_types?: boolean; all_bases?: boolean; operation?: "delete"; target_group_id?: string; kind: "group" | "category" | "tag"; name: string; old?: string; type_ids?: string[]; group_id?: string };
 
 export type KnowledgeBaseDetail = KnowledgeBase & {
   taxonomy?: Taxonomies;

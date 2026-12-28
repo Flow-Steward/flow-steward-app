@@ -20,7 +20,7 @@ from core.application.knowledge_base.drafts import linked_workflows, visible_con
 from core.application.knowledge_base.file_sources import SourceFiles
 from core.application.knowledge_base.following import linked_view, narrow_to_linked
 from core.application.knowledge_base.labels import LIMIT as TERM_LIMIT
-from core.application.knowledge_base.labels import SEPARATOR, initial
+from core.application.knowledge_base.labels import SEPARATOR, initial, seen_from
 from core.application.knowledge_base.models import (
     CATEGORY_SEPARATOR,
     BaseKind,
@@ -327,7 +327,7 @@ def describe_base(session: StorageSession, scope: ScopeContext, base_id: str) ->
         system = storage.system_card(base_id) if base["kind"] == BaseKind.SYSTEM else None
     view = {
         **base_view(base, scope),
-        "taxonomy": vocabulary,
+        "taxonomy": seen_from(base, vocabulary, {item.id for item in types}),
         # A large catalogue has more than anyone reads: the rest is counted, not listed.
         "categories": sorted(branches, key=lambda row: row["name"].split(CATEGORY_SEPARATOR)),
         "more_categories": all_branches - len(branches),

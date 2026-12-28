@@ -585,3 +585,13 @@ def test_a_large_draft_is_read_in_parts_and_answered_shortly(app) -> None:
     assert (len(saved["cards"]), saved["card_count"], saved["counts"]) == (100, 150, {"new": 150})
     _data("knowledge_get", base_id=BASE, draft_id="d1", after=100)
     assert "100" in repr(app.requests[-1])
+
+
+def test_shared_taxonomies_are_told_where_nobody_manages_the_categories() -> None:
+    own = {"id": "default", "name": "", "type_ids": [], "terms": ["Pets"]}
+    shared = {"id": "b:1", "name": "Work", "type_ids": ["t"], "terms": ["Roofs"], "shared": True}
+    taxonomy = {"revision": 0, "groups": [own, shared], "tags": []}
+    assert tools._taxonomy_for_assistant(taxonomy) == {"revision": 0, "groups": [shared]}
+    assert tools._taxonomy_for_assistant({**taxonomy, "groups": [own]}) == {"revision": 0}
+    managed = {**taxonomy, "categories_managed": True}
+    assert tools._taxonomy_for_assistant(managed)["groups"] == [own, shared]

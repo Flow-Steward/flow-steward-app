@@ -32914,6 +32914,9 @@ msgstr "All bases"
 msgid "react.knowledge.all_types"
 msgstr "All types"
 
+msgid "react.knowledge.all_types_in"
+msgstr "All types in {base}"
+
 msgid "react.knowledge.answer_filters"
 msgstr "Filters of this answer:"
 
@@ -33121,6 +33124,9 @@ msgstr "Where should the card go?"
 msgid "react.knowledge.choose_card"
 msgstr "Choose a card"
 
+msgid "react.knowledge.choose_categories"
+msgstr "Select categories"
+
 msgid "react.knowledge.choose_kind"
 msgstr "Choose a kind"
 
@@ -33129,6 +33135,9 @@ msgstr "Select taxonomies"
 
 msgid "react.knowledge.choose_type"
 msgstr "Choose a type"
+
+msgid "react.knowledge.choose_type_first"
+msgstr "Choose a type to select from: {names}"
 
 msgid "react.knowledge.choose_types"
 msgstr "Select entity types"
@@ -34006,6 +34015,9 @@ msgstr "What you changed in this type will be lost."
 msgid "react.knowledge.limit_save"
 msgstr "Limit and save"
 
+msgid "react.knowledge.limit_tree_detail"
+msgstr "Other types and cards without a type will no longer be able to select categories from this taxonomy."
+
 msgid "react.knowledge.limit_trees"
 msgstr "Limit shared taxonomies to {name}?"
 
@@ -34132,6 +34144,9 @@ msgstr "Opening the history"
 msgid "react.knowledge.loading_more"
 msgstr "Loading…"
 
+msgid "react.knowledge.loading_taxonomies"
+msgstr "Loading taxonomies…"
+
 msgid "react.knowledge.meaning_applies_to"
 msgstr "The rule or price on this card holds for the other card."
 
@@ -34216,6 +34231,9 @@ msgstr "No matching entries"
 msgid "react.knowledge.no_sites"
 msgstr "No website reads your knowledge yet"
 
+msgid "react.knowledge.no_taxonomies"
+msgstr "There are no taxonomies yet. Create one, then come back to this page and select it here."
+
 msgid "react.knowledge.no_type"
 msgstr "No type"
 
@@ -34233,6 +34251,9 @@ msgstr "The knowledge base has no answer yet. Administrators see this question a
 
 msgid "react.knowledge.nothing_found_inside"
 msgstr "There is nothing about this in the part you chose. Remove the filters to search the whole knowledge base."
+
+msgid "react.knowledge.nothing_yet"
+msgstr "Nothing here yet"
 
 msgid "react.knowledge.notice_absent"
 msgstr "No longer in the system"
@@ -34306,8 +34327,8 @@ msgstr "Open to all employees"
 msgid "react.knowledge.open_to_operators"
 msgstr "Open to operators"
 
-msgid "react.knowledge.open_types"
-msgstr "Open Entity types in a new tab"
+msgid "react.knowledge.open_trees"
+msgstr "Open Taxonomies in a new tab"
 
 msgid "react.knowledge.own_connection"
 msgstr "This connection is yours alone. Whoever uses it reads everything you can, including knowledge bases only administrators may open. Colleagues connect with their own Flow Steward accounts."
@@ -34573,8 +34594,8 @@ msgstr "Removed fields"
 msgid "react.knowledge.removed_fields_helper"
 msgstr "Nobody sees their values, but they are kept. Bring a field back and its values return."
 
-msgid "react.knowledge.rename_hint"
-msgstr "This updates the term on all current cards and drafts in this base. Earlier revisions keep the old name."
+msgid "react.knowledge.rename_everywhere_hint"
+msgstr "This updates the name on all current cards and drafts that use it. Earlier revisions keep the old name."
 
 msgid "react.knowledge.rename_term"
 msgstr "Rename {name}"
@@ -34674,9 +34695,6 @@ msgstr "Save card"
 
 msgid "react.knowledge.save_draft"
 msgstr "Save draft"
-
-msgid "react.knowledge.save_for_all"
-msgstr "Save for all cards"
 
 msgid "react.knowledge.save_kind"
 msgstr "Save kind"
@@ -34975,11 +34993,11 @@ msgstr "Remove these categories or tags from published cards and active drafts b
 msgid "react.knowledge.taxonomy_invalid"
 msgstr "Check for duplicate names, invalid parents or unavailable entity types."
 
-msgid "react.knowledge.taxonomy_no_types"
-msgstr "This knowledge base has no entity types yet. To assign specific types, add them in Entity types first."
-
 msgid "react.knowledge.term_count"
 msgstr "Entries"
+
+msgid "react.knowledge.terms_by_admin"
+msgstr "An administrator adds tags and categories."
 
 msgid "react.knowledge.title"
 msgstr "Knowledge Base"
@@ -35026,6 +35044,9 @@ msgstr "Supplier"
 msgid "react.knowledge.type_taxonomies"
 msgstr "Remove this type from its taxonomies before deleting it."
 
+msgid "react.knowledge.type_trees"
+msgstr "People choose categories from these taxonomies when they create or edit a card of this type."
+
 msgid "react.knowledge.type_used"
 msgstr "“{name}” is in use"
 
@@ -35035,8 +35056,8 @@ msgstr "Entity types"
 msgid "react.knowledge.types_detail"
 msgstr "A type gives its cards their own fields and their own list. For example, a supplier has a city and a contract end date, and a product has a price."
 
-msgid "react.knowledge.types_hint"
-msgstr "Choose one or more types. All types also covers future types and cards without a type."
+msgid "react.knowledge.types_of_all_bases_hint"
+msgstr "Choose one or more types, from any knowledge base. All types also covers future types and cards without a type."
 
 msgid "react.knowledge.unanswered"
 msgstr "Questions without an answer ({count})"
@@ -35424,27 +35445,3 @@ msgstr "The time of the source is missing"
 
 msgid "react.workflows.palette_desc_knowledge_base"
 msgstr "Search, read or update cards in Knowledge Base."
-
-msgid "react.knowledge.choose_type_first"
-msgstr "Choose a type to select from: {names}"
-
-msgid "react.knowledge.choose_categories"
-msgstr "Select categories"
-
-msgid "react.knowledge.no_trees"
-msgstr "This knowledge base has no taxonomies yet. Create one, then come back to this page and select it here."
-
-msgid "react.knowledge.open_trees"
-msgstr "Open Taxonomies in a new tab"
-
-msgid "react.knowledge.type_trees"
-msgstr "People choose categories from these taxonomies when they create or edit a card of this type."
-
-msgid "react.knowledge.limit_tree_detail"
-msgstr "Other types and cards without a type will no longer be able to select categories from this taxonomy."
-
-msgid "react.knowledge.nothing_yet"
-msgstr "Nothing here yet"
-
-msgid "react.knowledge.terms_by_admin"
-msgstr "An administrator adds tags and categories."

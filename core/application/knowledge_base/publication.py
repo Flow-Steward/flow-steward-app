@@ -7,7 +7,7 @@ locked first, so publications of a base never interleave.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -338,15 +338,24 @@ def _publish_draft(
 
 
 def rename_labels(
-    storage: KnowledgeStorage, scope: ScopeContext, base: Row, kind: str, old: str, new: str
+    storage: KnowledgeStorage,
+    scope: ScopeContext,
+    base: Row,
+    kind: str,
+    old: str,
+    new: str,
+    concerns: Callable[[str | None], bool] | None = None,
 ) -> None:
-    """One snapshot for the renamed branch. Keep historical content and draft conflicts."""
+    """One snapshot for the renamed branch. Keep historical content and draft conflicts.
+    ``concerns`` says which types file their cards under the renamed one."""
     base_id = str(base["id"])
     actor = actor_of(scope)[1]
     tree = kind == "category"
     key = "categories" if tree else "tags"
 
     def relabel(row: Row) -> Card | None:
+        if concerns and not concerns(row["type_id"]):
+            return None
         labels = row["content_jsonb"].get(key) or []
         changed = tuple(renamed(value, old, new, tree) for value in labels)
         return replace(card_from_row(row), **{key: changed}) if changed != tuple(labels) else None

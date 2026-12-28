@@ -106,7 +106,14 @@ type Reply = unknown | ((body: Record<string, unknown>) => unknown);
 export function serve(replies: Record<string, Reply>) {
   vi.mocked(fetchJson).mockImplementation(async (url, init) => {
     const key = `${init?.method ?? "GET"} ${String(url).replace(ROOT, "")}`;
-    if (!(key in replies)) throw new Error(`Unexpected request: ${key}`);
+    // The type editor offers the taxonomies of every base: here, those of the one that is open.
+    const only = key === "GET /structure" && !(key in replies) && "GET /b1" in replies;
+    if (!only && !(key in replies)) throw new Error(`Unexpected request: ${key}`);
+    if (only) {
+      const reply = replies["GET /b1"];
+      const opened = await (typeof reply === "function" ? reply({}) : reply);
+      return { bases: [{ taxonomy: { revision: 0, groups: [], tags: [] }, ...opened }] };
+    }
     const reply = replies[key];
     return typeof reply === "function" ? reply(init?.body ? JSON.parse(String(init.body)) : {}) : reply;
   });

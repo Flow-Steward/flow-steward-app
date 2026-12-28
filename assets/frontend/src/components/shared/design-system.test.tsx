@@ -476,6 +476,22 @@ describe("shared design-system adapters", () => {
     }
   });
 
+  it("leaves room for the menu border, so a list that fits shows no scrollbar", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const heights = { scrollHeight: 72, clientHeight: 72, offsetHeight: 74 };
+    const spies = (Object.keys(heights) as (keyof typeof heights)[]).map((name) =>
+      vi.spyOn(HTMLElement.prototype, name, "get").mockImplementation(function (this: HTMLElement) {
+        return this.classList.contains("fs-multi-menu") ? heights[name] : 0;
+      }));
+    try {
+      render(<ComboboxHarness />);
+      await user.click(screen.getByRole("combobox", { name: "Account memberships" }));
+      await waitFor(() => expect(screen.getByRole("listbox", { name: "Account memberships options" })).toHaveStyle({ maxHeight: "74px" }));
+    } finally {
+      spies.forEach((spy) => spy.mockRestore());
+    }
+  });
+
   it("opens a Select menu below its trigger when there is room, and closes it on an outside press", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {

@@ -33342,6 +33342,9 @@ msgstr "Visos bazės"
 msgid "react.knowledge.all_types"
 msgstr "Visi tipai"
 
+msgid "react.knowledge.all_types_in"
+msgstr "Visi „{base}“ tipai"
+
 msgid "react.knowledge.answer_filters"
 msgstr "Šio atsakymo filtrai:"
 
@@ -33549,6 +33552,9 @@ msgstr "Kur dėti kortelę?"
 msgid "react.knowledge.choose_card"
 msgstr "Pasirinkite kortelę"
 
+msgid "react.knowledge.choose_categories"
+msgstr "Pasirinkite kategorijas"
+
 msgid "react.knowledge.choose_kind"
 msgstr "Pasirinkite rūšį"
 
@@ -33557,6 +33563,9 @@ msgstr "Pasirinkite taksonomijas"
 
 msgid "react.knowledge.choose_type"
 msgstr "Pasirinkite tipą"
+
+msgid "react.knowledge.choose_type_first"
+msgstr "Pasirinkite tipą, kad galėtumėte rinktis iš: {names}"
 
 msgid "react.knowledge.choose_types"
 msgstr "Pasirinkite objektų tipus"
@@ -34434,6 +34443,9 @@ msgstr "Šio tipo pakeitimai bus prarasti."
 msgid "react.knowledge.limit_save"
 msgstr "Apriboti ir išsaugoti"
 
+msgid "react.knowledge.limit_tree_detail"
+msgstr "Kiti tipai ir kortelės be tipo nebegalės rinktis šios taksonomijos kategorijų."
+
 msgid "react.knowledge.limit_trees"
 msgstr "Taikyti bendras taksonomijas tik tipui „{name}“?"
 
@@ -34560,6 +34572,9 @@ msgstr "Atveriama istorija"
 msgid "react.knowledge.loading_more"
 msgstr "Įkeliama…"
 
+msgid "react.knowledge.loading_taxonomies"
+msgstr "Įkeliamos taksonomijos…"
+
 msgid "react.knowledge.meaning_applies_to"
 msgstr "Šios kortelės taisyklė ar kaina galioja kitai kortelei."
 
@@ -34644,6 +34659,9 @@ msgstr "Atitinkančių įrašų nėra"
 msgid "react.knowledge.no_sites"
 msgstr "Jūsų žinių dar neskaito jokia svetainė"
 
+msgid "react.knowledge.no_taxonomies"
+msgstr "Taksonomijų dar nėra. Sukurkite taksonomiją, tada grįžkite į šį puslapį ir pasirinkite ją čia."
+
 msgid "react.knowledge.no_type"
 msgstr "Be tipo"
 
@@ -34661,6 +34679,9 @@ msgstr "Žinių bazėje atsakymo dar nėra. Administratoriai mato šį klausimą
 
 msgid "react.knowledge.nothing_found_inside"
 msgstr "Pasirinktoje dalyje apie tai nieko nėra. Pašalinkite filtrus, kad ieškotumėte visoje žinių bazėje."
+
+msgid "react.knowledge.nothing_yet"
+msgstr "Čia dar nieko nėra"
 
 msgid "react.knowledge.notice_absent"
 msgstr "Sistemoje to nebėra"
@@ -34734,8 +34755,8 @@ msgstr "Atverti visiems darbuotojams"
 msgid "react.knowledge.open_to_operators"
 msgstr "Atverti operatoriams"
 
-msgid "react.knowledge.open_types"
-msgstr "Atverti objektų tipus naujame skirtuke"
+msgid "react.knowledge.open_trees"
+msgstr "Atverti taksonomijas naujame skirtuke"
 
 msgid "react.knowledge.own_connection"
 msgstr "Šis prisijungimas skirtas tik jums. Kas juo naudojasi, skaito viską, ką galite skaityti jūs, taip pat ir žinių bazes, kurias gali atverti tik administratoriai. Kolegos jungiasi savo Flow Steward paskyromis."
@@ -35001,8 +35022,8 @@ msgstr "Pašalinti laukai"
 msgid "react.knowledge.removed_fields_helper"
 msgstr "Jų reikšmių niekas nemato, bet jos išsaugotos. Grąžinkite lauką ir reikšmės grįš."
 
-msgid "react.knowledge.rename_hint"
-msgstr "Pavadinimas bus pakeistas visose dabartinėse šios bazės kortelėse ir juodraščiuose. Ankstesnėse versijose išliks senas pavadinimas."
+msgid "react.knowledge.rename_everywhere_hint"
+msgstr "Pavadinimas pakeičiamas visose dabartinėse jį naudojančiose kortelėse ir juodraščiuose. Ankstesnėse versijose lieka senas pavadinimas."
 
 msgid "react.knowledge.rename_term"
 msgstr "Pervadinti {name}"
@@ -35102,9 +35123,6 @@ msgstr "Įrašyti kortelę"
 
 msgid "react.knowledge.save_draft"
 msgstr "Įrašyti juodraštį"
-
-msgid "react.knowledge.save_for_all"
-msgstr "Išsaugoti visoms kortelėms"
 
 msgid "react.knowledge.save_kind"
 msgstr "Išsaugoti rūšį"
@@ -35403,11 +35421,11 @@ msgstr "Prieš trindami pašalinkite šias kategorijas arba žymas iš paskelbt�
 msgid "react.knowledge.taxonomy_invalid"
 msgstr "Patikrinkite, ar pavadinimai nesikartoja, o pirminės kategorijos ir objektų tipai pasiekiami."
 
-msgid "react.knowledge.taxonomy_no_types"
-msgstr "Šioje žinių bazėje dar nėra objektų tipų. Norėdami priskirti konkrečius tipus, pirmiausia sukurkite juos skiltyje „Objektų tipai“."
-
 msgid "react.knowledge.term_count"
 msgstr "Įrašai"
+
+msgid "react.knowledge.terms_by_admin"
+msgstr "Žymas ir kategorijas prideda administratorius."
 
 msgid "react.knowledge.title"
 msgstr "Žinių bazė"
@@ -35454,6 +35472,9 @@ msgstr "Tiekėjas"
 msgid "react.knowledge.type_taxonomies"
 msgstr "Prieš ištrindami tipą pašalinkite jį iš taksonomijų."
 
+msgid "react.knowledge.type_trees"
+msgstr "Iš šių taksonomijų žmonės renkasi kategorijas kurdami ar redaguodami šio tipo kortelę."
+
 msgid "react.knowledge.type_used"
 msgstr "„{name}“ naudojamas"
 
@@ -35463,8 +35484,8 @@ msgstr "Objektų tipai"
 msgid "react.knowledge.types_detail"
 msgstr "Tipas suteikia kortelėms savus laukus ir savą sąrašą. Pavyzdžiui, tiekėjas turi miestą ir sutarties pabaigos datą, o prekė – kainą."
 
-msgid "react.knowledge.types_hint"
-msgstr "Pasirinkite vieną ar daugiau tipų. Parinktis „Visi tipai“ apima ir būsimus tipus bei korteles be tipo."
+msgid "react.knowledge.types_of_all_bases_hint"
+msgstr "Pasirinkite vieną ar daugiau tipų iš bet kurios žinių bazės. „Visi tipai“ apima ir būsimus tipus bei korteles be tipo."
 
 msgid "react.knowledge.unanswered"
 msgstr "Klausimai be atsakymo ({count})"
@@ -35852,27 +35873,3 @@ msgstr "Trūksta šaltinio laiko"
 
 msgid "react.workflows.palette_desc_knowledge_base"
 msgstr "Ieškoti įmonės žiniose, jas skaityti ar atnaujinti."
-
-msgid "react.knowledge.choose_type_first"
-msgstr "Pasirinkite tipą, kad galėtumėte rinktis iš: {names}"
-
-msgid "react.knowledge.choose_categories"
-msgstr "Pasirinkite kategorijas"
-
-msgid "react.knowledge.no_trees"
-msgstr "Šioje žinių bazėje dar nėra taksonomijų. Sukurkite taksonomiją, tada grįžkite į šį puslapį ir pasirinkite ją čia."
-
-msgid "react.knowledge.open_trees"
-msgstr "Atverti taksonomijas naujame skirtuke"
-
-msgid "react.knowledge.type_trees"
-msgstr "Iš šių taksonomijų žmonės renkasi kategorijas kurdami ar redaguodami šio tipo kortelę."
-
-msgid "react.knowledge.limit_tree_detail"
-msgstr "Kiti tipai ir kortelės be tipo nebegalės rinktis šios taksonomijos kategorijų."
-
-msgid "react.knowledge.nothing_yet"
-msgstr "Čia dar nieko nėra"
-
-msgid "react.knowledge.terms_by_admin"
-msgstr "Žymas ir kategorijas prideda administratorius."

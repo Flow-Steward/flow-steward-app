@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 
 import { fetchJson } from "@/lib/http/client";
@@ -48,6 +48,8 @@ async function choose(user: UserEvent, select: string | RegExp, option: string |
   await user.click(await screen.findByRole("combobox", { name: select }));
   await user.click(await screen.findByRole("option", { name: option }));
 }
+
+const noTaxonomies: Taxonomies = { revision: 0, groups: [], tags: [] };
 
 describe("card types", () => {
   it("only offers assigned categories and keeps common tags after a type change", async () => {
@@ -154,12 +156,11 @@ describe("card types", () => {
     await user.keyboard("{Escape}");
     await choose(user, "Knowledge base", "Stock");
     expect(within(dialog).getByRole("textbox", { name: "Name" })).toHaveValue("Service categories");
-    expect(screen.getByText(/This knowledge base has no entity types yet/)).toBeVisible();
-    expect(screen.queryByRole("button", { name: "New type" })).not.toBeInTheDocument();
-    expect(within(dialog).queryByRole("checkbox")).not.toBeInTheDocument();
-    expect(within(dialog).queryByRole("combobox", { name: "Entity types" })).not.toBeInTheDocument();
-    expect(within(dialog).getByRole("link", { name: /Open Entity types/ })).toHaveAttribute("href", "/knowledge/b2/types");
-    await user.click(within(dialog).getByRole("button", { name: "Save for all cards" }));
+    expect(screen.queryByRole("button", { name: "Remove Product" })).not.toBeInTheDocument();
+    expect(save).toBeDisabled();
+    await choose(user, "Entity types", "All types in Stock");
+    await user.keyboard("{Escape}");
+    await user.click(save);
     await waitFor(() => expect(sent("PATCH", "/b2/taxonomy")).toEqual([
       { revision: 2, kind: "group", name: "Service categories", type_ids: [], all_types: true },
     ]));
@@ -207,7 +208,7 @@ describe("card types", () => {
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: "Save type" }));
     await waitFor(() => expect(id === "new" ? sent("POST", "/b1/types") : sent("PATCH", "/b1/types/t1")).toMatchObject([
-      { taxonomies: { revision: 8, ids: id === "new" ? ["another"] : ["own", "another"] } },
+      { taxonomies: [{ base_id: "b1", revision: 8, ids: id === "new" ? ["another"] : ["own", "another"] }] },
     ]));
     expect(sent("PATCH", "/b1/taxonomy")).toEqual([]);
   });
@@ -229,7 +230,7 @@ describe("card types", () => {
     await user.click(screen.getByRole("button", { name: "Save type" }));
     await user.click(screen.getByRole("button", { name: "Limit and save" }));
     await waitFor(() => expect(sent("POST", "/b1/types")).toMatchObject([
-      { name: "Service", taxonomies: { revision: 5, ids: ["g1"], restrict_ids: ["g1"] } },
+      { name: "Service", taxonomies: [{ base_id: "b1", revision: 5, ids: ["g1"], restrict_ids: ["g1"] }] },
     ]));
   });
 
@@ -248,7 +249,7 @@ describe("card types", () => {
     await choose(user, "Taxonomies", "Service categories");
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: "Save type" }));
-    await waitFor(() => expect(sent("PATCH", "/b1/types/t1")).toMatchObject([{ name: "Suppliers", taxonomies: { revision: 1, ids: ["g1"] } }]));
+    await waitFor(() => expect(sent("PATCH", "/b1/types/t1")).toMatchObject([{ name: "Suppliers", taxonomies: [{ base_id: "b1", revision: 1, ids: ["g1"] }] }]));
   });
 
   it("shows in the list which taxonomies each type uses", async () => {
@@ -302,7 +303,7 @@ describe("card types", () => {
 
   it("distinguishes a base with no types from a search with no results", async () => {
     const user = userEvent.setup();
-    serve({ "GET /structure": { bases: [{ ...base, types: [] }, { ...base, id: "b2", name: "Stock", types: [product] }] } });
+    serve({ "GET /structure": { bases: [{ ...base, taxonomy: noTaxonomies, types: [] }, { ...base, taxonomy: noTaxonomies, id: "b2", name: "Stock", types: [product] }] } });
     open("/knowledge/b1/types", "admin");
     await waitFor(() => expect(screen.getByText("No entity types in Services yet")).toBeVisible());
     expect(screen.getByRole("link", { name: "Taxonomies" })).toHaveAttribute("href", "/knowledge/b1/taxonomies");
@@ -314,7 +315,7 @@ describe("card types", () => {
 
   it("links each type to its own base and chooses a destination only on creation", async () => {
     const user = userEvent.setup();
-    serve({ "GET /structure": { bases: [{ ...base, types: [supplier] }, { ...base, id: "b2", name: "Stock", types: [product] }] } });
+    serve({ "GET /structure": { bases: [{ ...base, taxonomy: noTaxonomies, types: [supplier] }, { ...base, taxonomy: noTaxonomies, id: "b2", name: "Stock", types: [product] }] } });
     const router = open("/knowledge/types", "admin");
     await waitFor(() => expect(screen.getByRole("link", { name: "Supplier" })).toHaveAttribute("href", "/knowledge/b1/types/t1"));
     expect(screen.getByRole("link", { name: "Product" })).toHaveAttribute("href", "/knowledge/b2/types/t2");
@@ -355,14 +356,102 @@ describe("card types", () => {
     serve({ "GET /structure": { bases: [{ ...typed, types, taxonomy }] }, "PATCH /b1/taxonomy": taxonomy });
     open("/knowledge/taxonomies", "admin");
     const row = await screen.findByRole("row", { name: /Travel.*All types/ });
-    await user.click(within(row).getByRole("button", { name: "All types" }));
-    expect(screen.getByRole("button", { name: "Remove All types" })).toBeVisible();
+    await user.click(within(row).getByRole("button", { name: "All types in Services" }));
+    expect(screen.getByRole("button", { name: "Remove All types in Services" })).toBeVisible();
     await choose(user, "Entity types", "Supplier");
-    expect(screen.queryByRole("button", { name: "Remove All types" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove All types in Services" })).not.toBeInTheDocument();
     await user.click(await screen.findByRole("option", { name: "Product" }));
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(sent("PATCH", "/b1/taxonomy")).toEqual([{ revision: 3, kind: "group", name: "Travel", group_id: "g1", type_ids: ["t1", "t2"] }]));
+  });
+
+  it("offers the types of every base to a taxonomy", async () => {
+    const user = userEvent.setup();
+    const taxonomy = { revision: 3, groups: [{ id: "g1", name: "Travel", type_ids: ["t1"], terms: [] }], tags: [] };
+    const stock = { ...base, id: "b2", name: "Stock", types: [product], taxonomy: { revision: 1, groups: [], tags: [] } };
+    serve({ "GET /structure": { bases: [stock, { ...typed, types: [supplier], taxonomy }] }, "PATCH /b1/taxonomy": taxonomy });
+    open("/knowledge/taxonomies", "admin");
+    const row = await screen.findByRole("row", { name: /Travel.*Supplier/ });
+    await user.click(within(row).getByRole("button", { name: "Supplier" }));
+    await user.click(screen.getByRole("combobox", { name: "Entity types" }));
+    const offered = await screen.findAllByRole("option");
+    expect(offered.map((option) => option.textContent)).toEqual(["All types", "All types in Services", "Supplier", "Product · Stock"]);
+    await user.click(offered[3]);
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent("PATCH", "/b1/taxonomy")).toEqual([
+      { revision: 3, kind: "group", name: "Travel", group_id: "g1", type_ids: ["t1", "t2"] },
+    ]));
+  });
+
+  it("keeps one choice of all types, of one base, or of its types", async () => {
+    const user = userEvent.setup();
+    const taxonomy = { revision: 3, groups: [{ id: "g1", name: "Travel", type_ids: ["t1", "t2"], terms: [] }], tags: [] };
+    const stock = { ...base, id: "b2", name: "Stock", types: [product], taxonomy: { revision: 1, groups: [], tags: [] } };
+    serve({ "GET /structure": { bases: [{ ...typed, types: [supplier], taxonomy }, stock] }, "PATCH /b1/taxonomy": taxonomy });
+    open("/knowledge/b1/taxonomies?base=b1&taxonomy=g1", "admin");
+    await user.click(await screen.findByRole("button", { name: "Edit taxonomy" }));
+    const chosen = () => screen.getAllByRole("button", { name: /^Remove / }).map((item) => item.getAttribute("aria-label"));
+    // The types of the other base stay beside "all types" of this one.
+    await choose(user, "Entity types", "All types in Services");
+    expect(chosen()).toEqual(["Remove Product", "Remove All types in Services"]);
+    await user.click(screen.getByRole("option", { name: "Supplier" }));
+    expect(chosen()).toEqual(["Remove Product", "Remove Supplier"]);
+    await user.click(screen.getByRole("option", { name: "All types" }));
+    expect(chosen()).toEqual(["Remove All types"]);
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent("PATCH", "/b1/taxonomy")).toEqual([
+      { revision: 3, kind: "group", name: "Travel", group_id: "g1", type_ids: [], all_bases: true },
+    ]));
+  });
+
+  it("offers the taxonomies of every base to a type and saves each for its own base", async () => {
+    const user = userEvent.setup();
+    const own = { revision: 3, groups: [{ id: "g1", name: "Travel", type_ids: ["t1"], terms: [] }], tags: [] };
+    const other = { revision: 7, groups: [
+      { id: "g1", name: "Regions", type_ids: ["t9"], terms: ["Rome"] },
+      { id: "default", name: "", type_ids: [], terms: ["Paint"] },
+      { id: "g3", name: "Everywhere", type_ids: [], all_bases: true, terms: [] },
+    ], tags: [] };
+    serve({
+      "GET /b1": { ...typed, taxonomy: own },
+      "GET /structure": { bases: [{ ...base, id: "b2", name: "Stock", taxonomy: other }, { ...typed, taxonomy: own }, { ...base, id: "b3", name: "Bought", read_only: true, taxonomy: other }] },
+      "PATCH /b1/types/t1": supplier,
+    });
+    open("/knowledge/b1/types/t1", "admin");
+    await user.click(await screen.findByRole("combobox", { name: "Taxonomies" }));
+    await waitFor(() => expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Travel", "Regions · Stock", "Categories · Stock", "Everywhere · Stock · All types",
+    ]));
+    await user.click(screen.getByRole("option", { name: /^Regions/ }));
+    await user.click(screen.getByRole("option", { name: /^Categories/ }));
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Save type" }));
+    await waitFor(() => expect(sent("PATCH", "/b1/types/t1")[0].taxonomies).toEqual([
+      { base_id: "b2", revision: 7, ids: ["g1", "default"] },
+    ]));
+  });
+
+  it("shows on the page of a base the taxonomies its types take from other bases", async () => {
+    const shared = { revision: 1, groups: [{ id: "g1", name: "Regions", type_ids: ["t1"], terms: [] }, { id: "g2", name: "Paints", type_ids: [], terms: [] }], tags: [] };
+    serve({ "GET /structure": { bases: [{ ...typed, taxonomy: { revision: 0, groups: [], tags: [] } }, { ...base, id: "b2", name: "Stock", taxonomy: shared }] } });
+    open("/knowledge/b1/taxonomies", "admin");
+    await waitFor(() => expect(screen.getByRole("row", { name: /Regions.*Stock.*Supplier · Services/ })).toBeVisible());
+    expect(screen.queryByText("Paints")).not.toBeInTheDocument();
+  });
+
+  it("gives a new card the only type of the base, with its fields and taxonomies", async () => {
+    const taxonomy = { revision: 3, groups: [{ id: "g1", name: "Service categories", type_ids: ["t1"], terms: ["Top level"] }], tags: [] };
+    serve({ "GET /b1": { ...typed, types: [supplier], taxonomy }, "GET ": basesView(true) });
+    const router = open("/knowledge/b1/cards/new", "admin");
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Service categories" })).toBeVisible());
+    expect(screen.getByRole("combobox", { name: "Type" })).toHaveTextContent("Supplier");
+    expect(screen.getByLabelText(/City/)).toBeVisible();
+    // Nothing was typed, so nothing is lost by leaving.
+    await act(async () => { await router.navigate("/knowledge"); });
+    expect(router.state.location.pathname).toBe("/knowledge");
   });
 
   it("moves an existing branch to another taxonomy", async () => {
@@ -415,7 +504,7 @@ describe("card types", () => {
 
   it("requires confirmation before deleting an unused type from the table", async () => {
     const user = userEvent.setup();
-    serve({ "GET /structure": { bases: [{ ...base, types: [{ ...product, card_count: 0 }] }] }, "DELETE /b1/types/t2": {} });
+    serve({ "GET /structure": { bases: [{ ...base, taxonomy: noTaxonomies, types: [{ ...product, card_count: 0 }] }] }, "DELETE /b1/types/t2": {} });
     open("/knowledge/types", "admin");
     const remove = await screen.findByRole("button", { name: "Delete type Product" });
     await user.hover(remove);

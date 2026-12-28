@@ -7,10 +7,10 @@ import { useTableRows } from "@/pages/knowledge-base/table-rows";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { ignoreAsyncResult } from "@/lib/utils/async";
 import type { ManagementBase } from "@/pages/knowledge-base/api";
-import { usedTrees } from "@/pages/knowledge-base/card-filters";
 import { DeleteTypeAction } from "@/pages/knowledge-base/delete-type-action";
 import { basePath, typePath, typesPath } from "@/pages/knowledge-base/labels";
 import { matchesName, useStructureTable } from "@/pages/knowledge-base/management-table";
+import { allTaxonomies, taxonomyName, usesTaxonomy } from "@/pages/knowledge-base/taxonomy-scope";
 
 type TypeRow = ManagementBase["types"][number] & { base: ManagementBase };
 
@@ -20,6 +20,7 @@ export function KnowledgeTypesPage({ bases }: Readonly<{ bases: ManagementBase[]
   const table = useStructureTable(bases, "types");
   const title = t("react.knowledge.types", "Entity types");
   const rows = table.visible.flatMap(base => base.types.filter(type => matchesName(type.name, table.search)).map(type => ({ ...type, base })));
+  const taxonomies = allTaxonomies(bases);
   const paged = useTableRows(rows, [table.baseId, table.filters, table.search]);
   const scoped = table.baseId ? table.visible[0] : undefined;
   const empty = scoped && !scoped.types.length ? <div className="fs-table-state">
@@ -31,11 +32,11 @@ export function KnowledgeTypesPage({ bases }: Readonly<{ bases: ManagementBase[]
     { key: "name", header: t("react.knowledge.base_name", "Name"), cell: (type) => type.base.read_only ? type.name : <Link className="fs-link" to={typePath(type.base.id, type.id)}>{type.name}</Link> },
     { key: "base", header: t("react.knowledge.base", "Knowledge base"), cell: ({ base }) => <Link className="fs-link" to={basePath(base.id)}>{base.name}</Link> },
     { key: "fields", header: t("react.knowledge.fields", "Fields"), cell: (type) => type.fields.map((field) => field.label).join(", ") || "—" },
-    { key: "taxonomies", header: t("react.knowledge.taxonomies", "Taxonomies"), cell: (type) => usedTrees(type.base.taxonomy?.groups)
-      .filter((group) => !group.type_ids.length || group.type_ids.includes(type.id))
-      .map((group) => group.name || t("react.knowledge.categories", "Categories")).join(", ") || "—" },
+    { key: "taxonomies", header: t("react.knowledge.taxonomies", "Taxonomies"), cell: (type) => taxonomies
+      .filter((item) => usesTaxonomy(item, type.base.id, type.id))
+      .map(({ group }) => taxonomyName(group, t)).join(", ") || "—" },
     { key: "cards", header: t("react.knowledge.cards", "Cards"), align: "right", cell: (type) => type.card_count },
-    { key: "actions", header: "", ariaLabel: t("react.knowledge.actions", "Actions"), align: "right", cell: type => type.base.read_only ? null : <DeleteTypeAction base={type.base} compact type={type} /> },
+    { key: "actions", header: "", ariaLabel: t("react.knowledge.actions", "Actions"), align: "right", cell: type => type.base.read_only ? null : <DeleteTypeAction base={type.base} compact linked={taxonomies.some(({ group }) => group.type_ids.includes(type.id))} type={type} /> },
   ];
   return (
     <PageContainer className="fs-page-sections" width="wide">

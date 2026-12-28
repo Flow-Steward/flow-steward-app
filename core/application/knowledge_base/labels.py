@@ -45,6 +45,48 @@ def initial(base: Row, categories: Sequence[Row], tags: Sequence[Row]) -> dict[s
     return result
 
 
+def whole_base(group: Mapping[str, Any]) -> bool:
+    """Every card of the base that keeps the taxonomy, now and later. Types of other bases
+    can be named beside it, and then the group says so itself."""
+    return bool(group.get("all_types", not group["type_ids"]))
+
+
+def covers(group: Mapping[str, Any], type_id: str, *, home: bool) -> bool:
+    """Whether a card may be filed under the taxonomy. ``home`` is a card of the base that
+    keeps it: a taxonomy can also serve types of other bases, or all bases at once."""
+    if group.get("all_bases") or (type_id and type_id in group["type_ids"]):
+        return True
+    return home and whole_base(group)
+
+
+def seen_from(base: Row, vocabulary: dict[str, Any], own_types: Collection[str]) -> dict[str, Any]:
+    """The taxonomies as this base uses them: its own and those other bases share with its
+    types. Empty type_ids mean every card here, and types of other bases are not named."""
+    groups = []
+    for group, home in (
+        *((group, True) for group in vocabulary["groups"]),
+        *((group, False) for group in base.get("shared_groups") or ()),
+    ):
+        everyone = bool(group.get("all_bases")) or (home and whole_base(group))
+        type_ids = [] if everyone else [i for i in group["type_ids"] if i in own_types]
+        if not everyone and not type_ids:
+            continue
+        seen = {
+            "id": group["id"],
+            "name": group["name"],
+            "type_ids": type_ids,
+            "terms": group["terms"],
+        }
+        if not home:
+            seen |= {
+                "id": f"{group['base_id']}:{group['id']}",
+                "name": group["name"] or group["base_name"],
+                "shared": True,
+            }
+        groups.append(seen)
+    return {**vocabulary, "groups": groups}
+
+
 def renamed(value: str, old: str, new: str, tree: bool) -> str:
     if value.casefold() == old.casefold():
         return new
@@ -61,6 +103,7 @@ class LabelRules:
 
     def __init__(self, base: Row):
         self._data = base.get("taxonomy_jsonb") or {}
+        self._shared: Sequence[Row] = base.get("shared_groups") or ()
         self._allowed: dict[tuple[str, str], frozenset[str]] = {}
 
     def _terms(self, key: str, type_id: str) -> frozenset[str]:
@@ -70,8 +113,9 @@ class LabelRules:
                 if key == "tags"
                 else [
                     term
-                    for group in self._data["groups"]
-                    if not group["type_ids"] or type_id in group["type_ids"]
+                    for groups, home in ((self._data["groups"], True), (self._shared, False))
+                    for group in groups
+                    if covers(group, type_id, home=home)
                     for term in group["terms"]
                 ]
             )
@@ -141,4 +185,13 @@ class LabelRules:
         return result
 
 
-__all__ = ["LIMIT", "SEPARATOR", "LabelRules", "initial", "renamed"]
+__all__ = [
+    "LIMIT",
+    "SEPARATOR",
+    "LabelRules",
+    "covers",
+    "initial",
+    "renamed",
+    "seen_from",
+    "whole_base",
+]

@@ -20,7 +20,7 @@ from core.application.knowledge_base.schema import (
     parse_type,
 )
 from core.application.knowledge_base.storage import KnowledgeStorage, StorageSession
-from core.application.knowledge_base.taxonomy import assign_type_taxonomies
+from core.application.knowledge_base.taxonomy import assign_type_taxonomies, lock_taxonomies
 from core.application.management.errors import ServiceNotFoundError
 from core.application.management.scope import ScopeContext
 
@@ -94,6 +94,7 @@ def create_type(
     session: StorageSession, scope: ScopeContext, base_id: str, raw: Mapping[str, Any]
 ) -> dict[str, Any]:
     with session() as storage:
+        lock_taxonomies(storage, scope, base_id, raw.get("taxonomies"))
         base, _ = open_base(storage, scope, base_id, Action.CHANGE_CONTENT, lock=True)
         wanted, errors = parse_type(_definition(raw))
         type_id = add_type(storage, scope, base_id, wanted, errors)
@@ -112,6 +113,7 @@ def update_type(
     """Change a type. When this hides values, the first request is answered with what it
     would hide, and only a confirmed one does it. Nothing is deleted from a card."""
     with session() as storage:
+        lock_taxonomies(storage, scope, base_id, raw.get("taxonomies"))
         base, _allowed = open_base(storage, scope, base_id, Action.CHANGE_CONTENT, lock=True)
         types = TypeSet(storage.types(base_id))
         before = _find(types, type_id)
@@ -181,10 +183,7 @@ def delete_type(
     with session() as storage:
         _base, _ = open_base(storage, scope, base_id, Action.CHANGE_CONTENT, lock=True)
         _find(TypeSet(storage.types(base_id)), type_id)
-        if any(
-            type_id in group["type_ids"]
-            for group in (_base.get("taxonomy_jsonb") or {}).get("groups", [])
-        ):
+        if storage.type_in_taxonomy(str(scope.account_id), type_id):
             raise conflict(
                 "Remove this type from its taxonomies first", "knowledge_type_in_use", cards=0
             )
