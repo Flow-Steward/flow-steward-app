@@ -9,6 +9,7 @@ import pytest
 
 import core.application.reports.job_detail_contract as job_detail_contract_module
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
+from core.application.jobs.failure_summary import build_job_failure_summary
 from core.application.jobs.public_workflow_snapshot_query import PublicWorkflowSnapshotQuery
 from core.application.management.errors import ServiceConflictError, ServiceError
 from core.application.management.query_services import JobQueryService
@@ -1976,6 +1977,55 @@ def test_connector_step_exposes_complete_legacy_artifact_without_status() -> Non
 
     assert step["output_artifacts"][0]["available"] is True
     assert step["output_artifacts"][0]["download_url"] == ("/api/jobs/job-42/artifacts/art-output")
+
+
+@pytest.mark.parametrize("include_blocking_reason", [False, True])
+def test_contract_preserves_and_redacts_failure_evidence(include_blocking_reason: bool) -> None:
+    job = {"id": "42", "project_id": "proj-42", "status": "failed", "current_step_id": "line_item"}
+    runtime: dict[str, object] = {
+        "last_structured_error": {
+            "source": "system",
+            "category": "contract",
+            "retryable": False,
+            "error_message": "Template failed: Input 'index': expected text, got number",
+        },
+    }
+    token = "ghp_" + ("h" * 36)  # pragma: allowlist secret
+    if include_blocking_reason:
+        runtime["last_blocking_reason"] = f"The service rejected {token}"
+    summary = build_job_failure_summary(job=job, runtime=runtime)
+
+    payload = job_detail_contract_module._build_contract_payload(
+        job=job,
+        status_payload={**job, "failure_summary": summary},
+        runtime=runtime,
+        projection={},
+        lifecycle={},
+        sections={},
+        approval_gate={},
+        approval_history=[],
+        causal_chain={},
+        usage_breakdown_raw={},
+        decision_overrides=[],
+        incident={},
+        job_errors=[],
+        runtime_journal=[],
+        section_warnings=[],
+        thread_state={},
+        workflow_run=None,
+    )
+
+    expected = [
+        {"label": "Status", "value": "failed"},
+        {"label": "Source", "value": "system"},
+        {"label": "Category", "value": "contract"},
+        {"label": "Retryable", "value": "no"},
+        {"label": "Step", "value": "line_item"},
+    ]
+    if include_blocking_reason:
+        expected.append({"label": "Blocking reason", "value": "The service rejected [REDACTED]"})
+    assert payload["failure_summary"]["evidence"] == expected
+    assert payload["job"]["failure_summary"]["evidence"] == expected
 
 
 def test_contract_bounds_independent_heavy_raw_buckets_without_mutating_sources() -> None:

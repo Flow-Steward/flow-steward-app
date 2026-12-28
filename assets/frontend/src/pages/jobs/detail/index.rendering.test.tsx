@@ -47,6 +47,33 @@ afterEach(() => {
 });
 
 describe("JobsDetailPage canonical rendering", () => {
+  it("shows guardrail evidence without rendering a diagnostic preview marker as evidence", async () => {
+    primeApi(jobPayload({
+      status: "failed",
+      failure_summary: {
+        present: true,
+        kind: "workflow_guardrail",
+        title: "Workflow guardrail failure",
+        evidence: [
+          { label: "Status", value: "failed" },
+          { label: "Source", value: "system" },
+          { label: "Category", value: "contract" },
+          { label: "Retryable", value: "no" },
+          { label: "Step", value: "line_item" },
+          { _flow_steward_projection: { truncated: true, preview_only: true, omitted_items: 1 } },
+        ],
+      },
+    }));
+
+    renderPage();
+
+    const card = within(await screen.findByTestId("job-failure-summary"));
+    expect(card.getByText("system")).toBeInTheDocument();
+    expect(card.getByText("contract")).toBeInTheDocument();
+    expect(card.getByText("line_item")).toBeInTheDocument();
+    expect(card.queryByText("No evidence recorded")).not.toBeInTheDocument();
+  });
+
   it.each([
     { recordedTotal: 0, completion: 30, expectedTotal: 0 },
     { recordedTotal: null, completion: 30, expectedTotal: 80 },
