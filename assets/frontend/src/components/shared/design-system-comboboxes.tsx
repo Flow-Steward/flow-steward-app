@@ -210,7 +210,7 @@ export function MultiCombobox({
     <div className="fs-multi" data-has-query={query.length > 0 ? "true" : "false"} data-has-selection={selectedOptions.length > 0 ? "true" : "false"} data-keep-search={keepSearchVisible || undefined} ref={rootRef}>
       <div className="fs-multi-field" ref={fieldRef}>
         <Search className="fs-multi-search" aria-hidden="true" />
-        {selectedOptions.length ? <span className="fs-multi-summary">{selectedOptions.map((option) => <span className="fs-multi-chip" key={option.value}><span className="fs-multi-chip-label">{option.label}</span><button aria-label={t("react.shared.remove_value1", "Remove {value1}", { value1: String(option.label) })} className="fs-multi-chip-remove" onClick={() => { onChange(selected.filter((value) => value !== option.value)); inputRef.current?.focus(); }} type="button"><X aria-hidden="true" /></button></span>)}</span> : null}
+        {selectedOptions.length ? <span className="fs-multi-summary">{selectedOptions.map((option) => <span className="fs-multi-chip" key={option.value}><span className="fs-multi-chip-label" title={option.chosenLabel}>{option.chosenLabel ?? option.label}</span><button aria-label={t("react.shared.remove_value1", "Remove {value1}", { value1: String(option.chosenLabel ?? option.label) })} className="fs-multi-chip-remove" onClick={() => { onChange(selected.filter((value) => value !== option.value)); inputRef.current?.focus(); }} type="button"><X aria-hidden="true" /></button></span>)}</span> : null}
         <input
           aria-autocomplete="list"
           aria-activedescendant={normalizedActiveIndex >= 0 ? `${listboxId}-option-${normalizedActiveIndex}` : undefined}

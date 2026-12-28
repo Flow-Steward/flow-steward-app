@@ -366,18 +366,20 @@ describe("card types", () => {
     await waitFor(() => expect(sent("PATCH", "/b1/taxonomy")).toEqual([{ revision: 3, kind: "group", name: "Travel", group_id: "g1", type_ids: ["t1", "t2"] }]));
   });
 
-  it("offers the types of every base to a taxonomy", async () => {
+  it("offers the types of every base to a taxonomy, and tells apart those of one name", async () => {
     const user = userEvent.setup();
     const taxonomy = { revision: 3, groups: [{ id: "g1", name: "Travel", type_ids: ["t1"], terms: [] }], tags: [] };
     const stock = { ...base, id: "b2", name: "Stock", types: [product], taxonomy: { revision: 1, groups: [], tags: [] } };
-    serve({ "GET /structure": { bases: [stock, { ...typed, types: [supplier], taxonomy }] }, "PATCH /b1/taxonomy": taxonomy });
+    const archive = { ...stock, id: "b3", name: "Archive", types: [{ ...product, id: "t3" }] };
+    serve({ "GET /structure": { bases: [stock, archive, { ...typed, types: [supplier], taxonomy }] }, "PATCH /b1/taxonomy": taxonomy });
     open("/knowledge/taxonomies", "admin");
     const row = await screen.findByRole("row", { name: /Travel.*Supplier/ });
     await user.click(within(row).getByRole("button", { name: "Supplier" }));
     await user.click(screen.getByRole("combobox", { name: "Entity types" }));
     const offered = await screen.findAllByRole("option");
-    expect(offered.map((option) => option.textContent)).toEqual(["All types", "All types in Services", "Supplier", "Product · Stock"]);
+    expect(offered.map((option) => option.textContent)).toEqual(["All types", "All types in Services", "Supplier", "Product · Stock", "Product · Archive"]);
     await user.click(offered[3]);
+    expect(screen.getByText("Product · Stock", { selector: ".fs-multi-chip-label" })).toBeVisible();
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(sent("PATCH", "/b1/taxonomy")).toEqual([
@@ -395,9 +397,9 @@ describe("card types", () => {
     const chosen = () => screen.getAllByRole("button", { name: /^Remove / }).map((item) => item.getAttribute("aria-label"));
     // The types of the other base stay beside "all types" of this one.
     await choose(user, "Entity types", "All types in Services");
-    expect(chosen()).toEqual(["Remove Product", "Remove All types in Services"]);
+    expect(chosen()).toEqual(["Remove Product · Stock", "Remove All types in Services"]);
     await user.click(screen.getByRole("option", { name: "Supplier" }));
-    expect(chosen()).toEqual(["Remove Product", "Remove Supplier"]);
+    expect(chosen()).toEqual(["Remove Product · Stock", "Remove Supplier"]);
     await user.click(screen.getByRole("option", { name: "All types" }));
     expect(chosen()).toEqual(["Remove All types"]);
     await user.keyboard("{Escape}");
@@ -427,6 +429,9 @@ describe("card types", () => {
     ]));
     await user.click(screen.getByRole("option", { name: /^Regions/ }));
     await user.click(screen.getByRole("option", { name: /^Categories/ }));
+    // Every base may have "Categories": what is chosen says whose they are.
+    expect(screen.getByText("Categories · Stock", { selector: ".fs-multi-chip-label" })).toBeVisible();
+    expect(screen.getByText(/^Already available to all types: Everywhere · Stock\./)).toBeVisible();
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: "Save type" }));
     await waitFor(() => expect(sent("PATCH", "/b1/types/t1")[0].taxonomies).toEqual([

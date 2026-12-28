@@ -14,7 +14,7 @@ import { basePath, errorCode, errorText } from "@/pages/knowledge-base/labels";
 
 import { TaxonomyEntries } from "@/pages/knowledge-base/taxonomy-entries";
 import { matchesName, useStructureTable } from "@/pages/knowledge-base/management-table";
-import { allTaxonomies, isWholeBase, scopeNames, taxonomyName, usesTaxonomy } from "@/pages/knowledge-base/taxonomy-scope";
+import { allTaxonomies, isWholeBase, nameInBase, scopeNames, taxonomyName, usesTaxonomy } from "@/pages/knowledge-base/taxonomy-scope";
 
 const ALL_TYPES = "all";
 const THIS_BASE = "base";
@@ -123,7 +123,7 @@ function TaxonomyDialog({ bases, owners, row, close, onCreated, onDelete }: Read
           options={[{ value: ALL_TYPES, label: t("react.knowledge.all_types", "All types") },
             { value: THIS_BASE, label: t("react.knowledge.all_types_in", "All types in {base}", { base: base.name }) },
             ...base.types.map(type => ({ value: type.id, label: type.name })),
-            ...others.flatMap(owner => owner.types.map(type => ({ value: type.id, label: type.name, description: owner.name })))]} />
+            ...others.flatMap(owner => owner.types.map(type => ({ value: type.id, label: type.name, description: owner.name, chosenLabel: nameInBase(type.name, owner) })))]} />
         <span className="fs-field-helper">{t("react.knowledge.types_of_all_bases_hint", "Choose one or more types, from any knowledge base. All types also covers future types and cards without a type.")}</span>
         {narrowed && <DsAlert tone="warning" title={t("react.knowledge.limit_tree_detail", "Other types and cards without a type will no longer be able to select categories from this taxonomy.")} />}
       </div>}

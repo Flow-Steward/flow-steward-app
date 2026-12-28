@@ -27,7 +27,7 @@ import {
   type KnowledgeBaseDetail,
   type TaxonomyChoice,
 } from "@/pages/knowledge-base/api";
-import { allTaxonomies, isWholeBase, taxonomyName, usesTaxonomy, type KeptTaxonomy } from "@/pages/knowledge-base/taxonomy-scope";
+import { allTaxonomies, isWholeBase, nameInBase, taxonomyName, usesTaxonomy, type KeptTaxonomy } from "@/pages/knowledge-base/taxonomy-scope";
 import { DeleteTypeAction } from "@/pages/knowledge-base/delete-type-action";
 import { basePath, errorCode, errorText, fieldKindLabel, fieldProblems, typesPath } from "@/pages/knowledge-base/labels";
 import {
@@ -340,6 +340,7 @@ function TypeEditor({ base, type }: Readonly<{ base: KnowledgeBaseDetail; type?:
   const taxonomiesPath = basePath(base.id) + "/taxonomies";
   const [confirmScope, setConfirmScope] = useState(false);
   const labelOf = ({ group }: KeptTaxonomy) => taxonomyName(group, t);
+  const fullName = (item: KeptTaxonomy) => isOwn(item) ? labelOf(item) : nameInBase(labelOf(item), item.base);
   const shared = groups.filter(item => usesTaxonomy(item, base.id));
   const restricting = shared.filter(item => taxonomyIds.includes(keyOf(item)));
   const orphaned = groups.filter(item => !isWholeBase(item.group) && item.group.type_ids.length === 1 && item.group.type_ids[0] === type?.id && !taxonomyIds.includes(keyOf(item)));
@@ -405,17 +406,17 @@ function TypeEditor({ base, type }: Readonly<{ base: KnowledgeBaseDetail; type?:
             loading={structure.isPending} loadingLabel={t("react.knowledge.loading_taxonomies", "Loading taxonomies…")}
             selected={taxonomyIds} onChange={selectTrees} disabled={save.isPending}
             options={groups.map(item => ({
-              value: keyOf(item), label: labelOf(item),
+              value: keyOf(item), label: labelOf(item), chosenLabel: fullName(item),
               description: [
                 isOwn(item) ? "" : item.base.name,
                 shared.includes(item) ? t("react.knowledge.all_types", "All types") : "",
               ].filter(Boolean).join(" · ") || undefined,
             }))} />
           {shared.length > 0 && <span className="fs-field-helper">
-            {t("react.knowledge.shared_trees", "Already available to all types: {names}. Select a shared taxonomy only to limit it to this type.", { names: shared.map(labelOf).join(", ") })}
+            {t("react.knowledge.shared_trees", "Already available to all types: {names}. Select a shared taxonomy only to limit it to this type.", { names: shared.map(fullName).join(", ") })}
           </span>}
           {orphaned.map(item => <div key={keyOf(item)} className="fs-field-helper error">
-            {t("react.knowledge.last_tree_type", "This is the only type assigned to {name}. Restore the selection or change the assignment in Taxonomies.", { name: labelOf(item) })}{" "}
+            {t("react.knowledge.last_tree_type", "This is the only type assigned to {name}. Restore the selection or change the assignment in Taxonomies.", { name: fullName(item) })}{" "}
             <Link className="fs-link" target="_blank" rel="noopener" to={basePath(item.base.id) + "/taxonomies?" + new URLSearchParams({ base: item.base.id, taxonomy: item.group.id })}>
               {t("react.knowledge.assign_types", "Assign entity types")}
             </Link>
@@ -474,7 +475,7 @@ function TypeEditor({ base, type }: Readonly<{ base: KnowledgeBaseDetail; type?:
         pending={save.isPending}
         onCancel={() => setConfirmScope(false)}
         onConfirm={() => { setConfirmScope(false); save.mutate(false); }}>
-        <ul>{restricting.map(item => <li key={keyOf(item)}>{labelOf(item)}</li>)}</ul>
+        <ul>{restricting.map(item => <li key={keyOf(item)}>{fullName(item)}</li>)}</ul>
       </ConfirmActionDialog>
       <ConfirmActionDialog
         confirmLabel={t("react.knowledge.hide_values", "Hide the values")}
