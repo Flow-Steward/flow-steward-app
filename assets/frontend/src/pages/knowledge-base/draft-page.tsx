@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 
 import { DsAlert, DsBadge, DsDialog, DsPageHeader, DsTable, PageContainer, type DsTableColumn } from "@/components/shared/design-system";
@@ -30,6 +30,8 @@ import { FieldCell } from "@/pages/knowledge-base/card-fields";
 import { toFormValues } from "@/pages/knowledge-base/card-values";
 import { authorName, basePath, errorCode, errorText, noticeLabel } from "@/pages/knowledge-base/labels";
 import { Proposals } from "@/pages/knowledge-base/proposals";
+import { ServerPagination } from "@/pages/knowledge-base/server-pagination";
+import { useServerPage } from "@/pages/knowledge-base/use-server-page";
 import type { NewCardState } from "@/pages/knowledge-base/review";
 import { useEditorBase } from "@/pages/knowledge-base/use-editor-base";
 
@@ -113,11 +115,11 @@ export function KnowledgeDraftPage() {
   // What is asked, about the version on the page at that moment. The page may load a newer one
   // behind the question, and the answer must not be about cards nobody looked at.
   const [asking, setAsking] = useState<{ what: "return" | "discard" | "older"; revision: number } | null>(null);
-  const query = useInfiniteQuery({
-    queryKey: ["knowledge", "base", baseId, "draft", draftId],
-    queryFn: ({ pageParam }) => fetchDraft(baseId, draftId, pageParam),
-    initialPageParam: 0,
-    getNextPageParam: (page) => page.next_after ?? undefined,
+  const at = useServerPage();
+  const query = useQuery({
+    queryKey: ["knowledge", "base", baseId, "draft", draftId, at.page, at.perPage],
+    queryFn: () => fetchDraft(baseId, draftId, at.page, at.perPage),
+    placeholderData: (previous) => (previous?.id === draftId ? previous : undefined),
     retry: false,
     gcTime: 0,
   });
@@ -129,8 +131,17 @@ export function KnowledgeDraftPage() {
     if (!finished) return;
     ignoreAsyncResult(Promise.resolve(navigate(basePath(baseId))).then(() => queryClient.invalidateQueries({ queryKey: ["knowledge"] })));
   }, [baseId, finished, navigate, queryClient]);
-  const draft = query.data?.pages[0];
+  const draft = query.data;
   const revision = draft?.revision ?? 0;
+  // One answer publishes every page. When the next page belongs to a newer version, the person
+  // starts it from the first one.
+  const looked = useRef({ page: at.page, revision: 0 });
+  useEffect(() => {
+    if (!revision || query.isPlaceholderData) return;
+    const before = looked.current;
+    looked.current = { page: at.page, revision };
+    if (before.revision && before.revision !== revision && before.page !== at.page) at.go({ page: 1 });
+  });
   // The question stays with the reason, and the page behind it already shows the new state.
   const showNewer = (error: unknown) => (errorCode(error) === "knowledge_draft_changed" ? query.refetch() : undefined);
   const ask = (what: "return" | "discard" | "older") => setAsking({ what, revision });
@@ -152,7 +163,7 @@ export function KnowledgeDraftPage() {
   if (!draft || !editor.base) {
     return <PageContainer width="wide"><DsAlert title={errorText(query.error ?? editor.error, t)} tone="danger" /></PageContainer>;
   }
-  const cards = query.data?.pages.flatMap((page) => page.cards) ?? [];
+  const { cards } = draft;
   const { batch } = draft;
   const goneCount = draft.gone?.length ?? 0;
   const single = draft.card_count === 1 && !batch && !goneCount;
@@ -204,7 +215,7 @@ export function KnowledgeDraftPage() {
               <Button onClick={() => ask("return")} type="button" variant="secondary">{t("react.knowledge.return", "Return")}</Button>
             ) : null}
             {!single && !card && draft.can_publish ? (
-              <Button busy={publish.isPending} busyLabel={t("react.knowledge.publishing", "Publishing…")} disabled={waits || !(draft.card_count || goneCount)} onClick={() => (batch?.older_cards ? ask("older") : publish.mutate(false))} type="button">
+              <Button busy={publish.isPending} busyLabel={t("react.knowledge.publishing", "Publishing…")} disabled={waits || query.isPlaceholderData || !(draft.card_count || goneCount)} onClick={() => (batch?.older_cards ? ask("older") : publish.mutate(false))} type="button">
                 {goneCount || draft.card_count === 1 ? t("react.knowledge.publish", "Publish") : t("react.knowledge.publish_all", "Publish {count} cards", { count: draft.card_count })}
               </Button>
             ) : null}
@@ -253,14 +264,8 @@ export function KnowledgeDraftPage() {
                 <h2 className="fs-card-title">{t("react.knowledge.file_counts", "New: {new}. Changed: {changed}. Without changes: {same}.", { new: draft.counts.new, changed: draft.counts.changed, same: draft.counts.unchanged + batch.unchanged })}</h2>
               </header>
             ) : null}
-            <DsTable ariaLabel={t("react.knowledge.cards", "Cards")} columns={columns} rowKey={(row) => row.card_id} rows={cards} />
-            {query.hasNextPage ? (
-              <footer className="fs-card-footer">
-                <Button busy={query.isFetchingNextPage} busyLabel={t("react.knowledge.loading_more", "Loading…")} onClick={() => ignoreAsyncResult(query.fetchNextPage())} type="button" variant="secondary">
-                  {t("react.knowledge.show_more", "Show more")}
-                </Button>
-              </footer>
-            ) : null}
+            <DsTable ariaLabel={t("react.knowledge.cards", "Cards")} busy={query.isPlaceholderData} columns={columns} rowKey={(row) => row.card_id} rows={cards} />
+            <ServerPagination at={at} total={draft.card_count} />
           </article>
         </>
       )}

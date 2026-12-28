@@ -933,7 +933,7 @@ class MemoryStorage:
         self.t["audits"].append({"command": command, "actor": actor, **target, **payload})
 
     # reading and search; the real queries are tested on PostgreSQL
-    def list_page(self, *, base_id, snapshot_seq, filters, sort, after, limit):
+    def list_page(self, *, base_id, snapshot_seq, filters, sort, after, limit, offset=0):
         rows = []
         for card in self.t["cards"].values():
             if card["base_id"] != base_id or card["published_revision"] is None:
@@ -973,7 +973,7 @@ class MemoryStorage:
                     )
         rows.sort(key=lambda row: (row["sort_key"], row["card_id"]))
         left = [r for r in rows if after is None or (r["sort_key"], r["card_id"]) > after]
-        return left[:limit], len(rows)
+        return left[offset : offset + limit], len(rows)
 
     def open_snapshot(self, **values):
         self.t["snapshots"][key := str(uuid.uuid4())] = values

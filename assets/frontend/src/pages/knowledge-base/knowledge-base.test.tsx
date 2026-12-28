@@ -484,3 +484,64 @@ describe("changedLines", () => {
     ]);
   });
 });
+
+describe("the list of cards", () => {
+  const listed = (number: number) => ({ ...card, card_id: `c${number}`, title: `Room ${number}`, summary: "", relations: undefined });
+  const list = (query: string, first: number, total = 45) => ({ [`GET /b1/cards?${query}`]: { cards: [listed(first)], total } });
+  const page = { "GET /b1": { ...base, card_count: 45 }, "GET ": basesView(true), "GET /b1/drafts": { drafts: [] }, "GET /b1/cards?withdrawn=true": { cards: [] } };
+  const shown = (number: number) => screen.findByRole("link", { name: `Room ${number}` });
+
+  it("turns its pages, changes their size and starts again with a filter or another order", async () => {
+    const user = userEvent.setup();
+    serve({
+      ...page,
+      ...list("sort=title&limit=20&page=1", 1),
+      ...list("sort=title&limit=20&page=2", 21),
+      ...list("sort=title&limit=50&page=1", 50),
+      ...list("sort=title&limit=5&page=1", 5),
+      ...list("sort=title&limit=5&page=2", 6),
+      ...list("sort=-title&limit=5&page=1", 45),
+      ...list("sort=-title&limit=5&page=2", 40),
+      ...list("text=x&sort=-title&limit=5&page=1", 7, 1),
+    });
+    const router = open("/knowledge/b1", "admin");
+    await shown(1);
+    expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+    expect(screen.getByText("1–20 of 45")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await shown(21);
+    expect(screen.queryByRole("link", { name: "Room 1" })).not.toBeInTheDocument();
+    expect(router.state.location.search).toBe("?page=2");
+    const size = async (value: string) => {
+      await user.click(screen.getByRole("combobox", { name: "Rows per page" }));
+      await user.click(screen.getByRole("option", { name: value }));
+    };
+    await size("50");
+    await shown(50);
+    await size("5");
+    await shown(5);
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await shown(6);
+    await user.click(screen.getByRole("button", { name: "Card" }));
+    await shown(45);
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await shown(40);
+    await user.type(screen.getByRole("searchbox", { name: /^Filter cards/ }), "x");
+    await shown(7);
+    expect(router.state.location.search).toBe("?per_page=5");
+  });
+
+  it("opens on the page of its address", async () => {
+    serve({ ...page, ...list("sort=title&limit=20&page=3", 41) });
+    open("/knowledge/b1?page=3", "admin");
+    await shown(41);
+    expect(screen.getByText("41–45 of 45")).toBeInTheDocument();
+  });
+
+  it("goes to the last page when the asked one has no rows any more", async () => {
+    serve({ ...page, "GET /b1/cards?sort=title&limit=20&page=9": { cards: [], total: 45 }, ...list("sort=title&limit=20&page=3", 41) });
+    const router = open("/knowledge/b1?page=9", "admin");
+    await shown(41);
+    expect(router.state.location.search).toBe("?page=3");
+  });
+});

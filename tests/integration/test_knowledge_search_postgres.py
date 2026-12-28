@@ -303,6 +303,24 @@ def test_lists_page_through_equal_sort_values(database) -> None:
         assert sorted(seen) == sorted(ids) and len(seen) == 7, sort
 
 
+def test_a_table_opens_any_page_by_its_number(database) -> None:
+    base = _base(database)
+    ids = _publish(database, base, *({"card_key": f"k{n}", "title": "Same"} for n in range(7)))
+    for sort in ("title", "-title", "updated", "-updated", "review_by"):
+        pages = [
+            list_records(database.session, VIEWER, base, sort=sort, limit=3, page=number)
+            for number in (1, 2, 3)
+        ]
+        assert [len(page["cards"]) for page in pages] == [3, 3, 1], sort
+        assert {card["card_id"] for page in pages for card in page["cards"]} == set(ids), sort
+        assert {page["total"] for page in pages} == {7}
+        assert [page["next_cursor"] for page in pages] == [None, None, None]
+    beyond = list_records(database.session, VIEWER, base, limit=3, page=9)
+    assert (beyond["total"], beyond["cards"]) == (7, [])
+    # Only the pages an assistant continues keep a snapshot.
+    assert database.query("SELECT count(*) AS n FROM knowledge_list_snapshots")[0][0] == 0
+
+
 def test_list_pages_keep_one_moment(database) -> None:
     base = _base(database)
     a, b = _publish(

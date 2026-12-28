@@ -33088,9 +33088,6 @@ msgstr ""
 msgid "react.knowledge.loading_history"
 msgstr ""
 
-msgid "react.knowledge.loading_more"
-msgstr ""
-
 msgid "react.knowledge.loading_taxonomies"
 msgstr ""
 
@@ -33740,9 +33737,6 @@ msgid "react.knowledge.show_all_linked_in"
 msgstr ""
 
 msgid "react.knowledge.show_archived"
-msgstr ""
-
-msgid "react.knowledge.show_more"
 msgstr ""
 
 msgid "react.knowledge.site_base_closed"

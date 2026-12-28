@@ -105,7 +105,9 @@ type Reply = unknown | ((body: Record<string, unknown>) => unknown);
 /** Answers by "METHOD path"; anything the test did not name fails loudly. */
 export function serve(replies: Record<string, Reply>) {
   vi.mocked(fetchJson).mockImplementation(async (url, init) => {
-    const key = `${init?.method ?? "GET"} ${String(url).replace(ROOT, "")}`;
+    const asked = `${init?.method ?? "GET"} ${String(url).replace(ROOT, "")}`;
+    // A test that is not about pages names a list without its first page.
+    const key = asked in replies ? asked : asked.replace(/[?&]limit=20&(page=1|after=0)$/, "");
     // The type editor offers the taxonomies of every base: here, those of the one that is open.
     const only = key === "GET /structure" && !(key in replies) && "GET /b1" in replies;
     if (!only && !(key in replies)) throw new Error(`Unexpected request: ${key}`);

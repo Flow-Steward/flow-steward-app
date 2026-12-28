@@ -7,13 +7,12 @@ import { useI18n } from "@/lib/i18n/useI18n";
 import { formatCalendarDay } from "@/lib/time/calendar-days";
 import { leaveOutLines, type CardType, type Draft, type FieldProblem, type FileBatch, type FileLine } from "@/pages/knowledge-base/api";
 import { errorText, importPath, valueProblemText } from "@/pages/knowledge-base/labels";
-
-/** Lines shown at once. An assistant reads all of them. */
-const SHOWN_LINES = 100;
+import { useTableRows } from "@/pages/knowledge-base/table-rows";
 
 /** The lines that are not cards yet. Nothing is published before each is corrected or left out. */
 function WrongLines({ draft, lines, onChanged, types }: Readonly<{ draft: Draft; lines: FileLine[]; onChanged: () => Promise<unknown>; types: CardType[] }>) {
   const { t } = useI18n();
+  const paged = useTableRows(lines, draft.id);
   const reason = (problem: FieldProblem) => {
     const name = problem.path.replace(/^fields\./, "");
     const field = name === problem.path ? undefined : types.flatMap((type) => type.fields).find((item) => item.key === name);
@@ -48,7 +47,8 @@ function WrongLines({ draft, lines, onChanged, types }: Readonly<{ draft: Draft;
         <h2 className="fs-card-title">{title}</h2>
         <p className="fs-card-description">{t("react.knowledge.file_errors_detail", "The file is published as a whole, so these lines wait for a decision. Your assistant can read this list and send the corrected lines to the same draft.")}</p>
       </header>
-      <DsTable ariaLabel={title} columns={columns} rowKey={(row) => String(row.line)} rows={lines.slice(0, SHOWN_LINES)} />
+      <DsTable ariaLabel={title} columns={columns} rowKey={(row) => String(row.line)} rows={paged.items} />
+      {paged.footerWhenLong}
       {leaveOut.isError ? <DsAlert title={errorText(leaveOut.error, t)} tone="danger" /> : null}
       <footer className="fs-card-footer fs-knowledge-actions">
         <Button asChild variant="secondary"><Link to={importPath(draft.base_id, draft)}>{t("react.knowledge.load_corrected", "Load corrected lines")}</Link></Button>

@@ -340,7 +340,6 @@ export type CardListItem = {
 export type CardPage = {
   total: number;
   cards: CardListItem[];
-  next_cursor: string | null;
   linked_to?: LinkedTo & { title: string; path: string };
 };
 
@@ -483,9 +482,8 @@ export type FileBatch = {
 export type Draft = Omit<DraftSummary, "first_title" | "gone_count"> & {
   can_publish: boolean;
   counts: Record<DraftCard["change"], number>;
-  /** One part of a large draft; the cards that need attention come first. */
+  /** One page of the draft; the cards that need attention come first. */
   cards: DraftCard[];
-  next_after: number | null;
   batch: FileBatch | null;
   proposals: { relation_kinds: ProposedKind[]; types: ProposedType[] };
   /** Published cards whose records are gone from the source: publishing unpublishes them. */
@@ -657,10 +655,10 @@ export const fetchUnanswered = (page: number, perPage: number, search: string, f
 export const dismissQuestions = (ids: string[]) => send<{ dismissed: number }>("POST", "/unanswered/dismiss", { ids });
 export const forgetQuestion = (id: string) => send<unknown>("DELETE", `/unanswered/${encodeURIComponent(id)}`);
 
-export function fetchCards(baseId: string, filters: Record<string, string | string[]>, cursor = ""): Promise<CardPage> {
+export function fetchCards(baseId: string, filters: Record<string, string | string[]>): Promise<CardPage> {
   const query = new URLSearchParams();
   // A list of values is one parameter repeated.
-  Object.entries({ ...filters, cursor }).forEach(([key, value]) => [value].flat().filter(Boolean).forEach((item) => query.append(key, item)));
+  Object.entries(filters).forEach(([key, value]) => [value].flat().filter(Boolean).forEach((item) => query.append(key, item)));
   return fetchJson<CardPage>(`${ROOT}${of(baseId)}/cards?${query}`);
 }
 export const fetchWithdrawn = (baseId: string) =>
@@ -716,7 +714,8 @@ export const saveDraft = (baseId: string, cards: CardInput[], draft: DraftRef, a
 export const publishCards = (baseId: string, cards: CardInput[], draft: DraftRef = {}) =>
   send<Publication>("POST", `${of(baseId)}/publish`, cardsBody(cards, draft));
 export const fetchMyDrafts = (baseId: string) => fetchJson<{ drafts: DraftSummary[] }>(`${ROOT}${of(baseId)}/drafts`);
-export const fetchDraft = (baseId: string, draftId: string, after = 0) => fetchJson<Draft>(`${ROOT}${ofDraft(baseId, draftId)}${after ? `?after=${after}` : ""}`);
+export const fetchDraft = (baseId: string, draftId: string, page: number, perPage: number) =>
+  fetchJson<Draft>(`${ROOT}${ofDraft(baseId, draftId)}?${new URLSearchParams({ limit: String(perPage), after: String((page - 1) * perPage) })}`);
 /** A file with one prepared card in each line; with a draft, its corrected or further lines for
  * the version of it that the person looked at. */
 export function loadCardsFile(baseId: string, file: File, draft?: { id: string; revision: string }): Promise<LoadedFile> {

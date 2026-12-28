@@ -25,6 +25,7 @@ import {
 } from "@/pages/knowledge-base/api";
 import { ComputedSets } from "@/pages/knowledge-base/computed-sets";
 import { authorName, basePath, cardPath, draftPath, errorText } from "@/pages/knowledge-base/labels";
+import { useTableRows } from "@/pages/knowledge-base/table-rows";
 
 /** What opens the editor for a question the base could not answer. */
 export type NewCardState = { question?: { id: string; text: string } };
@@ -42,6 +43,7 @@ function WaitingDrafts({ drafts }: Readonly<{ drafts: DraftSummary[] }>) {
   const { t } = useI18n();
   const timezone = useUserTimezone();
   const queryClient = useQueryClient();
+  const paged = useTableRows(drafts, null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   // The drafts as they were listed when the question was asked: a version saved since is not
   // published unseen, also when the list was loaded again behind the question.
@@ -94,11 +96,12 @@ function WaitingDrafts({ drafts }: Readonly<{ drafts: DraftSummary[] }>) {
         columns={columns}
         onSelectionChange={setSelected}
         rowKey={(draft) => draft.id}
-        rows={drafts}
+        rows={paged.items}
         selectable
         selectedKeys={selected}
         selectionLabel={(draft) => t("react.knowledge.select", "Select {name}", { name: draftTitle(draft, t) })}
       />
+      {paged.footerWhenLong}
       {chosen.length ? (
         <footer className="fs-card-footer">
           <Button onClick={() => setAsked(chosen)} type="button">{t("react.knowledge.publish_selected", "Publish selected ({count})", { count: chosen.length })}</Button>
@@ -144,6 +147,7 @@ function ReportedErrors({ reports }: Readonly<{ reports: CardReport[] }>) {
   // "Resolved" closes every report of a card, so all of them are in one row.
   const byCard = new Map<string, CardReport[]>();
   reports.forEach((report) => byCard.set(report.card_id, [...(byCard.get(report.card_id) ?? []), report]));
+  const paged = useTableRows([...byCard.values()], null);
   const columns: DsTableColumn<CardReport[]>[] = [
     { key: "card", header: t("react.knowledge.card", "Card"), cell: ([report]) => <Link className="fs-link" to={cardPath(report.base_id, report.card_id)}>{report.title}</Link> },
     { key: "message", header: t("react.knowledge.what_is_wrong", "What is wrong"), cell: (row) => row.map((report) => <div key={report.id}>{report.message}</div>) },
@@ -162,7 +166,8 @@ function ReportedErrors({ reports }: Readonly<{ reports: CardReport[] }>) {
   return (
     <article className="fs-card fs-table-card fs-knowledge-table">
       <header className="fs-card-header"><h2 className="fs-card-title">{title}</h2></header>
-      <DsTable ariaLabel={title} columns={columns} rowKey={([report]) => report.card_id} rows={[...byCard.values()]} />
+      <DsTable ariaLabel={title} columns={columns} rowKey={([report]) => report.card_id} rows={paged.items} />
+      {paged.footerWhenLong}
       {resolve.isError ? <DsAlert title={errorText(resolve.error, t)} tone="danger" /> : null}
     </article>
   );

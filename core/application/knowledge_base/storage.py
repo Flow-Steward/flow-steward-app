@@ -257,6 +257,7 @@ class KnowledgeStorage(Protocol):
         sort: CardSort,
         after: tuple[str, str] | None,
         limit: int,
+        offset: int = 0,
     ) -> tuple[list[Row], int]:
         """Cards as published at ``snapshot_seq`` and not withdrawn since, and their count."""
         ...

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router";
 
 import { ConfirmActionDialog } from "@/components/shared/confirm-action-dialog";
@@ -20,7 +20,6 @@ import { useFilterState } from "@/lib/filters/use-filter-state";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { formatCalendarDay } from "@/lib/time/calendar-days";
 import { formatUserDateTime, useUserTimezone } from "@/lib/time/user-timezone";
-import { ignoreAsyncResult } from "@/lib/utils/async";
 import {
   eraseCard,
   fetchCardFiles,
@@ -36,6 +35,9 @@ import {
 import { FieldCell } from "@/pages/knowledge-base/card-fields";
 import { GENERAL_FILTERS, filterFields, filterRequest, typeOptions, useTagHints, withType } from "@/pages/knowledge-base/card-filters";
 import { cardPath, errorText, noticeLabel } from "@/pages/knowledge-base/labels";
+import { ServerPagination } from "@/pages/knowledge-base/server-pagination";
+import { useTableRows } from "@/pages/knowledge-base/table-rows";
+import { useServerPage } from "@/pages/knowledge-base/use-server-page";
 
 const GENERAL_COLUMNS = ["categories", "owner", "review_by", "updated"];
 
@@ -89,17 +91,21 @@ export function CardTable({ base, linked, people }: Readonly<{ base: KnowledgeBa
   const hints = useTagHints(base);
   const fields = filterFields(hints.base, type, type?.list.filters ?? GENERAL_FILTERS, people, t, hints.onSearch);
   const request = { ...filterRequest(fields, filters), entity_type: chosenType, text: filters.text ?? "", ...(linked ? { linked_to: linked.card_id, link_kind: linked.kinds, link_hops: String(linked.hops) } : {}), sort: `${sort.direction === "desc" ? "-" : ""}${sort.key}` };
-  const query = useInfiniteQuery({
-    queryKey: ["knowledge", "base", base.id, "cards", request],
-    queryFn: ({ pageParam }) => fetchCards(base.id, request, pageParam),
-    initialPageParam: "",
-    getNextPageParam: (page) => page.next_cursor ?? undefined,
-    // Typing in the search keeps the last rows until the new ones arrive.
+  const at = useServerPage();
+  const query = useQuery({
+    queryKey: ["knowledge", "base", base.id, "cards", request, at.page, at.perPage],
+    queryFn: () => fetchCards(base.id, { ...request, limit: String(at.perPage), page: String(at.page) }),
+    // Typing in the search and turning the page keep the last rows until the new ones arrive.
     placeholderData: (previous) => previous,
   });
-  const rows = query.data?.pages.flatMap((page) => page.cards) ?? [];
-  const total = query.data?.pages[0]?.total ?? 0;
-  const set = (key: string, value: string) => setFilters((current) => ({ ...current, [key]: value }));
+  const rows = query.data?.cards ?? [];
+  const total = query.data?.total ?? 0;
+  // Other cards or another order start from the first page.
+  const change = (next: Parameters<typeof setFilters>[0]) => {
+    setFilters(next);
+    at.go({ page: 1 });
+  };
+  const set = (key: string, value: string) => change((current) => ({ ...current, [key]: value }));
   return (
     <article className="fs-card fs-table-card fs-knowledge-table fs-knowledge-data">
       <header className="fs-card-header">
@@ -113,13 +119,13 @@ export function CardTable({ base, linked, people }: Readonly<{ base: KnowledgeBa
             className="fs-knowledge-type-select"
             onChange={(id) => {
               setSort(null);
-              setFilters((current) => withType(current, id));
+              change((current) => withType(current, id));
             }}
             options={[{ value: "", label: t("react.knowledge.all_types", "All types") }, ...types]}
             value={chosenType}
           />
         ) : null}
-        <AdvancedTableFilters fields={fields} onChange={set} onClear={() => setFilters(withType({}, chosenType))} values={filters} />
+        <AdvancedTableFilters fields={fields} onChange={set} onClear={() => change(withType({}, chosenType))} values={filters} />
         <DsSearchInput
           aria-label={t("react.knowledge.filter_cards", "Filter cards by words in the title or text")}
           onValueChange={(value) => set("text", value)}
@@ -130,21 +136,18 @@ export function CardTable({ base, linked, people }: Readonly<{ base: KnowledgeBa
       </div>
       <DsTable
         ariaLabel={t("react.knowledge.cards", "Cards")}
-        busy={query.isPending}
+        busy={query.isPending || query.isPlaceholderData}
         columns={columns}
-        onSortChange={setSort}
+        onSortChange={(next) => {
+          setSort(next);
+          at.go({ page: 1 });
+        }}
         rowKey={(card) => card.card_id}
         rows={rows}
         sort={sort}
         state={query.isSuccess && !rows.length ? <div className="fs-table-state"><strong>{t("react.knowledge.no_match", "No cards match")}</strong></div> : null}
       />
-      {query.hasNextPage ? (
-        <footer className="fs-card-footer">
-          <Button busy={query.isFetchingNextPage} busyLabel={t("react.knowledge.loading_more", "Loading…")} onClick={() => ignoreAsyncResult(query.fetchNextPage())} type="button" variant="secondary">
-            {t("react.knowledge.show_more", "Show more")}
-          </Button>
-        </footer>
-      ) : null}
+      {query.data ? <ServerPagination at={at} total={total} /> : null}
       {query.isError ? <DsAlert title={errorText(query.error, t)} tone="danger" /> : null}
     </article>
   );
@@ -168,6 +171,7 @@ export function WithdrawnCards({ baseId }: Readonly<{ baseId: string }>) {
     },
   });
   const cards = query.data?.cards ?? [];
+  const paged = useTableRows(cards, baseId);
   if (!cards.length) return null;
   const title = t("react.knowledge.withdrawn", "Unpublished cards ({count})", { count: cards.length });
   const columns: DsTableColumn<Withdrawn>[] = [
@@ -187,7 +191,8 @@ export function WithdrawnCards({ baseId }: Readonly<{ baseId: string }>) {
   return (
     <article className="fs-card fs-table-card fs-knowledge-table">
       <header className="fs-card-header"><h2 className="fs-card-title">{title}</h2></header>
-      <DsTable ariaLabel={title} columns={columns} rowKey={(card) => card.card_id} rows={cards} />
+      <DsTable ariaLabel={title} columns={columns} rowKey={(card) => card.card_id} rows={paged.items} />
+      {paged.footerWhenLong}
       {restore.isError ? <DsAlert title={errorText(restore.error, t)} tone="danger" /> : null}
       <EraseCardDialog error={erase.isError ? errorText(erase.error, t) : ""} onCancel={() => setErasing(null)} onConfirm={(withFiles) => erasing && erase.mutate({ card: erasing, withFiles })} pending={erase.isPending} target={erasing ? { baseId, cardId: erasing.card_id } : null} title={erasing?.title ?? null} />
     </article>

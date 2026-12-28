@@ -379,6 +379,8 @@ fields, so that an agent takes the value and not a similar passage.
 - Permissions and unpublishing are checked on every page. A snapshot never preserves
   revoked access. A card was withdrawn when one of its revisions ended and no other began at
   that number, whoever withdrew it: a person, a source that lost the record, or a package.
+- The table of cards a person sees has numbered pages of a chosen size instead, like every
+  other table of the product. It shows the base as it is now and keeps no snapshot.
 - The database keeps a revision in the base of its card and its validity in order. The
   published revision a card names, and that the type of a revision is of the same base, are
   not enforced there, because both sides are written and deleted in turn. Tests of

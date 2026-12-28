@@ -439,6 +439,7 @@ def create_api_knowledge_base_router(
         link_hops: int = 1,
         sort: str = "",
         cursor: str = "",
+        page: int = Query(0, ge=0, le=1_000_000),
         limit: int = queries.DEFAULT_PAGE,
         withdrawn: bool = False,
     ):
@@ -471,6 +472,7 @@ def create_api_knowledge_base_router(
             else None,
             sort=sort,
             cursor=cursor or None,
+            page=page,
             limit=limit,
         )
 

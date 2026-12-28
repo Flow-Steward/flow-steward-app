@@ -34569,9 +34569,6 @@ msgstr "Atidaromi dokumentai"
 msgid "react.knowledge.loading_history"
 msgstr "Atveriama istorija"
 
-msgid "react.knowledge.loading_more"
-msgstr "Įkeliama…"
-
 msgid "react.knowledge.loading_taxonomies"
 msgstr "Įkeliamos taksonomijos…"
 
@@ -35222,9 +35219,6 @@ msgstr "Rodyti visas bazėje „{base}“: {count}"
 
 msgid "react.knowledge.show_archived"
 msgstr "Rodyti archyvuotas"
-
-msgid "react.knowledge.show_more"
-msgstr "Rodyti daugiau"
 
 msgid "react.knowledge.site_base_closed"
 msgstr "Svetainei uždaryta"

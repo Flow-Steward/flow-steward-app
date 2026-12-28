@@ -34141,9 +34141,6 @@ msgstr "Opening the documents"
 msgid "react.knowledge.loading_history"
 msgstr "Opening the history"
 
-msgid "react.knowledge.loading_more"
-msgstr "Loading…"
-
 msgid "react.knowledge.loading_taxonomies"
 msgstr "Loading taxonomies…"
 
@@ -34794,9 +34791,6 @@ msgstr "Show all in “{base}”: {count}"
 
 msgid "react.knowledge.show_archived"
 msgstr "Show archived"
-
-msgid "react.knowledge.show_more"
-msgstr "Show more"
 
 msgid "react.knowledge.site_base_closed"
 msgstr "Closed to the website"

@@ -167,10 +167,13 @@ def list_records(
     linked_to: Mapping[str, Any] | None = None,
     sort: str = "",
     cursor: str | None = None,
+    page: int = 0,
     limit: int = DEFAULT_PAGE,
     how: str = "list",
 ) -> dict[str, Any]:
     """An exact list by filters: every match, page by page, on one snapshot.
+
+    A person's table asks for a ``page`` by its number instead: any page, as the base is now.
 
     ``linked_to`` leaves the cards linked to one card. Links have no snapshot: like access,
     they are asked for again on every page."""
@@ -201,14 +204,15 @@ def list_records(
             sort=order,
             after=after,
             limit=size + 1,
+            offset=0 if cursor else max(0, page - 1) * size,
         )
-        page, more = rows[:size], len(rows) > size
-        files = SourceFiles(storage, scope, base_id, [row["content_jsonb"] for row in page])
+        shown, more = rows[:size], len(rows) > size and not page
+        files = SourceFiles(storage, scope, base_id, [row["content_jsonb"] for row in shown])
         if start and start["base_id"] != base_id:
             origin = {start["card_id"]: (start["base_id"], start["audience"])}
             record_reads(storage, scope, origin, "link")
-        record_read(storage, scope, allowed, [row["card_id"] for row in page], how)
-        facts = link_facts(storage, scope, wanted.linked, [row["card_id"] for row in page])
+        record_read(storage, scope, allowed, [row["card_id"] for row in shown], how)
+        facts = link_facts(storage, scope, wanted.linked, [row["card_id"] for row in shown])
         next_cursor = None
         if more:
             if snapshot_id is None:
@@ -219,7 +223,7 @@ def list_records(
                     query_hash=wanted_hash,
                     minutes=SNAPSHOT_MINUTES,
                 )
-            next_cursor = encode_cursor(snapshot_id, page[-1]["sort_key"], page[-1]["card_id"])
+            next_cursor = encode_cursor(snapshot_id, shown[-1]["sort_key"], shown[-1]["card_id"])
     return {
         "base_id": base_id,
         "base_name": base["name"],
@@ -227,7 +231,7 @@ def list_records(
         "total": total,
         "cards": [
             {**_list_item(base_id, types, row, files), **facts.get(row["card_id"], {})}
-            for row in page
+            for row in shown
         ],
         "next_cursor": next_cursor,
         **({"linked_to": linked_view(wanted.linked, start)} if wanted.linked and start else {}),

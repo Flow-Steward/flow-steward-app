@@ -65,10 +65,17 @@ class SearchStorage(WordStorage):
         sort: CardSort,
         after: tuple[str, str] | None,
         limit: int,
+        offset: int = 0,
     ) -> tuple[list[Row], int]:
         condition, values = narrow_sql(filters)
         where = _LIST_FROM + condition
-        params = {"base_id": base_id, "seq": snapshot_seq, "limit": limit, **values}
+        params = {
+            "base_id": base_id,
+            "seq": snapshot_seq,
+            "limit": limit,
+            "offset": offset,
+            **values,
+        }
         total = self._named(f"SELECT count(*) AS total {where}", params)
         direction, compare = ("DESC", "<") if sort.descending else ("ASC", ">")
         key, key_type, values = sort_key(sort)
@@ -83,7 +90,8 @@ class SearchStorage(WordStorage):
                    c.owner_user_id::text,
                    COALESCE(NULLIF(u.display_name, ''), u.username, '') AS owner_name,
                    ({key})::text AS sort_key
-              {where} ORDER BY {key} {direction}, c.id {direction} LIMIT %(limit)s
+              {where} ORDER BY {key} {direction}, c.id {direction}
+             LIMIT %(limit)s OFFSET %(offset)s
             """,  # nosec B608
             params,
         )

@@ -13,11 +13,13 @@ import { describedTypes } from "@/pages/knowledge-base/standard-model";
 import { basePath, draftPath, errorCode, errorText, filesPath } from "@/pages/knowledge-base/labels";
 import { LoadRequest } from "@/pages/knowledge-base/load-request";
 import { fileUse, readArchive, readFolder, type ChosenFolder } from "@/pages/knowledge-base/system-folder";
+import { useTableRows } from "@/pages/knowledge-base/table-rows";
 
 import "@/pages/knowledge-base/knowledge-base.css";
 
 function ProblemTable({ title, problems }: Readonly<{ title: string; problems: FolderProblem[] }>) {
   const { t } = useI18n();
+  const paged = useTableRows(problems, null);
   const columns: DsTableColumn<FolderProblem>[] = [
     { key: "file", header: t("react.knowledge.file", "File"), cell: (problem) => problem.file || "—" },
     { key: "field", header: t("react.knowledge.field", "Field"), cell: (problem) => problem.field || "—" },
@@ -26,7 +28,8 @@ function ProblemTable({ title, problems }: Readonly<{ title: string; problems: F
   return (
     <article className="fs-card fs-table-card fs-knowledge-table fs-knowledge-data">
       <header className="fs-card-header"><h2 className="fs-card-title">{title}</h2></header>
-      <DsTable ariaLabel={title} columns={columns} rowKey={(problem) => `${problem.file}:${problem.field}:${problem.code}:${problem.message}`} rows={problems} />
+      <DsTable ariaLabel={title} columns={columns} rowKey={(problem) => `${problem.file}:${problem.field}:${problem.code}:${problem.message}`} rows={paged.items} />
+      {paged.footerWhenLong}
     </article>
   );
 }
@@ -52,6 +55,7 @@ function Preview({ result, typeName }: Readonly<{ result: SystemImport; typeName
   const { t } = useI18n();
   const count = (change: ImportedCard["change"]) => result.cards.filter((card) => card.change === change).length;
   const corrected = result.cards.filter((card) => card.corrected_here).length;
+  const paged = useTableRows(result.cards, null);
   const title = t("react.knowledge.import_changes", "New: {new}. Changed: {changed}. Without changes: {same}. Not in the folder: {absent}.", {
     new: count("new"),
     changed: count("changed"),
@@ -86,7 +90,8 @@ function Preview({ result, typeName }: Readonly<{ result: SystemImport; typeName
       ) : null}
       <article className="fs-card fs-table-card fs-knowledge-table fs-knowledge-data">
         <header className="fs-card-header"><h2 className="fs-card-title">{title}</h2></header>
-        <DsTable ariaLabel={t("react.knowledge.cards", "Cards")} columns={columns} rowKey={(card) => card.card_key} rows={result.cards} />
+        <DsTable ariaLabel={t("react.knowledge.cards", "Cards")} columns={columns} rowKey={(card) => card.card_key} rows={paged.items} />
+        {paged.footerWhenLong}
       </article>
     </>
   );

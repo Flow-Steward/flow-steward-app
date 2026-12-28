@@ -133,18 +133,46 @@ describe("a file of prepared cards", () => {
     await waitFor(() => expect(sent("POST", "/b1/drafts/d1/publish")).toEqual([{ expected_revision: 3, older_confirmed: true }]));
   });
 
-  it("shows a large draft part by part", async () => {
+  it("shows a large draft page by page", async () => {
     const user = userEvent.setup();
+    const large = { card_count: 21, batch: null };
     serve({
-      ...pages(draft({ card_count: 101, next_after: 100, batch: null })),
-      "GET /b1/drafts/d1?after=100": draft({ card_count: 101, cards: [row(3)], batch: null }),
+      ...pages(draft(large)),
+      "GET /b1/drafts/d1?limit=20&after=20": draft({ ...large, cards: [row(3)] }),
+      "GET /b1/drafts/d1?limit=50&after=0": draft({ ...large, cards: [row(1), row(2), row(3)] }),
     });
     open("/knowledge/b1/drafts/d1", "admin");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Publish 101 cards" })).toBeInTheDocument());
-    await user.click(screen.getByRole("button", { name: "Show more" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Publish 21 cards" })).toBeInTheDocument());
+    expect(screen.getByText("1–20 of 21")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next page" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Drill 3" })).toBeInTheDocument());
-    expect(screen.getByRole("button", { name: "Drill 1" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Drill 1" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
+    await user.click(screen.getByRole("combobox", { name: "Rows per page" }));
+    await user.click(screen.getByRole("option", { name: "50" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Drill 1" })).toBeInTheDocument());
+    expect(screen.getByText("1–21 of 21")).toBeInTheDocument();
+  });
+
+  it("starts a draft again from its first page when somebody changed it between two pages", async () => {
+    const user = userEvent.setup();
+    const large = { card_count: 21, batch: null };
+    let changed = false;
+    serve({
+      ...pages({}),
+      "GET /b1/drafts/d1": () => draft({ ...large, revision: changed ? 4 : 3, cards: [row(1, { content: { ...content, title: changed ? "Drill, new price" : "Drill 1" } })] }),
+      "GET /b1/drafts/d1?limit=20&after=20": () => {
+        changed = true;
+        return draft({ ...large, revision: 4, cards: [row(3)] });
+      },
+      "POST /b1/drafts/d1/publish": { cards: [] },
+    });
+    open("/knowledge/b1/drafts/d1", "admin");
+    await screen.findByRole("button", { name: "Drill 1" });
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await screen.findByRole("button", { name: "Drill, new price" });
+    await user.click(screen.getByRole("button", { name: "Publish 21 cards" }));
+    await waitFor(() => expect(sent("POST", "/b1/drafts/d1/publish")).toEqual([{ expected_revision: 4 }]));
   });
 
   it("does not let a decision about a type drop text that is not saved", async () => {

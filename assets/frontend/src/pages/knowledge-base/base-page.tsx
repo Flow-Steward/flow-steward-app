@@ -18,6 +18,7 @@ import { audienceLabel, baseKindLabel, basePath, cardPath, draftPath, errorText,
 import { LoadRequest } from "@/pages/knowledge-base/load-request";
 import { LinkedCondition } from "@/pages/knowledge-base/linked-cards";
 import { useLinkedTo } from "@/pages/knowledge-base/linked-to";
+import { useTableRows } from "@/pages/knowledge-base/table-rows";
 import { KnowledgeSearch } from "@/pages/knowledge-base/search";
 
 import "@/pages/knowledge-base/knowledge-base.css";
@@ -49,6 +50,7 @@ function MyDrafts({ baseId, drafts }: Readonly<{ baseId: string; drafts: DraftSu
   const { t } = useI18n();
   const timezone = useUserTimezone();
   const title = t("react.knowledge.my_drafts", "Your drafts");
+  const paged = useTableRows(drafts, baseId);
   const columns: DsTableColumn<DraftSummary>[] = [
     {
       key: "title",
@@ -62,7 +64,8 @@ function MyDrafts({ baseId, drafts }: Readonly<{ baseId: string; drafts: DraftSu
   return (
     <article className="fs-card fs-table-card fs-knowledge-table fs-knowledge-data">
       <header className="fs-card-header"><h2 className="fs-card-title">{title}</h2></header>
-      <DsTable ariaLabel={title} columns={columns} rowKey={(draft) => draft.id} rows={drafts} />
+      <DsTable ariaLabel={title} columns={columns} rowKey={(draft) => draft.id} rows={paged.items} />
+      {paged.footerWhenLong}
     </article>
   );
 }
@@ -155,7 +158,7 @@ export function KnowledgeBasePage() {
         <>
           {linked ? <LinkedCondition base={base} linked={linked} onChange={setLinked} /> : null}
           <KnowledgeSearch base={base} linked={linked} />
-          <CardTable base={base} linked={linked} people={bases.data?.people ?? []} />
+          <CardTable key={JSON.stringify([base.id, linked])} base={base} linked={linked} people={bases.data?.people ?? []} />
         </>
       ) : null}
       {active && !base.card_count && !writable ? <DsAlert title={t("react.knowledge.no_cards", "No cards yet")} /> : null}
