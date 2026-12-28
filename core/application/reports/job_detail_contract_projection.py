@@ -12,6 +12,7 @@ from core.application.workflows.workflow_run_title import job_run_title
 
 from .ui_projection_common import _bounded_diagnostic_value, _redact_for_ui
 
+_FAILURE_EVIDENCE_MAX_ITEMS = 11
 _TOP_LEVEL_JOB_FIELDS = (
     "id",
     "status",
@@ -217,6 +218,16 @@ def _build_contract_payload(
     bounded_job_bucket = _bounded(job_bucket)
     if not isinstance(bounded_job_bucket, dict):
         bounded_job_bucket = {}
+    failure_evidence = _payload_nested_dict(job_bucket, "failure_summary").get("evidence")
+    bounded_failure_summary = bounded_job_bucket.get("failure_summary")
+    if isinstance(bounded_failure_summary, dict) and isinstance(failure_evidence, list):
+        # The failure card uses this fixed set of labeled rows as structured evidence.
+        bounded_failure_summary["evidence"] = _bounded_diagnostic_value(
+            failure_evidence,
+            project_id=project_id,
+            job_id=resolved_job_id,
+            max_items=_FAILURE_EVIDENCE_MAX_ITEMS,
+        )
     # This fixed platform label can resemble a provider token. Restore only
     # the factory's exact public tuple, after redacting every owner-controlled
     # trigger field; unknown keys and details still use the normal redactor.
