@@ -15,12 +15,15 @@ from core.application.knowledge_base.removal import archive_base
 from core.application.knowledge_base.run_access import SiteScope
 from core.application.knowledge_base.search import search
 from core.application.knowledge_base.semantic import QueryVector, SemanticState
+from core.application.knowledge_base.similar import similar_cards
 from core.application.knowledge_base.site_access import (
     create_site,
     delete_site,
     list_sites,
     site_card,
     site_search,
+    site_similar,
+    site_structure,
 )
 from core.application.knowledge_base.types import create_type
 from core.application.management.errors import (
@@ -98,6 +101,7 @@ class Shop:
             {"name": "Shop site", "base_ids": [self.goods, self.screws]},
         )
         self.key = service(self.accounts.keys[-1])
+        self.near(self.board, self.screw)
 
     def base(self, name: str, audience: str = "all_employees") -> str:
         return create_base(self.session, ADMIN, {"name": name, "audience": audience})["id"]
@@ -105,6 +109,17 @@ class Shop:
     def put(self, base: str, title: str, key: str, **more) -> str:
         card = {"card_key": key, "title": title, "description": "Good for a terrace.", **more}
         return publish_cards(self.session, ADMIN, base, [card]).cards[0]["card_id"]
+
+    def near(self, *card_ids: str) -> None:
+        """What the vectors would answer, the nearest first; other cards have no vector."""
+        self.world.storage.near = [
+            {"card_id": card_id, "ordinal": 0, "similarity": 0.9 - place / 10}
+            for place, card_id in enumerate(card_ids)
+        ]
+
+    def like(self, key: str, **options):
+        found = site_similar(self.session, self.key, self.goods, key=key, **options)
+        return [(card["card_key"], card["similarity"]) for card in found["results"]]
 
     def ask(self, question: str, embed=OFF, **options):
         return site_search(self.session, self.key, question, embed=embed, **options)["results"]
@@ -136,6 +151,7 @@ def test_a_visitor_gets_the_card_and_nothing_about_the_company(shop) -> None:
         {
             "kind": shop.kind,
             "name": "Usually fixed with",
+            "linked_to": {"card_id": shop.board, "kind": f"{shop.kind}:out"},
             "cards": [
                 {
                     "base_id": shop.screws,
@@ -161,6 +177,9 @@ def test_a_base_that_was_not_named_does_not_exist(shop) -> None:
     ):
         with pytest.raises(ServiceNotFoundError):
             call()
+    assert "rules" not in repr(site_structure(shop.session, shop.key))
+    with pytest.raises(ServiceValidationError, match="no such card"):
+        shop.ask("board", linked_to={"card_id": shop.margin, "kind": shop.kind})
     assert "Margin" not in repr(site_card(shop.session, shop.key, shop.goods, key="b1"))
 
 
@@ -266,7 +285,7 @@ def test_only_a_signed_in_administrator_makes_a_key(shop) -> None:
 
 
 def test_a_key_that_could_not_be_stored_leaves_nothing(shop, monkeypatch) -> None:
-    monkeypatch.setattr(type(shop.world.storage), "insert_site", lambda *_a: 1 / 0)
+    monkeypatch.setattr(type(shop.world.storage), "insert_site", lambda *_a, **_k: 1 / 0)
     with pytest.raises(ZeroDivisionError):
         create_site(shop.session, ADMIN, shop.accounts, {"name": "A", "base_ids": [shop.goods]})
     assert len(shop.accounts.keys) == 1
@@ -292,3 +311,122 @@ def test_beyond_the_limit_of_questions_words_still_answer(shop, monkeypatch) -> 
 
     assert shop.ask("larch", embed) and shop.ask("larch", embed)
     assert allowed == [True, False]
+
+
+def test_similar_cards_are_of_the_same_kind_of_thing(shop) -> None:
+    other = shop.base("Partner goods")
+    paint = {"name": "Paint", "fields": []}
+    create_type(shop.session, ADMIN, other, paint)
+    ids = {
+        key: shop.put(shop.goods, key, key, entity_type="Paint", **more)
+        for key, more in {
+            "red": {},
+            "blue": {"fields": {"colour": "Blue"}},
+            "green": {"fields": {"colour": "Green"}},
+            "old": {"valid_to": "2020-01-01"},
+        }.items()
+    }
+    far = shop.put(other, "Partner red", "partner", entity_type="Paint")
+    shop.near(ids["red"], shop.board, ids["old"], ids["blue"], far, ids["green"])
+    # Not the card itself, no other type, nothing out of date and no base that was not named.
+    assert shop.like("red") == [("blue", 0.6), ("green", 0.4)]
+    assert shop.like("red", limit=1) == [("blue", 0.6)]
+    assert shop.like("red", filters={"entity_type": "Paint", "fields": {"colour": "Green"}})
+    with pytest.raises(ServiceNotFoundError):
+        shop.like("red", base_ids=[other])
+    found = similar_cards(shop.session, ADMIN, ids["red"], base_ids=[other])
+    assert [card["title"] for card in found["results"]] == ["Partner red"]
+
+
+def test_a_card_without_a_vector_says_that_it_cannot_be_compared_yet(shop) -> None:
+    shop.near()
+    found = site_similar(shop.session, shop.key, shop.goods, key="b1")
+    assert found == {"results": [], "semantic_search": "unavailable"}
+    [warning] = similar_cards(shop.session, ADMIN, shop.board)["warnings"]
+    assert warning["code"] == "semantic_indexing"
+    with pytest.raises(ServiceNotFoundError):
+        site_similar(shop.session, shop.key, shop.goods, key="nothing")
+
+
+def test_a_program_takes_more_cards_than_an_assistant(shop) -> None:
+    goods = [
+        {"card_key": f"n{number}", "title": f"Nail {number}", "description": "For wood."}
+        for number in range(120)
+    ]
+    for part in (goods[:60], goods[60:]):
+        publish_cards(shop.session, ADMIN, shop.goods, part)
+    assert len(shop.ask("nail")) == 8
+    assert len(shop.ask("nail", limit=60)) == 60
+    assert len(shop.ask("nail", limit=5000)) == 100
+    found = search(shop.session, ADMIN, "nail", embed=lambda _a, _t: OFF("", "", None), limit=60)
+    assert len(found["results"]) == 20
+
+
+def test_a_block_of_linked_cards_is_a_filter(shop) -> None:
+    [block] = site_card(shop.session, shop.key, shop.goods, key="b1")["related"]
+    assert [c["card_key"] for c in shop.ask("terrace", linked_to=block["linked_to"])] == ["s1"]
+    # Neither all links nor a contradiction can be asked for.
+    for kind in ("", "*", "*:out", "contradicts", "contradicts:in"):
+        with pytest.raises(ServiceValidationError):
+            shop.ask("terrace", linked_to={"card_id": shop.board, "kind": kind})
+
+
+def test_the_structure_says_what_can_be_filtered(shop) -> None:
+    shop.put(shop.goods, "Red", "red", entity_type="Paint", categories=["Paints / Wood"])
+    bases = {base["name"]: base for base in site_structure(shop.session, shop.key)["bases"]}
+    assert set(bases) == {"Goods", "Fasteners"}
+    [paint] = bases["Goods"]["types"]
+    assert paint["name"] == "Paint"
+    [colour] = paint["fields"]
+    assert colour == {
+        "key": "colour",
+        "label": "Colour",
+        "kind": "text",
+        "options": [],
+        "filter": True,
+    }
+    assert "Paints / Wood" in {row["name"] for row in bases["Goods"]["categories"]}
+    assert not {"owner_name", "audience", "warnings"} & set(bases["Goods"])
+
+
+@pytest.fixture
+def crm(shop):
+    """A key of an internal system that opens a base for administrators only."""
+    shop.prices = shop.base("Purchase prices", "administrators")
+    shop.cost = shop.put(shop.prices, "Larch cost", "cost")
+    made = create_site(
+        shop.session,
+        ADMIN,
+        shop.accounts,
+        {"name": "CRM", "base_ids": [shop.prices, shop.goods], "internal": True},
+    )
+    shop.crm = service(shop.accounts.keys[-1])
+    shop.crm_id = made["id"]
+    return shop
+
+
+def test_an_internal_system_reads_a_closed_base_and_that_is_written_down(crm) -> None:
+    shop = crm
+    found = site_search(shop.session, shop.crm, "larch", embed=OFF)["results"]
+    assert {card["card_key"] for card in found} == {"cost", "b1"}
+    assert site_card(shop.session, shop.crm, shop.prices, key="cost")["title"] == "Larch cost"
+    reads = [row for row in shop.world.storage.t["audits"] if row["command"] == "read"]
+    assert [row["how"] for row in reads] == ["site", "site"]
+    assert all(row["base_id"] == shop.prices for row in reads)
+    [listed] = [row for row in list_sites(shop.session, ADMIN) if row["internal"]]
+    assert all(base["open"] for base in listed["bases"])
+    # A website key next to it sees nothing of that base.
+    assert "cost" not in {card["card_key"] for card in shop.ask("larch")}
+
+
+def test_an_internal_system_still_reads_only_what_was_named(crm) -> None:
+    shop = crm
+    with pytest.raises(ServiceNotFoundError):
+        site_card(shop.session, shop.crm, shop.rules, key="margin")
+    [board] = site_search(shop.session, shop.crm, "board", embed=OFF)["results"]
+    # The linked screw and rule are in bases that this key does not open.
+    assert board["card_key"] == "b1"
+    assert site_card(shop.session, shop.crm, shop.goods, key="b1")["related"] == []
+    archive_base(shop.session, ADMIN, shop.prices, archived=True)
+    with pytest.raises(ServiceNotFoundError):
+        site_card(shop.session, shop.crm, shop.prices, key="cost")

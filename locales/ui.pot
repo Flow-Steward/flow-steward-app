@@ -33763,10 +33763,28 @@ msgstr ""
 msgid "react.knowledge.site_done"
 msgstr ""
 
+msgid "react.knowledge.site_employees"
+msgstr ""
+
 msgid "react.knowledge.site_example"
 msgstr ""
 
+msgid "react.knowledge.site_for"
+msgstr ""
+
+msgid "react.knowledge.site_for_employees"
+msgstr ""
+
+msgid "react.knowledge.site_for_visitors"
+msgstr ""
+
 msgid "react.knowledge.site_form_detail"
+msgstr ""
+
+msgid "react.knowledge.site_internal_detail"
+msgstr ""
+
+msgid "react.knowledge.site_internal_warning"
 msgstr ""
 
 msgid "react.knowledge.site_key"
@@ -33781,6 +33799,9 @@ msgstr ""
 msgid "react.knowledge.site_no_bases"
 msgstr ""
 
+msgid "react.knowledge.site_none"
+msgstr ""
+
 msgid "react.knowledge.site_off"
 msgstr ""
 
@@ -33791,6 +33812,9 @@ msgid "react.knowledge.site_ready"
 msgstr ""
 
 msgid "react.knowledge.site_server"
+msgstr ""
+
+msgid "react.knowledge.site_visitors"
 msgstr ""
 
 msgid "react.knowledge.site_warning"

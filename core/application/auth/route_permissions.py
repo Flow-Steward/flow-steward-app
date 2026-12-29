@@ -331,7 +331,7 @@ ROUTE_PERMISSION_RULES: tuple[RoutePermissionRule, ...] = (
         "knowledge.read",
     ),
     # The company's website; the service asks for a key that names its bases.
-    _rule(frozenset({"GET", "POST"}), r"/api/knowledge-site/(?:search|card)", "knowledge.read"),
+    _rule(frozenset({"GET", "POST"}), r"/api/knowledge-site/(?:search|similar|structure|card)", "knowledge.read"),
     _rule(_READ, r"/api/knowledge-bases(?:/.*)?", "knowledge.read"),
     _rule(_WRITE, r"/api/knowledge-bases(?:/.*)?", "knowledge.manage"),
     # --- every other read: the default every role had -------------------------------------

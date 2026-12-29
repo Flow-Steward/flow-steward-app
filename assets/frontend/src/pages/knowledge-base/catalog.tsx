@@ -115,7 +115,7 @@ export function KnowledgeCatalogPage() {
           manager ? (
             <span className="fs-knowledge-actions">
               <Button asChild variant="secondary"><Link to={relationKindsPath}>{t("react.knowledge.relation_kinds", "Kinds of links")}</Link></Button>
-              <Button asChild variant="secondary"><Link to={sitesPath}>{t("react.knowledge.sites", "Websites")}</Link></Button>
+              <Button asChild variant="secondary"><Link to={sitesPath}>{t("react.knowledge.sites", "API access")}</Link></Button>
               <Button onClick={() => setCreating(true)} type="button">
                 <Plus aria-hidden="true" />
                 {t("react.knowledge.new_base", "New knowledge base")}

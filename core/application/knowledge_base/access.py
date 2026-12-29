@@ -212,6 +212,8 @@ def readable_audiences(scope: ScopeContext) -> frozenset[str]:
     """The audiences whose bases the caller's role reads, for lists and search."""
     if isinstance(scope, RunScope) and scope.run.restricted:
         return frozenset(audience.value for audience in Audience)
+    if isinstance(scope, SiteScope) and scope.internal:
+        return frozenset(audience.value for audience in Audience)
     if isinstance(scope, NamedBasesScope):
         return frozenset({Audience.ALL_EMPLOYEES.value})
     level = role_level(_role(scope))
@@ -264,17 +266,17 @@ def _authorize_run(scope: RunScope, base: BaseAccess | None, action: Action) -> 
 
 def _authorize_site(scope: SiteScope, base: BaseAccess | None, action: Action) -> AllowedScope:
     """The same question for a website key. Every other base answers as if it did not exist,
-    also one that was named and is closed or archived now."""
+    also one that was named and is archived now, or closed when visitors read with the key."""
     if (
         action is not Action.READ
         or base is None
         or str(base.account_id) != str(scope.account_id)
         or base.base_id not in scope.base_ids
-        or base.closed
+        or (base.closed and not scope.internal)
         or base.archived
     ):
         raise _not_found()
-    return AllowedScope(base.base_id, str(base.account_id), action, closed=False)
+    return AllowedScope(base.base_id, str(base.account_id), action, closed=base.closed)
 
 
 def _read_only() -> ServiceForbiddenError:

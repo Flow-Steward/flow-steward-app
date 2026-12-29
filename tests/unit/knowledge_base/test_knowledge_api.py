@@ -506,6 +506,9 @@ def test_a_website_key_works_from_a_server_and_not_from_a_page(world, call) -> N
     site = TestClient(app)
     found = site.post("/api/knowledge-site/search", json={"query": "larch"}).json()["results"]
     where = {"base_id": base, "card_key": found[0]["card_key"]}
+    assert site.get("/api/knowledge-site/structure").json()["bases"][0]["name"] == "Goods"
+    like = site.post("/api/knowledge-site/similar", json=where).json()
+    assert like == {"results": [], "semantic_search": "unavailable"}
     # What Node.js adds to a request of a server is not taken for a browser.
     card = site.get("/api/knowledge-site/card", params=where, headers={"Sec-Fetch-Mode": "cors"})
     assert card.json() == {**found[0], "related": []}

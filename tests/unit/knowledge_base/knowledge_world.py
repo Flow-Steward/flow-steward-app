@@ -1012,9 +1012,15 @@ class MemoryStorage:
                     )
         return sorted(hits, key=lambda hit: -hit["share"])[:limit]
 
-    def search_vectors(self, *, base_ids, **_kwargs):
-        cards = self.t["cards"]
-        return [dict(row) for row in self.near if cards[row["card_id"]]["base_id"] in base_ids]
+    def search_vectors(self, *, account_id, audiences, base_ids, narrow, limit, **_kwargs):
+        ids = [row["card_id"] for row in self.near]
+        found = self.published_cards(account_id, audiences, ids, narrow)
+        near = [row for row in self.near if row["card_id"] in found]
+        near = [row for row in near if found[row["card_id"]]["base_id"] in base_ids]
+        return [dict(row) for row in near][:limit]
+
+    def card_vector(self, card_id):
+        return [1.0] if any(row["card_id"] == card_id for row in self.near) else None
 
     def index_state(self, account_id, audiences, base_ids):
         return {"waiting": self.waiting, "attempts": 0}
@@ -1296,13 +1302,14 @@ class MemoryStorage:
         }
 
     # website keys
-    def insert_site(self, account_id, service_account_key, base_ids):
+    def insert_site(self, account_id, service_account_key, base_ids, *, internal=False):
         site_id = str(uuid.uuid4())
         self.t["sites"][site_id] = {
             "id": site_id,
             "account_id": account_id,
             "key": service_account_key,
             "base_ids": sorted(base_ids),
+            "internal": internal,
             "requests": 0,
             "questions": 0,
         }
@@ -1313,6 +1320,7 @@ class MemoryStorage:
             {
                 "id": site["id"],
                 "name": site["key"],
+                "internal": site["internal"],
                 "bases": [self.t["bases"][base_id] for base_id in site["base_ids"]],
                 "active": True,
                 "created_at": NOW,

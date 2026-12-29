@@ -364,11 +364,13 @@ export type ComputedLinks = {
   cards: { card_id: string; title: string; strength: number; cases: number; path: string }[];
 };
 /** One calculation: the links a workflow or an assistant counted. */
-/** A key with which a website of the company reads the bases it names. */
+/** A key with which a website or another system of the company reads the bases it names. */
 export type KnowledgeSite = {
   id: string;
   name: string;
-  /** `open` is false for a base that was closed or archived later. */
+  /** For a system that only employees use: it may open closed bases. */
+  internal: boolean;
+  /** `open` is false for a base the key does not open any more. */
   bases: { id: string; name: string; open: boolean }[];
   active: boolean;
   created_at: string;
@@ -643,7 +645,7 @@ export const deleteType = (baseId: string, typeId: string) => send<unknown>("DEL
 export const confirmComputedSet = (id: string) => send<unknown>("POST", `/computed-links/${encodeURIComponent(id)}/confirm`);
 export const deleteComputedSet = (id: string) => send<unknown>("DELETE", `/computed-links/${encodeURIComponent(id)}`);
 export const fetchSites = () => fetchJson<{ sites: KnowledgeSite[] }>(`${ROOT}/sites`);
-export const createSite = (values: { name: string; base_ids: string[] }) => send<KnowledgeSite & { secret: string }>("POST", "/sites", values);
+export const createSite = (values: { name: string; base_ids: string[]; internal: boolean }) => send<KnowledgeSite & { secret: string }>("POST", "/sites", values);
 export const deleteSite = (id: string) => send<unknown>("DELETE", `/sites/${encodeURIComponent(id)}`);
 export const fetchReview = () => fetchJson<{ drafts: DraftSummary[]; reports: CardReport[]; computed_links?: ComputedSet[] }>(`${ROOT}/review`);
 export const fetchUnanswered = (page: number, perPage: number, search: string, frequency: string) => {

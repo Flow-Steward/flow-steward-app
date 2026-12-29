@@ -456,6 +456,7 @@
     "core/application/knowledge_base/schema.py",
     "core/application/knowledge_base/search.py",
     "core/application/knowledge_base/semantic.py",
+    "core/application/knowledge_base/similar.py",
     "core/application/knowledge_base/site_access.py",
     "core/application/knowledge_base/snapshots.py",
     "core/application/knowledge_base/storage.py",
@@ -2081,6 +2082,10 @@
     },
     {
       "path": "db/migrations/20261226140000_knowledge_search_limits.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261229100000_knowledge_site_internal.sql",
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {

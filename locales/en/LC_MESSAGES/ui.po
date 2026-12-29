@@ -34178,7 +34178,7 @@ msgid "react.knowledge.new_relation_kind"
 msgstr "New kind of link"
 
 msgid "react.knowledge.new_site"
-msgstr "New website key"
+msgstr "New key"
 
 msgid "react.knowledge.new_tag"
 msgstr "New tag"
@@ -34226,7 +34226,7 @@ msgid "react.knowledge.no_rows"
 msgstr "No matching entries"
 
 msgid "react.knowledge.no_sites"
-msgstr "No website reads your knowledge yet"
+msgstr "No website or system reads your knowledge yet"
 
 msgid "react.knowledge.no_taxonomies"
 msgstr "There are no taxonomies yet. Create one, then come back to this page and select it here."
@@ -34793,7 +34793,7 @@ msgid "react.knowledge.show_archived"
 msgstr "Show archived"
 
 msgid "react.knowledge.site_base_closed"
-msgstr "Closed to the website"
+msgstr "Closed to this key"
 
 msgid "react.knowledge.site_bases"
 msgstr "What it opens"
@@ -34808,7 +34808,7 @@ msgid "react.knowledge.site_created"
 msgstr "Created"
 
 msgid "react.knowledge.site_delete_detail"
-msgstr "The website stops finding cards at once. The knowledge bases stay as they are."
+msgstr "Whatever uses the key stops finding cards at once. The knowledge bases stay as they are."
 
 msgid "react.knowledge.site_delete_question"
 msgstr "Delete this key?"
@@ -34816,11 +34816,29 @@ msgstr "Delete this key?"
 msgid "react.knowledge.site_done"
 msgstr "Done"
 
+msgid "react.knowledge.site_employees"
+msgstr "Employees"
+
 msgid "react.knowledge.site_example"
 msgstr "Example of a question"
 
+msgid "react.knowledge.site_for"
+msgstr "Who sees the answers"
+
+msgid "react.knowledge.site_for_employees"
+msgstr "Only employees, in an internal system such as a CRM"
+
+msgid "react.knowledge.site_for_visitors"
+msgstr "Visitors of a website or an app"
+
 msgid "react.knowledge.site_form_detail"
-msgstr "The website finds cards by the meaning of a question and shows what is linked to them."
+msgstr "With the key a website or a system finds cards by the meaning of a question, similar cards and what is linked to them."
+
+msgid "react.knowledge.site_internal_detail"
+msgstr "Flow Steward does not know which employee asks. The system itself has to decide who sees what."
+
+msgid "react.knowledge.site_internal_warning"
+msgstr "The system can read everything in these bases"
 
 msgid "react.knowledge.site_key"
 msgstr "Key"
@@ -34834,6 +34852,9 @@ msgstr "Online shop"
 msgid "react.knowledge.site_no_bases"
 msgstr "No knowledge base is open to all employees yet."
 
+msgid "react.knowledge.site_none"
+msgstr "There are no knowledge bases yet."
+
 msgid "react.knowledge.site_off"
 msgstr "Off"
 
@@ -34844,7 +34865,10 @@ msgid "react.knowledge.site_ready"
 msgstr "The key is ready"
 
 msgid "react.knowledge.site_server"
-msgstr "Give it to whoever runs the website. It belongs on the website's server: every visitor could read it in a page, so requests from a browser are refused."
+msgstr "Give it to whoever runs the website or the system. It belongs on the server: in a page every visitor could read it, so requests from a browser are refused."
+
+msgid "react.knowledge.site_visitors"
+msgstr "Website visitors"
 
 msgid "react.knowledge.site_warning"
 msgstr "Visitors of the website will see everything in these bases"
@@ -34853,10 +34877,10 @@ msgid "react.knowledge.site_warning_detail"
 msgstr "That is every published card with all its fields. Keep purchase prices and internal rules in another base."
 
 msgid "react.knowledge.sites"
-msgstr "Websites"
+msgstr "API access"
 
 msgid "react.knowledge.sites_detail"
-msgstr "Your website or app can search the knowledge bases you choose. It only reads published cards, and what visitors ask is not stored."
+msgstr "Your website, app or CRM can search the knowledge bases you choose. A key only reads published cards, and the questions are not stored."
 
 msgid "react.knowledge.size"
 msgstr "Size"

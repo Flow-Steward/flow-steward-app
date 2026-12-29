@@ -1317,7 +1317,7 @@ token selectors offer these categories: `jobs.read`, `jobs.write`,
 `notify.read`, and `notify:dispatch`. The personal-token dialog also offers
 `knowledge.read` and `knowledge.draft`; knowledge bases refuse service accounts and
 tokens limited to projects or workflows. The exception is a
-[website key](#company-knowledge), which opens only the bases it names.
+key made under [API access](#company-knowledge), which opens only the bases it names.
 
 Every API read belongs to one of those families -- jobs (`/api/jobs`,
 `/api/v2/jobs`, events, messages, workload), projects, registry -- or needs
@@ -1575,14 +1575,18 @@ source. When more than a fifth of the cards would go at once, nothing is publish
 waits for you on this page. See
 [Cards that follow another system](user/workflows.md#cards-that-follow-another-system).
 
-**On your website or in your app.** Under **Company knowledge**, **Websites** an
-administrator creates a key and chooses the bases it opens. Only bases that all employees
-can read are offered, and visitors will see everything in them: keep purchase prices and
-internal rules in another base. The key is shown once.
+**On your website, in your app or CRM.** Under **Knowledge Base**, **API access** an
+administrator creates a key, says who sees the answers and chooses the bases it opens:
 
-The key belongs on the website's server. In a page every visitor could read it, so a request
-that comes from a browser is refused: the page asks your server, and your server asks Flow
-Steward. There are two addresses:
+- **Visitors of a website or an app.** Only bases that all employees can read are offered, and
+  visitors will see everything in them: keep purchase prices and internal rules in another base.
+- **Only employees, in an internal system such as a CRM.** Any base can be chosen. Flow Steward
+  does not know which employee asks, so the system itself decides who sees what. Reads of a base
+  that not all employees can read are in the audit log.
+
+The key is shown once and belongs on the server. In a page every visitor could read it, so a
+request that comes from a browser is refused: the page asks your server, and your server asks
+Flow Steward. There are four addresses:
 
 ```bash
 # Cards that answer a question, best first
@@ -1590,24 +1594,44 @@ curl "$FLOW_STEWARD_URL/api/knowledge-site/search" \
   -H "Authorization: Bearer $FLOW_STEWARD_KEY" -H "Content-Type: application/json" \
   -d '{"query": "paint for a wooden fence", "limit": 5}'
 
+# Cards most like one card, such as similar products
+curl "$FLOW_STEWARD_URL/api/knowledge-site/similar" \
+  -H "Authorization: Bearer $FLOW_STEWARD_KEY" -H "Content-Type: application/json" \
+  -d '{"base_id": "BASE_ID", "card_key": "CARD_KEY", "limit": 5}'
+
 # One card with the cards linked to it
 curl -G "$FLOW_STEWARD_URL/api/knowledge-site/card" \
   -H "Authorization: Bearer $FLOW_STEWARD_KEY" \
   -d base_id=BASE_ID --data-urlencode card_key=CARD_KEY
+
+# The bases of the key with their types, fields, categories and tags
+curl "$FLOW_STEWARD_URL/api/knowledge-site/structure" \
+  -H "Authorization: Bearer $FLOW_STEWARD_KEY"
 ```
 
-A search can be narrowed with `base_ids`, `type`, `category`, `tags` and `fields`. A card has
-`base_id`, `card_id`, `card_key`, `title`, `description`, `type`, `fields`, `categories` and
-`tags`. `related` lists the linked cards in blocks, and the `name` of a block is the name of the
-kind of link, such as *Usually fixed with*. Authors, sources, notes and links into other bases
-are left out, and so are cards that are not valid today and links that say *Contradicts*. Show
-what changes all the time, such as a price or free places, from the website's own data: find it
-by `card_key`.
+A search and a request for similar cards can be narrowed with `base_ids`, `type`, `category`,
+`tags` and `fields`; `fields` needs `type`, and takes the fields that `structure` marks with
+`filter`. `limit` is 8 unless you name another, up to 100. To leave out what is sold out, or to
+show pages, ask for 100 once and choose from them on your side.
+
+A card has `base_id`, `card_id`, `card_key`, `title`, `description`, `type`, `fields`,
+`categories` and `tags`. `related` lists the linked cards in blocks, and the `name` of a block is
+the name of the kind of link, such as *Usually fixed with*. The `linked_to` of a block, sent with
+a search as it is, searches only the cards linked in this way. Authors, sources, notes and links
+into other bases are left out, and so are cards that are not valid today and links that say
+*Contradicts*. Show what changes all the time, such as a price or free places, from the website's
+own data: find it by `card_key`.
+
+Similar cards are of the same type and base unless you name others, and each has a `similarity`
+up to 1. They are compared by what is already stored, so nothing is sent to the embedding
+provider. A card published a moment ago has no similar ones until it is indexed; the answer then
+has `semantic_search` `unavailable`.
 
 A key may send 600 requests in a minute; then the answer is `429` with `retry_after_seconds`. A
 repeated question is not sent to the embedding provider again. After 60 new questions in a
-minute, or when the provider does not answer, the search goes on by words. What visitors ask is
-not stored. Deleting the key stops the website at once.
+minute, or when the provider does not answer, the search goes on by words. The questions are not
+stored. Deleting the key stops it at once. The API only reads: to bring data in from your system,
+use a [workflow](user/workflows.md#cards-that-follow-another-system).
 
 **Describing a system.** The skill `flow-steward-describe-system` of the Flow Steward
 Developer package studies a CRM, shop or another system from its code, database

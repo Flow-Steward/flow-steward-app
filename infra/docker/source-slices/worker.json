@@ -1508,6 +1508,10 @@
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {
+      "path": "db/migrations/20261229100000_knowledge_site_internal.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
       "path": "db/migrations/20261222230000_knowledge_batches.sql",
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },

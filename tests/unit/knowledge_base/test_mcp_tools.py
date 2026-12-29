@@ -229,6 +229,18 @@ def test_the_condition_linked_to_a_card_reaches_the_search_and_the_list(app) -> 
     assert params["link_hops"] == 2
 
 
+def test_similar_cards_are_asked_for_with_a_card_and_not_with_a_question(app) -> None:
+    app.answers = {"POST /search": {"status": "found", "results": [HIT]}}
+    _data("knowledge_search", similar_to=CARD, category="Paints")
+    body = app.requests[0]["json_body"]
+    assert (body["similar_to"], body["query"], body["category"]) == (CARD, "", "Paints")
+    linked = {"card_id": CARD}
+    for wrong in ({}, {"query": " "}, {"query": "paint", "similar_to": CARD}):
+        assert _call("knowledge_search", **wrong).is_error
+    assert _call("knowledge_search", similar_to=CARD, linked_to=linked).is_error
+    assert len(app.requests) == 1
+
+
 def test_filters_reach_the_search_and_the_list(app) -> None:
     app.answers = {
         "POST /search": {"status": "not_found", "results": []},

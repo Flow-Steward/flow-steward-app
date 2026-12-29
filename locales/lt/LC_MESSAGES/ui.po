@@ -34606,7 +34606,7 @@ msgid "react.knowledge.new_relation_kind"
 msgstr "Nauja ryšio rūšis"
 
 msgid "react.knowledge.new_site"
-msgstr "Naujas svetainės raktas"
+msgstr "Naujas raktas"
 
 msgid "react.knowledge.new_tag"
 msgstr "Nauja žyma"
@@ -34654,7 +34654,7 @@ msgid "react.knowledge.no_rows"
 msgstr "Atitinkančių įrašų nėra"
 
 msgid "react.knowledge.no_sites"
-msgstr "Jūsų žinių dar neskaito jokia svetainė"
+msgstr "Jūsų žinių dar neskaito jokia svetainė ar sistema"
 
 msgid "react.knowledge.no_taxonomies"
 msgstr "Taksonomijų dar nėra. Sukurkite taksonomiją, tada grįžkite į šį puslapį ir pasirinkite ją čia."
@@ -35221,7 +35221,7 @@ msgid "react.knowledge.show_archived"
 msgstr "Rodyti archyvuotas"
 
 msgid "react.knowledge.site_base_closed"
-msgstr "Svetainei uždaryta"
+msgstr "Šiam raktui uždaryta"
 
 msgid "react.knowledge.site_bases"
 msgstr "Ką jis atveria"
@@ -35236,7 +35236,7 @@ msgid "react.knowledge.site_created"
 msgstr "Sukurta"
 
 msgid "react.knowledge.site_delete_detail"
-msgstr "Svetainė iš karto nustos rasti korteles. Žinių bazės liks tokios, kokios yra."
+msgstr "Viskas, kas naudoja raktą, iš karto nustoja rasti korteles. Žinių bazės lieka tokios, kokios yra."
 
 msgid "react.knowledge.site_delete_question"
 msgstr "Ištrinti šį raktą?"
@@ -35244,11 +35244,29 @@ msgstr "Ištrinti šį raktą?"
 msgid "react.knowledge.site_done"
 msgstr "Baigta"
 
+msgid "react.knowledge.site_employees"
+msgstr "Darbuotojai"
+
 msgid "react.knowledge.site_example"
 msgstr "Klausimo pavyzdys"
 
+msgid "react.knowledge.site_for"
+msgstr "Kas mato atsakymus"
+
+msgid "react.knowledge.site_for_employees"
+msgstr "Tik darbuotojai, vidinėje sistemoje, pvz., CRM"
+
+msgid "react.knowledge.site_for_visitors"
+msgstr "Svetainės ar programėlės lankytojai"
+
 msgid "react.knowledge.site_form_detail"
-msgstr "Svetainė randa korteles pagal klausimo prasmę ir parodo, kas su jomis susieta."
+msgstr "Su raktu svetainė ar sistema randa korteles pagal klausimo prasmę, panašias korteles ir tai, kas su jomis susieta."
+
+msgid "react.knowledge.site_internal_detail"
+msgstr "„Flow Steward“ nežino, kuris darbuotojas klausia. Sistema pati turi nuspręsti, kas ką mato."
+
+msgid "react.knowledge.site_internal_warning"
+msgstr "Sistema gali skaityti viską, kas yra šiose bazėse"
 
 msgid "react.knowledge.site_key"
 msgstr "Raktas"
@@ -35262,6 +35280,9 @@ msgstr "Internetinė parduotuvė"
 msgid "react.knowledge.site_no_bases"
 msgstr "Dar nėra žinių bazės, kurią galėtų skaityti visi darbuotojai."
 
+msgid "react.knowledge.site_none"
+msgstr "Žinių bazių dar nėra."
+
 msgid "react.knowledge.site_off"
 msgstr "Išjungta"
 
@@ -35272,7 +35293,10 @@ msgid "react.knowledge.site_ready"
 msgstr "Raktas paruoštas"
 
 msgid "react.knowledge.site_server"
-msgstr "Perduokite jį tam, kas prižiūri svetainę. Rakto vieta – svetainės serveryje: puslapyje jį perskaitytų kiekvienas lankytojas, todėl užklausos iš naršyklės atmetamos."
+msgstr "Perduokite jį tam, kas prižiūri svetainę ar sistemą. Jo vieta – serveryje: puslapyje jį galėtų perskaityti kiekvienas lankytojas, todėl užklausos iš naršyklės atmetamos."
+
+msgid "react.knowledge.site_visitors"
+msgstr "Svetainės lankytojai"
 
 msgid "react.knowledge.site_warning"
 msgstr "Svetainės lankytojai matys viską, kas yra šiose bazėse"
@@ -35281,10 +35305,10 @@ msgid "react.knowledge.site_warning_detail"
 msgstr "Tai kiekviena paskelbta kortelė su visais laukais. Pirkimo kainas ir vidaus taisykles laikykite kitoje bazėje."
 
 msgid "react.knowledge.sites"
-msgstr "Svetainės"
+msgstr "API prieiga"
 
 msgid "react.knowledge.sites_detail"
-msgstr "Jūsų svetainė ar programėlė gali ieškoti jūsų pasirinktose žinių bazėse. Ji skaito tik paskelbtas korteles, o lankytojų klausimai nesaugomi."
+msgstr "Jūsų svetainė, programėlė ar CRM gali ieškoti pasirinktose žinių bazėse. Raktas skaito tik paskelbtas korteles, o klausimai nesaugomi."
 
 msgid "react.knowledge.size"
 msgstr "Dydis"

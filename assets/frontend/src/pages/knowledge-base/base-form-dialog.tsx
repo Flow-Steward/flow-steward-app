@@ -51,7 +51,7 @@ export function BaseFormDialog({
   const [confirmOpening, setConfirmOpening] = useState(false);
   const files = useQuery({ queryKey: ["knowledge", "base", base?.id, "files"], queryFn: () => fetchFiles(base?.id ?? ""), enabled: Boolean(base) });
   const sites = useQuery({ queryKey: ["knowledge", "sites"], queryFn: fetchSites, enabled: Boolean(base) });
-  const readers = (sites.data?.sites ?? []).filter((site) => site.bases.some((item) => item.id === base?.id)).map((site) => site.name);
+  const readers = (sites.data?.sites ?? []).filter((site) => !site.internal && site.bases.some((item) => item.id === base?.id)).map((site) => site.name);
   const save = useMutation({
     mutationFn: () => {
       const moved = belongsTo !== (base?.belongs_to ?? "company") || place !== (base?.place_id ?? "");

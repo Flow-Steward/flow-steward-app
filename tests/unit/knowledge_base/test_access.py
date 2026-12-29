@@ -401,6 +401,8 @@ KNOWLEDGE_ROUTES = [
     ("POST", "/api/knowledge-bases/sites", "knowledge.manage"),
     ("DELETE", "/api/knowledge-bases/sites/s1", "knowledge.manage"),
     ("POST", "/api/knowledge-site/search", "knowledge.read"),
+    ("POST", "/api/knowledge-site/similar", "knowledge.read"),
+    ("GET", "/api/knowledge-site/structure", "knowledge.read"),
     ("GET", "/api/knowledge-site/card", "knowledge.read"),
     ("POST", "/api/knowledge-bases/relation-kinds", "knowledge.manage"),
     ("PATCH", "/api/knowledge-bases/relation-kinds/k1", "knowledge.manage"),

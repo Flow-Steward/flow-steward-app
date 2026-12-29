@@ -13,16 +13,21 @@ _PAST = "now() - s.minute_from >= INTERVAL '1 minute'"
 
 class SiteStorage(BatchStorage):
     def insert_site(
-        self, account_id: str, service_account_key: str, base_ids: Collection[str]
+        self,
+        account_id: str,
+        service_account_key: str,
+        base_ids: Collection[str],
+        *,
+        internal: bool = False,
     ) -> str:
         row = self._one(
             """
-            INSERT INTO knowledge_sites (service_account_id, account_id)
-            SELECT id, account_id FROM service_accounts
+            INSERT INTO knowledge_sites (service_account_id, account_id, internal)
+            SELECT id, account_id, %s FROM service_accounts
              WHERE account_id = %s AND service_account_key = %s
             RETURNING service_account_id::text AS id
             """,
-            (account_id, service_account_key),
+            (internal, account_id, service_account_key),
         )
         assert row is not None  # made by the same command just before
         self.cur.execute(
@@ -39,6 +44,7 @@ class SiteStorage(BatchStorage):
         return self._all(
             """
             SELECT s.service_account_id::text AS id, a.display_name AS name, a.created_at,
+                   s.internal,
                    a.is_active AND COALESCE(t.works, FALSE) AS active, t.last_used_at,
                    (SELECT COALESCE(jsonb_agg(jsonb_build_object(
                                'id', b.id, 'name', b.name, 'audience', b.audience,
@@ -79,7 +85,7 @@ class SiteStorage(BatchStorage):
               FROM service_accounts a
              WHERE a.id = s.service_account_id AND a.account_id = %s
                AND a.service_account_key = %s
-            RETURNING s.service_account_id::text AS id, s.requests,
+            RETURNING s.service_account_id::text AS id, s.internal, s.requests,
                       GREATEST(1, 60 - extract(epoch FROM now() - s.minute_from)::integer)
                           AS seconds_left,
                       ARRAY(SELECT o.base_id::text FROM knowledge_site_bases o

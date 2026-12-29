@@ -144,7 +144,15 @@ def _needs(tool: str, message: str) -> Exception:
 
 @mcp.tool()
 def knowledge_search(
-    query: Annotated[str, Field(min_length=1, max_length=500)],
+    query: Annotated[str, Field(max_length=500)] = "",
+    similar_to: Annotated[
+        str,
+        Field(
+            max_length=200,
+            description="A card_id: the cards most like that one, such as similar products, "
+            "instead of a query. By default those of its type in its base.",
+        ),
+    ] = "",
     base_ids: Annotated[list[str], Field(max_length=50)] | None = None,
     project_id: _ID = "",
     entity_type: _FILTER = "",
@@ -188,12 +196,15 @@ def knowledge_search(
     instead of guessing. These are the best matches, not a complete list: use knowledge_list
     for that.
     """
+    if bool(query.strip()) == bool(similar_to) or (similar_to and linked_to):
+        raise _needs("knowledge_search", "Give either query or similar_to, without linked_to")
     payload, correlation_id = _request(
         "knowledge_search",
         "POST",
         MCP_TOOL_ROUTES["knowledge_search"].path,
         body={
             "query": query,
+            "similar_to": similar_to,
             "base_ids": base_ids or [],
             "project_id": project_id,
             "entity_type": entity_type,

@@ -36,6 +36,7 @@ from core.application.knowledge_base.postgres import postgres_session
 from core.application.knowledge_base.schema import FIELD_PREFIX
 from core.application.knowledge_base.search import DEFAULT_RESULTS, search
 from core.application.knowledge_base.semantic import SemanticIndex
+from core.application.knowledge_base.similar import similar_cards
 from core.application.management import ServiceError
 from core.entrypoints.api.knowledge_files import register_knowledge_file_routes
 from core.entrypoints.api.knowledge_sites import register_knowledge_site_routes
@@ -61,7 +62,9 @@ class LinkedToRequest(_Body):
 
 
 class SearchRequest(_Body):
-    query: str = Field(max_length=2000)
+    query: str = Field(default="", max_length=2000)
+    #: The ID of a card: the cards most like it, instead of the answers to a question.
+    similar_to: str = Field(default="", max_length=200)
     base_ids: list[str] = Field(default_factory=list, max_length=50)
     #: Only the bases of the company, of the project's workspace and of the project.
     project_id: str = Field(default="", max_length=200)
@@ -257,6 +260,22 @@ def create_api_knowledge_base_router(
 
     @router.post(_ROOT + "/search")
     async def search_bases(request: Request, body: SearchRequest):
+        filters = {
+            "entity_type": body.entity_type,
+            "category": body.category,
+            "tag": body.tags,
+            "fields": body.fields,
+        }
+        if body.similar_to:
+            return await answer(
+                request,
+                similar_cards,
+                body.similar_to,
+                base_ids=body.base_ids,
+                project_id=body.project_id,
+                filters=filters,
+                limit=body.limit,
+            )
         return await answer(
             request,
             search,
@@ -264,12 +283,7 @@ def create_api_knowledge_base_router(
             embed=semantic.query,
             base_ids=body.base_ids or None,
             project_id=body.project_id,
-            filters={
-                "entity_type": body.entity_type,
-                "category": body.category,
-                "tag": body.tags,
-                "fields": body.fields,
-            },
+            filters=filters,
             linked_to=body.linked_to.model_dump() if body.linked_to else None,
             limit=body.limit,
             no_workflow=body.no_workflow,

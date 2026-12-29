@@ -67,9 +67,13 @@ class RunScope(NamedBasesScope):
 
 
 class SiteScope(NamedBasesScope):
-    """The company's website, with the bases an administrator chose for its key."""
+    """The company's website or another system, with the bases an administrator chose for
+    its key."""
 
     site_id: str
+    #: A system that only employees use, such as a CRM. It decides itself who sees what, so
+    #: a base that not all employees can read may be chosen for it.
+    internal: bool = False
 
 
 def run_scope(run: WorkflowRun, base_ids: Iterable[str]) -> RunScope:

@@ -137,17 +137,32 @@ the user is an administrator and the token also holds `admin:all`. In the first 
 service accounts and tokens limited to projects or workflows are refused, because a base
 belongs to the account and such a token would open all of it.
 
-**A website or an app.** Later in the delivery the company's own website or app may search the
-same base for its visitors. An administrator creates a service-account key and names the bases it opens. The key only reads
-published cards, and only of bases open to all employees; for it no other base exists. The
-interface says plainly that visitors will see everything in those bases. The key stays on the
-website's server and is never sent to a browser. The response has the card, its key and the
-fields of its type, without authors, owners, sources, notices or links into other bases.
-Cards that are not valid today and links of the kind *Contradicts* are left out, because a
-visitor would not see the warning that belongs to them. Requests are limited per key,
-repeated questions are not embedded again, and visitors' questions are not stored. Values that change all the time, such as a price or free places, are
-shown from the site's own data. The API is the same for every site; an integration with a
+**A website, an app or another system.** The company's own software may use the same bases
+through an API. Under **API access** an administrator creates a service-account key, says who
+sees the answers and names the bases it opens. The key only reads published cards; for it no
+other base exists.
+
+| Who sees the answers | Bases that can be chosen |
+|---|---|
+| Visitors of a website or an app | Only those open to all employees. The interface says plainly that visitors will see everything in them. A base that is closed later is gone for the key |
+| Only employees, in an internal system such as a CRM | Closed ones too. The system decides who sees what, and the interface says so. Reads of a closed base are recorded with the key |
+
+The key can search with the filters of section 10, ask for cards similar to one, read a card
+with what is linked to it, and read the structure it needs to build filters: types with their
+fields, categories and tags. A search returns up to 100 cards, because a program leaves some out
+and shows pages; an assistant gets up to 20.
+
+A key stays on the server and is never sent to a browser. For both kinds the response has the
+card, its key and the fields of its type, without authors, owners, sources, notices or links into
+bases that were not named. Cards that are not valid today and links of the kind *Contradicts* are
+left out, because a visitor would not see the warning that belongs to them. Requests are limited
+per key, repeated questions are not embedded again, and questions are not stored. Values that
+change all the time, such as a price or free places, are shown from the site's own data. The API
+only reads: a workflow brings data in. It is the same for every system; an integration with a
 particular platform is an extension.
+
+The services behind the interface, MCP and this API are the same. A key only adds a layer that
+checks it and leaves out what is internal.
 
 A token never exceeds its owner. Base ID, project ID and workflow ID supplied by a
 client never widen access. A refusal does not reveal the name of a closed base.
@@ -267,7 +282,7 @@ The original is therefore kept with the base, and a reader can open it and check
   newer version.
 - When a type gains a field, its values can be read from the stored originals.
 - Whoever reads the base can open its originals. A file may hold more than its cards, such as a
-  purchase price, so one checkbox limits it to administrators. A website key never opens files.
+  purchase price, so one checkbox limits it to administrators. An API key never opens files.
 - A link for uploading a file is good for 10 minutes and one file. A role that is lowered in
   that time does not stop it.
 - Files use the existing artifact storage and preview (ADR 0080). Core does not search their
@@ -499,6 +514,9 @@ A card that several of the best results point to belongs among the first, also w
 its words nor its meaning match. The weight of relations is tuned on the question set, like the
 threshold below.
 
+- **Similar cards.** A card is compared by the vectors stored for it, so nothing is sent to the
+  provider. By default it is compared with the cards of its type in its base; other bases and
+  the filters of a search can be named. Assistants and API keys use the same service.
 - **Not found.** Vectors always return something. A result below a similarity threshold is
   dropped, so that "nothing was found" stays honest. The threshold is tuned on part of the
   question set and checked on the rest.

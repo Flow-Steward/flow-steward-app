@@ -300,6 +300,10 @@ class KnowledgeStorage(Protocol):
         narrow: CardFilter,
         limit: int,
     ) -> list[Row]: ...
+    def card_vector(self, card_id: str) -> list[float] | None:
+        """The mean of the vectors of the card's published text, if it has any."""
+        ...
+
     def index_state(
         self,
         account_id: str,
@@ -534,7 +538,12 @@ class KnowledgeStorage(Protocol):
 
     # -- website keys --------------------------------------------------------------------
     def insert_site(
-        self, account_id: str, service_account_key: str, base_ids: Collection[str]
+        self,
+        account_id: str,
+        service_account_key: str,
+        base_ids: Collection[str],
+        *,
+        internal: bool = False,
     ) -> str: ...
     def sites(self, account_id: str) -> list[Row]: ...
     def delete_site(self, account_id: str, site_id: str) -> bool:
@@ -542,7 +551,7 @@ class KnowledgeStorage(Protocol):
         ...
 
     def count_site_request(self, account_id: str, service_account_key: str) -> Row | None:
-        """The key's ID, its bases and how much it asked in this minute, this request
+        """The key's ID, whether it is for an internal system, its bases and how much it asked in this minute, this request
         included; nothing for a service account that is no website key."""
         ...
 

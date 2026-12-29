@@ -19,6 +19,7 @@ from core.application.knowledge_base.narrowing import CardFilter, LinkedTo, Link
 from core.application.knowledge_base.read_log import record_reads
 from core.application.knowledge_base.relation_kinds import KindSet, open_kinds
 from core.application.knowledge_base.relations import card_path
+from core.application.knowledge_base.run_access import NamedBasesScope
 from core.application.knowledge_base.storage import KnowledgeStorage, Row, StorageSession
 from core.application.management.scope import ScopeContext
 
@@ -113,7 +114,8 @@ def narrow_to_linked(
     account_id, audiences = str(scope.account_id), readable_audiences(scope)
     linked = parse_linked_to(raw, open_kinds(storage, scope))
     card = storage.published_cards(account_id, audiences, [linked.card_id]).get(linked.card_id)
-    if card is None:
+    closed = isinstance(scope, NamedBasesScope) and card and card["base_id"] not in scope.base_ids
+    if card is None or closed:
         raise validation_failed(
             [FieldError("linked_to.card_id", "not_found", "There is no such card")],
             code="knowledge_filter_invalid",

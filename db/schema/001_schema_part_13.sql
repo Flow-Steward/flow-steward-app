@@ -640,7 +640,9 @@ CREATE TABLE public.knowledge_sites (
     -- questions that went to the embedding provider.
     minute_from timestamp with time zone DEFAULT now() NOT NULL,
     requests integer DEFAULT 0 NOT NULL,
-    questions integer DEFAULT 0 NOT NULL
+    questions integer DEFAULT 0 NOT NULL,
+    -- For a system that only employees use, such as a CRM: it may open closed bases.
+    internal boolean DEFAULT false NOT NULL
 );
 
 CREATE INDEX idx_knowledge_sites_account ON public.knowledge_sites (account_id);

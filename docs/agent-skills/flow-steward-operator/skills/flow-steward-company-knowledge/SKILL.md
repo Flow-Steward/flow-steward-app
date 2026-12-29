@@ -42,6 +42,9 @@ publishes.
 5. The thing is not among the results: search once more by its name alone, or by another word
    for it. Still nothing: say that the company has not written it down. Do not guess.
 
+"What do we have like this?" needs no question: `knowledge_search(similar_to=card_id)` gives the
+cards most like one card, of its type in its base. `base_ids` and the filters work as in a search.
+
 Some clients offer only `search` and `fetch`: search first, then fetch the card and cite its
 link in the same way.
 

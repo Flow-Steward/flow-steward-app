@@ -8,6 +8,7 @@ complete list.
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from core.application.canonical_json import canonical_json_hash
@@ -124,6 +125,10 @@ def beside_catalogue(
     return [*rest[:at], *kept, *rest[at:]]
 
 
+def search_warnings(*codes: str) -> list[dict[str, Any]]:
+    return [{"code": code, "message": _WARNINGS[code]} for code in codes]
+
+
 def _warnings(
     vector: QueryVector, waiting: bool, places: Sequence[Mapping[str, str]]
 ) -> list[dict[str, Any]]:
@@ -134,10 +139,11 @@ def _warnings(
         codes.append("semantic_unavailable")
     elif waiting:
         codes.append("semantic_indexing")
-    warnings: list[dict[str, Any]] = [{"code": code, "message": _WARNINGS[code]} for code in codes]
+    warnings = search_warnings(*codes)
     if places:
-        code = "different_places"
-        warnings.append({"code": code, "message": _WARNINGS[code], "places": list(places)})
+        warnings += [
+            {**item, "places": list(places)} for item in search_warnings("different_places")
+        ]
     return warnings
 
 
@@ -171,6 +177,7 @@ def _find(
     question: str,
     vector: QueryVector,
     narrow: CardFilter,
+    candidates: int,
 ) -> tuple[list[tuple[str, list[str]]], dict[str, int], bool]:
     """The ranked cards, the passage that was hit in each, and whether some text is not
     indexed. Catalogues are searched apart from the other bases, so that a thousand similar
@@ -188,12 +195,12 @@ def _find(
             "narrow": narrow,
         }
         found = storage.search_words(
-            **where, words=asked, min_share=MIN_WORD_SHARE, limit=CANDIDATES
+            **where, words=asked, min_share=MIN_WORD_SHARE, limit=candidates
         )
         words += found
         if vector.vector is not None:
             meant = storage.search_vectors(
-                **where, vector=vector.vector, min_similarity=MIN_SIMILARITY, limit=CANDIDATES
+                **where, vector=vector.vector, min_similarity=MIN_SIMILARITY, limit=candidates
             )
             near += meant
             found = [*found, *meant]
@@ -246,7 +253,69 @@ def _source_files(
     }
 
 
-def _in_project(
+@dataclass(frozen=True, slots=True)
+class Hits:
+    """Found cards in their order, with what is shown beside each."""
+
+    cards: dict[str, Row]
+    links: Mapping[str, Mapping[str, Any]]
+    files: Mapping[str, SourceFiles]
+
+    def view(self, types: TypeSet, passage: Mapping[str, int]) -> list[dict[str, Any]]:
+        """What a reader gets. ``passage`` says which part of a card's text was hit."""
+        return [self._one(card_id, types, passage.get(card_id, 0)) for card_id in self.cards]
+
+    def _one(self, card_id: str, types: TypeSet, ordinal: int) -> dict[str, Any]:
+        card = self.cards[card_id]
+        content, files = card["content_jsonb"], self.files[card["base_id"]]
+        # Cut from this very revision: the stored passages may already be of the next one.
+        view, card_type = types.of_card(card), types.get(card["type_id"])
+        texts = card_passages(
+            content,
+            card["card_key"],
+            card_type,
+            card["fields_jsonb"],
+            standard_lines(card["standard_jsonb"], searched=True),
+            passage_chars=card.get("passage_chars", MAX_PASSAGE),
+        )
+        return {
+            "base_id": card["base_id"],
+            "base_name": card["base_name"],
+            "card_id": card_id,
+            "card_key": card["card_key"],
+            "title": content["title"],
+            **view,
+            **short_standard(card["standard_jsonb"]),
+            "revision": card["revision"],
+            "passage": passage_with_neighbours(
+                texts, ordinal, budget=card.get("context_chars", CONTEXT_BUDGET)
+            ),
+            "sources": files.view(content),
+            "notices": [*card_notices(content, today()), *files.notices(content)],
+            "columns": _columns(card_type, view["fields"]),
+            **self.links[card_id],
+            "path": card_path(card["base_id"], card_id, int(card["revision"])),
+        }
+
+
+def open_hits(
+    storage: KnowledgeStorage, scope: ScopeContext, order: Sequence[str], how: str
+) -> Hits:
+    """The found cards the caller may read, in this order. Reads of closed bases are
+    written down with them."""
+    if not order:
+        return Hits({}, {}, {})
+    account_id, audiences = str(scope.account_id), readable_audiences(scope)
+    found = storage.published_cards(account_id, audiences, order)
+    cards = {card_id: found[card_id] for card_id in order if card_id in found}
+    links = read_links(storage, scope, audiences, list(cards)) if cards else {}
+    files = _source_files(storage, scope, list(cards.values()))
+    shown = {card_id: (card["base_id"], card["audience"]) for card_id, card in cards.items()}
+    record_reads(storage, scope, shown, how)
+    return Hits(cards, links, files)
+
+
+def bases_in_project(
     storage: KnowledgeStorage, scope: ScopeContext, project_id: str, named: Collection[str] | None
 ) -> set[str]:
     """The bases of the project to search. One that was named and concerns another project is
@@ -274,12 +343,14 @@ def search(
     filters: Mapping[str, Any] | None = None,
     linked_to: Mapping[str, Any] | None = None,
     limit: int = DEFAULT_RESULTS,
+    most: int = MAX_RESULTS,
     how: str = "search",
     no_workflow: bool = False,
 ) -> dict[str, Any]:
     """Search every base open to the caller, or only the named ones, or those that concern a
     project: of the company, of its workspace and its own. ``filters`` and
-    ``linked_to`` are those of a list; only the cards they leave are searched.
+    ``linked_to`` are those of a list; only the cards they leave are searched. ``most`` is
+    the largest ``limit``: an assistant reads few cards, a program can take more.
     ``no_workflow`` puts the question among the unanswered ones whatever is found: it asks
     for figures no workflow gives."""
     require_permission(scope, READ_PERMISSION)
@@ -290,7 +361,7 @@ def search(
             code="knowledge_query_invalid",
         )
     account_id, audiences = str(scope.account_id), readable_audiences(scope)
-    size = max(1, min(int(limit), MAX_RESULTS))
+    size = max(1, min(int(limit), most))
     named = set(base_ids) if base_ids else None
     if named is None and isinstance(scope, NamedBasesScope):
         named = set(scope.base_ids)
@@ -300,7 +371,7 @@ def search(
         for base_id in base_ids or ():
             open_base(storage, scope, base_id, Action.READ)
         if project_id:
-            named = _in_project(storage, scope, project_id, named)
+            named = bases_in_project(storage, scope, project_id, named)
         types = TypeSet(storage.readable_types(account_id, audiences, named))
         narrow, _type = parse_filter(filters or {}, types, today=today(), names=SEARCH_FILTERS)
         narrow, _start = narrow_to_linked(storage, scope, narrow, linked_to)
@@ -308,67 +379,31 @@ def search(
     with session() as storage:
         bases = storage.bases(account_id, audiences, archived=False)
         ranked, passage, waiting = _find(
-            storage, account_id, audiences, bases, named, text, vector, narrow
+            storage,
+            account_id,
+            audiences,
+            bases,
+            named,
+            text,
+            vector,
+            narrow,
+            max(CANDIDATES, size),
         )
         order = [card_id for card_id, _signals in ranked[:size]]
-        cards = storage.published_cards(account_id, audiences, order) if order else {}
-        order = [card_id for card_id in order if card_id in cards]
-        links = read_links(storage, scope, audiences, order) if order else {}
-        files = _source_files(storage, scope, [cards[card_id] for card_id in order])
-        shown = {
-            card_id: (cards[card_id]["base_id"], cards[card_id]["audience"]) for card_id in order
-        }
-        record_reads(storage, scope, shown, how)
+        hits = open_hits(storage, scope, order, how)
         # Whoever named the bases or the project has already said which one is meant.
         places = []
         if named is None:
-            hit = {base_id for base_id, _audience in shown.values()}
+            hit = {card["base_id"] for card in hits.cards.values()}
             places = different_places(storage, scope, [b for b in bases if b["id"] in hit])
         # A narrowed question is asked again without filters, and only that one counts.
         # What a visitor of a website asks is not kept.
-        if ((not order and not narrow) or no_workflow) and not isinstance(scope, SiteScope):
+        if ((not hits.cards and not narrow) or no_workflow) and not isinstance(scope, SiteScope):
             storage.record_unanswered(
                 account_id, canonical_json_hash({"question": text.casefold()}), text
             )
     signals = dict(ranked)
-    results = []
-    for card_id in order:
-        card = cards[card_id]
-        content = card["content_jsonb"]
-        # Cut from this very revision: the stored passages may already be of the next one.
-        view = types.of_card(card)
-        texts = card_passages(
-            content,
-            card["card_key"],
-            types.get(card["type_id"]),
-            card["fields_jsonb"],
-            standard_lines(card["standard_jsonb"], searched=True),
-            passage_chars=card.get("passage_chars", MAX_PASSAGE),
-        )
-        results.append(
-            {
-                "base_id": card["base_id"],
-                "base_name": card["base_name"],
-                "card_id": card_id,
-                "card_key": card["card_key"],
-                "title": content["title"],
-                **view,
-                **short_standard(card["standard_jsonb"]),
-                "revision": card["revision"],
-                "passage": passage_with_neighbours(
-                    texts, passage.get(card_id, 0), budget=card.get("context_chars", CONTEXT_BUDGET)
-                ),
-                "sources": files[card["base_id"]].view(content),
-                "notices": [
-                    *card_notices(content, today()),
-                    *files[card["base_id"]].notices(content),
-                ],
-                "columns": _columns(types.get(card["type_id"]), view["fields"]),
-                "matched_by": signals[card_id],
-                **links[card_id],
-                "path": card_path(card["base_id"], card_id, int(card["revision"])),
-            }
-        )
+    results = [{**hit, "matched_by": signals[hit["card_id"]]} for hit in hits.view(types, passage)]
     return {
         "status": "found" if results else "not_found",
         "query": text,
@@ -384,7 +419,11 @@ __all__ = [
     "MAX_RESULTS",
     "MIN_SIMILARITY",
     "MIN_WORD_SHARE",
+    "Hits",
+    "bases_in_project",
     "beside_catalogue",
     "fuse",
+    "open_hits",
     "search",
+    "search_warnings",
 ]

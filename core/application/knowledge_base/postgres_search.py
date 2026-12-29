@@ -6,6 +6,7 @@ only: access is part of the query, so a closed card never leaves the database.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Collection, Sequence
 
 from core.application.knowledge_base.models import CATEGORY_SEPARATOR
@@ -217,6 +218,14 @@ class SearchStorage(WordStorage):
             if row["similarity"] >= min_similarity:
                 best.setdefault(row["card_id"], row)
         return list(best.values())[:limit]
+
+    def card_vector(self, card_id: str) -> list[float] | None:
+        row = self._one(
+            "SELECT public.avg(embedding)::text AS vector FROM knowledge_passages "
+            "WHERE card_id = %s AND embedding IS NOT NULL",
+            (card_id,),
+        )
+        return json.loads(row["vector"]) if row and row["vector"] else None
 
     def index_state(
         self,
