@@ -1041,6 +1041,9 @@ override:
   that differs from the published cards. What else waits in the draft of this workflow was
   taken back in the source and leaves the draft; what a person corrected there stays, and
   nothing is unpublished. A draft with nothing left is discarded.
+- With **Only workflows change its cards** in **Use in workflows** the source is always right:
+  nobody edits a card in Flow Steward, and what people changed before is replaced by the next
+  run. A draft with the status `held` can then only be published or discarded as it is.
 - `as_of` says when the source was like that, as a date and time. When a newer state was
   handled before, `compare` returns `late: true`, `save_draft` returns the status `late`, and
   nothing changes. An event that arrives late or out of order then does no harm.

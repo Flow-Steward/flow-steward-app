@@ -12,7 +12,7 @@ import { formatCalendarDay } from "@/lib/time/calendar-days";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { formatUserDateTime, useUserTimezone } from "@/lib/time/user-timezone";
 import { sizeLabel } from "@/pages/extensions/marketplace-model";
-import { deleteFile, fetchBase, fetchFileCards, fetchFiles, setFileAccess, type FileVersion, type KnowledgeFile } from "@/pages/knowledge-base/api";
+import { deleteFile, fetchBase, fetchFileCards, fetchFiles, setFileAccess, takesCards, type FileVersion, type KnowledgeFile } from "@/pages/knowledge-base/api";
 import { AddFileDialog, FileDialog, OwnCopies, type OpenedFile } from "@/pages/knowledge-base/card-sources";
 import { arrivedLabel, audienceLabel, authorName, basePath, cardPath, errorText } from "@/pages/knowledge-base/labels";
 
@@ -75,7 +75,7 @@ export function KnowledgeFilesPage() {
     return <PageContainer width="wide"><DsAlert title={errorText(base.error ?? query.error, t)} tone="danger" /></PageContainer>;
   }
   const view = query.data;
-  const writable = base.data.status === "active" && !base.data.read_only && permissions.has("knowledge.draft");
+  const writable = takesCards(base.data) && permissions.has("knowledge.draft");
   const rows: Row[] = view.files.flatMap((file) => file.versions.map((version) => ({ file, version })));
   const isLatest = ({ file, version }: Row) => version.version === file.latest_version;
   const choose = (action: () => void) => () => {

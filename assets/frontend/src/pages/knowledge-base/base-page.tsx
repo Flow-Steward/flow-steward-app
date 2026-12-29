@@ -11,7 +11,7 @@ import { usePermissions } from "@/lib/auth/permissions";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { formatCalendarDay } from "@/lib/time/calendar-days";
 import { formatUserDateTime, useUserTimezone } from "@/lib/time/user-timezone";
-import { fetchBase, fetchBases, fetchMyDrafts, type DraftSummary, type KnowledgeBaseDetail, type SystemDescription } from "@/pages/knowledge-base/api";
+import { fetchBase, fetchBases, fetchMyDrafts, takesCards, type DraftSummary, type KnowledgeBaseDetail, type SystemDescription } from "@/pages/knowledge-base/api";
 import { BaseActions } from "@/pages/knowledge-base/base-actions";
 import { CardTable, WithdrawnCards } from "@/pages/knowledge-base/card-table";
 import { audienceLabel, baseKindLabel, basePath, cardPath, draftPath, errorText, filesPath, importPath, placeLabel, typesPath } from "@/pages/knowledge-base/labels";
@@ -88,8 +88,11 @@ export function KnowledgeBasePage() {
   const base = baseQuery.data;
   const bases = useQuery({ queryKey: ["knowledge", "bases", false], queryFn: () => fetchBases(), enabled: manager });
   const active = base?.status === "active";
-  const writable = active && !base?.read_only && permissions.has("knowledge.draft");
-  const drafts = useQuery({ queryKey: ["knowledge", "base", baseId, "drafts"], queryFn: () => fetchMyDrafts(baseId), enabled: Boolean(writable) });
+  const writable = base && takesCards(base) && permissions.has("knowledge.draft");
+  // A draft from before only workflows change the cards can still be looked at and discarded.
+  const drafting = active && !base?.read_only && permissions.has("knowledge.draft");
+  const drafts = useQuery({ queryKey: ["knowledge", "base", baseId, "drafts"], queryFn: () => fetchMyDrafts(baseId), enabled: Boolean(drafting) });
+  const timezone = useUserTimezone();
   if (baseQuery.isPending) return <PageLoadingState label={t("react.knowledge.loading_base", "Opening the knowledge base")} />;
   if (!base) {
     return (
@@ -135,6 +138,12 @@ export function KnowledgeBasePage() {
           {t("react.knowledge.from_publisher_detail", "Its cards cannot be changed here, and an update of the extension replaces them. Keep what you want to add in a knowledge base of your company: search shows both.")}
         </DsAlert>
       ) : null}
+      {active && base.workflow_only ? (
+        <DsAlert title={t("react.knowledge.workflow_only", "The cards come from another system, and only workflows change them")}>
+          <p>{t("react.knowledge.workflow_only_detail", "Correct the data in that system. The next run of the workflow brings it here.")}</p>
+          <p>{base.filled_at ? t("react.knowledge.filled_at", "Last checked by a workflow: {date}", { date: formatUserDateTime(base.filled_at, timezone) }) : t("react.knowledge.never_filled", "No workflow has checked it yet.")}</p>
+        </DsAlert>
+      ) : null}
       {base.warnings?.includes("owner_cannot_read") ? (
         <DsAlert title={t("react.knowledge.owner_cannot_read", "The responsible person cannot read this base")} tone="warning">
           {t("react.knowledge.owner_cannot_read_detail", "Choose another person in the settings, or change who can read it.")}
@@ -162,7 +171,7 @@ export function KnowledgeBasePage() {
         </>
       ) : null}
       {active && !base.card_count && !writable ? <DsAlert title={t("react.knowledge.no_cards", "No cards yet")} /> : null}
-      {active && manager && !base.read_only ? <WithdrawnCards baseId={baseId} /> : null}
+      {active && manager && !base.read_only ? <WithdrawnCards baseId={baseId} restorable={!base.workflow_only} /> : null}
     </PageContainer>
   );
 }

@@ -18,6 +18,7 @@ import {
   forgetQuestion,
   publishDraft,
   resolveReports,
+  takesCards,
   type CardReport,
   type DraftSummary,
   type KnowledgeBase,
@@ -182,7 +183,7 @@ export function UnansweredQuestions({ bases: available }: Readonly<{ bases: Know
   const timezone = useUserTimezone();
   const [search, setSearch] = useState("");
   const [frequency, setFrequency] = useState("");
-  const bases = available.filter(base => base.status === "active" && !base.read_only);
+  const bases = available.filter(takesCards);
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(20);
   const [selected, setSelected] = useState(new Set<string>());

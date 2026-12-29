@@ -143,7 +143,7 @@ def test_another_accounts_base_is_not_found_even_for_an_administrator(action) ->
     ("role", "allowed"),
     [
         ("viewer", {Action.READ}),
-        ("operator", {Action.READ, Action.WRITE_DRAFT}),
+        ("operator", {Action.READ, Action.WRITE_DRAFT, Action.SEE_DRAFT}),
         ("admin", set(Action)),
     ],
 )
@@ -226,13 +226,19 @@ def test_a_token_without_a_knowledge_scope_is_told_to_reconnect() -> None:
     ("scopes", "allowed"),
     [
         (["read:*"], {Action.READ}),
-        (["read:*", "command:*"], {Action.READ, Action.WRITE_DRAFT}),
+        (["read:*", "command:*"], {Action.READ, Action.WRITE_DRAFT, Action.SEE_DRAFT}),
         (
             ["admin:all"],
-            {Action.READ, Action.WRITE_DRAFT, Action.MANAGE, Action.CHANGE_CONTENT},
+            {
+                Action.READ,
+                Action.WRITE_DRAFT,
+                Action.SEE_DRAFT,
+                Action.MANAGE,
+                Action.CHANGE_CONTENT,
+            },
         ),
-        (["knowledge:*"], {Action.READ, Action.WRITE_DRAFT}),
-        (["knowledge.read", "knowledge.publish"], {Action.READ, Action.PUBLISH}),
+        (["knowledge:*"], {Action.READ, Action.WRITE_DRAFT, Action.SEE_DRAFT}),
+        (["knowledge.read", "knowledge.publish"], {Action.READ, Action.PUBLISH, Action.ACCEPT}),
     ],
 )
 def test_an_administrators_token_by_scope(scopes, allowed) -> None:
@@ -347,12 +353,28 @@ def test_an_archived_base_is_not_found_for_those_who_do_not_manage_it() -> None:
         authorize(scope_for("operator"), base(Audience.ALL_EMPLOYEES, archived=True), Action.READ)
 
 
-@pytest.mark.parametrize("action", [Action.WRITE_DRAFT, Action.PUBLISH])
+@pytest.mark.parametrize(
+    "action", [Action.WRITE_DRAFT, Action.PUBLISH, Action.SEE_DRAFT, Action.ACCEPT]
+)
 def test_a_read_only_base_refuses_changes(action) -> None:
     with pytest.raises(ServiceForbiddenError) as refused:
         authorize(scope_for("admin"), base(read_only=True), action)
 
     assert refused.value.payload["code"] == "knowledge_base_read_only"
+
+
+@pytest.mark.parametrize(
+    ("action", "allowed"),
+    [(item, item not in {Action.WRITE_DRAFT, Action.PUBLISH}) for item in Action],
+)
+def test_a_base_of_another_system_refuses_only_the_writing_of_cards(action, allowed) -> None:
+    record = base(workflow_update=True, workflow_only=True)
+    if allowed:
+        assert authorize(scope_for("admin"), record, action)
+        return
+    with pytest.raises(ServiceForbiddenError) as refused:
+        authorize(scope_for("admin"), record, action)
+    assert refused.value.payload["code"] == "knowledge_base_workflow_only"
 
 
 # --- the HTTP boundary --------------------------------------------------------------

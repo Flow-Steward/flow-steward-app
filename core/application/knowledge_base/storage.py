@@ -462,8 +462,22 @@ class KnowledgeStorage(Protocol):
         """The set no longer unpublishes a card that was unpublished with its record."""
         ...
 
-    def sync_drafts(self, base_id: str, workflow_id: str) -> list[Row]:
-        """The unfinished drafts of a workflow that were made from a comparison."""
+    def sync_drafts(self, base_id: str, workflow_id: str | None = None) -> list[Row]:
+        """The unfinished drafts made from a comparison, of one workflow or of all."""
+        ...
+
+    def cards_of_people(self, base_id: str) -> Row:
+        """How many cards that a workflow fills people ``corrected`` or ``withdrawn``, and how
+        many published ones are their ``own``, filled by no workflow."""
+        ...
+
+    def read_again(self, base_id: str) -> None:
+        """The next run writes what people corrected or withdrew as the source has it. A file
+        with such a row is read again too."""
+        ...
+
+    def mark_filled(self, base_id: str) -> None:
+        """A workflow brought the base up to date just now, also when nothing had changed."""
         ...
 
     def newest_sync(self, base_id: str, workflow_id: str, sync_set: str) -> tuple[str, str]:

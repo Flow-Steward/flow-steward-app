@@ -103,7 +103,9 @@ def test_both_switches_start_off(world: World) -> None:
     assert workflow_access(world.session, ADMIN, base_id) == {
         "read": False,
         "update": False,
+        "only": False,
         "workflows": [],
+        "cards_of_people": {"corrected": 0, "withdrawn": 0, "own": 0},
     }
     _refused("knowledge_workflow_read_off", world, base_id, "list")
     _refused("knowledge_workflow_update_off", world, base_id, "save_draft", cards=_rows())

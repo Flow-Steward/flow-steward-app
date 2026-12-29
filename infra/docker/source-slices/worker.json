@@ -1512,6 +1512,10 @@
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {
+      "path": "db/migrations/20261229160000_knowledge_workflow_only.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
       "path": "db/migrations/20261222230000_knowledge_batches.sql",
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },

@@ -33504,6 +33504,9 @@ msgstr "Apsistojimas su šunimi"
 msgid "react.knowledge.card_total"
 msgstr "Kortelių: {count}"
 
+msgid "react.knowledge.card_workflow_only"
+msgstr "Šią kortelę iš kitos sistemos atnaujina darbo eiga „{name}“"
+
 msgid "react.knowledge.cards"
 msgstr "Kortelės"
 
@@ -33696,6 +33699,9 @@ msgstr "Ištrinti „{name}“?"
 msgid "react.knowledge.delete_card_shared"
 msgstr "Šie dokumentai lieka, nes jų reikia kitoms kortelėms: {names}"
 
+msgid "react.knowledge.delete_card_source"
+msgstr "Ištrinkite ją ir sistemoje, iš kurios ji ateina. Kol įrašas ten yra, kitas darbo eigos paleidimas kortelę sukurs iš naujo."
+
 msgid "react.knowledge.delete_category"
 msgstr "Ištrinti kategoriją"
 
@@ -33792,6 +33798,9 @@ msgstr "Juodraščio autorius: {name}"
 msgid "react.knowledge.draft_by_assistant"
 msgstr "Parengė asistentas, naudotojas – {name}. Prieš skelbdami patikrinkite kiekvieną skaičių."
 
+msgid "react.knowledge.draft_fixed"
+msgstr "Tai ateina iš kitos sistemos, todėl galima paskelbti arba atmesti, bet ne taisyti čia"
+
 msgid "react.knowledge.draft_imported"
 msgstr "{name} importavo iš sistemos aprašymo aplanko. Skelbiama visa iš karto."
 
@@ -33800,6 +33809,9 @@ msgstr "Juodraštis, kortelių: {count}"
 
 msgid "react.knowledge.draft_of_one"
 msgstr "Juodraštis su viena kortele"
+
+msgid "react.knowledge.draft_too_late"
+msgstr "Šios žinių bazės korteles dabar keičia tik darbo eigos, todėl šį juodraštį galima tik atmesti"
 
 msgid "react.knowledge.edit"
 msgstr "Redaguoti"
@@ -33987,6 +33999,9 @@ msgstr "Sistemos aprašymas skelbiamas visas. Pataisykite kortelę arba atmeskit
 msgid "react.knowledge.error_withdrawn"
 msgstr "Ši kortelė atšaukta ir nebeskelbiama."
 
+msgid "react.knowledge.error_workflow_only"
+msgstr "Šios žinių bazės korteles keičia tik darbo eigos. Duomenis pakeiskite sistemoje, iš kurios jie ateina."
+
 msgid "react.knowledge.export_csv"
 msgstr "Eksportuoti CSV"
 
@@ -34167,6 +34182,9 @@ msgstr "Originalai, iš kurių sudarytos kortelės. Versija saugoma, kol ją nur
 msgid "react.knowledge.files_size"
 msgstr "Jie užima {total}: ankstesnės versijos {earlier}, nenaudojami {unused}."
 
+msgid "react.knowledge.filled_at"
+msgstr "Paskutinį kartą darbo eiga tikrino: {date}"
+
 msgid "react.knowledge.filter_cards"
 msgstr "Filtruoti korteles pagal pavadinimo ar teksto žodžius"
 
@@ -34199,6 +34217,9 @@ msgstr "Ši žinių bazė yra {publisher} plėtinio dalis, versija {version}"
 
 msgid "react.knowledge.from_publisher_detail"
 msgstr "Jos kortelių čia keisti negalima, o plėtinio atnaujinimas jas pakeičia. Tai, ką norite pridėti, laikykite savo įmonės žinių bazėje: paieška rodo abi."
+
+msgid "react.knowledge.from_workflows"
+msgstr "Pildo darbo eigos"
 
 msgid "react.knowledge.gone_held"
 msgstr "Tai daugiau nei penktadalis kortelių, kurias atnaujina ši darbo eiga, todėl be jūsų niekas nepaskelbta. Jei šaltinis tik buvo nepilnas, nieko nedarykite: kitas vykdymas šį juodraštį pataisys."
@@ -34593,6 +34614,9 @@ msgstr "Jūsų juodraščiai"
 msgid "react.knowledge.needs_attention"
 msgstr "Reikia dėmesio"
 
+msgid "react.knowledge.never_filled"
+msgstr "Darbo eiga jos dar netikrino."
+
 msgid "react.knowledge.new_base"
 msgstr "Nauja žinių bazė"
 
@@ -34703,6 +34727,24 @@ msgstr "Atverti pranešimus ({count})"
 
 msgid "react.knowledge.once"
 msgstr "Vieną kartą"
+
+msgid "react.knowledge.only_brings_back"
+msgstr "Kitas vykdymas grąžins tai, kas yra šaltinyje"
+
+msgid "react.knowledge.only_brings_back_detail"
+msgstr "Paskutinį kartą žmonių pakeistos kortelės: {corrected}. Žmonių panaikintos publikacijos: {withdrawn}. Darbo eiga jas įrašys iš naujo, kai skaitys jų įrašus."
+
+msgid "react.knowledge.only_no_workflow"
+msgstr "Šios žinių bazės dar neatnaujina jokia darbo eiga"
+
+msgid "react.knowledge.only_no_workflow_detail"
+msgstr "Kol tokios nėra, niekas negalės pridėti ar pakeisti jos kortelių."
+
+msgid "react.knowledge.only_own_cards"
+msgstr "Kortelės, kurių nepildo jokia darbo eiga: {count}"
+
+msgid "react.knowledge.only_own_cards_detail"
+msgstr "Jos lieka paskelbtos, bet čia jų nebebus galima taisyti. Tokias korteles laikykite kitoje žinių bazėje."
 
 msgid "react.knowledge.open_base"
 msgstr "Atidaryti žinių bazę"
@@ -35625,11 +35667,23 @@ msgstr "Tai galioja visoms darbo eigoms. Darbo eiga bazę naudoja tik tuose žin
 msgid "react.knowledge.workflow_deleted"
 msgstr "Ištrinta darbo eiga ({id})"
 
+msgid "react.knowledge.workflow_only"
+msgstr "Kortelės ateina iš kitos sistemos, ir jas keičia tik darbo eigos"
+
+msgid "react.knowledge.workflow_only_detail"
+msgstr "Duomenis taisykite toje sistemoje. Kitas darbo eigos vykdymas juos perkels čia."
+
 msgid "react.knowledge.workflows_closed"
 msgstr "Visus tokius vykdymus mato tik administratoriai"
 
 msgid "react.knowledge.workflows_closed_detail"
 msgstr "Kiti mato vykdymo, kuris naudoja šią bazę, būseną, darbo eigos paskelbtus rezultatus ir peržiūros laukus. El. laiškai, modeliai ir kitos sistemos gauna tai, ką joms siunčia darbo eiga."
+
+msgid "react.knowledge.workflows_only"
+msgstr "Korteles keičia tik darbo eigos"
+
+msgid "react.knowledge.workflows_only_detail"
+msgstr "duomenims, kurie ateina iš kitos sistemos, pavyzdžiui, tiekėjams iš CRM. Žmonės ir asistentai čia korteles skaito, o duomenis keičia ten."
 
 msgid "react.knowledge.workflows_read"
 msgstr "Darbo eigos gali ją skaityti"

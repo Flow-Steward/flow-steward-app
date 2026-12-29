@@ -11,7 +11,8 @@ from core.application.knowledge_base.storage import Row
 
 _BASE_COLUMNS = """
     b.id::text, b.account_id::text, b.name, b.description, b.language, b.passage_chars, b.context_chars,
-    b.owner_user_id::text, b.audience, b.workflow_read, b.workflow_update, b.status,
+    b.owner_user_id::text, b.audience, b.workflow_read, b.workflow_update, b.workflow_only,
+    b.filled_at, b.status,
     b.origin, b.read_only, b.snapshot_seq, b.created_at, b.created_by, b.updated_at,
     b.updated_by, b.package_extension_id, b.package_artifact_id, b.package_version,
     b.package_publisher, b.package_sha256, b.starting_categories, b.kind, b.belongs_to, COALESCE(w.id, p.id)::text AS place_id,
@@ -88,6 +89,7 @@ _BASE_SETTINGS = frozenset(
         "starting_categories",
         "workflow_read",
         "workflow_update",
+        "workflow_only",
         "updated_by",
         "package_version",
         "package_publisher",

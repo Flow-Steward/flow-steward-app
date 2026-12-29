@@ -61,7 +61,7 @@ function ReportDialog({ card, onClose, onSent }: Readonly<{ card: CardView; onCl
   );
 }
 
-function CardMenu({ card, readOnly, onUnpublish, onErase }: Readonly<{ card: CardView; readOnly: boolean; onUnpublish: () => void; onErase: () => void }>) {
+function CardMenu({ card, readOnly, fixed, onUnpublish, onErase }: Readonly<{ card: CardView; readOnly: boolean; fixed: boolean; onUnpublish: () => void; onErase: () => void }>) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const choose = (action: () => void) => () => {
@@ -72,7 +72,7 @@ function CardMenu({ card, readOnly, onUnpublish, onErase }: Readonly<{ card: Car
     <RowActionMenu label={t("react.knowledge.card_actions", "Actions for this card")} onOpenChange={setOpen} open={open}>
       <div className="fs-row-menu-group">
         <Link role="menuitem" to={`${cardPath(card.base_id, card.card_id)}/history`}>{t("react.knowledge.history", "History")}</Link>
-        {readOnly ? null : <button onClick={choose(onUnpublish)} role="menuitem" type="button">{t("react.knowledge.unpublish", "Unpublish")}</button>}
+        {readOnly || fixed ? null : <button onClick={choose(onUnpublish)} role="menuitem" type="button">{t("react.knowledge.unpublish", "Unpublish")}</button>}
         {readOnly ? null : <button className="danger" onClick={choose(onErase)} role="menuitem" type="button">{t("react.knowledge.delete", "Delete")}</button>}
       </div>
     </RowActionMenu>
@@ -97,8 +97,8 @@ function AbsentNotice({ card, base, onUnpublish }: Readonly<{ card: CardView; ba
     <DsAlert title={t("react.knowledge.absent_title", "The latest description of the system no longer has this")} tone="warning">
       <p>{t("react.knowledge.absent_detail", "Search and assistants do not use this card until somebody decides. Unpublish it, or keep it if it is still right.")}</p>
       <span className="fs-knowledge-actions">
-        {permissions.has("knowledge.publish") ? <Button busy={keep.isPending} busyLabel={t("react.knowledge.saving", "Saving…")} onClick={() => keep.mutate()} type="button" variant="secondary">{t("react.knowledge.keep_card", "Keep the card")}</Button> : null}
-        {permissions.has("knowledge.manage") ? <Button onClick={onUnpublish} type="button" variant="secondary">{t("react.knowledge.unpublish", "Unpublish")}</Button> : null}
+        {permissions.has("knowledge.publish") && !base.workflow_only ? <Button busy={keep.isPending} busyLabel={t("react.knowledge.saving", "Saving…")} onClick={() => keep.mutate()} type="button" variant="secondary">{t("react.knowledge.keep_card", "Keep the card")}</Button> : null}
+        {permissions.has("knowledge.manage") && !base.workflow_only ? <Button onClick={onUnpublish} type="button" variant="secondary">{t("react.knowledge.unpublish", "Unpublish")}</Button> : null}
       </span>
       {keep.isError ? <p className="fs-field-helper error">{errorText(keep.error, t)}</p> : null}
     </DsAlert>
@@ -128,8 +128,10 @@ export function KnowledgeCardPage() {
   });
   const typed = Boolean(query.data?.type_id || query.data?.standard);
   const mayEdit = permissions.has("knowledge.draft");
-  const base = useQuery({ queryKey: ["knowledge", "base", baseId], queryFn: () => fetchBase(baseId), retry: false, enabled: typed || mayEdit });
+  const base = useQuery({ queryKey: ["knowledge", "base", baseId], queryFn: () => fetchBase(baseId), retry: false });
   const readOnly = Boolean(base.data?.read_only);
+  // The data is right in the system it comes from, so it is corrected there.
+  const fixed = Boolean(base.data?.workflow_only);
   const leave = async () => {
     await navigate(basePath(baseId));
     await queryClient.invalidateQueries({ queryKey: ["knowledge"] });
@@ -170,10 +172,10 @@ export function KnowledgeCardPage() {
           <span className="fs-knowledge-actions">
             <Button asChild variant="secondary"><Link to={basePath(baseId)}>{t("react.knowledge.open_base", "Open the knowledge base")}</Link></Button>
             <Button onClick={() => setDialog("report")} type="button" variant="secondary">{t("react.knowledge.report", "Report an error")}</Button>
-            {mayEdit && !readOnly ? (
+            {mayEdit && base.data && !readOnly && !fixed ? (
               <Button asChild><Link to={`${cardPath(baseId, cardId)}/edit`}>{t("react.knowledge.edit", "Edit")}</Link></Button>
             ) : null}
-            {permissions.has("knowledge.manage") ? <CardMenu card={card} readOnly={readOnly} onErase={() => setErasing(card.revision)} onUnpublish={() => setDialog("unpublish")} /> : null}
+            {permissions.has("knowledge.manage") ? <CardMenu card={card} fixed={fixed} readOnly={readOnly} onErase={() => setErasing(card.revision)} onUnpublish={() => setDialog("unpublish")} /> : null}
           </span>
         }
         description={t("react.knowledge.published_on", "Published {date}, version {revision}", { date: formatUserDateTime(card.published_at, timezone), revision: card.revision })}
@@ -181,6 +183,16 @@ export function KnowledgeCardPage() {
         title={card.title}
       />
       {message ? <DsAlert title={message} tone="success" /> : null}
+      {fixed ? (
+        <DsAlert
+          title={card.updated_by
+            ? t("react.knowledge.card_workflow_only", "The workflow “{name}” keeps this card up to date from another system", { name: card.updated_by.name })
+            : t("react.knowledge.workflow_only", "The cards come from another system, and only workflows change them")}
+        >
+          <p>{t("react.knowledge.workflow_only_detail", "Correct the data in that system. The next run of the workflow brings it here.")}</p>
+          <p>{base.data?.filled_at ? t("react.knowledge.filled_at", "Last checked by a workflow: {date}", { date: formatUserDateTime(base.data.filled_at, timezone) }) : t("react.knowledge.never_filled", "No workflow has checked it yet.")}</p>
+        </DsAlert>
+      ) : null}
       {card.notices.length ? (
         <span className="fs-knowledge-badges">{card.notices.map((notice) => <DsBadge key={notice} tone="orange">{noticeLabel(notice, t)}</DsBadge>)}</span>
       ) : null}
@@ -241,6 +253,7 @@ export function KnowledgeCardPage() {
         title={t("react.knowledge.unpublish_question", "Unpublish “{name}”?", { name: card.title })}
       />
       <EraseCardDialog
+        followed={fixed}
         error={erase.isError ? errorText(erase.error, t) : ""}
         onCancel={() => {
           setErasing(null);

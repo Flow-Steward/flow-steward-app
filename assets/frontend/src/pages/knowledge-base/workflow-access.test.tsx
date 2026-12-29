@@ -38,7 +38,7 @@ describe("what workflows may do with a base", () => {
     expect(within(dialog).getByText("These workflows will stop working with this base")).toBeInTheDocument();
     expect(within(dialog).getByRole("link", { name: "Answer guests" })).toHaveAttribute("href", "/registry/workflows/answers");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(sent("PUT", "/b1/workflow-access")).toEqual([{ read: false, update: false }]));
+    await waitFor(() => expect(sent("PUT", "/b1/workflow-access")).toEqual([{ read: false, update: false, only: false }]));
   });
 
   it("says who sees the runs that use a closed base", async () => {

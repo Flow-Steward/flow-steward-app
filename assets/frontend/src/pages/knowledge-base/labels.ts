@@ -341,6 +341,8 @@ export function errorText(error: unknown, t: Translate): string {
       return t("react.knowledge.error_archived", "This knowledge base is archived.");
     case "knowledge_base_read_only":
       return t("react.knowledge.error_read_only", "This knowledge base comes with an extension, so it cannot be changed here.");
+    case "knowledge_base_workflow_only":
+      return t("react.knowledge.error_workflow_only", "Only workflows change the cards of this knowledge base. Change the data in the system it comes from.");
     case "knowledge_permission_missing":
       return t("react.knowledge.error_permission", "Your role does not allow this.");
     case "knowledge_owner_unknown":

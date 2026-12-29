@@ -31,6 +31,10 @@ CREATE TABLE public.knowledge_bases (
     -- What workflows may do with the base (ADR 0086 section 3).
     workflow_read boolean DEFAULT false NOT NULL,
     workflow_update boolean DEFAULT false NOT NULL,
+    -- Its cards come from another system: people and assistants cannot change them.
+    workflow_only boolean DEFAULT false NOT NULL,
+    -- When a workflow last brought it up to date, also when nothing had changed.
+    filled_at timestamp with time zone,
     status text DEFAULT 'active'::text NOT NULL
         CHECK (status = ANY (ARRAY['active'::text, 'archived'::text])),
     origin text DEFAULT 'company'::text NOT NULL
@@ -57,7 +61,9 @@ CREATE TABLE public.knowledge_bases (
     CONSTRAINT knowledge_bases_id_account_key UNIQUE (id, account_id),
     CONSTRAINT knowledge_bases_package_check CHECK (
         (origin = 'publisher'::text) = (package_extension_id <> ''::text)
-        AND (origin = 'company'::text OR read_only))
+        AND (origin = 'company'::text OR read_only)),
+    CONSTRAINT knowledge_bases_workflow_only_check CHECK (
+        NOT workflow_only OR (workflow_update AND NOT read_only))
 );
 
 CREATE UNIQUE INDEX ux_knowledge_bases_package

@@ -149,6 +149,10 @@ export type KnowledgeBase = {
   /** What an administrator allows workflows to do with the base. */
   workflow_read: boolean;
   workflow_update: boolean;
+  /** Its cards come from another system: people and assistants cannot change them. */
+  workflow_only?: boolean;
+  /** When a workflow last brought it up to date, also when nothing had changed. */
+  filled_at?: string | null;
   owner_name: string;
   kind: BaseKind;
   belongs_to: BelongsTo;
@@ -163,6 +167,10 @@ export type KnowledgeBase = {
   owner_user_id?: string | null;
   warnings?: string[];
 };
+
+/** Whether people write its cards here. Those of an extension and of another system are kept there. */
+export const takesCards = (base: Pick<KnowledgeBase, "status" | "read_only" | "workflow_only">) =>
+  base.status === "active" && !base.read_only && !base.workflow_only;
 
 /** A category or a tag with the number of cards that have it. */
 export type CountedLabel = { name: string; cards: number };
@@ -605,9 +613,11 @@ export const createBase = (values: Record<string, unknown>) => send<KnowledgeBas
 export const updateBase = (baseId: string, values: Record<string, unknown>) => send<KnowledgeBase>("PATCH", of(baseId), values);
 /** A workflow with a step that names the base. */
 export type WorkflowUse = { workflow_id: string; name: string; reads: boolean; updates: boolean };
-export type WorkflowAccess = { read: boolean; update: boolean; workflows: WorkflowUse[] };
+/** What people did to the cards before only workflows change them. */
+export type CardsOfPeople = { corrected: number; withdrawn: number; own: number };
+export type WorkflowAccess = { read: boolean; update: boolean; only?: boolean; workflows: WorkflowUse[]; cards_of_people?: CardsOfPeople };
 export const fetchWorkflowAccess = (baseId: string) => fetchJson<WorkflowAccess>(`${ROOT}${of(baseId)}/workflow-access`);
-export const saveWorkflowAccess = (baseId: string, values: { read: boolean; update: boolean }) => send<WorkflowAccess>("PUT", `${of(baseId)}/workflow-access`, values);
+export const saveWorkflowAccess = (baseId: string, values: { read: boolean; update: boolean; only: boolean }) => send<WorkflowAccess>("PUT", `${of(baseId)}/workflow-access`, values);
 /** A run that read or published a card. */
 export type CardRun = { job_id: string; step_id: string; action: string; revision: number; used_at: string; status: string; workflow_id: string; workflow_name: string };
 export const fetchCardRuns = (baseId: string, cardId: string) => fetchJson<{ runs: CardRun[]; more: boolean }>(`${ROOT}${ofCard(baseId, cardId)}/runs`);

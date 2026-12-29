@@ -1575,6 +1575,15 @@ source. When more than a fifth of the cards would go at once, nothing is publish
 waits for you on this page. See
 [Cards that follow another system](user/workflows.md#cards-that-follow-another-system).
 
+When the other system, such as your CRM, is the only place where the data may be changed, also
+switch on **Only workflows change its cards**. Nobody can then create, edit, load or unpublish a
+card here, administrators and AI assistants included; everyone goes on reading, searching and
+reporting errors, and the page says when a workflow last checked the source. The dialog first
+counts the cards people changed: the next run brings the data of the source back into them. You
+keep the entity types, the taxonomies and access to the base, you publish or discard a draft that
+waits, and you can delete a card for good; delete its record in the source as well, or the next
+run makes the card again. Keep your own notes in another base and link them.
+
 **On your website, in your app or CRM.** Under **Knowledge Base**, **API access** an
 administrator creates a key, says who sees the answers and chooses the bases it opens:
 

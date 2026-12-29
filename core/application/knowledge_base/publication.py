@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from core.application.auth.principal import is_token_scoped_principal
-from core.application.knowledge_base.access import Action
+from core.application.knowledge_base.access import Action, workflow_only
 from core.application.knowledge_base.bases import actor_of, open_base
 from core.application.knowledge_base.batches import check_batch
 from core.application.knowledge_base.chunking import MAX_PASSAGE
@@ -38,6 +38,7 @@ from core.application.knowledge_base.proposals import (
     with_proposed_types,
 )
 from core.application.knowledge_base.relation_kinds import KindSet, open_kinds
+from core.application.knowledge_base.run_access import RunScope
 from core.application.knowledge_base.schema import TypeSet, publication_problems
 from core.application.knowledge_base.storage import KnowledgeStorage, Row, StorageSession
 from core.application.knowledge_base.sync_originals import move_originals, store_sources
@@ -248,6 +249,12 @@ def _publish_draft(
             draft_id,
             tuple(done["result_jsonb"]["cards"]),
         )
+    if (
+        base["workflow_only"]
+        and draft["arrived_via"] != "workflow"
+        and not isinstance(scope, RunScope)
+    ):
+        raise workflow_only()
     require_open(draft, expected_revision)
     rows = storage.draft_cards(draft_id)
     check_batch(storage, draft_id, rows, older_confirmed=older_confirmed)
@@ -574,7 +581,7 @@ def publish(
     the file with the draft's data was made. An assistant cannot say so for them."""
     older_confirmed = older_confirmed and not is_token_scoped_principal(scope)
     with session() as storage:
-        base, _allowed = open_base(storage, scope, base_id, Action.PUBLISH, lock=True)
+        base, _allowed = open_base(storage, scope, base_id, Action.ACCEPT, lock=True)
         return _publish_draft(
             storage, scope, base, draft_id, expected_revision, older_confirmed=older_confirmed
         )

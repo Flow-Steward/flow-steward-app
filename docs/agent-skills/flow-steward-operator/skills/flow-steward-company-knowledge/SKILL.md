@@ -90,6 +90,11 @@ the notice `absent_from_system` describes something its system no longer has: do
 What explains one automation, such as why it is built that way, is a card in its project's base
 that names the workflow in `workflows`.
 
+A base with `workflow_only: true` in `knowledge_list()` is filled from another system, and nobody
+changes its cards here. Save nothing there and do not put a corrected copy in another base: say
+that the data has to be changed in that system, and give the card's link to it when `sources` has
+one. The next run of the workflow brings the change.
+
 ## Links that follow from data
 
 "Which screw is mostly used with this board?" is answered by `computed_relations` of a card, or by

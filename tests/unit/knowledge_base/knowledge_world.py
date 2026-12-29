@@ -126,6 +126,8 @@ class MemoryStorage:
         return {
             "workflow_read": False,
             "workflow_update": False,
+            "workflow_only": False,
+            "filled_at": None,
             "status": "active",
             "origin": "company",
             "read_only": False,
@@ -768,12 +770,46 @@ class MemoryStorage:
             if row["card_id"] == card_id and row["gone_at"]:
                 row.update(owned=False, gone_at=None)
 
-    def sync_drafts(self, base_id, workflow_id):
+    def _people_did(self, base_id):
+        """By card: what a person did last with it, as the SQL sees it."""
+        of_card = {row["card_id"]: row for row in self.t["sync_records"].values()}
+        for card_id, card in self.t["cards"].items():
+            if card["base_id"] != base_id:
+                continue
+            record, number = of_card.get(card_id), card["published_revision"]
+            via = self.revision(card_id, number)["arrived_via"] if number else None
+            if record and not number and not record["gone_at"]:
+                yield card_id, "withdrawn", via
+            elif via not in (None, "workflow"):
+                yield card_id, "corrected" if record else "own", via
+
+    def cards_of_people(self, base_id):
+        did = [what for _card, what, _via in self._people_did(base_id)]
+        return {name: did.count(name) for name in ("corrected", "withdrawn", "own")}
+
+    def read_again(self, base_id):
+        did = {card: (what, via) for card, what, via in self._people_did(base_id)}
+        touched = set()
+        for (base, workflow, name, _key), row in self.t["sync_records"].items():
+            what, via = did.get(row["card_id"], ("", None))
+            if base == base_id and what:
+                touched.add((workflow, name))
+                row.update(source_hash="", gone_at=NOW if what == "withdrawn" else None)
+                row["owned"] = row["owned"] or via == "restore"
+        for (base, workflow, _name, _key), row in self.t["sync_records"].items():
+            if base == base_id and not row["card_id"] and (workflow, row["rows_set"]) in touched:
+                row["source_hash"] = ""
+
+    def mark_filled(self, base_id):
+        self.t["bases"][base_id]["filled_at"] = NOW
+
+    def sync_drafts(self, base_id, workflow_id=None):
         return [
             copy.deepcopy(row)
             for row in self.t["drafts"].values()
             if row["base_id"] == base_id
-            and row["sync_jsonb"].get("workflow_id") == workflow_id
+            and row["sync_jsonb"].get("workflow_id")
+            and workflow_id in (None, row["sync_jsonb"]["workflow_id"])
             and row["status"] in {"open", "submitted", "returned"}
         ]
 

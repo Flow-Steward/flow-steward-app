@@ -107,6 +107,11 @@ def _list(
     }
 
 
+def _mark_filled(session: StorageSession, base_id: str) -> None:
+    with session() as storage:
+        storage.mark_filled(base_id)
+
+
 def _save(
     session: StorageSession,
     scope: RunScope,
@@ -115,7 +120,7 @@ def _save(
     idempotency_key: str,
 ) -> dict[str, Any]:
     if "comparison" in request:
-        return save_changes(
+        saved = save_changes(
             session,
             scope,
             base_id,
@@ -125,6 +130,9 @@ def _save(
             skipped=request.get("skipped") or (),
             moved=request.get("moved"),
         )
+        if saved["status"] not in {"late", "conflict"}:
+            _mark_filled(session, base_id)
+        return saved
     cards = request.get("cards")
     if not isinstance(cards, list) or not cards:
         raise _invalid("cards", "required", "The step got no cards to save")
@@ -138,6 +146,7 @@ def _save(
         idempotency_key=idempotency_key,
         most=MAX_CARDS_PER_DRAFT,
     )
+    _mark_filled(session, base_id)
     return {
         "draft_id": draft.draft_id,
         "base_id": base_id,

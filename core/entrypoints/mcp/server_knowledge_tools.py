@@ -446,6 +446,7 @@ _BASE_FIELDS = (
     "language",
     "audience",
     "read_only",
+    "workflow_only",
     "publisher",
     "card_count",
 )

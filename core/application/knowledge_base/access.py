@@ -56,7 +56,11 @@ class Audience(StrEnum):
 class Action(StrEnum):
     READ = "read"
     WRITE_DRAFT = "write_draft"
+    #: Look at a draft or at the history of a card, and throw a draft away.
+    SEE_DRAFT = "see_draft"
     PUBLISH = "publish"
+    #: Say yes to what is there already: a draft a workflow left, a category with a new name.
+    ACCEPT = "accept"
     #: Settings of the base: who reads it, who looks after it, what workflows may do.
     MANAGE = "manage"
     #: What only an administrator changes in its content: types, files, erasing, archiving.
@@ -74,6 +78,8 @@ _ACTION_PERMISSIONS: dict[Action, str] = {
     Action.READ: READ_PERMISSION,
     Action.WRITE_DRAFT: DRAFT_PERMISSION,
     Action.PUBLISH: PUBLISH_PERMISSION,
+    Action.SEE_DRAFT: DRAFT_PERMISSION,
+    Action.ACCEPT: PUBLISH_PERMISSION,
     Action.MANAGE: MANAGE_PERMISSION,
     Action.CHANGE_CONTENT: MANAGE_PERMISSION,
 }
@@ -81,7 +87,17 @@ _ACTION_PERMISSIONS: dict[Action, str] = {
 #: An archived base still answers these.
 _MANAGING = frozenset({Action.MANAGE, Action.CHANGE_CONTENT})
 #: What a base that comes with an extension refuses to everyone.
-_CHANGING = frozenset({Action.WRITE_DRAFT, Action.PUBLISH, Action.CHANGE_CONTENT})
+_CHANGING = frozenset(
+    {
+        Action.WRITE_DRAFT,
+        Action.SEE_DRAFT,
+        Action.PUBLISH,
+        Action.ACCEPT,
+        Action.CHANGE_CONTENT,
+    }
+)
+#: What a base that only workflows fill refuses to people and their assistants.
+_WRITING = frozenset({Action.WRITE_DRAFT, Action.PUBLISH})
 
 #: A run never manages a base.
 _RUN_PERMISSIONS = frozenset({READ_PERMISSION, DRAFT_PERMISSION, PUBLISH_PERMISSION})
@@ -99,6 +115,8 @@ class BaseAccess:
     #: What an administrator allows workflows to do with it.
     workflow_read: bool = False
     workflow_update: bool = False
+    #: Its cards come from another system, so that only workflows change them.
+    workflow_only: bool = False
     #: Who is responsible for the content. Never consulted for a permission.
     owner_user_id: str | None = None
 
@@ -287,6 +305,14 @@ def _read_only() -> ServiceForbiddenError:
     )
 
 
+def workflow_only() -> ServiceForbiddenError:
+    return _refuse(
+        "Only workflows change the cards of this knowledge base, because its data comes from "
+        "another system. Change it there, and the next run of the workflow brings it here",
+        "knowledge_base_workflow_only",
+    )
+
+
 def authorize(scope: ScopeContext, base: BaseAccess | None, action: Action) -> AllowedScope:
     """Allow ``action`` on ``base`` or raise.
 
@@ -315,6 +341,8 @@ def authorize(scope: ScopeContext, base: BaseAccess | None, action: Action) -> A
         require_permission(scope, _ACTION_PERMISSIONS[action])
     if base.read_only and action in _CHANGING:
         raise _read_only()
+    if base.workflow_only and action in _WRITING:
+        raise workflow_only()
     return AllowedScope(
         base_id=base.base_id,
         account_id=str(base.account_id),
@@ -340,4 +368,5 @@ __all__ = [
     "require_browser",
     "require_knowledge_principal",
     "require_permission",
+    "workflow_only",
 ]

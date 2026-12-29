@@ -190,6 +190,8 @@ class TaxonomyRequest(_Body):
 class WorkflowAccessRequest(_Body):
     read: bool
     update: bool
+    #: People and assistants cannot change the cards. Left out, it stays as it is.
+    only: bool | None = None
 
 
 class TransferRequest(_Body):

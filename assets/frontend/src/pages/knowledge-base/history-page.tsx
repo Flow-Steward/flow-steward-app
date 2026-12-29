@@ -79,7 +79,7 @@ export function KnowledgeHistoryPage() {
           panel: (
             <div className="fs-page-sections">
               {revisions[index + 1] ? <CardComparison after={row.content} before={revisions[index + 1].content} base={base.data} /> : <CardText text={row.content.description} />}
-              {row.current || !publisher ? null : (
+              {row.current || !publisher || !base.data || base.data.read_only || base.data.workflow_only ? null : (
                 <div className="fs-knowledge-actions">
                   <Button busy={restore.isPending} busyLabel={t("react.knowledge.publishing", "Publishing…")} onClick={() => restore.mutate(row.revision)} type="button" variant="secondary">
                     {t("react.knowledge.publish_version", "Publish this version again")}

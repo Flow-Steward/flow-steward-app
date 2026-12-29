@@ -63,6 +63,9 @@ Every base has an origin:
 | Company | People of the account | Drafts and publication |
 | Publisher | The extension's publisher only; read-only for the account | A new version of the extension |
 
+A company base can also be closed to people because its facts are kept in another system;
+see "A base that follows another system" in section 3.
+
 An account's additions to a publisher base go into a company base. Search covers
 both and names the source of each result. When they disagree, both are returned;
 neither silently overrides the other.
@@ -211,6 +214,28 @@ errors for the submitted rows, never the text of published cards.
 The launching person's own right to read the base is neither required nor
 transferred. Launching a workflow grants no direct read. Access is checked again
 on retry, resume and in parallel branches.
+
+**A base that follows another system.** Suppliers from a CRM or products from a shop have their
+truth elsewhere. A correction made here would disagree with that system and be lost, or stay
+unnoticed. An administrator can therefore say that **only workflows change the cards** of a base.
+It is off in a new base, needs the update switch, and is changed only in the interface.
+
+- The server then refuses everyone, the administrator and assistants included, to create, correct,
+  import, unpublish or restore a card and to propose links. Reading, search, history and
+  reporting an error stay.
+- The administrator keeps what is not a fact of the other system: types, categories, access to
+  the base, and erasing a card with its personal data. While the record is still in the
+  source, the next run makes the card again; the page says so before erasing. Of a draft that a workflow left for a
+  decision, an administrator publishes or discards all of it and corrects nothing in it.
+- Switching it on makes the source right again. Cards last changed or unpublished by people count
+  as changed in the next run, although their record did not change. Waiting drafts of a workflow
+  that people corrected are discarded and made again. Before it is switched on, the page says how
+  many cards this touches. A value that the workflow does not fill stays, and so does a card that
+  no workflow fills.
+- Every reader sees when a workflow last compared the base with its source, also when nothing had
+  changed, because a workflow that stopped would otherwise look like fresh data.
+- It holds for the whole base. A company's own notes about such a record are cards of another
+  base, linked to it.
 
 **Invoked workflows.** An invoked workflow uses the bases selected in it. The caller
 receives its result, not access to the base. A separately supplied policy receives the
@@ -923,8 +948,8 @@ assistant. If the base is not better, stage 2 does not start.
 ## Consequences
 
 - An employee gets a sourced answer before any workflow integration exists.
-- Three settings per base, who reads it and whether workflows read or update it, cover the
-  common case. Separating departments needs
+- Four settings per base, who reads it, whether workflows read or update it, and whether only
+  they change it, cover the common case. Separating departments needs
   additional policy outside Core.
 - Knowledge lowers the number of invented answers but does not remove them. The
   product promises answers from company data with sources, not the absence of errors.
@@ -941,6 +966,8 @@ assistant. If the base is not better, stage 2 does not start.
   and has one set of fields; moving a card to another category would have changed its fields.
 - **A table per type.** Every new type or field would need a schema change.
 - **Editable copies of publisher bases.** Every update would conflict with local edits.
+- **Closing a single type or field to people.** One base with both kinds of cards would need an
+  explanation on every page. Two linked bases say the same without one.
 - **Permission per project or per workflow.** Too fine for a small team. A separately
   supplied policy can add it.
 - **Partial publication of an import.** One more choice, and a base that is half updated.

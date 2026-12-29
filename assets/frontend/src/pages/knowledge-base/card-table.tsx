@@ -156,7 +156,7 @@ export function CardTable({ base, linked, people }: Readonly<{ base: KnowledgeBa
 type Withdrawn = { card_id: string; title: string; revision: number };
 
 /** Unpublished cards. They can come back, or go for good. */
-export function WithdrawnCards({ baseId }: Readonly<{ baseId: string }>) {
+export function WithdrawnCards({ baseId, restorable }: Readonly<{ baseId: string; restorable: boolean }>) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ["knowledge", "base", baseId, "withdrawn"], queryFn: () => fetchWithdrawn(baseId) });
@@ -182,7 +182,7 @@ export function WithdrawnCards({ baseId }: Readonly<{ baseId: string }>) {
       ariaLabel: t("react.knowledge.actions", "Actions"),
       cell: (card) => (
         <span className="fs-knowledge-actions">
-          <Button disabled={restore.isPending} onClick={() => restore.mutate(card)} size="sm" type="button" variant="secondary">{t("react.knowledge.publish_again", "Publish again")}</Button>
+          {restorable ? <Button disabled={restore.isPending} onClick={() => restore.mutate(card)} size="sm" type="button" variant="secondary">{t("react.knowledge.publish_again", "Publish again")}</Button> : null}
           <Button onClick={() => setErasing(card)} size="sm" type="button" variant="ghost-danger">{t("react.knowledge.delete", "Delete")}</Button>
         </span>
       ),
@@ -194,7 +194,7 @@ export function WithdrawnCards({ baseId }: Readonly<{ baseId: string }>) {
       <DsTable ariaLabel={title} columns={columns} rowKey={(card) => card.card_id} rows={paged.items} />
       {paged.footerWhenLong}
       {restore.isError ? <DsAlert title={errorText(restore.error, t)} tone="danger" /> : null}
-      <EraseCardDialog error={erase.isError ? errorText(erase.error, t) : ""} onCancel={() => setErasing(null)} onConfirm={(withFiles) => erasing && erase.mutate({ card: erasing, withFiles })} pending={erase.isPending} target={erasing ? { baseId, cardId: erasing.card_id } : null} title={erasing?.title ?? null} />
+      <EraseCardDialog followed={!restorable} error={erase.isError ? errorText(erase.error, t) : ""} onCancel={() => setErasing(null)} onConfirm={(withFiles) => erasing && erase.mutate({ card: erasing, withFiles })} pending={erase.isPending} target={erasing ? { baseId, cardId: erasing.card_id } : null} title={erasing?.title ?? null} />
     </article>
   );
 }
@@ -206,7 +206,8 @@ export function EraseCardDialog({
   onCancel,
   onConfirm,
   target,
-}: Readonly<{ title: string | null; pending: boolean; error: string; onCancel: () => void; onConfirm: (withFiles: boolean) => void; target: { baseId: string; cardId: string } | null }>) {
+  followed = false,
+}: Readonly<{ title: string | null; pending: boolean; error: string; onCancel: () => void; onConfirm: (withFiles: boolean) => void; target: { baseId: string; cardId: string } | null; followed?: boolean }>) {
   const { t } = useI18n();
   const [withFiles, setWithFiles] = useState(false);
   const query = useQuery({
@@ -230,6 +231,7 @@ export function EraseCardDialog({
       pendingLabel={t("react.knowledge.deleting", "Deleting…")}
       title={t("react.knowledge.delete_card_question", "Delete “{name}”?", { name: title ?? "" })}
     >
+      {followed ? <p>{t("react.knowledge.delete_card_source", "Delete it in the system it comes from as well. While the record is there, the next run of the workflow makes the card again.")}</p> : null}
       <p>{t("react.knowledge.delete_backups", "Backup files made before this still contain the text. When such a backup is restored, the text is erased again.")}</p>
       {own.length ? (
         <DsCheckbox checked={withFiles} onChange={setWithFiles}>

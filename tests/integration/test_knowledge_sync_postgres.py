@@ -32,6 +32,15 @@ from tests.unit.knowledge_base.test_sync_originals import (  # noqa: F401
     test_a_record_that_comes_back_changed_keeps_what_people_added,
     test_an_unchanged_row_names_the_newer_file_without_a_new_revision,
 )
+from tests.unit.knowledge_base.test_workflow_only import (  # noqa: F401
+    test_a_card_kept_by_a_person_goes_with_its_record,
+    test_a_draft_that_nobody_touched_keeps_its_texts,
+    test_a_file_with_a_row_that_a_person_corrected_is_read_again,
+    test_a_waiting_draft_that_a_person_corrected_is_made_again,
+    test_the_base_says_when_it_was_checked_also_when_nothing_changed,
+    test_what_people_changed_before_comes_back_from_the_source,
+    test_who_decides_and_what_it_needs,
+)
 
 pytestmark = pytest.mark.integration
 

@@ -406,7 +406,7 @@ def card_history(
 ) -> dict[str, Any]:
     """The kept published revisions, newest first, with their text for comparison."""
     with session() as storage:
-        _base, allowed = open_base(storage, scope, base_id, Action.WRITE_DRAFT)
+        _base, allowed = open_base(storage, scope, base_id, Action.SEE_DRAFT)
         card = storage.card(base_id, card_id) if is_uuid(card_id) else None
         # What was withdrawn is shown to administrators, who may bring it back.
         if card is None or (card["published_revision"] is None and not is_manager(scope)):

@@ -418,7 +418,7 @@ def change_taxonomy(
             name = _term(data, target_group_id or group_id, old, name, kind == "category")
             if old and old != name:
                 for user in (base, *users):
-                    authorize(scope, base_access(user), Action.PUBLISH)
+                    authorize(scope, base_access(user), Action.ACCEPT)
                     concerns = _filed_here(user, base_id, filed, old) if filed else None
                     rename_labels(storage, scope, user, kind, old, name, concerns)
         else:

@@ -383,6 +383,17 @@ def _by_hand(row: Row, written: Mapping[str, str]) -> dict[str, str]:
     return {part: was for part, was in written.items() if _part_hash(row, part) != was}
 
 
+def corrected_by_person(storage: KnowledgeStorage, draft: Row) -> bool:
+    """Whether a person changed what a workflow left in this draft."""
+    if draft["arrived_via"] != VIA:
+        return True
+    records = (draft["sync_jsonb"] or {}).get("records") or {}
+    return any(
+        _by_hand(row, (records.get(str(row["card_id"])) or {}).get("written") or {})
+        for row in storage.draft_cards(str(draft["id"]))
+    )
+
+
 class _Changes:
     """One comparison written into the one draft its set has."""
 
@@ -947,6 +958,7 @@ __all__ = [
     "MAX_GONE_PERCENT",
     "ROW_NUMBER",
     "compare",
+    "corrected_by_person",
     "held_draft",
     "save_changes",
     "source_hash",

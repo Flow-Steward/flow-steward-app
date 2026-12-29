@@ -217,6 +217,14 @@ export function KnowledgeCardEditorPage() {
       </PageContainer>
     );
   }
+  if (editor.base.workflow_only) {
+    return (
+      <PageContainer className="fs-page-sections" width="wide">
+        <DsAlert title={t("react.knowledge.error_workflow_only", "Only workflows change the cards of this knowledge base. Change the data in the system it comes from.")} tone="warning" />
+        <div><Button asChild variant="secondary"><Link to={cardId ? cardPath(baseId, cardId) : basePath(baseId)}>{cardId ? t("react.knowledge.open_card", "Open the card") : t("react.knowledge.open_base", "Open the knowledge base")}</Link></Button></div>
+      </PageContainer>
+    );
+  }
   const hint = current?.content.standard
     ? t("react.knowledge.editor_described", "This card comes from a system description. The next import may replace what you change here.")
     : history.data?.updated_by

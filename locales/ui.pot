@@ -32023,6 +32023,9 @@ msgstr ""
 msgid "react.knowledge.card_total"
 msgstr ""
 
+msgid "react.knowledge.card_workflow_only"
+msgstr ""
+
 msgid "react.knowledge.cards"
 msgstr ""
 
@@ -32215,6 +32218,9 @@ msgstr ""
 msgid "react.knowledge.delete_card_shared"
 msgstr ""
 
+msgid "react.knowledge.delete_card_source"
+msgstr ""
+
 msgid "react.knowledge.delete_category"
 msgstr ""
 
@@ -32311,6 +32317,9 @@ msgstr ""
 msgid "react.knowledge.draft_by_assistant"
 msgstr ""
 
+msgid "react.knowledge.draft_fixed"
+msgstr ""
+
 msgid "react.knowledge.draft_imported"
 msgstr ""
 
@@ -32318,6 +32327,9 @@ msgid "react.knowledge.draft_of"
 msgstr ""
 
 msgid "react.knowledge.draft_of_one"
+msgstr ""
+
+msgid "react.knowledge.draft_too_late"
 msgstr ""
 
 msgid "react.knowledge.edit"
@@ -32506,6 +32518,9 @@ msgstr ""
 msgid "react.knowledge.error_withdrawn"
 msgstr ""
 
+msgid "react.knowledge.error_workflow_only"
+msgstr ""
+
 msgid "react.knowledge.export_csv"
 msgstr ""
 
@@ -32686,6 +32701,9 @@ msgstr ""
 msgid "react.knowledge.files_size"
 msgstr ""
 
+msgid "react.knowledge.filled_at"
+msgstr ""
+
 msgid "react.knowledge.filter_cards"
 msgstr ""
 
@@ -32717,6 +32735,9 @@ msgid "react.knowledge.from_publisher"
 msgstr ""
 
 msgid "react.knowledge.from_publisher_detail"
+msgstr ""
+
+msgid "react.knowledge.from_workflows"
 msgstr ""
 
 msgid "react.knowledge.gone_held"
@@ -33112,6 +33133,9 @@ msgstr ""
 msgid "react.knowledge.needs_attention"
 msgstr ""
 
+msgid "react.knowledge.never_filled"
+msgstr ""
+
 msgid "react.knowledge.new_base"
 msgstr ""
 
@@ -33221,6 +33245,24 @@ msgid "react.knowledge.notifications_count"
 msgstr ""
 
 msgid "react.knowledge.once"
+msgstr ""
+
+msgid "react.knowledge.only_brings_back"
+msgstr ""
+
+msgid "react.knowledge.only_brings_back_detail"
+msgstr ""
+
+msgid "react.knowledge.only_no_workflow"
+msgstr ""
+
+msgid "react.knowledge.only_no_workflow_detail"
+msgstr ""
+
+msgid "react.knowledge.only_own_cards"
+msgstr ""
+
+msgid "react.knowledge.only_own_cards_detail"
 msgstr ""
 
 msgid "react.knowledge.open_base"
@@ -34144,10 +34186,22 @@ msgstr ""
 msgid "react.knowledge.workflow_deleted"
 msgstr ""
 
+msgid "react.knowledge.workflow_only"
+msgstr ""
+
+msgid "react.knowledge.workflow_only_detail"
+msgstr ""
+
 msgid "react.knowledge.workflows_closed"
 msgstr ""
 
 msgid "react.knowledge.workflows_closed_detail"
+msgstr ""
+
+msgid "react.knowledge.workflows_only"
+msgstr ""
+
+msgid "react.knowledge.workflows_only_detail"
 msgstr ""
 
 msgid "react.knowledge.workflows_read"

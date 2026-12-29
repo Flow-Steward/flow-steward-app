@@ -62,6 +62,7 @@ def base_access(row: Row) -> BaseAccess:
         read_only=bool(row["read_only"]),
         workflow_read=bool(row["workflow_read"]),
         workflow_update=bool(row["workflow_update"]),
+        workflow_only=bool(row["workflow_only"]),
         owner_user_id=row.get("owner_user_id"),
     )
 
@@ -101,6 +102,10 @@ def base_view(row: Row, scope: ScopeContext) -> dict[str, Any]:
         "starting_categories": list(row["starting_categories"] or ()),
         "workflow_read": row["workflow_read"],
         "workflow_update": row["workflow_update"],
+        # Its cards come from another system, and people change them there.
+        "workflow_only": row["workflow_only"],
+        # When a workflow last compared it with its source or saved into it.
+        "filled_at": row["filled_at"],
         "owner_name": row["owner_name"],
         "kind": row["kind"],
         "belongs_to": row["belongs_to"],

@@ -160,6 +160,7 @@ def test_agent_discovers_bases_and_fields(app) -> None:
         "language": "en",
         "audience": "all_employees",
         "read_only": False,
+        "workflow_only": True,
         "publisher": "",
         "card_count": 2,
         "kind": "system",

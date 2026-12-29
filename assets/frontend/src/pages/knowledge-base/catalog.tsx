@@ -86,6 +86,7 @@ export function KnowledgeCatalogPage() {
           <Link className="fs-link" to={basePath(base.id)}>{base.name}</Link>
           {base.status === "archived" ? <DsBadge>{t("react.knowledge.archived", "Archived")}</DsBadge> : null}
           {base.read_only ? <DsBadge>{t("react.knowledge.from_extension", "From an extension")}</DsBadge> : null}
+          {base.workflow_only ? <DsBadge>{t("react.knowledge.from_workflows", "Filled by workflows")}</DsBadge> : null}
           {base.warnings?.length ? <DsBadge tone="orange">{t("react.knowledge.needs_attention", "Needs attention")}</DsBadge> : null}
         </span>
       ),

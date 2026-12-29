@@ -15,6 +15,9 @@ _COLUMNS = """
 #: is never one of them. Its time is in the place of the hash, and what names that state of the
 #: source is in the place of the set.
 _STATES = " as_of"
+#: What people did to a card that a workflow fills: another text, and unpublished by hand.
+_CORRECTED = "(s.card_id IS NOT NULL AND r.arrived_via <> 'workflow')"
+_WITHDRAWN = "(s.card_id IS NOT NULL AND c.published_revision IS NULL AND s.gone_at IS NULL)"
 
 
 class SyncStorage(FileStorage):
@@ -106,16 +109,65 @@ class SyncStorage(FileStorage):
             (card_id,),
         )
 
-    def sync_drafts(self, base_id: str, workflow_id: str) -> list[Row]:
+    def sync_drafts(self, base_id: str, workflow_id: str | None = None) -> list[Row]:
         return self._all(
             """
-            SELECT id::text, status, revision, sync_jsonb FROM knowledge_drafts
-             WHERE base_id = %s AND sync_jsonb ->> 'workflow_id' = %s
+            SELECT id::text, status, revision, arrived_via, sync_jsonb FROM knowledge_drafts
+             WHERE base_id = %s
+               AND sync_jsonb ->> 'workflow_id' = coalesce(%s, sync_jsonb ->> 'workflow_id')
                AND status = ANY (ARRAY['open', 'submitted', 'returned'])
              ORDER BY created_at, id
             """,
             (base_id, workflow_id),
         )
+
+    def cards_of_people(self, base_id: str) -> Row:
+        row = self._one(
+            f"""
+            SELECT count(*) FILTER (WHERE {_CORRECTED}) AS corrected,
+                   count(*) FILTER (WHERE {_WITHDRAWN}) AS withdrawn,
+                   count(*) FILTER (
+                       WHERE s.card_id IS NULL AND r.arrived_via <> 'workflow') AS own
+              FROM knowledge_cards c
+              LEFT JOIN knowledge_card_revisions r
+                     ON r.card_id = c.id AND r.revision = c.published_revision
+              LEFT JOIN knowledge_sync_records s ON s.card_id = c.id
+             WHERE c.base_id = %s
+            """,  # nosec B608
+            (base_id,),
+        )
+        assert row is not None
+        return row
+
+    def read_again(self, base_id: str) -> None:
+        self.cur.execute(
+            f"""
+            WITH touched AS (
+                UPDATE knowledge_sync_records s
+                   SET source_hash = '', updated_at = now(),
+                       owned = s.owned OR coalesce(t.arrived_via = 'restore', false),
+                       gone_at = CASE WHEN t.published_revision IS NULL THEN now() END
+                  FROM (
+                      SELECT c.id, c.published_revision, r.arrived_via
+                        FROM knowledge_cards c
+                        JOIN knowledge_sync_records s ON s.card_id = c.id
+                        LEFT JOIN knowledge_card_revisions r
+                               ON r.card_id = c.id AND r.revision = c.published_revision
+                       WHERE c.base_id = %s AND ({_CORRECTED} OR {_WITHDRAWN})
+                  ) t
+                 WHERE s.card_id = t.id
+             RETURNING s.workflow_id, s.sync_set
+            )
+            UPDATE knowledge_sync_records f SET source_hash = '', updated_at = now()
+              FROM (SELECT DISTINCT workflow_id, sync_set FROM touched) t
+             WHERE f.base_id = %s AND f.card_id IS NULL AND f.sync_set <> %s
+               AND f.workflow_id = t.workflow_id AND f.rows_set = t.sync_set
+            """,  # nosec B608
+            (base_id, base_id, _STATES),
+        )
+
+    def mark_filled(self, base_id: str) -> None:
+        self.cur.execute("UPDATE knowledge_bases SET filled_at = now() WHERE id = %s", (base_id,))
 
     def newest_sync(self, base_id: str, workflow_id: str, sync_set: str) -> tuple[str, str]:
         rows = self._all(

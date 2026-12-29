@@ -123,11 +123,11 @@ def _change_draft(
         require_open(draft, expected_revision)
         storage.update_draft(draft_id, values)
         if values["status"] == "discarded":
-            _empty(storage, draft_id, draft["sync_jsonb"])
+            empty_draft(storage, draft_id, draft["sync_jsonb"])
     return {"draft_id": draft_id, "revision": draft["revision"], "status": values["status"]}
 
 
-def _empty(storage: KnowledgeStorage, draft_id: str, sync: Mapping[str, Any] | None) -> None:
+def empty_draft(storage: KnowledgeStorage, draft_id: str, sync: Mapping[str, Any] | None) -> None:
     """What a discarded draft no longer needs. Its records count as not read."""
     storage.delete_draft_cards(draft_id)
     storage.delete_batch(draft_id)
@@ -163,7 +163,13 @@ def discard_draft(
 ) -> dict[str, Any]:
     """Throw away the version the person looked at, and never one written since."""
     return _change_draft(
-        session, scope, base_id, draft_id, expected_revision, {"status": "discarded"}
+        session,
+        scope,
+        base_id,
+        draft_id,
+        expected_revision,
+        {"status": "discarded"},
+        action=Action.SEE_DRAFT,
     )
 
 
@@ -224,7 +230,7 @@ def remove_from_draft(
         if sync and len(rows) == 1 and not sync.get("gone"):
             # An empty draft would keep its file as waiting, and nobody would read it again.
             status = "discarded"
-            _empty(storage, draft_id, sync)
+            empty_draft(storage, draft_id, sync)
         storage.update_draft(draft_id, {"revision": revision, "status": status})
     return {"draft_id": draft_id, "revision": revision, "status": status}
 
@@ -266,7 +272,7 @@ def list_drafts(
     require_permission(scope, DRAFT_PERMISSION)
     if base_id is not None:
         with session() as storage:
-            open_base(storage, scope, base_id, Action.WRITE_DRAFT)
+            open_base(storage, scope, base_id, Action.SEE_DRAFT)
     rows = _listed(session, scope, OPEN_STATUSES, base_id=base_id, author=actor_of(scope)[1])
     return [draft_summary(row) for row in rows]
 
@@ -319,7 +325,7 @@ def get_draft(
     first, limit = max(0, after), max(1, min(limit, MAX_DRAFT_PAGE))
     with session() as opened:
         storage = cached_reads(opened)
-        base, allowed = open_base(storage, scope, base_id, Action.WRITE_DRAFT)
+        base, allowed = open_base(storage, scope, base_id, Action.SEE_DRAFT)
         draft = visible_draft(storage, scope, base_id, draft_id)
         rows = storage.draft_cards(draft_id)
         proposals = stored_proposals(draft)
@@ -476,6 +482,7 @@ __all__ = [
     "OPEN_STATUSES",
     "can_see_card",
     "discard_draft",
+    "empty_draft",
     "get_draft",
     "known_card_keys",
     "linked_workflows",

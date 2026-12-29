@@ -33076,6 +33076,9 @@ msgstr "Stay with a dog"
 msgid "react.knowledge.card_total"
 msgstr "Cards: {count}"
 
+msgid "react.knowledge.card_workflow_only"
+msgstr "The workflow “{name}” keeps this card up to date from another system"
+
 msgid "react.knowledge.cards"
 msgstr "Cards"
 
@@ -33268,6 +33271,9 @@ msgstr "Delete “{name}”?"
 msgid "react.knowledge.delete_card_shared"
 msgstr "These documents stay, because other cards need them: {names}"
 
+msgid "react.knowledge.delete_card_source"
+msgstr "Delete it in the system it comes from as well. While the record is there, the next run of the workflow makes the card again."
+
 msgid "react.knowledge.delete_category"
 msgstr "Delete category"
 
@@ -33364,6 +33370,9 @@ msgstr "Draft by {name}"
 msgid "react.knowledge.draft_by_assistant"
 msgstr "Prepared by an assistant for {name}. Check every number before you publish."
 
+msgid "react.knowledge.draft_fixed"
+msgstr "This comes from another system, so it can be published or discarded, but not corrected here"
+
 msgid "react.knowledge.draft_imported"
 msgstr "Imported by {name} from the folder of a system description. It is published as a whole."
 
@@ -33372,6 +33381,9 @@ msgstr "Draft with {count} cards"
 
 msgid "react.knowledge.draft_of_one"
 msgstr "Draft with one card"
+
+msgid "react.knowledge.draft_too_late"
+msgstr "Only workflows change the cards of this knowledge base now, so this draft can only be discarded"
 
 msgid "react.knowledge.edit"
 msgstr "Edit"
@@ -33559,6 +33571,9 @@ msgstr "A system description is published as a whole. Correct the card, or disca
 msgid "react.knowledge.error_withdrawn"
 msgstr "This card was withdrawn and is no longer published."
 
+msgid "react.knowledge.error_workflow_only"
+msgstr "Only workflows change the cards of this knowledge base. Change the data in the system it comes from."
+
 msgid "react.knowledge.export_csv"
 msgstr "Export as CSV"
 
@@ -33739,6 +33754,9 @@ msgstr "The originals the cards were made from. A version is kept while a card, 
 msgid "react.knowledge.files_size"
 msgstr "They take {total}: earlier versions {earlier}, not used {unused}."
 
+msgid "react.knowledge.filled_at"
+msgstr "Last checked by a workflow: {date}"
+
 msgid "react.knowledge.filter_cards"
 msgstr "Filter cards by words in the title or text"
 
@@ -33771,6 +33789,9 @@ msgstr "This knowledge base comes with an extension from {publisher}, version {v
 
 msgid "react.knowledge.from_publisher_detail"
 msgstr "Its cards cannot be changed here, and an update of the extension replaces them. Keep what you want to add in a knowledge base of your company: search shows both."
+
+msgid "react.knowledge.from_workflows"
+msgstr "Filled by workflows"
 
 msgid "react.knowledge.gone_held"
 msgstr "That is more than a fifth of the cards this workflow keeps, so nothing was published without you. If the source was only incomplete, do nothing: the next run corrects this draft."
@@ -34165,6 +34186,9 @@ msgstr "Your drafts"
 msgid "react.knowledge.needs_attention"
 msgstr "Needs attention"
 
+msgid "react.knowledge.never_filled"
+msgstr "No workflow has checked it yet."
+
 msgid "react.knowledge.new_base"
 msgstr "New knowledge base"
 
@@ -34275,6 +34299,24 @@ msgstr "Open notifications ({count})"
 
 msgid "react.knowledge.once"
 msgstr "Once"
+
+msgid "react.knowledge.only_brings_back"
+msgstr "The next run brings back what the source says"
+
+msgid "react.knowledge.only_brings_back_detail"
+msgstr "Cards last changed by people: {corrected}. Cards unpublished by people: {withdrawn}. The workflow writes them again when it reads their records."
+
+msgid "react.knowledge.only_no_workflow"
+msgstr "No workflow updates this knowledge base yet"
+
+msgid "react.knowledge.only_no_workflow_detail"
+msgstr "Until one does, nobody can add or change its cards."
+
+msgid "react.knowledge.only_own_cards"
+msgstr "Cards that no workflow fills: {count}"
+
+msgid "react.knowledge.only_own_cards_detail"
+msgstr "They stay published, and nobody can correct them here any more. Keep such cards in another knowledge base."
 
 msgid "react.knowledge.open_base"
 msgstr "Open the knowledge base"
@@ -35197,11 +35239,23 @@ msgstr "This applies to every workflow. A workflow still uses the base only in t
 msgid "react.knowledge.workflow_deleted"
 msgstr "Deleted workflow ({id})"
 
+msgid "react.knowledge.workflow_only"
+msgstr "The cards come from another system, and only workflows change them"
+
+msgid "react.knowledge.workflow_only_detail"
+msgstr "Correct the data in that system. The next run of the workflow brings it here."
+
 msgid "react.knowledge.workflows_closed"
 msgstr "Only administrators see such runs in full"
 
 msgid "react.knowledge.workflows_closed_detail"
 msgstr "Others see the status of a run that uses this base, the outputs its workflow declares and the fields of a review. Emails, models and other systems receive what the workflow sends them."
+
+msgid "react.knowledge.workflows_only"
+msgstr "Only workflows change its cards"
+
+msgid "react.knowledge.workflows_only_detail"
+msgstr "for data that comes from another system, such as suppliers from a CRM. People and assistants read the cards here and change the data there."
 
 msgid "react.knowledge.workflows_read"
 msgstr "Workflows can read it"

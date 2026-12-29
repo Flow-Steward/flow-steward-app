@@ -27,7 +27,8 @@ to answer from a base, correct one card and link cards by hand is in the
 2. Say once that the files are read by the user's own assistant, that is you. When they hold
    personal data of customers or employees, offer to leave those columns out.
 3. Choose the base with `knowledge_list()` and read its types, fields, categories and kinds of link
-   with `knowledge_get(base_id)`. Several bases fit: ask.
+   with `knowledge_get(base_id)`. Several bases fit: ask. A base with `workflow_only: true` takes
+   nothing from you: its data comes from another system and is changed there.
 4. Show a table and wait for a yes: column or part of the document, field, one real example. Name
    what becomes the title and the description, the field that finds a card again next time (a code
    that is unique and never changes), what you leave out and why. Ask about currency, tax and units
