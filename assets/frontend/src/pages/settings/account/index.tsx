@@ -182,7 +182,7 @@ export function SettingsAccountPage() {
   const requestedTab = searchParams.get("tab") || "profile";
   const activeTab = getAccountTabs(t).some((tab) => tab.key === requestedTab) ? requestedTab : "profile";
 
-  const profileQuery = useQuery({ queryKey: ["settings", "account", "profile"], queryFn: fetchAccountProfileRecord });
+  const profileQuery = useQuery({ queryKey: ["settings", "account", "profile"], queryFn: fetchAccountProfileRecord, enabled: activeTab === "profile" || activeTab === "signin" });
   const profileLoaderShown = useLoaderDelay(profileQuery.isLoading);
   const profile = profileQuery.data?.profile || EMPTY_PROFILE;
   const localeChoices = useMemo(() => localeOptions(supportedLocales, t), [supportedLocales, t]);
@@ -263,7 +263,7 @@ export function SettingsAccountPage() {
 
   const [tokenPage, setTokenPage] = useState(1);
   const [tokenPerPage, setTokenPerPage] = useState(5);
-  const tokensQuery = useQuery({ queryKey: ["settings", "account", "tokens", tokenPage, tokenPerPage], queryFn: () => fetchPersonalTokensCollection(tokenPage, tokenPerPage), placeholderData: (previous) => previous });
+  const tokensQuery = useQuery({ queryKey: ["settings", "account", "tokens", tokenPage, tokenPerPage], queryFn: () => fetchPersonalTokensCollection(tokenPage, tokenPerPage), enabled: activeTab === "tokens", placeholderData: (previous) => previous });
   const tokensLoaderShown = useLoaderDelay(tokensQuery.isLoading);
   const [createTokenOpen, setCreateTokenOpen] = useState(false);
   const [tokenLabel, setTokenLabel] = useState("");

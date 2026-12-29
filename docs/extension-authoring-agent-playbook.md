@@ -944,7 +944,7 @@ kept beside them as reference material for realistic demo/project seed support.
 
 An extension can bring a knowledge base: cards that people, assistants and
 workflows read, and that nobody in the account can change (ADR 0086, section
-13; host contract 1.14.0). Use it to describe your integration, the system
+13; host contract 1.15.0). Use it to describe your integration, the system
 behind it, or a subject your customers ask about.
 
 It can also bring a **structure**: card types and categories without cards. An
@@ -983,7 +983,7 @@ vendor: {vendor_name: Acme}
 distribution: {channel: private_byo, execution_modes: [local]}
 runtime:
   contract_version: extension_host_v2
-  compatibility: {platform_min: 1.14.0}
+  compatibility: {platform_min: 1.15.0}
 artifacts:
   knowledge_bases:
     - knowledge_base_id: guide

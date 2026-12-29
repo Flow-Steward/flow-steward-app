@@ -14,7 +14,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 UPSTREAM_VERSION = "1.183.0"
-LOCAL_VERSION = "1.183.0+fs.1"
+LOCAL_VERSION = "1.183.0+fs.2"
 # Official PyPI Linux artifacts, checked before any archive is parsed.
 UPSTREAM_DIGESTS = frozenset(
     {
@@ -29,9 +29,9 @@ DEPENDENCY_PATCH = {
     "opentelemetry-exporter-otlp-proto-http~=1.37.0": "opentelemetry-exporter-otlp-proto-http==1.45.2",
     "opentelemetry-instrumentation-requests~=0.58b0": "opentelemetry-instrumentation-requests==0.66b2",
     "opentelemetry-instrumentation-threading~=0.58b0": "opentelemetry-instrumentation-threading==0.66b2",
-    # GHSA-53pm-wgxf-c6qf (2026-11-20): wcmatch <= 11.1 ReDoS. Semgrep calls only
-    # glob.globmatch(GLOBSTAR | DOTGLOB), untouched by the 9-11 breaking changes.
-    "wcmatch~=8.3": "wcmatch==11.2",
+    # GHSA-5fhc-4v76-7q52: wcmatch 13 fixes the remaining GLOBSTAR ReDoS.
+    # PyPI publishes the installed version as 13.0, which inventory verifies verbatim.
+    "wcmatch~=8.3": "wcmatch==13.0",
 }
 
 

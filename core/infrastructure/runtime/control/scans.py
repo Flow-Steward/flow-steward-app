@@ -494,8 +494,12 @@ def watchdog_scan(
     cfg: ControlConfig,
     *,
     maintenance_activated_at: datetime | None = None,
+    reap_subprocesses: bool = False,
 ) -> dict:
-    """Scan active jobs for stuck/orphaned conditions, optionally apply marks."""
+    """Scan active jobs for stuck/orphaned conditions, optionally apply marks.
+
+    The control-plane watchdog owns subprocess cleanup.
+    """
     now = datetime.now(UTC)
     try:
         candidates = [dict(r) for r in (bl.get_active_jobs() or [])]
@@ -535,14 +539,16 @@ def watchdog_scan(
         job_id = str(job.get("id") or "").strip()
         project_id = str(job.get("project_id") or "").strip()
         project_leases = lease_by_project.get(project_id)
-        worker_id = str(job.get("worker_id") or "").strip()
-        live_worker_ids = _live_worker_ids(
-            project_leases,
-            now,
-            cfg.watchdog_orphan_grace_seconds,
-        )
-        stale_worker_ids = {worker_id} if worker_id and worker_id not in live_worker_ids else set()
-        if job_id:
+        if reap_subprocesses and job_id:
+            worker_id = str(job.get("worker_id") or "").strip()
+            live_worker_ids = _live_worker_ids(
+                project_leases,
+                now,
+                cfg.watchdog_orphan_grace_seconds,
+            )
+            stale_worker_ids = (
+                {worker_id} if worker_id and worker_id not in live_worker_ids else set()
+            )
             with contextlib.suppress(Exception):
                 reaped_worker_subprocesses += reap_stale_worker_subprocesses(
                     bl,

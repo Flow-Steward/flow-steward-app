@@ -39,17 +39,17 @@ def test_rebuild_preserves_engine_permissions_and_explicit_local_identity(tmp_pa
     output, receipt = rebuild_wheel(
         source, tmp_path / "out", expected_sha=hashlib.sha256(source.read_bytes()).hexdigest()
     )
-    assert "1.183.0+fs.1" in output.name
+    assert "1.183.0+fs.2" in output.name
     with zipfile.ZipFile(output) as archive:
-        engine = "semgrep-1.183.0+fs.1.data/purelib/semgrep/bin/semgrep-core"
+        engine = "semgrep-1.183.0+fs.2.data/purelib/semgrep/bin/semgrep-core"
         assert archive.read(engine) == b"unchanged-official-engine"
         assert archive.getinfo(engine).external_attr >> 16 == 0o100755
-        metadata = archive.read("semgrep-1.183.0+fs.1.dist-info/METADATA").decode()
-        assert "Version: 1.183.0+fs.1\n" in metadata
+        metadata = archive.read("semgrep-1.183.0+fs.2.dist-info/METADATA").decode()
+        assert "Version: 1.183.0+fs.2\n" in metadata
         assert "Requires-Dist: mcp==1.30.0\n" in metadata
         assert "Requires-Dist: opentelemetry-api==1.45.2\n" in metadata
-        assert "Requires-Dist: wcmatch==11.2\n" in metadata
-        assert b"semgrep-core,sha256=" in archive.read("semgrep-1.183.0+fs.1.dist-info/RECORD")
+        assert "Requires-Dist: wcmatch==13.0\n" in metadata
+        assert b"semgrep-core,sha256=" in archive.read("semgrep-1.183.0+fs.2.dist-info/RECORD")
     assert (
         receipt["files"]["semgrep/bin/semgrep-core"]
         == hashlib.sha256(b"unchanged-official-engine").hexdigest()
@@ -144,7 +144,7 @@ def test_installed_scanner_and_fixed_dependencies_are_qualified(tmp_path: Path) 
     assert "semgrep==1.183.0\n" in inventory.read_text()
     assert "mcp==1.30.0\n" in inventory.read_text()
     assert "opentelemetry-api==1.45.2\n" in inventory.read_text()
-    assert "wcmatch==11.2\n" in inventory.read_text()
+    assert "wcmatch==13.0\n" in inventory.read_text()
     result = subprocess.run(
         [
             "/opt/semgrep/bin/python",

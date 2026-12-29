@@ -38,7 +38,7 @@ representing the project in public spaces.
 
 ## Reporting
 
-To report unacceptable behavior, contact: conduct@flow-steward.org
+To report unacceptable behavior, contact: conduct@flowsteward.org
 with subject prefix [CONDUCT].
 
 All reports will be reviewed and investigated promptly and fairly.

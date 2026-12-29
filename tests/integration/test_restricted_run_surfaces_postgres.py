@@ -426,6 +426,12 @@ def test_the_result_the_status_and_a_neutral_failure_stay(world) -> None:
     bundle = client.get(f"/api/jobs/{job}/result")
     assert bundle.status_code == 200 and bundle.json()["restricted_by"] == "knowledge_base"
     assert PRICE in bundle.text and not _leaks(bundle.text)
+    compact = client.get(f"/api/jobs/{job}/result?view=model_compact")
+    assert compact.json()["restricted_by"] == "knowledge_base"
+    assert PRICE in compact.text and not _leaks(compact.text)
+    # A paused card asks only whether something moved.
+    moved = client.get(f"/api/v2/jobs/{job}/refresh-state")
+    assert moved.status_code == 200 and moved.json()["data"]["status"] == "completed"
 
 
 def test_an_administrator_and_ordinary_runs_are_as_before(world) -> None:

@@ -9,6 +9,8 @@ import pytest
 
 import core.application.reports.job_detail_contract as job_detail_contract_module
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
+from core.application.jobs.failure_summary import build_job_failure_summary
+from core.application.jobs.public_workflow_snapshot_query import PublicWorkflowSnapshotQuery
 from core.application.management.errors import ServiceConflictError, ServiceError
 from core.application.management.query_services import JobQueryService
 from core.application.management.scope import ScopeContext
@@ -41,8 +43,9 @@ class _JobQueryService:
         scope=None,
         approval_gate=None,
         job_errors=None,
+        reconcile_history=True,
     ):
-        _ = (scope, approval_gate, job_errors)
+        _ = (scope, approval_gate, job_errors, reconcile_history)
         return _Dump(
             {
                 "schema_version": "1",
@@ -1976,6 +1979,55 @@ def test_connector_step_exposes_complete_legacy_artifact_without_status() -> Non
     assert step["output_artifacts"][0]["download_url"] == ("/api/jobs/job-42/artifacts/art-output")
 
 
+@pytest.mark.parametrize("include_blocking_reason", [False, True])
+def test_contract_preserves_and_redacts_failure_evidence(include_blocking_reason: bool) -> None:
+    job = {"id": "42", "project_id": "proj-42", "status": "failed", "current_step_id": "line_item"}
+    runtime: dict[str, object] = {
+        "last_structured_error": {
+            "source": "system",
+            "category": "contract",
+            "retryable": False,
+            "error_message": "Template failed: Input 'index': expected text, got number",
+        },
+    }
+    token = "ghp_" + ("h" * 36)  # pragma: allowlist secret
+    if include_blocking_reason:
+        runtime["last_blocking_reason"] = f"The service rejected {token}"
+    summary = build_job_failure_summary(job=job, runtime=runtime)
+
+    payload = job_detail_contract_module._build_contract_payload(
+        job=job,
+        status_payload={**job, "failure_summary": summary},
+        runtime=runtime,
+        projection={},
+        lifecycle={},
+        sections={},
+        approval_gate={},
+        approval_history=[],
+        causal_chain={},
+        usage_breakdown_raw={},
+        decision_overrides=[],
+        incident={},
+        job_errors=[],
+        runtime_journal=[],
+        section_warnings=[],
+        thread_state={},
+        workflow_run=None,
+    )
+
+    expected = [
+        {"label": "Status", "value": "failed"},
+        {"label": "Source", "value": "system"},
+        {"label": "Category", "value": "contract"},
+        {"label": "Retryable", "value": "no"},
+        {"label": "Step", "value": "line_item"},
+    ]
+    if include_blocking_reason:
+        expected.append({"label": "Blocking reason", "value": "The service rejected [REDACTED]"})
+    assert payload["failure_summary"]["evidence"] == expected
+    assert payload["job"]["failure_summary"]["evidence"] == expected
+
+
 def test_contract_bounds_independent_heavy_raw_buckets_without_mutating_sources() -> None:
     heavy_rows = [
         {"id": index, "detail": f"bucket-{index}-" + ("x" * 4096)} for index in range(128)
@@ -2274,6 +2326,8 @@ def test_compact_job_detail_returns_only_latest_execution_page() -> None:
 
 
 def test_execution_step_cursor_page_continues_before_previous_page() -> None:
+    reconciliations: list[bool] = []
+
     class _PagedJobQueryService(_JobQueryService):
         def list_messages(
             self,
@@ -2288,6 +2342,7 @@ def test_execution_step_cursor_page_continues_before_previous_page() -> None:
             return _Dump({"messages": [], "last_id": "", "has_more": False})
 
         def get_workflow_run(self, job_id, **_kwargs):
+            reconciliations.append(_kwargs["reconcile_history"])
             payload = _JobQueryService.get_workflow_run(self, job_id, **_kwargs).dump()
             payload["steps"] = [
                 {
@@ -2339,6 +2394,67 @@ def test_execution_step_cursor_page_continues_before_previous_page() -> None:
         "batch:7",
     ]
     assert second["page"]["has_more"] is True
+    assert reconciliations == [True, False]
+
+
+def test_execution_step_continuation_keeps_the_message_preview() -> None:
+    class _PreviewQueryService(_JobQueryService):
+        def list_messages(self, job_id, *, before_id="", **kwargs):
+            assert before_id == "message-2"
+            return _Dump(
+                {
+                    "messages": [
+                        {
+                            "id": "message-1",
+                            "step_id": "read",
+                            "step_execution_id": "execution-1",
+                            "status": "pass",
+                            "timestamp": "2026-05-18T07:00:00Z",
+                            "artifacts": {
+                                "input_payload": {"sku": "AM-1"},
+                                "output_payload": {"rows": 19},
+                            },
+                        }
+                    ],
+                    "has_more": False,
+                }
+            )
+
+    page = asyncio.run(
+        build_job_execution_steps_page(
+            job_id="42",
+            scope=None,
+            job_query_service=_PreviewQueryService(),
+            cursor="0:message-2",
+        )
+    )
+
+    step = next(row for row in page["steps"] if row["message_id"] == "message-1")
+    assert step["inputs"] == {"sku": "AM-1"}
+    assert step["outputs"] == {"rows": 19}
+
+
+def test_execution_steps_reports_partial_history_without_a_public_progress_record():
+    class _MissingProgress(_JobQueryService):
+        def get_workflow_run(self, job_id, **_kwargs):
+            store = MagicMock()
+            store.get_public_progress_snapshot.return_value = None
+            return PublicWorkflowSnapshotQuery(
+                store, get_thread_state_snapshot=MagicMock(), to_json_obj=dict
+            ).get({"id": job_id})
+
+        def list_messages(self, job_id, **_kwargs):
+            return _Dump({"messages": [], "has_more": False})
+
+    page = asyncio.run(
+        build_job_execution_steps_page(
+            job_id="42", scope=None, job_query_service=_MissingProgress()
+        )
+    )
+
+    assert page["job_id"] == "42"
+    assert page["history_partial"] is True
+    assert page["page"]["total_durable_steps"] == 0
 
 
 def test_execution_step_page_carries_the_run_error_for_the_overview() -> None:

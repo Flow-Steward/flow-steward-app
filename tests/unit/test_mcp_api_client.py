@@ -34,6 +34,39 @@ def test_every_public_mcp_tool_has_one_explicit_app_api_route() -> None:
         assert removed not in MCP_TOOL_ROUTES
 
 
+def test_pooled_delegation_reuses_the_client_without_carrying_credentials(monkeypatch) -> None:
+    from core.entrypoints.mcp import server_api_client as api
+
+    observed = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        observed.append((request.headers.get("authorization"), request.headers.get("cookie")))
+        return httpx.Response(
+            200, json={"ok": True}, headers={"Set-Cookie": "session=ignored; Path=/"}
+        )
+
+    client_class = httpx.Client
+    built = []
+
+    def make_client(**kwargs):
+        client = client_class(transport=httpx.MockTransport(respond), **kwargs)
+        built.append(client)
+        return client
+
+    api._delegation_client.cache_clear()
+    monkeypatch.setattr(api.httpx, "Client", make_client)
+    try:
+        for actor in ("local-a", "local-b"):
+            client = AppApiClient(base_url="http://fs-app")
+            assert client.request("GET", "/api/projects", bearer=actor) == {"ok": True}
+        assert len(built) == 1
+        assert observed == [("Bearer local-a", None), ("Bearer local-b", None)]
+    finally:
+        for client in built:
+            client.close()
+        api._delegation_client.cache_clear()
+
+
 def test_app_api_client_forwards_only_caller_context() -> None:
     observed: dict[str, object] = {}
 

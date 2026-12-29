@@ -6,6 +6,7 @@ import {
   mockedFetchWorkflowDag,
   mockedFetchWorkflowDetail,
   mockedFetchWorkflowTestRunState,
+  mockedFetchWorkflowTestRunStatus,
   mockedFetchWorkflowValidation,
   mockedSubmitWorkflowTestRunApproval,
   mockedTestRunWorkflow,
@@ -89,11 +90,16 @@ async function reopenLaunchDialog(router: ReturnType<typeof renderPage>["router"
   return screen.findByRole("dialog", { name: "Start a test run" });
 }
 
+function statusOf(run: SimulateApi.WorkflowTestRunResult): SimulateApi.WorkflowTestRunStatus {
+  return { status: run.status, workflow_id: run.workflow_id, thread_id: run.thread_id ?? THREAD_ID,
+    project_id: run.project_id ?? null, job_id: run.job_id ?? null, approval_id: run.approval_id ?? null };
+}
+
 function installOwnedRememberedRun(initialRun: SimulateApi.WorkflowTestRunResult = AWAITING_RUN, decisionError = "") {
   const jobId = "job-remembered-approval-1";
   let run = { ...initialRun, project_id: "project_alpha", job_id: jobId };
   const decisions: Array<{ path: string; payload: unknown }> = [];
-  mockedFetchWorkflowTestRunState.mockImplementation(async () => run as never);
+  mockedFetchWorkflowTestRunStatus.mockImplementation(async () => statusOf(run));
   const previousFetch = fetchSpy.getMockImplementation();
   fetchSpy.mockImplementation(async (input, init) => {
     const url = new URL(String(input), "http://localhost");
@@ -134,7 +140,7 @@ function installOwnedRememberedRun(initialRun: SimulateApi.WorkflowTestRunResult
 describe("Workflow Test Run survives a reload (AUDIT-038 symptom c)", () => {
   it("keeps the actual pending approval comment focused through state-poll failure and retry", async () => {
     const actual = await vi.importActual<typeof SimulateApi>("@/pages/workflows/shared/simulate-api");
-    mockedFetchWorkflowTestRunState.mockImplementation(actual.fetchWorkflowTestRunState);
+    mockedFetchWorkflowTestRunStatus.mockImplementation(actual.fetchWorkflowTestRunStatus);
     const jobId = "job-pending-approval-focus";
     const ownedRun = { ...AWAITING_RUN, project_id: "project_alpha", job_id: jobId };
     const job = { id: jobId, project_id: "project_alpha", selected_workflow: AWAITING_RUN.workflow_id,
@@ -146,10 +152,10 @@ describe("Workflow Test Run survives a reload (AUDIT-038 symptom c)", () => {
     let calls = 0;
     let holdPolls = false;
     fetchSpy.mockImplementation(async (input, init) => {
-      if (String(input) === `/api/workflows/test-runs/${THREAD_ID}`) {
+      if (String(input) === `/api/workflows/test-runs/${THREAD_ID}/status`) {
         calls += 1;
         if (holdPolls) return new Promise<Response>((resolve) => { pending.push(resolve); });
-        return new Response(JSON.stringify(ownedRun), { headers: { "content-type": "application/json" } });
+        return new Response(JSON.stringify(statusOf(ownedRun)), { headers: { "content-type": "application/json" } });
       }
       const url = new URL(String(input), "http://localhost");
       const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
@@ -177,8 +183,8 @@ describe("Workflow Test Run survives a reload (AUDIT-038 symptom c)", () => {
     const view = renderPage({ initialEntry: "/registry/workflows/weekly_report/builder?drawer=workflow-test-run&project_id=project_alpha", surface: "builder" });
     try {
       await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-      expect(calls).toBe(2);
-      expect(mockedFetchWorkflowTestRunState.mock.calls).toEqual([[THREAD_ID], [THREAD_ID]]);
+      expect(calls).toBe(1);
+      expect(mockedFetchWorkflowTestRunStatus.mock.calls).toEqual([[THREAD_ID]]);
       expect(pending).toHaveLength(0);
       // Keep one fake-clock act owner: concurrent findBy wrappers also need a timer drain.
       const launch = screen.queryByRole("dialog", { name: "Start a test run" });
@@ -194,26 +200,21 @@ describe("Workflow Test Run survives a reload (AUDIT-038 symptom c)", () => {
       field.focus();
       holdPolls = true;
       await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
-      expect(calls).toBe(4); expect(pending).toHaveLength(2);
-      expect(mockedFetchWorkflowTestRunState.mock.calls.slice(2)).toEqual([
-        [THREAD_ID],
-        [THREAD_ID],
-      ]);
+      expect(calls).toBe(2); expect(pending).toHaveLength(1);
+      expect(mockedFetchWorkflowTestRunStatus.mock.calls.slice(1)).toEqual([[THREAD_ID]]);
       await act(async () => { await vi.advanceTimersByTimeAsync(400); });
       expect(screen.getByRole("textbox", { name: "Comment for rejection" })).toBe(field);
       expect(field).toHaveFocus(); expect(field).toHaveValue("Still reviewing real output");
       await act(async () => { pending.splice(0).forEach((resolve) => resolve(new Response(JSON.stringify({ error: "Temporary read failure" }), { status: 503, headers: { "content-type": "application/json" } }))); await vi.advanceTimersByTimeAsync(0); });
       await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
-      expect(calls).toBe(6); expect(pending).toHaveLength(2);
-      expect(mockedFetchWorkflowTestRunState.mock.calls.slice(4)).toEqual([
-        [THREAD_ID],
-        [THREAD_ID],
-      ]);
+      expect(calls).toBe(3); expect(pending).toHaveLength(1);
+      expect(mockedFetchWorkflowTestRunStatus.mock.calls.slice(2)).toEqual([[THREAD_ID]]);
       expect(field).toHaveFocus(); expect(field).toHaveValue("Still reviewing real output");
-      await act(async () => { pending.splice(0).forEach((resolve) => resolve(new Response(JSON.stringify(ownedRun), { headers: { "content-type": "application/json" } }))); await vi.advanceTimersByTimeAsync(0); });
+      await act(async () => { pending.splice(0).forEach((resolve) => resolve(new Response(JSON.stringify(statusOf(ownedRun)), { headers: { "content-type": "application/json" } }))); await vi.advanceTimersByTimeAsync(0); });
       expect(field).toHaveValue("Still reviewing real output"); expect(field).toHaveFocus();
       expect(fetchSpy.mock.calls.filter(([, init]) => init?.method && init.method !== "GET")).toEqual([]);
-      expect(mockedFetchWorkflowTestRunState).toHaveBeenLastCalledWith(THREAD_ID);
+      expect(mockedFetchWorkflowTestRunStatus).toHaveBeenLastCalledWith(THREAD_ID);
+      expect(mockedFetchWorkflowTestRunState).not.toHaveBeenCalled();
     } finally {
       view.unmount(); pending.splice(0).forEach((resolve) => resolve(new Response("{}")));
       await act(async () => { await vi.advanceTimersByTimeAsync(0); });
@@ -223,8 +224,8 @@ describe("Workflow Test Run survives a reload (AUDIT-038 symptom c)", () => {
 
   beforeEach(() => {
     globalThis.localStorage.clear();
-    mockedFetchWorkflowTestRunState.mockReset();
-    mockedFetchWorkflowTestRunState.mockResolvedValue(AWAITING_RUN as never);
+    mockedFetchWorkflowTestRunStatus.mockReset();
+    mockedFetchWorkflowTestRunStatus.mockResolvedValue(statusOf(AWAITING_RUN));
     mockedFetchWorkflowDetail.mockResolvedValue({
       workflow_id: "weekly_report",
       display_name: "Weekly Report",
@@ -240,10 +241,10 @@ describe("Workflow Test Run survives a reload (AUDIT-038 symptom c)", () => {
   it("re-fetches the remembered pending run on mount", async () => {
     globalThis.localStorage.setItem(STORAGE_KEY, THREAD_ID);
 
-    renderPage();
+    renderPage({ initialEntry: "/registry/workflows/weekly_report/builder?project_id=project_alpha", surface: "builder" });
 
     await waitFor(() => {
-      expect(mockedFetchWorkflowTestRunState).toHaveBeenCalledWith(THREAD_ID);
+      expect(mockedFetchWorkflowTestRunStatus).toHaveBeenCalledWith(THREAD_ID);
     });
   });
 
@@ -289,7 +290,7 @@ describe("Workflow Test Run survives a reload (AUDIT-038 symptom c)", () => {
 
     await openRememberedResults();
     expect(await runHeading()).toHaveTextContent("Running");
-    expect(await mockedFetchWorkflowTestRunState.mock.results.at(-1)?.value).toMatchObject({ status: "queued", final_status: "queued" });
+    expect(await mockedFetchWorkflowTestRunStatus.mock.results.at(-1)?.value).toMatchObject({ status: "queued", approval_id: null });
     await reopenLaunchDialog(view.router);
     expect(screen.getByLabelText("Run workflow test run")).toBeDisabled();
   });
@@ -322,11 +323,11 @@ describe("Workflow Test Run survives a reload (AUDIT-038 symptom c)", () => {
 
     await openRememberedResults();
     expect(await runHeading()).toHaveTextContent("Running");
-    expect(await mockedFetchWorkflowTestRunState.mock.results.at(-1)?.value).toMatchObject({ status: "queued", final_status: "queued" });
+    expect(await mockedFetchWorkflowTestRunStatus.mock.results.at(-1)?.value).toMatchObject({ status: "queued", approval_id: null });
     fixture.setRun(FAILED_RUN);
     await reopenLaunchDialog(view.router);
     await waitFor(() => expect(screen.getByLabelText("Run workflow test run")).toBeEnabled());
-    expect(mockedFetchWorkflowTestRunState).toHaveBeenCalledWith(THREAD_ID);
+    expect(mockedFetchWorkflowTestRunStatus).toHaveBeenCalledWith(THREAD_ID);
     await openRememberedResults();
     await waitFor(async () => expect(await runHeading()).toHaveTextContent("Failed"));
     await reopenLaunchDialog(view.router);
@@ -334,51 +335,51 @@ describe("Workflow Test Run survives a reload (AUDIT-038 symptom c)", () => {
   });
 
   it("does not query anything when no run is remembered", async () => {
-    renderPage();
+    renderPage({ initialEntry: "/registry/workflows/weekly_report/builder?project_id=project_alpha", surface: "builder" });
 
     await waitFor(() => {
       expect(mockedFetchWorkflowDetail).toHaveBeenCalled();
     });
-    expect(mockedFetchWorkflowTestRunState).not.toHaveBeenCalled();
+    expect(mockedFetchWorkflowTestRunStatus).not.toHaveBeenCalled();
   });
 
   it("keeps the pointer while the restore is still in flight", async () => {
     globalThis.localStorage.setItem(STORAGE_KEY, THREAD_ID);
     let release: ((value: unknown) => void) | undefined;
-    mockedFetchWorkflowTestRunState.mockReturnValue(
+    mockedFetchWorkflowTestRunStatus.mockReturnValue(
       new Promise((resolve) => {
         release = resolve;
       }) as never,
     );
 
-    renderPage();
+    renderPage({ initialEntry: "/registry/workflows/weekly_report/builder?project_id=project_alpha", surface: "builder" });
 
     await waitFor(() => {
-      expect(mockedFetchWorkflowTestRunState).toHaveBeenCalled();
+      expect(mockedFetchWorkflowTestRunStatus).toHaveBeenCalled();
     });
     // The empty panel on the first render must not be read as "the run ended".
     expect(globalThis.localStorage.getItem(STORAGE_KEY)).toBe(THREAD_ID);
-    release?.(AWAITING_RUN);
+    release?.(statusOf(AWAITING_RUN));
   });
 
-  it("drops the pointer when the remembered thread can no longer be read", async () => {
+  it("preserves an unverified pointer without adopting it after a failed read", async () => {
     globalThis.localStorage.setItem(STORAGE_KEY, THREAD_ID);
-    mockedFetchWorkflowTestRunState.mockRejectedValue(new Error("404 thread not found"));
+    mockedFetchWorkflowTestRunStatus.mockRejectedValue(new Error("404 thread not found"));
 
-    renderPage();
+    renderPage({ initialEntry: "/registry/workflows/weekly_report/builder?project_id=project_alpha", surface: "builder" });
 
-    await waitFor(() => {
-      expect(globalThis.localStorage.getItem(STORAGE_KEY)).toBeNull();
-    });
+    await waitFor(() => expect(mockedFetchWorkflowTestRunStatus).toHaveBeenCalledWith(THREAD_ID));
+    expect(globalThis.localStorage.getItem(STORAGE_KEY)).toBe(THREAD_ID);
+    expect(screen.queryByTestId("workflow-test-run-results")).not.toBeInTheDocument();
   });
 
   it("stores only the thread id, never the decision state", async () => {
     globalThis.localStorage.setItem(STORAGE_KEY, THREAD_ID);
 
-    renderPage();
+    renderPage({ initialEntry: "/registry/workflows/weekly_report/builder?project_id=project_alpha", surface: "builder" });
 
     await waitFor(() => {
-      expect(mockedFetchWorkflowTestRunState).toHaveBeenCalled();
+      expect(mockedFetchWorkflowTestRunStatus).toHaveBeenCalled();
     });
 
     const stored = globalThis.localStorage.getItem(STORAGE_KEY) ?? "";
@@ -405,8 +406,8 @@ describe("Workflow Test Run survives a reload (AUDIT-038 symptom c)", () => {
     expect(decisionError).toBeVisible();
     expect(comment).toHaveValue("Keep this decision comment after failure");
     expect(within(results).getByRole("heading", { name: /^Latest test run/ })).toHaveTextContent("Waiting for your decision");
-    expect(await mockedFetchWorkflowTestRunState.mock.results.at(-1)?.value).toMatchObject({
-      workflow_id: "weekly_report", project_id: "project_alpha", thread_id: THREAD_ID, job_id: fixture.jobId, execution_id: "exec-1",
+    expect(await mockedFetchWorkflowTestRunStatus.mock.results.at(-1)?.value).toMatchObject({
+      workflow_id: "weekly_report", project_id: "project_alpha", thread_id: THREAD_ID, job_id: fixture.jobId, approval_id: AWAITING_RUN.approval_id,
     });
     expect(within(results).getByTestId("workflow-test-run-results")).toHaveAttribute("data-job-id", fixture.jobId);
     expect(within(results).getByRole("button", { name: "Reject" })).toBeEnabled();

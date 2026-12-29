@@ -523,6 +523,29 @@ def test_show_full_text_reads_the_whole_output_from_the_message() -> None:
     assert full_step_output_value(message, "value") == {"found": True, "value": long_body}
 
 
+def test_a_template_records_only_its_assignment_even_after_a_large_previous_step() -> None:
+    from core.application.orchestration.graph.nodes import execute_step_node
+    from core.application.reports.step_full_value import full_step_output_value
+
+    previous = {"shopify_rows": ["unchanged"] * 4000, "nested": {"keep": "prior value"}}
+    body = "report text " * 300
+    config = _config(body, result_target="state.outputs.nested.report")
+    state = _template_state(config, outputs=previous, workflow_data={"outputs": previous})
+    update = execute_step_node(state)
+    message = update["agent_messages"][-1]
+
+    assert update["outputs"] == {**previous, "nested": {"keep": "prior value", "report": body}}
+    assert update["workflow_data"]["outputs"] == update["outputs"]
+    assert message["artifacts"]["_state_patch"] == {
+        "outputs": {"nested": {"report": body}},
+        "workflow_data": {"outputs": {"nested": {"report": body}}},
+    }
+    assert full_step_output_value(message, "state.outputs.nested.report") == {
+        "found": True,
+        "value": body,
+    }
+
+
 def test_a_very_long_text_is_not_copied_into_the_message() -> None:
     from core.application.orchestration.graph.nodes import execute_step_node
 

@@ -519,6 +519,9 @@ export function OperatorJobView({
         testId="operator-job"
       >
         {values?.restricted ? <RestrictedRunNote reason={values.restricted_by} /> : null}
+        {review?.gate_unavailable ? (
+          <DsAlert title={t("react.operator_review.gate_unavailable", "Approval details are unavailable. This job is still waiting for a decision.")} tone="warning" />
+        ) : null}
         {review?.waiting && review.access === "none" ? (
           <DsAlert title={t("react.operator_review.waiting_elsewhere", "This job waits for a decision by people who have access to it.")} tone="neutral" />
         ) : null}

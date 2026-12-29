@@ -3942,6 +3942,23 @@ class TestEventQueryEndpoints:
         call = mock_service.list_awaiting_approval_jobs.call_args
         assert call.kwargs["scope"].account_id == DEFAULT_ACCOUNT_ID
 
+    def test_api_awaiting_approval_count_delegates_the_callers_scope(self, client):
+        service = MagicMock()
+        service.count_awaiting_approval_jobs.return_value = 41
+        with patch.dict(
+            client.app.state.runtime_container.service_factories,
+            {"job_query_service": lambda: service},
+        ):
+            response = client.get("/api/jobs/awaiting-approval/count")
+
+        assert response.status_code == 200
+        assert response.json() == {"total": 41}
+        assert (
+            service.count_awaiting_approval_jobs.call_args.kwargs["scope"].account_id
+            == DEFAULT_ACCOUNT_ID
+        )
+        service.list_awaiting_approval_jobs.assert_not_called()
+
     def test_api_job_status_uses_job_query_service_contract(self, client):
         try:
             pass
@@ -5093,11 +5110,9 @@ class TestEventQueryEndpoints:
         }
 
         query_service = MagicMock()
+        query_service.count_jobs_by_status.return_value = {}
 
         def _list_jobs(*, group_by="", **_kwargs):
-            # The status-group counters: a status-filtered count query.
-            if _kwargs.get("status"):
-                return {"jobs": [], "total": 0}
             assert group_by == "attention"
             return grouped_payload
 
@@ -5175,11 +5190,9 @@ class TestEventQueryEndpoints:
         }
 
         query_service = MagicMock()
+        query_service.count_jobs_by_status.return_value = {}
 
         def _list_jobs(*, group_by="", **_kwargs):
-            # The status-group counters: a status-filtered count query.
-            if _kwargs.get("status"):
-                return {"jobs": [], "total": 0}
             assert group_by == "attention"
             return grouped_payload
 
@@ -5291,11 +5304,9 @@ class TestEventQueryEndpoints:
         }
 
         query_service = MagicMock()
+        query_service.count_jobs_by_status.return_value = {}
 
         def _list_jobs(*, group_by="", **_kwargs):
-            # The status-group counters: a status-filtered count query.
-            if _kwargs.get("status"):
-                return {"jobs": [], "total": 0}
             assert group_by == "attention"
             return grouped_payload
 
@@ -6973,6 +6984,79 @@ def test_pending_approval_filters_tenant_workspace_project_and_workflow():
         )
     )
     assert len(result) == 1
+
+
+def test_paused_job_refresh_uses_a_scoped_projection_without_hydrating_the_job():
+    from core.application.auth.config import DEFAULT_TENANT_ID
+
+    project = "00000000-0000-0000-0000-000000000051"
+    bl = MagicMock()
+    bl.get_project.return_value = {
+        "id": project,
+        "account_id": "acc_alpha",
+        "tenant_id": DEFAULT_TENANT_ID,
+    }
+    bl.get_job_stream_state.return_value = {
+        "project_id": project,
+        "account_id": "acc_alpha",
+        "tenant_id": DEFAULT_TENANT_ID,
+        "selected_workflow": "release",
+        "status": "awaiting_approval",
+        "state_approval_id": "gate",
+        "progress_marker_id": "marker",
+    }
+    service = TestQueryServiceRegressions._job_service(bl)
+    scope = ScopeContext(account_id="acc_alpha", allowed_workflow_ids=frozenset({"release"}))
+
+    state = service.get_job_refresh_state(
+        "job", scope=scope, project_id=project, workflow_id="release"
+    )
+    assert state["approval_id"] == "gate"
+    assert state["revision"][:2] == ["marker", "gate"]
+    bl.get_job.assert_not_called()
+    with pytest.raises(ServiceNotFoundError):
+        service.get_job_refresh_state(
+            "job", scope=scope, project_id=project, workflow_id="elsewhere"
+        )
+    bl.get_job_stream_state.return_value["progress_marker_id"] = None
+    assert service.get_job_refresh_state("job", scope=scope)["revision"] is None
+
+
+def test_pending_approval_count_and_page_do_not_enrich_jobs_outside_the_page():
+    bl = MagicMock()
+    scope = ScopeContext(
+        account_id="acc_alpha",
+        tenant_id="tenant-a",
+        allowed_project_ids=frozenset({"p"}),
+        allowed_workflow_ids=frozenset({"release"}),
+    )
+    bl.count_awaiting_approval_jobs.return_value = 41
+    bl.page_awaiting_approval_jobs.return_value = (
+        [
+            {
+                "id": "child",
+                "account_id": "acc_alpha",
+                "tenant_id": "tenant-a",
+                "project_id": "p",
+                "selected_workflow": "release",
+            }
+        ],
+        41,
+    )
+    bl.read_review_roots.return_value = {
+        "child": {"root_job_id": "parent", "root_project_id": "p", "root_workflow": "restricted"}
+    }
+    service = TestQueryServiceRegressions._job_service(bl)
+
+    assert service.count_awaiting_approval_jobs(scope=scope) == 41
+    bl.read_review_roots.assert_not_called()
+    page = service.page_awaiting_approval_jobs(scope=scope, page=2, per_page=20)
+
+    assert (page.total, page.total_pages, page.has_more) == (41, 3, True)
+    assert [row.root_job_id for row in page.jobs] == ["child"]
+    bl.get_awaiting_approval_jobs.assert_not_called()
+    bl.page_awaiting_approval_jobs.assert_called_once_with(scope=scope, limit=20, offset=20)
+    assert bl.read_review_roots.call_args.kwargs["job_ids"] == ["child"]
 
 
 def test_pending_approval_dependency_failure_remains_unavailable():

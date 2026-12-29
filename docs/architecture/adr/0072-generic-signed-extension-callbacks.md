@@ -66,8 +66,18 @@ encode(HMAC-SHA256(connection_secret, challenge_utf8))}`. It uses exactly the sa
 owning `auth.secret_name`, `auth.signature_encoding` and `auth.signature_prefix`
 as body signing. There are no independent response key, encoding or prefix fields.
 Without `token_parameter`, hmac verification needs no generated registration
-verify token; the owning connection key provides the proof. No OAuth configuration
-secret lookup or new secret storage lineage is introduced.
+verify token; the owning connection key provides the proof. This handshake uses
+the declared connection secret.
+
+### OAuth application signing keys
+
+Extension host 1.14.0 accepts `auth.secret_source: oauth_client_secret` on
+connection-scoped, signed POST callbacks. This source is mutually exclusive with
+`secret_name` and unavailable for GET or verification challenges. The host resolves
+the secret from the OAuth configuration bound to the owning connection, checks its
+account, project, install and provider, and uses it inside the signature verifier.
+The key is never passed to the extension. The host reuses existing OAuth secret
+storage.
 
 Required token and challenge values are nonempty and bounded to 512 UTF-8 bytes. The encoded
 query is bounded to 8192 bytes and 16 pairs; repeated names are rejected. In hmac

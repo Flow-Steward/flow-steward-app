@@ -101,6 +101,7 @@ def create_api_system_monitoring_router(
             app_version=APP_VERSION,
             env_flag=deps.env_flag,
             get_ready_queue_depth=deps.get_ready_queue_depth,
+            ready_queue_depth=readiness.get("ready_queue_depth"),
             local_auth_enabled=deps.local_auth_enabled,
             external_auth_enabled=_external_auth_enabled,
         )

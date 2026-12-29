@@ -1,14 +1,21 @@
 # Data handling statement
 
-Applies to `flow-steward-operator` and `flow-steward-developer` 1.0.0. Use this
+Applies to `flow-steward-operator` 1.1.2 and `flow-steward-developer` 1.1.0. Use this
 text for the catalogs' data handling questions and keep it in step with the
 packages.
 
 ## What the packages are
 
 Each package is Markdown instructions (skills), manifests and an icon. Neither
-package contains executables, scripts, hooks, MCP server code, telemetry, an
-address, a token or any other credential. Neither package stores data.
+package contains hooks, MCP server code, telemetry, an address, a token or any
+other credential. Neither package stores data.
+
+Operator's `flow-steward-migrate-workflow` skill also has Python scripts and
+example workflows. The scripts convert and check workflow files on the user's
+computer and send nothing over the network; one of them tests the examples
+against a Flow Steward checkout with network connections blocked. The agent
+runs them only when the user asks to migrate a workflow. Developer has no
+scripts.
 
 ## Operator
 
@@ -43,10 +50,9 @@ address, a token or any other credential. Neither package stores data.
   export, documents or an API description. The skill asks for no password and
   no data rows, and writes only the description, into a folder on your computer.
 - **Where it goes**: to the AI client you use, as part of your conversation.
-- **GitHub**: only on your request, the agent pushes branches, opens pull
-  requests in `Flow-Steward/flow-steward-app`, creates extension releases and
-  proposes catalog entries to `Flow-Steward/extensions`, through your own
-  GitHub tools or `gh`.
+- **GitHub**: only on your request, the agent creates extension releases,
+  proposes catalog entries to `Flow-Steward/extensions` and opens issues in
+  `Flow-Steward/flow-steward-app`, through your own GitHub tools or `gh`.
 - **Credentials**: none in the package; it needs no Flow Steward token.
 
 ## Answers for catalog forms
@@ -57,6 +63,6 @@ address, a token or any other credential. Neither package stores data.
 | Does it send data to services other than its declared connectors? | No service of its own. On the user's explicit request the agent uses the user's GitHub tools to post to the public Flow Steward repositories named above. |
 | How long does it keep data? | It keeps nothing. The Claude plugin's stored token is deleted when the plugin is uninstalled. |
 | Is it intended for people under 18? | No. It is intended for people who operate or develop a Flow Steward installation. |
-| Security contact | `security@flow-steward.org`, as `SECURITY.md` in the repository says. |
-| Privacy policy | `TODO(owner): privacy policy URL` |
-| Support | `TODO(owner): support URL` |
+| Security contact | `security@flowsteward.org`, as `SECURITY.md` in the repository says. |
+| Privacy policy | https://flowsteward.org/privacy-policy/ |
+| Support | https://github.com/Flow-Steward/flow-steward-app/issues |

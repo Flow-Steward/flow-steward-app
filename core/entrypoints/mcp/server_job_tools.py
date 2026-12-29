@@ -47,13 +47,15 @@ def job_result(
     job_id: str,
     include_messages_limit: Annotated[int, Field(ge=1, le=2000)] = 100,
     include_logs_limit: Annotated[int, Field(ge=1, le=2000)] = 50,
+    compact: bool = False,
 ) -> McpToolResult:
     """Return a final or partial result bundle for one job.
 
     `completed` is true only for a successful run; `terminal` and `outcome`
     (completed, failed, cancelled, waiting, ...) tell how it ended or where it
     stands. Messages and logs are the newest window; `truncated` flags a list
-    the limits cut. Figures for an answer stand only in `workflow_result.outputs`,
+    the limits cut. Set compact=true for the result and status without diagnostic evidence.
+    Figures for an answer stand only in `workflow_result.outputs`,
     whole whatever the limits are; `artifacts`, `findings` and `raw` come from steps
     on the way and may differ from the result. With `restricted` the caller sees
     `workflow_result` without what is closed to them, and no messages, logs or events.

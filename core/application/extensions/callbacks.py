@@ -38,7 +38,6 @@ from core.application.extensions.callback_contract import (
     _as_dict,
     _base_url_from_request,
     _callback_auth,
-    _extension_runtime_id,
     _normalize_text,
 )
 from core.application.extensions.callback_contract import (
@@ -75,6 +74,7 @@ from core.application.extensions.callback_contract import (
     redacted_callback_url as redacted_callback_url,
 )
 from core.application.extensions.callback_protocol import (
+    OAUTH_CLIENT_SECRET_SOURCE,
     RAW_BODY_AUTH_TYPE,
     callback_body_is_json_object,
     callback_hmac_digest,
@@ -295,7 +295,7 @@ class ExtensionCallbackDispatchService:
         if challenge is None or not is_hmac_verification(auth):
             return challenge
         # Nonce grammar, query bounds and any token were checked before key lookup.
-        secret = self._connection_secret(registration, _normalize_text(auth.get("secret_name")))
+        secret = self._callback_signing_secret(registration, auth)
         if not secret:
             return None
         signature = encode_callback_signature(
@@ -305,10 +305,12 @@ class ExtensionCallbackDispatchService:
             return None
         return {auth["verification"]["response_field"]: signature}
 
-    def _connection_secret(self, registration: dict[str, Any], secret_name: str) -> str:
+    def _callback_signing_secret(self, registration: dict[str, Any], auth: dict[str, Any]) -> str:
         """Read one secret of the connection a registration belongs to."""
         getter = getattr(self.connection_store, "get_project_connection", None)
-        if not callable(getter) or not secret_name:
+        oauth_secret = auth.get("secret_source") == OAUTH_CLIENT_SECRET_SOURCE
+        secret_name = _normalize_text(auth.get("secret_name"))
+        if not callable(getter) or not (oauth_secret or secret_name):
             return ""
         connection = _as_dict(
             getter(
@@ -331,6 +333,24 @@ class ExtensionCallbackDispatchService:
             )._registration_account_id(registration)
         ):
             return ""
+        if oauth_secret:
+            from core.application.extensions.oauth_configuration_secrets import (
+                callback_oauth_client_secret,
+            )
+
+            project_loader = getattr(self.bl, "get_project", None)
+            project = (
+                _as_dict(project_loader(connection["project_id"]))
+                if callable(project_loader)
+                else {}
+            )
+            if _normalize_text(project.get("account_id")) != connection["account_id"]:
+                return ""
+            return callback_oauth_client_secret(
+                getattr(self.bl, "conn", None),
+                connection=connection,
+                tenant_id=_normalize_text(project.get("tenant_id")),
+            )
         from core.application.extensions.operation_targets import provider_secrets_for_connection
         from core.application.management.project_connection_secrets import (
             resolve_connection_secrets,
@@ -371,7 +391,7 @@ class ExtensionCallbackDispatchService:
         signature = callback_signature(headers[0], auth) if len(headers) == 1 else None
         if signature is None:
             return CallbackAuthenticationResult(False, 401, _MESSAGE_INVALID_CALLBACK_SIGNATURE)
-        app_secret = self._connection_secret(registration, _normalize_text(auth.get("secret_name")))
+        app_secret = self._callback_signing_secret(registration, auth)
         if not app_secret:
             return CallbackAuthenticationResult(False, 401, _MESSAGE_INVALID_CALLBACK_SIGNATURE)
         raw_body = await _read_capped_callback_body(request, cap=_MAX_CALLBACK_BODY_BYTES)
@@ -384,54 +404,9 @@ class ExtensionCallbackDispatchService:
         return CallbackAuthenticationResult(True, 200, "")
 
     def extension_for_registration(self, registration: dict[str, Any]) -> dict[str, Any] | None:
-        extension_id = _normalize_text(registration.get("extension_id"))
-        registration_service = ExtensionCallbackRegistrationService(
+        return ExtensionCallbackRegistrationService(
             self.bl, project_repository=self.connection_store
-        )
-        account_id = registration_service._registration_account_id(registration)
-        extension = registration_service._extension(
-            extension_id,
-            account_id=account_id,
-        )
-        connection_id = _normalize_text(registration.get("connection_id"))
-        project_id = _normalize_text(registration.get("project_id"))
-        if not connection_id:
-            return extension
-        getter = getattr(self.connection_store, "get_project_connection", None)
-        loader = getattr(self.bl, "get_extension_by_install_id", None)
-        if not callable(getter) or not callable(loader):
-            return None
-        connection = _as_dict(
-            getter(
-                project_id=project_id,
-                connection_id=connection_id,
-                extension_id=extension_id,
-                enabled_only=True,
-            )
-        )
-        connection_account_id = _normalize_text(connection.get("account_id"))
-        install_id = _normalize_text(connection.get("extension_install_id"))
-        if (
-            not connection
-            or not bool(connection.get("enabled"))
-            or not install_id
-            or _normalize_text(connection.get("connection_id")) != connection_id
-            or _normalize_text(connection.get("project_id")) != project_id
-            or _normalize_text(connection.get("account_id")) != account_id
-            or _normalize_text(connection.get("extension_id")) != extension_id
-        ):
-            return None
-        exact = _as_dict(loader(install_id, account_id=account_id or None))
-        if (
-            _normalize_text(exact.get("install_id") or exact.get("extension_install_id"))
-            != install_id
-            or _extension_runtime_id(exact) != extension_id
-            or not bool(exact.get("enabled"))
-        ):
-            return None
-        exact["extension_install_id"] = install_id
-        exact["account_id"] = connection_account_id
-        return exact
+        ).extension_for_registration(registration)
 
     def _provider_runtime_payload(self, registration: dict[str, Any]) -> dict[str, Any]:
         return ExtensionCallbackRegistrationService(
@@ -538,6 +513,8 @@ class ExtensionCallbackDispatchService:
                 "project_id": callback_project_id,
                 "extension_install_id": extension_install_id,
                 "account_id": trusted_account_id,
+                "source": "extension_callback",
+                "callback_connection_id": _normalize_text(callback_info.get("connection_id")),
             },
         )
         _apply_project_state_updates(

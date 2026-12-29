@@ -1,8 +1,9 @@
 # Remote quality checks
 
 The public source is `Flow-Steward/flow-steward-app`. Tier 1 stays on the
-developer's computer. The Remote quality pilot workflow runs the same canonical
-Docker gate on standard hosted Linux runners. It records results for the candidate SHA.
+developer's computer. The CI Quality (Tier 2 / Tier 3) workflow runs the same
+canonical Docker gate on standard hosted Linux runners and records results for
+the candidate SHA.
 
 ## Pre-release branches
 
@@ -37,7 +38,7 @@ trigger the pre-release gate.
 2. Before a long gate, fetch origin and merge current origin/main into the branch.
    Resolve conflicts, rerun affected Tier 1 checks, then commit and push the public
    candidate. Do not push private repository history or secrets to the public repo.
-3. When hosted verification is requested, open **Actions → Remote quality pilot
+3. When hosted verification is requested, open **Actions → CI Quality (Tier 2 / Tier 3)
    → Run workflow**. Select the candidate branch and the requested mode.
    Use `single-check` with a registry check ID for a focused diagnostic.
 4. Read the run for that exact SHA and verify its conclusion. Select `release`,
@@ -53,13 +54,16 @@ gh workflow run remote-quality.yml --repo Flow-Steward/flow-steward-app \
   --ref my-candidate-branch -f mode=single-check -f check=frontend-licenses
 ```
 
-The workflow checks the candidate SHA and current main before proceeding.
-The `pre-release`, `release`, `release-sonar` and `release-full` modes fail when
-the candidate does not include current main, at the start or because another
-pull request landed during the run. Manual `tier2`, `single-check` and the
-diagnostic modes keep their result and report a warning because the result still
-describes the branch commit. A newer run on the same ref and event cancels the
-older run. Manual diagnostics run independently of branch pushes.
+The workflow checks the candidate SHA and current `main` before proceeding.
+The `pre-release`, `release` and `release-sonar` modes require the candidate to
+include current `main` throughout the run. The same applies to `release-full`
+on other refs. Scheduled and manual `release-full` runs on `main` check the SHA
+GitHub selected for the run, even if `main` advances while they run. The SHA must
+remain in `main`'s history, and the evidence applies to that SHA only. Manual
+`tier2`, `single-check` and the diagnostic modes keep their result and report a
+warning because the result still describes the branch commit. A newer run on the
+same ref and event cancels the older run. Manual diagnostics run independently
+of branch pushes.
 
 Hosted Quality also supports manual dispatch and the existing weekly schedule
 on main. Automatic Tier 2 is scoped to designated pre-release branches. CodeQL

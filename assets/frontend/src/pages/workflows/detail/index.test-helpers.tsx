@@ -16,6 +16,7 @@ import {
 } from "@/pages/workflows/shared/api";
 import {
   fetchWorkflowTestRunState,
+  fetchWorkflowTestRunStatus,
   submitWorkflowTestRunApproval,
   testRunWorkflow,
   testRunWorkflowStep,
@@ -121,6 +122,7 @@ vi.mock("@/pages/workflows/shared/project-context", async (importOriginal) => ({
 }));
 vi.mock("@/pages/workflows/shared/simulate-api", () => ({
   fetchWorkflowTestRunState: vi.fn(),
+  fetchWorkflowTestRunStatus: vi.fn(),
   submitWorkflowTestRunApproval: vi.fn(),
   testRunWorkflow: vi.fn(),
   testRunWorkflowStep: vi.fn(),
@@ -155,6 +157,7 @@ export const mockedPreviewWorkflowTransform = vi.mocked(previewWorkflowTransform
 export const mockedFindWorkflowLinkedProjectId = vi.mocked(findWorkflowLinkedProjectId);
 export const mockedFetchWorkflowLinkedProjects = vi.mocked(fetchWorkflowLinkedProjects);
 export const mockedFetchWorkflowTestRunState = vi.mocked(fetchWorkflowTestRunState);
+export const mockedFetchWorkflowTestRunStatus = vi.mocked(fetchWorkflowTestRunStatus);
 export const mockedSubmitWorkflowTestRunApproval = vi.mocked(submitWorkflowTestRunApproval);
 export const mockedTestRunWorkflow = vi.mocked(testRunWorkflow);
 export const mockedTestRunWorkflowStep = vi.mocked(testRunWorkflowStep);

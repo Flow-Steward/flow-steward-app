@@ -20,7 +20,6 @@ import {
 import type { LucideIcon } from "lucide-react";
 
 import type { ShellNavigationItem } from "@/lib/auth/AuthProvider";
-import { fetchJson } from "@/lib/http/client";
 import { firstStringFromUnknownValue, isTruthy } from "@/lib/utils/unknown-values";
 
 export type NavEntry = {
@@ -454,26 +453,6 @@ export function defaultSearchRoute(item: GlobalSearchItem): string {
   return "/dashboard";
 }
 
-function normalizeAwaitingApprovalJobs(
-  payload: unknown,
-): AwaitingApprovalJob[] {
-  let rows: unknown[] = [];
-  if (Array.isArray(payload)) {
-    rows = payload;
-  } else if (payload && typeof payload === "object") {
-    const record = payload as Record<string, unknown>;
-    if (Array.isArray(record.jobs)) {
-      rows = record.jobs as unknown[];
-    } else if (Array.isArray(record.approvals)) {
-      rows = record.approvals as unknown[];
-    }
-  }
-  return rows.filter(
-    (row): row is AwaitingApprovalJob =>
-      Boolean(row) && typeof row === "object" && !Array.isArray(row),
-  );
-}
-
 export function approvalJobId(row: AwaitingApprovalJob): string {
   return firstStringFromUnknownValue([row.id, row.job_id, ""]).trim();
 }
@@ -556,15 +535,6 @@ export function approvalJobSubtitle(row: AwaitingApprovalJob, t: I18nContextValu
     .map((value) => firstStringFromUnknownValue([value, ""]).trim())
     .filter(isTruthy)
     .join(" · ");
-}
-
-export async function requestAwaitingApprovalJobs(): Promise<AwaitingApprovalJob[]> {
-  if (globalThis.window === undefined) {
-    return [];
-  }
-  return normalizeAwaitingApprovalJobs(
-    await fetchJson<unknown>("/api/jobs/awaiting-approval"),
-  );
 }
 
 function eventRecordFromPayload(payload: unknown): Record<string, unknown> {

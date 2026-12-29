@@ -46,3 +46,29 @@ def test_job_result_bundle_preserves_agent_handoff_contract() -> None:
     assert result["result_summary"] == "done"
     assert result["artifacts"] == [{"id": "a"}]
     assert "job-1" in result["handoff_prompt"]
+
+
+def test_compact_job_result_uses_public_result_without_reading_diagnostics() -> None:
+    class ResultOnly:
+        async def get_job_status(self, job_id, *, scope, include_workflow_result):
+            assert include_workflow_result
+            return _view(
+                id=job_id,
+                status="completed",
+                workflow_result={"outputs": {"count": 3}},
+            )
+
+    result = asyncio.run(
+        build_job_result_bundle(
+            job_query_service=ResultOnly(),
+            job_id="job-1",
+            scope=object(),
+            model_safe=True,
+            include_evidence=False,
+        )
+    )
+
+    assert result["workflow_result"] == {"outputs": {"count": 3}}
+    assert result["terminal"] and result["completed"]
+    assert result["evidence_included"] is False
+    assert "raw" not in result

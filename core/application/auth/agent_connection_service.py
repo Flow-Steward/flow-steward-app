@@ -275,8 +275,9 @@ class AgentConnectionService:
         version = package.version if package else ""
         values = self._values(setup.package_id, version, client)
         values["mcp_url"] = mcp_url
-        readme = f"{REPOSITORY_URL}/blob/v{self.core_version}/docs/agent-skills/{setup.package_id}"
-        values["readme_url"] = f"{readme}/README.md" + (
+        install_doc = package.install_doc if package else f"{setup.package_id}/README.md"
+        docs = f"{REPOSITORY_URL}/blob/v{self.core_version}/docs/agent-skills"
+        values["readme_url"] = f"{docs}/{install_doc}" + (
             f"#{setup.readme_anchor}" if setup.readme_anchor else ""
         )
         return {

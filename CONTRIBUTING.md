@@ -54,10 +54,12 @@ README explains the submission.
 
 ## AI agents
 
-The [Flow Steward Developer](docs/agent-skills/flow-steward-developer/README.md)
-agent skill package has skills for this whole process:
-`flow-steward-report-issue`, `flow-steward-contribute-code` and
-`flow-steward-publish-extension`. Workflow templates are shared with
+An agent that changes this repository follows [AGENTS.md](AGENTS.md) and the
+steps above. The
+[Flow Steward Developer](docs/agent-skills/flow-steward-developer/README.md)
+agent skill package helps with the rest: `flow-steward-report-issue` for issues,
+`flow-steward-extension-authoring` and `flow-steward-publish-extension` for
+extensions. Workflow templates are shared with
 `flow-steward-publish-workflow` from the
 [Flow Steward Operator](docs/agent-skills/flow-steward-operator/README.md) package.
 

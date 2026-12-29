@@ -24,7 +24,7 @@ generated from `docs/agent-skills/packages.json`:
 | `developerName` | 80 | Flow Steward | Flow Steward |
 | `category` | — | Productivity | Productivity |
 | `logo`, `composerIcon` | square, at least 48 px | the package icon (SVG) | same |
-| `websiteURL`, `supportURL`, `privacyPolicyURL`, `termsOfServiceURL` | HTTPS | `TODO(owner)`, entered in the dashboard | same |
+| `websiteURL`, `supportURL`, `privacyPolicyURL`, `termsOfServiceURL` | HTTPS, 1024 | from `packages.json` | same |
 
 The zips contain no `apps`, `.app.json`, hooks, MCP configuration or secrets,
 which the upload would refuse.
@@ -46,7 +46,7 @@ which the upload would refuse.
    the zips against `SHA256SUMS`.
 3. Plugins > **Upload new or existing plugin**, choose the verified developer
    identity, upload `flow-steward-operator-<version>.zip`.
-4. Enter the four URLs, upload the primary icon (the same SVG), wait for the
+4. Check the four URLs and the primary icon read from the zip, wait for the
    skill scans, fix any finding in the repository, rebuild and re-upload.
 5. **Submit for review** and complete the policy attestations; feedback comes
    by email to `TODO(owner): publisher contact email`.

@@ -160,6 +160,10 @@ def test_actual_resume_publishes_next_gate_and_fences_old_decisions(
             ),
         )
 
+    test_run_query = WorkflowTestRunQueryService(
+        PostgresWorkflowTestRunJobRepository(lambda: store)
+    )
+
     try:
         run.start()
         first = run.approval()
@@ -173,9 +177,18 @@ def test_actual_resume_publishes_next_gate_and_fences_old_decisions(
             result=run.snapshot().values,
         )
         assert queries.get_current_gate(job_id, scope=scope).approval_id == first["approval_id"]
+        assert test_run_query.get_public_status(run.thread_id) == {
+            "status": "awaiting_approval",
+            "approval_id": first["approval_id"],
+            "thread_id": run.thread_id,
+            "job_id": job_id,
+            "workflow_id": "approval_regression",
+            "project_id": project_id,
+        }
         before = fresh()
         accepted = decide(first["approval_id"], approved=True, key="decision-one")
         assert accepted.status == "resume_pending"
+        assert test_run_query.get_public_status(run.thread_id)["approval_id"] is None
         assert len(messages) == 1
         assert service.execute(messages[0]) == {
             "action": "ack",
@@ -200,9 +213,10 @@ def test_actual_resume_publishes_next_gate_and_fences_old_decisions(
         current = queries.get_current_gate(job_id, scope=scope)
         assert current.approval_id == second["approval_id"]
         assert current.allowed_actions == ["approve", "reject"]
-        polling = WorkflowTestRunQueryService(
-            PostgresWorkflowTestRunJobRepository(lambda: store)
-        ).get_public_state(run.thread_id)
+        assert (
+            test_run_query.get_public_status(run.thread_id)["approval_id"] == second["approval_id"]
+        )
+        polling = test_run_query.get_public_state(run.thread_id)
         assert polling["status"] == "awaiting_approval"
         assert polling["needs_user_approval"]
         assert polling["approval_id"] == second["approval_id"]

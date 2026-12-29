@@ -522,6 +522,7 @@ function JobFailureCard({
   ];
   // The status is already a fact of its own; evidence rows repeat it.
   const evidence = failureEvidence
+    .filter((row) => row.label !== undefined || row.value !== undefined)
     .filter((row) => firstStringFromUnknownValue([row.label]).trim().toLowerCase() !== "status")
     .slice(0, 6);
   const message = firstStringFromUnknownValue([

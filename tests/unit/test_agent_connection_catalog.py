@@ -82,6 +82,18 @@ def test_packages_match_packages_json() -> None:
         assert package.needs_mcp == ("mcp_connection" in source)
 
 
+def test_install_links_open_a_section_of_the_package_install_document() -> None:
+    documents = {package.id: package.install_doc for package in catalog.PACKAGES}
+    for client in catalog.CLIENTS:
+        for setup in client.packages:
+            if not setup.readme_anchor:
+                continue
+            document = MATRIX.parent / documents[setup.package_id]
+            headings = re.findall(r"^#+ (.+)$", document.read_text(encoding="utf-8"), re.MULTILINE)
+            anchors = {heading.lower().replace(" ", "-") for heading in headings}
+            assert setup.readme_anchor in anchors, (client.id, setup.package_id)
+
+
 def test_only_a_personal_token_setup_asks_for_the_token() -> None:
     for client in catalog.CLIENTS:
         for setup in client.packages:

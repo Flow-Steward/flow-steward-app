@@ -126,6 +126,29 @@ def _safe_failure_category(invocation: dict[str, Any]) -> str:
     )
 
 
+_CONTEXT_OVERFLOW_CATEGORY = "context_length_exceeded"
+
+
+def _context_overflow_facts(invocation: dict[str, Any]) -> dict[str, Any]:
+    """The two token counts of a context-size refusal, or ``{}``.
+
+    A provider that refuses a request for exceeding the model's context window
+    may report ``context_overflow: {prompt_tokens, context_tokens}``.  Only those
+    two bounded integers cross the boundary; the provider's own text never does.
+    """
+    raw_response = invocation.get("response")
+    response: dict[str, Any] = raw_response if isinstance(raw_response, dict) else {}
+    raw = response.get("context_overflow")
+    counts = raw if isinstance(raw, dict) else {}
+    prompt_tokens, context_tokens = counts.get("prompt_tokens"), counts.get("context_tokens")
+    if not all(
+        isinstance(count, int) and not isinstance(count, bool) and 0 < count < 10**9
+        for count in (prompt_tokens, context_tokens)
+    ):
+        return {}
+    return {"context_overflow": {"prompt_tokens": prompt_tokens, "context_tokens": context_tokens}}
+
+
 def _invoke_in_process(
     extension: dict[str, Any],
     *,
@@ -202,7 +225,9 @@ def _invoke_in_process(
         )
     if invocation.get("status") == "succeeded":
         return {"status": "succeeded", "detail": "", "response": invocation.get("response")}
-    return {"status": "failed", "detail": _safe_failure_category(invocation), "response": {}}
+    category = _safe_failure_category(invocation)
+    facts = _context_overflow_facts(invocation) if category == _CONTEXT_OVERFLOW_CATEGORY else {}
+    return {"status": "failed", "detail": category, "response": facts}
 
 
 def invoke_llm_provider_operation(

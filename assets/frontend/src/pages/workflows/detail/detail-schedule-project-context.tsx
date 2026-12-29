@@ -1,3 +1,4 @@
+import { useAuth } from "@/lib/auth/useAuth";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
@@ -53,8 +54,10 @@ export function WorkflowScheduleProjectContext({
   onTurnOnScheduleChannel?: () => void;
 }>) {
   const { t } = useI18n();
+  const { session } = useAuth();
+  const actorKey = JSON.stringify([session?.user?.id || "", session?.user?.account_id || ""]);
   const projects = useQuery({
-    queryKey: ["workflows", workflowId, "schedule-projects"],
+    queryKey: ["workflows", workflowId, "hook-projects", actorKey],
     queryFn: () => fetchWorkflowLinkedProjects(workflowId),
     enabled: Boolean(workflowId), retry: false,
   });

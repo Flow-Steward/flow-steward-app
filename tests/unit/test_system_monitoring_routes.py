@@ -279,6 +279,7 @@ def test_monitoring_summary_api_returns_combined_payload(api_client):
             "core.entrypoints.api.system_monitoring.deps.compute_readiness",
             return_value={
                 "ready": True,
+                "ready_queue_depth": 5,
                 "checks": {
                     "postgres": {"ok": True, "error": ""},
                     "rabbitmq": {
@@ -297,7 +298,7 @@ def test_monitoring_summary_api_returns_combined_payload(api_client):
                 },
             },
         ),
-        patch("core.entrypoints.api.system_monitoring.deps.get_ready_queue_depth", return_value=5),
+        patch("core.entrypoints.api.system_monitoring.deps.get_ready_queue_depth") as depth_lookup,
         patch(
             "core.entrypoints.api.system_monitoring.deps.env_flag",
             side_effect=lambda _name, default: default,
@@ -325,6 +326,7 @@ def test_monitoring_summary_api_returns_combined_payload(api_client):
     assert body["ready"] is True
     assert body["meta"]["project_count"] == 3
     assert body["meta"]["ready_queue_depth"] == 5
+    depth_lookup.assert_not_called()
     assert body["meta"]["extension_runtime_target"] == "linux-arm64"
     assert body["meta"]["queue_delivery"]["state"] == "idle"
     assert body["checks"]["queue_delivery"]["state"] == "retrying_delivery"

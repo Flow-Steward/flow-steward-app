@@ -259,6 +259,7 @@ class JobReviewView(ViewModel):
     ``decide``, ``read`` (fields and original, no decision) or ``none`` (only
     that a decision is pending; no fields, values or files and no job id).
     ``gate`` is that job's current approval gate for ``decide`` and ``read``.
+    ``gate_unavailable`` identifies a visible, pending review with no actionable gate.
     ``job_values`` is what the job submitted and, once it succeeded, returned,
     for the operator's view of the job. ``decision`` is the last decided typed
     review of the job or of the Invoke child that held it, from the decision
@@ -272,6 +273,7 @@ class JobReviewView(ViewModel):
     review_job_id: str | None = None
     access: str | None = None
     gate: ApprovalGateView | None = None
+    gate_unavailable: bool = False
     job_values: dict[str, Any] | None = None
     decision: dict[str, Any] | None = None
 

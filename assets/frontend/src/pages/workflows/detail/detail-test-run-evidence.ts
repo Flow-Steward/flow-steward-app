@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useI18n } from "@/lib/i18n/useI18n";
@@ -18,7 +18,6 @@ import {
   type KeptTestOutput,
 } from "@/pages/workflows/shared/kept-test-output-api";
 import type { useSelectedWorkflowTestRun } from "./detail-selected-test-run";
-import { selectedRunApprovalId } from "./detail-run-bar-controller";
 import {
   approvalShownValues,
   buildRunPasses,
@@ -103,7 +102,7 @@ export type WorkflowTestRunEvidence = {
   litPassKey: string;
   changeInputs: () => void;
   runAgain?: CanvasRunBarAction;
-  /** Read the selected run's detail and gate again (a panel opening shows the current request). */
+  /** Read the selected run's detail, gate and steps on request. */
   refresh: () => void;
 };
 
@@ -165,10 +164,9 @@ export function useWorkflowTestRunEvidence(options: Options): WorkflowTestRunEvi
     queryFn: async () => (await fetchJobApproval(jobId)) ?? null,
     enabled: Boolean(jobId) && awaiting,
     retry: false,
-    refetchInterval: awaiting ? 10_000 : false,
   });
   // A new gate on the verified detail (the next approval of the run) re-reads the request.
-  const detailApprovalId = selectedRunApprovalId(selectedRun);
+  const detailApprovalId = selectedRun.approvalId;
   useEffect(() => {
     if (jobId && detailApprovalId) ignoreAsyncResult(queryClient.invalidateQueries({ queryKey: testRunApprovalQueryKey(jobId) }));
   }, [detailApprovalId, jobId, queryClient]);
@@ -252,6 +250,12 @@ export function useWorkflowTestRunEvidence(options: Options): WorkflowTestRunEvi
   })() : null;
 
   const [litPassKey, setLitPassKey] = useState("");
+  const refresh = useCallback(() => {
+    if (!jobId) return;
+    ignoreAsyncResult(queryClient.invalidateQueries({ queryKey: queryKeys.jobDetail(jobId), exact: true }));
+    ignoreAsyncResult(queryClient.invalidateQueries({ queryKey: testRunApprovalQueryKey(jobId), exact: true }));
+    ignoreAsyncResult(queryClient.invalidateQueries({ queryKey: queryKeys.jobExecutionSteps(jobId, ""), exact: true }));
+  }, [jobId, queryClient]);
   return {
     workflowId,
     jobId,
@@ -308,11 +312,7 @@ export function useWorkflowTestRunEvidence(options: Options): WorkflowTestRunEvi
     litPassKey,
     changeInputs: options.changeInputs,
     runAgain: runBar.runAgainAction,
-    refresh: () => {
-      if (!jobId) return;
-      ignoreAsyncResult(queryClient.invalidateQueries({ queryKey: queryKeys.jobDetail(jobId) }));
-      if (awaiting) ignoreAsyncResult(queryClient.invalidateQueries({ queryKey: testRunApprovalQueryKey(jobId) }));
-    },
+    refresh,
   };
 }
 

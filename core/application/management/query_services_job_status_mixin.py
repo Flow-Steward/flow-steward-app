@@ -385,6 +385,7 @@ class JobQueryServiceStatusMixin:
         scope: ScopeContext | None = None,
         approval_gate: dict[str, Any] | None = None,
         job_errors: list[dict[str, Any]] | None = None,
+        reconcile_history: bool = True,
     ):
         """Return the stable durable integration projection for one authorized job."""
         from core.application.jobs.public_workflow_snapshot_query import (
@@ -406,7 +407,12 @@ class JobQueryServiceStatusMixin:
             to_json_obj=self._json_obj,
             resolve_artifact=self._resolve_artifact,
             get_committed_checkpoint_values=self._get_committed_checkpoint_values,
-        ).get(job, approval_gate=approval_gate, job_errors=job_errors)
+        ).get(
+            job,
+            approval_gate=approval_gate,
+            job_errors=job_errors,
+            reconcile_history=reconcile_history,
+        )
         return state if view is None else open_state(state, view)
 
     def get_trace(

@@ -14,6 +14,7 @@ import {
   mockedFetchWorkflowExportPolicy,
   mockedFetchWorkflowValidation,
   mockedFetchWorkflowTestRunState,
+  mockedFetchWorkflowTestRunStatus,
   mockedFindWorkflowLinkedProjectId,
   mockedTestRunWorkflow,
   mockedTestRunWorkflowStep,
@@ -1094,12 +1095,20 @@ it("keeps actual ordinary-step marks updating with Results closed and resets the
   const firstJob = "ordinary-runtime-1";
   const secondJob = "ordinary-runtime-2";
   let finished = false;
-  const run = (jobId: string, terminal: boolean) => ({
-    workflow_id: "weekly_report", project_id: "project_alpha", job_id: jobId, thread_id: `thread-${jobId}`,
-    status: terminal ? "completed" : "in_progress", final_status: terminal ? "success" : "in_progress", needs_user_approval: false,
+  const runStatus = (jobId: string, terminal: boolean) => ({
+    workflow_id: "weekly_report",
+    project_id: "project_alpha",
+    job_id: jobId,
+    thread_id: `thread-${jobId}`,
+    status: terminal ? "completed" : "in_progress",
+    approval_id: null,
   });
-  mockedTestRunWorkflow.mockResolvedValueOnce(run(firstJob, false)).mockResolvedValueOnce(run(secondJob, false));
-  mockedFetchWorkflowTestRunState.mockImplementation(async (threadId) => run(threadId === `thread-${secondJob}` ? secondJob : firstJob, threadId === `thread-${firstJob}` && finished));
+  const submittedRun = (jobId: string) => ({ ...runStatus(jobId, false), final_status: "in_progress", needs_user_approval: false });
+  mockedTestRunWorkflow.mockResolvedValueOnce(submittedRun(firstJob)).mockResolvedValueOnce(submittedRun(secondJob));
+  mockedFetchWorkflowTestRunStatus.mockImplementation(async (threadId) => {
+    const jobId = threadId === `thread-${secondJob}` ? secondJob : firstJob;
+    return runStatus(jobId, jobId === firstJob && finished);
+  });
   const fallback = fetchSpy.getMockImplementation();
   fetchSpy.mockImplementation(async (input, init) => {
     const url = new URL(String(input), "http://localhost");

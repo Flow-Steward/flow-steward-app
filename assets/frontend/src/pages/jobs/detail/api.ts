@@ -56,6 +56,7 @@ export type JobExecutionStepsPage = {
   /** The workflow run's error: code, message and the failing step. */
   run_error?: { code?: string; message?: string; step_id?: string | null; step_execution_id?: string | null } | null;
   run_terminal?: boolean;
+  history_partial?: boolean;
   /** Versioned checkpoint trace, present only on the first page; validate before use. */
   run_trace?: unknown;
   /** Optional committed aggregate; validated against verified project and archive before use. */

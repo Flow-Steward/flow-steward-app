@@ -40,6 +40,9 @@ def candidate(tmp_path: Path) -> tuple[Path, dict[str, str]]:
         "GITHUB_RUN_ID": "123",
         "GITHUB_RUN_ATTEMPT": "1",
         "GITHUB_JOB": "quality",
+        "GITHUB_REF": "refs/heads/release/test-quality",
+        "GITHUB_EVENT_NAME": "workflow_dispatch",
+        "QUALITY_MODE": "release",
     }
     return origin, env
 
@@ -80,6 +83,39 @@ def test_release_candidate_behind_main_is_rejected_with_both_commits(
     assert _git(origin, "rev-parse", "--short", "HEAD") in result.stderr
     assert env["GITHUB_SHA"][:7] in result.stderr
     assert "Update this branch from origin/main" in result.stderr
+
+
+@pytest.mark.parametrize("event", ["schedule", "workflow_dispatch"])
+def test_full_main_run_keeps_results_for_its_snapshot_when_main_advances(
+    candidate: tuple[Path, dict[str, str]], event: str
+) -> None:
+    origin, env = candidate
+    env.update(QUALITY_MODE="release-full", GITHUB_REF="refs/heads/main", GITHUB_EVENT_NAME=event)
+    assert _run(env).returncode == 0
+
+    (origin / "source.py").write_text("VALUE = 2\n")
+    _git(origin, "commit", "-am", "Advance main during the full run")
+    result = _run(env)
+
+    assert result.returncode == 0, result.stderr
+    assert "main snapshot" in result.stdout
+    assert env["GITHUB_SHA"] in result.stdout
+    assert _git(origin, "rev-parse", "HEAD") in result.stdout
+
+
+def test_full_main_run_rejects_a_snapshot_no_longer_in_main(
+    candidate: tuple[Path, dict[str, str]],
+) -> None:
+    origin, env = candidate
+    env.update(QUALITY_MODE="release-full", GITHUB_REF="refs/heads/main")
+    _git(origin, "checkout", "--orphan", "replacement")
+    _git(origin, "commit", "-m", "Replace main history")
+    _git(origin, "branch", "-M", "main")
+
+    result = _run(env)
+
+    assert result.returncode != 0
+    assert "::error::" in result.stderr
 
 
 @pytest.mark.parametrize("mode", ["tier2", "single-check"])

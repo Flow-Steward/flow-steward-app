@@ -121,6 +121,8 @@ class TestJobWebSocketUnit:
                 }
             else:
                 bl.get_job.return_value = None
+            bl.get_job_stream_state.return_value = bl.get_job.return_value
+            bl.get_job_stream_runtime.return_value = bl.get_job.return_value
             bl.get_logs.return_value = []
             bl.get_events.return_value = []
             bl.get_agent_messages.return_value = []
@@ -147,6 +149,8 @@ class TestJobWebSocketUnit:
             }
         else:
             bl.get_job.return_value = None
+        bl.get_job_stream_state.return_value = bl.get_job.return_value
+        bl.get_job_stream_runtime.return_value = bl.get_job.return_value
         bl.get_logs.return_value = []
         bl.get_events.return_value = []
         bl.get_agent_messages.return_value = []
@@ -226,6 +230,8 @@ class TestJobWebSocketUnit:
             "error": None,
             "meta": {},
         }
+        bl.get_job_stream_state.return_value = bl.get_job.return_value
+        bl.get_job_stream_runtime.return_value = bl.get_job.return_value
         bl.get_logs.return_value = [{"id": str(idx), "message": f"log {idx}"} for idx in range(250)]
         bl.get_events.return_value = [
             {"id": str(idx), "event_type": "test.event"} for idx in range(250)
@@ -287,6 +293,8 @@ class TestJobWebSocketUnit:
             "meta": {},
         }
         bl.get_project.return_value = {"id": "proj-b", "account_id": "acc-b"}
+        bl.get_job_stream_state.return_value = bl.get_job.return_value
+        bl.get_job_stream_runtime.return_value = bl.get_job.return_value
         bl.get_logs.return_value = []
         bl.get_events.return_value = []
         bl.get_agent_messages.return_value = []
@@ -511,6 +519,8 @@ class TestJobWebSocketUnit:
             "error": None,
             "meta": {},
         }
+        bl.get_job_stream_state.return_value = bl.get_job.return_value
+        bl.get_job_stream_runtime.return_value = bl.get_job.return_value
         bl.get_logs.return_value = []
         bl.get_events.return_value = []
         bl.get_agent_messages.return_value = []

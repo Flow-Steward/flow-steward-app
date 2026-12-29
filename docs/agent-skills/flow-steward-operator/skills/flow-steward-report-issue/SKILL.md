@@ -25,7 +25,7 @@ What this needs, and what to do without it:
 
 **Security vulnerabilities are never public issues.** If the problem lets
 someone read, change or run something they should not, stop and tell the user
-to email `security@flow-steward.org` with the subject prefix `[SECURITY]`, as
+to email `security@flowsteward.org` with the subject prefix `[SECURITY]`, as
 `SECURITY.md` in the repository says. Do not file it on GitHub.
 
 ## 1. Search first

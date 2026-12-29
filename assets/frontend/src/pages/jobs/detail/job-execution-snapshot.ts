@@ -34,6 +34,7 @@ export function useJobExecutionSnapshot(
    * already reads and polls (its snapshot is then complete only for a short run).
    */
   followPages = true,
+  pollHistory = true,
 ) {
   const active = enabled && Boolean(jobId);
   const definitionQuery = useQuery({
@@ -53,7 +54,7 @@ export function useJobExecutionSnapshot(
     // A reader that does not follow pages rides on the page's own poll of the same query:
     // it neither re-reads on mount nor keeps a second timer.
     refetchOnMount: followPages,
-    refetchInterval: (query) => !followPages || query.state.data?.pages[0]?.run_terminal ? false : 3_000,
+    refetchInterval: (query) => !followPages || !pollHistory || query.state.data?.pages[0]?.run_terminal ? false : 3_000,
   });
   const pages = historyQuery.data?.pages;
   const nextCursor = pages?.at(-1)?.page?.next_cursor || "";
@@ -71,7 +72,7 @@ export function useJobExecutionSnapshot(
     if (
       !active || definitionQuery.isError || !definition?.available || !definition.workflow_id
       || !Number.isInteger(definition.revision) || Number(definition.revision) <= 0
-      || !history?.length || definition.job_id !== jobId || history.some((page) => page.job_id !== jobId)
+      || !history?.length || definition.job_id !== jobId || history.some((page) => page.job_id !== jobId || page.history_partial)
     ) return null;
     const sourceSteps = history.flatMap((page) => page.steps || []).flatMap((step) => {
       const alias = text(step.workflow_step_id), stepId = text(step.step_id);

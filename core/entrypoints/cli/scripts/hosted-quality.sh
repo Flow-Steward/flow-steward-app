@@ -25,24 +25,32 @@ case "${1:-}" in
       exit 1
     fi
     git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
-    if ! git merge-base --is-ancestor refs/remotes/origin/main HEAD; then
-      main_sha="$(git rev-parse --short refs/remotes/origin/main)"
+    main_sha="$(git rev-parse refs/remotes/origin/main)"
+    if ! git merge-base --is-ancestor "$main_sha" HEAD; then
+      # The full run on main measures the commit GitHub selected at dispatch.
+      # Accept it after a fast-forward only while it is still in main's history.
+      if [[ "${QUALITY_MODE:-}" == release-full && "${GITHUB_REF:-}" == refs/heads/main &&
+            ( "${GITHUB_EVENT_NAME:-}" == schedule || "${GITHUB_EVENT_NAME:-}" == workflow_dispatch ) ]] &&
+         git merge-base --is-ancestor HEAD "$main_sha"; then
+        printf '::notice::This run covers main snapshot %s. Current main is %s.\n' "$GITHUB_SHA" "$main_sha"
+        exit 0
+      fi
       case "${QUALITY_MODE:-release}" in
         pre-release|release|release-sonar|release-full)
           # Release evidence must describe the exact commit that will ship.
-          echo "::error::main is now ${main_sha} and ${GITHUB_SHA:0:7} does not include it (another pull request was merged). Release evidence must include main. Update this branch from origin/main, resolve conflicts and push a new candidate." >&2
+          echo "::error::main is now ${main_sha:0:7} and ${GITHUB_SHA:0:7} does not include it (another pull request was merged). Release evidence must include main. Update this branch from origin/main, resolve conflicts and push a new candidate." >&2
           exit 1
           ;;
         *)
           # A branch or single-check result still describes this commit. Failing
           # it whenever any other pull request lands threw away green runs; the
           # pull request itself shows whether the branch is behind main.
-          echo "::warning::main is now ${main_sha} and ${GITHUB_SHA:0:7} does not include it. This ${QUALITY_MODE} result describes this branch only; update from main before a release run."
+          echo "::warning::main is now ${main_sha:0:7} and ${GITHUB_SHA:0:7} does not include it. This ${QUALITY_MODE} result describes this branch only; update from main before a release run."
           exit 0
           ;;
       esac
     fi
-    printf 'Clean candidate %s includes main %s\n' "${GITHUB_SHA}" "$(git rev-parse origin/main)"
+    printf 'Clean candidate %s includes main %s\n' "${GITHUB_SHA}" "${main_sha}"
     ;;
   prepare)
     cp .env.example .env

@@ -34,7 +34,7 @@ import { sessionPermissions } from "@/lib/auth/permissions";
 import { useIsAdmin } from "@/lib/auth/use-is-admin";
 import { fetchJson } from "@/lib/http/client";
 import { useI18n } from "@/lib/i18n/useI18n";
-import { useEventStream } from "@/lib/realtime/useEventStream";
+import { useApprovalQueue } from "@/components/layout/use-approval-queue";
 import {
   normalizeWorkspaceId,
   persistWorkspaceSelection,
@@ -64,7 +64,6 @@ import { fetchOperatorSections } from "@/pages/operator/api";
 import { queryKeys } from "@/lib/query/keys";
 import { AdvancedSearchDialog } from "@/components/search/advanced-search-dialog";
 import {
-  APPROVALS_REFRESH_EVENT,
   approvalJobId,
   approvalJobPath,
   dedupeEntries,
@@ -74,9 +73,7 @@ import {
   normalizeWorkspaceOptions,
   persistThemeMode,
   readStoredThemeMode,
-  requestAwaitingApprovalJobs,
   shellHumanizeLabel,
-  shouldRefreshApprovalsFromEvent,
   type AwaitingApprovalJob,
   type GlobalSearchItem,
   type NavEntry,
@@ -101,10 +98,6 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
   const navigate = useNavigate();
   const [loggingOut, setLoggingOut] = useState(false);
   const [searchPanelOpen, setSearchPanelOpen] = useState(false);
-  const [approvalJobs, setApprovalJobs] = useState<AwaitingApprovalJob[]>([]);
-  const [approvalLoading, setApprovalLoading] = useState(false);
-  const [approvalLoaded, setApprovalLoaded] = useState(false);
-  const [approvalError, setApprovalError] = useState("");
   const [approvalsOpen, setApprovalsOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
@@ -141,7 +134,6 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [workspaceError, setWorkspaceError] = useState("");
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState(() => readStoredWorkspaceId());
-  const approvalsRealtimeRefreshTimer = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
   const searchPanelOpenRef = useRef(false);
   const searchReturnFocusRef = useRef<HTMLElement | null>(null);
   const workspaceLoadSequence = useRef(0);
@@ -300,101 +292,7 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
   });
   const reviewCount = canManageKnowledge ? queues.data?.review ?? 0 : 0;
   const questionCount = canManageKnowledge ? queues.data?.unanswered ?? 0 : 0;
-  const canReadApprovals = Boolean(
-    auth.session?.authenticated || auth.session?.user,
-  );
-  const refreshAwaitingApprovals = useCallback(async () => {
-    if (!canReadApprovals) {
-      setApprovalJobs([]);
-      setApprovalLoaded(true);
-      setApprovalError("");
-      return;
-    }
-    setApprovalLoading(true);
-    setApprovalError("");
-    try {
-      const jobs = await requestAwaitingApprovalJobs();
-      setApprovalJobs(jobs);
-      setApprovalLoaded(true);
-    } catch (error) {
-      setApprovalError(
-        error instanceof Error ? error.message : "Failed to load approvals.",
-      );
-      setApprovalLoaded(true);
-    } finally {
-      setApprovalLoading(false);
-    }
-  }, [canReadApprovals]);
-
-  useEffect(() => {
-    if (globalThis.window === undefined) {
-      return undefined;
-    }
-    ignoreAsyncResult(refreshAwaitingApprovals());
-    const refreshOnSignal = () => {
-      ignoreAsyncResult(refreshAwaitingApprovals());
-    };
-    const interval = globalThis.setInterval(refreshOnSignal, 30_000);
-    globalThis.addEventListener("focus", refreshOnSignal);
-    globalThis.addEventListener(APPROVALS_REFRESH_EVENT, refreshOnSignal);
-    return () => {
-      globalThis.clearInterval(interval);
-      globalThis.removeEventListener("focus", refreshOnSignal);
-      globalThis.removeEventListener(APPROVALS_REFRESH_EVENT, refreshOnSignal);
-    };
-  }, [currentAccountId, refreshAwaitingApprovals]);
-
-  useEffect(() => {
-    if (!approvalsOpen) {
-      return;
-    }
-    ignoreAsyncResult(refreshAwaitingApprovals());
-  }, [approvalsOpen, refreshAwaitingApprovals]);
-
-  const scheduleRealtimeApprovalsRefresh = useCallback(() => {
-    if (globalThis.window === undefined) {
-      return;
-    }
-    if (approvalsRealtimeRefreshTimer.current !== null) {
-      return;
-    }
-    approvalsRealtimeRefreshTimer.current = globalThis.setTimeout(() => {
-      approvalsRealtimeRefreshTimer.current = null;
-      ignoreAsyncResult(refreshAwaitingApprovals());
-    }, 150);
-  }, [refreshAwaitingApprovals]);
-
-  const handleApprovalStreamMessage = useCallback(
-    (event: MessageEvent<string>) => {
-      try {
-        const payload = JSON.parse(event.data || "{}");
-        if (shouldRefreshApprovalsFromEvent(payload)) {
-          scheduleRealtimeApprovalsRefresh();
-        }
-      } catch {
-        // Ignore malformed keepalive frames; polling remains the fallback.
-      }
-    },
-    [scheduleRealtimeApprovalsRefresh],
-  );
-
-  useEventStream("/api/events/stream", {
-    enabled:
-      canReadApprovals &&
-      approvalsOpen &&
-      globalThis.window !== undefined &&
-      globalThis.EventSource !== undefined,
-    onMessage: handleApprovalStreamMessage,
-  });
-
-  useEffect(() => {
-    return () => {
-      if (approvalsRealtimeRefreshTimer.current !== null) {
-        globalThis.clearTimeout(approvalsRealtimeRefreshTimer.current);
-        approvalsRealtimeRefreshTimer.current = null;
-      }
-    };
-  }, []);
+  const approvals = useApprovalQueue(auth.session, approvalsOpen);
 
   const injectedNavigation = auth.session?.shell_navigation || {};
   const injectedSystem = normalizeNavigationEntries(
@@ -625,7 +523,7 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
   );
 
   // The bell is for what waits for a decision. Unanswered questions keep their own count in the menu.
-  const pendingApprovals = approvalJobs.length + reviewCount;
+  const pendingApprovals = approvals.total + reviewCount;
   const queueNotices = knowledgeSection.items.filter(item => item.key === "knowledge_review" && item.count).map(item => ({
     label: item.label,
     count: item.count ?? 0,
@@ -682,18 +580,24 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
     t("shell.header.unknown_user", "Unknown user");
   const header = (
     <AppShellHeader
-      approvalError={approvalError}
-      approvalJobs={approvalJobs}
-      approvalLoaded={approvalLoaded}
-      approvalLoading={approvalLoading}
+      approvalError={approvals.error}
+      approvalJobs={approvals.jobs}
+      approvalLoaded={approvals.loaded}
+      approvalLoading={approvals.loading}
+      approvalPage={approvals.page}
+      approvalTotalPages={approvals.totalPages}
       approvalsOpen={approvalsOpen}
       breadcrumbs={breadcrumbs}
       onOpenApprovalJob={openApprovalJob}
       onOpenSearch={openGlobalSearchSurface}
-      onRetryApprovals={() => ignoreAsyncResult(refreshAwaitingApprovals())}
+      onRetryApprovals={approvals.retry}
+      onApprovalPageChange={approvals.setPage}
       onToggleApprovals={() => {
-        if (!approvalsOpen && canManageKnowledge && currentAccountId) ignoreAsyncResult(queues.refetch());
-        setApprovalsOpen((current) => !current);
+        if (!approvalsOpen) {
+          approvals.setPage(1);
+          if (canManageKnowledge && currentAccountId) ignoreAsyncResult(queues.refetch());
+        }
+        setApprovalsOpen(!approvalsOpen);
       }}
       mobileNavOpen={mobileNavOpen}
       onOpenMobileNav={() => setMobileNavOpen(true)}

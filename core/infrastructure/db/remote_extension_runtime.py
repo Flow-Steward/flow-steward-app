@@ -35,6 +35,7 @@ _SAFE_REMOTE_ERROR_CATEGORIES = frozenset(
         "file_input_unsupported",
         "invalid_response",
         "billing_quota_exceeded",
+        "context_length_exceeded",
         "upstream_error",
     }
 )

@@ -1,7 +1,7 @@
 # ruff: noqa: F405, I001, RUF100
 # mypy: ignore-errors
 import ipaddress
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -10,6 +10,11 @@ from .maintenance_http import maintenance_http_middleware
 from .static_assets import ServerFaultStaticFiles
 from core.infrastructure.extension_runtime.browser_permissions import (
     extension_browser_permission_snapshot,
+)
+from core.infrastructure.security.style_nonce import (
+    new_style_nonce,
+    offer_style_nonce,
+    served_style_nonce,
 )
 
 _ExtensionScanLifecycleCallback = Callable[[Any, list[dict]], Any]
@@ -879,6 +884,30 @@ def _hsts_applies_to_host(hostname: str | None) -> bool:
     return False
 
 
+def _cross_origin_policies(browser_permissions: Mapping[str, Any]) -> tuple[str, str]:
+    """Opener and embedder policies, loosened only for declared picker origins.
+
+    Without a declaration the app stays isolated (same-origin, credentialless).
+    A picker that loads scripts from declared origins signs the user in through
+    a popup; ``same-origin`` severs that popup from the page, so its answer never
+    arrives and the popup stays blank. ``same-origin-allow-popups`` keeps the
+    page out of reach of windows that open it and lets only the popups it opens
+    answer. A picker that declares frame origins embeds the provider's chooser,
+    which no embedder policy lets load unless the provider opts in, so the
+    embedder policy is lifted for that install set.
+    """
+    declares_scripts = bool(browser_permissions.get("script-src"))
+    declares_frames = bool(browser_permissions.get("frame-src"))
+    opener = "same-origin-allow-popups" if declares_scripts or declares_frames else "same-origin"
+    embedder = "unsafe-none" if declares_frames else "credentialless"
+    return opener, embedder
+
+
+def _declares_external_picker(browser_permissions: Mapping[str, Any]) -> bool:
+    """Same signal as _cross_origin_policies: a picker loads scripts or frames."""
+    return bool(browser_permissions.get("script-src")) or bool(browser_permissions.get("frame-src"))
+
+
 async def _security_headers_middleware(request: Request, call_next):
     """Add protective security headers to all responses.
 
@@ -888,12 +917,23 @@ async def _security_headers_middleware(request: Request, call_next):
     - Content-Security-Policy — restricts script/style/image/connect surfaces
     - Permissions-Policy — disables browser features the app does not use
     - Cross-Origin-* — isolates the app from ambient cross-origin embedding
+
+    An installed extension's external resource picker is the one declared
+    exception: its sign-in runs in a popup that must answer the page, and its
+    chooser is a frame from the provider's origin. See _cross_origin_policies.
+    Such a picker also installs its stylesheet by copying the nonce of the
+    page's ``<style nonce>`` element, so a fresh nonce is offered per request
+    and joins ``style-src`` only when the response (the app shell) embedded it.
     """
+    browser_permissions = extension_browser_permission_snapshot()
+    if _declares_external_picker(browser_permissions):
+        offer_style_nonce(request, new_style_nonce())
     response = await call_next(request)
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-    browser_permissions = extension_browser_permission_snapshot()
+    style_nonce = served_style_nonce(request)
+    style_sources = "'self'" + (f" 'nonce-{style_nonce}'" if style_nonce else "")
 
     def browser_sources(directive: str) -> str:
         origins = " ".join(browser_permissions.get(directive, ()))
@@ -912,7 +952,7 @@ async def _security_headers_middleware(request: Request, call_next):
             "object-src 'none'; "
             "frame-ancestors 'self'; "
             f"script-src {browser_sources('script-src')}; "
-            "style-src 'self'; "
+            f"style-src {style_sources}; "
             "style-src-attr 'unsafe-inline'; "
             "img-src 'self' data: blob:; "
             "font-src 'self' data:; "
@@ -928,8 +968,9 @@ async def _security_headers_middleware(request: Request, call_next):
             "magnetometer=(), microphone=(), payment=(), usb=()"
         ),
     )
-    response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
-    response.headers.setdefault("Cross-Origin-Embedder-Policy", "credentialless")
+    opener_policy, embedder_policy = _cross_origin_policies(browser_permissions)
+    response.headers.setdefault("Cross-Origin-Opener-Policy", opener_policy)
+    response.headers.setdefault("Cross-Origin-Embedder-Policy", embedder_policy)
     response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
     return response
 

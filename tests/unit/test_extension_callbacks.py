@@ -1157,6 +1157,70 @@ def test_create_registration_with_configure_invokes_action_without_echoing_secre
     assert action_input["provider"]["ingress_config"] == {}
 
 
+def test_callback_setup_uses_the_install_bound_to_the_project_connection(monkeypatch):
+    monkeypatch.setenv("FS_PUBLIC_BASE_URL", "https://hooks.example.test")
+    monkeypatch.setenv("FS_ALLOW_PRIVATE_REMOTE_URLS", "1")
+    fake = FakeCallbackLogger()
+    install_id = fake.extension.pop("install_id")
+    connection_id = "conn-callback-primary"
+    fake.connections[connection_id].update(connection_type="fixture_store", secret_refs={})
+    fake.extension["compiled_manifest"]["callbacks"][0].update(
+        connection_scoped=True,
+        configure_action_id="configure_webhook",
+        status_action_id="get_webhook_status",
+    )
+    fake.extension["operation_manifest"] = [
+        {"operation_id": action, "connection_type_ids": ["fixture_store"]}
+        for action in ("configure_webhook", "get_webhook_status")
+    ]
+
+    def load_install(requested_id: str, *, account_id: str | None = None) -> dict:
+        assert requested_id == install_id
+        assert account_id == fake.project_account_id
+        return {**fake.extension, "install_id": install_id}
+
+    monkeypatch.setattr(fake, "get_extension_by_install_id", load_install)
+    calls: list[dict[str, Any]] = []
+
+    def run_action(extension: dict, **kwargs: Any) -> dict:
+        assert extension["extension_install_id"] == install_id
+        assert kwargs["target"]["connection"]["connection_id"] == connection_id
+        calls.append(kwargs)
+        return {"status": "succeeded", "response": {"ok": True, "result": {"url_configured": True}}}
+
+    monkeypatch.setattr(
+        "core.infrastructure.extension_runtime.extension_runtime.run_extension_action", run_action
+    )
+    client = _client(fake)
+    base = "/api/extensions/fixture.callback-provider/callbacks"
+    setup = client.post(
+        f"{base}/updates",
+        json={
+            "project_id": fake.project_id,
+            "connection_id": connection_id,
+            "configure": True,
+            "configure_action_id": "configure_webhook",
+        },
+    )
+    assert setup.status_code == 200, setup.json()
+    registration_id = setup.json()["id"]
+    status = client.post(
+        f"{base}/{registration_id}/status", json={"action_id": "get_webhook_status"}
+    )
+    assert status.status_code == 200, status.json()
+    assert [call["action_id"] for call in calls] == ["configure_webhook", "get_webhook_status"]
+    assert all(call["input_payload"]["registration_id"] == registration_id for call in calls)
+    assert "callback_url" in calls[0]["input_payload"]
+    assert "callback_url" not in calls[1]["input_payload"]
+
+    fake.connections[connection_id]["enabled"] = False
+    status = client.post(
+        f"{base}/{registration_id}/status", json={"action_id": "get_webhook_status"}
+    )
+    assert status.status_code == 409, status.json()
+    assert len(calls) == 2
+
+
 def test_create_registration_with_configure_json_encodes_datetime_payload(monkeypatch):
     monkeypatch.setenv("FS_PUBLIC_BASE_URL", "https://hooks.example.test")
     monkeypatch.setenv("FS_ALLOW_PRIVATE_REMOTE_URLS", "1")
@@ -1360,6 +1424,7 @@ def test_callback_provider_status_uses_host_mediated_action(monkeypatch):
     assert captured["input_payload"]["provider"]["connection_id"] == "conn-callback-secondary"
     assert "callback_url" not in captured["input_payload"]
     assert "callback_secret" not in captured["input_payload"]
+    assert "registration_id" not in captured["input_payload"]
 
 
 def test_create_registration_accepts_owned_connection_id():
@@ -2606,6 +2671,106 @@ def test_raw_body_hmac_callback_accepts_declared_base64_signature(monkeypatch):
     assert client.post(path, content=body, headers=headers).status_code == 401
 
 
+def test_raw_body_callback_uses_bound_oauth_secret_and_trusted_dispatch_scope(monkeypatch):
+    signing_key = "oauth-fixture-key"  # pragma: allowlist secret
+    fake, client, _, path, _ = _raw_body_callback_setup(
+        monkeypatch,
+        prefix="",
+        verification=False,
+        auth_options={
+            "signature_encoding": "base64",
+            "secret_source": "oauth_client_secret",  # pragma: allowlist secret
+        },
+    )
+    fake.extension["compiled_manifest"]["callbacks"][0]["auth"].pop("secret_name")
+    fake.get_project = lambda project_id: {
+        "id": str(project_id),
+        "account_id": fake.project_account_id,
+        "tenant_id": "tenant-fixture",
+    }
+
+    def read_bound_key(_database, *, connection, tenant_id):
+        assert connection["connection_id"] == "conn-callback-primary"
+        assert connection["project_id"] == fake.project_id
+        assert tenant_id
+        return signing_key
+
+    monkeypatch.setattr(
+        "core.application.extensions.oauth_configuration_secrets.callback_oauth_client_secret",
+        read_bound_key,
+    )
+
+    contexts = []
+
+    def run_callback(*_args, **kwargs):
+        contexts.append(kwargs["runtime_context"])
+        return {"status": "succeeded", "response": {"ok": True, "result": {}}}
+
+    monkeypatch.setattr(
+        "core.infrastructure.extension_runtime.extension_runtime.run_extension_action", run_callback
+    )
+    body = b'{"status":"completed"}'
+    signature = base64.b64encode(hmac.digest(signing_key.encode(), body, "sha256")).decode()
+    headers = {"X-Custom-Signature": signature, "Content-Type": "application/json"}
+    assert client.post(path, content=body + b" ", headers=headers).status_code == 401
+    assert client.post(path, content=body, headers=headers).status_code == 200
+    assert len(contexts) == 1
+    assert contexts[0]["source"] == "extension_callback"
+    assert contexts[0]["callback_connection_id"] == "conn-callback-primary"
+
+
+def test_callback_oauth_client_secret_confines_lookup_and_rejects_foreign_reference(monkeypatch):
+    from core.application.extensions.oauth_configuration_secrets import (
+        callback_oauth_client_secret,
+        configuration_secret_ref_key,
+    )
+    from core.application.extensions.oauth_repository import ExtensionOAuthRepository
+
+    connection = {
+        "account_id": "account",
+        "project_id": "project",
+        "extension_id": "fixture.callback-provider",
+        "extension_install_id": "install",
+        "oauth_configuration_id": "configuration",
+        "oauth_provider_id": "fixture-provider",
+    }
+    refs = {"client_secret": configuration_secret_ref_key("other-configuration", "client_secret")}
+    database = object()
+
+    def scoped_configuration(_repository, **scope):
+        assert scope == {
+            "tenant_id": "tenant",
+            "account_id": "account",
+            "project_id": "project",
+            "extension_id": "fixture.callback-provider",
+            "extension_install_id": "install",
+            "configuration_id": "configuration",
+            "provider_id": "fixture-provider",
+        }
+        return {"status": "verified", "secret_refs": {"refs": refs}}
+
+    select_ciphertext = MagicMock(return_value="fixture-ciphertext")
+    monkeypatch.setattr(
+        ExtensionOAuthRepository, "get_configuration_for_scope", scoped_configuration
+    )
+    monkeypatch.setattr(
+        "core.infrastructure.db.model_provider_store.get_secret_ref_ciphertext", select_ciphertext
+    )
+    monkeypatch.setattr(
+        "core.application.extensions.oauth_configuration_secrets.decrypt_secret",
+        lambda value: "signing-fixture" if value == "fixture-ciphertext" else "",
+    )
+    assert callback_oauth_client_secret(database, connection=connection, tenant_id="tenant") == ""
+    select_ciphertext.assert_not_called()
+    ref = configuration_secret_ref_key("configuration", "client_secret")
+    refs["client_secret"] = ref
+    assert (
+        callback_oauth_client_secret(database, connection=connection, tenant_id="tenant")
+        == "signing-fixture"
+    )
+    select_ciphertext.assert_called_once_with(database, account_id="account", ref_key=ref)
+
+
 @pytest.mark.parametrize(
     "nonce",
     ["nonce-123._~+/=", "7", "n" * 512],
@@ -2721,7 +2886,7 @@ def test_hmac_verification_rejects_signing_oracle_nonce_before_key_resolution(mo
     )
     _forbid_callback_dispatch(monkeypatch)
     monkeypatch.setattr(
-        "core.application.extensions.callbacks.ExtensionCallbackDispatchService._connection_secret",
+        "core.application.extensions.callbacks.ExtensionCallbackDispatchService._callback_signing_secret",
         lambda *_args, **_kwargs: pytest.fail(
             "invalid nonce must be rejected before signing key lookup"
         ),

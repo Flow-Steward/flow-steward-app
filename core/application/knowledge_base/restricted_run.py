@@ -522,6 +522,8 @@ class OpenStore:
 OPEN_QUERIES = frozenset(
     {
         "get_job_status",
+        # The status and the numbers of its versions, nothing the run worked with.
+        "get_job_refresh_state",
         "get_job_detail_contract",
         "get_workflow_run",
         "get_child_invocations",

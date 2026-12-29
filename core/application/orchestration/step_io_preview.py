@@ -10,6 +10,7 @@ readable instead of collapsing to "value too large".
 
 from __future__ import annotations
 
+import copy
 import json
 from collections.abc import Mapping
 from typing import Any
@@ -126,6 +127,53 @@ def step_io_payload(value: Any) -> dict[str, Any]:
     return {} if preview is None else {"value": preview}
 
 
+def _mapping_delta(previous: Any, current: Any) -> dict[str, Any]:
+    """Keep changes to a mapping, including complete replacement values."""
+    if not isinstance(current, dict):
+        return {}
+    before = previous if isinstance(previous, dict) else {}
+    delta: dict[str, Any] = {}
+    for key, value in current.items():
+        if key not in before:
+            delta[key] = copy.deepcopy(value)
+            continue
+        old_value = before[key]
+        if isinstance(old_value, dict) and isinstance(value, dict):
+            if old_value.keys() - value.keys():
+                delta[key] = copy.deepcopy(value)
+            else:
+                nested = _mapping_delta(old_value, value)
+                if nested:
+                    delta[key] = nested
+        elif old_value != value:
+            delta[key] = copy.deepcopy(value)
+    return delta
+
+
+def step_history_state_patch(
+    state: Mapping[str, Any], state_updates: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Project a runtime patch onto the values recorded in step history.
+
+    The complete output mappings and their workflow data mirrors belong to
+    the live state. Repeating earlier values in step messages grows history
+    with every write, even when the new value is small.
+    """
+    diagnostic = dict(state_updates)
+    for key in ("workflow_data", "outputs"):
+        current = diagnostic.get(key)
+        if isinstance(current, dict):
+            previous = state.get(key)
+            if isinstance(previous, dict) and previous.keys() - current.keys():
+                continue
+            delta = _mapping_delta(previous, current)
+            if delta:
+                diagnostic[key] = delta
+            else:
+                diagnostic.pop(key, None)
+    return diagnostic
+
+
 def referenced_state_values(spec: Any, state: Mapping[str, Any]) -> dict[str, Any]:
     """The current value of every state path a step's configuration names.
 
@@ -158,4 +206,10 @@ def referenced_state_values(spec: Any, state: Mapping[str, Any]) -> dict[str, An
     return values
 
 
-__all__ = ["referenced_state_values", "step_io_payload", "step_io_preview", "table_preview"]
+__all__ = [
+    "referenced_state_values",
+    "step_history_state_patch",
+    "step_io_payload",
+    "step_io_preview",
+    "table_preview",
+]

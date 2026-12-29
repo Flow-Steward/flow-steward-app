@@ -67,6 +67,24 @@ def test_mapping_the_parent_object_is_the_supported_way_to_read_a_nested_field()
     assert dispatch.get("unmapped_outputs") in (None, [])
 
 
+def test_mapping_records_the_whole_written_value_without_earlier_outputs():
+    result = {"id": 1150, "sku": "A1"}
+    dispatch = _dispatch({"data": result})
+    previous = {"other": ["unchanged"] * 4000, "created": {"id": 25, "sku": "A1"}}
+
+    _apply_output_mapping(
+        step_payload=_step({"data": "state.outputs.created"}),
+        dispatch_result=dispatch,
+        state={"outputs": previous, "workflow_data": {"outputs": previous}},
+    )
+
+    assert dispatch["state_patch"]["outputs"] == {**previous, "created": result}
+    assert dispatch["mapped_state_patch"] == {
+        "outputs": {"created": result},
+        "workflow_data": {"outputs": {"created": result}},
+    }
+
+
 def test_output_mapping_cannot_write_host_owned_test_mode():
     dispatch = _dispatch({"enabled": True})
 

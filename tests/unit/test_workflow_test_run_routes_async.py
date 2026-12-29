@@ -19,6 +19,7 @@ def _client(
     enqueue,
     account_id="account-1",
     durable_state=None,
+    durable_status=None,
     allowed_project_ids=frozenset({"project-1"}),
     workflow_enabled=True,
     project_workflows=None,
@@ -93,6 +94,7 @@ def _client(
             allowed_workflow_ids=frozenset({workflow["workflow_id"]}),
         ),
         durable_test_run_job_state=lambda _thread_id: dict(durable_state or {}),
+        durable_test_run_job_status=lambda _thread_id: dict(durable_status or {}),
         enqueue_test_run=enqueue,
     )
     register_run_routes(router, ctx)
@@ -753,6 +755,34 @@ def test_get_denies_a_durable_test_run_outside_the_original_project_scope() -> N
         _close(client)
 
     assert response.status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("allowed_project_ids", "expected_status"),
+    [(frozenset({"project-1"}), 200), (frozenset({"project-other"}), 403)],
+)
+def test_status_read_is_compact_and_keeps_project_scope(allowed_project_ids, expected_status):
+    status = {
+        "status": "awaiting_approval",
+        "thread_id": "thread-41",
+        "job_id": "41",
+        "workflow_id": "wf-demo",
+        "project_id": "project-1",
+        "approval_id": "gate-7",
+    }
+    client, _project_store, _job_store = _client(
+        enqueue=MagicMock(),
+        allowed_project_ids=allowed_project_ids,
+        durable_status={**status, "trace": [{"outputs": "never part of polling"}]},
+    )
+    try:
+        response = client.get("/api/workflows/test-runs/thread-41/status")
+    finally:
+        _close(client)
+
+    assert response.status_code == expected_status
+    if expected_status == 200:
+        assert response.json() == status
 
 
 def test_step_post_materializes_secret_using_server_preview_before_enqueue(monkeypatch) -> None:

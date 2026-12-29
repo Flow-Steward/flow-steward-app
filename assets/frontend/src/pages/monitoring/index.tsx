@@ -31,6 +31,8 @@ export function MonitoringPage() {
   const [orphanCleanupTarget, setOrphanCleanupTarget] = useState("");
   const [pendingOrphan, setPendingOrphan] = useState<OrphanStorageRow | null>(null);
   const diagnosticsDownload = useJobReportDownload(SYSTEM_DIAGNOSTICS_REPORT_URL);
+  const requestedTab = firstStringFromUnknownValue([searchParams.get("tab"), ""]).trim();
+  const activeTab = normalizeMonitoringTab(requestedTab);
   const summaryQuery = useQuery({
     queryKey: queryKeys.monitoringSummary,
     queryFn: fetchMonitoringSummary,
@@ -39,6 +41,7 @@ export function MonitoringPage() {
   const storageQuery = useQuery({
     queryKey: queryKeys.monitoringStorage,
     queryFn: fetchMonitoringStorage,
+    enabled: activeTab === "storage",
     refetchInterval: 20_000,
   });
   const cleanupOrphanMutation = useMutation({
@@ -67,8 +70,6 @@ export function MonitoringPage() {
 
   const summary = summaryQuery.data;
   const storage = storageQuery.data;
-  const requestedTab = firstStringFromUnknownValue([searchParams.get("tab"), ""]).trim();
-  const activeTab = normalizeMonitoringTab(requestedTab);
   const totals = objectOrEmpty(summary?.summary);
   const checks = normalizeCheckRows(summary?.checks, t);
   // Without this the header renders the zero-defaults of an absent payload as

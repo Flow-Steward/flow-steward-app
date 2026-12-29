@@ -23,18 +23,26 @@ it.each(["awaiting_timer", "awaiting_child"])("keeps polling a step in %s beyond
   const started = Date.now();
   const pending = { workflow_id: "wf-long-wait", step_id: "wait", step_kind: "wait", thread_id: "long-step", status, needs_user_approval: false };
   vi.spyOn(api, "testRunWorkflowStep").mockResolvedValue(pending);
-  const fetchState = vi.spyOn(api, "fetchWorkflowTestRunState").mockImplementation(async () => ({
-    ...pending, status: Date.now() - started >= 70_000 ? "completed" : status,
+  const poll = vi.spyOn(api, "fetchWorkflowTestRunStatus").mockImplementation(async () => ({
+    thread_id: pending.thread_id, workflow_id: pending.workflow_id, project_id: "project",
+    job_id: "job-long-step", approval_id: null, status: Date.now() - started >= 70_000 ? "completed" : status,
   }));
+  const detail = vi.spyOn(api, "fetchWorkflowTestRunState").mockResolvedValue({
+    ...pending, status: "completed", outputs: { result: "full output" },
+  });
   const view = setup();
   await act(async () => { view.result.current.stepTestRunMutation.mutate(); });
-  await act(async () => { await vi.advanceTimersByTimeAsync(90_000); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(69_000); });
+  expect(detail).not.toHaveBeenCalled();
+  await act(async () => { await vi.advanceTimersByTimeAsync(21_000); });
   expect(view.result.current.stepTestRunPayload?.status).toBe("completed");
   expect(view.result.current.stepTestRunMessage).toBe("Step test run completed successfully.");
-  expect(fetchState.mock.calls.every(([thread]) => thread === "long-step")).toBe(true);
-  const completedCalls = fetchState.mock.calls.length;
+  expect(view.result.current.stepTestRunPayload?.outputs).toEqual({ result: "full output" });
+  expect(poll.mock.calls.every(([thread]) => thread === "long-step")).toBe(true);
+  expect(detail.mock.calls).toEqual([["long-step"]]);
+  const completedCalls = poll.mock.calls.length;
   await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
-  expect(fetchState).toHaveBeenCalledTimes(completedCalls);
+  expect(poll).toHaveBeenCalledTimes(completedCalls);
   view.unmount();
 });
 
@@ -42,8 +50,8 @@ it("retries transient polling errors and cancels outstanding step polling on unm
   vi.useFakeTimers();
   const pending = { workflow_id: "wf-long-wait", step_id: "wait", step_kind: "wait", thread_id: "long-step", status: "awaiting_child", needs_user_approval: false };
   vi.spyOn(api, "testRunWorkflowStep").mockResolvedValue(pending);
-  let resolveLate: ((state: typeof pending) => void) | undefined;
-  const fetchState = vi.spyOn(api, "fetchWorkflowTestRunState")
+  let resolveLate: ((state: api.WorkflowTestRunStatus) => void) | undefined;
+  const fetchState = vi.spyOn(api, "fetchWorkflowTestRunStatus")
     .mockRejectedValueOnce(new Error("temporary network failure"))
     .mockImplementation(() => new Promise((resolve) => { resolveLate = resolve; }));
   const view = setup();
@@ -52,7 +60,7 @@ it("retries transient polling errors and cancels outstanding step polling on unm
   expect(fetchState).toHaveBeenCalledTimes(2);
   expect(view.result.current.stepTestRunPayload?.status).toBe("awaiting_child");
   view.unmount();
-  await act(async () => { resolveLate?.(pending); await vi.advanceTimersByTimeAsync(10_000); });
+  await act(async () => { resolveLate?.({ ...pending, project_id: "project", job_id: null, approval_id: null }); await vi.advanceTimersByTimeAsync(10_000); });
   expect(fetchState).toHaveBeenCalledTimes(2);
 });
 
@@ -128,8 +136,8 @@ it("retires an outstanding isolated poll after workflow A to B to A", async () =
   const owner = { workflowId: "workflow-a", selectedProjectId: "project-a", serverRevision: 7 };
   const pending = { workflow_id: owner.workflowId, step_id: "shared-step", step_kind: "set_variable", thread_id: "retired-step-thread", status: "awaiting_child", needs_user_approval: false };
   vi.spyOn(api, "testRunWorkflowStep").mockResolvedValue(pending);
-  let finishPoll: ((value: api.WorkflowTestRunResult) => void) | undefined;
-  const fetchState = vi.spyOn(api, "fetchWorkflowTestRunState").mockImplementation(() => new Promise((resolve) => { finishPoll = resolve; }));
+  let finishPoll: ((value: api.WorkflowTestRunStatus) => void) | undefined;
+  const fetchState = vi.spyOn(api, "fetchWorkflowTestRunStatus").mockImplementation(() => new Promise((resolve) => { finishPoll = resolve; }));
   const view = setupStepRunOwner(owner);
   await act(async () => { await view.result.current.stepTestRunMutation.mutateAsync(); });
   await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
@@ -137,7 +145,7 @@ it("retires an outstanding isolated poll after workflow A to B to A", async () =
   expect(fetchState).toHaveBeenCalledWith("retired-step-thread");
   view.rerender({ ...owner, workflowId: "workflow-b" });
   view.rerender(owner);
-  await act(async () => { finishPoll?.({ ...pending, status: "completed", final_status: "completed", outputs: { retired: true } }); });
+  await act(async () => { finishPoll?.({ ...pending, status: "completed", project_id: owner.selectedProjectId, job_id: "retired-job", approval_id: null }); });
   expect(view.result.current.stepTestRunPayload).toBeNull();
   expect(view.result.current.stepTestRunMessage).toBe("");
   await act(async () => { await vi.advanceTimersByTimeAsync(3000); });

@@ -45,7 +45,6 @@ PACKAGE_SKILLS = {
     "flow-steward-developer": {
         "flow-steward-extension-authoring",
         "flow-steward-publish-extension",
-        "flow-steward-contribute-code",
         "flow-steward-describe-system",
     }
     | SHARED,
@@ -126,8 +125,7 @@ def test_sync_restores_a_hand_edited_or_missing_generated_file(tmp_path: Path) -
     _copy_sources(tmp_path)
     operator = tmp_path / "docs/agent-skills/flow-steward-operator"
     native = operator / ".claude-plugin" / "plugin.json"
-    edited = native.read_text(encoding="utf-8").replace('"version": "', '"version": "9')
-    native.write_text(edited, encoding="utf-8")
+    native.write_text(json.dumps({**_json(native), "version": "9.9.9"}), encoding="utf-8")
     (operator / ".cursor-plugin" / "plugin.json").unlink()
 
     assert sync.drift(tmp_path) == [
@@ -244,6 +242,36 @@ def test_openai_directory_fields_fit_the_listing_limits(package: str) -> None:
 
 
 @pytest.mark.parametrize("package", sorted(PACKAGE_SKILLS))
+def test_catalog_listings_link_to_the_product_site(package: str) -> None:
+    """The directories take their public links from these exact manifest fields."""
+    root = SKILLS_DIR / package
+    native = _json(root / ".claude-plugin" / "plugin.json")
+    portable = _json(root / "plugin.json")
+    interface = portable["extensions"]["com.openai"]["interface"]
+    site = "https://flowsteward.org/"
+
+    for homepage in (
+        native["homepage"],
+        portable["homepage"],
+        _json(root / ".cursor-plugin" / "plugin.json")["homepage"],
+        interface["websiteURL"],
+    ):
+        assert homepage == site
+    assert native["documentationUrl"].startswith("https://docs.flowsteward.org/")
+    for claude_field, openai_field in (
+        ("supportUrl", "supportURL"),
+        ("privacyPolicyUrl", "privacyPolicyURL"),
+        ("termsOfServiceUrl", "termsOfServiceURL"),
+    ):
+        assert native[claude_field] == interface[openai_field]
+        assert native[claude_field].startswith("https://")
+        assert len(native[claude_field]) <= 1024
+    assert native["privacyPolicyUrl"].startswith(site)
+    assert native["termsOfServiceUrl"].startswith(site)
+    assert f"]({site})" in (root / "README.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("package", sorted(PACKAGE_SKILLS))
 def test_icon_is_the_product_favicon_on_a_square_canvas(package: str) -> None:
     icon = (SKILLS_DIR / package / "assets" / "icon.svg").read_bytes()
     source = ICON_SOURCE.read_bytes()
@@ -339,6 +367,25 @@ def test_package_carries_no_endpoint_token_or_server_configuration(package: str)
         assert "http://" not in text, path
         assert not re.search(r"\blocalhost\b|\b\d{1,3}(?:\.\d{1,3}){3}\b", text), path
         assert not re.search(r"Bearer\s+[A-Za-z0-9._~+/-]{8,}", text), path
+
+
+def test_developer_package_installs_nothing_and_needs_no_outside_rules() -> None:
+    """Plugin directories hold back a package that sets up a machine or takes rules elsewhere."""
+    for path in _package_files("flow-steward-developer"):
+        text = path.read_text(encoding="utf-8")
+        for forbidden in (
+            "./install.sh",
+            "pre-commit install",
+            "gh repo fork",
+            "git clone",
+            "plugin marketplace",
+            "plugin install",
+            "extensions install /",
+            "pip install",
+            "AGENTS.md",
+            "source of truth",
+        ):
+            assert forbidden not in text, f"{path.relative_to(ROOT)}: {forbidden}"
 
 
 def test_web_ui_bundle_is_both_packages_as_a_sync_leaves_them(tmp_path: Path) -> None:

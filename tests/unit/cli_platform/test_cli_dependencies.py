@@ -265,7 +265,7 @@ def test_semgrep_needs_no_pyjwt_risk_acceptance() -> None:
 
     assert "### pyjwt /" not in acceptance
     assert "### " not in acceptance
-    assert "semgrep==1.183.0+fs.1" in acceptance
+    assert "semgrep==1.183.0+fs.2" in acceptance
 
 
 def test_cli_docker_target_is_isolated_hashed_runtime_with_docker_tools() -> None:

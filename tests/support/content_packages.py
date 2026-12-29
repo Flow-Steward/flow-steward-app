@@ -51,7 +51,7 @@ def descriptor(
         "distribution": {"channel": "private_byo", "execution_modes": ["local"]},
         "runtime": {
             "contract_version": "extension_host_v2",
-            "compatibility": {"platform_min": "1.14.0"},
+            "compatibility": {"platform_min": "1.15.0"},
         },
         "artifacts": dict(
             artifacts or {"skills": [{"skill_id": "guide_writer", "ref": "skills/writer.yaml"}]}

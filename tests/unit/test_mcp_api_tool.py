@@ -48,6 +48,15 @@ def _caller_context(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+def test_compact_job_result_uses_model_safe_projection_without_evidence() -> None:
+    _queue_responses({"outcome": "completed", "evidence_included": False})
+    result = _envelope(
+        server_api_tool.api_tool_response("job_result", {"job_id": "job-1", "compact": True})
+    )
+    assert result["data"]["evidence_included"] is False
+    assert _RecordingClient.requests[0]["params"] == {"view": "model_compact"}
+
+
 def test_mutation_forwards_caller_correlation_and_idempotency() -> None:
     _queue_responses({"data": {"job_id": "job-1"}})
     ctx = SimpleNamespace(

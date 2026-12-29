@@ -150,6 +150,7 @@ export function JobsDetailPage({
     },
     execution: {
       executionSteps,
+      historyPartial,
       hasMoreExecutionSteps,
       runError,
       isLoadingMoreExecutionSteps,
@@ -373,6 +374,9 @@ export function JobsDetailPage({
       <JobQueryNotices approvalError={approvalQuery.error} approvalIsError={approvalQuery.isError} detailError={detailQuery.error} detailIsError={detailQuery.isError} detailIsLoading={detailQuery.isLoading} jobActionError={jobActionError} jobActionMessage={jobActionMessage} />
 
       {restricted ? <RestrictedRunNote reason={canonicalDetail.job.restricted_by} /> : null}
+      {historyPartial ? (
+        <DsAlert title={t("react.jobs.execution_history_partial", "Execution history is incomplete. Only saved activity is shown.")} tone="warning" />
+      ) : null}
 
       {workflowMismatch ? (
         <DsAlert

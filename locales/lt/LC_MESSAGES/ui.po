@@ -5853,6 +5853,9 @@ msgstr "klaidos informacija"
 msgid "react.jobs.executed_definition_revision_value0_digest_value1"
 msgstr "Vykdytas apibrėžimas: versija {value0} · {value1}"
 
+msgid "react.jobs.execution_history_partial"
+msgstr "Vykdymo istorija neišsami. Rodoma tik išsaugota veikla."
+
 msgid "react.jobs.execution_summary_and_step_by_step_debugging_for_this_workflow_run"
 msgstr "Šio darbo eigos vykdymo suvestinė ir žingsnių diagnostika."
 
@@ -7128,6 +7131,9 @@ msgstr "Darbo eiga neužregistruota"
 
 msgid "react.monitoring.yes"
 msgstr "taip"
+
+msgid "react.operator_review.gate_unavailable"
+msgstr "Patvirtinimo informacija nepasiekiama. Užduotis vis dar laukia sprendimo."
 
 msgid "react.projects.a_route_is_a_provider_plus_the_channel_or_recipient_it_delivers_to"
 msgstr "Maršrutą sudaro tiekėjas ir kanalas arba gavėjas, kuriam jis pristato."
@@ -13533,6 +13539,12 @@ msgstr "Programos šoninė juosta"
 
 msgid "react.shared.applied_filters"
 msgstr "Pritaikyti filtrai"
+
+msgid "react.shared.approval_page_position"
+msgstr "Puslapis {page} iš {total}"
+
+msgid "react.shared.approval_pages"
+msgstr "Patvirtinimų puslapiai"
 
 msgid "react.shared.approvals"
 msgstr "Patvirtinimai"
@@ -29705,7 +29717,7 @@ msgid "react.agent_access.package_operator_description"
 msgstr "Žmonėms, kurie kuria ir vykdo automatizacijas kalbėdamiesi su DI agentu. Agentas dirba per šio diegimo MCP serverį, todėl jam reikia prieigos."
 
 msgid "react.agent_access.package_developer_description"
-msgstr "Kūrėjams, kurie terminale su CLI ir SDK kuria plėtinius ir prisideda kodu. Jis nesijungia prie šio diegimo ir jam nereikia prieigos rakto."
+msgstr "Kūrėjams, kurie terminale su CLI ir SDK kuria ir skelbia plėtinius. Jis nesijungia prie šio diegimo ir jam nereikia prieigos rakto."
 
 msgid "react.agent_access.client_claude_code_description"
 msgstr "Terminalas, IDE plėtiniai ir Claude darbalaukio programos skirtukas Code."

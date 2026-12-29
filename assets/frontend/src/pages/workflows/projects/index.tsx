@@ -226,7 +226,7 @@ function WorkflowProjectBindingsPanel({ workflowId }: Readonly<{ workflowId: str
       if (savedRows.length) {
         invalidations.push(
           queryClient.invalidateQueries({ queryKey: ["workflows", workflowId, "linked-project-id"] }),
-          queryClient.invalidateQueries({ queryKey: ["workflows", workflowId, "schedule-projects"] }),
+          queryClient.invalidateQueries({ queryKey: ["workflows", workflowId, "hook-projects"] }),
         );
       }
       const refreshOutcomes = await Promise.allSettled(invalidations);

@@ -221,6 +221,24 @@ def test_snapshot_query_normalizes_status_alias_without_extra_revision() -> None
     assert logger.transitions == []
 
 
+def test_snapshot_query_reads_matching_history_without_loading_checkpoint() -> None:
+    logger = _Logger()
+
+    def unexpected_checkpoint(thread_id):
+        pytest.fail(f"Continuation loaded checkpoint {thread_id}")
+
+    snapshot = PublicWorkflowSnapshotQuery(
+        logger,
+        get_thread_state_snapshot=unexpected_checkpoint,
+        to_json_obj=dict,
+        get_committed_checkpoint_values=unexpected_checkpoint,
+    ).get(_job(status="running"), reconcile_history=False)
+
+    assert snapshot.status == "in_progress"
+    assert snapshot.job_id == "job-1"
+    assert logger.transitions == []
+
+
 def test_snapshot_query_never_regresses_terminal_snapshot_from_stale_job() -> None:
     logger = _Logger()
     completed = logger.record_public_progress_transition(

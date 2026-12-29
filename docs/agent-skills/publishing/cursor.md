@@ -60,7 +60,7 @@ variables: users add their own Flow Steward server in Cursor's MCP settings, as
 2. Install both plugins from it in Cursor (or copy them to
    `~/.cursor/plugins/local/`), check the skill list, then remove them.
 3. Submit the repository at cursor.com/marketplace/publish with the support and
-   privacy links (`TODO(owner)`, see [README.md](README.md)).
+   privacy links from `docs/agent-skills/packages.json`.
 4. Set the statuses in [COMPATIBILITY.md](../COMPATIBILITY.md).
 
 Sources: [Cursor plugins](https://cursor.com/docs/plugins),
