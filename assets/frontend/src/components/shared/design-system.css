@@ -1362,6 +1362,7 @@ body:has(.fs-dialog-layer) :is(.fs-filter-menu, .fs-filter-tooltip) { z-index: v
 
   /* Two long actions that do not fit side by side stack instead of clipping. */
   .fs-dialog.confirm > .fs-dialog-footer { flex-wrap: wrap; }
+  .fs-dialog.confirm > .fs-dialog-footer .fs-button { flex: 1 0 auto; }
   .fs-secret-row { grid-template-columns: minmax(0, 1fr); }
 }
 
