@@ -22,15 +22,17 @@ from core.application.tooling.ops.retention_cleanup_common import (
 from core.application.tooling.ops.retention_repository import (
     _TERMINAL_JOB_STATUSES,
     _TRASH_ENTITY_TABLES,
+    PROVIDER_EVENT_BATCH_SIZE,
+    _compact_or_count_terminal_job_checkpoint_history,
     _delete_checkpoint_rows_for_thread,
     _delete_or_count,
     _delete_or_count_action_log,
     _delete_or_count_agent_messages,
+    _delete_or_count_finished_provider_events,
     _delete_or_count_idempotency_tombstones,
     _delete_or_count_inbound_oauth,
     _delete_or_count_project_settings_revisions,
     _delete_or_count_registry_changelog,
-    _compact_or_count_terminal_job_checkpoint_history,
     _delete_or_count_terminal_job_checkpoints,
     _delete_or_count_unreferenced_definition_snapshots,
     _delete_trashed_row,
@@ -324,6 +326,39 @@ def _cleanup_trashed_entities(
     return deleted, failed
 
 
+def _cleanup_provider_events(
+    conn,
+    *,
+    cache: dict[str, bool],
+    policies: list[AccountRetentionPolicy],
+    dry_run: bool,
+) -> int:
+    """Remove finished provider events, committing each batch on its own.
+
+    They follow the job-log window, like the jobs they started. Separate short
+    transactions keep a poll that meets a row being deleted from waiting for the
+    whole retention pass.
+    """
+    total = 0
+    for policy in policies:
+        while True:
+            with conn.cursor() as cur:
+                removed = _delete_or_count_finished_provider_events(
+                    cur,
+                    cache=cache,
+                    account_id=policy.account_id,
+                    days=policy.job_logs_days,
+                    dry_run=dry_run,
+                )
+            total += removed
+            if dry_run:
+                break
+            conn.commit()
+            if removed < PROVIDER_EVENT_BATCH_SIZE:
+                break
+    return total
+
+
 def _load_db_retention_settings(
     dsn: str,
     *,
@@ -506,6 +541,7 @@ def run_cleanup(dsn: str, cfg: RetentionConfig) -> dict[str, int]:
         "artifact_cleanup_failed": 0,
         "workflow_definition_snapshots": 0,
         "inbound_oauth": 0,
+        "provider_events": 0,
     }
 
     artifact_storage = resolve_artifact_storage_adapter_from_env(environ=_runtime_env)
@@ -527,6 +563,12 @@ def run_cleanup(dsn: str, cfg: RetentionConfig) -> dict[str, int]:
             conn,
             cfg=cfg,
             cache=table_exists_cache,
+        )
+        stats["provider_events"] = _cleanup_provider_events(
+            conn,
+            cache=table_exists_cache,
+            policies=account_policies,
+            dry_run=cfg.dry_run,
         )
 
         with conn.cursor() as cur:
@@ -552,13 +594,11 @@ def run_cleanup(dsn: str, cfg: RetentionConfig) -> dict[str, int]:
                     days=policy.terminal_job_checkpoints_days,
                     dry_run=cfg.dry_run,
                 )
-                stats["checkpoint_history"] += (
-                    _compact_or_count_terminal_job_checkpoint_history(
-                        cur,
-                        cache=table_exists_cache,
-                        account_id=policy.account_id,
-                        dry_run=cfg.dry_run,
-                    )
+                stats["checkpoint_history"] += _compact_or_count_terminal_job_checkpoint_history(
+                    cur,
+                    cache=table_exists_cache,
+                    account_id=policy.account_id,
+                    dry_run=cfg.dry_run,
                 )
                 stats["registry_changelog"] += _delete_or_count_registry_changelog(
                     cur,
@@ -727,6 +767,7 @@ def main() -> int:
     print(f"[retention] action_log={stats['action_log']}")
     print(f"[retention] events={stats['events']}")
     print(f"[retention] retry_queue={stats['retry_queue']}")
+    print(f"[retention] provider_events={stats['provider_events']}")
     print(f"[retention] terminal_job_checkpoints={stats['terminal_job_checkpoints']}")
     print(f"[retention] idempotency_tombstones={stats['idempotency_tombstones']}")
     print(f"[retention] registry_changelog={stats['registry_changelog']}")

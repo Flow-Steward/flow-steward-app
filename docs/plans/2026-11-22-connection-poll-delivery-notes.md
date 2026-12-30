@@ -216,6 +216,12 @@ Tier 2/3, the full suite and Sonar. Those run hosted only, on an explicit reques
   the coordinator.
 - `background_poll_status` is visible only through `ingress_config`. An extension
   page has to read it to show it.
-- Retention: `provider_event_inbox` and `provider_event_dispatches` are never
-  pruned. A cleanup job is still to do, for example one that removes accepted or
-  failed rows older than 30 days.
+- Retention (done 2026-12-30): the daily retention pass deletes an event with its
+  dispatch records once all of them are accepted or failed and older than the
+  account's job-log window (`_delete_or_count_finished_provider_events`, batches of
+  500, each committed on its own). Pending records keep their event. Uniqueness on
+  `source_id` lives on the deleted row, so each event leaves a payload-free marker in
+  `provider_webhook_deliveries` (`provider_event_marker_key`), which
+  `record_provider_event` reads. No schema change.
+- Retention, still open: a polled event is also written to `domain_event_ledger` with
+  its payload, and nothing prunes that table.

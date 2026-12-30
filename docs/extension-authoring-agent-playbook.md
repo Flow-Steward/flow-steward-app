@@ -1284,7 +1284,8 @@ continuing the old one.
 - `source_id` is the event's stable identity. Make it unique per connection and
   never reuse it, for example `<prefix>:<connection_id>:<immutable item id>`. An
   event whose `source_id` was already stored is ignored: it starts nothing and
-  notifies nobody.
+  notifies nobody. That holds after retention has deleted the finished event, which
+  keeps its `source_id`, so put no personal data in it.
 - Echo the `state_version` and `config_generation` you received as
   `expected_state_version` / `expected_config_generation`. The host never takes
   them from you as truth. It compares them with what the poll started from and

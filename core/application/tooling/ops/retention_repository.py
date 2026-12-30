@@ -5,11 +5,11 @@ from __future__ import annotations
 from typing import Any
 
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
-from core.infrastructure.db.checkpoint_history import prune_threads_to_latest
 from core.application.tooling.ops.retention_cleanup_common import (
     psycopg_runtime,
     system_settings_store,
 )
+from core.infrastructure.db.checkpoint_history import prune_threads_to_latest
 
 _TERMINAL_JOB_STATUSES = [
     "completed",
@@ -606,6 +606,83 @@ def _delete_or_count_action_log(
         params=params,
         dry_run=dry_run,
     )
+
+
+#: Provider events removed per transaction, so a poll never waits long for a lock.
+PROVIDER_EVENT_BATCH_SIZE = 500
+
+# Finished: every workflow start is accepted or failed, the last one before the
+# cutoff. An event no workflow is bound to has no starts and ages from its arrival.
+_FINISHED_PROVIDER_EVENT_WHERE = """
+    i.account_id = %s
+    AND i.received_at < NOW() - (%s * INTERVAL '1 day')
+    AND NOT EXISTS (
+        SELECT 1
+        FROM provider_event_dispatches AS d
+        WHERE d.event_row_id = i.event_row_id
+          AND (
+              d.status NOT IN ('accepted', 'failed')
+              OR d.updated_at >= NOW() - (%s * INTERVAL '1 day')
+          )
+    )
+"""
+
+
+def _delete_or_count_finished_provider_events(
+    cur,
+    *,
+    cache: dict[str, bool],
+    account_id: str,
+    days: int,
+    dry_run: bool,
+    limit: int = PROVIDER_EVENT_BATCH_SIZE,
+) -> int:
+    """Delete one batch of an account's finished provider events, or count them all.
+
+    The dispatch records go with their event by cascade. ``source_id`` uniqueness
+    lives on the deleted row, so each event leaves a payload-free marker in
+    ``provider_webhook_deliveries``, in the same transaction. The key is
+    ``provider_event_marker_key`` of ``provider_event_delivery``, spelled in SQL
+    because the control image does not ship that module; ``record_provider_event``
+    reads it and ignores a replay.
+    """
+    if not _table_exists(cur, cache, "provider_event_inbox"):
+        return 0
+    params = (system_settings_store.normalize_account_id(account_id), days, days)
+    if dry_run:
+        return _count(
+            cur,
+            "SELECT COUNT(*) FROM provider_event_inbox AS i WHERE "
+            + _FINISHED_PROVIDER_EVENT_WHERE,
+            params,
+        )
+    cur.execute(
+        "SELECT i.event_row_id FROM provider_event_inbox AS i WHERE "
+        + _FINISHED_PROVIDER_EVENT_WHERE
+        + " ORDER BY i.received_at LIMIT %s FOR UPDATE OF i SKIP LOCKED",
+        (*params, limit),
+    )
+    event_row_ids = [str(row[0]) for row in cur.fetchall()]
+    if not event_row_ids:
+        return 0
+    cur.execute(
+        """
+        INSERT INTO provider_webhook_deliveries (provider_key, delivery_key, request_id, status)
+        SELECT i.provider_key,
+               i.project_id::text || '||provider-trigger:' || i.provider_key || ':' || i.source_id,
+               i.source_id,
+               'accepted'
+        FROM provider_event_inbox AS i
+        WHERE i.event_row_id = ANY(%s::uuid[])
+        ON CONFLICT (provider_key, delivery_key) DO NOTHING
+        """,
+        (event_row_ids,),
+    )
+    cur.execute(
+        "DELETE FROM provider_event_inbox WHERE event_row_id = ANY(%s::uuid[])",
+        (event_row_ids,),
+    )
+    return int(cur.rowcount or 0)
 
 
 def _delete_or_count_unreferenced_definition_snapshots(
