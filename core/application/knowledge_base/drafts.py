@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from functools import partial
 from types import MappingProxyType
 from typing import Any
@@ -200,34 +200,47 @@ def return_draft(
     )
 
 
+def _describes_system(rows: Sequence[Row]) -> bool:
+    return any((row["standard_jsonb"] or {}).get("manifest") for row in rows)
+
+
+def published_whole(base: Row, draft: Row, rows: Sequence[Row]) -> bool:
+    """Whether the cards of this draft belong together: the state of a source that a workflow
+    read, or the description of a system."""
+    return bool(base["workflow_only"] or draft["sync_jsonb"] or _describes_system(rows))
+
+
 def remove_from_draft(
     session: StorageSession,
     scope: ScopeContext,
     base_id: str,
     draft_id: str,
-    card_id: str,
+    card_ids: Collection[str],
     *,
     expected_revision: int | None = None,
 ) -> dict[str, Any]:
-    """Drop one card from the draft. The published card, if any, is not touched."""
+    """Drop cards from the draft. Published ones are not touched. A draft that says nothing
+    any more is discarded with its last card."""
     with session() as storage:
         open_base(storage, scope, base_id, Action.WRITE_DRAFT)
         draft = visible_draft(storage, scope, base_id, draft_id, lock=True)
         require_open(draft, expected_revision)
         rows = storage.draft_cards(draft_id)
-        if len(rows) > 1 and any((row["standard_jsonb"] or {}).get("manifest") for row in rows):
+        if len(rows) > 1 and _describes_system(rows):
             raise conflict(
                 "The description of a system is published as a whole. Correct the card, or "
                 "discard the draft",
                 "knowledge_description_whole",
             )
-        removed = storage.delete_draft_cards(draft_id, {card_id}) if is_uuid(card_id) else 0
+        named = {card_id for card_id in card_ids if is_uuid(card_id)}
+        removed = storage.delete_draft_cards(draft_id, named) if named else 0
         if not removed:
             raise _draft_not_found()
         revision = int(draft["revision"]) + 1
         status = draft["status"] if is_manager(scope) else "open"
         sync = draft["sync_jsonb"] or {}
-        if sync and len(rows) == 1 and not sync.get("gone"):
+        batch = load_batch(storage, draft_id)
+        if removed == len(rows) and not sync.get("gone") and not (batch and batch.problems):
             # An empty draft would keep its file as waiting, and nobody would read it again.
             status = "discarded"
             empty_draft(storage, draft_id, sync)
@@ -389,6 +402,7 @@ def get_draft(
             view["content"] = see(row)
             view["published"] = see(before) if before else None
         batch = batch_view(storage, str(scope.account_id), load_batch(storage, draft_id), rows)
+        publishes = holds(scope, PUBLISH_PERMISSION)
         counts = Counter(view["change"] for view, _row in cards)
     return {
         "id": draft["id"],
@@ -400,7 +414,10 @@ def get_draft(
         "arrived_via": draft["arrived_via"],
         "comment": draft["comment"],
         "updated_at": draft["updated_at"],
-        "can_publish": holds(scope, PUBLISH_PERMISSION),
+        "can_publish": publishes,
+        # Some of its cards, while the others stay in the draft.
+        "can_publish_part": publishes and not published_whole(base, draft, rows),
+        "can_remove_cards": not (base["workflow_only"] or _describes_system(rows)),
         "card_count": len(cards),
         "counts": {name: counts[name] for name in ("new", "changed", "unchanged")},
         # Cards that cannot be published as they are.
@@ -489,6 +506,7 @@ __all__ = [
     "known_card_keys",
     "linked_workflows",
     "list_drafts",
+    "published_whole",
     "remove_from_draft",
     "require_open",
     "require_seen_revision",

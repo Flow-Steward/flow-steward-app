@@ -299,7 +299,7 @@ ROUTE_PERMISSION_RULES: tuple[RoutePermissionRule, ...] = (
     _rule(
         frozenset({"POST"}),
         rf"{_KNOWLEDGE_BASE}/(?:import|batches|upload-links|received-files"
-        rf"|drafts(?:/{_SEG}(?:/(?:submit|discard|remove-card|leave-out))?)?)",
+        rf"|drafts(?:/{_SEG}(?:/(?:submit|discard|remove-cards|leave-out))?)?)",
         "knowledge.draft",
     ),
     _rule(
@@ -331,7 +331,11 @@ ROUTE_PERMISSION_RULES: tuple[RoutePermissionRule, ...] = (
         "knowledge.read",
     ),
     # The company's website; the service asks for a key that names its bases.
-    _rule(frozenset({"GET", "POST"}), r"/api/knowledge-site/(?:search|similar|structure|card)", "knowledge.read"),
+    _rule(
+        frozenset({"GET", "POST"}),
+        r"/api/knowledge-site/(?:search|similar|structure|card)",
+        "knowledge.read",
+    ),
     _rule(_READ, r"/api/knowledge-bases(?:/.*)?", "knowledge.read"),
     _rule(_WRITE, r"/api/knowledge-bases(?:/.*)?", "knowledge.manage"),
     # --- every other read: the default every role had -------------------------------------

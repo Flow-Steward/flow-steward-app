@@ -2,13 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 
-import { DsAlert, DsBadge, DsDialog, DsPageHeader, DsTable, PageContainer, type DsTableColumn } from "@/components/shared/design-system";
+import { DsAlert, DsBadge, DsDialog, DsPageHeader, PageContainer, type DsTableColumn } from "@/components/shared/design-system";
 import { ConfirmActionDialog } from "@/components/shared/confirm-action-dialog";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { PageLoadingState } from "@/components/shared/page-loading-state";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth/useAuth";
-import type { I18nContextValue } from "@/lib/i18n/context";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { formatCalendarDay } from "@/lib/time/calendar-days";
 import { ignoreAsyncResult } from "@/lib/utils/async";
@@ -16,7 +15,6 @@ import {
   discardDraft,
   fetchDraft,
   publishDraft,
-  removeDraftCard,
   returnDraft,
   submitDraft,
   type CardType,
@@ -26,13 +24,13 @@ import {
 } from "@/pages/knowledge-base/api";
 import { CardComparison, CardFacts, CardText } from "@/pages/knowledge-base/card-content";
 import { CardEditor } from "@/pages/knowledge-base/card-editor";
+import { DraftCards } from "@/pages/knowledge-base/draft-cards";
 import { DraftFile } from "@/pages/knowledge-base/draft-file";
 import { GoneCards } from "@/pages/knowledge-base/gone-cards";
 import { FieldCell, FieldFacts } from "@/pages/knowledge-base/card-fields";
 import { toFormValues } from "@/pages/knowledge-base/card-values";
-import { authorName, basePath, errorCode, errorText, noticeLabel } from "@/pages/knowledge-base/labels";
+import { authorName, basePath, draftErrorText, errorCode, errorText, noticeLabel } from "@/pages/knowledge-base/labels";
 import { Proposals } from "@/pages/knowledge-base/proposals";
-import { ServerPagination } from "@/pages/knowledge-base/server-pagination";
 import { useServerPage } from "@/pages/knowledge-base/use-server-page";
 import type { NewCardState } from "@/pages/knowledge-base/review";
 import { useEditorBase } from "@/pages/knowledge-base/use-editor-base";
@@ -41,6 +39,8 @@ import "@/pages/knowledge-base/knowledge-base.css";
 
 /** A key the application made up for a card nobody gave one. */
 const MADE_UP_KEY = /^card-[0-9a-f]{12}$/;
+
+const NOTHING: ReadonlySet<string> = new Set();
 
 /** The short values of the cards, a column each, so that they are checked without opening every card. */
 function valueColumns(cards: readonly DraftCard[], types: readonly CardType[]): DsTableColumn<DraftCard>[] {
@@ -64,13 +64,6 @@ function CardState({ card }: Readonly<{ card: DraftCard }>) {
   if (card.change === "new") return <DsBadge tone="green">{t("react.knowledge.change_new", "New")}</DsBadge>;
   if (card.change === "changed") return <DsBadge>{t("react.knowledge.change_changed", "Changed")}</DsBadge>;
   return <DsBadge>{t("react.knowledge.change_none", "No changes")}</DsBadge>;
-}
-
-/** Why an answer about the draft was refused. The page has loaded the newer version by then. */
-function draftErrorText(error: unknown, t: I18nContextValue["t"]): string {
-  return errorCode(error) === "knowledge_draft_changed"
-    ? t("react.knowledge.error_draft_newer", "Someone changed this draft after you looked at it, so nothing was done. The page now shows the new version. Look at it and decide again.")
-    : errorText(error, t);
 }
 
 function ReturnDialog({ draft, revision, onClose, onFailed, onReturned }: Readonly<{ draft: Draft; revision: number; onClose: () => void; onFailed: (error: unknown) => unknown; onReturned: () => void }>) {
@@ -129,6 +122,8 @@ export function KnowledgeDraftPage() {
   const question = (useLocation().state as NewCardState | null)?.question;
   const [editing, setEditing] = useState("");
   const [unsaved, setUnsaved] = useState(false);
+  // Chosen in one version of the draft: in a newer one the person looks and chooses again.
+  const [chosen, setChosen] = useState<{ cards: ReadonlySet<string>; revision: number }>({ cards: new Set(), revision: 0 });
   const [closing, setClosing] = useState(false);
   // What is asked, about the version on the page at that moment. The page may load a newer one
   // behind the question, and the answer must not be about cards nobody looked at.
@@ -171,12 +166,6 @@ export function KnowledgeDraftPage() {
   const publish = useMutation({ mutationFn: (olderConfirmed: boolean) => publishDraft(baseId, draftId, olderConfirmed ? (asking?.revision ?? revision) : revision, olderConfirmed), onSuccess: leave, onError: showNewer });
   const submit = useMutation({ mutationFn: () => submitDraft(baseId, draftId, revision), onSuccess: leave, onError: showNewer });
   const discard = useMutation({ mutationFn: () => discardDraft(baseId, draftId, asking?.revision ?? revision), onSuccess: leave, onError: showNewer });
-  const remove = useMutation({
-    mutationFn: (cardId: string) => removeDraftCard(baseId, draftId, revision, cardId),
-    // Without its last card a draft of a workflow is closed.
-    onSuccess: ({ status }) => (status === "discarded" ? leave() : query.refetch()),
-    onError: showNewer,
-  });
   if (query.isPending || editor.pending) return <PageLoadingState label={t("react.knowledge.loading_draft", "Opening the draft")} />;
   if (!draft || !editor.base) {
     return <PageContainer width="wide"><DsAlert title={errorText(query.error ?? editor.error, t)} tone="danger" /></PageContainer>;
@@ -205,19 +194,8 @@ export function KnowledgeDraftPage() {
     { key: "state", header: t("react.knowledge.status", "Status"), cell: (row) => <CardState card={row} /> },
     ...valueColumns(cards, editor.base.types),
     { key: "text", header: t("react.knowledge.card_text", "Text"), truncate: "28rem", tooltip: (row) => row.content.description, cell: (row) => row.content.description },
-    // A system description is published whole, with what was studied.
-    ...(fixed || cards.some((row) => row.content.standard?.manifest) ? [] : [{
-      key: "actions",
-      header: "",
-      ariaLabel: t("react.knowledge.actions", "Actions"),
-      cell: (row: DraftCard) => (
-        <Button aria-label={t("react.knowledge.remove_from_draft", "Remove {name} from the draft", { name: row.content.title || untitled })} disabled={remove.isPending} onClick={() => remove.mutate(row.card_id)} size="sm" type="button" variant="ghost">
-          {t("react.knowledge.remove", "Remove")}
-        </Button>
-      ),
-    }]),
   ];
-  const failure = publish.error ?? submit.error ?? remove.error;
+  const failure = publish.error ?? submit.error;
   const count = draft.card_count;
   const pack = count === 1 ? t("react.knowledge.draft_of_one", "Draft with one card") : t("react.knowledge.draft_of", "Draft with {count} cards", { count });
   const title = card ? card.content.title || untitled : pack;
@@ -293,15 +271,23 @@ export function KnowledgeDraftPage() {
       {card ? null : (
         <>
           {batch ? <DraftFile batch={batch} draft={draft} onChanged={() => query.refetch()} types={editor.base.types} /> : null}
-          <article className="fs-card fs-table-card fs-knowledge-table">
-            {batch ? (
+          <DraftCards
+            at={at}
+            busy={query.isPlaceholderData}
+            columns={columns}
+            draft={draft}
+            header={batch ? (
               <header className="fs-card-header">
                 <h2 className="fs-card-title">{t("react.knowledge.file_counts", "New: {new}. Changed: {changed}. Without changes: {same}.", { new: draft.counts.new, changed: draft.counts.changed, same: draft.counts.unchanged + batch.unchanged })}</h2>
               </header>
             ) : null}
-            <DsTable ariaLabel={t("react.knowledge.cards", "Cards")} busy={query.isPlaceholderData} columns={columns} rowKey={(row) => row.card_id} rows={cards} />
-            <ServerPagination at={at} total={draft.card_count} />
-          </article>
+            onChanged={() => query.refetch()}
+            onFailed={showNewer}
+            onFinished={leave}
+            onSelect={(selected) => setChosen({ cards: selected, revision })}
+            publishable={Boolean(draft.can_publish_part) && !waits}
+            selected={chosen.revision === revision ? chosen.cards : NOTHING}
+          />
         </>
       )}
       <ConfirmActionDialog

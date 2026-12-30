@@ -32011,7 +32011,16 @@ msgstr ""
 msgid "react.knowledge.bring_back_name"
 msgstr ""
 
+msgid "react.knowledge.bulk_discard"
+msgstr ""
+
 msgid "react.knowledge.bulk_dismiss"
+msgstr ""
+
+msgid "react.knowledge.bulk_publish"
+msgstr ""
+
+msgid "react.knowledge.bulk_remove"
 msgstr ""
 
 msgid "react.knowledge.cancel"
@@ -32293,6 +32302,12 @@ msgstr ""
 msgid "react.knowledge.discard_question"
 msgstr ""
 
+msgid "react.knowledge.discard_selected_consequence"
+msgstr ""
+
+msgid "react.knowledge.discard_selected_question"
+msgstr ""
+
 msgid "react.knowledge.discarding"
 msgstr ""
 
@@ -32416,6 +32431,9 @@ msgstr ""
 msgid "react.knowledge.error_draft_unseen"
 msgstr ""
 
+msgid "react.knowledge.error_draft_whole"
+msgstr ""
+
 msgid "react.knowledge.error_file"
 msgstr ""
 
@@ -32477,6 +32495,9 @@ msgid "react.knowledge.error_kind_changed"
 msgstr ""
 
 msgid "react.knowledge.error_kind_in_use"
+msgstr ""
+
+msgid "react.knowledge.error_linked_unpublished"
 msgstr ""
 
 msgid "react.knowledge.error_links"
@@ -33487,6 +33508,12 @@ msgstr ""
 msgid "react.knowledge.publish_all"
 msgstr ""
 
+msgid "react.knowledge.publish_cards_consequence"
+msgstr ""
+
+msgid "react.knowledge.publish_cards_question"
+msgstr ""
+
 msgid "react.knowledge.publish_older"
 msgstr ""
 
@@ -33496,7 +33523,7 @@ msgstr ""
 msgid "react.knowledge.publish_older_question"
 msgstr ""
 
-msgid "react.knowledge.publish_selected"
+msgid "react.knowledge.publish_part_consequence"
 msgstr ""
 
 msgid "react.knowledge.publish_selected_consequence"
@@ -33562,10 +33589,13 @@ msgstr ""
 msgid "react.knowledge.remove_branch"
 msgstr ""
 
-msgid "react.knowledge.remove_field"
+msgid "react.knowledge.remove_cards_consequence"
 msgstr ""
 
-msgid "react.knowledge.remove_from_draft"
+msgid "react.knowledge.remove_cards_question"
+msgstr ""
+
+msgid "react.knowledge.remove_field"
 msgstr ""
 
 msgid "react.knowledge.remove_legacy"
@@ -33590,6 +33620,9 @@ msgid "react.knowledge.removed_fields"
 msgstr ""
 
 msgid "react.knowledge.removed_fields_helper"
+msgstr ""
+
+msgid "react.knowledge.removing"
 msgstr ""
 
 msgid "react.knowledge.rename_everywhere_hint"
@@ -33887,6 +33920,9 @@ msgid "react.knowledge.sites_detail"
 msgstr ""
 
 msgid "react.knowledge.size"
+msgstr ""
+
+msgid "react.knowledge.some_not_discarded"
 msgstr ""
 
 msgid "react.knowledge.some_not_published"

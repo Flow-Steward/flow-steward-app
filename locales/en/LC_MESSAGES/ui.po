@@ -33064,8 +33064,17 @@ msgstr "Bring back"
 msgid "react.knowledge.bring_back_name"
 msgstr "Bring back {name}"
 
+msgid "react.knowledge.bulk_discard"
+msgstr "Discard selected"
+
 msgid "react.knowledge.bulk_dismiss"
 msgstr "Dismiss selected"
+
+msgid "react.knowledge.bulk_publish"
+msgstr "Publish selected"
+
+msgid "react.knowledge.bulk_remove"
+msgstr "Remove from the draft"
 
 msgid "react.knowledge.cancel"
 msgstr "Cancel"
@@ -33346,6 +33355,12 @@ msgstr "What is written in this draft is lost. Published cards do not change."
 msgid "react.knowledge.discard_question"
 msgstr "Discard this draft?"
 
+msgid "react.knowledge.discard_selected_consequence"
+msgstr "What is written in these drafts is lost. Published cards do not change."
+
+msgid "react.knowledge.discard_selected_question"
+msgstr "Discard selected drafts ({count})?"
+
 msgid "react.knowledge.discarding"
 msgstr "Discarding…"
 
@@ -33469,6 +33484,9 @@ msgstr "Someone changed this draft after you looked at it, so nothing was done. 
 msgid "react.knowledge.error_draft_unseen"
 msgstr "This page does not know which version of the draft you looked at, so nothing was added."
 
+msgid "react.knowledge.error_draft_whole"
+msgstr "This draft is published as a whole."
+
 msgid "react.knowledge.error_file"
 msgstr "This document does not exist any more."
 
@@ -33531,6 +33549,9 @@ msgstr "Someone changed this kind of link while you were editing. Reload the pag
 
 msgid "react.knowledge.error_kind_in_use"
 msgstr "Cards, or their older versions, have links of this kind, so it stays. You can stop offering it for new links."
+
+msgid "react.knowledge.error_linked_unpublished"
+msgstr "Nothing was published: a card links to another card that is not published. Publish both together, or remove the link."
 
 msgid "react.knowledge.error_links"
 msgstr "Someone has already deleted or replaced these links. Reload the page."
@@ -34540,6 +34561,12 @@ msgstr "Publish again"
 msgid "react.knowledge.publish_all"
 msgstr "Publish {count} cards"
 
+msgid "react.knowledge.publish_cards_consequence"
+msgstr "Everyone who can read this knowledge base will see them at once."
+
+msgid "react.knowledge.publish_cards_question"
+msgstr "Publish selected cards ({count})?"
+
 msgid "react.knowledge.publish_older"
 msgstr "Publish older data"
 
@@ -34549,8 +34576,8 @@ msgstr "The file is from {date}. Cards that were changed after that: {count}. Th
 msgid "react.knowledge.publish_older_question"
 msgstr "Is the older file right?"
 
-msgid "react.knowledge.publish_selected"
-msgstr "Publish selected ({count})"
+msgid "react.knowledge.publish_part_consequence"
+msgstr "Everyone who can read this knowledge base will see them at once. The other cards stay in the draft."
 
 msgid "react.knowledge.publish_selected_consequence"
 msgstr "Everyone who can read these knowledge bases will see the new text at once."
@@ -34615,11 +34642,14 @@ msgstr "Remove"
 msgid "react.knowledge.remove_branch"
 msgstr "This removes the category and its subcategories ({count} in total)."
 
+msgid "react.knowledge.remove_cards_consequence"
+msgstr "What is written in them here is lost. Published cards do not change."
+
+msgid "react.knowledge.remove_cards_question"
+msgstr "Remove selected cards from the draft ({count})?"
+
 msgid "react.knowledge.remove_field"
 msgstr "Remove field"
-
-msgid "react.knowledge.remove_from_draft"
-msgstr "Remove {name} from the draft"
 
 msgid "react.knowledge.remove_legacy"
 msgstr "No longer available. Remove {name}"
@@ -34644,6 +34674,9 @@ msgstr "Removed fields"
 
 msgid "react.knowledge.removed_fields_helper"
 msgstr "Nobody sees their values, but they are kept. Bring a field back and its values return."
+
+msgid "react.knowledge.removing"
+msgstr "Removing…"
 
 msgid "react.knowledge.rename_everywhere_hint"
 msgstr "This updates the name on all current cards and drafts that use it. Earlier revisions keep the old name."
@@ -34941,6 +34974,9 @@ msgstr "Your website, app or CRM can search the knowledge bases you choose. A ke
 
 msgid "react.knowledge.size"
 msgstr "Size"
+
+msgid "react.knowledge.some_not_discarded"
+msgstr "Some drafts were not discarded"
 
 msgid "react.knowledge.some_not_published"
 msgstr "Some drafts were not published"

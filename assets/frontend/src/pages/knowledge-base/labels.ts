@@ -1,6 +1,6 @@
 import { fallbackContext, type I18nContextValue } from "@/lib/i18n/context";
 import { isHttpError } from "@/lib/http/errors";
-import type { Audience, BaseKind, BelongsTo, FieldKind, FieldProblem, KnowledgeBase, LinkedWorkflow, RelationKind, Source, TypeField } from "@/pages/knowledge-base/api";
+import type { Audience, BaseKind, BelongsTo, DraftSummary, FieldKind, FieldProblem, KnowledgeBase, LinkedWorkflow, RelationKind, Source, TypeField } from "@/pages/knowledge-base/api";
 import { payloadValue } from "@/pages/operator/run-errors";
 
 type Translate = I18nContextValue["t"];
@@ -227,12 +227,20 @@ export function sourcePlace(source: Source, t: Translate): string {
   ].filter(Boolean).join(", ");
 }
 
-/** Who wrote it. A workflow signs as itself, not as the person who started it. */
 /** Who a draft is from, and whether an assistant prepared it for them. */
 export function draftAuthor(draft: Readonly<{ author: string; arrived_via: string }>, t: Translate): string {
   return draft.arrived_via === "mcp" ? t("react.knowledge.author_assistant", "{name} through an assistant", { name: draft.author }) : authorName(draft.author, t);
 }
 
+export function draftTitle(draft: DraftSummary, t: Translate): string {
+  if (draft.card_count > 1) return t("react.knowledge.first_and_more", "{title} and {count} more", { title: draft.first_title, count: draft.card_count - 1 });
+  if (draft.first_title) return draft.first_title;
+  return draft.gone_count && !draft.card_count
+    ? t("react.knowledge.gone_in_source", "Gone from the source ({count})", { count: draft.gone_count })
+    : t("react.knowledge.untitled", "Untitled");
+}
+
+/** Who wrote it. A workflow signs as itself, not as the person who started it. */
 export function authorName(author: string, t: Translate): string {
   const [, workflow] = /^workflow:(.+)$/.exec(author) ?? [];
   return workflow ? t("react.knowledge.author_workflow", "workflow {name}", { name: workflow }) : author;
@@ -262,6 +270,13 @@ function cardsFileError(error: unknown, t: Translate): string {
 const serverText = (error: unknown, t: Translate): string =>
   error instanceof Error && error.message ? error.message : t("react.knowledge.error_unknown", "Something went wrong. Try again.");
 
+/** Why an answer about the draft was refused. The page has loaded the newer version by then. */
+export function draftErrorText(error: unknown, t: Translate): string {
+  return errorCode(error) === "knowledge_draft_changed"
+    ? t("react.knowledge.error_draft_newer", "Someone changed this draft after you looked at it, so nothing was done. The page now shows the new version. Look at it and decide again.")
+    : errorText(error, t);
+}
+
 /** The server's refusal in the reader's language; an unknown one keeps the server's words. */
 export function errorText(error: unknown, t: Translate): string {
   switch (errorCode(error)) {
@@ -290,6 +305,9 @@ export function errorText(error: unknown, t: Translate): string {
     case "knowledge_card_conflict":
       return t("react.knowledge.error_conflict", "Someone published another version while you were editing. Check the differences and publish again.");
     case "knowledge_card_incomplete":
+      if (fieldProblems(error).some((problem) => problem.code === "not_published")) {
+        return t("react.knowledge.error_linked_unpublished", "Nothing was published: a card links to another card that is not published. Publish both together, or remove the link.");
+      }
       return t("react.knowledge.error_incomplete", "Some cards are not complete, so nothing was published.");
     case "knowledge_type_not_found":
       return t("react.knowledge.error_type", "This type does not exist.");
@@ -340,6 +358,8 @@ export function errorText(error: unknown, t: Translate): string {
       return t("react.knowledge.error_type_does_not_fit", "Some values do not fit the fields of this type. Add the new type instead, or correct the cards.");
     case "knowledge_batch_has_errors":
       return t("react.knowledge.error_file_lines", "Some lines of the file have errors. Correct them or leave them out: the file is published as a whole.");
+    case "knowledge_draft_whole":
+      return t("react.knowledge.error_draft_whole", "This draft is published as a whole.");
     case "knowledge_description_whole":
       return t("react.knowledge.error_whole", "A system description is published as a whole. Correct the card, or discard the draft.");
     case "knowledge_base_archived":

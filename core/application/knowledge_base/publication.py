@@ -7,7 +7,7 @@ locked first, so publications of a base never interleave.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -16,8 +16,17 @@ from core.application.knowledge_base.access import Action, workflow_only
 from core.application.knowledge_base.bases import actor_of, open_base
 from core.application.knowledge_base.batches import check_batch
 from core.application.knowledge_base.chunking import MAX_PASSAGE
-from core.application.knowledge_base.draft_saving import arrived_via, save_into_draft
-from core.application.knowledge_base.drafts import known_card_keys, require_open, visible_draft
+from core.application.knowledge_base.draft_saving import (
+    arrived_via,
+    save_into_draft,
+    store_cards,
+)
+from core.application.knowledge_base.drafts import (
+    known_card_keys,
+    published_whole,
+    require_open,
+    visible_draft,
+)
 from core.application.knowledge_base.indexing import index_cards
 from core.application.knowledge_base.labels import LabelRules, renamed
 from core.application.knowledge_base.models import (
@@ -51,6 +60,18 @@ from core.application.management.scope import ScopeContext
 MAX_AUDITED_CARDS = 1000
 #: Drafts somebody still works on.
 _ACTIVE = ("open", "returned", "submitted")
+#: What a card of a draft is written with.
+_DRAFTED = (
+    "card_id",
+    "card_key",
+    "base_revision",
+    "owner_user_id",
+    "type_id",
+    "fields_jsonb",
+    "standard_jsonb",
+    "content_jsonb",
+    "content_hash",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -422,18 +443,7 @@ def rename_labels(
             if card is None and not behind:
                 continue
             card = card or card_from_row(row)
-            updated = {
-                field: row[field]
-                for field in (
-                    "card_id",
-                    "card_key",
-                    "base_revision",
-                    "owner_user_id",
-                    "type_id",
-                    "fields_jsonb",
-                    "standard_jsonb",
-                )
-            }
+            updated = {field: row[field] for field in _DRAFTED}
             updated.update(content_jsonb=card.content(), content_hash=card.content_hash())
             if behind:
                 updated["base_revision"] += 1
@@ -567,6 +577,48 @@ def _write_relations(
     )
 
 
+def _take_out(
+    storage: KnowledgeStorage,
+    scope: ScopeContext,
+    base: Row,
+    draft_id: str,
+    expected_revision: int,
+    card_ids: Collection[str],
+    *,
+    older_confirmed: bool,
+) -> tuple[str, int]:
+    """Move the chosen cards into a draft of their own, so that the others keep waiting in
+    theirs. Returns the draft to publish: the same one when nothing would stay behind."""
+    draft = visible_draft(storage, scope, str(base["id"]), draft_id, lock=True)
+    rows = storage.draft_cards(draft_id)
+    chosen = [row for row in rows if str(row["card_id"]) in card_ids]
+    if len(chosen) == len(rows):
+        return draft_id, expected_revision
+    require_open(draft, expected_revision)
+    if len(chosen) != len(set(card_ids)):
+        raise validation_failed(
+            [FieldError("card_ids", "unknown", "Choose cards of this draft")],
+            code="knowledge_card_invalid",
+        )
+    if published_whole(base, draft, rows):
+        raise conflict("This draft is published as a whole", "knowledge_draft_whole")
+    check_batch(storage, draft_id, chosen, older_confirmed=older_confirmed)
+    part = storage.insert_draft(
+        {
+            "base_id": base["id"],
+            "account_id": draft["account_id"],
+            "author": draft["author"],
+            "arrived_via": draft["arrived_via"],
+            "idempotency_key": None,
+            "proposals_jsonb": draft["proposals_jsonb"],
+        }
+    )
+    store_cards(storage, part, [{field: row[field] for field in _DRAFTED} for row in chosen])
+    storage.delete_draft_cards(draft_id, {str(row["card_id"]) for row in chosen})
+    storage.update_draft(draft_id, {"revision": int(draft["revision"]) + 1})
+    return part, 1
+
+
 def publish(
     session: StorageSession,
     scope: ScopeContext,
@@ -575,13 +627,25 @@ def publish(
     expected_revision: int,
     *,
     older_confirmed: bool = False,
+    card_ids: Collection[str] | None = None,
 ) -> Publication:
     """Publish exactly the revision that was reviewed. Repeating it changes nothing.
+    With ``card_ids`` only these cards of it: the others stay in the draft.
     ``older_confirmed`` says that a person agreed to replace cards that were published after
     the file with the draft's data was made. An assistant cannot say so for them."""
     older_confirmed = older_confirmed and not is_token_scoped_principal(scope)
     with session() as storage:
         base, _allowed = open_base(storage, scope, base_id, Action.ACCEPT, lock=True)
+        if card_ids is not None:
+            draft_id, expected_revision = _take_out(
+                storage,
+                scope,
+                base,
+                draft_id,
+                expected_revision,
+                card_ids,
+                older_confirmed=older_confirmed,
+            )
         return _publish_draft(
             storage, scope, base, draft_id, expected_revision, older_confirmed=older_confirmed
         )

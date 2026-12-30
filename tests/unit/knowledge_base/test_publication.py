@@ -145,7 +145,7 @@ def test_saving_adds_cards_and_removing_is_separate(world: World, base: str) -> 
     view = drafts.get_draft(world.session, OPERATOR, base, draft.draft_id)
     assert [card["content"]["title"] for card in view["cards"]] == ["A", "B2"]
     drafts.remove_from_draft(
-        world.session, OPERATOR, base, draft.draft_id, view["cards"][0]["card_id"]
+        world.session, OPERATOR, base, draft.draft_id, [view["cards"][0]["card_id"]]
     )
     view = drafts.get_draft(world.session, OPERATOR, base, draft.draft_id)
     assert [card["card_key"] for card in view["cards"]] == ["b"]
@@ -160,6 +160,78 @@ def test_a_batch_is_published_whole_or_not_at_all(world: World, base: str) -> No
         publication.publish(world.session, ADMIN, base, draft.draft_id, 1)
     assert [error["path"] for error in refused.value.payload["errors"]] == ["cards[bad].title"]
     assert world.storage.t["cards"] == {}
+
+
+def _three(world: World, base: str, **more) -> tuple[str, list[str]]:
+    cards = [_card(key.upper(), card_key=key) for key in ("a", "b", "c")]
+    saved = draft_saving.save_draft(world.session, OPERATOR, base, cards, **more)
+    return saved.draft_id, [card["card_id"] for card in saved.cards]
+
+
+def test_chosen_cards_are_published_and_the_others_keep_waiting(world: World, base: str) -> None:
+    draft_id, (first, second, third) = _three(world, base)
+    done = publication.publish(world.session, ADMIN, base, draft_id, 1, card_ids=[first, third])
+    assert {card["card_id"]: card["change"] for card in done.cards} == {first: "new", third: "new"}
+    assert set(world.storage.t["cards"]) == {first, third}
+
+    left = drafts.get_draft(world.session, OPERATOR, base, draft_id)
+    assert [card["card_id"] for card in left["cards"]] == [second]
+    assert (left["revision"], left["status"]) == (2, "open")
+    # The part that was published is nobody's unfinished work, and is still the author's.
+    assert [row["id"] for row in drafts.list_drafts(world.session, ADMIN, base)] == [draft_id]
+    assert world.storage.revision(first, 1)["author"] == "oleg"
+    assert world.storage.revision(first, 1)["published_by"] == "anna"
+
+    publication.publish(world.session, ADMIN, base, draft_id, 2, card_ids=[second])
+    assert drafts.list_drafts(world.session, ADMIN, base) == []
+    assert set(world.storage.t["cards"]) == {first, second, third}
+
+
+def test_chosen_cards_of_another_version_are_refused(world: World, base: str) -> None:
+    draft_id, (first, _second, _third) = _three(world, base)
+    draft_saving.save_draft(
+        world.session,
+        OPERATOR,
+        base,
+        [_card("D", card_key="d")],
+        draft_id=draft_id,
+        expected_revision=1,
+    )
+    with pytest.raises(ServiceConflictError) as refused:
+        publication.publish(world.session, ADMIN, base, draft_id, 1, card_ids=[first])
+    assert refused.value.payload["code"] == "knowledge_draft_changed"
+    stranger = "00000000-0000-4000-8000-000000000001"
+    with pytest.raises(ServiceValidationError):
+        publication.publish(world.session, ADMIN, base, draft_id, 2, card_ids=[first, stranger])
+    with pytest.raises(ServiceForbiddenError):
+        publication.publish(world.session, OPERATOR, base, draft_id, 2, card_ids=[first])
+    assert world.storage.t["cards"] == {}
+
+
+def test_a_chosen_card_does_not_link_to_one_left_behind(world: World, base: str) -> None:
+    draft_id, (first, second, _third) = _three(world, base)
+    linked = _card("A", card_key="a", relations=[{"kind": "related", "card_id": second}])
+    draft_saving.save_draft(
+        world.session, OPERATOR, base, [linked], draft_id=draft_id, expected_revision=1
+    )
+    with pytest.raises(ServiceValidationError) as refused:
+        publication.publish(world.session, ADMIN, base, draft_id, 2, card_ids=[first])
+    assert [error["code"] for error in refused.value.payload["errors"]] == ["not_published"]
+    # Nothing moved: the draft is as it was.
+    left = drafts.get_draft(world.session, ADMIN, base, draft_id)
+    assert (left["revision"], left["card_count"]) == (2, 3)
+    publication.publish(world.session, ADMIN, base, draft_id, 2, card_ids=[first, second])
+    assert set(world.storage.t["cards"]) == {first, second}
+
+
+def test_a_draft_is_discarded_with_its_last_card(world: World, base: str) -> None:
+    draft_id, (first, second, third) = _three(world, base)
+    remove = lambda cards: drafts.remove_from_draft(  # noqa: E731
+        world.session, OPERATOR, base, draft_id, cards
+    )
+    assert remove([first, second])["status"] == "open"
+    assert remove([third])["status"] == "discarded"
+    assert drafts.list_drafts(world.session, OPERATOR, base) == []
 
 
 def test_a_failure_in_the_middle_leaves_nothing_behind(world: World, base: str) -> None:

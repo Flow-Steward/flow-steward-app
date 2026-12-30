@@ -397,7 +397,7 @@ KNOWLEDGE_ROUTES = [
     ("POST", DRAFT_PATH, "knowledge.draft"),
     ("POST", f"{DRAFT_PATH}/submit", "knowledge.draft"),
     ("POST", f"{DRAFT_PATH}/discard", "knowledge.draft"),
-    ("POST", f"{DRAFT_PATH}/remove-card", "knowledge.draft"),
+    ("POST", f"{DRAFT_PATH}/remove-cards", "knowledge.draft"),
     ("POST", f"{DRAFT_PATH}/return", "knowledge.publish"),
     ("POST", f"{DRAFT_PATH}/publish", "knowledge.publish"),
     ("POST", f"{BASE_PATH}/publish", "knowledge.publish"),

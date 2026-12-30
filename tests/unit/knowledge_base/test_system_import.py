@@ -449,8 +449,21 @@ def test_a_description_is_published_as_a_whole(world: World, base: str) -> None:
     assert draft["cards"][0]["content"]["standard"]["name"] == "Entity"
 
     with pytest.raises(ServiceConflictError) as refused:
-        drafts.remove_from_draft(world.session, ADMIN, base, draft_id, draft["cards"][0]["card_id"])
+        drafts.remove_from_draft(
+            world.session, ADMIN, base, draft_id, [draft["cards"][0]["card_id"]]
+        )
     assert refused.value.payload["code"] == "knowledge_description_whole"
+    with pytest.raises(ServiceConflictError) as refused:
+        publication.publish(
+            world.session,
+            ADMIN,
+            base,
+            draft_id,
+            draft["revision"],
+            card_ids=[draft["cards"][0]["card_id"]],
+        )
+    assert refused.value.payload["code"] == "knowledge_draft_whole"
+    assert (draft["can_publish_part"], draft["can_remove_cards"]) == (False, False)
 
 
 def test_a_described_card_is_checked_when_it_is_saved_and_published(

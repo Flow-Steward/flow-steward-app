@@ -32,6 +32,7 @@ from core.application.knowledge_base import (
     types,
     workflow_access,
 )
+from core.application.knowledge_base.draft_saving import MAX_CARDS_PER_DRAFT
 from core.application.knowledge_base.postgres import postgres_session
 from core.application.knowledge_base.schema import FIELD_PREFIX
 from core.application.knowledge_base.search import DEFAULT_RESULTS, search
@@ -128,6 +129,8 @@ class PublishRequest(_Body):
     expected_revision: int
     #: A person says that a file older than the published cards is right.
     older_confirmed: bool = False
+    #: Only these cards; the others stay in the draft. Without it, all of them.
+    card_ids: list[str] | None = Field(default=None, min_length=1, max_length=MAX_CARDS_PER_DRAFT)
 
 
 class ReturnRequest(DraftRevisionRequest):
@@ -139,8 +142,8 @@ class DecisionRequest(DraftRevisionRequest):
     replace_with: str = Field(default="", max_length=200)
 
 
-class RemoveCardRequest(DraftRevisionRequest):
-    card_id: str
+class RemoveCardsRequest(DraftRevisionRequest):
+    card_ids: list[str] = Field(min_length=1, max_length=MAX_CARDS_PER_DRAFT)
 
 
 class ComputedLinksRequest(_Body):
@@ -644,14 +647,14 @@ def create_api_knowledge_base_router(
             expected_revision=body.expected_revision,
         )
 
-    @router.post(_DRAFT + "/remove-card")
-    async def remove_card(request: Request, base_id: str, draft_id: str, body: RemoveCardRequest):
+    @router.post(_DRAFT + "/remove-cards")
+    async def remove_cards(request: Request, base_id: str, draft_id: str, body: RemoveCardsRequest):
         return await answer(
             request,
             drafts.remove_from_draft,
             base_id,
             draft_id,
-            body.card_id,
+            body.card_ids,
             expected_revision=body.expected_revision,
         )
 
@@ -706,6 +709,7 @@ def create_api_knowledge_base_router(
                     draft_id,
                     body.expected_revision,
                     older_confirmed=body.older_confirmed,
+                    card_ids=body.card_ids,
                 )
             ),
         )

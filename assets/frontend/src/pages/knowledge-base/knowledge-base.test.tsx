@@ -119,7 +119,9 @@ describe("company knowledge", () => {
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/knowledge/b1/drafts/d1"));
     expect(sent("DELETE", "/unanswered/q1")).toHaveLength(0);
-    await user.click(await screen.findByRole("button", { name: "Publish" }));
+    // The form the draft was made in has a button of the same name.
+    await screen.findByText("Draft by rasa");
+    await user.click(screen.getByRole("button", { name: "Publish" }));
     await waitFor(() => expect(sent("DELETE", "/unanswered/q1")).toHaveLength(1));
   });
 

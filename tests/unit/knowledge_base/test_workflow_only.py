@@ -223,7 +223,8 @@ def test_a_draft_of_the_workflow_is_published_or_discarded_as_it_is(source: Sour
     first = draft["cards"][0]["card_id"]
     _refused(save_draft, session, ADMIN, base, [{"card_id": first, **MINE}], **where)
     _refused(publish_cards, session, ADMIN, base, [{"card_id": first, **MINE}], **where)
-    _refused(remove_from_draft, session, ADMIN, base, saved, first)
+    _refused(remove_from_draft, session, ADMIN, base, saved, [first])
+    assert (draft["can_publish_part"], draft["can_remove_cards"]) == (False, False)
     _refused(submit_draft, session, ADMIN, base, saved)
     _refused(return_draft, session, ADMIN, base, saved, comment="Again")
 

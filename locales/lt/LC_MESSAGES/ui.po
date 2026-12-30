@@ -33492,8 +33492,17 @@ msgstr "Grąžinti"
 msgid "react.knowledge.bring_back_name"
 msgstr "Grąžinti „{name}“"
 
+msgid "react.knowledge.bulk_discard"
+msgstr "Atmesti pasirinktus"
+
 msgid "react.knowledge.bulk_dismiss"
 msgstr "Atmesti pasirinktus"
+
+msgid "react.knowledge.bulk_publish"
+msgstr "Skelbti pasirinktus"
+
+msgid "react.knowledge.bulk_remove"
+msgstr "Pašalinti iš juodraščio"
 
 msgid "react.knowledge.cancel"
 msgstr "Atšaukti"
@@ -33774,6 +33783,12 @@ msgstr "Šio juodraščio tekstas bus prarastas. Paskelbtos kortelės nesikeis."
 msgid "react.knowledge.discard_question"
 msgstr "Atmesti šį juodraštį?"
 
+msgid "react.knowledge.discard_selected_consequence"
+msgstr "Tai, kas parašyta šiuose juodraščiuose, bus prarasta. Paskelbtos kortelės nesikeis."
+
+msgid "react.knowledge.discard_selected_question"
+msgstr "Atmesti pasirinktus juodraščius ({count})?"
+
 msgid "react.knowledge.discarding"
 msgstr "Atmetama…"
 
@@ -33897,6 +33912,9 @@ msgstr "Kas nors pakeitė šį juodraštį po to, kai jį peržiūrėjote, todė
 msgid "react.knowledge.error_draft_unseen"
 msgstr "Šis puslapis nežino, kurią juodraščio versiją matėte, todėl nieko nepridėta."
 
+msgid "react.knowledge.error_draft_whole"
+msgstr "Šis juodraštis skelbiamas visas."
+
 msgid "react.knowledge.error_file"
 msgstr "Šio dokumento nebėra."
 
@@ -33959,6 +33977,9 @@ msgstr "Kol redagavote, kažkas pakeitė šią ryšio rūšį. Įkelkite puslap�
 
 msgid "react.knowledge.error_kind_in_use"
 msgstr "Šios rūšies ryšių turi kortelės arba senesnės jų versijos, todėl ji lieka. Galite jos nebesiūlyti naujiems ryšiams."
+
+msgid "react.knowledge.error_linked_unpublished"
+msgstr "Niekas nepaskelbta: kortelė susieta su kita kortele, kuri nepaskelbta. Skelbkite abi kartu arba pašalinkite sąsają."
 
 msgid "react.knowledge.error_links"
 msgstr "Šiuos ryšius jau kažkas ištrynė arba pakeitė. Įkelkite puslapį iš naujo."
@@ -34968,6 +34989,12 @@ msgstr "Paskelbti vėl"
 msgid "react.knowledge.publish_all"
 msgstr "Paskelbti korteles ({count})"
 
+msgid "react.knowledge.publish_cards_consequence"
+msgstr "Visi, kas gali skaityti šią žinių bazę, iš karto jas matys."
+
+msgid "react.knowledge.publish_cards_question"
+msgstr "Skelbti pasirinktas korteles ({count})?"
+
 msgid "react.knowledge.publish_older"
 msgstr "Paskelbti senesnius duomenis"
 
@@ -34977,8 +35004,8 @@ msgstr "Failo data – {date}. Vėliau pakeistų kortelių: {count}. Jos gaus fa
 msgid "react.knowledge.publish_older_question"
 msgstr "Ar senesnis failas teisingas?"
 
-msgid "react.knowledge.publish_selected"
-msgstr "Paskelbti pasirinktus ({count})"
+msgid "react.knowledge.publish_part_consequence"
+msgstr "Visi, kas gali skaityti šią žinių bazę, iš karto jas matys. Kitos kortelės lieka juodraštyje."
 
 msgid "react.knowledge.publish_selected_consequence"
 msgstr "Visi, kas gali skaityti šias žinių bazes, iškart matys naują tekstą."
@@ -35043,11 +35070,14 @@ msgstr "Pašalinti"
 msgid "react.knowledge.remove_branch"
 msgstr "Bus pašalinta kategorija ir jos subkategorijos (iš viso {count})."
 
+msgid "react.knowledge.remove_cards_consequence"
+msgstr "Tai, kas jose čia parašyta, bus prarasta. Paskelbtos kortelės nesikeis."
+
+msgid "react.knowledge.remove_cards_question"
+msgstr "Pašalinti pasirinktas korteles iš juodraščio ({count})?"
+
 msgid "react.knowledge.remove_field"
 msgstr "Pašalinti lauką"
-
-msgid "react.knowledge.remove_from_draft"
-msgstr "Pašalinti „{name}“ iš juodraščio"
 
 msgid "react.knowledge.remove_legacy"
 msgstr "Nebepasiekiama. Pašalinti {name}"
@@ -35072,6 +35102,9 @@ msgstr "Pašalinti laukai"
 
 msgid "react.knowledge.removed_fields_helper"
 msgstr "Jų reikšmių niekas nemato, bet jos išsaugotos. Grąžinkite lauką ir reikšmės grįš."
+
+msgid "react.knowledge.removing"
+msgstr "Šalinama…"
 
 msgid "react.knowledge.rename_everywhere_hint"
 msgstr "Pavadinimas pakeičiamas visose dabartinėse jį naudojančiose kortelėse ir juodraščiuose. Ankstesnėse versijose lieka senas pavadinimas."
@@ -35369,6 +35402,9 @@ msgstr "Jūsų svetainė, programėlė ar CRM gali ieškoti pasirinktose žinių
 
 msgid "react.knowledge.size"
 msgstr "Dydis"
+
+msgid "react.knowledge.some_not_discarded"
+msgstr "Kai kurie juodraščiai neatmesti"
 
 msgid "react.knowledge.some_not_published"
 msgstr "Kai kurie juodraščiai nepaskelbti"

@@ -192,7 +192,7 @@ def test_a_draft_without_cards_does_not_hold_its_file(prices: Source) -> None:
     saved = prices.load("march")
     session, storage = prices.world.session, prices.world.storage
     [row] = storage.draft_cards(saved["draft_id"])
-    done = remove_from_draft(session, ADMIN, prices.base, saved["draft_id"], row["card_id"])
+    done = remove_from_draft(session, ADMIN, prices.base, saved["draft_id"], [row["card_id"]])
     assert done["status"] == "discarded"
 
     files = {"f": [{"path": "prices.xlsx", "body": "march"}]}

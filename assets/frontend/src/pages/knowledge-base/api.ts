@@ -491,6 +491,9 @@ export type FileBatch = {
 };
 export type Draft = Omit<DraftSummary, "first_title" | "gone_count"> & {
   can_publish: boolean;
+  /** Some of its cards, while the others stay in the draft. */
+  can_publish_part?: boolean;
+  can_remove_cards?: boolean;
   counts: Record<DraftCard["change"], number>;
   /** One page of the draft; the cards that need attention come first. */
   cards: DraftCard[];
@@ -752,10 +755,11 @@ export const discardDraft = (baseId: string, draftId: string, revision: number) 
   send<unknown>("POST", `${ofDraft(baseId, draftId)}/discard`, { expected_revision: revision });
 export const returnDraft = (baseId: string, draftId: string, revision: number, comment: string) =>
   send<unknown>("POST", `${ofDraft(baseId, draftId)}/return`, { expected_revision: revision, comment });
-export const removeDraftCard = (baseId: string, draftId: string, revision: number, cardId: string) =>
-  send<{ status: string }>("POST", `${ofDraft(baseId, draftId)}/remove-card`, { expected_revision: revision, card_id: cardId });
+export const removeDraftCards = (baseId: string, draftId: string, revision: number, cardIds: string[]) =>
+  send<{ status: string }>("POST", `${ofDraft(baseId, draftId)}/remove-cards`, { expected_revision: revision, card_ids: cardIds });
 /** Confirms the proposed kind, or gives its links the one named instead. */
 export const decideProposedKind = (baseId: string, draftId: string, revision: number, kind: string, replaceWith: string) =>
   send<unknown>("POST", `${ofDraft(baseId, draftId)}/relation-kinds/${encodeURIComponent(kind)}`, { expected_revision: revision, replace_with: replaceWith });
-export const publishDraft = (baseId: string, draftId: string, revision: number, olderConfirmed = false) =>
-  send<Publication>("POST", `${ofDraft(baseId, draftId)}/publish`, { expected_revision: revision, ...(olderConfirmed ? { older_confirmed: true } : {}) });
+/** With `cardIds` only these cards; the others stay in the draft. */
+export const publishDraft = (baseId: string, draftId: string, revision: number, olderConfirmed = false, cardIds?: string[]) =>
+  send<Publication>("POST", `${ofDraft(baseId, draftId)}/publish`, { expected_revision: revision, ...(olderConfirmed ? { older_confirmed: true } : {}), ...(cardIds ? { card_ids: cardIds } : {}) });

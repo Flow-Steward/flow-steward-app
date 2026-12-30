@@ -162,3 +162,39 @@ def test_what_a_draft_knows_about_its_file_goes_with_it(database, base) -> None:
         database.session, OPERATOR, base, answer["draft_id"], expected_revision=answer["revision"]
     )
     assert database.query(count, (answer["draft_id"],)) == [(0,)]
+
+
+def test_chosen_cards_of_a_file_are_published_and_the_rest_waits(database, base) -> None:
+    first = load(database, base, body([line(1, 1), line(2, 2), line(3, 3)]))
+    publication.publish(database.session, ADMIN, base, first["draft_id"], first["revision"])
+    old = load(
+        database, base, body([line(1, 10), line(2, 20), line(3, 30)], exported_on="2020-01-01")
+    )
+    draft_id = old["draft_id"]
+    view = drafts.get_draft(database.session, ADMIN, base, draft_id)
+    assert view["can_publish_part"] and view["batch"]["older_cards"] == 3
+    chosen = [card["card_id"] for card in view["cards"] if card["content"]["title"] != "Product 2"]
+    part = {"card_ids": chosen}
+    with pytest.raises(ServiceConflictError) as refused:
+        publication.publish(database.session, ADMIN, base, draft_id, old["revision"], **part)
+    assert refused.value.payload["code"] == "knowledge_batch_older"
+    assert refused.value.payload["cards"] == 2
+    publication.publish(
+        database.session, ADMIN, base, draft_id, old["revision"], older_confirmed=True, **part
+    )
+    assert prices(database, base) == {"000001": 10, "000002": 2, "000003": 30}
+
+    left = drafts.get_draft(database.session, ADMIN, base, draft_id)
+    assert [card["content"]["title"] for card in left["cards"]] == ["Product 2"]
+    # The file is still known, with its date, for the card that waits.
+    assert (left["batch"]["exported_on"], left["batch"]["older_cards"]) == ("2020-01-01", 1)
+    done = drafts.remove_from_draft(
+        database.session,
+        ADMIN,
+        base,
+        draft_id,
+        [left["cards"][0]["card_id"]],
+        expected_revision=left["revision"],
+    )
+    assert done["status"] == "discarded"
+    assert drafts.list_drafts(database.session, ADMIN, base) == []

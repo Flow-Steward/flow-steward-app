@@ -4,7 +4,7 @@ import { Plus } from "lucide-react";
 import { Link, useParams } from "react-router";
 
 import { AI_AGENTS_PATH } from "@/components/layout/agent-expiry-banner";
-import { DsAlert, DsBadge, DsPageHeader, DsTable, PageContainer, type DsTableColumn } from "@/components/shared/design-system";
+import { DsAlert, DsBadge, DsPageHeader, PageContainer, type DsTableColumn } from "@/components/shared/design-system";
 import { PageLoadingState } from "@/components/shared/page-loading-state";
 import { Button } from "@/components/ui/button";
 import { usePermissions } from "@/lib/auth/permissions";
@@ -16,10 +16,10 @@ import { fetchBase, fetchBases, fetchDrafts, takesCards, type DraftSummary, type
 import { BaseActions } from "@/pages/knowledge-base/base-actions";
 import { CardTable, WithdrawnCards } from "@/pages/knowledge-base/card-table";
 import { audienceLabel, baseKindLabel, basePath, cardPath, draftAuthor, draftPath, errorText, filesPath, importPath, placeLabel, typesPath } from "@/pages/knowledge-base/labels";
+import { DraftsTable } from "@/pages/knowledge-base/drafts-table";
 import { LoadRequest } from "@/pages/knowledge-base/load-request";
 import { LinkedCondition } from "@/pages/knowledge-base/linked-cards";
 import { useLinkedTo } from "@/pages/knowledge-base/linked-to";
-import { useTableRows } from "@/pages/knowledge-base/table-rows";
 import { KnowledgeSearch } from "@/pages/knowledge-base/search";
 
 import "@/pages/knowledge-base/knowledge-base.css";
@@ -47,12 +47,11 @@ function SystemSummary({ base, system, writable }: Readonly<{ base: KnowledgeBas
   );
 }
 
-function Drafts({ baseId, drafts, everybody }: Readonly<{ baseId: string; drafts: DraftSummary[]; everybody: boolean }>) {
+function Drafts({ baseId, drafts, everybody, publishable }: Readonly<{ baseId: string; drafts: DraftSummary[]; everybody: boolean; publishable: boolean }>) {
   const { t } = useI18n();
   const timezone = useUserTimezone();
   const username = useAuth().session?.user?.username ?? "";
   const title = everybody ? t("react.knowledge.drafts", "Drafts") : t("react.knowledge.my_drafts", "Your drafts");
-  const paged = useTableRows(drafts, baseId);
   const columns: DsTableColumn<DraftSummary>[] = [
     {
       key: "title",
@@ -64,13 +63,7 @@ function Drafts({ baseId, drafts, everybody }: Readonly<{ baseId: string; drafts
     { key: "status", header: t("react.knowledge.status", "Status"), cell: (draft) => <DraftStatus own={draft.author === username} status={draft.status} /> },
     { key: "updated", header: t("react.knowledge.updated", "Updated"), cell: (draft) => formatUserDateTime(draft.updated_at, timezone) },
   ];
-  return (
-    <article className="fs-card fs-table-card fs-knowledge-table fs-knowledge-data">
-      <header className="fs-card-header"><h2 className="fs-card-title">{title}</h2></header>
-      <DsTable ariaLabel={title} columns={columns} rowKey={(draft) => draft.id} rows={paged.items} />
-      {paged.footerWhenLong}
-    </article>
-  );
+  return <DraftsTable className="fs-knowledge-data" columns={columns} criteria={baseId} drafts={drafts} publishable={publishable} title={title} />;
 }
 
 export function DraftStatus({ own, status }: Readonly<{ own: boolean; status: DraftSummary["status"] }>) {
@@ -157,7 +150,7 @@ export function KnowledgeBasePage() {
           {t("react.knowledge.place_missing_detail", "The cards are kept. Open the settings and choose what the knowledge base belongs to now.")}
         </DsAlert>
       ) : null}
-      {drafts.data?.drafts.length ? <Drafts baseId={baseId} drafts={drafts.data.drafts} everybody={manager} /> : null}
+      {drafts.data?.drafts.length ? <Drafts baseId={baseId} drafts={drafts.data.drafts} everybody={manager} publishable={permissions.has("knowledge.publish")} /> : null}
       {active && !base.card_count && writable && !base.system ? (
         <LoadRequest
           detail={t("react.knowledge.first_hour_detail", "Attach your price list, contracts or rules to ChatGPT or Claude connected to Flow Steward, and send this request. The cards arrive here as a draft for you to check.")}

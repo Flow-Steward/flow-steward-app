@@ -406,7 +406,12 @@ fields, so that an agent takes the value and not a similar passage.
   publication has replaced that revision, publishing the row is a conflict. Otherwise an
   older draft would silently undo a newer publication.
 - Saving to an existing draft adds or changes the named cards. Dropping a row from the
-  draft is a separate action.
+  draft is a separate action, for one card or several at once. A draft that says nothing any
+  more is discarded with its last card.
+- A person may publish some cards of a draft. They move into a draft of their own, which is
+  published in the same transaction, and the others wait in theirs. A card that links to one
+  left behind is refused like any link to an unpublished card. What belongs together is not
+  split: the state of a source that a workflow left, and the description of a system.
 - One rule holds for every correction, whether it comes from an assistant, a file, a workflow
   or a system description: a part of the card that is **absent** stays as it is, in the draft
   when the card is already there and as published otherwise. A part that is sent **empty**
@@ -434,8 +439,9 @@ fields, so that an agent takes the value and not a similar passage.
   published revision a card names, and that the type of a revision is of the same base, are
   not enforced there, because both sides are written and deleted in turn. Tests of
   publication, restoring, type deletion and history cleanup check them.
-- An import batch is one draft and is published as a whole or not at all. Rows with errors
-  are corrected or removed from the batch first.
+- An import batch is one draft, and nothing of it is published while rows have errors: they
+  are corrected or removed from the batch first. After that a person publishes it as a whole
+  or chooses cards; no card is left out without that choice.
 - `content_hash` decides whether a card changed. `embedding_input_hash` decides
   whether a vector must be recomputed.
 
