@@ -392,7 +392,7 @@ def create_api_knowledge_base_router(
 
     @router.delete(_BASE)
     async def delete_base(request: Request, base_id: str):
-        return await answer(request, removal.delete_base, base_id)
+        return await answer(request, removal.trash_base, base_id)
 
     @router.post(_BASE + "/archive")
     async def archive_base(request: Request, base_id: str, body: ArchiveRequest):
@@ -526,13 +526,13 @@ def create_api_knowledge_base_router(
         return await answer(request, publication.restore, base_id, card_id, body.revision)
 
     @router.delete(_CARD)
-    async def erase_card(
+    async def delete_card(
         request: Request, base_id: str, card_id: str, revision: int, with_files: bool = False
     ):
-        """``revision`` is the last one the person saw."""
+        """To the trash. ``revision`` is the last one the person saw."""
         return await answer(
             request,
-            removal.erase_card,
+            removal.trash_card,
             base_id,
             card_id,
             with_files=with_files,

@@ -291,7 +291,7 @@ export function errorText(error: unknown, t: Translate): string {
     case "knowledge_type_changed":
       return t("react.knowledge.error_type_changed", "Someone changed this type while you were editing. Reload the page and make your change again.");
     case "knowledge_type_in_use":
-      return t("react.knowledge.error_type_in_use", "Cards still have this type. Give them another type first. They may be unpublished or wait in a draft.");
+      return t("react.knowledge.error_type_in_use", "Cards still have this type. Give them another type first. They may be unpublished, wait in a draft or be in Trash.");
     case "knowledge_relation_kind_not_found":
       return t("react.knowledge.error_kind", "This kind of link does not exist.");
     case "knowledge_relation_kind_changed":

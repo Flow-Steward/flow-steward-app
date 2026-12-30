@@ -14166,6 +14166,18 @@ msgstr ""
 msgid "react.trash.items_land_here_when_they_are_deleted"
 msgstr ""
 
+msgid "react.trash.knowledge_base"
+msgstr ""
+
+msgid "react.trash.knowledge_bases"
+msgstr ""
+
+msgid "react.trash.knowledge_card"
+msgstr ""
+
+msgid "react.trash.knowledge_cards"
+msgstr ""
+
 msgid "react.trash.items_purged_feedback"
 msgstr ""
 
@@ -32209,31 +32221,13 @@ msgstr ""
 msgid "react.knowledge.delete_backups"
 msgstr ""
 
-msgid "react.knowledge.delete_base"
-msgstr ""
-
-msgid "react.knowledge.delete_base_consequence"
-msgstr ""
-
 msgid "react.knowledge.delete_base_question"
-msgstr ""
-
-msgid "react.knowledge.delete_card"
-msgstr ""
-
-msgid "react.knowledge.delete_card_consequence"
-msgstr ""
-
-msgid "react.knowledge.delete_card_files"
 msgstr ""
 
 msgid "react.knowledge.delete_card_question"
 msgstr ""
 
 msgid "react.knowledge.delete_card_shared"
-msgstr ""
-
-msgid "react.knowledge.delete_card_source"
 msgstr ""
 
 msgid "react.knowledge.delete_category"
@@ -33142,6 +33136,9 @@ msgstr ""
 msgid "react.knowledge.more"
 msgstr ""
 
+msgid "react.knowledge.move_to_trash"
+msgstr ""
+
 msgid "react.knowledge.my_drafts"
 msgstr ""
 
@@ -34040,6 +34037,21 @@ msgid "react.knowledge.transfer_unassigned"
 msgstr ""
 
 msgid "react.knowledge.transferred"
+msgstr ""
+
+msgid "react.knowledge.trash_base_consequence"
+msgstr ""
+
+msgid "react.knowledge.trash_card_consequence"
+msgstr ""
+
+msgid "react.knowledge.trash_card_files"
+msgstr ""
+
+msgid "react.knowledge.trash_card_source"
+msgstr ""
+
+msgid "react.knowledge.trash_detail"
 msgstr ""
 
 msgid "react.knowledge.tree"

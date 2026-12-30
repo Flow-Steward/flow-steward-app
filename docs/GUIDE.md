@@ -1581,8 +1581,15 @@ card here, administrators and AI assistants included; everyone goes on reading, 
 reporting errors, and the page says when a workflow last checked the source. The dialog first
 counts the cards people changed: the next run brings the data of the source back into them. You
 keep the entity types, the taxonomies and access to the base, you publish or discard a draft that
-waits, and you can delete a card for good; delete its record in the source as well, or the next
-run makes the card again. Keep your own notes in another base and link them.
+waits, and you can delete a card. The workflow leaves it alone while it is in Trash; before you
+erase it there, delete its record in the source as well, or the next run makes the card again. Keep your own notes in another base and link them.
+
+**Archive, delete, erase.** **Archive** in the settings puts a base aside for as long as you
+like. **Delete** moves a base or a card to **Trash**: search, assistants, workflows and websites
+stop using it at once. An administrator can restore it there as it was, with its history,
+drafts and documents, or purge it, which erases it for good. What stays in Trash longer than
+**Trash (days)** in the retention settings is erased by itself. When you delete a card because of
+personal data, also tick its documents and then purge it in Trash.
 
 **On your website, in your app or CRM.** Under **Knowledge Base**, **API access** an
 administrator creates a key, says who sees the answers and chooses the bases it opens:
@@ -2961,7 +2968,7 @@ their own. How to make it depends on the storage chosen at installation:
 | Bundled SeaweedFS (`bundled`) | Docker volume `<project>_seaweedfs-data` | Copy the bucket to another disk or another S3 with the script below. |
 | Local folder (`local_fs`) | Docker volume `<project>_fs-compact-data`, folder `artifacts` | Copy the folder: `docker run --rm -v <project>_fs-compact-data:/data:ro -v /srv/backup/flow-steward-files:/backup rclone/rclone:1 sync /data/artifacts /backup/current --backup-dir "/backup/removed/$(date +%F)"` |
 
-Keep old versions and removed files for a limited time only. A card erased because
+Keep old versions and removed files for a limited time only. A card purged because
 of personal data, or a deleted document, is gone from Flow Steward at once, and stays
 in the copies until that time is over.
 

@@ -330,6 +330,7 @@
     "core/application/knowledge_base/context.py",
     "core/application/knowledge_base/draft_saving.py",
     "core/application/knowledge_base/drafts.py",
+    "core/application/knowledge_base/erasing.py",
     "core/application/knowledge_base/file_retention.py",
     "core/application/knowledge_base/file_sources.py",
     "core/application/knowledge_base/files.py",
@@ -361,6 +362,7 @@
     "core/application/knowledge_base/read_log.py",
     "core/application/knowledge_base/relation_kinds.py",
     "core/application/knowledge_base/relations.py",
+    "core/application/knowledge_base/removal.py",
     "core/application/knowledge_base/restricted_run.py",
     "core/application/knowledge_base/run_access.py",
     "core/application/knowledge_base/run_actions.py",
@@ -1513,6 +1515,10 @@
     },
     {
       "path": "db/migrations/20261229160000_knowledge_workflow_only.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261230120000_knowledge_trash.sql",
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {

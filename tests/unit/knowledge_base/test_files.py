@@ -12,10 +12,9 @@ from core.application.knowledge_base.draft_saving import save_draft
 from core.application.knowledge_base.drafts import get_draft
 from core.application.knowledge_base.publication import publish, publish_cards
 from core.application.knowledge_base.queries import card_history, get_card, list_records
-from core.application.knowledge_base.removal import erase_card
 from core.application.knowledge_base.workflow_access import save_settings
 from core.application.management.errors import ServiceError
-from tests.unit.knowledge_base.knowledge_world import World, person
+from tests.unit.knowledge_base.knowledge_world import World, erase_card, person
 
 ADMIN, OLEG, OLGA, VERA = person("anna"), person("oleg"), person("olga"), person("vera")
 DATASHEET = files.NewFile("gate-enamel.pdf", "application/pdf", b"%PDF-1.4 one")

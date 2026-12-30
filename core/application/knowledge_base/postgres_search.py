@@ -165,7 +165,7 @@ class SearchStorage(WordStorage):
               FROM knowledge_cards c
               LEFT JOIN knowledge_card_revisions r
                 ON r.card_id = c.id AND r.revision = c.last_revision
-             WHERE c.base_id = %s AND c.published_revision IS NULL
+             WHERE c.base_id = %s AND c.published_revision IS NULL AND c.deleted_at IS NULL
              ORDER BY lower(r.content_jsonb ->> 'title'), c.id LIMIT 500
             """,
             (base_id,),
@@ -379,8 +379,11 @@ class SearchStorage(WordStorage):
                  + (SELECT count(DISTINCT p.card_id) FROM knowledge_card_reports p
                     JOIN knowledge_cards c ON c.id = p.card_id
                     JOIN knowledge_bases b ON b.id = c.base_id AND b.status = 'active'
-                    WHERE c.account_id = %s AND p.resolved_at IS NULL)
-                 + (SELECT count(*) FROM knowledge_computed_sets WHERE account_id = %s AND status = 'waiting') AS review,
+                    WHERE c.account_id = %s AND c.deleted_at IS NULL AND p.resolved_at IS NULL)
+                 + (SELECT count(*) FROM knowledge_computed_sets s
+                    JOIN knowledge_bases b ON b.id = s.base_id AND b.deleted_at IS NULL
+                    JOIN knowledge_bases t ON t.id = s.to_base_id AND t.deleted_at IS NULL
+                    WHERE s.account_id = %s AND s.status = 'waiting') AS review,
                    (SELECT count(*) FROM knowledge_unanswered
                     WHERE account_id = %s AND last_asked_at > now() - make_interval(days => %s)) AS unanswered
             """,
@@ -451,7 +454,7 @@ class SearchStorage(WordStorage):
               FROM knowledge_card_reports p
               JOIN knowledge_cards c ON c.id = p.card_id
               JOIN knowledge_bases b ON b.id = c.base_id AND b.status = 'active'
-             WHERE c.account_id = %s AND p.resolved_at IS NULL
+             WHERE c.account_id = %s AND c.deleted_at IS NULL AND p.resolved_at IS NULL
              ORDER BY p.created_at LIMIT 200
             """,
             (account_id,),

@@ -21,14 +21,13 @@ from core.application.knowledge_base.feedback import review
 from core.application.knowledge_base.publication import publish_cards, unpublish
 from core.application.knowledge_base.queries import get_card, list_records
 from core.application.knowledge_base.relation_kinds import create_kind
-from core.application.knowledge_base.removal import erase_card
 from core.application.knowledge_base.search import search
 from core.application.knowledge_base.types import create_type
 from core.application.knowledge_base.workflow_access import change_workflow_access
 from core.application.orchestration import knowledge_base_step_runtime as runtime
 from core.application.registry.saved_query_contract import validate_saved_query_contract
 from tests.integration._knowledge_world import knowledge_database
-from tests.unit.knowledge_base.knowledge_world import ACCOUNT, person
+from tests.unit.knowledge_base.knowledge_world import ACCOUNT, erase_card, person
 from tests.unit.knowledge_base.test_computed_relations import OFF, SENT, Workshop, link
 
 pytestmark = pytest.mark.integration

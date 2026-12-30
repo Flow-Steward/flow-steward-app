@@ -54,6 +54,7 @@ _BASE_FROM = """
 _CARD_COLUMNS = """
     c.id::text, c.base_id::text, c.account_id::text, c.card_key, c.owner_user_id::text,
     c.last_revision, c.published_revision, c.created_at, c.created_by,
+    c.deleted_at, c.was_published, c.erase_files,
     COALESCE(NULLIF(u.display_name, ''), u.username, '') AS owner_name,
     b.name AS base_name, b.audience, b.status AS base_status, b.language,
     (SELECT r.content_jsonb ->> 'title' FROM knowledge_card_revisions r
@@ -235,15 +236,18 @@ class CatalogStorage:
             (account_id,),
         )
 
-    def base(self, account_id: str, base_id: str, *, lock: bool = False) -> Row | None:
+    def base(
+        self, account_id: str, base_id: str, *, lock: bool = False, trashed: bool = False
+    ) -> Row | None:
         if lock:
             self.cur.execute(
                 "SELECT 1 FROM knowledge_bases WHERE id = %s AND account_id = %s FOR UPDATE",
                 (base_id, account_id),
             )
         row = self._one(
-            f"SELECT {_BASE_COLUMNS}, b.taxonomy_jsonb, {_SHARED_GROUPS} {_BASE_FROM} WHERE b.id = %s AND b.account_id = %s",  # nosec B608
-            (base_id, account_id),
+            f"SELECT {_BASE_COLUMNS}, b.taxonomy_jsonb, {_SHARED_GROUPS} {_BASE_FROM} WHERE b.id = %s AND b.account_id = %s "  # nosec B608
+            "AND (b.deleted_at IS NOT NULL) = %s",
+            (base_id, account_id, trashed),
         )
         return _with_owner_role(row) if row else None
 
@@ -251,6 +255,7 @@ class CatalogStorage:
         rows = self._all(
             f"SELECT {_BASE_COLUMNS} {_BASE_FROM} "  # nosec B608
             "WHERE b.account_id = %s AND b.audience = ANY(%s) AND (%s OR b.status = 'active') "
+            "AND b.deleted_at IS NULL "
             "ORDER BY b.status, lower(b.name), b.id",
             (account_id, sorted(audiences), archived),
         )
@@ -276,6 +281,20 @@ class CatalogStorage:
 
     def delete_base(self, base_id: str) -> None:
         self.cur.execute("DELETE FROM knowledge_bases WHERE id = %s", (base_id,))
+
+    def trash_base(self, base_id: str, actor: str) -> None:
+        self.cur.execute(
+            "UPDATE knowledge_bases SET deleted_at = now(), deleted_by = %s, "
+            "restore_status = status, status = 'archived' WHERE id = %s",
+            (actor, base_id),
+        )
+
+    def untrash_base(self, base_id: str) -> None:
+        self.cur.execute(
+            "UPDATE knowledge_bases SET deleted_at = NULL, deleted_by = NULL, "
+            "status = restore_status, restore_status = NULL WHERE id = %s",
+            (base_id,),
+        )
 
     def user_id(self, username: str) -> str | None:
         row = self._one("SELECT id::text FROM users WHERE username = %s", (username,))
@@ -322,10 +341,11 @@ class CatalogStorage:
 
     # -- cards -------------------------------------------------------------------------
 
-    def card(self, base_id: str, card_id: str) -> Row | None:
+    def card(self, base_id: str, card_id: str, *, trashed: bool = False) -> Row | None:
         return self._one(
-            f"SELECT {_CARD_COLUMNS} {_CARD_FROM} WHERE c.base_id = %s AND c.id = %s",  # nosec B608
-            (base_id, card_id),
+            f"SELECT {_CARD_COLUMNS} {_CARD_FROM} WHERE c.base_id = %s AND c.id = %s "  # nosec B608
+            "AND (c.deleted_at IS NOT NULL) = %s",
+            (base_id, card_id, trashed),
         )
 
     def cards_by_id(self, account_id: str, card_ids: Collection[str]) -> dict[str, Row]:
@@ -363,7 +383,8 @@ class CatalogStorage:
                SET owner_user_id = COALESCE(EXCLUDED.owner_user_id, knowledge_cards.owner_user_id),
                    last_revision = EXCLUDED.last_revision,
                    published_revision = EXCLUDED.published_revision,
-                   updated_at = now()
+                   deleted_at = NULL, deleted_by = NULL, was_published = false,
+                   erase_files = false, updated_at = now()
             """,
             rows,
         )
@@ -391,6 +412,22 @@ class CatalogStorage:
 
     def delete_card(self, card_id: str) -> None:
         self.cur.execute("DELETE FROM knowledge_cards WHERE id = %s", (card_id,))
+
+    def trash_card(
+        self, card_id: str, actor: str, *, was_published: bool, erase_files: bool
+    ) -> None:
+        self.cur.execute(
+            "UPDATE knowledge_cards SET deleted_at = now(), deleted_by = %s, was_published = %s, "
+            "erase_files = %s, updated_at = now() WHERE id = %s",
+            (actor, was_published, erase_files, card_id),
+        )
+
+    def untrash_card(self, card_id: str) -> None:
+        self.cur.execute(
+            "UPDATE knowledge_cards SET deleted_at = NULL, deleted_by = NULL, "
+            "was_published = false, erase_files = false, updated_at = now() WHERE id = %s",
+            (card_id,),
+        )
 
     # -- revisions ---------------------------------------------------------------------
 

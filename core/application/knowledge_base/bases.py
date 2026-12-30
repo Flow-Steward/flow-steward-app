@@ -74,10 +74,15 @@ def open_base(
     action: Action,
     *,
     lock: bool = False,
+    trashed: bool = False,
 ) -> tuple[Row, AllowedScope]:
-    """The stored base, after checking that the caller may do ``action`` on it."""
+    """The stored base, after checking that the caller may do ``action`` on it. One in the
+    trash does not exist for anyone who does not ask for it with ``trashed``."""
     require_permission(scope, READ_PERMISSION)
-    row = storage.base(str(scope.account_id), base_id, lock=lock) if is_uuid(base_id) else None
+    account_id = str(scope.account_id)
+    row = (
+        storage.base(account_id, base_id, lock=lock, trashed=trashed) if is_uuid(base_id) else None
+    )
     allowed = authorize(scope, base_access(row) if row else None, action)
     assert row is not None  # authorize refuses a missing base
     return row, allowed

@@ -135,7 +135,7 @@ class FileStorage(RunStorage):
               FROM knowledge_file_uses u
               JOIN knowledge_cards c ON c.id = u.card_id
               JOIN knowledge_card_revisions r ON r.card_id = c.id AND r.revision = u.revision
-             WHERE u.file_id = %s
+             WHERE u.file_id = %s AND c.deleted_at IS NULL
                AND u.revision = COALESCE(c.published_revision, c.last_revision)
              ORDER BY c.id, u.version DESC
             """,

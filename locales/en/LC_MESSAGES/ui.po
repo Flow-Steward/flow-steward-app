@@ -15118,6 +15118,18 @@ msgstr "{type} “{label}” restored."
 msgid "react.trash.items_land_here_when_they_are_deleted"
 msgstr "Items land here when they are deleted."
 
+msgid "react.trash.knowledge_base"
+msgstr "Knowledge base"
+
+msgid "react.trash.knowledge_bases"
+msgstr "Knowledge bases"
+
+msgid "react.trash.knowledge_card"
+msgstr "Knowledge card"
+
+msgid "react.trash.knowledge_cards"
+msgstr "Knowledge cards"
+
 msgid "react.trash.items_purged_feedback"
 msgstr "{count} items purged."
 
@@ -33262,32 +33274,14 @@ msgstr "Delete"
 msgid "react.knowledge.delete_backups"
 msgstr "Backup files made before this still contain the text. When such a backup is restored, the text is erased again."
 
-msgid "react.knowledge.delete_base"
-msgstr "Delete knowledge base"
-
-msgid "react.knowledge.delete_base_consequence"
-msgstr "All its cards are erased (published: {count}), also the unpublished ones, with their history, drafts and documents. To keep the published cards, export them first."
-
 msgid "react.knowledge.delete_base_question"
 msgstr "Delete “{name}”?"
-
-msgid "react.knowledge.delete_card"
-msgstr "Delete card"
-
-msgid "react.knowledge.delete_card_consequence"
-msgstr "The card is erased with its whole history, also from drafts."
-
-msgid "react.knowledge.delete_card_files"
-msgstr "Delete its documents too, they can hold the same personal data: {names}"
 
 msgid "react.knowledge.delete_card_question"
 msgstr "Delete “{name}”?"
 
 msgid "react.knowledge.delete_card_shared"
 msgstr "These documents stay, because other cards need them: {names}"
-
-msgid "react.knowledge.delete_card_source"
-msgstr "Delete it in the system it comes from as well. While the record is there, the next run of the workflow makes the card again."
 
 msgid "react.knowledge.delete_category"
 msgstr "Delete category"
@@ -33575,7 +33569,7 @@ msgid "react.knowledge.error_type_does_not_fit"
 msgstr "Some values do not fit the fields of this type. Add the new type instead, or correct the cards."
 
 msgid "react.knowledge.error_type_in_use"
-msgstr "Cards still have this type. Give them another type first. They may be unpublished or wait in a draft."
+msgstr "Cards still have this type. Give them another type first. They may be unpublished, wait in a draft or be in Trash."
 
 msgid "react.knowledge.error_unknown"
 msgstr "Something went wrong. Try again."
@@ -34194,6 +34188,9 @@ msgstr "The other card is worth reading too."
 
 msgid "react.knowledge.more"
 msgstr "Validity and links"
+
+msgid "react.knowledge.move_to_trash"
+msgstr "Move to Trash"
 
 msgid "react.knowledge.my_drafts"
 msgstr "Your drafts"
@@ -35094,6 +35091,21 @@ msgstr "Nobody (cards without a responsible person)"
 
 msgid "react.knowledge.transferred"
 msgstr "Cards handed over: {count}."
+
+msgid "react.knowledge.trash_base_consequence"
+msgstr "It goes to Trash with everything in it (published cards: {count}). Search, ChatGPT, Claude, workflows and websites stop using it at once."
+
+msgid "react.knowledge.trash_card_consequence"
+msgstr "The card goes to Trash with its history. It disappears from search, from lists and from old links at once."
+
+msgid "react.knowledge.trash_card_files"
+msgstr "When it is erased, erase its documents too, they can hold the same personal data: {names}"
+
+msgid "react.knowledge.trash_card_source"
+msgstr "While it is in Trash, the workflow leaves it alone. Once it is erased, the next run makes the card again, unless its record is deleted in the source too."
+
+msgid "react.knowledge.trash_detail"
+msgstr "An administrator can restore it from Trash as it was, or erase it for good. What stays in Trash too long is erased by itself."
 
 msgid "react.knowledge.tree"
 msgstr "Tree"

@@ -458,11 +458,25 @@ S3-compatible storage with object versions turned on; an installation with bundl
 local folder needs its own copy job, which the guide describes.
 
 **Removal.** Unpublishing hides a card at once. Archiving a base stops all reads and
-keeps its content. Deleting a base, or erasing one card, removes content from every
-revision, draft, vector and relation, at once and without a trash
-stage. Deleting a base deletes its files. Erasing a card also asks about its original, which may
-hold the same personal data. Deletion is final; archiving is the reversible step. Metadata without content may remain for
-audit. Earlier database backups still contain the content. The person is told so, and
+keeps its content for as long as the administrator likes. Deleting a base or a card moves it
+to the Trash of Flow Steward (amended 2026-12-30; before, it was erased at once). For every
+reader, search, website and workflow it does not exist from that moment, while its history,
+drafts and files stay. The Trash lists a card with the name of its base; the cards of a deleted
+base return or go with it.
+
+- **Restore.** A base returns with the status it had. A card that was published is published
+  again as a new revision, without labels and links that no longer exist; an unpublished one
+  returns unpublished. A card published again under its key leaves the Trash with its history.
+- **Workflows.** A workflow that follows a source leaves a card in the Trash there, also when
+  its record changes, goes or returns. After a restore the next run brings it up to date.
+- **Erase.** An administrator erases from the Trash, and the cleanup erases what stayed longer
+  than the retention setting for the Trash. Both remove the content from every revision, draft,
+  vector and relation. A base takes its files along. When a card is deleted, the person is asked
+  whether its originals, which may hold the same personal data, go with it; they are erased with
+  the card unless another card needs them.
+
+Drafts, entity types, categories and single documents have no Trash stage. Metadata without
+content may remain for audit. Earlier database backups still contain the content. The person is told so, and
 recorded erasures, also those of single documents, are applied again after a restore. Deleting a project or workflow removes its
 selection of bases.
 

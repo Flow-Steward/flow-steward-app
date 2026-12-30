@@ -12,16 +12,15 @@ import pytest
 
 from core.application.extensions.artifact_dataset_plane_v2 import ArtifactDatasetPlane
 from core.application.extensions.artifact_storage import create_storage_adapter
-from core.application.knowledge_base import files
+from core.application.knowledge_base import files, removal
 from core.application.knowledge_base.bases import create_base
 from core.application.knowledge_base.draft_saving import save_draft
 from core.application.knowledge_base.publication import publish_cards
 from core.application.knowledge_base.queries import card_history, get_card
-from core.application.knowledge_base.removal import delete_base, erase_card
 from core.application.management.errors import ServiceError
 from core.application.tooling.ops import retention_knowledge
 from tests.integration._knowledge_world import ROOT, knowledge_database
-from tests.unit.knowledge_base.knowledge_world import ACCOUNT, person
+from tests.unit.knowledge_base.knowledge_world import ACCOUNT, erase_base, erase_card, person
 
 pytestmark = pytest.mark.integration
 
@@ -205,10 +204,41 @@ def test_nothing_is_left_of_an_erased_card_and_a_deleted_base(database, plane, b
     assert _clean(database, plane) == (0, (1, 0))
     assert len(_objects(database)) == 1
 
-    delete_base(database.session, ADMIN, base)
+    erase_base(database.session, ADMIN, base)
     database.query("UPDATE knowledge_file_objects SET created_at = now() - interval '2 hours'")
     _clean(database, plane)
     assert _objects(database) == []
+
+
+def test_the_cleanup_of_the_trash_takes_the_documents_that_were_asked_for(
+    database, plane, base
+) -> None:
+    ids = [_add(database, plane, base, b"%PDF-1.4 " + n.encode(), name=n)["file_id"] for n in "abc"]
+    own, shared, not_asked = ids
+    both = {**_card(own, "client"), "sources": [{"file_id": own}, {"file_id": shared}]}
+    cards = [both, _card(shared, "other"), _card(not_asked, "third")]
+    publish_cards(database.session, ADMIN, base, cards)
+    of_key = dict(database.query("SELECT card_key, id::text FROM knowledge_cards"))
+    removal.trash_card(database.session, ADMIN, base, of_key["client"], with_files=True)
+    removal.trash_card(database.session, ADMIN, base, of_key["third"])
+    # Until then all of them stay, for a restore.
+    assert _clean(database, plane) == (0, (0, 0))
+    database.query(
+        "UPDATE knowledge_cards SET deleted_at = now() - interval '31 days' "
+        "WHERE deleted_at IS NOT NULL"
+    )
+    with psycopg.connect(database.dsn) as conn, conn.cursor() as cur:
+        erased = retention_knowledge.erase_or_count_trashed_knowledge(
+            cur, cache={}, account_id=ACCOUNT, days=30, dry_run=False
+        )
+    assert erased == 2
+    left = {row[0] for row in database.query("SELECT id::text FROM knowledge_files")}
+    assert own not in left and shared in left
+    recorded = database.query(
+        "SELECT file_id::text FROM knowledge_erasures WHERE file_id IS NOT NULL AND base_id = %s",
+        (base,),
+    )
+    assert recorded == [(own,)]
 
 
 def test_an_erased_original_does_not_come_back_with_a_backup(database, plane, base) -> None:

@@ -15337,6 +15337,18 @@ msgstr "Įrašas „{label}“ ({type}) atkurtas."
 msgid "react.trash.items_land_here_when_they_are_deleted"
 msgstr "Ištrinti elementai patenka čia."
 
+msgid "react.trash.knowledge_base"
+msgstr "Žinių bazė"
+
+msgid "react.trash.knowledge_bases"
+msgstr "Žinių bazės"
+
+msgid "react.trash.knowledge_card"
+msgstr "Žinių kortelė"
+
+msgid "react.trash.knowledge_cards"
+msgstr "Žinių kortelės"
+
 msgid "react.trash.items_purged_feedback"
 msgstr "Visam laikui ištrintų įrašų: {count}."
 
@@ -33690,32 +33702,14 @@ msgstr "Ištrinti"
 msgid "react.knowledge.delete_backups"
 msgstr "Anksčiau padarytose atsarginėse kopijose tekstas lieka. Atkūrus tokią kopiją, jis vėl ištrinamas."
 
-msgid "react.knowledge.delete_base"
-msgstr "Ištrinti žinių bazę"
-
-msgid "react.knowledge.delete_base_consequence"
-msgstr "Visos kortelės ({count}), jų istorija ir juodraščiai ištrinami, taip pat ir iš vėliau atkuriamų atsarginių kopijų. Jei teksto dar reikės, pirmiausia jį eksportuokite."
-
 msgid "react.knowledge.delete_base_question"
 msgstr "Ištrinti „{name}“?"
-
-msgid "react.knowledge.delete_card"
-msgstr "Ištrinti kortelę"
-
-msgid "react.knowledge.delete_card_consequence"
-msgstr "Kortelė ir visa jos istorija ištrinama, taip pat ir iš vėliau atkuriamų atsarginių kopijų."
-
-msgid "react.knowledge.delete_card_files"
-msgstr "Ištrinti ir jos dokumentus, juose gali būti tų pačių asmens duomenų: {names}"
 
 msgid "react.knowledge.delete_card_question"
 msgstr "Ištrinti „{name}“?"
 
 msgid "react.knowledge.delete_card_shared"
 msgstr "Šie dokumentai lieka, nes jų reikia kitoms kortelėms: {names}"
-
-msgid "react.knowledge.delete_card_source"
-msgstr "Ištrinkite ją ir sistemoje, iš kurios ji ateina. Kol įrašas ten yra, kitas darbo eigos paleidimas kortelę sukurs iš naujo."
 
 msgid "react.knowledge.delete_category"
 msgstr "Ištrinti kategoriją"
@@ -34003,7 +33997,7 @@ msgid "react.knowledge.error_type_does_not_fit"
 msgstr "Kai kurios reikšmės netinka šio tipo laukams. Pridėkite naują tipą arba pataisykite korteles."
 
 msgid "react.knowledge.error_type_in_use"
-msgstr "Kortelės vis dar turi šį tipą. Pirmiausia priskirkite joms kitą tipą. Jos gali būti nepaskelbtos arba laukti juodraštyje."
+msgstr "Šį tipą dar turi kortelės. Pirmiausia suteikite joms kitą tipą. Jos gali būti nepaskelbtos, laukti juodraštyje arba būti šiukšlinėje."
 
 msgid "react.knowledge.error_unknown"
 msgstr "Įvyko klaida. Bandykite dar kartą."
@@ -34622,6 +34616,9 @@ msgstr "Verta perskaityti ir kitą kortelę."
 
 msgid "react.knowledge.more"
 msgstr "Galiojimas ir ryšiai"
+
+msgid "react.knowledge.move_to_trash"
+msgstr "Perkelti į šiukšlinę"
 
 msgid "react.knowledge.my_drafts"
 msgstr "Jūsų juodraščiai"
@@ -35522,6 +35519,21 @@ msgstr "Niekas (kortelės be atsakingo asmens)"
 
 msgid "react.knowledge.transferred"
 msgstr "Perduota kortelių: {count}."
+
+msgid "react.knowledge.trash_base_consequence"
+msgstr "Ji perkeliama į šiukšlinę su viskuo, kas joje yra (paskelbtų kortelių: {count}). Paieška, ChatGPT, Claude, darbo eigos ir svetainės iškart nustoja ją naudoti."
+
+msgid "react.knowledge.trash_card_consequence"
+msgstr "Kortelė su istorija perkeliama į šiukšlinę. Ji iškart dingsta iš paieškos, sąrašų ir senų nuorodų."
+
+msgid "react.knowledge.trash_card_files"
+msgstr "Kai ji bus trinama visam laikui, ištrinti ir jos dokumentus, juose gali būti tų pačių asmens duomenų: {names}"
+
+msgid "react.knowledge.trash_card_source"
+msgstr "Kol ji šiukšlinėje, darbo eiga jos neliečia. Kai ji bus ištrinta visam laikui, kitas paleidimas kortelę sukurs iš naujo, nebent jos įrašas bus ištrintas ir šaltinyje."
+
+msgid "react.knowledge.trash_detail"
+msgstr "Administratorius gali ją atkurti iš šiukšlinės tokią, kokia buvo, arba ištrinti visam laikui. Kas šiukšlinėje išbūna per ilgai, ištrinama savaime."
 
 msgid "react.knowledge.tree"
 msgstr "Medis"

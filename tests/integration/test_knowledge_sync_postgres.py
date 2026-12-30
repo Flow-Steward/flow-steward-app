@@ -12,7 +12,6 @@ from core.application.knowledge_base import postgres, semantic
 from core.application.knowledge_base.bases import create_base
 from core.application.knowledge_base.publication import publish_cards, restore
 from core.application.knowledge_base.queries import get_card, list_records
-from core.application.knowledge_base.removal import erase_card
 from core.application.knowledge_base.search import search
 from core.application.knowledge_base.semantic import QueryVector, SemanticState
 from core.application.knowledge_base.types import create_type
@@ -20,7 +19,7 @@ from core.application.knowledge_base.workflow_access import change_workflow_acce
 from core.application.orchestration import knowledge_base_step_runtime as runtime
 from tests.integration._knowledge_world import clean_revisions, knowledge_database
 from tests.integration.test_knowledge_workflows_postgres import _job, project  # noqa: F401
-from tests.unit.knowledge_base.knowledge_world import ACCOUNT, person
+from tests.unit.knowledge_base.knowledge_world import ACCOUNT, erase_card, person
 from tests.unit.knowledge_base.test_sync import COLUMNS, Source, hotel
 
 # The same stories with real tables; ``source`` is the one of this module.

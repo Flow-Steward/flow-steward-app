@@ -442,7 +442,7 @@ def card_history(
 def list_withdrawn(
     session: StorageSession, scope: ScopeContext, base_id: str
 ) -> list[dict[str, Any]]:
-    """Unpublished cards, for the administrator who may restore or erase them."""
+    """Unpublished cards, for the administrator who may publish them again or delete them."""
     with session() as storage:
         open_base(storage, scope, base_id, Action.MANAGE)
         rows = storage.withdrawn(base_id)

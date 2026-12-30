@@ -64,7 +64,8 @@ class ComputedStorage(SyncStorage):
               JOIN knowledge_bases t ON t.id = s.to_base_id
               LEFT JOIN registry_workflows w
                      ON 'workflow:' || w.workflow_id = s.source AND w.deleted_at IS NULL
-             WHERE s.account_id = %(account_id)s AND (%(status)s = '' OR s.status = %(status)s)
+             WHERE s.account_id = %(account_id)s AND (%(status)s = '' OR (
+                   s.status = %(status)s AND b.deleted_at IS NULL AND t.deleted_at IS NULL))
              ORDER BY s.calculated_at DESC, s.id
             """
             + (" FOR UPDATE OF s" if lock else ""),

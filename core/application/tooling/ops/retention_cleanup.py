@@ -23,6 +23,7 @@ from core.application.tooling.ops.retention_knowledge import (
     delete_or_count_knowledge_files,
     delete_or_count_knowledge_leftovers,
     delete_or_count_knowledge_revisions,
+    erase_or_count_trashed_knowledge,
     remove_orphaned_knowledge_objects,
 )
 from core.application.tooling.ops.retention_repository import (
@@ -507,6 +508,7 @@ def run_cleanup(dsn: str, cfg: RetentionConfig) -> dict[str, int]:
         "registry_changelog": 0,
         "project_settings_revisions": 0,
         "knowledge_revisions": 0,
+        "knowledge_trash": 0,
         "knowledge_leftovers": 0,
         "knowledge_files": 0,
         "knowledge_objects_failed": 0,
@@ -588,6 +590,14 @@ def run_cleanup(dsn: str, cfg: RetentionConfig) -> dict[str, int]:
                     cache=table_exists_cache,
                     account_id=policy.account_id,
                     keep=policy.revisions_keep,
+                    dry_run=cfg.dry_run,
+                )
+
+                stats["knowledge_trash"] += erase_or_count_trashed_knowledge(
+                    cur,
+                    cache=table_exists_cache,
+                    account_id=policy.account_id,
+                    days=policy.trash_days,
                     dry_run=cfg.dry_run,
                 )
 
@@ -759,6 +769,7 @@ def main() -> int:
     print(f"[retention] registry_changelog={stats['registry_changelog']}")
     print(f"[retention] project_settings_revisions={stats['project_settings_revisions']}")
     print(f"[retention] knowledge_revisions={stats['knowledge_revisions']}")
+    print(f"[retention] knowledge_trash={stats['knowledge_trash']}")
     print(f"[retention] knowledge_leftovers={stats['knowledge_leftovers']}")
     print(f"[retention] trash={stats['trash']}")
     print(f"[retention] trash_failed={stats['trash_failed']}")

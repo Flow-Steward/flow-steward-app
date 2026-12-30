@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from core.application.knowledge_base import removal
 from core.application.knowledge_base.bases import get_base
 from core.application.knowledge_base.draft_saving import save_draft
 from core.application.knowledge_base.drafts import (
@@ -15,7 +16,6 @@ from core.application.knowledge_base.drafts import (
 )
 from core.application.knowledge_base.publication import publish, publish_cards, restore, unpublish
 from core.application.knowledge_base.queries import card_history, describe_base, get_card
-from core.application.knowledge_base.removal import erase_card
 from core.application.knowledge_base.taxonomy import change_taxonomy
 from core.application.knowledge_base.types import create_type
 from core.application.knowledge_base.workflow_access import (
@@ -24,7 +24,7 @@ from core.application.knowledge_base.workflow_access import (
     workflow_access,
 )
 from core.application.management.errors import ServiceForbiddenError, ServiceValidationError
-from tests.unit.knowledge_base.knowledge_world import person, token_of
+from tests.unit.knowledge_base.knowledge_world import erase_card, person, token_of
 from tests.unit.knowledge_base.test_sync import ADMIN, Source, hotel, source
 from tests.unit.knowledge_base.test_sync_originals import FILE, prices
 
@@ -92,6 +92,58 @@ def test_the_workflow_goes_on_and_the_structure_stays_with_the_administrator(
     # What must be forgotten is erased here too.
     erase_card(session, ADMIN, base, source.card_id("Hotel 2"))
     assert "Hotel 2" not in source.cards()
+
+
+@pytest.mark.parametrize("closed", [False, True])
+def test_the_workflow_leaves_a_deleted_card_in_the_trash(source: Source, closed: bool) -> None:
+    source.run()
+    if closed:
+        _close(source)
+    session, base = source.world.session, source.base
+    card = source.card_id("Hotel 3")
+    removal.trash_card(session, ADMIN, base, card)
+    source.rows[2] = hotel(3, price_eur=7)
+    source.run()
+    # Neither when its record was gone for a while and came back.
+    record = source.rows.pop(2)
+    source.run()
+    source.rows.insert(2, record)
+    source.run()
+    assert "Hotel 3" not in source.cards() and len(source.cards()) == 9
+
+    removal.restore(session, ADMIN, removal.CARD, card)
+    assert source.cards()["Hotel 3"]["fields"]["price"] == 83
+    source.run()
+    assert source.cards()["Hotel 3"]["fields"]["price"] == 7
+    assert source.card_id("Hotel 3") == card
+
+
+def test_a_card_deleted_after_its_record_had_gone_stays_deleted(source: Source) -> None:
+    source.run()
+    session, base = source.world.session, source.base
+    card, record = source.card_id("Hotel 3"), source.rows.pop(2)
+    source.run()
+    removal.trash_card(session, ADMIN, base, card)
+    source.rows.insert(2, record)
+    source.run()
+    assert "Hotel 3" not in source.cards()
+    # Out of the trash it is again a card whose record came back.
+    removal.restore(session, ADMIN, removal.CARD, card)
+    source.run()
+    assert source.card_id("Hotel 3") == card
+
+
+def test_what_was_deleted_before_the_base_was_closed_follows_the_source(source: Source) -> None:
+    source.run()
+    session, base = source.world.session, source.base
+    card = source.card_id("Hotel 3")
+    publish_cards(session, ADMIN, base, [{"card_id": card, "title": "Mine", "description": "x"}])
+    removal.trash_card(session, ADMIN, base, card)
+    _close(source)
+    source.run()
+    removal.restore(session, ADMIN, removal.CARD, card)
+    source.run()
+    assert source.card_id("Hotel 3") == card and "Mine" not in source.cards()
 
 
 def test_a_category_can_still_get_another_name(source: Source) -> None:

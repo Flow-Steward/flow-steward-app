@@ -10,7 +10,9 @@ from core.application.knowledge_base.storage import KnowledgeStorage, Row
 
 
 def withdrawn_by_person(known: Row) -> bool:
-    """The card was unpublished, and not because its record had gone."""
+    """The card was unpublished, and not because its record had gone, or it is in the trash."""
+    if known["deleted_at"]:
+        return True
     return bool(known["card_id"] and known["published_revision"] is None and not known["gone_at"])
 
 

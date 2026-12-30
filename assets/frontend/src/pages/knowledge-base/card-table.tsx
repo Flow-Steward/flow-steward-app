@@ -21,7 +21,7 @@ import { useI18n } from "@/lib/i18n/useI18n";
 import { formatCalendarDay } from "@/lib/time/calendar-days";
 import { formatUserDateTime, useUserTimezone } from "@/lib/time/user-timezone";
 import {
-  eraseCard,
+  deleteCard,
   fetchCardFiles,
   fetchCards,
   fetchWithdrawn,
@@ -164,7 +164,7 @@ export function WithdrawnCards({ baseId, restorable }: Readonly<{ baseId: string
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["knowledge"] });
   const restore = useMutation({ mutationFn: (card: Withdrawn) => restoreCard(baseId, card.card_id), onSuccess: refresh });
   const erase = useMutation({
-    mutationFn: ({ card, withFiles }: { card: Withdrawn; withFiles: boolean }) => eraseCard(baseId, card.card_id, card.revision, withFiles),
+    mutationFn: ({ card, withFiles }: { card: Withdrawn; withFiles: boolean }) => deleteCard(baseId, card.card_id, card.revision, withFiles),
     onSuccess: async () => {
       setErasing(null);
       await refresh();
@@ -194,12 +194,12 @@ export function WithdrawnCards({ baseId, restorable }: Readonly<{ baseId: string
       <DsTable ariaLabel={title} columns={columns} rowKey={(card) => card.card_id} rows={paged.items} />
       {paged.footerWhenLong}
       {restore.isError ? <DsAlert title={errorText(restore.error, t)} tone="danger" /> : null}
-      <EraseCardDialog followed={!restorable} error={erase.isError ? errorText(erase.error, t) : ""} onCancel={() => setErasing(null)} onConfirm={(withFiles) => erasing && erase.mutate({ card: erasing, withFiles })} pending={erase.isPending} target={erasing ? { baseId, cardId: erasing.card_id } : null} title={erasing?.title ?? null} />
+      <TrashCardDialog followed={!restorable} error={erase.isError ? errorText(erase.error, t) : ""} onCancel={() => setErasing(null)} onConfirm={(withFiles) => erasing && erase.mutate({ card: erasing, withFiles })} pending={erase.isPending} target={erasing ? { baseId, cardId: erasing.card_id } : null} title={erasing?.title ?? null} />
     </article>
   );
 }
 
-export function EraseCardDialog({
+export function TrashCardDialog({
   title,
   pending,
   error,
@@ -220,10 +220,11 @@ export function EraseCardDialog({
   const shared = files.filter((file) => file.other_cards);
   return (
     <ConfirmActionDialog
-      confirmLabel={t("react.knowledge.delete_card", "Delete card")}
-      consequence={t("react.knowledge.delete_card_consequence", "The card is erased with its whole history, also from drafts.")}
+      confirmLabel={t("react.knowledge.move_to_trash", "Move to Trash")}
+      consequence={t("react.knowledge.trash_card_consequence", "The card goes to Trash with its history. It disappears from search, from lists and from old links at once.")}
       error={error}
       eyebrow={t("react.knowledge.title", "Knowledge Base")}
+      irreversible={false}
       onCancel={onCancel}
       onConfirm={() => onConfirm(withFiles && own.length > 0)}
       open={title !== null}
@@ -231,11 +232,11 @@ export function EraseCardDialog({
       pendingLabel={t("react.knowledge.deleting", "Deleting…")}
       title={t("react.knowledge.delete_card_question", "Delete “{name}”?", { name: title ?? "" })}
     >
-      {followed ? <p>{t("react.knowledge.delete_card_source", "Delete it in the system it comes from as well. While the record is there, the next run of the workflow makes the card again.")}</p> : null}
-      <p>{t("react.knowledge.delete_backups", "Backup files made before this still contain the text. When such a backup is restored, the text is erased again.")}</p>
+      {followed ? <p>{t("react.knowledge.trash_card_source", "While it is in Trash, the workflow leaves it alone. Once it is erased, the next run makes the card again, unless its record is deleted in the source too.")}</p> : null}
+      <p>{t("react.knowledge.trash_detail", "An administrator can restore it from Trash as it was, or erase it for good. What stays in Trash too long is erased by itself.")}</p>
       {own.length ? (
         <DsCheckbox checked={withFiles} onChange={setWithFiles}>
-          {t("react.knowledge.delete_card_files", "Delete its documents too, they can hold the same personal data: {names}", { names: own.map((file) => file.name).join(", ") })}
+          {t("react.knowledge.trash_card_files", "When it is erased, erase its documents too, they can hold the same personal data: {names}", { names: own.map((file) => file.name).join(", ") })}
         </DsCheckbox>
       ) : null}
       {shared.length ? (

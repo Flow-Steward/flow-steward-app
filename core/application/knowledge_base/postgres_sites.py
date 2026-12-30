@@ -50,7 +50,8 @@ class SiteStorage(BatchStorage):
                                'id', b.id, 'name', b.name, 'audience', b.audience,
                                'status', b.status) ORDER BY lower(b.name), b.id), '[]'::jsonb)
                       FROM knowledge_site_bases o JOIN knowledge_bases b ON b.id = o.base_id
-                     WHERE o.site_id = s.service_account_id) AS bases
+                     WHERE o.site_id = s.service_account_id
+                       AND b.deleted_at IS NULL) AS bases
               FROM knowledge_sites s
               JOIN service_accounts a ON a.id = s.service_account_id
               LEFT JOIN LATERAL (

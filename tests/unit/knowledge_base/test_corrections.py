@@ -21,7 +21,7 @@ from core.application.knowledge_base.bases import create_base
 from core.application.knowledge_base.queries import get_card
 from core.application.knowledge_base.types import create_type, update_type
 from core.application.management.errors import ServiceConflictError, ServiceValidationError
-from tests.unit.knowledge_base.knowledge_world import World, person
+from tests.unit.knowledge_base.knowledge_world import World, erase_card, person
 
 ADMIN, OPERATOR, VIEWER = (person(name) for name in ("anna", "oleg", "vera"))
 ASSISTANT = OPERATOR.model_copy(
@@ -199,14 +199,14 @@ def test_a_draft_someone_added_to_is_not_discarded(world, base, card_id) -> None
     assert "An hour of work" not in world.text_everywhere()
 
 
-def test_a_card_someone_corrected_is_not_erased(world, base, card_id) -> None:
+def test_a_card_someone_corrected_is_not_deleted(world, base, card_id) -> None:
     card = {"card_id": card_id, "title": "Corrected meanwhile"}
     publication.publish_cards(world.session, ADMIN, base, [card])
     with pytest.raises(ServiceConflictError) as refused:
-        removal.erase_card(world.session, ADMIN, base, card_id, expected_revision=1)
+        removal.trash_card(world.session, ADMIN, base, card_id, expected_revision=1)
     assert refused.value.payload["code"] == "knowledge_card_changed"
     assert _published(world, base, card_id)["title"] == "Corrected meanwhile"
-    removal.erase_card(world.session, ADMIN, base, card_id, expected_revision=2)
+    erase_card(world.session, ADMIN, base, card_id, expected_revision=2)
     assert "Corrected meanwhile" not in world.text_everywhere()
 
 

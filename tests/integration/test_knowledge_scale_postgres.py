@@ -14,14 +14,14 @@ import time
 
 import pytest
 
-from core.application.knowledge_base import imports, publication, queries, removal
+from core.application.knowledge_base import imports, publication, queries
 from core.application.knowledge_base.bases import create_base
 from core.application.knowledge_base.search import search
 from core.application.knowledge_base.semantic import QueryVector, SemanticState, index_pending
 from core.application.knowledge_base.types import create_type
 from tests.integration._knowledge_catalogue import FIELDS, RULES, embed, goods, rule_cards
 from tests.integration._knowledge_world import knowledge_database
-from tests.unit.knowledge_base.knowledge_world import person
+from tests.unit.knowledge_base.knowledge_world import erase_card, person
 
 pytestmark = pytest.mark.integration
 
@@ -84,7 +84,7 @@ def test_an_erased_word_is_not_kept(database, shop) -> None:
     done = publication.publish_cards(database.session, ADMIN, shop["rules"], [card])
     count = "SELECT count(*) FROM knowledge_words WHERE base_id = %s AND word = %s"
     assert database.query(count, (shop["rules"], "zebrowskaja")) == [(1,)]
-    removal.erase_card(database.session, ADMIN, shop["rules"], done.cards[0]["card_id"])
+    erase_card(database.session, ADMIN, shop["rules"], done.cards[0]["card_id"])
     assert database.query(count, (shop["rules"], "zebrowskaja")) == [(0,)]
     assert database.query(count, (shop["rules"], "delivery")) == [(1,)]
 

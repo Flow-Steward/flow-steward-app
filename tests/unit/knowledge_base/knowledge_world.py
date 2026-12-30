@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from core.application.auth.permissions import PERMISSIONS, SYSTEM_ROLE_PERMISSIONS
+from core.application.knowledge_base import removal
 from core.application.knowledge_base.postgres_catalog import _BASE_SETTINGS
 from core.application.knowledge_base.system_cards import is_marked
 from core.application.management.scope import ScopeContext
@@ -30,6 +31,12 @@ USERS = {
 }
 
 
+_NOT_TRASHED = {
+    "deleted_at": None,
+    "deleted_by": None,
+    "was_published": False,
+    "erase_files": False,
+}
 _BATCH_LISTS = ("problems", "missing", "newer")
 
 
@@ -53,6 +60,17 @@ def token_of(scope: ScopeContext) -> ScopeContext:
             "token_scopes": frozenset({"read:*", "command:*", "admin:all", "knowledge.publish"}),
         }
     )
+
+
+def erase_card(session, scope, base_id: str, card_id: str, **how) -> None:
+    """As a person does it: into the trash, and out of it for good."""
+    removal.trash_card(session, scope, base_id, card_id, **how)
+    removal.erase(session, scope, removal.CARD, card_id)
+
+
+def erase_base(session, scope, base_id: str) -> None:
+    removal.trash_base(session, scope, base_id)
+    removal.erase(session, scope, removal.BASE, base_id)
 
 
 class MemoryStorage:
@@ -129,6 +147,7 @@ class MemoryStorage:
             "workflow_only": False,
             "filled_at": None,
             "status": "active",
+            "deleted_at": None,
             "origin": "company",
             "read_only": False,
             "snapshot_seq": 0,
@@ -170,9 +189,9 @@ class MemoryStorage:
         found = self.system_card(base["id"]) if base["kind"] == "system" else None
         return {name: found[name] for name in ("card_id", "card_key")} if found else None
 
-    def base(self, account_id, base_id, *, lock=False):
+    def base(self, account_id, base_id, *, lock=False, trashed=False):
         row = self.t["bases"].get(base_id)
-        if not row or row["account_id"] != account_id:
+        if not row or row["account_id"] != account_id or bool(row["deleted_at"]) != trashed:
             return None
         return {**self._base_row(row), "shared_groups": self._shared_groups(row)}
 
@@ -183,7 +202,20 @@ class MemoryStorage:
             if row["account_id"] == account_id
             and row["audience"] in audiences
             and (archived or row["status"] == "active")
+            and not row["deleted_at"]
         ]
+
+    def trash_base(self, base_id, actor):
+        row = self.t["bases"][base_id]
+        row.update(
+            deleted_at=NOW, deleted_by=actor, restore_status=row["status"], status="archived"
+        )
+
+    def untrash_base(self, base_id):
+        row = self.t["bases"][base_id]
+        row.update(
+            deleted_at=None, deleted_by=None, status=row["restore_status"], restore_status=None
+        )
 
     def update_base(self, base_id, values):
         # The same refusal as in SQL, where a setting has to be named.
@@ -397,9 +429,11 @@ class MemoryStorage:
             "title": self.t["revisions"][card["id"], revision]["content_jsonb"]["title"],
         }
 
-    def card(self, base_id, card_id):
+    def card(self, base_id, card_id, *, trashed=False):
         card = self.t["cards"].get(card_id)
-        return self._card_row(card) if card and card["base_id"] == base_id else None
+        if not card or card["base_id"] != base_id or bool(card["deleted_at"]) != trashed:
+            return None
+        return self._card_row(card)
 
     def cards_by_id(self, account_id, card_ids):
         return {
@@ -429,7 +463,16 @@ class MemoryStorage:
             "owner_user_id": values["owner_user_id"] or old.get("owner_user_id"),
             "last_revision": values["revision"],
             "published_revision": values["revision"],
+            **_NOT_TRASHED,
         }
+
+    def trash_card(self, card_id, actor, *, was_published, erase_files):
+        self.t["cards"][card_id].update(
+            deleted_at=NOW, deleted_by=actor, was_published=was_published, erase_files=erase_files
+        )
+
+    def untrash_card(self, card_id):
+        self.t["cards"][card_id].update(_NOT_TRASHED)
 
     def unpublish_cards(self, card_ids):
         for card_id in card_ids:
@@ -712,7 +755,7 @@ class MemoryStorage:
             if keys is not None and key not in keys:
                 continue
             card = self.t["cards"].get(row["card_id"], {})
-            state = {k: card.get(k) for k in ("published_revision", "last_revision")}
+            state = {k: card.get(k) for k in ("published_revision", "last_revision", "deleted_at")}
             rows.append({**copy.deepcopy(row), "sync_set": name, "record_key": key, **state})
         return rows
 
@@ -1124,7 +1167,7 @@ class MemoryStorage:
         return [
             {**self._card_row(c), "card_key": c["card_key"]}
             for c in self.t["cards"].values()
-            if c["base_id"] == base_id and c["published_revision"] is None
+            if c["base_id"] == base_id and c["published_revision"] is None and not c["deleted_at"]
         ]
 
     def insert_report(self, card_id, revision, message, reporter):
@@ -1132,7 +1175,9 @@ class MemoryStorage:
         self.t["reports"].append({"id": str(uuid.uuid4()), **report})
 
     def open_reports(self, account_id):
-        return copy.deepcopy(self.t["reports"])
+        return copy.deepcopy(
+            [r for r in self.t["reports"] if not self.t["cards"][r["card_id"]]["deleted_at"]]
+        )
 
     def resolve_reports(self, card_id, report_ids, actor):
         before = self.t["reports"]

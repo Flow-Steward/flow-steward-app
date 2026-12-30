@@ -74,7 +74,7 @@ describe("work that arrived after the page was opened", () => {
     expect(screen.queryByText("Leave without saving?")).not.toBeInTheDocument();
   });
 
-  it("erases a card only as it was when the question was asked", async () => {
+  it("deletes a card only as it was when the question was asked", async () => {
     const user = userEvent.setup();
     serve({
       "GET ": basesView(true),
@@ -87,9 +87,7 @@ describe("work that arrived after the page was opened", () => {
     await user.click(await screen.findByRole("button", { name: /^Actions for/ }));
     await user.click(screen.getByRole("menuitem", { name: /^Delete/ }));
     const question = await screen.findByRole("alertdialog");
-    const confirm = within(question).queryByRole("textbox");
-    if (confirm) await user.type(confirm, card.title);
-    await user.click(within(question).getByRole("button", { name: /^Delete/ }));
+    await user.click(within(question).getByRole("button", { name: "Move to Trash" }));
     await waitFor(() => expect(within(question).getByText(/Someone published this card again after you opened it/)).toBeInTheDocument());
   });
 });

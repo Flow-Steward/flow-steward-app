@@ -167,6 +167,34 @@ describe("TrashPage", () => {
     expect(within(dialog).getAllByText("Project One").length).toBeGreaterThan(0);
   });
 
+  it("names knowledge plainly, and says what stays in backups before it is erased", async () => {
+    mockedFetchTrashList.mockResolvedValue({
+      items: [
+        { category: "knowledge", entity_type: "knowledge_base", entity_id: "b1", label: "Services", deleted_by: "anna" },
+        { category: "knowledge", entity_type: "knowledge_card", entity_id: "c1", label: "Breakfast (Prices)", deleted_by: "anna" },
+        { category: "registry", entity_type: "registry_tool", entity_id: "tool-1", label: "Tool One", deleted_by: "bob" },
+      ],
+      total: 3,
+    });
+    mockedHardDeleteTrashItem.mockResolvedValue({});
+    const user = userEvent.setup();
+    renderPage();
+    const purge = async (name: string) => {
+      await user.click(await screen.findByRole("button", { name: `Actions for ${name}` }));
+      await user.click(await screen.findByRole("menuitem", { name: "Purge" }));
+      return screen.findByRole("alertdialog");
+    };
+    const tool = await purge("Tool Tool One");
+    expect(within(tool).queryByText(/^Backup files/)).not.toBeInTheDocument();
+    await user.click(within(tool).getByRole("button", { name: "Cancel" }));
+
+    const base = await purge("Knowledge base Services");
+    expect(within(base).getByText(/^Backup files made before this still contain the text/)).toBeInTheDocument();
+    await user.click(within(base).getByRole("button", { name: "Purge knowledge base" }));
+    await waitFor(() => expect(mockedHardDeleteTrashItem).toHaveBeenCalledWith("knowledge_base", "b1", ""));
+    expect(screen.getByText("Knowledge card")).toBeInTheDocument();
+  });
+
   it("shows category and id columns and filters by category through Add filter", async () => {
     const user = userEvent.setup();
     renderPage();

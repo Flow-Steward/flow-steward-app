@@ -13,6 +13,13 @@ from core.application.management import ServiceConflictError, ServiceError
 from core.application.management.trash_tool_scope import tool_trash_scope_predicates
 from core.entrypoints.admin._registry_scope import require_default_registry_account
 
+#: The title of the card and the base it returns to.
+_KNOWLEDGE_CARD_LABEL = (
+    "(SELECT (r.content_jsonb ->> 'title') || ' (' || b.name || ')' "
+    "FROM knowledge_card_revisions r JOIN knowledge_bases b ON b.id = r.base_id "
+    "WHERE r.card_id = knowledge_cards.id AND r.revision = knowledge_cards.last_revision)"
+)
+
 
 class TrashLifecyclePlanRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -105,6 +112,8 @@ def create_api_trash_router(
             "display_name",
         ),
         ("project_settings_revision", "project_settings_revisions", "id", "action"),
+        ("knowledge_base", "knowledge_bases", "id", "name"),
+        ("knowledge_card", "knowledge_cards", "id", _KNOWLEDGE_CARD_LABEL),
     ]
     _trash_categories = {
         "workspace": "application",
@@ -121,6 +130,8 @@ def create_api_trash_router(
         "dataset": "data",
         "workspace_data_connection": "data",
         "project_settings_revision": "application",
+        "knowledge_base": "knowledge",
+        "knowledge_card": "knowledge",
     }
 
     @router.get(
@@ -225,6 +236,11 @@ def create_api_trash_router(
                         elif allowed_project_ids:
                             where_clauses.append("project_id = ANY(%s)")
                             query_params.append(sorted(allowed_project_ids))
+                    if entity_type == "knowledge_card":
+                        # The cards of a deleted base come back or go with it.
+                        where_clauses.append(
+                            "base_id IN (SELECT id FROM knowledge_bases WHERE deleted_at IS NULL)"
+                        )
                     if entity_type == "registry_workflow":
                         # A hook's storage workflow is a place inside another
                         # workflow, never a deleted item a person restores.

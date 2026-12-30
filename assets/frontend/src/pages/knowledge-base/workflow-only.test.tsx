@@ -64,7 +64,7 @@ describe("a base that only workflows change", () => {
     expect(screen.getByRole("link", { name: "Entity types" })).toBeInTheDocument();
   });
 
-  it("shows a card without Edit and Unpublish, but it can be erased", async () => {
+  it("shows a card without Edit and Unpublish, but it can be deleted", async () => {
     serve({ "GET /b1": fixed, "GET /b1/cards/c1": { ...card, updated_by: { workflow_id: "crm", name: crm.name } }, "GET /b1/cards/c1/files": { files: [] } });
     const user = userEvent.setup();
     open("/knowledge/b1/cards/c1", "admin");
@@ -74,7 +74,7 @@ describe("a base that only workflows change", () => {
     await user.click(screen.getByRole("button", { name: "Actions for this card" }));
     expect(screen.queryByRole("menuitem", { name: "Unpublish" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("menuitem", { name: "Delete" }));
-    await waitFor(() => expect(screen.getByText(/^Delete it in the system it comes from as well\./)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/^While it is in Trash, the workflow leaves it alone\./)).toBeInTheDocument());
   });
 
   it("does not open the editor from an old link", async () => {

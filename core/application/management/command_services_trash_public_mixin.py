@@ -349,6 +349,15 @@ class TrashLifecycleServicePublicMixin:
             actor=scope.actor_name,
         )
 
+    def _change_knowledge(
+        self, scope: ScopeContext, change: str, entity_type: str, entity_id: str
+    ) -> None:
+        from core.application.knowledge_base import removal
+        from core.application.knowledge_base.postgres import postgres_session
+
+        command = {"trash": removal.trash, "restore": removal.restore, "erase": removal.erase}
+        command[change](postgres_session(self._logger), scope, entity_type, entity_id)
+
     def trash(
         self,
         entity_type: str,
@@ -360,6 +369,9 @@ class TrashLifecycleServicePublicMixin:
         cfg = self._entity_config(entity_type)
         bl = self._logger()
         resolved = _service_scope(scope)
+        if entity_type in _KNOWLEDGE_TRASH_TYPES:
+            self._change_knowledge(resolved, "trash", entity_type, str(entity_id))
+            return TrashResultView(entity_type=entity_type, entity_id=entity_id)
         # Soft-deleting a user or a registry/global entity matches admin-only
         # management surfaces (/api/auth/users, /api/agents, /api/tools, ...), so it
         # must require admin — not the operator default used for project-scoped rows.
@@ -552,6 +564,9 @@ class TrashLifecycleServicePublicMixin:
         bl = self._logger()
         resolved = _service_scope(scope)
         _require_role(resolved, "admin")
+        if entity_type in _KNOWLEDGE_TRASH_TYPES:
+            self._change_knowledge(resolved, "restore", entity_type, str(entity_id))
+            return RestoreResultView(entity_type=entity_type, entity_id=entity_id)
         self._require_direct_entity_in_scope(
             bl,
             cfg=cfg,
@@ -661,6 +676,18 @@ class TrashLifecycleServicePublicMixin:
         bl = self._logger()
         resolved = _service_scope(scope)
         _require_role(resolved, "admin")
+        if entity_type in _KNOWLEDGE_TRASH_TYPES:
+            self._change_knowledge(resolved, "erase", entity_type, str(entity_id))
+            self._record_hard_delete_audit(
+                bl,
+                entity_type=entity_type,
+                entity_id=entity_id,
+                scope=resolved,
+                status="hard_deleted",
+            )
+            return HardDeleteResultView(
+                entity_type=entity_type, entity_id=entity_id, status="hard_deleted"
+            )
         try:
             self._require_direct_entity_in_scope(
                 bl,

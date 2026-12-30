@@ -58,7 +58,17 @@ CREATE TABLE public.knowledge_bases (
     created_by text DEFAULT ''::text NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_by text DEFAULT ''::text NOT NULL,
+    -- In the trash since. It is archived there, so that every read stops, and
+    -- restore_status is what it returns to.
+    deleted_at timestamp with time zone,
+    deleted_by text,
+    restore_status text,
     CONSTRAINT knowledge_bases_id_account_key UNIQUE (id, account_id),
+    CONSTRAINT knowledge_bases_trash_check CHECK (
+        (deleted_at IS NULL AND restore_status IS NULL)
+        OR (deleted_at IS NOT NULL AND status = 'archived'::text AND origin = 'company'::text
+            AND restore_status IS NOT NULL
+            AND restore_status = ANY (ARRAY['active'::text, 'archived'::text]))),
     CONSTRAINT knowledge_bases_package_check CHECK (
         (origin = 'publisher'::text) = (package_extension_id <> ''::text)
         AND (origin = 'company'::text OR read_only)),
@@ -105,6 +115,14 @@ CREATE TABLE public.knowledge_cards (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     created_by text DEFAULT ''::text NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    -- In the trash since. It is unpublished there; the rest says whether it returns as a
+    -- published card, and whether its documents are erased with it.
+    deleted_at timestamp with time zone,
+    deleted_by text,
+    was_published boolean DEFAULT false NOT NULL,
+    erase_files boolean DEFAULT false NOT NULL,
+    CONSTRAINT knowledge_cards_trash_check CHECK (
+        deleted_at IS NULL OR published_revision IS NULL),
     CONSTRAINT knowledge_cards_base_fkey FOREIGN KEY (base_id, account_id)
         REFERENCES public.knowledge_bases(id, account_id) ON DELETE CASCADE,
     CONSTRAINT knowledge_cards_base_card_key UNIQUE (base_id, card_key),
@@ -113,6 +131,9 @@ CREATE TABLE public.knowledge_cards (
 );
 
 CREATE INDEX idx_knowledge_cards_owner ON public.knowledge_cards (account_id, owner_user_id);
+
+CREATE INDEX idx_knowledge_cards_trash ON public.knowledge_cards (account_id, deleted_at)
+    WHERE deleted_at IS NOT NULL;
 
 -- Published revisions only. A revision is valid from published_from up to, not
 -- including, published_until, both numbers of the base's snapshot_seq.

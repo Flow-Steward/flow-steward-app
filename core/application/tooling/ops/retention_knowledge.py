@@ -6,6 +6,24 @@ from typing import Any
 
 from core.application.knowledge_base.file_retention import UNUSED_DAYS
 from core.application.tooling.ops.retention_repository import _table_exists
+from core.infrastructure.lifecycle.knowledge_erasure_sql import ERASE_SQL
+
+#: Who erases what stayed in the trash too long.
+_CLEANUP = "retention"
+
+#: The documents that whoever deleted a card wanted gone with it, unless another card needs one.
+_FILES_ERASED_WITH_CARDS = """
+    INSERT INTO erased (base_id, account_id, erased_by, erased_at, file_id)
+    SELECT DISTINCT f.base_id, e.account_id, %s, now(), f.id
+      FROM erased e
+      JOIN knowledge_cards c ON c.id = e.card_id AND c.erase_files
+      JOIN knowledge_file_uses u ON u.card_id = c.id
+      JOIN knowledge_files f ON f.id = u.file_id
+     WHERE NOT EXISTS (
+           SELECT 1 FROM knowledge_file_uses o
+            WHERE o.file_id = f.id
+              AND o.card_id NOT IN (SELECT card_id FROM erased WHERE card_id IS NOT NULL))
+"""
 
 UNANSWERED_DAYS = 30
 #: An upload that took longer than this was interrupted.
@@ -80,6 +98,65 @@ def delete_or_count_knowledge_revisions(
         params,
     )
     return int(cur.rowcount or 0)
+
+
+def erase_or_count_trashed_knowledge(
+    cur: Any, *, cache: dict[str, bool], account_id: str, days: int, dry_run: bool
+) -> int:
+    """Erase the bases and cards that were in the trash too long, as a person does there."""
+    if not _table_exists(cur, cache, "knowledge_cards"):
+        return 0
+    expired = "account_id = %s AND deleted_at < now() - (%s * INTERVAL '1 day')"
+    # The cards of a deleted base go with it.
+    kept = "base_id IN (SELECT id FROM knowledge_bases WHERE deleted_at IS NULL)"
+    params = (account_id, days)
+    if dry_run:
+        cur.execute(
+            f"SELECT (SELECT count(*) FROM knowledge_bases WHERE {expired})"  # nosec B608
+            f" + (SELECT count(*) FROM knowledge_cards WHERE {expired} AND {kept})",
+            params * 2,
+        )
+        return int(cur.fetchone()[0])
+    # The base before its cards, as every change of a card does. Whoever restores one now
+    # waits or was first, and then it is not among these.
+    cur.execute(
+        f"SELECT id FROM knowledge_bases WHERE {expired} OR id IN ("  # nosec B608
+        f"SELECT base_id FROM knowledge_cards WHERE {expired}) ORDER BY id FOR UPDATE",
+        params * 2,
+    )
+    if not cur.fetchall():
+        return 0
+    cur.execute("DROP TABLE IF EXISTS pg_temp.erased")
+    cur.execute("CREATE TEMP TABLE erased (LIKE public.knowledge_erasures) ON COMMIT DROP")
+    cur.execute(
+        f"""
+        INSERT INTO erased (base_id, card_id, account_id, erased_by, erased_at)
+        SELECT id, NULL::uuid, account_id, %s, now() FROM knowledge_bases WHERE {expired}
+         UNION ALL
+        SELECT base_id, id, account_id, %s, now() FROM knowledge_cards WHERE {expired} AND {kept}
+        """,  # nosec B608
+        (_CLEANUP, *params, _CLEANUP, *params),
+    )
+    total = int(cur.rowcount or 0)
+    cur.execute(_FILES_ERASED_WITH_CARDS, (_CLEANUP,))
+    cur.execute(
+        """
+        INSERT INTO command_audit_log (
+            command_id, command_type, account_id, actor_type, actor_id,
+            target_jsonb, payload_jsonb, status)
+        SELECT 'knowledge:' || gen_random_uuid(),
+               'knowledge.' || CASE WHEN file_id IS NOT NULL THEN 'file.delete'
+                                    WHEN card_id IS NOT NULL THEN 'card.erase'
+                                    ELSE 'base.erase' END,
+               account_id, 'system', erased_by,
+               jsonb_strip_nulls(jsonb_build_object(
+                   'base_id', base_id, 'card_id', card_id, 'file_id', file_id)),
+               '{}'::jsonb, 'executed'
+          FROM erased
+        """
+    )
+    cur.execute(ERASE_SQL)
+    return total
 
 
 def delete_or_count_knowledge_leftovers(cur: Any, *, cache: dict[str, bool], dry_run: bool) -> int:
@@ -172,5 +249,6 @@ __all__ = [
     "delete_or_count_knowledge_files",
     "delete_or_count_knowledge_leftovers",
     "delete_or_count_knowledge_revisions",
+    "erase_or_count_trashed_knowledge",
     "remove_orphaned_knowledge_objects",
 ]

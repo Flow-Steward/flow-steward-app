@@ -641,6 +641,8 @@
     "core/infrastructure/extension_sdk/public/flowsteward_extension_sdk/testing.py",
     "core/infrastructure/installer/__init__.py",
     "core/infrastructure/installer/secret_values.py",
+    "core/infrastructure/lifecycle/__init__.py",
+    "core/infrastructure/lifecycle/knowledge_erasure_sql.py",
     "core/infrastructure/observability/exception_logging.py",
     "core/infrastructure/observability/observability_metrics.py",
     "core/infrastructure/observability/otel_bootstrap.py",
@@ -897,6 +899,10 @@
     },
     {
       "path": "db/migrations/20261229160000_knowledge_workflow_only.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261230120000_knowledge_trash.sql",
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {

@@ -10,7 +10,7 @@ from contextlib import contextmanager
 import psycopg
 import pytest
 
-from core.application.knowledge_base import draft_saving, drafts, publication, removal
+from core.application.knowledge_base import draft_saving, drafts, publication
 from core.application.knowledge_base.bases import (
     create_base,
     get_base,
@@ -28,7 +28,13 @@ from tests.integration._knowledge_world import (
     clean_revisions_now,
     knowledge_database,
 )
-from tests.unit.knowledge_base.knowledge_world import OTHER_ACCOUNT, USERS, person
+from tests.unit.knowledge_base.knowledge_world import (
+    OTHER_ACCOUNT,
+    USERS,
+    erase_base,
+    erase_card,
+    person,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -474,7 +480,7 @@ def test_erasure_leaves_no_content_and_survives_a_restore(database, base: str) -
         table: database.query(f"SELECT to_jsonb(t) FROM {table} t WHERE {column} = %s", (card_id,))
         for table, column in (("knowledge_cards", "id"), ("knowledge_card_revisions", "card_id"))
     }
-    removal.erase_card(database.session, ADMIN, base, card_id)
+    erase_card(database.session, ADMIN, base, card_id)
     left = _everything(database)
     assert "Quartz-7731" not in left and "quartzite" not in left and "Another" in left
 
@@ -502,7 +508,7 @@ def test_erasure_leaves_no_content_and_survives_a_restore(database, base: str) -
 def test_deleting_a_base_erases_its_cards(database, base: str) -> None:
     _publish(database, base, title="Topaz-1")
     draft_saving.save_draft(database.session, OPERATOR, base, [{"title": "Topaz-1 draft"}])
-    removal.delete_base(database.session, ADMIN, base)
+    erase_base(database.session, ADMIN, base)
     assert "Topaz-1" not in _everything(database)
     with pytest.raises(ServiceNotFoundError):
         get_base(database.session, ADMIN, base)

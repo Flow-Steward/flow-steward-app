@@ -11,7 +11,6 @@ import pytest
 
 from core.application.knowledge_base import publication
 from core.application.knowledge_base.bases import create_base
-from core.application.knowledge_base.removal import erase_card
 from core.application.knowledge_base.run_access import WorkflowRun, run_scope
 from core.application.knowledge_base.run_actions import run_action
 from core.application.knowledge_base.run_cards import record_run_cards, runs_of_card
@@ -19,7 +18,7 @@ from core.application.knowledge_base.semantic import QueryVector, SemanticState
 from core.application.knowledge_base.types import create_type
 from core.application.knowledge_base.workflow_access import change_workflow_access
 from tests.integration._knowledge_world import knowledge_database
-from tests.unit.knowledge_base.knowledge_world import ACCOUNT, person
+from tests.unit.knowledge_base.knowledge_world import ACCOUNT, erase_card, person
 
 pytestmark = pytest.mark.integration
 

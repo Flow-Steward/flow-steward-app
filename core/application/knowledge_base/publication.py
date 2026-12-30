@@ -638,23 +638,75 @@ def _journal(
     )
 
 
+def withdraw_card(storage: KnowledgeStorage, scope: ScopeContext, base: Row, card: Row) -> None:
+    """Hide a card at once, from open lists and old links too. Its history stays."""
+    if card["published_revision"] is None:
+        return
+    card_id = str(card["id"])
+    seq = storage.next_snapshot(str(base["id"]))
+    _withdraw(storage, [card_id], seq)
+    changed = {"card_id": card_id, "revision": int(card["last_revision"])}
+    _journal(storage, scope, base, seq, "unpublish", changed)
+
+
 def unpublish(
     session: StorageSession, scope: ScopeContext, base_id: str, card_id: str
 ) -> dict[str, Any]:
-    """Hide a card at once, from open lists and old links too. Its history stays."""
     with session() as storage:
         base, _allowed = open_base(storage, scope, base_id, Action.PUBLISH, lock=True)
         card = storage.card(base_id, card_id) if is_uuid(card_id) else None
         if card is None:
             raise card_not_found()
-        revision = int(card["last_revision"])
-        if card["published_revision"] is not None:
-            seq = storage.next_snapshot(base_id)
-            _withdraw(storage, [card_id], seq)
-            _journal(
-                storage, scope, base, seq, "unpublish", {"card_id": card_id, "revision": revision}
-            )
-    return {"card_id": card_id, "revision": revision, "status": "unpublished"}
+        withdraw_card(storage, scope, base, card)
+    return {"card_id": card_id, "revision": int(card["last_revision"]), "status": "unpublished"}
+
+
+def publish_again(
+    storage: KnowledgeStorage,
+    scope: ScopeContext,
+    base: Row,
+    card: Row,
+    revision: int,
+    *,
+    via: str = "restore",
+) -> int:
+    """Publish an earlier revision as a new one, and return its number."""
+    base_id, card_id = str(base["id"]), str(card["id"])
+    row = storage.revision(card_id, revision)
+    if row is None:
+        raise card_not_found()
+    # Neither can it have a category or a tag that was renamed or deleted since.
+    labels = LabelRules(base).available(row["type_id"], row["content_jsonb"])
+    content = replace(card_from_row(row), **labels)
+    # A card erased or unpublished since then cannot be linked to any more.
+    targets = storage.cards_by_id(str(scope.account_id), {item.card for item in content.relations})
+    content = replace(
+        content,
+        relations=tuple(
+            item
+            for item in content.relations
+            if (targets.get(item.card) or {}).get("published_revision")
+        ),
+    )
+    number = int(card["last_revision"]) + 1
+    seq = storage.next_snapshot(base_id)
+    actor = actor_of(scope)[1]
+    item = {
+        "card_id": card_id,
+        "card_key": str(card["card_key"]),
+        "revision": number,
+        "owner_user_id": None,
+        "card": content,
+        "author": str(row["author"]),
+        "via": via or str(row["arrived_via"]),
+    }
+    types = TypeSet(storage.types(base_id))
+    _write_revisions(storage, base, types, seq, [item], publisher=actor)
+    _write_relations(storage, base, {card_id: content}, actor)
+    # Its record is gone from the source, and a person keeps the card all the same.
+    storage.keep_gone_card(card_id)
+    _journal(storage, scope, base, seq, "restore", {"card_id": card_id, "revision": number})
+    return number
 
 
 def restore(
@@ -670,45 +722,9 @@ def restore(
         card = storage.card(base_id, card_id) if is_uuid(card_id) else None
         if card is None:
             raise card_not_found()
-        wanted = int(revision or card["last_revision"])
-        if card["published_revision"] == wanted:
-            return {"card_id": card_id, "revision": wanted, "status": "published"}
-        row = storage.revision(card_id, wanted)
-        if row is None:
-            raise card_not_found()
-        # Neither can it have a category or a tag that was renamed or deleted since.
-        labels = LabelRules(base).available(row["type_id"], row["content_jsonb"])
-        content = replace(card_from_row(row), **labels)
-        # A card erased or unpublished since then cannot be linked to any more.
-        targets = storage.cards_by_id(
-            str(scope.account_id), {item.card for item in content.relations}
-        )
-        content = replace(
-            content,
-            relations=tuple(
-                item
-                for item in content.relations
-                if (targets.get(item.card) or {}).get("published_revision")
-            ),
-        )
-        number = int(card["last_revision"]) + 1
-        seq = storage.next_snapshot(base_id)
-        actor = actor_of(scope)[1]
-        item = {
-            "card_id": card_id,
-            "card_key": str(card["card_key"]),
-            "revision": number,
-            "owner_user_id": None,
-            "card": content,
-            "author": str(row["author"]),
-            "via": "restore",
-        }
-        types = TypeSet(storage.types(base_id))
-        _write_revisions(storage, base, types, seq, [item], publisher=actor)
-        _write_relations(storage, base, {card_id: content}, actor)
-        # Its record is gone from the source, and a person keeps the card all the same.
-        storage.keep_gone_card(card_id)
-        _journal(storage, scope, base, seq, "restore", {"card_id": card_id, "revision": number})
+        number = int(revision or card["last_revision"])
+        if card["published_revision"] != number:
+            number = publish_again(storage, scope, base, card, number)
     return {"card_id": card_id, "revision": number, "status": "published"}
 
 
@@ -716,8 +732,10 @@ __all__ = [
     "Publication",
     "card_not_found",
     "publish",
+    "publish_again",
     "publish_cards",
     "publish_package",
     "restore",
     "unpublish",
+    "withdraw_card",
 ]

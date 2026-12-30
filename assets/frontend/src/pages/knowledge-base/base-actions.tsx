@@ -180,10 +180,11 @@ export function BaseActions({ base, manager, writable, onDone }: Readonly<{ base
         title={archived ? t("react.knowledge.unarchive_question", "Bring “{name}” back?", { name: base.name }) : t("react.knowledge.archive_question", "Archive “{name}”?", { name: base.name })}
       />
       <ConfirmActionDialog
-        confirmLabel={t("react.knowledge.delete_base", "Delete knowledge base")}
-        consequence={t("react.knowledge.delete_base_consequence", "All its cards are erased (published: {count}), also the unpublished ones, with their history, drafts and documents. To keep the published cards, export them first.", { count: base.card_count })}
+        confirmLabel={t("react.knowledge.move_to_trash", "Move to Trash")}
+        consequence={t("react.knowledge.trash_base_consequence", "It goes to Trash with everything in it (published cards: {count}). Search, ChatGPT, Claude, workflows and websites stop using it at once.", { count: base.card_count })}
         error={remove.isError ? errorText(remove.error, t) : ""}
         eyebrow={eyebrow}
+        irreversible={false}
         onCancel={() => setOpen(null)}
         onConfirm={() => remove.mutate()}
         open={open === "delete"}
@@ -191,7 +192,7 @@ export function BaseActions({ base, manager, writable, onDone }: Readonly<{ base
         pendingLabel={t("react.knowledge.deleting", "Deleting…")}
         title={t("react.knowledge.delete_base_question", "Delete “{name}”?", { name: base.name })}
       >
-        <p>{t("react.knowledge.delete_backups", "Backup files made before this still contain the text. When such a backup is restored, the text is erased again.")}</p>
+        <p>{t("react.knowledge.trash_detail", "An administrator can restore it from Trash as it was, or erase it for good. What stays in Trash too long is erased by itself.")}</p>
       </ConfirmActionDialog>
     </>
   );

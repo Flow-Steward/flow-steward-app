@@ -1,8 +1,9 @@
-"""Archive and erase (ADR 0086 §6). Archiving is the reversible step; there is no trash.
+"""Archive, trash and erase (ADR 0086 §6).
 
-Erasing removes the content from every revision, draft, search passage and relation at
-once. What was erased is written down by ID only, so that it can be erased again after an
-older backup is restored: such a backup still contains it.
+A base that is archived is put aside for as long as its administrators like. A base or a
+card that is deleted goes to the trash of Flow Steward: nobody finds or reads it, and an
+administrator restores it as it was or erases it for good. The cleanup erases what stayed
+there longer than the trash keeps things.
 """
 
 from __future__ import annotations
@@ -11,11 +12,34 @@ from typing import Any
 
 from core.application.knowledge_base.access import Action
 from core.application.knowledge_base.bases import actor_of, open_base
-from core.application.knowledge_base.files import forget_file
+from core.application.knowledge_base.erasing import erase_base, erase_card
 from core.application.knowledge_base.models import conflict, is_uuid
-from core.application.knowledge_base.publication import card_not_found
-from core.application.knowledge_base.storage import KnowledgeStorage, StorageSession
+from core.application.knowledge_base.publication import (
+    card_not_found,
+    publish_again,
+    withdraw_card,
+)
+from core.application.knowledge_base.storage import KnowledgeStorage, Row, StorageSession
 from core.application.management.scope import ScopeContext
+
+#: The names of a base and a card in the trash of Flow Steward.
+BASE, CARD = "knowledge_base", "knowledge_card"
+
+
+def _audit(
+    storage: KnowledgeStorage,
+    scope: ScopeContext,
+    command: str,
+    base_id: str,
+    card_id: str | None = None,
+) -> None:
+    storage.audit(
+        account_id=str(scope.account_id),
+        command=command,
+        actor=actor_of(scope),
+        target={"base_id": base_id, **({"card_id": card_id} if card_id else {})},
+        payload={},
+    )
 
 
 def archive_base(
@@ -26,46 +50,25 @@ def archive_base(
     with session() as storage:
         base, _allowed = open_base(storage, scope, base_id, Action.CHANGE_CONTENT, lock=True)
         if base["status"] != status:
-            actor = actor_of(scope)
-            storage.update_base(base_id, {"status": status, "updated_by": actor[1]})
-            storage.audit(
-                account_id=str(scope.account_id),
-                command="base.archive" if archived else "base.unarchive",
-                actor=actor,
-                target={"base_id": base_id},
-                payload={},
-            )
+            storage.update_base(base_id, {"status": status, "updated_by": actor_of(scope)[1]})
+            _audit(storage, scope, "base.archive" if archived else "base.unarchive", base_id)
     return {"id": base_id, "status": status}
 
 
-def _record(
-    storage: KnowledgeStorage, scope: ScopeContext, base_id: str, card_id: str | None
-) -> None:
-    actor = actor_of(scope)
-    storage.record_erasure(str(scope.account_id), base_id, actor[1], card_id=card_id)
-    storage.audit(
-        account_id=str(scope.account_id),
-        command="base.erase" if card_id is None else "card.erase",
-        actor=actor,
-        target={"base_id": base_id, **({"card_id": card_id} if card_id else {})},
-        payload={},
-    )
-
-
-def delete_base(session: StorageSession, scope: ScopeContext, base_id: str) -> dict[str, Any]:
-    """Erase a base with all its cards, history and drafts. This cannot be undone."""
+def trash_base(session: StorageSession, scope: ScopeContext, base_id: str) -> dict[str, Any]:
+    """Delete a base: it leaves every search, list and workflow at once."""
     with session() as storage:
         open_base(storage, scope, base_id, Action.CHANGE_CONTENT, lock=True)
-        _record(storage, scope, base_id, None)
-        storage.delete_base(base_id)
-    return {"id": base_id, "status": "erased"}
+        storage.trash_base(base_id, actor_of(scope)[1])
+        _audit(storage, scope, "base.trash", base_id)
+    return {"id": base_id, "status": "trashed"}
 
 
 def card_files(
     session: StorageSession, scope: ScopeContext, base_id: str, card_id: str
 ) -> list[dict[str, Any]]:
     """The originals of a card, which may hold the same personal data, and how many other
-    cards need each of them. Asked before the card is erased."""
+    cards need each of them. Asked before the card is deleted."""
     with session() as storage:
         open_base(storage, scope, base_id, Action.MANAGE)
         if not is_uuid(card_id) or storage.card(base_id, card_id) is None:
@@ -73,7 +76,7 @@ def card_files(
         return [dict(row) for row in storage.files_of_card(card_id)]
 
 
-def erase_card(
+def trash_card(
     session: StorageSession,
     scope: ScopeContext,
     base_id: str,
@@ -82,11 +85,11 @@ def erase_card(
     with_files: bool = False,
     expected_revision: int | None = None,
 ) -> dict[str, Any]:
-    """Erase one card everywhere: revisions, drafts, passages, relations and reports.
-    ``with_files`` also deletes the originals that no other card needs. With
-    ``expected_revision`` a text published since the person looked is not erased unseen."""
+    """Delete one card: it is unpublished at once and waits in the trash with its history.
+    ``with_files`` erases the originals that no other card needs together with the card. With
+    ``expected_revision`` a text published since the person looked is not deleted unseen."""
     with session() as storage:
-        open_base(storage, scope, base_id, Action.CHANGE_CONTENT, lock=True)
+        base, _allowed = open_base(storage, scope, base_id, Action.CHANGE_CONTENT, lock=True)
         card = storage.card(base_id, card_id) if is_uuid(card_id) else None
         if card is None:
             raise card_not_found()
@@ -96,14 +99,83 @@ def erase_card(
                 "knowledge_card_changed",
                 revision=card["last_revision"],
             )
-        _record(storage, scope, base_id, card_id)
-        for row in storage.files_of_card(card_id) if with_files else ():
-            if not row["other_cards"]:
-                forget_file(storage, scope, base_id, row["file_id"])
-        storage.delete_card_from_drafts(card_id)
-        storage.delete_card(card_id)
-        storage.forget_words(base_id)
-    return {"card_id": card_id, "status": "erased"}
+        withdraw_card(storage, scope, base, card)
+        storage.trash_card(
+            card_id,
+            actor_of(scope)[1],
+            was_published=card["published_revision"] is not None,
+            erase_files=with_files,
+        )
+        _audit(storage, scope, "card.trash", base_id, card_id)
+    return {"card_id": card_id, "status": "trashed"}
 
 
-__all__ = ["archive_base", "card_files", "delete_base", "erase_card"]
+def _trashed_card(storage: KnowledgeStorage, scope: ScopeContext, card_id: str) -> tuple[Row, Row]:
+    """The base, locked, and its card in the trash."""
+    found = storage.cards_by_id(str(scope.account_id), {card_id}) if is_uuid(card_id) else {}
+    if card_id not in found:
+        raise card_not_found()
+    base_id = str(found[card_id]["base_id"])
+    base, _allowed = open_base(storage, scope, base_id, Action.CHANGE_CONTENT, lock=True)
+    # Read again: somebody else may have restored it before the base was locked.
+    card = storage.card(base_id, card_id, trashed=True)
+    if card is None:
+        raise card_not_found()
+    return base, card
+
+
+def trash(session: StorageSession, scope: ScopeContext, entity: str, entity_id: str) -> None:
+    """The delete command of the trash. A card is named there without its base."""
+    if entity == BASE:
+        trash_base(session, scope, entity_id)
+        return
+    with session() as storage:
+        found = storage.cards_by_id(
+            str(scope.account_id), {entity_id} if is_uuid(entity_id) else ()
+        )
+    if entity_id not in found:
+        raise card_not_found()
+    trash_card(session, scope, str(found[entity_id]["base_id"]), entity_id)
+
+
+def restore(session: StorageSession, scope: ScopeContext, entity: str, entity_id: str) -> None:
+    """Out of the trash, as it was: an archived base archived, a published card published."""
+    with session() as storage:
+        if entity == BASE:
+            open_base(storage, scope, entity_id, Action.CHANGE_CONTENT, lock=True, trashed=True)
+            storage.untrash_base(entity_id)
+            _audit(storage, scope, "base.restore", entity_id)
+            return
+        base, card = _trashed_card(storage, scope, entity_id)
+        storage.untrash_card(entity_id)
+        if card["was_published"]:
+            # Who wrote the text stays the same: a workflow goes on filling its card.
+            publish_again(storage, scope, base, card, int(card["last_revision"]), via="")
+        if base["workflow_only"]:
+            # What people did with it before only workflows could change the cards.
+            storage.read_again(str(base["id"]))
+        _audit(storage, scope, "card.restore", str(base["id"]), entity_id)
+
+
+def erase(session: StorageSession, scope: ScopeContext, entity: str, entity_id: str) -> None:
+    """Out of the trash for good. This cannot be undone."""
+    with session() as storage:
+        if entity == BASE:
+            open_base(storage, scope, entity_id, Action.CHANGE_CONTENT, lock=True, trashed=True)
+            erase_base(storage, str(scope.account_id), entity_id, actor_of(scope))
+            return
+        _base, card = _trashed_card(storage, scope, entity_id)
+        erase_card(storage, card, actor_of(scope))
+
+
+__all__ = [
+    "BASE",
+    "CARD",
+    "archive_base",
+    "card_files",
+    "erase",
+    "restore",
+    "trash",
+    "trash_base",
+    "trash_card",
+]

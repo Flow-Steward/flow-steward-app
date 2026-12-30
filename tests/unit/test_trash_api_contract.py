@@ -156,3 +156,12 @@ def test_trash_list_of_other_entities_has_no_hook_storage_filter() -> None:
 
     assert executed
     assert "hook_storage" not in executed[0][0]
+
+
+def test_a_card_of_a_deleted_base_is_not_listed_beside_it() -> None:
+    executed = _list_trash("knowledge_card", {"deleted_at", "deleted_by", "account_id"})
+
+    [(sql, _params)] = executed
+    assert "FROM knowledge_cards" in sql
+    assert "base_id IN (SELECT id FROM knowledge_bases WHERE deleted_at IS NULL)" in sql
+    assert "base_id IN" not in _list_trash("knowledge_base", {"deleted_at"})[0][0]

@@ -17,6 +17,7 @@ from uuid import uuid4
 from core.application.knowledge_base.access import Action
 from core.application.knowledge_base.bases import actor_of, is_manager, open_base
 from core.application.knowledge_base.draft_saving import arrived_via
+from core.application.knowledge_base.erasing import erase_file
 from core.application.knowledge_base.file_retention import UNUSED_DAYS
 from core.application.knowledge_base.file_sources import (
     can_add_versions,
@@ -592,17 +593,7 @@ def delete_file(
 
 
 def forget_file(storage: KnowledgeStorage, scope: ScopeContext, base_id: str, file_id: str) -> None:
-    actor = actor_of(scope)
-    # An older backup still knows the file, and the storage may still have it.
-    storage.record_erasure(str(scope.account_id), base_id, actor[1], file_id=file_id)
-    storage.delete_file(file_id)
-    storage.audit(
-        account_id=str(scope.account_id),
-        command="file.delete",
-        actor=actor,
-        target={"base_id": base_id, "file_id": file_id},
-        payload={},
-    )
+    erase_file(storage, str(scope.account_id), base_id, file_id, actor_of(scope))
 
 
 def remove_unneeded(

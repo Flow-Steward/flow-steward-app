@@ -17,7 +17,11 @@ _COLUMNS = """
 _STATES = " as_of"
 #: What people did to a card that a workflow fills: another text, and unpublished by hand.
 _CORRECTED = "(s.card_id IS NOT NULL AND r.arrived_via <> 'workflow')"
-_WITHDRAWN = "(s.card_id IS NOT NULL AND c.published_revision IS NULL AND s.gone_at IS NULL)"
+#: One in the trash is not among them: it stays there whoever fills the base.
+_WITHDRAWN = (
+    "(s.card_id IS NOT NULL AND c.published_revision IS NULL AND s.gone_at IS NULL"
+    " AND c.deleted_at IS NULL)"
+)
 
 
 class SyncStorage(FileStorage):
@@ -26,7 +30,7 @@ class SyncStorage(FileStorage):
     ) -> list[Row]:
         return self._all(
             f"""
-            SELECT {_COLUMNS}, c.published_revision, c.last_revision
+            SELECT {_COLUMNS}, c.published_revision, c.last_revision, c.deleted_at
               FROM knowledge_sync_records s
               LEFT JOIN knowledge_cards c ON c.id = s.card_id
              WHERE s.base_id = %s AND s.workflow_id = %s AND s.sync_set = %s

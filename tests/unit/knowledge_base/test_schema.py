@@ -16,7 +16,6 @@ from core.application.knowledge_base import (
     drafts,
     export,
     publication,
-    removal,
     taxonomy,
     types,
 )
@@ -42,7 +41,7 @@ from core.application.registry.workflow_operator_form_model import (
     WIDGETS_BY_KIND,
 )
 from core.infrastructure.db.schema_contract_catalog import REQUIRED_RUNTIME_TABLES
-from tests.unit.knowledge_base.knowledge_world import World, person
+from tests.unit.knowledge_base.knowledge_world import World, erase_card, person
 
 ROOT = Path(__file__).resolve().parents[3]
 ADMIN, OPERATOR, VIEWER = (person(name) for name in ("anna", "oleg", "vera"))
@@ -367,7 +366,7 @@ def test_values_return_with_the_type(world: World, base: str) -> None:
     _publish(world, base, card_id=card_id, entity_type="")
     card = get_card(world.session, ADMIN, base, card_id)
     assert (card["entity_type"], card["fields"]) == ("", {})
-    removal.erase_card(world.session, ADMIN, base, card_id)
+    erase_card(world.session, ADMIN, base, card_id)
     assert "Oslo" not in repr(world.storage.t["revisions"]) and "Vilma" not in repr(
         world.storage.t["revisions"]
     )

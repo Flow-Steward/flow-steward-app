@@ -11,10 +11,10 @@ import { useHasCapability } from "@/lib/auth/capabilities";
 import { usePermissions } from "@/lib/auth/permissions";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { formatUserDateTime, useUserTimezone } from "@/lib/time/user-timezone";
-import { eraseCard, fetchBase, fetchCard, fetchHistory, publishCards, reportCard, unpublishCard, type CardView, type KnowledgeBaseDetail } from "@/pages/knowledge-base/api";
+import { deleteCard, fetchBase, fetchCard, fetchHistory, publishCards, reportCard, unpublishCard, type CardView, type KnowledgeBaseDetail } from "@/pages/knowledge-base/api";
 import { CardFacts, CardText, ManifestFacts } from "@/pages/knowledge-base/card-content";
 import { FieldFacts } from "@/pages/knowledge-base/card-fields";
-import { EraseCardDialog } from "@/pages/knowledge-base/card-table";
+import { TrashCardDialog } from "@/pages/knowledge-base/card-table";
 import { toFormValues, toInput } from "@/pages/knowledge-base/card-values";
 import { LinkedCards } from "@/pages/knowledge-base/linked-cards";
 import { absentLabel, basePath, cardPath, errorCode, errorText, noticeLabel, workflowName } from "@/pages/knowledge-base/labels";
@@ -137,7 +137,7 @@ export function KnowledgeCardPage() {
     await queryClient.invalidateQueries({ queryKey: ["knowledge"] });
   };
   const unpublish = useMutation({ mutationFn: () => unpublishCard(baseId, cardId), onSuccess: leave });
-  const erase = useMutation({ mutationFn: (withFiles: boolean) => eraseCard(baseId, cardId, erasing ?? 0, withFiles), onSuccess: leave });
+  const erase = useMutation({ mutationFn: (withFiles: boolean) => deleteCard(baseId, cardId, erasing ?? 0, withFiles), onSuccess: leave });
   if (query.isPending || (typed && base.isPending)) return <PageLoadingState label={t("react.knowledge.loading_card", "Opening the card")} />;
   const card = query.data;
   if (!card || card.status === "replaced") {
@@ -252,7 +252,7 @@ export function KnowledgeCardPage() {
         pendingLabel={t("react.knowledge.saving", "Saving…")}
         title={t("react.knowledge.unpublish_question", "Unpublish “{name}”?", { name: card.title })}
       />
-      <EraseCardDialog
+      <TrashCardDialog
         followed={fixed}
         error={erase.isError ? errorText(erase.error, t) : ""}
         onCancel={() => {

@@ -5,7 +5,7 @@ import { useI18n } from "@/lib/i18n/useI18n";
 import { fallbackContext, type I18nContextValue } from "@/lib/i18n/context";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 
 import { ConfirmActionDialog } from "@/components/shared/confirm-action-dialog";
@@ -73,6 +73,8 @@ function getTrashTypeOptions(t: I18nContextValue["t"] = fallbackContext.t) {
   { value: "registry_guardrail", label: t("registry.guardrails.title", "Guardrails") },
   { value: "registry_data_contract", label: t("react.trash.data_contracts", "Data contracts") },
   { value: "dataset", label: t("react.trash.datasets", "Datasets") },
+  { value: "knowledge_base", label: t("react.trash.knowledge_bases", "Knowledge bases") },
+  { value: "knowledge_card", label: t("react.trash.knowledge_cards", "Knowledge cards") },
   { value: "workspace_data_connection", label: t("project_detail.connections.title", "Connections") },
   { value: "project_settings_revision", label: t("react.trash.project_setting_revisions", "Project setting revisions") },
 ] as const;
@@ -84,6 +86,8 @@ function getTrashTypeLabels(t: I18nContextValue["t"] = fallbackContext.t): Recor
   return {
   dataset: t("react.trash.dataset", "Dataset"),
   job: t("dashboard.context.job_fallback", "Job"),
+  knowledge_base: t("react.trash.knowledge_base", "Knowledge base"),
+  knowledge_card: t("react.trash.knowledge_card", "Knowledge card"),
   mcp_connector: t("react.trash.mcp_connector", "MCP Connector"),
   project: t("events.columns.project", "Project"),
   project_settings_revision: t("trash.type.project_settings_revision", "Project Settings Revision"),
@@ -106,6 +110,7 @@ function getTrashCategoryLabels(t: I18nContextValue["t"] = fallbackContext.t): R
   admin: t("settings.access.level.admin", "Admin"),
   application: t("react.trash.application", "Application"),
   data: t("react.trash.data", "Data"),
+  knowledge: t("react.knowledge.title", "Knowledge Base"),
   registry: t("registry.nav.home", "Registry"),
   security: t("account.security.title", "Security"),
   system: t("processes.system", "System"),
@@ -204,6 +209,8 @@ type TrashConfirmation = {
   /** A row action leaves the selection alone; a bulk action owns it. */
   fromSelection: boolean;
 };
+
+const isKnowledge = (row: TrashGridRow) => row.entity_type.startsWith("knowledge_");
 
 type TrashOutcome = { row: TrashGridRow; error?: string };
 
@@ -328,6 +335,7 @@ function outcomeMessage(kind: TrashAction, outcomes: TrashOutcome[], t: I18nCont
 
 export function TrashPage() {
   const { t } = useI18n();
+  const queryClient = useQueryClient();
   const initialQuery = useMemo(() => new URLSearchParams(globalThis.location?.search || ""), []);
   const hasExplicitFilters = ["entity_id", "entity_type", "project_id"].some((key) => initialQuery.has(key));
   const [search, setSearch] = useFilterState("trash/search", textFilterSchema, () => initialQuery.get("entity_id") || "", hasExplicitFilters);
@@ -533,6 +541,10 @@ export function TrashPage() {
             : failed.map((outcome) => `${outcome.row.label}: ${outcome.error}`).join("; "),
         );
         return;
+      }
+      // An open list of knowledge must show again, or no more, what was changed here.
+      if (outcomes.some((outcome) => !outcome.error && isKnowledge(outcome.row))) {
+        ignoreAsyncResult(queryClient.invalidateQueries({ queryKey: ["knowledge"] }));
       }
       const doneKeys = new Set(outcomes.filter((outcome) => !outcome.error).map((outcome) => outcome.row.trash_key));
       setConfirmation(null);
@@ -795,7 +807,11 @@ export function TrashPage() {
         pending={actionBusy}
         pendingLabel={t("react.trash.purging", "Purging…")}
         title={copy?.title ?? ""}
-      />
+      >
+        {confirmation?.rows.some(isKnowledge) ? (
+          <p>{t("react.knowledge.delete_backups", "Backup files made before this still contain the text. When such a backup is restored, the text is erased again.")}</p>
+        ) : null}
+      </ConfirmActionDialog>
 
       <LifecyclePlanModal
         busy={actionBusy}

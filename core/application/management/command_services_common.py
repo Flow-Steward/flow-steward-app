@@ -745,7 +745,19 @@ _TRASH_ENTITY_CONFIG: dict[str, dict[str, Any]] = {
         "table": "project_settings_revisions",
         "id_col": "id",
     },
+    # Their own service moves, restores and erases them.
+    "knowledge_base": {
+        "table": "knowledge_bases",
+        "id_col": "id",
+    },
+    "knowledge_card": {
+        "table": "knowledge_cards",
+        "id_col": "id",
+    },
 }
+
+#: Knowledge decides about its own access, and a card comes back by being published again.
+_KNOWLEDGE_TRASH_TYPES = frozenset({"knowledge_base", "knowledge_card"})
 
 _PROJECT_CONNECTION_LIFECYCLE_DELETED = "__lifecycle_deleted__"
 

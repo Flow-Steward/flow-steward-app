@@ -620,6 +620,7 @@ export const fetchWorkflowAccess = (baseId: string) => fetchJson<WorkflowAccess>
 /** A run that read or published a card. */
 export type CardRun = { job_id: string; step_id: string; action: string; revision: number; used_at: string; status: string; workflow_id: string; workflow_name: string };
 export const fetchCardRuns = (baseId: string, cardId: string) => fetchJson<{ runs: CardRun[]; more: boolean }>(`${ROOT}${ofCard(baseId, cardId)}/runs`);
+/** To Trash. */
 export const deleteBase = (baseId: string) => send<unknown>("DELETE", of(baseId));
 export const archiveBase = (baseId: string, archived: boolean) => send<unknown>("POST", `${of(baseId)}/archive`, { archived });
 export const transferCards = (baseId: string, from: string, to: string) =>
@@ -685,8 +686,8 @@ export const resolveReports = (baseId: string, cardId: string, reports: string[]
 export const unpublishCard = (baseId: string, cardId: string) => send<unknown>("POST", `${ofCard(baseId, cardId)}/unpublish`);
 export const restoreCard = (baseId: string, cardId: string, revision?: number) =>
   send<unknown>("POST", `${ofCard(baseId, cardId)}/restore`, { revision: revision ?? null });
-/** `revision` is the last one the person saw; a text published since is not erased unseen. */
-export const eraseCard = (baseId: string, cardId: string, revision: number, withFiles = false) =>
+/** To Trash. `revision` is the last one the person saw; a text published since is not deleted unseen. */
+export const deleteCard = (baseId: string, cardId: string, revision: number, withFiles = false) =>
   send<unknown>("DELETE", `${ofCard(baseId, cardId)}?revision=${revision}${withFiles ? "&with_files=true" : ""}`);
 
 const ofFile = (baseId: string, fileId: string) => `${of(baseId)}/files/${encodeURIComponent(fileId)}`;

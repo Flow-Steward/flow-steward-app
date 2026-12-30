@@ -11,6 +11,7 @@
 - Keep a large catalogue beside the company's rules: search answers quickly in a base of 100,000 cards, and the goods do not push the rules out of the first results. Categories are shown as a tree with the number of cards.
 - Limit a base to operators or to administrators. Reports of a wrong card and questions that found no answer come to one page.
 - Choose the provider for search by meaning in **Settings → Chat Models**. Without one, search works by words and links.
+- A deleted base or card goes to **Trash**, like everything else. An administrator restores it with its history and documents or erases it for good.
 - Export a base to CSV or Markdown.
 
 ### Knowledge on your website

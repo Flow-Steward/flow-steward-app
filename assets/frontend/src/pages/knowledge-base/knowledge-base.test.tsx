@@ -189,10 +189,11 @@ describe("company knowledge", () => {
     await waitFor(() => expect(sent("PATCH", "/b1")).toEqual([expect.objectContaining({ audience: "operators" })]));
   });
 
-  it("says truly what stays in backups when a base is deleted", async () => {
+  it("says that a deleted base goes to Trash, with everything in it", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     serve({
       "GET ": basesView(true),
+      "DELETE /b1": { status: "trashed" },
       "GET /b1": base,
       "GET /b1/drafts": { drafts: [] },
       "GET /b1/cards?sort=title&limit=50": { cards: [{ ...card, summary: "", relations: undefined }], total: 1, next_cursor: null },
@@ -202,8 +203,11 @@ describe("company knowledge", () => {
     await user.click(await screen.findByRole("button", { name: "Actions for Services" }));
     await user.click(screen.getByRole("menuitem", { name: "Delete" }));
     const question = await screen.findByRole("alertdialog", { name: "Delete “Services”?" });
-    expect(within(question).getByText(/also the unpublished ones, with their history, drafts and documents/)).toBeInTheDocument();
-    expect(within(question).getByText(/^Backup files made before this still contain the text/)).toBeInTheDocument();
+    expect(within(question).getByText(/^It goes to Trash with everything in it \(published cards: \d+\)/)).toBeInTheDocument();
+    expect(within(question).getByText(/^An administrator can restore it from Trash as it was/)).toBeInTheDocument();
+    expect(within(question).queryByText("This cannot be undone.")).not.toBeInTheDocument();
+    await user.click(within(question).getByRole("button", { name: "Move to Trash" }));
+    await waitFor(() => expect(sent("DELETE", "/b1")).toHaveLength(1));
   });
 
   it("says why the settings of a base do not open", async () => {

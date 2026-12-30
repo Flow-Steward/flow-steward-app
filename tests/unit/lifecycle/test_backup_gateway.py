@@ -8,7 +8,8 @@ import pytest
 from core.application.lifecycle.backup_service import BackupGatewayError
 from core.application.lifecycle.contracts import ComposeTarget
 from core.infrastructure.lifecycle.backup_gateway import FilesystemBackupGateway
-from core.infrastructure.lifecycle.knowledge_erasures import REAPPLY_SQL, erasures_file
+from core.infrastructure.lifecycle.knowledge_erasure_sql import ERASE_SQL
+from core.infrastructure.lifecycle.knowledge_erasures import erasures_file
 
 
 class _NativeRunner:
@@ -163,7 +164,7 @@ def test_both_restores_erase_with_the_same_statements() -> None:
         / "core/entrypoints/cli/scripts/knowledge_erasures_reapply.sql"
     ).read_text(encoding="utf-8")
     statements = "\n".join(line for line in script.splitlines() if not line.startswith("--"))
-    assert statements.strip() == REAPPLY_SQL
+    assert statements.strip() == ERASE_SQL
 
 
 def test_compose_clone_restore_rejects_request_for_another_installation(tmp_path: Path) -> None:

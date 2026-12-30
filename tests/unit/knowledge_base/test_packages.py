@@ -115,13 +115,13 @@ def test_the_folder_of_the_describe_system_skill_goes_in_as_it_is(world: World) 
         lambda world: publication.publish_cards(world.session, ADMIN, GUIDE, [{"title": "Mine"}]),
         lambda world: publication.unpublish(world.session, ADMIN, GUIDE, _key("no-signal")),
         lambda world: publication.restore(world.session, ADMIN, GUIDE, _key("no-signal"), 1),
-        lambda world: removal.erase_card(world.session, ADMIN, GUIDE, _key("no-signal")),
+        lambda world: removal.trash_card(world.session, ADMIN, GUIDE, _key("no-signal")),
         lambda world: removal.archive_base(world.session, ADMIN, GUIDE),
-        lambda world: removal.delete_base(world.session, ADMIN, GUIDE),
+        lambda world: removal.trash_base(world.session, ADMIN, GUIDE),
         lambda world: types.create_type(world.session, ADMIN, GUIDE, {"name": "Mine"}),
         lambda world: types.delete_type(world.session, ADMIN, GUIDE, _setting(world)),
     ],
-    ids=["draft", "publish", "unpublish", "restore", "erase", "archive", "delete", "type", "types"],
+    ids=["draft", "publish", "unpublish", "restore", "trash", "archive", "delete", "type", "types"],
 )
 def test_no_one_changes_what_the_publisher_wrote(world: World, change) -> None:
     _install(world)
