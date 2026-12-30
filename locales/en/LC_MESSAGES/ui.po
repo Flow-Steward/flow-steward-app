@@ -13938,6 +13938,9 @@ msgstr "This extension action is no longer available. Choose the action again."
 msgid "react.workflows.all_projects"
 msgstr "All projects"
 
+msgid "react.workflows.any_connection"
+msgstr "Any connection"
+
 msgid "react.workflows.body_end_disconnect_group"
 msgstr "Disconnect from the end of the group"
 
@@ -14406,6 +14409,18 @@ msgstr "Structure blockers"
 
 msgid "react.workflows.transform_input_source_required"
 msgstr "transform requires input.source"
+
+msgid "react.workflows.trigger_connection_gone"
+msgstr "The saved connection was removed or turned off. Choose another one."
+
+msgid "react.workflows.trigger_connection_gone_option"
+msgstr "{name} — no longer available"
+
+msgid "react.workflows.trigger_connection_none"
+msgstr "This project has no connection this trigger can use. Add or repair one on the extension's page, then refresh this list."
+
+msgid "react.workflows.trigger_connections_load_failed"
+msgstr "The project's connections could not be loaded. Refresh the list to try again."
 
 msgid "react.workflows.uses_the_one_already_here_unchanged"
 msgstr "Uses the one already here, unchanged:"

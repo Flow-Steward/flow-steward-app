@@ -1,4 +1,4 @@
-import { ChevronRight, RefreshCw } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 
 import { CatalogIcon } from "@/components/shared/catalog-browse";
 import { extensionIconUrl } from "@/pages/extensions/extension-icon";
@@ -7,7 +7,6 @@ import { connectorToolCategory } from "./detail-tool-categories";
 import { DsSelect, RequiredLabel } from "@/components/shared/design-system";
 import { DsLoader } from "@/components/shared/ds-loader";
 import { useLoaderDelay } from "@/components/shared/use-loader-delay";
-import { IconButton } from "@/components/ui/icon-button";
 import { fallbackContext, type I18nContextValue } from "@/lib/i18n/context";
 import { useI18n } from "@/lib/i18n/useI18n";
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -22,6 +21,7 @@ import {
 } from "@/pages/workflows/detail/detail-helpers";
 import { useId, useState, type ReactNode } from "react";
 import { actionInvokeConfigForOperation } from "./detail-action-invoke";
+import { ConnectionSelect } from "./detail-connection-select";
 import { carryConnectorInputMapping } from "./detail-connector-input-carry";
 import { HttpMapField, HttpStatusesField, HttpValueField } from "./detail-http-request-value-fields";
 import { HttpAuthSecretField } from "./detail-http-auth-secret";
@@ -31,9 +31,6 @@ import { useHttpRequestIntent, type HttpFieldFeedback } from "./detail-http-requ
 import { numericDraftFromInput, numericInputValue, stepNumericFieldErrors } from "./detail-step-numeric-fields";
 
 type WorkflowStepSmartSetupContext = Record<string, any>;
-
-/** The Connection select's last option: opens the extension's setup page instead of binding. */
-const ADD_CONNECTION_OPTION = "__add_connection__";
 
 function renderWhen(condition: boolean, content: ReactNode): ReactNode {
   return condition ? content : null;
@@ -184,7 +181,6 @@ export function ConnectorStepSetup({ ctx }: Readonly<{ ctx: WorkflowStepSmartSet
       const connectionNeedsChoice = Boolean(staleConnectorConnectionId || missingConnectorConnection);
       const connectionSourceName = connectorOptions.find((option: { label: string; value: string }) => option.value === selectedConnectorId)?.label
         || selectedConnectorId;
-      const connectionHelpId = `${selectedConnectorId || "connector"}-connection-help`;
       const staleConnectionMessage = staleConnectionNotice({
         connectionNeedsProjectLink: connectorConnectionNeedsProjectLink,
         connectionTypeLabel: selectedConnectionTypeLabel,
@@ -344,68 +340,28 @@ export function ConnectorStepSetup({ ctx }: Readonly<{ ctx: WorkflowStepSmartSet
             </details>
           ))}
           {renderWhen(connectionFieldShown, (
-            // One control: pick a connection, or add one in the extension (new tab) and refresh here.
-            <div className="block text-xs text-[var(--fs-text-secondary)]">
-              {connectorConnectionRequired ? <RequiredLabel>{t("react.workflows.connection", "Connection")}</RequiredLabel> : <span>{t("react.workflows.connection", "Connection")}</span>}
-              <div className="mt-1 flex items-center gap-2">
-                <DsSelect
-                  ariaLabel={t("react.workflows.connection", "Connection")}
-                  required={Boolean(connectorConnectionRequired)}
-                  className="min-w-0 flex-1"
-                  describedBy={connectionHelpId}
-                  invalid={connectionNeedsChoice && connectionChoosableHere}
-                  onChange={(nextValue) => {
-                    if (nextValue === ADD_CONNECTION_OPTION) {
-                      window.open(connectorConnectionSetupHref, "_blank", "noopener,noreferrer");
-                      return;
-                    }
-                    replaceStepKindConfigField(
-                      "connector",
-                      "connection_binding",
-                      nextValue
-                        ? {
-                            ...selectedConnectionBinding,
-                            connection_id: nextValue,
-                          }
-                        : {},
-                    );
-                  }}
-                  value={selectedConnectionId}
-                  options={[
-                    ({ value: "", label: connectorConnectionRequired ? t("react.workflows.choose_connection", "Choose connection") : t("react.workflows.auto_select_connection", "Auto-select connection") }),
-                    ...connectorConnectionOptions.map((option: { disabled?: boolean; label: string; value: string }) => (
-                      ({ value: option.value, label: option.label, disabled: option.disabled })
-                    )),
-                    ...(connectorConnectionSetupHref ? [{ value: ADD_CONNECTION_OPTION, label: t("react.workflows.add_new_connection", "Add new connection…") }] : []),
-                  ]}
-                />
-                <IconButton
-                  aria-busy={connectorConnectionsRefreshing}
-                  icon={RefreshCw}
-                  label={t("react.workflows.refresh_connections", "Refresh connections")}
-                  onClick={() => ignoreAsyncResult(refreshConnectorConnections())}
-                />
-              </div>
-              <p className="fs-field-helper mt-1" id={connectionHelpId}>
-                {staleConnectorConnectionId && connectionChoosableHere
-                  ? staleConnectionMessage
-                  : t("react.workflows.connection_help_for_source", "Choose a {source} connection for this action.", { source: connectionSourceName })}
-              </p>
-              {connectionNeedsChoice && soleConnectionOption ? (
-                <button
-                  className="fs-button sm secondary mt-2"
-                  onClick={() =>
-                    replaceStepKindConfigField("connector", "connection_binding", {
-                      ...selectedConnectionBinding,
-                      connection_id: soleConnectionOption.value,
-                    })
-                  }
-                  type="button"
-                >
-                  {t("react.workflows.use", "Use")}{" "}{soleConnectionOption.label}
-                </button>
-              ) : null}
-            </div>
+            <ConnectionSelect
+              emptyLabel={connectorConnectionRequired
+                ? t("react.workflows.choose_connection", "Choose connection")
+                : t("react.workflows.auto_select_connection", "Auto-select connection")}
+              help={staleConnectorConnectionId && connectionChoosableHere
+                ? staleConnectionMessage
+                : t("react.workflows.connection_help_for_source", "Choose a {source} connection for this action.", { source: connectionSourceName })}
+              invalid={connectionNeedsChoice && connectionChoosableHere}
+              label={t("react.workflows.connection", "Connection")}
+              onChange={(connectionId) => replaceStepKindConfigField(
+                "connector",
+                "connection_binding",
+                connectionId ? { ...selectedConnectionBinding, connection_id: connectionId } : {},
+              )}
+              onRefresh={() => ignoreAsyncResult(refreshConnectorConnections())}
+              options={connectorConnectionOptions}
+              refreshing={connectorConnectionsRefreshing}
+              required={Boolean(connectorConnectionRequired)}
+              setupHref={connectorConnectionSetupHref}
+              suggestedOption={connectionNeedsChoice ? soleConnectionOption : null}
+              value={selectedConnectionId}
+            />
           ))}
           {renderConnectorInputMappingEditor()}
           {renderConnectorOutputMappingEditor()}

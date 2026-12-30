@@ -146,16 +146,19 @@ export function DsCheckbox({
   disabled,
   name,
   value,
+  describedBy,
 }: PropsWithChildren<{
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
   name?: string;
   value?: string;
+  /** Id of the help text, so it is announced with the checkbox. */
+  describedBy?: string;
 }>) {
   return (
     <label className="fs-checkbox-label">
-      <input checked={checked} disabled={disabled} name={name} onChange={(event) => onChange(event.target.checked)} type="checkbox" value={value} />
+      <input aria-describedby={describedBy} checked={checked} disabled={disabled} name={name} onChange={(event) => onChange(event.target.checked)} type="checkbox" value={value} />
       <DsCheckboxMark />
       <span>{children}</span>
     </label>

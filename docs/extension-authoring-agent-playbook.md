@@ -304,6 +304,55 @@ contract above.
 If the extension contributes workflow trigger types, declare them under
 `workflow_triggers` and keep ids stable.
 
+Each trigger's `ui_schema.fields` is the form an author fills in on the workflow's
+Triggers tab. Give every field a `label` and a `help_text`; Core shows the help text
+under the field. `widget_type` is one of:
+
+| `widget_type` | The form shows | Saved value |
+|---|---|---|
+| `text` (default) | A text field, with the optional `placeholder` | The text |
+| `select` | A list of the field's `options` (`value`, `label`) | The option's `value` |
+| `boolean` | A checkbox | `true` or `false` |
+| `project_connection` | The project's connections of the types in `connection_type_ids`, by name | The connection's ID |
+
+A trigger that watches one account uses `project_connection`, so nobody has to find
+and copy a connection ID:
+
+```yaml
+workflow_triggers:
+  - trigger_type_id: message_received
+    provider_key: acme.mail
+    display_name: "New message: one account"
+    event_name: acme.mail.message.received
+    config_schema:
+      type: object
+      additionalProperties: false
+      required: [connection_id]
+      properties:
+        connection_id: {type: string, title: Mail account, minLength: 1}
+    ui_schema:
+      fields:
+        - name: connection_id
+          label: Mail account
+          widget_type: project_connection
+          connection_type_ids: [mail_oauth]
+          required: true
+          help_text: The workflow starts for new messages in this account.
+```
+
+- `connection_type_ids` is a non-empty list of unique ids of this extension's own
+  connection types. Validation refuses anything else with
+  `trigger_connection_field_invalid` or `trigger_connection_type_unknown`.
+- The saved value is compared with the event payload field of the same name, like
+  every other trigger setting, so the event must carry the connection's ID in it.
+- Make the field required. An empty optional setting is not compared at all: the
+  form then offers "Any connection", and the workflow starts for every account. If
+  the extension supports that, declare it as a second trigger type with its own
+  name instead of giving an empty field a meaning.
+- A trigger saved earlier through a `text` field keeps working when the field
+  becomes `project_connection`: the value is the same ID. A Core release without
+  this widget shows the field as text, so it needs no higher `platform_min`.
+
 ## Descriptor Checklist
 
 `extension-descriptor.yaml` is the distribution/import/marketplace descriptor.

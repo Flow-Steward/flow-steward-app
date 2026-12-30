@@ -69,6 +69,7 @@ from .compiled_manifest_policies import (
 )
 from .grid_link_contract import validate_grid_link_contract
 from .query_connection_contract import validate_query_connection_contract
+from .trigger_connection_field_contract import validate_trigger_connection_fields
 
 
 def validate_compiled_manifest(compiled_manifest: dict) -> dict:
@@ -506,6 +507,11 @@ def validate_compiled_manifest(compiled_manifest: dict) -> dict:
     )
     compiled_manifest["workflow_triggers"] = _validate_workflow_trigger_definitions(
         compiled_manifest.get("workflow_triggers"),
+        issues=issues,
+        manifest_path=manifest_path,
+    )
+    validate_trigger_connection_fields(
+        compiled_manifest,
         issues=issues,
         manifest_path=manifest_path,
     )
