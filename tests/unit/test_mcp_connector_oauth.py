@@ -10,6 +10,7 @@ from copy import deepcopy
 from typing import Any
 from unittest.mock import MagicMock
 from urllib.parse import parse_qs, quote_plus, urlparse
+from urllib.request import Request
 
 import pytest
 
@@ -28,6 +29,7 @@ from core.application.management.errors import (
     ServiceUnavailableError,
     ServiceValidationError,
 )
+from core.infrastructure.config.version import APP_VERSION
 from tests.fixtures.mcp_streamable_http import modern_mcp_server
 
 
@@ -3857,6 +3859,35 @@ def test_oauth_status_exposes_the_exact_runtime_redirect_uri(monkeypatch) -> Non
     )
 
     assert result["redirect_uri"] == redirect_uri
+
+
+def test_oauth_http_requests_send_the_platform_user_agent(monkeypatch) -> None:
+    requests: list[Request] = []
+
+    def open_pinned_url(request: Request, **_kwargs: Any) -> io.BytesIO:
+        requests.append(request)
+        return io.BytesIO(b"{}")
+
+    provider = mcp_connector_oauth_provider
+    monkeypatch.setattr(provider.url_safety, "open_pinned_url", open_pinned_url)
+    origin = "https://auth.example.test"
+
+    provider._fetch_json(
+        f"{origin}/.well-known/oauth-authorization-server",
+        purpose="MCP OAuth authorization server metadata",
+    )
+    provider._post_json(
+        f"{origin}/register", {"client_name": "Test client"}, purpose="MCP OAuth registration"
+    )
+    provider._post_form(
+        f"{origin}/token", {"grant_type": "authorization_code"}, purpose="MCP OAuth token endpoint"
+    )
+    provider._delete_dynamic_client_registration(f"{origin}/register/client", "registration-token")
+
+    expected_user_agent = f"flow-steward/{APP_VERSION}"
+    assert [(request.get_method(), request.get_header("User-agent")) for request in requests] == [
+        (method, expected_user_agent) for method in ("GET", "POST", "POST", "DELETE")
+    ]
 
 
 def test_post_form_http_error_does_not_expose_response_body_secrets(monkeypatch) -> None:
