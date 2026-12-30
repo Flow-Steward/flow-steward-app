@@ -23,36 +23,35 @@ const crm = { workflow_id: "crm", name: "Suppliers from the CRM", reads: false, 
 
 async function openDialog(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole("button", { name: /actions/i }));
-  await user.click(await screen.findByRole("menuitem", { name: "Use in workflows" }));
-  return screen.findByRole("dialog", { name: "Use in workflows" });
+  await user.click(await screen.findByRole("menuitem", { name: "Knowledge base settings" }));
+  return screen.findByRole("dialog", { name: "Knowledge base settings" });
 }
 
 describe("a base that only workflows change", () => {
-  it("is switched on beside the update, after saying what comes back", async () => {
+  it("is switched on together with the update, after saying what comes back", async () => {
     const access = { read: false, update: false, only: false, workflows: [crm], cards_of_people: { corrected: 3, withdrawn: 1, own: 2 } };
-    serve({ ...page(base), "GET /b1/workflow-access": access, "PUT /b1/workflow-access": access });
+    serve({ ...page(base), "GET /b1/workflow-access": access, "PATCH /b1": base });
     const user = userEvent.setup();
     open("/knowledge/b1", "admin");
     const dialog = await openDialog(user);
-    expect(within(dialog).queryByRole("checkbox", { name: /Only workflows change/ })).not.toBeInTheDocument();
-    await user.click(within(dialog).getByText("Workflows can update it"));
     await user.click(within(dialog).getByText("Only workflows change its cards"));
+    expect(within(dialog).getByRole("checkbox", { name: /Workflows can update it/ })).toBeChecked();
     await waitFor(() => expect(within(dialog).getByText(/Cards last changed by people: 3\. Cards unpublished by people: 1\./)).toBeInTheDocument());
     expect(within(dialog).getByText("Cards that no workflow fills: 2")).toBeInTheDocument();
     expect(within(dialog).queryByText("No workflow updates this knowledge base yet")).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(sent("PUT", "/b1/workflow-access")).toEqual([{ read: false, update: true, only: true }]));
+    await waitFor(() => expect(sent("PATCH", "/b1")).toEqual([expect.objectContaining({ workflow_access: { read: false, update: true, only: true } })]));
   });
 
   it("opens to people again together with the update", async () => {
     const access = { read: false, update: true, only: true, workflows: [], cards_of_people: { corrected: 0, withdrawn: 0, own: 0 } };
-    serve({ ...page(fixed), "GET /b1/workflow-access": access, "PUT /b1/workflow-access": access });
+    serve({ ...page(fixed), "GET /b1/workflow-access": access, "PATCH /b1": fixed });
     const user = userEvent.setup();
     open("/knowledge/b1", "admin");
     const dialog = await openDialog(user);
     await user.click(within(dialog).getByText("Workflows can update it"));
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(sent("PUT", "/b1/workflow-access")).toEqual([{ read: false, update: false, only: false }]));
+    await waitFor(() => expect(sent("PATCH", "/b1")).toEqual([expect.objectContaining({ workflow_access: { read: false, update: false, only: false } })]));
   });
 
   it("offers no writing on its page and says where the data is corrected", async () => {

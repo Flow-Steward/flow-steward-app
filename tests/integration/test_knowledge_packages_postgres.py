@@ -10,12 +10,13 @@ import psycopg
 import pytest
 
 from core.application.knowledge_base import publication
-from core.application.knowledge_base.bases import create_base, get_base, list_bases, update_base
+from core.application.knowledge_base.bases import create_base, get_base, list_bases
 from core.application.knowledge_base.package_templates import list_templates
 from core.application.knowledge_base.packages import base_id_of, card_id_of
 from core.application.knowledge_base.queries import get_card, list_records
 from core.application.knowledge_base.search import search
 from core.application.knowledge_base.semantic import QueryVector, SemanticState
+from core.application.knowledge_base.workflow_access import save_settings
 from core.application.management.command_services import ExtensionBindingService
 from core.application.management.errors import (
     ServiceError,
@@ -133,7 +134,7 @@ def test_the_whole_life_of_the_bases_of_an_extension(database, extensions) -> No
         ("Field guide", "No signal"),
     }
     assert _found(database, VIEWER, "no signal") == [("Ours", "No signal")]
-    update_base(database.session, ADMIN, GUIDE, {"audience": "all_employees"})
+    save_settings(database.session, ADMIN, GUIDE, {"audience": "all_employees"})
 
     # An update that cannot be published leaves everything as it was.
     changed = base_files({"first-setup": card_file("Hold the button for five seconds.")})

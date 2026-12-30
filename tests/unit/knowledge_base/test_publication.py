@@ -5,7 +5,8 @@ from __future__ import annotations
 import pytest
 
 from core.application.knowledge_base import draft_saving, drafts, publication
-from core.application.knowledge_base.bases import create_base, transfer_cards, update_base
+from core.application.knowledge_base.bases import create_base, transfer_cards
+from core.application.knowledge_base.workflow_access import save_settings
 from core.application.management.errors import (
     ServiceConflictError,
     ServiceForbiddenError,
@@ -173,7 +174,7 @@ def test_a_failure_in_the_middle_leaves_nothing_behind(world: World, base: str) 
 
 
 def test_only_an_administrator_publishes(world: World, base: str) -> None:
-    update_base(world.session, ADMIN, base, {"owner_user_id": USERS["oleg"][0]})
+    save_settings(world.session, ADMIN, base, {"owner_user_id": USERS["oleg"][0]})
     draft = draft_saving.save_draft(world.session, OPERATOR, base, [_card()])
     for attempt in (
         lambda: publication.publish(world.session, OPERATOR, base, draft.draft_id, 1),

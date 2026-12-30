@@ -7,7 +7,7 @@ from dataclasses import replace
 import pytest
 
 from core.application.knowledge_base import publication, relation_kinds, removal
-from core.application.knowledge_base.bases import create_base, update_base
+from core.application.knowledge_base.bases import create_base
 from core.application.knowledge_base.run_access import WorkflowRun, add_run_policy, run_scope
 from core.application.knowledge_base.run_actions import run_action
 from core.application.knowledge_base.run_cards import record_run_cards, runs_of_card
@@ -15,6 +15,7 @@ from core.application.knowledge_base.semantic import QueryVector, SemanticState
 from core.application.knowledge_base.types import create_type
 from core.application.knowledge_base.workflow_access import (
     change_workflow_access,
+    save_settings,
     workflow_access,
 )
 from core.application.knowledge_base.workflow_readiness import offered_bases, step_issues
@@ -144,7 +145,7 @@ def test_switched_off_during_a_pause(world: World) -> None:
 def test_a_base_closed_after_it_was_chosen(world: World) -> None:
     base_id = _base(world, read=True, update=True)
     _fill(world, base_id)
-    update_base(world.session, ADMIN, base_id, {"audience": "operators"})
+    save_settings(world.session, ADMIN, base_id, {"audience": "operators"})
     # Only a step marks its run; a run that goes on without the mark reads nothing.
     _refused("knowledge_base_closed_meanwhile", world, base_id, "list")
     _refused("knowledge_base_closed_meanwhile", world, base_id, "save_draft", cards=_rows())
@@ -174,7 +175,7 @@ def test_only_an_administrator_in_the_browser_changes_the_switches(world: World)
 
 def test_an_ordinary_change_of_settings_leaves_the_switches(world: World) -> None:
     base_id = _base(world, read=True)
-    update_base(world.session, ADMIN, base_id, {"name": "Colours", "workflow_update": True})
+    save_settings(world.session, ADMIN, base_id, {"name": "Colours", "workflow_update": True})
     access = workflow_access(world.session, ADMIN, base_id)
     assert (access["read"], access["update"]) == (True, False)
 
@@ -344,7 +345,7 @@ def test_a_step_is_offered_only_what_it_may_use(world: World) -> None:
     reads, updates = _base(world, "Read", read=True), _base(world, "Update", update=True)
     _base(world, "Neither")
     closed = _base(world, "Closed", read=True)
-    update_base(world.session, ADMIN, closed, {"audience": "administrators"})
+    save_settings(world.session, ADMIN, closed, {"audience": "administrators"})
     # Whoever may not read a base does not learn that it exists.
     offered = {item["id"]: item["actions"] for item in offered_bases(world.storage, OPERATOR)}
     assert offered == {

@@ -31897,6 +31897,9 @@ msgstr ""
 msgid "react.knowledge.archive"
 msgstr ""
 
+msgid "react.knowledge.archive_base"
+msgstr ""
+
 msgid "react.knowledge.archive_consequence"
 msgstr ""
 
@@ -33514,9 +33517,6 @@ msgstr ""
 msgid "react.knowledge.published_on"
 msgstr ""
 
-msgid "react.knowledge.publisher_form_description"
-msgstr ""
-
 msgid "react.knowledge.publishing"
 msgstr ""
 
@@ -33767,6 +33767,9 @@ msgid "react.knowledge.send"
 msgstr ""
 
 msgid "react.knowledge.sending"
+msgstr ""
+
+msgid "react.knowledge.settings_description"
 msgstr ""
 
 msgid "react.knowledge.settings_files"

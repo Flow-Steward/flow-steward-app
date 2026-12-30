@@ -21,14 +21,14 @@ const page = (value: object) => ({
 
 async function openDialog(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole("button", { name: /actions/i }));
-  await user.click(await screen.findByRole("menuitem", { name: "Use in workflows" }));
-  return screen.findByRole("dialog", { name: "Use in workflows" });
+  await user.click(await screen.findByRole("menuitem", { name: "Knowledge base settings" }));
+  return screen.findByRole("dialog", { name: "Knowledge base settings" });
 }
 
 describe("what workflows may do with a base", () => {
   it("names the workflows that stop before reading is switched off", async () => {
     const used = { read: true, update: false, workflows: [{ workflow_id: "answers", name: "Answer guests", reads: true, updates: false }] };
-    serve({ ...page(allowed), "GET /b1/workflow-access": used, "PUT /b1/workflow-access": { ...used, read: false } });
+    serve({ ...page(allowed), "GET /b1/workflow-access": used, "PATCH /b1": { ...allowed, workflow_read: false } });
     const user = userEvent.setup();
     open("/knowledge/b1", "admin");
     const dialog = await openDialog(user);
@@ -38,15 +38,62 @@ describe("what workflows may do with a base", () => {
     expect(within(dialog).getByText("These workflows will stop working with this base")).toBeInTheDocument();
     expect(within(dialog).getByRole("link", { name: "Answer guests" })).toHaveAttribute("href", "/registry/workflows/answers");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(sent("PUT", "/b1/workflow-access")).toEqual([{ read: false, update: false, only: false }]));
+    await waitFor(() => expect(sent("PATCH", "/b1")).toEqual([expect.objectContaining({ name: "Services", workflow_access: { read: false, update: false, only: false } })]));
   });
 
   it("says who sees the runs that use a closed base", async () => {
     serve({ ...page({ ...base, audience: "operators" }), "GET /b1/workflow-access": { read: false, update: false, workflows: [] } });
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    open("/knowledge/b1", "admin");
+    const dialog = await openDialog(user);
+    expect(within(dialog).queryByText("Only administrators see such runs in full")).not.toBeInTheDocument();
+    await user.click(within(dialog).getByText("Workflows can read it"));
+    expect(within(dialog).getByText("Only administrators see such runs in full")).toBeInTheDocument();
+    // It follows who will read the base after this form is saved.
+    await user.click(within(dialog).getByRole("radio", { name: "All employees" }));
+    expect(within(dialog).queryByText("Only administrators see such runs in full")).not.toBeInTheDocument();
+  });
+
+  it("is not sent when only another setting changes", async () => {
+    serve({ ...page(allowed), "GET /b1/workflow-access": { read: true, update: false, workflows: [] }, "PATCH /b1": allowed });
     const user = userEvent.setup();
     open("/knowledge/b1", "admin");
     const dialog = await openDialog(user);
-    expect(within(dialog).getByText("Only administrators see such runs in full")).toBeInTheDocument();
+    await user.type(within(dialog).getByRole("textbox", { name: /What it is about/ }), "Prices");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent("PATCH", "/b1")).toHaveLength(1));
+    expect(sent("PATCH", "/b1")[0]).not.toHaveProperty("workflow_access");
+  });
+});
+
+describe("archiving a base", () => {
+  it("is asked for in its settings, and a refusal keeps what was typed there", async () => {
+    serve({ ...page(base), "GET /b1/workflow-access": { read: false, update: false, workflows: [] }, "POST /b1/archive": {} });
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    open("/knowledge/b1", "admin");
+    const dialog = await openDialog(user);
+    await user.type(within(dialog).getByRole("textbox", { name: /What it is about/ }), "Prices");
+    await user.click(within(dialog).getByRole("button", { name: "Archive knowledge base" }));
+    const question = await screen.findByRole("alertdialog", { name: "Archive “Services”?" });
+    await user.click(within(question).getByRole("button", { name: "Cancel" }));
+    const again = await screen.findByRole("dialog", { name: "Knowledge base settings" });
+    expect(within(again).getByRole("textbox", { name: /What it is about/ })).toHaveValue("Prices");
+    expect(sent("POST", "/b1/archive")).toHaveLength(0);
+    await user.click(within(again).getByRole("button", { name: "Archive knowledge base" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Archive" }));
+    await waitFor(() => expect(sent("POST", "/b1/archive")).toEqual([{ archived: true }]));
+  });
+
+  it("is undone from the menu, because an archived base has no settings", async () => {
+    const archived = { ...base, status: "archived" };
+    serve({ ...page(archived), "POST /b1/archive": {} });
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    open("/knowledge/b1", "admin");
+    await user.click(await screen.findByRole("button", { name: /actions/i }));
+    expect(screen.queryByRole("menuitem", { name: "Knowledge base settings" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("menuitem", { name: "Bring back from archive" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Bring back from archive" }));
+    await waitFor(() => expect(sent("POST", "/b1/archive")).toEqual([{ archived: false }]));
   });
 });
 

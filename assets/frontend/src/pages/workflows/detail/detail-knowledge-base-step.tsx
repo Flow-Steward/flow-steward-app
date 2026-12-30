@@ -177,7 +177,7 @@ export function KnowledgeBaseStepSetup({ ctx, inputClass }: Readonly<{ ctx: Work
       </div>
       {bases.data && !offered.length ? (
         <DsAlert title={UPDATES.includes(action) ? t("react.workflows.knowledge_none_update", "No knowledge base can be updated by workflows") : t("react.workflows.knowledge_none_read", "No knowledge base can be read by workflows")} tone="warning">
-          <p>{t("react.workflows.knowledge_none_detail", "Open a base under Knowledge Base and allow it under “Use in workflows”.")} <Link to="/knowledge">{t("react.knowledge.title", "Knowledge Base")}</Link></p>
+          <p>{t("react.workflows.knowledge_none_detail", "Open a base under Knowledge Base and allow it in its settings, under “Use in workflows”.")} <Link to="/knowledge">{t("react.knowledge.title", "Knowledge Base")}</Link></p>
         </DsAlert>
       ) : null}
       {refused.length ? (

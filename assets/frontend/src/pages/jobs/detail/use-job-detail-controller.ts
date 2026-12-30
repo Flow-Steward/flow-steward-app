@@ -133,7 +133,7 @@ export function useJobDetailController(jobIdOverride = "", detailQueryEnabled = 
     pausePolling: pausedOnApproval,
     reconcileRestApproval,
     // Not known until the run itself is read, so nothing that could be refused is asked before.
-    restricted: !detailQuery.data || canonicalDetail.job.restricted === true,
+    restricted: !detailQuery.data || detailQuery.data.unread === true || canonicalDetail.job.restricted === true,
   });
 
   useJobDetailRealtime({

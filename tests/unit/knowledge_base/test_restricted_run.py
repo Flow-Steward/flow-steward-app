@@ -10,7 +10,7 @@ import pytest
 
 from core.application.knowledge_base import postgres, semantic
 from core.application.knowledge_base.access import Action, authorize
-from core.application.knowledge_base.bases import base_access, create_base, update_base
+from core.application.knowledge_base.bases import base_access, create_base
 from core.application.knowledge_base.publication import publish_cards
 from core.application.knowledge_base.restricted_run import (
     FAILED_MESSAGE,
@@ -31,7 +31,7 @@ from core.application.knowledge_base.restricted_run import (
 from core.application.knowledge_base.run_access import WorkflowRun, add_run_policy, run_scope
 from core.application.knowledge_base.semantic import QueryVector, SemanticState
 from core.application.knowledge_base.types import create_type
-from core.application.knowledge_base.workflow_access import change_workflow_access
+from core.application.knowledge_base.workflow_access import change_workflow_access, save_settings
 from core.application.management.errors import ServiceForbiddenError
 from core.application.management.query_services import JobQueryService
 from core.application.management.scope import ScopeContext
@@ -131,7 +131,7 @@ def test_a_base_that_workflows_may_not_use_marks_nothing(world) -> None:
 def test_a_base_closed_after_the_mark_was_decided_is_not_read(world) -> None:
     base = _base(world, "all_employees")
     run = enter_bases(world.session, RUN, [base])
-    update_base(world.session, ADMIN, base, {"audience": "operators"})
+    save_settings(world.session, ADMIN, base, {"audience": "operators"})
     with (
         world.session() as storage,
         pytest.raises(ServiceForbiddenError, match="closed while the step was running"),

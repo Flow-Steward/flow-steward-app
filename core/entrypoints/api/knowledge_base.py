@@ -374,7 +374,7 @@ def create_api_knowledge_base_router(
 
     @router.patch(_BASE)
     async def update_base(request: Request, base_id: str, body: dict[str, Any]):
-        return await answer(request, bases.update_base, base_id, body)
+        return await answer(request, workflow_access.save_settings, base_id, body)
 
     @router.get(_BASE + "/workflow-access")
     async def workflow_access_of(request: Request, base_id: str):

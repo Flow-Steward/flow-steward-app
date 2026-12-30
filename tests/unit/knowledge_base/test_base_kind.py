@@ -5,10 +5,11 @@ from __future__ import annotations
 import pytest
 
 from core.application.knowledge_base import draft_saving, publication
-from core.application.knowledge_base.bases import create_base, get_base, list_bases, update_base
+from core.application.knowledge_base.bases import create_base, get_base, list_bases
 from core.application.knowledge_base.queries import cards_about_workflow, get_card
 from core.application.knowledge_base.search import search
 from core.application.knowledge_base.semantic import QueryVector, SemanticState
+from core.application.knowledge_base.workflow_access import save_settings
 from core.application.management.errors import (
     ServiceForbiddenError,
     ServiceNotFoundError,
@@ -52,7 +53,7 @@ def test_neither_choice_changes_who_reads(world: World) -> None:
     for kind in ("general", "system", "catalogue"):
         base = _base(world, kind, kind=kind, **IN_PROJECT)
         assert get_base(world.session, VIEWER, base)["kind"] == kind
-        update_base(world.session, ADMIN, base, {"audience": "administrators"})
+        save_settings(world.session, ADMIN, base, {"audience": "administrators"})
         with pytest.raises(ServiceNotFoundError):
             get_base(world.session, VIEWER, base)
 
@@ -63,12 +64,12 @@ def test_only_a_person_in_the_browser_opens_a_closed_base(world: World) -> None:
     token = token_of(ADMIN)
     for audience in ("operators", "all_employees"):
         with pytest.raises(ServiceForbiddenError) as refused:
-            update_base(world.session, token, base, {"audience": audience})
+            save_settings(world.session, token, base, {"audience": audience})
         assert refused.value.payload["code"] == "knowledge_audience_browser_only"
-    assert update_base(world.session, token, base, {"name": "Costs"})["name"] == "Costs"
-    assert update_base(world.session, ADMIN, base, {"audience": "operators"})
+    assert save_settings(world.session, token, base, {"name": "Costs"})["name"] == "Costs"
+    assert save_settings(world.session, ADMIN, base, {"audience": "operators"})
     # Closing it further opens nothing.
-    closed = update_base(world.session, token, base, {"audience": "administrators"})
+    closed = save_settings(world.session, token, base, {"audience": "administrators"})
     assert closed["audience"] == "administrators"
 
 
@@ -121,8 +122,8 @@ def test_a_deleted_project_leaves_the_base_and_asks_for_a_new_place(world: World
     assert view["warnings"] == ["place_missing"]
     assert get_card(world.session, VIEWER, base, card_id)["title"] == "Why nightly"
     # Another setting can be changed before the new place is chosen.
-    assert update_base(world.session, ADMIN, base, {"name": "Old CRM"})["belongs_to"] == "project"
-    moved = update_base(world.session, ADMIN, base, {"belongs_to": "company"})
+    assert save_settings(world.session, ADMIN, base, {"name": "Old CRM"})["belongs_to"] == "project"
+    moved = save_settings(world.session, ADMIN, base, {"belongs_to": "company"})
     assert moved["warnings"] == []
 
 

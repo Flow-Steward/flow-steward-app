@@ -17,10 +17,10 @@ from core.application.knowledge_base.bases import (
     list_bases,
     list_people,
     transfer_cards,
-    update_base,
 )
 from core.application.knowledge_base.queries import list_records
 from core.application.knowledge_base.types import create_type, delete_type
+from core.application.knowledge_base.workflow_access import save_settings
 from core.application.management.errors import ServiceConflictError, ServiceNotFoundError
 from tests.integration._knowledge_world import (
     ROOT,
@@ -106,7 +106,7 @@ def test_bases_are_listed_by_audience_and_account(database, base: str) -> None:
     for reader in (VIEWER, STRANGER):
         with pytest.raises(ServiceNotFoundError):
             get_base(database.session, reader, closed)
-    update_base(database.session, ADMIN, closed, {"owner_user_id": USERS["oleg"][0]})
+    save_settings(database.session, ADMIN, closed, {"owner_user_id": USERS["oleg"][0]})
     assert get_base(database.session, ADMIN, closed)["warnings"] == ["owner_cannot_read"]
     assert get_base(database.session, ADMIN, closed)["owner_name"] == "Oleg"
 

@@ -7,12 +7,13 @@ import pytest
 from core.application.extensions.artifact_dataset_plane_v2 import ArtifactDatasetPlane
 from core.application.extensions.artifact_storage import create_storage_adapter
 from core.application.knowledge_base import files
-from core.application.knowledge_base.bases import create_base, update_base
+from core.application.knowledge_base.bases import create_base
 from core.application.knowledge_base.draft_saving import save_draft
 from core.application.knowledge_base.drafts import get_draft
 from core.application.knowledge_base.publication import publish, publish_cards
 from core.application.knowledge_base.queries import card_history, get_card, list_records
 from core.application.knowledge_base.removal import erase_card
+from core.application.knowledge_base.workflow_access import save_settings
 from core.application.management.errors import ServiceError
 from tests.unit.knowledge_base.knowledge_world import World, person
 
@@ -300,7 +301,7 @@ def test_the_file_of_a_draft_is_seen_by_those_who_see_the_draft(world, plane, ba
 def test_the_files_of_a_closed_base_do_not_exist_for_others(world, plane, base):
     stored = add(world, plane, base)
     publish_cards(world.session, ADMIN, base, [card({"file_id": stored["file_id"]})])
-    update_base(world.session, ADMIN, base, {"audience": "administrators"})
+    save_settings(world.session, ADMIN, base, {"audience": "administrators"})
 
     for asked in (
         lambda: files.open_file(world.session, OLEG, base, stored["file_id"]),
@@ -332,7 +333,7 @@ def test_a_link_given_before_stops_working_when_access_is_narrowed(world, plane,
     publish_cards(world.session, ADMIN, base, [card({"file_id": stored["file_id"]})])
     link = files.create_file_link(world.session, VERA, base, stored["file_id"])
     if closing == "base":
-        update_base(world.session, ADMIN, base, {"audience": "administrators"})
+        save_settings(world.session, ADMIN, base, {"audience": "administrators"})
     else:
         files.set_file_access(world.session, ADMIN, base, stored["file_id"], admins_only=True)
     with pytest.raises(ServiceError) as failure:

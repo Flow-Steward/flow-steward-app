@@ -74,7 +74,7 @@ def step_issues(
         elif action not in allowed_actions(base):
             message = (
                 f"Workflows may not {use} this knowledge base. An administrator allows it in the "
-                "browser, on the page of the base, under Use in workflows"
+                "browser, in the Knowledge base settings, under Use in workflows"
             )
             found.append(issue(NOT_ALLOWED, message, setup_url=base_url(base_id)))
     return found

@@ -32950,6 +32950,9 @@ msgstr "Any link"
 msgid "react.knowledge.archive"
 msgstr "Archive"
 
+msgid "react.knowledge.archive_base"
+msgstr "Archive knowledge base"
+
 msgid "react.knowledge.archive_consequence"
 msgstr "Its cards disappear from search and from ChatGPT and Claude at once. You can bring the base back later."
 
@@ -34567,9 +34570,6 @@ msgstr "Publish this version again"
 msgid "react.knowledge.published_on"
 msgstr "Published {date}, version {revision}"
 
-msgid "react.knowledge.publisher_form_description"
-msgstr "Choose who can read it."
-
 msgid "react.knowledge.publishing"
 msgstr "Publishing…"
 
@@ -34821,6 +34821,9 @@ msgstr "Send"
 
 msgid "react.knowledge.sending"
 msgstr "Sending…"
+
+msgid "react.knowledge.settings_description"
+msgstr "Choose who can read it and what workflows may do with it."
 
 msgid "react.knowledge.settings_files"
 msgstr "Its documents take {size}."
@@ -35420,7 +35423,7 @@ msgid "react.workflows.knowledge_missing"
 msgstr "What a missing record means"
 
 msgid "react.workflows.knowledge_none_detail"
-msgstr "Open a base under Knowledge Base and allow it under “Use in workflows”."
+msgstr "Open a base under Knowledge Base and allow it in its settings, under “Use in workflows”."
 
 msgid "react.workflows.knowledge_none_read"
 msgstr "No knowledge base can be read by workflows"

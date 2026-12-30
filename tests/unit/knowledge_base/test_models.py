@@ -7,13 +7,14 @@ from datetime import date
 import pytest
 
 from core.application.knowledge_base.access import Audience
-from core.application.knowledge_base.bases import create_base, update_base
+from core.application.knowledge_base.bases import create_base
 from core.application.knowledge_base.models import (
     card_notices,
     parse_base,
     parse_card,
     validate_card,
 )
+from core.application.knowledge_base.workflow_access import save_settings
 from core.application.management.errors import ServiceForbiddenError, ServiceValidationError
 from tests.unit.knowledge_base.knowledge_world import USERS, World, person
 
@@ -114,7 +115,7 @@ def test_an_owner_who_cannot_read_the_base_is_a_warning() -> None:
         {"name": "Services", "audience": "operators", "owner_user_id": USERS["oleg"][0]},
     )
     assert base["warnings"] == []
-    closed = update_base(world.session, admin, base["id"], {"audience": "administrators"})
+    closed = save_settings(world.session, admin, base["id"], {"audience": "administrators"})
     assert closed["warnings"] == ["owner_cannot_read"]
     assert closed["name"] == "Services"
 

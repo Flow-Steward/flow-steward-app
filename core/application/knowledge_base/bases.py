@@ -327,67 +327,63 @@ def _keep_published_description(row: Row, current: BaseSpec, spec: BaseSpec) -> 
         raise validation_failed(errors, code="knowledge_base_invalid")
 
 
-def update_base(
-    session: StorageSession, scope: ScopeContext, base_id: str, raw: Mapping[str, Any]
-) -> dict[str, Any]:
-    """Change settings. A narrower audience takes effect on the next read of anything."""
+def change_settings(
+    storage: KnowledgeStorage, scope: ScopeContext, base_id: str, raw: Mapping[str, Any]
+) -> None:
+    """A narrower audience takes effect on the next read of anything."""
     actor = actor_of(scope)
-    with session() as storage:
-        row, _allowed = open_base(storage, scope, base_id, Action.MANAGE, lock=True)
-        current = BaseSpec(
-            row["name"],
-            row["description"],
-            row["language"],
-            Audience(row["audience"]),
-            row["owner_user_id"],
-            BaseKind(row["kind"]),
-            BelongsTo(row["belongs_to"]),
-            row["place_id"],
-            row.get("passage_chars", DEFAULT_PASSAGE_CHARS),
-            row.get("context_chars", DEFAULT_CONTEXT_CHARS),
-        )
-        spec = parse_base(raw, current=current)
-        _keep_published_description(row, current, spec)
-        if opens_to_more(current.audience, spec.audience):
-            # Everything in the base opens with it, so a person who sees what decides.
-            require_browser(scope, "knowledge_audience_browser_only")
-        if spec.owner_user_id and spec.owner_user_id != current.owner_user_id:
-            require_person(storage, scope, spec.owner_user_id)
-        if spec.place_id and spec.place_id != current.place_id:
-            _known_place(storage, scope, spec.belongs_to, spec.place_id)
-        storage.update_base(
-            base_id,
-            {
-                "name": spec.name,
-                "description": spec.description,
-                "language": spec.language,
-                "audience": spec.audience.value,
-                "owner_user_id": spec.owner_user_id,
-                **_stored_place(spec),
-                "updated_by": actor[1],
-            },
-        )
-        if spec.audience != current.audience:
-            # Links to its files given out before do not know who holds them.
-            storage.drop_file_links(base_id)
-        if spec.language != current.language or spec.passage_chars != current.passage_chars:
-            # Word forms are stored in the language they were read in.
-            reindex_base(storage, base_id, spec.language, passage_chars=spec.passage_chars)
-        storage.audit(
-            account_id=str(scope.account_id),
-            command="base.update",
-            actor=actor,
-            target={"base_id": base_id},
-            payload={
-                "audience": spec.audience.value,
-                "previous_audience": current.audience.value,
-                "passage_chars": spec.passage_chars,
-                "context_chars": spec.context_chars,
-            },
-        )
-        updated = storage.base(str(scope.account_id), base_id)
-    assert updated is not None
-    return base_view(updated, scope)
+    row, _allowed = open_base(storage, scope, base_id, Action.MANAGE, lock=True)
+    current = BaseSpec(
+        row["name"],
+        row["description"],
+        row["language"],
+        Audience(row["audience"]),
+        row["owner_user_id"],
+        BaseKind(row["kind"]),
+        BelongsTo(row["belongs_to"]),
+        row["place_id"],
+        row.get("passage_chars", DEFAULT_PASSAGE_CHARS),
+        row.get("context_chars", DEFAULT_CONTEXT_CHARS),
+    )
+    spec = parse_base(raw, current=current)
+    _keep_published_description(row, current, spec)
+    if opens_to_more(current.audience, spec.audience):
+        # Everything in the base opens with it, so a person who sees what decides.
+        require_browser(scope, "knowledge_audience_browser_only")
+    if spec.owner_user_id and spec.owner_user_id != current.owner_user_id:
+        require_person(storage, scope, spec.owner_user_id)
+    if spec.place_id and spec.place_id != current.place_id:
+        _known_place(storage, scope, spec.belongs_to, spec.place_id)
+    storage.update_base(
+        base_id,
+        {
+            "name": spec.name,
+            "description": spec.description,
+            "language": spec.language,
+            "audience": spec.audience.value,
+            "owner_user_id": spec.owner_user_id,
+            **_stored_place(spec),
+            "updated_by": actor[1],
+        },
+    )
+    if spec.audience != current.audience:
+        # Links to its files given out before do not know who holds them.
+        storage.drop_file_links(base_id)
+    if spec.language != current.language or spec.passage_chars != current.passage_chars:
+        # Word forms are stored in the language they were read in.
+        reindex_base(storage, base_id, spec.language, passage_chars=spec.passage_chars)
+    storage.audit(
+        account_id=str(scope.account_id),
+        command="base.update",
+        actor=actor,
+        target={"base_id": base_id},
+        payload={
+            "audience": spec.audience.value,
+            "previous_audience": current.audience.value,
+            "passage_chars": spec.passage_chars,
+            "context_chars": spec.context_chars,
+        },
+    )
 
 
 def transfer_cards(
@@ -419,6 +415,7 @@ __all__ = [
     "base_view",
     "base_warnings",
     "bases_of_project",
+    "change_settings",
     "create_base",
     "different_places",
     "get_base",
@@ -429,5 +426,4 @@ __all__ = [
     "open_base",
     "require_person",
     "transfer_cards",
-    "update_base",
 ]

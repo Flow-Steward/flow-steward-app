@@ -147,6 +147,8 @@ export type JobDetailJobPayload = {
 };
 
 export type JobDetail = {
+  /** Made from a live frame before the run itself was read, so nothing is known about its limits. */
+  unread?: boolean;
   workflow_result?: {
     outputs: Record<string, unknown>;
     artifacts: Record<string, unknown>;

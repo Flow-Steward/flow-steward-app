@@ -9,12 +9,13 @@ from unittest.mock import patch
 import pytest
 
 from core.application.knowledge_base import publication
-from core.application.knowledge_base.bases import create_base, update_base
+from core.application.knowledge_base.bases import create_base
 from core.application.knowledge_base.provider_renewal import retry_failed_passages
 from core.application.knowledge_base.queries import describe_base, get_card, list_records
 from core.application.knowledge_base.search import search
 from core.application.knowledge_base.semantic import QueryVector, SemanticState, index_pending
 from core.application.knowledge_base.types import create_type
+from core.application.knowledge_base.workflow_access import save_settings
 from core.application.management.errors import ServiceConflictError, ServiceError
 from core.infrastructure.db import knowledge_graph_store, psycopg_runtime
 from tests.integration._knowledge_world import knowledge_database
@@ -232,7 +233,7 @@ def test_access_is_part_of_every_signal(database) -> None:
     assert len(_found(database, "dogs", who=ADMIN, embed=meaning)) == 1
     for who in (VIEWER, OPERATOR, STRANGER):
         assert _found(database, "dogs", who=who, embed=meaning) == []
-    update_base(database.session, ADMIN, closed, {"audience": "operators"})
+    save_settings(database.session, ADMIN, closed, {"audience": "operators"})
     assert len(_found(database, "dogs", who=OPERATOR, embed=meaning)) == 1
     assert _found(database, "dogs", who=VIEWER, embed=meaning) == []
 

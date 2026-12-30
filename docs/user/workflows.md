@@ -907,8 +907,8 @@ A `knowledge_base` step works with the cards of
 [company knowledge](../GUIDE.md#company-knowledge). A base is used only when both
 are true:
 
-- an administrator allowed it under **Use in workflows** in the menu of the
-  base: **Workflows can read it**, **Workflows can update it**, or both. Both
+- an administrator allowed it in the **Knowledge base settings**, under **Use in
+  workflows**: **Workflows can read it**, **Workflows can update it**, or both. Both
   are off in a new base, apply to every workflow, and can be changed only in the
   browser;
 - the step names the base in `base_ids`. A base ID is never a value of the run.
@@ -1041,7 +1041,7 @@ override:
   that differs from the published cards. What else waits in the draft of this workflow was
   taken back in the source and leaves the draft; what a person corrected there stays, and
   nothing is unpublished. A draft with nothing left is discarded.
-- With **Only workflows change its cards** in **Use in workflows** the source is always right:
+- With **Only workflows change its cards** in the **Knowledge base settings** the source is always right:
   nobody edits a card in Flow Steward, and what people changed before is replaced by the next
   run. A draft with the status `held` can then only be published or discarded as it is.
 - `as_of` says when the source was like that, as a date and time. When a newer state was

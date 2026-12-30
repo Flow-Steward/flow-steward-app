@@ -12,13 +12,7 @@ import pytest
 
 from core.application.canonical_json import canonical_json_hash
 from core.application.knowledge_base import draft_saving, drafts, feedback, publication, taxonomy
-from core.application.knowledge_base.bases import (
-    create_base,
-    get_base,
-    list_bases,
-    list_places,
-    update_base,
-)
+from core.application.knowledge_base.bases import create_base, get_base, list_bases, list_places
 from core.application.knowledge_base.queries import (
     cards_about_workflow,
     describe_base,
@@ -30,6 +24,7 @@ from core.application.knowledge_base.removal import archive_base
 from core.application.knowledge_base.search import search
 from core.application.knowledge_base.semantic import QueryVector, SemanticState, index_pending
 from core.application.knowledge_base.types import create_type, delete_type, update_type
+from core.application.knowledge_base.workflow_access import save_settings
 from core.application.management.errors import ServiceConflictError, ServiceValidationError
 from tests.integration._knowledge_world import knowledge_database
 from tests.unit.knowledge_base.knowledge_world import ACCOUNT, person
@@ -625,11 +620,11 @@ def test_search_limits_are_per_base_and_only_passage_changes_reindex(database):
     untouched = passages(another)
     assert len(original) == 3 and len(untouched) == 1
     assert answer() == ("venice " * 36).strip()
-    updated = update_base(database.session, ADMIN, base, {"context_chars": 900})
+    updated = save_settings(database.session, ADMIN, base, {"context_chars": 900})
     assert updated["passage_chars"] == 300 and updated["context_chars"] == 900
     assert "spring" in answer() and "summer" in answer()
     assert passages(card) == original
-    update_base(database.session, ADMIN, base, {"passage_chars": 800})
+    save_settings(database.session, ADMIN, base, {"passage_chars": 800})
     assert len(passages(card)) == 1 and passages(another) == untouched
     assert get_card(database.session, ADMIN, base, card)["revision"] == 1
     for invalid in (
@@ -640,7 +635,7 @@ def test_search_limits_are_per_base_and_only_passage_changes_reindex(database):
         {"passage_chars": "800"},
     ):
         with pytest.raises(ServiceValidationError):
-            update_base(database.session, ADMIN, base, invalid)
+            save_settings(database.session, ADMIN, base, invalid)
     assert describe_base(database.session, ADMIN, base)["passage_chars"] == 800
 
 

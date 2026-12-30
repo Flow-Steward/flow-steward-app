@@ -540,6 +540,7 @@ def test_every_change_of_a_publishers_base_is_refused_to_everyone(world, call) -
         ("DELETE", f"{card}?revision=1", None),
         ("DELETE", f"/{base}", None),
         ("PUT", f"/{base}/workflow-access", {"read": True, "update": True}),
+        ("PATCH", f"/{base}", {"workflow_access": {"read": True, "update": True}}),
     ):
         assert call("anna", method, path, body, 403)["code"] == "knowledge_base_read_only"
     assert call("anna", "GET", f"/{base}/cards")["total"] == 2

@@ -18,9 +18,8 @@ import {
 } from "@/pages/knowledge-base/api";
 import { BaseFormDialog } from "@/pages/knowledge-base/base-form-dialog";
 import { errorText, importPath } from "@/pages/knowledge-base/labels";
-import { WorkflowAccessDialog } from "@/pages/knowledge-base/workflow-access";
 
-type Open = "settings" | "workflows" | "transfer" | "archive" | "delete" | null;
+type Open = "settings" | "transfer" | "archive" | "delete" | null;
 
 function TransferDialog({ base, people, onClose, onDone }: Readonly<{ base: KnowledgeBaseDetail; people: Person[]; onClose: () => void; onDone: (count: number) => void }>) {
   const { t } = useI18n();
@@ -117,9 +116,8 @@ export function BaseActions({ base, manager, writable, onDone }: Readonly<{ base
         {manager ? (
           <div className="fs-row-menu-group">
             {archived ? null : item(t("react.knowledge.base_settings", "Knowledge base settings"), "settings")}
-            {archived ? null : item(t("react.knowledge.workflow_access", "Use in workflows"), "workflows")}
             {archived || base.read_only ? null : item(t("react.knowledge.transfer", "Hand over cards"), "transfer")}
-            {base.read_only ? null : item(archived ? t("react.knowledge.unarchive", "Bring back from archive") : t("react.knowledge.archive", "Archive"), "archive")}
+            {archived && !base.read_only ? item(t("react.knowledge.unarchive", "Bring back from archive"), "archive") : null}
             {base.read_only ? null : item(t("react.knowledge.delete", "Delete"), "delete", true)}
           </div>
         ) : null}
@@ -136,9 +134,11 @@ export function BaseActions({ base, manager, writable, onDone }: Readonly<{ base
           <DsAlert title={errorText(settings.error, t)} tone="danger" />
         </DsDialog>
       ) : null}
-      {open === "settings" && settings.data ? (
+      {(open === "settings" || (open === "archive" && !archived)) && settings.data ? (
         <BaseFormDialog
+          asking={open === "archive"}
           base={base}
+          onArchive={base.read_only ? undefined : () => setOpen("archive")}
           onClose={() => setOpen(null)}
           onSaved={() => {
             setOpen(null);
@@ -147,16 +147,6 @@ export function BaseActions({ base, manager, writable, onDone }: Readonly<{ base
           people={settings.data.people}
           places={settings.data.places}
           search={settings.data.search}
-        />
-      ) : null}
-      {open === "workflows" ? (
-        <WorkflowAccessDialog
-          base={base}
-          onClose={() => setOpen(null)}
-          onSaved={() => {
-            setOpen(null);
-            onDone(t("react.knowledge.settings_saved", "Settings saved."));
-          }}
         />
       ) : null}
       {open === "transfer" && settings.data ? (
@@ -182,7 +172,7 @@ export function BaseActions({ base, manager, writable, onDone }: Readonly<{ base
         error={archive.isError ? errorText(archive.error, t) : ""}
         eyebrow={eyebrow}
         irreversible={false}
-        onCancel={() => setOpen(null)}
+        onCancel={() => setOpen(archived ? null : "settings")}
         onConfirm={() => archive.mutate()}
         open={open === "archive"}
         pending={archive.isPending}

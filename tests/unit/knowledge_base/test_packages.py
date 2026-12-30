@@ -13,7 +13,7 @@ from core.application.knowledge_base import (
     removal,
     types,
 )
-from core.application.knowledge_base.bases import create_base, get_base, list_bases, update_base
+from core.application.knowledge_base.bases import create_base, get_base, list_bases
 from core.application.knowledge_base.package_format import base_snapshot, read_package
 from core.application.knowledge_base.package_templates import list_templates
 from core.application.knowledge_base.packages import (
@@ -25,6 +25,7 @@ from core.application.knowledge_base.packages import (
     install_bases,
     remove_bases,
 )
+from core.application.knowledge_base.workflow_access import save_settings
 from core.application.management.errors import (
     ServiceForbiddenError,
     ServiceNotFoundError,
@@ -139,10 +140,10 @@ def _setting(world: World) -> str:
 
 def test_the_administrator_still_decides_who_reads_it(world: World) -> None:
     _install(world)
-    update_base(world.session, ADMIN, GUIDE, {"audience": "all_employees"})
+    save_settings(world.session, ADMIN, GUIDE, {"audience": "all_employees"})
     assert [item["name"] for item in list_bases(world.session, VIEWER)] == ["Field guide"]
     with pytest.raises(ServiceValidationError) as refused:
-        update_base(world.session, ADMIN, GUIDE, {"name": "Ours"})
+        save_settings(world.session, ADMIN, GUIDE, {"name": "Ours"})
     assert refused.value.payload["errors"][0]["path"] == "name"
 
 
@@ -153,7 +154,7 @@ def test_an_update_replaces_the_content_as_one_publication(world: World) -> None
     company = create_base(world.session, ADMIN, {"name": "Ours", "audience": "all_employees"})["id"]
     link = {"kind": "related", "card_id": card_id_of(GUIDE, "first-setup")}
     _install(world)
-    update_base(world.session, ADMIN, GUIDE, {"audience": "all_employees"})
+    save_settings(world.session, ADMIN, GUIDE, {"audience": "all_employees"})
     ours = publication.publish_cards(
         world.session,
         ADMIN,
@@ -227,7 +228,7 @@ def test_a_base_the_new_version_lacks_goes_away(world: World) -> None:
 
 def test_a_disabled_extension_answers_nothing_until_it_is_enabled(world: World) -> None:
     _install(world)
-    update_base(world.session, ADMIN, GUIDE, {"audience": "all_employees"})
+    save_settings(world.session, ADMIN, GUIDE, {"audience": "all_employees"})
     world.storage.t["disabled"].append("acme.field-guide")
     with world.session() as storage:
         follow_extension(storage, _package())

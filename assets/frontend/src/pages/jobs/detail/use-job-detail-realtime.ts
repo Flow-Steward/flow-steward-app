@@ -221,6 +221,7 @@ export function useJobDetailRealtime({
             ...(current ||
               ({
                 id: currentJobId,
+                unread: true,
                 status: firstStringFromUnknownValue([
                   frameRecord.status,
                   "unknown",
@@ -240,7 +241,7 @@ export function useJobDetailRealtime({
           queryKeys.jobDetail(jobId),
           (current) => ({
             ...(current ||
-              ({ id: currentJobId, status: "unknown" } as JobDetail)),
+              ({ id: currentJobId, status: "unknown", unread: true } as JobDetail)),
             runtime: {
               ...objectOrEmpty(current?.runtime),
               ...frameRecord,
@@ -291,7 +292,7 @@ export function useJobDetailRealtime({
           queryKeys.jobDetail(jobId),
           (current) => ({
             ...(current ||
-              ({ id: currentJobId, status: "unknown" } as JobDetail)),
+              ({ id: currentJobId, status: "unknown", unread: true } as JobDetail)),
             usage: {
               ...objectOrEmpty(current?.usage),
               ...frameRecord,

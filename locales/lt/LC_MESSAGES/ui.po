@@ -33378,6 +33378,9 @@ msgstr "Bet koks ryšys"
 msgid "react.knowledge.archive"
 msgstr "Archyvuoti"
 
+msgid "react.knowledge.archive_base"
+msgstr "Archyvuoti žinių bazę"
+
 msgid "react.knowledge.archive_consequence"
 msgstr "Jos kortelės iškart dings iš paieškos, ChatGPT ir Claude. Vėliau bazę galėsite grąžinti."
 
@@ -34995,9 +34998,6 @@ msgstr "Vėl paskelbti šią versiją"
 msgid "react.knowledge.published_on"
 msgstr "Paskelbta {date}, {revision} versija"
 
-msgid "react.knowledge.publisher_form_description"
-msgstr "Pasirinkite, kas gali ją skaityti."
-
 msgid "react.knowledge.publishing"
 msgstr "Skelbiama…"
 
@@ -35249,6 +35249,9 @@ msgstr "Siųsti"
 
 msgid "react.knowledge.sending"
 msgstr "Siunčiama…"
+
+msgid "react.knowledge.settings_description"
+msgstr "Pasirinkite, kas gali ją skaityti ir ką su ja gali daryti darbo eigos."
 
 msgid "react.knowledge.settings_files"
 msgstr "Jos dokumentai užima {size}."
@@ -35848,7 +35851,7 @@ msgid "react.workflows.knowledge_missing"
 msgstr "Ką reiškia trūkstamas įrašas"
 
 msgid "react.workflows.knowledge_none_detail"
-msgstr "Atverkite bazę skiltyje „Žinių bazė“ ir leiskite ją naudoti per „Naudojimas darbo eigose“."
+msgstr "Atverkite bazę skiltyje „Žinių bazė“ ir leiskite ją naudoti jos nustatymuose, dalyje „Naudojimas darbo eigose“."
 
 msgid "react.workflows.knowledge_none_read"
 msgstr "Nėra žinių bazės, kurią darbo eigos galėtų skaityti"

@@ -669,7 +669,7 @@ export function jobDetailWithApprovalFrame(
   current = jobDetailWithoutStaleSummaries(current, { ...frameRecord, status: "awaiting_approval" });
   const projectedWorkspace = objectOrEmpty(frameRecord.review_workspace);
   return {
-    ...(current || ({ id: currentJobId, status: "awaiting_approval" } as JobDetail)),
+    ...(current || ({ id: currentJobId, status: "awaiting_approval", unread: true } as JobDetail)),
     status: "awaiting_approval",
     job: mergeJobRecord(current, {
       ...jobMetadataPatch(frameRecord),

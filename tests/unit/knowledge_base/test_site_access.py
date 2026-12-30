@@ -7,7 +7,7 @@ import pytest
 
 from core.application.knowledge_base import site_access
 from core.application.knowledge_base.access import Action, authorize, holds
-from core.application.knowledge_base.bases import base_access, create_base, update_base
+from core.application.knowledge_base.bases import base_access, create_base
 from core.application.knowledge_base.publication import publish_cards, unpublish
 from core.application.knowledge_base.queries import get_card, list_records
 from core.application.knowledge_base.relation_kinds import create_kind
@@ -26,6 +26,7 @@ from core.application.knowledge_base.site_access import (
     site_structure,
 )
 from core.application.knowledge_base.types import create_type
+from core.application.knowledge_base.workflow_access import save_settings
 from core.application.management.errors import (
     ServiceError,
     ServiceForbiddenError,
@@ -190,7 +191,7 @@ def test_the_question_can_be_narrowed_to_a_base(shop) -> None:
 
 
 def test_a_base_that_is_closed_or_archived_later_is_gone_at_once(shop) -> None:
-    update_base(shop.session, ADMIN, shop.goods, {"audience": "operators"})
+    save_settings(shop.session, ADMIN, shop.goods, {"audience": "operators"})
     assert shop.ask("larch") == []
     archive_base(shop.session, ADMIN, shop.screws, archived=True)
     assert shop.ask("screw") == []

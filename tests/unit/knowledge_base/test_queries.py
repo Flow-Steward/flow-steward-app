@@ -5,11 +5,12 @@ from __future__ import annotations
 import pytest
 
 from core.application.knowledge_base import publication
-from core.application.knowledge_base.bases import create_base, update_base
+from core.application.knowledge_base.bases import create_base
 from core.application.knowledge_base.queries import card_history, get_card, list_records
 from core.application.knowledge_base.search import fuse, search
 from core.application.knowledge_base.semantic import QueryVector, SemanticState
 from core.application.knowledge_base.snapshots import encode_cursor
+from core.application.knowledge_base.workflow_access import save_settings
 from core.application.management.errors import (
     ServiceConflictError,
     ServiceError,
@@ -58,7 +59,7 @@ def test_page_two_pins_data_but_rechecks_access(world: World) -> None:
     assert [(c["card_id"], c["summary"]) for c in again["cards"]] == [(second, "old")]
     assert again["next_cursor"] is None
     assert again["snapshot"] == page["snapshot"]
-    update_base(world.session, ADMIN, base, {"audience": "administrators"})
+    save_settings(world.session, ADMIN, base, {"audience": "administrators"})
     with pytest.raises(ServiceNotFoundError):
         list_records(world.session, VIEWER, base, limit=1, cursor=page["next_cursor"])
 

@@ -617,7 +617,6 @@ export type WorkflowUse = { workflow_id: string; name: string; reads: boolean; u
 export type CardsOfPeople = { corrected: number; withdrawn: number; own: number };
 export type WorkflowAccess = { read: boolean; update: boolean; only?: boolean; workflows: WorkflowUse[]; cards_of_people?: CardsOfPeople };
 export const fetchWorkflowAccess = (baseId: string) => fetchJson<WorkflowAccess>(`${ROOT}${of(baseId)}/workflow-access`);
-export const saveWorkflowAccess = (baseId: string, values: { read: boolean; update: boolean; only: boolean }) => send<WorkflowAccess>("PUT", `${of(baseId)}/workflow-access`, values);
 /** A run that read or published a card. */
 export type CardRun = { job_id: string; step_id: string; action: string; revision: number; used_at: string; status: string; workflow_id: string; workflow_name: string };
 export const fetchCardRuns = (baseId: string, cardId: string) => fetchJson<{ runs: CardRun[]; more: boolean }>(`${ROOT}${ofCard(baseId, cardId)}/runs`);

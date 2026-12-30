@@ -1559,9 +1559,9 @@ workspace or project is deleted, the base and its cards stay, and an
 administrator is asked to choose again. A card can name the workflows it
 explains; an agent reads it before it changes them.
 
-**In workflows.** The menu of a base has **Use in workflows** with two switches,
-both off at first: **Workflows can read it** and **Workflows can update it**. Only
-an administrator changes them, in the browser. A workflow then uses the base only
+**In workflows.** The **Knowledge base settings** have a part **Use in workflows** with
+two switches, both off at first: **Workflows can read it** and **Workflows can update
+it**. Only an administrator changes them, in the browser. A workflow then uses the base only
 in the steps where it is chosen; see
 [Knowledge Base Steps](user/workflows.md#knowledge-base-steps). Before you switch
 one off, the page names the workflows that stop working. Of a run that used a base

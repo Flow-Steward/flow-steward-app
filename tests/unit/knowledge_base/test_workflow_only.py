@@ -20,6 +20,7 @@ from core.application.knowledge_base.taxonomy import change_taxonomy
 from core.application.knowledge_base.types import create_type
 from core.application.knowledge_base.workflow_access import (
     change_workflow_access,
+    save_settings,
     workflow_access,
 )
 from core.application.management.errors import ServiceForbiddenError, ServiceValidationError
@@ -232,6 +233,36 @@ def test_who_decides_and_what_it_needs(source: Source) -> None:
         _close(source, None, update=False)
     assert _close(source, False)["only"] is False
     publish_cards(session, ADMIN, base, [MINE])
+
+
+def test_the_settings_of_a_base_save_it_with_everything_else_or_nothing(source: Source) -> None:
+    session, base = source.world.session, source.base
+    only = {"read": True, "update": True, "only": True}
+    changed = save_settings(session, ADMIN, base, {"name": "Stays", "workflow_access": only})
+    assert (changed["name"], changed["workflow_read"], changed["workflow_only"]) == (
+        "Stays",
+        True,
+        True,
+    )
+    _refused(publish_cards, session, ADMIN, base, [MINE])
+    # Other settings leave it alone, also from an assistant.
+    assert (
+        save_settings(session, token_of(ADMIN), base, {"name": "Places"})["workflow_only"] is True
+    )
+    opened = {"read": True, "update": True, "only": False}
+    with pytest.raises(ServiceForbiddenError):
+        save_settings(session, token_of(ADMIN), base, {"name": "Mine", "workflow_access": opened})
+    for wrong in (
+        {"read": True, "update": False, "only": True},
+        {"read": "yes", "update": True},
+        {"update": True},
+        {**only, "erase": True},
+        None,
+    ):
+        with pytest.raises(ServiceValidationError):
+            save_settings(session, ADMIN, base, {"name": "Wrong", "workflow_access": wrong})
+    kept = get_base(session, ADMIN, base)
+    assert (kept["name"], kept["workflow_only"]) == ("Places", True)
 
 
 def test_the_base_says_when_it_was_checked_also_when_nothing_changed(source: Source) -> None:

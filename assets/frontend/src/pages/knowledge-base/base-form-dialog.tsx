@@ -11,8 +11,10 @@ import { createBase, fetchFiles, fetchSites, updateBase, type Audience, type Bas
 import { OwnCopies } from "@/pages/knowledge-base/card-sources";
 import { AUDIENCES, BASE_KINDS, BELONGS_TO, audienceLabel, baseKindLabel, belongsToLabel, errorText, filesPath, languageLabel } from "@/pages/knowledge-base/labels";
 import { useSearchLimits } from "@/pages/knowledge-base/use-search-limits";
+import { useWorkflowAccess } from "@/pages/knowledge-base/use-workflow-access";
 import { SearchLimits } from "@/pages/knowledge-base/search-settings";
 import { PackageSelection } from "@/pages/knowledge-base/package-selection";
+import { WorkflowAccessFields } from "@/pages/knowledge-base/workflow-access";
 
 const FORM_ID = "knowledge-base-form";
 /** Documents a question names; the rest are counted. */
@@ -24,6 +26,8 @@ export function BaseFormDialog({
   people,
   places,
   search,
+  asking = false,
+  onArchive,
   onClose,
   onSaved,
 }: Readonly<{
@@ -32,12 +36,16 @@ export function BaseFormDialog({
   people: Person[];
   places: Places;
   search: SearchState;
+  /** Another question stands in front; what was typed here stays. */
+  asking?: boolean;
+  onArchive?: () => void;
   onClose: () => void;
   onSaved: (base: KnowledgeBase) => void;
 }>) {
   const { t, locale } = useI18n();
   const queryClient = useQueryClient();
   const limits = useSearchLimits(base);
+  const workflows = useWorkflowAccess(base);
   const [name, setName] = useState(base?.name ?? "");
   const [description, setDescription] = useState(base?.description ?? "");
   const [language, setLanguage] = useState(base?.language ?? (search.languages.includes(locale) ? locale : "en"));
@@ -60,6 +68,7 @@ export function BaseFormDialog({
         ...(base?.read_only ? {} : { name, description, kind, language }),
         ...(structure ? { template: { extension_id: structure.extension_id, template_id: structure.template_id } } : {}),
         ...limits.patch,
+        ...workflows.patch,
         audience,
         // A base whose place was deleted keeps saying so until another one is chosen.
         ...(moved ? { belongs_to: belongsTo, ...(belongsTo === "company" ? {} : { [`${belongsTo}_id`]: place }) } : {}),
@@ -91,7 +100,9 @@ export function BaseFormDialog({
     <>
       <DsDialog
         busy={save.isPending}
-        description={base?.read_only ? t("react.knowledge.publisher_form_description", "Choose who can read it.") : t("react.knowledge.base_form_description", "Give it a clear name and choose who can read it.")}
+        description={base
+          ? t("react.knowledge.settings_description", "Choose who can read it and what workflows may do with it.")
+          : t("react.knowledge.base_form_description", "Give it a clear name and choose who can read it.")}
         eyebrow={eyebrow}
         footer={
           <>
@@ -102,7 +113,7 @@ export function BaseFormDialog({
           </>
         }
         onClose={onClose}
-        open={!confirmOpening}
+        open={!confirmOpening && !asking}
         title={title}
       >
         <form
@@ -189,6 +200,7 @@ export function BaseFormDialog({
               <span className="fs-field-helper">{t("react.knowledge.system_audience", "A system description often holds internal details. “Administrators only” suits it best.")}</span>
             ) : null}
           </fieldset>
+          {base ? <WorkflowAccessFields audience={audience} base={base} form={workflows} /> : null}
           <div className="fs-form-grid">
             {own ? <div className="fs-field">
               <span className="fs-field-label">{t("react.knowledge.language", "Language of the cards")}</span>
@@ -227,6 +239,15 @@ export function BaseFormDialog({
               <p>{t("react.knowledge.privacy_openai", "Search by meaning is on: the text of published cards is sent to OpenAI in the background, even when only administrators can read the base.")}</p>
             )}
           </DsAlert>
+          {onArchive ? (
+            <fieldset className="fs-field-group">
+              <legend>{t("react.knowledge.archive", "Archive")}</legend>
+              <span className="fs-field-helper">{t("react.knowledge.archive_consequence", "Its cards disappear from search and from ChatGPT and Claude at once. You can bring the base back later.")}</span>
+              <div className="fs-field-group-body">
+                <Button disabled={save.isPending} onClick={onArchive} type="button" variant="secondary">{t("react.knowledge.archive_base", "Archive knowledge base")}</Button>
+              </div>
+            </fieldset>
+          ) : null}
           {save.isError ? <DsAlert title={errorText(save.error, t)} tone="danger" /> : null}
         </form>
       </DsDialog>
