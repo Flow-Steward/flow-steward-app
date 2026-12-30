@@ -54,6 +54,7 @@ from core.application.management.errors import (
     ServiceValidationError,
 )
 from core.application.management.mcp_connector_http import (
+    _with_platform_user_agent,
     read_bounded_http_body,
 )
 from core.application.management.mcp_connector_store import McpConnectorStore
@@ -73,7 +74,7 @@ def _fetch_json(url: str, *, purpose: str, timeout_seconds: float = 15.0) -> dic
     safe_url = _validate_metadata_url(url, purpose=purpose)
     request = Request(  # nosec B310
         safe_url,
-        headers={"Accept": _TOKEN_APPLICATION_JSON},
+        headers=_with_platform_user_agent({"Accept": _TOKEN_APPLICATION_JSON}),
         method="GET",
     )
     try:
@@ -135,7 +136,9 @@ def _post_json(
     request = Request(  # nosec B310
         safe_url,
         data=json.dumps(dict(payload or {}), separators=(",", ":")).encode("utf-8"),
-        headers={"Accept": _TOKEN_APPLICATION_JSON, "Content-Type": _TOKEN_APPLICATION_JSON},
+        headers=_with_platform_user_agent(
+            {"Accept": _TOKEN_APPLICATION_JSON, "Content-Type": _TOKEN_APPLICATION_JSON}
+        ),
         method="POST",
     )
     try:
@@ -189,7 +192,7 @@ def _post_form(
     request = Request(  # nosec B310
         safe_url,
         data=urlencode(data).encode("utf-8"),
-        headers=headers,
+        headers=_with_platform_user_agent(headers),
         method="POST",
     )
     try:
@@ -235,7 +238,9 @@ def _delete_dynamic_client_registration(
         return
     request = Request(  # nosec B310
         safe_url,
-        headers={"Accept": _TOKEN_APPLICATION_JSON, "Authorization": f"Bearer {token}"},
+        headers=_with_platform_user_agent(
+            {"Accept": _TOKEN_APPLICATION_JSON, "Authorization": f"Bearer {token}"}
+        ),
         method="DELETE",
     )
     with url_safety.open_pinned_url(
