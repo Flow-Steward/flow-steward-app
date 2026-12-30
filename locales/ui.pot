@@ -32530,6 +32530,9 @@ msgstr ""
 msgid "react.knowledge.error_structure"
 msgstr ""
 
+msgid "react.knowledge.error_system_card"
+msgstr ""
+
 msgid "react.knowledge.error_type"
 msgstr ""
 

@@ -184,13 +184,14 @@ export function errorCode(error: unknown): string {
   return typeof code === "string" ? code : "";
 }
 
+function serverProblems(error: unknown): FieldProblem[] {
+  const raw = isHttpError(error) ? payloadValue(error.payload, "errors") : null;
+  return Array.isArray(raw) ? (raw as FieldProblem[]) : [];
+}
+
 /** What the server found wrong, field by field. The path loses its `cards[…].` prefix. */
 export function fieldProblems(error: unknown): FieldProblem[] {
-  const raw = isHttpError(error) ? payloadValue(error.payload, "errors") : null;
-  return (Array.isArray(raw) ? (raw as FieldProblem[]) : []).map((problem) => ({
-    ...problem,
-    path: problem.path.replace(/^cards\[[^\]]*\]\./, ""),
-  }));
+  return serverProblems(error).map((problem) => ({ ...problem, path: problem.path.replace(/^cards\[[^\]]*\]\./, "") }));
 }
 
 export function problemText(problem: FieldProblem, t: Translate): string {
@@ -270,6 +271,19 @@ function cardsFileError(error: unknown, t: Translate): string {
 const serverText = (error: unknown, t: Translate): string =>
   error instanceof Error && error.message ? error.message : t("react.knowledge.error_unknown", "Something went wrong. Try again.");
 
+/** What keeps cards from being published. One left behind can be needed by one that is complete. */
+function incompleteText(problems: FieldProblem[], t: Translate): string {
+  if (problems.some((problem) => problem.path.endsWith("].standard.manifest"))) {
+    return t("react.knowledge.error_system_card", "Nothing was published: these cards describe a system, and its main card, which says what was studied, has to be published before them or together with them.");
+  }
+  const linking = problems.filter((problem) => problem.code === "not_published" || (problem.code === "not_found" && problem.path.includes("].standard.")));
+  const names = [...new Set(linking.map((problem) => /^cards\[(.*?)\]/.exec(problem.path)?.[1] ?? "").filter(Boolean))];
+  if (names.length) {
+    return t("react.knowledge.error_linked_unpublished", "Nothing was published: these cards link to cards that are not published: {names}. Publish the linked cards too, or remove the links.", { names: names.slice(0, 5).join(", ") + (names.length > 5 ? "…" : "") });
+  }
+  return t("react.knowledge.error_incomplete", "Some cards are not complete, so nothing was published.");
+}
+
 /** Why an answer about the draft was refused. The page has loaded the newer version by then. */
 export function draftErrorText(error: unknown, t: Translate): string {
   return errorCode(error) === "knowledge_draft_changed"
@@ -305,10 +319,7 @@ export function errorText(error: unknown, t: Translate): string {
     case "knowledge_card_conflict":
       return t("react.knowledge.error_conflict", "Someone published another version while you were editing. Check the differences and publish again.");
     case "knowledge_card_incomplete":
-      if (fieldProblems(error).some((problem) => problem.code === "not_published")) {
-        return t("react.knowledge.error_linked_unpublished", "Nothing was published: a card links to another card that is not published. Publish both together, or remove the link.");
-      }
-      return t("react.knowledge.error_incomplete", "Some cards are not complete, so nothing was published.");
+      return incompleteText(serverProblems(error), t);
     case "knowledge_type_not_found":
       return t("react.knowledge.error_type", "This type does not exist.");
     case "knowledge_type_changed":

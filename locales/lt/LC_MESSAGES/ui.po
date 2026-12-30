@@ -33979,7 +33979,7 @@ msgid "react.knowledge.error_kind_in_use"
 msgstr "Šios rūšies ryšių turi kortelės arba senesnės jų versijos, todėl ji lieka. Galite jos nebesiūlyti naujiems ryšiams."
 
 msgid "react.knowledge.error_linked_unpublished"
-msgstr "Niekas nepaskelbta: kortelė susieta su kita kortele, kuri nepaskelbta. Skelbkite abi kartu arba pašalinkite sąsają."
+msgstr "Niekas nepaskelbta: šios kortelės susietos su nepaskelbtomis kortelėmis: {names}. Skelbkite ir susietas korteles arba pašalinkite sąsajas."
 
 msgid "react.knowledge.error_links"
 msgstr "Šiuos ryšius jau kažkas ištrynė arba pakeitė. Įkelkite puslapį iš naujo."
@@ -34010,6 +34010,9 @@ msgstr "Svetainė gali skaityti tik tas žinių bazes, kurias gali skaityti visi
 
 msgid "react.knowledge.error_structure"
 msgstr "Šios struktūros nebėra. Pasirinkite kitą arba kurkite be jos."
+
+msgid "react.knowledge.error_system_card"
+msgstr "Niekas nepaskelbta: šios kortelės aprašo sistemą, o jos pagrindinė kortelė, kurioje nurodyta, kas ištirta, turi būti paskelbta prieš jas arba kartu su jomis."
 
 msgid "react.knowledge.error_type"
 msgstr "Tokio tipo nėra."
@@ -35071,7 +35074,7 @@ msgid "react.knowledge.remove_branch"
 msgstr "Bus pašalinta kategorija ir jos subkategorijos (iš viso {count})."
 
 msgid "react.knowledge.remove_cards_consequence"
-msgstr "Tai, kas jose čia parašyta, bus prarasta. Paskelbtos kortelės nesikeis."
+msgstr "Tai, kas jose čia parašyta, bus prarasta, kaip ir sąsajos su jomis šiame juodraštyje. Paskelbtos kortelės nesikeis."
 
 msgid "react.knowledge.remove_cards_question"
 msgstr "Pašalinti pasirinktas korteles iš juodraščio ({count})?"

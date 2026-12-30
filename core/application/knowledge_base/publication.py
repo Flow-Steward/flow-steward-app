@@ -22,10 +22,12 @@ from core.application.knowledge_base.draft_saving import (
     store_cards,
 )
 from core.application.knowledge_base.drafts import (
+    DRAFTED_FIELDS,
     known_card_keys,
     published_whole,
     require_open,
     visible_draft,
+    with_links,
 )
 from core.application.knowledge_base.indexing import index_cards
 from core.application.knowledge_base.labels import LabelRules, renamed
@@ -60,18 +62,6 @@ from core.application.management.scope import ScopeContext
 MAX_AUDITED_CARDS = 1000
 #: Drafts somebody still works on.
 _ACTIVE = ("open", "returned", "submitted")
-#: What a card of a draft is written with.
-_DRAFTED = (
-    "card_id",
-    "card_key",
-    "base_revision",
-    "owner_user_id",
-    "type_id",
-    "fields_jsonb",
-    "standard_jsonb",
-    "content_jsonb",
-    "content_hash",
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -443,7 +433,7 @@ def rename_labels(
             if card is None and not behind:
                 continue
             card = card or card_from_row(row)
-            updated = {field: row[field] for field in _DRAFTED}
+            updated = {field: row[field] for field in DRAFTED_FIELDS}
             updated.update(content_jsonb=card.content(), content_hash=card.content_hash())
             if behind:
                 updated["base_revision"] += 1
@@ -527,15 +517,7 @@ def _without_dead_links(storage: KnowledgeStorage, base: Row, rows: Sequence[Row
     }
     targets = storage.cards_by_id(str(base["account_id"]), named - drafted)
     alive = drafted | {key for key, card in targets.items() if card["published_revision"]}
-    result = []
-    for row in rows:
-        links = row["content_jsonb"].get("relations") or []
-        kept = [link for link in links if str(link["card_id"]) in alive]
-        if len(kept) != len(links):
-            row = {**row, "content_jsonb": {**row["content_jsonb"], "relations": kept}}
-            row["content_hash"] = card_from_row(row).content_hash()
-        result.append(row)
-    return result
+    return [with_links(row, alive.__contains__) for row in rows]
 
 
 def _withdraw(storage: KnowledgeStorage, card_ids: Sequence[str], seq: int) -> None:
@@ -613,7 +595,7 @@ def _take_out(
             "proposals_jsonb": draft["proposals_jsonb"],
         }
     )
-    store_cards(storage, part, [{field: row[field] for field in _DRAFTED} for row in chosen])
+    store_cards(storage, part, [{field: row[field] for field in DRAFTED_FIELDS} for row in chosen])
     storage.delete_draft_cards(draft_id, {str(row["card_id"]) for row in chosen})
     storage.update_draft(draft_id, {"revision": int(draft["revision"]) + 1})
     return part, 1

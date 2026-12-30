@@ -466,6 +466,37 @@ def test_a_description_is_published_as_a_whole(world: World, base: str) -> None:
     assert (draft["can_publish_part"], draft["can_remove_cards"]) == (False, False)
 
 
+def test_of_a_description_an_assistant_wrote_cards_can_be_chosen(world: World, base: str) -> None:
+    draft_id = _import(world, base, example())["draft_id"]
+    world.storage.t["drafts"][draft_id]["arrived_via"] = "mcp"
+    draft = drafts.get_draft(world.session, ADMIN, base, draft_id)
+    assert (draft["can_publish_part"], draft["can_remove_cards"]) == (True, True)
+    cards = {card["card_key"]: card["card_id"] for card in draft["cards"]}
+
+    def publish(*keys: str):
+        now = drafts.get_draft(world.session, ADMIN, base, draft_id)["revision"]
+        chosen = [cards[key] for key in keys]
+        return publication.publish(world.session, ADMIN, base, draft_id, now, card_ids=chosen)
+
+    with pytest.raises(ServiceValidationError) as refused:
+        publish("entity.customer")
+    assert ("cards[entity.customer].standard.manifest", "required") in _codes(refused)
+    # The rule names both entities, and one of them would stay behind.
+    with pytest.raises(ServiceValidationError) as refused:
+        publish("system.quillmere-shop", "rule.weekly-sales", "entity.customer")
+    assert any(path.startswith("cards[rule.weekly-sales].") for path, _code in _codes(refused))
+    assert world.storage.t["cards"] == {}
+
+    publish("system.quillmere-shop", "entity.customer")
+    assert set(world.storage.t["cards"]) == {
+        cards["system.quillmere-shop"],
+        cards["entity.customer"],
+    }
+    # The main card is published now, so the others follow it.
+    publish(*(set(cards) - {"system.quillmere-shop", "entity.customer"}))
+    assert set(world.storage.t["cards"]) == set(cards.values())
+
+
 def test_a_described_card_is_checked_when_it_is_saved_and_published(
     world: World, base: str
 ) -> None:

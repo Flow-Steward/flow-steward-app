@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from functools import partial
 from types import MappingProxyType
 from typing import Any
@@ -58,6 +58,18 @@ MAX_COMMENT = 2000
 DRAFT_PAGE = 100
 MAX_DRAFT_PAGE = 200
 OPEN_STATUSES = frozenset({"open", "submitted", "returned"})
+#: What a card of a draft is written with.
+DRAFTED_FIELDS = (
+    "card_id",
+    "card_key",
+    "base_revision",
+    "owner_user_id",
+    "type_id",
+    "fields_jsonb",
+    "standard_jsonb",
+    "content_jsonb",
+    "content_hash",
+)
 
 
 def _draft_not_found() -> ServiceNotFoundError:
@@ -200,14 +212,27 @@ def return_draft(
     )
 
 
-def _describes_system(rows: Sequence[Row]) -> bool:
-    return any((row["standard_jsonb"] or {}).get("manifest") for row in rows)
+def with_links(row: Row, alive: Callable[[str], bool]) -> Row:
+    """The drafted card with only the links to cards that are ``alive``."""
+    links = row["content_jsonb"].get("relations") or []
+    kept = [link for link in links if alive(str(link["card_id"]))]
+    if len(kept) == len(links):
+        return row
+    row = {**row, "content_jsonb": {**row["content_jsonb"], "relations": kept}}
+    return {**row, "content_hash": card_from_row(row).content_hash()}
+
+
+def _imported_whole(draft: Row, rows: Sequence[Row]) -> bool:
+    """The folder of a system description. One an assistant writes card by card is not."""
+    return draft["arrived_via"] == "import" and any(
+        (row["standard_jsonb"] or {}).get("manifest") for row in rows
+    )
 
 
 def published_whole(base: Row, draft: Row, rows: Sequence[Row]) -> bool:
     """Whether the cards of this draft belong together: the state of a source that a workflow
-    read, or the description of a system."""
-    return bool(base["workflow_only"] or draft["sync_jsonb"] or _describes_system(rows))
+    read, or the imported folder of a system description."""
+    return bool(base["workflow_only"] or draft["sync_jsonb"] or _imported_whole(draft, rows))
 
 
 def remove_from_draft(
@@ -219,14 +244,14 @@ def remove_from_draft(
     *,
     expected_revision: int | None = None,
 ) -> dict[str, Any]:
-    """Drop cards from the draft. Published ones are not touched. A draft that says nothing
-    any more is discarded with its last card."""
+    """Drop cards from the draft, and the links of its other cards to them. Published cards
+    are not touched. A draft that says nothing any more is discarded with its last card."""
     with session() as storage:
         open_base(storage, scope, base_id, Action.WRITE_DRAFT)
         draft = visible_draft(storage, scope, base_id, draft_id, lock=True)
         require_open(draft, expected_revision)
         rows = storage.draft_cards(draft_id)
-        if len(rows) > 1 and _describes_system(rows):
+        if len(rows) > 1 and _imported_whole(draft, rows):
             raise conflict(
                 "The description of a system is published as a whole. Correct the card, or "
                 "discard the draft",
@@ -239,6 +264,20 @@ def remove_from_draft(
         revision = int(draft["revision"]) + 1
         status = draft["status"] if is_manager(scope) else "open"
         sync = draft["sync_jsonb"] or {}
+        if not sync:
+            # Publishing the records of a workflow drops such links by itself.
+            published = storage.cards_by_id(str(scope.account_id), named)
+            gone = {
+                key for key in named if not (published.get(key) or {}).get("published_revision")
+            }
+            left = [row for row in rows if str(row["card_id"]) not in named]
+            changed = [
+                {field: kept[field] for field in DRAFTED_FIELDS}
+                for row in left
+                if (kept := with_links(row, lambda card_id: card_id not in gone)) is not row
+            ]
+            if changed:
+                storage.upsert_draft_cards(draft_id, changed)
         batch = load_batch(storage, draft_id)
         if removed == len(rows) and not sync.get("gone") and not (batch and batch.problems):
             # An empty draft would keep its file as waiting, and nobody would read it again.
@@ -417,7 +456,7 @@ def get_draft(
         "can_publish": publishes,
         # Some of its cards, while the others stay in the draft.
         "can_publish_part": publishes and not published_whole(base, draft, rows),
-        "can_remove_cards": not (base["workflow_only"] or _describes_system(rows)),
+        "can_remove_cards": not (base["workflow_only"] or _imported_whole(draft, rows)),
         "card_count": len(cards),
         "counts": {name: counts[name] for name in ("new", "changed", "unchanged")},
         # Cards that cannot be published as they are.
@@ -497,6 +536,7 @@ def linked_workflows(
 
 
 __all__ = [
+    "DRAFTED_FIELDS",
     "DRAFT_PAGE",
     "OPEN_STATUSES",
     "can_see_card",
@@ -515,4 +555,5 @@ __all__ = [
     "submit_draft",
     "visible_content",
     "visible_draft",
+    "with_links",
 ]

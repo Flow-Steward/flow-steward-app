@@ -76,19 +76,24 @@ describe("selected cards of a draft", () => {
     expect(await select("Parking")).not.toBeChecked();
   });
 
-  it("say when one links to a card that would stay behind", async () => {
+  it.each([
+    ["one links to a card that would stay behind", { path: "cards[Parking].relations[0].card_id", code: "not_published" }, /these cards link to cards that are not published: Parking\./],
+    ["the values of one name such a card", { path: "cards[Parking].standard.entities[0].entity", code: "not_found" }, /these cards link to cards that are not published: Parking\./],
+    ["the main card of a system would stay behind", { path: "cards[Parking].standard.manifest", code: "required" }, /its main card, which says what was studied/],
+    ["one is not complete", { path: "cards[Parking].title", code: "required" }, "Some cards are not complete, so nothing was published."],
+  ])("say when %s", async (_name, problem, reason) => {
     const user = setup();
     serve({
       ...page,
       "GET /b1/drafts/d1": draft(3, ["Parking", "Breakfast"]),
-      "POST /b1/drafts/d1/publish": () => { throw refused(422, "knowledge_card_incomplete", { errors: [{ path: "cards[Parking].relations[0].card_id", code: "not_published", message: "" }] }); },
+      "POST /b1/drafts/d1/publish": () => { throw refused(422, "knowledge_card_incomplete", { errors: [{ ...problem, message: "" }] }); },
     });
     open("/knowledge/b1/drafts/d1", "admin");
     await user.click(await select("Parking"));
     await user.click(within(bar()).getByRole("button", { name: "Publish selected" }));
     const question = await screen.findByRole("alertdialog");
     await user.click(within(question).getByRole("button", { name: "Publish" }));
-    await waitFor(() => expect(within(question).getByText(/a card links to another card that is not published/)).toBeVisible());
+    await waitFor(() => expect(within(question).getByText(reason)).toBeVisible());
   });
 
   it("of an older file are published only by a person who was told so", async () => {

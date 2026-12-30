@@ -1510,10 +1510,15 @@ not read spreadsheets itself. A few cards arrive directly; up to 10,000 arrive a
 [one text file](standards/knowledge-cards-file.md), sent by the assistant or dropped by
 you into **Load a file** of the base. The result is one draft: how many cards are new or
 changed, which published cards the file does not name, and the lines with errors. It is
-published as a whole once every such line is corrected or left out. Nothing is deleted
+published once every such line is corrected or left out. Nothing is deleted
 because it is missing from a file: neither a card that has no line, nor a part of a card,
 such as its tags, that the lines do not have. A file older than the published cards needs your
 confirmation.
+
+**Deciding about several at once.** Tick drafts in the list of a base or under **Waiting
+for review** to publish or discard them together. In a draft, tick cards to publish only
+those, while the others stay in the draft, or to remove them from it. An imported system
+description and what a workflow left are published as a whole.
 
 **Following links.** A card that at least two of the best results lead to, such
 as the supplier of the paints that were found, is among the first five results.

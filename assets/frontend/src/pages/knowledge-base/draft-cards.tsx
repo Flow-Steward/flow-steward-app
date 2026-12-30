@@ -107,7 +107,7 @@ export function DraftCards({ at, busy, columns, draft, header, onChanged, onFail
       <ConfirmActionDialog
         {...dialog}
         confirmLabel={t("react.knowledge.bulk_remove", "Remove from the draft")}
-        consequence={t("react.knowledge.remove_cards_consequence", "What is written in them here is lost. Published cards do not change.")}
+        consequence={t("react.knowledge.remove_cards_consequence", "What is written in them here is lost, and so are the links to them in this draft. Published cards do not change.")}
         open={asked?.what === "remove"}
         pendingLabel={t("react.knowledge.removing", "Removing…")}
         title={t("react.knowledge.remove_cards_question", "Remove selected cards from the draft ({count})?", { count })}

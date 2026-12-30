@@ -407,11 +407,14 @@ fields, so that an agent takes the value and not a similar passage.
   older draft would silently undo a newer publication.
 - Saving to an existing draft adds or changes the named cards. Dropping a row from the
   draft is a separate action, for one card or several at once. A draft that says nothing any
-  more is discarded with its last card.
+  more is discarded with its last card. Links of its other cards to a dropped card that was
+  never published go with it.
 - A person may publish some cards of a draft. They move into a draft of their own, which is
   published in the same transaction, and the others wait in theirs. A card that links to one
   left behind is refused like any link to an unpublished card. What belongs together is not
-  split: the state of a source that a workflow left, and the description of a system.
+  split: the state of a source that a workflow left, and the imported folder of a system
+  description. Of a description that an assistant wrote card by card a person may choose, and
+  its main card is published before the others or with them.
 - One rule holds for every correction, whether it comes from an assistant, a file, a workflow
   or a system description: a part of the card that is **absent** stays as it is, in the draft
   when the card is already there and as published otherwise. A part that is sent **empty**
@@ -767,8 +770,8 @@ card. It can live next to the system's code and be reviewed like code. One valid
 database or other Core modules, serves the interface and MCP. The skill carries a copy as a
 script, so a CRM developer needs neither Docker nor Flow Steward. A test keeps the copy equal.
 
-A description belongs to one system and environment. It is published as a whole, so that
-cards from two versions of a system never mix.
+A description belongs to one system and environment. An imported folder is published as a
+whole, so that cards from two versions of a system never mix.
 
 **The skill.** `flow-steward-describe-system` belongs to the Flow Steward Developer
 package. That package is for people who have the system's code and a terminal, and it

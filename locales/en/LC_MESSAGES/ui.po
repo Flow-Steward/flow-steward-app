@@ -33551,7 +33551,7 @@ msgid "react.knowledge.error_kind_in_use"
 msgstr "Cards, or their older versions, have links of this kind, so it stays. You can stop offering it for new links."
 
 msgid "react.knowledge.error_linked_unpublished"
-msgstr "Nothing was published: a card links to another card that is not published. Publish both together, or remove the link."
+msgstr "Nothing was published: these cards link to cards that are not published: {names}. Publish the linked cards too, or remove the links."
 
 msgid "react.knowledge.error_links"
 msgstr "Someone has already deleted or replaced these links. Reload the page."
@@ -33582,6 +33582,9 @@ msgstr "A website can only read knowledge bases that all employees can read. One
 
 msgid "react.knowledge.error_structure"
 msgstr "This structure is not available any more. Choose another one, or none."
+
+msgid "react.knowledge.error_system_card"
+msgstr "Nothing was published: these cards describe a system, and its main card, which says what was studied, has to be published before them or together with them."
 
 msgid "react.knowledge.error_type"
 msgstr "This type does not exist."
@@ -34643,7 +34646,7 @@ msgid "react.knowledge.remove_branch"
 msgstr "This removes the category and its subcategories ({count} in total)."
 
 msgid "react.knowledge.remove_cards_consequence"
-msgstr "What is written in them here is lost. Published cards do not change."
+msgstr "What is written in them here is lost, and so are the links to them in this draft. Published cards do not change."
 
 msgid "react.knowledge.remove_cards_question"
 msgstr "Remove selected cards from the draft ({count})?"

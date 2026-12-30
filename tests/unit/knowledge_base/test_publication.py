@@ -224,6 +224,26 @@ def test_a_chosen_card_does_not_link_to_one_left_behind(world: World, base: str)
     assert set(world.storage.t["cards"]) == {first, second}
 
 
+def test_links_to_a_card_taken_out_go_with_it(world: World, base: str) -> None:
+    public = _published(world, base, card_key="public")
+    draft_id, (first, second, third) = _three(world, base)
+    links = [{"kind": "related", "card_id": card} for card in (second, third, public)]
+    also = _card("Newer", card_key="public", card_id=public)
+    draft_saving.save_draft(
+        world.session,
+        OPERATOR,
+        base,
+        [_card("A", card_key="a", relations=links), also],
+        draft_id=draft_id,
+        expected_revision=1,
+    )
+    drafts.remove_from_draft(world.session, OPERATOR, base, draft_id, [second, public])
+    publication.publish(world.session, ADMIN, base, draft_id, 3)
+    content = world.storage.revision(first, 1)["content_jsonb"]
+    # The one that is published stays linked: only its change was taken out of the draft.
+    assert [link["card_id"] for link in content["relations"]] == [third, public]
+
+
 def test_a_draft_is_discarded_with_its_last_card(world: World, base: str) -> None:
     draft_id, (first, second, third) = _three(world, base)
     remove = lambda cards: drafts.remove_from_draft(  # noqa: E731
