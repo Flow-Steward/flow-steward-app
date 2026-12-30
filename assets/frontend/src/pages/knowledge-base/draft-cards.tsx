@@ -65,7 +65,7 @@ export function DraftCards({ at, busy, columns, draft, header, onChanged, onFail
     pending: decide.isPending,
   };
   return (
-    <article className="fs-card fs-table-card fs-knowledge-table">
+    <article className="fs-card fs-table-card fs-knowledge-table fs-knowledge-data">
       {header}
       <DsTable
         ariaLabel={t("react.knowledge.cards", "Cards")}

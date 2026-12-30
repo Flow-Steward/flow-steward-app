@@ -62,7 +62,7 @@ export function DraftsTable({ className = "", columns, criteria, drafts, publish
     pending: decide.isPending,
   };
   return (
-    <article className={`fs-card fs-table-card fs-knowledge-table ${className}`.trim()}>
+    <article className={`fs-card fs-table-card fs-knowledge-table fs-knowledge-data ${className}`.trim()}>
       <header className="fs-card-header"><h2 className="fs-card-title">{title}</h2></header>
       {decide.data?.failed.length ? (
         <DsAlert
