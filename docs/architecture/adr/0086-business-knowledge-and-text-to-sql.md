@@ -169,8 +169,10 @@ checks it and leaves out what is internal.
 
 A token never exceeds its owner. Base ID, project ID and workflow ID supplied by a
 client never widen access. A refusal does not reveal the name of a closed base.
-Drafts are visible to their author and to administrators. A separately supplied
-policy may only narrow these rules.
+Drafts are visible to their author and to administrators. The page of a base lists a
+person's own unfinished drafts, and those of every author for an administrator, so that
+work left by somebody else's assistant is not overlooked. A separately supplied policy
+may only narrow these rules.
 
 Reads of a closed base are recorded in the audit log with the actor,
 the token or run, the base and the card IDs, without card content. If that record cannot

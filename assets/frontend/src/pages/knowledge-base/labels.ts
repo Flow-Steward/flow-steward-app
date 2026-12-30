@@ -228,6 +228,11 @@ export function sourcePlace(source: Source, t: Translate): string {
 }
 
 /** Who wrote it. A workflow signs as itself, not as the person who started it. */
+/** Who a draft is from, and whether an assistant prepared it for them. */
+export function draftAuthor(draft: Readonly<{ author: string; arrived_via: string }>, t: Translate): string {
+  return draft.arrived_via === "mcp" ? t("react.knowledge.author_assistant", "{name} through an assistant", { name: draft.author }) : authorName(draft.author, t);
+}
+
 export function authorName(author: string, t: Translate): string {
   const [, workflow] = /^workflow:(.+)$/.exec(author) ?? [];
   return workflow ? t("react.knowledge.author_workflow", "workflow {name}", { name: workflow }) : author;

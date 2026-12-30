@@ -8,13 +8,14 @@ import { DsAlert, DsBadge, DsPageHeader, DsTable, PageContainer, type DsTableCol
 import { PageLoadingState } from "@/components/shared/page-loading-state";
 import { Button } from "@/components/ui/button";
 import { usePermissions } from "@/lib/auth/permissions";
+import { useAuth } from "@/lib/auth/useAuth";
 import { useI18n } from "@/lib/i18n/useI18n";
 import { formatCalendarDay } from "@/lib/time/calendar-days";
 import { formatUserDateTime, useUserTimezone } from "@/lib/time/user-timezone";
-import { fetchBase, fetchBases, fetchMyDrafts, takesCards, type DraftSummary, type KnowledgeBaseDetail, type SystemDescription } from "@/pages/knowledge-base/api";
+import { fetchBase, fetchBases, fetchDrafts, takesCards, type DraftSummary, type KnowledgeBaseDetail, type SystemDescription } from "@/pages/knowledge-base/api";
 import { BaseActions } from "@/pages/knowledge-base/base-actions";
 import { CardTable, WithdrawnCards } from "@/pages/knowledge-base/card-table";
-import { audienceLabel, baseKindLabel, basePath, cardPath, draftPath, errorText, filesPath, importPath, placeLabel, typesPath } from "@/pages/knowledge-base/labels";
+import { audienceLabel, baseKindLabel, basePath, cardPath, draftAuthor, draftPath, errorText, filesPath, importPath, placeLabel, typesPath } from "@/pages/knowledge-base/labels";
 import { LoadRequest } from "@/pages/knowledge-base/load-request";
 import { LinkedCondition } from "@/pages/knowledge-base/linked-cards";
 import { useLinkedTo } from "@/pages/knowledge-base/linked-to";
@@ -46,10 +47,11 @@ function SystemSummary({ base, system, writable }: Readonly<{ base: KnowledgeBas
   );
 }
 
-function MyDrafts({ baseId, drafts }: Readonly<{ baseId: string; drafts: DraftSummary[] }>) {
+function Drafts({ baseId, drafts, everybody }: Readonly<{ baseId: string; drafts: DraftSummary[]; everybody: boolean }>) {
   const { t } = useI18n();
   const timezone = useUserTimezone();
-  const title = t("react.knowledge.my_drafts", "Your drafts");
+  const username = useAuth().session?.user?.username ?? "";
+  const title = everybody ? t("react.knowledge.drafts", "Drafts") : t("react.knowledge.my_drafts", "Your drafts");
   const paged = useTableRows(drafts, baseId);
   const columns: DsTableColumn<DraftSummary>[] = [
     {
@@ -58,7 +60,8 @@ function MyDrafts({ baseId, drafts }: Readonly<{ baseId: string; drafts: DraftSu
       cell: (draft) => <Link className="fs-link" to={draftPath(baseId, draft.id)}>{draft.first_title || t("react.knowledge.untitled", "Untitled")}</Link>,
     },
     { key: "cards", header: t("react.knowledge.cards", "Cards"), align: "right", cell: (draft) => draft.card_count },
-    { key: "status", header: t("react.knowledge.status", "Status"), cell: (draft) => <DraftStatus status={draft.status} /> },
+    ...(everybody ? [{ key: "author", header: t("react.knowledge.author", "Author"), cell: (draft: DraftSummary) => draftAuthor(draft, t) }] : []),
+    { key: "status", header: t("react.knowledge.status", "Status"), cell: (draft) => <DraftStatus own={draft.author === username} status={draft.status} /> },
     { key: "updated", header: t("react.knowledge.updated", "Updated"), cell: (draft) => formatUserDateTime(draft.updated_at, timezone) },
   ];
   return (
@@ -70,10 +73,10 @@ function MyDrafts({ baseId, drafts }: Readonly<{ baseId: string; drafts: DraftSu
   );
 }
 
-export function DraftStatus({ status }: Readonly<{ status: DraftSummary["status"] }>) {
+export function DraftStatus({ own, status }: Readonly<{ own: boolean; status: DraftSummary["status"] }>) {
   const { t } = useI18n();
   if (status === "submitted") return <DsBadge>{t("react.knowledge.status_submitted", "Waiting for review")}</DsBadge>;
-  if (status === "returned") return <DsBadge tone="orange">{t("react.knowledge.status_returned", "Returned to you")}</DsBadge>;
+  if (status === "returned") return <DsBadge tone="orange">{own ? t("react.knowledge.status_returned", "Returned to you") : t("react.knowledge.status_returned_author", "Returned to the author")}</DsBadge>;
   return <DsBadge>{t("react.knowledge.status_open", "Not sent")}</DsBadge>;
 }
 
@@ -91,7 +94,7 @@ export function KnowledgeBasePage() {
   const writable = base && takesCards(base) && permissions.has("knowledge.draft");
   // A draft from before only workflows change the cards can still be looked at and discarded.
   const drafting = active && !base?.read_only && permissions.has("knowledge.draft");
-  const drafts = useQuery({ queryKey: ["knowledge", "base", baseId, "drafts"], queryFn: () => fetchMyDrafts(baseId), enabled: Boolean(drafting) });
+  const drafts = useQuery({ queryKey: ["knowledge", "base", baseId, "drafts"], queryFn: () => fetchDrafts(baseId), enabled: Boolean(drafting) });
   const timezone = useUserTimezone();
   if (baseQuery.isPending) return <PageLoadingState label={t("react.knowledge.loading_base", "Opening the knowledge base")} />;
   if (!base) {
@@ -154,7 +157,7 @@ export function KnowledgeBasePage() {
           {t("react.knowledge.place_missing_detail", "The cards are kept. Open the settings and choose what the knowledge base belongs to now.")}
         </DsAlert>
       ) : null}
-      {drafts.data?.drafts.length ? <MyDrafts baseId={baseId} drafts={drafts.data.drafts} /> : null}
+      {drafts.data?.drafts.length ? <Drafts baseId={baseId} drafts={drafts.data.drafts} everybody={manager} /> : null}
       {active && !base.card_count && writable && !base.system ? (
         <LoadRequest
           detail={t("react.knowledge.first_hour_detail", "Attach your price list, contracts or rules to ChatGPT or Claude connected to Flow Steward, and send this request. The cards arrive here as a draft for you to check.")}

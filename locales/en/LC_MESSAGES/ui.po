@@ -33394,6 +33394,9 @@ msgstr "Draft with one card"
 msgid "react.knowledge.draft_too_late"
 msgstr "Only workflows change the cards of this knowledge base now, so this draft can only be discarded"
 
+msgid "react.knowledge.drafts"
+msgstr "Drafts"
+
 msgid "react.knowledge.edit"
 msgstr "Edit"
 
@@ -35004,6 +35007,9 @@ msgstr "Not sent"
 
 msgid "react.knowledge.status_returned"
 msgstr "Returned to you"
+
+msgid "react.knowledge.status_returned_author"
+msgstr "Returned to the author"
 
 msgid "react.knowledge.status_submitted"
 msgstr "Waiting for review"

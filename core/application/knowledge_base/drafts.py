@@ -267,13 +267,15 @@ def _listed(
 def list_drafts(
     session: StorageSession, scope: ScopeContext, base_id: str | None = None
 ) -> list[dict[str, Any]]:
-    """The caller's own unfinished drafts."""
+    """The caller's own unfinished drafts. In a base an administrator sees everybody's: whoever
+    opens it has to learn that work waits there."""
     require_permission(scope, READ_PERMISSION)
     require_permission(scope, DRAFT_PERMISSION)
     if base_id is not None:
         with session() as storage:
             open_base(storage, scope, base_id, Action.SEE_DRAFT)
-    rows = _listed(session, scope, OPEN_STATUSES, base_id=base_id, author=actor_of(scope)[1])
+    author = None if base_id is not None and is_manager(scope) else actor_of(scope)[1]
+    rows = _listed(session, scope, OPEN_STATUSES, base_id=base_id, author=author)
     return [draft_summary(row) for row in rows]
 
 

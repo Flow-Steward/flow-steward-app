@@ -388,6 +388,19 @@ describe("company knowledge", () => {
     expect(sent("POST", "/b1/cards/c1/report")).toEqual([{ message: "The fee is 20 EUR now." }]);
   });
 
+  it.each([
+    ["admin", "Drafts", ["Author", "jonas through an assistant", "Returned to the author"], []],
+    ["operator", "Your drafts", [], ["Author"]],
+  ] as const)("shows the unfinished drafts of a base to a person with the role %s", async (role, title, shown, hidden) => {
+    const waiting = { id: "d1", base_id: "b1", base_name: "Services", status: "returned", revision: 1, author: "jonas", arrived_via: "mcp", comment: "", updated_at: "2026-12-22T09:00:00Z", card_count: 34, gone_count: 0, first_title: "Parking" };
+    serve({ "GET ": basesView(role === "admin"), "GET /b1": { ...base, card_count: 0 }, "GET /b1/drafts": { drafts: [waiting] }, "GET /b1/cards?withdrawn=true": { cards: [] } });
+    open("/knowledge/b1", role);
+    const table = await screen.findByRole("table", { name: title });
+    expect(within(table).getByRole("link", { name: "Parking" })).toHaveAttribute("href", "/knowledge/b1/drafts/d1");
+    for (const text of shown) expect(within(table).getByText(text)).toBeVisible();
+    for (const text of hidden) expect(within(table).queryByText(text)).not.toBeInTheDocument();
+  });
+
   it("publishes a draft of several cards as a whole", async () => {
     const user = userEvent.setup();
     const row = (id: string, title: string) => ({ card_id: id, card_key: id, owner_user_id: null, base_revision: 0, published_revision: 0, conflict: false, change: "new", content: { ...content, title }, published: null, errors: [] });

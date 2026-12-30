@@ -194,6 +194,10 @@ def test_a_draft_is_seen_by_its_author_and_administrators(world: World, base: st
         drafts.get_draft(world.session, OTHER, base, draft.draft_id)
     assert drafts.list_drafts(world.session, OTHER) == []
     assert [item["id"] for item in drafts.list_drafts(world.session, OPERATOR)] == [draft.draft_id]
+    # On the page of the base an administrator learns of it too. A colleague does not.
+    for reader, seen in ((ADMIN, [draft.draft_id]), (OPERATOR, [draft.draft_id]), (OTHER, [])):
+        assert [item["id"] for item in drafts.list_drafts(world.session, reader, base)] == seen
+    assert drafts.list_drafts(world.session, ADMIN) == []
 
 
 def test_review_queue_return_and_resend(world: World, base: str) -> None:

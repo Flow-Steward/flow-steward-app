@@ -33822,6 +33822,9 @@ msgstr "Juodraštis su viena kortele"
 msgid "react.knowledge.draft_too_late"
 msgstr "Šios žinių bazės korteles dabar keičia tik darbo eigos, todėl šį juodraštį galima tik atmesti"
 
+msgid "react.knowledge.drafts"
+msgstr "Juodraščiai"
+
 msgid "react.knowledge.edit"
 msgstr "Redaguoti"
 
@@ -35432,6 +35435,9 @@ msgstr "Neišsiųsta"
 
 msgid "react.knowledge.status_returned"
 msgstr "Grąžinta jums"
+
+msgid "react.knowledge.status_returned_author"
+msgstr "Grąžinta autoriui"
 
 msgid "react.knowledge.status_submitted"
 msgstr "Laukia peržiūros"

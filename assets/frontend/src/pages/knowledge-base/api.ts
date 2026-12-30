@@ -725,7 +725,8 @@ export const saveDraft = (baseId: string, cards: CardInput[], draft: DraftRef, a
   send<SavedDraft>("POST", `${of(baseId)}/drafts`, cardsBody(cards, draft), { "Idempotency-Key": attempt });
 export const publishCards = (baseId: string, cards: CardInput[], draft: DraftRef = {}) =>
   send<Publication>("POST", `${of(baseId)}/publish`, cardsBody(cards, draft));
-export const fetchMyDrafts = (baseId: string) => fetchJson<{ drafts: DraftSummary[] }>(`${ROOT}${of(baseId)}/drafts`);
+/** The unfinished drafts of a base: the person's own, and everybody's for an administrator. */
+export const fetchDrafts = (baseId: string) => fetchJson<{ drafts: DraftSummary[] }>(`${ROOT}${of(baseId)}/drafts`);
 export const fetchDraft = (baseId: string, draftId: string, page: number, perPage: number) =>
   fetchJson<Draft>(`${ROOT}${ofDraft(baseId, draftId)}?${new URLSearchParams({ limit: String(perPage), after: String((page - 1) * perPage) })}`);
 /** A file with one prepared card in each line; with a draft, its corrected or further lines for

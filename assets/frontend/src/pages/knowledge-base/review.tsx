@@ -25,7 +25,7 @@ import {
   type Question,
 } from "@/pages/knowledge-base/api";
 import { ComputedSets } from "@/pages/knowledge-base/computed-sets";
-import { authorName, basePath, cardPath, draftPath, errorText } from "@/pages/knowledge-base/labels";
+import { basePath, cardPath, draftAuthor, draftPath, errorText } from "@/pages/knowledge-base/labels";
 import { useTableRows } from "@/pages/knowledge-base/table-rows";
 
 /** What opens the editor for a question the base could not answer. */
@@ -84,7 +84,7 @@ function WaitingDrafts({ drafts }: Readonly<{ drafts: DraftSummary[] }>) {
     {
       key: "author",
       header: t("react.knowledge.author", "Author"),
-      cell: (draft) => (draft.arrived_via === "mcp" ? t("react.knowledge.author_assistant", "{name} through an assistant", { name: draft.author }) : authorName(draft.author, t)),
+      cell: (draft) => draftAuthor(draft, t),
     },
     { key: "updated", header: t("react.knowledge.updated", "Updated"), cell: (draft) => formatUserDateTime(draft.updated_at, timezone) },
   ];

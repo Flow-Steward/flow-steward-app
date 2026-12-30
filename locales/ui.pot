@@ -32341,6 +32341,9 @@ msgstr ""
 msgid "react.knowledge.draft_too_late"
 msgstr ""
 
+msgid "react.knowledge.drafts"
+msgstr ""
+
 msgid "react.knowledge.edit"
 msgstr ""
 
@@ -33950,6 +33953,9 @@ msgid "react.knowledge.status_open"
 msgstr ""
 
 msgid "react.knowledge.status_returned"
+msgstr ""
+
+msgid "react.knowledge.status_returned_author"
 msgstr ""
 
 msgid "react.knowledge.status_submitted"
