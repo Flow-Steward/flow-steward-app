@@ -11,7 +11,7 @@ import { checkSystem, fetchBase, importSystem, loadCardsFile, type FolderProblem
 import { ManifestFacts } from "@/pages/knowledge-base/card-content";
 import { describedTypes } from "@/pages/knowledge-base/standard-model";
 import { basePath, draftPath, errorCode, errorText, filesPath } from "@/pages/knowledge-base/labels";
-import { LoadRequest } from "@/pages/knowledge-base/load-request";
+import { LoadRequest, SystemRequest } from "@/pages/knowledge-base/load-request";
 import { fileUse, readArchive, readFolder, type ChosenFolder } from "@/pages/knowledge-base/system-folder";
 import { useTableRows } from "@/pages/knowledge-base/table-rows";
 
@@ -176,7 +176,7 @@ export function KnowledgeSystemImportPage() {
   const label = described ? t("react.knowledge.import_choose", "Folder or ZIP file of the description") : t("react.knowledge.load_choose", "File of prepared cards");
   const busy = check.isPending || save.isPending || load.isPending;
   let detail = t("react.knowledge.load_detail", "Your assistant reads the original and prepares this file: text with one card in each line. It is checked line by line and becomes a draft. Nothing is published.");
-  if (described) detail = t("react.knowledge.import_detail", "Choose the folder that the skill “flow-steward-describe-system” wrote. It is checked first, and you see what would change. Nothing is published.");
+  if (described) detail = t("react.knowledge.import_detail", "An assistant studies the system and writes its cards. You check them here before anything is published.");
   if (draftId) detail = t("react.knowledge.load_corrected_detail", "Choose the file with the corrected lines. They are added to the same draft.");
   return (
     <PageContainer className="fs-page-sections" width="wide">
@@ -185,13 +185,20 @@ export function KnowledgeSystemImportPage() {
         eyebrow={base.data.name}
         title={described ? t("react.knowledge.import_system", "Import a system description") : t("react.knowledge.load_file", "Load a file")}
       />
+      {described && !chosen ? <SystemRequest name={base.data.name} /> : null}
       <section className="fs-card">
+        {described ? (
+          <header className="fs-card-header">
+            <h2 className="fs-card-title">{t("react.knowledge.import_received", "Did you receive a folder or a ZIP file?")}</h2>
+            <p className="fs-card-description">{t("react.knowledge.import_received_detail", "An assistant that is not connected to Flow Steward gives you the description as files. Load them here: they are checked first, and you see what would change.")}</p>
+          </header>
+        ) : null}
         <div className="fs-card-body">
           <FileDropzone
             ariaLabel={label}
             disabled={busy}
             files={[]}
-            hint={described ? t("react.knowledge.import_hint", "A ZIP file, or the folder with system-knowledge.yaml and cards") : t("react.knowledge.load_hint", "A text file such as cards.jsonl, up to 10,000 cards and 50 MB")}
+            hint={described ? t("react.knowledge.import_hint", "The whole folder as you received it, or its ZIP file") : t("react.knowledge.load_hint", "A text file such as cards.jsonl, up to 10,000 cards and 50 MB")}
             multiple={false}
             onFiles={([file]) => file && take(file)}
             onFolder={described ? (files) => read(readFolder(files)) : undefined}

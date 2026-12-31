@@ -202,8 +202,8 @@ ALLOWED_TOOLKIT_DOCUMENTATION_LINES = {
     },
     # The page says which external clients can write the description of a system, and the
     # release notes how to replace a plugin installed there. Nothing runs them.
-    Path("assets/frontend/src/pages/knowledge-base/base-page.tsx"): {
-        f': t("react.knowledge.system_first", "A coding agent such as {_EXTERNAL_CODE_CLIENT} or {_EXTERNAL_AGENT_RUNTIME.title()} studies the code, the database structure and the documents of the system and writes a folder with its description. It uses the skill “flow-steward-describe-system” from the Flow Steward Developer plugin. Import the folder here: you see every card before anything is published.")}}'.lower().encode(
+    Path("assets/frontend/src/pages/knowledge-base/load-request.tsx"): {
+        f'detail={{t("react.knowledge.system_request_detail", "Send this request to {_EXTERNAL_CODE_CLIENT}, {_EXTERNAL_AGENT_RUNTIME.title()} or another assistant that works with files. It studies the system and prepares the cards. If it is connected to Flow Steward, they arrive in this knowledge base by themselves, as a draft.")}}'.lower().encode(
             "utf-8"
         ),
     },

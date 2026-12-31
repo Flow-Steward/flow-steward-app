@@ -33926,7 +33926,7 @@ msgid "react.knowledge.import_corrected_detail"
 msgstr "The draft has the text of the folder. Compare these cards in the draft, or correct the folder first."
 
 msgid "react.knowledge.import_detail"
-msgstr "Choose the folder that the skill “flow-steward-describe-system” wrote. It is checked first, and you see what would change. Nothing is published."
+msgstr "An assistant studies the system and writes its cards. You check them here before anything is published."
 
 msgid "react.knowledge.import_error_list"
 msgstr "Errors ({count})"
@@ -33941,10 +33941,16 @@ msgid "react.knowledge.import_folder"
 msgstr "Import a folder"
 
 msgid "react.knowledge.import_hint"
-msgstr "A ZIP file, or the folder with system-knowledge.yaml and cards"
+msgstr "The whole folder as you received it, or its ZIP file"
 
 msgid "react.knowledge.import_nothing"
 msgstr "The knowledge base already says the same. There is nothing to save."
+
+msgid "react.knowledge.import_received"
+msgstr "Did you receive a folder or a ZIP file?"
+
+msgid "react.knowledge.import_received_detail"
+msgstr "An assistant that is not connected to Flow Steward gives you the description as files. Load them here: they are checked first, and you see what would change."
 
 msgid "react.knowledge.import_replaces"
 msgstr "You have an earlier import that is not published"
@@ -35123,10 +35129,22 @@ msgid "react.knowledge.system_description"
 msgstr "Description of the system"
 
 msgid "react.knowledge.system_first"
-msgstr "A coding agent such as Claude Code or Codex studies the code, the database structure and the documents of the system and writes a folder with its description. It uses the skill “flow-steward-describe-system” from the Flow Steward Developer plugin. Import the folder here: you see every card before anything is published."
+msgstr "An assistant studies the code, the database structure and the documents of the system and prepares its cards. The next page has the request to send it. You see every card before anything is published."
 
 msgid "react.knowledge.system_plugin"
 msgstr "Get the plugin"
+
+msgid "react.knowledge.system_request"
+msgstr "Describe a system for the Flow Steward knowledge base “{name}”. Use the skill “flow-steward-describe-system” from the Flow Steward Developer plugin. If you do not have it, tell me and stop. First ask me which system it is and where its code, database structure, documents or API are, unless you know it already. If the knowledge base already describes the system, study only what changed. Do not guess: write down as a question what you could not find. Do not copy passwords, keys or personal data. If you are connected to Flow Steward, save the cards as one draft in this knowledge base and do not publish it: I will check it and publish it myself. If you are not connected, give me the folder with the description as a ZIP file. At the end tell me how many cards there are, what you left out and what you need to know from me."
+
+msgid "react.knowledge.system_request_detail"
+msgstr "Send this request to Claude Code, Codex or another assistant that works with files. It studies the system and prepares the cards. If it is connected to Flow Steward, they arrive in this knowledge base by themselves, as a draft."
+
+msgid "react.knowledge.system_request_plugin"
+msgstr "The assistant needs the Flow Steward Developer plugin: it teaches the assistant how to describe a system. A database password is not needed, so do not give it one."
+
+msgid "react.knowledge.system_request_title"
+msgstr "Let your assistant describe the system"
 
 msgid "react.knowledge.system_studied"
 msgstr "{environment}, revision {revision}, studied on {date}"

@@ -36,7 +36,7 @@ function SystemSummary({ base, system, writable }: Readonly<{ base: KnowledgeBas
         <p className="fs-card-description">
           {manifest
             ? t("react.knowledge.system_studied", "{environment}, revision {revision}, studied on {date}", { environment: manifest.environment, revision: manifest.revision, date: formatCalendarDay(manifest.studied_on) })
-            : t("react.knowledge.system_first", "A coding agent such as Claude Code or Codex studies the code, the database structure and the documents of the system and writes a folder with its description. It uses the skill “flow-steward-describe-system” from the Flow Steward Developer plugin. Import the folder here: you see every card before anything is published.")}
+            : t("react.knowledge.system_first", "An assistant studies the code, the database structure and the documents of the system and prepares its cards. The next page has the request to send it. You see every card before anything is published.")}
         </p>
       </header>
       <footer className="fs-card-footer fs-knowledge-actions">

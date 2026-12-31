@@ -34354,7 +34354,7 @@ msgid "react.knowledge.import_corrected_detail"
 msgstr "Juodraštyje bus aplanko tekstas. Palyginkite šias korteles juodraštyje arba pirma pataisykite aplanką."
 
 msgid "react.knowledge.import_detail"
-msgstr "Pasirinkite aplanką, kurį parašė įgūdis „flow-steward-describe-system“. Pirmiausia jis patikrinamas, ir matote, kas pasikeistų. Niekas nepaskelbiama."
+msgstr "Asistentas išnagrinėja sistemą ir parašo jos korteles. Čia jas patikrinate prieš ką nors paskelbdami."
 
 msgid "react.knowledge.import_error_list"
 msgstr "Klaidos ({count})"
@@ -34369,10 +34369,16 @@ msgid "react.knowledge.import_folder"
 msgstr "Importuoti aplanką"
 
 msgid "react.knowledge.import_hint"
-msgstr "ZIP failas arba aplankas su system-knowledge.yaml ir cards"
+msgstr "Visas gautas aplankas arba jo ZIP failas"
 
 msgid "react.knowledge.import_nothing"
 msgstr "Žinių bazėje jau parašyta tas pats. Nėra ko išsaugoti."
+
+msgid "react.knowledge.import_received"
+msgstr "Gavote aplanką arba ZIP failą?"
+
+msgid "react.knowledge.import_received_detail"
+msgstr "Asistentas, neprijungtas prie „Flow Steward“, aprašymą pateikia failais. Įkelkite juos čia: pirmiausia jie patikrinami, ir matote, kas pasikeistų."
 
 msgid "react.knowledge.import_replaces"
 msgstr "Turite ankstesnį nepaskelbtą importą"
@@ -35551,10 +35557,22 @@ msgid "react.knowledge.system_description"
 msgstr "Sistemos aprašymas"
 
 msgid "react.knowledge.system_first"
-msgstr "Programavimo agentas, pavyzdžiui, Claude Code arba Codex, ištiria sistemos kodą, duomenų bazės struktūrą ir dokumentus ir parašo aplanką su jos aprašymu. Jis naudoja „Flow Steward Developer“ papildinio įgūdį „flow-steward-describe-system“. Importuokite aplanką čia: prieš paskelbiant matote kiekvieną kortelę."
+msgstr "Asistentas išnagrinėja sistemos kodą, duomenų bazės struktūrą ir dokumentus ir parengia jos korteles. Kitame puslapyje yra prašymas, kurį jam nusiųsite. Kiekvieną kortelę pamatysite prieš ką nors paskelbiant."
 
 msgid "react.knowledge.system_plugin"
 msgstr "Gauti papildinį"
+
+msgid "react.knowledge.system_request"
+msgstr "Aprašyk sistemą „Flow Steward“ žinių bazei „{name}“. Naudok įgūdį „flow-steward-describe-system“ iš „Flow Steward Developer“ įskiepio. Jei jo neturi, pasakyk man ir sustok. Pirmiausia paklausk, kokia tai sistema ir kur yra jos kodas, duomenų bazės struktūra, dokumentai ar API, nebent jau žinai. Jei žinių bazėje sistema jau aprašyta, nagrinėk tik tai, kas pasikeitė. Nespėliok: ko neradai, užrašyk kaip klausimą. Nekopijuok slaptažodžių, raktų ir asmens duomenų. Jei esi prijungtas prie „Flow Steward“, išsaugok korteles kaip vieną juodraštį šioje žinių bazėje ir jo neskelbk: patikrinsiu ir paskelbsiu. Jei nesi prijungtas, duok man aprašymo aplanką kaip ZIP failą. Pabaigoje pasakyk, kiek yra kortelių, ką praleidai ir ką turi sužinoti iš manęs."
+
+msgid "react.knowledge.system_request_detail"
+msgstr "Nusiųskite šį prašymą „Claude Code“, „Codex“ ar kitam asistentui, kuris dirba su failais. Jis išnagrinėja sistemą ir parengia korteles. Jei jis prijungtas prie „Flow Steward“, jos pačios atsiranda šioje žinių bazėje kaip juodraštis."
+
+msgid "react.knowledge.system_request_plugin"
+msgstr "Asistentui reikia „Flow Steward Developer“ įskiepio: jis išmoko asistentą aprašyti sistemą. Duomenų bazės slaptažodžio nereikia, todėl jo neduokite."
+
+msgid "react.knowledge.system_request_title"
+msgstr "Leiskite asistentui aprašyti sistemą"
 
 msgid "react.knowledge.system_studied"
 msgstr "{environment}, versija {revision}, ištirta {date}"

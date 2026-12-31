@@ -1662,10 +1662,12 @@ use a [workflow](user/workflows.md#cards-that-follow-another-system).
 
 **Describing a system.** The skill `flow-steward-describe-system` of the Flow Steward
 Developer package studies a CRM, shop or another system from its code, database
-structure, documents or API and writes a folder with its description. It needs no
-database password. In a base that holds a system description choose **Import a
-system description**: the folder is checked, you see which cards are new, changed
-or missing, and then it becomes a draft. An administrator publishes the draft as a
+structure, documents or API and writes its cards. It needs no database password. In
+a base that holds a system description choose **Import a system description**. The
+page has the request to send to your assistant and the link to the plugin. An
+assistant that is connected to Flow Steward saves the cards as a draft by itself.
+Another one gives you a folder or a ZIP file: load it on the same page, see which
+cards are new, changed or missing, and it becomes a draft that is published as a
 whole. A card that a newer description no longer has is not deleted: it is marked,
 and assistants do not use it until somebody unpublishes or keeps it. The menu of
 the base exports the same folder back. Describe every system in a base of its own.

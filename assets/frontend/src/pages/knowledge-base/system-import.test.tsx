@@ -75,6 +75,22 @@ describe("import of a system description", () => {
     expect((await readFolder([FOLDER[0]])).folder.files).toEqual({});
   });
 
+  it("says where the description comes from, until one is chosen", async () => {
+    const user = userEvent.setup();
+    serve({ "GET /b1": systemBase, "GET ": basesView(true), "POST /b1/import": checked });
+    open("/knowledge/b1/import", "admin");
+    const request = await screen.findByRole("group", { name: "Request for the assistant" });
+    expect(request).toHaveTextContent("Flow Steward knowledge base “Services”");
+    expect(request).toHaveTextContent("flow-steward-describe-system");
+    expect(screen.getByRole("link", { name: "Get the plugin" })).toHaveAttribute("href", "/settings/account?tab=ai-agents");
+    expect(screen.getByRole("heading", { name: "Did you receive a folder or a ZIP file?" })).toBeInTheDocument();
+    expect(screen.queryByText(/system-knowledge\.yaml/)).not.toBeInTheDocument();
+
+    await user.upload(screen.getByLabelText("choose a folder"), FOLDER);
+    await screen.findByRole("table", { name: "Cards" });
+    expect(screen.queryByRole("group", { name: "Request for the assistant" })).not.toBeInTheDocument();
+  });
+
   it("shows what changes before it saves the draft", async () => {
     const user = userEvent.setup();
     serve({

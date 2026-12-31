@@ -32893,6 +32893,12 @@ msgstr ""
 msgid "react.knowledge.import_nothing"
 msgstr ""
 
+msgid "react.knowledge.import_received"
+msgstr ""
+
+msgid "react.knowledge.import_received_detail"
+msgstr ""
+
 msgid "react.knowledge.import_replaces"
 msgstr ""
 
@@ -34073,6 +34079,18 @@ msgid "react.knowledge.system_first"
 msgstr ""
 
 msgid "react.knowledge.system_plugin"
+msgstr ""
+
+msgid "react.knowledge.system_request"
+msgstr ""
+
+msgid "react.knowledge.system_request_detail"
+msgstr ""
+
+msgid "react.knowledge.system_request_plugin"
+msgstr ""
+
+msgid "react.knowledge.system_request_title"
 msgstr ""
 
 msgid "react.knowledge.system_studied"
