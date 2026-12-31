@@ -53,6 +53,8 @@ function fixture(failSecond = false) {
     if (path === "/api/v2/projects") return json({ projects, page: 1, per_page: 200, total: 2, total_pages: 1 });
     const consumerProject = projects.find((item) => path === `/api/projects/${item.id}/workflows/${workflowId}/where-used`);
     if (method === "GET" && consumerProject) return json({ project_id: consumerProject.id, workflow_id: workflowId, consumers: [] });
+    // The Builder shows the workflow's schedules on its canvas; this one has none.
+    if (method === "GET" && /^\/api\/projects\/project-[ab]\/scheduled-jobs$/.test(path)) return json({ jobs: [] });
     const match = /^\/api\/projects\/(project-[ab])\/workflows$/.exec(path);
     if (match) {
       const id = match[1];

@@ -31,7 +31,7 @@ from pathlib import Path
 
 import pytest
 
-SOURCE = Path("core/entrypoints/api/jobs.py")
+SOURCE = Path("core/entrypoints/api/job_approval_queue_routes.py")
 HANDLER = "api_jobs_awaiting_approval"
 
 

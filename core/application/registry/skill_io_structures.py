@@ -155,10 +155,9 @@ def received_structure(schema: Any) -> Any:
         received["properties"] = {
             name: received_structure(value) for name, value in properties.items()
         }
-    if isinstance(received.get("$defs"), dict):
-        received["$defs"] = {
-            name: received_structure(value) for name, value in received["$defs"].items()
-        }
+    definitions = received.get("$defs")
+    if isinstance(definitions, dict):
+        received["$defs"] = {name: received_structure(value) for name, value in definitions.items()}
     if "items" in received:
         received["items"] = received_structure(received["items"])
     for key in ("anyOf", "allOf"):

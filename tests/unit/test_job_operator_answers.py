@@ -621,10 +621,15 @@ def test_workflow_validate_states_that_execution_was_not_verified():
 
 def _approvals_bl(count: int) -> MagicMock:
     bl = MagicMock()
-    bl.get_awaiting_approval_jobs.return_value = [
+    jobs = [
         {"id": str(index), "account_id": "account-42", "tenant_id": DEFAULT_TENANT_ID}
         for index in range(count)
     ]
+    bl.get_awaiting_approval_jobs.return_value = jobs
+    bl.page_awaiting_approval_jobs.side_effect = lambda *, scope, limit, offset: (
+        jobs[offset : offset + limit],
+        count,
+    )
     return bl
 
 
