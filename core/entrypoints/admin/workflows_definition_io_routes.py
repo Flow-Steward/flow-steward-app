@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Annotated, Any, Literal
 
 from core.entrypoints.admin.workflows_definition_common import (
@@ -33,6 +35,17 @@ def _require_for_each(workflow: Any, for_each_id: str) -> None:
         if isinstance(item, dict) and str(item.get("for_each_id") or "") == for_each_id:
             return
     raise HTTPException(status_code=404, detail=f"For each '{for_each_id}' not found")
+
+
+@contextmanager
+def _invalid_output_contract_as_400() -> Iterator[None]:
+    """A saved step whose outputs became unusable is the author's to repair, not a crash."""
+    from core.application.registry.output_contract_fields import InvalidOutputDeclarationError
+
+    try:
+        yield
+    except InvalidOutputDeclarationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 def _preview_state_for_source(source_path: str, sample_data: Any) -> dict[str, Any]:
@@ -75,7 +88,8 @@ def register_io_routes(router, ctx) -> None:
         from core.application.registry.io_resolver import IOResolver
 
         resolver = IOResolver(db)
-        return resolver.get_available_outputs_for_step(workflow_id, step_id)
+        with _invalid_output_contract_as_400():
+            return resolver.get_available_outputs_for_step(workflow_id, step_id)
 
     @router.get(
         "/{workflow_id}/steps/{step_id}/outputs",
@@ -93,7 +107,8 @@ def register_io_routes(router, ctx) -> None:
         from core.application.registry.io_resolver import IOResolver
 
         resolver = IOResolver(db)
-        return resolver.get_step_outputs(workflow_id, step_id)
+        with _invalid_output_contract_as_400():
+            return resolver.get_step_outputs(workflow_id, step_id)
 
     @router.get(
         "/{workflow_id}/steps/{step_id}/io-validation",
@@ -114,7 +129,8 @@ def register_io_routes(router, ctx) -> None:
         from core.application.registry.io_resolver import IOResolver
 
         resolver = IOResolver(db)
-        return resolver.validate_step_io(workflow_id, step_id)
+        with _invalid_output_contract_as_400():
+            return resolver.validate_step_io(workflow_id, step_id)
 
     @router.get(
         "/{workflow_id}/steps/{step_id}/available-variables",
@@ -144,9 +160,10 @@ def register_io_routes(router, ctx) -> None:
         _require_step(_authorize_workflow_request(request, db, workflow_id), step_id)
         from core.application.registry.io_resolver import IOResolver
 
-        return IOResolver(db).get_available_variables(
-            workflow_id, step_id=step_id, position=position
-        )
+        with _invalid_output_contract_as_400():
+            return IOResolver(db).get_available_variables(
+                workflow_id, step_id=step_id, position=position
+            )
 
     @router.get(
         "/{workflow_id}/available-variables",
@@ -176,7 +193,8 @@ def register_io_routes(router, ctx) -> None:
             _require_for_each(workflow, for_each_id)
         from core.application.registry.io_resolver import IOResolver
 
-        return IOResolver(db).get_available_variables(workflow_id, for_each_id=for_each_id)
+        with _invalid_output_contract_as_400():
+            return IOResolver(db).get_available_variables(workflow_id, for_each_id=for_each_id)
 
     @router.get(
         "/{workflow_id}/steps/{step_id}/input-defaults",
@@ -197,7 +215,8 @@ def register_io_routes(router, ctx) -> None:
         from core.application.registry.io_resolver import IOResolver
 
         resolver = IOResolver(db)
-        return resolver.get_step_input_defaults(workflow_id, step_id)
+        with _invalid_output_contract_as_400():
+            return resolver.get_step_input_defaults(workflow_id, step_id)
 
     @router.get(
         "/{workflow_id}/step-contract-preview",
@@ -222,16 +241,19 @@ def register_io_routes(router, ctx) -> None:
     ):
         db = get_db()
         _authorize_workflow_request(request, db, workflow_id)
-        return _resolve_step_contract_preview(
-            workflow_id=workflow_id,
-            step_id=step_id,
-            agent_id=agent_id,
-            participant_key=participant_key,
-            block_key=block_key,
-            **(
-                {"block_binding_mode": block_binding_mode} if block_binding_mode is not None else {}
-            ),
-        )
+        with _invalid_output_contract_as_400():
+            return _resolve_step_contract_preview(
+                workflow_id=workflow_id,
+                step_id=step_id,
+                agent_id=agent_id,
+                participant_key=participant_key,
+                block_key=block_key,
+                **(
+                    {"block_binding_mode": block_binding_mode}
+                    if block_binding_mode is not None
+                    else {}
+                ),
+            )
 
     @router.get(
         "/{workflow_id}/transform-actions",

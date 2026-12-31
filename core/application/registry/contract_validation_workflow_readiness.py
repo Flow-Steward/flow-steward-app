@@ -20,6 +20,10 @@ from core.application.workflows.extension_connection_validation import (
 )
 from core.application.workflows.workflow_connection_slots import undeclared_slot_issues
 from core.application.registry.active_workflow_dependencies import workflow_registry_tool_issues
+from core.application.registry.output_contract_fields import (
+    INVALID_STEP_OUTPUT_CONTRACT_CODE,
+    InvalidOutputDeclarationError,
+)
 from core.application.orchestration.workflow_state_selector_contract import (
     validate_workflow_state_selectors,
     discover_step_state_selectors,
@@ -231,6 +235,24 @@ def _child_definition_loader(db):
     return load
 
 
+def _step_output_contract_issues(resolver, workflow_id: str, steps: list[dict]) -> list[dict]:
+    """An issue per step whose agent or skill declares outputs that cannot be used."""
+    issues: list[dict] = []
+    for step in steps:
+        step_id = str(step.get("step_id") or "").strip()
+        try:
+            resolver.get_step_outputs(workflow_id, step_id)
+        except InvalidOutputDeclarationError as exc:
+            issues.append(
+                _issue(
+                    code=INVALID_STEP_OUTPUT_CONTRACT_CODE,
+                    message=f"Step '{step_id}' cannot use its declared outputs: {exc}",
+                    path=f"{WORKFLOW_STEPS_VALUE}.{step_id}",
+                )
+            )
+    return issues
+
+
 def validate_workflow_readiness(db, workflow_id: str) -> dict:
     """Whether the workflow can be enabled, tested or run; every issue found.
 
@@ -409,6 +431,15 @@ def _validate_workflow_readiness(db, workflow_id: str) -> dict:
 
     # One validation reads each workflow row once and never changes it.
     resolver = IOResolver(db, keep_definition_graphs=True)
+    contract_issues = _step_output_contract_issues(resolver, workflow_id, steps)
+    if contract_issues:
+        # Every check below reads step outputs, so none can be judged yet.
+        errors.extend(contract_issues)
+        return {
+            "valid": False,
+            "errors": _unique_issues(errors),
+            "warnings": _unique_issues(warnings),
+        }
     selector_shape = StateSelectorShape(resolver, wf)
     participant_bindings = _workflow_participant_bindings(wf)
     real_execution_step_count = 0

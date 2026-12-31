@@ -94,8 +94,13 @@ class RegistryDBStoreContractsMixin:
         return deduped
 
     @staticmethod
-    def _build_contract_schema(items: list[dict]) -> dict:
-        """Derive JSON-schema-like contract metadata from structured I/O rows."""
+    def _build_contract_schema(items: list[dict], *, default_required: bool = False) -> dict:
+        """Derive JSON-schema-like contract metadata from structured I/O rows.
+
+        Property types keep the product names (``text``, ``list``); readers of
+        this metadata map them, see ``output_contract_fields``. Pass the default
+        the rows are stored with, so the metadata names the same required fields.
+        """
         normalized = [item for item in (items or []) if str(item.get("name") or "").strip()]
         properties = {}
         for item in normalized:
@@ -107,7 +112,7 @@ class RegistryDBStoreContractsMixin:
             if contract_id:
                 prop["contract_id"] = contract_id
             properties[item["name"]] = prop
-        required = [item["name"] for item in normalized if item.get("required", False)]
+        required = [item["name"] for item in normalized if item.get("required", default_required)]
         return {
             "type": "object",
             "properties": properties,

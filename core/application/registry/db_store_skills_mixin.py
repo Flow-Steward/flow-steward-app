@@ -33,7 +33,7 @@ class RegistryDBStoreSkillsMixin:
     _log_change_cur: Callable[[Any, str, str, str, dict, str], None]
     _trigger_public_contract_projection_sync: Callable[[], None]
     _exists: Callable[[str, str, str], bool]
-    _build_contract_schema: Callable[[list[dict]], dict]
+    _build_contract_schema: Callable[..., dict]
 
     @staticmethod
     def _assert_skill_anchor_mutable(row: dict | None, *, author: str = "") -> None:
@@ -373,7 +373,7 @@ class RegistryDBStoreSkillsMixin:
         if expected_outputs is None:
             expected_outputs = data.get("_outputs", [])
         input_schema = self._build_contract_schema(expected_inputs)
-        output_schema = self._build_contract_schema(expected_outputs)
+        output_schema = self._build_contract_schema(expected_outputs, default_required=True)
         has_skill_type = self._column_exists("registry_skills", "skill_type")
         has_builder_metadata = self._column_exists("registry_skills", "builder_metadata_jsonb")
         has_deleted_at = self._column_exists("registry_skills", "deleted_at")
@@ -786,7 +786,7 @@ class RegistryDBStoreSkillsMixin:
         if not snapshot:
             raise KeyError(f"Skill '{skill_id}' not found")
         self._assert_skill_anchor_mutable(snapshot)
-        schema = self._build_contract_schema(outputs)
+        schema = self._build_contract_schema(outputs, default_required=True)
         with self._transaction() as cur:
             cur.execute("DELETE FROM registry_skill_outputs WHERE skill_id = %s", (skill_id,))
             for i, out in enumerate(outputs):
