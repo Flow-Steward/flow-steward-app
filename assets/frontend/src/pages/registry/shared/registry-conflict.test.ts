@@ -73,6 +73,25 @@ describe("registryDeleteErrorMessage", () => {
     expect(message).not.toContain("published block");
   });
 
+  it("names the block of an agent that is not listed itself", () => {
+    const message = registryDeleteErrorMessage(
+      conflictError({
+        ...refusal,
+        dependent_ids: [
+          "agent:a",
+          "published_block:agent.a.document_check",
+          "published_block:agent.b.document_check",
+          "workflow_step:intake/check",
+        ],
+      }),
+      fallbackContext.t,
+    );
+
+    expect(message).toContain(
+      "still used by: agent a, published block agent.b.document_check, workflow step intake/check.",
+    );
+  });
+
   it("names a block when nothing else holds the entry, and marks a cut list", () => {
     const message = registryDeleteErrorMessage(
       conflictError({ ...refusal, dependent_ids: ["published_block:agent.a.b"], dependent_ids_truncated: true }),

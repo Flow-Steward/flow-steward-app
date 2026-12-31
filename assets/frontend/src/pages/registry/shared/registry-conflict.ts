@@ -71,15 +71,21 @@ export function registryDeleteErrorMessage(error: unknown, t: I18nContextValue["
   const detail = recordOrNull(recordOrNull(error.payload)?.detail);
   if (detail?.error !== "registry_dependency_conflict" || !Array.isArray(detail.dependent_ids)) return message;
   const all = detail.dependent_ids.map((id) => stringFromUnknownValue(id)).filter((id) => id !== "");
-  // An agent's published block follows the agent, so naming both would ask for the same step twice.
-  const direct = all.filter((id) => !id.startsWith("published_block:"));
-  const dependents = direct.length ? direct : all;
+  const entityId = stringFromUnknownValue(detail.entity_id);
+  // A listed agent's own block follows the agent, so naming both would ask for the same step twice.
+  // Any other block still holds the entry by itself: an agent keeps its block after the skill is unassigned.
+  const ownBlocks = new Set(
+    all
+      .filter((id) => id.startsWith("agent:"))
+      .map((id) => `published_block:agent.${id.slice("agent:".length)}.${entityId}`),
+  );
+  const dependents = all.filter((id) => !ownBlocks.has(id));
   if (!dependents.length) return message;
   const names = dependents.map((id) => dependentLabel(id, t));
   if (detail.dependent_ids_truncated === true) names.push("…");
   return t(
     "react.registry.delete_blocked_by_dependents",
     "{name} can’t be deleted because it is still used by: {dependents}. Remove it there first. An agent in Trash counts until it is deleted permanently.",
-    { name: stringFromUnknownValue(detail.entity_id), dependents: names.join(", ") },
+    { name: entityId, dependents: names.join(", ") },
   );
 }
