@@ -55,9 +55,6 @@ def test_worker_event_service_routes_provider_decision_to_approval_command_servi
                 "payload": kwargs["payload"],
             }
 
-        def enqueue_domain_event(self, **_kwargs):
-            return None
-
         def mark_job_reaction_event_processed(self, _event_id: str, *, processed: bool):
             self.reaction_processed = processed
             return {"id": "reaction-1", "processed": processed}

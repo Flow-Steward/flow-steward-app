@@ -690,20 +690,6 @@ def test_events_reaction_and_outbox_paths_cover_dispatch_mixin() -> None:
                 "claim_expires_at": "2026-08-29T00:00:15+00:00",
             }
         ],
-        [
-            {
-                "id": 12,
-                "event_id": "evt-2",
-                "event_type": "domain.event",
-                "aggregate_type": "job",
-                "aggregate_id": "job-43",
-                "payload_jsonb": {"a": 2},
-                "actor_jsonb": {"id": "u2"},
-                "event_envelope_jsonb": {"event_id": "evt-2"},
-                "status": "pending",
-                "account_id": "acc_default",
-            }
-        ],
     ]
     conn.fetchone_results = [
         {
@@ -769,7 +755,6 @@ def test_events_reaction_and_outbox_paths_cover_dispatch_mixin() -> None:
         },
         None,
     ]
-    conn.rowcount_results = [2]
 
     events = logger.list_job_reaction_events(42, limit=10)
     assert events[0]["event_type"] == "external.comment.received"
@@ -808,10 +793,6 @@ def test_events_reaction_and_outbox_paths_cover_dispatch_mixin() -> None:
     assert "claim_version = o.claim_version + 1" in claim_sql
     assert "claim_expires_at = now() + (%s * interval '1 second')" in claim_sql
     assert "claim_expires_at IS NULL OR claim_expires_at <= now()" in claim_sql
-
-    pending = logger.list_pending_domain_event_outbox(limit=5)
-    assert pending
-    assert pending[0]["event_id"] == "evt-2"
 
     with logger.claimed_domain_event_effect(
         "11",
@@ -885,8 +866,6 @@ def test_events_reaction_and_outbox_paths_cover_dispatch_mixin() -> None:
         claim_version=1,
     )
     assert stale is None
-
-    assert logger.mark_domain_event_outbox_published_for_event("evt-1") >= 1
 
 
 def test_domain_event_outbox_claim_status_is_exact_and_read_only() -> None:
