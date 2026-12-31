@@ -913,7 +913,9 @@ class TrashLifecycleServicePublicMixin:
                     -- its JOIN; without the matching guard here, an agent's
                     -- published-block contract outlived the agent's hard delete
                     -- and blocked its skill permanently, through every product
-                    -- surface, with no way for an operator to clear it.
+                    -- surface, with no way for an operator to clear it. The
+                    -- same goes for the disabled block an agent keeps after the
+                    -- skill is unassigned, unless a workflow step names it.
                     SELECT 'published_block'::text AS dependency_kind,
                            block_key::text AS dependency_id
                     FROM registry_published_block_contracts blocks
@@ -923,6 +925,17 @@ class TrashLifecycleServicePublicMixin:
                           SELECT 1
                           FROM registry_agents owner
                           WHERE owner.agent_id = split_part(blocks.source_ref, '::', 1)
+                      )
+                      AND NOT (
+                          blocks.projection_mode = 'derived'
+                          AND blocks.sync_status = 'orphaned'
+                          AND NOT blocks.enabled
+                          AND NOT EXISTS (
+                              SELECT 1
+                              FROM registry_workflow_steps step
+                              WHERE step.override->>'published_block_key' = blocks.block_key
+                                 OR step.override->>'block_key' = blocks.block_key
+                          )
                       )
                 ) dependencies
                 ORDER BY dependency_kind, dependency_id

@@ -3070,6 +3070,23 @@ class TestAgentPublishedBlockOrphans:
         assert "FROM registry_agents owner" in published_block_branch
         assert "split_part(blocks.source_ref, '::', 1)" in published_block_branch
 
+    def test_an_unassigned_skill_is_not_held_by_the_block_the_agent_kept(self):
+        """Published blocks are read-only in the UI, so nobody could clear that block."""
+        from core.application.registry.db_store_skills_mixin import RegistryDBStoreSkillsMixin
+
+        for query in (
+            TrashLifecycleService._require_skill_without_dependents,
+            RegistryDBStoreSkillsMixin.get_skill_dependents,
+        ):
+            branch = " ".join(inspect.getsource(query).split("'published_block'")[1].split())
+            assert (
+                "AND NOT ( blocks.projection_mode = 'derived' "
+                "AND blocks.sync_status = 'orphaned' AND NOT blocks.enabled AND NOT EXISTS ("
+            ) in branch
+            # A step that names the block still needs it.
+            assert "step.override->>'published_block_key' = blocks.block_key" in branch
+            assert "step.override->>'block_key' = blocks.block_key" in branch
+
     def test_agent_hard_delete_purges_the_blocks_it_owns(self):
         bl = _PlanStore(_PlanConn())
         service = TrashLifecycleService(get_logger=lambda: bl)

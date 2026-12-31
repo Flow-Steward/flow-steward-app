@@ -73,7 +73,7 @@ export function registryDeleteErrorMessage(error: unknown, t: I18nContextValue["
   const all = detail.dependent_ids.map((id) => stringFromUnknownValue(id)).filter((id) => id !== "");
   const entityId = stringFromUnknownValue(detail.entity_id);
   // A listed agent's own block follows the agent, so naming both would ask for the same step twice.
-  // Any other block still holds the entry by itself: an agent keeps its block after the skill is unassigned.
+  // Any other block holds the entry by itself: a workflow step can name one after the skill is unassigned.
   const ownBlocks = new Set(
     all
       .filter((id) => id.startsWith("agent:"))

@@ -656,8 +656,9 @@ class RegistryDBStoreSkillsMixin:
 
                        UNION
 
-                       -- A block left behind by a deleted agent holds nothing,
-                       -- and no product surface could clear it.
+                       -- A block left behind by a deleted agent, or by an agent
+                       -- that no longer has the skill, holds nothing unless a
+                       -- step names it, and no product surface could clear it.
                        SELECT 'published_block'::text AS dependency_kind,
                               block_key::text AS dependency_id
                        FROM registry_published_block_contracts blocks
@@ -667,6 +668,17 @@ class RegistryDBStoreSkillsMixin:
                              SELECT 1
                              FROM registry_agents owner
                              WHERE owner.agent_id = split_part(blocks.source_ref, '::', 1)
+                         )
+                         AND NOT (
+                             blocks.projection_mode = 'derived'
+                             AND blocks.sync_status = 'orphaned'
+                             AND NOT blocks.enabled
+                             AND NOT EXISTS (
+                                 SELECT 1
+                                 FROM registry_workflow_steps step
+                                 WHERE step.override->>'published_block_key' = blocks.block_key
+                                    OR step.override->>'block_key' = blocks.block_key
+                             )
                          )
                    ) dependencies
                    ORDER BY dependency_kind, dependency_id
