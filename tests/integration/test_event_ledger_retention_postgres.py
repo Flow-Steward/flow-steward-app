@@ -48,7 +48,6 @@ class Mailbox:
         self.project_id = str(uuid4())
         self.sender = f"customer-{uuid4().hex}@example.com"
         self.sent: list[str] = []
-        self.provider_response: dict[str, Any] = {}
         self.sql(
             "INSERT INTO projects (id, name, account_id) VALUES (%s, %s, %s)",
             (self.project_id, f"Ledger retention {self.project_id}", DEFAULT_ACCOUNT_ID),
@@ -85,10 +84,7 @@ class Mailbox:
                 DEFAULT_ACCOUNT_ID,
             ),
         )
-        return {
-            "status": "delivered",
-            "response": {"echo": event["payload"], **self.provider_response},
-        }
+        return {"status": "delivered", "response": {"echo": event["payload"]}}
 
     def poll(self) -> None:
         """One poll that returns the mail: record it, then notify the chat."""
@@ -225,11 +221,14 @@ def mailbox(disposable_db, monkeypatch):
 
 @pytest.mark.parametrize("attempt_recorded", [True, False])
 def test_no_copy_of_an_old_mail_remains_and_its_replay_sends_nothing(
-    mailbox, attempt_recorded
+    mailbox, monkeypatch, attempt_recorded
 ) -> None:
     if not attempt_recorded:
         # The attempt of a sent message could not be stored: its dispatch stays 'matched'.
-        mailbox.provider_response = {"external_effect": {"id": object()}}
+        def fail(*_args: Any, **_kwargs: Any) -> None:
+            raise RuntimeError("attempt not stored")
+
+        monkeypatch.setattr(PlatformInboundPollingStore, "record_event_delivery_attempt", fail)
     mailbox.poll()
     copies = {
         "provider_event_inbox",
