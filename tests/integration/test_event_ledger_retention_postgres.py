@@ -48,6 +48,7 @@ class Mailbox:
         self.project_id = str(uuid4())
         self.sender = f"customer-{uuid4().hex}@example.com"
         self.sent: list[str] = []
+        self.provider_response: dict[str, Any] = {}
         self.sql(
             "INSERT INTO projects (id, name, account_id) VALUES (%s, %s, %s)",
             (self.project_id, f"Ledger retention {self.project_id}", DEFAULT_ACCOUNT_ID),
@@ -84,7 +85,10 @@ class Mailbox:
                 DEFAULT_ACCOUNT_ID,
             ),
         )
-        return {"status": "delivered", "response": {"echo": event["payload"]}}
+        return {
+            "status": "delivered",
+            "response": {"echo": event["payload"], **self.provider_response},
+        }
 
     def poll(self) -> None:
         """One poll that returns the mail: record it, then notify the chat."""
@@ -219,15 +223,25 @@ def mailbox(disposable_db, monkeypatch):
     world.sql("DELETE FROM projects WHERE id = %s", (world.project_id,))
 
 
-def test_no_copy_of_an_old_mail_remains_and_its_replay_sends_nothing(mailbox) -> None:
+@pytest.mark.parametrize("attempt_recorded", [True, False])
+def test_no_copy_of_an_old_mail_remains_and_its_replay_sends_nothing(
+    mailbox, attempt_recorded
+) -> None:
+    if not attempt_recorded:
+        # The attempt of a sent message could not be stored: its dispatch stays 'matched'.
+        mailbox.provider_response = {"external_effect": {"id": object()}}
     mailbox.poll()
     copies = {
         "provider_event_inbox",
         "domain_event_ledger",
-        "event_delivery_attempts",
         "notification_delivery_logs",
         "extension_invocation_logs",
     }
+    if attempt_recorded:
+        copies.add("event_delivery_attempts")
+    assert mailbox.sql(
+        "SELECT status FROM event_dispatches WHERE project_id = %s", (mailbox.project_id,)
+    ) == [("succeeded" if attempt_recorded else "matched",)]
     assert mailbox.tables_naming_the_sender() == copies
     [event_id] = mailbox.sent
 
@@ -261,11 +275,11 @@ def test_no_copy_of_an_old_mail_remains_and_its_replay_sends_nothing(mailbox) ->
 
 
 def test_finished_events_go_while_pending_referenced_and_audit_records_stay(mailbox) -> None:
-    for status in ("succeeded", "skipped", "failed", "dead_lettered"):
+    for status in ("matched", "succeeded", "skipped", "failed", "dead_lettered"):
         mailbox.dispatch(mailbox.record(f"finished-{status}"), status)
     mailbox.record("finished-no-route", status="dispatching")
 
-    for status in ("matched", "queued", "dispatching"):
+    for status in ("queued", "dispatching"):
         mailbox.dispatch(mailbox.record(f"kept-{status}"), status)
     retrying = mailbox.record("kept-retrying")
     mailbox.dispatch(retrying, "failed")
@@ -322,7 +336,7 @@ def test_finished_events_go_while_pending_referenced_and_audit_records_stay(mail
     kept = {item for item in everything if item.startswith("kept-")}
     assert len(everything) == 20
 
-    assert mailbox.clean() == {**NOTHING, "ledger_events": 5}
+    assert mailbox.clean() == {**NOTHING, "ledger_events": 6}
     assert mailbox.ledger() == kept
 
     # The job's pages read its events; once the job is deleted, they go too.

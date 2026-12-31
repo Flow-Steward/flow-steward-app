@@ -715,7 +715,9 @@ _PENDING_DELIVERIES_CTE = """
 #   of recording for these writers; updated_at also moves when a job is deleted);
 # - no job is left whose incident and trace pages read it (job_id is set to NULL
 #   when the job goes);
-# - no delivery, outbox row or workflow start of the event is pending;
+# - no delivery, outbox row or workflow start of the event is pending. A delivery
+#   is made in the call that records it as 'matched' and nothing resumes one, so an
+#   old 'matched' means only that its result could not be recorded;
 # - no command audit record points at it.
 _FINISHED_LEDGER_EVENT_WHERE = """
     l.account_id = %(account_id)s
@@ -730,7 +732,7 @@ _FINISHED_LEDGER_EVENT_WHERE = """
         FROM event_dispatches AS d
         WHERE d.event_id = l.event_id
           AND (
-              d.status NOT IN ('succeeded', 'skipped', 'failed', 'dead_lettered')
+              d.status IN ('queued', 'dispatching')
               OR (d.status = 'failed' AND d.next_attempt_at IS NOT NULL)
           )
     )
