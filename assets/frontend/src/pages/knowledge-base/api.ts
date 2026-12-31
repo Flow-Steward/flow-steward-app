@@ -343,10 +343,25 @@ export type CardListItem = {
   revision: number;
   owner_name: string;
   published_at: string;
+  /** Said when the list was asked for the cards that wait in drafts too. */
+  state?: CardState;
+  draft?: CardDraft | null;
 };
+
+export type CardState = "draft" | "changed" | "published";
+/** The draft a listed card waits in. */
+export type CardDraft = Pick<DraftSummary, "id" | "revision" | "status" | "author" | "arrived_via"> & {
+  /** The card was published again after this version was begun. */
+  conflict: boolean;
+  incomplete: boolean;
+};
+/** A card that waits, in the version of its draft that was on the page. */
+export type WaitingCard = { card_id: string; title: string; draft_id: string; draft_revision: number };
 
 export type CardPage = {
   total: number;
+  /** So many of them wait in drafts. */
+  waiting?: number;
   cards: CardListItem[];
   linked_to?: LinkedTo & { title: string; path: string };
 };
@@ -450,10 +465,15 @@ export type DraftSummary = {
   author: string;
   arrived_via: string;
   comment: string;
+  created_at?: string;
   updated_at: string;
   card_count: number;
   first_title: string;
   gone_count?: number;
+  /** Its cards are published or thrown away only together. */
+  whole?: boolean;
+  /** What has to be settled about the draft before its cards can be published. */
+  questions?: number;
 };
 
 export type FieldProblem = { path: string; code: string; message: string };
@@ -670,12 +690,16 @@ export const fetchUnanswered = (page: number, perPage: number, search: string, f
 export const dismissQuestions = (ids: string[]) => send<{ dismissed: number }>("POST", "/unanswered/dismiss", { ids });
 export const forgetQuestion = (id: string) => send<unknown>("DELETE", `/unanswered/${encodeURIComponent(id)}`);
 
-export function fetchCards(baseId: string, filters: Record<string, string | string[]>): Promise<CardPage> {
+function cardsUrl(baseId: string, filters: Record<string, string | string[]>): string {
   const query = new URLSearchParams();
   // A list of values is one parameter repeated.
   Object.entries(filters).forEach(([key, value]) => [value].flat().filter(Boolean).forEach((item) => query.append(key, item)));
-  return fetchJson<CardPage>(`${ROOT}${of(baseId)}/cards?${query}`);
+  return `${ROOT}${of(baseId)}/cards?${query}`;
 }
+export const fetchCards = (baseId: string, filters: Record<string, string | string[]>) => fetchJson<CardPage>(cardsUrl(baseId, filters));
+/** Every card in a draft that fits the filters, by name only. */
+export const fetchWaitingCards = (baseId: string, filters: Record<string, string | string[]>) =>
+  fetchJson<{ cards: WaitingCard[] }>(cardsUrl(baseId, { ...filters, select: "true" }));
 export const fetchWithdrawn = (baseId: string) =>
   fetchJson<{ cards: { card_id: string; card_key: string; title: string; revision: number }[] }>(`${ROOT}${of(baseId)}/cards?withdrawn=true`);
 export const fetchCard = (baseId: string, cardId: string, revision = "") =>
@@ -730,8 +754,9 @@ export const publishCards = (baseId: string, cards: CardInput[], draft: DraftRef
   send<Publication>("POST", `${of(baseId)}/publish`, cardsBody(cards, draft));
 /** The unfinished drafts of a base: the person's own, and everybody's for an administrator. */
 export const fetchDrafts = (baseId: string) => fetchJson<{ drafts: DraftSummary[] }>(`${ROOT}${of(baseId)}/drafts`);
-export const fetchDraft = (baseId: string, draftId: string, page: number, perPage: number) =>
-  fetchJson<Draft>(`${ROOT}${ofDraft(baseId, draftId)}?${new URLSearchParams({ limit: String(perPage), after: String((page - 1) * perPage) })}`);
+/** With a card only that card of it. */
+export const fetchDraft = (baseId: string, draftId: string, page: number, perPage: number, cardId = "") =>
+  fetchJson<Draft>(`${ROOT}${ofDraft(baseId, draftId)}?${new URLSearchParams(cardId ? { card: cardId } : { limit: String(perPage), after: String((page - 1) * perPage) })}`);
 /** A file with one prepared card in each line; with a draft, its corrected or further lines for
  * the version of it that the person looked at. */
 export function loadCardsFile(baseId: string, file: File, draft?: { id: string; revision: string }): Promise<LoadedFile> {
@@ -748,8 +773,9 @@ export const decideProposedType = (baseId: string, draftId: string, revision: nu
   send<unknown>("POST", `${ofDraft(baseId, draftId)}/types/${encodeURIComponent(typeId)}`, { expected_revision: revision, replace_with: replaceWith });
 export const leaveOutLines = (baseId: string, draftId: string, revision: number, lines: number[]) =>
   send<unknown>("POST", `${ofDraft(baseId, draftId)}/leave-out`, { lines, expected_revision: revision });
-export const submitDraft = (baseId: string, draftId: string, revision: number) =>
-  send<unknown>("POST", `${ofDraft(baseId, draftId)}/submit`, { expected_revision: revision });
+/** With `cardIds` only these cards; the others stay with their author. */
+export const submitDraft = (baseId: string, draftId: string, revision: number, cardIds?: string[]) =>
+  send<unknown>("POST", `${ofDraft(baseId, draftId)}/submit`, { expected_revision: revision, ...(cardIds ? { card_ids: cardIds } : {}) });
 /** Throws away the version the person looked at, and never one written since. */
 export const discardDraft = (baseId: string, draftId: string, revision: number) =>
   send<unknown>("POST", `${ofDraft(baseId, draftId)}/discard`, { expected_revision: revision });

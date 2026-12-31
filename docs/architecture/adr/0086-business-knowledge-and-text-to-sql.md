@@ -169,8 +169,8 @@ checks it and leaves out what is internal.
 
 A token never exceeds its owner. Base ID, project ID and workflow ID supplied by a
 client never widen access. A refusal does not reveal the name of a closed base.
-Drafts are visible to their author and to administrators. The page of a base lists a
-person's own unfinished drafts, and those of every author for an administrator, so that
+Drafts are visible to their author and to administrators. The page of a base shows the cards
+of a person's own unfinished drafts, and those of every author for an administrator, so that
 work left by somebody else's assistant is not overlooked. A separately supplied policy
 may only narrow these rules.
 
@@ -415,6 +415,16 @@ fields, so that an agent takes the value and not a similar passage.
   split: the state of a source that a workflow left, and the imported folder of a system
   description. Of a description that an assistant wrote card by card a person may choose, and
   its main card is published before the others or with them.
+- A draft is only how cards arrived, so a person does not meet it as a folder inside the base.
+  The page of a base is one list of all cards, each a draft, changed or published, with
+  filters by state and by upload: who sent the cards and when. An upload has no other name.
+  A card that waits in two drafts is listed once for each. Decisions name cards, and each
+  draft among them is decided about in its own transaction. What is not split stays beside the
+  list, one line each, and so does an upload with questions to settle before publication.
+  The exact list that assistants, workflows and sites read holds published cards only; the
+  waiting ones have to be asked for by state, and only their author and administrators get them.
+- An operator may send some cards of a draft for review. They move into a draft of their own
+  in the same way.
 - One rule holds for every correction, whether it comes from an assistant, a file, a workflow
   or a system description: a part of the card that is **absent** stays as it is, in the draft
   when the card is already there and as published otherwise. A part that is sent **empty**

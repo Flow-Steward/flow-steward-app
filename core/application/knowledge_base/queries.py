@@ -230,7 +230,7 @@ def list_records(
         "snapshot": seq,
         "total": total,
         "cards": [
-            {**_list_item(base_id, types, row, files), **facts.get(row["card_id"], {})}
+            {**list_item(base_id, types, row, files), **facts.get(row["card_id"], {})}
             for row in shown
         ],
         "next_cursor": next_cursor,
@@ -248,7 +248,7 @@ def _short_fields(types: TypeSet, row: Row) -> dict[str, Any]:
     return view
 
 
-def _list_item(
+def list_item(
     base_id: str, types: TypeSet, row: Row, files: SourceFiles | None = None
 ) -> dict[str, Any]:
     content = row["content_jsonb"]
@@ -394,7 +394,7 @@ def cards_about_workflow(
             {
                 "base_id": rows[card_id]["base_id"],
                 "base_name": rows[card_id]["base_name"],
-                **_list_item(rows[card_id]["base_id"], types, rows[card_id]),
+                **list_item(rows[card_id]["base_id"], types, rows[card_id]),
             }
             for card_id in order
         ],
@@ -465,6 +465,7 @@ __all__ = [
     "describe_base",
     "find_tags",
     "get_card",
+    "list_item",
     "list_records",
     "list_withdrawn",
     "summary",

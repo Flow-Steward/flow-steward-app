@@ -34,6 +34,32 @@ _LIST_FROM = """
 """
 
 
+#: A version that waits in a draft stands in place of the published card.
+_WITH_DRAFTS = """
+    FROM (SELECT w.card_id AS id, w.card_key, w.base_revision AS revision,
+                 COALESCE(k.published_revision, 0) AS published_revision,
+                 -- A draft that names nobody leaves the card with whom it has.
+                 COALESCE(w.owner_user_id, k.owner_user_id) AS owner_user_id,
+                 w.content_jsonb, w.type_id, w.fields_jsonb, w.standard_jsonb,
+                 w.updated_at AS published_at, w.draft_id,
+                 CASE WHEN k.published_revision IS NULL THEN 'draft' ELSE 'changed' END AS state
+            FROM knowledge_draft_cards w
+            LEFT JOIN knowledge_cards k ON k.id = w.card_id
+           WHERE w.draft_id = ANY(%(draft_ids)s::uuid[])
+           UNION ALL
+          SELECT k.id, k.card_key, p.revision, p.revision, k.owner_user_id, p.content_jsonb,
+                 p.type_id, p.fields_jsonb, p.standard_jsonb, p.published_at, NULL, 'published'
+            FROM knowledge_cards k
+            JOIN knowledge_card_revisions p
+              ON p.card_id = k.id AND p.revision = k.published_revision
+           WHERE k.base_id = %(base_id)s
+             AND NOT EXISTS (SELECT 1 FROM knowledge_draft_cards w
+                              WHERE w.card_id = k.id AND w.draft_id = ANY(%(draft_ids)s::uuid[]))
+         ) r
+    CROSS JOIN LATERAL (SELECT r.id, r.owner_user_id) c
+    LEFT JOIN users u ON u.id = c.owner_user_id
+   WHERE r.state = ANY(%(states)s::text[])
+"""
 _PUBLISHED = """
     FROM knowledge_card_revisions r
     JOIN knowledge_cards c ON c.id = r.card_id AND c.published_revision = r.revision
@@ -97,6 +123,46 @@ class SearchStorage(WordStorage):
             params,
         )
         return rows, int(total[0]["total"])
+
+    def list_with_drafts(
+        self,
+        *,
+        base_id: str,
+        draft_ids: Collection[str],
+        states: Collection[str],
+        filters: CardFilter,
+        sort: CardSort,
+        limit: int,
+        offset: int = 0,
+    ) -> tuple[list[Row], int, int]:
+        condition, values = narrow_sql(filters)
+        where = _WITH_DRAFTS + condition
+        params = {
+            "base_id": base_id,
+            "draft_ids": sorted(draft_ids),
+            "states": sorted(states),
+            "limit": limit,
+            "offset": offset,
+            **values,
+        }
+        [count] = self._named(
+            f"SELECT count(*) AS total, count(r.draft_id) AS waiting {where}",
+            params,
+        )
+        direction = "DESC" if sort.descending else "ASC"
+        key, _key_type, values = sort_key(sort)
+        rows = self._named(
+            f"""
+            SELECT r.id::text AS card_id, r.card_key, r.revision, r.published_revision,
+                   r.content_jsonb, r.type_id::text, r.fields_jsonb, r.standard_jsonb,
+                   r.published_at, r.draft_id::text, r.state, r.owner_user_id::text,
+                   COALESCE(NULLIF(u.display_name, ''), u.username, '') AS owner_name
+              {where} ORDER BY {key} {direction}, r.id {direction}, r.draft_id
+             LIMIT %(limit)s OFFSET %(offset)s
+            """,  # nosec B608
+            params | values,
+        )
+        return rows, int(count["total"]), int(count["waiting"])
 
     def open_snapshot(
         self, *, base_id: str, snapshot_seq: int, actor: str, query_hash: str, minutes: int

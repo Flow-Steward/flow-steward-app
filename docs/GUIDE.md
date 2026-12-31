@@ -1515,10 +1515,16 @@ because it is missing from a file: neither a card that has no line, nor a part o
 such as its tags, that the lines do not have. A file older than the published cards needs your
 confirmation.
 
-**Deciding about several at once.** Tick drafts in the list of a base or under **Waiting
-for review** to publish or discard them together. In a draft, tick cards to publish only
-those, while the others stay in the draft, or to remove them from it. An imported system
-description and what a workflow left are published as a whole.
+**One list of cards.** The page of a base shows every card at once with its status:
+**Draft** was never published, **Changed** is published and has a new version that waits,
+**Published** has nothing waiting. Filter the list by status, by type and, when there were
+several uploads, by who sent the cards and when. Tick waiting cards to publish or discard
+them; an operator sends them for review. **Select all that wait** takes every waiting card
+that fits the filters, not only those of the page. An administrator sees the waiting cards of
+everybody, an operator their own, and a person who only reads sees what is published. An
+imported system description and what a workflow left are published as a whole, so each is one
+line above the list, such as "Import, 30 Dec, cards: 34". So is an upload with something to
+settle first, such as lines with errors.
 
 **Following links.** A card that at least two of the best results lead to, such
 as the supplier of the paints that were found, is among the first five results.

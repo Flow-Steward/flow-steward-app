@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from core.application.knowledge_base import (
     bases,
     computed_relations,
+    draft_parts,
     draft_saving,
     drafts,
     export,
@@ -30,6 +31,7 @@ from core.application.knowledge_base import (
     system_import,
     taxonomy,
     types,
+    work_list,
     workflow_access,
 )
 from core.application.knowledge_base.draft_saving import MAX_CARDS_PER_DRAFT
@@ -123,6 +125,11 @@ class DraftRevisionRequest(_Body):
     #: The version of the draft the person looked at, so that nobody decides about
     #: cards that somebody else saved into it meanwhile.
     expected_revision: int
+
+
+class SubmitRequest(DraftRevisionRequest):
+    #: Only these cards; the others stay with their author. Without it, all of them.
+    card_ids: list[str] | None = Field(default=None, min_length=1, max_length=MAX_CARDS_PER_DRAFT)
 
 
 class PublishRequest(_Body):
@@ -464,7 +471,12 @@ def create_api_knowledge_base_router(
         page: int = Query(0, ge=0, le=1_000_000),
         limit: int = queries.DEFAULT_PAGE,
         withdrawn: bool = False,
+        state: str = "",
+        upload: str = "",
+        select: bool = False,
     ):
+        """The published cards. With ``state`` those that wait in drafts are among them, and
+        ``select`` names all that wait, for a person who selects them at once."""
         if withdrawn:
             return await answer(
                 request,
@@ -484,14 +496,26 @@ def create_api_knowledge_base_router(
             "text": text,
             "review": review,
         }
+        start = {"card_id": linked_to, "kinds": link_kind, "hops": link_hops} if linked_to else None
+        if state:
+            wanted = {"state": state, "upload": upload, "filters": filters, "linked_to": start}
+            if select:
+                return await answer(request, work_list.waiting_cards, base_id, **wanted)
+            return await answer(
+                request,
+                work_list.list_with_drafts,
+                base_id,
+                sort=sort,
+                page=page,
+                limit=limit,
+                **wanted,
+            )
         return await answer(
             request,
             queries.list_records,
             base_id,
             filters=filters,
-            linked_to={"card_id": linked_to, "kinds": link_kind, "hops": link_hops}
-            if linked_to
-            else None,
+            linked_to=start,
             sort=sort,
             cursor=cursor or None,
             page=page,
@@ -620,13 +644,23 @@ def create_api_knowledge_base_router(
         draft_id: str,
         after: int = 0,
         limit: int = drafts.DRAFT_PAGE,
+        card: str = "",
     ):
-        return await answer(request, drafts.get_draft, base_id, draft_id, after=after, limit=limit)
+        return await answer(
+            request, drafts.get_draft, base_id, draft_id, after=after, limit=limit, card_id=card
+        )
 
     @router.post(_DRAFT + "/submit")
-    async def submit_draft(
-        request: Request, base_id: str, draft_id: str, body: DraftRevisionRequest
-    ):
+    async def submit_draft(request: Request, base_id: str, draft_id: str, body: SubmitRequest):
+        if body.card_ids:
+            return await answer(
+                request,
+                draft_parts.submit_cards,
+                base_id,
+                draft_id,
+                body.card_ids,
+                expected_revision=body.expected_revision,
+            )
         return await answer(
             request,
             drafts.submit_draft,

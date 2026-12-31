@@ -32935,11 +32935,17 @@ msgstr "You will not be able to open it yourself."
 msgid "react.knowledge.all_bases"
 msgstr "All bases"
 
+msgid "react.knowledge.all_states"
+msgstr "All statuses"
+
 msgid "react.knowledge.all_types"
 msgstr "All types"
 
 msgid "react.knowledge.all_types_in"
 msgstr "All types in {base}"
+
+msgid "react.knowledge.all_uploads"
+msgstr "From everyone"
 
 msgid "react.knowledge.answer_filters"
 msgstr "Filters of this answer:"
@@ -33013,6 +33019,9 @@ msgstr "Open the cards"
 msgid "react.knowledge.back_to_draft"
 msgstr "Back to all cards of the draft"
 
+msgid "react.knowledge.back_to_list"
+msgstr "Back to the list of cards"
+
 msgid "react.knowledge.bad_choice"
 msgstr "Remove unavailable values and choose from the list."
 
@@ -33076,6 +33085,9 @@ msgstr "Publish selected"
 msgid "react.knowledge.bulk_remove"
 msgstr "Remove from the draft"
 
+msgid "react.knowledge.bulk_submit"
+msgstr "Send for review"
+
 msgid "react.knowledge.cancel"
 msgstr "Cancel"
 
@@ -33091,11 +33103,17 @@ msgstr "Published again since"
 msgid "react.knowledge.card_incomplete"
 msgstr "Not complete"
 
+msgid "react.knowledge.card_left_draft"
+msgstr "This card is not in the draft any more"
+
 msgid "react.knowledge.card_list"
 msgstr "List of cards"
 
 msgid "react.knowledge.card_list_detail"
 msgstr "Shows every card that fits the filters below. A question you ask above does not change it."
+
+msgid "react.knowledge.card_list_waiting"
+msgstr "Cards that are not published yet are here too, and only people who may edit see them. Select them to decide about them."
 
 msgid "react.knowledge.card_text"
 msgstr "Text"
@@ -33117,6 +33135,15 @@ msgstr "The workflow “{name}” keeps this card up to date from another system
 
 msgid "react.knowledge.cards"
 msgstr "Cards"
+
+msgid "react.knowledge.cards_not_discarded"
+msgstr "Some cards were not discarded"
+
+msgid "react.knowledge.cards_not_published"
+msgstr "Some cards were not published"
+
+msgid "react.knowledge.cards_not_sent"
+msgstr "Some cards were not sent"
 
 msgid "react.knowledge.categories"
 msgstr "Categories"
@@ -33349,6 +33376,15 @@ msgstr "Differences"
 msgid "react.knowledge.discard"
 msgstr "Discard draft"
 
+msgid "react.knowledge.discard_card"
+msgstr "Discard card"
+
+msgid "react.knowledge.discard_cards_consequence"
+msgstr "Cards that were never published are gone, and so are the links to them. A published card stays as it is published now; only its new version is lost."
+
+msgid "react.knowledge.discard_cards_question"
+msgstr "Discard selected cards ({count})?"
+
 msgid "react.knowledge.discard_consequence"
 msgstr "What is written in this draft is lost. Published cards do not change."
 
@@ -33408,9 +33444,6 @@ msgstr "Draft with one card"
 
 msgid "react.knowledge.draft_too_late"
 msgstr "Only workflows change the cards of this knowledge base now, so this draft can only be discarded"
-
-msgid "react.knowledge.drafts"
-msgstr "Drafts"
 
 msgid "react.knowledge.edit"
 msgstr "Edit"
@@ -33798,9 +33831,6 @@ msgstr "Filter cards by words in the title or text"
 
 msgid "react.knowledge.filter_placeholder"
 msgstr "Words in the title or text"
-
-msgid "react.knowledge.first_and_more"
-msgstr "{title} and {count} more"
 
 msgid "react.knowledge.first_hour"
 msgstr "Fill it in an hour"
@@ -34219,9 +34249,6 @@ msgstr "Validity and links"
 msgid "react.knowledge.move_to_trash"
 msgstr "Move to Trash"
 
-msgid "react.knowledge.my_drafts"
-msgstr "Your drafts"
-
 msgid "react.knowledge.needs_attention"
 msgstr "Needs attention"
 
@@ -34398,6 +34425,9 @@ msgstr "Open Chat Models"
 
 msgid "react.knowledge.open_question"
 msgstr "Open “{name}” to all employees?"
+
+msgid "react.knowledge.open_questions"
+msgstr "Something has to be settled before these cards can be published"
 
 msgid "react.knowledge.open_to_all"
 msgstr "Open to all employees"
@@ -34605,6 +34635,9 @@ msgstr "Publishing…"
 
 msgid "react.knowledge.question"
 msgstr "Question"
+
+msgid "react.knowledge.questions_count"
+msgstr "questions: {count}"
 
 msgid "react.knowledge.rebuild_hint"
 msgstr "Saving rebuilds this base’s index. If semantic search is on, changed passages are sent to the embedding provider."
@@ -34834,6 +34867,9 @@ msgstr "seen on {date}"
 msgid "react.knowledge.select"
 msgstr "Select {name}"
 
+msgid "react.knowledge.select_all"
+msgstr "Select all that wait ({count})"
+
 msgid "react.knowledge.select_base"
 msgstr "Choose a knowledge base"
 
@@ -34857,6 +34893,9 @@ msgstr "Send"
 
 msgid "react.knowledge.sending"
 msgstr "Sending…"
+
+msgid "react.knowledge.sent_by"
+msgstr "Sent by"
 
 msgid "react.knowledge.settings_description"
 msgstr "Choose who can read it and what workflows may do with it."
@@ -35038,6 +35077,12 @@ msgstr "It becomes a base of your company, and you can change all of it."
 msgid "react.knowledge.start_with"
 msgstr "Start with"
 
+msgid "react.knowledge.state_draft"
+msgstr "Draft"
+
+msgid "react.knowledge.state_published"
+msgstr "Published"
+
 msgid "react.knowledge.status"
 msgstr "Status"
 
@@ -35064,6 +35109,12 @@ msgstr "Studied on"
 
 msgid "react.knowledge.submit"
 msgstr "Send for review"
+
+msgid "react.knowledge.submit_cards_consequence"
+msgstr "An administrator publishes them or returns them to you with a comment."
+
+msgid "react.knowledge.submit_cards_question"
+msgstr "Send selected cards for review ({count})?"
 
 msgid "react.knowledge.system_audience"
 msgstr "A system description often holds internal details. “Administrators only” suits it best."
@@ -35242,6 +35293,12 @@ msgstr "Kept up to date by"
 msgid "react.knowledge.upload"
 msgstr "Upload"
 
+msgid "react.knowledge.upload_cards"
+msgstr "{upload}, cards: {count}"
+
+msgid "react.knowledge.upload_import"
+msgstr "Import"
+
 msgid "react.knowledge.uploading"
 msgstr "Uploading…"
 
@@ -35290,11 +35347,20 @@ msgstr "Which cards to show"
 msgid "react.knowledge.which_project"
 msgstr "Which project"
 
+msgid "react.knowledge.which_state"
+msgstr "Which status to show"
+
+msgid "react.knowledge.which_upload"
+msgstr "Who sent the cards and when"
+
 msgid "react.knowledge.which_workspace"
 msgstr "Which workspace"
 
 msgid "react.knowledge.who_reads"
 msgstr "Who can read"
+
+msgid "react.knowledge.whole_drafts"
+msgstr "Waiting to be published as a whole"
 
 msgid "react.knowledge.withdrawn"
 msgstr "Unpublished cards ({count})"

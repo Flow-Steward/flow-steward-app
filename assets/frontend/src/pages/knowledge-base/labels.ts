@@ -1,6 +1,7 @@
 import { fallbackContext, type I18nContextValue } from "@/lib/i18n/context";
+import { formatUserDateTime } from "@/lib/time/user-timezone";
 import { isHttpError } from "@/lib/http/errors";
-import type { Audience, BaseKind, BelongsTo, DraftSummary, FieldKind, FieldProblem, KnowledgeBase, LinkedWorkflow, RelationKind, Source, TypeField } from "@/pages/knowledge-base/api";
+import type { Audience, BaseKind, BelongsTo, CardState, DraftSummary, FieldKind, FieldProblem, KnowledgeBase, LinkedWorkflow, RelationKind, Source, TypeField } from "@/pages/knowledge-base/api";
 import { payloadValue } from "@/pages/operator/run-errors";
 
 type Translate = I18nContextValue["t"];
@@ -233,12 +234,26 @@ export function draftAuthor(draft: Readonly<{ author: string; arrived_via: strin
   return draft.arrived_via === "mcp" ? t("react.knowledge.author_assistant", "{name} through an assistant", { name: draft.author }) : authorName(draft.author, t);
 }
 
-export function draftTitle(draft: DraftSummary, t: Translate): string {
-  if (draft.card_count > 1) return t("react.knowledge.first_and_more", "{title} and {count} more", { title: draft.first_title, count: draft.card_count - 1 });
-  if (draft.first_title) return draft.first_title;
+/** One card is called by its title. Several have no name of their own: they are what somebody
+ * sent at some moment. */
+export function draftTitle(draft: DraftSummary, t: Translate, timezone: string): string {
+  if (draft.card_count === 1 && !draft.whole && draft.first_title) return draft.first_title;
+  if (draft.card_count) return t("react.knowledge.upload_cards", "{upload}, cards: {count}", { upload: uploadName(draft, t, timezone), count: draft.card_count });
   return draft.gone_count && !draft.card_count
     ? t("react.knowledge.gone_in_source", "Gone from the source ({count})", { count: draft.gone_count })
     : t("react.knowledge.untitled", "Untitled");
+}
+
+export function stateLabel(state: CardState, t: Translate): string {
+  if (state === "draft") return t("react.knowledge.state_draft", "Draft");
+  if (state === "changed") return t("react.knowledge.change_changed", "Changed");
+  return t("react.knowledge.state_published", "Published");
+}
+
+/** Who sent the cards, and when. */
+export function uploadName(draft: DraftSummary, t: Translate, timezone: string): string {
+  const from = draft.arrived_via === "import" ? t("react.knowledge.upload_import", "Import") : draftAuthor(draft, t);
+  return `${from}, ${formatUserDateTime(draft.created_at ?? draft.updated_at, timezone)}`;
 }
 
 /** Who wrote it. A workflow signs as itself, not as the person who started it. */

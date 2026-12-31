@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ConfirmActionDialog } from "@/components/shared/confirm-action-dialog";
 import { BulkActionBar, DsAlert, DsTable, type DsBulkAction, type DsTableColumn } from "@/components/shared/design-system";
 import { useI18n } from "@/lib/i18n/useI18n";
+import { useUserTimezone } from "@/lib/time/user-timezone";
 import { discardDraft, publishDraft, type DraftSummary } from "@/pages/knowledge-base/api";
 import { draftTitle, errorText } from "@/pages/knowledge-base/labels";
 import { useTableRows } from "@/pages/knowledge-base/table-rows";
@@ -23,6 +24,7 @@ export function DraftsTable({ className = "", columns, criteria, drafts, publish
   title: string;
 }>) {
   const { t } = useI18n();
+  const timezone = useUserTimezone();
   const queryClient = useQueryClient();
   const paged = useTableRows(drafts, criteria);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -36,7 +38,7 @@ export function DraftsTable({ className = "", columns, criteria, drafts, publish
         try {
           await send(draft.base_id, draft.id, draft.revision);
         } catch (error) {
-          failed.push({ id: draft.id, title: draftTitle(draft, t), reason: errorText(error, t) });
+          failed.push({ id: draft.id, title: draftTitle(draft, t, timezone), reason: errorText(error, t) });
         }
       }
       return { what, failed };
@@ -56,7 +58,7 @@ export function DraftsTable({ className = "", columns, criteria, drafts, publish
   ];
   const dialog = {
     eyebrow: t("react.knowledge.title", "Knowledge Base"),
-    objects: listed.map((draft) => draftTitle(draft, t)),
+    objects: listed.map((draft) => draftTitle(draft, t, timezone)),
     onCancel: () => setAsked(null),
     onConfirm: () => asked && decide.mutate(asked),
     pending: decide.isPending,
@@ -80,7 +82,7 @@ export function DraftsTable({ className = "", columns, criteria, drafts, publish
         rows={paged.items}
         selectable
         selectedKeys={selected}
-        selectionLabel={(draft) => t("react.knowledge.select", "Select {name}", { name: draftTitle(draft, t) })}
+        selectionLabel={(draft) => t("react.knowledge.select", "Select {name}", { name: draftTitle(draft, t, timezone) })}
       />
       {paged.footerWhenLong}
       <BulkActionBar

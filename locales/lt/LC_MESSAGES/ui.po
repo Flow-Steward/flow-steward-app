@@ -33363,11 +33363,17 @@ msgstr "Patys šio dokumento atidaryti negalėsite."
 msgid "react.knowledge.all_bases"
 msgstr "Visos bazės"
 
+msgid "react.knowledge.all_states"
+msgstr "Visos būsenos"
+
 msgid "react.knowledge.all_types"
 msgstr "Visi tipai"
 
 msgid "react.knowledge.all_types_in"
 msgstr "Visi „{base}“ tipai"
+
+msgid "react.knowledge.all_uploads"
+msgstr "Iš visų"
 
 msgid "react.knowledge.answer_filters"
 msgstr "Šio atsakymo filtrai:"
@@ -33441,6 +33447,9 @@ msgstr "Atverti korteles"
 msgid "react.knowledge.back_to_draft"
 msgstr "Atgal į visas juodraščio korteles"
 
+msgid "react.knowledge.back_to_list"
+msgstr "Grįžti į kortelių sąrašą"
+
 msgid "react.knowledge.bad_choice"
 msgstr "Pašalinkite nebegaliojančias reikšmes ir pasirinkite iš sąrašo."
 
@@ -33504,6 +33513,9 @@ msgstr "Skelbti pasirinktus"
 msgid "react.knowledge.bulk_remove"
 msgstr "Pašalinti iš juodraščio"
 
+msgid "react.knowledge.bulk_submit"
+msgstr "Siųsti peržiūrėti"
+
 msgid "react.knowledge.cancel"
 msgstr "Atšaukti"
 
@@ -33519,11 +33531,17 @@ msgstr "Nuo to laiko paskelbta iš naujo"
 msgid "react.knowledge.card_incomplete"
 msgstr "Neužpildyta"
 
+msgid "react.knowledge.card_left_draft"
+msgstr "Šios kortelės juodraštyje nebėra"
+
 msgid "react.knowledge.card_list"
 msgstr "Kortelių sąrašas"
 
 msgid "react.knowledge.card_list_detail"
 msgstr "Rodo visas korteles, atitinkančias žemiau esančius filtrus. Viršuje užduotas klausimas sąrašo nekeičia."
+
+msgid "react.knowledge.card_list_waiting"
+msgstr "Čia rodomos ir dar nepaskelbtos kortelės; jas mato tik tie, kas gali redaguoti. Pasirinkite jas ir nuspręskite, ką su jomis daryti."
 
 msgid "react.knowledge.card_text"
 msgstr "Tekstas"
@@ -33545,6 +33563,15 @@ msgstr "Šią kortelę iš kitos sistemos atnaujina darbo eiga „{name}“"
 
 msgid "react.knowledge.cards"
 msgstr "Kortelės"
+
+msgid "react.knowledge.cards_not_discarded"
+msgstr "Kai kurios kortelės neatmestos"
+
+msgid "react.knowledge.cards_not_published"
+msgstr "Kai kurios kortelės nepaskelbtos"
+
+msgid "react.knowledge.cards_not_sent"
+msgstr "Kai kurios kortelės neišsiųstos"
 
 msgid "react.knowledge.categories"
 msgstr "Kategorijos"
@@ -33777,6 +33804,15 @@ msgstr "Skirtumai"
 msgid "react.knowledge.discard"
 msgstr "Atmesti juodraštį"
 
+msgid "react.knowledge.discard_card"
+msgstr "Atmesti kortelę"
+
+msgid "react.knowledge.discard_cards_consequence"
+msgstr "Niekada neskelbtos kortelės dings kartu su sąsajomis su jomis. Paskelbta kortelė liks tokia, kokia paskelbta dabar; bus prarasta tik nauja jos versija."
+
+msgid "react.knowledge.discard_cards_question"
+msgstr "Atmesti pasirinktas korteles ({count})?"
+
 msgid "react.knowledge.discard_consequence"
 msgstr "Šio juodraščio tekstas bus prarastas. Paskelbtos kortelės nesikeis."
 
@@ -33836,9 +33872,6 @@ msgstr "Juodraštis su viena kortele"
 
 msgid "react.knowledge.draft_too_late"
 msgstr "Šios žinių bazės korteles dabar keičia tik darbo eigos, todėl šį juodraštį galima tik atmesti"
-
-msgid "react.knowledge.drafts"
-msgstr "Juodraščiai"
 
 msgid "react.knowledge.edit"
 msgstr "Redaguoti"
@@ -34226,9 +34259,6 @@ msgstr "Filtruoti korteles pagal pavadinimo ar teksto žodžius"
 
 msgid "react.knowledge.filter_placeholder"
 msgstr "Pavadinimo ar teksto žodžiai"
-
-msgid "react.knowledge.first_and_more"
-msgstr "{title} ir dar {count}"
 
 msgid "react.knowledge.first_hour"
 msgstr "Užpildykite per valandą"
@@ -34647,9 +34677,6 @@ msgstr "Galiojimas ir ryšiai"
 msgid "react.knowledge.move_to_trash"
 msgstr "Perkelti į šiukšlinę"
 
-msgid "react.knowledge.my_drafts"
-msgstr "Jūsų juodraščiai"
-
 msgid "react.knowledge.needs_attention"
 msgstr "Reikia dėmesio"
 
@@ -34826,6 +34853,9 @@ msgstr "Atidaryti pokalbių modelius"
 
 msgid "react.knowledge.open_question"
 msgstr "Atverti „{name}“ visiems darbuotojams?"
+
+msgid "react.knowledge.open_questions"
+msgstr "Prieš skelbiant šias korteles reikia kai ką išspręsti"
 
 msgid "react.knowledge.open_to_all"
 msgstr "Atverti visiems darbuotojams"
@@ -35033,6 +35063,9 @@ msgstr "Skelbiama…"
 
 msgid "react.knowledge.question"
 msgstr "Klausimas"
+
+msgid "react.knowledge.questions_count"
+msgstr "klausimai: {count}"
 
 msgid "react.knowledge.rebuild_hint"
 msgstr "Išsaugojus šios bazės indeksas bus sukurtas iš naujo. Jei įjungta semantinė paieška, pakeistos ištraukos bus siunčiamos vektorių paslaugos teikėjui."
@@ -35262,6 +35295,9 @@ msgstr "matyta {date}"
 msgid "react.knowledge.select"
 msgstr "Pasirinkti: {name}"
 
+msgid "react.knowledge.select_all"
+msgstr "Pasirinkti visas laukiančias ({count})"
+
 msgid "react.knowledge.select_base"
 msgstr "Pasirinkite žinių bazę"
 
@@ -35285,6 +35321,9 @@ msgstr "Siųsti"
 
 msgid "react.knowledge.sending"
 msgstr "Siunčiama…"
+
+msgid "react.knowledge.sent_by"
+msgstr "Atsiuntė"
 
 msgid "react.knowledge.settings_description"
 msgstr "Pasirinkite, kas gali ją skaityti ir ką su ja gali daryti darbo eigos."
@@ -35466,6 +35505,12 @@ msgstr "Ji tampa jūsų įmonės žinių baze, ir joje galite keisti viską."
 msgid "react.knowledge.start_with"
 msgstr "Nuo ko pradėti"
 
+msgid "react.knowledge.state_draft"
+msgstr "Juodraštis"
+
+msgid "react.knowledge.state_published"
+msgstr "Paskelbta"
+
 msgid "react.knowledge.status"
 msgstr "Būsena"
 
@@ -35492,6 +35537,12 @@ msgstr "Ištirta"
 
 msgid "react.knowledge.submit"
 msgstr "Siųsti peržiūrai"
+
+msgid "react.knowledge.submit_cards_consequence"
+msgstr "Administratorius jas paskelbs arba grąžins jums su komentaru."
+
+msgid "react.knowledge.submit_cards_question"
+msgstr "Siųsti pasirinktas korteles peržiūrėti ({count})?"
 
 msgid "react.knowledge.system_audience"
 msgstr "Sistemos aprašyme dažnai būna vidinės informacijos. Jam labiausiai tinka „Tik administratoriai“."
@@ -35670,6 +35721,12 @@ msgstr "Atnaujina"
 msgid "react.knowledge.upload"
 msgstr "Įkelti"
 
+msgid "react.knowledge.upload_cards"
+msgstr "{upload}, kortelės: {count}"
+
+msgid "react.knowledge.upload_import"
+msgstr "Importas"
+
 msgid "react.knowledge.uploading"
 msgstr "Įkeliama…"
 
@@ -35718,11 +35775,20 @@ msgstr "Kurias korteles rodyti"
 msgid "react.knowledge.which_project"
 msgstr "Kuris projektas"
 
+msgid "react.knowledge.which_state"
+msgstr "Kokią būseną rodyti"
+
+msgid "react.knowledge.which_upload"
+msgstr "Kas ir kada atsiuntė korteles"
+
 msgid "react.knowledge.which_workspace"
 msgstr "Kuri darbo sritis"
 
 msgid "react.knowledge.who_reads"
 msgstr "Kas gali skaityti"
+
+msgid "react.knowledge.whole_drafts"
+msgstr "Laukia, kol bus paskelbta kartu"
 
 msgid "react.knowledge.withdrawn"
 msgstr "Nebeskelbiamos kortelės ({count})"

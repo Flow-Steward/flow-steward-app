@@ -16,15 +16,14 @@ from core.application.knowledge_base.access import Action, workflow_only
 from core.application.knowledge_base.bases import actor_of, open_base
 from core.application.knowledge_base.batches import check_batch
 from core.application.knowledge_base.chunking import MAX_PASSAGE
+from core.application.knowledge_base.draft_parts import take_out
 from core.application.knowledge_base.draft_saving import (
     arrived_via,
     save_into_draft,
-    store_cards,
 )
 from core.application.knowledge_base.drafts import (
     DRAFTED_FIELDS,
     known_card_keys,
-    published_whole,
     require_open,
     visible_draft,
     with_links,
@@ -559,48 +558,6 @@ def _write_relations(
     )
 
 
-def _take_out(
-    storage: KnowledgeStorage,
-    scope: ScopeContext,
-    base: Row,
-    draft_id: str,
-    expected_revision: int,
-    card_ids: Collection[str],
-    *,
-    older_confirmed: bool,
-) -> tuple[str, int]:
-    """Move the chosen cards into a draft of their own, so that the others keep waiting in
-    theirs. Returns the draft to publish: the same one when nothing would stay behind."""
-    draft = visible_draft(storage, scope, str(base["id"]), draft_id, lock=True)
-    rows = storage.draft_cards(draft_id)
-    chosen = [row for row in rows if str(row["card_id"]) in card_ids]
-    if len(chosen) == len(rows):
-        return draft_id, expected_revision
-    require_open(draft, expected_revision)
-    if len(chosen) != len(set(card_ids)):
-        raise validation_failed(
-            [FieldError("card_ids", "unknown", "Choose cards of this draft")],
-            code="knowledge_card_invalid",
-        )
-    if published_whole(base, draft, rows):
-        raise conflict("This draft is published as a whole", "knowledge_draft_whole")
-    check_batch(storage, draft_id, chosen, older_confirmed=older_confirmed)
-    part = storage.insert_draft(
-        {
-            "base_id": base["id"],
-            "account_id": draft["account_id"],
-            "author": draft["author"],
-            "arrived_via": draft["arrived_via"],
-            "idempotency_key": None,
-            "proposals_jsonb": draft["proposals_jsonb"],
-        }
-    )
-    store_cards(storage, part, [{field: row[field] for field in DRAFTED_FIELDS} for row in chosen])
-    storage.delete_draft_cards(draft_id, {str(row["card_id"]) for row in chosen})
-    storage.update_draft(draft_id, {"revision": int(draft["revision"]) + 1})
-    return part, 1
-
-
 def publish(
     session: StorageSession,
     scope: ScopeContext,
@@ -619,7 +576,7 @@ def publish(
     with session() as storage:
         base, _allowed = open_base(storage, scope, base_id, Action.ACCEPT, lock=True)
         if card_ids is not None:
-            draft_id, expected_revision = _take_out(
+            draft_id, expected_revision = take_out(
                 storage,
                 scope,
                 base,

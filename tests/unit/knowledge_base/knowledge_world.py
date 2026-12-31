@@ -706,6 +706,7 @@ class MemoryStorage:
                 and author in (None, row["author"])
             ):
                 cards = self.draft_cards(row["id"])
+                batch = self.batch(row["id"]) or {}
                 rows.append(
                     {
                         **copy.deepcopy(row),
@@ -713,6 +714,13 @@ class MemoryStorage:
                         "audience": base["audience"],
                         "card_count": len(cards),
                         "first_title": cards[0]["content_jsonb"]["title"] if cards else None,
+                        "workflow_only": base["workflow_only"],
+                        "has_manifest": row["arrived_via"] == "import"
+                        and any(card["standard_jsonb"].get("manifest") for card in cards),
+                        "problem_count": len(batch.get("problems_jsonb") or ()),
+                        "has_older": any(
+                            card["card_id"] in (batch.get("newer_jsonb") or ()) for card in cards
+                        ),
                     }
                 )
         return rows
@@ -1053,6 +1061,48 @@ class MemoryStorage:
         rows.sort(key=lambda row: (row["sort_key"], row["card_id"]))
         left = [r for r in rows if after is None or (r["sort_key"], r["card_id"]) > after]
         return left[offset : offset + limit], len(rows)
+
+    def drafted_keys(self, draft_ids, keys):
+        return [
+            {"draft_id": draft_id, "card_key": row["card_key"]}
+            for (draft_id, _card), row in self.t["draft_cards"].items()
+            if draft_id in draft_ids and row["card_key"] in keys
+        ]
+
+    def list_with_drafts(self, *, base_id, draft_ids, states, filters, sort, limit, offset=0):
+        rows = []
+        for draft_id in draft_ids:
+            for row in self.draft_cards(draft_id):
+                current = (self.t["cards"].get(row["card_id"]) or {}).get("published_revision")
+                rows.append(
+                    {
+                        **row,
+                        "revision": row["base_revision"],
+                        "published_revision": current or 0,
+                        "published_at": row.get("updated_at"),
+                        "draft_id": draft_id,
+                        "state": "changed" if current else "draft",
+                    }
+                )
+        waiting = {row["card_id"] for row in rows}
+        for card in self.t["cards"].values():
+            current = card["published_revision"]
+            if card["base_id"] == base_id and current and card["id"] not in waiting:
+                row = {**self.revision(card["id"], current), "card_key": card["card_key"]}
+                rows.append(
+                    {**row, "published_revision": current, "draft_id": None, "state": "published"}
+                )
+        fits = [
+            {**row, "owner_name": ""}
+            for row in rows
+            if row["state"] in states
+            and (not filters.type_ids or row["type_id"] in filters.type_ids)
+            and (filters.card_ids is None or row["card_id"] in filters.card_ids)
+            and filters.text.lower() in row["content_jsonb"]["title"].lower()
+        ]
+        fits.sort(key=lambda row: (row["content_jsonb"]["title"].lower(), row["card_id"]))
+        count = sum(row["draft_id"] is not None for row in fits)
+        return fits[offset : offset + limit], len(fits), count
 
     def open_snapshot(self, **values):
         self.t["snapshots"][key := str(uuid.uuid4())] = values

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from core.application.knowledge_base import draft_saving, drafts, publication
+from core.application.knowledge_base import draft_saving, drafts, publication, work_list
 from core.application.knowledge_base.bases import create_base, list_bases
 from core.application.knowledge_base.export import export_base
 from core.application.knowledge_base.queries import describe_base, get_card, list_records
@@ -687,3 +687,17 @@ def test_a_viewer_cannot_import(world: World, base: str) -> None:
 def test_a_base_without_a_description_has_no_folder(world: World, base: str) -> None:
     with pytest.raises(ServiceValidationError):
         export_base(world.session, ADMIN, base, "folder")
+
+
+def test_an_imported_folder_waits_beside_the_list_and_an_assistants_cards_in_it(
+    world: World, base: str
+) -> None:
+    draft_id = _import(world, base, example())["draft_id"]
+    show = lambda: work_list.list_with_drafts(world.session, ADMIN, base)["cards"]  # noqa: E731
+    [waiting] = drafts.list_drafts(world.session, ADMIN, base)
+    assert (waiting["whole"], show()) == (True, [])
+    world.storage.t["drafts"][draft_id]["arrived_via"] = "mcp"
+    [waiting] = drafts.list_drafts(world.session, ADMIN, base)
+    assert (waiting["whole"], len(show())) == (False, waiting["card_count"])
+    # The cards name each other, and each finds the others in the draft.
+    assert not any(card["draft"]["incomplete"] for card in show())

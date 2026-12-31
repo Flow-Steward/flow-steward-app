@@ -31882,10 +31882,16 @@ msgstr ""
 msgid "react.knowledge.all_bases"
 msgstr ""
 
+msgid "react.knowledge.all_states"
+msgstr ""
+
 msgid "react.knowledge.all_types"
 msgstr ""
 
 msgid "react.knowledge.all_types_in"
+msgstr ""
+
+msgid "react.knowledge.all_uploads"
 msgstr ""
 
 msgid "react.knowledge.answer_filters"
@@ -31960,6 +31966,9 @@ msgstr ""
 msgid "react.knowledge.back_to_draft"
 msgstr ""
 
+msgid "react.knowledge.back_to_list"
+msgstr ""
+
 msgid "react.knowledge.bad_choice"
 msgstr ""
 
@@ -32023,6 +32032,9 @@ msgstr ""
 msgid "react.knowledge.bulk_remove"
 msgstr ""
 
+msgid "react.knowledge.bulk_submit"
+msgstr ""
+
 msgid "react.knowledge.cancel"
 msgstr ""
 
@@ -32038,10 +32050,16 @@ msgstr ""
 msgid "react.knowledge.card_incomplete"
 msgstr ""
 
+msgid "react.knowledge.card_left_draft"
+msgstr ""
+
 msgid "react.knowledge.card_list"
 msgstr ""
 
 msgid "react.knowledge.card_list_detail"
+msgstr ""
+
+msgid "react.knowledge.card_list_waiting"
 msgstr ""
 
 msgid "react.knowledge.card_text"
@@ -32063,6 +32081,15 @@ msgid "react.knowledge.card_workflow_only"
 msgstr ""
 
 msgid "react.knowledge.cards"
+msgstr ""
+
+msgid "react.knowledge.cards_not_discarded"
+msgstr ""
+
+msgid "react.knowledge.cards_not_published"
+msgstr ""
+
+msgid "react.knowledge.cards_not_sent"
 msgstr ""
 
 msgid "react.knowledge.categories"
@@ -32296,6 +32323,15 @@ msgstr ""
 msgid "react.knowledge.discard"
 msgstr ""
 
+msgid "react.knowledge.discard_card"
+msgstr ""
+
+msgid "react.knowledge.discard_cards_consequence"
+msgstr ""
+
+msgid "react.knowledge.discard_cards_question"
+msgstr ""
+
 msgid "react.knowledge.discard_consequence"
 msgstr ""
 
@@ -32354,9 +32390,6 @@ msgid "react.knowledge.draft_of_one"
 msgstr ""
 
 msgid "react.knowledge.draft_too_late"
-msgstr ""
-
-msgid "react.knowledge.drafts"
 msgstr ""
 
 msgid "react.knowledge.edit"
@@ -32744,9 +32777,6 @@ msgid "react.knowledge.filter_cards"
 msgstr ""
 
 msgid "react.knowledge.filter_placeholder"
-msgstr ""
-
-msgid "react.knowledge.first_and_more"
 msgstr ""
 
 msgid "react.knowledge.first_hour"
@@ -33166,9 +33196,6 @@ msgstr ""
 msgid "react.knowledge.move_to_trash"
 msgstr ""
 
-msgid "react.knowledge.my_drafts"
-msgstr ""
-
 msgid "react.knowledge.needs_attention"
 msgstr ""
 
@@ -33344,6 +33371,9 @@ msgid "react.knowledge.open_provider_settings"
 msgstr ""
 
 msgid "react.knowledge.open_question"
+msgstr ""
+
+msgid "react.knowledge.open_questions"
 msgstr ""
 
 msgid "react.knowledge.open_to_all"
@@ -33551,6 +33581,9 @@ msgid "react.knowledge.publishing"
 msgstr ""
 
 msgid "react.knowledge.question"
+msgstr ""
+
+msgid "react.knowledge.questions_count"
 msgstr ""
 
 msgid "react.knowledge.rebuild_hint"
@@ -33781,6 +33814,9 @@ msgstr ""
 msgid "react.knowledge.select"
 msgstr ""
 
+msgid "react.knowledge.select_all"
+msgstr ""
+
 msgid "react.knowledge.select_base"
 msgstr ""
 
@@ -33803,6 +33839,9 @@ msgid "react.knowledge.send"
 msgstr ""
 
 msgid "react.knowledge.sending"
+msgstr ""
+
+msgid "react.knowledge.sent_by"
 msgstr ""
 
 msgid "react.knowledge.settings_description"
@@ -33985,6 +34024,12 @@ msgstr ""
 msgid "react.knowledge.start_with"
 msgstr ""
 
+msgid "react.knowledge.state_draft"
+msgstr ""
+
+msgid "react.knowledge.state_published"
+msgstr ""
+
 msgid "react.knowledge.status"
 msgstr ""
 
@@ -34010,6 +34055,12 @@ msgid "react.knowledge.studied_on"
 msgstr ""
 
 msgid "react.knowledge.submit"
+msgstr ""
+
+msgid "react.knowledge.submit_cards_consequence"
+msgstr ""
+
+msgid "react.knowledge.submit_cards_question"
 msgstr ""
 
 msgid "react.knowledge.system_audience"
@@ -34189,6 +34240,12 @@ msgstr ""
 msgid "react.knowledge.upload"
 msgstr ""
 
+msgid "react.knowledge.upload_cards"
+msgstr ""
+
+msgid "react.knowledge.upload_import"
+msgstr ""
+
 msgid "react.knowledge.uploading"
 msgstr ""
 
@@ -34237,10 +34294,19 @@ msgstr ""
 msgid "react.knowledge.which_project"
 msgstr ""
 
+msgid "react.knowledge.which_state"
+msgstr ""
+
+msgid "react.knowledge.which_upload"
+msgstr ""
+
 msgid "react.knowledge.which_workspace"
 msgstr ""
 
 msgid "react.knowledge.who_reads"
+msgstr ""
+
+msgid "react.knowledge.whole_drafts"
 msgstr ""
 
 msgid "react.knowledge.withdrawn"

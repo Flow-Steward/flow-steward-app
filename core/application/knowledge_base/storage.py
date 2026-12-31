@@ -275,6 +275,25 @@ class KnowledgeStorage(Protocol):
         """Cards as published at ``snapshot_seq`` and not withdrawn since, and their count."""
         ...
 
+    def list_with_drafts(
+        self,
+        *,
+        base_id: str,
+        draft_ids: Collection[str],
+        states: Collection[str],
+        filters: CardFilter,
+        sort: CardSort,
+        limit: int,
+        offset: int = 0,
+    ) -> tuple[list[Row], int, int]:
+        """The cards of a base as they are now, each version that waits in one of these
+        drafts in place of the published one; their count, and how many of them wait."""
+        ...
+
+    def drafted_keys(self, draft_ids: Collection[str], keys: Collection[str]) -> list[Row]:
+        """Which of these card keys are in which of these drafts."""
+        ...
+
     def open_snapshot(
         self, *, base_id: str, snapshot_seq: int, actor: str, query_hash: str, minutes: int
     ) -> str: ...

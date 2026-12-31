@@ -107,6 +107,26 @@ def test_from_an_empty_account_to_a_published_card(call) -> None:
     assert "people" not in repr(call("vera", "GET", "")["people"])
 
 
+def test_the_list_of_a_base_holds_what_waits_when_it_is_asked_for(call) -> None:
+    base = call("anna", "POST", "", {"name": "Services", "audience": "all_employees"})["id"]
+    cards = [{"title": title, "description": "Text"} for title in ("Parking", "Pool")]
+    draft = call("oleg", "POST", f"/{base}/drafts", {"cards": cards})
+    where, first = f"/{base}/drafts/{draft['draft_id']}", draft["cards"][0]["card_id"]
+    assert call("oleg", "GET", f"/{base}/cards")["total"] == 0
+    listed = call("oleg", "GET", f"/{base}/cards?state=all&text=park")
+    assert [(card["title"], card["state"]) for card in listed["cards"]] == [("Parking", "draft")]
+    named = call("oleg", "GET", f"/{base}/cards?state=all&select=true&upload={draft['draft_id']}")
+    assert len(named["cards"]) == 2
+    assert len(call("oleg", "GET", f"{where}?card={first}")["cards"]) == 1
+    body = {"expected_revision": 1, "card_ids": [first]}
+    assert call("oleg", "POST", f"{where}/submit", body)["status"] == "submitted"
+    left = call("oleg", "GET", f"/{base}/drafts")["drafts"]
+    assert sorted((row["status"], row["whole"], row["questions"]) for row in left) == [
+        ("open", False, 0),
+        ("submitted", False, 0),
+    ]
+
+
 def test_a_wrong_argument_of_an_assistant_never_widens_the_search(call, monkeypatch) -> None:
     """A real tools/call as an operator, down to the search itself: two open bases with
     similar cards and one that only administrators open."""

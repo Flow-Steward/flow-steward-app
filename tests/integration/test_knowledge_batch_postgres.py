@@ -9,7 +9,7 @@ import time
 
 import pytest
 
-from core.application.knowledge_base import drafts, imports, publication, uploads
+from core.application.knowledge_base import drafts, imports, publication, uploads, work_list
 from core.application.knowledge_base.bases import create_base
 from core.application.knowledge_base.types import create_type
 from core.application.management.errors import ServiceConflictError, ServiceNotFoundError
@@ -198,3 +198,46 @@ def test_chosen_cards_of_a_file_are_published_and_the_rest_waits(database, base)
     )
     assert done["status"] == "discarded"
     assert drafts.list_drafts(database.session, ADMIN, base) == []
+
+
+def test_cards_of_a_file_are_in_the_list_of_the_base(database, base) -> None:
+    first = load(database, base, body([line(1, 5), line(2, 7), line(3, 1)]))
+    publication.publish(database.session, ADMIN, base, first["draft_id"], first["revision"])
+    file = body(
+        [line(1, 50), line(4, 3), line(5, 6, categories=["Goods / Paint"]), line(6, "?")],
+        exported_on="2020-01-01",
+    )
+    draft_id = load(database, base, file)["draft_id"]
+
+    def listed(who=ADMIN, **more) -> list[tuple[str, str]]:
+        page = work_list.list_with_drafts(database.session, who, base, **more)
+        assert page["total"] >= len(page["cards"])
+        return [(card["title"].removeprefix("Product "), card["state"]) for card in page["cards"]]
+
+    everything = [
+        ("1", "changed"),
+        ("2", "published"),
+        ("3", "published"),
+        ("4", "draft"),
+        ("5", "draft"),
+    ]
+    assert listed() == everything
+    assert listed(person("vera")) == [(number, "published") for number in ("1", "2", "3")]
+    assert listed(state="published") == everything[1:3]
+    assert listed(upload=draft_id) == [everything[0], *everything[3:]]
+    by_price = {"filters": {"entity_type": "Product"}, "sort": "-f.price"}
+    assert [title for title, _state in listed(**by_price)] == ["1", "2", "5", "4", "3"]
+    pages = [listed(sort="-updated", limit=2, page=number) for number in (1, 2, 3)]
+    assert sorted(row for page in pages for row in page) == everything
+    assert {title for title, _state in pages[0]} < {"1", "4", "5"}
+    assert listed(filters={"category": "Goods / Paint"}) == [everything[4]]
+    dear = {"entity_type": "Product", "fields": {"price": "6..60"}}
+    assert [title for title, _state in listed(filters=dear)] == ["1", "2", "5"]
+    named = work_list.waiting_cards(database.session, ADMIN, base, filters=dear)["cards"]
+    assert [card["title"] for card in named] == ["Product 1", "Product 5"]
+
+    [waiting] = drafts.list_drafts(database.session, ADMIN, base)
+    # One line with an error, and a card that was published after the date of the file.
+    assert (waiting["whole"], waiting["questions"]) == (False, 2)
+    drafts.discard_draft(database.session, ADMIN, base, draft_id, expected_revision=1)
+    assert listed() == [(number, "published") for number in ("1", "2", "3")]

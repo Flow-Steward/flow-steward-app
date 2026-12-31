@@ -4,7 +4,7 @@ import { Plus } from "lucide-react";
 import { Link, useParams } from "react-router";
 
 import { AI_AGENTS_PATH } from "@/components/layout/agent-expiry-banner";
-import { DsAlert, DsBadge, DsPageHeader, PageContainer, type DsTableColumn } from "@/components/shared/design-system";
+import { DsAlert, DsPageHeader, PageContainer, type DsTableColumn } from "@/components/shared/design-system";
 import { PageLoadingState } from "@/components/shared/page-loading-state";
 import { Button } from "@/components/ui/button";
 import { usePermissions } from "@/lib/auth/permissions";
@@ -14,8 +14,9 @@ import { formatCalendarDay } from "@/lib/time/calendar-days";
 import { formatUserDateTime, useUserTimezone } from "@/lib/time/user-timezone";
 import { fetchBase, fetchBases, fetchDrafts, takesCards, type DraftSummary, type KnowledgeBaseDetail, type SystemDescription } from "@/pages/knowledge-base/api";
 import { BaseActions } from "@/pages/knowledge-base/base-actions";
+import { DraftStatus } from "@/pages/knowledge-base/card-status";
 import { CardTable, WithdrawnCards } from "@/pages/knowledge-base/card-table";
-import { audienceLabel, baseKindLabel, basePath, cardPath, draftAuthor, draftPath, errorText, filesPath, importPath, placeLabel, typesPath } from "@/pages/knowledge-base/labels";
+import { audienceLabel, baseKindLabel, basePath, cardPath, draftAuthor, draftPath, draftTitle, errorText, filesPath, importPath, placeLabel, typesPath, uploadName } from "@/pages/knowledge-base/labels";
 import { DraftsTable } from "@/pages/knowledge-base/drafts-table";
 import { LoadRequest } from "@/pages/knowledge-base/load-request";
 import { LinkedCondition } from "@/pages/knowledge-base/linked-cards";
@@ -47,30 +48,43 @@ function SystemSummary({ base, system, writable }: Readonly<{ base: KnowledgeBas
   );
 }
 
-function Drafts({ baseId, drafts, everybody, publishable }: Readonly<{ baseId: string; drafts: DraftSummary[]; everybody: boolean; publishable: boolean }>) {
+/** What is published or thrown away only as a whole, one line each: an imported description, or
+ * the state of a source that a workflow read. */
+function WholeDrafts({ baseId, drafts, publishable }: Readonly<{ baseId: string; drafts: DraftSummary[]; publishable: boolean }>) {
   const { t } = useI18n();
   const timezone = useUserTimezone();
   const username = useAuth().session?.user?.username ?? "";
-  const title = everybody ? t("react.knowledge.drafts", "Drafts") : t("react.knowledge.my_drafts", "Your drafts");
+  const title = t("react.knowledge.whole_drafts", "Waiting to be published as a whole");
   const columns: DsTableColumn<DraftSummary>[] = [
     {
       key: "title",
       header: t("react.knowledge.draft", "Draft"),
-      cell: (draft) => <Link className="fs-link" to={draftPath(baseId, draft.id)}>{draft.first_title || t("react.knowledge.untitled", "Untitled")}</Link>,
+      cell: (draft) => <Link className="fs-link" to={draftPath(baseId, draft.id)}>{draftTitle(draft, t, timezone)}</Link>,
     },
-    { key: "cards", header: t("react.knowledge.cards", "Cards"), align: "right", cell: (draft) => draft.card_count },
-    ...(everybody ? [{ key: "author", header: t("react.knowledge.author", "Author"), cell: (draft: DraftSummary) => draftAuthor(draft, t) }] : []),
+    { key: "author", header: t("react.knowledge.author", "Author"), cell: (draft) => draftAuthor(draft, t) },
     { key: "status", header: t("react.knowledge.status", "Status"), cell: (draft) => <DraftStatus own={draft.author === username} status={draft.status} /> },
     { key: "updated", header: t("react.knowledge.updated", "Updated"), cell: (draft) => formatUserDateTime(draft.updated_at, timezone) },
   ];
   return <DraftsTable className="fs-knowledge-data" columns={columns} criteria={baseId} drafts={drafts} publishable={publishable} title={title} />;
 }
 
-export function DraftStatus({ own, status }: Readonly<{ own: boolean; status: DraftSummary["status"] }>) {
+/** What a person settles about an upload before its cards can be published, such as a line of a
+ * file that could not be read, or a type that does not exist yet. */
+function OpenQuestions({ drafts }: Readonly<{ drafts: DraftSummary[] }>) {
   const { t } = useI18n();
-  if (status === "submitted") return <DsBadge>{t("react.knowledge.status_submitted", "Waiting for review")}</DsBadge>;
-  if (status === "returned") return <DsBadge tone="orange">{own ? t("react.knowledge.status_returned", "Returned to you") : t("react.knowledge.status_returned_author", "Returned to the author")}</DsBadge>;
-  return <DsBadge>{t("react.knowledge.status_open", "Not sent")}</DsBadge>;
+  const timezone = useUserTimezone();
+  return (
+    <DsAlert title={t("react.knowledge.open_questions", "Something has to be settled before these cards can be published")} tone="warning">
+      <ul>
+        {drafts.map((draft) => (
+          <li key={draft.id}>
+            <Link className="fs-link" to={draftPath(draft.base_id, draft.id)}>{uploadName(draft, t, timezone)}</Link>
+            {": "}{t("react.knowledge.questions_count", "questions: {count}", { count: draft.questions ?? 0 })}
+          </li>
+        ))}
+      </ul>
+    </DsAlert>
+  );
 }
 
 export function KnowledgeBasePage() {
@@ -89,6 +103,12 @@ export function KnowledgeBasePage() {
   const drafting = active && !base?.read_only && permissions.has("knowledge.draft");
   const drafts = useQuery({ queryKey: ["knowledge", "base", baseId, "drafts"], queryFn: () => fetchDrafts(baseId), enabled: Boolean(drafting) });
   const timezone = useUserTimezone();
+  const waiting = drafts.data?.drafts ?? [];
+  const whole = waiting.filter((draft) => draft.whole);
+  // Without an answer about drafts the published cards are shown all the same.
+  const known = !drafting || drafts.isSuccess || drafts.isError;
+  const uploads = known ? waiting.filter((draft) => !draft.whole && draft.card_count) : undefined;
+  const questions = waiting.filter((draft) => draft.questions);
   if (baseQuery.isPending) return <PageLoadingState label={t("react.knowledge.loading_base", "Opening the knowledge base")} />;
   if (!base) {
     return (
@@ -150,22 +170,24 @@ export function KnowledgeBasePage() {
           {t("react.knowledge.place_missing_detail", "The cards are kept. Open the settings and choose what the knowledge base belongs to now.")}
         </DsAlert>
       ) : null}
-      {drafts.data?.drafts.length ? <Drafts baseId={baseId} drafts={drafts.data.drafts} everybody={manager} publishable={permissions.has("knowledge.publish")} /> : null}
-      {active && !base.card_count && writable && !base.system ? (
+      {whole.length ? <WholeDrafts baseId={baseId} drafts={whole} publishable={permissions.has("knowledge.publish")} /> : null}
+      {questions.length ? <OpenQuestions drafts={questions} /> : null}
+      {active && !base.card_count && known && !waiting.length && writable && !base.system ? (
         <LoadRequest
           detail={t("react.knowledge.first_hour_detail", "Attach your price list, contracts or rules to ChatGPT or Claude connected to Flow Steward, and send this request. The cards arrive here as a draft for you to check.")}
           name={base.name}
           title={t("react.knowledge.first_hour", "Fill it in an hour")}
         />
       ) : null}
-      {active && base.system && (base.system.manifest || writable) ? <SystemSummary base={base} system={base.system} writable={Boolean(writable)} /> : null}
-      {active && base.card_count ? (
+      {active && base.system && (base.system.manifest || (writable && known && !waiting.length)) ? <SystemSummary base={base} system={base.system} writable={Boolean(writable)} /> : null}
+      {active && (base.card_count || uploads?.length) ? (
         <>
           {linked ? <LinkedCondition base={base} linked={linked} onChange={setLinked} /> : null}
-          <KnowledgeSearch base={base} linked={linked} />
-          <CardTable key={JSON.stringify([base.id, linked])} base={base} linked={linked} people={bases.data?.people ?? []} />
+          {base.card_count ? <KnowledgeSearch base={base} linked={linked} /> : null}
+          <CardTable key={JSON.stringify([base.id, linked])} base={base} linked={linked} people={bases.data?.people ?? []} uploads={uploads} working={Boolean(drafting)} />
         </>
       ) : null}
+      {active && base.system && !base.system.manifest && writable && waiting.length ? <SystemSummary base={base} system={base.system} writable /> : null}
       {active && !base.card_count && !writable ? <DsAlert title={t("react.knowledge.no_cards", "No cards yet")} /> : null}
       {active && manager && !base.read_only ? <WithdrawnCards baseId={baseId} restorable={!base.workflow_only} /> : null}
     </PageContainer>

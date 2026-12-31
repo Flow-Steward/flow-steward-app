@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { DsAlert, DsBadge, DsDialog, DsPageHeader, PageContainer, type DsTableColumn } from "@/components/shared/design-system";
 import { ConfirmActionDialog } from "@/components/shared/confirm-action-dialog";
@@ -23,6 +23,7 @@ import {
   type KnowledgeBaseDetail,
 } from "@/pages/knowledge-base/api";
 import { CardComparison, CardFacts, CardText } from "@/pages/knowledge-base/card-content";
+import { CardDecisions, type Asked } from "@/pages/knowledge-base/card-decisions";
 import { CardEditor } from "@/pages/knowledge-base/card-editor";
 import { DraftCards } from "@/pages/knowledge-base/draft-cards";
 import { DraftFile } from "@/pages/knowledge-base/draft-file";
@@ -111,7 +112,9 @@ function FixedCard({ card, base }: Readonly<{ card: DraftCard; base: KnowledgeBa
   );
 }
 
-/** A draft: one card is edited in place, several are checked in a list and published together. */
+/** A draft: one card is edited in place, several are checked in a list and published together.
+ * Cards that are decided about one by one are in the list of the base, and one opened from there
+ * is on this page alone. */
 export function KnowledgeDraftPage() {
   const { t } = useI18n();
   const { baseId = "", draftId = "" } = useParams();
@@ -119,7 +122,11 @@ export function KnowledgeDraftPage() {
   const queryClient = useQueryClient();
   const username = useAuth().session?.user?.username ?? "";
   const editor = useEditorBase(baseId);
-  const question = (useLocation().state as NewCardState | null)?.question;
+  const cameWith = useLocation().state as (NewCardState & { from?: string }) | null;
+  const question = cameWith?.question;
+  const back = `${basePath(baseId)}${cameWith?.from ?? ""}`;
+  const opened = useSearchParams()[0].get("card") ?? "";
+  const [deciding, setDeciding] = useState<Asked | null>(null);
   const [editing, setEditing] = useState("");
   const [unsaved, setUnsaved] = useState(false);
   // Chosen in one version of the draft: in a newer one the person looks and chooses again.
@@ -130,8 +137,8 @@ export function KnowledgeDraftPage() {
   const [asking, setAsking] = useState<{ what: "return" | "discard" | "older"; revision: number } | null>(null);
   const at = useServerPage();
   const query = useQuery({
-    queryKey: ["knowledge", "base", baseId, "draft", draftId, at.page, at.perPage],
-    queryFn: () => fetchDraft(baseId, draftId, at.page, at.perPage),
+    queryKey: ["knowledge", "base", baseId, "draft", draftId, opened, at.page, at.perPage],
+    queryFn: () => fetchDraft(baseId, draftId, at.page, at.perPage, opened),
     placeholderData: (previous) => (previous?.id === draftId ? previous : undefined),
     retry: false,
     gcTime: 0,
@@ -142,8 +149,8 @@ export function KnowledgeDraftPage() {
   const leave = () => setFinished(true);
   useEffect(() => {
     if (!finished) return;
-    ignoreAsyncResult(Promise.resolve(navigate(basePath(baseId))).then(() => queryClient.invalidateQueries({ queryKey: ["knowledge"] })));
-  }, [baseId, finished, navigate, queryClient]);
+    ignoreAsyncResult(Promise.resolve(navigate(back)).then(() => queryClient.invalidateQueries({ queryKey: ["knowledge"] })));
+  }, [back, finished, navigate, queryClient]);
   const draft = query.data;
   const revision = draft?.revision ?? 0;
   // One answer publishes every page. When the next page belongs to a newer version, the person
@@ -172,13 +179,18 @@ export function KnowledgeDraftPage() {
   }
   const { cards } = draft;
   const { batch } = draft;
+  const count = draft.card_count;
   const goneCount = draft.gone?.length ?? 0;
   // Its data comes from another system: it is published or thrown away as it is.
   const fixed = Boolean(editor.base.workflow_only);
   const publishable = draft.can_publish && (!fixed || draft.arrived_via === "workflow");
   const single = draft.card_count === 1 && !batch && !goneCount && !fixed;
   const waits = draft.proposals.relation_kinds.length + draft.proposals.types.length > 0 || Boolean(batch?.problems.length);
-  const card = single ? cards[0] : cards.find((row) => row.card_id === editing);
+  const alone = Boolean(opened) && !single;
+  const card = single ? cards[0] : cards.find((row) => row.card_id === (opened || editing));
+  if (!opened && !finished && editor.base.status === "active" && count > 1 && draft.whole === false && draft.status === "open" && !batch && !waits) {
+    return <Navigate replace to={`${basePath(baseId)}?upload=${encodeURIComponent(draftId)}`} />;
+  }
   const untitled = t("react.knowledge.untitled", "Untitled");
   const columns: DsTableColumn<DraftCard>[] = [
     {
@@ -195,8 +207,8 @@ export function KnowledgeDraftPage() {
     ...valueColumns(cards, editor.base.types),
     { key: "text", header: t("react.knowledge.card_text", "Text"), truncate: "28rem", tooltip: (row) => row.content.description, cell: (row) => row.content.description },
   ];
+  const decide = (what: Asked["what"]) => card && setDeciding({ what, cards: [{ card_id: card.card_id, title: card.content.title, draft_id: draft.id, draft_revision: draft.revision }] });
   const failure = publish.error ?? submit.error;
-  const count = draft.card_count;
   const pack = count === 1 ? t("react.knowledge.draft_of_one", "Draft with one card") : t("react.knowledge.draft_of", "Draft with {count} cards", { count });
   const title = card ? card.content.title || untitled : pack;
   const origins: Record<string, string> = {
@@ -209,16 +221,21 @@ export function KnowledgeDraftPage() {
         action={
           <span className="fs-knowledge-actions">
             <Button asChild variant="secondary"><Link to={basePath(baseId)}>{t("react.knowledge.open_base", "Open the knowledge base")}</Link></Button>
-            <Button onClick={() => ask("discard")} type="button" variant="ghost-danger">{t("react.knowledge.discard", "Discard draft")}</Button>
-            {publishable && !fixed && draft.status === "submitted" && draft.author !== username && draft.arrived_via !== "workflow" ? (
+            {alone ? null : <Button onClick={() => ask("discard")} type="button" variant="ghost-danger">{t("react.knowledge.discard", "Discard draft")}</Button>}
+            {alone && card && draft.can_remove_cards ? <Button onClick={() => decide("discard")} type="button" variant="ghost-danger">{t("react.knowledge.discard_card", "Discard card")}</Button> : null}
+            {alone && card && !draft.whole ? (
+              // What is typed and not saved would not be published.
+              <Button disabled={unsaved || waits} onClick={() => decide(draft.can_publish ? "publish" : "submit")} type="button">{draft.can_publish ? t("react.knowledge.publish", "Publish") : t("react.knowledge.submit", "Send for review")}</Button>
+            ) : null}
+            {!alone && publishable && !fixed && draft.status === "submitted" && draft.author !== username && draft.arrived_via !== "workflow" ? (
               <Button onClick={() => ask("return")} type="button" variant="secondary">{t("react.knowledge.return", "Return")}</Button>
             ) : null}
-            {!single && !card && publishable ? (
+            {!single && !alone && !card && publishable ? (
               <Button busy={publish.isPending} busyLabel={t("react.knowledge.publishing", "Publishing…")} disabled={waits || query.isPlaceholderData || !(draft.card_count || goneCount)} onClick={() => (batch?.older_cards ? ask("older") : publish.mutate(false))} type="button">
                 {goneCount || draft.card_count === 1 ? t("react.knowledge.publish", "Publish") : t("react.knowledge.publish_all", "Publish {count} cards", { count: draft.card_count })}
               </Button>
             ) : null}
-            {!single && !card && !fixed && !draft.can_publish ? (
+            {!single && !alone && !card && !fixed && !draft.can_publish ? (
               <Button busy={submit.isPending} busyLabel={t("react.knowledge.sending", "Sending…")} disabled={draft.status === "submitted"} onClick={() => submit.mutate()} type="button">{t("react.knowledge.submit", "Send for review")}</Button>
             ) : null}
           </span>
@@ -236,7 +253,9 @@ export function KnowledgeDraftPage() {
             : t("react.knowledge.draft_too_late", "Only workflows change the cards of this knowledge base now, so this draft can only be discarded")}
         />
       ) : null}
-      <GoneCards draft={draft} />
+      <CardDecisions asked={deciding} baseId={baseId} baseName={draft.base_name} onClose={() => setDeciding(null)} onDone={(_left, failed) => (failed ? undefined : leave())} />
+      {alone && !card ? <DsAlert title={t("react.knowledge.card_left_draft", "This card is not in the draft any more")} /> : null}
+      {alone ? null : <GoneCards draft={draft} />}
       <Proposals base={editor.base} draft={draft} onDecided={() => query.refetch()} unsaved={unsaved} />
       {card && fixed ? (
         <>
@@ -246,7 +265,8 @@ export function KnowledgeDraftPage() {
       ) : null}
       {card && !fixed ? (
         <>
-          {single ? null : <div><Button onClick={() => (unsaved ? setClosing(true) : setEditing(""))} type="button" variant="ghost">{t("react.knowledge.back_to_draft", "Back to all cards of the draft")}</Button></div>}
+          {alone ? <div><Button asChild variant="ghost"><Link to={back}>{t("react.knowledge.back_to_list", "Back to the list of cards")}</Link></Button></div> : null}
+          {single || alone ? null : <div><Button onClick={() => (unsaved ? setClosing(true) : setEditing(""))} type="button" variant="ghost">{t("react.knowledge.back_to_draft", "Back to all cards of the draft")}</Button></div>}
           <CardEditor
             base={editor.base}
             cardId={card.card_id}
@@ -257,6 +277,10 @@ export function KnowledgeDraftPage() {
             key={`${card.card_id}:${draft.revision}`}
             onSaved={async (action) => {
               if (action !== "draft") return;
+              if (alone) {
+                leave();
+                return;
+              }
               await query.refetch();
               setEditing("");
             }}
@@ -268,7 +292,7 @@ export function KnowledgeDraftPage() {
           />
         </>
       ) : null}
-      {card ? null : (
+      {card || alone ? null : (
         <>
           {batch ? <DraftFile batch={batch} draft={draft} onChanged={() => query.refetch()} types={editor.base.types} /> : null}
           <DraftCards

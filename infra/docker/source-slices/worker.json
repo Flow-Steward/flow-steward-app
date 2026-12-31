@@ -328,6 +328,7 @@
     "core/application/knowledge_base/chunking.py",
     "core/application/knowledge_base/computed_relations.py",
     "core/application/knowledge_base/context.py",
+    "core/application/knowledge_base/draft_parts.py",
     "core/application/knowledge_base/draft_saving.py",
     "core/application/knowledge_base/drafts.py",
     "core/application/knowledge_base/erasing.py",

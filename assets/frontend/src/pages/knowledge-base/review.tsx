@@ -40,7 +40,7 @@ function WaitingDrafts({ drafts }: Readonly<{ drafts: DraftSummary[] }>) {
       header: t("react.knowledge.draft", "Draft"),
       cell: (draft) => (
         <span className="fs-knowledge-badges">
-          <Link className="fs-link" to={draftPath(draft.base_id, draft.id)}>{draftTitle(draft, t)}</Link>
+          <Link className="fs-link" to={draftPath(draft.base_id, draft.id)}>{draftTitle(draft, t, timezone)}</Link>
           {draft.gone_count ? <DsBadge tone="orange">{t("react.knowledge.unpublishes", "Unpublishes cards: {count}", { count: draft.gone_count })}</DsBadge> : null}
         </span>
       ),

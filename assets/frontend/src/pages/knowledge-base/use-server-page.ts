@@ -15,14 +15,16 @@ export function useServerPage() {
     const size = Number(params.get("per_page"));
     return { page: Math.max(1, Math.trunc(Number(params.get("page"))) || 1), perPage: PAGE_SIZES.includes(size) ? size : PER_PAGE };
   });
-  const go = (next: Partial<Place>) => {
+  /** `also` names other parameters of the address that change with the page; an empty one goes. */
+  const go = (next: Partial<Place>, also?: Record<string, string>) => {
     const { page, perPage } = { ...place, page: 1, ...next };
-    if (page === place.page && perPage === place.perPage) return;
+    if (page === place.page && perPage === place.perPage && !also) return;
     setPlace({ page, perPage });
     setParams((current) => {
       const changed = new URLSearchParams(current);
       changed.delete("page");
       changed.delete("per_page");
+      Object.entries(also ?? {}).forEach(([name, value]) => (value ? changed.set(name, value) : changed.delete(name)));
       if (page > 1) changed.set("page", String(page));
       if (perPage !== PER_PAGE) changed.set("per_page", String(perPage));
       return changed;

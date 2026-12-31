@@ -5,7 +5,7 @@
 
 ### Company knowledge
 
-- Keep what your company knows in knowledge bases: services, prices, rules and terms as short cards that people and assistants find by words, by meaning and through links between cards. An administrator publishes; an operator or an assistant prepares a draft. Select several drafts to publish or discard them together.
+- Keep what your company knows in knowledge bases: services, prices, rules and terms as short cards that people and assistants find by words, by meaning and through links between cards. An administrator publishes; an operator or an assistant prepares a draft. One list shows every card as Draft, Changed or Published; tick the waiting ones to publish or discard them.
 - Give cards their own types and fields, such as a price or a colour, and filter and sort by them.
 - Link cards with kinds of relation you name yourself, and ask for everything that belongs to a card, for example every product of a supplier.
 - Keep a large catalogue beside the company's rules: search answers quickly in a base of 100,000 cards, and the goods do not push the rules out of the first results. Categories are shown as a tree with the number of cards.
@@ -21,7 +21,7 @@
 
 ### Loading files
 
-- Give a price list, contracts or scans to your own ChatGPT or Claude: it prepares the cards, and up to 10,000 of them arrive as one draft. You see what is new, changed and missing, and the lines with errors. Publish the draft as a whole, or select cards and publish or remove only those.
+- Give a price list, contracts or scans to your own ChatGPT or Claude: it prepares the cards, and up to 10,000 of them arrive as one draft. You see what is new, changed and missing, and the lines with errors. The cards appear in the list of the base, and you publish all of them or only those you tick.
 - **Load a file** in a knowledge base takes the prepared file when the assistant cannot send it itself.
 - An assistant can propose a card type the base lacks. An administrator adds it, or picks an existing one, together with the draft.
 

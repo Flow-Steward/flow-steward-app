@@ -124,8 +124,9 @@ describe("selected cards of a draft", () => {
   });
 });
 
-describe("selected drafts of a base", () => {
-  const listed = (id: string, first_title: string, revision: number) => ({ id, base_id: "b1", base_name: "Services", status: "open", revision, author: "jonas", arrived_via: "mcp", comment: "", updated_at: "2026-12-22T09:00:00Z", card_count: 2, gone_count: 0, first_title });
+describe("drafts that are published as a whole", () => {
+  const listed = (id: string, first_title: string, revision: number) => ({ id, base_id: "b1", base_name: "Services", status: "open", revision, author: first_title, arrived_via: "interface", comment: "", updated_at: "2026-12-22T09:00:00Z", card_count: 2, gone_count: 0, first_title, whole: true });
+  const name = (author: string) => new RegExp(`^(Select )?${author}, .*, cards: 2$`);
 
   it("are discarded together, and one that failed stays selected with its reason", async () => {
     const user = setup();
@@ -142,12 +143,12 @@ describe("selected drafts of a base", () => {
     expect(within(bar()).getByRole("button", { name: "Publish selected" })).toBeVisible();
     await user.click(within(bar()).getByRole("button", { name: "Discard selected" }));
     const question = await screen.findByRole("alertdialog", { name: "Discard selected drafts (2)?" });
-    expect(within(question).getByText("Breakfast and 1 more")).toBeVisible();
+    expect(within(question).getByText(name("Breakfast"))).toBeVisible();
     await user.click(within(question).getByRole("button", { name: "Discard selected" }));
     await waitFor(() => expect(screen.getByText("Some drafts were not discarded")).toBeVisible());
-    expect(screen.getByText(/^Parking and 1 more: The draft has changed/)).toBeVisible();
-    await waitFor(() => expect(screen.queryByRole("link", { name: "Breakfast" })).not.toBeInTheDocument());
-    expect(await select("Parking and 1 more")).toBeChecked();
+    expect(screen.getByText(/^Parking, .*, cards: 2: The draft has changed/)).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole("link", { name: name("Breakfast") })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: name("Parking") })).toBeChecked());
     expect(sent("POST", "/b1/drafts/d1/discard")).toEqual([{ expected_revision: 2 }]);
     expect(sent("POST", "/b1/drafts/d2/discard")).toEqual([{ expected_revision: 7 }]);
   });
@@ -156,7 +157,7 @@ describe("selected drafts of a base", () => {
     const user = setup();
     serve({ ...page, "GET /b1": { ...base, card_count: 0 }, "GET /b1/drafts": { drafts: [listed("d1", "Parking", 2)] } });
     open("/knowledge/b1", "operator");
-    await user.click(await select("Parking and 1 more"));
+    await user.click(await screen.findByRole("checkbox", { name: name("Parking") }));
     expect(within(bar()).getByRole("button", { name: "Discard selected" })).toBeVisible();
     expect(within(bar()).queryByRole("button", { name: "Publish selected" })).not.toBeInTheDocument();
   });

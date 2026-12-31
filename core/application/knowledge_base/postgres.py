@@ -86,7 +86,17 @@ class PostgresKnowledgeStorage(SiteStorage):
     ) -> list[Row]:
         return self._all(
             f"""
-            SELECT {_DRAFT_COLUMNS}, b.name AS base_name, b.audience,
+            SELECT {_DRAFT_COLUMNS}, b.name AS base_name, b.audience, b.workflow_only,
+                   d.arrived_via = 'import' AND EXISTS (
+                       SELECT 1 FROM knowledge_draft_cards r
+                        WHERE r.draft_id = d.id AND r.standard_jsonb -> 'manifest' IS NOT NULL)
+                       AS has_manifest,
+                   COALESCE(jsonb_array_length(f.problems_jsonb), 0) AS problem_count,
+                   -- Cards in it that were published after the date of its file.
+                   f.newer_jsonb <> '[]'::jsonb AND EXISTS (
+                       SELECT 1 FROM knowledge_draft_cards r
+                        WHERE r.draft_id = d.id
+                          AND jsonb_exists(f.newer_jsonb, r.card_id::text)) AS has_older,
                    (SELECT count(*) FROM knowledge_draft_cards r WHERE r.draft_id = d.id)
                        AS card_count,
                    (SELECT r.content_jsonb ->> 'title' FROM knowledge_draft_cards r
@@ -94,6 +104,7 @@ class PostgresKnowledgeStorage(SiteStorage):
                        AS first_title
               FROM knowledge_drafts d
               JOIN knowledge_bases b ON b.id = d.base_id AND b.status = 'active'
+              LEFT JOIN knowledge_batches f ON f.draft_id = d.id
              WHERE d.account_id = %s AND d.status = ANY(%s)
                AND (%s::uuid IS NULL OR d.base_id = %s::uuid)
                AND (%s::text IS NULL OR d.author = %s)
@@ -124,6 +135,13 @@ class PostgresKnowledgeStorage(SiteStorage):
             f"SELECT {_DRAFT_CARD_COLUMNS} FROM knowledge_draft_cards "  # nosec B608
             "WHERE draft_id = %s ORDER BY card_key",
             (draft_id,),
+        )
+
+    def drafted_keys(self, draft_ids: Collection[str], keys: Collection[str]) -> list[Row]:
+        return self._all(
+            "SELECT draft_id::text, card_key FROM knowledge_draft_cards "
+            "WHERE draft_id = ANY(%s::uuid[]) AND card_key = ANY(%s::text[])",
+            (sorted(draft_ids), sorted(keys)),
         )
 
     def upsert_draft_card(self, draft_id: str, values: Mapping[str, Any]) -> None:
