@@ -1,5 +1,5 @@
 import { Plus, X } from "lucide-react";
-import { useId, useState } from "react";
+import { type CSSProperties, useId, useState } from "react";
 
 import { DsAlert, DsCheckbox, DsSelect } from "@/components/shared/design-system";
 import { useI18n } from "@/lib/i18n/useI18n";
@@ -81,10 +81,12 @@ function FieldRows({ depth, fields, onAddInside, onField, readOnly }: RowsProps)
     const patch = (next: Partial<StructureField>) => onField(field.id, (current) => ({ ...current, ...next }));
     return (
       <fieldset aria-label={field.name || fieldLabel} className="m-0 grid min-w-0 gap-2 border-0 p-0" key={field.id}>
+        {/* On a phone the whole row moves in; in the table only the name does, so the columns stay aligned. */}
         <div
-          className={`${ROW_GRID} border-b border-subtle pb-2 md:border-b-0 md:pb-0`}
+          className={`${ROW_GRID} border-b border-subtle ps-[var(--structure-indent)] pb-2 md:border-b-0 md:ps-0 md:pb-0`}
+          style={{ "--structure-indent": `${depth * DEPTH_INDENT_PX}px` } as CSSProperties}
         >
-          <div className="min-w-0" style={depth ? { paddingInlineStart: depth * DEPTH_INDENT_PX } : undefined}>
+          <div className="min-w-0 md:ps-[var(--structure-indent)]">
             <input
               aria-label={fieldLabel}
               className="fs-input"
