@@ -704,3 +704,44 @@ def test_scheduled_retention_runs_with_every_accounts_own_settings(monkeypatch):
     assert cfg.revisions_keep_override is None
     assert cfg.trash_days_override is None
     assert cfg.retention_defaults["revisions_keep"] == 5
+
+
+def test_provider_events_follow_each_accounts_job_log_window(monkeypatch):
+    calls = []
+
+    def fake_batch(_cur, *, cache, account_id, days, dry_run):
+        calls.append((account_id, days, dry_run))
+        return 0
+
+    batches = (
+        "_delete_or_count_finished_provider_events",
+        "_delete_or_count_finished_ledger_events",
+        "_delete_or_count_finished_notification_logs",
+        "_clear_or_count_invocation_contents",
+    )
+    for name in batches:
+        monkeypatch.setattr(retention_cleanup, name, fake_batch)
+    policies = [
+        retention_cleanup.AccountRetentionPolicy(
+            account_id=account_id,
+            job_logs_days=days,
+            action_logs_days=1,
+            trash_days=1,
+            terminal_job_checkpoints_days=1,
+        )
+        for account_id, days in (("acc_default", 30), ("acc_team", 7))
+    ]
+    conn = MagicMock()
+
+    retention_cleanup._cleanup_provider_events(conn, cache={}, policies=policies, dry_run=True)
+    conn.commit.assert_not_called()
+    retention_cleanup._cleanup_provider_events(conn, cache={}, policies=policies, dry_run=False)
+
+    assert calls == [
+        ("acc_default", 30, True),
+        ("acc_team", 7, True),
+    ] * len(batches) + [
+        ("acc_default", 30, False),
+        ("acc_team", 7, False),
+    ] * len(batches)
+    assert conn.commit.call_count == 2 * len(batches)

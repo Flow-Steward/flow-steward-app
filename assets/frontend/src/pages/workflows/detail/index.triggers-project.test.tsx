@@ -799,6 +799,71 @@ it("scopes trigger list requests with the resolved linked project id", async () 
     expect(requested.filter((url) => url.includes("/triggers/providers"))).toEqual([]);
   });
 
+  it("saves the ID of the project connection chosen by name for a new provider trigger", async () => {
+    let created: Record<string, unknown> | null = null;
+    const json = (payload: unknown) => new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } });
+    fetchSpy.mockImplementation(async (input, init) => {
+      const url = stringFromUnknownValue(input);
+      if (url.includes("/triggers/providers")) {
+        created = JSON.parse(stringFromUnknownValue(init?.body)) as Record<string, unknown>;
+        return json({ trigger_id: "trig-new" });
+      }
+      if (url.includes("/api/workflows/weekly_report/triggers")) {
+        return json({
+          catalog: [{
+            trigger_family: "provider",
+            catalog_id: "acme.mail:message_received",
+            trigger_type_id: "message_received",
+            provider_key: "acme.mail",
+            extension_id: "acme.mail",
+            display_name: "New message: one account",
+            config_schema: { required: ["connection_id"] },
+            ui_schema: { fields: [
+              { name: "connection_id", label: "Mail account", widget_type: "project_connection", connection_type_ids: ["mail_oauth"], help_text: "The account to watch." },
+            ] },
+          }],
+          incoming_webhooks: [],
+          provider_triggers: [],
+        });
+      }
+      if (url.includes("/api/projects/proj-1/connections")) {
+        return json({ connections: [
+          { connection_id: "conn-1", display_name: "Support inbox", extension_id: "acme.mail", connection_type: "mail_oauth", enabled: true },
+          { connection_id: "conn-2", display_name: "Sales inbox", extension_id: "acme.mail", connection_type: "mail_oauth", enabled: true },
+        ] });
+      }
+      return json({ required_inputs: [], optional_inputs: [], custom_inputs: [], current_expected_inputs: [] });
+    });
+    mockedFetchWorkflowDetail.mockResolvedValueOnce({
+      workflow_id: "weekly_report", project_id: "proj-1", display_name: "Weekly Report",
+      description: "Workflow-level description", enabled: true, steps: [], groups: [],
+    } as never);
+    mockedFetchWorkflowDag.mockResolvedValueOnce({ nodes: [], edges: [] } as never);
+    mockedFetchWorkflowValidation.mockResolvedValueOnce({ validation: { valid: true, errors: [], warnings: [] } } as never);
+
+    renderPage();
+    await waitFor(() => expect(screen.getByText("Workflow steps")).toBeInTheDocument());
+    act(() => {
+      globalThis.dispatchEvent(new CustomEvent("platform:workflow-builder-action", { detail: { action: "workflow-settings" } }));
+    });
+    fireEvent.click(await screen.findByRole("tab", { name: "Webhook" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "New provider trigger" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "New provider trigger" }));
+    fireEvent.click(await screen.findByRole("radio", { name: /New message: one account/ }));
+
+    await waitFor(() => expect(screen.getByText("The account to watch.")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Refresh connections" })).not.toHaveAttribute("aria-busy", "true"));
+    const account = screen.getByRole("combobox", { name: "Mail account" });
+    fireEvent.mouseDown(account);
+    if (account.getAttribute("aria-expanded") !== "true") fireEvent.click(account);
+    fireEvent.click(within(screen.getByRole("listbox", { name: "Mail account options" })).getByRole("option", { name: "Sales inbox" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create provider trigger" }));
+
+    await waitFor(() => expect(created).toMatchObject({
+      project_id: "proj-1", trigger_type_id: "message_received", trigger_config: { connection_id: "conn-2" },
+    }));
+  });
+
   it("waits for the linked project before enabling a new provider trigger", async () => {
     mockedFindWorkflowLinkedProjectId.mockImplementationOnce(
       () => new Promise<string>(() => {}),

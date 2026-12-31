@@ -1,4 +1,4 @@
-import { objectOrEmpty, textOrEmpty } from "@/pages/workflows/detail/detail-helpers";
+import { objectOrEmpty, textOrEmpty, type SelectOption } from "@/pages/workflows/detail/detail-helpers";
 import { fallbackContext, type I18nContextValue } from "@/lib/i18n/context";
 
 export type ExtensionConnectionEligibility = {
@@ -76,4 +76,36 @@ export function extensionConnectionEligibility(
     return { allowed: false, applicable: true, guidance: t("react.workflows.resolve_this_connection_in_the_extension_setup_page_before_retrying", "Resolve this connection in the extension Setup page before retrying."), optionSuffix: t("react.registry.needs_attention", "Needs attention") };
   }
   return { allowed: true, applicable: true, guidance: "", optionSuffix: "" };
+}
+
+/** The id a connection row is chosen by. */
+export function connectionRowId(row: Record<string, unknown>): string {
+  return textOrEmpty(row.connection_id || row.connector_install_id || row.extension_install_id);
+}
+
+/** One connection as a picker option: its name and account, and why it cannot be chosen now. */
+export function connectionSelectOption(
+  row: Record<string, unknown>,
+  requirements: { connectionTypeIds: string[]; requiredScopes: string[] },
+  t: I18nContextValue["t"] = fallbackContext.t,
+): SelectOption {
+  const eligibility = extensionConnectionEligibility(row, requirements, t);
+  const displayName = textOrEmpty(row.display_name || connectionRowId(row))
+    || t("react.workflows.display_project_connection", "Project connection");
+  const connectedEmail = textOrEmpty(row.connected_email);
+  const accountName = connectedEmail && connectedEmail !== displayName
+    ? `${displayName} (${connectedEmail})`
+    : displayName;
+  return {
+    value: connectionRowId(row),
+    disabled: eligibility.applicable && !eligibility.allowed,
+    label: eligibility.optionSuffix ? `${accountName} — ${eligibility.optionSuffix}` : accountName,
+  };
+}
+
+/** The extension's page where a project connection is added or repaired. */
+export function extensionConnectionSetupHref(extensionId: string, projectId: string): string {
+  return extensionId && projectId
+    ? `/extensions/${encodeURIComponent(extensionId)}?project_id=${encodeURIComponent(projectId)}#installed`
+    : "";
 }

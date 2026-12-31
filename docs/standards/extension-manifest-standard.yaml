@@ -471,6 +471,31 @@ callbacks:
       - GET
     connection_scoped: false
 
+# Optional: provider events that can start a workflow. ui_schema.fields is the
+# form on the workflow's Triggers tab; help_text is shown under its field.
+# widget_type: text (default), select, boolean or project_connection. A
+# project_connection field lists the project's connections of its
+# connection_type_ids (this extension's own types, at least one) and saves the
+# chosen connection's ID. See docs/extension-authoring-agent-playbook.md.
+# workflow_triggers:
+#   - trigger_type_id: message_received
+#     provider_key: example.extension
+#     display_name: "New message: one account"
+#     event_name: example.message.received
+#     config_schema:
+#       type: object
+#       required: [connection_id]
+#       properties:
+#         connection_id: {type: string, minLength: 1}
+#     ui_schema:
+#       fields:
+#         - name: connection_id
+#           label: Account
+#           widget_type: project_connection
+#           connection_type_ids: [example_account]
+#           required: true
+#           help_text: The workflow starts for new messages in this account.
+
 # Optional: where the extension connects. Declared and shown to the
 # administrator; NOT enforced, and no network isolation is implied (an installed
 # extension is code its owner trusts). Missing -> install warning

@@ -5174,7 +5174,7 @@ def test_platform_config_patch_fails_closed_without_application_contract_port():
     store.upsert_project_connection.assert_not_called()
 
 
-def test_emit_extension_event_records_and_enqueues_validated_event():
+def test_emit_extension_event_records_validated_event_without_an_outbox_copy():
     from core.application.management.scope import ScopeContext
     from core.infrastructure.extension_runtime.extension_runtime import emit_extension_event
 
@@ -5211,10 +5211,8 @@ def test_emit_extension_event_records_and_enqueues_validated_event():
     record_call = mock_logger.record_domain_event.call_args.kwargs
     assert record_call["account_id"] == "acc_alpha"
     assert record_call["correlation_id"] == "corr-7"
-    enqueue_call = mock_logger.enqueue_domain_event.call_args.kwargs
-    assert enqueue_call["account_id"] == "acc_alpha"
-    assert enqueue_call["correlation_id"] == "corr-7"
-    assert enqueue_call["envelope"]["schema_version"] == "event_envelope_v1"
+    assert record_call["envelope"]["schema_version"] == "event_envelope_v1"
+    mock_logger.enqueue_domain_event.assert_not_called()
 
 
 def test_validate_compiled_manifest_rejects_invalid_event_subscription_selectors():

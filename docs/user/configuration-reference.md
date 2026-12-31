@@ -313,11 +313,11 @@ Retention variables:
 | Variable | Purpose |
 |---|---|
 | `FS_RETENTION_LOGS_DAYS` | Default action-log retention in days, for accounts with no saved policy. |
-| `FS_RETENTION_MESSAGES_DAYS` | Default job-log (agent message) retention in days, for accounts with no saved policy. |
+| `FS_RETENTION_MESSAGES_DAYS` | Default job-log window in days, for accounts with no saved policy: finished jobs, agent messages and finished provider trigger events older than this are deleted. |
 | `FS_RETENTION_TRASH_DAYS` | Default trash retention in days, for accounts with no saved policy. |
 | `FS_RETENTION_TERMINAL_JOB_CHECKPOINTS_DAYS` | Default retention in days of checkpoints of finished jobs, for accounts with no saved policy. |
 | `FS_RETENTION_REVISIONS_KEEP` | Default number of revisions kept per item (1–100, default 5), for accounts with no saved policy. |
-| `FS_RETENTION_JOBS_DAYS` | Job retention. |
+| `FS_RETENTION_JOBS_DAYS` | How long the result of an accepted idempotent request is kept, in days. It does not delete jobs: they follow the job-log window. |
 | `FS_RETENTION_EVENTS_DAYS` | Event retention. |
 | `FS_RETENTION_RETRY_QUEUE_DAYS` | Retry queue retention. |
 | `FS_RETENTION_ENABLED` | `0` stops the control-plane retention loop (Scalable). |

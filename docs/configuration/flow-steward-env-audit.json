@@ -9928,7 +9928,7 @@
       "production",
       "local_development"
     ],
-    "notes": "Durable job and accepted request-idempotency result retention in days (range 1 .. 3650).",
+    "notes": "Retention in days of accepted request-idempotency results (range 1 .. 3650). It does not delete jobs: finished jobs follow the job-log window (FS_RETENTION_MESSAGES_DAYS or Settings, Retention).",
     "owning_subsystem": "runtime",
     "required": false,
     "retired_alias_names": [],
@@ -9978,7 +9978,7 @@
       "production",
       "local_development"
     ],
-    "notes": "Default job-log (agent message) retention in days for accounts with no saved retention policy (range 1 .. 3650).",
+    "notes": "Default job-log window in days for accounts with no saved retention policy (range 1 .. 3650). Finished jobs, agent messages and finished provider trigger events older than this are deleted.",
     "owning_subsystem": "runtime",
     "required": false,
     "retired_alias_names": [],

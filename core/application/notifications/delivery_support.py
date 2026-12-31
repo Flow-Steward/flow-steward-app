@@ -137,15 +137,45 @@ def _with_run_url(event: dict) -> dict:
     return {**event, "run_url": run_url}
 
 
-def _dispatch_status_from_delivery(status: str, error_text: str) -> tuple[str, str | None]:
+#: What the external-effect ledger answers when it refuses to send again. The code
+#: is the whole error text only then; a provider's own failure never equals it.
+_NOT_SENT_AGAIN = {
+    "timeout_unknown": (
+        "delivery_outcome_unknown",
+        "An earlier attempt may have reached the recipient, so the message was not sent again.",
+    ),
+    "claimed": (
+        "delivery_in_progress",
+        "Another attempt is still in progress, so the message was not sent again.",
+    ),
+    "running": (
+        "delivery_in_progress",
+        "Another attempt is still in progress, so the message was not sent again.",
+    ),
+    "external_effect_idempotency_conflict": (
+        "delivery_content_changed",
+        "The route, connection or message changed after the failed attempt, "
+        "so this delivery was not sent.",
+    ),
+}
+
+
+def _dispatch_status_from_delivery(
+    status: str, error_text: str
+) -> tuple[str, str | None, str | None]:
+    """The dispatch status, reason code and reason text of one delivery result."""
     normalized_status = _as_str(status).lower()
+    detail = _as_str(error_text) or None
     normalized_error = _as_str(error_text).lower()
     if normalized_status == "delivered":
-        return "succeeded", None
+        return "succeeded", None, None
     if normalized_status == "skipped":
         if "disabled" in normalized_error:
-            return "skipped", "extension_disabled"
-        return "skipped", "condition_not_met"
+            return "skipped", "extension_disabled", detail
+        return "skipped", "condition_not_met", detail
+    if normalized_error in _NOT_SENT_AGAIN:
+        reason_code, reason_detail = _NOT_SENT_AGAIN[normalized_error]
+        return "failed", reason_code, reason_detail
     if "timeout" in normalized_error:
-        return "failed", "delivery_timeout"
-    return "failed", "handler_exception"
+        return "failed", "delivery_timeout", detail
+    return "failed", "handler_exception", detail
