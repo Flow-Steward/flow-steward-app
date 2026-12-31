@@ -65,6 +65,17 @@ def _validate_data_contract_payload(payload: dict) -> None:
         )
 
 
+def _with_uses(row: dict, uses: list[dict]) -> dict:
+    """The contract with every place that names it."""
+    skills = {use["entity_id"] for use in uses if use["entity_type"] == "skill"}
+    return {
+        **row,
+        "skill_count": len(skills),
+        "use_count": len({(use["entity_type"], use["entity_id"]) for use in uses}),
+        "uses": uses,
+    }
+
+
 class DataContractSave(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -102,9 +113,9 @@ class DataContractPatch(BaseModel):
 def list_data_contracts(request: Request, enabled_only: Annotated[bool, Query()] = False):
     require_default_registry_account(request_scope(request))
     db = _get_db()
-    usage = db.count_skills_by_contract()
+    uses = db.list_contract_uses()
     return [
-        {**row, "skill_count": usage.get(str(row.get("contract_id") or ""), 0)}
+        _with_uses(row, uses.get(str(row.get("contract_id") or ""), []))
         for row in db.list_data_contracts(enabled_only=enabled_only)
         if not is_own_structure_id(row.get("contract_id"))
     ]
@@ -126,7 +137,7 @@ def get_data_contract(contract_id: str, request: Request):
     row = db.get_data_contract(contract_id)
     if not row:
         raise HTTPException(status_code=404, detail=f"Data contract '{contract_id}' not found")
-    return {**row, "skill_count": db.count_skills_by_contract().get(contract_id, 0)}
+    return _with_uses(row, db.list_contract_uses().get(contract_id, []))
 
 
 @router.post(
@@ -144,7 +155,7 @@ def create_data_contract(body: DataContractSave, request: Request):
     existing = db.get_data_contract(body.contract_id, include_trashed=True)
     if existing:
         raise HTTPException(
-            status_code=409, detail=f"Data contract '{body.contract_id}' already exists"
+            status_code=409, detail=f"A structure with the ID '{body.contract_id}' already exists"
         )
     payload = body.model_dump(by_alias=True)
     _validate_data_contract_payload(payload)
@@ -229,6 +240,15 @@ def delete_data_contract(contract_id: str, request: Request):
     require_default_registry_account(request_scope(request))
     _require_shared_contract(contract_id)
     db = _get_db()
+    # A step whose linked contract is gone fails, so a used one stays.
+    names = dict.fromkeys(
+        use["display_name"] for use in db.list_contract_uses().get(contract_id, [])
+    )
+    if names:
+        raise HTTPException(
+            status_code=409,
+            detail=f"This structure is in use and cannot be deleted. Used in: {', '.join(names)}",
+        )
     try:
         db.delete_data_contract(contract_id, author=request_scope(request).actor_name)
     except KeyError as exc:

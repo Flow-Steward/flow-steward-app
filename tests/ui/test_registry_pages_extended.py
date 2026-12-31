@@ -517,39 +517,13 @@ class TestRegistryDataContractsPage:
         resp = requests.get(f"{base_url}/registry/data-contracts", verify=False, timeout=10)
         assert resp.status_code == 200
 
-    def test_data_contracts_page_restores_contract_specific_grid_shape(
+    def test_structures_page_shows_where_each_one_is_used(
         self, page, server_reachable, registry_mode_enabled, base_url
     ):
-        """Data contracts page should expose contract-centric filters/columns, not generic fallback rows."""
+        """The list names the fields of a structure and how many places use it."""
         page.goto(f"{base_url}/registry/data-contracts", wait_until="networkidle", timeout=20_000)
-        page.wait_for_function(
-            """() => {
-                const grid = document.getElementById('contracts-grid');
-                return !!(grid && grid.config && Array.isArray(grid.config.columns) && grid.config.columns.length);
-            }""",
-            timeout=10_000,
-        )
-        config = page.evaluate(
-            """() => {
-                const grid = document.getElementById('contracts-grid');
-                if (!grid || !grid.config) return { columns: [], filters: [] };
-                return {
-                    columns: Array.isArray(grid.config.columns) ? grid.config.columns.map((c) => c.key) : [],
-                    filters: Array.isArray(grid.config.filters_schema?.fields)
-                        ? grid.config.filters_schema.fields.map((f) => f.filter_id)
-                        : [],
-                };
-            }"""
-        )
-        assert "contract_id" in (config.get("columns") or [])
-        assert "_projection_label" in (config.get("columns") or [])
-        assert "_sync_label" in (config.get("columns") or [])
-        assert "kind" in (config.get("filters") or [])
-        assert "_projection_label" in (config.get("filters") or [])
-        assert "_sync_label" in (config.get("filters") or [])
-        assert page.locator("text=Open a structure to see its fields.").count() > 0
-        assert page.locator("a[href='/registry/fields']").count() > 0
-        assert page.locator("a[href='/registry/published-blocks']").count() > 0
+        for column in ("Fields", "Used in"):
+            assert page.get_by_role("columnheader", name=column).count() == 1
 
 
 class TestRegistryFieldsPage:

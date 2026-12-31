@@ -8417,13 +8417,6 @@ msgstr "Contract"
 msgid "react.registry.contract_i_o"
 msgstr "Contract I/O"
 
-msgid "react.registry.contract_id"
-msgstr "Contract ID"
-
-msgid "react.registry.contracts_appear_here_after_workflow_and_capability_schemas_are_published"
-msgstr ""
-"Contracts appear here after workflow and capability schemas are published."
-
 msgid "react.registry.copy_oauth_redirect_uri"
 msgstr "Copy OAuth redirect URI"
 
@@ -9150,11 +9143,6 @@ msgstr "Failed to validate saved query."
 msgid "react.registry.family"
 msgstr "Family"
 
-msgid "react.registry.field_catalog_entries_are_derived_from_registry_contracts_and_available_for_inspection"
-msgstr ""
-"Field catalog entries are derived from registry contracts and available for "
-"inspection."
-
 msgid "react.registry.field_definitions_appear_here_after_registry_contracts_are_synced"
 msgstr "Field definitions appear here after registry contracts are synced."
 
@@ -9176,9 +9164,6 @@ msgstr ""
 
 msgid "react.registry.filter_agents"
 msgstr "Filter agents..."
-
-msgid "react.registry.filter_contracts"
-msgstr "Filter contracts..."
 
 msgid "react.registry.filter_datasets"
 msgstr "Filter datasets..."
@@ -10086,9 +10071,6 @@ msgstr "No data connections in this workspace yet."
 msgid "react.registry.no_data_connections_yet"
 msgstr "No data connections yet"
 
-msgid "react.registry.no_data_contracts_available"
-msgstr "No data contracts available"
-
 msgid "react.registry.no_dataset_connectors_are_installed"
 msgstr "No dataset connectors are installed"
 
@@ -10408,10 +10390,6 @@ msgstr ""
 
 msgid "react.registry.published_blocks"
 msgstr "Published Blocks"
-
-msgid "react.registry.published_blocks_are_now_managed_in_react_with_json_first_contract_fidelity"
-msgstr ""
-"Published blocks are now managed in React with JSON-first contract fidelity."
 
 msgid "react.registry.published_blocks_are_runtime_facing_contract_snapshots_direct_edits_are_disabled_so_executor_mappings_and_work"
 msgstr ""
@@ -11103,9 +11081,6 @@ msgstr "Structure of {name}"
 msgid "react.registry.structure_outputs_help"
 msgstr "What this skill must return. For JSON and lists, describe the fields, and every answer is checked against them."
 
-msgid "react.registry.structure_page_help"
-msgstr "What a JSON or list value must contain. Structures made for shared use can be edited on the Structure tab."
-
 msgid "react.registry.structure_paste_example"
 msgstr "Paste example JSON"
 
@@ -11204,9 +11179,6 @@ msgstr "Structures"
 
 msgid "react.registry.structures_help"
 msgstr "What JSON and list values must contain. One structure can be used by several skills."
-
-msgid "react.registry.structures_notice"
-msgstr "Open a structure to see its fields. Structures made by the platform are read-only."
 
 msgid "react.registry.supplies"
 msgstr "supplies"
@@ -11547,7 +11519,7 @@ msgid "react.registry.view"
 msgstr "View"
 
 msgid "react.registry.view_data_contracts"
-msgstr "View Data Contracts"
+msgstr "View Structures"
 
 msgid "react.registry.view_field_catalog"
 msgstr "View Field Catalog"
@@ -13735,7 +13707,7 @@ msgid "react.shared.data_connections"
 msgstr "Data connections"
 
 msgid "react.shared.data_contracts"
-msgstr "Data contracts"
+msgstr "Structures"
 
 msgid "react.shared.datasets"
 msgstr "Datasets"
@@ -15247,7 +15219,7 @@ msgid "react.trash.data"
 msgstr "Data"
 
 msgid "react.trash.data_contracts"
-msgstr "Data contracts"
+msgstr "Structures"
 
 msgid "react.trash.dataset"
 msgstr "Dataset"
@@ -26097,7 +26069,7 @@ msgid "trash.type.registry_agent"
 msgstr "Agent"
 
 msgid "trash.type.registry_data_contract"
-msgstr "Data Contract"
+msgstr "Structure"
 
 msgid "trash.type.registry_guardrail"
 msgstr "Guardrail"
@@ -28988,6 +28960,9 @@ msgstr "Own Inputs"
 msgid "react.registry.agent_own_outputs"
 msgstr "Own Outputs"
 
+msgid "react.registry.fields_list_help"
+msgstr "Names of inputs and outputs already used by skills, workflows and connectors. The platform collects them itself, to suggest a name when you add an input or output. Nothing here changes how a step runs."
+
 msgid "react.oauth.authorization_not_found_title"
 msgstr "This connection request was not found"
 
@@ -30354,6 +30329,69 @@ msgstr "Sent as “Bearer” and the stored secret: keep only the token in the s
 
 msgid "react.registry.mcp_header_secret_value_helper"
 msgstr "Sent as the stored secret's value. The value never reaches the browser."
+
+msgid "react.registry.published_blocks_list_help"
+msgstr "Inputs and outputs of workflows and connectors that a step can call. The platform makes this list itself for the workflow builder."
+
+msgid "react.registry.structure_details_tab"
+msgstr "Details"
+
+msgid "react.registry.structure_disabled"
+msgstr "This structure is disabled, so steps that return it fail."
+
+msgid "react.registry.structure_example_optional"
+msgstr "Example JSON (optional)"
+
+msgid "react.registry.structure_fields"
+msgstr "Fields"
+
+msgid "react.registry.structure_id"
+msgstr "Structure ID"
+
+msgid "react.registry.structure_kind_json"
+msgstr "JSON object"
+
+msgid "react.registry.structure_kind_list"
+msgstr "List"
+
+msgid "react.registry.structure_load_failed"
+msgstr "The structure could not be loaded"
+
+msgid "react.registry.structure_restore_read_only"
+msgstr "This structure is read-only."
+
+msgid "react.registry.structure_save_details"
+msgstr "Save details"
+
+msgid "react.registry.structure_sections"
+msgstr "Structure sections"
+
+msgid "react.registry.structure_unused"
+msgstr "Not used yet"
+
+msgid "react.registry.structure_unused_help"
+msgstr "In a skill, open I/O and choose Use existing structure on a JSON or list field."
+
+msgid "react.registry.structure_use_input"
+msgstr "Input: {name}"
+
+msgid "react.registry.structure_use_output"
+msgstr "Output: {name}"
+
+msgid "react.registry.structure_used_in"
+msgstr "Used in"
+
+msgid "react.registry.structures_back"
+msgstr "Back to structures"
+
+msgid "react.registry.structures_empty"
+msgstr "No shared structures yet"
+
+msgid "react.registry.structures_empty_help"
+msgstr "Create one from an example JSON, or describe the fields inside a skill."
+
+msgid "react.registry.structures_list_help"
+msgstr "A structure says which fields a JSON or list value must have. Here are the shared ones, which several skills can use. A structure described inside a skill belongs to that skill and stays there."
 
 msgid "react.workflows.http_auth_value_on_save"
 msgstr "Saving the step keeps a typed value as a stored secret, so you can choose it elsewhere."

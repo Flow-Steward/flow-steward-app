@@ -8554,12 +8554,6 @@ msgstr "Sutartis"
 msgid "react.registry.contract_i_o"
 msgstr "Sutarties įvestis / išvestis"
 
-msgid "react.registry.contract_id"
-msgstr "Sutarties ID"
-
-msgid "react.registry.contracts_appear_here_after_workflow_and_capability_schemas_are_published"
-msgstr "Sutartys bus rodomos paskelbus darbo eigos ir įgūdžių schemas."
-
 msgid "react.registry.copy_oauth_redirect_uri"
 msgstr "Kopijuoti OAuth peradresavimo URI"
 
@@ -9295,10 +9289,6 @@ msgstr "Nepavyko patikrinti išsaugotos užklausos."
 msgid "react.registry.family"
 msgstr "Grupė"
 
-msgid "react.registry.field_catalog_entries_are_derived_from_registry_contracts_and_available_for_inspection"
-msgstr ""
-"Laukų katalogo įrašai gaunami iš registro sutarčių ir gali būti peržiūrėti."
-
 msgid "react.registry.field_definitions_appear_here_after_registry_contracts_are_synced"
 msgstr "Laukų apibrėžimai bus rodomi sinchronizavus registro sutartis."
 
@@ -9322,9 +9312,6 @@ msgstr ""
 
 msgid "react.registry.filter_agents"
 msgstr "Filtruoti agentus..."
-
-msgid "react.registry.filter_contracts"
-msgstr "Filtruoti sutartis..."
 
 msgid "react.registry.filter_datasets"
 msgstr "Filtruoti duomenų rinkinius..."
@@ -10245,9 +10232,6 @@ msgstr "Šioje darbo srityje dar nėra duomenų ryšių."
 msgid "react.registry.no_data_connections_yet"
 msgstr "Duomenų ryšių dar nėra"
 
-msgid "react.registry.no_data_contracts_available"
-msgstr "Duomenų sutarčių nėra"
-
 msgid "react.registry.no_dataset_connectors_are_installed"
 msgstr "Duomenų rinkinių jungčių neįdiegta"
 
@@ -10569,10 +10553,6 @@ msgstr "Paskelbtų blokų sutartys bus rodomos baigus registro publikavimą."
 
 msgid "react.registry.published_blocks"
 msgstr "Paskelbti blokai"
-
-msgid "react.registry.published_blocks_are_now_managed_in_react_with_json_first_contract_fidelity"
-msgstr ""
-"Paskelbti blokai tvarkomi React sąsajoje, išlaikant JSON sutarčių tikslumą."
 
 msgid "react.registry.published_blocks_are_runtime_facing_contract_snapshots_direct_edits_are_disabled_so_executor_mappings_and_work"
 msgstr ""
@@ -11272,9 +11252,6 @@ msgstr "{name} struktūra"
 msgid "react.registry.structure_outputs_help"
 msgstr "Ką šis įgūdis turi grąžinti. JSON ir sąrašams aprašykite laukus, ir kiekvienas atsakymas bus pagal juos tikrinamas."
 
-msgid "react.registry.structure_page_help"
-msgstr "Kas turi būti JSON arba sąrašo reikšmėje. Bendram naudojimui sukurtas struktūras galima redaguoti skirtuke „Struktūra“."
-
 msgid "react.registry.structure_paste_example"
 msgstr "Įklijuoti JSON pavyzdį"
 
@@ -11373,9 +11350,6 @@ msgstr "Struktūros"
 
 msgid "react.registry.structures_help"
 msgstr "Kas turi būti JSON ir sąrašų reikšmėse. Vieną struktūrą gali naudoti keli įgūdžiai."
-
-msgid "react.registry.structures_notice"
-msgstr "Atverkite struktūrą, kad pamatytumėte jos laukus. Platformos sukurtas struktūras galima tik peržiūrėti."
 
 msgid "react.registry.supplies"
 msgstr "pateikia"
@@ -11720,7 +11694,7 @@ msgid "react.registry.view"
 msgstr "Peržiūrėti"
 
 msgid "react.registry.view_data_contracts"
-msgstr "Peržiūrėti duomenų sutartis"
+msgstr "Žiūrėti struktūras"
 
 msgid "react.registry.view_field_catalog"
 msgstr "Peržiūrėti laukų katalogą"
@@ -13942,7 +13916,7 @@ msgid "react.shared.data_connections"
 msgstr "Duomenų ryšiai"
 
 msgid "react.shared.data_contracts"
-msgstr "Duomenų sutartys"
+msgstr "Struktūros"
 
 msgid "react.shared.datasets"
 msgstr "Duomenų rinkiniai"
@@ -15465,7 +15439,7 @@ msgid "react.trash.data"
 msgstr "Duomenys"
 
 msgid "react.trash.data_contracts"
-msgstr "Duomenų sutartys"
+msgstr "Struktūros"
 
 msgid "react.trash.dataset"
 msgstr "Duomenų rinkinys"
@@ -26479,7 +26453,7 @@ msgid "trash.type.registry_agent"
 msgstr "Agentas"
 
 msgid "trash.type.registry_data_contract"
-msgstr "Duomenų sutartis"
+msgstr "Struktūra"
 
 msgid "trash.type.registry_guardrail"
 msgstr "Apsaugos taisyklė"
@@ -29415,6 +29389,9 @@ msgstr "Nuosavos įvestys"
 msgid "react.registry.agent_own_outputs"
 msgstr "Nuosavos išvestys"
 
+msgid "react.registry.fields_list_help"
+msgstr "Įvesčių ir išvesčių vardai, kuriuos jau naudoja įgūdžiai, darbo eigos ir jungtys. Platforma juos renka pati, kad pasiūlytų vardą pridedant įvestį ar išvestį. Tai nekeičia žingsnio vykdymo."
+
 msgid "react.oauth.authorization_not_found_title"
 msgstr "Šios prisijungimo užklausos nepavyko rasti"
 
@@ -30780,6 +30757,69 @@ msgstr "Siunčiama kaip „Bearer“ ir išsaugota paslaptis: paslaptyje laikyki
 
 msgid "react.registry.mcp_header_secret_value_helper"
 msgstr "Siunčiama išsaugotos paslapties reikšmė. Reikšmė niekada nepasiekia naršyklės."
+
+msgid "react.registry.published_blocks_list_help"
+msgstr "Darbo eigų ir jungčių, kurias gali iškviesti žingsnis, įvestys ir išvestys. Šį sąrašą platforma sudaro pati darbo eigų kūrimo įrankiui."
+
+msgid "react.registry.structure_details_tab"
+msgstr "Informacija"
+
+msgid "react.registry.structure_disabled"
+msgstr "Ši struktūra išjungta, todėl ją grąžinantys žingsniai nepavyksta."
+
+msgid "react.registry.structure_example_optional"
+msgstr "JSON pavyzdys (nebūtina)"
+
+msgid "react.registry.structure_fields"
+msgstr "Laukai"
+
+msgid "react.registry.structure_id"
+msgstr "Struktūros ID"
+
+msgid "react.registry.structure_kind_json"
+msgstr "JSON objektas"
+
+msgid "react.registry.structure_kind_list"
+msgstr "Sąrašas"
+
+msgid "react.registry.structure_load_failed"
+msgstr "Nepavyko įkelti struktūros"
+
+msgid "react.registry.structure_restore_read_only"
+msgstr "Šią struktūrą galima tik peržiūrėti."
+
+msgid "react.registry.structure_save_details"
+msgstr "Išsaugoti informaciją"
+
+msgid "react.registry.structure_sections"
+msgstr "Struktūros skiltys"
+
+msgid "react.registry.structure_unused"
+msgstr "Dar nenaudojama"
+
+msgid "react.registry.structure_unused_help"
+msgstr "Įgūdyje atverkite I/O ir JSON arba sąrašo lauke pasirinkite „Naudoti esamą struktūrą“."
+
+msgid "react.registry.structure_use_input"
+msgstr "Įvestis: {name}"
+
+msgid "react.registry.structure_use_output"
+msgstr "Išvestis: {name}"
+
+msgid "react.registry.structure_used_in"
+msgstr "Kur naudojama"
+
+msgid "react.registry.structures_back"
+msgstr "Atgal į struktūras"
+
+msgid "react.registry.structures_empty"
+msgstr "Bendrų struktūrų dar nėra"
+
+msgid "react.registry.structures_empty_help"
+msgstr "Sukurkite ją iš JSON pavyzdžio arba aprašykite laukus įgūdyje."
+
+msgid "react.registry.structures_list_help"
+msgstr "Struktūra nurodo, kokius laukus turi turėti JSON arba sąrašo reikšmė. Čia yra bendros struktūros, kurias gali naudoti keli įgūdžiai. Įgūdyje aprašyta struktūra priklauso tam įgūdžiui ir lieka jame."
 
 msgid "react.workflows.http_auth_value_on_save"
 msgstr "Išsaugojus žingsnį įvesta reikšmė laikoma kaip paslaptis, todėl ją galėsite pasirinkti ir kitur."

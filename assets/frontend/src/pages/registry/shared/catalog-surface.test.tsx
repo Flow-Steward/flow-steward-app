@@ -428,6 +428,52 @@ describe("RegistryCatalogSurface", () => {
     await waitFor(() => expect(trigger).toHaveFocus());
   });
 
+  describe("structures", () => {
+    const open = () => renderCatalogSurface({
+      createLabel: "Structure", endpoint: "/api/data-contracts", idKey: "contract_id",
+      listGridId: "contracts-grid", listQueryKey: ["registry", "data-contracts"], routerEntry: "/registry/data-contracts",
+    });
+
+    it("lists shared structures with their fields and leaves out generated shapes", async () => {
+      mockedFetchRegistryList.mockResolvedValue([
+        { contract_id: "contact", display_name: "Contact", kind: "json", projection_mode: "manual", schema_json: { properties: { email: {}, phone: {} } }, use_count: 2 },
+        { contract_id: "auto.result.v1", derived_from_kind: "field_shape", display_name: "Result", kind: "json", projection_mode: "derived" },
+      ]);
+      open();
+      await waitFor(() => expect(screen.getByText("email, phone")).toBeInTheDocument());
+      expect(screen.getByRole("columnheader", { name: "Used in" })).toBeInTheDocument();
+      expect(screen.queryByText("Result")).not.toBeInTheDocument();
+    });
+
+    it("creates one from a pasted example and explains an example that is not JSON", async () => {
+      const user = userEvent.setup();
+      mockedFetchRegistryList.mockResolvedValue([]);
+      mockedCreateRegistryEntity.mockResolvedValue({ contract_id: "order_total" });
+      open();
+      await user.click(await screen.findByRole("button", { name: "New Structure" }));
+      await user.type(screen.getByLabelText(/^Display Name/), "Order total");
+      const example = screen.getByLabelText("Example JSON (optional)");
+      await user.click(example);
+      await user.paste('{"total": 2.5,}');
+      await user.click(screen.getByRole("button", { name: "Create entry" }));
+      await waitFor(() => expect(within(screen.getByRole("dialog")).getByText(/This is not valid JSON/)).toBeInTheDocument());
+      expect(mockedCreateRegistryEntity).not.toHaveBeenCalled();
+
+      await user.clear(example);
+      await user.click(example);
+      await user.paste('{"total": 2.5}');
+      await user.click(screen.getByRole("button", { name: "Create entry" }));
+      await waitFor(() => expect(mockedCreateRegistryEntity).toHaveBeenCalledWith("/api/data-contracts", {
+        contract_id: "order_total",
+        description: "",
+        display_name: "Order total",
+        enabled: true,
+        kind: "json",
+        schema: { additionalProperties: false, properties: { total: { type: "number" } }, required: ["total"], type: "object" },
+      }));
+    });
+  });
+
   it("creates guardrails from supported rule choices without internal identifiers or raw JSON", async () => {
     renderCatalogSurface();
 

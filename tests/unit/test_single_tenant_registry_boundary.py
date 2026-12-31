@@ -94,7 +94,7 @@ def test_default_account_can_read_deployment_registry_catalogs(monkeypatch) -> N
     field_db.list_fields.return_value = []
     contract_db = MagicMock()
     contract_db.list_data_contracts.return_value = []
-    contract_db.count_skills_by_contract.return_value = {}
+    contract_db.list_contract_uses.return_value = {}
     monkeypatch.setattr(field_routes, "_get_db", lambda: field_db)
     monkeypatch.setattr(data_contract_routes, "_get_db", lambda: contract_db)
     client = _client_for_account(DEFAULT_ACCOUNT_ID)

@@ -157,19 +157,40 @@ class RegistryDBStoreContractsMixin:
             cur.execute(f"SELECT * FROM registry_data_contracts {where_sql} ORDER BY contract_id")
             return [dict(r) for r in cur.fetchall()]
 
-    def count_skills_by_contract(self) -> dict[str, int]:
-        """How many skills, Trash excluded, use each contract in their inputs or outputs."""
+    def list_contract_uses(self) -> dict[str, list[dict[str, str]]]:
+        """Where each contract is used, Trash excluded: skill fields and callable workflows."""
         with self._cursor() as cur:
             cur.execute(
-                """SELECT io.contract_id, COUNT(DISTINCT io.skill_id) AS skills
-                   FROM (SELECT skill_id, contract_id FROM registry_skill_inputs
+                """SELECT io.contract_id, 'skill' AS entity_type, s.skill_id AS entity_id,
+                          COALESCE(NULLIF(s.display_name, ''), s.skill_id) AS display_name,
+                          io.direction, io.name AS field
+                   FROM (SELECT skill_id, contract_id, name, sort_order, 'input' AS direction
+                           FROM registry_skill_inputs
                          UNION ALL
-                         SELECT skill_id, contract_id FROM registry_skill_outputs) io
+                         SELECT skill_id, contract_id, name, sort_order, 'output'
+                           FROM registry_skill_outputs) io
                    JOIN registry_skills s ON s.skill_id = io.skill_id AND s.deleted_at IS NULL
                    WHERE io.contract_id IS NOT NULL
-                   GROUP BY io.contract_id"""
+                   UNION ALL
+                   SELECT item.value->>'contract_id', 'workflow', w.workflow_id::text,
+                          COALESCE(NULLIF(w.display_name, ''), w.workflow_id::text),
+                          side.direction, COALESCE(item.value->>'name', '')
+                   FROM registry_workflows w
+                   CROSS JOIN (VALUES ('input', 'expected_inputs'),
+                                      ('output', 'expected_outputs')) side(direction, key)
+                   CROSS JOIN LATERAL jsonb_array_elements(
+                       CASE jsonb_typeof(w.settings->'callable'->side.key)
+                           WHEN 'array' THEN w.settings->'callable'->side.key
+                           ELSE '[]'::jsonb END) item(value)
+                   WHERE w.deleted_at IS NULL
+                     AND COALESCE(item.value->>'contract_id', '') <> ''
+                   ORDER BY entity_type, display_name, entity_id, direction, field"""
             )
-            return {str(row["contract_id"]): int(row["skills"]) for row in cur.fetchall()}
+            uses: dict[str, list[dict[str, str]]] = {}
+            for row in cur.fetchall():
+                use = {key: str(value) for key, value in dict(row).items()}
+                uses.setdefault(use.pop("contract_id"), []).append(use)
+            return uses
 
     def save_data_contract(
         self, data: dict, author: str = "admin", *, create_only: bool = False

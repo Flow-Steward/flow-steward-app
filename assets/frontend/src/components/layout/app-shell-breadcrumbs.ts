@@ -10,7 +10,6 @@ const OPAQUE_SEGMENT = /^(?:\d+|[0-9a-f]{8}-[0-9a-f-]{27,})$/i;
 
 function getExactChildRouteLabels(t: I18nContextValue["t"] = fallbackContext.t) {
   return new Map([
-  ["/registry/data-contracts", t("react.registry.structures", "Structures")],
   ["/registry/workflows/import", t("react.workflows.import_breadcrumb", "Import")],
   ["/settings/account", t("auth.login.account_label", "Account")],
   ["/settings/general", t("registry.workflow_detail.settings.general", "General")],

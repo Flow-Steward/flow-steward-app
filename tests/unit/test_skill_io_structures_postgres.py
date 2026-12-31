@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -158,14 +159,53 @@ def test_editing_other_fields_keeps_the_structure(skills) -> None:
     )
 
 
-def test_shared_contracts_report_how_many_skills_use_them(skills) -> None:
+def test_a_shared_structure_reports_every_place_that_uses_it(skills) -> None:
     store, service, scope, ids = skills
     shared = f"shared_{ids[0]}"
     store.save_data_contract(
         {"contract_id": shared, "display_name": "Shared", "schema": _schema("total")}
     )
+    assert shared not in store.list_contract_uses()
     for skill_id in ids:
         service.set_skill_contract_items(
             skill_id, "outputs", [_result(contract_id=shared)], scope=scope
         )
-    assert store.count_skills_by_contract()[shared] == 2
+    assert store.list_contract_uses()[shared] == [
+        {
+            "entity_type": "skill",
+            "entity_id": skill_id,
+            "display_name": skill_id,
+            "direction": "output",
+            "field": "result",
+        }
+        for skill_id in ids
+    ]
+
+
+def test_a_callable_workflow_counts_as_a_use(audit_db) -> None:
+    store, conn, workflow_id, _project_id = audit_db
+    shared = f"shared_{uuid4().hex}"
+    conn.execute(
+        """INSERT INTO registry_workflows (workflow_key, display_name, settings)
+           VALUES (%s, 'Find contact', %s::jsonb)""",
+        (
+            workflow_id,
+            json.dumps(
+                {"callable": {"expected_outputs": [{"name": "person", "contract_id": shared}]}}
+            ),
+        ),
+    )
+    (use,) = store.list_contract_uses()[shared]
+    assert (use["entity_type"], use["entity_id"]) == ("workflow", workflow_id)
+    assert (use["direction"], use["field"]) == ("output", "person")
+
+
+def test_an_earlier_version_of_a_shared_structure_can_be_restored(skills) -> None:
+    store, _service, _scope, ids = skills
+    shared = f"shared_{ids[0]}"
+    base = {"contract_id": shared, "display_name": "Shared", "kind": "json"}
+    store.save_data_contract({**base, "schema": _schema("total")})
+    store.save_data_contract({**base, "schema": _schema("price")})
+    first = store.get_entity_history(entity_type="data_contract", entity_id=shared)[-1]
+    store.restore_entity_revision("data_contract", shared, entry_id=str(first["id"]))
+    assert store.get_data_contract(shared)["schema_json"] == _schema("total")

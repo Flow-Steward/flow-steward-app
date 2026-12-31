@@ -297,90 +297,21 @@ export function buildGridConfig(
     return {
       id_field: "contract_id",
       title: "",
-      search: { enabled: true, placeholder: t("react.registry.filter_contracts", "Filter contracts...") },
-      filters_schema: {
-        fields: [
-          {
-            filter_id: "kind",
-            label: t("react.registry.kind", "Kind"),
-            widget: "select",
-            props: {
-              options: selectOptions(uniqueFieldValues(rows, "kind"), undefined, t),
-            },
-          },
-          {
-            filter_id: "_projection_label",
-            label: t("react.registry.projection", "Projection"),
-            widget: "select",
-            props: {
-              options: [
-                { value: "derived", label: t("react.registry.derived", "derived") },
-                { value: "manual", label: t("react.registry.manual", "manual") },
-              ],
-            },
-          },
-          {
-            filter_id: "_sync_label",
-            label: t("react.registry.sync", "Sync"),
-            widget: "select",
-            props: {
-              options: selectOptions(uniqueFieldValues(rows, "_sync_label"), undefined, t),
-            },
-          },
-          {
-            filter_id: "_enabled_label",
-            label: t("extensions.runtime.status", "Status"),
-            widget: "select",
-            props: {
-              options: [
-                { value: "enabled", label: t("settings.mcp.status.enabled", "Enabled") },
-                { value: "disabled", label: t("react.registry.disabled", "Disabled") },
-              ],
-            },
-          },
-        ],
-      },
-      pagination: { page_size_default: 25, page_size_options: [25, 50, 100, 200] },
       empty_state: {
-        title: t("react.registry.no_data_contracts_available", "No data contracts available"),
-        description: t("react.registry.contracts_appear_here_after_workflow_and_capability_schemas_are_published", "Contracts appear here after workflow and capability schemas are published."),
+        title: t("react.registry.structures_empty", "No shared structures yet"),
+        description: t("react.registry.structures_empty_help", "Create one from an example JSON, or describe the fields inside a skill."),
       },
       columns: [
-        { key: "contract_id", label: t("react.registry.contract_id", "Contract ID"), type: "id", width: "170px" },
-        {
-          key: "display_name",
-          label: t("users.modal.display_name", "Display Name"),
-          type: "link",
-          link_href: `${nativeListPath}/{contract_id}`,
-          truncate: true,
-          truncate_width: "18rem",
-        },
-        { key: "kind", label: t("react.registry.kind", "Kind"), type: "badge", badge_map: { json: "accent", list: "amber" } },
-        { key: "version", label: t("registry.data_contracts.column.version", "Version"), type: "text", width: "110px" },
-        { key: "_schema_summary", label: t("registry.data_contracts.column.schema", "Schema"), type: "text", truncate: true, truncate_width: "14rem" },
-        { key: "_tags_summary", label: t("registry.tools.field.tags", "Tags"), type: "text", truncate: true, truncate_width: "14rem" },
-        {
-          key: "_projection_label",
-          label: t("react.registry.projection", "Projection"),
-          type: "badge",
-          badge_map: { derived: "amber", manual: "neutral" },
-        },
-        { key: "_sync_label", label: t("react.registry.sync", "Sync"), type: "text", width: "120px" },
-        {
-          key: "_enabled_label",
-          label: t("extensions.runtime.status", "Status"),
-          type: "badge",
-          badge_map: { enabled: "green", disabled: "neutral" },
-        },
+        { key: "display_name", label: t("react.registry.structure", "Structure"), type: "link", link_href: `${nativeListPath}/{contract_id}` },
+        { key: "_kind_label", label: t("trash.columns.type", "Type"), type: "badge", width: "90px" },
+        { key: "_fields", label: t("react.registry.structure_fields", "Fields"), type: "text", truncate: true, truncate_width: "24rem" },
+        { key: "description", label: t("registry.workflows.simulation.description", "Description"), type: "text", truncate: true, truncate_width: "18rem" },
+        { key: "_use_count", label: t("react.registry.structure_used_in", "Used in"), type: "number", width: "100px" },
       ],
-      row_actions: readOnly
-        ? []
-        : [
-            { action_id: "edit", label: t("extensions.repeater.edit", "Edit"), variant: "ghost" },
-            { action_id: "toggle-on", label: t("extensions.detail.enable", "Enable"), variant: "ghost", visible_if: { field: "enabled", eq: false } },
-            { action_id: "toggle-off", label: t("extensions.detail.disable", "Disable"), variant: "ghost", visible_if: { field: "enabled", eq: true } },
-            { action_id: "delete", label: t("settings.model_providers.delete", "Delete"), variant: "danger" },
-          ],
+      row_actions: writableRowActions(readOnly, [
+        { action_id: "edit", label: t("settings.common.open", "Open"), variant: "ghost" },
+        { action_id: "delete", label: t("settings.model_providers.delete", "Delete"), variant: "danger", visible_if: { field: "_deletable", eq: true } },
+      ]),
     };
     case "/api/fields":
     return {

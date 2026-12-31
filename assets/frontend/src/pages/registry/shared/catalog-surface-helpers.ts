@@ -64,6 +64,11 @@ export function registryListPath(endpoint: string): string {
   return firstStringFromUnknownValue([endpoint, ""]).replace(/^\/api/, "/registry");
 }
 
+/** Kept by the platform or an extension, so a person only reads it. */
+export function isPlatformStructure(contract: RegistryEntity): boolean {
+  return contract.projection_mode !== "manual" || Boolean(contract.derived_from_kind);
+}
+
 export function modalIdForEndpoint(endpoint: string): string {
   if (endpoint === "/api/tools") return "modal-create-tool";
   if (endpoint === "/api/skills") return "modal-create-cap";
@@ -242,24 +247,18 @@ export function buildGridRows(
   }
 
   if (endpoint === "/api/data-contracts") {
-    return items.map((item) => {
+    // A generated shape says "any JSON": it stands for a structure that is not set.
+    return items.filter((item) => item.derived_from_kind !== "field_shape").map((item) => {
       const contractId = normalizeString(item.contract_id || item.id);
       const schema = objectOrEmpty(item.schema_json || item.schema);
-      const schemaProperties = objectOrEmpty(schema.properties);
-      const schemaFieldCount = Object.keys(schemaProperties).length;
+      const fields = Object.keys(objectOrEmpty(schema.properties ?? objectOrEmpty(schema.items).properties));
       return {
         ...item,
         _entity_id: contractId,
-        _schema_summary: schemaFieldCount
-          ? `${schemaFieldCount} fields`
-          : normalizeString(schema.type) || "schema",
-        _tags_summary:
-          Array.isArray(item.tags) && item.tags.length
-            ? item.tags.map((tag) => normalizeString(tag)).filter(isTruthy).join(", ")
-            : "none",
-        _projection_label: normalizeString(item.projection_mode) === "derived" ? "derived" : "manual",
-        _sync_label:
-          normalizeString(item.sync_status) || (item.enabled === false ? "disabled" : "active"),
+        _fields: fields.join(", "),
+        _kind_label: item.kind === "list" ? t("react.registry.structure_kind_list", "List") : "JSON",
+        _use_count: typeof item.use_count === "number" ? item.use_count : 0,
+        _deletable: !isPlatformStructure(item),
         _enabled_label: item.enabled === false ? "disabled" : "enabled",
       };
     });

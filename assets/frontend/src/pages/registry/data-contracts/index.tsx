@@ -5,17 +5,12 @@ export function RegistryDataContractsPage() {
   const { t } = useI18n();
   return (
     <RegistryCatalogSurface
-      description={t("react.registry.structures_help", "What JSON and list values must contain. One structure can be used by several skills.")}
+      createLabel={t("react.registry.structure", "Structure")}
+      description={t("react.registry.structures_list_help", "A structure says which fields a JSON or list value must have. Here are the shared ones, which several skills can use. A structure described inside a skill belongs to that skill and stays there.")}
       endpoint="/api/data-contracts"
       idKey="contract_id"
       listQueryKey={["registry", "data-contracts"]}
       listGridId="contracts-grid"
-      readOnlyNotice={t("react.registry.structures_notice", "Open a structure to see its fields. Structures made by the platform are read-only.")}
-      readOnly
-      secondaryLinks={[
-        { label: t("react.registry.view_field_catalog", "View Field Catalog"), to: "/registry/fields" },
-        { label: t("react.registry.view_published_blocks", "View Published Blocks"), to: "/registry/published-blocks" },
-      ]}
       title={t("react.registry.structures", "Structures")}
     />
   );

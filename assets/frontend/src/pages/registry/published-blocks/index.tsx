@@ -5,7 +5,7 @@ export function RegistryPublishedBlocksPage() {
   const { t } = useI18n();
   return (
     <RegistryCatalogSurface
-      description={t("react.registry.published_blocks_are_now_managed_in_react_with_json_first_contract_fidelity", "Published blocks are now managed in React with JSON-first contract fidelity.")}
+      description={t("react.registry.published_blocks_list_help", "Inputs and outputs of workflows and connectors that a step can call. The platform makes this list itself for the workflow builder.")}
       endpoint="/api/published-blocks"
       idKey="block_key"
       listQueryKey={["registry", "published-blocks"]}
@@ -14,7 +14,7 @@ export function RegistryPublishedBlocksPage() {
       readOnly
       secondaryLinks={[
         { label: t("react.registry.view_field_catalog", "View Field Catalog"), to: "/registry/fields" },
-        { label: t("react.registry.view_data_contracts", "View Data Contracts"), to: "/registry/data-contracts" },
+        { label: t("react.registry.view_data_contracts", "View Structures"), to: "/registry/data-contracts" },
       ]}
       title={t("react.registry.published_blocks_variant_b99dc4bf", "Published blocks")}
     />

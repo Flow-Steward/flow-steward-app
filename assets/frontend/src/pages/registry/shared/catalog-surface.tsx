@@ -23,6 +23,7 @@ import {
   type McpProjectedToolDeletePlan,
   toggleRegistryEntity,
 } from "@/pages/registry/shared/api";
+import type { StructureKind } from "@/pages/registry/shared/structure-model";
 import { registryConflictFromError, type RegistryConflict } from "@/pages/registry/shared/registry-conflict";
 import { buildGridConfig } from "@/pages/registry/shared/catalog-grid-config";
 import { McpToolDeletePlanModal } from "@/pages/registry/shared/mcp-tool-delete-plan-modal";
@@ -156,6 +157,9 @@ export function RegistryCatalogSurface({
 
   const [skillInstructions, setSkillInstructions] = useState("");
 
+  const [structureKind, setStructureKind] = useState<StructureKind>("json");
+  const [structureExample, setStructureExample] = useState("");
+
   const [guardrailMode, setGuardrailMode] = useState<"deterministic" | "semantic">("deterministic");
   const [guardrailRuleType, setGuardrailRuleType] = useState("forbidden_patterns");
   const [guardrailSeverity, setGuardrailSeverity] = useState<"error" | "warning">("warning");
@@ -236,8 +240,8 @@ export function RegistryCatalogSurface({
     [contractQuery.data, rows],
   );
   const showsIdentifierField = endpoint !== "/api/guardrails";
-  const requiresIdentifier = endpoint === "/api/agents" || endpoint === "/api/tools" || endpoint === "/api/skills";
-  // Agents, tools and skills: the user names the entry and the ID is prefilled from that name.
+  const requiresIdentifier = ["/api/agents", "/api/tools", "/api/skills", "/api/data-contracts"].includes(endpoint);
+  // Agents, tools, skills and structures: the user names the entry and the ID is prefilled from that name.
   const derivesIdentifier = requiresIdentifier;
   const requiresDisplayName = requiresIdentifier || endpoint === "/api/guardrails";
   const guardrailAgentIdSet = useMemo(() => new Set(guardrailAgentIds), [guardrailAgentIds]);
@@ -308,6 +312,8 @@ export function RegistryCatalogSurface({
     setToolPrompt("");
     setToolImplementationType("internal");
     setSkillInstructions("");
+    setStructureKind("json");
+    setStructureExample("");
     setGuardrailMode("deterministic");
     setGuardrailRuleType("forbidden_patterns");
     setGuardrailSeverity("warning");
@@ -514,14 +520,14 @@ export function RegistryCatalogSurface({
             .sort((left, right) => left.label.localeCompare(right.label)),
         };
       }),
-      {
+      ...(endpoint === "/api/data-contracts" ? [] : [{
         key: "status",
         label: t("extensions.runtime.status", "Status"),
         options: [
           { label: t("settings.mcp.status.enabled", "Enabled"), value: "enabled" },
           { label: t("react.registry.disabled", "Disabled"), value: "disabled" },
         ],
-      },
+      }]),
     ],
     [activeFilters, displayRows, endpoint, t],
   );
@@ -590,6 +596,8 @@ export function RegistryCatalogSurface({
         guardrailSeverity,
         idKey,
         skillInstructions,
+        structureExample,
+        structureKind,
         toolImplementationType,
         toolPrompt,
       }, t);
@@ -770,6 +778,10 @@ export function RegistryCatalogSurface({
             toolPrompt,
             setSkillInstructions,
             skillInstructions,
+            setStructureKind,
+            structureKind,
+            setStructureExample,
+            structureExample,
             setGuardrailMode,
             guardrailMode,
             guardrailPromptText,

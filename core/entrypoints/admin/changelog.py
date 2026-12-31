@@ -38,6 +38,7 @@ from core.application.registry.db_store import (
     RestoreValidationError,
 )
 from core.application.registry.db_store_revisions_mixin import WorkflowHistoryComparisonError
+from core.application.registry.skill_io_structures import is_own_structure_id
 from core.application.workflows.workflow_portability import (
     WorkflowPortabilityError,
     WorkflowPortabilityService,
@@ -337,6 +338,9 @@ def _validate_restored_entity(
             entity_id,
             account_id=str(account_id or DEFAULT_ACCOUNT_ID),
         )
+    if entity_type == "data_contract" and not is_own_structure_id(entity_id):
+        # A structure has nothing to be ready for: the write itself is the check.
+        return {"valid": True, "errors": [], "warnings": []}
     return {
         "valid": False,
         "errors": [

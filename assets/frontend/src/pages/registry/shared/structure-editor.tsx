@@ -6,9 +6,11 @@ import { useI18n } from "@/lib/i18n/useI18n";
 
 import {
   countNullableFields,
+  exampleProblemText,
   hasChildren,
   MAX_NULLABLE_FIELDS,
   newStructureField,
+  structureExamplePlaceholder,
   STRUCTURE_FIELD_TYPES,
   structureFromExample,
   structurePreview,
@@ -56,17 +58,6 @@ function fieldTypeLabel(type: StructureFieldType, t: Translate): string {
       return t("react.registry.structure_type_list_number", "List of numbers");
     case "list_object":
       return t("react.registry.structure_type_list_object", "List of objects");
-  }
-}
-
-function exampleProblemText(problem: ExampleProblem, t: Translate): string {
-  switch (problem) {
-    case "invalid_json":
-      return t("react.registry.structure_example_invalid", "This is not valid JSON. Check the brackets, commas and quotes.");
-    case "list_for_json":
-      return t("react.registry.structure_example_list_for_json", "This is a list, but the type is JSON. Paste one object, or change the type to List.");
-    case "no_fields":
-      return t("react.registry.structure_example_no_fields", "The example needs an object with at least one field.");
   }
 }
 
@@ -326,7 +317,7 @@ export function StructureExampleForm({
             setText(event.target.value);
             setProblem(null);
           }}
-          placeholder={kind === "list" ? '[\n  { "description": "Office chair", "quantity": 2 }\n]' : '{\n  "supplier": "ACME",\n  "total": 241.5\n}'}
+          placeholder={structureExamplePlaceholder(kind)}
           spellCheck={false}
           value={text}
         />

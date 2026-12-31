@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
 
 import { fetchJson } from "@/lib/http/client";
+import { fetchChangelogHistory } from "@/pages/registry/changelog/api";
 import {
   fetchRegistryDetail,
   patchRegistryEntity,
@@ -112,6 +113,8 @@ export function historyRowsFromPayload(payload: unknown): RegistryEntity[] {
 }
 
 type UseRegistryEntityDetailArgs = {
+  /** Set for records without a history route of their own; the common changelog has it. */
+  changelogEntityType?: string;
   endpoint: string;
   idParam: string;
   idKey: string;
@@ -120,6 +123,7 @@ type UseRegistryEntityDetailArgs = {
 };
 
 export function useRegistryEntityDetail({
+  changelogEntityType,
   endpoint,
   idParam,
   idKey,
@@ -164,9 +168,9 @@ export function useRegistryEntityDetail({
   const historyQuery = useQuery({
     queryKey: [endpoint, "history", routeEntityId],
     queryFn: async () => {
-      const payload = await fetchJson<unknown>(
-        `${endpoint}/${encodeURIComponent(routeEntityId)}/history`,
-      );
+      const payload = changelogEntityType
+        ? await fetchChangelogHistory(changelogEntityType, routeEntityId)
+        : await fetchJson<unknown>(`${endpoint}/${encodeURIComponent(routeEntityId)}/history`);
       return historyRowsFromPayload(payload);
     },
     enabled: Boolean(routeEntityId),

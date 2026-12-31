@@ -7,6 +7,7 @@ from core.application.workflows import workflow_history_snapshot
 
 from .db_store_common import *  # NOSONAR
 from .db_store_workflows_mixin import WorkflowRevisionConflictError
+from .skill_io_structures import is_own_structure_id
 
 WorkflowHistoryComparisonError = workflow_history_snapshot.WorkflowHistoryComparisonError
 
@@ -225,6 +226,9 @@ class RegistryDBStoreRevisionsMixin:
             return self._normalize_workflow_restore_payload(entity_id, snapshot)
         if entity_type == "guardrail":
             return self._normalize_guardrail_restore_payload(entity_id, snapshot)
+        if entity_type == "data_contract" and not is_own_structure_id(entity_id):
+            # A structure of a skill field is restored with its skill.
+            return {**snapshot, "contract_id": entity_id} if snapshot else {}
         raise ValueError(f"Unsupported entity type '{entity_type}'")
 
     def _get_entity_snapshot(self, entity_type: str, entity_id: str) -> dict | None:
@@ -281,6 +285,9 @@ class RegistryDBStoreRevisionsMixin:
                 actor_type=actor_type,
             )
             return self.get_guardrail(entity_id, account_id=account_id) or normalized
+        if entity_type == "data_contract":
+            self.save_data_contract(normalized, author=author)
+            return self.get_data_contract(entity_id) or normalized
         raise ValueError(f"Unsupported entity type '{entity_type}'")
 
     def set_entity_builder_metadata(

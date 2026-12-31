@@ -32,7 +32,7 @@ _FAMILY_LABELS: tuple[tuple[str, str, str], ...] = (
     ("projects", "Projects", "viewer"),
     ("extensions", "Extensions", "operator"),
     ("guardrails", "Guardrails", "admin"),
-    ("data_contracts", "Data contracts", "admin"),
+    ("data_contracts", "Structures", "admin"),
     ("fields", "Fields", "admin"),
     ("published_blocks", "Published blocks", "admin"),
     ("datasets", "Datasets", "admin"),

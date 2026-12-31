@@ -651,7 +651,7 @@ def _skill_stub_db(skill_id: str = "collect_findings") -> SimpleNamespace:
         get_skill_outputs=lambda _skill_id: [],
         list_fields=lambda enabled_only=False: [],
         list_data_contracts=lambda enabled_only=False: [],
-        count_skills_by_contract=dict,
+        list_contract_uses=dict,
         get_changelog=lambda **_kwargs: [
             {"id": 401, "created_at": "2026-04-12T10:00:00Z", "author": "system"}
         ],
@@ -3357,7 +3357,7 @@ def _catalog_write_store():
         key in (contracts if table == "registry_data_contracts" else fields)
     )
     store.get_data_contract = lambda key, **_kwargs: contracts.get(key)
-    store.count_skills_by_contract = dict
+    store.list_contract_uses = dict
     store.get_field = lambda key: fields.get(key)
     store._log_change_cur = MagicMock()
     return store, contracts, fields
@@ -3569,6 +3569,27 @@ class TestDataContractCRUD:
         assert resp.json()["contract_id"] == "outline_doc.v1"
         mock_db.save_data_contract.assert_called_once()
 
+    @pytest.mark.parametrize("used", [True, False])
+    def test_a_structure_in_use_is_not_deleted(self, registry_client, used):
+        import core.entrypoints.admin.data_contracts as routes
+
+        use = {
+            "entity_type": "skill",
+            "entity_id": "order_check",
+            "display_name": "Order check",
+            "direction": "input",
+            "field": "customer",
+        }
+        db = MagicMock()
+        db.list_contract_uses.return_value = {"contact": [use]} if used else {}
+        with patch.object(routes, "_get_db", return_value=db):
+            response = registry_client.delete("/api/data-contracts/contact")
+
+        assert response.status_code == (409 if used else 200)
+        assert db.delete_data_contract.called is not used
+        if used:
+            assert "Order check" in response.text
+
 
 class TestFieldCatalogCRUD:
     """Test /api/fields/* endpoints."""
@@ -3773,7 +3794,7 @@ class TestRegistryCatalogPages:
         )
         assert "Skills catalog" in contract_text
 
-    def test_registry_data_contracts_page_renders_read_only_surface(self, registry_client):
+    def test_registry_structures_page_explains_what_it_lists(self, registry_client):
         resp = registry_client.get("/registry/data-contracts")
 
         contract_text = _page_contract_text(
@@ -3781,8 +3802,7 @@ class TestRegistryCatalogPages:
             "assets/frontend/src/pages/registry/data-contracts/index.tsx",
         )
         assert "contracts-grid" in contract_text
-        assert "Structures made by the platform are read-only." in contract_text
-        assert "/registry/fields" in contract_text
+        assert "belongs to that skill and stays there" in contract_text
 
     def test_registry_published_blocks_page_renders_read_only_surface(self, registry_client):
         resp = registry_client.get("/registry/published-blocks")
