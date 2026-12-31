@@ -319,13 +319,17 @@ class WorkflowPortabilityExportMixin:
             connector_install_id = _text(
                 step.get("connector_install_id") or override.get("connector_install_id")
             )
+            extension_id = step_extension_id(step)
             if connector_install_id:
+                install_metadata = {"dependency_kind": "extension_install"}
+                if extension_id:
+                    install_metadata["extension_id_hint"] = extension_id
                 _add_dependency(
                     dependencies,
                     "extension",
                     connector_install_id,
                     source=f"{source}.connector_install_id",
-                    metadata={"dependency_kind": "extension_install"},
+                    metadata=install_metadata,
                 )
             named_extension = _resolve_named_step_extension(self.db, step)
             if named_extension is not None:
@@ -353,16 +357,18 @@ class WorkflowPortabilityExportMixin:
             )
             # The extension the step calls is the one the connection must belong to:
             # import offers and accepts only that extension's connections.
-            connection_extension = step_extension_id(step)
+            connection_metadata = {}
+            if extension_id:
+                connection_metadata["extension_id"] = extension_id
+            if connector_install_id:
+                connection_metadata["extension_install_id"] = connector_install_id
             for connection_ref in _connection_refs(connection_binding):
                 _add_dependency(
                     dependencies,
                     "project_connection",
                     connection_ref,
                     source=f"{source}.connection_binding",
-                    metadata=(
-                        {"extension_id": connection_extension} if connection_extension else None
-                    ),
+                    metadata=connection_metadata,
                 )
 
             # An Invoke that calls an extension action (ADR 0065) needs the same

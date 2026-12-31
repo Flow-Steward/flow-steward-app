@@ -1485,6 +1485,53 @@ class TestWorkflowPortabilityService:
         assert extension["status"] == "requires_extension_install"
         assert extension["blocking"] is True
 
+    @pytest.mark.parametrize(
+        ("step_names_extension", "extension_fields", "connection_fields", "expected_labels"),
+        [
+            (
+                True,
+                {"extension_id": "acme.mailer", "display_name": "Acme Mailer"},
+                {"display_name": "Production mailbox"},
+                ("Acme Mailer", "Production mailbox (Acme Mailer)"),
+            ),
+            (
+                False,
+                {"extension_id": "acme.mailer", "display_name": "Acme Mailer"},
+                {},
+                ("Acme Mailer", "Acme Mailer"),
+            ),
+            (True, {"display_name": "inst-crm"}, {}, ("acme.mailer", "acme.mailer")),
+            (False, {}, {}, ("inst-crm", "conn_author")),
+        ],
+    )
+    def test_preflight_names_missing_extensions_and_their_connections(
+        self, step_names_extension, extension_fields, connection_fields, expected_labels
+    ):
+        workflow = _mailer_workflow()
+        if not step_names_extension:
+            workflow["steps"][0]["connector_id"] = "legacy_mailer"
+            workflow["steps"][0]["override"]["connector"].pop("extension_id")
+        source = WorkflowPortabilityService(_resolved_db(workflows={"mailer_wf": workflow}))
+        bundle = yaml.safe_load(source.export_yaml("mailer_wf"))
+        bundle["dependencies"]["extensions"] = [{"install_id": "inst-crm", **extension_fields}]
+        bundle["dependencies"]["project_connections"] = [
+            {"connection_ref": "conn_author", **connection_fields}
+        ]
+
+        preflight = WorkflowPortabilityService(_PortabilityDB()).preflight_import(
+            yaml.safe_dump(bundle)
+        )
+
+        rows = {row["dependency_key"]: row for row in preflight["dependencies"]}
+        extension = rows["extension:inst-crm"]
+        connection = rows["project_connection:conn_author"]
+        assert (extension["label"], connection["label"]) == expected_labels
+        assert (extension["ref"], extension["status"]) == ("inst-crm", "requires_extension_install")
+        assert (connection["ref"], connection["status"]) == (
+            "conn_author",
+            "requires_project_connection",
+        )
+
     def test_project_connection_placeholder_resolution_requires_creation_metadata(self):
         db = _resolved_db()
         db.connections.pop("crm-prod")
