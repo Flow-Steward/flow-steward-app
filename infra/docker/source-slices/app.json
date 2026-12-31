@@ -305,6 +305,7 @@
     "core/application/extensions/service_support.py",
     "core/application/extensions/system_email.py",
     "core/application/extensions/system_email_sender.py",
+    "core/application/extensions/trigger_connection_field_contract.py",
     "core/application/extensions/uninstall_cleanup_queries.py",
     "core/application/extensions/uninstall_connection_inventory.py",
     "core/application/extensions/uninstall_descriptor_dependencies.py",

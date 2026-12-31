@@ -42,7 +42,7 @@ def query_connection_type_ids(query: Any) -> frozenset[str]:
     return frozenset(declared_connection_type_ids(row.get("connection")) or ())
 
 
-def _own_connection_type_ids(compiled_manifest: dict[str, Any]) -> set[str]:
+def own_connection_type_ids(compiled_manifest: dict[str, Any]) -> set[str]:
     return {
         str(_as_dict(row).get("connection_type_id") or "").strip()
         for row in _as_list(compiled_manifest.get("connection_types"))
@@ -142,7 +142,7 @@ def _validate_query_connections(
     compiled_manifest: dict[str, Any], *, issues: list[dict], manifest_path: str
 ) -> dict[str, frozenset[str]]:
     """Check every query's ``connection``; return the valid declarations by query id."""
-    own_types = _own_connection_type_ids(compiled_manifest)
+    own_types = own_connection_type_ids(compiled_manifest)
     effect_ids = _external_effect_operation_ids(compiled_manifest)
     declared: dict[str, frozenset[str]] = {}
     needs_host_minimum = False
@@ -310,7 +310,7 @@ def validate_query_connection_contract(
     connection_queries = _validate_query_connections(
         compiled_manifest, issues=issues, manifest_path=manifest_path
     )
-    own_types = _own_connection_type_ids(compiled_manifest)
+    own_types = own_connection_type_ids(compiled_manifest)
     pages = _as_list(_as_dict(compiled_manifest.get("ui_manifest")).get("pages"))
     for idx, raw_page in enumerate(pages):
         page = _as_dict(raw_page)
@@ -332,6 +332,7 @@ __all__ = [
     "PAGE_REFRESH_SECONDS_MAX",
     "PAGE_REFRESH_SECONDS_MIN",
     "declared_connection_type_ids",
+    "own_connection_type_ids",
     "query_connection_type_ids",
     "validate_query_connection_contract",
 ]

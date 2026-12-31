@@ -14146,6 +14146,9 @@ msgstr "Šis plėtinio veiksmas nebepasiekiamas. Pasirinkite veiksmą iš naujo.
 msgid "react.workflows.all_projects"
 msgstr "Visi projektai"
 
+msgid "react.workflows.any_connection"
+msgstr "Bet kuris ryšys"
+
 msgid "react.workflows.body_end_disconnect_group"
 msgstr "Atjungti nuo grupės pabaigos"
 
@@ -14614,6 +14617,18 @@ msgstr "Struktūros kliūtys"
 
 msgid "react.workflows.transform_input_source_required"
 msgstr "Transformavimui būtinas įvesties šaltinis (input.source)."
+
+msgid "react.workflows.trigger_connection_gone"
+msgstr "Išsaugotas ryšys pašalintas arba išjungtas. Pasirinkite kitą."
+
+msgid "react.workflows.trigger_connection_gone_option"
+msgstr "{name} — nebepasiekiamas"
+
+msgid "react.workflows.trigger_connection_none"
+msgstr "Šiame projekte nėra ryšio, kurį galėtų naudoti šis paleidiklis. Pridėkite arba pataisykite ryšį plėtinio puslapyje, tada atnaujinkite šį sąrašą."
+
+msgid "react.workflows.trigger_connections_load_failed"
+msgstr "Nepavyko įkelti projekto ryšių. Atnaujinkite sąrašą ir bandykite dar kartą."
 
 msgid "react.workflows.uses_the_one_already_here_unchanged"
 msgstr "Naudojamas jau esantis, nekeičiant:"
