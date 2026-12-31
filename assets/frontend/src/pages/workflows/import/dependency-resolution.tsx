@@ -64,7 +64,7 @@ function dependencyLabel(dependency: WorkflowImportDependency, t: I18nContextVal
     extension: t("react.workflows.import_extension_install", "extension install"),
     project_connection: t("react.workflows.import_project_connection", "project connection"),
     hook_binding: t("react.workflows.import_hook_binding", "hook connection"),
-    data_contract: t("react.workflows.import_data_contract", "data contract"),
+    data_contract: t("react.workflows.import_data_contract", "structure"),
     guardrail: t("react.workflows.import_guardrail", "guardrail"),
     guardrail_project: t("react.workflows.import_guardrail_project", "project for guardrails"),
   };

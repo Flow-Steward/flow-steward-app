@@ -251,12 +251,17 @@ export function buildGridRows(
     return items.filter((item) => item.derived_from_kind !== "field_shape").map((item) => {
       const contractId = normalizeString(item.contract_id || item.id);
       const schema = objectOrEmpty(item.schema_json || item.schema);
-      const fields = Object.keys(objectOrEmpty(schema.properties ?? objectOrEmpty(schema.items).properties));
+      const node = schema.properties ? schema : objectOrEmpty(schema.items);
+      const properties = objectOrEmpty(node.properties);
+      // The database keeps the order of `required` only, as the structure page shows it.
+      const required = Array.isArray(node.required) ? node.required.filter((name) => String(name) in properties) : [];
+      const fields = [...new Set([...required.map(String), ...Object.keys(properties)])];
       return {
         ...item,
         _entity_id: contractId,
         _fields: fields.join(", "),
         _kind_label: item.kind === "list" ? t("react.registry.structure_kind_list", "List") : "JSON",
+        _used_by: Array.isArray(item.uses) ? [...new Set(item.uses.map((use) => normalizeString(objectOrEmpty(use).display_name)))].join(", ") : "",
         _use_count: typeof item.use_count === "number" ? item.use_count : 0,
         _deletable: !isPlatformStructure(item),
         _enabled_label: item.enabled === false ? "disabled" : "enabled",

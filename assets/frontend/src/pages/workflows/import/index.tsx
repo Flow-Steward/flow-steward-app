@@ -68,7 +68,7 @@ function createdDefinitionCounts(created: Array<{ kind: string }>, t: I18nContex
   const labels: Record<string, [string, string, string, string]> = {
     agent: ["react.workflows.import_count_agent", "{count} agent", "react.workflows.import_count_agents", "{count} agents"],
     skill: ["react.workflows.import_count_skill", "{count} skill", "react.workflows.import_count_skills", "{count} skills"],
-    data_contract: ["react.workflows.import_count_data_contract", "{count} data contract", "react.workflows.import_count_data_contracts", "{count} data contracts"],
+    data_contract: ["react.workflows.import_count_data_contract", "{count} structure", "react.workflows.import_count_data_contracts", "{count} structures"],
     guardrail: ["react.workflows.import_count_guardrail", "{count} guardrail", "react.workflows.import_count_guardrails", "{count} guardrails"],
   };
   return Object.entries(labels)

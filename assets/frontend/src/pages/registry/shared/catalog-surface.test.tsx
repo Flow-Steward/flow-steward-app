@@ -436,13 +436,26 @@ describe("RegistryCatalogSurface", () => {
 
     it("lists shared structures with their fields and leaves out generated shapes", async () => {
       mockedFetchRegistryList.mockResolvedValue([
-        { contract_id: "contact", display_name: "Contact", kind: "json", projection_mode: "manual", schema_json: { properties: { email: {}, phone: {} } }, use_count: 2 },
+        { contract_id: "contact", display_name: "Contact", kind: "json", projection_mode: "manual", schema_json: { properties: { phone: {}, email: {} }, required: ["email", "phone"] }, use_count: 2 },
         { contract_id: "auto.result.v1", derived_from_kind: "field_shape", display_name: "Result", kind: "json", projection_mode: "derived" },
       ]);
       open();
       await waitFor(() => expect(screen.getByText("email, phone")).toBeInTheDocument());
       expect(screen.getByRole("columnheader", { name: "Used in" })).toBeInTheDocument();
       expect(screen.queryByText("Result")).not.toBeInTheDocument();
+    });
+
+    it("names what uses a structure instead of offering to delete it", async () => {
+      const user = userEvent.setup();
+      mockedFetchRegistryList.mockResolvedValue([
+        { contract_id: "contact", display_name: "Contact", kind: "json", projection_mode: "manual", schema_json: {}, use_count: 2, uses: [{ display_name: "Order check" }, { display_name: "Order check" }] },
+      ]);
+      open();
+      await user.click(await screen.findByRole("button", { name: "Actions for contact" }));
+      await user.click(screen.getByRole("menuitem", { name: "Delete" }));
+      const dialog = within(screen.getByRole("alertdialog"));
+      expect(dialog.getByText("Remove it from these first: Order check")).toBeInTheDocument();
+      expect(dialog.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
     });
 
     it("creates one from a pasted example and explains an example that is not JSON", async () => {

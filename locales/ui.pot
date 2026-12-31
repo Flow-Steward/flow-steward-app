@@ -29394,6 +29394,12 @@ msgstr ""
 msgid "react.registry.published_blocks_list_help"
 msgstr ""
 
+msgid "react.registry.structure_delete_in_use"
+msgstr ""
+
+msgid "react.registry.structure_delete_in_use_help"
+msgstr ""
+
 msgid "react.registry.structure_details_tab"
 msgstr ""
 
@@ -29416,6 +29422,9 @@ msgid "react.registry.structure_kind_list"
 msgstr ""
 
 msgid "react.registry.structure_load_failed"
+msgstr ""
+
+msgid "react.registry.structure_restore_note"
 msgstr ""
 
 msgid "react.registry.structure_restore_read_only"

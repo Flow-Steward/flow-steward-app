@@ -14337,10 +14337,10 @@ msgid "react.workflows.import_count_agents"
 msgstr "{count} agents"
 
 msgid "react.workflows.import_count_data_contract"
-msgstr "{count} data contract"
+msgstr "{count} structure"
 
 msgid "react.workflows.import_count_data_contracts"
-msgstr "{count} data contracts"
+msgstr "{count} structures"
 
 msgid "react.workflows.import_count_guardrail"
 msgstr "{count} guardrail"
@@ -14358,7 +14358,7 @@ msgid "react.workflows.import_created_from_file"
 msgstr "Created from the file: {items}."
 
 msgid "react.workflows.import_data_contract"
-msgstr "data contract"
+msgstr "structure"
 
 msgid "react.workflows.import_guardrail"
 msgstr "guardrail"
@@ -30333,6 +30333,12 @@ msgstr "Sent as the stored secret's value. The value never reaches the browser."
 msgid "react.registry.published_blocks_list_help"
 msgstr "Inputs and outputs of workflows and connectors that a step can call. The platform makes this list itself for the workflow builder."
 
+msgid "react.registry.structure_delete_in_use"
+msgstr "This structure is in use and cannot be deleted."
+
+msgid "react.registry.structure_delete_in_use_help"
+msgstr "Remove it from these first: {names}"
+
 msgid "react.registry.structure_details_tab"
 msgstr "Details"
 
@@ -30356,6 +30362,9 @@ msgstr "List"
 
 msgid "react.registry.structure_load_failed"
 msgstr "The structure could not be loaded"
+
+msgid "react.registry.structure_restore_note"
+msgstr "Restoring brings back the fields, name and description of this version."
 
 msgid "react.registry.structure_restore_read_only"
 msgstr "This structure is read-only."
@@ -32778,7 +32787,7 @@ msgid "react.permissions.workflows_manage"
 msgstr "Author, import, change and delete workflows, their triggers and project bindings"
 
 msgid "react.permissions.registry_manage"
-msgstr "Change agents, tools, skills, data contracts, datasets, MCP connectors and providers"
+msgstr "Change agents, tools, skills, structures, datasets, MCP connectors and providers"
 
 msgid "react.permissions.extensions_manage"
 msgstr "Install, configure, enable and remove extensions"

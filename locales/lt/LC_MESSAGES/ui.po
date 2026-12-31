@@ -14546,10 +14546,10 @@ msgid "react.workflows.import_count_agents"
 msgstr "agentų: {count}"
 
 msgid "react.workflows.import_count_data_contract"
-msgstr "{count} duomenų sutartis"
+msgstr "{count} struktūra"
 
 msgid "react.workflows.import_count_data_contracts"
-msgstr "duomenų sutarčių: {count}"
+msgstr "struktūrų: {count}"
 
 msgid "react.workflows.import_count_guardrail"
 msgstr "{count} apsaugos taisyklė"
@@ -14567,7 +14567,7 @@ msgid "react.workflows.import_created_from_file"
 msgstr "Iš failo sukurta: {items}."
 
 msgid "react.workflows.import_data_contract"
-msgstr "duomenų sutartis"
+msgstr "struktūra"
 
 msgid "react.workflows.import_guardrail"
 msgstr "apsaugos taisyklė"
@@ -30761,6 +30761,12 @@ msgstr "Siunčiama išsaugotos paslapties reikšmė. Reikšmė niekada nepasieki
 msgid "react.registry.published_blocks_list_help"
 msgstr "Darbo eigų ir jungčių, kurias gali iškviesti žingsnis, įvestys ir išvestys. Šį sąrašą platforma sudaro pati darbo eigų kūrimo įrankiui."
 
+msgid "react.registry.structure_delete_in_use"
+msgstr "Ši struktūra naudojama, todėl jos ištrinti negalima."
+
+msgid "react.registry.structure_delete_in_use_help"
+msgstr "Pirmiausia pašalinkite ją iš: {names}"
+
 msgid "react.registry.structure_details_tab"
 msgstr "Informacija"
 
@@ -30784,6 +30790,9 @@ msgstr "Sąrašas"
 
 msgid "react.registry.structure_load_failed"
 msgstr "Nepavyko įkelti struktūros"
+
+msgid "react.registry.structure_restore_note"
+msgstr "Atkuriami šios versijos laukai, pavadinimas ir aprašymas."
 
 msgid "react.registry.structure_restore_read_only"
 msgstr "Šią struktūrą galima tik peržiūrėti."
@@ -33206,7 +33215,7 @@ msgid "react.permissions.workflows_manage"
 msgstr "Kurti, importuoti, keisti ir trinti darbo eigas, jų paleidiklius ir susiejimus su projektais"
 
 msgid "react.permissions.registry_manage"
-msgstr "Keisti agentus, įrankius, įgūdžius, duomenų sutartis, duomenų rinkinius, MCP jungtis ir teikėjus"
+msgstr "Keisti agentus, įrankius, įgūdžius, struktūras, duomenų rinkinius, MCP jungtis ir teikėjus"
 
 msgid "react.permissions.extensions_manage"
 msgstr "Diegti, konfigūruoti, įjungti ir šalinti plėtinius"

@@ -239,6 +239,7 @@ export function RegistryCatalogSurface({
     () => contractQuery.data ? applyContractValidation(rows, contractQuery.data) : rows,
     [contractQuery.data, rows],
   );
+  const deleteUses = normalizeString(displayRows.find((row) => row._entity_id === deleteTarget)?._used_by);
   const showsIdentifierField = endpoint !== "/api/guardrails";
   const requiresIdentifier = ["/api/agents", "/api/tools", "/api/skills", "/api/data-contracts"].includes(endpoint);
   // Agents, tools, skills and structures: the user names the entry and the ID is prefilled from that name.
@@ -473,6 +474,8 @@ export function RegistryCatalogSurface({
       await refreshList();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : t("react.registry.failed_to_delete_entity", "Failed to delete entity."));
+      // The reason is shown on the page, under this dialog.
+      setDeleteTarget(null);
     } finally {
       setPending(null);
     }
@@ -709,7 +712,7 @@ export function RegistryCatalogSurface({
         <DsDialog
           busy={pending === "delete"}
           closeLabel={t("react.registry.close_delete_confirmation", "Close delete confirmation")}
-          description={t("react.registry.the_entry_is_removed_from_this_registry_anything_already_referencing_it_keeps_its_recorded_copy", "The entry is removed from this registry. Anything already referencing it keeps its recorded copy.")}
+          description={deleteUses ? t("react.registry.structure_delete_in_use", "This structure is in use and cannot be deleted.") : t("react.registry.the_entry_is_removed_from_this_registry_anything_already_referencing_it_keeps_its_recorded_copy", "The entry is removed from this registry. Anything already referencing it keeps its recorded copy.")}
           eyebrow={t("trash.category.registry", "Registry")}
           footer={
             <>
@@ -723,9 +726,9 @@ export function RegistryCatalogSurface({
                 type="button"
               >
                 {t("extensions.repeater.cancel", "Cancel")}</button>
-              <Button busy={pending === "delete"} busyLabel={t("react.workflows.deleting_variant_43b5894c", "Deleting…")} onClick={() => ignoreAsyncResult(confirmDeleteEntity())} type="button" variant="danger">
+              {deleteUses ? null : <Button busy={pending === "delete"} busyLabel={t("react.workflows.deleting_variant_43b5894c", "Deleting…")} onClick={() => ignoreAsyncResult(confirmDeleteEntity())} type="button" variant="danger">
                 {t("settings.model_providers.delete", "Delete")}
-              </Button>
+              </Button>}
             </>
           }
           onClose={() => {
@@ -736,7 +739,9 @@ export function RegistryCatalogSurface({
           title={t("react.registry.delete_value0", "Delete {value0}", { value0: deleteTarget || "entry" })}
           variant="confirm"
         >
-          <DsAlert tone="danger" title={t("react.registry.this_moves_value0_to_trash", "This moves {value0} to Trash.", { value0: deleteTarget || t("react.registry.display_the_entry", "the entry") })} />
+          {deleteUses
+            ? <DsAlert tone="warning" title={t("react.registry.structure_delete_in_use_help", "Remove it from these first: {names}", { names: deleteUses })} />
+            : <DsAlert tone="danger" title={t("react.registry.this_moves_value0_to_trash", "This moves {value0} to Trash.", { value0: deleteTarget || t("react.registry.display_the_entry", "the entry") })} />}
         </DsDialog>
 
         {renderWhen(effectiveReadOnly, (

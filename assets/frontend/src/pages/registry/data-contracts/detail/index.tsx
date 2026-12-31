@@ -186,6 +186,7 @@ export function RegistryDataContractsDetailPage() {
         await detailQuery.refetch();
       }}
       restoreDisabledReason={editable ? undefined : t("react.registry.structure_restore_read_only", "This structure is read-only.")}
+      restoreNote={t("react.registry.structure_restore_note", "Restoring brings back the fields, name and description of this version.")}
       rows={historyQuery.data || []}
     />
   );

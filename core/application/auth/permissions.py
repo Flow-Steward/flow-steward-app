@@ -173,7 +173,7 @@ _CATALOGUE: tuple[Permission, ...] = (
     ),
     Permission(
         "registry.manage",
-        "Change agents, tools, skills, data contracts, datasets, MCP connectors and providers",
+        "Change agents, tools, skills, structures, datasets, MCP connectors and providers",
         exact_match=True,
         token_scopes=(_ADMIN_ALL,),
     ),
