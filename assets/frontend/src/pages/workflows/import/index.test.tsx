@@ -419,7 +419,7 @@ describe("WorkflowsImportPage", () => {
     renderPage();
     fireEvent.change(screen.getByLabelText("Workflow bundle YAML"), { target: { value: "bundle" } });
     fireEvent.click(screen.getByRole("button", { name: /run preflight/i }));
-    expect(await screen.findByText(label)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(label)).toBeInTheDocument());
     expect(screen.queryByText(status)).not.toBeInTheDocument();
   });
 
