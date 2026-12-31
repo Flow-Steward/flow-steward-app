@@ -14391,7 +14391,7 @@ msgid "react.workflows.import_rename_definition"
 msgstr "Sukurti nauju ID"
 
 msgid "react.workflows.import_status_from_file"
-msgstr "sukuriama iš failo"
+msgstr "Sukuriama iš failo"
 
 msgid "react.workflows.leave_builder_stay"
 msgstr "Likti"
@@ -18317,28 +18317,28 @@ msgid "react.workflows.import_skip"
 msgstr "Praleisti neprivalomą"
 
 msgid "react.workflows.import_status_blocked"
-msgstr "blokuojama"
+msgstr "Blokuojama"
 
 msgid "react.workflows.import_status_conflict"
-msgstr "konfliktas"
+msgstr "Konfliktas"
 
 msgid "react.workflows.import_status_connection"
-msgstr "reikia projekto ryšio"
+msgstr "Reikia projekto ryšio"
 
 msgid "react.workflows.import_status_install"
-msgstr "reikia įdiegti plėtinį"
+msgstr "Reikia įdiegti plėtinį"
 
 msgid "react.workflows.import_status_mapping"
-msgstr "reikia susieti"
+msgstr "Reikia susieti"
 
 msgid "react.workflows.import_status_missing"
-msgstr "trūksta"
+msgstr "Trūksta"
 
 msgid "react.workflows.import_status_protected"
-msgstr "apsaugota nuoroda"
+msgstr "Apsaugota nuoroda"
 
 msgid "react.workflows.import_status_resolved"
-msgstr "susieta"
+msgstr "Susieta"
 
 msgid "react.workflows.import_tool"
 msgstr "įrankis"

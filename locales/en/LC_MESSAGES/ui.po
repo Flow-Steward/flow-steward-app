@@ -14183,7 +14183,7 @@ msgid "react.workflows.import_rename_definition"
 msgstr "Create under a new id"
 
 msgid "react.workflows.import_status_from_file"
-msgstr "created from file"
+msgstr "Created from file"
 
 msgid "react.workflows.leave_builder_stay"
 msgstr "Stay"
@@ -18052,28 +18052,28 @@ msgid "react.workflows.import_skip"
 msgstr "Skip optional"
 
 msgid "react.workflows.import_status_blocked"
-msgstr "blocked"
+msgstr "Blocked"
 
 msgid "react.workflows.import_status_conflict"
-msgstr "conflict"
+msgstr "Conflict"
 
 msgid "react.workflows.import_status_connection"
-msgstr "requires_project_connection"
+msgstr "Connection needed"
 
 msgid "react.workflows.import_status_install"
-msgstr "requires_extension_install"
+msgstr "Extension not installed"
 
 msgid "react.workflows.import_status_mapping"
-msgstr "requires_mapping"
+msgstr "Needs mapping"
 
 msgid "react.workflows.import_status_missing"
-msgstr "missing"
+msgstr "Missing"
 
 msgid "react.workflows.import_status_protected"
-msgstr "protected_reference"
+msgstr "Protected reference"
 
 msgid "react.workflows.import_status_resolved"
-msgstr "resolved"
+msgstr "Resolved"
 
 msgid "react.workflows.import_tool"
 msgstr "tool"

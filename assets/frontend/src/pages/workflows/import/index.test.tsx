@@ -402,6 +402,27 @@ describe("WorkflowsImportPage", () => {
     });
   });
 
+  it.each([
+    ["requires_extension_install", "Extension not installed"],
+    ["requires_project_connection", "Connection needed"],
+    ["requires_mapping", "Needs mapping"],
+    ["protected_reference", "Protected reference"],
+  ] as const)("shows the %s status in words", async (status, label) => {
+    mockedPreflightWorkflowImport.mockResolvedValue({
+      ...readyPreflight("wf_status"), ok: false, can_apply: false,
+      summary: { workflow_count: 1, reference_count: 0, dependency_count: 1, blocking_count: 1 },
+      dependencies: [{
+        dependency_key: "extension:inst-crm", dependency_type: "extension", ref: "inst-crm",
+        label: "Acme Mailer", status, blocking: true, resolution_actions: ["map_existing", "abort"],
+      }],
+    });
+    renderPage();
+    fireEvent.change(screen.getByLabelText("Workflow bundle YAML"), { target: { value: "bundle" } });
+    fireEvent.click(screen.getByRole("button", { name: /run preflight/i }));
+    expect(await screen.findByText(label)).toBeInTheDocument();
+    expect(screen.queryByText(status)).not.toBeInTheDocument();
+  });
+
   it("ignores a late options response from an obsolete preflight", async () => {
     const oldOptions = deferred<Awaited<ReturnType<typeof fetchWorkflowImportOptions>>>();
     const missing = {
@@ -921,7 +942,7 @@ describe("WorkflowsImportPage", () => {
 
     const action = await screen.findByLabelText("Resolution for writer");
     expect(action).toHaveValue("use_existing");
-    expect(screen.getByText("created from file")).toBeInTheDocument();
+    expect(screen.getByText("Created from file")).toBeInTheDocument();
     expect(screen.getByText(/Uses the one already here, unchanged/)).toBeInTheDocument();
     fireEvent.change(action, { target: { value: "rename" } });
     fireEvent.change(screen.getByLabelText("New id for writer"), { target: { value: "writer_2" } });
