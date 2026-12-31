@@ -223,6 +223,48 @@ def test_materialize_agent_step_input_mapping_synthesizes_request_for_request_on
 
 
 @pytest.mark.usefixtures("captured_output_contract")
+def test_agent_node_does_not_call_the_model_for_an_input_that_breaks_its_structure(monkeypatch):
+    from core.application.orchestration.graph.nodes import wrap_agent_as_node
+    from core.application.registry.registry_manager import RegistryManager
+
+    contract_id = "skill_io:check_order:input:order"
+    order = {"type": "object", "required": ["total"], "properties": {"total": {"type": "number"}}}
+    skill_schema = {
+        "type": "object",
+        "properties": {"order": {"type": "json", "contract_id": contract_id}},
+        "required": ["order"],
+    }
+    registry = SimpleNamespace(
+        skills=SimpleNamespace(get_skill=lambda _id: SimpleNamespace(input_schema=skill_schema)),
+        db_store=SimpleNamespace(get_data_contract={contract_id: {"schema_json": order}}.get),
+    )
+    monkeypatch.setattr(RegistryManager, "instance", lambda: registry)
+    executed = []
+    agent = SimpleNamespace(execute=executed.append)
+    manifest = SimpleNamespace(
+        agent_id="writer",
+        display_name="Writer",
+        config={},
+        timeout_minutes=0,
+        skills=["check_order"],
+    )
+    with patch.dict(
+        sys.modules, {"core.application.orchestration.agents.common": _stub_agents_common_module()}
+    ):
+        node = wrap_agent_as_node(agent, manifest)
+    step = {
+        "step_kind": "agent",
+        "skill": "check_order",
+        "input_mapping_jsonb": {"order": "state.received"},
+    }
+    update = node(_run_state([step], workflow_id="wf-1", received={"sum": 5}, agent_messages=[]))
+    message = update["agent_messages"][-1]
+    assert executed == []
+    assert message["status"] == "fail"
+    assert message["errors"] == ["Invalid input 'order': missing total"]
+
+
+@pytest.mark.usefixtures("captured_output_contract")
 def test_agent_node_rejects_unsupported_mapping_filter_before_agent_execution():
     from core.application.orchestration.graph.nodes import wrap_agent_as_node
 
