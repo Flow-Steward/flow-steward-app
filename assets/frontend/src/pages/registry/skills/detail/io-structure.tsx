@@ -3,7 +3,7 @@ import { Link } from "react-router";
 
 import { DsAlert, DsBadge } from "@/components/shared/design-system";
 import { useI18n } from "@/lib/i18n/useI18n";
-import { StructureExampleForm, StructureTable } from "@/pages/registry/shared/structure-editor";
+import { StructureExampleForm, StructureTable, type StructureDirection } from "@/pages/registry/shared/structure-editor";
 import {
   countFields,
   isStructureSet,
@@ -21,13 +21,15 @@ function sharedFieldNames(contract: DataContractOption): string {
   return draft.fields.map((field) => field.name).join(", ");
 }
 
-/** What a JSON or list output must contain: its own fields, or a shared structure. */
-export function OutputStructure({
+/** What a JSON or list field of a skill must contain: its own fields, or a shared structure. */
+export function IoStructure({
   contractOptions,
+  direction,
   item,
   onChange,
 }: Readonly<{
   contractOptions: DataContractOption[];
+  direction: StructureDirection;
   item: ContractDraftItem;
   onChange: (next: Partial<ContractDraftItem>) => void;
 }>) {
@@ -65,7 +67,7 @@ export function OutputStructure({
 
   return (
     <section
-      aria-label={t("react.registry.structure_of", "Structure of {name}", { name: item.name || t("react.registry.structure_this_output", "this output") })}
+      aria-label={t("react.registry.structure_of", "Structure of {name}", { name: item.name || (direction === "input" ? t("react.registry.structure_this_input", "this input") : t("react.registry.structure_this_output", "this output")) })}
       className="fs-surface-radius grid min-w-0 gap-3 border border-subtle bg-surface p-3 md:col-span-12"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -87,7 +89,9 @@ export function OutputStructure({
       {mode === "edit" && !isSet ? (
         <>
           <DsAlert title={t("react.registry.structure_missing_title", "The structure is not set.")} tone="warning">
-            {t("react.registry.structure_missing_help", "The model can return anything here, and missing or misnamed fields will not be noticed.")}
+            {direction === "input"
+              ? t("react.registry.structure_input_missing_help", "The skill starts with anything here, and missing or misnamed fields will not be noticed.")
+              : t("react.registry.structure_missing_help", "The model can return anything here, and missing or misnamed fields will not be noticed.")}
           </DsAlert>
           <div className="flex flex-wrap gap-2">
             {exampleButton("fs-button primary")}
@@ -100,7 +104,7 @@ export function OutputStructure({
       ) : null}
 
       {mode === "example" ? (
-        <StructureExampleForm kind={kind} onCancel={() => setMode("edit")} onCreate={setOwn} replaces={isSet} />
+        <StructureExampleForm direction={direction} kind={kind} onCancel={() => setMode("edit")} onCreate={setOwn} replaces={isSet} />
       ) : null}
 
       {mode === "pick" ? (
@@ -143,6 +147,9 @@ export function OutputStructure({
                 ) : linkedId}
                 {". "}
                 {t("react.registry.structure_shared_read_only", "It is read-only here, because other skills can use it too.")}
+                {direction === "input"
+                  ? ` ${t("react.registry.structure_input_shared_help", "It only describes this input. Make your own copy to have the input checked before the model runs.")}`
+                  : ""}
               </span>
               {linkedSchema ? (
                 <button className="fs-button" onClick={() => setOwn(draft)} type="button">
@@ -153,6 +160,7 @@ export function OutputStructure({
           ) : null}
           {isStructureSet(draft) ? (
             <StructureTable
+              direction={direction}
               draft={draft}
               kind={kind}
               onChange={linkedId ? undefined : (structure) => onChange({ contract_id: "", structure })}

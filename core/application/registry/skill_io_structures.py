@@ -111,6 +111,77 @@ def in_required_order(schema: Any) -> Any:
     return ordered
 
 
+def problem_location(problem: Any) -> str:
+    """Where a value breaks its structure: field names only, never the value itself."""
+    path = "".join(
+        f"[{part}]" if isinstance(part, int) else f".{part}" for part in problem.absolute_path
+    ).lstrip(".")
+    where = f" at '{path}'" if path else ""
+    if problem.validator == "required" and isinstance(problem.instance, dict):
+        missing = [str(key) for key in problem.validator_value if key not in problem.instance]
+        where += f": missing {', '.join(missing)}"
+    return where
+
+
+def _accepts_null(schema: Any) -> bool:
+    if not isinstance(schema, dict):
+        return False
+    declared = schema.get("type")
+    return (
+        declared == "null"
+        or (isinstance(declared, list) and "null" in declared)
+        or any(_accepts_null(variant) for variant in schema.get("anyOf") or [])
+    )
+
+
+def received_structure(schema: Any) -> Any:
+    """The structure of an input as a received value is held to it.
+
+    A model is told exactly what to return. The sender of an input is another step or
+    a system that knows nothing of this skill, so a key the structure does not name is
+    no error, and a field that may be ``null`` may also be left out.
+    """
+    if not isinstance(schema, dict):
+        return schema
+    received = dict(schema)
+    if received.get("additionalProperties") is False:
+        del received["additionalProperties"]
+    properties = received.get("properties")
+    if isinstance(properties, dict):
+        if isinstance(received.get("required"), list):
+            received["required"] = [
+                name for name in received["required"] if not _accepts_null(properties.get(name))
+            ]
+        received["properties"] = {
+            name: received_structure(value) for name, value in properties.items()
+        }
+    if isinstance(received.get("$defs"), dict):
+        received["$defs"] = {
+            name: received_structure(value) for name, value in received["$defs"].items()
+        }
+    if "items" in received:
+        received["items"] = received_structure(received["items"])
+    for key in ("anyOf", "allOf"):
+        if isinstance(received.get(key), list):
+            received[key] = [received_structure(variant) for variant in received[key]]
+    return received
+
+
+def input_value_problem(name: str, schema: Mapping[str, Any], value: Any) -> str:
+    """Why *value* does not fit the structure of input *name*, or an empty string."""
+    from jsonschema import Draft202012Validator
+    from jsonschema.exceptions import best_match
+
+    if isinstance(value, str):
+        # A text output, a form or a webhook hands JSON over as text.
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return f"Invalid input '{name}': it is not valid JSON"
+    problem = best_match(Draft202012Validator(received_structure(schema)).iter_errors(value))
+    return f"Invalid input '{name}'{problem_location(problem)}" if problem else ""
+
+
 def own_structure_reference_problem(skill_id: str, contract_id: Any) -> str:
     """Another skill's structure is private to it and cannot be linked by id."""
     reference = _text(contract_id)
@@ -239,11 +310,14 @@ __all__ = [
     "OWN_STRUCTURE_PREFIX",
     "delete_unused_own_structures",
     "in_required_order",
+    "input_value_problem",
     "is_own_structure_id",
     "keep_own_structures",
     "own_structure_id",
     "own_structure_reference_problem",
+    "problem_location",
     "public_io_rows",
+    "received_structure",
     "resolve_own_structures",
     "structure_kind",
     "structure_problem",

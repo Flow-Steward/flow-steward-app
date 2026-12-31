@@ -39,6 +39,11 @@ _STRUCTURE_RULE = (
     "it in a text output: nothing checks it, and malformed JSON is passed on."
 )
 
+_INPUT_STRUCTURE_RULE = (
+    "A json or list input with a schema is checked before the model runs, and the step fails "
+    "with the name of the wrong field. A linked contract_id only documents the input."
+)
+
 _AGENT_CREATE_RULES = [
     "agent_id is required and must match [a-z][a-z0-9_]*.",
     "A taken agent_id (also by an object the caller cannot see, or one in Trash) is "
@@ -175,6 +180,7 @@ def skill_authoring_schema() -> RegistryAuthoringSchemaView:
             "inputs": {
                 "route": "PUT /api/skills/{skill_id}/inputs (replaces the whole list)",
                 "mcp_tool": "skill_inputs_set",
+                "structure": _INPUT_STRUCTURE_RULE,
                 "item_json_schema": InputItem.model_json_schema(),
             },
             "outputs": {

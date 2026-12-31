@@ -8622,9 +8622,6 @@ msgstr ""
 msgid "react.registry.data_connections_value0"
 msgstr ""
 
-msgid "react.registry.data_contract"
-msgstr ""
-
 msgid "react.registry.dataset"
 msgstr ""
 
@@ -10167,9 +10164,6 @@ msgstr ""
 msgid "react.registry.no_data_contracts_available"
 msgstr ""
 
-msgid "react.registry.no_data_contracts_match_search"
-msgstr ""
-
 msgid "react.registry.no_dataset_connectors_are_installed"
 msgstr ""
 
@@ -10345,9 +10339,6 @@ msgid "react.registry.one_instruction_per_line_in_execution_order"
 msgstr ""
 
 msgid "react.registry.one_use_case_per_line"
-msgstr ""
-
-msgid "react.registry.only_for_json_list"
 msgstr ""
 
 msgid "react.registry.open_detail"
@@ -10839,9 +10830,6 @@ msgstr ""
 msgid "react.registry.search_connections"
 msgstr ""
 
-msgid "react.registry.search_data_contracts"
-msgstr ""
-
 msgid "react.registry.search_datasets"
 msgstr ""
 
@@ -11091,6 +11079,24 @@ msgstr ""
 msgid "react.registry.structure_field_type"
 msgstr ""
 
+msgid "react.registry.structure_input_example"
+msgstr ""
+
+msgid "react.registry.structure_input_missing_help"
+msgstr ""
+
+msgid "react.registry.structure_input_optional_help"
+msgstr ""
+
+msgid "react.registry.structure_input_preview"
+msgstr ""
+
+msgid "react.registry.structure_input_shared_help"
+msgstr ""
+
+msgid "react.registry.structure_inputs_help"
+msgstr ""
+
 msgid "react.registry.structure_item_object"
 msgstr ""
 
@@ -11106,6 +11112,9 @@ msgstr ""
 msgid "react.registry.structure_missing_title"
 msgstr ""
 
+msgid "react.registry.structure_needs_name"
+msgstr ""
+
 msgid "react.registry.structure_no_fields"
 msgstr ""
 
@@ -11118,16 +11127,7 @@ msgstr ""
 msgid "react.registry.structure_of"
 msgstr ""
 
-msgid "react.registry.structure_output_needs_name"
-msgstr ""
-
 msgid "react.registry.structure_outputs_help"
-msgstr ""
-
-msgid "react.registry.structure_outputs_unset"
-msgstr ""
-
-msgid "react.registry.structure_own"
 msgstr ""
 
 msgid "react.registry.structure_page_help"
@@ -11175,6 +11175,9 @@ msgstr ""
 msgid "react.registry.structure_shared_read_only"
 msgstr ""
 
+msgid "react.registry.structure_this_input"
+msgstr ""
+
 msgid "react.registry.structure_this_object"
 msgstr ""
 
@@ -11212,6 +11215,9 @@ msgid "react.registry.structure_type_object"
 msgstr ""
 
 msgid "react.registry.structure_type_text"
+msgstr ""
+
+msgid "react.registry.structure_unset"
 msgstr ""
 
 msgid "react.registry.structure_use_existing"
@@ -22790,9 +22796,6 @@ msgid "registry.skill_detail.io.expected_inputs"
 msgstr ""
 
 msgid "registry.skill_detail.io.expected_outputs"
-msgstr ""
-
-msgid "registry.skill_detail.io.no_contract"
 msgstr ""
 
 msgid "registry.skill_detail.io.outputs_help"

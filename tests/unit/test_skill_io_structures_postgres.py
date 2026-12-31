@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -9,6 +10,8 @@ import pytest
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
 from core.application.management import SkillCommandService
 from core.application.management.scope import normalize_scope
+from core.application.orchestration.graph.nodes import _validate_skill_input_contract
+from core.application.registry.registry_manager import RegistryManager
 from core.application.registry.skill_io_structures import own_structure_id
 from core.application.registry.step_output_contract import resolve_step_output_contract
 
@@ -90,6 +93,23 @@ def test_a_client_reads_the_fields_in_the_order_they_were_described(skills) -> N
         invoice, "outputs", [_result(_schema(*names))], scope=scope
     )
     assert list(rows[0]["schema"]["properties"]) == names
+
+
+def test_a_saved_input_structure_stops_a_step_whose_input_does_not_fit(skills, monkeypatch) -> None:
+    store, service, scope, (invoice, _rates) = skills
+    row = {"name": "order", "type": "json", "required": True, "schema": _schema("total")}
+    saved = service.set_skill_contract_items(invoice, "inputs", [row], scope=scope)
+    assert saved[0]["schema"] == _schema("total")
+    manager = SimpleNamespace(
+        db_store=store, skills=SimpleNamespace(get_skill=lambda _skill_id: None)
+    )
+    monkeypatch.setattr(RegistryManager, "instance", lambda: manager)
+
+    def check(order: dict) -> list[str]:
+        return _validate_skill_input_contract({"materialized_inputs": {"order": order}}, invoice)
+
+    assert check({"total": "10", "note": "extra"}) == []
+    assert check({"sum": "10"}) == ["Invalid input 'order': missing total"]
 
 
 def test_renaming_and_removing_a_field_moves_and_removes_its_structure(skills) -> None:

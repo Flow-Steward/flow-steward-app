@@ -53,8 +53,8 @@ export function structureForType(item: ContractDraftItem, nextType: string): Par
   };
 }
 
-/** Why the outputs cannot be saved yet, or an empty string. */
-export function outputsProblem(items: ContractDraftItem[], t: I18nContextValue["t"]): string {
+/** Why the fields cannot be saved yet, or an empty string. */
+export function structuresProblem(items: ContractDraftItem[], t: I18nContextValue["t"]): string {
   for (const item of items) {
     const kind = structureKindOf(item.type);
     const draft = kind ? itemStructure(item, kind) : null;
@@ -62,7 +62,7 @@ export function outputsProblem(items: ContractDraftItem[], t: I18nContextValue["
       continue;
     }
     if (!item.name.trim()) {
-      return t("react.registry.structure_output_needs_name", "Give every output with a structure a name.");
+      return t("react.registry.structure_needs_name", "Give every field with a structure a name.");
     }
     const problem = structureProblem(draft);
     if (problem) {
@@ -72,7 +72,7 @@ export function outputsProblem(items: ContractDraftItem[], t: I18nContextValue["
   return "";
 }
 
-export function outputsWithoutStructure(items: ContractDraftItem[]): number {
+export function itemsWithoutStructure(items: ContractDraftItem[]): number {
   return items.filter((item) => {
     const kind = structureKindOf(item.type);
     if (!kind || !item.name.trim()) {

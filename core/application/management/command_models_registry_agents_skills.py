@@ -149,11 +149,17 @@ class SkillPatch(BaseModel):
 
 _ITEM_SCHEMA_DESCRIPTION = (
     "The structure of a json or list field as JSON Schema (type 'object' or 'array'). It "
-    "belongs to this field of this skill; the model is asked for it and its answer is "
-    "checked against it. List every property in required and set additionalProperties to "
-    "false; let a value be absent with anyOf and {'type': 'null'}. Send it back unchanged to "
-    "keep it: a field sent without schema and contract_id loses its structure. When it is "
-    "set, contract_id is ignored."
+    "belongs to this field of this skill. {use} List every property in required and set "
+    "additionalProperties to false; let a value be absent with anyOf and {{'type': 'null'}}. "
+    "Send it back unchanged to keep it: a field sent without schema and contract_id loses "
+    "its structure. When it is set, contract_id is ignored."
+)
+_INPUT_SCHEMA_DESCRIPTION = _ITEM_SCHEMA_DESCRIPTION.format(
+    use="A received value that does not fit it stops the step before the model runs; extra "
+    "keys are accepted, and a value that may be null may also be left out."
+)
+_OUTPUT_SCHEMA_DESCRIPTION = _ITEM_SCHEMA_DESCRIPTION.format(
+    use="The model is asked for it and its answer is checked against it."
 )
 
 
@@ -166,7 +172,7 @@ class InputItem(BaseModel):
     required: bool = False
     contract_id: str | None = None
     schema_body: dict[str, Any] | None = Field(
-        default=None, alias="schema", description=_ITEM_SCHEMA_DESCRIPTION
+        default=None, alias="schema", description=_INPUT_SCHEMA_DESCRIPTION
     )
 
 
@@ -179,7 +185,7 @@ class OutputItem(BaseModel):
     required: bool = True
     contract_id: str | None = None
     schema_body: dict[str, Any] | None = Field(
-        default=None, alias="schema", description=_ITEM_SCHEMA_DESCRIPTION
+        default=None, alias="schema", description=_OUTPUT_SCHEMA_DESCRIPTION
     )
 
 

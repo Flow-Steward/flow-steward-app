@@ -8632,9 +8632,6 @@ msgstr "Šios darbo srities duomenų ryšiai"
 msgid "react.registry.data_connections_value0"
 msgstr "Duomenų ryšiai ({value0})"
 
-msgid "react.registry.data_contract"
-msgstr "Duomenų sutartis"
-
 msgid "react.registry.dataset"
 msgstr "Duomenų rinkinys"
 
@@ -10432,9 +10429,6 @@ msgstr "Po vieną instrukciją eilutėje, vykdymo tvarka."
 msgid "react.registry.one_use_case_per_line"
 msgstr "Po vieną naudojimo atvejį eilutėje"
 
-msgid "react.registry.only_for_json_list"
-msgstr "Tik JSON arba sąrašui"
-
 msgid "react.registry.open_detail"
 msgstr "Atverti informaciją →"
 
@@ -10965,9 +10959,6 @@ msgstr "Ieškoti katalogo laukų"
 msgid "react.registry.search_connections"
 msgstr "Ieškoti ryšių"
 
-msgid "react.registry.search_data_contracts"
-msgstr "Ieškoti duomenų sutarčių"
-
 msgid "react.registry.search_datasets"
 msgstr "Ieškoti duomenų rinkinių"
 
@@ -11230,6 +11221,24 @@ msgstr "Aprašymas modeliui"
 msgid "react.registry.structure_field_type"
 msgstr "Lauko tipas"
 
+msgid "react.registry.structure_input_example"
+msgstr "Teisingos įvesties pavyzdys"
+
+msgid "react.registry.structure_input_missing_help"
+msgstr "Įgūdis čia priims bet ką, o trūkstami ar neteisingai pavadinti laukai nebus pastebėti."
+
+msgid "react.registry.structure_input_optional_help"
+msgstr "Neprivalomas laukas gali būti null arba jo gali nebūti."
+
+msgid "react.registry.structure_input_preview"
+msgstr "Įgūdis tikisi"
+
+msgid "react.registry.structure_input_shared_help"
+msgstr "Ji tik aprašo šią įvestį. Sukurkite savo kopiją, kad įvestis būtų patikrinta prieš paleidžiant modelį."
+
+msgid "react.registry.structure_inputs_help"
+msgstr "Ko šiam įgūdžiui reikia pradėti. JSON ir sąrašams aprašykite laukus, ir įvestis bus pagal juos patikrinta prieš paleidžiant modelį."
+
 msgid "react.registry.structure_item_object"
 msgstr "Objektas su laukais"
 
@@ -11245,6 +11254,9 @@ msgstr "Modelis čia gali grąžinti bet ką, o trūkstami ar neteisingai pavadi
 msgid "react.registry.structure_missing_title"
 msgstr "Struktūra nenustatyta."
 
+msgid "react.registry.structure_needs_name"
+msgstr "Suteikite pavadinimą kiekvienam laukui su struktūra."
+
 msgid "react.registry.structure_no_fields"
 msgstr "Laukai neaprašyti."
 
@@ -11257,17 +11269,8 @@ msgstr "Neprivalomas laukas vis tiek grąžinamas, o kai reikšmės nėra, jame 
 msgid "react.registry.structure_of"
 msgstr "{name} struktūra"
 
-msgid "react.registry.structure_output_needs_name"
-msgstr "Kiekvienam rezultatui su struktūra suteikite pavadinimą."
-
 msgid "react.registry.structure_outputs_help"
 msgstr "Ką šis įgūdis turi grąžinti. JSON ir sąrašams aprašykite laukus, ir kiekvienas atsakymas bus pagal juos tikrinamas."
-
-msgid "react.registry.structure_outputs_unset"
-msgstr "Rezultatų, kurie dar be struktūros: {count}."
-
-msgid "react.registry.structure_own"
-msgstr "Sava struktūra"
 
 msgid "react.registry.structure_page_help"
 msgstr "Kas turi būti JSON arba sąrašo reikšmėje. Bendram naudojimui sukurtas struktūras galima redaguoti skirtuke „Struktūra“."
@@ -11314,6 +11317,9 @@ msgstr "Pakeitimas čia galioja kiekvienam įgūdžiui, kuris naudoja šią stru
 msgid "react.registry.structure_shared_read_only"
 msgstr "Čia ją galima tik peržiūrėti, nes ją gali naudoti ir kiti įgūdžiai."
 
+msgid "react.registry.structure_this_input"
+msgstr "ši įvestis"
+
 msgid "react.registry.structure_this_object"
 msgstr "šį objektą"
 
@@ -11352,6 +11358,9 @@ msgstr "Objektas"
 
 msgid "react.registry.structure_type_text"
 msgstr "Tekstas"
+
+msgid "react.registry.structure_unset"
+msgstr "Laukai, kurie vis dar be struktūros: {count}."
 
 msgid "react.registry.structure_use_existing"
 msgstr "Naudoti esamą struktūrą"
@@ -14305,9 +14314,6 @@ msgstr "Pasirinkite būsimą datą. Ankstyviausia leidžiama diena – rytojus."
 
 msgid "react.registry.no_catalog_fields_match_search"
 msgstr "Nė vienas katalogo laukas neatitinka paieškos."
-
-msgid "react.registry.no_data_contracts_match_search"
-msgstr "Nė viena duomenų sutartis neatitinka paieškos."
 
 msgid "react.workflows.action_invoke_connection"
 msgstr "Jungtis: {value0}"
@@ -22970,9 +22976,6 @@ msgstr "Numatytos įvestys"
 
 msgid "registry.skill_detail.io.expected_outputs"
 msgstr "Numatytos išvestys"
-
-msgid "registry.skill_detail.io.no_contract"
-msgstr "Sutarties nėra"
 
 msgid "registry.skill_detail.io.outputs_help"
 msgstr ""

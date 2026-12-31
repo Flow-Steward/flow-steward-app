@@ -65,9 +65,8 @@ it.each([
 
 it.each([
   { label: "Catalog Field", search: "Search catalog fields", expected: "Nė vienas katalogo laukas neatitinka paieškos.", english: "No catalog fields match your search." },
-  { label: "Data Contract", search: "Search data contracts", expected: "Nė viena duomenų sutartis neatitinka paieškos.", english: "No data contracts match your search." },
 ])("localizes the $label unmatched-search state without replacing custom field names", async ({ label, search, expected, english }) => {
-  const messages: Record<string, string> = { "react.registry.no_catalog_fields_match_search": "Nė vienas katalogo laukas neatitinka paieškos.", "react.registry.no_data_contracts_match_search": "Nė viena duomenų sutartis neatitinka paieškos." };
+  const messages: Record<string, string> = { "react.registry.no_catalog_fields_match_search": "Nė vienas katalogo laukas neatitinka paieškos." };
   render(<I18nContext.Provider value={{ ...fallbackContext, locale: "lt", messages, t: (key, text = "", params) => interpolate(messages[key] || text, params) }}><ContractEditorCard addLabel="Pridėti" contractOptions={[{ id: "contract-1", label: "Fixture contract" }]} emptyMessage="Tuščia" fieldOptions={[{ contractId: "contract-1", description: "Fixture description", fieldKey: "payload", label: "Fixture payload", valueType: "json" }]} items={[{ contract_id: "", description: "", name: "custom_payload", required: true, type: "json" }]} onAdd={() => undefined} onChange={() => undefined} onRemove={() => undefined} onSave={() => undefined} requiredByDefault saveLabel="Išsaugoti" saveStatus="" saving={false} title="Sutartis" /></I18nContext.Provider>);
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: label }));

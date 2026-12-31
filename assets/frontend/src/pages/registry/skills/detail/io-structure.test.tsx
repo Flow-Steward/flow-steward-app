@@ -8,7 +8,7 @@ import {
   normalizeContractDraftItems,
   normalizeDataContractOptions,
 } from "@/pages/registry/skills/detail/contract-editor";
-import { contractItemsPayload, outputsProblem, outputsWithoutStructure } from "@/pages/registry/skills/detail/contract-items";
+import { contractItemsPayload, itemsWithoutStructure, structuresProblem } from "@/pages/registry/skills/detail/contract-items";
 import { fallbackContext } from "@/lib/i18n/context";
 
 const TOTAL = {
@@ -25,13 +25,12 @@ const SHARED = normalizeDataContractOptions([
 
 const onSave = vi.fn();
 
-function Editor({ rows }: Readonly<{ rows: Array<Record<string, unknown>> }>) {
+function Editor({ of = "output", rows }: Readonly<{ of?: "input" | "output"; rows: Array<Record<string, unknown>> }>) {
   const [items, setItems] = useState(() => normalizeContractDraftItems(rows, true));
   return (
     <MemoryRouter>
       <ContractEditorCard
         addLabel="Add"
-        contractControl="structure"
         contractOptions={SHARED}
         emptyMessage="Empty"
         fieldOptions={[]}
@@ -39,12 +38,13 @@ function Editor({ rows }: Readonly<{ rows: Array<Record<string, unknown>> }>) {
         onAdd={() => undefined}
         onChange={(index, next) => setItems((current) => current.map((item, position) => (position === index ? { ...item, ...next } : item)))}
         onRemove={(index) => setItems((current) => current.filter((_, position) => position !== index))}
-        onSave={() => onSave(outputsProblem(items, fallbackContext.t) || contractItemsPayload(items), outputsWithoutStructure(items))}
+        onSave={() => onSave(structuresProblem(items, fallbackContext.t) || contractItemsPayload(items), itemsWithoutStructure(items))}
         requiredByDefault
         saveLabel="Save"
         saveStatus=""
         saving={false}
-        title="Expected Outputs"
+        structureOf={of}
+        title="Fields"
       />
     </MemoryRouter>
   );
@@ -162,5 +162,30 @@ describe("structure of a skill output", () => {
     render(<Editor rows={[RESULT]} />);
     await user.type(screen.getByLabelText("Name"), "_v2");
     expect(screen.getByLabelText("Name")).toHaveValue("result_v2");
+  });
+
+  it("describes an input in its own words and saves the same schema", async () => {
+    const user = userEvent.setup();
+    render(<Editor of="input" rows={[{ ...RESULT, name: "order" }]} />);
+    expect(screen.getByText(/The skill starts with anything here/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Paste example JSON" }));
+    await user.click(screen.getByLabelText("Example of a correct input"));
+    await user.paste('{"total": 1.5}');
+    await user.click(screen.getByRole("button", { name: "Create fields" }));
+    expect(screen.getByText("The skill expects")).toBeInTheDocument();
+    expect(screen.queryByText(/model must return|Description for the model/)).not.toBeInTheDocument();
+    await user.click(within(screen.getByRole("group", { name: "total" })).getByText("Required"));
+    expect(screen.getByText("A field that is not required may be null or left out.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(saved()).toEqual([expect.objectContaining({
+      name: "order",
+      schema: { ...TOTAL, properties: { total: { anyOf: [{ type: "number" }, { type: "null" }] } } },
+    })]);
+  });
+
+  it("says that a shared structure does not check an input", () => {
+    render(<Editor of="input" rows={[{ ...RESULT, contract_id: "contact.v1" }]} />);
+    expect(screen.getByText(/It only describes this input/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Make own copy" })).toBeInTheDocument();
   });
 });

@@ -106,7 +106,7 @@ The receipt is host provenance inside the trusted runtime, not a signature or a 
 public input/API contract. Real provider and installed-worker acceptance remains a
 separate release verification step from fake-provider transport unit coverage.
 
-## Amendment 2026-12-31: a skill describes the structure of its own output
+## Amendment 2026-12-31: a skill describes the structure of its own inputs and outputs
 
 Authors wrote the wanted JSON into skill instructions, because the only way to
 declare it was to link a data contract that could not be read or created in the
@@ -117,7 +117,15 @@ product. The model then returned malformed or incomplete JSON and nothing checke
 - It is stored as a data contract that belongs to that one field:
   `skill_io:<skill_id>:<input|output>:<field>`, `derived_from_kind = 'skill_io'`.
   The runtime already reads the contract of a skill row for native structured output
-  and for validation, so neither the runtime nor the database schema changes.
+  and for validation of the output, so the database schema does not change.
+- An input is held to its own structure before the model runs, on the value the model
+  would be given. A value that does not fit fails the step like a missing required input,
+  without a model call. JSON text is read as JSON. The sender is another step or system,
+  so keys the structure does not name are accepted, and a field that may be `null` may
+  also be left out. An optional input is checked only when it is supplied.
+- A shared contract linked to an input stays documentation, as before: installed
+  workflows may carry links that nothing ever checked. The editor says so and offers
+  an own copy.
 - Such a structure is private. Another record cannot link it, the data-contract
   routes and search do not return it, and the public projection does not put it on the
   shared catalog field. Two skills with an output `result` keep separate structures.

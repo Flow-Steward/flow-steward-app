@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from "react";
 
 import { DsCheckbox, DsSelect } from "@/components/shared/design-system";
 import { firstStringFromUnknownValue, isTruthy, stringFromUnknownValue } from "@/lib/utils/unknown-values";
+import type { StructureDirection } from "@/pages/registry/shared/structure-editor";
 import type { JsonSchema, StructureDraft } from "@/pages/registry/shared/structure-model";
 
-import { isOwnStructureId, structureForType, structureKindOf } from "./contract-items";
-import { OutputStructure } from "./output-structure";
+import { structureForType, structureKindOf } from "./contract-items";
+import { IoStructure } from "./io-structure";
 
 export type ContractDraftItem = {
   contract_id: string;
@@ -322,6 +323,17 @@ function SearchablePicker({
   );
 }
 
+function editorHelp(structureOf: StructureDirection | undefined, t: ReturnType<typeof useI18n>["t"]): string {
+  switch (structureOf) {
+    case "input":
+      return t("react.registry.structure_inputs_help", "What this skill needs to start. For JSON and lists, describe the fields, and the input is checked against them before the model runs.");
+    case "output":
+      return t("react.registry.structure_outputs_help", "What this skill must return. For JSON and lists, describe the fields, and every answer is checked against them.");
+    default:
+      return t("react.registry.link_canonical_fields_when_possible_to_keep_workflow_contracts_aligned", "Link canonical fields when possible to keep workflow contracts aligned.");
+  }
+}
+
 export function ContractEditorCard({
   addLabel,
   contractOptions,
@@ -336,7 +348,7 @@ export function ContractEditorCard({
   saveLabel,
   saveStatus,
   saving,
-  contractControl = "picker",
+  structureOf,
   title,
 }: Readonly<{
   addLabel: string;
@@ -352,11 +364,8 @@ export function ContractEditorCard({
   saveLabel: string;
   saveStatus: string;
   saving: boolean;
-  /**
-   * How a JSON or list field says what it contains: by describing the structure, by
-   * linking a data contract, or not at all (an agent's own fields store neither).
-   */
-  contractControl?: "none" | "picker" | "structure";
+  /** Whose JSON and list fields describe their structure; an agent's own fields store none. */
+  structureOf?: StructureDirection;
   title: string;
 }>) {
   const { t } = useI18n();
@@ -365,9 +374,7 @@ export function ContractEditorCard({
       <div className="fs-panel-heading">
         <div>
           <h2 className="fs-panel-title">{title}</h2>
-          <p>{contractControl === "structure"
-            ? t("react.registry.structure_outputs_help", "What this skill must return. For JSON and lists, describe the fields, and every answer is checked against them.")
-            : t("react.registry.link_canonical_fields_when_possible_to_keep_workflow_contracts_aligned", "Link canonical fields when possible to keep workflow contracts aligned.")}</p>
+          <p>{editorHelp(structureOf, t)}</p>
         </div>
         <button className="fs-button" onClick={onAdd} type="button">
           {addLabel}
@@ -421,7 +428,7 @@ export function ContractEditorCard({
                     value={catalogFieldValue}
                   />
                 </div>
-                <div className={contractControl === "picker" ? "fs-field md:col-span-4" : "fs-field md:col-span-7"}>
+                <div className="fs-field md:col-span-7">
                   <label className="fs-field-label" htmlFor={`${title}-name-${index}`}>
                     {t("settings.mcp.fields.name", "Name")}</label>
                   <input
@@ -447,30 +454,6 @@ export function ContractEditorCard({
                     value={item.type}
                   />
                 </div>
-                {contractControl === "picker" ? (
-                <div className="fs-field md:col-span-3">
-                  <span className="fs-field-label">{t("trash.type.registry_data_contract", "Data Contract")}</span>
-                  <SearchablePicker
-                    ariaLabel={t("trash.type.registry_data_contract", "Data Contract")}
-                    disabled={!structuredType}
-                    emptyLabel={structuredType ? t("registry.skill_detail.io.no_contract", "No contract") : t("react.registry.only_for_json_list", "Only for JSON/list")}
-                    emptySearchMessage={t("react.registry.no_data_contracts_match_search", "No data contracts match your search.")}
-                    onSelect={(selectedValue) => onChange(index, {
-                      contract_id: selectedValue,
-                      ...(isOwnStructureId(selectedValue) ? {} : { schema: null, structure: undefined }),
-                    })}
-                    options={[
-                      ...(isOwnStructureId(item.contract_id)
-                        ? [{ label: t("react.registry.structure_own", "Own structure"), value: item.contract_id }]
-                        : []),
-                      ...contractOptions.map((option) => ({ label: option.label, value: option.id })),
-                    ]}
-                    placeholder={t("react.registry.data_contract", "Data contract")}
-                    searchPlaceholder={t("react.registry.search_data_contracts", "Search data contracts")}
-                    value={structuredType ? item.contract_id : ""}
-                  />
-                </div>
-                ) : null}
                 <div
                   className="fs-field md:col-span-9"
                   data-testid="skill-contract-description-field"
@@ -499,9 +482,10 @@ export function ContractEditorCard({
                   >
                     {t("extensions.repeater.remove", "Remove")}</button>
                 </div>
-                {contractControl === "structure" && structuredType ? (
-                  <OutputStructure
+                {structureOf && structuredType ? (
+                  <IoStructure
                     contractOptions={contractOptions}
+                    direction={structureOf}
                     item={item}
                     onChange={(next) => onChange(index, next)}
                   />

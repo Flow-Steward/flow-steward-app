@@ -446,7 +446,6 @@ describe("RegistrySkillsDetailPage", () => {
     const catalogField = (await screen.findAllByLabelText("Catalog Field"))[0];
     const nameField = screen.getByDisplayValue("story_id");
     const typeField = screen.getAllByLabelText("Type")[0];
-    const contractField = screen.getAllByLabelText("Data Contract")[0];
     const descriptionField = screen.getAllByRole("textbox", { name: "Description" })[0];
     // Width now comes from the design system, not from a `w-full` utility:
     // `.fs-input, .fs-input-shell, .fs-select-trigger, .fs-combo-field,
@@ -457,7 +456,6 @@ describe("RegistrySkillsDetailPage", () => {
     expect(catalogField).toHaveClass("fs-combo-field");
     expect(nameField).toHaveClass("fs-input");
     expect(typeField).toHaveClass("fs-select-trigger");
-    expect(contractField).toHaveClass("fs-combo-field");
     expect(descriptionField).toHaveClass("fs-input");
     // Requiredness is still reachable by name, which is what the control owes.
     expect(screen.getAllByRole("checkbox", { name: "Req" })[0]).toBeInTheDocument();

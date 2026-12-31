@@ -23,6 +23,15 @@ import {
 
 type Translate = ReturnType<typeof useI18n>["t"];
 
+/** Whether the skill receives the value or the model returns it. */
+export type StructureDirection = "input" | "output";
+
+function descriptionText(direction: StructureDirection, t: Translate): string {
+  return direction === "input"
+    ? t("registry.workflows.simulation.description", "Description")
+    : t("react.registry.structure_field_description", "Description for the model");
+}
+
 const ROW_GRID =
   "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:grid-cols-[minmax(0,1.1fr)_152px_minmax(0,1.5fr)_64px_32px]";
 const DEPTH_INDENT_PX = 16;
@@ -63,17 +72,18 @@ function exampleProblemText(problem: ExampleProblem, t: Translate): string {
 
 type RowsProps = Readonly<{
   depth: number;
+  direction: StructureDirection;
   fields: StructureField[];
   onAddInside: (parentId: string) => void;
   onField: (id: string, change: (field: StructureField) => StructureField | null) => void;
   readOnly: boolean;
 }>;
 
-function FieldRows({ depth, fields, onAddInside, onField, readOnly }: RowsProps) {
+function FieldRows({ depth, direction, fields, onAddInside, onField, readOnly }: RowsProps) {
   const { t } = useI18n();
   const fieldLabel = t("react.registry.structure_field", "Field");
   const typeLabel = t("react.registry.structure_field_type", "Field type");
-  const descriptionLabel = t("react.registry.structure_field_description", "Description for the model");
+  const descriptionLabel = descriptionText(direction, t);
   const requiredLabel = t("react.registry.structure_required", "Required");
   const optionsLabel = t("react.registry.structure_allowed_values", "Allowed values");
   const removeLabel = t("react.registry.structure_remove_field", "Remove field");
@@ -152,7 +162,7 @@ function FieldRows({ depth, fields, onAddInside, onField, readOnly }: RowsProps)
         ) : null}
         {hasChildren(field.type) ? (
           <>
-            <FieldRows depth={depth + 1} fields={field.children} onAddInside={onAddInside} onField={onField} readOnly={readOnly} />
+            <FieldRows depth={depth + 1} direction={direction} fields={field.children} onAddInside={onAddInside} onField={onField} readOnly={readOnly} />
             {readOnly ? null : (
               <div style={{ paddingInlineStart: (depth + 1) * DEPTH_INDENT_PX }}>
                 <button className="fs-button ghost sm" onClick={() => onAddInside(field.id)} type="button">
@@ -170,13 +180,15 @@ function FieldRows({ depth, fields, onAddInside, onField, readOnly }: RowsProps)
   });
 }
 
-/** The fields of a JSON or list value, next to what the model has to return. */
+/** The fields of a JSON or list value, next to what the whole value looks like. */
 export function StructureTable({
+  direction = "output",
   draft,
   kind,
   onChange,
   readOnly = false,
 }: Readonly<{
+  direction?: StructureDirection;
   draft: StructureDraft;
   kind: StructureKind;
   onChange?: (draft: StructureDraft) => void;
@@ -226,12 +238,13 @@ export function StructureTable({
             <div aria-hidden="true" className={`${ROW_GRID} fs-field-helper hidden md:grid`}>
               <span>{t("react.registry.structure_field", "Field")}</span>
               <span>{t("trash.columns.type", "Type")}</span>
-              <span>{t("react.registry.structure_field_description", "Description for the model")}</span>
+              <span>{descriptionText(direction, t)}</span>
               <span>{t("react.registry.structure_required", "Required")}</span>
               <span />
             </div>
             <FieldRows
               depth={0}
+              direction={direction}
               fields={draft.fields}
               onAddInside={(parentId) => change({
                 fields: updateField(draft.fields, parentId, (field) => ({
@@ -252,10 +265,12 @@ export function StructureTable({
             )}
             {nullable ? (
               <p className="fs-field-helper">
-                {t("react.registry.structure_nullable_help", "A field that is not required is still returned, with null when there is no value.")}
+                {direction === "input"
+                  ? t("react.registry.structure_input_optional_help", "A field that is not required may be null or left out.")
+                  : t("react.registry.structure_nullable_help", "A field that is not required is still returned, with null when there is no value.")}
               </p>
             ) : null}
-            {nullable > MAX_NULLABLE_FIELDS ? (
+            {direction === "output" && nullable > MAX_NULLABLE_FIELDS ? (
               <DsAlert title={t("react.registry.structure_too_many_nullable", "Too many fields that are not required")} tone="warning">
                 {t("react.registry.structure_too_many_nullable_help", "Claude models accept at most {limit}. This structure has {count}.", { count: nullable, limit: MAX_NULLABLE_FIELDS })}
               </DsAlert>
@@ -264,20 +279,26 @@ export function StructureTable({
         ) : null}
       </div>
       <div className="grid min-w-0 gap-2">
-        <span className="fs-field-helper">{t("react.registry.structure_preview", "The model must return")}</span>
+        <span className="fs-field-helper">
+          {direction === "input"
+            ? t("react.registry.structure_input_preview", "The skill expects")
+            : t("react.registry.structure_preview", "The model must return")}
+        </span>
         <pre className="fs-log-output">{structurePreview(draft, kind)}</pre>
       </div>
     </div>
   );
 }
 
-/** Builds the fields from a pasted example of a correct answer. */
+/** Builds the fields from a pasted example of a correct value. */
 export function StructureExampleForm({
+  direction = "output",
   kind,
   onCancel,
   onCreate,
   replaces,
 }: Readonly<{
+  direction?: StructureDirection;
   kind: StructureKind;
   onCancel: () => void;
   onCreate: (draft: StructureDraft) => void;
@@ -292,7 +313,9 @@ export function StructureExampleForm({
     <div className="grid gap-3">
       <div className="fs-field">
         <label className="fs-field-label" htmlFor={id}>
-          {t("react.registry.structure_example", "Example of a correct answer")}
+          {direction === "input"
+            ? t("react.registry.structure_input_example", "Example of a correct input")
+            : t("react.registry.structure_example", "Example of a correct answer")}
         </label>
         <textarea
           aria-describedby={`${id}-help`}

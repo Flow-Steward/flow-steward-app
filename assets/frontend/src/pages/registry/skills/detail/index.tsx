@@ -39,7 +39,7 @@ import {
   normalizeContractDraftItems,
   normalizeDataContractOptions,
 } from "./contract-editor";
-import { contractItemsPayload, outputsProblem, outputsWithoutStructure } from "./contract-items";
+import { contractItemsPayload, itemsWithoutStructure, structuresProblem } from "./contract-items";
 import { firstStringFromUnknownValue, isTruthy } from "@/lib/utils/unknown-values";
 import { ignoreAsyncResult } from "@/lib/utils/async";
 
@@ -268,7 +268,7 @@ export function RegistrySkillsDetailPage() {
     }
 
     const drafts = kind === "inputs" ? inputDrafts : outputDrafts;
-    const problem = kind === "outputs" ? outputsProblem(drafts, t) : "";
+    const problem = structuresProblem(drafts, t);
     if (problem) {
       setContractStatus(problem);
       return;
@@ -286,10 +286,10 @@ export function RegistrySkillsDetailPage() {
         historyQuery.refetch(),
         contractQuery.refetch(),
       ]);
-      const unset = kind === "outputs" ? outputsWithoutStructure(drafts) : 0;
+      const unset = itemsWithoutStructure(drafts);
       // The card colours a status by its first word, so "Saved." stays literal.
       setContractStatus(unset
-        ? `Saved. ${t("react.registry.structure_outputs_unset", "Outputs still without a structure: {count}.", { count: unset })}`
+        ? `Saved. ${t("react.registry.structure_unset", "Fields still without a structure: {count}.", { count: unset })}`
         : "Saved.");
     } catch (error) {
       const message = error instanceof Error ? error.message : kind === "inputs"
@@ -498,6 +498,7 @@ export function RegistrySkillsDetailPage() {
     <>
       <ContractEditorCard
         addLabel={t("react.registry.display_add_input", "+ Add Input")}
+        structureOf="input"
         contractOptions={dataContractOptions}
         emptyMessage={t("react.registry.no_expected_inputs_defined_yet", "No expected inputs defined yet.")}
         fieldOptions={fieldOptions}
@@ -528,7 +529,7 @@ export function RegistrySkillsDetailPage() {
       />
       <ContractEditorCard
         addLabel={t("react.registry.display_add_output", "+ Add Output")}
-        contractControl="structure"
+        structureOf="output"
         contractOptions={dataContractOptions}
         emptyMessage={t("react.registry.no_expected_outputs_defined_yet", "No expected outputs defined yet.")}
         fieldOptions={fieldOptions}

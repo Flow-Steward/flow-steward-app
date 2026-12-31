@@ -23,6 +23,10 @@ from core.application.orchestration.state_paths import (
     resolve_state_path_with_workflow_data,
 )
 from core.application.orchestration.step_templating import set_state_path
+from core.application.registry.skill_io_structures import (
+    input_value_problem,
+    is_own_structure_id,
+)
 from core.infrastructure.security.prompt_safety import is_sensitive_name
 
 _TOKEN_LITERAL = "literal:"
@@ -740,8 +744,26 @@ def apply_step_output_mapping(
     }
 
 
+def _input_structure_problem(name: str, contract_id: str, value: Any) -> str:
+    """Hold an input to the structure the skill describes for it."""
+    from core.application.registry.registry_manager import RegistryManager
+
+    try:
+        contract = RegistryManager.instance().db_store.get_data_contract(contract_id)
+        schema = contract.get("schema_json") if isinstance(contract, dict) else None
+        if isinstance(schema, dict):
+            return input_value_problem(name, schema, value)
+    except Exception:
+        logger.warning("Could not check the structure of input '%s'", name, exc_info=True)
+    return f"The structure of input '{name}' is unavailable"
+
+
 def _validate_skill_input_contract(state: OrchestratorState, skill: str) -> list[str]:
-    """Validate required skill inputs before running the agent."""
+    """Validate the skill's inputs before running the agent.
+
+    A required input must be there. An input whose structure the skill describes
+    itself must also fit it. A linked shared contract only documents an input.
+    """
     schema, schema_error = _load_skill_schema(skill, "input_schema")
     if schema_error:
         return [schema_error]
@@ -753,12 +775,25 @@ def _validate_skill_input_contract(state: OrchestratorState, skill: str) -> list
     from core.application.orchestration.agent_messages import get_state_messages
 
     messages = get_state_messages(state)
-    missing: list[str] = []
+    supplied = state.get("materialized_inputs")
+    supplied = supplied if isinstance(supplied, dict) else {}
+    errors: list[str] = []
+    values: dict[str, Any] = {}
     for field in required:
         value = _resolve_required_input(field, state, messages)
-        if not _has_value(value):
-            missing.append(field)
-    return [f"Missing required input '{field}'" for field in missing]
+        if _has_value(value):
+            values[field] = value
+        else:
+            errors.append(f"Missing required input '{field}'")
+    for name, prop in (schema.get("properties") or {}).items():
+        contract_id = prop.get("contract_id") if isinstance(prop, dict) else None
+        if not is_own_structure_id(contract_id):
+            continue
+        # What the model is given comes first; an optional input is checked only then.
+        value = supplied.get(name) if _has_value(supplied.get(name)) else values.get(name)
+        if _has_value(value) and (problem := _input_structure_problem(name, contract_id, value)):
+            errors.append(problem)
+    return errors
 
 
 def _validate_skill_output_contract(skill: str, artifacts: Any) -> list[str]:

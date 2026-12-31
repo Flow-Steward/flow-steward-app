@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from core.application.orchestration.agents.common_runtime_structured_utils import (
     _prepare_openai_json_schema,
 )
+from core.application.orchestration.graph import nodes, nodes_contracts
 from core.application.orchestration.models import build_phase_result_json_schema
 from core.application.registry.contract_item_validation import validate_contract_items
 from core.application.registry.contract_validation import validate_skill_readiness
+from core.application.registry.registry_manager import RegistryManager
 from core.application.registry.skill_io_structures import (
+    input_value_problem,
     keep_own_structures,
     own_structure_id,
     public_io_rows,
@@ -248,3 +253,87 @@ def test_the_model_is_asked_for_the_fields_in_the_authors_order():
     asked = build_phase_result_json_schema([row])["properties"]["artifacts"]["properties"]["result"]
     assert list(asked["properties"]) == ["reason", "lines", "ok"]
     assert list(asked["properties"]["lines"]["items"]["properties"]) == ["name", "id"]
+
+
+@pytest.mark.parametrize(
+    ("value", "problem"),
+    [
+        ({"total": 1, "supplier": {"name": "ACME", "vat": None}}, ""),
+        # The sender knows nothing of this skill: more keys, or no key for "no value".
+        ({"total": 1, "currency": "EUR", "supplier": {"name": "ACME", "id": 7}}, ""),
+        ('{"total": 1, "supplier": {"name": "ACME"}}', ""),
+        ({"supplier": {"name": "ACME"}}, "Invalid input 'order': missing total"),
+        (
+            {"total": 1, "supplier": {"vat": "SECRET"}},
+            "Invalid input 'order' at 'supplier': missing name",
+        ),
+        ({"total": "SECRET", "supplier": {"name": "A"}}, "Invalid input 'order' at 'total'"),
+        ([{"total": 1}], "Invalid input 'order'"),
+        ('{"total": 1', "Invalid input 'order': it is not valid JSON"),
+    ],
+)
+def test_a_received_value_is_held_to_the_input_structure(value, problem):
+    assert input_value_problem("order", INVOICE, value) == problem
+
+
+def test_every_item_of_a_received_list_is_checked():
+    schema = {"type": "array", "items": INVOICE}
+    good = {"total": 1, "supplier": {"name": "ACME"}}
+    assert input_value_problem("orders", schema, [good, good]) == ""
+    assert input_value_problem("orders", schema, [good, {**good, "total": None}]) == (
+        "Invalid input 'orders' at '[1].total'"
+    )
+
+
+OWN_INPUT = own_structure_id("invoice", "input", "order")
+
+
+@pytest.fixture
+def check_inputs(monkeypatch):
+    """Run the check the graph runs before the agent, for one input ``order``."""
+    contracts = {OWN_INPUT: {"schema_json": INVOICE}, "shared.v1": {"schema_json": INVOICE}}
+    manager = SimpleNamespace(db_store=SimpleNamespace(get_data_contract=contracts.get))
+    monkeypatch.setattr(RegistryManager, "instance", lambda: manager)
+
+    def check(state, *, contract_id=OWN_INPUT, required=True):
+        prop = {"type": "json", "contract_id": contract_id}
+        schema = {
+            "type": "object",
+            "properties": {"order": prop},
+            "required": ["order"] if required else [],
+        }
+        monkeypatch.setattr(nodes, "_load_skill_schema", lambda _skill, _kind: (schema, None))
+        monkeypatch.setattr(nodes_contracts, "_load_skill_schema", nodes._load_skill_schema)
+        return nodes._validate_skill_input_contract(state, "invoice")
+
+    return check
+
+
+def test_the_step_input_is_checked_before_the_model_runs(check_inputs):
+    good = {"total": 1, "supplier": {"name": "ACME"}}
+    assert check_inputs({"materialized_inputs": {"order": good}}) == []
+    assert check_inputs({"materialized_inputs": {"order": {"total": 1}}}) == [
+        "Invalid input 'order': missing supplier"
+    ]
+    assert check_inputs({"materialized_inputs": {}}) == ["Missing required input 'order'"]
+
+
+def test_an_optional_input_is_checked_only_when_the_step_supplies_it(check_inputs):
+    older = {"agent_messages": [{"artifacts": {"order": {"unrelated": True}}}]}
+    assert check_inputs(older, required=False) == []
+    supplied = {**older, "materialized_inputs": {"order": {"total": 1}}}
+    assert check_inputs(supplied, required=False) == ["Invalid input 'order': missing supplier"]
+
+
+def test_a_shared_contract_only_documents_an_input(check_inputs):
+    """Installed workflows carry links that nothing ever checked; they keep running."""
+    state = {"materialized_inputs": {"order": {"anything": 1}}}
+    assert check_inputs(state, contract_id="shared.v1") == []
+
+
+def test_an_input_whose_structure_cannot_be_read_does_not_reach_the_model(check_inputs):
+    state = {"materialized_inputs": {"order": {"total": 1}}}
+    gone = own_structure_id("invoice", "input", "gone")
+    assert check_inputs(state, contract_id=gone) == [
+        "The structure of input 'order' is unavailable"
+    ]

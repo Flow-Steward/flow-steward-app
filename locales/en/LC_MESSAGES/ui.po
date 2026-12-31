@@ -8493,9 +8493,6 @@ msgstr "Data connections in this workspace"
 msgid "react.registry.data_connections_value0"
 msgstr "Data connections ({value0})"
 
-msgid "react.registry.data_contract"
-msgstr "Data contract"
-
 msgid "react.registry.dataset"
 msgstr "Dataset"
 
@@ -10271,9 +10268,6 @@ msgstr "One instruction per line, in execution order."
 msgid "react.registry.one_use_case_per_line"
 msgstr "One use case per line"
 
-msgid "react.registry.only_for_json_list"
-msgstr "Only for JSON/list"
-
 msgid "react.registry.open_detail"
 msgstr "Open detail →"
 
@@ -10800,9 +10794,6 @@ msgstr "Search catalog fields"
 msgid "react.registry.search_connections"
 msgstr "Search connections"
 
-msgid "react.registry.search_data_contracts"
-msgstr "Search data contracts"
-
 msgid "react.registry.search_datasets"
 msgstr "Search datasets"
 
@@ -11061,6 +11052,24 @@ msgstr "Description for the model"
 msgid "react.registry.structure_field_type"
 msgstr "Field type"
 
+msgid "react.registry.structure_input_example"
+msgstr "Example of a correct input"
+
+msgid "react.registry.structure_input_missing_help"
+msgstr "The skill starts with anything here, and missing or misnamed fields will not be noticed."
+
+msgid "react.registry.structure_input_optional_help"
+msgstr "A field that is not required may be null or left out."
+
+msgid "react.registry.structure_input_preview"
+msgstr "The skill expects"
+
+msgid "react.registry.structure_input_shared_help"
+msgstr "It only describes this input. Make your own copy to have the input checked before the model runs."
+
+msgid "react.registry.structure_inputs_help"
+msgstr "What this skill needs to start. For JSON and lists, describe the fields, and the input is checked against them before the model runs."
+
 msgid "react.registry.structure_item_object"
 msgstr "Object with fields"
 
@@ -11076,6 +11085,9 @@ msgstr "The model can return anything here, and missing or misnamed fields will 
 msgid "react.registry.structure_missing_title"
 msgstr "The structure is not set."
 
+msgid "react.registry.structure_needs_name"
+msgstr "Give every field with a structure a name."
+
 msgid "react.registry.structure_no_fields"
 msgstr "No fields are described."
 
@@ -11088,17 +11100,8 @@ msgstr "A field that is not required is still returned, with null when there is 
 msgid "react.registry.structure_of"
 msgstr "Structure of {name}"
 
-msgid "react.registry.structure_output_needs_name"
-msgstr "Give every output with a structure a name."
-
 msgid "react.registry.structure_outputs_help"
 msgstr "What this skill must return. For JSON and lists, describe the fields, and every answer is checked against them."
-
-msgid "react.registry.structure_outputs_unset"
-msgstr "Outputs still without a structure: {count}."
-
-msgid "react.registry.structure_own"
-msgstr "Own structure"
 
 msgid "react.registry.structure_page_help"
 msgstr "What a JSON or list value must contain. Structures made for shared use can be edited on the Structure tab."
@@ -11145,6 +11148,9 @@ msgstr "A change here applies to every skill that uses this structure."
 msgid "react.registry.structure_shared_read_only"
 msgstr "It is read-only here, because other skills can use it too."
 
+msgid "react.registry.structure_this_input"
+msgstr "this input"
+
 msgid "react.registry.structure_this_object"
 msgstr "this object"
 
@@ -11183,6 +11189,9 @@ msgstr "Object"
 
 msgid "react.registry.structure_type_text"
 msgstr "Text"
+
+msgid "react.registry.structure_unset"
+msgstr "Fields still without a structure: {count}."
 
 msgid "react.registry.structure_use_existing"
 msgstr "Use existing structure"
@@ -14098,9 +14107,6 @@ msgstr "Must be a future date. The earliest allowed day is tomorrow."
 
 msgid "react.registry.no_catalog_fields_match_search"
 msgstr "No catalog fields match your search."
-
-msgid "react.registry.no_data_contracts_match_search"
-msgstr "No data contracts match your search."
 
 msgid "react.workflows.action_invoke_connection"
 msgstr "Connection: {value0}"
@@ -22641,9 +22647,6 @@ msgstr "Expected Inputs"
 
 msgid "registry.skill_detail.io.expected_outputs"
 msgstr "Expected Outputs"
-
-msgid "registry.skill_detail.io.no_contract"
-msgstr "No contract"
 
 msgid "registry.skill_detail.io.outputs_help"
 msgstr ""

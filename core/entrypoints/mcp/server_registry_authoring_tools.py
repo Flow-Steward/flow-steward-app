@@ -206,7 +206,10 @@ def skill_inputs_set(skill_id: str, inputs: list[dict[str, Any]]) -> McpToolResu
     """Replace the skill's whole expected input list.
 
     Items: name, type, description, required, and for a json or list input an
-    optional ``schema`` with its structure (JSON Schema).
+    optional ``schema`` with its structure (JSON Schema). A received value that does
+    not fit it stops the step before the model runs; a linked ``contract_id`` only
+    documents the input. An item sent without its ``schema`` or ``contract_id`` loses
+    the structure it had.
 
     Invalid items are refused with their issues and nothing changes. Agents using
     the skill pick the new contract up. Returns the saved list.
