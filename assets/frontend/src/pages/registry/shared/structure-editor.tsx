@@ -83,22 +83,23 @@ function FieldRows({ depth, fields, onAddInside, onField, readOnly }: RowsProps)
       <fieldset aria-label={field.name || fieldLabel} className="m-0 grid min-w-0 gap-2 border-0 p-0" key={field.id}>
         <div
           className={`${ROW_GRID} border-b border-subtle pb-2 md:border-b-0 md:pb-0`}
-          style={depth ? { paddingInlineStart: depth * DEPTH_INDENT_PX } : undefined}
         >
-          <input
-            aria-label={fieldLabel}
-            className="fs-input"
-            disabled={readOnly}
-            onChange={(event) => patch({ name: event.target.value })}
-            placeholder="field_name"
-            spellCheck={false}
-            type="text"
-            value={field.name}
-          />
+          <div className="min-w-0" style={depth ? { paddingInlineStart: depth * DEPTH_INDENT_PX } : undefined}>
+            <input
+              aria-label={fieldLabel}
+              className="fs-input"
+              disabled={readOnly}
+              onChange={(event) => patch({ name: event.target.value })}
+              placeholder="field_name"
+              spellCheck={false}
+              type="text"
+              value={field.name}
+            />
+          </div>
           {readOnly ? <span className="md:hidden" /> : (
             <button
               aria-label={removeLabel}
-              className="fs-icon-button md:order-last"
+              className="fs-icon-button justify-self-end md:order-last"
               onClick={() => onField(field.id, () => null)}
               title={removeLabel}
               type="button"
@@ -116,7 +117,7 @@ function FieldRows({ depth, fields, onAddInside, onField, readOnly }: RowsProps)
             options={STRUCTURE_FIELD_TYPES.map((type) => ({ label: fieldTypeLabel(type, t), value: type }))}
             value={field.type}
           />
-          <div className="md:order-1 md:justify-self-center">
+          <div className="md:order-1 md:justify-self-center [&_.fs-checkbox-label]:!items-center [&_.fs-checkbox-mark]:!mt-0">
             <DsCheckbox checked={field.required} disabled={readOnly} onChange={(required) => patch({ required })}>
               <span className="md:sr-only">{requiredLabel}</span>
             </DsCheckbox>

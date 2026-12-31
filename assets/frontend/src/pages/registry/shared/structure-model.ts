@@ -135,11 +135,16 @@ function objectFields(node: JsonSchema): StructureField[] | null {
   ) {
     return null;
   }
-  const required = Array.isArray(node.required) ? node.required : [];
+  // The database keeps the order of `required`, not of `properties`. A key that
+  // may be left out altogether is not in it and has no row to say so.
+  const names = [...new Set(Array.isArray(node.required) ? node.required : [])];
+  if (names.length !== Object.keys(node.properties).length) {
+    return null;
+  }
   const fields: StructureField[] = [];
-  for (const [name, property] of Object.entries(node.properties)) {
-    // A key that may be left out altogether has no row to say so.
-    const field = isRecord(property) && required.includes(name) ? fieldFromSchema(name, property) : null;
+  for (const name of names) {
+    const property = typeof name === "string" ? node.properties[name] : undefined;
+    const field = typeof name === "string" && isRecord(property) ? fieldFromSchema(name, property) : null;
     if (!field) {
       return null;
     }

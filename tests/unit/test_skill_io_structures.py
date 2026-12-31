@@ -7,6 +7,7 @@ import pytest
 from core.application.orchestration.agents.common_runtime_structured_utils import (
     _prepare_openai_json_schema,
 )
+from core.application.orchestration.models import build_phase_result_json_schema
 from core.application.registry.contract_item_validation import validate_contract_items
 from core.application.registry.contract_validation import validate_skill_readiness
 from core.application.registry.skill_io_structures import (
@@ -233,3 +234,17 @@ def test_openai_schema_keeps_fields_named_like_schema_keywords():
     assert prepared["properties"] == schema["properties"]
     assert prepared["required"] == list(names)
     assert prepared["additionalProperties"] is False
+
+
+def test_the_model_is_asked_for_the_fields_in_the_authors_order():
+    """The database returns an object's keys in its own order, at every depth."""
+    line = {"type": "object", "required": ["name", "id"], "properties": {"id": {}, "name": {}}}
+    stored = {
+        "type": "object",
+        "required": ["reason", "lines", "ok"],
+        "properties": {"ok": {}, "lines": {"type": "array", "items": line}, "reason": {}},
+    }
+    row = {"name": "result", "type": "json", "contract_schema": stored}
+    asked = build_phase_result_json_schema([row])["properties"]["artifacts"]["properties"]["result"]
+    assert list(asked["properties"]) == ["reason", "lines", "ok"]
+    assert list(asked["properties"]["lines"]["items"]["properties"]) == ["name", "id"]

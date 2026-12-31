@@ -83,6 +83,15 @@ def test_same_named_outputs_keep_their_own_structures_through_the_projection(ski
     assert not str(field["data_contract_id"] or "").startswith("skill_io:")
 
 
+def test_a_client_reads_the_fields_in_the_order_they_were_described(skills) -> None:
+    _store, service, scope, (invoice, _rates) = skills
+    names = ["status", "invoice_no", "id"]
+    rows = service.set_skill_contract_items(
+        invoice, "outputs", [_result(_schema(*names))], scope=scope
+    )
+    assert list(rows[0]["schema"]["properties"]) == names
+
+
 def test_renaming_and_removing_a_field_moves_and_removes_its_structure(skills) -> None:
     store, service, scope, (invoice, _rates) = skills
     rows = service.set_skill_contract_items(

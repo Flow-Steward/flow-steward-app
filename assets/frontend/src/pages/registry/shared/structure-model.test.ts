@@ -78,6 +78,16 @@ describe("structure model", () => {
     expect(structureToSchema(edited(draft), "list")).toEqual(schema);
   });
 
+  it("shows the fields in the order of required, which the database keeps", () => {
+    const schema = {
+      additionalProperties: false,
+      properties: { id: { type: "string" }, total: { type: "number" }, status: { type: "string" } },
+      required: ["status", "total", "id"],
+      type: "object",
+    };
+    expect(structureFromSchema(schema, "json").fields.map((field) => field.name)).toEqual(["status", "total", "id"]);
+  });
+
   it("wraps the fields of a list item in an array", () => {
     const draft = { ...emptyStructure(), fields: [newStructureField({ name: "sum", type: "number" })] };
     const schema = structureToSchema(draft, "list");

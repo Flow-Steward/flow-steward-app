@@ -83,6 +83,34 @@ def structure_problem(field_type: Any, schema: Any) -> str:
     return ""
 
 
+def in_required_order(schema: Any) -> Any:
+    """The schema with the properties of every object in the order of its ``required``.
+
+    The database does not keep the order of keys, but it keeps the order of a list.
+    Providers answer in the order of the properties, so the author's order matters.
+    """
+    if not isinstance(schema, dict):
+        return schema
+    ordered = dict(schema)
+    properties = ordered.get("properties")
+    if isinstance(properties, dict):
+        required = ordered.get("required")
+        first = [
+            name
+            for name in (required if isinstance(required, list) else [])
+            if isinstance(name, str) and name in properties
+        ]
+        ordered["properties"] = {
+            name: in_required_order(properties[name])
+            for name in dict.fromkeys([*first, *properties])
+        }
+    if "items" in ordered:
+        ordered["items"] = in_required_order(ordered["items"])
+    if isinstance(ordered.get("anyOf"), list):
+        ordered["anyOf"] = [in_required_order(variant) for variant in ordered["anyOf"]]
+    return ordered
+
+
 def own_structure_reference_problem(skill_id: str, contract_id: Any) -> str:
     """Another skill's structure is private to it and cannot be linked by id."""
     reference = _text(contract_id)
@@ -200,7 +228,7 @@ def public_io_rows(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
     for source in rows:
         row = dict(source)
         if is_own_structure_id(row.get("contract_id")) and row.get("contract_schema"):
-            row["schema"] = row["contract_schema"]
+            row["schema"] = in_required_order(row["contract_schema"])
         public.append(row)
     return public
 
@@ -210,6 +238,7 @@ __all__ = [
     "OWN_STRUCTURE_KIND",
     "OWN_STRUCTURE_PREFIX",
     "delete_unused_own_structures",
+    "in_required_order",
     "is_own_structure_id",
     "keep_own_structures",
     "own_structure_id",
