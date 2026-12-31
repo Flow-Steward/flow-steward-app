@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import type { ReactElement } from "react";
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -205,6 +205,31 @@ describe("RegistryDetailSurface", () => {
     await user.click(screen.getAllByRole("button", { name: "Delete" }).at(-1)!);
 
     expect(mockedDeleteRegistryEntity).toHaveBeenCalledWith("/api/registry/agents", "writer");
+  });
+
+  it("keeps the delete dialog open with the reason a delete was refused", async () => {
+    const user = userEvent.setup();
+    mockedFetchRegistryDetail.mockResolvedValueOnce({ skill_id: "document_check", display_name: "Document check", enabled: true });
+    mockedFetchChangelogHistory.mockResolvedValueOnce([]);
+    mockedDeleteRegistryEntity.mockRejectedValueOnce(new Error("Skill is in use."));
+
+    renderWithRoute(
+      "/registry/skills/document_check",
+      "/registry/skills/:skillId",
+      createElement(RegistryDetailSurface, {
+        endpoint: "/api/skills",
+        idKey: "skill_id",
+        idParam: "skillId",
+        listPath: "/registry/skills",
+        title: "Skills",
+      }),
+    );
+
+    await waitFor(() => expect(screen.getByText("Document check")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await user.click(screen.getAllByRole("button", { name: "Delete" }).at(-1)!);
+
+    await waitFor(() => expect(within(screen.getByRole("dialog")).getByRole("alert")).toHaveTextContent("Skill is in use."));
   });
 
   it("uses the MCP tool impact plan from the detail page", async () => {

@@ -656,11 +656,18 @@ class RegistryDBStoreSkillsMixin:
 
                        UNION
 
+                       -- A block left behind by a deleted agent holds nothing,
+                       -- and no product surface could clear it.
                        SELECT 'published_block'::text AS dependency_kind,
                               block_key::text AS dependency_id
-                       FROM registry_published_block_contracts
+                       FROM registry_published_block_contracts blocks
                        WHERE source_kind = 'agent'
                          AND split_part(source_ref, '::', 2) = %s
+                         AND EXISTS (
+                             SELECT 1
+                             FROM registry_agents owner
+                             WHERE owner.agent_id = split_part(blocks.source_ref, '::', 1)
+                         )
                    ) dependencies
                    ORDER BY dependency_kind, dependency_id
                    LIMIT %s""",

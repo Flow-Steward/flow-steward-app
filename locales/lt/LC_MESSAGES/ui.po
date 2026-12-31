@@ -8722,6 +8722,9 @@ msgstr ""
 "Apibrėžkite pakartotinai naudojamus duomenų šaltinius iš plėtinių teikiamų "
 "duomenų rinkinių jungčių ir susiekite juos su projektais."
 
+msgid "react.registry.delete_blocked_by_dependents"
+msgstr "{name} negalima ištrinti, nes jį vis dar naudoja: {dependents}. Pirmiausia pašalinkite jį ten. Šiukšlinėje esantis agentas skaičiuojamas, kol nėra ištrintas visam laikui."
+
 msgid "react.registry.delete_connection"
 msgstr "Ištrinti ryšį"
 
@@ -8745,6 +8748,9 @@ msgstr "Ištrinti MCP jungtį"
 msgid "react.registry.delete_saved_query_value0"
 msgstr "Ištrinti išsaugotą užklausą „{value0}“"
 
+msgid "react.registry.delete_skill_description"
+msgstr "Įgūdis pašalinamas iš šio registro. Įgūdžio, kurį vis dar naudoja agentas arba darbo eigos žingsnis, ištrinti negalima."
+
 msgid "react.registry.delete_value0"
 msgstr "Ištrinti {value0}"
 
@@ -8753,6 +8759,15 @@ msgstr "Trinama…"
 
 msgid "react.registry.delivery"
 msgstr "pristatymas"
+
+msgid "react.registry.dependent_agent"
+msgstr "agentas {id}"
+
+msgid "react.registry.dependent_published_block"
+msgstr "paskelbtas blokas {id}"
+
+msgid "react.registry.dependent_workflow_step"
+msgstr "darbo eigos žingsnis {id}"
 
 msgid "react.registry.derived"
 msgstr "išvestinis"

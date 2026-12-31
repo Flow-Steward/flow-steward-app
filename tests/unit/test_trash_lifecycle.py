@@ -3061,6 +3061,15 @@ class TestAgentPublishedBlockOrphans:
         )
         assert "split_part(blocks.source_ref, '::', 1)" in published_block_branch
 
+    def test_registry_delete_ignores_blocks_whose_agent_is_gone(self):
+        """The skill list's own Delete reads its dependents through the registry store."""
+        from core.application.registry.db_store_skills_mixin import RegistryDBStoreSkillsMixin
+
+        source = inspect.getsource(RegistryDBStoreSkillsMixin.get_skill_dependents)
+        published_block_branch = source.split("'published_block'")[1]
+        assert "FROM registry_agents owner" in published_block_branch
+        assert "split_part(blocks.source_ref, '::', 1)" in published_block_branch
+
     def test_agent_hard_delete_purges_the_blocks_it_owns(self):
         bl = _PlanStore(_PlanConn())
         service = TrashLifecycleService(get_logger=lambda: bl)

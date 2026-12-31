@@ -1,4 +1,5 @@
 import { HttpError } from "@/lib/http/errors";
+import type { I18nContextValue } from "@/lib/i18n/context";
 import { stringFromUnknownValue } from "@/lib/utils/unknown-values";
 
 /** One object the server named in an id or name conflict; only objects the caller may see. */
@@ -50,4 +51,35 @@ export function registryConflictFromError(error: unknown): RegistryConflict | nu
     suggestedDisplayName: stringFromUnknownValue(detail.suggested_display_name),
     suggestedId: stringFromUnknownValue(detail.suggested_id),
   };
+}
+
+function dependentLabel(dependent: string, t: I18nContextValue["t"]): string {
+  const separator = dependent.indexOf(":");
+  const kind = dependent.slice(0, separator);
+  const id = dependent.slice(separator + 1);
+  if (kind === "agent") return t("react.registry.dependent_agent", "agent {id}", { id });
+  if (kind === "workflow_step") return t("react.registry.dependent_workflow_step", "workflow step {id}", { id });
+  if (kind === "published_block") return t("react.registry.dependent_published_block", "published block {id}", { id });
+  return dependent;
+}
+
+/** Why a delete failed; a refusal over dependents names each object that still uses the entry. */
+export function registryDeleteErrorMessage(error: unknown, t: I18nContextValue["t"]): string {
+  const fallback = t("react.registry.failed_to_delete_entity", "Failed to delete entity.");
+  const message = error instanceof Error ? error.message : fallback;
+  if (!(error instanceof HttpError) || error.status !== 409) return message;
+  const detail = recordOrNull(recordOrNull(error.payload)?.detail);
+  if (detail?.error !== "registry_dependency_conflict" || !Array.isArray(detail.dependent_ids)) return message;
+  const all = detail.dependent_ids.map((id) => stringFromUnknownValue(id)).filter((id) => id !== "");
+  // An agent's published block follows the agent, so naming both would ask for the same step twice.
+  const direct = all.filter((id) => !id.startsWith("published_block:"));
+  const dependents = direct.length ? direct : all;
+  if (!dependents.length) return message;
+  const names = dependents.map((id) => dependentLabel(id, t));
+  if (detail.dependent_ids_truncated === true) names.push("…");
+  return t(
+    "react.registry.delete_blocked_by_dependents",
+    "{name} can’t be deleted because it is still used by: {dependents}. Remove it there first. An agent in Trash counts until it is deleted permanently.",
+    { name: stringFromUnknownValue(detail.entity_id), dependents: names.join(", ") },
+  );
 }

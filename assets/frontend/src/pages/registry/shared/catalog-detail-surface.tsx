@@ -19,6 +19,7 @@ import {
   toggleRegistryEntity,
   updateRegistryEntity,
 } from "@/pages/registry/shared/api";
+import { registryDeleteErrorMessage } from "@/pages/registry/shared/registry-conflict";
 import { McpToolDeletePlanModal } from "@/pages/registry/shared/mcp-tool-delete-plan-modal";
 import { RegistryEntityChangelogPanel } from "@/pages/registry/shared/entity-changelog-panel";
 import { firstStringFromUnknownValue, isTruthy, stringFromUnknownValue } from "@/lib/utils/unknown-values";
@@ -285,6 +286,7 @@ export function RegistryDetailSurface({
   // other actions are ignored until it settles.
   const [pending, setPending] = useState<DetailAction | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [mcpDeletePlan, setMcpDeletePlan] = useState<McpProjectedToolDeletePlan | null>(null);
   const [mcpDeleteError, setMcpDeleteError] = useState("");
   const deleting = pending === "delete";
@@ -412,13 +414,14 @@ export function RegistryDetailSurface({
       return;
     }
     setSaveStatus("");
+    setDeleteError("");
     setPending("delete");
     try {
       await deleteRegistryEntity(endpoint, resolvedEntityId);
       setDeleteConfirmOpen(false);
       ignoreAsyncResult(navigate(listPath));
     } catch (error) {
-      setSaveStatus(error instanceof Error ? error.message : t("react.registry.failed_to_delete_entity", "Failed to delete entity."));
+      setDeleteError(registryDeleteErrorMessage(error, t));
     } finally {
       setPending(null);
     }
@@ -440,6 +443,7 @@ export function RegistryDetailSurface({
       }
       return;
     }
+    setDeleteError("");
     setDeleteConfirmOpen(true);
   }
 
@@ -901,6 +905,7 @@ export function RegistryDetailSurface({
             <h2 className="text-lg font-medium text-white">{t("settings.model_providers.delete", "Delete")}{" "}{title.toLowerCase()}</h2>
             <p className="mt-2 text-sm text-slate-300">
               {t("settings.model_providers.delete", "Delete")}{" "}{entityName || resolvedEntityId}{t("react.registry.this_moves_the_record_out_of_the_active_catalog_when_the_backend_supports_soft_delete", "? This moves the record out of the active catalog when the backend supports soft delete.")}</p>
+            {renderWhen(Boolean(deleteError), <p className="mt-3 text-sm text-rose-200" role="alert">{deleteError}</p>)}
             <div className="mt-4 flex justify-end gap-2">
               <button
                 className="rounded-xl border border-white/10 px-3 py-2 text-sm text-slate-200 hover:border-cyan-300/35"

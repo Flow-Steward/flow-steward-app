@@ -8582,6 +8582,9 @@ msgstr ""
 "Define reusable data sources from extension-provided dataset connectors, "
 "then link them to projects."
 
+msgid "react.registry.delete_blocked_by_dependents"
+msgstr "{name} can’t be deleted because it is still used by: {dependents}. Remove it there first. An agent in Trash counts until it is deleted permanently."
+
 msgid "react.registry.delete_connection"
 msgstr "Delete connection"
 
@@ -8605,6 +8608,9 @@ msgstr "Delete MCP connector"
 msgid "react.registry.delete_saved_query_value0"
 msgstr "Delete saved query \"{value0}\""
 
+msgid "react.registry.delete_skill_description"
+msgstr "The skill is removed from this registry. A skill that an agent or a workflow step still uses can’t be deleted."
+
 msgid "react.registry.delete_value0"
 msgstr "Delete {value0}"
 
@@ -8613,6 +8619,15 @@ msgstr "Deleting…"
 
 msgid "react.registry.delivery"
 msgstr "delivery"
+
+msgid "react.registry.dependent_agent"
+msgstr "agent {id}"
+
+msgid "react.registry.dependent_published_block"
+msgstr "published block {id}"
+
+msgid "react.registry.dependent_workflow_step"
+msgstr "workflow step {id}"
 
 msgid "react.registry.derived"
 msgstr "derived"
