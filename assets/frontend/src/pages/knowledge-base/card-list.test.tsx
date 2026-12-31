@@ -71,7 +71,7 @@ describe("the cards of a base", () => {
     expect(sent("POST", "/b1/drafts/d1/publish")).toEqual([{ expected_revision: 3, card_ids: ["Parking", "Pets"] }]);
     expect(sent("POST", "/b1/drafts/d2/publish")).toEqual([{ expected_revision: 7, card_ids: ["Sauna"] }]);
     // The others were published, so the refusal says whose it is.
-    expect(screen.getByText("Sauna", { selector: "strong" })).toBeVisible();
+    expect(screen.getByText(/^Sauna: /)).toBeVisible();
     expect(screen.getByRole("link", { name: "Open the draft" })).toHaveAttribute("href", "/knowledge/b1/drafts/d2");
     expect(await select("Sauna")).toBeChecked();
     expect(await select("Parking")).not.toBeChecked();

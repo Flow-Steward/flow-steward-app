@@ -77,7 +77,7 @@ export function CardDecisions({ asked, baseId, baseName, onClose, onDone }: Read
           <ul>
             {decide.data.map(({ cards, error }) => (
               <li key={cards[0].draft_id}>
-                <strong>{named(cards)}</strong>: {draftErrorText(error, t)}{" "}
+                {named(cards)}: {draftErrorText(error, t)}{" "}
                 {errorCode(error).startsWith("knowledge_batch") ? <Link className="fs-link" to={draftPath(baseId, cards[0].draft_id)}>{t("react.knowledge.open_draft", "Open the draft")}</Link> : null}
               </li>
             ))}
