@@ -516,7 +516,7 @@ export function RegistryDetailSurface({
         </CardContent>
       </Card>
 
-      <div className="border-b border-white/10">
+      <div className="min-w-0 border-b border-white/10">
         <nav className="-mb-px flex gap-1 overflow-x-auto">
           {tabs.map((tab) => (
             <button
