@@ -134,8 +134,9 @@ class PlatformLoggerEventsDeliveryAttemptsMixin:
                 str(started_at or datetime.now(UTC).isoformat()).strip(),
                 str(finished_at or "").strip() or None,
                 int(duration_ms) if duration_ms is not None else None,
-                json.dumps(_as_dict(request)),
-                json.dumps(_as_dict(response)),
+                # A delivery carries its external-effect row: UUIDs and timestamps.
+                json.dumps(_as_dict(request), default=str),
+                json.dumps(_as_dict(response), default=str),
                 str(error_text or "").strip() or None,
                 int(retry_in_seconds) if retry_in_seconds is not None else None,
             ]

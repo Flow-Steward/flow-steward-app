@@ -614,6 +614,7 @@
     "core/application/notifications/delivery_support.py",
     "core/application/notifications/dispatch.py",
     "core/application/notifications/overview.py",
+    "core/application/notifications/redrive.py",
     "core/application/notifications/repository.py",
     "core/application/notifications/route_connections.py",
     "core/application/notifications/sensitive_payload.py",

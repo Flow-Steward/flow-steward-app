@@ -6729,7 +6729,8 @@ msgid "react.monitoring.redrive_failed_dispatches"
 msgstr "Redrive failed dispatches"
 
 msgid "react.monitoring.redrive_requested_successfully"
-msgstr "Redrive requested successfully."
+msgstr ""
+"Redrive requested. The status below updates when the delivery finishes."
 
 msgid "react.monitoring.refine_by_workflow_and_event_hierarchy_above"
 msgstr "Refine by workflow and event hierarchy above."
