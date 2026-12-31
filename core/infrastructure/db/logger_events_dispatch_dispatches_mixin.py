@@ -114,42 +114,62 @@ class PlatformLoggerEventsDispatchesMixin:
                 (total_count, next_status, last_dispatch_at, normalized_event_id),
             )
 
-    def claim_domain_event_dispatch(
-        self,
-        event_id: str,
-        *,
-        stale_after_seconds: int = 60,
-    ) -> bool:
-        normalized_event_id = str(event_id or "").strip()
-        if not normalized_event_id:
-            return False
-        if not self._table_exists("domain_event_ledger"):
-            return True
-        normalized_stale_after = max(10, int(stale_after_seconds or 10))
+    def claim_queued_event_dispatch(self) -> dict | None:
+        """Take the oldest redriven dispatch for this worker, or None.
+
+        The row is locked only while it turns ``dispatching``, so two workers never
+        take the same one.
+        """
+        if not self._table_exists("event_dispatches"):
+            return None
         with self.conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur:
             cur.execute(
                 """
-                UPDATE domain_event_ledger
-                SET
-                    status = 'dispatching',
-                    last_dispatch_at = now()
-                WHERE event_id = %s
-                  AND (
-                    status IN ('recorded', 'failed', 'partially_failed')
-                    OR (
-                        status = 'dispatching'
-                        AND (
-                            last_dispatch_at IS NULL
-                            OR last_dispatch_at <= now() - (%s * interval '1 second')
-                        )
-                    )
-                  )
-                RETURNING event_id
-                """,
-                (normalized_event_id, normalized_stale_after),
+                UPDATE event_dispatches
+                SET status = 'dispatching', updated_at = now()
+                WHERE dispatch_id = (
+                    SELECT dispatch_id
+                    FROM event_dispatches
+                    WHERE status = 'queued'
+                      AND target_type = 'notification_route'
+                      AND (next_attempt_at IS NULL OR next_attempt_at <= now())
+                    ORDER BY created_at, id
+                    LIMIT 1
+                    FOR UPDATE SKIP LOCKED
+                )
+                RETURNING dispatch_id
+                """
             )
             row = cur.fetchone()
-        return bool(row and str(row.get("event_id") or "").strip())
+        return self.get_event_dispatch(str(row["dispatch_id"])) if row else None
+
+    def fail_abandoned_event_dispatches(
+        self,
+        *,
+        status: str,
+        older_than_seconds: int,
+        reason_code: str,
+        reason_detail: str,
+    ) -> int:
+        """End notification dispatches left in *status* longer than the given time."""
+        if not self._table_exists("event_dispatches"):
+            return 0
+        with self.conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur:
+            cur.execute(
+                """
+                UPDATE event_dispatches
+                SET status = 'failed', reason_code = %s, reason_detail = %s, updated_at = now()
+                WHERE status = %s
+                  AND target_type = 'notification_route'
+                  AND updated_at < now() - make_interval(secs => %s)
+                RETURNING event_id
+                """,
+                (reason_code, reason_detail, status, int(older_than_seconds)),
+            )
+            rows = cur.fetchall()
+        for event_id in {str(row["event_id"]) for row in rows}:
+            self._refresh_domain_event_status(event_id)
+        return len(rows)
 
     def get_event_dispatch(self, dispatch_id: str) -> dict | None:
         normalized_dispatch_id = str(dispatch_id or "").strip()

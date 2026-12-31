@@ -554,10 +554,12 @@ def build_provider_event_dispatch_sweep(
     configured_dsn: str,
     *,
     enqueue_task_factory: Callable[[Any], Any],
+    deliver_redriven: Callable[[Any], object],
 ) -> Callable[[], list[dict[str, Any]]] | None:
     """The worker's periodic sweep on its own connection, or None without a database.
 
     ``enqueue_task_factory`` builds the enqueue handler for the sweep's store.
+    ``deliver_redriven`` then sends the notification dispatches an operator redrove.
     """
     from core.infrastructure.db.platform_stores import (
         PlatformInboundPollingStore,
@@ -570,9 +572,13 @@ def build_provider_event_dispatch_sweep(
 
     def sweep() -> list[dict[str, Any]]:
         with PlatformInboundPollingStore.dedicated(dsn) as bl:
-            return sweep_pending_provider_event_dispatches(
-                bl, enqueue_task_fn=enqueue_task_factory(bl)
-            )
+            try:
+                return sweep_pending_provider_event_dispatches(
+                    bl, enqueue_task_fn=enqueue_task_factory(bl)
+                )
+            finally:
+                # A failure to start workflows must not stop a redrive.
+                deliver_redriven(bl)
 
     return sweep
 

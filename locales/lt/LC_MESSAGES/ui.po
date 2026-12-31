@@ -6848,7 +6848,9 @@ msgid "react.monitoring.redrive_failed_dispatches"
 msgstr "Pakartoti nepavykusius siuntimus"
 
 msgid "react.monitoring.redrive_requested_successfully"
-msgstr "Pakartotinio siuntimo užklausa pateikta."
+msgstr ""
+"Pakartotinio siuntimo užklausa pateikta. Būsena žemiau atsinaujins, kai "
+"siuntimas baigsis."
 
 msgid "react.monitoring.refine_by_workflow_and_event_hierarchy_above"
 msgstr "Patikslinkite pagal darbo eigą ir aukščiau esančią įvykių hierarchiją."
