@@ -9,6 +9,7 @@ import { draftErrorText, draftPath, errorCode } from "@/pages/knowledge-base/lab
 
 /** What is asked, about the versions of the cards that were on the page at that moment. */
 export type Asked = { what: "publish" | "discard" | "submit"; cards: WaitingCard[] };
+const NAMED = 3;
 type Failure = { cards: WaitingCard[]; error: unknown };
 
 /** The cards of one draft are decided about together, so that they may name each other. */
@@ -53,6 +54,10 @@ export function CardDecisions({ asked, baseId, baseName, onClose, onDone }: Read
     },
   });
   const count = asked?.cards.length ?? 0;
+  const named = (cards: WaitingCard[]) => [
+    ...cards.slice(0, NAMED).map((card) => card.title || t("react.knowledge.untitled", "Untitled")),
+    ...(cards.length > NAMED ? [t("react.shared.additional_objects_count", "and {count} more", { count: cards.length - NAMED })] : []),
+  ].join(", ");
   const dialog = {
     eyebrow: baseName,
     objects: asked?.cards.map((card) => card.title || t("react.knowledge.untitled", "Untitled")),
@@ -72,7 +77,7 @@ export function CardDecisions({ asked, baseId, baseName, onClose, onDone }: Read
           <ul>
             {decide.data.map(({ cards, error }) => (
               <li key={cards[0].draft_id}>
-                {draftErrorText(error, t)}{" "}
+                <strong>{named(cards)}</strong>: {draftErrorText(error, t)}{" "}
                 {errorCode(error).startsWith("knowledge_batch") ? <Link className="fs-link" to={draftPath(baseId, cards[0].draft_id)}>{t("react.knowledge.open_draft", "Open the draft")}</Link> : null}
               </li>
             ))}

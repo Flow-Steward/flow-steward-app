@@ -33566,7 +33566,7 @@ msgid "react.knowledge.error_import_changed"
 msgstr "Something changed after you checked the folder, so nothing was saved."
 
 msgid "react.knowledge.error_incomplete"
-msgstr "Some cards are not complete, so nothing was published."
+msgstr "Some of these cards are not complete, so none of them was published."
 
 msgid "react.knowledge.error_incomplete_card"
 msgstr "Fill in the marked fields to publish this card."

@@ -296,7 +296,7 @@ function incompleteText(problems: FieldProblem[], t: Translate): string {
   if (names.length) {
     return t("react.knowledge.error_linked_unpublished", "Nothing was published: these cards link to cards that are not published: {names}. Publish the linked cards too, or remove the links.", { names: names.slice(0, 5).join(", ") + (names.length > 5 ? "…" : "") });
   }
-  return t("react.knowledge.error_incomplete", "Some cards are not complete, so nothing was published.");
+  return t("react.knowledge.error_incomplete", "Some of these cards are not complete, so none of them was published.");
 }
 
 /** Why an answer about the draft was refused. The page has loaded the newer version by then. */

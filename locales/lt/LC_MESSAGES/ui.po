@@ -33994,7 +33994,7 @@ msgid "react.knowledge.error_import_changed"
 msgstr "Po aplanko patikrinimo kažkas pasikeitė, todėl nieko neįrašyta."
 
 msgid "react.knowledge.error_incomplete"
-msgstr "Kai kurios kortelės neužpildytos, todėl nieko nepaskelbta."
+msgstr "Dalis šių kortelių neužpildytos iki galo, todėl nė viena iš jų nepaskelbta."
 
 msgid "react.knowledge.error_incomplete_card"
 msgstr "Kad paskelbtumėte šią kortelę, užpildykite pažymėtus laukus."

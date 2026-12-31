@@ -80,7 +80,7 @@ describe("selected cards of a draft", () => {
     ["one links to a card that would stay behind", { path: "cards[Parking].relations[0].card_id", code: "not_published" }, /these cards link to cards that are not published: Parking\./],
     ["the values of one name such a card", { path: "cards[Parking].standard.entities[0].entity", code: "not_found" }, /these cards link to cards that are not published: Parking\./],
     ["the main card of a system would stay behind", { path: "cards[Parking].standard.manifest", code: "required" }, /its main card, which says what was studied/],
-    ["one is not complete", { path: "cards[Parking].title", code: "required" }, "Some cards are not complete, so nothing was published."],
+    ["one is not complete", { path: "cards[Parking].title", code: "required" }, "Some of these cards are not complete, so none of them was published."],
   ])("say when %s", async (_name, problem, reason) => {
     const user = setup();
     serve({
