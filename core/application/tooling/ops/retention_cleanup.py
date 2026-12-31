@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -22,15 +23,20 @@ from core.application.tooling.ops.retention_cleanup_common import (
 from core.application.tooling.ops.retention_repository import (
     _TERMINAL_JOB_STATUSES,
     _TRASH_ENTITY_TABLES,
+    PROVIDER_EVENT_BATCH_SIZE,
+    _clear_or_count_invocation_contents,
+    _compact_or_count_terminal_job_checkpoint_history,
     _delete_checkpoint_rows_for_thread,
     _delete_or_count,
     _delete_or_count_action_log,
     _delete_or_count_agent_messages,
+    _delete_or_count_finished_ledger_events,
+    _delete_or_count_finished_notification_logs,
+    _delete_or_count_finished_provider_events,
     _delete_or_count_idempotency_tombstones,
     _delete_or_count_inbound_oauth,
     _delete_or_count_project_settings_revisions,
     _delete_or_count_registry_changelog,
-    _compact_or_count_terminal_job_checkpoint_history,
     _delete_or_count_terminal_job_checkpoints,
     _delete_or_count_unreferenced_definition_snapshots,
     _delete_trashed_row,
@@ -324,6 +330,63 @@ def _cleanup_trashed_entities(
     return deleted, failed
 
 
+def _cleanup_in_batches(
+    conn,
+    remove_batch: Callable[..., int],
+    *,
+    cache: dict[str, bool],
+    policies: list[AccountRetentionPolicy],
+    dry_run: bool,
+) -> int:
+    """Apply one batched removal to every account, committing each batch on its own.
+
+    The rows follow the job-log window, like the jobs they started. Separate short
+    transactions keep a poll that meets a row being deleted from waiting for the
+    whole retention pass.
+    """
+    total = 0
+    for policy in policies:
+        while True:
+            with conn.cursor() as cur:
+                removed = remove_batch(
+                    cur,
+                    cache=cache,
+                    account_id=policy.account_id,
+                    days=policy.job_logs_days,
+                    dry_run=dry_run,
+                )
+            total += removed
+            if dry_run:
+                break
+            conn.commit()
+            if removed < PROVIDER_EVENT_BATCH_SIZE:
+                break
+    return total
+
+
+def _cleanup_provider_events(
+    conn,
+    *,
+    cache: dict[str, bool],
+    policies: list[AccountRetentionPolicy],
+    dry_run: bool,
+) -> dict[str, int]:
+    """Remove finished provider events and every stored copy of their content."""
+    removals = (
+        ("provider_events", _delete_or_count_finished_provider_events),
+        ("ledger_events", _delete_or_count_finished_ledger_events),
+        # After the events: an entry goes once its event is gone.
+        ("notification_logs", _delete_or_count_finished_notification_logs),
+        ("invocation_contents", _clear_or_count_invocation_contents),
+    )
+    return {
+        name: _cleanup_in_batches(
+            conn, remove_batch, cache=cache, policies=policies, dry_run=dry_run
+        )
+        for name, remove_batch in removals
+    }
+
+
 def _load_db_retention_settings(
     dsn: str,
     *,
@@ -506,6 +569,10 @@ def run_cleanup(dsn: str, cfg: RetentionConfig) -> dict[str, int]:
         "artifact_cleanup_failed": 0,
         "workflow_definition_snapshots": 0,
         "inbound_oauth": 0,
+        "provider_events": 0,
+        "ledger_events": 0,
+        "notification_logs": 0,
+        "invocation_contents": 0,
     }
 
     artifact_storage = resolve_artifact_storage_adapter_from_env(environ=_runtime_env)
@@ -527,6 +594,14 @@ def run_cleanup(dsn: str, cfg: RetentionConfig) -> dict[str, int]:
             conn,
             cfg=cfg,
             cache=table_exists_cache,
+        )
+        stats.update(
+            _cleanup_provider_events(
+                conn,
+                cache=table_exists_cache,
+                policies=account_policies,
+                dry_run=cfg.dry_run,
+            )
         )
 
         with conn.cursor() as cur:
@@ -552,13 +627,11 @@ def run_cleanup(dsn: str, cfg: RetentionConfig) -> dict[str, int]:
                     days=policy.terminal_job_checkpoints_days,
                     dry_run=cfg.dry_run,
                 )
-                stats["checkpoint_history"] += (
-                    _compact_or_count_terminal_job_checkpoint_history(
-                        cur,
-                        cache=table_exists_cache,
-                        account_id=policy.account_id,
-                        dry_run=cfg.dry_run,
-                    )
+                stats["checkpoint_history"] += _compact_or_count_terminal_job_checkpoint_history(
+                    cur,
+                    cache=table_exists_cache,
+                    account_id=policy.account_id,
+                    dry_run=cfg.dry_run,
                 )
                 stats["registry_changelog"] += _delete_or_count_registry_changelog(
                     cur,
@@ -727,6 +800,10 @@ def main() -> int:
     print(f"[retention] action_log={stats['action_log']}")
     print(f"[retention] events={stats['events']}")
     print(f"[retention] retry_queue={stats['retry_queue']}")
+    print(f"[retention] provider_events={stats['provider_events']}")
+    print(f"[retention] ledger_events={stats['ledger_events']}")
+    print(f"[retention] notification_logs={stats['notification_logs']}")
+    print(f"[retention] invocation_contents={stats['invocation_contents']}")
     print(f"[retention] terminal_job_checkpoints={stats['terminal_job_checkpoints']}")
     print(f"[retention] idempotency_tombstones={stats['idempotency_tombstones']}")
     print(f"[retention] registry_changelog={stats['registry_changelog']}")
