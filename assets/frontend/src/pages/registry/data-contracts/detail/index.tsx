@@ -153,7 +153,7 @@ export function RegistryDataContractsDetailPage() {
           key: "name",
         },
         {
-          cell: (use) => <DsBadge>{use.entity_type === "workflow" ? t("trash.type.workflow", "Workflow") : t("trash.type.registry_skill", "Skill")}</DsBadge>,
+          cell: (use) => <DsBadge>{use.entity_type === "workflow" ? t("trash.type.registry_workflow", "Workflow") : t("trash.type.registry_skill", "Skill")}</DsBadge>,
           header: t("trash.columns.type", "Type"),
           key: "type",
         },
