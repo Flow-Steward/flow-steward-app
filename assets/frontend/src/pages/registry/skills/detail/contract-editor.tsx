@@ -1,9 +1,7 @@
 import { useI18n } from "@/lib/i18n/useI18n";
 /* eslint-disable react-refresh/only-export-components */
-import { useEffect, useRef, useState } from "react";
-
 import { DsCheckbox, DsSelect } from "@/components/shared/design-system";
-import { firstStringFromUnknownValue, isTruthy, stringFromUnknownValue } from "@/lib/utils/unknown-values";
+import { firstStringFromUnknownValue, isTruthy } from "@/lib/utils/unknown-values";
 import type { StructureDirection } from "@/pages/registry/shared/structure-editor";
 import type { JsonSchema, StructureDraft } from "@/pages/registry/shared/structure-model";
 
@@ -26,14 +24,6 @@ export type ContractDraftItem = {
   type: string;
 };
 
-export type CatalogFieldOption = {
-  contractId: string;
-  description: string;
-  fieldKey: string;
-  label: string;
-  valueType: string;
-};
-
 export type DataContractOption = {
   enabled?: boolean;
   id: string;
@@ -41,12 +31,6 @@ export type DataContractOption = {
   label: string;
   schema?: JsonSchema | null;
   skillCount?: number;
-};
-
-type SearchableOption = {
-  description?: string;
-  label: string;
-  value: string;
 };
 
 const CONTRACT_VALUE_TYPES = ["text", "json", "list", "number", "boolean"] as const;
@@ -127,200 +111,12 @@ export function normalizeDataContractOptions(rows: Array<Record<string, unknown>
     .filter(isTruthy);
 }
 
-export function normalizeCatalogFieldOptions(rows: Array<Record<string, unknown>>): CatalogFieldOption[] {
-  return rows
-    .map((row) => {
-      const fieldKey = firstStringFromUnknownValue([row.field_key, row.name, row.id, ""]).trim();
-      if (!fieldKey) {
-        return null;
-      }
-      return {
-        contractId: firstStringFromUnknownValue([row.data_contract_id, ""]).trim(),
-        description: firstStringFromUnknownValue([row.description, ""]).trim(),
-        fieldKey,
-        label: firstStringFromUnknownValue([row.display_name, fieldKey]).trim() || fieldKey,
-        valueType: firstStringFromUnknownValue([row.value_type, row.type, "text"]).trim() || "text",
-      };
-    })
-    .filter(isTruthy);
-}
-
 /**
  * A save result is either a confirmation or an error, and those are different
  * roles rather than two colours of the same one.
  */
 function statusClass(status: string) {
   return /^saved/i.test(status) ? "fs-field-helper" : "fs-ink-danger";
-}
-
-/**
- * Kept local on purpose: `SingleCombobox` opens only on focus and returns focus
- * to its own input, so a second mouse click never reopens it — a regression in an
- * editor where selection happens repeatedly. Unifying the two is a separate task.
- * The markup here is the published combo contract.
- */
-function SearchablePicker({
-  ariaLabel,
-  disabled = false,
-  emptyLabel,
-  emptySearchMessage,
-  onSelect,
-  options,
-  placeholder,
-  searchPlaceholder,
-  value,
-}: Readonly<{
-  ariaLabel: string;
-  disabled?: boolean;
-  emptyLabel: string;
-  emptySearchMessage: string;
-  onSelect: (value: string) => void;
-  options: SearchableOption[];
-  placeholder: string;
-  searchPlaceholder: string;
-  value: string;
-}>) {
-  const { t } = useI18n();
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const rootRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!open) {
-      return undefined;
-    }
-
-    function handlePointerDown(event: MouseEvent) {
-      const target = event.target;
-      if (!(target instanceof Node)) {
-        return;
-      }
-      if (rootRef.current?.contains(target)) {
-        return;
-      }
-      setQuery("");
-      setOpen(false);
-    }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setQuery("");
-        setOpen(false);
-      }
-    }
-
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open]);
-
-  const selected = options.find((option) => option.value === value);
-  const filteredOptions = options.filter((option) => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) {
-      return true;
-    }
-    return [option.label, option.value, option.description || ""].map((value) => stringFromUnknownValue(value)).join(" ")
-      .toLowerCase()
-      .includes(needle);
-  });
-
-  return (
-    <div className="fs-combo" ref={rootRef}>
-      <button
-        aria-expanded={open}
-        aria-haspopup="listbox"
-        aria-label={ariaLabel}
-        className="fs-combo-field"
-        disabled={disabled}
-        onClick={() =>
-          setOpen((current) => {
-            const next = !current;
-            if (!next) {
-              setQuery("");
-            }
-            return next;
-          })
-        }
-        type="button"
-      >
-        <span className="fs-select-value">{selected?.label || value || emptyLabel}</span>
-        <svg aria-hidden="true" className="fs-select-chevron" viewBox="0 0 24 24">
-          <path d="m6 9 6 6 6-6" />
-        </svg>
-      </button>
-      {open ? (
-        <div aria-label={t("react.registry.value0_options", "{value0} options", { value0: ariaLabel })} className="fs-select-menu" role="listbox">
-          <input
-            aria-label={t("react.registry.value0_search", "{value0} Search", { value0: ariaLabel })}
-            className="fs-input"
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={searchPlaceholder}
-            type="text"
-            value={query}
-          />
-          <button
-            aria-selected={!value}
-            className="fs-select-option"
-            onClick={() => {
-              onSelect("");
-              setQuery("");
-              setOpen(false);
-            }}
-            role="option"
-            title={placeholder}
-            type="button"
-          >
-            <span className="truncate">{emptyLabel}</span>
-            {!value ? (
-              <svg aria-hidden="true" className="fs-select-check" viewBox="0 0 24 24">
-                <path d="M20 6 9 17l-5-5" />
-              </svg>
-            ) : null}
-          </button>
-          {filteredOptions.length ? (
-            filteredOptions.map((option) => (
-              <button
-                aria-selected={option.value === value}
-                className="fs-select-option"
-                key={option.value}
-                onClick={() => {
-                  onSelect(option.value);
-                  setQuery("");
-                  setOpen(false);
-                }}
-                role="option"
-                title={option.description || undefined}
-                type="button"
-              >
-                {/* One line, because that is what the published option is: 32px
-                    tall, `border: 0`, `padding: 0 8px`. Stacking three facts in
-                    it produced a menu with no separation between entries — the
-                    hairline the old markup drew cannot be restored with a
-                    utility, since `.fs-select-option { border: 0 }` wins on
-                    source order. The identifier disambiguates inline; the
-                    description stays searchable and moves to the title. */}
-                <span className="flex min-w-0 items-baseline gap-2">
-                  <span className="truncate">{option.label}</span>
-                  <span className="fs-field-helper truncate">{option.value}</span>
-                </span>
-                {option.value === value ? (
-                  <svg aria-hidden="true" className="fs-select-check" viewBox="0 0 24 24">
-                    <path d="M20 6 9 17l-5-5" />
-                  </svg>
-                ) : null}
-              </button>
-            ))
-          ) : (
-            <span className="fs-combo-empty">{emptySearchMessage}</span>
-          )}
-        </div>
-      ) : null}
-    </div>
-  );
 }
 
 function editorHelp(structureOf: StructureDirection | undefined, t: ReturnType<typeof useI18n>["t"]): string {
@@ -330,7 +126,7 @@ function editorHelp(structureOf: StructureDirection | undefined, t: ReturnType<t
     case "output":
       return t("react.registry.structure_outputs_help", "What this skill must return. For JSON and lists, describe the fields, and every answer is checked against them.");
     default:
-      return t("react.registry.link_canonical_fields_when_possible_to_keep_workflow_contracts_aligned", "Link canonical fields when possible to keep workflow contracts aligned.");
+      return t("react.registry.agent_own_io_help", "What this agent itself takes and returns, besides the inputs and outputs of its skills and tools.");
   }
 }
 
@@ -338,7 +134,6 @@ export function ContractEditorCard({
   addLabel,
   contractOptions,
   emptyMessage,
-  fieldOptions,
   items,
   onAdd,
   onChange,
@@ -354,7 +149,6 @@ export function ContractEditorCard({
   addLabel: string;
   contractOptions: DataContractOption[];
   emptyMessage: string;
-  fieldOptions: CatalogFieldOption[];
   items: ContractDraftItem[];
   onAdd: () => void;
   onChange: (index: number, next: Partial<ContractDraftItem>) => void;
@@ -383,52 +177,11 @@ export function ContractEditorCard({
       {items.map((item, index) => (
         <div className={CONTRACT_EDITOR_ROW_CLASS} key={item.draftKey || `${title}:${index}`}>
           {(() => {
-            const selectedField = fieldOptions.find((option) => option.fieldKey === item.name);
-            const catalogFieldValue = selectedField ? selectedField.fieldKey : "";
             const structuredType = Boolean(structureKindOf(item.type));
 
             return (
               <>
-                <div
-                  className="fs-field md:col-span-3"
-                  data-testid="skill-contract-catalog-field"
-                >
-                  <span className="fs-field-label">{t("react.registry.catalog_field", "Catalog Field")}</span>
-                  <SearchablePicker
-                    ariaLabel={t("react.registry.catalog_field", "Catalog Field")}
-                    emptyLabel={t("registry.skill_detail.io.custom_field", "Custom field...")}
-                    emptySearchMessage={t("react.registry.no_catalog_fields_match_search", "No catalog fields match your search.")}
-                    onSelect={(selectedValue) => {
-                      if (!selectedValue) {
-                        onChange(index, { contract_id: "", name: "", type: item.type });
-                        return;
-                      }
-                      const selected = fieldOptions.find(
-                        (option) => option.fieldKey === selectedValue,
-                      );
-                      if (!selected) {
-                        return;
-                      }
-                      onChange(index, {
-                        contract_id: selected.contractId,
-                        description: selected.description,
-                        name: selected.fieldKey,
-                        schema: null,
-                        structure: undefined,
-                        type: selected.valueType,
-                      });
-                    }}
-                    options={fieldOptions.map((option) => ({
-                      description: option.description,
-                      label: option.label,
-                      value: option.fieldKey,
-                    }))}
-                    placeholder={t("react.registry.catalog_field_variant_b749eaf0", "Catalog field")}
-                    searchPlaceholder={t("react.registry.search_catalog_fields", "Search catalog fields")}
-                    value={catalogFieldValue}
-                  />
-                </div>
-                <div className="fs-field md:col-span-7">
+                <div className="fs-field md:col-span-9">
                   <label className="fs-field-label" htmlFor={`${title}-name-${index}`}>
                     {t("settings.mcp.fields.name", "Name")}</label>
                   <input
@@ -440,7 +193,7 @@ export function ContractEditorCard({
                     value={item.name}
                   />
                 </div>
-                <div className="fs-field md:col-span-2">
+                <div className="fs-field md:col-span-3">
                   <span className="fs-field-label">{t("trash.columns.type", "Type")}</span>
                   <DsSelect
                     ariaLabel={t("trash.columns.type", "Type")}

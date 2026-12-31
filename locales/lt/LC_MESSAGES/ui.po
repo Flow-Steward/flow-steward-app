@@ -8227,15 +8227,6 @@ msgstr "Agento informacija"
 msgid "react.registry.agent_detail_sections"
 msgstr "Agento informacijos skyriai"
 
-msgid "react.registry.agent_preview"
-msgstr "Agento peržiūra"
-
-msgid "react.registry.agent_relationships"
-msgstr "Agentų ryšiai"
-
-msgid "react.registry.agent_scope"
-msgstr "Agentų aprėptis"
-
 msgid "react.registry.agent_type"
 msgstr "agento tipas"
 
@@ -8292,9 +8283,6 @@ msgstr "API raktas"
 msgid "react.registry.apply_changelog_entry_value0_to_value1_value2"
 msgstr ""
 "Pritaikyti pakeitimų žurnalo įrašą Nr. {value0} objektui {value1}/{value2}?"
-
-msgid "react.registry.assigned_skills"
-msgstr "Priskirti įgūdžiai"
 
 msgid "react.registry.audit_timeline_with_entity_history_revision_diffs_and_restore_actions"
 msgstr ""
@@ -8365,12 +8353,6 @@ msgstr "Grįžti į darbo sritis"
 msgid "react.registry.base_skill"
 msgstr "Pagrindinis įgūdis"
 
-msgid "react.registry.block_key"
-msgstr "Bloko raktas"
-
-msgid "react.registry.block_type"
-msgstr "Bloko tipas"
-
 msgid "react.registry.builder"
 msgstr "Kūrimo priemonė"
 
@@ -8383,12 +8365,6 @@ msgstr ""
 
 msgid "react.registry.catalog"
 msgstr "katalogas"
-
-msgid "react.registry.catalog_field"
-msgstr "Katalogo laukas"
-
-msgid "react.registry.catalog_field_variant_b749eaf0"
-msgstr "Katalogo laukas"
 
 msgid "react.registry.category_is_required"
 msgstr "Kategorija privaloma."
@@ -8494,11 +8470,6 @@ msgstr "stulpeliai"
 msgid "react.registry.columns_selected"
 msgstr "stulpeliai pasirinkti"
 
-msgid "react.registry.comma_separated_agent_ids_leave_empty_to_apply_this_guardrail_to_all_agents"
-msgstr ""
-"Agentų ID, atskirti kableliais. Palikite tuščią, kad apsaugos taisyklė būtų "
-"taikoma visiems agentams."
-
 msgid "react.registry.comparing_revision_values"
 msgstr "Lyginama {previous} su {selected}"
 
@@ -8550,9 +8521,6 @@ msgstr "jungtis:"
 
 msgid "react.registry.contract"
 msgstr "Sutartis"
-
-msgid "react.registry.contract_i_o"
-msgstr "Sutarties įvestis / išvestis"
 
 msgid "react.registry.copy_oauth_redirect_uri"
 msgstr "Kopijuoti OAuth peradresavimo URI"
@@ -8681,9 +8649,6 @@ msgstr "Data ir laikas"
 
 msgid "react.registry.decimal_number"
 msgstr "Dešimtainis skaičius"
-
-msgid "react.registry.dedicated_detail_route_for_value0_records"
-msgstr "Atskiras informacijos puslapis {value0} įrašams."
 
 msgid "react.registry.defaults_to"
 msgstr "Numatytoji reikšmė"
@@ -8958,10 +8923,6 @@ msgstr ""
 msgid "react.registry.display_read_only_lowercase"
 msgstr "tik skaityti"
 
-msgid "react.registry.display_read_only_projection"
-msgstr ""
-"Šią registro projekciją galima tik skaityti; jos negalima keisti tiesiogiai."
-
 msgid "react.registry.display_read_write_lowercase"
 msgstr "skaityti / rašyti"
 
@@ -9136,9 +9097,6 @@ msgstr "Objekto istorija"
 msgid "react.registry.entity_id"
 msgstr "Objekto ID"
 
-msgid "react.registry.entity_payload"
-msgstr "Objekto duomenys"
-
 msgid "react.registry.entity_value0_deleted"
 msgstr "Objektas {value0} ištrintas."
 
@@ -9232,9 +9190,6 @@ msgstr "Nepavyko įkelti apsaugos taisyklės informacijos"
 msgid "react.registry.failed_to_load_mcp_tool_impact"
 msgstr "Nepavyko įkelti MCP įrankio poveikio."
 
-msgid "react.registry.failed_to_load_registry_detail"
-msgstr "Nepavyko įkelti registro objekto informacijos."
-
 msgid "react.registry.failed_to_load_skill_detail"
 msgstr "Nepavyko įkelti įgūdžio informacijos."
 
@@ -9286,30 +9241,6 @@ msgstr "Nepavyko atnaujinti išsaugotos užklausos."
 msgid "react.registry.failed_to_validate_saved_query"
 msgstr "Nepavyko patikrinti išsaugotos užklausos."
 
-msgid "react.registry.family"
-msgstr "Grupė"
-
-msgid "react.registry.field_definitions_appear_here_after_registry_contracts_are_synced"
-msgstr "Laukų apibrėžimai bus rodomi sinchronizavus registro sutartis."
-
-msgid "react.registry.field_key"
-msgstr "Lauko raktas"
-
-msgid "react.registry.fields"
-msgstr "Laukai"
-
-msgid "react.registry.fields_are_derived_from_workflow_skill_and_published_block_contracts_direct_edits_are_disabled_to_avoid_breaki"
-msgstr ""
-"Laukai gaunami iš darbo eigų, įgūdžių ir paskelbtų blokų sutarčių. "
-"Tiesioginis redagavimas išjungtas, kad nebūtų pažeisti priklausantys vykdymo "
-"susiejimai."
-
-msgid "react.registry.fields_are_derived_from_workflow_skill_and_published_block_contracts_direct_mutations_are_disabled_to_avoid_br"
-msgstr ""
-"Laukai gaunami iš darbo eigų, įgūdžių ir paskelbtų blokų sutarčių. "
-"Tiesioginiai pakeitimai išjungti, kad nebūtų pažeisti priklausantys vykdymo "
-"susiejimai."
-
 msgid "react.registry.filter_agents"
 msgstr "Filtruoti agentus..."
 
@@ -9319,14 +9250,8 @@ msgstr "Filtruoti duomenų rinkinius..."
 msgid "react.registry.filter_datasets_variant_6402a336"
 msgstr "Filtruoti duomenų rinkinius…"
 
-msgid "react.registry.filter_fields"
-msgstr "Filtruoti laukus..."
-
 msgid "react.registry.filter_guardrails"
 msgstr "Filtruoti apsaugos taisykles..."
-
-msgid "react.registry.filter_published_blocks"
-msgstr "Filtruoti paskelbtus blokus..."
 
 msgid "react.registry.filter_skills"
 msgstr "Filtruoti įgūdžius..."
@@ -9410,9 +9335,6 @@ msgstr "Veikimo patikrinimas nepavyko."
 msgid "react.registry.healthy"
 msgstr "Veikia tinkamai"
 
-msgid "react.registry.history"
-msgstr "Istorija"
-
 msgid "react.registry.hybrid"
 msgstr "mišrus"
 
@@ -9434,9 +9356,6 @@ msgstr "Identifikatorius"
 msgid "react.registry.identifier_follows_display_name"
 msgstr "Užpildoma pagal rodomą pavadinimą; galite pakeisti. Mažosios raidės, skaičiai ir pabraukimai, pradedant raide."
 
-msgid "react.registry.implementation_contract"
-msgstr "Įgyvendinimo sutartis"
-
 msgid "react.registry.in_trash"
 msgstr "Šiukšlinėje"
 
@@ -9457,9 +9376,6 @@ msgstr ""
 
 msgid "react.registry.instruction_1"
 msgstr "1 instrukcija…"
-
-msgid "react.registry.instruction_set"
-msgstr "Instrukcijų rinkinys"
 
 msgid "react.registry.integration"
 msgstr "integracija"
@@ -9541,11 +9457,6 @@ msgstr "Gyvavimo ciklo įvykis"
 msgid "react.registry.limit"
 msgstr "Riba"
 
-msgid "react.registry.link_canonical_fields_when_possible_to_keep_workflow_contracts_aligned"
-msgstr ""
-"Kai įmanoma, susiekite kanoninius laukus, kad darbo eigų sutartys išliktų "
-"suderintos."
-
 msgid "react.registry.linked"
 msgstr "Susieta"
 
@@ -9613,9 +9524,6 @@ msgstr "pvz., naujausi užsakymai"
 
 msgid "react.registry.manual_endpoint"
 msgstr "Prieigos adresas *"
-
-msgid "react.registry.manual_mapping"
-msgstr "Rankinis susiejimas"
 
 msgid "react.registry.manual_name"
 msgstr "Pavadinimas *"
@@ -10212,9 +10120,6 @@ msgstr "Paveiktų darbo eigų nėra."
 msgid "react.registry.no_agents_found"
 msgstr "Agentų nerasta"
 
-msgid "react.registry.no_assigned_skills"
-msgstr "Įgūdžių nepriskirta."
-
 msgid "react.registry.no_base_skill"
 msgstr "Pagrindinio įgūdžio nėra"
 
@@ -10271,9 +10176,6 @@ msgstr "Tikėtinos išvestys dar neapibrėžtos."
 msgid "react.registry.no_explicit_diff_rows_were_returned"
 msgstr "Skirtumų eilutės negrąžintos."
 
-msgid "react.registry.no_fields_available"
-msgstr "Laukų nėra"
-
 msgid "react.registry.no_guardrails_found"
 msgstr "Apsaugos taisyklių nerasta"
 
@@ -10316,9 +10218,6 @@ msgstr "Išvestinių įrankių dar nėra"
 msgid "react.registry.no_projects_are_assigned_to_this_workspace_yet"
 msgstr "Šiai darbo sričiai dar nepriskirta projektų."
 
-msgid "react.registry.no_published_blocks_available"
-msgstr "Paskelbtų blokų nėra"
-
 msgid "react.registry.no_resources_match_the_current_search"
 msgstr "Nė vienas išteklius neatitinka dabartinės paieškos"
 
@@ -10348,9 +10247,6 @@ msgstr "Be specialaus formato"
 
 msgid "react.registry.no_tools_assigned"
 msgstr "Įrankių nepriskirta."
-
-msgid "react.registry.no_tools_attached"
-msgstr "Įrankių nepridėta."
 
 msgid "react.registry.no_tools_found"
 msgstr "Įrankių nerasta"
@@ -10475,9 +10371,6 @@ msgstr "Parametrai automatiškai sukuriami iš"
 msgid "react.registry.pattern"
 msgstr "Šablonas"
 
-msgid "react.registry.payload"
-msgstr "Duomenys"
-
 msgid "react.registry.planning"
 msgstr "planavimas"
 
@@ -10491,10 +10384,6 @@ msgstr "Peržiūros parametrai turi būti JSON objektas."
 
 msgid "react.registry.preview_query"
 msgstr "Peržiūrėti užklausą"
-
-msgid "react.registry.preview_quick_context_and_prompt_contract_for_this_agent_before_runtime_execution"
-msgstr ""
-"Prieš vykdymą peržiūrėkite šio agento kontekstą ir instrukcijų sutartį."
 
 msgid "react.registry.preview_returned_no_rows"
 msgstr "Peržiūra negrąžino eilučių."
@@ -10523,9 +10412,6 @@ msgstr "priklausomybė nuo išvestinio įrankio"
 msgid "react.registry.projected_tools"
 msgstr "Išvestiniai įrankiai"
 
-msgid "react.registry.projection"
-msgstr "Projekcija"
-
 msgid "react.registry.projects_in_this_workspace"
 msgstr "Šios darbo srities projektai"
 
@@ -10539,33 +10425,11 @@ msgid "react.registry.prompt_contract_injected_when_this_tool_is_selected_in_run
 msgstr ""
 "Instrukcijų sutartis, įterpiama pasirinkus šį įrankį vykdymo kontekste."
 
-msgid "react.registry.prompt_editor"
-msgstr "Instrukcijų redaktorius"
-
 msgid "react.registry.prompts"
 msgstr "Instrukcijos"
 
 msgid "react.registry.published"
 msgstr "paskelbta"
-
-msgid "react.registry.published_block_contracts_appear_here_after_registry_publishing_completes"
-msgstr "Paskelbtų blokų sutartys bus rodomos baigus registro publikavimą."
-
-msgid "react.registry.published_blocks"
-msgstr "Paskelbti blokai"
-
-msgid "react.registry.published_blocks_are_runtime_facing_contract_snapshots_direct_edits_are_disabled_so_executor_mappings_and_work"
-msgstr ""
-"Paskelbti blokai yra vykdymo sutarčių kopijos. Tiesioginis redagavimas "
-"išjungtas, kad vykdytojų susiejimai ir darbo eigų nuorodos išliktų pastovūs."
-
-msgid "react.registry.published_blocks_are_runtime_facing_contract_snapshots_direct_mutations_are_disabled_so_executor_mappings_and_"
-msgstr ""
-"Paskelbti blokai yra vykdymo sutarčių kopijos. Tiesioginiai pakeitimai "
-"išjungti, kad vykdytojų susiejimai ir darbo eigų nuorodos išliktų pastovūs."
-
-msgid "react.registry.published_blocks_variant_b99dc4bf"
-msgstr "Paskelbti blokai"
 
 msgid "react.registry.published_disabled"
 msgstr "paskelbta, išjungta"
@@ -10601,9 +10465,6 @@ msgstr "Skaitymas / rašymas"
 
 msgid "react.registry.reconnect_authorization"
 msgstr "Atnaujinti autorizaciją"
-
-msgid "react.registry.record"
-msgstr "įrašo."
 
 msgid "react.registry.refresh_schema_from_the_connection_then_choose_the_exact_resources_and_columns_this_dataset_may_expose"
 msgstr ""
@@ -10780,9 +10641,6 @@ msgstr "eilutė"
 msgid "react.registry.rule"
 msgstr "Taisyklė"
 
-msgid "react.registry.rule_configuration"
-msgstr "Taisyklės konfigūracija"
-
 msgid "react.registry.rule_metadata_and_business_controls_that_define_what_this_guardrail_enforces_at_runtime"
 msgstr ""
 "Taisyklės metaduomenys ir verslo valdikliai, apibrėžiantys šios apsaugos "
@@ -10805,9 +10663,6 @@ msgstr "Vykdyti validavimą"
 
 msgid "react.registry.runtime"
 msgstr "vykdymas:"
-
-msgid "react.registry.runtime_dependencies"
-msgstr "Vykdymo priklausomybės"
 
 msgid "react.registry.runtime_environment"
 msgstr "Vykdymo aplinka"
@@ -10846,9 +10701,6 @@ msgstr "Išsaugoti instrukcijas"
 
 msgid "react.registry.save_query"
 msgstr "Išsaugoti užklausą"
-
-msgid "react.registry.save_scope"
-msgstr "Išsaugoti aprėptį"
 
 msgid "react.registry.save_skills"
 msgstr "Išsaugoti įgūdžius"
@@ -10932,9 +10784,6 @@ msgstr "Ieškoti agentų"
 
 msgid "react.registry.search_catalog"
 msgstr "Ieškoti kataloge..."
-
-msgid "react.registry.search_catalog_fields"
-msgstr "Ieškoti katalogo laukų"
 
 msgid "react.registry.search_connections"
 msgstr "Ieškoti ryšių"
@@ -11090,17 +10939,11 @@ msgstr "įgūdžiai pridėti,"
 msgid "react.registry.skills_catalog"
 msgstr "Įgūdžių katalogas"
 
-msgid "react.registry.skills_variant_cca63e6c"
-msgstr "įgūdžiai,"
-
 msgid "react.registry.source"
 msgstr "• šaltinis:"
 
 msgid "react.registry.source_kind"
 msgstr "Šaltinio rūšis"
-
-msgid "react.registry.source_ref"
-msgstr "Šaltinio nuoroda"
 
 msgid "react.registry.source_variant_0e570ca6"
 msgstr "Šaltinis"
@@ -11365,11 +11208,6 @@ msgstr ""
 msgid "react.registry.sync_status"
 msgstr "Sinchronizavimo būsena:"
 
-msgid "react.registry.system_and_role_prompts_for_this_agent_save_writes_directly_to_the_entity_prompt_set"
-msgstr ""
-"Šio agento sistemos ir vaidmens instrukcijos. Išsaugojimas tiesiogiai "
-"atnaujina objekto instrukcijų rinkinį."
-
 msgid "react.registry.system_prompt"
 msgstr "Sistemos instrukcija..."
 
@@ -11483,11 +11321,6 @@ msgstr ""
 "Šį duomenų rinkinį reikia iš naujo susieti su duomenų ryšiu, palaikančiu "
 "užklausas."
 
-msgid "react.registry.this_moves_the_record_out_of_the_active_catalog_when_the_backend_supports_soft_delete"
-msgstr ""
-"? Įrašas bus pašalintas iš aktyvaus katalogo, jei serveris palaiko atkuriamą "
-"ištrynimą."
-
 msgid "react.registry.this_moves_value0_to_trash"
 msgstr "Tai perkelia {value0} į šiukšlinę."
 
@@ -11511,9 +11344,6 @@ msgstr "Įrankis"
 msgid "react.registry.tool_access"
 msgstr "Prieiga prie įrankių"
 
-msgid "react.registry.tool_access_map"
-msgstr "Prieigos prie įrankių žemėlapis"
-
 msgid "react.registry.tool_config"
 msgstr "Įrankio konfigūracija"
 
@@ -11525,12 +11355,6 @@ msgstr "Įrankio informacijos skyriai"
 
 msgid "react.registry.tool_not_found"
 msgstr "Įrankis nerastas"
-
-msgid "react.registry.tool_prompt"
-msgstr "Įrankio instrukcija..."
-
-msgid "react.registry.tool_prompt_variant_0d0b37e6"
-msgstr "Įrankio instrukcija"
 
 msgid "react.registry.tool_unavailable"
 msgstr "Įrankis nepasiekiamas"
@@ -11595,9 +11419,6 @@ msgstr ""
 "Atnaujinkite ryšio nustatymus. Esamos slaptos antraštės niekada nerodomos; "
 "naujas antraštes pateikite tik jas keisdami."
 
-msgid "react.registry.update_the_saved_settings_for_this"
-msgstr "Atnaujinkite išsaugotus šio"
-
 msgid "react.registry.use_cases"
 msgstr "Naudojimo atvejai"
 
@@ -11606,11 +11427,6 @@ msgstr "Nuskaitykite pasirinkto ryšio struktūrą ištekliams įkelti."
 
 msgid "react.registry.use_name_in_sql_for_a_named_parameter"
 msgstr "Vardiniam parametrui SQL užklausoje naudokite :name."
-
-msgid "react.registry.use_the_dedicated_workflow_surfaces_to_run_full_preview_execution_this_tab_keeps_the_detail_route_workflow_awa"
-msgstr ""
-"Visą peržiūros vykdymą paleiskite tam skirtuose darbo eigos puslapiuose. Šis "
-"skirtukas išlaiko darbo eigos instrukcijų ir priklausomybių kontekstą."
 
 msgid "react.registry.use_the_parameter_name_without_the_colon"
 msgstr "Naudokite parametro pavadinimą be dvitaškio:"
@@ -11638,9 +11454,6 @@ msgstr "Validavimo problemos svarba"
 
 msgid "react.registry.value0_connectors"
 msgstr "{value0} jungtys"
-
-msgid "react.registry.value0_detail"
-msgstr "{value0} informacija"
 
 msgid "react.registry.value0_id"
 msgstr "{value0} ID"
@@ -11675,12 +11488,6 @@ msgstr "{value0} turi būti ne daugiau kaip {value1}."
 msgid "react.registry.value0_of_value1_connectors"
 msgstr "{value0} iš {value1} jungčių"
 
-msgid "react.registry.value0_options"
-msgstr "{value0} parinktys"
-
-msgid "react.registry.value0_search"
-msgstr "{value0} paieška"
-
 msgid "react.registry.value0_unavailable"
 msgstr "{value0} (nepasiekiama)"
 
@@ -11692,15 +11499,6 @@ msgstr "{value0} reikšmėms formato nereikia."
 
 msgid "react.registry.view"
 msgstr "Peržiūrėti"
-
-msgid "react.registry.view_data_contracts"
-msgstr "Žiūrėti struktūras"
-
-msgid "react.registry.view_field_catalog"
-msgstr "Peržiūrėti laukų katalogą"
-
-msgid "react.registry.view_published_blocks"
-msgstr "Peržiūrėti paskelbtus blokus"
 
 msgid "react.registry.warehouse_reporting"
 msgstr "sandėlis, ataskaitos"
@@ -13974,9 +13772,6 @@ msgstr "Nepavyko įkelti kolekcijos."
 msgid "react.shared.failed_to_load_record"
 msgstr "Nepavyko įkelti įrašo."
 
-msgid "react.shared.fields"
-msgstr "Laukai"
-
 msgid "react.shared.files_included_with_the_extension"
 msgstr "Su plėtiniu pateikti failai"
 
@@ -14176,9 +13971,6 @@ msgstr ""
 "Iš naujo priskiriami projektai liks aktyvūs ir bus perkelti prieš šią darbo "
 "sritį perkeliant į šiukšlinę."
 
-msgid "react.shared.published_blocks"
-msgstr "Paskelbti blokai"
-
 msgid "react.shared.reassign"
 msgstr ". Priskirti iš naujo:"
 
@@ -14285,9 +14077,6 @@ msgstr "Galioja iki {date}, po {days} dienų nuo šiandien."
 
 msgid "react.settings.token_expiry_future_day_hint"
 msgstr "Pasirinkite būsimą datą. Ankstyviausia leidžiama diena – rytojus."
-
-msgid "react.registry.no_catalog_fields_match_search"
-msgstr "Nė vienas katalogo laukas neatitinka paieškos."
 
 msgid "react.workflows.action_invoke_connection"
 msgstr "Jungtis: {value0}"
@@ -29386,11 +29175,11 @@ msgstr "Šis agentas neturi nuosavų išvesčių."
 msgid "react.registry.agent_own_inputs"
 msgstr "Nuosavos įvestys"
 
+msgid "react.registry.agent_own_io_help"
+msgstr "Ką pats agentas gauna ir grąžina, be jo įgūdžių ir įrankių įvesčių bei išvesčių."
+
 msgid "react.registry.agent_own_outputs"
 msgstr "Nuosavos išvestys"
-
-msgid "react.registry.fields_list_help"
-msgstr "Įvesčių ir išvesčių vardai, kuriuos jau naudoja įgūdžiai, darbo eigos ir jungtys. Platforma juos renka pati, kad pasiūlytų vardą pridedant įvestį ar išvestį. Tai nekeičia žingsnio vykdymo."
 
 msgid "react.oauth.authorization_not_found_title"
 msgstr "Šios prisijungimo užklausos nepavyko rasti"
@@ -30757,9 +30546,6 @@ msgstr "Siunčiama kaip „Bearer“ ir išsaugota paslaptis: paslaptyje laikyki
 
 msgid "react.registry.mcp_header_secret_value_helper"
 msgstr "Siunčiama išsaugotos paslapties reikšmė. Reikšmė niekada nepasiekia naršyklės."
-
-msgid "react.registry.published_blocks_list_help"
-msgstr "Darbo eigų ir jungčių, kurias gali iškviesti žingsnis, įvestys ir išvestys. Šį sąrašą platforma sudaro pati darbo eigų kūrimo įrankiui."
 
 msgid "react.registry.structure_delete_in_use"
 msgstr "Ši struktūra naudojama, todėl jos ištrinti negalima."

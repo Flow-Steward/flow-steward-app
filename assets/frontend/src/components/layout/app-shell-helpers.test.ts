@@ -14,8 +14,6 @@ const RELEASE_CORE_SEARCH_GROUPS = [
   "extensions",
   "guardrails",
   "data_contracts",
-  "fields",
-  "published_blocks",
   "datasets",
   "saved_queries",
   "model_providers",

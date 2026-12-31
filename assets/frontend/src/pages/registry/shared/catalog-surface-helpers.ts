@@ -269,43 +269,6 @@ export function buildGridRows(
     });
   }
 
-  if (endpoint === "/api/fields") {
-    return items.map((item) => {
-      const fieldKey = normalizeString(item.field_key || item.id);
-      return {
-        ...item,
-        _entity_id: fieldKey,
-        _contract_label: normalizeString(item.data_contract_id) || "none",
-        _source_label: normalizeString(item.created_from_kind) || "manual",
-        _projection_label: normalizeString(item.projection_mode) === "derived" ? "derived" : "manual",
-        _sync_label:
-          normalizeString(item.sync_status) || (item.enabled === false ? "disabled" : "active"),
-        _manual_label: item.manual_allowed === false ? "blocked" : "allowed",
-        _enabled_label: item.enabled === false ? "disabled" : "enabled",
-      };
-    });
-  }
-
-  if (endpoint === "/api/published-blocks") {
-    return items.map((item) => {
-      const blockKey = normalizeString(item.block_key || item.id);
-      const inputCount = Number(item._input_count || (Array.isArray(item.inputs) ? item.inputs.length : 0) || 0);
-      const outputCount = Number(
-        item._output_count || (Array.isArray(item.outputs) ? item.outputs.length : 0) || 0,
-      );
-      return {
-        ...item,
-        _entity_id: blockKey,
-        _family_label: normalizeString(item.family) || "none",
-        _projection_label: normalizeString(item.projection_mode) === "derived" ? "derived" : "manual",
-        _sync_label:
-          normalizeString(item.sync_status) || (item.enabled === false ? "disabled" : "active"),
-        _enabled_label: item.enabled === false ? "disabled" : "enabled",
-        _io_summary: `${inputCount} in / ${outputCount} out`,
-      };
-    });
-  }
-
   return items.map((item) => {
     const entityId = normalizeString(item[idKey] || item.id);
     return {

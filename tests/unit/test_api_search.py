@@ -287,8 +287,6 @@ def test_global_search_categories_cover_every_user_visible_catalog_entity() -> N
         "extensions": "Extensions",
         "guardrails": "Guardrails",
         "data_contracts": "Structures",
-        "fields": "Fields",
-        "published_blocks": "Published blocks",
         "datasets": "Datasets",
         "saved_queries": "Saved queries",
         "data_connections": "Data connections",

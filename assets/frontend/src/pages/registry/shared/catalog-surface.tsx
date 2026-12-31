@@ -11,7 +11,7 @@ import { useCallback, useContext, useDeferredValue, useMemo, useRef, useState } 
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { Link, useHref, useNavigate } from "react-router";
+import { useHref, useNavigate } from "react-router";
 
 import { fetchJson } from "@/lib/http/client";
 import {
@@ -74,7 +74,6 @@ type RegistryCatalogSurfaceProps = {
   listGridId?: string;
   readOnlyNotice?: string;
   readOnly?: boolean;
-  secondaryLinks?: Array<{ label: string; to: string }>;
   title: string;
 };
 
@@ -120,7 +119,6 @@ export function RegistryCatalogSurface({
   listGridId,
   readOnlyNotice,
   readOnly = false,
-  secondaryLinks = [],
   title,
 }: Readonly<RegistryCatalogSurfaceProps>) {
   const { t } = useI18n();
@@ -652,22 +650,11 @@ export function RegistryCatalogSurface({
       {t("react.registry.new_value0", "New {value0}", { value0: createLabel })}
     </button>
   ));
-  const headerAction = renderWhen(Boolean(secondaryLinks.length || createButton), (
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {secondaryLinks.map((link) => (
-          <Link className="fs-button secondary" key={`${link.to}:${link.label}`} to={link.to}>
-            {link.label}
-          </Link>
-        ))}
-        {createButton}
-      </div>
-    ));
-
   return (
     <PageContainer width="wide">
       <section className="fs-panel-stack">
         <DsPageHeader
-          action={headerAction}
+          action={createButton}
           description={description}
           eyebrow={t("trash.category.registry", "Registry")}
           title={title}

@@ -98,11 +98,7 @@ LIVE_PAGE_PATTERNS = (
     ),
     (
         re.compile(r"/registry/data-contracts/[^/?#]+(?:[?#].*)?$"),
-        "a:has-text('Back to data contracts'), [data-testid='entity-header'], h1",
-    ),
-    (
-        re.compile(r"/registry/published-blocks/[^/?#]+(?:[?#].*)?$"),
-        "a:has-text('Back to published blocks'), [data-testid='entity-header'], h1",
+        "a:has-text('Back to structures'), [data-testid='entity-header'], h1",
     ),
     (
         re.compile(r"/registry/guardrails/[^/?#]+(?:[?#].*)?$"),
@@ -124,11 +120,9 @@ LIVE_GRID_PAGE_PATTERNS = (
     (re.compile(r"/monitoring\?tab=processes(?:[#].*)?$"), "proc-jobs-grid"),
     (re.compile(r"/registry/workflows(?:[?#].*)?$"), "workflows-catalog-grid"),
     (re.compile(r"/registry/tools(?:[?#].*)?$"), "tools-grid"),
-    (re.compile(r"/registry/fields(?:[?#].*)?$"), "fields-grid"),
     (re.compile(r"/registry/agents(?:[?#].*)?$"), "agents-grid"),
     (re.compile(r"/registry/skills(?:[?#].*)?$"), "skills-grid"),
     (re.compile(r"/registry/data-contracts(?:[?#].*)?$"), "contracts-grid"),
-    (re.compile(r"/registry/published-blocks(?:[?#].*)?$"), "published-blocks-grid"),
     (re.compile(r"/registry/guardrails(?:[?#].*)?$"), "guardrails-grid"),
 )
 

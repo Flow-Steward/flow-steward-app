@@ -131,17 +131,6 @@ describe("RegistrySkillsDetailPage", () => {
     }));
 
     mockedFetchRegistryList.mockImplementation(async (endpoint) => {
-      if (endpoint === "/api/fields") {
-        return [
-          {
-            data_contract_id: "",
-            description: "Primary story id",
-            display_name: "Story ID",
-            field_key: "story_id",
-            value_type: "text",
-          },
-        ];
-      }
       if (endpoint === "/api/data-contracts") {
         return [];
       }
@@ -182,6 +171,9 @@ describe("RegistrySkillsDetailPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "+ Add Input" }));
 
+    // The name is typed: no list of names copies another skill's structure into this one.
+    expect(screen.queryByLabelText("Catalog Field")).not.toBeInTheDocument();
+    expect(mockedFetchRegistryList).not.toHaveBeenCalledWith("/api/fields");
     const nameInputs = screen.getAllByRole("textbox", { name: "Name" });
     fireEvent.change(nameInputs[1], {
       target: { value: "acceptance_notes" },
@@ -208,107 +200,6 @@ describe("RegistrySkillsDetailPage", () => {
     await waitFor(() => expect(screen.getByText("Saved.")).toBeInTheDocument());
   });
 
-  it("autofills output contract fields from the catalog and keeps new outputs required by default", async () => {
-    mockedFetchRegistryDetail.mockImplementation(async () => ({
-      category: "quality",
-      description: "Validate implementation",
-      display_name: "Review Summary",
-      enabled: true,
-      expected_inputs: [],
-      expected_outputs: [],
-      instructions: [],
-      skill_id: "review_summary",
-    }));
-
-    mockedFetchRegistryList.mockImplementation(async (endpoint) => {
-      if (endpoint === "/api/fields") {
-        return [
-          {
-            data_contract_id: "dc-approval",
-            description: "Structured review approval payload",
-            display_name: "Approval Packet",
-            field_key: "approval_packet",
-            value_type: "json",
-          },
-        ];
-      }
-      if (endpoint === "/api/data-contracts") {
-        return [{ contract_id: "dc-approval", display_name: "Approval Contract" }];
-      }
-      throw new Error(`Unexpected fetchRegistryList call: ${endpoint}`);
-    });
-
-    mockedFetchJson.mockImplementation(async (input, init) => {
-      const url = stringFromUnknownValue(input);
-
-      if (url.endsWith("/history")) {
-        return [];
-      }
-      if (url.endsWith("/agents")) {
-        return ["checker"];
-      }
-      if (url.endsWith("/inputs") && (!init?.method || init.method === "GET")) {
-        return [];
-      }
-      if (url.endsWith("/outputs") && (!init?.method || init.method === "GET")) {
-        return [];
-      }
-      if (url.endsWith("/outputs") && init?.method === "PUT") {
-        return JSON.parse(firstStringFromUnknownValue([init.body, "[]"]));
-      }
-
-      throw new Error(`Unexpected fetchJson call: ${url}`);
-    });
-
-    renderPage();
-
-    await waitFor(() => expect(screen.getByText("Review Summary")).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("tab", { name: "I/O" }));
-
-    fireEvent.click(await screen.findByRole("button", { name: "+ Add Output" }));
-
-    const catalogPickers = screen.getAllByLabelText("Catalog Field");
-    fireEvent.click(catalogPickers[0]);
-    fireEvent.change(screen.getByLabelText("Catalog Field Search"), {
-      target: { value: "approval" },
-    });
-    fireEvent.click(screen.getByRole("option", { name: /Approval Packet/ }));
-
-    const nameInputs = screen.getAllByRole("textbox", { name: "Name" });
-    expect(nameInputs[0]).toHaveValue("approval_packet");
-
-    const descriptionInputs = screen.getAllByRole("textbox", { name: "Description" });
-    expect(descriptionInputs[0]).toHaveValue("Structured review approval payload");
-
-    expect(screen.getByRole("link", { name: "Approval Contract" })).toHaveAttribute(
-      "href",
-      "/registry/data-contracts/dc-approval",
-    );
-
-    const typeSelects = screen.getAllByLabelText("Type");
-    expect(typeSelects[0]).toHaveTextContent("json");
-
-    const requiredCheckboxes = screen.getAllByLabelText("Req");
-    expect(requiredCheckboxes[0]).toBeChecked();
-
-    fireEvent.click(screen.getByRole("button", { name: "Save Outputs" }));
-
-    await waitFor(() => {
-      expect(mockedFetchJson).toHaveBeenCalledWith("/api/skills/review_summary/outputs", {
-        body: JSON.stringify([
-          {
-            contract_id: "dc-approval",
-            description: "Structured review approval payload",
-            name: "approval_packet",
-            required: true,
-            type: "json",
-          },
-        ]),
-        method: "PUT",
-      });
-    });
-  });
-
   it("removes the structure of an output that becomes plain text", async () => {
     mockedFetchRegistryDetail.mockImplementation(async () => ({
       category: "quality",
@@ -322,17 +213,6 @@ describe("RegistrySkillsDetailPage", () => {
     }));
 
     mockedFetchRegistryList.mockImplementation(async (endpoint) => {
-      if (endpoint === "/api/fields") {
-        return [
-          {
-            data_contract_id: "dc-approval",
-            description: "Structured review approval payload",
-            display_name: "Approval Packet",
-            field_key: "approval_packet",
-            value_type: "json",
-          },
-        ];
-      }
       if (endpoint === "/api/data-contracts") {
         return [{ contract_id: "dc-approval", display_name: "Approval Contract" }];
       }
@@ -352,7 +232,13 @@ describe("RegistrySkillsDetailPage", () => {
         return [];
       }
       if (url.endsWith("/outputs") && (!init?.method || init.method === "GET")) {
-        return [];
+        return [{
+          contract_id: "dc-approval",
+          description: "Structured review approval payload",
+          name: "approval_packet",
+          required: true,
+          type: "json",
+        }];
       }
       if (url.endsWith("/outputs") && init?.method === "PUT") {
         return JSON.parse(firstStringFromUnknownValue([init.body, "[]"]));
@@ -365,14 +251,11 @@ describe("RegistrySkillsDetailPage", () => {
 
     await waitFor(() => expect(screen.getByText("Review Summary")).toBeInTheDocument());
     fireEvent.click(screen.getByRole("tab", { name: "I/O" }));
-    fireEvent.click(await screen.findByRole("button", { name: "+ Add Output" }));
-
-    const catalogPicker = screen.getAllByLabelText("Catalog Field")[0];
-    fireEvent.click(catalogPicker);
-    fireEvent.click(screen.getByRole("option", { name: /Approval Packet/ }));
-
+    await waitFor(() => expect(screen.getByRole("link", { name: "Approval Contract" })).toHaveAttribute(
+      "href",
+      "/registry/data-contracts/dc-approval",
+    ));
     const typeSelect = screen.getAllByLabelText("Type")[0];
-    expect(screen.getByRole("link", { name: "Approval Contract" })).toBeInTheDocument();
 
     fireEvent.click(typeSelect);
     fireEvent.click(screen.getByRole("option", { name: "text" }));
@@ -410,9 +293,6 @@ describe("RegistrySkillsDetailPage", () => {
     }));
 
     mockedFetchRegistryList.mockImplementation(async (endpoint) => {
-      if (endpoint === "/api/fields") {
-        return [];
-      }
       if (endpoint === "/api/data-contracts") {
         return [];
       }
@@ -443,8 +323,7 @@ describe("RegistrySkillsDetailPage", () => {
     await waitFor(() => expect(screen.getByText("Review Summary")).toBeInTheDocument());
     fireEvent.click(screen.getByRole("tab", { name: "I/O" }));
 
-    const catalogField = (await screen.findAllByLabelText("Catalog Field"))[0];
-    const nameField = screen.getByDisplayValue("story_id");
+    const nameField = await screen.findByDisplayValue("story_id");
     const typeField = screen.getAllByLabelText("Type")[0];
     const descriptionField = screen.getAllByRole("textbox", { name: "Description" })[0];
     // Width now comes from the design system, not from a `w-full` utility:
@@ -453,15 +332,11 @@ describe("RegistrySkillsDetailPage", () => {
     // role is asserting the mechanism; `w-full` would pin a class that no longer
     // carries the behaviour — and it cannot reach the element `DsSelect` labels,
     // because its `className` prop lands on the wrapper.
-    expect(catalogField).toHaveClass("fs-combo-field");
     expect(nameField).toHaveClass("fs-input");
     expect(typeField).toHaveClass("fs-select-trigger");
     expect(descriptionField).toHaveClass("fs-input");
     // Requiredness is still reachable by name, which is what the control owes.
     expect(screen.getAllByRole("checkbox", { name: "Req" })[0]).toBeInTheDocument();
-    expect(screen.getAllByTestId("skill-contract-catalog-field")[0]).toHaveClass(
-      "md:col-span-3",
-    );
     expect(screen.getAllByTestId("skill-contract-description-field")[0]).toHaveClass(
       "md:col-span-9",
     );

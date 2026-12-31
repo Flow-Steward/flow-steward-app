@@ -35,9 +35,9 @@ def test_global_search_category_options_include_expected_entries() -> None:
         "model_routes",
         "users",
         "workspaces",
-        "fields",
-        "published_blocks",
     }.issubset(values)
+    # Technical lists without a page of their own are not offered as results.
+    assert not {"fields", "published_blocks"} & set(values)
 
 
 def test_public_release_entity_registry_is_exhaustively_classified_for_search() -> None:

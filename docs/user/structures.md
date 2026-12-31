@@ -45,20 +45,17 @@ links to it, with the name of the input or output. An edit applies to all of the
 A structure that is in use cannot be deleted. **Changelog** shows its earlier
 versions and restores one.
 
-## Related technical lists
+## Names
 
-These two lists are made by the platform. They have no menu item, because there is
-nothing to set up in them.
+Type the name of an input or output yourself. Two skills can use the same name,
+such as `result`, for different data: each keeps its own description and structure.
 
-| List | What it holds | What it is for |
-| --- | --- | --- |
-| Fields | The names of all inputs and outputs that skills, workflows and connectors already have, one row per name | Suggests a name, type and structure when you add an input or output to a skill |
-| Published blocks | The inputs and outputs of each workflow and connector that a step can call | Tells the workflow builder what a step can receive and return |
+The platform also keeps two internal lists. They have no page, because there is
+nothing to set up in them:
 
-How they relate: a skill, workflow or connector has inputs and outputs; each of
-them has a name, which is a **field**; a JSON or list field can have a
-**structure**; a **published block** is the full set of fields of one workflow or
-connector.
+- **Fields**: the names of all inputs and outputs, one row per name.
+- **Published blocks**: the inputs and outputs of each workflow and connector that
+  a step can call. The workflow builder reads them.
 
 In the API, in MCP and in workflow bundles a shared structure is called a
 `data_contract` and its address is `/api/data-contracts`. It is the same thing.

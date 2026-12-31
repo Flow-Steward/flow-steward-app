@@ -3774,16 +3774,6 @@ class TestFieldCatalogCRUD:
         assert resp.json()["field_key"] == "requirements.doc"
         mock_db.save_field.assert_called_once()
 
-    def test_registry_fields_page_renders_user_facing_catalog_surface(self, registry_client):
-        resp = registry_client.get("/registry/fields")
-
-        contract_text = _page_contract_text(
-            resp, "assets/frontend/src/pages/registry/fields/index.tsx"
-        )
-        assert "fields-grid" in contract_text
-        assert "Direct edits are disabled" in contract_text
-        assert "/registry/data-contracts" in contract_text
-
 
 class TestRegistryCatalogPages:
     def test_registry_skills_page_includes_section_nav(self, registry_client):
@@ -3804,24 +3794,13 @@ class TestRegistryCatalogPages:
         assert "contracts-grid" in contract_text
         assert "belongs to that skill and stays there" in contract_text
 
-    def test_registry_published_blocks_page_renders_read_only_surface(self, registry_client):
-        resp = registry_client.get("/registry/published-blocks")
-
-        contract_text = _page_contract_text(
-            resp,
-            "assets/frontend/src/pages/registry/published-blocks/index.tsx",
-        )
-        assert "published-blocks-grid" in contract_text
-        assert "Direct edits are disabled" in contract_text
-        assert "/registry/fields" in contract_text
-
-    def test_registry_index_includes_technical_catalog_links(self, registry_client):
+    def test_registry_offers_structures_but_no_technical_lists(self, registry_client):
         resp = registry_client.get("/registry")
 
         contract_text = _page_contract_text(resp, "assets/frontend/src/app/router.tsx")
-        assert 'path="fields"' in contract_text
         assert 'path="data-contracts"' in contract_text
-        assert 'path="published-blocks"' in contract_text
+        assert 'path="fields"' not in contract_text
+        assert 'path="published-blocks"' not in contract_text
 
 
 class TestPublishedBlockCRUD:

@@ -35,7 +35,6 @@ import {
   ContractEditorCard,
   type ContractDraftItem,
   emptyContractDraftItem,
-  normalizeCatalogFieldOptions,
   normalizeContractDraftItems,
   normalizeDataContractOptions,
 } from "./contract-editor";
@@ -163,11 +162,6 @@ export function RegistrySkillsDetailPage() {
     enabled: Boolean(skillId),
     retry: false,
   });
-  const fieldCatalogQuery = useQuery({
-    queryKey: ["/api/fields", "catalog"] as const,
-    queryFn: () => fetchRegistryList("/api/fields"),
-    retry: false,
-  });
   const dataContractsQuery = useQuery({
     queryKey: ["/api/data-contracts", "catalog"] as const,
     queryFn: () => fetchRegistryList("/api/data-contracts"),
@@ -250,10 +244,6 @@ export function RegistrySkillsDetailPage() {
   );
   const [draft, setDraft] = useKeyedState<SkillDraft>(draftStateKey, draftSeed);
 
-  const fieldOptions = useMemo(
-    () => normalizeCatalogFieldOptions(fieldCatalogQuery.data || []),
-    [fieldCatalogQuery.data],
-  );
   const dataContractOptions = useMemo(
     () => normalizeDataContractOptions(dataContractsQuery.data || []),
     [dataContractsQuery.data],
@@ -501,7 +491,6 @@ export function RegistrySkillsDetailPage() {
         structureOf="input"
         contractOptions={dataContractOptions}
         emptyMessage={t("react.registry.no_expected_inputs_defined_yet", "No expected inputs defined yet.")}
-        fieldOptions={fieldOptions}
         items={inputDrafts}
         onAdd={() => {
           setInputDrafts((current) => [...current, emptyContractDraftItem(false)]);
@@ -532,7 +521,6 @@ export function RegistrySkillsDetailPage() {
         structureOf="output"
         contractOptions={dataContractOptions}
         emptyMessage={t("react.registry.no_expected_outputs_defined_yet", "No expected outputs defined yet.")}
-        fieldOptions={fieldOptions}
         items={outputDrafts}
         onAdd={() => {
           setOutputDrafts((current) => [...current, emptyContractDraftItem(true)]);

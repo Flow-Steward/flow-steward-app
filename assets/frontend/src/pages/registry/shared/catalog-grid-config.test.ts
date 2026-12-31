@@ -29,8 +29,6 @@ describe("native registry grid links", () => {
     ["/api/skills", "skill_id"],
     ["/api/guardrails", "id"],
     ["/api/data-contracts", "contract_id"],
-    ["/api/fields", "field_key"],
-    ["/api/published-blocks", "block_key"],
   ])("keeps %s entity links under the Vite app basename", (endpoint, idKey) => {
     const config = buildGridConfig(endpoint, idKey, [], registryListPath(endpoint), false);
 

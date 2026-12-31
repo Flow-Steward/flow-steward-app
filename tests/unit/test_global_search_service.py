@@ -821,12 +821,6 @@ class TestSearchPostgresSources:
             ("model_routes", "llm_provider_models", "/settings/providers"),
             ("users", "users", "/settings/users"),
             ("workspaces", "workspaces", "/registry/workspaces/entity-1"),
-            ("fields", "registry_fields", "/registry/fields/entity-1"),
-            (
-                "published_blocks",
-                "registry_published_block_contracts",
-                "/registry/published-blocks/entity-1",
-            ),
         ],
     )
     def test_search_postgres_sources_returns_user_visible_catalog_entities(
@@ -901,13 +895,8 @@ class TestSearchPostgresSources:
                 ("w.status = 'active'", "w.deleted_at IS NULL", "w.account_id"),
             ),
             (
-                "published_blocks",
-                (
-                    "b.enabled = true",
-                    "b.visible_in_catalog = true",
-                    "b.availability_status = 'available'",
-                    "b.new_runs_blocked = false",
-                ),
+                "data_contracts",
+                ("r.deleted_at IS NULL", "NOT IN ('skill_io', 'field_shape')"),
             ),
         ],
     )

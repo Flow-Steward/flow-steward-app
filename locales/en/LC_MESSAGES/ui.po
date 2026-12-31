@@ -8097,15 +8097,6 @@ msgstr "Agent detail"
 msgid "react.registry.agent_detail_sections"
 msgstr "Agent detail sections"
 
-msgid "react.registry.agent_preview"
-msgstr "Agent preview"
-
-msgid "react.registry.agent_relationships"
-msgstr "Agent relationships"
-
-msgid "react.registry.agent_scope"
-msgstr "Agent scope"
-
 msgid "react.registry.agent_type"
 msgstr "agent type"
 
@@ -8161,9 +8152,6 @@ msgstr "API key"
 
 msgid "react.registry.apply_changelog_entry_value0_to_value1_value2"
 msgstr "Apply changelog entry #{value0} to {value1}/{value2}?"
-
-msgid "react.registry.assigned_skills"
-msgstr "Assigned skills"
 
 msgid "react.registry.audit_timeline_with_entity_history_revision_diffs_and_restore_actions"
 msgstr ""
@@ -8231,12 +8219,6 @@ msgstr "Back to workspaces"
 msgid "react.registry.base_skill"
 msgstr "Base skill"
 
-msgid "react.registry.block_key"
-msgstr "Block Key"
-
-msgid "react.registry.block_type"
-msgstr "Block Type"
-
 msgid "react.registry.builder"
 msgstr "Builder"
 
@@ -8249,12 +8231,6 @@ msgstr ""
 
 msgid "react.registry.catalog"
 msgstr "catalog"
-
-msgid "react.registry.catalog_field"
-msgstr "Catalog Field"
-
-msgid "react.registry.catalog_field_variant_b749eaf0"
-msgstr "Catalog field"
 
 msgid "react.registry.category_is_required"
 msgstr "Category is required."
@@ -8359,10 +8335,6 @@ msgstr "columns"
 msgid "react.registry.columns_selected"
 msgstr "columns selected"
 
-msgid "react.registry.comma_separated_agent_ids_leave_empty_to_apply_this_guardrail_to_all_agents"
-msgstr ""
-"Comma-separated agent ids. Leave empty to apply this guardrail to all agents."
-
 msgid "react.registry.comparing_revision_values"
 msgstr "Comparing {previous} to {selected}"
 
@@ -8413,9 +8385,6 @@ msgstr "connector:"
 
 msgid "react.registry.contract"
 msgstr "Contract"
-
-msgid "react.registry.contract_i_o"
-msgstr "Contract I/O"
 
 msgid "react.registry.copy_oauth_redirect_uri"
 msgstr "Copy OAuth redirect URI"
@@ -8541,9 +8510,6 @@ msgstr "Date and time"
 
 msgid "react.registry.decimal_number"
 msgstr "Decimal number"
-
-msgid "react.registry.dedicated_detail_route_for_value0_records"
-msgstr "Dedicated detail route for {value0} records."
 
 msgid "react.registry.defaults_to"
 msgstr "Defaults to"
@@ -8816,9 +8782,6 @@ msgstr "This catalog is read-only in the current React cutover surface."
 msgid "react.registry.display_read_only_lowercase"
 msgstr "read only"
 
-msgid "react.registry.display_read_only_projection"
-msgstr "This registry projection is read-only and cannot be mutated directly."
-
 msgid "react.registry.display_read_write_lowercase"
 msgstr "read/write"
 
@@ -8990,9 +8953,6 @@ msgstr "Entity history"
 msgid "react.registry.entity_id"
 msgstr "Entity id"
 
-msgid "react.registry.entity_payload"
-msgstr "Entity payload"
-
 msgid "react.registry.entity_value0_deleted"
 msgstr "Entity {value0} deleted."
 
@@ -9086,9 +9046,6 @@ msgstr "Failed to load guardrail detail"
 msgid "react.registry.failed_to_load_mcp_tool_impact"
 msgstr "Failed to load MCP tool impact."
 
-msgid "react.registry.failed_to_load_registry_detail"
-msgstr "Failed to load registry detail."
-
 msgid "react.registry.failed_to_load_skill_detail"
 msgstr "Failed to load skill detail."
 
@@ -9140,28 +9097,6 @@ msgstr "Failed to update saved query."
 msgid "react.registry.failed_to_validate_saved_query"
 msgstr "Failed to validate saved query."
 
-msgid "react.registry.family"
-msgstr "Family"
-
-msgid "react.registry.field_definitions_appear_here_after_registry_contracts_are_synced"
-msgstr "Field definitions appear here after registry contracts are synced."
-
-msgid "react.registry.field_key"
-msgstr "Field Key"
-
-msgid "react.registry.fields"
-msgstr "Fields"
-
-msgid "react.registry.fields_are_derived_from_workflow_skill_and_published_block_contracts_direct_edits_are_disabled_to_avoid_breaki"
-msgstr ""
-"Fields are derived from workflow, skill, and published block contracts. "
-"Direct edits are disabled to avoid breaking dependent runtime mappings."
-
-msgid "react.registry.fields_are_derived_from_workflow_skill_and_published_block_contracts_direct_mutations_are_disabled_to_avoid_br"
-msgstr ""
-"Fields are derived from workflow, skill, and published block contracts. "
-"Direct mutations are disabled to avoid breaking dependent runtime mappings."
-
 msgid "react.registry.filter_agents"
 msgstr "Filter agents..."
 
@@ -9171,14 +9106,8 @@ msgstr "Filter datasets..."
 msgid "react.registry.filter_datasets_variant_6402a336"
 msgstr "Filter datasets…"
 
-msgid "react.registry.filter_fields"
-msgstr "Filter fields..."
-
 msgid "react.registry.filter_guardrails"
 msgstr "Filter guardrails..."
-
-msgid "react.registry.filter_published_blocks"
-msgstr "Filter published blocks..."
 
 msgid "react.registry.filter_skills"
 msgstr "Filter skills..."
@@ -9262,9 +9191,6 @@ msgstr "Health check failed."
 msgid "react.registry.healthy"
 msgstr "Healthy"
 
-msgid "react.registry.history"
-msgstr "History"
-
 msgid "react.registry.hybrid"
 msgstr "hybrid"
 
@@ -9286,9 +9212,6 @@ msgstr "Identifier"
 msgid "react.registry.identifier_follows_display_name"
 msgstr "Filled from the display name; you can change it. Lowercase letters, numbers and underscores, starting with a letter."
 
-msgid "react.registry.implementation_contract"
-msgstr "Implementation contract"
-
 msgid "react.registry.in_trash"
 msgstr "In Trash"
 
@@ -9308,9 +9231,6 @@ msgstr ""
 
 msgid "react.registry.instruction_1"
 msgstr "Instruction 1..."
-
-msgid "react.registry.instruction_set"
-msgstr "Instruction set"
 
 msgid "react.registry.integration"
 msgstr "integration"
@@ -9390,10 +9310,6 @@ msgstr "Lifecycle event"
 msgid "react.registry.limit"
 msgstr "Limit"
 
-msgid "react.registry.link_canonical_fields_when_possible_to_keep_workflow_contracts_aligned"
-msgstr ""
-"Link canonical fields when possible to keep workflow contracts aligned."
-
 msgid "react.registry.linked"
 msgstr "Linked"
 
@@ -9461,9 +9377,6 @@ msgstr "e.g. Recent orders"
 
 msgid "react.registry.manual_endpoint"
 msgstr "Endpoint *"
-
-msgid "react.registry.manual_mapping"
-msgstr "Manual Mapping"
 
 msgid "react.registry.manual_name"
 msgstr "Name *"
@@ -10053,9 +9966,6 @@ msgstr "No affected workflows."
 msgid "react.registry.no_agents_found"
 msgstr "No agents found"
 
-msgid "react.registry.no_assigned_skills"
-msgstr "No assigned skills."
-
 msgid "react.registry.no_base_skill"
 msgstr "No base skill"
 
@@ -10110,9 +10020,6 @@ msgstr "No expected outputs defined yet."
 msgid "react.registry.no_explicit_diff_rows_were_returned"
 msgstr "No explicit diff rows were returned."
 
-msgid "react.registry.no_fields_available"
-msgstr "No fields available"
-
 msgid "react.registry.no_guardrails_found"
 msgstr "No guardrails found"
 
@@ -10155,9 +10062,6 @@ msgstr "No projected tools yet"
 msgid "react.registry.no_projects_are_assigned_to_this_workspace_yet"
 msgstr "No projects are assigned to this workspace yet."
 
-msgid "react.registry.no_published_blocks_available"
-msgstr "No published blocks available"
-
 msgid "react.registry.no_resources_match_the_current_search"
 msgstr "No resources match the current search"
 
@@ -10187,9 +10091,6 @@ msgstr "No special format"
 
 msgid "react.registry.no_tools_assigned"
 msgstr "No tools assigned."
-
-msgid "react.registry.no_tools_attached"
-msgstr "No tools attached."
 
 msgid "react.registry.no_tools_found"
 msgstr "No tools found"
@@ -10310,9 +10211,6 @@ msgstr "Parameters appear automatically from"
 msgid "react.registry.pattern"
 msgstr "Pattern"
 
-msgid "react.registry.payload"
-msgstr "Payload"
-
 msgid "react.registry.planning"
 msgstr "planning"
 
@@ -10326,11 +10224,6 @@ msgstr "Preview parameters must be a JSON object."
 
 msgid "react.registry.preview_query"
 msgstr "Preview query"
-
-msgid "react.registry.preview_quick_context_and_prompt_contract_for_this_agent_before_runtime_execution"
-msgstr ""
-"Preview quick context and prompt contract for this agent before runtime "
-"execution."
 
 msgid "react.registry.preview_returned_no_rows"
 msgstr "Preview returned no rows."
@@ -10359,9 +10252,6 @@ msgstr "projected tool dependency"
 msgid "react.registry.projected_tools"
 msgstr "Projected Tools"
 
-msgid "react.registry.projection"
-msgstr "Projection"
-
 msgid "react.registry.projects_in_this_workspace"
 msgstr "Projects in this workspace"
 
@@ -10375,34 +10265,11 @@ msgid "react.registry.prompt_contract_injected_when_this_tool_is_selected_in_run
 msgstr ""
 "Prompt contract injected when this tool is selected in runtime context."
 
-msgid "react.registry.prompt_editor"
-msgstr "Prompt editor"
-
 msgid "react.registry.prompts"
 msgstr "Prompts"
 
 msgid "react.registry.published"
 msgstr "published"
-
-msgid "react.registry.published_block_contracts_appear_here_after_registry_publishing_completes"
-msgstr ""
-"Published block contracts appear here after registry publishing completes."
-
-msgid "react.registry.published_blocks"
-msgstr "Published Blocks"
-
-msgid "react.registry.published_blocks_are_runtime_facing_contract_snapshots_direct_edits_are_disabled_so_executor_mappings_and_work"
-msgstr ""
-"Published blocks are runtime-facing contract snapshots. Direct edits are "
-"disabled so executor mappings and workflow references stay stable."
-
-msgid "react.registry.published_blocks_are_runtime_facing_contract_snapshots_direct_mutations_are_disabled_so_executor_mappings_and_"
-msgstr ""
-"Published blocks are runtime-facing contract snapshots. Direct mutations are "
-"disabled so executor mappings and workflow references stay stable."
-
-msgid "react.registry.published_blocks_variant_b99dc4bf"
-msgstr "Published blocks"
 
 msgid "react.registry.published_disabled"
 msgstr "published disabled"
@@ -10438,9 +10305,6 @@ msgstr "Read/write"
 
 msgid "react.registry.reconnect_authorization"
 msgstr "Reconnect Authorization"
-
-msgid "react.registry.record"
-msgstr "record."
 
 msgid "react.registry.refresh_schema_from_the_connection_then_choose_the_exact_resources_and_columns_this_dataset_may_expose"
 msgstr ""
@@ -10614,9 +10478,6 @@ msgstr "row"
 msgid "react.registry.rule"
 msgstr "Rule"
 
-msgid "react.registry.rule_configuration"
-msgstr "Rule configuration"
-
 msgid "react.registry.rule_metadata_and_business_controls_that_define_what_this_guardrail_enforces_at_runtime"
 msgstr ""
 "Rule metadata and business controls that define what this guardrail enforces "
@@ -10639,9 +10500,6 @@ msgstr "Run validation"
 
 msgid "react.registry.runtime"
 msgstr "runtime:"
-
-msgid "react.registry.runtime_dependencies"
-msgstr "Runtime dependencies"
 
 msgid "react.registry.runtime_environment"
 msgstr "Runtime environment"
@@ -10680,9 +10538,6 @@ msgstr "Save prompts"
 
 msgid "react.registry.save_query"
 msgstr "Save query"
-
-msgid "react.registry.save_scope"
-msgstr "Save scope"
 
 msgid "react.registry.save_skills"
 msgstr "Save skills"
@@ -10765,9 +10620,6 @@ msgstr "Search agents"
 
 msgid "react.registry.search_catalog"
 msgstr "Search catalog..."
-
-msgid "react.registry.search_catalog_fields"
-msgstr "Search catalog fields"
 
 msgid "react.registry.search_connections"
 msgstr "Search connections"
@@ -10920,17 +10772,11 @@ msgstr "skills attached,"
 msgid "react.registry.skills_catalog"
 msgstr "Skills catalog"
 
-msgid "react.registry.skills_variant_cca63e6c"
-msgstr "skills,"
-
 msgid "react.registry.source"
 msgstr "• source:"
 
 msgid "react.registry.source_kind"
 msgstr "Source kind"
-
-msgid "react.registry.source_ref"
-msgstr "Source Ref"
 
 msgid "react.registry.source_variant_0e570ca6"
 msgstr "Source"
@@ -11194,11 +11040,6 @@ msgstr ""
 msgid "react.registry.sync_status"
 msgstr "Sync status:"
 
-msgid "react.registry.system_and_role_prompts_for_this_agent_save_writes_directly_to_the_entity_prompt_set"
-msgstr ""
-"System and role prompts for this agent. Save writes directly to the entity "
-"prompt set."
-
 msgid "react.registry.system_prompt"
 msgstr "System prompt..."
 
@@ -11307,11 +11148,6 @@ msgstr ""
 msgid "react.registry.this_dataset_needs_to_be_rebound_to_a_query_capable_data_connection"
 msgstr "This dataset needs to be rebound to a query-capable data connection."
 
-msgid "react.registry.this_moves_the_record_out_of_the_active_catalog_when_the_backend_supports_soft_delete"
-msgstr ""
-"? This moves the record out of the active catalog when the backend supports "
-"soft delete."
-
 msgid "react.registry.this_moves_value0_to_trash"
 msgstr "This moves {value0} to Trash."
 
@@ -11334,9 +11170,6 @@ msgstr "Tool"
 msgid "react.registry.tool_access"
 msgstr "Tool Access"
 
-msgid "react.registry.tool_access_map"
-msgstr "Tool access map"
-
 msgid "react.registry.tool_config"
 msgstr "Tool Config"
 
@@ -11348,12 +11181,6 @@ msgstr "Tool detail sections"
 
 msgid "react.registry.tool_not_found"
 msgstr "Tool not found"
-
-msgid "react.registry.tool_prompt"
-msgstr "Tool prompt..."
-
-msgid "react.registry.tool_prompt_variant_0d0b37e6"
-msgstr "Tool prompt"
 
 msgid "react.registry.tool_unavailable"
 msgstr "Tool unavailable"
@@ -11419,9 +11246,6 @@ msgstr ""
 "Update connection settings. Existing secret headers are never shown; provide "
 "replacement headers only when rotating them."
 
-msgid "react.registry.update_the_saved_settings_for_this"
-msgstr "Update the saved settings for this"
-
 msgid "react.registry.use_cases"
 msgstr "Use Cases"
 
@@ -11430,12 +11254,6 @@ msgstr "Use introspection on the selected connection to load resources."
 
 msgid "react.registry.use_name_in_sql_for_a_named_parameter"
 msgstr "Use :name in SQL for a named parameter."
-
-msgid "react.registry.use_the_dedicated_workflow_surfaces_to_run_full_preview_execution_this_tab_keeps_the_detail_route_workflow_awa"
-msgstr ""
-"Use the dedicated workflow surfaces to run full preview execution. This tab "
-"keeps the detail route workflow-aware while retaining explicit prompt and "
-"dependency context."
 
 msgid "react.registry.use_the_parameter_name_without_the_colon"
 msgstr "Use the parameter name without the colon:"
@@ -11463,9 +11281,6 @@ msgstr "Validation issue severity"
 
 msgid "react.registry.value0_connectors"
 msgstr "{value0} connectors"
-
-msgid "react.registry.value0_detail"
-msgstr "{value0} detail"
 
 msgid "react.registry.value0_id"
 msgstr "{value0} ID"
@@ -11500,12 +11315,6 @@ msgstr "{value0} must be at most {value1}."
 msgid "react.registry.value0_of_value1_connectors"
 msgstr "{value0} of {value1} connectors"
 
-msgid "react.registry.value0_options"
-msgstr "{value0} options"
-
-msgid "react.registry.value0_search"
-msgstr "{value0} Search"
-
 msgid "react.registry.value0_unavailable"
 msgstr "{value0} (unavailable)"
 
@@ -11517,15 +11326,6 @@ msgstr "{value0} values do not need a format."
 
 msgid "react.registry.view"
 msgstr "View"
-
-msgid "react.registry.view_data_contracts"
-msgstr "View Structures"
-
-msgid "react.registry.view_field_catalog"
-msgstr "View Field Catalog"
-
-msgid "react.registry.view_published_blocks"
-msgstr "View Published Blocks"
 
 msgid "react.registry.warehouse_reporting"
 msgstr "warehouse, reporting"
@@ -13764,9 +13564,6 @@ msgstr "Failed to load collection."
 msgid "react.shared.failed_to_load_record"
 msgstr "Failed to load record."
 
-msgid "react.shared.fields"
-msgstr "Fields"
-
 msgid "react.shared.files_included_with_the_extension"
 msgstr "Files included with the extension"
 
@@ -13966,9 +13763,6 @@ msgstr ""
 "Projects marked for reassignment will stay active and be moved before this "
 "workspace goes to trash."
 
-msgid "react.shared.published_blocks"
-msgstr "Published blocks"
-
 msgid "react.shared.reassign"
 msgstr ". Reassign:"
 
@@ -14076,9 +13870,6 @@ msgstr "Expires on {date}, {days} days from today."
 
 msgid "react.settings.token_expiry_future_day_hint"
 msgstr "Must be a future date. The earliest allowed day is tomorrow."
-
-msgid "react.registry.no_catalog_fields_match_search"
-msgstr "No catalog fields match your search."
 
 msgid "react.workflows.action_invoke_connection"
 msgstr "Connection: {value0}"
@@ -28957,11 +28748,11 @@ msgstr "This agent has no own outputs."
 msgid "react.registry.agent_own_inputs"
 msgstr "Own Inputs"
 
+msgid "react.registry.agent_own_io_help"
+msgstr "What this agent itself takes and returns, besides the inputs and outputs of its skills and tools."
+
 msgid "react.registry.agent_own_outputs"
 msgstr "Own Outputs"
-
-msgid "react.registry.fields_list_help"
-msgstr "Names of inputs and outputs already used by skills, workflows and connectors. The platform collects them itself, to suggest a name when you add an input or output. Nothing here changes how a step runs."
 
 msgid "react.oauth.authorization_not_found_title"
 msgstr "This connection request was not found"
@@ -30329,9 +30120,6 @@ msgstr "Sent as “Bearer” and the stored secret: keep only the token in the s
 
 msgid "react.registry.mcp_header_secret_value_helper"
 msgstr "Sent as the stored secret's value. The value never reaches the browser."
-
-msgid "react.registry.published_blocks_list_help"
-msgstr "Inputs and outputs of workflows and connectors that a step can call. The platform makes this list itself for the workflow builder."
 
 msgid "react.registry.structure_delete_in_use"
 msgstr "This structure is in use and cannot be deleted."

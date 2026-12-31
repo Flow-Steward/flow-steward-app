@@ -34,7 +34,6 @@ it.each([
       addLabel="Pridėti"
       contractOptions={[]}
       emptyMessage="Tuščia"
-      fieldOptions={[]}
       items={items}
       onAdd={() => undefined}
       onChange={(index, next) => setItems((current) => current.map((item, position) => position === index ? { ...item, ...next } : item))}
@@ -63,22 +62,9 @@ it.each([
   }]);
 });
 
-it.each([
-  { label: "Catalog Field", search: "Search catalog fields", expected: "Nė vienas katalogo laukas neatitinka paieškos.", english: "No catalog fields match your search." },
-])("localizes the $label unmatched-search state without replacing custom field names", async ({ label, search, expected, english }) => {
-  const messages: Record<string, string> = { "react.registry.no_catalog_fields_match_search": "Nė vienas katalogo laukas neatitinka paieškos." };
-  render(<I18nContext.Provider value={{ ...fallbackContext, locale: "lt", messages, t: (key, text = "", params) => interpolate(messages[key] || text, params) }}><ContractEditorCard addLabel="Pridėti" contractOptions={[{ id: "contract-1", label: "Fixture contract" }]} emptyMessage="Tuščia" fieldOptions={[{ contractId: "contract-1", description: "Fixture description", fieldKey: "payload", label: "Fixture payload", valueType: "json" }]} items={[{ contract_id: "", description: "", name: "custom_payload", required: true, type: "json" }]} onAdd={() => undefined} onChange={() => undefined} onRemove={() => undefined} onSave={() => undefined} requiredByDefault saveLabel="Išsaugoti" saveStatus="" saving={false} title="Sutartis" /></I18nContext.Provider>);
-  const user = userEvent.setup();
-  await user.click(screen.getByRole("button", { name: label }));
-  await user.type(screen.getByPlaceholderText(search), "no-such-fixture");
-  expect(screen.getByText(expected)).toBeInTheDocument();
-  expect(screen.queryByText(english)).not.toBeInTheDocument();
-  expect(screen.getByDisplayValue("custom_payload")).toBeInTheDocument();
-});
-
 it("localizes name and description placeholders while preserving the user's contract values", () => {
   const messages: Record<string, string> = { "settings.mcp.fields.name": "Pavadinimas", "registry.workflows.simulation.description": "Aprašymas" };
-  render(<I18nContext.Provider value={{ ...fallbackContext, locale: "lt", messages, t: (key, text = "", params) => interpolate(messages[key] || text, params) }}><ContractEditorCard addLabel="Pridėti" contractOptions={[]} emptyMessage="Tuščia" fieldOptions={[]} items={[{ contract_id: "", description: "Owner description", name: "owner_field", required: true, type: "text" }]} onAdd={() => undefined} onChange={() => undefined} onRemove={() => undefined} onSave={() => undefined} requiredByDefault saveLabel="Išsaugoti" saveStatus="" saving={false} title="Sutartis" /></I18nContext.Provider>);
+  render(<I18nContext.Provider value={{ ...fallbackContext, locale: "lt", messages, t: (key, text = "", params) => interpolate(messages[key] || text, params) }}><ContractEditorCard addLabel="Pridėti" contractOptions={[]} emptyMessage="Tuščia" items={[{ contract_id: "", description: "Owner description", name: "owner_field", required: true, type: "text" }]} onAdd={() => undefined} onChange={() => undefined} onRemove={() => undefined} onSave={() => undefined} requiredByDefault saveLabel="Išsaugoti" saveStatus="" saving={false} title="Sutartis" /></I18nContext.Provider>);
   expect(screen.getByLabelText("Pavadinimas")).toHaveAttribute("placeholder", "Pavadinimas");
   expect(screen.getByLabelText("Aprašymas")).toHaveAttribute("placeholder", "Aprašymas");
   expect(screen.getByDisplayValue("owner_field")).toBeInTheDocument();

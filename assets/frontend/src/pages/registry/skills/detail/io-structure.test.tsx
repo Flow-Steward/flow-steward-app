@@ -33,7 +33,6 @@ function Editor({ of = "output", rows }: Readonly<{ of?: "input" | "output"; row
         addLabel="Add"
         contractOptions={SHARED}
         emptyMessage="Empty"
-        fieldOptions={[]}
         items={items}
         onAdd={() => undefined}
         onChange={(index, next) => setItems((current) => current.map((item, position) => (position === index ? { ...item, ...next } : item)))}
