@@ -792,6 +792,10 @@
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {
+      "path": "db/migrations/20261231120000_delete_unread_domain_event_outbox_rows.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
       "path": "db/released_migrations.json",
       "consumer": "core.application.tooling.db.upgrade_preflight._released_baselines supported upgrade source ledger"
     },

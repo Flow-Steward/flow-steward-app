@@ -2038,14 +2038,12 @@ class TestApprovalCommandService:
         bl.log_job_reaction_event.assert_called_once()
         assert bl.get_job.call_args.args[0] == job_id
         assert bl.log_job_reaction_event.call_args.kwargs["job_id"] == job_id
-        bl.enqueue_domain_event.assert_called_once()
+        bl.enqueue_domain_event.assert_not_called()
         bl.mark_job_reaction_event_processed.assert_called_once_with("91", processed=True)
-        enqueue_call = bl.enqueue_domain_event.call_args.kwargs
-        assert enqueue_call["account_id"] == DEFAULT_ACCOUNT_ID
-        assert enqueue_call["correlation_id"] == "job55-comment1"
-        assert enqueue_call["envelope"]["event_type"] == "external.comment.received"
-        assert enqueue_call["project_id"] == project_id
-        assert enqueue_call["job_id"] == job_id
+        envelope = payload["event"]["envelope"]
+        assert envelope["event_type"] == "external.comment.received"
+        assert envelope["project_id"] == project_id
+        assert envelope["job_id"] == job_id
         dispatch_call = mock_dispatch.call_args.kwargs
         assert dispatch_call["account_id"] == DEFAULT_ACCOUNT_ID
         assert dispatch_call["correlation_id"] == "job55-comment1"
@@ -2100,7 +2098,6 @@ class TestApprovalCommandService:
             spec=[
                 "get_project",
                 "log_job_reaction_event",
-                "enqueue_domain_event",
             ]
         )
         reaction_store.get_project.return_value = {

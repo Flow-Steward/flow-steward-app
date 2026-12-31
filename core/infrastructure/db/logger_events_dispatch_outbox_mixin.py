@@ -470,55 +470,6 @@ class PlatformLoggerEventsOutboxMixin:
             "claim_expires_at": str(payload.get("claim_expires_at") or ""),
         }
 
-    def list_pending_domain_event_outbox(self, limit: int = 200) -> list[dict]:
-        if not self._table_exists("domain_event_outbox"):
-            return []
-        columns = [
-            "id",
-            "event_type",
-            "aggregate_type",
-            "aggregate_id",
-            "payload_jsonb",
-            "status",
-            "available_at",
-            "published_at",
-            "last_error",
-            "created_at",
-        ]
-        if self._column_exists("domain_event_outbox", "event_id"):
-            columns.append("event_id")
-        if self._column_exists("domain_event_outbox", "account_id"):
-            columns.append("account_id")
-        if self._column_exists("domain_event_outbox", "project_id"):
-            columns.append("project_id")
-        if self._column_exists("domain_event_outbox", "workflow_id"):
-            columns.append("workflow_id")
-        if self._column_exists("domain_event_outbox", "job_id"):
-            columns.append("job_id")
-        if self._column_exists("domain_event_outbox", "severity"):
-            columns.append("severity")
-        if self._column_exists("domain_event_outbox", "summary"):
-            columns.append("summary")
-        if self._column_exists("domain_event_outbox", "actor_jsonb"):
-            columns.append("actor_jsonb")
-        if self._column_exists("domain_event_outbox", "event_envelope_jsonb"):
-            columns.append("event_envelope_jsonb")
-        with self.conn.cursor(cursor_factory=psycopg_runtime.extras.RealDictCursor) as cur:
-            cur.execute(
-                f"""
-                SELECT
-                    {", ".join(columns)}
-                FROM domain_event_outbox
-                WHERE status = 'pending'
-                  AND available_at <= now()
-                ORDER BY available_at ASC, id ASC
-                LIMIT %s
-                """,
-                (max(1, int(limit or 1)),),
-            )
-            rows = cur.fetchall()
-        return [self._normalize_domain_outbox_row(dict(row)) for row in rows]
-
     def mark_domain_event_outbox_status(
         self,
         outbox_id: str,
@@ -583,33 +534,6 @@ class PlatformLoggerEventsOutboxMixin:
             )
             row = cur.fetchone()
         return self._normalize_domain_outbox_row(dict(row)) if row else None
-
-    def mark_domain_event_outbox_published_for_event(self, event_id: str) -> int:
-        if not self._table_exists("domain_event_outbox"):
-            return 0
-        if not self._column_exists("domain_event_outbox", "event_id"):
-            return 0
-        normalized_event_id = str(event_id or "").strip()
-        if not normalized_event_id:
-            return 0
-        fields = ["status = 'published'"]
-        if self._column_exists("domain_event_outbox", "published_at"):
-            fields.append("published_at = now()")
-        if self._column_exists("domain_event_outbox", "last_error"):
-            fields.append("last_error = NULL")
-        with self.conn.cursor() as cur:
-            cur.execute(
-                f"""
-                UPDATE domain_event_outbox
-                SET {", ".join(fields)}
-                WHERE event_id = %s
-                  AND status = 'pending'
-                  AND claim_owner IS NULL
-                  AND claim_token IS NULL
-                """,
-                (normalized_event_id,),
-            )
-            return int(cur.rowcount or 0)
 
 
 __all__ = ["PlatformLoggerEventsOutboxMixin"]

@@ -9954,7 +9954,7 @@ class TestReactionEndpoints:
         assert resp.json()["scope_id"] == "design"
         assert resp.json()["reactions"][0]["reaction_key"] == "group_approval_wait"
 
-    def test_api_ingest_reaction_event_persists_and_enqueues_outbox(self, client):
+    def test_api_ingest_reaction_event_persists_without_an_outbox_copy(self, client):
         try:
             pass
         except Exception as e:
@@ -10002,7 +10002,7 @@ class TestReactionEndpoints:
         body = resp.json()
         assert body["event"]["event_type"] == "external.comment.received"
         mock_bl.log_job_reaction_event.assert_called_once()
-        mock_bl.enqueue_domain_event.assert_called_once()
+        mock_bl.enqueue_domain_event.assert_not_called()
 
     def test_api_ingest_reaction_event_executes_matching_reaction_rule(self, client):
         try:

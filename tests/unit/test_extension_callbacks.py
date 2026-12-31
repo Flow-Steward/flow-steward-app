@@ -211,9 +211,6 @@ class FakeCallbackLogger:
         self.emitted.append(kwargs)
         return {"event_id": kwargs.get("event_id")}
 
-    def enqueue_domain_event(self, **kwargs: Any) -> None:
-        self.emitted.append({"queued": kwargs})
-
     def cursor(self):
         return None
 
